@@ -234,3 +234,6 @@ def test_a_single_seed_read_back_from_a_settings_file_is_one_seed():
     assert oc._sweep_setting_list("42,1", (1, 2), int) == [42, 1]
     assert oc._sweep_setting_list([3], (1, 2), int) == [3]
     assert oc._sweep_setting_list(None, (1, 2), int) == [1, 2]
+
+
+pytestmark = pytest.mark.usefixtures("replay_old_settings")

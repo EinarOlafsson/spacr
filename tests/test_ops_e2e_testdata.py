@@ -53,7 +53,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-pytestmark = [pytest.mark.network, pytest.mark.integration]
+pytestmark = [pytest.mark.network, pytest.mark.integration,
+            pytest.mark.usefixtures("replay_old_settings")]
 
 WELL = "A1"
 PLATE = "20200202_6W-LaC024A"

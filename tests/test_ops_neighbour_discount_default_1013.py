@@ -384,3 +384,6 @@ def test_ops_resolver_shares_one_notice_across_well_copies(capsys):
     assert D.decode_rule(first)['ops_read_neighbour_discount_applied']['full_barcode'] is False
     assert D.decode_rule(second)['ops_read_neighbour_discount_applied']['full_barcode'] is False
     assert capsys.readouterr().out.count('reads are not discounted') == 1
+
+
+pytestmark = pytest.mark.usefixtures("replay_old_settings")

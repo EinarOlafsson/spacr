@@ -15581,8 +15581,9 @@ def run_ops(settings: Mapping[str, Any], *,
         unknown phase or well is asked for, or a phase's input is missing.
     """
     from . import ops_settings  # noqa: F401
-    from .settings import _fold_renamed_settings
+    from .settings import _fold_renamed_settings, check_settings_stamp
 
+    check_settings_stamp(settings or {})
     settings = ops_defaults(_fold_renamed_settings(dict(settings or {})))
     settings = _resolve_replay_weights(settings)
     phases = _run_phases(settings, phases)

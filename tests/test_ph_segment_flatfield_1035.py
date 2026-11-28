@@ -303,3 +303,6 @@ def test_the_setting_is_registered_with_a_short_tooltip():
     assert len(text) <= 600 and "974" in text
     assert "ops_ph_segment_flatfield" in OPS_CATEGORIES["Phenotype segmentation"]
     assert len(OPS_CATEGORIES["Phenotype segmentation"]) <= 20
+
+
+pytestmark = pytest.mark.usefixtures("replay_old_settings")

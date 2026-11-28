@@ -160,3 +160,6 @@ def test_new_ops_defaults_match_old_saved_outputs_and_resume(tmp_path, models, m
         assert not marker.exists()
         marker.write_bytes(saved_marker)
     assert _files(new_root / "nas") == before
+
+
+pytestmark = pytest.mark.usefixtures("replay_old_settings")

@@ -121,3 +121,6 @@ def test_schema958_runtime_arrivals_are_exact_canonical_sources(monkeypatch):
         else:
             assert row['key'] == row['source'] and row['source'] in values
         assert hashlib.sha256(row['source'].encode()).hexdigest() == row['source_sha256']
+
+
+pytestmark = pytest.mark.usefixtures("replay_old_settings")

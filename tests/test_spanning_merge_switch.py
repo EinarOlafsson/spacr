@@ -416,3 +416,6 @@ def test_settings_files_resolve_by_era(tmp_path):
         path = tmp_path / f"measure_{stamp}.json"
         path.write_text(json.dumps({SETTINGS_VERSION_KEY: stamp}), encoding="utf-8")
         assert resolve_settings(module, str(path))["spanning_merge"] == expected
+
+
+pytestmark = pytest.mark.usefixtures("replay_old_settings")

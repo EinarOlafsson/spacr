@@ -141,3 +141,6 @@ def test_gui_notice_only_with_alpha(monkeypatch, alpha):
                                         "Unknown setting 'zzz_not_a_setting'"]
     else:
         assert screen._console.rows == []
+
+
+pytestmark = pytest.mark.usefixtures("replay_old_settings")

@@ -357,6 +357,7 @@ from spacr.gene_knowledge import _DEFAULTS as GENE_KNOWLEDGE_DEFAULTS  # noqa: E
 
 KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_replay_cellpose_weights", "ops_reuse_unprovenanced_objects",
+    "ops_replay_old_settings",
     # 1033, alpha: the dataset threshold tuner (ops_decode_threshold_mode
     # 'dataset'), in Decoys & auto thresholds.
     "ops_decode_target_fdr", "ops_decode_split_guard", "ops_decode_dataset_weights",

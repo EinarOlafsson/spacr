@@ -2885,6 +2885,72 @@ def _stamp_settings_version(settings):
     return stamped
 
 
+class OldSettingsStampError(ValueError):
+    """A settings file is stamped with an older schema and replay was not asked for."""
+
+
+REPLAY_OLD_SETTINGS_KEY = 'ops_replay_old_settings'
+
+
+def _keys_changed_between(version, current):
+    """The keys whose default or value meaning changed after ``version``.
+
+    :param version: the stamp of the file.
+    :param current: the schema version to compare with.
+    :returns: the sorted key names changed by a version above ``version``
+        and up to ``current`` (``DEFAULT_CHANGES``,
+        ``VALUE_MEANING_CHANGES``).
+    """
+    keys = set()
+    for table in (DEFAULT_CHANGES, VALUE_MEANING_CHANGES):
+        for changed, rows in table.items():
+            if version < changed <= current:
+                keys.update(rows)
+    return sorted(keys)
+
+
+def check_settings_stamp(settings, replay=None):
+    """Refuse settings whose stamp is older than the current schema (item 1053).
+
+    WHY. A settings file saved under an older schema would run the defaults
+    of its day without anyone noticing. It is refused unless the user asks
+    for the replay: ``ops_replay_old_settings`` set to True in the settings
+    (or ``replay=True``). Settings with no stamp, a current stamp or a newer
+    one run as before. The mapping is not changed.
+
+    :param settings: the mapping as read, before the stamp is removed.
+    :param replay: True to allow an old stamp; None reads
+        ``ops_replay_old_settings`` from ``settings``.
+    :raises OldSettingsStampError: naming the stamp, the current schema
+        version and the keys whose defaults changed between them.
+    """
+    value = settings.get(SETTINGS_VERSION_KEY)
+    if value is None or isinstance(value, bool):
+        return
+    try:
+        stamp = int(str(value).strip())
+    except ValueError:
+        return
+    if stamp >= SETTINGS_SCHEMA_VERSION:
+        return
+    if replay is None:
+        replay = settings.get(REPLAY_OLD_SETTINGS_KEY)
+    if isinstance(replay, str):
+        replay = replay.strip().lower() in ('1', 'true', 'yes', 'on')
+    if replay:
+        return
+    changed = _keys_changed_between(stamp, SETTINGS_SCHEMA_VERSION)
+    listed = ", ".join(changed) if changed else "none (format changes only)"
+    raise OldSettingsStampError(
+        f"These settings are stamped {SETTINGS_VERSION_KEY} {stamp}, older "
+        f"than the current schema {SETTINGS_SCHEMA_VERSION}, so they would "
+        f"run the defaults of their day. Keys whose defaults changed between "
+        f"the two: {listed}. To run them as they ran, set "
+        f"{REPLAY_OLD_SETTINGS_KEY} to True; to use the current defaults, set "
+        f"{SETTINGS_VERSION_KEY} = {SETTINGS_SCHEMA_VERSION} after checking "
+        f"those keys.")
+
+
 def _settings_file_version(settings):
     """Remove a loaded file's schema stamp and return its version.
 

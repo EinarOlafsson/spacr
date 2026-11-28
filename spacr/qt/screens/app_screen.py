@@ -13616,8 +13616,9 @@ class AppScreen(QWidget):
         :param loaded: the settings read from the file, edited in place.
         :returns: the same mapping.
         """
-        from ...settings import _fold_older_defaults, _settings_file_version
+        from ...settings import _fold_older_defaults, _settings_file_version, check_settings_stamp
 
+        check_settings_stamp(loaded)
         version = _settings_file_version(loaded)
         model = getattr(self, "_settings_model", None)
         try:

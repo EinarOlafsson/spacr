@@ -1180,3 +1180,6 @@ def test_spilled_field_candidates_choose_and_rebuild_the_same_calls(tmp_path, mo
     assert strip(streamed) == strip(plain)
     for one, other in zip(spilled, kept):
         assert one['rule_a'] == other['rule_a']
+
+
+pytestmark = pytest.mark.usefixtures("replay_old_settings")

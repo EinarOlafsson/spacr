@@ -342,3 +342,6 @@ def test_the_align_settings_left_alpha():
     for key in keys:
         assert not OPS_TOOLTIPS[key].rstrip().endswith("Alpha."), key
     assert "Default 'tile_affine'." in OPS_TOOLTIPS["ops_align_model"]
+
+
+pytestmark = pytest.mark.usefixtures("replay_old_settings")

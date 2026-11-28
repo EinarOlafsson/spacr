@@ -230,3 +230,7 @@ def test_the_option_is_off_by_default_for_new_runs_and_every_settings_file(tmp_p
             writer.writerow(["Key", "Value"])
             writer.writerows(([(SETTINGS_VERSION_KEY, stamp)] if stamp else []) + [("plate", "P1")])
         assert resolve_settings(ops, str(path))[key] is expected, stamp
+
+
+import pytest
+pytestmark = pytest.mark.usefixtures("replay_old_settings")

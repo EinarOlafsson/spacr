@@ -1764,6 +1764,7 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'ops_registration_precision',
     'ops_registration_refine_px',
     'ops_replay_cellpose_weights',
+    'ops_replay_old_settings',
     'ops_report_edge_bin_px',
     'ops_report_external_cells',
     'ops_report_external_max_px',

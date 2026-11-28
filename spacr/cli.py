@@ -1801,8 +1801,19 @@ def resolve_settings(module: Module, settings_path: Optional[str],
     overrides, override_strict = _split_strict_override(overrides)
     file_strict = None
     if settings_path:
-        from_file = _in_its_own_era(load_settings_file(settings_path),
-                                    resolved, moved)
+        raw_file = load_settings_file(settings_path)
+        from .settings import OldSettingsStampError, REPLAY_OLD_SETTINGS_KEY, check_settings_stamp
+
+        replay = None
+        for item in overrides:
+            if item.partition("=")[0].strip() == REPLAY_OLD_SETTINGS_KEY:
+                replay = item.partition("=")[2].strip().lower() in ("1", "true", "yes", "on")
+        try:
+            check_settings_stamp(raw_file, replay)
+        except OldSettingsStampError as exc:
+            raise SettingsError(str(exc)) from None
+        raw_file.pop(REPLAY_OLD_SETTINGS_KEY, None)
+        from_file = _in_its_own_era(raw_file, resolved, moved)
         file_strict = _as_strict_flag(from_file.pop("settings_strict", None))
         if strict is None:
             strict = override_strict if override_strict is not None else file_strict

@@ -163,3 +163,7 @@ def test_funks_phenotype_path_reads_neither_setting():
     # the shared pairing (off by default); the large-site merge itself stays out.
     assert "merge_small_nuclei(" not in engine
     assert "seg_merge_small_nuclei_frac" not in engine
+
+
+import pytest
+pytestmark = pytest.mark.usefixtures("replay_old_settings")

@@ -3703,3 +3703,20 @@ def merged_field_arrays(src):
     folder = Path(src) / "merged"
     return {p.name: np.load(p) for p in sorted(folder.glob("*.npy"))
             if not p.name.startswith(".")}
+
+
+@pytest.fixture
+def replay_old_settings(monkeypatch):
+    """Item 1053: let a test replay settings stamped older than the schema.
+
+    The check refuses such settings unless replay is explicit. A test of an
+    old era asks for the replay by using this fixture.
+    """
+    from spacr import settings as _settings
+
+    real = _settings.check_settings_stamp
+
+    def _replaying(settings, replay=None):
+        return real(settings, True if replay is None else replay)
+
+    monkeypatch.setattr(_settings, "check_settings_stamp", _replaying)

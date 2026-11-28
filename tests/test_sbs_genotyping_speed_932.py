@@ -451,3 +451,6 @@ def test_a_settings_file_from_before_932_reruns_with_float64_on_the_cpu(tmp_path
         ("plate", "P1"), ("ops_registration_precision", "float32")]))
     assert explicit["ops_registration_precision"] == "float32"
     assert explicit["ops_registration_backend"] == "cpu"
+
+
+pytestmark = pytest.mark.usefixtures("replay_old_settings")

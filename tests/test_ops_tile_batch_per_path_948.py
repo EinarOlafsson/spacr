@@ -125,3 +125,6 @@ def test_the_phenotype_field_segments_both_roles_at_its_own_tile_batch(monkeypat
 def test_a_tile_batch_that_is_not_a_whole_number_is_refused(value):
     with pytest.raises(ValueError, match="ops_ph_tile_batch must be 0"):
         ops_engine._ops_tile_batch({"ops_ph_tile_batch": value}, "ops_phenotype", 1)
+
+
+pytestmark = pytest.mark.usefixtures("replay_old_settings")

@@ -64,6 +64,7 @@ def _measure(root: Path, fmt: str | None = None, *, saved_version=None, **over) 
         from spacr.settings import SETTINGS_VERSION_KEY
 
         selected[SETTINGS_VERSION_KEY] = saved_version
+        selected['ops_replay_old_settings'] = True
         saved = root / 'old-settings.json'
         saved.write_text(json.dumps(selected), encoding='utf-8')
         settings = resolve_settings(resolve_module('measure'), str(saved))
@@ -172,3 +173,4 @@ def test_a_rerun_writes_byte_identical_crop_stores(runs):
     assert first == second
     cols = [c for c in _table(runs["zarr"]).columns]
     assert _table(runs["zarr"])[cols].equals(_table(runs["again"])[cols])
+

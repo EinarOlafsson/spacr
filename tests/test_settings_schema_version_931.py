@@ -245,3 +245,6 @@ def test_the_stamp_is_written_first_and_read_back_as_a_number(tmp_path):
     assert _settings_file_version({SETTINGS_VERSION_KEY: "930"}) == 930
     assert _settings_file_version({}) == 0
     assert _settings_file_version({SETTINGS_VERSION_KEY: "x"}) == 0
+
+
+pytestmark = pytest.mark.usefixtures("replay_old_settings")

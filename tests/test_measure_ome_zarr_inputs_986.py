@@ -301,3 +301,6 @@ def test_nuclear_illumination_uses_selected_native_images_and_masks(tmp_path):
     expected = [float(original[..., 0][original[..., 3] == label].mean())
                 for label in (1, 2)]
     np.testing.assert_array_equal(table["nucleus_channel_0_mean_intensity"], expected)
+
+
+pytestmark = pytest.mark.usefixtures("replay_old_settings")

@@ -391,3 +391,5 @@ def test_auto_without_decoys_or_the_rule_a_decode_keeps_the_thresholds(auto_run)
         manual, auto = (run["wells"]["A1"]["decode"] for run in runs)
         assert "thresholds" not in auto, change
         assert auto["objects_assigned"] == manual["objects_assigned"], change
+
+pytestmark = pytest.mark.usefixtures("replay_old_settings")

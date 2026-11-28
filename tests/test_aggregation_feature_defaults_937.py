@@ -397,3 +397,6 @@ def test_otsu_colocalisation_has_explicit_shared_aggregation_rules(style, compar
         assert plan.loc[column, "rule"] != "unruled"
         assert actual[column].iloc[0] == pytest.approx(0.0 if method == "median" else 0.3)
         assert mt.aggregation_for(column, defaults="per_feature") == mt.MEAN
+
+
+pytestmark = pytest.mark.usefixtures("replay_old_settings")

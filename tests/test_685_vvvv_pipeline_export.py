@@ -545,3 +545,6 @@ def test_a_table_without_labels_is_ignored(tmp_path):
     header = tabular.read_table(folder / "t_objects.csv",
                                 canonicalise=False).columns
     assert list(header) == BASE
+
+
+pytestmark = pytest.mark.usefixtures("replay_old_settings")

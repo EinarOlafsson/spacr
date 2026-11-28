@@ -117,3 +117,6 @@ def test_weighted_majority_needs_the_rule_off():
     with pytest.raises(ValueError, match="set ops_prefix_minority_min_reads to 0"):
         P.prefix_settings({**base, KEY: 3})
     assert P.prefix_settings({**base, KEY: 0})[KEY] == 0
+
+
+pytestmark = pytest.mark.usefixtures("replay_old_settings")

@@ -58,6 +58,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_objects_keep_windows": False,
     "ops_reuse_unprovenanced_objects": False,
     "ops_replay_cellpose_weights": None,
+    "ops_replay_old_settings": False,
     "ops_objects_windows_dir": None,
     "ops_store_raw_masks": False,
     "ops_footprint": 3.0,
@@ -726,6 +727,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_objects_keep_windows": bool,
     "ops_reuse_unprovenanced_objects": bool,
     "ops_replay_cellpose_weights": (str, type(None)),
+    "ops_replay_old_settings": bool,
     "ops_store_raw_masks": bool,
     "ops_objects_windows_dir": (str, type(None)),
     "ops_footprint": (float, int),
@@ -1332,6 +1334,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "OPS input": [
         "dst_root", "genotype_source", "phenotype_source", "ops_library",
         "ops_layout", "ops_phases", "ops_require_versions",
+        "ops_replay_old_settings",
     ],
     "Plate Layout & Controls": [
         "ops_design", "ops_control_prefix", "ops_genotype_table",
@@ -1773,6 +1776,12 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "the Cellpose version recorded in the destination loaded by default "
         "(4.0 and 4.1 'cpsam_v1', 4.2 and later 'cpsam_v2') and refuses when "
         "no version was recorded. Default 'cpsam_v2'.",
+    "ops_replay_old_settings":
+        "(bool) - Run settings stamped with an older settings schema than the "
+        "current one. Off, such a file is refused with the keys whose defaults "
+        "changed since its stamp; on, it runs exactly as it ran, with the "
+        "defaults of its day. A file with no stamp or a current stamp is never "
+        "affected. Default False.",
     "ops_replay_cellpose_weights":
         "(str or None) - 'cpsam_v1' or 'cpsam_v2': the stock weights an older "
         "settings file (ops_cellpose_model 'replay') is replayed with. Needed "

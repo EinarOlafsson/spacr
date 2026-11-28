@@ -260,3 +260,6 @@ def test_saved_randomize_preserves_each_pipeline_and_explicit_choice(tmp_path, r
     assert (ordered!=fields) is expected
     if not expected:
         assert ordered==fields
+
+
+pytestmark = pytest.mark.usefixtures("replay_old_settings")

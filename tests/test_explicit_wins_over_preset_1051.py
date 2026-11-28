@@ -80,3 +80,7 @@ def test_a_mapping_still_carrying_an_old_stamp_replays_the_old_resolution():
              "ops_pixel_quality": 0.2}
     resolved = ops_decode.resolve_settings(ops_defaults(given))
     assert resolved["ops_pixel_quality"] == 0.1
+
+
+import pytest
+pytestmark = pytest.mark.usefixtures("replay_old_settings")
