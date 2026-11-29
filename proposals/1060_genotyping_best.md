@@ -583,3 +583,40 @@ Signed: Einar, 2026-11-28, via the spacr work session. Decisions:
 - On this half, reach 3 has a fair FDR (0.0575 %) above the 0.0557 % cap. The cap is applied per half, with a CI.
 - **The errors disagree.** As reach grows, fair FDR falls but silver k0 wrong-guide rises from 1.2 % to 4.0-6.9 %, so the knee depends on which error is used. The decoy FDR cannot see bleed, and silver k0 can. Einar decided both errors define it (Q1 amended above).
 - Still pending: the ring_owner and empty-core emulation (Q4).
+
+## L6c results, full lever set (Paper, 2026-11-28; A1 dev, SBS-object footing 1,279,318)
+
+Half 1 is the TUNE tiles (166) and half 2 the REPORT tiles (167). CIs are 95 % tile-bootstrap. Values are half 2 unless marked "whole well". The rule is Q1 as amended: the knee on BOTH decoy FDR and silver k0 (d ln err / d ln cells ≤ 1), with FDR capped at 0.0557 %.
+
+| Arm | Single gene % [CI] | Fair FDR % | Split-read % | Silver k0 % |
+|---|---|---|---|---|
+| current (1023 + 1044b fp5 + 1045 inherit_nn, pq 0.2, reach 3) | 61.02 [60.71, 61.34] | 0.0575 | 2.01 | 1.23 |
+| caller hybrid τ 0.99 | 62.71 [62.39, 63.04] | 0.0569 | 2.74 | 1.23 |
+| caller hybrid τ 0.995 | 62.32 | 0.0571 | 2.58 | - |
+| caller hybrid τ 0.999 | 61.62 | 0.0572 | 2.29 | - |
+| caller hybrid τ 0.9999 | 61.22 | 0.0574 | 2.07 | - |
+| reach 4 px | 62.09 | 0.0562 | 2.24 | 2.39 |
+| reach 5 px | 62.27 | 0.0550 | 2.41 | 3.98 |
+| reach 6 px | 62.21 | 0.0540 | 2.50 | 5.24 |
+| reach 7 px | 62.11 | 0.0539 | 2.58 | 6.11 |
+| reach 10 px | 61.97 | 0.0535 | 2.65 | 6.87 |
+| ring_owner M2 | 64.08 [63.73, 64.45] | 0.0564 | 2.11 | 2.75 |
+| ring_owner M4 | 62.50 [62.16, 62.85] | 0.0572 | 2.07 | 1.66 |
+| ring_owner M6 | 61.67 | 0.0574 | 2.03 | 1.45 |
+| ring_owner without the margin rule | 66.33 [65.97, 66.70] | 0.0548 | 2.22 | 4.88 |
+| ring_owner without the label rule | 62.61 | 0.0572 | 2.07 | 1.99 |
+| ring_owner without the empty-core rule | 61.81 | 0.0566 | 2.11 | 1.66 |
+| ring_owner M4 + caller τ 0.99 | 64.09 [63.74, 64.45] | 0.0567 | 2.80 | 1.66 |
+| ring_owner M4 + caller τ 0.999 | 63.08 | 0.0569 | 2.35 | 1.66 |
+
+- **Caller parameters.** The hybrid caller is v3 with its pre-L6 parameters, not refit. It adds calls only where the current rule makes none. Its decoy-aware term is negligible: it removes 21 of 21,528 calls. Silver is unchanged, because the caller makes no call on silver cells at p ≥ 0.99.
+- **ring_owner.**
+  - The cap of 2 reads never binds, so the variant without it equals M4.
+  - Spike-in misassignment: current arm 5.69 % [3.89, 7.64]; M2 5.56; M4 5.56; M6 5.69; no margin rule 6.11; no empty-core rule 5.28. The spike-in CIs are wide, and no arm differs.
+- **Link radius (lever 5) is closed.** It acts on the phenotype side only, so the SBS metrics are identical. Single-gene phenotype cells: control 719,060, cross-field 10 px 719,061, cross-field 8 px 719,061, owner nearest-neighbour 5 px 719,219, 8 px 719,278. Smaller cross-field radii only leave duplicates unmerged. Keep 24 px / 3 px.
+- **Verdict under 1060.**
+  - Reach: silver k0 rises faster than cells, so the operating point stays at reach 3.
+  - ring_owner: the knee on silver k0 is the current arm in 100 % of draws. M2 and the variant without the margin rule beat the yield of Brieflow, but silver rejects them (2.75 / 4.88 vs 1.23). The extra cytoplasm reads carry bleed.
+  - The ONLY lever that moves the operating point is the caller hybrid at τ 0.99. Whole well: 62.48 % / FDR 0.0543 % / split-read 2.75 %. That is +1.5 pts, still below the 63.30 % of Brieflow.
+- **Next.** Build lever 3, the caller hybrid, as a spaCR mode. Refit its parameters (lambda, c, τ) on the TUNE half under the current rules, and use the one shared point_owners (Q5).
+- **Files (Home).** qc_v2/l6c_a1/levers_1128/{out, l7_radius, ring_owner}/.
