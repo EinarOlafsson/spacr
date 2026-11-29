@@ -182,17 +182,22 @@ def test_without_sbs_cells_the_ring_is_set_aside_with_a_reason():
     assert "ring" not in aside and aside["ring_skipped"].endswith("no cells")
 
 
-def test_schema_989_turns_it_on_and_older_files_replay_it_off():
+#: The settings version that turned ring_owner on (item 1061f; 989 was reserved,
+#: then numbered by landing order).
+RING_ROW = 994
+
+
+def test_the_ring_row_turns_it_on_and_older_files_replay_it_off():
     from spacr.ops_settings import OPS_DEFAULTS
     from spacr.settings import DEFAULT_CHANGES, SETTINGS_SCHEMA_VERSION, _fold_older_defaults
 
-    assert OPS_DEFAULTS["ops_ring_owner"] is True and SETTINGS_SCHEMA_VERSION == 989
-    assert DEFAULT_CHANGES[989] == {"ops_ring_owner": False}
+    assert OPS_DEFAULTS["ops_ring_owner"] is True and SETTINGS_SCHEMA_VERSION >= RING_ROW
+    assert DEFAULT_CHANGES[RING_ROW] == {"ops_ring_owner": False}
     old = {}
-    _fold_older_defaults(old, 988)
+    _fold_older_defaults(old, RING_ROW - 1)
     assert old["ops_ring_owner"] is False
     new = {}
-    _fold_older_defaults(new, 989)
+    _fold_older_defaults(new, RING_ROW)
     assert "ops_ring_owner" not in new
 
 

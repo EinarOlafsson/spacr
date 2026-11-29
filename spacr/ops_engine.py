@@ -497,6 +497,23 @@ def _clash_names(root: str, first: str, second: str) -> Tuple[str, str]:
 _TILE_INDEX_CACHE = ".ops_tile_index"
 
 
+def _tile_index_cache_folder(destination: str, root: str) -> str:
+    """Where the tile index of ``root`` is cached: never inside the source folder.
+
+    :param destination: the run folder.
+    :param root: the folder that is walked (read-only data).
+    :returns: ``<destination>/.ops_tile_index``, or ``~/.cache/spacr/ops_tile_index``
+        when ``destination`` is ``root`` or lies under it (``dst_root`` unset
+        makes the run folder the source folder).
+    """
+    folder = os.path.abspath(str(destination))
+    if folder == root or folder.startswith(root.rstrip(os.sep) + os.sep):
+        base = (os.environ.get("XDG_CACHE_HOME")
+                or os.path.join(os.path.expanduser("~"), ".cache"))
+        return os.path.join(base, "spacr", "ops_tile_index")
+    return os.path.join(folder, _TILE_INDEX_CACHE)
+
+
 def _cached_tile_index(destination: Optional[str], root: str, scheme: str,
                        acquisition: Optional[str] = None
                        ) -> Dict[str, Dict[int, Dict[int, Dict[str, str]]]]:
@@ -522,7 +539,7 @@ def _cached_tile_index(destination: Optional[str], root: str, scheme: str,
         return _index_tiles(root, scheme, acquisition)
     root = os.path.abspath(str(root))
     key = json.dumps([root, scheme, acquisition])
-    path = os.path.join(str(destination), _TILE_INDEX_CACHE,
+    path = os.path.join(_tile_index_cache_folder(destination, root),
                         hashlib.sha1(key.encode("utf-8")).hexdigest()[:16] + ".json")
     try:
         with open(path, encoding="utf-8") as handle:
@@ -534,7 +551,7 @@ def _cached_tile_index(destination: Optional[str], root: str, scheme: str,
                                         for site, files in sites.items()}
                            for cycle, sites in cycles.items()}
                     for well, cycles in saved["index"].items()}
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
     visited: List[str] = []
     index = _index_tiles(root, scheme, acquisition, folders=visited)
@@ -6124,13 +6141,17 @@ def _no_such_acquisition(root: str, chosen: str) -> None:
         root=root, present=", ".join(sorted(present)) or "none"))
 
 
-def _ph_acquisition_index(root: str, acquisitions: Mapping[str, Any]
+def _ph_acquisition_index(root: str, acquisitions: Mapping[str, Any],
+                          destination: Optional[str] = None
                           ) -> Tuple[Dict[str, Any], Dict[str, int]]:
     """One phenotype index built from the acquisitions ``ops_ph_acquisitions`` names.
 
     :param root: ``phenotype_source``; relative acquisition folders are
         under it.
     :param acquisitions: :func:`_ph_acquisitions`.
+    :param destination: the run folder; each acquisition folder is walked
+        once per run through :func:`_cached_tile_index` (item 1070). None
+        walks without a cache.
     :returns: ``(index, ignored)``: the ``well -> cycle -> site -> channel
         token -> path`` index of the files whose token names a channel
         listed for their acquisition, and how many files each acquisition
@@ -6157,8 +6178,8 @@ def _ph_acquisition_index(root: str, acquisitions: Mapping[str, Any]
             raise ValueError(tr(
                 "ops_ph_acquisitions names {folder}, which is not a folder "
                 "under {root}", folder=folder, root=root))
-        index = (_index_tiles(path, "uncycled")
-                 or _index_tiles(path, "cycled"))
+        index = (_cached_tile_index(destination, path, "uncycled")
+                 or _cached_tile_index(destination, path, "cycled"))
         if not index:
             raise ValueError(tr(
                 "ops_ph_acquisitions names {folder}, which holds no phenotype "
@@ -15891,7 +15912,8 @@ def run_ops(settings: Mapping[str, Any], *,
     index: Dict[str, Any] = {}
     if sequencing:
         _ops_sites(settings)
-        index = cropped.index if cropped else _index_tiles(root, "cycled")
+        index = (cropped.index if cropped
+                 else _cached_tile_index(destination, root, "cycled"))
         if not index:
             raise ValueError(
                 f"no tile under {root} is named like 10X_c1_A1_DAPI-CY3-A594-CY5-"
@@ -15933,7 +15955,7 @@ def run_ops(settings: Mapping[str, Any], *,
         acquisitions = _ph_acquisitions(settings)
         if acquisitions is not None:
             phenotype_index, ignored = _ph_acquisition_index(
-                str(phenotype_root), acquisitions)
+                str(phenotype_root), acquisitions, destination)
             out_acquisitions = {"folders": acquisitions["folders"],
                                 "register_on": acquisitions["register_on"],
                                 "ignored_files": ignored}

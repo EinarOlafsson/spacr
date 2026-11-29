@@ -223,7 +223,8 @@ def test_settings_run_builds_validates_and_records_the_map(tmp_path):
     result = run_ops(settings, phases=["flat_nuclear", "flat_validate"])
     record = result["plates"]["P1"]
     folder = record["folder"]
-    assert sorted(n for n in os.listdir(folder) if n.endswith(".npy")) == ["flat_P1_DAPI.npy", "flat_P1_GFP.npy"]
+    assert sorted(F.flat_map_channels(folder).values()) == ["flat_P1_DAPI", "flat_P1_GFP"]
+    assert not [n for n in os.listdir(folder) if n.endswith(".npy")]
     info = json.load(open(os.path.join(folder, "flat_info.json")))
     assert info["md5_record"] and info["method"]["DAPI"]["lookup"] == "block_centre"
     assert info["method"]["GFP"] == {"offset": 50.0}
@@ -248,7 +249,6 @@ def test_a_changed_map_refuses_a_resumed_run(tmp_path):
     assert first["md5"]["DAPI"] == info["md5"]["DAPI"]
     assert F.record_flat_md5(settings["dst_root"], info) == first
     assert F.record_flat_md5(settings["dst_root"], {"md5": {"DAPI": "x"}}) is None
-    np.save(os.path.join(folder, "flat_P1_DAPI.npy"), maps["DAPI"] * 0.5)
     changed = dict(info, md5={"DAPI": "0" * 32, "GFP": info["md5"]["GFP"]})
     with pytest.raises(ValueError, match="changed since this run first used it"):
         F.record_flat_md5(settings["dst_root"], changed)
@@ -261,7 +261,7 @@ def test_engine_reads_a_new_map_at_block_centres(tmp_path):
     run_ops(settings, phases=["flat_nuclear"])
     folder = F._nuclear_folder(settings, "P1")
     planes, offsets, inverse = _ph_flat_planes(folder, ("DAPI", "GFP"), (FIELD, FIELD))
-    flat = np.load(os.path.join(folder, "flat_P1_DAPI.npy"))
+    flat = F.load_flat_map(folder, "DAPI")
     assert planes["DAPI"][8, 8] == pytest.approx(flat[0, 0])
     assert offsets["DAPI"] == OFFSET and inverse["GFP"][0, 0] == pytest.approx(1 / 0.8)
 
