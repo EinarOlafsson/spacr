@@ -31,6 +31,7 @@ from .ops_settings import ops_setting
 import numpy as np
 
 from .checkpoint import _atomic_json
+from .point_ownership import cell_ids, ownership_of
 
 #: The settings that reproduce "rule (a) + S2", the final decode rule of the
 #: decode-yield study (2026-11-07): 74.43 % of plate A's nuclei assigned at a
@@ -783,7 +784,8 @@ def field_evidence(stack: np.ndarray, filtered: np.ndarray,
     """
     from scipy import ndimage
 
-    from .ops_sbs import _cell_mask_boundaries, extract_bases, nearest_boundaries
+    from .ops_sbs import extract_bases
+    from .point_ownership import cell_candidates, disc_candidates
 
     cycles = list(task["cycles"])
     height, width = filtered.shape[-2:]
@@ -807,8 +809,8 @@ def field_evidence(stack: np.ndarray, filtered: np.ndarray,
     def boundaries(points):
         """The gaps and object indices of points under the field's read assignment."""
         if cells is None:
-            return nearest_boundaries(points, centres, areas)
-        return _cell_mask_boundaries(points, cells)
+            return disc_candidates(points, centres, areas)
+        return cell_candidates(points, cells)
 
     gap64, index = boundaries(peaks)
     gap = gap64.astype(np.float32)
@@ -912,7 +914,7 @@ def _cell_mask_pixels(evidence: Mapping[str, Any], cells: np.ndarray) -> Dict[st
     :returns: a copy with ``pix_gap``, ``pix_id0``, ``pix_id1`` and
         ``pix_owned0`` from the cells and ``pix_assignment`` 'cell_mask'.
     """
-    gap, ids = _cell_mask_ids(evidence["pix_yx"], cells)
+    gap, ids = cell_ids(evidence["pix_yx"], cells)
     out = dict(evidence)
     out.update({"pix_gap": gap, "pix_id0": ids[:, 0], "pix_id1": ids[:, 1],
                 "pix_owned0": (ids[:, 0] >= 0) & np.isin(
@@ -924,17 +926,16 @@ def _cell_mask_pixels(evidence: Mapping[str, Any], cells: np.ndarray) -> Dict[st
 def _cell_mask_ids(points: np.ndarray, cells: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     """The gaps and object ids of points under stored cell labels (item 1025).
 
+    :func:`spacr.point_ownership.cell_ids`, the one implementation (item 1060a).
+
     :param points: ``(N, 2)`` positions ``(y, x)``.
     :param cells: a label image whose values are the object ids.
-    :returns: ``(gap, ids)``, both ``(N, 2)``, from
-        :func:`spacr.ops_sbs._cell_mask_boundaries`; an id is -1 where the
-        point has no object.
+    :returns: ``(gap, ids)``, both ``(N, 2)``; an id is -1 where the point
+        has no object.
     """
-    from .ops_sbs import _cell_mask_boundaries
+    from .point_ownership import cell_ids
 
-    gap, index = _cell_mask_boundaries(np.asarray(points, float).reshape(-1, 2),
-                                       np.asarray(cells))
-    return gap, np.where(index >= 0, index + 1, -1).astype(np.int64)
+    return cell_ids(points, cells)
 
 
 def _cell_mask_evidence(evidence: Mapping[str, Any], cells: np.ndarray) -> Dict[str, Any]:
@@ -966,7 +967,7 @@ def _cell_mask_evidence(evidence: Mapping[str, Any], cells: np.ndarray) -> Dict[
     if cells.ndim != 2 or (len(peaks) and (peaks.max(0) >= np.asarray(cells.shape)).any()):
         raise ValueError(f"the SBS cell labels {tuple(cells.shape)} do not cover this "
                          "field's reads; give the sbs_cell labels of the same site")
-    gap, ids = _cell_mask_ids(peaks, cells)
+    gap, ids = cell_ids(peaks, cells)
     out = dict(evidence)
     out.update({"gap": gap.astype(np.float32), "id0": ids[:, 0], "id1": ids[:, 1],
                 "owned0": (ids[:, 0] >= 0) & np.isin(
@@ -1088,7 +1089,7 @@ def _pixel_owners(evidence: Mapping[str, Any], rule: Mapping[str, Any], footprin
     evidence = _pixel_assignment(evidence)
     gap = np.asarray(evidence["pix_gap"]).astype(float).reshape(-1, 2)
     ids = np.asarray(evidence["pix_id0"])
-    _, _, own = _object_owners(gap, ids >= 0, rule, _pixel_footprint(rule, footprint))
+    _, _, own = ownership_of(gap, ids >= 0, rule, _pixel_footprint(rule, footprint))
     own &= gap[:, 0] <= rule["pixel_radius"]
     discount = float((rule.get("read_weight") or {}).get("neighbour_discount", 1.0))
     weighting = ({"neighbours": rule.get("neighbours") or {}, "neighbour_discount": discount}
@@ -1220,16 +1221,9 @@ def _object_owners(gap: np.ndarray, owned_first: np.ndarray, rule: Mapping[str, 
                    footprint: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Which rows -- reads or fallback pixels -- the read assignment gives to their object.
 
-    The one assignment rule of the decode (item 1044): a row is near its
-    nearest object when its gap to that object's boundary is at most
-    ``footprint``; it is ambiguous when the runner-up object's boundary is
-    less than ``rule['tie']`` farther; and it is owned when it is near, the
-    field owns the object, and it is not ambiguous unless the territory rule
-    (``ops_assign_by_cell_territory``) gives ties to the nearest. Under a
-    cell mask the gaps are the cell's (-1 inside, 1e30 outside, no
-    runner-up), so the row takes its cell label. The reads always pass
-    through here; the fallback pixels do under ``ops_pixel_ownership``
-    ``read_rule`` and ``read_reach``.
+    :func:`spacr.point_ownership.ownership_of`, the one assignment rule
+    (items 1044, 1060a). The reads always pass through it; the fallback
+    pixels do under ``ops_pixel_ownership`` ``read_rule`` and ``read_reach``.
 
     :param gap: ``(N, 2)`` gaps to the nearest and the runner-up boundary.
     :param owned_first: ``(N,)`` whether the field owns the nearest object.
@@ -1237,10 +1231,9 @@ def _object_owners(gap: np.ndarray, owned_first: np.ndarray, rule: Mapping[str, 
     :param footprint: how far beyond a boundary a row may lie, in pixels.
     :returns: ``(near, ambiguous, own)``, three ``(N,)`` boolean arrays.
     """
-    near = gap[:, 0] <= footprint
-    ambiguous = near & ((gap[:, 1] - gap[:, 0]) < rule["tie"])
-    own = near & owned_first & (bool(rule["territory"]) | ~ambiguous)
-    return near, ambiguous, own
+    from .point_ownership import ownership_of
+
+    return ownership_of(gap, owned_first, rule, footprint)
 
 
 def field_calls(evidence: Mapping[str, np.ndarray], rule: Mapping[str, Any],
@@ -1631,7 +1624,7 @@ def _field_votes(evidence: Mapping[str, np.ndarray], rule: Mapping[str, Any],
     gap = np.asarray(evidence["gap"])[selected]
     first = np.asarray(evidence["id0"])[selected]
     owned_first = np.asarray(evidence["owned0"])[selected]
-    near, ambiguous, own = _object_owners(gap, owned_first, rule, footprint)
+    near, ambiguous, own = ownership_of(gap, owned_first, rule, footprint)
     rows = np.flatnonzero(own)
     objects = first[rows]
     distance = max(int(max_distance), 1) if rule["runner_up"] else int(max_distance)

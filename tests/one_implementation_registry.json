@@ -258,6 +258,13 @@
       "owner_function": "spacr.ops_compose.paste_origin / tile_origins / tile_centres / well_to_tile / tile_to_well",
       "covered_by": "compose_window, ops_engine (_touches, the objects window digest, the placement tile filter, the decode tasks and reads, the tile-affine merge centres and the stage-position mosaic), ops_decode.run_compare_calls and the alignment preview in ops_live: ws-offload-ws-tile-origin-1031",
       "detector": "paste_round"
+    },
+    "point_object_ownership": {
+      "description": "Which object owns a point (a sequencing read, a decode fallback pixel, a spot in a cell): the nearest and second-nearest nucleus disc, the cell label it lies in, and the footprint, tie and territory rule that picks the owner.",
+      "owners": ["spacr/point_ownership.py"],
+      "owner_function": "spacr.point_ownership.point_owners (candidates: disc_candidates / reach_candidates / cell_candidates / cell_ids; rule: ownership_of)",
+      "name_calls": ["nearest_boundaries", "_cell_mask_boundaries", "attribute_reads", "_object_owners", "_cell_mask_ids"],
+      "covered_by": "item 1060a: ops_decode (reads, 1044b pixels, cell_mask, nucleus_first), the ops_engine reads table (nucleus reach and cell mask) and ops_sbs.assign_reads_to_cells; ops_sbs.attribute_reads / nearest_boundaries / _cell_mask_boundaries and ops_decode._object_owners / _cell_mask_ids stay as named wrappers for their tests and API"
     }
   }
 }

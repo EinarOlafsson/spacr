@@ -50,6 +50,8 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .point_ownership import OUTSIDE_EVERY_CELL
+
 #: The four bases, in the channel order the stack is expected to carry.
 BASES = ("G", "T", "A", "C")
 
@@ -648,18 +650,14 @@ def assign_reads_to_cells(peaks: np.ndarray, barcodes: Sequence[str],
     :returns: ``{label: {"barcode", "reads", "agreeing", "fraction",
         "quality"}}`` for every cell that met the bar.
     """
-    label_image = np.asarray(labels)
-    coords = np.asarray(peaks, dtype=np.int64).reshape(-1, 2)
-    height, width = label_image.shape[-2:]
+    from .point_ownership import cell_candidates
 
+    coords = np.asarray(peaks, dtype=np.int64).reshape(-1, 2)
+    _, index = cell_candidates(coords, np.asarray(labels))
     per_cell: Dict[int, List[int]] = {}
-    for index, (y, x) in enumerate(coords):
-        if not (0 <= y < height and 0 <= x < width):
-            continue
-        cell = int(label_image[y, x])
-        if cell == 0:
-            continue
-        per_cell.setdefault(cell, []).append(index)
+    for row, cell in enumerate(index[:, 0].tolist()):
+        if cell >= 0:
+            per_cell.setdefault(cell + 1, []).append(row)
 
     return _vote(per_cell, barcodes, quality, min_reads=min_reads,
                  min_fraction=min_fraction)
@@ -731,33 +729,16 @@ def attribute_reads(peaks: np.ndarray, centroids: np.ndarray,
     :returns: ``(owner, ambiguous)`` -- the index into ``centroids`` of each
         read's owner, or -1, and whether each read was refused as ambiguous.
     """
-    from scipy.spatial import cKDTree
+    from .point_ownership import point_owners
 
     points = np.asarray(peaks, dtype=float).reshape(-1, 2)
     centres = np.asarray(centroids, dtype=float).reshape(-1, 2)
-    radius = np.sqrt(np.maximum(np.asarray(areas, dtype=float).reshape(-1),
-                                0.0) / np.pi)
-    owner = np.full(points.shape[0], -1, dtype=np.int64)
-    ambiguous = np.zeros(points.shape[0], dtype=bool)
     if points.shape[0] == 0 or centres.shape[0] == 0:
-        return owner, ambiguous
-
-    tree = cKDTree(centres)
-    reach = float(radius.max()) + float(footprint)
-    for index, found in enumerate(tree.query_ball_point(points, r=reach)):
-        if not found:
-            continue
-        found = np.asarray(found, dtype=np.int64)
-        gap = np.hypot(centres[found, 0] - points[index, 0],
-                       centres[found, 1] - points[index, 1]) - radius[found]
-        order = np.argsort(gap, kind="stable")
-        if gap[order[0]] > footprint:
-            continue
-        if order.size > 1 and gap[order[1]] - gap[order[0]] < tie:
-            ambiguous[index] = True
-            continue
-        owner[index] = int(found[order[0]])
-    return owner, ambiguous
+        return (np.full(points.shape[0], -1, dtype=np.int64),
+                np.zeros(points.shape[0], dtype=bool))
+    owners = point_owners(points, centroids=centres, areas=areas, footprint=float(footprint),
+                          tie=float(tie), search="reach")
+    return owners["owner"].astype(np.int64), owners["ambiguous"]
 
 
 def assign_reads_to_objects(owners: np.ndarray, barcodes: Sequence[str], *,
@@ -1252,10 +1233,8 @@ def nearest_boundaries(points: np.ndarray, centroids: np.ndarray,
                        ) -> Tuple[np.ndarray, np.ndarray]:
     """The two nearest object boundaries of each point, and their objects.
 
-    Each object's boundary is its equivalent disc. The ``neighbours`` nearest
-    centroids are ranked by the gap from the point to their boundary, so the
-    rule that gives a read to the nearest boundary can also see how close the
-    runner-up came, which is what the territory rule and a tie test read.
+    :func:`spacr.point_ownership.disc_candidates`, the one implementation
+    (item 1060a), under its name of item 873.
 
     :param points: ``(N, 2)`` positions ``(y, x)``.
     :param centroids: ``(M, 2)`` object centroids in the same frame.
@@ -1265,71 +1244,32 @@ def nearest_boundaries(points: np.ndarray, centroids: np.ndarray,
         there is no second object, and ``(N, 2)`` indices into
         ``centroids``, -1 where there is none.
     """
-    from scipy.spatial import cKDTree
+    from .point_ownership import disc_candidates
 
-    pts = np.asarray(points, dtype=float).reshape(-1, 2)
-    centres = np.asarray(centroids, dtype=float).reshape(-1, 2)
-    radius = np.sqrt(np.maximum(np.asarray(areas, dtype=float).reshape(-1), 0)
-                     / np.pi)
-    n = len(pts)
-    gap = np.full((n, 2), np.inf)
-    index = np.full((n, 2), -1, np.int64)
-    if n and len(centres):
-        k = min(int(neighbours), len(centres))
-        distance, near = cKDTree(centres).query(pts, k=k)
-        distance, near = distance.reshape(n, k), near.reshape(n, k)
-        gaps = distance - radius[near]
-        order = np.argsort(gaps, axis=1, kind="stable")
-        gaps = np.take_along_axis(gaps, order, 1)
-        near = np.take_along_axis(near, order, 1)
-        gap[:, :min(2, k)] = gaps[:, :2]
-        index[:, :min(2, k)] = near[:, :2]
-    return gap, index
+    return disc_candidates(points, centroids, areas, neighbours=neighbours)
 
 
 #: The first gap of a point outside every cell under the cell-mask read
-#: assignment (``ops_read_assignment`` 'cell_mask', item 1025): finite, so
-#: its distance to the runner-up (none, ``inf``) is ``inf`` rather than
-#: undefined, and far beyond any footprint, reach or pixel radius.
-_OUTSIDE_EVERY_CELL = 1e30
+#: assignment (item 1025), :data:`spacr.point_ownership.OUTSIDE_EVERY_CELL`.
+_OUTSIDE_EVERY_CELL = OUTSIDE_EVERY_CELL
 
 
 def _cell_mask_boundaries(points: np.ndarray, cells: np.ndarray
                           ) -> Tuple[np.ndarray, np.ndarray]:
     """:func:`nearest_boundaries` under ``ops_read_assignment`` 'cell_mask' (item 1025).
 
-    The one label lookup of the cell-mask read assignment, for the reads and
-    for the fallback pixels, live and in a cache replay. A point inside a
-    cell has a first gap of -1 (inside), the cell's label as its object and
-    no runner-up (gap ``inf``, index -1), so no tie can refuse it. A point
-    outside every cell, or outside the image, has no object and a first gap
-    of :data:`_OUTSIDE_EVERY_CELL`. Given to
-    :func:`spacr.ops_decode._object_owners`, such gaps make every read or
-    pixel the property of the cell it lies in, and of no other.
+    :func:`spacr.point_ownership.cell_candidates`, the one implementation
+    (item 1060a), under its name of item 1025.
 
     :param points: ``(N, 2)`` positions ``(y, x)``, rounded to the pixel.
-    :param cells: a label image in the points' frame; label ``k`` gives
-        index ``k - 1``, so a decode task's cells (label ``i + 1`` for object
-        ``i``) give the task's object index, and stored cells whose values
-        are the object ids give ``id - 1``.
+    :param cells: a label image in the frame of the points; label ``k``
+        gives index ``k - 1``.
     :returns: ``(gap, index)`` shaped as :func:`nearest_boundaries` returns
         them, float64 and int64.
     """
-    pts = np.asarray(points, dtype=float).reshape(-1, 2)
-    cells = np.asarray(cells)
-    gap = np.full((len(pts), 2), np.inf)
-    gap[:, 0] = _OUTSIDE_EVERY_CELL
-    index = np.full((len(pts), 2), -1, np.int64)
-    if len(pts):
-        y = np.rint(pts[:, 0]).astype(np.int64)
-        x = np.rint(pts[:, 1]).astype(np.int64)
-        inside = (y >= 0) & (y < cells.shape[0]) & (x >= 0) & (x < cells.shape[1])
-        label = np.zeros(len(pts), np.int64)
-        label[inside] = cells[y[inside], x[inside]]
-        hit = label > 0
-        gap[hit, 0] = -1.0
-        index[hit, 0] = label[hit] - 1
-    return gap, index
+    from .point_ownership import cell_candidates
+
+    return cell_candidates(points, cells)
 
 
 def _cell_neighbours(cells: np.ndarray) -> Dict[int, set]:

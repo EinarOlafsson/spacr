@@ -1,0 +1,271 @@
+"""Which object owns a point: one implementation for reads, pixels and spots (item 1060a).
+
+Purpose
+=======
+Every module of spaCR that hands a point -- a sequencing read, a pixel of
+the decode fallback, a spot in a cell -- to the object it belongs to does it
+here, so a read is owned by the same object in the decode, in the reads table
+and in a measurement (AGENTS.md rule 43, one operation, one implementation).
+
+The rule has two steps:
+
+1. **The candidates of each point.** Under the nucleus reach these are the
+   two nearest nucleus boundaries, each nucleus taken as its equivalent disc
+   (the circle of its area about its centroid): :func:`disc_candidates`, or
+   :func:`reach_candidates` for the reads table, which ranks every disc within
+   reach. Under a cell mask the candidate is the cell the point lies in:
+   :func:`cell_candidates`. Both give ``(gap, index)`` in one layout.
+2. **The owner.** :func:`ownership_of` turns the gaps into ``near``,
+   ``ambiguous`` and ``own``: near when the first gap is at most the
+   footprint, ambiguous when the runner-up lies less than the tie farther,
+   owned when near, owned by the field and not ambiguous (unless the
+   territory rule gives ties to the nearest).
+
+:func:`point_owners` runs both steps in one call and keeps every candidate,
+so a caller that weighs the owners of a read itself (the genotype caller of
+item 1060, step B) can read the distances to the nearest and second-nearest
+nucleus and the cell label of each read from the same table the decode uses.
+"""
+from __future__ import annotations
+
+from typing import Any, Dict, Mapping, Optional, Tuple
+
+import numpy as np
+
+#: The first gap of a point outside every cell under the cell-mask read
+#: assignment (``ops_read_assignment`` 'cell_mask', item 1025): finite, so
+#: its distance to the runner-up (none, ``inf``) is ``inf`` rather than
+#: undefined, and far beyond any footprint, reach or pixel radius.
+OUTSIDE_EVERY_CELL = 1e30
+
+#: How many nearest centroids :func:`disc_candidates` ranks by gap.
+NEIGHBOURS = 8
+
+#: The candidate searches :func:`point_owners` may run on the nucleus discs:
+#: ``nearest`` ranks the :data:`NEIGHBOURS` nearest centroids (the decode),
+#: ``reach`` ranks every disc whose centroid lies within the largest radius
+#: plus the footprint (the reads table).
+SEARCHES = ("nearest", "reach")
+
+
+def disc_radii(areas: np.ndarray) -> np.ndarray:
+    """The radius of the equivalent disc of each object.
+
+    :param areas: ``(M,)`` object areas in pixels; a negative area counts as 0.
+    :returns: ``(M,)`` float64 radii.
+    """
+    return np.sqrt(np.maximum(np.asarray(areas, dtype=float).reshape(-1), 0) / np.pi)
+
+
+def disc_candidates(points: np.ndarray, centroids: np.ndarray,
+                    areas: np.ndarray, *, neighbours: int = NEIGHBOURS
+                    ) -> Tuple[np.ndarray, np.ndarray]:
+    """The two nearest object boundaries of each point, and their objects.
+
+    Each object boundary is its equivalent disc. The ``neighbours`` nearest
+    centroids are ranked by the gap from the point to their boundary, so the
+    rule that gives a read to the nearest boundary can also see how close the
+    runner-up came, which is what the territory rule and a tie test read.
+
+    :param points: ``(N, 2)`` positions ``(y, x)``.
+    :param centroids: ``(M, 2)`` object centroids in the same frame.
+    :param areas: ``(M,)`` object areas in pixels.
+    :param neighbours: how many nearest centroids are ranked.
+    :returns: ``(gap, index)`` -- ``(N, 2)`` float64 gaps, ``inf`` where
+        there is no second object, and ``(N, 2)`` indices into
+        ``centroids``, -1 where there is none.
+    """
+    from scipy.spatial import cKDTree
+
+    pts = np.asarray(points, dtype=float).reshape(-1, 2)
+    centres = np.asarray(centroids, dtype=float).reshape(-1, 2)
+    radius = disc_radii(areas)
+    n = len(pts)
+    gap = np.full((n, 2), np.inf)
+    index = np.full((n, 2), -1, np.int64)
+    if n and len(centres):
+        k = min(int(neighbours), len(centres))
+        distance, near = cKDTree(centres).query(pts, k=k)
+        distance, near = distance.reshape(n, k), near.reshape(n, k)
+        gaps = distance - radius[near]
+        order = np.argsort(gaps, axis=1, kind="stable")
+        gaps = np.take_along_axis(gaps, order, 1)
+        near = np.take_along_axis(near, order, 1)
+        gap[:, :min(2, k)] = gaps[:, :2]
+        index[:, :min(2, k)] = near[:, :2]
+    return gap, index
+
+
+def reach_candidates(points: np.ndarray, centroids: np.ndarray, areas: np.ndarray,
+                     *, footprint: float) -> Tuple[np.ndarray, np.ndarray]:
+    """The two nearest object boundaries of each point among the discs within reach.
+
+    The search of the reads table (:func:`spacr.ops_sbs.attribute_reads`):
+    every centroid within the largest radius plus ``footprint`` of the point
+    is ranked by its gap, so no disc that could own the point is missed
+    however large it is; a disc beyond that reach is not a runner-up.
+
+    :param points: ``(N, 2)`` positions ``(y, x)``.
+    :param centroids: ``(M, 2)`` object centroids in the same frame.
+    :param areas: ``(M,)`` object areas in pixels.
+    :param footprint: how far beyond a boundary a point may lie, in pixels.
+    :returns: ``(gap, index)`` shaped as :func:`disc_candidates` returns
+        them; ``inf`` and -1 where fewer discs lie within reach.
+    """
+    from scipy.spatial import cKDTree
+
+    pts = np.asarray(points, dtype=float).reshape(-1, 2)
+    centres = np.asarray(centroids, dtype=float).reshape(-1, 2)
+    radius = disc_radii(areas)
+    gap = np.full((pts.shape[0], 2), np.inf)
+    index = np.full((pts.shape[0], 2), -1, np.int64)
+    if pts.shape[0] == 0 or centres.shape[0] == 0:
+        return gap, index
+    tree = cKDTree(centres)
+    reach = float(radius.max()) + float(footprint)
+    for row, found in enumerate(tree.query_ball_point(pts, r=reach)):
+        if not found:
+            continue
+        found = np.asarray(found, dtype=np.int64)
+        gaps = np.hypot(centres[found, 0] - pts[row, 0],
+                        centres[found, 1] - pts[row, 1]) - radius[found]
+        order = np.argsort(gaps, kind="stable")[:2]
+        gap[row, :order.size] = gaps[order]
+        index[row, :order.size] = found[order]
+    return gap, index
+
+
+def cell_candidates(points: np.ndarray, cells: np.ndarray
+                    ) -> Tuple[np.ndarray, np.ndarray]:
+    """:func:`disc_candidates` under a cell mask (``ops_read_assignment`` 'cell_mask', item 1025).
+
+    The one label lookup of the cell-mask read assignment, for the reads and
+    for the fallback pixels, live and in a cache replay, and for the spots of
+    a cell. A point inside a cell has a first gap of -1 (inside), the label
+    of the cell as its object and no runner-up (gap ``inf``, index -1), so no
+    tie can refuse it. A point outside every cell, or outside the image, has
+    no object and a first gap of :data:`OUTSIDE_EVERY_CELL`. Given to
+    :func:`ownership_of`, such gaps make every point the property of the cell
+    it lies in, and of no other.
+
+    :param points: ``(N, 2)`` positions ``(y, x)``, rounded to the pixel.
+    :param cells: a label image in the frame of the points; label ``k`` gives
+        index ``k - 1``, so the cells of a decode task (label ``i + 1`` for object
+        ``i``) give the object index of the task, and stored cells whose
+        values are the object ids give ``id - 1``.
+    :returns: ``(gap, index)`` shaped as :func:`disc_candidates` returns
+        them, float64 and int64.
+    """
+    pts = np.asarray(points, dtype=float).reshape(-1, 2)
+    cells = np.asarray(cells)
+    gap = np.full((len(pts), 2), np.inf)
+    gap[:, 0] = OUTSIDE_EVERY_CELL
+    index = np.full((len(pts), 2), -1, np.int64)
+    if len(pts):
+        y = np.rint(pts[:, 0]).astype(np.int64)
+        x = np.rint(pts[:, 1]).astype(np.int64)
+        inside = (y >= 0) & (y < cells.shape[0]) & (x >= 0) & (x < cells.shape[1])
+        label = np.zeros(len(pts), np.int64)
+        label[inside] = cells[y[inside], x[inside]]
+        hit = label > 0
+        gap[hit, 0] = -1.0
+        index[hit, 0] = label[hit] - 1
+    return gap, index
+
+
+def cell_ids(points: np.ndarray, cells: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """The gaps and object ids of points under stored cell labels (item 1025).
+
+    :param points: ``(N, 2)`` positions ``(y, x)``.
+    :param cells: a label image whose values are the object ids.
+    :returns: ``(gap, ids)``, both ``(N, 2)``, from :func:`cell_candidates`;
+        an id is -1 where the point has no object.
+    """
+    gap, index = cell_candidates(np.asarray(points, float).reshape(-1, 2), np.asarray(cells))
+    return gap, np.where(index >= 0, index + 1, -1).astype(np.int64)
+
+
+def ownership_of(gap: np.ndarray, owned_first: np.ndarray, rule: Mapping[str, Any],
+                 footprint: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Which points -- reads, fallback pixels, spots -- the rule gives to their nearest object.
+
+    The one assignment rule (items 1044, 1060a): a point is near its nearest
+    object when its gap to that object boundary is at most ``footprint``;
+    it is ambiguous when the runner-up boundary is less than ``rule['tie']``
+    farther; and it is owned when it is near, the field owns the object, and
+    it is not ambiguous unless the territory rule
+    (``ops_assign_by_cell_territory``) gives ties to the nearest. Under a cell
+    mask the gaps are those of the cell (-1 inside, :data:`OUTSIDE_EVERY_CELL`
+    outside, no runner-up), so the point takes its cell label.
+
+    :param gap: ``(N, 2)`` gaps to the nearest and the runner-up boundary.
+    :param owned_first: ``(N,)`` whether the field owns the nearest object.
+    :param rule: read for ``tie`` and ``territory``.
+    :param footprint: how far beyond a boundary a point may lie, in pixels.
+    :returns: ``(near, ambiguous, own)``, three ``(N,)`` boolean arrays.
+    """
+    near = gap[:, 0] <= footprint
+    ambiguous = near & ((gap[:, 1] - gap[:, 0]) < rule["tie"])
+    own = near & owned_first & (bool(rule["territory"]) | ~ambiguous)
+    return near, ambiguous, own
+
+
+def point_owners(points: np.ndarray, *, footprint: float, centroids: Optional[np.ndarray] = None,
+                 areas: Optional[np.ndarray] = None, cells: Optional[np.ndarray] = None,
+                 owned: Optional[np.ndarray] = None, tie: float = 1.0, territory: bool = False,
+                 search: str = "nearest", neighbours: int = NEIGHBOURS) -> Dict[str, np.ndarray]:
+    """The candidates and the owner of every point, in one table.
+
+    The assignment follows the cell mask when ``cells`` is given and the
+    nucleus discs otherwise; the other is still reported when both are given,
+    so a caller can weigh them itself.
+
+    :param points: ``(N, 2)`` positions ``(y, x)``.
+    :param footprint: how far beyond a boundary a point may lie, in pixels.
+    :param centroids: ``(M, 2)`` nucleus centroids, with ``areas``.
+    :param areas: ``(M,)`` nucleus areas in pixels.
+    :param cells: a label image in the frame of the points, label ``k`` for
+        object index ``k - 1``.
+    :param owned: ``(M,)`` whether the field owns each object; None owns all.
+    :param tie: the tie rule, in pixels.
+    :param territory: give ties to the nearest object.
+    :param search: one of :data:`SEARCHES`, for the discs.
+    :param neighbours: the centroids ``nearest`` ranks.
+    :returns: ``gap`` and ``index`` (``(N, 2)``, the candidates the owner is
+        chosen from), ``near``, ``ambiguous``, ``own`` (``(N,)`` booleans,
+        :func:`ownership_of`) and ``owner`` (``(N,)`` the object index of an
+        owned point, else -1); with discs also ``disc_gap`` and
+        ``disc_index`` (the nearest and the second-nearest nucleus), with
+        cells ``cell_index`` (``(N,)`` the cell each point lies in, -1 for
+        none).
+    :raises ValueError: for an unknown ``search``, or neither discs nor cells.
+    """
+    if search not in SEARCHES:
+        raise ValueError(f"search must be one of {list(SEARCHES)}; got {search!r}")
+    if cells is None and centroids is None:
+        raise ValueError("point_owners needs nucleus centroids and areas, cell labels, or both")
+    pts = np.asarray(points, dtype=float).reshape(-1, 2)
+    out: Dict[str, np.ndarray] = {}
+    if centroids is not None:
+        if search == "reach":
+            disc_gap, disc_index = reach_candidates(pts, centroids, areas, footprint=footprint)
+        else:
+            disc_gap, disc_index = disc_candidates(pts, centroids, areas, neighbours=neighbours)
+        out.update({"disc_gap": disc_gap, "disc_index": disc_index})
+    if cells is not None:
+        gap, index = cell_candidates(pts, cells)
+        out["cell_index"] = index[:, 0]
+    else:
+        gap, index = out["disc_gap"], out["disc_index"]
+    first = index[:, 0]
+    if owned is None:
+        owned_first = first >= 0
+    else:
+        owned_first = np.zeros(len(first), dtype=bool)
+        hit = first >= 0
+        owned_first[hit] = np.asarray(owned, dtype=bool)[first[hit]]
+    near, ambiguous, own = ownership_of(gap, owned_first,
+                                        {"tie": tie, "territory": territory}, footprint)
+    out.update({"gap": gap, "index": index, "near": near, "ambiguous": ambiguous,
+                "own": own, "owner": np.where(own, first, -1)})
+    return out

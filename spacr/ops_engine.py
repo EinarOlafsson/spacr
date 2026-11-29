@@ -4102,8 +4102,8 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
         ``assignment`` 'cell_mask' (``ops_read_assignment``, part 2), the
         cells become the task's ``cell_labels`` and every read and fallback
         pixel goes to the object of the cell it lies in
-        (:func:`spacr.ops_sbs._cell_mask_boundaries` through
-        :func:`spacr.ops_decode._object_owners`). With ``assignment``
+        (:func:`spacr.point_ownership.point_owners`, the one owner rule of
+        reads, pixels and spots). With ``assignment``
         'nucleus_first' (item 1052) the reads stay with the nucleus reach and
         the cells become ``fallback_cells`` of the task, which the field
         evidence carries as ``cell_labels`` (:func:`_with_fallback_cells`).
@@ -4132,7 +4132,7 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
 
     from .ops_cycles import (FFT_BACKEND, FFT_PRECISION, _fft_backend_used,
                              align_field)
-    from .ops_sbs import (_read_values, attribute_reads, call_reads, called_bases,
+    from .ops_sbs import (_read_values, call_reads, called_bases,
                           estimate_read_locations, find_peaks)
 
     ticks = Counter()
@@ -4270,19 +4270,14 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
         intensities = margins = None
         calls, quality = call_reads(values, bases=_BASES, gpu=gpu,
                                     **_crosstalk_arguments(task))
-    if task.get("cell_labels") is not None:
-        from .ops_decode import _object_owners
-        from .ops_sbs import _cell_mask_boundaries
+    from .point_ownership import point_owners
 
-        gap, index = _cell_mask_boundaries(peaks.astype(float), task["cell_labels"])
-        near, ambiguous, _ = _object_owners(
-            gap, index[:, 0] >= 0, {"tie": _TIE, "territory": False},
-            float(task.get("footprint", _FOOTPRINT)))
-        owner = np.where(near & ~ambiguous, index[:, 0], -1)
-    else:
-        owner, ambiguous = attribute_reads(
-            peaks.astype(float), task["centroids"], task["areas"],
-            footprint=float(task.get("footprint", _FOOTPRINT)), tie=_TIE)
+    cells = task.get("cell_labels")
+    owners = point_owners(
+        peaks.astype(float), footprint=float(task.get("footprint", _FOOTPRINT)), tie=_TIE,
+        cells=cells, **({} if cells is not None else {"centroids": task["centroids"],
+                                                     "areas": task["areas"], "search": "reach"}))
+    owner, ambiguous = owners["owner"].astype(np.int64), owners["ambiguous"]
     has_owner = owner >= 0
     owned = np.zeros(len(peaks), dtype=bool)
     owned[has_owner] = np.asarray(task["owned"], dtype=bool)[owner[has_owner]]
