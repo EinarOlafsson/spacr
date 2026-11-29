@@ -81,9 +81,9 @@ def test_failed_channel_publication_restores_exactly_the_outputs_that_existed(tm
         folder = tmp_path / ('masks/cell_mask_stack' if evidence == 'masks-only' else 'merged')
         folder.mkdir()
         previous = folder / 'previous.npy'
-    settings = _settings(tmp_path)  # new channel order = new configuration; fresh settings
         np.save(previous, np.arange(12, dtype=np.uint16).reshape(3, 4))
         previous_bytes = previous.read_bytes()
+    settings = _settings(tmp_path)  # new channel order = new configuration; fresh settings
     replace = images.os.replace
     failed = []
 
