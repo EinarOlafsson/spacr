@@ -225,7 +225,8 @@ def read_table(path: str, table: Optional[str] = None,
             _attach_png_list_annotation(frame, source, name, frame.attrs.get("merge_definition"))
         return frame.head(limit) if limit else frame
     frame = _store_frame(path, name, int(limit) if limit else None)
-    if not limit and store._legacy_is_sqlite(opened):
+    if not limit:
+        legacy = store._legacy_is_sqlite(opened)
         from ...condition_annotations import saved_table_annotation
         try:
             annotation = saved_table_annotation(source, name, frame)
@@ -233,7 +234,7 @@ def read_table(path: str, table: Optional[str] = None,
                 frame.attrs["saved_condition_definition"] = annotation
         except ValueError as exc:
             frame.attrs["condition_annotation_problem"] = str(exc)
-        if "saved_condition_definition" not in frame.attrs:
+        if "saved_condition_definition" not in frame.attrs and legacy:
             _attach_png_list_annotation(frame, source, name)
     return frame
 
@@ -1209,14 +1210,14 @@ class GraphBuilderScreen(DerivedTableSource, _PngListAnnotationSaves, QWidget):
         return frame
 
     def _update_save_annotated_button(self):
-        """Allow physical annotation saves only for annotated SQLite sources."""
+        """Allow table saves only for annotated measurement projects, not delimited files."""
         path = (self._condition_source or {}).get("path")
         self._save_annotated_button.setEnabled(bool(
             path and self._condition_definition and
             not path.lower().endswith((".csv", ".tsv", ".txt"))))
 
     def choose_save_annotated_table(self):
-        """Ask for a new physical table name in the current SQLite database."""
+        """Ask for a new table name in the current measurement project."""
         current = (self._condition_source or {}).get("table") or "table"
         name, accepted = QInputDialog.getText(
             self, tr("Save annotated table"),
@@ -1227,11 +1228,11 @@ class GraphBuilderScreen(DerivedTableSource, _PngListAnnotationSaves, QWidget):
     def save_annotated_table(self, name):
         """Create a new physical table and provenance atomically on a worker.
 
-        :param name: New table name in the current SQLite source database.
+        :param name: New table name in the current measurement project.
         """
         from ...condition_annotations import save_annotated_table
         if not self._save_annotated_button.isEnabled():
-            raise ValueError("Apply conditions to a SQLite table before saving it.")
+            raise ValueError("Apply conditions to a measurement table before saving it.")
         path = self._condition_source["path"]
         frame = self._frame
         definition = copy.deepcopy(self._condition_definition)
