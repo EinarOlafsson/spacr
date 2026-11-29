@@ -6655,7 +6655,7 @@ def migrate_sqlite(db, *, settings: Optional[Mapping[str, Any]] = None
 __all__ += ["compare", "migrate_sqlite"]
 
 
-def well_outputs(dst, plate, well, kind=None):
+def well_outputs(dst, plate, well, kind=None, *, store=None):
     """The outputs of one well of a run as ``(kind, location)`` (item 1094).
 
     Public; see :func:`spacr.well_outputs.well_outputs` for the kinds and
@@ -6664,7 +6664,7 @@ def well_outputs(dst, plate, well, kind=None):
     """
     from .well_outputs import well_outputs as _impl
 
-    return _impl(dst, plate, well, kind)
+    return _impl(dst, plate, well, kind, store=store)
 
 
 def drop_well_outputs(dst, plate, well, kind):

@@ -2505,11 +2505,11 @@ def _stored_masks_exist(db: str, plate: str, destination: str, well: str,
     if role == "sbs_nuclei":
         rows = _well_rows(db, "ops_objects", plate, well)
         return rows is not None and not rows.empty
+    from .ops_store import _store_project
     from .store import well_outputs
 
-    if role == "sbs_cells":
-        return bool(well_outputs(destination, plate, well, "sbs_cells"))
-    return bool(well_outputs(destination, plate, well, "masks"))
+    kind = "sbs_cells" if role == "sbs_cells" else "masks"
+    return bool(well_outputs(destination, plate, well, kind, store=_store_project(db)))
 
 
 def _check_objects_weights(settings: Mapping[str, Any], db: str, plate: str,

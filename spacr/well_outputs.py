@@ -133,7 +133,8 @@ def _check_kind(kind: str) -> None:
 
 
 def well_outputs(dst: str, plate: str, well: str,
-                 kind: Optional[str] = None) -> List[Tuple[str, str]]:
+                 kind: Optional[str] = None, *,
+                 store: Optional[str] = None) -> List[Tuple[str, str]]:
     """Every output one well of a run holds, as ``(kind, location)``.
 
     :param dst: the run folder (``dst_root``); crops are looked for here.
@@ -142,6 +143,8 @@ def well_outputs(dst: str, plate: str, well: str,
     :param kind: one of ``masks``, ``sbs_cells``, ``decode``, ``ph_tables``,
         ``crops``; None lists them all (see the module docstring for what each
         covers and whether its location is a path or a store table name).
+    :param store: the store folder holding the tables, when it is not
+        ``<dst>/measurements`` (a custom location).
     :returns: the pairs, in kind order then location order; empty when the
         well holds none. Read only: nothing is created.
     :raises ValueError: ``kind`` is not one of the kinds.
@@ -149,7 +152,7 @@ def well_outputs(dst: str, plate: str, well: str,
     if kind is not None:
         _check_kind(kind)
     dst, plate, well = os.path.abspath(os.fspath(dst)), str(plate), str(well)
-    tables = _well_tables(_project(dst), plate, well)
+    tables = _well_tables(os.fspath(store) if store else _project(dst), plate, well)
     out: List[Tuple[str, str]] = []
     for name in WELL_OUTPUT_KINDS:
         if kind not in (None, name):
