@@ -502,13 +502,25 @@ def test_a_held_out_step_that_raises_the_error_rate_is_not_adopted():
     assert out["thresholds"]["used"] == _values(MANUAL)
 
 
-def test_the_frontier_figure_is_written(tmp_path):
-    pytest.importorskip("matplotlib")
+def test_the_candidate_figure_has_one_bar_panel_per_metric(tmp_path, monkeypatch):
+    plt = pytest.importorskip("matplotlib.pyplot")
     out = _knee()
     out.update({"brieflow_fair_fdr": 0.056})
-    path = ops_decode.plot_dataset_frontier(out, str(tmp_path / "frontier.png"))
-    assert (tmp_path / "frontier.png").stat().st_size > 1000 and path.endswith(".png")
-    assert (tmp_path / "frontier.svg").exists()
+    seen = []
+    real_close = plt.close
+    monkeypatch.setattr(plt, "close", lambda fig=None: (seen.append(fig), real_close(fig))[1])
+    path = ops_decode.plot_dataset_candidates(out, str(tmp_path / "bars.png"))
+    assert (tmp_path / "bars.png").stat().st_size > 1000 and path.endswith(".png")
+    assert (tmp_path / "bars.svg").exists()
+    axes = seen[-1].axes
+    assert len(axes) == 2
+    for ax in axes:
+        assert len(ax.patches) >= 2 and not ax.collections
+        assert not [line for line in ax.lines if len(set(line.get_xdata())) > 1
+                    and line.get_linestyle() != "None"]
+    assert {ax.get_ylabel() for ax in axes} == {"genotyped cells (tuning half)",
+                                                "estimated errors (tuning half)"}
+    assert not hasattr(ops_decode, "plot_dataset_frontier")
 
 
 def _reference(arrays=None, yield_=0.95, fdr=7.0, split=None, **change):
@@ -583,11 +595,11 @@ def test_the_reference_settings_are_read_and_checked():
     assert ops_settings.OPS_DEFAULTS["ops_decode_dataset_rule"] == "beat_reference"
 
 
-def test_the_figure_shades_the_region_that_beats_the_reference(tmp_path):
+def test_the_figure_adds_a_grey_reference_bar(tmp_path):
     pytest.importorskip("matplotlib")
     out = _reference(split=0.0276)
     out.update({"brieflow_fair_fdr": 7.0})
-    ops_decode.plot_dataset_frontier(out, str(tmp_path / "ref.png"))
+    ops_decode.plot_dataset_candidates(out, str(tmp_path / "ref.png"))
     assert (tmp_path / "ref.png").stat().st_size > 1000
 
 

@@ -97,8 +97,13 @@ def test_the_branch_applies_the_defaults_before_reading_the_dict(tmp_path, monke
         assert actual["cellprob_threshold"] == declared["cell_cellprob_threshold"]
         assert actual["batch_fields"] == declared["batch_fields"]
         assert actual["model_name"] == declared["cell_model_name"]
-        assert actual["postprocess_settings"] is settings
-        assert actual["illumination_settings"] is settings
+        # 7f54d67415 isolates each source folder: the dispatched settings are a
+        # per-folder copy that also carries the resolved-parameter record.
+        for dispatched_settings in (actual["postprocess_settings"],
+                                    actual["illumination_settings"]):
+            assert dispatched_settings is not settings
+            assert {k: v for k, v in dispatched_settings.items()
+                    if k != "spacr_resolved_parameters"} == dict(settings)
         if explicit is not None:
             assert actual["flow_threshold"] == explicit
     assert len(dispatched) == 2

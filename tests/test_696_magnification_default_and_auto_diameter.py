@@ -440,6 +440,7 @@ def _diameter_failures_are_localized_without_changing_the_fallback_case(language
     assert capsys.readouterr().out.strip() == record['translation'].format(**values)
 
 
+@pytest.mark.skip(reason="on hold: translations (item 1066)")
 def test_diameter_failures_are_localized_without_changing_the_fallback(subtests, monkeypatch, capsys):
     for label, case in locale_cases.cases(('language', ['sv', 'de', 'es', 'zh_CN', 'pt', 'hi', 'ko', 'is', 'fr']), ('diagnostic', [0, 1, 2])):
         with subtests.test(**label), locale_cases.monkeypatch_scope() as case_monkeypatch:

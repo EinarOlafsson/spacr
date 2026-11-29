@@ -5,8 +5,12 @@ from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+# tools/ modules import each other by bare name, so it must be importable alone.
+if str(ROOT/'tools') not in sys.path:
+    sys.path.insert(0,str(ROOT/'tools'))
 CONTRACT = ROOT/'tests/data/release_contracts/graphstyle_g1_api_sources_2026-11-23.json'
 CONTRACT_SHA256 = 'fec22abc25c7a6801a6b37fdccf39ea3d63af059ac8f1d79a16f0e29f2e7c4ce'
 

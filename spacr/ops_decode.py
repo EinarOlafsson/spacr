@@ -5355,20 +5355,18 @@ def _float(value) -> Optional[float]:
     return value if np.isfinite(value) else None
 
 
-def plot_dataset_frontier(result: Mapping[str, Any], path: str) -> str:
-    """Draw the yield and error frontier of the dataset tuner (items 1033c and 1033d).
+def plot_dataset_candidates(result: Mapping[str, Any], path: str) -> str:
+    """Draw the operating points of the dataset tuner, one bar panel per metric (item 1068).
 
-    Every grid setting on the tuning half is a grey dot (calls N against
-    estimated errors E, both on log axes), the walk up the Pareto frontier
-    a solid line, the frontier beyond the stop a dotted one, the stop a
-    filled dot, the manual thresholds a grey diamond and, when
-    ``brieflow_fair_fdr`` is given, the decoy errors of the Brieflow fair
-    FDR as a dotted line E = N x FDR / 100. With a reference
-    (``ops_brieflow_yield`` and the fair FDR) the settings that beat it on
-    both are green and the region that beats it is shaded: the cells at or
-    above its yield and, when its split-read rate is given, the errors at or
-    below its own (the reference point), otherwise only the yield; the chosen
-    point is the filled dot.
+    It replaces the scatter of one metric against another (item 1033c),
+    which the figure rules forbid. The candidates are the points on the
+    Pareto frontier plus the chosen and the manual point, ordered by cells.
+    The left panel shows the cells genotyped, the right panel the estimated
+    errors, each on its own axis with the same bars in the same order. The
+    chosen point is orange with a black outline, the manual point and the
+    Brieflow reference are grey, the others are blue (60 percent opacity).
+    When ``brieflow_fair_fdr`` is given, a black tick on the errors panel
+    marks the errors the fair FDR would allow at the same cells.
 
     :param result: from :func:`tune_dataset_thresholds` with the knee rule.
     :param path: the image to write (``.png`` or ``.svg``); an ``.svg`` is
@@ -5383,60 +5381,47 @@ def plot_dataset_frontier(result: Mapping[str, Any], path: str) -> str:
 
     grid = result.get("grid") or []
     if not (result.get("knee") and grid):
-        raise ValueError("plot_dataset_frontier needs the result of the knee rule")
-    n = np.array([r["n"] for r in grid], float)
-    e = np.maximum(np.array([r["errors"] for r in grid], float), _FIGURE_ERROR_FLOOR)
-    flag = {key: np.array([bool(r[key]) for r in grid]) for key in ("frontier", "knee", "manual")}
-    with plt.rc_context({"font.size": 8, "axes.linewidth": 0.6, "axes.spines.top": False,
-                         "axes.spines.right": False}):
-        fig, ax = plt.subplots(figsize=(3.6, 3.2))
-        ax.scatter(n, e, s=6, color="#bdbdbd", linewidths=0, label="grid settings")
-        ax.set_xscale("log")
-        ax.set_yscale("log")
-        walked = np.array([bool(r["walked"]) for r in grid])
-        walk = np.flatnonzero(flag["frontier"] & walked)
-        beyond = np.flatnonzero(flag["frontier"] & (~walked | flag["knee"]))
-        for chain, width, style, label in ((walk, 1.2, "-", "walk up the frontier"),
-                                           (beyond, 0.8, ":", "frontier beyond the stop")):
-            chain = chain[np.argsort(n[chain])]
-            if len(chain) > 1:
-                ax.plot(n[chain], e[chain], color="#4d4d4d", lw=width, ls=style, label=label)
-        fair = result.get("brieflow_fair_fdr")
-        if fair:
-            grid_n = np.linspace(n.min(), n.max(), 50)
-            ax.plot(grid_n, np.maximum(grid_n * float(fair) / 100.0, _FIGURE_ERROR_FLOOR),
-                    color="#8c6bb1", lw=0.8, ls=":", label=f"Brieflow fair FDR {float(fair):g}")
-        reference = result.get("reference") or {}
-        if reference.get("used"):
-            beating = np.array([bool(r.get("beats_reference")) for r in grid])
-            n_ref, e_ref = float(reference["n_ref"]), reference.get("errors_ref")
-            if e_ref is not None:
-                ax.scatter([n_ref], [max(float(e_ref), _FIGURE_ERROR_FLOOR)], s=22, marker="s",
-                           color="#7a5195", zorder=3, label="Brieflow reference")
-            ax.autoscale_view()
-            low, high = ax.get_xlim()[0], max(ax.get_xlim()[1], n_ref)
-            floor = ax.get_ylim()[0]
-            top = ax.get_ylim()[1] if e_ref is None else max(float(e_ref), _FIGURE_ERROR_FLOOR)
-            ax.fill_between([max(n_ref, low), high], [floor, floor], [top, top],
-                            color="#1b9e77", alpha=0.15, linewidth=0, zorder=0,
-                            label="beats Brieflow on both" if e_ref is not None
-                            else "beats the Brieflow yield")
-            if beating.any():
-                ax.scatter(n[beating], e[beating], s=8, color="#1b9e77", linewidths=0, zorder=2)
-        ax.scatter(n[flag["manual"]], e[flag["manual"]], s=28, marker="D", color="#969696",
-                   edgecolors="black", linewidths=0.5, zorder=3, label="manual")
-        ax.scatter(n[flag["knee"]], e[flag["knee"]], s=34, color="#d95f02", edgecolors="black",
-                   linewidths=0.5, zorder=4, label="chosen")
-        from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
+        raise ValueError("plot_dataset_candidates needs the result of the knee rule")
+    rows = sorted((r for r in grid if r["frontier"] or r["knee"] or r["manual"]),
+                  key=lambda r: float(r["n"]))
+    labels = [f"{float(r['ops_read_threshold']):g} / {float(r['ops_single_read_quality']):g}"
+              + (" (chosen)" if r["knee"] else "") + (" (manual)" if r["manual"] else "")
+              for r in rows]
+    colours = ["#d95f02" if r["knee"] else "#2a6f97" for r in rows]
+    edges = ["black" if r["knee"] else "none" for r in rows]
+    hatches = ["//" if r["manual"] else "" for r in rows]
+    reference = result.get("reference") or {}
+    if reference.get("used"):
+        labels.append("Brieflow")
+        colours.append("#969696")
+        edges.append("none")
+        hatches.append("")
+    fair = result.get("brieflow_fair_fdr")
+    metrics = [("n", "genotyped cells (tuning half)", [float(r["n"]) for r in rows],
+                reference.get("n_ref")),
+               ("errors", "estimated errors (tuning half)", [float(r["errors"]) for r in rows],
+                reference.get("errors_ref"))]
+    from .figures.style import figure_style
 
-        for axis in (ax.xaxis, ax.yaxis):
-            axis.set_major_locator(LogLocator(subs=(1.0, 2.0, 5.0), numticks=6))
-            axis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:,.0f}"))
-            axis.set_minor_formatter(NullFormatter())
-        ax.tick_params(axis="x", labelrotation=45)
-        ax.set_xlabel("genotyped cells (tuning half)")
-        ax.set_ylabel("estimated errors (tuning half)")
-        ax.legend(frameon=False, fontsize=7, loc="center right")
+    with figure_style("print"):
+        fig, axes = plt.subplots(1, 2, figsize=(max(4.0, 0.45 * len(labels) * 2 + 1.5), 3.2))
+        position = np.arange(len(labels))
+        for ax, (key, title, values, ref_value) in zip(axes, metrics):
+            if reference.get("used"):
+                values = values + [float(ref_value) if ref_value is not None else 0.0]
+            bars = ax.bar(position, values, 0.6, color=colours, edgecolor=edges, linewidth=0.8,
+                          alpha=0.6)
+            for bar, hatch in zip(bars, hatches):
+                bar.set_hatch(hatch)
+            if key == "errors" and fair:
+                ticks = [float(r["n"]) * float(fair) / 100.0 for r in rows]
+                ax.plot(position[:len(rows)], ticks, linestyle="none", marker="_", ms=9,
+                        mew=1.2, color="black", label=f"errors allowed at Brieflow fair FDR ({float(fair):.3g} %)")
+                ax.legend(frameon=False, fontsize=7)
+            ax.set_xticks(position)
+            ax.set_xticklabels(labels, rotation=60, ha="right", fontsize=7)
+            ax.set_xlabel("read threshold / single-read quality")
+            ax.set_ylabel(title)
         fig.tight_layout()
         fig.savefig(path, dpi=300)
         if path.lower().endswith(".png"):
@@ -5454,7 +5439,7 @@ def write_dataset_thresholds(db: str, plate: str, result: Mapping[str, Any]) -> 
     :returns: ``json`` and ``grid``, the paths of
         ``decode_thresholds_dataset_<plate>.json`` and its grid as
         ``decode_thresholds_dataset_<plate>.csv``; under the knee rule also
-        ``figure``, the frontier as ``decode_thresholds_dataset_<plate>.png``
+        ``figure``, the candidate bars as ``decode_thresholds_dataset_<plate>.png``
         (and ``.svg``), when the grid is not empty.
     """
     import pandas as pd
@@ -5465,7 +5450,7 @@ def write_dataset_thresholds(db: str, plate: str, result: Mapping[str, Any]) -> 
     _atomic_json(paths["json"], {"plate": plate, **result}, indent=1, default=str)
     pd.DataFrame(result.get("grid") or []).to_csv(paths["grid"], index=False)
     if result.get("knee") and result.get("grid"):
-        paths["figure"] = plot_dataset_frontier(
+        paths["figure"] = plot_dataset_candidates(
             result, os.path.join(folder, f"decode_thresholds_dataset_{plate}.png"))
     return paths
 
