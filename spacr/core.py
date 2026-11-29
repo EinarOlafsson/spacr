@@ -2990,6 +2990,30 @@ def _watch_measure_settings(settings):
     return measure
 
 
+def _watch_image_format(field_dir, settings):
+    """The format a watch run keeps one field's images and masks in.
+
+    Fields go to the project's ``fov.ome.zarr`` (NGFF 0.6) and their tables
+    to the spaCR store, exactly as a batch run keeps them. ``'npy'`` is kept
+    for a run that asks for it by name (``mask_image_format='npy'``, which
+    older watch projects carry) and for the field kinds whose staging is
+    still built on ``stack/`` and ``masks/`` working folders: native Z/T
+    volumes, time-lapse and Z-stack fields.
+
+    :param field_dir: the field's staging folder.
+    :param settings: the watch run settings.
+    :returns: ``'ome-zarr'``, ``'npy'`` or ``'tiff'``.
+    """
+    chosen = str(settings.get('mask_image_format') or 'ome-zarr').strip().lower()
+    if chosen != 'ome-zarr':
+        return chosen
+    if (any(_watch_truthy(settings.get(key, False))
+            for key in ('timelapse', 'z_stack', 't_stack'))
+            or os.path.exists(os.path.join(field_dir, 'conversion_map.csv'))):
+        return 'npy'
+    return 'ome-zarr'
+
+
 def _watch_analyse_field(field_dir, settings):
     """Run the chosen pipeline on one field's folder.
 
@@ -3004,12 +3028,20 @@ def _watch_analyse_field(field_dir, settings):
     run = {key: value for key, value in settings.items()
            if not str(key).startswith('watch_')}
     run.update(src=field_dir, consolidate=False, dry_run=False, test_mode=False)
-    run.update(mask_image_format='npy')
+    image_format = _watch_image_format(field_dir, settings)
+    run.update(mask_image_format=image_format)
     if _watch_truthy(run.get('t_stack', False)):
         run.update(keep_intermediate=True, delete_intermediate=False)
     preprocess_generate_masks(run)
     merged = os.path.join(field_dir, 'merged')
-    if not os.path.isdir(merged) or not _overlay_candidates(merged):
+    if image_format == 'ome-zarr':
+        from .image_store import _list_fields
+
+        if not _list_fields(os.path.join(field_dir, 'fov.ome.zarr')):
+            raise RuntimeError('Make Masks wrote no field to fov.ome.zarr for '
+                               'this field; the log above says why.')
+        merged = field_dir
+    elif not os.path.isdir(merged) or not _overlay_candidates(merged):
         raise RuntimeError('Make Masks wrote no merged stack for this field; '
                            'the log above says why.')
     pipeline = str(settings.get('watch_pipeline') or 'mask')
@@ -3293,6 +3325,74 @@ def _watch_merge_store(field_project, combined, key):
     return True
 
 
+def _watch_collect_fields(field_dir, work):
+    """Append one analysed field's images and masks to the watch project store.
+
+    The field's own ``fov.ome.zarr`` (written by Make Masks, closed before
+    this runs) is copied into ``<work>/fov.ome.zarr`` through
+    :class:`spacr.image_store.PlateWriter`: the ledger is refreshed first
+    (another process may have committed fields), a field already committed
+    is left alone, and a field a killed run left half
+    written is written again whole. Pixels and labels are copied exactly.
+
+    :param field_dir: the field's staging folder.
+    :param work: the ``spacr_watch`` folder.
+    :returns: the store keys written now.
+    """
+    import json
+
+    from .image_store import PlateWriter, read_image, read_labels
+
+    source = os.path.join(field_dir, 'fov.ome.zarr')
+    with open(os.path.join(source, 'zarr.json'), encoding='utf-8') as handle:
+        attributes = json.load(handle).get('attributes', {})
+    plate = attributes['ome']['plate']['name']
+    entries = {}
+    with open(os.path.join(source, 'spacr_commits.jsonl'), encoding='utf-8') as handle:
+        for line in handle:
+            if line.strip():
+                entry = json.loads(line)
+                entries[entry['key']] = entry
+    names = None
+    for entry in entries.values():
+        if entry.get('image'):
+            with open(os.path.join(source, *entry['key'].split('/'), 'zarr.json'),
+                      encoding='utf-8') as handle:
+                channels = (json.load(handle).get('attributes', {}).get('ome', {})
+                            .get('omero', {}).get('channels') or [])
+            names = [str(item.get('label')) for item in channels] or None
+            break
+    writer = PlateWriter(work, plate, store_path=os.path.join(work, 'fov.ome.zarr'),
+                         shards=True, channel_names=names,
+                         attributes=attributes.get('spacr') or None)
+    writer.refresh()
+    written = []
+    for key, entry in sorted(entries.items()):
+        well, field = entry['well'], entry['field']
+        if writer.committed(well, field):
+            continue
+        sets = entry.get('label_sets') or {}
+        in_sets = {name for value in sets.values() for name in value.get('labels', [])}
+        labels = {name: read_labels(source, name, key=key)
+                  for name in entry.get('labels', []) if name not in in_sets}
+        image = read_image(source, key=key) if entry.get('image') else None
+        record = {name: value for name, value in entry.items()
+                  if name not in ('key', 'well', 'field', 'labels', 'image',
+                                  'label_sets', 'axes', 'label_axes')}
+        writer.write_field(well, field, image, labels, record=record,
+                           axes=entry.get('axes'), label_axes=entry.get('label_axes'))
+        for set_name, value in sorted(sets.items()):
+            writer.commit_labels(
+                well, field,
+                {name: read_labels(source, name, key=key) for name in value['labels']},
+                set_name=set_name,
+                record={k: v for k, v in value.items() if k != 'labels'},
+                label_axes=entry.get('label_axes'))
+        written.append(key)
+    writer.refresh()
+    return written
+
+
 def _watch_collect(field_dir, work, key, database_snapshot=None):
     """Gather one analysed field into the watch folder's combined outputs.
 
@@ -3305,6 +3405,8 @@ def _watch_collect(field_dir, work, key, database_snapshot=None):
     :param key: the field key.
     :param database_snapshot: optional closed SQLite snapshot captured after analysis.
     """
+    if os.path.isfile(os.path.join(field_dir, 'fov.ome.zarr', 'spacr_commits.jsonl')):
+        _watch_collect_fields(field_dir, work)
     merged = os.path.join(field_dir, 'merged')
     if os.path.isdir(merged):
         target = os.path.join(work, 'merged')
@@ -3500,6 +3602,15 @@ def _watch_collection_artifacts(field_dir, *, volume_plan=None,
             if os.path.dirname(name) == 'merged' and name.endswith('.npy')
             } != set(native_series_plan['stacks']):
         raise ValueError('Collection native series per-time merged inventory is incomplete.')
+    field_store = os.path.join(field_dir, 'fov.ome.zarr')
+    if os.path.isdir(field_store) and not os.path.islink(field_store):
+        for folder, _dirs, files in os.walk(field_store, followlinks=False):
+            for name in sorted(files):
+                if name == '.spacr_commits.jsonl.lock':
+                    continue
+                path = os.path.join(folder, name)
+                relative = os.path.relpath(path, field_dir).replace(os.sep, '/')
+                artifacts[relative] = _watch_artifact_sha256(path)
     tracks = os.path.join(field_dir, 'tracks')
     if os.path.lexists(tracks) and (os.path.islink(tracks) or not os.path.isdir(tracks)):
         raise ValueError('Collection tracks output must be a regular directory.')
