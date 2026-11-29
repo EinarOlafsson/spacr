@@ -44,7 +44,7 @@ STYLE_CHOICES = {
     "palette": ("reference", "colorblind", "deep", "muted", "pastel", "bright", "dark"),
     "format": ("pdf", "png", "svg", "tiff"),
     "also_save": ("none", "pdf", "png", "svg", "tiff"),
-    "colormap": ("viridis", "cividis", "plasma", "inferno", "magma",
+    "colormap": ("Blues", "viridis", "cividis", "plasma", "inferno", "magma",
                  "coolwarm", "RdBu_r"),
     "bins": ("auto", "sturges", "fd", "scott", "sqrt"),
     "error_bars": ("sem", "sd", "ci", "ci95", "none"),
