@@ -1404,6 +1404,7 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'ops_decode_qc_seed',
     'ops_decode_qc_split',
     'ops_decode_quality_weighted',
+    'ops_decode_revote',
     'ops_decode_runner_up',
     'ops_decode_skip_unplaced_sites',
     'ops_decode_split_guard',

@@ -2703,6 +2703,8 @@ def _candidate_calls(candidates: Mapping[str, Any], floor: float,
     refused: Dict[int, str] = {}
     pixel = _fallback_pixels(votes["pixel"][pixel_quality], votes, primary, refused)
     out = _assemble_calls(primary, pixel, votes, decoys)
+    if votes.get("ring") is not None:
+        out["ring"] = votes["ring"]
     if votes.get("bleed_gate"):
         out["pixel_refused"] = _refusal_counts(refused, votes["owned"])
     if votes["tallies"] is not None:

@@ -271,18 +271,16 @@ def test_a_separate_cell_model_is_built_and_an_unreadable_field_is_skipped(
     assert report["unreadable"][0][0].endswith("Site-1.tif")
 
 
-def test_measuring_without_masks_writes_an_empty_table(tmp_path, models):
+def test_measuring_without_masks_refuses_up_front(tmp_path, models):
     tiles = _write_fields(tmp_path / "pheno", sites=(0,))
     db = str(tmp_path / "measurements.db")
     _placed(db, sites=(0,))
     index = ops_engine._index_tiles(str(tiles), "uncycled")
-    report = ops_engine._ph_fields(db, PLATE, "A1", index["A1"], SETTINGS,
-                                   False, str(tmp_path), segment=False,
-                                   measure=True)
-    assert report["ph_measure"]["measured"] == 0
-    assert report["ph_measure"]["cells"] == 0
-    table = pd.read_parquet(tmp_path / "ops_phenotype_cells_A1.parquet")
-    assert len(table) == 0 and {"plate", "well", "site"} <= set(table.columns)
+    with pytest.raises(ValueError, match="ph_segment"):
+        ops_engine._ph_fields(db, PLATE, "A1", index["A1"], SETTINGS,
+                              False, str(tmp_path), segment=False,
+                              measure=True)
+    assert not (tmp_path / "ops_phenotype_cells_A1.parquet").exists()
 
 
 def test_the_measure_worker_reports_a_field_it_cannot_read(tmp_path):
