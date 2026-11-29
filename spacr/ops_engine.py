@@ -4153,6 +4153,8 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     constants back however the parent was configured; a threshold set in the
     parent and read here would apply on one worker and not on eight.
     """
+    if task.get("revote"):
+        return _revote_field(task)
     from scipy import ndimage
 
     from .ops_cycles import (FFT_BACKEND, FFT_PRECISION, _fft_backend_used,
@@ -4511,6 +4513,66 @@ def _write_field_diagnostics(task: Mapping[str, Any], field, filtered,
     return path
 
 
+def _revote_field(task: Mapping[str, Any]) -> Dict[str, Any]:
+    """One field of a revote: its calls from its stored field cache, no images (item 1063).
+
+    The evidence is read as :func:`spacr.ops_decode.decode_cached_well`
+    reads it (:func:`spacr.ops_decode._cached_evidence`, with the stored SBS
+    cells where the rule needs them and the cache holds none), and the calls
+    are made by :func:`_rule_a_from_evidence`, the code a decode makes them
+    with, so the genotype tables of a revote are those a decode under the
+    same settings writes.
+
+    :param task: the field task, with ``revote`` (the ``site<NNNN>.npz``
+        cache, or None when the decode stored none for the field),
+        ``revote_cells`` (``(store, well)`` of the stored SBS cells, or None)
+        and ``rule_a``.
+    :returns: the field result :func:`_decode_field` returns, ``skipped`` for
+        a field with no cache; the alignment keys a revote cannot know are
+        empty and ``max_channel_shift`` is None.
+    """
+    from .ops_decode import _cached_evidence
+
+    started = time.perf_counter()
+    site, cycles = task["site"], list(task["cycles"])
+    base = {"site": site, "unreadable": [], "missing": []}
+    path = task["revote"]
+    if not path or not os.path.isfile(str(path)):
+        return {**base, "skipped": "no field cache to revote from"}
+    rule = task["rule_a"]
+    with np.load(path) as stored:
+        has_cells = "cell_labels" in stored.files
+    evidence = _cached_evidence(path, rule, None if has_cells else task.get("revote_cells"))
+    values = np.asarray(evidence["values"])
+    kept = ([c for i, c in enumerate(cycles) if not np.isnan(values[:, i]).all()]
+            if len(values) else cycles)
+    base.update(kept=kept, refused=[], refused_channels=[], spot_replaced=[],
+                registration_backend=None)
+    if len(kept) < _MIN_CYCLES:
+        return {**base, "skipped": f"{len(kept)} usable cycles"}
+    result = _rule_a_from_evidence(task, rule, evidence, None, None, len(kept), None)
+    return {**base, **result,
+            "seconds": {"revote": round(time.perf_counter() - started, 2)}}
+
+
+def _revote_report(settings: Mapping[str, Any], cache_folder: str, tasks) -> Dict[str, Any]:
+    """The provenance of a revote, for the decode block of ``ops_report.json`` (item 1063).
+
+    :param settings: the resolved settings the well was revoted under.
+    :param cache_folder: the field caches it read.
+    :param tasks: the field tasks.
+    :returns: ``revote`` True, ``source_cache``, ``fields_cached`` (the
+        fields with a cache), ``settings_digest`` (sha256 of the settings)
+        and ``code_sha`` (the spaCR checkout, None when not a checkout).
+    """
+    from .run_journal import _git_hash
+
+    plain = json.loads(json.dumps(dict(settings), default=str))
+    return {"revote": True, "source_cache": os.path.abspath(cache_folder),
+            "fields_cached": sum(1 for t in tasks if t.get("revote")),
+            "settings_digest": _digest_of(plain), "code_sha": _git_hash()}
+
+
 def _decode_field_rule_a(task: Mapping[str, Any], field, arrays: Dict[str, np.ndarray],
                          spotnet, margin: int, gpu: bool) -> Dict[str, Any]:
     """The rest of :func:`_decode_field` under the item-873 decode rules.
@@ -4539,8 +4601,7 @@ def _decode_field_rule_a(task: Mapping[str, Any], field, arrays: Dict[str, np.nd
     """
     from scipy import ndimage
 
-    from .ops_decode import (field_evidence, save_field_cache, _CACHE_FLOOR,
-                             _field_shuffle_counts)
+    from .ops_decode import field_evidence, _CACHE_FLOOR
     from .ops_sbs import estimate_read_locations, find_peaks
 
     rule = task["rule_a"]
@@ -4549,19 +4610,6 @@ def _decode_field_rule_a(task: Mapping[str, Any], field, arrays: Dict[str, np.nd
     if (read_mode == "log" and not rule.get("features")
             and not rule.get("store_values_raw")):
         stack = None
-    weighting = rule.get("read_weight")
-    from .ops_decode import _rule_pixel_ownership
-
-    neighboured = bool((weighting and weighting["neighbour_discount"] != 1.0) or (
-        rule.get("pixels") and _rule_pixel_ownership(rule) == "read_rule"))
-    cell_mask = task.get("cell_labels") is not None
-    if neighboured and not cell_mask:
-        from .ops_decode import _neighbour_reach
-        from .ops_sbs import _disc_neighbours
-
-        rule = {**rule, "neighbours": _disc_neighbours(
-            task["ids"], task["centroids"], task["areas"],
-            _neighbour_reach(rule, rule["footprint"]))}
     score = estimate_read_locations(filtered)
     if spotnet is not None:
         peaks = np.asarray(spotnet).reshape(-1, 2)
@@ -4583,18 +4631,73 @@ def _decode_field_rule_a(task: Mapping[str, Any], field, arrays: Dict[str, np.nd
         features=bool(rule.get("features")))
     if task.get("fallback_cells") is not None:
         evidence = _with_fallback_cells(evidence, task)
+    del filtered, score
+    shift = int(max([abs(v) for per in field.channel_shifts.values()
+                     for pair in per for v in pair] + [0]))
+    return _rule_a_from_evidence(task, rule, evidence, stack, field, len(field.kept), shift)
+
+
+def _rule_a_from_evidence(task: Mapping[str, Any], rule: Mapping[str, Any],
+                          evidence: Dict[str, Any], stack, field, n_cycles: int,
+                          max_channel_shift: Optional[int]) -> Dict[str, Any]:
+    """The calls of one field from its evidence: the part of a decode a revote repeats (item 1063).
+
+    Everything after the spots are measured: the neighbours, the calls or
+    the auto candidates, the never and shuffled controls and the field
+    cache. A decode reaches it from :func:`_decode_field_rule_a`; a revote
+    (``ops_decode_revote``) from the stored field cache
+    (:func:`_revote_field`), so both call one code.
+
+    :param task: the field task.
+    :param rule: the field rule.
+    :param evidence: the field evidence (:func:`spacr.ops_decode.field_evidence`
+        or its cache).
+    :param stack: the aligned stack, or None; the raw reads are measured on
+        it, or taken from the cached ``values_raw`` when it is None.
+    :param field: the aligned field (its ``kept`` cycles), or None in a revote.
+    :param n_cycles: the cycles the field kept.
+    :param max_channel_shift: the largest channel shift, None when not known.
+    :returns: as :func:`_decode_field_rule_a`.
+    """
+    from .ops_decode import _field_shuffle_counts, _rule_pixel_ownership, save_field_cache
+
+    weighting = rule.get("read_weight")
+    neighboured = bool((weighting and weighting["neighbour_discount"] != 1.0) or (
+        rule.get("pixels") and _rule_pixel_ownership(rule) == "read_rule"))
+    cell_mask = task.get("cell_labels") is not None \
+        or str(np.asarray(evidence.get("read_assignment", ""))) == "cell_mask"
+    if neighboured and not cell_mask:
+        from .ops_decode import _neighbour_reach
+        from .ops_sbs import _disc_neighbours
+
+        rule = {**rule, "neighbours": _disc_neighbours(
+            task["ids"], task["centroids"], task["areas"],
+            _neighbour_reach(rule, rule["footprint"]))}
+    auto = rule.get("auto")
+    spots = list(auto.get("spot_thresholds") or ()) if auto else []
+    read_mode = rule.get("read_mode", "log")
+
+    def raw_values():
+        """The raw reads: measured on the stack, or the cached ``values_raw``."""
+        if stack is None:
+            if "values_raw" not in evidence:
+                raise ValueError(f"site {task['site']}: ops_read_mode '{read_mode}' or "
+                                 "ops_store_values_raw needs the raw reads, and this field "
+                                 "cache holds no values_raw to revote from")
+            return np.asarray(evidence["values_raw"])
+        return _field_raw_values(stack, evidence, task, field)
+
     if neighboured and cell_mask:
         from .ops_decode import _neighbour_reach, cached_neighbours
 
         rule = {**rule, "neighbours": cached_neighbours(
             evidence, _neighbour_reach(rule, rule["footprint"]))}
-    del filtered, score
     if read_mode == "log":
         if rule.get("store_values_raw"):
-            evidence["values_raw"] = _field_raw_values(stack, evidence, task, field)
+            evidence["values_raw"] = raw_values()
         calls = _rule_a_calls(evidence, rule, auto, spots, task)
     else:
-        raw = _field_raw_values(stack, evidence, task, field)
+        raw = raw_values()
         evidence["values_raw"] = raw
         raw_evidence = {**evidence, "values": raw}
         if read_mode == "raw":
@@ -4650,14 +4753,13 @@ def _decode_field_rule_a(task: Mapping[str, Any], field, arrays: Dict[str, np.nd
             crosstalk=str(task.get("crosstalk") or "none"))
             for mode_evidence, mode_rule in modes]
         calls["shuffled"] = shuffled[0] if len(shuffled) == 1 else np.stack(shuffled)
-    out = {"n_cycles": len(field.kept), "spots": calls["reads"],
+    out = {"n_cycles": n_cycles, "spots": calls["reads"],
            "attributed": calls["reads_near"] - calls["reads_ambiguous"],
            "ambiguous": calls["reads_ambiguous"], "exact": None,
            ("candidates" if auto else "rule_a"): calls,
            "ids": np.zeros(0, np.int64), "calls": [],
            "quality": np.zeros(0, np.float32),
-           "max_channel_shift": int(max([abs(v) for per in field.channel_shifts.values()
-                                         for pair in per for v in pair] + [0]))}
+           "max_channel_shift": max_channel_shift}
     if rule["store_cache"] and task.get("cache_folder"):
         out["cache"] = save_field_cache(task["cache_folder"], task["site"],
                                         evidence, objects=task)
@@ -5467,6 +5569,19 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
             rule_a = None
             cache_folder = None
     sbs_options = _sbs_cell_options(settings)
+    revote = (not cells_only) and str(ops_setting(settings, "ops_decode_revote")).strip(
+        ).lower() in ("true", "1", "yes", "on")
+    if revote:
+        if rule_a is None or not cache_folder:
+            raise ValueError(f"well {well}: ops_decode_revote calls the fields again from "
+                             "their stored field caches under the item-873 decode rules "
+                             "(ops_decode_preset rule_a_s2, ops_cell_rule 'mapped' and a "
+                             "guide library); these settings do not run them")
+        if not os.path.isdir(cache_folder):
+            raise FileNotFoundError(
+                f"well {well}: ops_decode_revote reads the field caches in {cache_folder}, "
+                "which does not exist; decode the well once with ops_store_field_cache True")
+        sbs_options = None
     if cells_only and sbs_options is None:
         raise ValueError("the sbs_cells phase needs ops_sbs_cell_method 'cellpose' or "
                          "'watershed'")
@@ -5502,6 +5617,12 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
             "dapi": dapi if diagnostics_folder else None,
             **({"sbs_cells": sbs_options, "sbs_dapi": dapi} if sbs_options else {}),
         })
+    if revote:
+        store = os.path.join(_run_folder(db), "sbs", "fov.ome.zarr")
+        for task in tasks:
+            path = os.path.join(cache_folder, f"site{int(task['site']):04d}.npz")
+            task.update(revote=path if os.path.isfile(path) else None, cache_folder=None,
+                        revote_cells=(store, well) if os.path.isdir(store) else None)
 
     stored = None
     if sbs_options and not cells_only:
@@ -5582,6 +5703,8 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
             store_reads, detector, crosstalk, channel_mode, workers, started)
         if sbs_report is not None:
             report["sbs_cells"] = sbs_report
+        if revote:
+            report["revote"] = _revote_report(settings, cache_folder, tasks)
         return report
     all_ids = np.concatenate([r["ids"] for r in decoded]) if decoded else np.zeros(0, np.int64)
     all_calls = [code for r in decoded for code in r["calls"]]

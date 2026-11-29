@@ -322,6 +322,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_never_barcode_sets": "n1_n2",
     "ops_decode_skip_unplaced_sites": True,
     "ops_store_field_cache": False,
+    "ops_decode_revote": False,
     "ops_store_values_raw": False,
     "ops_read_cache_floor": 100.0,
     "ops_decode_qc": False,
@@ -987,6 +988,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_never_barcode_sets": str,
     "ops_decode_skip_unplaced_sites": bool,
     "ops_store_field_cache": bool,
+    "ops_decode_revote": bool,
     "ops_store_values_raw": bool,
     "ops_read_cache_floor": (float, int),
     "ops_decode_qc": bool,
@@ -1397,6 +1399,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_registration_backend", "ops_registration_refine_px",
         "ops_field_diagnostics", "ops_decode_skip_unplaced_sites",
         "ops_store_field_cache", "ops_store_values_raw", "ops_read_cache_floor",
+        "ops_decode_revote",
     ],
     "Base calling": [
         "ops_decode_preset", "ops_read_mode", "ops_crosstalk",
@@ -4218,6 +4221,15 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "and the fallback pixels -- to <dst_root>/<well>/decode_cache as "
         "one npz per site. The decode QC reads it. A field takes about 13 "
         "MB. Default False.",
+    "ops_decode_revote":
+        "(bool) - Call a decoded well again from its stored field caches "
+        "(<well>/decode_cache, written with ops_store_field_cache) instead of "
+        "its images: the decode phase reads each cache, applies the decode "
+        "rules of these settings and writes the same genotype tables and "
+        "reports. Use it to apply a new decode rule, such as ops_ring_owner, "
+        "to finished wells. The SBS cells are read from the run store, not "
+        "made. ops_report.json records the revote, its source cache, the "
+        "settings digest and the code. Default False. Alpha.",
     "ops_store_values_raw":
         "(bool) - With ops_read_mode 'log' (the default), also store each "
         "spot's unfiltered read per cycle and channel (values_raw, the 'raw' "
