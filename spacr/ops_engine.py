@@ -7101,15 +7101,9 @@ def _ph_mask_paths(destination: str, plate: str, well: str,
     :param mask_folder: the well subfolder of the masks.
     :returns: site to NPZ file or committed OME-Zarr field group.
     """
-    folder = os.path.join(destination, str(well), mask_folder)
-    legacy = {}
-    if os.path.isdir(folder):
-        legacy = {int(name[5:-4]): os.path.join(folder, name)
-                  for name in os.listdir(folder)
-                  if re.fullmatch(r"site-\d+\.npz", name)}
-    native = _ph_committed_fields(folder, plate, well)
-    return ({**legacy, **native} if _ph_image_format(settings) == "ome-zarr"
-            else {**native, **legacy})
+    from .ops_field_store import mask_paths
+
+    return mask_paths(destination, plate, well, settings, mask_folder)
 
 
 def _require_ph_masks(destination: str, plate: str, well: str,
@@ -7156,14 +7150,9 @@ def _ph_read_masks(path: str) -> Dict[str, np.ndarray]:
     :param path: a mask bundle or committed OME-Zarr field group.
     :returns: label names mapped to arrays, preserving dtype and values.
     """
-    if os.path.isfile(path):
-        with np.load(path, allow_pickle=False) as saved:
-            return {name: saved[name] for name in saved.files}
-    from .image_store import read_labels
+    from .ops_field_store import read_ph_masks
 
-    labels = os.path.join(path, "labels")
-    return {name: read_labels(path, name) for name in sorted(os.listdir(labels))
-            if os.path.isfile(os.path.join(labels, name, "zarr.json"))}
+    return read_ph_masks(path)
 
 
 def _ph_cells_path(destination: str, well: str) -> str:
@@ -12364,9 +12353,10 @@ def _ph_stored_field(field: Mapping[str, Any], channels: Sequence[str],
         shift = (int(secondary.get("dy") or 0), int(secondary.get("dx") or 0))
     height, width = (int(v) for v in entry["stack_shape"][:2])
     if window is None:
+        from .ops_field_store import _ph_frame_stack
+
         image = read_frame_channels(group, entry, z_projection="max")
-        planes = [image[stored.index(c)] for c in channels]
-        return _ph_projected(planes, channels, moved, shift), (height, width)
+        return _ph_frame_stack(image, entry, channels, secondary), (height, width)
     y0, y1, x0, x1 = (int(v) for v in window)
     image = read_frame_channels(group, entry, z_projection="max", window=(y0, y1, x0, x1))
     planes = []
