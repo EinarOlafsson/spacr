@@ -3689,12 +3689,18 @@ def _sbs_cell_options(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
         raise ValueError(tr("ops_sbs_cell_method must be one of {choices}; got {value}",
                             choices=list(_SBS_CELL_METHODS), value=method))
     assignment = read_assignment_setting(settings)
+    ring = _ring_needs_cells(settings)
     if method == "off":
         if assignment in ("cell_mask", "nucleus_first"):
             raise ValueError(
                 f"ops_read_assignment '{assignment}' gives reads to the SBS cells, but "
                 "ops_sbs_cell_method is 'off' and makes none; set it to 'cellpose' or "
                 "'watershed'")
+        if ring:
+            raise ValueError(
+                "ops_ring_owner with ops_ring_require_cell_label reads the SBS cell label at "
+                "each ring read, but ops_sbs_cell_method is 'off' and makes no cells; set it "
+                "to 'cellpose' or 'watershed', or set ops_ring_require_cell_label False")
         return None
     if assignment == "nucleus_first":
         _check_live_nucleus_first(settings)
@@ -3710,7 +3716,26 @@ def _sbs_cell_options(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
                      if settings.get(key) is not None}
     return {"method": method, "foreground": threshold,
             "mask_settings": mask_settings,
-            **({"assignment": assignment} if assignment != "nucleus_reach" else {})}
+            **({"assignment": assignment} if assignment != "nucleus_reach" else {}),
+            **({"ring": True} if ring else {})}
+
+
+def _ring_needs_cells(settings: Mapping[str, Any]) -> bool:
+    """Whether the ring owner rule of item 1061 reads the SBS cell labels.
+
+    :param settings: the settings.
+    :returns: True with ``ops_ring_owner`` and ``ops_ring_require_cell_label`` on.
+    """
+    from .ops_decode import RING_OWNER_DEFAULTS
+
+    def flag(key):
+        """One ring setting as a boolean, its default when missing or empty."""
+        got = settings.get(key)
+        got = RING_OWNER_DEFAULTS[key] if got is None or got == "" else got
+        return got.strip().lower() not in ("false", "0", "no", "off") \
+            if isinstance(got, str) else bool(got)
+
+    return flag("ops_ring_owner") and flag("ops_ring_require_cell_label")
 
 
 def _check_live_nucleus_first(settings: Mapping[str, Any]) -> None:
@@ -4194,7 +4219,8 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
             return {**base, "seconds": {k: round(v, 2) for k, v in ticks.items()}}
         if task["sbs_cells"].get("assignment") == "cell_mask":
             task = {**task, "cell_labels": sbs_cells["cells"]}
-        elif task["sbs_cells"].get("assignment") == "nucleus_first":
+        elif task["sbs_cells"].get("assignment") == "nucleus_first" \
+                or task["sbs_cells"].get("ring"):
             task = {**task, "fallback_cells": sbs_cells["cells"]}
 
     tick = time.perf_counter()

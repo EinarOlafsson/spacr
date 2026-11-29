@@ -387,6 +387,10 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # Item 1052 (alpha): the nucleus_first bleed gate (no schema row: default unchanged).
     "ops_nucleus_first_bleed_curve", "ops_nucleus_first_max_bleed",
     "ops_nucleus_first_min_reads",
+    # Item 1061 (alpha): the ring owner rule (no schema row: off by default).
+    "ops_ring_owner", "ops_ring_margin_px", "ops_ring_min_px", "ops_ring_max_px",
+    "ops_ring_max_reads", "ops_ring_require_cell_label", "ops_ring_core_empty",
+    "ops_ring_bleed_gate",
     # L5 audit, schema 965: the ring of the outside profiling family.
     "profile_outside_rule", "ops_ph_profile_outside_rule",
     # Merge 4: one size-filter boundary rule; the legacy rule is kept for old files.

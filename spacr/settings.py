@@ -9520,6 +9520,11 @@ ALPHA_FEATURES = {
     1042: {
         'settings': ('ops_decode_qc_bleed_panel',),
     },
+    1061: {
+        'settings': ('ops_ring_owner', 'ops_ring_margin_px', 'ops_ring_min_px',
+                     'ops_ring_max_px', 'ops_ring_max_reads', 'ops_ring_require_cell_label',
+                     'ops_ring_core_empty', 'ops_ring_bleed_gate'),
+    },
     1052: {
         'settings': ('ops_nucleus_first_bleed_curve', 'ops_nucleus_first_max_bleed',
                      'ops_nucleus_first_min_reads'),

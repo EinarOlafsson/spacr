@@ -279,6 +279,14 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_nucleus_first_bleed_curve": "fit",
     "ops_nucleus_first_max_bleed": 0.5,
     "ops_nucleus_first_min_reads": 1.0,
+    "ops_ring_owner": False,
+    "ops_ring_margin_px": 2.0,
+    "ops_ring_min_px": 3.0,
+    "ops_ring_max_px": 7.0,
+    "ops_ring_max_reads": 2,
+    "ops_ring_require_cell_label": True,
+    "ops_ring_core_empty": True,
+    "ops_ring_bleed_gate": False,
     "ops_decode_pixel_fallback": False,
     "ops_pixel_read_gate": True,
     "ops_pixel_percentile": 97.0,
@@ -936,6 +944,14 @@ OPS_TYPES: Dict[str, object] = {
     "ops_nucleus_first_bleed_curve": str,
     "ops_nucleus_first_max_bleed": (float, int),
     "ops_nucleus_first_min_reads": (float, int),
+    "ops_ring_owner": bool,
+    "ops_ring_margin_px": (float, int),
+    "ops_ring_min_px": (float, int),
+    "ops_ring_max_px": (float, int),
+    "ops_ring_max_reads": int,
+    "ops_ring_require_cell_label": bool,
+    "ops_ring_core_empty": bool,
+    "ops_ring_bleed_gate": bool,
     "ops_decode_pixel_fallback": bool,
     "ops_pixel_read_gate": bool,
     "ops_pixel_percentile": (float, int),
@@ -1404,6 +1420,11 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_sbs_cell_method", "ops_sbs_cell_model", "ops_sbs_cell_threshold",
         "ops_read_assignment", "ops_nucleus_first_bleed_curve",
         "ops_nucleus_first_max_bleed", "ops_nucleus_first_min_reads",
+    ],
+    "Ring owner α": [
+        "ops_ring_owner", "ops_ring_margin_px", "ops_ring_min_px", "ops_ring_max_px",
+        "ops_ring_max_reads", "ops_ring_require_cell_label", "ops_ring_core_empty",
+        "ops_ring_bleed_gate",
     ],
     "Pixel fallback": [
         "ops_decode_pixel_fallback", "ops_pixel_read_gate",
@@ -3949,6 +3970,37 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "naming its guide that must be left once the reads the bleed curve "
         "gives to a neighbour are taken off. Only read under "
         "ops_read_assignment 'nucleus_first'. Default 1. Alpha.",
+    "ops_ring_owner":
+        "(bool) - Call more nuclei: an owned nucleus with no read in its core "
+        "may take up to ops_ring_max_reads exact reads from the ring around "
+        "it (beyond ops_ring_min_px, up to ops_ring_max_px) when the next "
+        "nucleus is at least ops_ring_margin_px farther and the SBS cell "
+        "label at the read is that nucleus. Admitted reads vote as reads at "
+        "the footprint edge. Only under ops_read_assignment 'nucleus_reach'. "
+        "Default False. Alpha.",
+    "ops_ring_margin_px":
+        "(float) - Higher admits fewer ring reads: how much farther, in "
+        "pixels, the next-nearest nucleus must be than the nucleus a ring "
+        "read goes to. Default 2. Alpha.",
+    "ops_ring_min_px":
+        "(float) - The inner edge of the ring, in pixels beyond the nucleus "
+        "boundary; reads up to it are the core. Default 3. Alpha.",
+    "ops_ring_max_px":
+        "(float) - The outer edge of the ring, in pixels beyond the nucleus "
+        "boundary; farther reads are never admitted. Default 7. Alpha.",
+    "ops_ring_max_reads":
+        "(int) - The most admitted ring reads a nucleus may have; a nucleus "
+        "with more is refused as a likely sink of neighbour reads. Default 2. Alpha.",
+    "ops_ring_require_cell_label":
+        "(bool) - Admit a ring read only when the SBS cell label at the read "
+        "is its nucleus. Needs the SBS cells (ops_sbs_cell_method); without "
+        "them the decode refuses. Default True. Alpha.",
+    "ops_ring_core_empty":
+        "(bool) - Give ring reads only to a nucleus with no exact read in its "
+        "core. Default True. Alpha.",
+    "ops_ring_bleed_gate":
+        "(bool) - Also refuse a ring read whose guide is the read call of "
+        "the next-nearest nucleus, a likely bleed read. Default False. Alpha.",
     "ops_prefix_bleed_in_recipe":
         "(bool) - Under ops_prefix_quality_method 'recipe_simple', ignore a "
         "minority barcode that has the most reads in a touching cell when "

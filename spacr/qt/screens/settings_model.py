@@ -2358,7 +2358,7 @@ _APP_CATEGORY_PARENTS["ops"] = {
         "Stitching", "Placement seeds", "Nuclei segmentation")},
     **{title: "OPS decoding" for title in (
         "Spot detection & registration", "Base calling", "Read assignment",
-        "SBS cells α", "Pixel fallback", "Decoys & auto thresholds",
+        "SBS cells α", "Ring owner α", "Pixel fallback", "Decoys & auto thresholds",
         "Call quality & confidence", "Spacer-prefix library",
         "Spacer-prefix FDR & tuning", "Prefix FDR sweep", "Grid search",
         "Comparison with other pipelines")},
@@ -3075,6 +3075,10 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "Cellpose or a seeded watershed on the base channels, stored with "
         "the other OPS labels, and whether reads go to the cell they lie in "
         "instead of the nearest nucleus. Off by default, which decodes as before.",
+    "RING OWNER Α":
+        "Alpha: a nucleus with no read in its core may take a few reads from "
+        "the ring around it, when the next nucleus is clearly farther and "
+        "the SBS cell label agrees. Off by default, which decodes as before.",
     "PIXEL FALLBACK":
         "For a nucleus no read reached, call the brightest nearby pixels "
         "like reads, with its own percentile, radius, pixel count, share and "

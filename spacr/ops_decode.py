@@ -378,6 +378,9 @@ def decode_rule(settings: Mapping[str, Any]) -> Dict[str, Any]:
         rule["read_assignment"] = "cell_mask"
     elif assignment == "nucleus_first":
         rule.update(_nucleus_first_rule(settings, bool(rule["active"])))
+    ring = ring_owner_rule(settings, assignment, bool(rule["active"]))
+    if ring is not None:
+        rule["ring"] = ring
     weighting = _read_weighting(settings)
     unavailable = False
     if weighting is not None:
@@ -466,6 +469,108 @@ def _nucleus_first_rule(settings: Mapping[str, Any], active: bool) -> Dict[str, 
     if model is not None:
         out["bleed_model"] = model
     return out
+
+
+#: The settings of the ring owner rule (``ops_ring_owner``, item 1061) and
+#: their defaults; the rule is off by default, so a decode that does not
+#: ask for it has no ``ring`` key in its rule and decodes as before.
+RING_OWNER_DEFAULTS: Dict[str, Any] = {
+    "ops_ring_owner": False, "ops_ring_margin_px": 2.0, "ops_ring_min_px": 3.0,
+    "ops_ring_max_px": 7.0, "ops_ring_max_reads": 2, "ops_ring_require_cell_label": True,
+    "ops_ring_core_empty": True, "ops_ring_bleed_gate": False}
+
+
+def ring_owner_rule(settings: Mapping[str, Any], assignment: str = "nucleus_reach",
+                    active: bool = True) -> Optional[Dict[str, Any]]:
+    """The ring owner rule of item 1061, or None when ``ops_ring_owner`` is off.
+
+    :param settings: the resolved settings, read for the ``ops_ring_*`` keys
+        (:data:`RING_OWNER_DEFAULTS` when missing or empty).
+    :param assignment: the read assignment (:func:`read_assignment_setting`);
+        the rule acts on 'nucleus_reach' only.
+    :param active: whether the decode rules are on.
+    :returns: ``min_px``, ``max_px``, ``margin``, ``max_reads``,
+        ``require_cell_label``, ``core_empty`` and ``bleed_gate``.
+    :raises ValueError: when the decode rules are off, under another read
+        assignment, or for a ring that does not lie beyond the core.
+    """
+    def value(key):
+        """One ring setting, its default when missing or empty."""
+        got = settings.get(key)
+        return RING_OWNER_DEFAULTS[key] if got is None or got == "" else got
+
+    def flag(key):
+        """One ring setting as a boolean; 'false', '0', 'no' and 'off' are False."""
+        got = value(key)
+        return got.strip().lower() not in ("false", "0", "no", "off") \
+            if isinstance(got, str) else bool(got)
+
+    if not flag("ops_ring_owner"):
+        return None
+    if not active:
+        raise ValueError("ops_ring_owner acts in the calls of the decode rules; turn them on, for "
+                         "example with ops_decode_preset 'rule_a_s2'")
+    if assignment != "nucleus_reach":
+        raise ValueError("ops_ring_owner acts on ops_read_assignment 'nucleus_reach' only; "
+                         f"got {assignment!r}")
+    try:
+        ring = {"min_px": float(value("ops_ring_min_px")),
+                "max_px": float(value("ops_ring_max_px")),
+                "margin": float(value("ops_ring_margin_px")),
+                "max_reads": int(float(value("ops_ring_max_reads")))}
+    except (TypeError, ValueError):
+        raise ValueError("ops_ring_min_px, ops_ring_max_px, ops_ring_margin_px and "
+                         "ops_ring_max_reads must be numbers") from None
+    if not 0 <= ring["min_px"] < ring["max_px"] or ring["max_reads"] < 1:
+        raise ValueError("ops_ring_owner needs 0 <= ops_ring_min_px < ops_ring_max_px and "
+                         f"ops_ring_max_reads of 1 or more; got {ring}")
+    ring.update({"require_cell_label": flag("ops_ring_require_cell_label"),
+                 "core_empty": flag("ops_ring_core_empty"),
+                 "bleed_gate": flag("ops_ring_bleed_gate")})
+    return ring
+
+
+def _ring_reads(evidence: Mapping[str, Any], rule: Mapping[str, Any], selected: np.ndarray,
+                gap: np.ndarray, first: np.ndarray, owned_first: np.ndarray,
+                own: np.ndarray, codes: Sequence[str], matcher, called) -> Dict[str, Any]:
+    """The ring reads the ring owner rule admits in one field (item 1061).
+
+    :param evidence: the field evidence or cache; ``id1`` and, with
+        ``require_cell_label``, ``cell_labels`` (values the object ids) and
+        ``peaks`` are read.
+    :param rule: the decode rule, with ``ring`` (:func:`ring_owner_rule`).
+    :param selected: the spots above the read threshold.
+    :param gap: their gaps.
+    :param first: their nearest nucleus.
+    :param owned_first: whether the field owns it.
+    :param own: the owned reads of the core rule.
+    :param codes: their called barcodes.
+    :param matcher: from :func:`matcher_for`; its barcodes are the exact set.
+    :param called: nucleus -> called guide for the bleed gate, or None.
+    :returns: :func:`spacr.point_ownership.ring_admission`.
+    :raises ValueError: when the cell label is required and the field holds
+        no cell labels.
+    """
+    from .point_ownership import ring_admission
+
+    ring = rule["ring"]
+    labels = None
+    if ring["require_cell_label"]:
+        if "cell_labels" not in evidence:
+            raise ValueError(
+                "ops_ring_owner with ops_ring_require_cell_label needs the SBS cell masks: "
+                "this field holds no cell labels. Decode with ops_sbs_cell_method "
+                "'cellpose' or 'watershed', replay with cell_store set to the "
+                "sbs/fov.ome.zarr of the run, or set ops_ring_require_cell_label False")
+        _, ids = cell_ids(np.asarray(evidence["peaks"])[selected], evidence["cell_labels"])
+        labels = ids[:, 0]
+    known = matcher.known
+    return ring_admission(
+        gap, first, np.asarray(evidence["id1"])[selected], owned_first,
+        np.fromiter((code in known for code in codes), bool, len(codes)), own,
+        min_px=ring["min_px"], max_px=ring["max_px"], margin=ring["margin"],
+        max_reads=ring["max_reads"], labels=labels, core_empty=ring["core_empty"],
+        guides=np.asarray(codes, dtype=object), called=called)
 
 
 def bleed_model_setting(curve: str) -> Optional[Dict[str, Any]]:
@@ -1288,6 +1393,8 @@ def field_calls(evidence: Mapping[str, np.ndarray], rule: Mapping[str, Any],
     pixel = (_fallback_pixels(votes["pixel"][rule["pixel_quality"]], votes, primary,
                               refused) if rule["pixels"] else {})
     out = _assemble_calls(primary, pixel, votes, decoys)
+    if votes.get("ring") is not None:
+        out["ring"] = votes["ring"]
     if votes.get("bleed_gate"):
         out["pixel_refused"] = _refusal_counts(refused, votes["owned"])
     if rule.get("read_stage"):
@@ -1625,6 +1732,21 @@ def _field_votes(evidence: Mapping[str, np.ndarray], rule: Mapping[str, Any],
     first = np.asarray(evidence["id0"])[selected]
     owned_first = np.asarray(evidence["owned0"])[selected]
     near, ambiguous, own = ownership_of(gap, owned_first, rule, footprint)
+    ring = None
+    if rule.get("ring"):
+        called = None
+        if rule["ring"]["bleed_gate"]:
+            core = _field_votes(
+                evidence, {k: v for k, v in rule.items() if k != "ring"}, library, matcher,
+                threshold=threshold, footprint=footprint, max_distance=max_distance,
+                min_fraction=min_fraction, single_read_quality=single_read_quality,
+                pixel_qualities=(), crosstalk=crosstalk, evidence_rows=False)
+            called = {int(o): hit["guide"] for o, hit in core["primary"].items()}
+        ring = _ring_reads(evidence, rule, selected, gap, first, owned_first, own, codes,
+                           matcher, called)
+        own = own | ring["admitted"]
+        gap = gap.copy()
+        gap[ring["admitted"], 0] = float(footprint)
     rows = np.flatnonzero(own)
     objects = first[rows]
     distance = max(int(max_distance), 1) if rule["runner_up"] else int(max_distance)
@@ -1691,6 +1813,9 @@ def _field_votes(evidence: Mapping[str, np.ndarray], rule: Mapping[str, Any],
             extra["read_tops"] = _read_tops(tally, first, codes, near & ~owned_first
                                             & (bool(rule["territory"]) | ~ambiguous)
                                             & (first >= 0), matcher)
+    if ring is not None:
+        extra["ring"] = {"reads": int(ring["ring"].sum()),
+                         "admitted": int(ring["admitted"].sum()), "refused": ring["refused"]}
     return {**extra, "primary": primary, "pixel": pixel, "tallies": tallies,
             "named": named, "pixel_gate": gate, "short_share": short_share,
             "split": _split_reads(first[inside], [codes[i] for i in inside], matcher),
@@ -3807,7 +3932,11 @@ def _cached_evidence(path: str, rule: Mapping[str, Any],
     :param path: the ``site<NNNN>.npz`` field cache.
     :param rule: the rule; under ``ops_read_assignment`` 'cell_mask' the
         reads go to the stored cells (:func:`_stored_cell_evidence`).
-    :param cells: ``(store, well)`` of the stored SBS cells, or None.
+    :param cells: ``(store, well)`` of the stored SBS cells, or None. Under
+        ``ops_ring_owner`` with ``ops_ring_require_cell_label`` (item 1061)
+        a cache of the nucleus reach takes them as its ``cell_labels``, as
+        'nucleus_first' does; a cache that holds them keeps its own when
+        none are given.
     :returns: the evidence, every array read into memory.
     """
     with np.load(path) as stored:
@@ -3815,6 +3944,9 @@ def _cached_evidence(path: str, rule: Mapping[str, Any],
     if _read_assignment_of(rule) == "cell_mask":
         evidence = _stored_cell_evidence(evidence, int(os.path.basename(path)[4:8]), cells)
     elif _read_assignment_of(rule) == "nucleus_first":
+        evidence = _nucleus_first_evidence(evidence, int(os.path.basename(path)[4:8]), cells)
+    elif (rule.get("ring") or {}).get("require_cell_label") and (
+            cells is not None or "cell_labels" in evidence):
         evidence = _nucleus_first_evidence(evidence, int(os.path.basename(path)[4:8]), cells)
     return evidence
 
@@ -4020,7 +4152,8 @@ def decode_cached_well(cache_folder: str, settings: Mapping[str, Any],
         rule["bleed_model"] = _fit_bleed_model(paths, rule, library, decoys, crosstalk,
                                                resolved)
     jobs = [(path, rule, library, decoys, crosstalk) for path in paths]
-    if _read_assignment_of(rule) in ("cell_mask", "nucleus_first") and cell_store is not None:
+    if (_read_assignment_of(rule) in ("cell_mask", "nucleus_first")
+            or (rule.get("ring") or {}).get("require_cell_label")) and cell_store is not None:
         name = well or os.path.basename(os.path.dirname(os.path.abspath(cache_folder)))
         jobs = [(*job, (str(cell_store), name)) for job in jobs]
     workers = max(1, min(int(workers), len(jobs)))
@@ -5339,6 +5472,17 @@ def write_well_reports(db: str, plate: str, well: str, decoded: Sequence[Mapping
         for name in ("assigned_cell_mask_real", "assigned_cell_mask_decoy"):
             stats[name] = [int(r["rule_a"].get(name, 0))
                            for r in sorted(decoded, key=lambda r: r["site"])]
+    if rule.get("ring"):
+        from .point_ownership import RING_REASONS
+
+        ordered = sorted(decoded, key=lambda r: r["site"])
+        for name in ("reads", "admitted"):
+            stats[f"ring_{name}"] = [int((r["rule_a"].get("ring") or {}).get(name, 0))
+                                     for r in ordered]
+        for reason in RING_REASONS:
+            stats[f"ring_refused_{reason}"] = [
+                int(((r["rule_a"].get("ring") or {}).get("refused") or {}).get(reason, 0))
+                for r in ordered]
     if not rule.get("read_stage"):
         stats = stats.drop(columns=["nuclei_with_read"])
     if first:
