@@ -4096,6 +4096,11 @@ def _sbs_store_cells(db: str, plate: str, well: str, options: Mapping[str, Any],
                                                      field["cell_area"], owned))
     frame = pd.DataFrame(rows, columns=["plate", "well", "site", "label", "has_cell",
                                         "cell_area_px", "owned"])
+    if not rows:
+        # Item 1064: no nuclei in any field gives the empty table with the
+        # dtypes a filled one has (an all-object empty column cannot mask rows).
+        frame = frame.astype({"site": np.int64, "label": np.int64, "has_cell": bool,
+                              "cell_area_px": np.int64, "owned": bool})
     table = _sbs_cells_table(db, well)
     write_table(frame, table, canonicalise=False)
     kept = frame[frame["owned"]]
