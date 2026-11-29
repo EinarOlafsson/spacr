@@ -96,6 +96,9 @@ def test_same_count_swapped_order_rebuild_is_staged_and_failure_retains_old_outp
     merged = tmp_path / 'merged'
     merged.mkdir()
     (merged / 'old.npy').write_bytes(b'previous merged evidence')
+    # Changing the channel order is a new configuration: a reused settings dict carries the
+    # previous run's resolved normalization record and is refused as a replay mismatch.
+    settings = _settings(tmp_path)
     assert images._resume_normalized_archives(settings, str(tmp_path), [3, 2]) is False
     normalize = images._normalize_img_batch
 
@@ -131,6 +134,9 @@ def test_channel_rebuild_failure_restores_archive_and_active_evidence(tmp_path, 
     images.concatenate_and_normalize(str(stack), [2, 3], settings=settings)
     archive = next((tmp_path / 'masks').glob('*.npz'))
     original = archive.read_bytes()
+    # Changing the channel order is a new configuration: a reused settings dict carries the
+    # previous run's resolved normalization record and is refused as a replay mismatch.
+    settings = _settings(tmp_path)
     mask = tmp_path / 'masks/pathogen_mask_stack'
     mask.mkdir()
     (mask / 'old.npy').write_bytes(b'old mask')
