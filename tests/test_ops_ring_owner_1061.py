@@ -23,13 +23,13 @@ ROWS = (
     + [(3, 9, 5.0, 6.0, C, 3)] * 2                      # 3: margin 1 < 2 -> refused
     + [(4, -1, 5.0, 9.0, D, 99)] * 2                    # 4: label of another cell
     + [(5, -1, -1.0, 9.0, E, 5)] + [(5, -1, 5.0, 9.0, F, 5)] * 2   # 5: core not empty
-    + [(6, -1, 5.0, 9.0, G, 6)] * 3                     # 6: three ring reads > 2
+    + [(6, -1, 5.0, 9.0, G, 6)] * 3                     # 6: three ring reads, two kept
     + [(7, 1, 4.0, 6.5, A, 7)] * 2                      # 7: guide of its neighbour 1
     + [(8, -1, 8.0, 12.0, B, 8)] * 2                    # 8: beyond the ring
 )
 
 
-def _evidence(rows=ROWS, labels=True):
+def _evidence(rows=ROWS, labels=True, strength=None, owned_ids=None):
     n = len(rows)
     values = np.full((n, 6, 4), 10.0, np.float32)
     for i, row in enumerate(rows):
@@ -37,10 +37,12 @@ def _evidence(rows=ROWS, labels=True):
             values[i, c, ops_sbs.BASES.index(base)] = 1000.0
     peaks = np.array([[4 + 2 * (i // 20), 4 + 2 * (i % 20)] for i in range(n)], np.int32)
     ids = sorted({r[0] for r in rows} | {r[1] for r in rows if r[1] >= 0})
-    out = {"strength": np.full(n, 500.0, np.float32), "values": values, "peaks": peaks,
+    out = {"strength": (np.full(n, 500.0, np.float32) if strength is None
+                        else np.asarray(strength, np.float32)), "values": values, "peaks": peaks,
            "gap": np.array([[r[2], r[3]] for r in rows], np.float32),
            "id0": np.array([r[0] for r in rows]), "id1": np.array([r[1] for r in rows]),
-           "owned0": np.ones(n, bool), "owned_ids": np.array(ids),
+           "owned0": np.ones(n, bool),
+           "owned_ids": np.array(ids if owned_ids is None else owned_ids),
            "owned_areas": np.full(len(ids), 80.0), "cycles": np.arange(1, 7)}
     if labels:
         cells = np.zeros((64, 64), np.int32)
@@ -81,10 +83,10 @@ def test_off_is_the_rule_before_and_calls_only_the_core():
 
 def test_each_rule_admits_or_refuses_the_ring_reads_it_should():
     out = _calls(_rule(ops_ring_owner=True))
-    assert _guides(out) == {1: A, 2: B, 5: E, 7: A}
+    assert _guides(out) == {1: A, 2: B, 5: E, 6: G, 7: A}
     assert out["ring"]["refused"] == {"margin": 2, "cell_label": 2, "core": 2,
-                                      "too_many": 3}
-    assert out["ring"]["admitted"] == 4 and out["ring"]["reads"] == 13
+                                      "too_many": 1}
+    assert out["ring"]["admitted"] == 6 and out["ring"]["reads"] == 13
     assert out["calls"][2]["source"] == "primary" and out["calls"][2]["n_reads"] == 2
 
 
@@ -107,9 +109,20 @@ def test_the_core_rule_keeps_ring_reads_from_a_nucleus_with_a_core_read():
     assert 5 not in open_core["calls"] or open_core["calls"][5]["n_reads"] == 3
 
 
-def test_the_read_cap_refuses_a_sink_and_is_a_setting():
-    assert 6 not in _calls(_rule(ops_ring_owner=True))["calls"]
-    assert _guides(_calls(_rule(ops_ring_owner=True, ops_ring_max_reads=3)))[6] == G
+def test_the_read_cap_keeps_the_strongest_reads_and_is_a_setting():
+    assert _calls(_rule(ops_ring_owner=True))["calls"][6]["n_reads"] == 2
+    assert _calls(_rule(ops_ring_owner=True, ops_ring_max_reads=3))["calls"][6]["n_reads"] == 3
+    rows = [(6, -1, 5.0, 9.0, G, 6), (6, -1, 5.0, 9.0, A, 6), (6, -1, 5.0, 9.0, A, 6)]
+    weak_a = _calls(_rule(ops_ring_owner=True), _evidence(rows, strength=[900, 200, 300]))
+    assert weak_a["calls"] == {}
+    assert weak_a["ring"]["refused"]["too_many"] == 1
+    strong_a = _calls(_rule(ops_ring_owner=True), _evidence(rows, strength=[150, 800, 700]))
+    assert _guides(strong_a) == {6: A} and strong_a["calls"][6]["n_agreeing"] == 2
+    gap = np.array([[4.0, 9.0]] * 3)
+    kept = ring_admission(gap, np.array([6, 6, 6]), np.full(3, -1), np.ones(3, bool),
+                          np.ones(3, bool), np.zeros(3, bool), min_px=3.0, max_px=7.0,
+                          margin=2.0, max_reads=2, strength=np.array([400.0, 900.0, 600.0]))
+    assert kept["admitted"].tolist() == [False, True, True]
 
 
 def test_the_ring_ends_at_max_px():
@@ -121,6 +134,28 @@ def test_the_bleed_gate_refuses_the_guide_of_the_called_neighbour():
     gated = _calls(_rule(ops_ring_owner=True, ops_ring_bleed_gate=True))
     assert 7 not in gated["calls"] and gated["ring"]["refused"]["bleed"] == 2
     assert _guides(gated)[2] == B
+
+
+def test_a_read_with_no_runner_up_is_admitted():
+    gap = np.array([[4.0, np.inf]])
+    out = ring_admission(gap, np.array([2]), np.array([-1]), np.ones(1, bool),
+                         np.ones(1, bool), np.zeros(1, bool), min_px=3.0, max_px=7.0,
+                         margin=2.0, max_reads=2)
+    assert out["admitted"].tolist() == [True]
+    rows = [(2, -1, 5.0, np.inf, B, 2)] * 2
+    assert _guides(_calls(_rule(ops_ring_owner=True), _evidence(rows))) == {2: B}
+
+
+def test_a_read_in_a_cell_the_field_does_not_own_is_refused():
+    rows = [(2, -1, 5.0, 9.0, B, 2)] * 2
+    out = _calls(_rule(ops_ring_owner=True), _evidence(rows, owned_ids=[]))
+    assert out["ring"]["refused"]["cell_label"] == 2 and out["ring"]["admitted"] == 0
+    gap = np.array([[4.0, 9.0]])
+    refused = ring_admission(gap, np.array([2]), np.array([-1]), np.ones(1, bool),
+                             np.ones(1, bool), np.zeros(1, bool), min_px=3.0, max_px=7.0,
+                             margin=2.0, max_reads=2, labels=np.array([2]),
+                             label_owned=np.array([False]))
+    assert refused["admitted"].tolist() == [False]
 
 
 def test_missing_cell_masks_refuse_with_a_clear_message():
@@ -168,17 +203,17 @@ def test_a_replay_from_field_caches_reproduces_the_live_calls(tmp_path):
     off = ops_decode.decode_cached_well(str(folder), settings, LIBRARY, **kw)
     ring = ops_decode.decode_cached_well(str(folder), {**settings, "ops_ring_owner": True},
                                          LIBRARY, **kw)
-    assert ring["assigned_real"] == off["assigned_real"] + 4
+    assert ring["assigned_real"] == off["assigned_real"] + 6
     for field in ring["fields"]:
-        assert _guides(field["rule_a"]) == {1: A, 2: B, 5: E, 7: A}
+        assert _guides(field["rule_a"]) == {1: A, 2: B, 5: E, 6: G, 7: A}
     db = tmp_path / "m.db"
     report = ops_decode.write_well_reports(
         str(db), "P", "A1", [{**f, "n_cycles": 6} for f in ring["fields"]], ring["rule"], [])
     import pandas as pd
 
     stats = pd.read_csv(report["paths"]["field_stats"])
-    assert stats["ring_admitted"].tolist() == [4, 4]
-    assert stats["ring_refused_too_many"].tolist() == [3, 3]
+    assert stats["ring_admitted"].tolist() == [6, 6]
+    assert stats["ring_refused_too_many"].tolist() == [1, 1]
     for f in folder.iterdir():
         np.savez(f, **_evidence(labels=False))
     with pytest.raises(ValueError, match="needs the SBS cell masks"):

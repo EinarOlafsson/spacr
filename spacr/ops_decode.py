@@ -564,13 +564,17 @@ def _ring_reads(evidence: Mapping[str, Any], rule: Mapping[str, Any], selected: 
                 "sbs/fov.ome.zarr of the run, or set ops_ring_require_cell_label False")
         _, ids = cell_ids(np.asarray(evidence["peaks"])[selected], evidence["cell_labels"])
         labels = ids[:, 0]
+        label_owned = (labels >= 0) & np.isin(labels, np.asarray(evidence["owned_ids"], np.int64))
+    else:
+        label_owned = None
     known = matcher.known
     return ring_admission(
         gap, first, np.asarray(evidence["id1"])[selected], owned_first,
         np.fromiter((code in known for code in codes), bool, len(codes)), own,
         min_px=ring["min_px"], max_px=ring["max_px"], margin=ring["margin"],
-        max_reads=ring["max_reads"], labels=labels, core_empty=ring["core_empty"],
-        guides=np.asarray(codes, dtype=object), called=called)
+        max_reads=ring["max_reads"], labels=labels, label_owned=label_owned,
+        core_empty=ring["core_empty"], guides=np.asarray(codes, dtype=object), called=called,
+        strength=np.asarray(evidence["strength"])[selected])
 
 
 def bleed_model_setting(curve: str) -> Optional[Dict[str, Any]]:

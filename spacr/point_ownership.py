@@ -283,9 +283,11 @@ RING_REASONS = ("margin", "cell_label", "core", "bleed", "too_many")
 def ring_admission(gap: np.ndarray, first: np.ndarray, second: np.ndarray,
                    owned_first: np.ndarray, exact: np.ndarray, core_owned: np.ndarray, *,
                    min_px: float, max_px: float, margin: float, max_reads: int,
-                   labels: Optional[np.ndarray] = None, core_empty: bool = True,
+                   labels: Optional[np.ndarray] = None,
+                   label_owned: Optional[np.ndarray] = None, core_empty: bool = True,
                    guides: Optional[np.ndarray] = None,
-                   called: Optional[Mapping[int, str]] = None) -> Dict[str, Any]:
+                   called: Optional[Mapping[int, str]] = None,
+                   strength: Optional[np.ndarray] = None) -> Dict[str, Any]:
     """Which ring reads the ring owner rule gives to their nearest nucleus (item 1061, ring_owner).
 
     A ring read is an exact read of a nucleus the field owns that lies
@@ -293,13 +295,16 @@ def ring_admission(gap: np.ndarray, first: np.ndarray, second: np.ndarray,
     (:func:`ownership_of`) did not give to it. It is admitted when all hold:
 
     1. the runner-up nucleus boundary lies at least ``margin`` farther
-       (``gap1 - gap0 >= margin``);
-    2. with ``labels``, the cell label at the read is that nucleus;
-    3. with ``core_empty``, the nucleus has no exact read it owns within
-       ``min_px``;
+       (``gap1 - gap0 >= margin``; no runner-up counts as 1e9 px away);
+    2. with ``labels``, the cell label at the read is that nucleus and the
+       field owns that cell (``label_owned``);
+    3. with ``core_empty``, the nucleus has no exact read of a nucleus the
+       field owns within ``min_px``;
     4. with ``called``, the guide of the read is not the called guide of the
        runner-up nucleus (the bleed gate);
-    5. the nucleus has at most ``max_reads`` reads that pass 1 to 4.
+    5. of the reads of a nucleus that pass 1 to 4, the ``max_reads``
+       strongest are kept (by ``strength``, the earlier read first on a tie);
+       the others are refused as ``too_many``.
 
     The distances are the candidates of :func:`point_owners`; nothing is
     measured again here.
@@ -316,9 +321,13 @@ def ring_admission(gap: np.ndarray, first: np.ndarray, second: np.ndarray,
     :param max_reads: the most admitted ring reads a nucleus may have.
     :param labels: ``(N,)`` the cell id at each read (:func:`cell_ids`), or
         None to skip rule 2.
+    :param label_owned: ``(N,)`` whether the field owns the cell at each
+        read; None takes every labelled cell as owned.
     :param core_empty: apply rule 3.
     :param guides: ``(N,)`` the barcode of each read, for rule 4.
     :param called: nucleus id -> its called guide, for rule 4; None skips it.
+    :param strength: ``(N,)`` the spot strength of each read, for rule 5;
+        None keeps the first reads.
     :returns: ``admitted`` (``(N,)`` booleans), ``ring`` (``(N,)`` the ring
         reads) and ``refused`` (reason of :data:`RING_REASONS` -> reads).
     """
@@ -337,18 +346,32 @@ def ring_admission(gap: np.ndarray, first: np.ndarray, second: np.ndarray,
         refused[reason] = int((keep & fails).sum())
         return keep & ~fails
 
-    keep = refuse("margin", (gap[:, 1] - gap[:, 0]) < float(margin))
+    second_gap = np.where(np.isfinite(gap[:, 1]), gap[:, 1], 1e9)
+    keep = refuse("margin", (second_gap - gap[:, 0]) < float(margin))
     if labels is not None:
-        keep = refuse("cell_label", np.asarray(labels, np.int64).reshape(-1) != first)
+        labels = np.asarray(labels, np.int64).reshape(-1)
+        mine = labels == first
+        if label_owned is not None:
+            mine &= np.asarray(label_owned, bool).reshape(-1)
+        keep = refuse("cell_label", ~mine)
     if core_empty:
-        cored = np.unique(first[core_owned & exact & (gap[:, 0] <= float(min_px))
-                                & (first >= 0)])
+        cored = np.unique(first[np.asarray(owned_first, bool).reshape(-1) & exact
+                                & (gap[:, 0] <= float(min_px)) & (first >= 0)])
         keep = refuse("core", np.isin(first, cored))
     if called is not None:
         twin = np.array([called.get(int(s)) == g if s >= 0 else False
                          for s, g in zip(second.tolist(), list(guides))], bool) \
             if len(second) else np.zeros(0, bool)
         keep = refuse("bleed", twin)
-    owners, counts = np.unique(first[keep], return_counts=True)
-    keep = refuse("too_many", np.isin(first, owners[counts > int(max_reads)]))
+    strength = (np.zeros(len(first)) if strength is None
+                else np.asarray(strength, dtype=float).reshape(-1))
+    rows = np.flatnonzero(keep)
+    order = rows[np.lexsort((rows, -strength[rows], first[rows]))]
+    owner = first[order]
+    starts = np.flatnonzero(np.r_[True, owner[1:] != owner[:-1]]) if len(order) \
+        else np.zeros(0, np.int64)
+    rank = np.arange(len(order)) - np.repeat(starts, np.diff(np.r_[starts, len(order)]))
+    extra = np.zeros(len(first), bool)
+    extra[order[rank >= int(max_reads)]] = True
+    keep = refuse("too_many", extra)
     return {"admitted": keep, "ring": ring, "refused": refused}
