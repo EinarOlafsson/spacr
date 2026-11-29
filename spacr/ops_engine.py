@@ -6532,7 +6532,8 @@ def _ph_pair_stored(mask_path: str,
 def _ph_segment_field(stack: np.ndarray, channels: Sequence[str], models,
                       settings: Mapping[str, Any], *, field_count=1,
                       pairing_record=None,
-                      raw: Optional[Dict[str, np.ndarray]] = None, flat=None):
+                      raw: Optional[Dict[str, np.ndarray]] = None, flat=None,
+                      tracer=None, deferred: bool = False):
     """Nuclei and cells of one field, paired so nucleus k is in cell k.
 
     :param stack: the ``(H, W, C)`` field.
@@ -6555,7 +6556,16 @@ def _ph_segment_field(stack: np.ndarray, channels: Sequence[str], models,
     :param flat: ``(planes, offsets)`` to segment flat-field corrected
         inputs (item 1035, :func:`_ph_segmentation_inputs`), or None for the
         raw pixels.
-    :returns: ``(nuclei, cells, counts)``.
+    :param tracer: a :class:`spacr._mask_tracing._DeferredTracer`, or None
+        (item 1069). Given, the two networks run here and the mask tracing
+        of each runs on the tracer thread, so the next network call starts
+        while these masks are traced. The masks are those of the combined
+        call: the same public network call, then the same public tracing
+        function with the same options.
+    :param deferred: return ``finish() -> (nuclei, cells, counts)`` instead
+        of calling it, so the upscaling and pairing (which wait for the
+        traces) can run on another thread.
+    :returns: ``(nuclei, cells, counts)``, or ``finish`` when ``deferred``.
 
     NUCLEI ON DAPI, CELLS ON THE CELL STAIN WITH DAPI AS THE SECOND
     CHANNEL, as the Cellpose cytoplasm models are trained and as Funk et
@@ -6568,20 +6578,35 @@ def _ph_segment_field(stack: np.ndarray, channels: Sequence[str], models,
     """
     dna, body, extra, factors = _ph_segmentation_inputs(stack, channels, settings, flat)
     nucleus_model, cell_model = models
-    nuclei = _ops_mask_eval(nucleus_model, dna, settings, site='ops_phenotype',
-                            field_count=field_count,
-                            **extra["nucleus"])[0]
-    cells = _ops_mask_eval(cell_model, body, settings,
-                           site='ops_phenotype', field_count=field_count, channel_axis=-1,
-                           **extra["cell"])[0]
     shape = stack.shape[:2]
-    nuclei = _ph_upscale(nuclei, factors["nucleus"], shape)
-    cells = _ph_upscale(cells, factors["cell"], shape)
-    if raw is not None:
-        raw.update(nuclei=nuclei, cells=cells)
-    return _ph_pair_raw(nuclei, cells, settings,
-                        dna=_ph_pairing_stain(stack, channels, settings),
-                        pairing_record=pairing_record)
+    stain = _ph_pairing_stain(stack, channels, settings)
+
+    def evaluate(model, image, **options):
+        """One network-and-trace call: the mask now, or its future with ``tracer``."""
+        def network(**split):
+            """The governed public eval of this image."""
+            return _ops_mask_eval(model, image, settings, site='ops_phenotype',
+                                  field_count=field_count, **options, **split)
+
+        if tracer is None:
+            return network()[0]
+        return tracer.eval(model, image, network, **options)
+
+    nuclei = evaluate(nucleus_model, dna, **extra["nucleus"])
+    cells = evaluate(cell_model, body, channel_axis=-1, **extra["cell"])
+
+    def finish():
+        """Upscale and pair the two masks of the field."""
+        found = [value.result() if tracer is not None else value
+                 for value in (nuclei, cells)]
+        paired_nuclei = _ph_upscale(found[0], factors["nucleus"], shape)
+        paired_cells = _ph_upscale(found[1], factors["cell"], shape)
+        if raw is not None:
+            raw.update(nuclei=paired_nuclei, cells=paired_cells)
+        return _ph_pair_raw(paired_nuclei, paired_cells, settings, dna=stain,
+                            pairing_record=pairing_record)
+
+    return finish if deferred else finish()
 
 
 def _ph_pairing_options(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
@@ -8151,12 +8176,23 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     runs use the same staging order and configured measurement workers.
     Masks and tables are the same either way.
 
+    OVERLAPPED ON THE CARD WHEN ASKED (item 1069). ``ops_ph_segment_overlap``
+    with the GPU keeps the card busy: the next field is read ahead in memory
+    (:class:`spacr.ops_run_infra.FieldStager` without a folder, unless
+    ``ops_ph_stage_dir`` stages it), each Cellpose network call hands its
+    mask tracing to :class:`spacr._mask_tracing._DeferredTracer` so the next
+    network call starts at once, and the pairing and writing of a field run
+    on one writer thread while the next field is segmented. Fields are
+    recorded, reported and measured in the same order, and the masks are
+    those of the serial path. Off by default.
+
     With ``ops_ph_measure_gpu`` and ``ops_ph_measure_gpu_check`` (the
     default), the first field to measure is measured on the card and on
     the CPU first and the columns beyond relative 1e-4 are reported under
     ``ph_measure_gpu_check`` (item 872, B7).
     """
     import multiprocessing
+    from collections import deque
     from concurrent.futures import ThreadPoolExecutor as _OneThread
 
     import pandas as pd
@@ -8330,15 +8366,18 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
 
     processing_order = _field_order(sites, dict(settings, randomize=ops_setting(settings, 'randomize')))
     stager = None
+    overlap = bool(segment and gpu and ops_setting(settings, "ops_ph_segment_overlap"))
+    overlap_depth = 1
+    tracer = writer = reader = None
+    from .ops_run_infra import FieldStager
+
+    def stage_read(site: int):
+        """One field's projected stack, for the stager."""
+        lost: list = []
+        return _ph_read_field(files[site], channels, lost,
+                              secondary.get(site)), lost
+
     if stage_dir:
-        from .ops_run_infra import FieldStager
-
-        def stage_read(site: int):
-            """One field's projected stack, for the stager."""
-            lost: list = []
-            return _ph_read_field(files[site], channels, lost,
-                                  secondary.get(site)), lost
-
         stager = FieldStager(
             os.path.join(str(stage_dir), str(plate), str(well)),
             [s for s in processing_order if s in to_measure or s in todo], stage_read,
@@ -8378,12 +8417,22 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
         futures.append(future)
 
     stream_tick = time.perf_counter()
+    failed = True
     try:
         if segment:
             models = []
             seconds = Counter()
             counts = Counter()
             order = [s for s in processing_order if s in todo or (streamed and s in to_measure)]
+            pending: deque = deque()
+            if overlap:
+                from ._mask_tracing import _DeferredTracer
+
+                tracer = _DeferredTracer()
+                writer = _OneThread(1, thread_name_prefix="spacr-ph-write")
+                if stager is None:
+                    reader = FieldStager(None, [s for s in order if s in todo], stage_read,
+                                         ahead=overlap_depth + 1, threads=1)
 
             def load_field(site):
                 """Read one unchanged OPS field once for every segmentation role."""
@@ -8393,6 +8442,10 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                 before = len(unreadable)
                 if stager is not None:
                     stack, lost = stager.load(site, mmap=os.name != "nt")
+                    unreadable.extend(lost)
+                elif reader is not None:
+                    stack, lost = reader.load(site)
+                    reader.release(site)
                     unreadable.extend(lost)
                 else:
                     stack = _ph_read_field(files[site], channels, unreadable,
@@ -8413,8 +8466,54 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                                 max_fields=stager.ahead if stager is not None else None,
                                 plan_path=os.path.join(mask_dir, 'mask_batch_plan.json'),
                                     stream=True) as resident:
+                def store(site, finish, objects, pairing_record, raw):
+                    """Finish one field's masks and write them: ``(paired, arrays)``."""
+                    tick = time.perf_counter()
+                    nuclei, cells, paired = finish()
+                    if pairing_record is not None:
+                        _ph_write_fragments(_ph_fragments_path(mask_dir, site),
+                                            well, site, pairing_record)
+                    arrays = {"nuclei": nuclei.astype(np.uint32),
+                              "cells": cells.astype(np.uint32)}
+                    arrays.update(objects)
+                    if raw:
+                        arrays.update(_ph_raw_arrays(raw))
+                    seconds["finish"] += time.perf_counter() - tick
+                    tick = time.perf_counter()
+                    if mask_writer is None:
+                        np.savez_compressed(mask_path(site) + ".part.npz", **arrays)
+                        os.replace(mask_path(site) + ".part.npz", mask_path(site))
+                    else:
+                        mask_writer.write_field(well, site, None, arrays)
+                    seconds["write"] += time.perf_counter() - tick
+                    return paired
+
+                def stored(site, count, paired, found_counts):
+                    """Record one written field and hand it on, in field order."""
+                    counts.update(paired)
+                    counts.update(found_counts)
+                    stored_masks[site] = mask_path(site)
+                    _say(tr("{well} ph_segment: site {site}, {cells} cells, "
+                            "{count} of {total}", well=well, site=site,
+                            cells=paired["paired"], count=count,
+                            total=len(order)))
+                    if streamed and site in to_measure:
+                        measure_now(site)
+                    elif stager is not None:
+                        stager.release(site)
+
+                def drain(keep):
+                    """Collect written fields, oldest first, until at most ``keep`` are pending."""
+                    while len(pending) > keep:
+                        site, count, found_counts, future = pending.popleft()
+                        tick = time.perf_counter()
+                        paired = future.result()
+                        seconds["wait_writer"] += time.perf_counter() - tick
+                        stored(site, count, paired, found_counts)
+
                 for count, (site, stack, _metadata, field_count) in enumerate(resident, start=1):
                     if site not in todo:
+                        drain(0)
                         measure_now(site)
                         continue
                     if stack is None:
@@ -8427,42 +8526,30 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                     raw = {} if store_raw else None
                     flat = (None if segment_flat is None else _ph_flat_planes(
                         segment_flat["folder"], channels, stack.shape[:2])[:2])
-                    nuclei, cells, paired = _ph_segment_field(
+                    finish = _ph_segment_field(
                         stack, channels, models, settings, field_count=field_count,
-                        pairing_record=pairing_record, raw=raw, flat=flat)
+                        pairing_record=pairing_record, raw=raw, flat=flat, tracer=tracer,
+                        deferred=True)
                     seconds["segment"] += time.perf_counter() - tick
-                    counts.update(paired)
-                    if pairing_record is not None:
-                        _ph_write_fragments(_ph_fragments_path(mask_dir, site),
-                                            well, site, pairing_record)
-                    arrays = {"nuclei": nuclei.astype(np.uint32),
-                              "cells": cells.astype(np.uint32)}
+                    objects, found_counts = {}, Counter()
                     if object_roles:
                         tick = time.perf_counter()
-                        objects = _ph_segment_objects(
+                        found_objects = _ph_segment_objects(
                             stack, channels, settings, gpu, object_models,
                             field_count=field_count)
                         seconds["objects"] += time.perf_counter() - tick
-                        for role, labels in objects.items():
-                            counts[role] += int(len(np.unique(labels[labels > 0])))
-                            arrays[role] = labels.astype(np.uint32)
-                    if raw:
-                        arrays.update(_ph_raw_arrays(raw))
-                    if mask_writer is None:
-                        np.savez_compressed(mask_path(site) + ".part.npz", **arrays)
-                        os.replace(mask_path(site) + ".part.npz", mask_path(site))
+                        for role, labels in found_objects.items():
+                            found_counts[role] += int(len(np.unique(labels[labels > 0])))
+                            objects[role] = labels.astype(np.uint32)
+                    if writer is None:
+                        stored(site, count, store(site, finish, objects, pairing_record, raw),
+                               found_counts)
                     else:
-                        mask_writer.write_field(well, site, None, arrays)
-                    stored_masks[site] = mask_path(site)
-                    _say(tr("{well} ph_segment: site {site}, {cells} cells, "
-                            "{count} of {total}", well=well, site=site,
-                            cells=paired["paired"], count=count,
-                            total=len(order)))
-                    if streamed and site in to_measure:
-                        measure_now(site)
-                    elif stager is not None:
-                        stager.release(site)
+                        pending.append((site, count, found_counts, writer.submit(
+                            store, site, finish, objects, pairing_record, raw)))
+                        drain(overlap_depth)
                     del stack
+                drain(0)
             fresh = sum(1 for s in todo if s in stored_masks)
             _ph_record_missing(plate, well, destination, found)
             if pairing_options:
@@ -8485,7 +8572,14 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                 measure_now(site)
         for future in futures:
             results.append(future.result())
+        failed = False
     finally:
+        if writer is not None:
+            writer.shutdown(wait=True, cancel_futures=failed)
+        if tracer is not None:
+            tracer.close(cancel=failed)
+        if reader is not None:
+            reader.close()
         if pool is not None:
             pool.shutdown(wait=True)
         if stager is not None:

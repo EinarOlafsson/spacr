@@ -79,7 +79,10 @@ STRESS_COLUMNS = (
 class FieldStager:
     """Stage raw phenotype fields ahead of the run, a bounded number at a time.
 
-    :param folder: the local staging folder; created when missing.
+    :param folder: the local staging folder; created when missing. None
+        keeps each staged stack in memory instead (item 1069): the read-ahead
+        of ``ph_segment`` without a staging folder, where :meth:`load` hands
+        back the array itself and :meth:`release` drops it.
     :param sites: the sites to stage, in the order the run uses them.
     :param read: ``read(site) -> (stack or None, unreadable)``; called once
         per site in a staging thread. ``stack`` is what is kept (the field's
@@ -97,8 +100,10 @@ class FieldStager:
                  read: Callable[[int], Tuple[Optional[np.ndarray], list]], *,
                  ahead: int = 48, threads: int = 4) -> None:
         """Start staging ``sites`` into ``folder``."""
-        self.folder = str(folder)
-        os.makedirs(self.folder, exist_ok=True)
+        self.folder = None if folder is None else str(folder)
+        if self.folder is not None:
+            os.makedirs(self.folder, exist_ok=True)
+        self._kept: Dict[int, np.ndarray] = {}
         self.ahead = max(1, int(ahead))
         self.peak_files = 0
         self.peak_bytes = 0
@@ -115,8 +120,10 @@ class FieldStager:
         self._feeder = threading.Thread(target=self._feed, daemon=True)
         self._feeder.start()
 
-    def _path(self, site: int) -> str:
-        """Where one staged field is kept."""
+    def _path(self, site: int) -> Optional[str]:
+        """Where one staged field is kept; None when kept in memory."""
+        if self.folder is None:
+            return None
         return os.path.join(self.folder, f"site-{int(site)}.npy")
 
     def _feed(self) -> None:
@@ -141,6 +148,15 @@ class FieldStager:
         if stack is None:
             self._free(site, None)
             return None, list(unreadable)
+        if self.folder is None:
+            with self._lock:
+                if site in self._released:
+                    return None, list(unreadable)
+                self._kept[site] = stack
+                self._held[site] = int(stack.nbytes)
+                self.peak_files = max(self.peak_files, len(self._held))
+                self.peak_bytes = max(self.peak_bytes, sum(self._held.values()))
+            return f"memory:{int(site)}", list(unreadable)
         path = self._path(site)
         part = os.path.join(self.folder, f"site-{int(site)}.part.npy")
         np.save(part, np.ascontiguousarray(stack))
@@ -159,6 +175,7 @@ class FieldStager:
                 return
             self._released.add(site)
             self._held.pop(site, None)
+            self._kept.pop(site, None)
         if path and os.path.isfile(path):
             os.remove(path)
         self._slots.release()
@@ -195,6 +212,9 @@ class FieldStager:
         path, unreadable = self.path(site)
         if not path:
             return None, unreadable
+        if self.folder is None:
+            with self._lock:
+                return self._kept.get(int(site)), unreadable
         return np.load(path, mmap_mode="c" if mmap else None), unreadable
 
     def release(self, site: int) -> None:

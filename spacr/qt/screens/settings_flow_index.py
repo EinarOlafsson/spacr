@@ -1650,6 +1650,7 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'ops_ph_sites',
     'ops_ph_spanning_merge',
     'ops_ph_stage_ahead',
+    'ops_ph_segment_overlap',
     'ops_ph_stage_dir',
     'ops_ph_stage_threads',
     'ops_ph_texture',
