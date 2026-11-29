@@ -73,7 +73,7 @@ def _settings(tmp_path, images, labels, **extra):
     src = tmp_path / "work" / PLATE
     src.mkdir(parents=True, exist_ok=True)
     values = dict(
-        src=str(src), label_import=True, label_import_images=str(images),
+        src=str(src), mask_image_format="npy", label_import=True, label_import_images=str(images),
         label_import_image_regex=IMAGE_REGEX,
         cell_label_folder=str(labels), nucleus_label_folder=str(labels),
         cell_label_regex=CELL_REGEX, nucleus_label_regex=NUCLEUS_REGEX)
