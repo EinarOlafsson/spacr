@@ -55,6 +55,8 @@ def ph_store_layout(settings: Mapping[str, Any]) -> str:
     The one reader of the setting. ``ops_ph_image_format='npz'`` forces
     ``split``; a key that is absent (older settings) is ``split``.
 
+    :param settings: read for ``ops_ph_store_layout`` and ``ops_ph_image_format``.
+    :returns: ``'split'`` or ``'plate'``.
     :raises ValueError: the setting is neither ``plate`` nor ``split``.
     """
     value = str(settings.get("ops_ph_store_layout") or SPLIT).strip().lower()
@@ -66,23 +68,41 @@ def ph_store_layout(settings: Mapping[str, Any]) -> str:
 
 
 def plate_store_path(destination: str) -> str:
-    """The plate store of a run folder: ``<destination>/fov.ome.zarr``."""
+    """The plate store of a run folder: ``<destination>/fov.ome.zarr``.
+
+    :param destination: the run folder.
+    :returns: the store path.
+    """
     return os.path.join(destination, _STORE_NAME)
 
 
 def stored_label_name(name: str, set_name: str = SET_FINAL) -> str:
-    """The name a label has in the store: ``nuclei`` in set ``uncorrected`` is ``nuclei_uncorrected``."""
+    """The name a label has in the store: ``nuclei`` in set ``uncorrected`` is ``nuclei_uncorrected``.
+
+    :param name: the plain label name.
+    :param set_name: the label set.
+    :returns: the name stored in the plate store.
+    """
     return f"{name}{SET_SUFFIX[set_name]}"
 
 
 def plain_label_name(stored: str, set_name: str = SET_FINAL) -> str:
-    """The inverse of :func:`stored_label_name`."""
+    """The inverse of :func:`stored_label_name`.
+
+    :param stored: the name stored in the plate store.
+    :param set_name: the label set.
+    :returns: the plain label name.
+    """
     suffix = SET_SUFFIX[set_name]
     return stored[:-len(suffix)] if suffix and stored.endswith(suffix) else stored
 
 
 def label_roles(store: Optional[str] = None) -> Dict[str, str]:
-    """The ``{OPS name: role}`` map: the store root attribute when it has one, else :data:`LABEL_ROLES`."""
+    """The ``{OPS name: role}`` map: the store root attribute when it has one, else :data:`LABEL_ROLES`.
+
+    :param store: the plate store folder, or None for the default map.
+    :returns: OPS label name to role.
+    """
     attrs = _root_attrs(store) if store else {}
     stored = attrs.get("label_roles")
     return dict(stored) if isinstance(stored, dict) and stored else dict(LABEL_ROLES)
@@ -131,6 +151,11 @@ def committed_label_fields(store: str, well: str, set_name: str = SET_FINAL,
     set's ``options_digest`` equals ``options_digest`` (when given) and every
     label group of the set (or of ``names``, plain names) has a ``zarr.json``.
 
+    :param store: the plate store folder.
+    :param well: the well name.
+    :param set_name: the label set.
+    :param options_digest: required ``options_digest`` of the set; any when None.
+    :param names: plain label names that must be present; the set's own when None.
     :returns: field number to the field group path in the plate store.
     """
     from .image_store import field_key
@@ -162,6 +187,14 @@ def detect_layout(destination: str, plate: str, well: str, settings: Mapping[str
     rewritten, so they win); else ``plate`` when the plate store has a
     committed label set for the well; else None. When both exist the layout
     chosen by the settings (:func:`ph_store_layout`) is used.
+
+    :param destination: the run folder.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param settings: the OPS settings of the run.
+    :param mask_folder: the well subfolder of the masks (``phenotype_masks``
+        or ``phenotype_masks_raw``).
+    :returns: ``'split'``, ``'plate'`` or None when the well has no masks.
     """
     split = _split_paths(destination, plate, well, settings, mask_folder)
     plate_found = committed_label_fields(plate_store_path(destination), well,
@@ -200,6 +233,11 @@ def mask_paths(destination: str, plate: str, well: str, settings: Mapping[str, A
     groups of ``<destination>/fov.ome.zarr`` (set ``final``, or
     ``uncorrected`` for ``mask_folder='phenotype_masks_raw'``).
 
+    :param destination: the run folder.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param settings: read for ``ops_ph_image_format`` and ``ops_ph_store_layout``.
+    :param mask_folder: the well subfolder of the masks.
     :returns: site to NPZ file or committed OME-Zarr field group.
     """
     layout = detect_layout(destination, plate, well, settings, mask_folder)
@@ -261,6 +299,9 @@ def set_options_marker(writer: Any, set_name: str, well: str,
     marker semantics of the sidecar.
 
     :param writer: a :class:`spacr.image_store.PlateWriter`.
+    :param set_name: the label set.
+    :param well: the well name.
+    :param options: the segmentation options, JSON values.
     :raises ValueError: the store holds other options for this set and well.
     """
     from .image_store import _ledger_lock
@@ -281,7 +322,13 @@ def set_options_marker(writer: Any, set_name: str, well: str,
 
 
 def read_options_marker(store: str, set_name: str, well: str) -> Optional[Dict[str, Any]]:
-    """The options :func:`set_options_marker` stored for a set and well, or None."""
+    """The options :func:`set_options_marker` stored for a set and well, or None.
+
+    :param store: the plate store folder.
+    :param set_name: the label set.
+    :param well: the well name.
+    :returns: the stored options, or None.
+    """
     node = ((_root_attrs(store).get("label_sets") or {}).get(set_name) or {})
     options = ((node.get("wells") or {}).get(str(well)) or {}).get("options")
     return dict(options) if isinstance(options, dict) else None
