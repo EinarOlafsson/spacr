@@ -17,6 +17,7 @@ format from what is on disk, never from a setting.
 from __future__ import annotations
 
 import collections
+import contextlib
 import functools
 import json
 import logging
@@ -24,6 +25,7 @@ import multiprocessing
 import os
 import re
 import shutil
+import threading
 from pathlib import Path
 from typing import (Any, Callable, Dict, Iterable, Iterator, List, Mapping,
                     Optional, Sequence, Tuple)
@@ -41,6 +43,52 @@ IMAGE_FORMATS: Tuple[str, ...] = ("npy", "tiff", "ome-zarr")
 
 #: The commit ledger inside a plate store: one JSON line per field.
 _LEDGER = "spacr_commits.jsonl"
+
+#: ``{(lock file, pid): [thread lock, open lock file or None, depth]}``: the
+#: ledger locks this process holds (item 1072).
+_LEDGER_LOCKS: Dict[Tuple[str, int], List[Any]] = {}
+_LEDGER_LOCKS_GUARD = threading.Lock()
+
+
+@contextlib.contextmanager
+def _ledger_lock(store: Any) -> Iterator[None]:
+    """Hold the plate store's ledger lock, ``.spacr_commits.jsonl.lock`` (item 1072).
+
+    Every write of the ledger, the HCS metadata and the root attributes
+    happens under it, so two processes writing one store (a GPU lane and a
+    CPU lane of one plate) never lose each other's wells. It is re-entrant
+    within a process (a nested hold only counts) and thread-safe: threads
+    of one process take a thread lock first, the first holder then takes
+    ``flock`` on the side file, which other processes wait on.
+
+    :param store: the plate store folder; it must exist.
+    """
+    import fcntl
+
+    path = os.path.realpath(os.path.join(os.fspath(store), f".{_LEDGER}.lock"))
+    with _LEDGER_LOCKS_GUARD:
+        slot = _LEDGER_LOCKS.setdefault((path, os.getpid()),
+                                        [threading.RLock(), None, 0])
+    with slot[0]:
+        if slot[2] == 0:
+            handle = open(path, "a", encoding="utf-8")
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX)
+            except BaseException:
+                handle.close()
+                raise
+            slot[1] = handle
+        slot[2] += 1
+        try:
+            yield
+        finally:
+            slot[2] -= 1
+            if slot[2] == 0:
+                handle, slot[1] = slot[1], None
+                try:
+                    fcntl.flock(handle, fcntl.LOCK_UN)
+                finally:
+                    handle.close()
 
 _WELL = re.compile(r"^([A-Za-z]+)0*(\d+)$")
 
@@ -182,39 +230,38 @@ class PlateWriter:
                 "Stored registration requires OME-Zarr 0.6 and pixel coordinates; "
                 "use ngff_version='0.6' and spacing=None, or disable registration."))
         self.path.mkdir(parents=True, exist_ok=True)
-        root_json = self.path / "zarr.json"
-        if not root_json.is_file():
-            self.zarr.open_group(str(self.path), mode="w", zarr_format=3)
-        else:
-            stored_attrs = (json.loads(root_json.read_text(encoding="utf-8"))
-                            .get("attributes", {}))
-            stored = stored_attrs.get("ome", {}).get("version")
-            stored_plate = stored_attrs.get("ome", {}).get("plate", {}).get("name")
-            if stored_plate and str(stored_plate) != self.plate:
+        # Item 1072: the root, its attributes and the ledger read under the ledger lock.
+        with _ledger_lock(self.path):
+            root_json = self.path / "zarr.json"
+            if not root_json.is_file():
+                self.zarr.open_group(str(self.path), mode="w", zarr_format=3)
+            else:
+                stored_attrs = (json.loads(root_json.read_text(encoding="utf-8"))
+                                .get("attributes", {}))
+                stored = stored_attrs.get("ome", {}).get("version")
+                stored_plate = stored_attrs.get("ome", {}).get("plate", {}).get("name")
+                if stored_plate and str(stored_plate) != self.plate:
+                    raise ValueError(tr(
+                        "{path} holds plate {stored}; it cannot take fields of plate "
+                        "{wanted}, because one plate store holds one plate.",
+                        path=self.path, stored=stored_plate, wanted=self.plate))
+                if stored and str(stored) != self.ngff_version:
+                    raise ValueError(tr(
+                        "{path} is an OME-Zarr {stored} store; it cannot take "
+                        "OME-Zarr {wanted} fields, because one store holds one "
+                        "version. Write to a new folder or convert the store.",
+                        path=self.path, stored=stored, wanted=self.ngff_version))
+            if attributes:
+                self._set_spacr_attrs(dict(attributes))
+            self._committed: Dict[str, Dict[str, Any]] = {}
+            #: ``(device, inode, bytes read)`` of the ledger read into ``_committed``.
+            self._ledger_seen: Tuple[int, int, int] = (0, 0, 0)
+            self._refresh_committed()
+            if any(bool(entry.get("registration", False)) != (self.registration is not None)
+                   for entry in self._committed.values()):
                 raise ValueError(tr(
-                    "{path} holds plate {stored}; it cannot take fields of plate "
-                    "{wanted}, because one plate store holds one plate.",
-                    path=self.path, stored=stored_plate, wanted=self.plate))
-            if stored and str(stored) != self.ngff_version:
-                raise ValueError(tr(
-                    "{path} is an OME-Zarr {stored} store; it cannot take "
-                    "OME-Zarr {wanted} fields, because one store holds one "
-                    "version. Write to a new folder or convert the store.",
-                    path=self.path, stored=stored, wanted=self.ngff_version))
-        if attributes:
-            self._set_spacr_attrs(dict(attributes))
-        self._committed: Dict[str, Dict[str, Any]] = {}
-        ledger = self.path / _LEDGER
-        if ledger.is_file():
-            for line in ledger.read_text(encoding="utf-8").splitlines():
-                if line.strip():
-                    entry = json.loads(line)
-                    self._committed[entry["key"]] = entry
-        if any(bool(entry.get("registration", False)) != (self.registration is not None)
-               for entry in self._committed.values()):
-            raise ValueError(tr(
-                "This plate store uses another registration mode; keep "
-                "ome_zarr_store_registration unchanged or write to a new folder."))
+                    "This plate store uses another registration mode; keep "
+                    "ome_zarr_store_registration unchanged or write to a new folder."))
 
     def committed(self, well: str, field: Any) -> bool:
         """Whether the field is written and recorded.
@@ -451,32 +498,68 @@ class PlateWriter:
         A key already stored with another value is refused, so one store
         never mixes plane layouts (item 0aj).
         """
-        group = self.zarr.open_group(str(self.path), mode="a", zarr_format=3)
-        stored = dict(group.attrs.get("spacr") or {})
-        wanted = json.loads(json.dumps(dict(extra), default=str))
-        for name, value in wanted.items():
-            if name in stored and stored[name] != value:
-                raise ValueError(
-                    f"{self.path}: {name} is {stored[name]!r} in the store, not "
-                    f"{value!r}; write to a new store")
-        stored.update(wanted)
-        group.attrs.update({"spacr": stored})
+        with _ledger_lock(self.path):
+            group = self.zarr.open_group(str(self.path), mode="a", zarr_format=3)
+            stored = dict(group.attrs.get("spacr") or {})
+            wanted = json.loads(json.dumps(dict(extra), default=str))
+            for name, value in wanted.items():
+                if name in stored and stored[name] != value:
+                    raise ValueError(
+                        f"{self.path}: {name} is {stored[name]!r} in the store, not "
+                        f"{value!r}; write to a new store")
+            stored.update(wanted)
+            group.attrs.update({"spacr": stored})
+
+    def _refresh_committed(self) -> None:
+        """Merge the ledger lines other processes appended into ``_committed`` (item 1072).
+
+        Called under the ledger lock. The ledger is append-only, so only the
+        bytes after the last read are parsed; a later line of a key replaces
+        the entry held, and entries this writer holds that the ledger does
+        not name are kept. A ledger replaced or truncated is read again whole.
+        """
+        ledger = self.path / _LEDGER
+        try:
+            handle = open(ledger, "rb")
+        except FileNotFoundError:
+            self._ledger_seen = (0, 0, 0)
+            return
+        with handle:
+            stat = os.fstat(handle.fileno())
+            device, inode, seen = getattr(self, "_ledger_seen", (0, 0, 0))
+            if (stat.st_dev, stat.st_ino) != (device, inode) or stat.st_size < seen:
+                seen = 0
+            handle.seek(seen)
+            data = handle.read()
+        for line in data.decode("utf-8").splitlines():
+            if line.strip():
+                entry = json.loads(line)
+                self._committed[entry["key"]] = entry
+        self._ledger_seen = (stat.st_dev, stat.st_ino, seen + len(data))
 
     def _commit(self, key: str, well: str, field: Any, labels: List[str],
                 has_image: bool, record: Optional[Mapping[str, Any]] = None) -> None:
-        """Record the field in the ledger and rewrite the plate metadata."""
+        """Record the field in the ledger and rewrite the plate metadata.
+
+        Under the ledger lock (item 1072): the lines other processes wrote
+        are merged first, so the HCS metadata lists every committed well.
+        """
         entry = {**json.loads(json.dumps(dict(record or {}), default=str)),
                  "key": key, "well": str(well), "field": int(field),
                  "labels": labels, "image": bool(has_image)}
         if self.registration is not None:
             entry["registration"] = True
-        self._committed[key] = entry
-        ledger = self.path / _LEDGER
-        with open(ledger, "a", encoding="utf-8") as handle:
-            handle.write(json.dumps(entry, sort_keys=True) + "\n")
-            handle.flush()
-            os.fsync(handle.fileno())
-        self._write_hcs_metadata()
+        with _ledger_lock(self.path):
+            self._refresh_committed()
+            self._committed[key] = entry
+            ledger = self.path / _LEDGER
+            with open(ledger, "a", encoding="utf-8") as handle:
+                handle.write(json.dumps(entry, sort_keys=True) + "\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+                stat = os.fstat(handle.fileno())
+            self._ledger_seen = (stat.st_dev, stat.st_ino, stat.st_size)
+            self._write_hcs_metadata()
 
     def _write_hcs_metadata(self) -> None:
         """The plate and well groups' HCS metadata, from committed fields."""
@@ -1094,10 +1177,11 @@ def _update_store_spacr_attrs(store: Any, values: Mapping[str, Any]) -> None:
     """Merge ``values`` into a store root's ``spacr`` attributes."""
     from .ome_zarr import require_zarr
 
-    group = require_zarr().open_group(str(store), mode="a", zarr_format=3)
-    stored = dict(group.attrs.get("spacr") or {})
-    stored.update(json.loads(json.dumps(dict(values), default=str)))
-    group.attrs.update({"spacr": stored})
+    with _ledger_lock(store):
+        group = require_zarr().open_group(str(store), mode="a", zarr_format=3)
+        stored = dict(group.attrs.get("spacr") or {})
+        stored.update(json.loads(json.dumps(dict(values), default=str)))
+        group.attrs.update({"spacr": stored})
 
 
 
@@ -1970,8 +2054,6 @@ def _reopen_merged_field(writer: PlateWriter, store: Path, entry: Mapping[str, A
     of two runs. When its masks were consumed, its other labels go too, as
     an older project's deleted ``masks/`` held none.
     """
-    import fcntl
-
     key = entry["key"]
     labels_dir = Path(store) / key / "labels"
     if entry.get("masks") == MASKS_CONSUMED and labels_dir.is_dir():
@@ -1984,12 +2066,8 @@ def _reopen_merged_field(writer: PlateWriter, store: Path, entry: Mapping[str, A
     present = sorted(g.name for g in labels_dir.iterdir()
                      if (g / "zarr.json").is_file()) if labels_dir.is_dir() else []
     _plate, well, field = split_field_name(entry["name"])
-    with open(Path(store) / f".{_LEDGER}.lock", "a", encoding="utf-8") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        try:
-            writer._commit(key, well, field, present, True, kept)
-        finally:
-            fcntl.flock(lock, fcntl.LOCK_UN)
+    with _ledger_lock(store):
+        writer._commit(key, well, field, present, True, kept)
 
 
 def _consume_working_masks(project: Any) -> int:
@@ -2004,8 +2082,6 @@ def _consume_working_masks(project: Any) -> int:
     :param project: the project folder.
     :returns: the fields marked.
     """
-    import fcntl
-
     store = _merged_store_path(project)
     ledger = store / _LEDGER
     if not ledger.is_file():
@@ -2015,16 +2091,12 @@ def _consume_working_masks(project: Any) -> int:
                if entry.get("masks") != MASKS_CONSUMED]
     if not entries:
         return 0
-    with open(store / f".{_LEDGER}.lock", "a", encoding="utf-8") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        try:
-            with open(ledger, "a", encoding="utf-8") as handle:
-                for entry in entries:
-                    handle.write(json.dumps(entry, sort_keys=True) + "\n")
-                handle.flush()
-                os.fsync(handle.fileno())
-        finally:
-            fcntl.flock(lock, fcntl.LOCK_UN)
+    with _ledger_lock(store):
+        with open(ledger, "a", encoding="utf-8") as handle:
+            for entry in entries:
+                handle.write(json.dumps(entry, sort_keys=True) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
     for writer in _LABEL_WRITERS.values():
         if writer.path == store:
             for entry in entries:
