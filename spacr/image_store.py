@@ -234,7 +234,10 @@ class PlateWriter:
         with _ledger_lock(self.path):
             root_json = self.path / "zarr.json"
             if not root_json.is_file():
-                self.zarr.open_group(str(self.path), mode="w", zarr_format=3)
+                # mode "a", never "w": "w" clears the folder, which deletes the
+                # held ``.spacr_commits.jsonl.lock``, so a second process would
+                # take a lock on a new file and both would write at once (1088).
+                self.zarr.open_group(str(self.path), mode="a", zarr_format=3)
             else:
                 stored_attrs = (json.loads(root_json.read_text(encoding="utf-8"))
                                 .get("attributes", {}))
