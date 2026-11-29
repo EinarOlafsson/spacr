@@ -1279,6 +1279,8 @@ def _plan_label_import(settings: Mapping[str, Any]) -> Dict[str, Any]:
         "channels": channels, "objects": objects,
         "label_patterns": label_patterns, "fields": ready,
         "skipped": skipped, "errors": errors, "warnings": warnings,
+        "mask_image_format": str(settings.get("mask_image_format")
+                                 or "ome-zarr").strip().lower(),
     }
 
 
@@ -1400,6 +1402,9 @@ def _write_label_import(plan: Mapping[str, Any]) -> Dict[str, Any]:
             target = os.path.join(src, path)
             if os.path.isfile(target):
                 os.remove(target)
+    if plan.get("mask_image_format", "ome-zarr") != "npy":
+        return _write_label_import_store(plan, signature, previous,
+                                         manifest_path)
     existing = _label_import_existing_arrays(src)
     if existing:
         raise ConfigurationError(
@@ -1458,6 +1463,121 @@ def _write_label_import(plan: Mapping[str, Any]) -> Dict[str, Any]:
         "skipped": list(plan["skipped"]),
         "signature": signature,
         "written": written,
+    }
+    _replace_atomically(
+        manifest_path,
+        lambda handle: handle.write(json.dumps(
+            manifest, indent=2, sort_keys=True).encode("utf-8") + b"\n"))
+    return manifest
+
+
+def _write_label_import_store(plan: Mapping[str, Any], signature: Dict[str, Any],
+                              previous: Optional[Mapping[str, Any]],
+                              manifest_path: str) -> Dict[str, Any]:
+    """Write the import into the project ``fov.ome.zarr``, as Make Masks does.
+
+    The channels of each field go in through the Mask stage stack writer
+    (:func:`spacr.image_store._write_stack_field`), each object's labels
+    through :func:`spacr.image_store._write_mask` (``labels/<object>``, the
+    names Make Masks uses) and the merge is Mask's own
+    (:func:`spacr.io._load_and_concatenate_arrays` with
+    ``image_format='ome-zarr'``). No ``stack/``, ``masks/`` or ``merged/``
+    folder is written. The source images stay where they are: they live
+    outside the project, so there is nothing to move to ``orig/``.
+
+    :param plan: from :func:`_plan_label_import`, without errors.
+    :param signature: :func:`_label_import_signature` of the plan.
+    :param previous: the manifest of an earlier import, or None.
+    :param manifest_path: where ``label_import.json`` goes.
+    :returns: the manifest.
+    :raises ConfigurationError: on a store or arrays the import did not
+        write, or a file that fails the dtype, plane or size checks.
+    """
+    import shutil
+
+    from .io import _load_and_concatenate_arrays, _replace_atomically
+    from .image_store import (_image_entries, _merged_store_path,
+                              _stack_writer, _write_mask,
+                              _write_stack_field, split_field_name, _LABEL_WRITERS)
+    from .crops import read_merged_plane_layout
+    from . import __version__
+
+    src = plan["src"]
+    store = _merged_store_path(src)
+    stems = [stem for stem, _images, _labels in plan["fields"]]
+    if previous and previous.get("signature") == signature \
+            and previous.get("store") and (store / "zarr.json").is_file():
+        entries = _image_entries(store)
+        if all("shape" in entries.get(f"{stem}.npy", {}) for stem in stems):
+            print(f"Label-image import: {len(stems)} field(s) already built "
+                  f"from the same files; reusing {store}.")
+            return dict(previous)
+    existing = _label_import_existing_arrays(src)
+    if existing:
+        raise ConfigurationError(
+            f"{src} already holds {len(existing)} array(s) that this import "
+            f"did not write, starting with {existing[0]}. Choose an empty "
+            "plate folder for src, or turn label_import off to measure the "
+            "arrays that are there.")
+    if store.exists():
+        if not (previous and previous.get("store")):
+            raise ConfigurationError(
+                f"{src} already holds {store.name}, which this import did "
+                "not write; choose an empty plate folder for src, or turn "
+                "label_import off to measure it.")
+        for key in [k for k in _LABEL_WRITERS if k[0] == str(store)]:
+            del _LABEL_WRITERS[key]
+        shutil.rmtree(store)
+
+    objects = list(plan["objects"])
+    n_channels = len(plan["channels"])
+    writer = None
+    for stem, image_paths, label_paths in plan["fields"]:
+        planes = [_intensity_plane_as_uint16(
+            _label_import_plane(path, "raw image"), stem)
+            for path in image_paths]
+        shape = planes[0].shape
+        if any(plane.shape != shape for plane in planes):
+            raise ConfigurationError(
+                f"{stem}: intensity channels have inconsistent shapes "
+                f"({', '.join(str(plane.shape) for plane in planes)}).")
+        labels = {name: _label_plane_as_uint16(
+            _label_import_plane(label_paths[name], f"{name} label"),
+            label_paths[name], name, shape, stem, integer_only=True)
+            for name in objects}
+        if writer is None:
+            writer = _stack_writer(src, split_field_name(stem)[0])
+        _write_stack_field(writer, f"{stem}.npy", np.stack(planes, axis=-1),
+                           list(plan["channels"]))
+        for name, mask in labels.items():
+            _write_mask(os.path.join(src, "masks", f"{name}_mask_stack",
+                                     f"{stem}.npy"), mask)
+    mask_dims = {name: n_channels + index
+                 for index, name in enumerate(objects)}
+    _load_and_concatenate_arrays(
+        src, None, mask_dims.get("cell"), mask_dims.get("nucleus"),
+        mask_dims.get("pathogen"), None, image_format="ome-zarr")
+    entries = _image_entries(store)
+    missing = [stem for stem in stems
+               if "shape" not in entries.get(f"{stem}.npy", {})]
+    if missing:
+        raise ConfigurationError(
+            f"The merge wrote no merged field for {len(missing)} field(s), "
+            f"starting with {missing[0]}.")
+    manifest = {
+        "module": "measure label-image import (item 790)",
+        "spacr_version": __version__,
+        "src": src,
+        "image_folder": plan["image_folder"],
+        "image_pattern": plan["image_pattern"],
+        "image_pattern_inferred": plan["image_pattern_inferred"],
+        "channels": list(plan["channels"]),
+        "label_patterns": plan["label_patterns"],
+        "plane_layout": read_merged_plane_layout(str(store)),
+        "skipped": list(plan["skipped"]),
+        "signature": signature,
+        "store": True,
+        "written": [store.name],
     }
     _replace_atomically(
         manifest_path,

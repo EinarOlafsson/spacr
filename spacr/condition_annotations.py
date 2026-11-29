@@ -636,6 +636,69 @@ def _quote(name):
     return '"' + name.replace('"', '""') + '"'
 
 
+def _annotation_payload(materialized, name, path, definition, source, merge_definition,
+                        base, output_columns, storage):
+    """Rebind the rules to the stored table and return the provenance payload.
+
+    :param materialized: the table exactly as storage returns it.
+    :param storage: plain name of the storage, for the error message.
+    :raises AnnotationError: when storage changed what a rule matches.
+    """
+    editable_base = materialized.drop(columns=output_columns)
+    editable = json.loads(json.dumps(definition))
+    rebound = new_definition(editable_base, source_context(path, name))
+    for key in ('source', 'schema', 'content_sha256', 'row_count'):
+        editable[key] = rebound[key]
+    old_tokens = table_identity(base)[2]
+    new_tokens = table_identity(editable_base)[2]
+    token_mapping = dict(zip(old_tokens, new_tokens))
+    for entry in _entries(editable):
+        for condition in entry.get('conditions', []):
+            condition['manual_rows'] = [token_mapping[token] for token in condition.get('manual_rows', [])]
+    reproduced = apply_conditions(editable_base, editable, source_context(path, name))
+    if any(reproduced[column].fillna('').tolist() != materialized[column].fillna('').tolist()
+           for column in output_columns):
+        raise AnnotationError(f"{storage} storage changed a rule's matches; export CSV or adjust the rules before saving.")
+    schema, digest, _tokens = table_identity(materialized)
+    return {'version': 1, 'source': source, 'merge_definition': merge_definition,
+            'original_definition': definition, 'editable_definition': editable,
+            'stored_schema': schema, 'stored_content_sha256': digest}
+
+
+def _save_annotated_store(path, name, frame, definition, source, merge_definition,
+                          base, output_columns, scalar):
+    """Write the annotated table and its receipt into a store project, together.
+
+    Both go through one :func:`spacr.store.transaction`, so they appear
+    together or not at all. The table is a bookkeeping table of the store, the
+    one place the store keeps tables that are not measurements.
+    """
+    import pyarrow as pa
+    from . import store
+
+    columns = [str(c) for c in frame.columns]
+    rows = [dict(zip(columns, (scalar(v) for v in row)))
+            for row in frame.itertuples(index=False, name=None)]
+    # What the store will hold, read back the way the store returns it.
+    materialized = pa.Table.from_pylist(rows, schema=pa.schema([
+        (c, pa.int64() if pd.api.types.is_integer_dtype(t) or pd.api.types.is_bool_dtype(t)
+         else pa.float64() if pd.api.types.is_float_dtype(t) else pa.string())
+        for c, t in zip(columns, frame.dtypes)])).to_pandas()
+    with store.transaction(path) as tx:
+        existing = {t.casefold() for t in tx.tables()}
+        if name.casefold() in existing:
+            raise AnnotationError("That table or view already exists; choose a new name to preserve it.")
+        payload = _annotation_payload(materialized, name, path, definition, source, merge_definition,
+                                      base, output_columns, "Store")
+        tx.append_rows(name, rows, columns=columns,
+                       ddl=f'CREATE TABLE IF NOT EXISTS {_quote(name)} ({", ".join(_quote(c) for c in columns)})')
+        tx.append_rows(PROVENANCE_TABLE, [{'table_name': name, 'payload_json': json.dumps(payload)}],
+                       columns=['table_name', 'payload_json'],
+                       ddl=f'CREATE TABLE IF NOT EXISTS {_quote(PROVENANCE_TABLE)} '
+                           '(table_name TEXT PRIMARY KEY, payload_json TEXT NOT NULL)')
+    return name
+
+
 def save_annotated_table(path, name, frame, definition, source, *, merge_definition=None):
     """Atomically save a new physical table plus its source and editable rules.
 
@@ -696,6 +759,11 @@ def save_annotated_table(path, name, frame, definition, source, *, merge_definit
             return None
         return value
 
+    from . import store
+    if store._edit_target(path)[0] == 'store':
+        return _save_annotated_store(path, name, frame, definition, source, merge_definition,
+                                     base, output_columns, scalar)
+
     with sqlite3.connect(f"file:{Path(path).resolve()}?mode=rw", uri=True, timeout=30) as db:
         db.execute('BEGIN IMMEDIATE')
         found = db.execute('SELECT name FROM sqlite_master WHERE lower(name)=lower(?)', (name,)).fetchone()
@@ -714,25 +782,8 @@ def save_annotated_table(path, name, frame, definition, source, *, merge_definit
         db.executemany(f'INSERT INTO {_quote(name)} VALUES ({placeholders})',
                        (tuple(scalar(value) for value in row) for row in frame.itertuples(index=False, name=None)))
         materialized = pd.read_sql_query(f'SELECT * FROM {_quote(name)}', db)
-        editable_base = materialized.drop(columns=output_columns)
-        editable = json.loads(json.dumps(definition))
-        rebound = new_definition(editable_base, source_context(path, name))
-        for key in ('source', 'schema', 'content_sha256', 'row_count'):
-            editable[key] = rebound[key]
-        old_tokens = table_identity(base)[2]
-        new_tokens = table_identity(editable_base)[2]
-        token_mapping = dict(zip(old_tokens, new_tokens))
-        for entry in _entries(editable):
-            for condition in entry.get('conditions', []):
-                condition['manual_rows'] = [token_mapping[token] for token in condition.get('manual_rows', [])]
-        reproduced = apply_conditions(editable_base, editable, source_context(path, name))
-        if any(reproduced[column].fillna('').tolist() != materialized[column].fillna('').tolist()
-               for column in output_columns):
-            raise AnnotationError("SQLite storage changed a rule's matches; export CSV or adjust the rules before saving.")
-        schema, digest, _tokens = table_identity(materialized)
-        payload = {'version': 1, 'source': source, 'merge_definition': merge_definition,
-                   'original_definition': definition, 'editable_definition': editable,
-                   'stored_schema': schema, 'stored_content_sha256': digest}
+        payload = _annotation_payload(materialized, name, path, definition, source, merge_definition,
+                                      base, output_columns, "SQLite")
         db.execute(f'INSERT INTO {_quote(PROVENANCE_TABLE)} VALUES (?, ?)',
                    (name, json.dumps(payload)))
     return name
