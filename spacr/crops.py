@@ -1112,18 +1112,22 @@ class MergedField:
 def _load_mmap(path: str):
     """``np.load(path, mmap_mode='r')`` with spaCR-shaped error messages.
 
-    A field of ``fov.ome.zarr`` (item 0aj) is read whole through the shared
-    reader, :func:`spacr.image_store._read_field`.
+    A field of ``fov.ome.zarr`` (item 0aj) is opened as a windowed array
+    (:class:`spacr.crop_store._StoreArray`, item 1076): only the boxes asked
+    for are read, with the values :func:`spacr.image_store._read_field` gives.
     """
     store = _image_store()
     store_field = (store is not None and not os.path.isfile(path)
                    and store._store_field(path) is not None)
-    _read_field = _field_reader()
     if not os.path.isfile(path) and not store_field:
         raise MergedFileMissing(f"merged array not found: {path}")
     try:
-        arr = (_read_field(path) if store_field
-               else np.load(path, mmap_mode="r", allow_pickle=False))
+        if store_field:
+            from .crop_store import _StoreArray
+
+            arr = _StoreArray(path)
+        else:
+            arr = np.load(path, mmap_mode="r", allow_pickle=False)
     except Exception as exc:
         raise CorruptMergedFile(f"{path}: cannot read as .npy ({exc})") from exc
     if not hasattr(arr, "shape") or getattr(arr, "ndim", 0) != 3:

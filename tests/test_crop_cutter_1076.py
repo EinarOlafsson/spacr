@@ -1,0 +1,231 @@
+"""Item 1076: one crop cutter, one crop reader. Byte equality against the golden crops of nightly."""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent / "data" / "crops_1076"))
+import golden_cases as gc  # noqa: E402
+
+from spacr import crop_source  # noqa: E402
+from spacr.crop_store import CropGeometry, cut_array, cut_objects  # noqa: E402
+from spacr.crops import extract_crop, open_merged_field  # noqa: E402
+
+DATASETS = ["syn", pytest.param("ex", marks=pytest.mark.skipif(
+    not gc.EXAMPLE.is_dir(), reason="the tutorial example_measure data is not downloaded"))]
+
+
+@pytest.fixture(scope="module")
+def syn_project(tmp_path_factory):
+    return gc.project_for("syn", tmp_path_factory.mktemp("crops1076"))
+
+
+def _project(dataset, syn_project):
+    return syn_project if dataset == "syn" else gc.EXAMPLE
+
+
+def _field(dataset, project, index=0):
+    fields, n_int, dims, size, png = gc.DATASETS[dataset]
+    name = fields[index]
+    data = np.load(Path(project) / "merged" / name)
+    return name, data, n_int, dims, size, gc.pick_labels(data[:, :, dims["cell"]], 5 if dataset == "syn" else 3)
+
+
+def _key(caller, case, tag, label, what):
+    return f"{caller}/{case}/{tag}/{label}/{what}"
+
+
+@pytest.mark.parametrize("dataset", DATASETS)
+def test_every_current_caller_still_returns_its_golden_crops(dataset, syn_project):
+    """The callers the cutter replaces keep their bytes: the golden files are from nightly."""
+    got = gc.compute(dataset, _project(dataset, syn_project))
+    golden = gc.load(dataset)
+    assert set(got) >= set(golden)
+    for key, value in golden.items():
+        assert got[key].dtype == value.dtype and np.array_equal(got[key], value), key
+
+
+@pytest.mark.parametrize("dataset", DATASETS)
+@pytest.mark.parametrize("margin,zero", [(0, False), (3, False), (2, True)])
+def test_cut_objects_equals_cut_crops_and_the_streamed_cut(dataset, margin, zero, syn_project):
+    """bbox + margin + clip (Measure, OPS, the streamer) is the golden cut_crops, byte for byte."""
+    golden = gc.load(dataset)
+    for index in (0, 1):
+        name, data, n_int, dims, _size, labels = _field(dataset, _project(dataset, syn_project), index)
+        tag = name[:-4]
+        geometry = CropGeometry(box="bbox", margin=margin, edge="clip",
+                                keep="object" if zero else "all", mask="labels")
+        image = np.moveaxis(data[:, :, :n_int], -1, 0)
+        planes = {"cell": data[:, :, dims["cell"]], "nucleus": data[:, :, dims["nucleus"]]}
+        records = list(cut_objects(image, planes["cell"], geometry, objects=labels, all_labels=planes))
+        assert [r["object_label"] for r in records] == labels
+        for rec in records:
+            case, lab = f"m{margin}z{int(zero)}", rec["object_label"]
+            for what, value in (("pixels", rec["pixels"]), ("mask", rec["mask"]),
+                                ("labels_cell", rec["labels"]["cell"]),
+                                ("labels_nucleus", rec["labels"]["nucleus"])):
+                expected = golden[_key("cut_crops", case, tag, lab, what)]
+                assert value.dtype == expected.dtype and np.array_equal(value, expected), (case, lab, what)
+            box = [rec[k] for k in ("bbox_y0", "bbox_x0", "bbox_y1", "bbox_x1", "clipped_at_edge")]
+            assert np.array_equal(box, golden[_key("cut_crops", case, tag, lab, "box")])
+            assert json.loads(rec["geometry"])["margin"] == margin
+
+
+@pytest.mark.parametrize("dataset", DATASETS)
+def test_cut_objects_on_a_merged_field_equals_the_array_cut(dataset, syn_project):
+    """The windowed MergedField source cuts the same bytes as the in-memory array."""
+    project = _project(dataset, syn_project)
+    name, data, n_int, dims, _size, labels = _field(dataset, project)
+    geometry = CropGeometry(box="bbox", margin=3, edge="clip", channels=tuple(range(n_int)))
+    field = open_merged_field(str(Path(project) / "merged" / name))
+    by_field = list(cut_objects(field, None, geometry, objects=labels))
+    by_array = list(cut_array(data, data[:, :, dims["cell"]], geometry, objects=labels, channels_last=True))
+    assert len(by_field) == len(by_array) == len(labels)
+    for a, b in zip(by_field, by_array):
+        assert a["pixels"].dtype == b["pixels"].dtype and np.array_equal(a["pixels"], b["pixels"])
+        assert np.array_equal(a["mask"], b["mask"])
+
+
+@pytest.mark.parametrize("dataset", DATASETS)
+@pytest.mark.parametrize("case", ["raw", "bboxbuf", "dilate", "given", "tworaw"])
+def test_window_geometry_equals_extract_crop(dataset, case, syn_project):
+    """window + pad + keep + dilate (MergedCropSource, extract_crop) cuts the golden C2 pixels."""
+    golden = gc.load(dataset)
+    project = _project(dataset, syn_project)
+    for index in (0, 1):
+        name, data, n_int, dims, (width, height), labels = _field(dataset, project, index)
+        tag = name[:-4]
+        two = case == "tworaw"
+        geometry = CropGeometry(
+            box="window", size=(height, width), centre="centroid", edge="pad",
+            keep="object_bbox" if case in ("bboxbuf", "given") else "object",
+            buffer=4 if case == "bboxbuf" else 10,
+            dilate_ratio=0.3 if case == "dilate" else 0.0,
+            channels=(0, 1) if two else tuple(range(min(3, n_int))))
+        field = open_merged_field(str(Path(project) / "merged" / name))
+        boxes = None
+        if case == "given":
+            boxes = {lab: gc._box(data[:, :, dims["cell"]], lab) for lab in labels}
+            geometry = CropGeometry(**{**geometry.__dict__, "buffer": 10})
+        for rec in cut_objects(field, None, geometry, objects=labels, bboxes=boxes):
+            lab = rec["object_label"]
+            crop = np.moveaxis(rec["pixels"], 0, -1)
+            if crop.shape[2] == 2:                      # extract_crop pads two channels (a view)
+                crop = np.dstack((crop, np.zeros_like(crop[:, :, 0])))
+            expected = golden[_key("extract_crop", case, tag, lab, "crop")]
+            assert crop.dtype == expected.dtype and np.array_equal(crop, expected), (case, tag, lab)
+
+
+@pytest.mark.parametrize("dataset", DATASETS)
+def test_bbox_geometry_equals_crop_object_and_crop_at(dataset, syn_project):
+    """C3: bbox + clip + float32 view is crop_object; the coordinate window is crop_at."""
+    golden = gc.load(dataset)
+    project = _project(dataset, syn_project)
+    name, data, n_int, dims, _size, labels = _field(dataset, project)
+    tag = name[:-4]
+    cell = data[:, :, dims["cell"]]
+    channels = tuple(range(n_int))
+    for shape, keep in (("bounding_box", "all"), ("object", "object")):
+        for padding in (0, 3):
+            geometry = CropGeometry(box="bbox", margin=padding, keep=keep, channels=channels)
+            for rec in cut_array(data, cell, geometry, objects=labels, channels_last=True):
+                lab = rec["object_label"]
+                crop = np.moveaxis(rec["pixels"], 0, -1).astype(np.float32)
+                expected = golden.get(_key("crop_object", f"{shape}p{padding}sNone", tag, lab, "crop"))
+                if expected is not None:
+                    assert expected.dtype == crop.dtype and np.array_equal(crop, expected)
+                resized = crop_source._resize(crop, 24)
+                assert np.array_equal(resized, golden[_key("crop_object", f"{shape}p{padding}s24", tag, lab, "crop")])
+    h, w = data.shape[:2]
+    for case, (r, c) in {"mid": (h / 2, w / 2), "corner": (1.5, 2.5), "tie": (10.5, 11.5),
+                         "edge": (h - 2, w - 1), "off": (-500, -500)}.items():
+        geometry = CropGeometry(box="window", size=(17, 17), centre="coordinates", edge="pad",
+                                channels=channels[:3])
+        (rec,) = list(cut_array(data, cell, geometry, centres=[(r, c)], channels_last=True))
+        expected = golden[_key("crop_at", case, tag, 0, "crop")]
+        if expected.size == 0:
+            assert rec["off_field"]
+        else:
+            assert not rec["off_field"]
+            assert np.array_equal(np.moveaxis(rec["pixels"], 0, -1).astype(np.float32), expected)
+
+
+def test_flags_mask_marks_own_other_and_off_field(syn_project):
+    """mask='flags': 1 own object, 2 another nucleus, 4 another cell, 8 outside the field."""
+    name, data, n_int, dims, _size, _labels = _field("syn", syn_project)
+    geometry = CropGeometry(box="window", size=(40, 40), edge="pad", mask="flags", channels=(0, 1, 2))
+    field = open_merged_field(str(Path(syn_project) / "merged" / name))
+    recs = {r["object_label"]: r for r in cut_objects(field, None, geometry, objects=[1, 4])}
+    assert recs[1]["mask"].dtype == np.uint8
+    assert recs[1]["mask"].shape == (40, 40)
+    assert (recs[1]["mask"] & 8).any() and (recs[1]["mask"] & 1).any()
+    own = recs[4]["mask"] & 1
+    assert own.sum() == (data[:, :, 3] == 4).sum()
+    assert ((recs[4]["mask"] & 2) != 0).sum() == 0       # the only nucleus there is inside the object itself
+
+
+def test_geometry_round_trips_and_refuses_bad_recipes():
+    g = CropGeometry(box="window", size=(10, 12), edge="pad", keep="object", channels=(2, 0))
+    assert CropGeometry.from_json(g.to_json()) == g
+    with pytest.raises(ValueError):
+        CropGeometry(box="window")
+    with pytest.raises(ValueError):
+        CropGeometry(edge="wrap")
+    with pytest.raises(ValueError):
+        CropGeometry(channels=(-1,))
+
+
+def test_open_merged_field_windows_a_store_field(tmp_path):
+    """fov.ome.zarr fields read by window: equal to the whole-field slice, and never read whole."""
+    from spacr import image_store
+    from spacr.crop_store import _StoreArray
+
+    project = gc.make_synthetic(tmp_path)
+    image_store.export_merged(project, "ome-zarr", channel_names=["a", "b", "c"])
+    name = "plate1_A01_1.npy"
+    path = str(project / "fov.ome.zarr" / name)
+    whole = image_store._read_field(path)
+    npy = np.load(project / "merged" / name)
+    assert np.array_equal(whole, npy)
+    field = open_merged_field(path, use_cache=False)
+    assert isinstance(field.array, _StoreArray)
+    assert field.shape == whole.shape and field.dtype == whole.dtype
+    assert np.array_equal(field.array[10:30, 5:40, 1], whole[10:30, 5:40, 1])
+    assert np.array_equal(field.array[..., 3], whole[..., 3])
+    assert np.array_equal(field.array[:, :, 4], whole[:, :, 4])
+    assert np.array_equal(field.read_window(-5, 20, 100, 130, [2, 0]), open_merged_field(
+        str(project / "merged" / name), use_cache=False).read_window(-5, 20, 100, 130, [2, 0]))
+    assert np.array_equal(field.mask_plane("cell"), npy[:, :, 3])
+    geometry = CropGeometry(box="window", size=(30, 30), edge="pad", keep="object", channels=(0, 1, 2))
+    stored = list(cut_objects(field, None, geometry))
+    original = list(cut_objects(open_merged_field(str(project / "merged" / name), use_cache=False), None, geometry))
+    assert len(stored) == len(original) > 0
+    for a, b in zip(stored, original):
+        assert np.array_equal(a["pixels"], b["pixels"]) and np.array_equal(a["mask"], b["mask"])
+
+
+def test_a_window_cut_reads_boxes_not_the_field(tmp_path, monkeypatch):
+    """No whole-field read: a crop of a store field touches only its box of the image planes."""
+    from spacr import image_store
+    from spacr.crop_store import _StoreArray
+
+    project = gc.make_synthetic(tmp_path)
+    image_store.export_merged(project, "ome-zarr", channel_names=["a", "b", "c"])
+    path = str(project / "fov.ome.zarr" / "plate1_A01_1.npy")
+    reads = []
+    original = _StoreArray._plane
+
+    def spy(self, plane, y0, y1, x0, x1):
+        reads.append((plane, y1 - y0, x1 - x0))
+        return original(self, plane, y0, y1, x0, x1)
+
+    monkeypatch.setattr(_StoreArray, "_plane", spy)
+    monkeypatch.setattr(image_store, "_read_field", lambda *a, **k: pytest.fail("whole field read"))
+    field = open_merged_field(path, use_cache=False)
+    reads.clear()
+    geometry = CropGeometry(box="bbox", margin=2, channels=(0, 1, 2))
+    list(cut_objects(field, None, geometry, objects=[4], bboxes={4: (20, 40, 30, 50)}))
+    pixel_reads = [r for r in reads if r[0] < 3]
+    assert pixel_reads and all(h * w < 96 * 112 // 4 for _p, h, w in pixel_reads)
