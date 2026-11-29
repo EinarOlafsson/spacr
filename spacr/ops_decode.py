@@ -5342,14 +5342,17 @@ def plot_dataset_candidates(result: Mapping[str, Any], path: str) -> str:
     rows = sorted((r for r in grid if r["frontier"] or r["knee"] or r["manual"]),
                   key=lambda r: float(r["n"]))
     labels = [f"{float(r['ops_read_threshold']):g} / {float(r['ops_single_read_quality']):g}"
+              + (" (chosen)" if r["knee"] else "") + (" (manual)" if r["manual"] else "")
               for r in rows]
-    colours = ["#d95f02" if r["knee"] else "#969696" if r["manual"] else "#2a6f97" for r in rows]
+    colours = ["#d95f02" if r["knee"] else "#2a6f97" for r in rows]
     edges = ["black" if r["knee"] else "none" for r in rows]
+    hatches = ["//" if r["manual"] else "" for r in rows]
     reference = result.get("reference") or {}
     if reference.get("used"):
         labels.append("Brieflow")
         colours.append("#969696")
         edges.append("none")
+        hatches.append("")
     fair = result.get("brieflow_fair_fdr")
     metrics = [("n", "genotyped cells (tuning half)", [float(r["n"]) for r in rows],
                 reference.get("n_ref")),
@@ -5363,11 +5366,14 @@ def plot_dataset_candidates(result: Mapping[str, Any], path: str) -> str:
         for ax, (key, title, values, ref_value) in zip(axes, metrics):
             if reference.get("used"):
                 values = values + [float(ref_value) if ref_value is not None else 0.0]
-            ax.bar(position, values, 0.6, color=colours, edgecolor=edges, linewidth=0.8, alpha=0.6)
+            bars = ax.bar(position, values, 0.6, color=colours, edgecolor=edges, linewidth=0.8,
+                          alpha=0.6)
+            for bar, hatch in zip(bars, hatches):
+                bar.set_hatch(hatch)
             if key == "errors" and fair:
                 ticks = [float(r["n"]) * float(fair) / 100.0 for r in rows]
                 ax.plot(position[:len(rows)], ticks, linestyle="none", marker="_", ms=9,
-                        mew=1.2, color="black", label=f"fair FDR {float(fair):g}")
+                        mew=1.2, color="black", label=f"errors allowed at Brieflow fair FDR ({float(fair):.3g} %)")
                 ax.legend(frameon=False, fontsize=7)
             ax.set_xticks(position)
             ax.set_xticklabels(labels, rotation=60, ha="right", fontsize=7)
