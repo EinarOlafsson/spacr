@@ -176,13 +176,129 @@ def choose_flat_fields(pool: Sequence[Tuple[str, int]], count: int,
                                                replace=False))]
 
 
+#: The zarr group, inside a maps folder, that holds one float32 array per map
+#: named ``flat_<plate>_<CH>`` (item 1086); older folders hold ``.npy`` files
+#: instead, which :func:`load_flat_map` still reads and nothing writes.
+FLAT_STORE = "flat_maps.zarr"
+
+
+def _flat_npy_names(folder: str) -> List[str]:
+    return [n for n in (os.listdir(folder) if os.path.isdir(folder) else [])
+            if n.startswith("flat_") and n.endswith(".npy")]
+
+
+def _flat_zarr_names(folder: str) -> List[str]:
+    path = os.path.join(folder, FLAT_STORE)
+    if not os.path.isdir(path):
+        return []
+    import zarr
+
+    return sorted(k for k in zarr.open_group(path, mode="r").array_keys()
+                  if k.startswith("flat_"))
+
+
+def holds_flat_maps(folder: str) -> bool:
+    """Whether a folder already holds a map record or maps in either format.
+
+    :param folder: the maps folder.
+    :returns: True when it has ``flat_info.json``, the zarr store or ``.npy`` maps.
+    """
+    return (os.path.isfile(os.path.join(folder, "flat_info.json"))
+            or bool(_flat_npy_names(folder)) or bool(_flat_zarr_names(folder)))
+
+
+def flat_map_channels(folder: str) -> Dict[str, str]:
+    """``{CHANNEL: array name or .npy file name}`` of a folder's maps, zarr first.
+
+    :param folder: the maps folder.
+    :returns: the channel (upper case) to the stored name.
+    """
+    out = {n[:-4].rsplit("_", 1)[-1].upper(): n for n in _flat_npy_names(folder)}
+    out.update({n.rsplit("_", 1)[-1].upper(): n for n in _flat_zarr_names(folder)})
+    return out
+
+
+def flat_md5(flat: np.ndarray) -> str:
+    """The md5 of a map's float32 values, the digest recorded for zarr maps.
+
+    :param flat: the map.
+    :returns: the hex digest.
+    """
+    return hashlib.md5(np.ascontiguousarray(flat, np.float32).tobytes()).hexdigest()
+
+
+def save_flat_map(folder: str, plate: str, channel: str, flat: np.ndarray,
+                  attrs: Optional[Mapping[str, object]] = None) -> str:
+    """Write one map into the folder zarr store, float32 and never overwritten.
+
+    :param folder: the maps folder; the store is created in it.
+    :param plate: the plate name used in the array name.
+    :param channel: the channel the map corrects.
+    :param flat: the map, stored as float32.
+    :param attrs: more provenance attributes, such as the holdout fields.
+    :returns: its md5 (:func:`flat_md5`).
+    :raises FileExistsError: when the channel already has a map.
+    """
+    import zarr
+
+    data = np.ascontiguousarray(flat, np.float32)
+    group = zarr.open_group(os.path.join(folder, FLAT_STORE), mode="a",
+                            zarr_format=3)
+    name = f"flat_{plate}_{channel}"
+    if name in group:
+        raise FileExistsError(f"{name} exists; flat-field maps are never overwritten")
+    array = group.create_array(name, shape=data.shape, dtype=np.float32,
+                               chunks=data.shape)
+    array[...] = data
+    digest = flat_md5(data)
+    array.attrs.update({"channel": str(channel), "plate": str(plate),
+                        "md5": digest, **json.loads(json.dumps(dict(attrs or {}),
+                                                               default=str))})
+    return digest
+
+
+def load_flat_map(folder: str, channel: str) -> np.ndarray:
+    """One map as stored: the zarr store first, a legacy ``.npy`` otherwise (read only).
+
+    :param folder: the maps folder.
+    :param channel: the channel wanted, matched without regard to case.
+    :returns: the float32 map.
+    :raises FileNotFoundError: when the folder has no map for the channel.
+    """
+    key = str(channel).upper()
+    found = flat_map_channels(folder)
+    if key not in found:
+        raise FileNotFoundError(f"{folder} has no flat-field map for channel {channel}")
+    name = found[key]
+    if name.endswith(".npy"):
+        return np.load(os.path.join(folder, name))
+    import zarr
+
+    return np.asarray(zarr.open_group(os.path.join(folder, FLAT_STORE), mode="r")[name][...])
+
+
+def flat_map_attrs(folder: str, channel: str) -> dict:
+    """The provenance attributes of a zarr map; empty for a legacy ``.npy``.
+
+    :param folder: the maps folder.
+    :param channel: the channel wanted, matched without regard to case.
+    :returns: the attributes.
+    """
+    name = flat_map_channels(folder).get(str(channel).upper(), "")
+    if not name or name.endswith(".npy"):
+        return {}
+    import zarr
+
+    return dict(zarr.open_group(os.path.join(folder, FLAT_STORE), mode="r")[name].attrs)
+
+
 def write_flat_maps(folder: str, plate: str, maps: Mapping[str, np.ndarray],
                     method: Mapping[str, dict], fields,
                     extra: Optional[Mapping[str, object]] = None) -> dict:
     """Write a plate's maps once, with their md5 and the fields used.
 
-    :param folder: where ``flat_<plate>_<CH>.npy`` and ``flat_info.json``
-        go.
+    :param folder: where the ``flat_maps.zarr`` store (arrays ``flat_<plate>_<CH>``)
+        and ``flat_info.json`` go.
     :param plate: the plate name used in the file names.
     :param maps: ``{channel: flat}`` from :func:`build_flat_maps`.
     :param method: its ``method`` record.
@@ -194,19 +310,16 @@ def write_flat_maps(folder: str, plate: str, maps: Mapping[str, np.ndarray],
         recorded by md5 in every analysis that used it, so it is never
         overwritten; build into a new folder instead.
     """
-    if os.path.isfile(os.path.join(folder, "flat_info.json")) or any(
-            name.startswith("flat_") and name.endswith(".npy")
-            for name in (os.listdir(folder) if os.path.isdir(folder) else [])):
+    if holds_flat_maps(folder):
         raise FileExistsError(
             f"{folder} already holds flat-field maps; they are never "
             "overwritten, so build into a new folder")
     os.makedirs(folder, exist_ok=True)
     digests = {}
     for channel, flat in maps.items():
-        path = os.path.join(folder, f"flat_{plate}_{channel}.npy")
-        np.save(path, np.asarray(flat, np.float32))
-        with open(path, "rb") as handle:
-            digests[channel] = hashlib.md5(handle.read()).hexdigest()
+        digests[channel] = save_flat_map(
+            folder, plate, channel, flat,
+            {"holdout": [], "method": dict(method.get(channel) or {})})
     by_well: Dict[str, List[int]] = {}
     for well, site in fields:
         by_well.setdefault(str(well), []).append(int(site))
@@ -227,8 +340,8 @@ def load_flat_maps(folder: str, channels: Sequence[str]
                    ) -> Tuple[Dict[str, np.ndarray], Dict[str, float], dict]:
     """A plate's maps and offsets from a folder :func:`write_flat_maps` wrote.
 
-    :param folder: holds ``flat_info.json`` and one ``flat_*_<CH>.npy`` per
-        channel; the plate A pilot's ``seg_qc`` folder has the same layout.
+    :param folder: holds ``flat_info.json`` and one map per channel (the
+        ``flat_maps.zarr`` store, or legacy ``flat_*_<CH>.npy`` files); the plate A pilot's ``seg_qc`` folder has the same layout.
     :param channels: the channels wanted, matched without regard to case.
     :returns: ``(maps, offsets, info)``: ``{channel: flat}`` as stored,
         ``{channel: b}``, and the info record with each map's md5 (computed
@@ -246,11 +359,7 @@ def load_flat_maps(folder: str, channels: Sequence[str]
     with open(info_path, encoding="utf-8") as handle:
         info = json.load(handle)
     method = {str(k).upper(): v for k, v in (info.get("method") or {}).items()}
-    files = {}
-    for name in sorted(os.listdir(folder)):
-        if name.startswith("flat_") and name.endswith(".npy"):
-            files[name[:-4].rsplit("_", 1)[-1].upper()] = os.path.join(
-                folder, name)
+    files = flat_map_channels(folder)
     maps, offsets, digests = {}, {}, dict(info.get("md5") or {})
     pending = {str(c).upper() for c in info.get("pending") or []}
     for channel in channels:
@@ -265,11 +374,10 @@ def load_flat_maps(folder: str, channels: Sequence[str]
         if key not in files or key not in method:
             raise FileNotFoundError(
                 f"{folder} has no flat-field map for channel {channel}")
-        maps[str(channel)] = np.load(files[key])
+        maps[str(channel)] = load_flat_map(folder, channel)
         offsets[str(channel)] = float(method[key]["offset"])
         if key not in {str(k).upper() for k in digests}:
-            with open(files[key], "rb") as handle:
-                digests[key] = hashlib.md5(handle.read()).hexdigest()
+            digests[key] = flat_md5(maps[str(channel)])
     info["md5"] = digests
     info["folder"] = os.path.abspath(folder)
     return maps, offsets, info
@@ -1021,7 +1129,7 @@ def write_nuclear_flat(folder: str, plate: str, channel: str, flat: np.ndarray,
     :param channel: the channel the map corrects.
     :param flat: the map.
     :param info: its record from :func:`build_nuclear_flat`; also written
-        next to the map as ``flat_<plate>_<CH>.json``.
+        next to the map as ``flat_<plate>_<CH>.json`` (and in its array attributes).
     :param base: a maps folder (:func:`write_flat_maps`) whose other
         channels are copied byte for byte, so the new folder replaces it.
     :returns: the folder's ``flat_info.json`` record. Its ``md5_record``
@@ -1029,13 +1137,9 @@ def write_nuclear_flat(folder: str, plate: str, channel: str, flat: np.ndarray,
         ``illumination_md5.json`` (:func:`record_flat_md5`).
     :raises FileExistsError: when ``folder`` already holds maps.
     """
-    import shutil
-
     from . import __version__ as spacr_version
 
-    if os.path.isfile(os.path.join(folder, "flat_info.json")) or any(
-            n.startswith("flat_") and n.endswith(".npy")
-            for n in (os.listdir(folder) if os.path.isdir(folder) else [])):
+    if holds_flat_maps(folder):
         raise FileExistsError(f"{folder} already holds flat-field maps; they are never overwritten, "
                               "so build into a new folder")
     os.makedirs(folder, exist_ok=True)
@@ -1046,25 +1150,19 @@ def write_nuclear_flat(folder: str, plate: str, channel: str, flat: np.ndarray,
     if base:
         _maps, offsets, base_info = load_flat_maps(base, [])
         base_method = {str(k).upper(): v for k, v in (base_info.get("method") or {}).items()}
-        for name in sorted(os.listdir(base)):
-            if not (name.startswith("flat_") and name.endswith(".npy")):
-                continue
-            key = name[:-4].rsplit("_", 1)[-1].upper()
+        for key, name in sorted(flat_map_channels(base).items()):
             if key == channel.upper() or key not in base_method:
                 continue
-            target = os.path.join(folder, f"flat_{plate}_{key}.npy")
-            shutil.copyfile(os.path.join(base, name), target)
-            with open(target, "rb") as handle:
-                digests[key] = hashlib.md5(handle.read()).hexdigest()
+            digests[key] = save_flat_map(folder, plate, key, load_flat_map(base, key),
+                                         {"copied_from": os.path.abspath(base)})
             method[key] = dict(base_method[key])
             copied[key] = os.path.abspath(os.path.join(base, name))
-    path = os.path.join(folder, f"flat_{plate}_{channel}.npy")
-    np.save(path, np.asarray(flat, np.float32))
-    with open(path, "rb") as handle:
-        digests[channel.upper()] = hashlib.md5(handle.read()).hexdigest()
-    record = {**dict(info), "md5": digests[channel.upper()], "spacr": spacr_version}
-    with open(path[:-4] + ".json", "w", encoding="utf-8") as handle:
-        json.dump(record, handle, indent=1)
+    digests[channel.upper()] = save_flat_map(
+        folder, plate, channel.upper(), flat,
+        {**dict(info), "spacr": spacr_version})
+    with open(os.path.join(folder, f"flat_{plate}_{channel}.json"), "w", encoding="utf-8") as handle:
+        json.dump({**dict(info), "md5": digests[channel.upper()], "spacr": spacr_version},
+                  handle, indent=1)
     method[channel.upper()] = _nuclear_method(info)
     flat_info = {"plate": plate, "method": method, "md5": digests, "immutable": True,
                  "md5_record": True, "copied_from": copied,
@@ -1213,13 +1311,10 @@ def complete_pending_flat(folder: str, plate: str, channel: str, flat: np.ndarra
     pending = [str(c).upper() for c in flat_info.get("pending") or []]
     if key not in pending:
         raise ValueError(f"the {channel} map of {folder} is not pending")
-    path = os.path.join(folder, f"flat_{plate}_{channel}.npy")
-    if os.path.exists(path):
-        raise FileExistsError(f"{path} exists; flat-field maps are never overwritten")
-    np.save(path, np.asarray(flat, np.float32))
-    with open(path, "rb") as handle:
-        digest = hashlib.md5(handle.read()).hexdigest()
-    with open(path[:-4] + ".json", "w", encoding="utf-8") as handle:
+    if key in flat_map_channels(folder):
+        raise FileExistsError(f"the {channel} map of {folder} exists; flat-field maps are never overwritten")
+    digest = save_flat_map(folder, plate, channel, flat, {**dict(info), "spacr": spacr_version})
+    with open(os.path.join(folder, f"flat_{plate}_{channel}.json"), "w", encoding="utf-8") as handle:
         json.dump({**dict(info), "md5": digest, "spacr": spacr_version}, handle, indent=1)
     method = dict(flat_info.get("method") or {})
     for name in [k for k in method if str(k).upper() == key]:
