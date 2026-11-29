@@ -13,6 +13,7 @@ import sqlite3
 
 import numpy as np
 import pandas as pd
+from spacr.ops_engine import read_ops_output
 import pytest
 from tests.conftest import MISSING_CHANNEL_AXIS, check_cellpose_eval_call
 
@@ -195,8 +196,7 @@ def test_two_genotype_tables_give_two_aggregates_without_rerunning(tmp_path):
             db, "P1", ["A1"], {"ops_design": str(tmp_path / "design.csv"),
                                "ops_genotype_table": str(path),
                                "ops_ph_channels": "DAPI"}, str(tmp_path))
-        tables[name] = set(pd.read_parquet(
-            report["outputs"]["genes_parquet"])["gene"])
+        tables[name] = set(read_ops_output(report["outputs"], "genes")["gene"])
     assert tables == {"first": {"nontargeting", "GENE1"},
                       "second": {"nontargeting", "GENE2"}}
 

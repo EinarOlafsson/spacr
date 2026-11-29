@@ -29,8 +29,7 @@ def _store(folder, ids):
              "cell_area": np.full(n, 5, np.int64)}
     report = ops_engine._sbs_store_cells(db, "p", "A1", {"method": "watershed"}, [task],
                                          [{"site": 1, "sbs_cells": field}])
-    import pandas as pd
-    return report, pd.read_parquet(report["table"])
+    return report, ops_engine._well_rows(db, "ops_sbs_cells", "p", "A1")
 
 
 def test_field_without_nuclei_gives_empty_typed_table(tmp_path):
@@ -65,6 +64,6 @@ def test_both_store_paths_and_the_reuse_path_take_an_empty_field(tmp_path, made_
     assert report["made_by"] == made_by and report["nuclei"] == 0
     stored = ops_engine._sbs_stored_fields(db, "p", "A1", [task])
     assert stored is not None and len(stored[1]["has_cell"]) == 0
-    again = ops_engine._sbs_reused_report(db, "A1", {"method": "watershed"},
+    again = ops_engine._sbs_reused_report(db, "p", "A1", {"method": "watershed"},
                                           [{"site": 1, "sbs_cells": stored[1]}])
     assert again["nuclei"] == 0 and again["nuclei_with_cell"] == 0

@@ -72,8 +72,10 @@ def _digest(folder):
     db = str(folder / "measurements.db")
     for name in ("ops_objects", "ops_barcodes"):
         out[name] = read_table(db, name)
-    out["cells"] = pd.read_parquet(folder / "ops_sbs_cells_A1.parquet") \
-        if (folder / "ops_sbs_cells_A1.parquet").exists() else None
+    try:
+        out["cells"] = read_table(db, "ops_sbs_cells")
+    except Exception:  # noqa: BLE001 -- no pairing table in this run
+        out["cells"] = None
     store = _merged_store_path(str(folder / "sbs"))
     for site in range(0, 8):
         try:
@@ -138,9 +140,10 @@ def test_the_sbs_cells_phase_alone_writes_the_masks_decode_writes(
         assert np.array_equal(first, np.asarray(
             read_labels(store_b, "sbs_cell", key=field_key("A1", site))))
         sites += 1
-    assert sites and (tmp_path / "alone" / "ops_sbs_cells_A1.parquet").exists()
-    pd.testing.assert_frame_equal(pd.read_parquet(tmp_path / "alone" / "ops_sbs_cells_A1.parquet"),
-                                  pd.read_parquet(tmp_path / "inside" / "ops_sbs_cells_A1.parquet"))
+    alone = read_table(str(tmp_path / "alone" / "measurements.db"), "ops_sbs_cells")
+    assert sites and len(alone)
+    pd.testing.assert_frame_equal(alone, read_table(
+        str(tmp_path / "inside" / "measurements.db"), "ops_sbs_cells"))
     assert _report(tmp_path / "alone")["provenance"]["cellpose_models"]["sbs_cells"]["made_by"] \
         == "sbs_cells"
 
