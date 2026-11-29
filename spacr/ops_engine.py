@@ -4096,6 +4096,11 @@ def _sbs_store_cells(db: str, plate: str, well: str, options: Mapping[str, Any],
                                                      field["cell_area"], owned))
     frame = pd.DataFrame(rows, columns=["plate", "well", "site", "label", "has_cell",
                                         "cell_area_px", "owned"])
+    if not rows:
+        # Item 1064: no nuclei in any field gives the empty table with the
+        # dtypes a filled one has (an all-object empty column cannot mask rows).
+        frame = frame.astype({"site": np.int64, "label": np.int64, "has_cell": bool,
+                              "cell_area_px": np.int64, "owned": bool})
     table = _sbs_cells_table(db, well)
     write_table(frame, table, canonicalise=False)
     kept = frame[frame["owned"]]
@@ -7086,6 +7091,44 @@ def _ph_mask_paths(destination: str, plate: str, well: str,
             else {**native, **legacy})
 
 
+def _require_ph_masks(destination: str, plate: str, well: str,
+                      settings: Mapping[str, Any], sites=None, *, phase: str,
+                      mask_folder: str = "phenotype_masks") -> Dict[int, str]:
+    """Refuse up front a phase that needs phenotype masks the well does not hold (item 1062).
+
+    The one check for every phase that reads phenotype masks (``ph_measure``
+    without ``ph_segment``, ``ph_masks``, ``ph_merged``, ``prefix_decode``
+    on a cropped layout). It lists the masks with :func:`_ph_mask_paths`
+    and raises before any work when a field lacks them, so a phase never
+    reports fields done after it processed nothing.
+
+    :param destination: the run folder.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param settings: the OPS settings of the run.
+    :param sites: the fields the phase will process; ``None`` asks for at
+        least one field with masks.
+    :param phase: the name of the phase that asks, for the message.
+    :param mask_folder: the well subfolder of the masks.
+    :returns: site to the mask file or field group.
+    :raises ValueError: naming ``ph_segment`` and how many fields lack masks.
+    """
+    from .qt.i18n import tr
+
+    found = _ph_mask_paths(destination, plate, well, settings, mask_folder)
+    wanted = sorted(found) if sites is None else [int(s) for s in sites]
+    missing = [s for s in wanted if s not in found]
+    if missing or not found:
+        raise ValueError(tr(
+            "{phase} of well {well} needs phenotype masks in {folder}, but "
+            "{count} of {total} fields have none; run ph_segment first",
+            phase=phase, well=well,
+            folder=os.path.join(destination, str(well), mask_folder),
+            count=len(missing) if sites is not None else 1,
+            total=len(wanted) if sites is not None else 1))
+    return found
+
+
 def _ph_read_masks(path: str) -> Dict[str, np.ndarray]:
     """Read an existing NPZ mask bundle or named labels through the shared reader.
 
@@ -7748,7 +7791,8 @@ def _ph_masks(plate: str, well: str, settings: Mapping[str, Any],
         raise ValueError(tr(
             "well {well} has no masks in {folder}; run ph_segment first",
             well=well, folder=mask_dir))
-    mask_paths = _ph_mask_paths(destination, plate, well, settings)
+    mask_paths = _require_ph_masks(destination, plate, well, settings,
+                                  phase="ph_masks")
     sites = sorted(mask_paths)
     wanted = _ph_sites(settings.get("ops_ph_sites"))
     if wanted is not None:
@@ -8131,6 +8175,9 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     files = phenotype_files.get(min(phenotype_files), {}) if phenotype_files else {}
     sites = [int(s) for s in sorted(rows["site"])
              if (wanted is None or int(s) in wanted) and int(s) in files]
+    if measure and not segment:
+        _require_ph_masks(destination, plate, well, settings, sites,
+                          phase="ph_measure", mask_folder=mask_folder)
     mask_dir = os.path.join(destination, well, mask_folder)
     cell_dir = os.path.join(destination, well, "phenotype_cells")
     os.makedirs(mask_dir, exist_ok=True)
@@ -11019,7 +11066,8 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
             "well {well} has no masks in {folder}; run ph_segment first",
             well=well, folder=mask_dir))
     files = phenotype_files.get(min(phenotype_files), {}) if phenotype_files else {}
-    mask_paths = _ph_mask_paths(destination, plate, well, settings)
+    mask_paths = _require_ph_masks(destination, plate, well, settings,
+                                  phase="ph_merged")
     sites = sorted(mask_paths)
     wanted = _ph_sites(settings.get("ops_ph_sites"))
     sites = [s for s in sites if (wanted is None or s in wanted)]

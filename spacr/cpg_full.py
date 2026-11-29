@@ -193,8 +193,11 @@ class Prepared:
         :param report: progress callback.
         :returns: the report of :func:`spacr.ops_prefix.run_prefix_decode`.
         """
+        from .ops_engine import _require_ph_masks
         from .ops_prefix import run_prefix_decode
 
+        _require_ph_masks(destination, self.plate, well, settings,
+                          self.sites[well], phase="prefix_decode")
         chosen = dict(settings)
         chosen.update({
             "cpg_wells": [self.folders[well]],
