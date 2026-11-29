@@ -216,7 +216,8 @@ def _drop(root, shapes, label_shape=(8, 8)):
     tifffile.imwrite(labels / "B02_s1_Cell.tiff", label)
     src = root / "work" / "plate"
     src.mkdir(parents=True)
-    return {"src": str(src), "label_import_images": str(images),
+    return {"src": str(src), "mask_image_format": "npy",
+            "label_import_images": str(images),
             "label_import_image_regex": IMAGE_REGEX,
             "cell_label_folder": str(labels), "cell_label_regex": CELL_REGEX}
 
