@@ -144,7 +144,8 @@ A lever (or a stack of levers) PASSES when all of these hold on the REPORT half:
 **Stacking (knee rule).**
 
 - **Order.** Passing levers are added one at a time, in the order of section 9.
-- **The frontier.** For each stack, the parameters trace a curve of calls N against estimated errors E. E is decoys × scale plus the split-read excess over the control.
+- **The frontier.** For each stack, the parameters give a sequence of steps, each with calls N and two error counts: decoy errors (decoys × scale) and silver k0 wrong-guide calls. Split-read is reported only (Q1, amended). The frontier is computed in code and listed in tables. It is NEVER drawn as one metric against another (AGENTS.md rule 48); figures show one bar panel per metric.
+- **Knee on both errors (Q1, amended).** At each step, both the decoy error rate and the silver k0 rate must not rise faster than cells. The operating point is the most cells where neither does.
 - **Where to stop.** The operating point is the last step before the marginal error rate exceeds the average error rate with the paired CI above 0. That is `ops_decode._marginal_steps` (`significant`), the rule `ops_decode_dataset_rule` 'knee' of item 1033d already uses.
 - **The cap.** It is the fair FDR of Brieflow, 0.0557 %. If the knee lies past the cap, the point is the last step under the cap.
 
