@@ -171,13 +171,15 @@ def test_the_other_settings_reach_an_unstyled_figure(prefs):
 
     prefs["general"].update({"title_size": 19.0, "label_size": 15.0,
                              "legend_size": 7.0, "line_width": 3.0,
-                             "grid": False, "spines": "none"})
+                             "grid": True, "spines": "none"})
     figure, ax = plt.subplots()
     ax.plot([0, 1], [0, 1], label="one")
     ax.set_title("t")
     ax.set_xlabel("x")
     ax.legend()
-    ax.grid(True)
+    # 9510143823 moved the grid default from on to off, so only a chosen grid
+    # is a change to apply.
+    ax.grid(False)
     applied = _apply_user_style(figure)
 
     assert applied["title_size"] == 19.0
@@ -186,7 +188,7 @@ def test_the_other_settings_reach_an_unstyled_figure(prefs):
     assert ax.get_legend().get_texts()[0].get_fontsize() == 7.0
     assert ax.get_lines()[0].get_linewidth() == 3.0
     assert not any(spine.get_visible() for spine in ax.spines.values())
-    assert not any(line.get_visible() for line in ax.xaxis.get_gridlines())
+    assert all(line.get_visible() for line in ax.xaxis.get_gridlines())
 
 
 def test_a_figure_is_styled_once_so_a_restyle_survives_the_save(prefs):
