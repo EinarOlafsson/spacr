@@ -12,6 +12,7 @@ import json
 
 import numpy as np
 import pandas as pd
+from spacr.ops_engine import read_ops_output
 import pytest
 
 tifffile = pytest.importorskip("tifffile")
@@ -339,7 +340,7 @@ def test_object_columns_reach_the_gene_profiles(tmp_path):
     report = ops_engine._ph_aggregate(
         db, PLATE, ["A1"], {"ops_design": str(tmp_path / "design.csv"),
                             "ops_ph_channels": "DAPI"}, str(tmp_path))
-    profiles = pd.read_parquet(report["outputs"]["genes_parquet"]).set_index(
+    profiles = read_ops_output(report["outputs"], "genes").set_index(
         "gene")
     assert {"cell_pathogen_count", "cell_organelle_count"} <= set(
         profiles.columns)

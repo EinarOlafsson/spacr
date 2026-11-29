@@ -219,7 +219,9 @@ def _plate(tmp_path):
                  "Metadata_Foci_Barcode_MatchedTo_Barcode": "X", "Metadata_Foci_Barcode_MatchedTo_GeneCode": "X",
                  "Metadata_Foci_Cell_Quality": "Perfect"})
     write_table(pd.DataFrame(rows), str(tmp_path / "ref_calls.csv"), canonicalise=False)
-    write_table(pd.DataFrame(spacr_rows), str(tmp_path / "run" / "ops_cells_P1.parquet"), canonicalise=False)
+    from spacr.ops_store import write_table as store_table
+
+    store_table(str(tmp_path / "run" / "measurements.db"), "ops_cells_P1", pd.DataFrame(spacr_rows))
     return {"dst_root": str(tmp_path / "run"), "plate": "P1",
             "ops_compare_match": "mask_overlap",
             "ops_compare_reference_masks": str(ref_dir / "Plate_{plate}_Well_{well}_Site_{site}_{object}_Objects.tiff"),

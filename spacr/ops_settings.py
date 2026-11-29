@@ -3929,7 +3929,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "cells (ops_read_assignment 'cell_mask'). 'cellpose': the cell probability of Cellpose "
         "(ops_sbs_cell_model) on the base-channel proxy. 'watershed': the "
         "proxy above ops_sbs_cell_threshold. Masks go to sbs/fov.ome.zarr and "
-        "the pairing to ops_sbs_cells_<well>.parquet; a nucleus without a "
+        "the pairing to the ops_sbs_cells store table; a nucleus without a "
         "cell has has_cell False. 'off' makes none. Default 'off'. Alpha.",
     "ops_sbs_cell_model":
         "(str) - Changes the cells ops_sbs_cell_method 'cellpose' grows: the "
@@ -4383,7 +4383,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_compare_spacr_calls":
         "(str or None) - spaCR's per-cell call table (well, site, label, "
         "sgRNA, gene), or 'reference' to compare the reference with itself "
-        "as a control. Empty uses ops_cells_<plate>.parquet in dst_root when "
+        "as a control. Empty uses the ops_cells_<plate> store table in dst_root when "
         "it exists. Default None. Alpha.",
     "ops_compare_edge_policy":
         "(str) - 'exclude' leaves cells touching the image border out of "

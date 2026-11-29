@@ -90,7 +90,9 @@ def test_ph_rebuild_leaves_hard_linked_masks_and_decode_cache_byte_identical(mea
 def test_ph_tables_fills_the_gene_of_a_linked_cell_without_an_aggregate_table(measured):
     run = measured / "run"
     ops_engine.run_ops(_settings(measured, run), phases=("ph_masks", "merge"))
-    assert not os.path.isfile(ops_engine._ph_cells_table_path(str(run), PLATE))
+    from spacr.ops_store import row_count
+
+    assert row_count(str(run / "measurements.db"), f"ops_cells_{PLATE}") is None
     out = ops_engine.run_ops(_settings(measured, run), phases=("ph_tables",))
     assert out["ph_tables"]["genotype_table"] == "ops_merge+ops_barcodes+ops_design"
     keys = ds.dataset(os.path.join(out["ph_tables"]["store"], "tables",
