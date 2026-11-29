@@ -229,3 +229,232 @@ def test_a_window_cut_reads_boxes_not_the_field(tmp_path, monkeypatch):
     list(cut_objects(field, None, geometry, objects=[4], bboxes={4: (20, 40, 30, 50)}))
     pixel_reads = [r for r in reads if r[0] < 3]
     assert pixel_reads and all(h * w < 96 * 112 // 4 for _p, h, w in pixel_reads)
+
+
+# ---------------------------------------------------------------- step 2: views, read_crops(view=), crop sets
+
+from spacr.crops import CropView, crop_view, field_percentiles  # noqa: E402
+
+
+def _window_geometry(dataset, case, size, n_int):
+    (width, height) = size
+    two = case == "tworaw"
+    return CropGeometry(box="window", size=(height, width), edge="pad", keep="object",
+                        channels=(0, 1) if two else tuple(range(min(3, n_int))))
+
+
+@pytest.mark.parametrize("dataset", DATASETS)
+def test_display_view_equals_the_store_crop_reader_rgb(dataset, syn_project):
+    """CropView(display) is OmeZarrCropSource._rgb for every channel choice."""
+    from spacr.crop_store import OmeZarrCropSource
+
+    name, data, n_int, dims, _size, labels = _field(dataset, _project(dataset, syn_project))
+    (rec,) = list(cut_array(data, data[:, :, dims["cell"]], CropGeometry(margin=2, channels=tuple(range(n_int))),
+                            objects=labels[:1], channels_last=True))
+    for channels in ([0, 1, 2], [2, 0], [1], None):
+        source = OmeZarrCropSource(channels=channels)
+        expected = source._rgb(rec["pixels"])
+        rgb = (tuple(channels) + (None,) * 3)[:3] if channels is not None else None
+        got = crop_view(rec["pixels"], rec["mask"], CropView(stretch="display", to="rgb_uint8", rgb=rgb))
+        assert got.dtype == np.uint8 and np.array_equal(got, expected), channels
+
+
+@pytest.mark.parametrize("dataset", DATASETS)
+@pytest.mark.parametrize("case", ["raw", "stretch", "p199", "p199fov", "two", "tworaw"])
+def test_measure_png_view_equals_extract_crop(dataset, case, syn_project):
+    """The stretched PNG-path crop is the raw cut plus CropView(measure_png), for crop or field percentiles."""
+    golden = gc.load(dataset)
+    project = _project(dataset, syn_project)
+    name, data, n_int, dims, size, labels = _field(dataset, project)
+    tag = name[:-4]
+    geometry = _window_geometry(dataset, case, size, n_int)
+    field = open_merged_field(str(Path(project) / "merged" / name))
+    view = {"raw": CropView(rgb=(0, 1, 2)),
+            "stretch": CropView(stretch="measure_png"),
+            "p199": CropView(stretch="measure_png", percentiles=(1, 99)),
+            "p199fov": CropView(stretch="measure_png", stretch_by="field", percentiles=(1, 99)),
+            "two": CropView(stretch="measure_png"),
+            "tworaw": CropView(rgb=(0, 1, None))}[case]
+    if case in ("two",):
+        geometry = CropGeometry(**{**geometry.__dict__, "channels": (0, 1)})
+    listed = field_percentiles(field, geometry.channels, (1, 99)) if case == "p199fov" else None
+    for rec in cut_objects(field, None, geometry, objects=labels):
+        out = crop_view(rec["pixels"], rec["mask"], view, percentile_list=listed)
+        expected = golden[_key("extract_crop", case, tag, rec["object_label"], "crop")]
+        assert out.dtype == expected.dtype and np.array_equal(out, expected), (case, rec["object_label"])
+
+
+@pytest.mark.parametrize("dataset", DATASETS)
+def test_float32_nearest_view_equals_crop_object_resize(dataset, syn_project):
+    name, data, n_int, dims, _size, labels = _field(dataset, _project(dataset, syn_project))
+    golden = gc.load(dataset)
+    view = CropView(to="float32", resize="nearest_square", out_size=(24, 24))
+    for rec in cut_array(data, data[:, :, dims["cell"]], CropGeometry(channels=tuple(range(n_int))),
+                         objects=labels, channels_last=True):
+        out = crop_view(rec["pixels"], rec["mask"], view)
+        expected = golden[_key("crop_object", "bounding_boxp0s24", name[:-4], rec["object_label"], "crop")]
+        assert out.dtype == expected.dtype and np.array_equal(out, expected)
+
+
+@pytest.mark.parametrize("dataset", DATASETS)
+@pytest.mark.parametrize("n", [1, 2, 3, 4])
+def test_annotate_png_view_equals_the_written_png(dataset, n, syn_project):
+    """max_joint + rgb_uint8 + PIL bicubic is the PNG Annotate writes; the native view is its .npy."""
+    name, data, n_int, dims, _size, labels = _field(dataset, _project(dataset, syn_project))
+    if n > n_int:
+        pytest.skip("the field has fewer channels")
+    png_size = gc.DATASETS[dataset][4]
+    golden = gc.load(dataset)
+    label = labels[-1]
+    (rec,) = list(cut_array(data, data[:, :, dims["cell"]], CropGeometry(channels=tuple(range(n))),
+                            objects=[label], channels_last=True))
+    out = crop_view(rec["pixels"], rec["mask"], CropView(
+        stretch="max_joint", to="rgb_uint8", resize="pil_bicubic", out_size=png_size))
+    expected = golden[_key("save_object_crop", f"n{n}", name[:-4], label, "png")]
+    assert out.shape[:2] == expected.shape[:2]
+    if expected.ndim == 2:
+        for c in range(3):
+            assert np.array_equal(out[..., c], expected)
+    else:
+        assert np.array_equal(out, expected)
+    if n > 3:
+        native = crop_view(rec["pixels"], rec["mask"], CropView(to="float32"))
+        assert np.array_equal(native, golden[_key("save_object_crop", f"n{n}", name[:-4], label, "npy")])
+
+
+def test_window_view_is_the_legacy_png_window(syn_project):
+    """The object pixels alone in a window on the mask centroid equal the golden raw extract_crop."""
+    golden = gc.load("syn")
+    name, data, n_int, dims, (width, height), labels = _field("syn", syn_project)
+    for rec in cut_array(data, data[:, :, dims["cell"]], CropGeometry(channels=(0, 1, 2)),
+                         objects=labels, channels_last=True):
+        view = CropView(resize="window", out_size=(width, height))
+        out = crop_view(rec["pixels"], rec["mask"], view, origin=(rec["bbox_y0"], rec["bbox_x0"]))
+        expected = golden[_key("extract_crop", "raw", name[:-4], rec["object_label"], "crop")]
+        assert np.array_equal(out, expected), rec["object_label"]
+
+
+def test_views_refuse_what_no_consumer_defines():
+    with pytest.raises(ValueError):
+        CropView(stretch="gamma")
+    with pytest.raises(ValueError):
+        CropView(resize="pil_bicubic")
+    with pytest.raises(ValueError):
+        CropView(stretch="max_joint", to="float32")
+    with pytest.raises(ValueError):
+        crop_view(np.zeros((3, 4, 4), np.uint16), None, CropView(stretch="measure_png", stretch_by="field"))
+
+
+@pytest.fixture
+def pooled_project(tmp_path):
+    """Two wells of committed pool crops with their index rows."""
+    from spacr.crop_store import CropPoolWriter, cut_crops
+
+    rows = []
+    for index, well in enumerate(("A01", "A02")):
+        image = (np.arange(4 * 20 * 20).reshape(4, 20, 20) * (index + 3) % 60000 + 100).astype(np.uint16)
+        labels = np.zeros((20, 20), np.uint16)
+        labels[1:6, 1:7] = 1
+        labels[9:17, 8:15] = 2
+        writer = CropPoolWriter(tmp_path, "plate1", well, "cell", 4)
+        writer.add(cut_crops(image, labels, margin=1), field=1)
+        rows += writer.commit()["rows"]
+    return tmp_path, rows
+
+
+def test_read_crops_with_a_view_returns_the_viewed_crops(pooled_project):
+    from spacr.crop_store import read_crops
+
+    project, rows = pooled_project
+    view = CropView(stretch="display", to="rgb_uint8", rgb=(0, 1, 2))
+    raw = read_crops(project, rows)
+    viewed = read_crops(project, rows, view=view)
+    assert len(viewed) == len(rows)
+    for (pixels, mask), shown in zip(raw, viewed):
+        assert np.array_equal(shown, crop_view(pixels, mask, view))
+        assert shown.dtype == np.uint8 and shown.shape[2] == 3
+
+
+def test_a_crop_set_round_trips_through_the_store_and_writes_no_pictures(pooled_project):
+    """write_crop_set + crop_sets: index-only and pooled sets read back, replace, annotate, coexist."""
+    from spacr.crop_store import (CROP_SETS_TABLE, annotate_crop_set, crop_set_names, read_crop_set,
+                                  read_crops, write_crop_set)
+
+    project, rows = pooled_project
+    before = {p.relative_to(project).as_posix() for p in project.rglob("*") if p.is_file()}
+    geometry = CropGeometry(box="bbox", margin=1)
+    sample = [{**r, "annotate": None, "split": "train"} for r in rows]
+    stored = write_crop_set(project, "set_a", sample, geometry, pooled=False)
+    assert [r["object_id"] for r in stored] == [r["object_id"] for r in rows]
+    back = read_crop_set(project, "set_a")
+    assert sorted(r["object_id"] for r in back) == sorted(r["object_id"] for r in rows)
+    by_id = {r["object_id"]: r for r in back}
+    for row in rows:
+        got = by_id[row["object_id"]]
+        assert got["set_name"] == "set_a" and got["pooled"] is False and got["split"] == "train"
+        assert CropGeometry.from_json(got["geometry"]) == geometry
+        for column in ("crop_store", "crop_array", "offset", "height", "width", "bbox_y0"):
+            assert got[column] == row[column], column
+    raw = read_crops(project, rows)
+    again = read_crops(project, [by_id[r["object_id"]] for r in rows])
+    for (p1, m1), (p2, m2) in zip(raw, again):
+        assert np.array_equal(p1, p2) and np.array_equal(m1, m2)
+    names_files = {p.relative_to(project).as_posix() for p in project.rglob("*") if p.is_file()}
+    new = {f for f in names_files - before if not f.startswith("measurements/")}
+    assert not new, new
+    assert not any(f.endswith((".png", ".npy")) or "png_list" in f for f in names_files)
+
+    first = rows[0]["object_id"]
+    assert annotate_crop_set(project, "set_a", {first: 7}) == 1
+    assert {r["object_id"]: r["annotate"] for r in read_crop_set(project, "set_a")}[first] == 7
+
+    pooled = write_crop_set(project, "train_b", sample, geometry, pooled=True)
+    assert all(str(r["crop_store"]).startswith("datasets/") for r in pooled)
+    assert (project / "datasets" / "train_b.ome.zarr").is_dir()
+    assert crop_set_names(project) == ["set_a", "train_b"]
+    stored_rows = {r["object_id"]: r for r in read_crop_set(project, "train_b")}
+    for (p1, _m1), (p2, _m2) in zip(raw, read_crops(project, [stored_rows[r["object_id"]] for r in rows])):
+        assert np.array_equal(p1, p2)
+    assert {r["object_id"]: r["annotate"] for r in read_crop_set(project, "set_a")}[first] == 7
+
+    write_crop_set(project, "set_a", sample[:1], geometry, pooled=False)       # replaces, keeps train_b
+    assert len(read_crop_set(project, "set_a")) == 1 and len(read_crop_set(project, "train_b")) == len(rows)
+    assert CROP_SETS_TABLE == "crop_sets"
+
+
+def test_a_streamed_row_lives_in_a_crop_set_and_reads_back(syn_project):
+    """Rows without pixels (a source field and a box) are cut on read: the set holds only the index."""
+    from spacr.crop_store import read_crop_set, read_crops, write_crop_set
+
+    name, data, n_int, dims, _size, labels = _field("syn", syn_project)
+    geometry = CropGeometry(margin=3, channels=(0, 1, 2))
+    rows = []
+    for rec in cut_array(data, data[:, :, dims["cell"]], geometry, objects=labels, channels_last=True):
+        rows.append({"object_id": f"x_{rec['object_label']}", "object_type": "cell", "plate": "plate1",
+                     "well": "A01", "field": 1, "object_label": rec["object_label"],
+                     "source_field": name, "source_channels": "0,1,2", "crop_dtype": "uint16",
+                     "zero_outside": False, "label_classes": "cell",
+                     **{k: rec[k] for k in ("bbox_y0", "bbox_x0", "bbox_y1", "bbox_x1", "margin_px",
+                                            "clipped_at_edge")}})
+    project = syn_project
+    write_crop_set(project, "streamed", rows, geometry, pooled=False)
+    back = read_crop_set(project, "streamed")
+    assert len(back) == len(rows) and all(r["source_field"] == name for r in back)
+    cuts = read_crops(project, back)
+    for (pixels, mask), rec in zip(cuts, cut_array(data, data[:, :, dims["cell"]], geometry,
+                                                    objects=labels, channels_last=True)):
+        assert np.array_equal(pixels, rec["pixels"]) and np.array_equal(mask, rec["mask"])
+
+
+def test_rewriting_a_set_drops_the_wells_it_no_longer_has(pooled_project):
+    """A well left with no rows of any set keeps nothing of the earlier write."""
+    from spacr.crop_store import read_crop_set, write_crop_set
+
+    project, rows = pooled_project
+    geometry = CropGeometry()
+    write_crop_set(project, "moving", rows, geometry)
+    a02 = [r for r in rows if r["well"] == "A02"]
+    write_crop_set(project, "moving", a02, geometry)
+    back = read_crop_set(project, "moving")
+    assert sorted(r["object_id"] for r in back) == sorted(r["object_id"] for r in a02)
+    assert {r["well"] for r in back} == {"A02"}

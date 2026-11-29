@@ -36,7 +36,8 @@ import numpy as np
 from .ports import measurements_db_path
 
 __all__ = ["CROP_COLUMNS", "CropPoolWriter", "CropSink", "cut_crops",
-           "CropGeometry", "cut_objects", "cut_array",
+           "CropGeometry", "cut_objects", "cut_array", "CROP_SETS_TABLE", "write_crop_set",
+           "read_crop_set", "crop_set_names", "annotate_crop_set",
            "read_crop", "export_crops", "crop_relationships",
            "open_measure_sink", "receive_measure_crops", "close_measure_sink",
            "record_measure_crops", "record_measure_field_crops",
@@ -1866,8 +1867,8 @@ def _crop_ranges(starts: Sequence[int], sizes: Sequence[int], chunk_size: int
 
 
 def read_crops(project: Any, rows: Iterable[Mapping[str, Any]], *, context: bool = True,
-               size: Optional[Tuple[int, int]] = None
-               ) -> List[Tuple[np.ndarray, np.ndarray]]:
+               size: Optional[Tuple[int, int]] = None, view: Any = None
+               ) -> List[Any]:
     """Many crops at once, each pool opened once and requested chunk ranges read together.
 
     The same crops as :func:`read_crop` row by row, in the order given.
@@ -1882,9 +1883,21 @@ def read_crops(project: Any, rows: Iterable[Mapping[str, Any]], *, context: bool
         Rows with ``has_mask=False`` keep their pixels and return the stored
         zero placeholder mask, as :func:`read_crop` does.
     :param size: ``(h, w)`` to resize every crop to (nearest-neighbour).
+    :param view: a :class:`spacr.crops.CropView`: each crop comes back as the
+        view shows it (``(h, w, C)``, see :func:`spacr.crops.crop_view`)
+        instead of as raw ``(pixels, mask)``. A view with
+        ``stretch_by='field'`` needs the field's percentiles and is refused here.
     :returns: one ``(pixels (C, h, w), mask (h, w))`` per row, preserving
-        both stored dtypes and mask labels.
+        both stored dtypes and mask labels; one array per row with ``view``.
     """
+    if view is not None:
+        from .crops import crop_view
+
+        rows = list(rows)
+        raw = read_crops(project, rows, context=context, size=size)
+        return [crop_view(p, m, view, origin=(int(_row_field(r, "bbox_y0") or 0),
+                                              int(_row_field(r, "bbox_x0") or 0)))
+                for r, (p, m) in zip(rows, raw)]
     from .ome_zarr import require_zarr
 
     zarr = require_zarr()
@@ -3136,3 +3149,139 @@ def legacy_png_view(project: Any, row: Mapping[str, Any], png_size: Sequence[int
     src_x = slice(xs.start - (x0 - start_x), xs.stop - (x0 - start_x))
     out[ys, xs] = stack[src_y, src_x]
     return out
+
+
+# --------------------------------------------------------------------------
+# Item 1076: crop sets. One store table, ``crop_sets``, replaces png_list_N.
+# --------------------------------------------------------------------------
+
+#: The store table of every crop set (Annotate sets and training sets) of a project.
+CROP_SETS_TABLE = "crop_sets"
+
+_SET_KEYS = ("set_name", "object_id")
+_SET_ORDER = ("set_name", "object_type", "field", "object_label")
+_SET_INTEGERS = _INDEX_INTEGERS + ("height", "width", "bbox_y0", "bbox_x0", "bbox_y1", "bbox_x1",
+                                   "margin_px", "annotate", "object_label")
+_SET_BOOLEANS = ("clipped_at_edge", "zero_outside", "pooled")
+_SET_COLUMNS = ("set_name", "object_id", "object_type", "plate", "row", "well", "object_label",
+                "split", "class", "annotate", "pooled", "geometry")
+
+
+def _set_frame(rows: Sequence[Mapping[str, Any]]) -> Any:
+    """Crop-set rows as the ``crop_sets`` table stores them: fixed column types, pool columns renamed."""
+    import pandas as pd
+
+    frame = pd.DataFrame([dict(r) for r in rows]).rename(columns=_INDEX_RENAMES)
+    for column in frame.columns:
+        if column in _SET_INTEGERS:
+            frame[column] = pd.to_numeric(frame[column], errors="coerce").astype("Int64")
+        elif column in _SET_BOOLEANS:
+            frame[column] = frame[column].map(
+                lambda v: None if v is None or v != v else str(v).lower() in ("1", "true")).astype("boolean")
+        elif column == "coordinate_transformations" or frame[column].dtype == object:
+            frame[column] = frame[column].map(
+                lambda v: None if v is None or (isinstance(v, float) and v != v) else str(v)).astype("string")
+    return frame
+
+
+def _set_rows(project: Any, where: str = "", params: Sequence[Any] = ()) -> List[Dict[str, Any]]:
+    """The ``crop_sets`` rows matching ``where`` (all when empty), pool columns under their crop names."""
+    from . import store
+
+    folder = _index_folder(project)
+    try:
+        with store.open(str(folder), verify="none") as opened:
+            if CROP_SETS_TABLE not in opened.tables():
+                return []
+            found = opened.sql(f"SELECT * FROM {CROP_SETS_TABLE}" + (f" WHERE {where}" if where else "")
+                               + f" ORDER BY {', '.join(_SET_ORDER)}", list(params))
+    except store.StoreError:
+        return []
+    found = found.rename(columns={v: k for k, v in _INDEX_RENAMES.items()})
+    return found.astype(object).where(found.notna(), None).to_dict("records")
+
+
+def crop_set_names(project: Any) -> List[str]:
+    """The names of the crop sets a project holds, sorted."""
+    return sorted({str(r["set_name"]) for r in _set_rows(project)})
+
+
+def read_crop_set(project: Any, name: str) -> List[Dict[str, Any]]:
+    """The rows of one crop set, ready for :func:`read_crops` (cut on read, or from the set's own pools)."""
+    return _set_rows(project, "set_name = ?", [str(name)])
+
+
+def _store_set_rows(project: Any, plate_wells: Iterable[Tuple[str, str]], rows: Sequence[Mapping[str, Any]]) -> None:
+    """Replace the ``crop_sets`` rows of some wells with ``rows`` (every set's rows of those wells)."""
+    from . import store
+
+    folder = _index_folder(project, write=True)
+    for plate, well in sorted(set(plate_wells)):
+        part = [r for r in rows if str(r["plate"]) == plate and str(r["well"]) == well]
+        if not part:
+            store._drop_tables(str(folder), [CROP_SETS_TABLE], plate=plate, wells=[well])
+            continue
+        frame = _set_frame(part).sort_values(list(_SET_ORDER), kind="stable", na_position="last")
+        with store.writer(str(folder), CROP_SETS_TABLE, plate=plate, well=well,
+                          sort_by=_SET_ORDER, key_columns=_SET_KEYS) as writer:
+            writer.append(frame.reset_index(drop=True))
+    store.register(str(folder))
+
+
+def write_crop_set(project: Any, name: str, rows: Sequence[Mapping[str, Any]], geometry: Any, *,
+                   pooled: bool = False) -> List[Dict[str, Any]]:
+    """Save a crop set in the project's ``crop_sets`` table (item 1076); it replaces ``png_list_N``.
+
+    An Annotate set is index only (``pooled=False``): its rows keep the
+    pointers of the crop index (a Measure pool, or the source field and
+    box), so every crop is cut on read by :func:`read_crops`; no picture is
+    written. A training set (``pooled=True``) writes its pixels once, into
+    ``datasets/<name>.ome.zarr`` (:func:`write_training_dataset`), and the
+    rows point to those pools. A set written again under the same name
+    replaces the earlier one; other sets are left as they are.
+
+    :param project: the project folder.
+    :param name: the set name.
+    :param rows: crop-index rows with ``object_id``, ``plate``, ``well``,
+        ``field``, ``object_type``, ``object_label`` and the pointer
+        columns; ``class``, ``split`` and ``annotate`` are kept.
+    :param geometry: the :class:`CropGeometry` the crops are cut with; each
+        row without its own ``geometry`` gets it.
+    :param pooled: write the pixels (a training set) or not (Annotate).
+    :returns: the stored rows, in the order given.
+    """
+    text = CropGeometry.from_json(geometry).to_json()
+    rows = [dict(r) for r in rows]
+    if len({str(r.get("object_id")) for r in rows}) != len(rows):
+        raise ValueError(f"crop set {name!r}: object_id is not unique among its rows")
+    if pooled:
+        stored = write_training_dataset(project, name, rows)
+        rows = [{**{k: v for k, v in old.items() if k in ("class", "split", "annotate")}, **new}
+                for old, new in zip(rows, stored)]
+    for row in rows:
+        row.update(set_name=str(name), pooled=bool(pooled))
+        if not row.get("geometry"):
+            row["geometry"] = text
+    kept = [r for r in _set_rows(project) if str(r["set_name"]) != str(name)]
+    old_wells = {(str(r["plate"]), str(r["well"])) for r in _set_rows(project, "set_name = ?", [str(name)])}
+    wells = {(str(r["plate"]), str(r["well"])) for r in rows}
+    _store_set_rows(project, wells | old_wells, kept + rows)
+    return rows
+
+
+def annotate_crop_set(project: Any, name: str, annotations: Mapping[str, Any]) -> int:
+    """Write the ``annotate`` value of some objects of a crop set; the pixels are never touched.
+
+    :param annotations: ``{object_id: annotate value}``.
+    :returns: how many rows changed.
+    """
+    rows = _set_rows(project)
+    changed, wells = 0, set()
+    for row in rows:
+        if str(row["set_name"]) == str(name) and str(row["object_id"]) in annotations:
+            row["annotate"] = annotations[str(row["object_id"])]
+            wells.add((str(row["plate"]), str(row["well"])))
+            changed += 1
+    if changed:
+        _store_set_rows(project, wells, rows)
+    return changed
