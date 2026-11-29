@@ -620,3 +620,21 @@ Half 1 is the TUNE tiles (166) and half 2 the REPORT tiles (167). CIs are 95 % t
   - The ONLY lever that moves the operating point is the caller hybrid at τ 0.99. Whole well: 62.48 % / FDR 0.0543 % / split-read 2.75 %. That is +1.5 pts, still below the 63.30 % of Brieflow.
 - **Next.** Build lever 3, the caller hybrid, as a spaCR mode. Refit its parameters (lambda, c, τ) on the TUNE half under the current rules, and use the one shared point_owners (Q5).
 - **Files (Home).** qc_v2/l6c_a1/levers_1128/{out, l7_radius, ring_owner}/.
+
+## Caller hybrid PAUSED; ring_owner ADOPTED (2026-11-28/29)
+
+- **Step A (shared spacr/point_ownership.py point_owners)** is landed (nightly c8dcf3054e). It is byte-identical for every existing mode.
+- **Step B (the Bayesian caller hybrid) is PAUSED** by master. Most of its gain came from the posterior single-gene definition of the caller.
+  - On the matched exact-read definition that Brieflow uses, every caller arm is about +0.26 pt (old params 61.07 %, objective refit 61.06 %, against 60.80 % for the current arm), while split-read rises about 78 % (2.0 to 3.6 %).
+  - The code is kept on branch ws-offload-ws-caller-1060 (7405a65620) and NOT landed. No caller parameters are a default.
+- **The single-gene definition is MATCHED from now on:** all exact reads, including admitted ring reads, name one gene.
+- **ring_owner ADOPTED** (Einar, via Paper, under the beat-Brieflow bar). On the L6c A1 unique-nuclei footing, ring M2 compares with Brieflow as follows:
+
+| Metric | ring M2 | Brieflow |
+|---|---|---|
+| single gene | 750,986 nuclei, 64.00 % [63.62, 64.36] | 725,881 nuclei, 62.10 % |
+| fair FDR | 0.0521 % | 0.0572 % |
+| silver k0 | 2.75 % | 3.71 % (Brieflow rule on spaCR reads) |
+| split-read | 2.13 % | 3.95 % |
+
+- **The build is item 1061.** Acceptance: a replay on L6c A1 reproduces 64.00 % ± 0.1 on unique nuclei, then a second well is confirmed against Brieflow on the same footings.

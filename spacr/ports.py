@@ -541,6 +541,20 @@ def measurements_db_path(root: Union[str, "os.PathLike[str]"]) -> str:
     return os.path.join(os.fspath(root), "measurements", "measurements.db")
 
 
+def run_db_path(destination: Union[str, "os.PathLike[str]"]) -> str:
+    """The ``<destination>/measurements.db`` pointer an OPS run passes to the store.
+
+    The store resolves this pointer to the run store under ``measurements/``
+    (or an older flat ``measurements.db``), so OPS phases and layouts that
+    build a run from its destination folder share one spelling.
+
+    :param destination: the ``dst_root`` of the run.
+    :returns: ``<destination>/measurements.db`` as a string; the file need
+        not exist.
+    """
+    return os.path.join(os.fspath(destination), "measurements.db")
+
+
 def project_root(settings_or_src: Union[str, Mapping[str, Any], None],
                  module: str = "") -> str:
     """Return the absolute project root a run works in.

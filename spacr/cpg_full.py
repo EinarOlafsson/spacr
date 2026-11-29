@@ -231,7 +231,9 @@ def run_cpg_full(settings: Mapping[str, Any], phases: Sequence[str],
         "ops_ph_image_format": "npz"})
     wanted = list(phases)
     engine = ["stitch", "phenotype"] + [p for p in wanted if p not in ("stitch", "phenotype")]
-    db = os.path.join(str(settings["dst_root"]), "measurements.db")
+    from .ports import run_db_path
+
+    db = run_db_path(str(settings["dst_root"]))
     os.makedirs(str(settings["dst_root"]), exist_ok=True)
     for well in prepared.wells:
         prepared.place_stitch(db, well)
