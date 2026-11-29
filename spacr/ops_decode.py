@@ -5344,8 +5344,9 @@ def plot_dataset_frontier(result: Mapping[str, Any], path: str) -> str:
     n = np.array([r["n"] for r in grid], float)
     e = np.maximum(np.array([r["errors"] for r in grid], float), _FIGURE_ERROR_FLOOR)
     flag = {key: np.array([bool(r[key]) for r in grid]) for key in ("frontier", "knee", "manual")}
-    with plt.rc_context({"font.size": 8, "axes.linewidth": 0.6, "axes.spines.top": False,
-                         "axes.spines.right": False}):
+    from .figures.style import figure_style
+
+    with figure_style("print"):
         fig, ax = plt.subplots(figsize=(3.6, 3.2))
         ax.scatter(n, e, s=6, color="#bdbdbd", linewidths=0, label="grid settings")
         ax.set_xscale("log")
