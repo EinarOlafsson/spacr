@@ -258,7 +258,11 @@ def plan_migration(project, *, settings: Optional[Mapping[str, Any]] = None) -> 
 
 
 def format_report(report: Mapping[str, Any]) -> str:
-    """The report as text (the same dict is the ``--json`` output)."""
+    """The report as text (the same dict is the ``--json`` output).
+
+    :param report: what :func:`plan_migration` or :func:`migrate_project` returned.
+    :returns: the multi-line report, starting with the provisional-decisions note.
+    """
     c = report.get("counts", {})
     lines = [f"Note     {report.get('provisional', PROVISIONAL)}",
              f"Project  {report['project']}   plate {report.get('plate')}   "
