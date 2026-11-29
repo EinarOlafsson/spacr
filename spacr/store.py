@@ -6653,3 +6653,30 @@ def migrate_sqlite(db, *, settings: Optional[Mapping[str, Any]] = None
                                   what="; ".join(wrong)))
     return {"project": project, "tables": counts}
 __all__ += ["compare", "migrate_sqlite"]
+
+
+def well_outputs(dst, plate, well, kind=None):
+    """The outputs of one well of a run as ``(kind, location)`` (item 1094).
+
+    Public; see :func:`spacr.well_outputs.well_outputs` for the kinds and
+    whether each location is a path or a store table name. Same answer on the
+    split layout and on the one-store layout of item 1077.
+    """
+    from .well_outputs import well_outputs as _impl
+
+    return _impl(dst, plate, well, kind)
+
+
+def drop_well_outputs(dst, plate, well, kind):
+    """Remove one kind of output of one well only (item 1094).
+
+    Public; takes the register lock for store tables and the ledger lock for
+    plate-store labels, so it is safe while another process writes other
+    wells. See :func:`spacr.well_outputs.drop_well_outputs`.
+    """
+    from .well_outputs import drop_well_outputs as _impl
+
+    return _impl(dst, plate, well, kind)
+
+
+__all__ += ["well_outputs", "drop_well_outputs"]
