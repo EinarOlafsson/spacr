@@ -2149,7 +2149,8 @@ def _parallel_pool(processes=None, initializer=None, initargs=(),
     burst = 1 if gate is not None else _start_burst(processes or os.cpu_count() or 1)
     paced = _StaggeredContext(context, gate)
     return _ParallelPool(paced.Pool(
-        processes, initializer, initargs, maxtasksperchild, burst=burst),
+        processes, _worker_start, (initializer, tuple(initargs)), maxtasksperchild,
+        burst=burst),
         workers=paced._owned_processes)
 
 
@@ -2321,6 +2322,40 @@ def _parallel_thread_executor(max_workers=None, thread_name_prefix='',
     return _ParallelExecutor(executor)
 
 
+def _numpy_hugepages_off() -> bool:
+    """Stop numpy asking the kernel for transparent huge pages (item 1065).
+
+    numpy marks large arrays ``madvise(MADV_HUGEPAGE)``; with the kernel THP
+    defrag setting ``madvise`` every such fault compacts memory directly, and
+    on a busy machine about 96 % of those compactions fail. That stall is
+    memory pressure (PSI), which systemd-oomd acts on: a ph_measure scope at
+    44 of 46 GB was killed with no cgroup OOM. Measured on 24 full-size
+    fields with 6 workers: PSI max 52.2 % -> 0.0 %, 163 -> 87 s per field,
+    tables byte-identical. Only the allocation changes, never a value.
+    ``NUMPY_MADVISE_HUGEPAGE`` set explicitly in the environment wins.
+
+    :returns: whether huge pages were turned off in this process.
+    """
+    if os.environ.get("NUMPY_MADVISE_HUGEPAGE") not in (None, ""):
+        return False
+    try:
+        from numpy._core.multiarray import _set_madvise_hugepage
+    except ImportError:  # numpy < 2
+        try:
+            from numpy.core.multiarray import _set_madvise_hugepage
+        except ImportError:
+            return False
+    _set_madvise_hugepage(False)
+    return True
+
+
+def _worker_start(initializer, initargs) -> None:
+    """Every spaCR worker process starts here: huge pages off, then the caller's initializer."""
+    _numpy_hugepages_off()
+    if initializer is not None:
+        initializer(*initargs)
+
+
 def _parallel_process_executor(max_workers=None, mp_context=None,
                                initializer=None, initargs=(),
                                max_tasks_per_child=None, *, gate=None):
@@ -2331,7 +2366,7 @@ def _parallel_process_executor(max_workers=None, mp_context=None,
     context = mp_context or multiprocessing.get_context(
         'spawn' if max_tasks_per_child is not None else None)
     options = dict(max_workers=max_workers, mp_context=_StaggeredContext(context, gate),
-                   initializer=initializer, initargs=initargs)
+                   initializer=_worker_start, initargs=(initializer, tuple(initargs)))
     if max_tasks_per_child is not None:
         options['max_tasks_per_child'] = max_tasks_per_child
     return _ParallelExecutor(ProcessPoolExecutor(
