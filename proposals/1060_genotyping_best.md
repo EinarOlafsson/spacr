@@ -560,4 +560,25 @@ The WS shows that any lever that adds calls from the ring raises split-read beyo
 - (B) A separate item after 1060.
 
 
-Signed: ____________ (Einar), date ________
+Signed: Einar, 2026-11-28, via the spacr work session. Decisions:
+- Q1: the knee rule only, capped at fair FDR 0.0557 %. Split-read is no longer a pass guard.
+- Q2: ring_owner.
+- Q3: deferred.
+- Q4: Home scores first, by emulation on L6c.
+- Q5: the one shared point_owners is built inside 1060.
+
+## L6c results, first batch (Paper via master, 2026-11-28; A1 half 2, held out)
+
+| Arm | Single gene % | Fair FDR % | Split-read % | Silver k0 wrong % |
+|---|---|---|---|---|
+| reach 3 (current) | 61.02 | 0.0575 | 2.01 | 1.23 |
+| hybrid tau 0.99 | 62.71 | 0.0569 | 2.74 | 1.23 |
+| hybrid tau 0.999 | 61.62 | 0.0572 | 2.29 | - |
+| reach 5 | 62.27 | 0.0550 | 2.41 | 3.98 |
+| reach 10 | 61.97 | 0.0535 | 2.65 | 6.87 |
+
+- The decoy-aware term of the caller removes only 21 of 21,528 calls.
+- L7 link radius (cross-field 8 / 10 px, owner nearest-neighbour 5 / 8 px): no gain. It acts on the phenotype side only, and smaller cross-field radii only add unmerged duplicates. Lever 5 is closed.
+- On this half, reach 3 has a fair FDR (0.0575 %) above the 0.0557 % cap. The cap is applied per half, with a CI.
+- **The errors disagree.** As reach grows, fair FDR falls but silver k0 wrong-guide rises from 1.2 % to 4.0-6.9 %, so the knee depends on which error is used. The decoy FDR cannot see bleed, and silver k0 can. Einar is being asked, via master, which error defines the knee.
+- Still pending: the ring_owner and empty-core emulation (Q4).
