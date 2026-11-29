@@ -238,6 +238,8 @@ def _field_stem(row: Mapping[str, Any]) -> str:
     """plate_row_col_field for a table row."""
     parts = [str(row.get(k, "") or "") for k in
              ("plateID", "rowID", "columnID", "fieldID")]
+    if parts[3][:1] == "f" and parts[3][1:].isdigit():
+        parts[3] = parts[3][1:]                  # "f17" is field 17
     return "_".join(p for p in parts if p)
 
 
@@ -558,6 +560,13 @@ def _audit_rows(entry: Mapping[str, Any], rows: List[Dict[str, Any]],
         counts[st] += 1
         out_rows.append(item)
 
+    if rows and counts[MATCH] == 0 and not truth and counts[MISMATCH]:
+        notes.append(
+            "NO crop could be reproduced, not even the file_name object: the "
+            "cut geometry (channels, size, masked/box, normalisation) probably "
+            "differs from what was given, e.g. a Measure-made set. These "
+            "mismatches are NOT evidence of shifted rows; pass --settings or "
+            "the geometry flags.")
     runs = _runs(out_rows)
     for run in runs:
         # the named object at the start of a forward shift has no crop at all
