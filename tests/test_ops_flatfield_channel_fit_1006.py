@@ -135,10 +135,10 @@ def test_the_other_maps_are_byte_identical_and_pending_ones_refuse(tmp_path):
     maps, _m = ff.build_flat_maps(blocks, ["DAPI", "GFP"], polynomial_channels=("DAPI",))
     reference = str(tmp_path / "reference")
     ff.write_flat_maps(reference, PLATE, maps, _m, [("A1", s) for s in range(4)])
-    md5 = [hashlib.md5(open(os.path.join(f, f"flat_{PLATE}_GFP.npy"), "rb").read()).hexdigest()
+    md5 = [ff.flat_md5(ff.load_flat_map(f, "GFP"))
            for f in (folder, reference)]
     assert md5[0] == md5[1]
-    assert not os.path.exists(os.path.join(folder, f"flat_{PLATE}_DAPI.npy"))
+    assert "DAPI" not in ff.flat_map_channels(folder)
     assert method["DAPI"]["pending"] == "nuclear_median" and method["DAPI"]["offset"] > 0
     with pytest.raises(ValueError, match="ph_flatfield_objects"):
         ff.load_flat_maps(folder, ["DAPI", "GFP"])

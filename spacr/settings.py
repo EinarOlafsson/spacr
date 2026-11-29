@@ -2668,7 +2668,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 988
+SETTINGS_SCHEMA_VERSION = 990
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2749,10 +2749,12 @@ DEFAULT_CHANGES = {
     986: {'ops_decode_target_fdr': 0.1},
     987: {'ops_decode_dataset_rule': 'target_gain'},
     988: {'ops_decode_dataset_rule': 'knee'},
+    990: {'ome_zarr_ngff_version': '0.6'},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
     980: {'ops_sbs_cellpose_diameter': (973, None)},
+    990: {'ome_zarr_ngff_version': (960, '0.5')},
 }
 #: Per version, ``{key: {old value: value that replays it}}``: a value whose
 #: meaning that version changed. A file stamped below the version, whether
@@ -3301,6 +3303,15 @@ def _fold_older_defaults(settings, version, known=None):
     and error (``ops_decode_dataset_rule`` 'beat_reference'), and falls back
     to the walk-and-stop rule of 987 without a reference. Files stamped 987
     get 'knee', the rule they ran with. Only the dataset mode reads the key.
+
+    Version 990 is item 1007: the OPS phenotype plate stores and merged
+    field images (``ome_zarr_ngff_version``) are OME-Zarr 0.6 by default,
+    as every new spaCR store is. The default became 0.6 on nightly during
+    settings version 959 (landing train 40, 2026-11-24) without a row, so
+    the row records it now: files stamped 960 to 989 get '0.6', what they
+    ran with, and files stamped 959 or lower (or unstamped) get '0.5'
+    (``_DEFAULT_CHANGE_EARLIER``). Pixels and chunks are the same in both
+    versions; only the metadata differs. 989 is reserved for item 1061f.
 
     :param settings: the file's settings under today's names, edited in
         place.
