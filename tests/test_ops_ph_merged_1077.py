@@ -52,8 +52,10 @@ def _split_rows(root, settings):
 
 
 def _plate_rows(root):
-    with open(ops_engine._ph_image_rows_path(str(root), WELL), encoding="utf-8") as handle:
-        return {int(k): v for k, v in json.load(handle).items()}
+    rows = ops_engine._ph_read_image_rows(os.path.join(root, "measurements.db"),
+                                          cover.PLATE, WELL)
+    assert not [n for n in os.listdir(root) if n.startswith("ops_image_rows")]
+    return rows
 
 
 def test_plate_rows_equal_split_rows(runs):

@@ -10936,9 +10936,29 @@ def _ph_secondary_by_site(db: str, plate: str, well: str,
     return out
 
 
-def _ph_image_rows_path(destination: str, well: str) -> str:
-    """Where the plate layout keeps one well's ``image`` rows (item 1077 S4)."""
-    return os.path.join(destination, f"ops_image_rows_{well}.json")
+def _ph_write_image_rows(db: str, plate: str, well: str,
+                        rows: Mapping[int, Mapping[str, Any]]) -> None:
+    """Store one well's ``image`` rows in the run's store, table ``ops_image_rows`` (item 1077 S4).
+
+    One row per field (``plate``, ``well``, ``site`` and the row's values),
+    replacing the well's earlier rows, as the aggregate tables of item 1078 are.
+    """
+    import pandas as pd
+
+    frame = pd.DataFrame([{"plate": str(plate), "well": str(well), "site": int(site), **row}
+                          for site, row in sorted(rows.items())])
+    _replace_well_rows(db, "ops_image_rows", frame, plate, well)
+
+
+def _ph_read_image_rows(db: str, plate: str, well: str) -> Optional[Dict[int, Dict[str, Any]]]:
+    """``{site: image row}`` that :func:`_ph_write_image_rows` stored, or None."""
+    from .ops_store import _read_rows
+
+    frame = _read_rows(db, "ops_image_rows", plate, [well])
+    if frame is None or frame.empty:
+        return None
+    return {int(r["site"]): {k: v for k, v in r.items() if k not in ("plate", "well", "site")}
+            for r in frame.to_dict("records")}
 
 
 def _ph_merged_root(settings: Mapping[str, Any], destination: str) -> str:
@@ -11349,10 +11369,7 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
     unreadable = [item for r in results for item in r["unreadable"]]
     registered = 0
     if plate_layout:
-        _atomic_json(_ph_image_rows_path(destination, well),
-                     {str(site): row for site, row in sorted(image_rows.items())},
-                     indent=None, sort_keys=False, default=str, normalize=False,
-                     ensure_ascii=True, newline=False)
+        _ph_write_image_rows(db, plate, well, image_rows)
         if settings.get("ome_zarr_store_registration"):
             from .image_store import PlateWriter
 
@@ -11369,7 +11386,7 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
         1 for r in results if r["cells"] is not None),
               "resumed": len(sites) - len(tasks),
               **({"layout": "plate", "merged_export": export,
-                  "image_rows": _ph_image_rows_path(destination, well),
+                  "image_rows": "ops_image_rows",
                   "registered": registered} if plate_layout else {}),
               "fields_without_files": missing_files,
               "unreadable": unreadable, "root": root,
@@ -12020,12 +12037,11 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
             "dtypes", "promoted")}
         copies += streamed["copies_owned_elsewhere"]
         image_rows = []
-        stored_rows = _ph_image_rows_path(destination, well)
-        if os.path.isfile(stored_rows):  # the plate layout (item 1077)
-            with open(stored_rows, encoding="utf-8") as handle:
-                metas = [{"site": int(k), "image": v}
-                         for k, v in sorted(json.load(handle).items(),
-                                            key=lambda item: f"{int(item[0])}.npz")]
+        stored_rows = _ph_read_image_rows(db, plate, well)
+        if stored_rows is not None:  # the plate layout (item 1077)
+            metas = [{"site": site, "image": row}
+                     for site, row in sorted(stored_rows.items(),
+                                             key=lambda item: f"{item[0]}.npz")]
         else:
             metas = []
             for _site, field_path in sorted(_ph_merged_paths(
