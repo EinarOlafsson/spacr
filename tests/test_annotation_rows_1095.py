@@ -54,6 +54,37 @@ def test_a_failed_crop_does_not_shift_later_rows_onto_other_cells(
         assert row["file_name"].endswith(f"_{row['cell_id'][1:]}.png"), row
 
 
+def test_an_unsorted_selection_with_an_early_missing_field_pairs_each_crop_with_its_row(
+        tmp_path):
+    """No failure needed: stream writes field by field in sorted order while the
+    selection keeps its own order, and the first field's stack is missing."""
+    folder = tmp_path / "merged"
+    folder.mkdir()
+    for field in (1, 2, 3):
+        stack = np.zeros((30, 30, 2), dtype=np.int32)
+        stack[..., 0] = 100 * field             # field marker in the channel plane
+        for n in range(1, 4):
+            stack[6 * n:6 * n + 4, 6 * n:6 * n + 4, 1] = n
+        np.save(folder / f"plate1_A01_{field}_1.npy", stack)
+    built = sd.selection_from_arrays(str(folder), mask_dims={"cell": 1})
+    (folder / "plate1_A01_1_1.npy").unlink()    # the first field goes missing
+    selection = built.sample(frac=1, random_state=7).reset_index(drop=True)
+    stems = [sd._stem_of(row) for _, row in selection.iterrows()]
+    assert stems != sorted(stems)                # really unsorted
+    written = []
+    report = sd.stream(selection, str(folder), str(tmp_path / "out"),
+                       mask_dims={"cell": 1}, channel_arrays=[0],
+                       write=lambda path, crop: written.append((path, np.asarray(crop))))
+    pairs = list(zip(report["written_rows"], written))
+    assert len(pairs) == 6 and report["missing"] >= 3
+    for index, (path, crop) in pairs:
+        stem = sd._stem_of(selection.loc[index])
+        field = int(stem.split("_")[2])
+        assert field in (2, 3), stem
+        # the crop pixels carry the field marker of the row it is paired with
+        assert int(crop.max()) == 100 * field, (index, stem, path)
+
+
 def test_stream_cuts_by_the_mask_dims_plane_not_the_last(tmp_path):
     """The mask sits on plane 1; the last plane holds something else."""
     folder = tmp_path / "merged"
