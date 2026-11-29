@@ -134,7 +134,10 @@ def test_process_executor_default_keeps_the_python39_constructor_contract(monkey
     _parallel_process_executor(2, mp_context=multiprocessing.get_context('spawn'),
                               initializer=_echo, initargs=(4,), gate=_WorkerStartGate(delay=0))
     assert observed['workers'] == 2 and observed['context'].get_start_method() == 'spawn'
-    assert observed['initializer'] is _echo and observed['initargs'] == (4,)
+    # item 1065: every worker starts in the shared _worker_start (numpy huge
+    # pages off), which then calls the caller initializer with its arguments.
+    from spacr.resource_log import _worker_start
+    assert observed['initializer'] is _worker_start and observed['initargs'] == (_echo, (4,))
 
 
 @pytest.mark.parametrize('method', ['imap', 'imap_unordered'])
