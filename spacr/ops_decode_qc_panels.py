@@ -782,6 +782,11 @@ def run_qc_panels(db: str, plate: str, wells: Sequence[str], settings: Mapping[s
         rule, lib, decoys, crosstalk = _cached_rule(
             settings, library, read_threshold=read_threshold,
             single_read_quality=single, pixel_quality=pixel)
+        if (rule.get("ring") or {}).get("require_cell_label") \
+                and "cell_labels" not in (getattr(fields[0]["z"], "files", None) or fields[0]["z"]):
+            from .ops_decode import ring_without_cells
+
+            rule = ring_without_cells(rule, "the field caches hold no SBS cell labels")
         result = qc_panels(fields, rule, lib, decoys, crosstalk, seed=seed, bleed=bleed,
                            depth=depth, tile_shapes=_tile_shapes(db, plate, well),
                            tune_sites=tune)

@@ -279,7 +279,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_nucleus_first_bleed_curve": "fit",
     "ops_nucleus_first_max_bleed": 0.5,
     "ops_nucleus_first_min_reads": 1.0,
-    "ops_ring_owner": False,
+    "ops_ring_owner": True,
     "ops_ring_margin_px": 2.0,
     "ops_ring_min_px": 3.0,
     "ops_ring_max_px": 7.0,
@@ -3976,8 +3976,11 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "it (beyond ops_ring_min_px, up to ops_ring_max_px) when the next "
         "nucleus is at least ops_ring_margin_px farther and the SBS cell "
         "label at the read is that nucleus. Admitted reads vote as reads at "
-        "the footprint edge. Only under ops_read_assignment 'nucleus_reach'. "
-        "Default False. Alpha.",
+        "the footprint edge. Only under ops_read_assignment 'nucleus_reach' and "
+        "with the SBS cells (ops_sbs_cell_method), unless "
+        "ops_ring_require_cell_label is False; otherwise the run decodes "
+        "without it and says so. Settings saved before schema 989 keep it "
+        "off. Default True. Alpha.",
     "ops_ring_margin_px":
         "(float) - Higher admits fewer ring reads: how much farther, in "
         "pixels, the next-nearest nucleus must be than the nucleus a ring "

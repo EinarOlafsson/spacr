@@ -379,7 +379,9 @@ def decode_rule(settings: Mapping[str, Any]) -> Dict[str, Any]:
     elif assignment == "nucleus_first":
         rule.update(_nucleus_first_rule(settings, bool(rule["active"])))
     ring = ring_owner_rule(settings, assignment, bool(rule["active"]))
-    if ring is not None:
+    if ring is not None and "skipped" in ring:
+        rule["ring_skipped"] = ring["skipped"]
+    elif ring is not None:
         rule["ring"] = ring
     weighting = _read_weighting(settings)
     unavailable = False
@@ -472,8 +474,10 @@ def _nucleus_first_rule(settings: Mapping[str, Any], active: bool) -> Dict[str, 
 
 
 #: The settings of the ring owner rule (``ops_ring_owner``, item 1061) and
-#: their defaults; the rule is off by default, so a decode that does not
-#: ask for it has no ``ring`` key in its rule and decodes as before.
+#: the values a mapping that does not name them takes here: off, as the other
+#: rules of :data:`_DEFAULTS`, so a decode that does not ask for it has no
+#: ``ring`` key in its rule. The panel default
+#: (:data:`spacr.ops_settings.OPS_DEFAULTS`) is on from schema 989 (item 1061f).
 RING_OWNER_DEFAULTS: Dict[str, Any] = {
     "ops_ring_owner": False, "ops_ring_margin_px": 2.0, "ops_ring_min_px": 3.0,
     "ops_ring_max_px": 7.0, "ops_ring_max_reads": 2, "ops_ring_require_cell_label": True,
@@ -490,9 +494,11 @@ def ring_owner_rule(settings: Mapping[str, Any], assignment: str = "nucleus_reac
         the rule acts on 'nucleus_reach' only.
     :param active: whether the decode rules are on.
     :returns: ``min_px``, ``max_px``, ``margin``, ``max_reads``,
-        ``require_cell_label``, ``core_empty`` and ``bleed_gate``.
-    :raises ValueError: when the decode rules are off, under another read
-        assignment, or for a ring that does not lie beyond the core.
+        ``require_cell_label``, ``core_empty`` and ``bleed_gate``; or, when
+        the rule is on but cannot act (decode rules off, another read
+        assignment), only ``skipped``, the reason, which the decode report
+        records (the rule is on by default from schema 989, item 1061f).
+    :raises ValueError: for a ring that does not lie beyond the core.
     """
     def value(key):
         """One ring setting, its default when missing or empty."""
@@ -508,11 +514,10 @@ def ring_owner_rule(settings: Mapping[str, Any], assignment: str = "nucleus_reac
     if not flag("ops_ring_owner"):
         return None
     if not active:
-        raise ValueError("ops_ring_owner acts in the calls of the decode rules; turn them on, for "
-                         "example with ops_decode_preset 'rule_a_s2'")
+        return {"skipped": "ops_ring_owner acts in the calls of the decode rules, which are off"}
     if assignment != "nucleus_reach":
-        raise ValueError("ops_ring_owner acts on ops_read_assignment 'nucleus_reach' only; "
-                         f"got {assignment!r}")
+        return {"skipped": "ops_ring_owner acts on ops_read_assignment 'nucleus_reach' only; "
+                           f"this run uses {assignment!r}"}
     try:
         ring = {"min_px": float(value("ops_ring_min_px")),
                 "max_px": float(value("ops_ring_max_px")),
@@ -528,6 +533,42 @@ def ring_owner_rule(settings: Mapping[str, Any], assignment: str = "nucleus_reac
                  "core_empty": flag("ops_ring_core_empty"),
                  "bleed_gate": flag("ops_ring_bleed_gate")})
     return ring
+
+
+def ring_without_cells(rule: Mapping[str, Any], why: str) -> Dict[str, Any]:
+    """The rule with the ring owner rule set aside for want of SBS cells (item 1061f).
+
+    The rule is on by default from schema 989 and its cell-label test needs
+    the SBS cells, which a run with ``ops_sbs_cell_method`` 'off' does not
+    make; such a run decodes as before and its report says why.
+
+    :param rule: from :func:`decode_rule`, with ``ring``.
+    :param why: what is missing.
+    :returns: a copy without ``ring`` and with ``ring_skipped``.
+    """
+    out = {k: v for k, v in rule.items() if k != "ring"}
+    out["ring_skipped"] = f"ops_ring_owner needs the SBS cell labels: {why}"
+    return out
+
+
+def ring_cells_or_aside(rule: Mapping[str, Any], paths: Sequence[str],
+                        stored_cells: bool) -> Mapping[str, Any]:
+    """The rule of a replay, the ring owner rule set aside when no SBS cells exist (item 1061f).
+
+    :param rule: from :func:`decode_rule`.
+    :param paths: the field caches replayed.
+    :param stored_cells: whether stored SBS cells are given (``cell_store``).
+    :returns: ``rule`` itself unless the ring rule needs the cell labels,
+        none are stored and the first cache holds none; then
+        :func:`ring_without_cells`.
+    """
+    if not (rule.get("ring") or {}).get("require_cell_label") or stored_cells or not paths:
+        return rule
+    with np.load(paths[0]) as stored:
+        if "cell_labels" in stored.files:
+            return rule
+    return ring_without_cells(rule, "the field caches hold no SBS cell labels and no "
+                                    "cell_store was given")
 
 
 def _ring_reads(evidence: Mapping[str, Any], rule: Mapping[str, Any], selected: np.ndarray,
@@ -4152,6 +4193,7 @@ def decode_cached_well(cache_folder: str, settings: Mapping[str, Any],
         resolved, library, read_threshold=read_threshold,
         single_read_quality=single_read_quality, pixel_quality=pixel_quality)
     paths = _cache_paths(cache_folder, sites)
+    rule = ring_cells_or_aside(rule, paths, cell_store is not None)
     if _read_assignment_of(rule) == "nucleus_first" and not rule.get("bleed_model"):
         rule["bleed_model"] = _fit_bleed_model(paths, rule, library, decoys, crosstalk,
                                                resolved)
@@ -5218,6 +5260,7 @@ def tune_dataset_thresholds(caches: Mapping[str, str], settings: Mapping[str, An
     decoy_index[len(library):] = True
     wells = sorted(caches)
     paths = [(well, path) for well in wells for path in _cache_paths(caches[well])]
+    rule = ring_cells_or_aside(rule, [path for _, path in paths], bool(cell_stores))
     watched: Dict[str, set] = {}
     for well, path in paths:
         watched.setdefault(well, set()).update(_watched_objects(path).tolist())

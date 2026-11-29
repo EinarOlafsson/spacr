@@ -142,7 +142,7 @@ def _depth_field(library, cells=8):
 def _depth(seed=3, levels=(1, 2, 3, 4, "all")):
     library = _library(40, seed=2)
     z = _depth_field(library)
-    settings = resolve_settings(ops_defaults({}))
+    settings = resolve_settings(ops_defaults({"ops_ring_owner": False}))
     rule, lib, decoys, crosstalk = _cached_rule(
         settings, library, read_threshold=315.0, single_read_quality=1e9, pixel_quality=0.1)
     rule["pixels"] = False
@@ -223,7 +223,7 @@ def test_below_threshold_own_reads_do_not_count_toward_k():
     weak = np.zeros(len(z["strength"]), bool)
     weak[[0, 1, 2]] = True
     z["strength"][weak] = 100.0
-    settings = resolve_settings(ops_defaults({}))
+    settings = resolve_settings(ops_defaults({"ops_ring_owner": False}))
     rule, lib, decoys, crosstalk = _cached_rule(
         settings, library, read_threshold=315.0, single_read_quality=1e9, pixel_quality=0.1)
     rule["pixels"] = False

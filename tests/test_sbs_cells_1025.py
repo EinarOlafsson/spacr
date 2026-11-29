@@ -218,7 +218,8 @@ def synthetic(tmp_path_factory):
 
     run("default")
     run("explicit_off", ops_sbs_cell_method="off")
-    rule = {"ops_decode_preset": "rule_a_s2", "ops_decode_fdr_calibration": "none"}
+    rule = {"ops_decode_preset": "rule_a_s2", "ops_decode_fdr_calibration": "none",
+            "ops_ring_owner": False}
     run("rule_default", **rule)
     run("rule_reach_watershed", **rule, ops_sbs_cell_method="watershed")
     run("rule_reach_cellpose", **rule, ops_sbs_cell_method="cellpose")

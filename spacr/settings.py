@@ -2668,7 +2668,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 988
+SETTINGS_SCHEMA_VERSION = 989
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2749,6 +2749,7 @@ DEFAULT_CHANGES = {
     986: {'ops_decode_target_fdr': 0.1},
     987: {'ops_decode_dataset_rule': 'target_gain'},
     988: {'ops_decode_dataset_rule': 'knee'},
+    989: {'ops_ring_owner': False},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3301,6 +3302,12 @@ def _fold_older_defaults(settings, version, known=None):
     and error (``ops_decode_dataset_rule`` 'beat_reference'), and falls back
     to the walk-and-stop rule of 987 without a reference. Files stamped 987
     get 'knee', the rule they ran with. Only the dataset mode reads the key.
+
+    Version 989 is item 1061f (alpha): the ring owner rule is on
+    (``ops_ring_owner`` True). An owned nucleus with no read in its core
+    takes up to ``ops_ring_max_reads`` exact ring reads that pass the margin
+    and cell-label rules. Files stamped before 989 get False, the decode they
+    ran with.
 
     :param settings: the file's settings under today's names, edited in
         place.
