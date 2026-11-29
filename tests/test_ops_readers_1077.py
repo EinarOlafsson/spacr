@@ -85,3 +85,71 @@ def test_1087_cpg_full_prefix_decode_finds_default_ome_zarr_masks(both, monkeypa
         template = captured["ops_prefix_masks"]
         got = ops_prefix.site_labels(template, plate="P1", well="Well1", well_id="W1", site=1)
         np.testing.assert_array_equal(got, _masks(1)["cells"])
+
+
+# -- ops_decode compare -----------------------------------------------------
+
+@pytest.mark.parametrize("obj", ["nuclei", "cells"])
+def test_decode_compare_reads_mine_identically(both, obj):
+    from spacr import ops_decode
+
+    got = []
+    for root in both:
+        paths = fs.mask_paths(str(root), "P1", "W1", SETTINGS)
+        got.append(ops_decode._read_mine(paths[2], obj, False))
+    np.testing.assert_array_equal(got[0], _masks(2)[obj])
+    np.testing.assert_array_equal(got[0], got[1])
+    assert got[0].dtype == got[1].dtype
+
+
+def test_decode_compare_template_and_npz_unchanged(tmp_path):
+    from spacr import ops_decode
+
+    path = tmp_path / "site-1.npz"
+    np.savez(path, **_masks(1))
+    np.testing.assert_array_equal(ops_decode._read_mine(str(path), "nuclei", False), _masks(1)["nuclei"])
+    np.testing.assert_array_equal(ops_decode._read_mine(str(path), "nuclei", True), _masks(1)["nuclei"])
+    with pytest.raises(ValueError, match="holds no"):
+        ops_decode._read_mine(str(path), "pathogens", False)
+
+
+# -- ops_cell_cycle / ops_flatfield: the readers they now import ----------
+
+@pytest.mark.parametrize("module", ["ops_cell_cycle", "ops_flatfield", "ops_decode", "ops_prefix"])
+def test_readers_do_not_use_engine_delegates(module):
+    import inspect
+
+    import spacr
+
+    source = inspect.getsource(getattr(spacr, module) if hasattr(spacr, module)
+                               else __import__(f"spacr.{module}", fromlist=["x"]))
+    assert "_ph_read_masks(" not in source.replace("read_ph_masks as _ph_read_masks", "")\
+        .replace("_ph_read_masks(mask_path", "")
+    assert "from .ops_engine import _ph_mask_paths" not in source
+    assert "from .ops_engine import _ph_read_masks" not in source
+
+
+def test_cell_cycle_and_flatfield_read_both_layouts_equal(both):
+    for root in both:
+        paths = fs.mask_paths(str(root), "P1", "W1", SETTINGS)
+        nuclei = fs.read_ph_masks(paths[1], names=("nuclei",))["nuclei"]
+        np.testing.assert_array_equal(nuclei, _masks(1)["nuclei"])
+        full = fs.read_ph_masks(paths[1], "final")
+        assert sorted(full) == ["cells", "nuclei"]
+
+
+# -- ops_live ---------------------------------------------------------------
+
+def test_live_copies_plate_store_once(both, tmp_path):
+    from spacr import ops_live
+
+    run = tmp_path / "ref" / "phenotype"
+    run.mkdir(parents=True)
+    _new(run, "W1", (1,))
+    work = tmp_path / "work"
+    work.mkdir()
+    ops_live._copy_plate_store(run, work)
+    ops_live._copy_plate_store(run, work)
+    paths = fs.mask_paths(str(work), "P1", "W1", SETTINGS)
+    np.testing.assert_array_equal(fs.read_ph_masks(paths[1])["cells"], _masks(1)["cells"])
+    ops_live._copy_plate_store(tmp_path / "nothing", tmp_path / "other")
