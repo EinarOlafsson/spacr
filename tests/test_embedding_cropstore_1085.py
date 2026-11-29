@@ -114,3 +114,43 @@ def test_cluster_arrays_are_store_tables_and_old_npz_still_reads(tmp_path):
     other = tmp_path / "empty"
     other.mkdir()
     assert np.array_equal(oc.read_cluster_arrays(str(other), "x", "y", legacy=str(legacy))["labels"], labels)
+
+
+def _run(tmp_path, monkeypatch, **extra):
+    import spacr.embeddings as embeddings
+
+    merged = _fields(tmp_path)
+    monkeypatch.setattr(embeddings, "_backbone_encoder", lambda spec: (
+        lambda b: np.stack([b.mean(axis=(1, 2, 3)), b.max(axis=(1, 2, 3))], axis=1)))
+    return ep.run_embedding_profiles({
+        "embedding_src": str(merged.parent), "embedding_cells": _cells(), "crop_window": 16,
+        "crop_cap_per_well": 4, **extra})
+
+
+def test_row_995_records_h5_shards_and_a_994_file_runs_on_the_crop_store(tmp_path, monkeypatch, caplog):
+    import logging
+
+    from spacr import settings as S
+
+    assert S.DEFAULT_CHANGES[995] == {"crop_store": "h5_shards"} and S.SETTINGS_SCHEMA_VERSION >= 995
+    settings = {}
+    with caplog.at_level(logging.WARNING):
+        S._fold_older_defaults(settings, 994, known={"crop_store"})
+    assert settings["crop_store"] == "h5_shards" and "spacr_crops" in caplog.text
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        result = _run(tmp_path, monkeypatch, **settings)
+    assert "HDF5" in caplog.text and result["shard"]["n_crops"] == 4
+    assert (tmp_path / "src" / "embeddings" / "crops" / "crop.ome.zarr").is_dir()
+    assert not list((tmp_path / "src" / "embeddings").rglob("*.h5"))
+    current = {}
+    S._fold_older_defaults(current, 995, known={"crop_store"})
+    assert "crop_store" not in current
+
+
+def test_an_explicit_h5_shards_works(tmp_path, monkeypatch, caplog):
+    import logging
+
+    with caplog.at_level(logging.WARNING):
+        result = _run(tmp_path, monkeypatch, crop_store="h5_shards")
+    assert "HDF5" in caplog.text and result["embedding"]["dims"] == 6

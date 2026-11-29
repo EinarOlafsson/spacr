@@ -2668,7 +2668,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 988
+SETTINGS_SCHEMA_VERSION = 995
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2749,6 +2749,7 @@ DEFAULT_CHANGES = {
     986: {'ops_decode_target_fdr': 0.1},
     987: {'ops_decode_dataset_rule': 'target_gain'},
     988: {'ops_decode_dataset_rule': 'knee'},
+    995: {'crop_store': 'h5_shards'},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3352,6 +3353,12 @@ def _fold_older_defaults(settings, version, known=None):
             "defaults they were written under: %s. To use today's defaults, "
             "set these keys yourself or add %s = %d to the file.",
             era, listed, SETTINGS_VERSION_KEY, SETTINGS_SCHEMA_VERSION)
+        if 'crop_store' in applied and applied['crop_store'][0] == 'h5_shards':
+            LOG.warning(
+                "crop_store: these settings ran with the crops in one HDF5 "
+                "shard per plate ('h5_shards'). The run now writes the same "
+                "crops, pixel for pixel, to the shared spaCR crop store "
+                "('spacr_crops') instead; an existing .h5 shard is still read.")
     return applied
 
 

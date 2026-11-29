@@ -44,6 +44,9 @@ APP_KEY = 'embedding_profiles'
 #: The crop stores :func:`write_crop_shard` writes.
 CROP_STORES = ('spacr_crops',)
 
+#: Older values of ``crop_store`` read as the value they became (item 1085).
+CROP_STORE_ALIASES = {'h5_shards': 'spacr_crops'}
+
 #: The object class the crops are stored under in the shared crop store.
 CROP_CLASS = 'cell'
 
@@ -721,6 +724,11 @@ def run_embedding_profiles(settings: Mapping[str, Any]) -> Dict[str, Any]:
     s = embedding_profiles_defaults(settings)
     if not s['embedding_src'] or (isinstance(s['embedding_cells'], str) and not s['embedding_cells']):
         raise ValueError('embedding_src and embedding_cells are needed')
+    if s['crop_store'] in CROP_STORE_ALIASES:
+        logger.warning("crop_store %r ran with one HDF5 shard per plate; the crops now go, pixel for "
+                       "pixel, to the shared spaCR crop store (%r). An existing .h5 shard is still "
+                       "read.", s['crop_store'], CROP_STORE_ALIASES[s['crop_store']])
+        s['crop_store'] = CROP_STORE_ALIASES[s['crop_store']]
     if s['crop_store'] not in CROP_STORES:
         raise ValueError(f'crop_store must be one of {CROP_STORES}')
     if s['crop_illumination'] not in CROP_ILLUMINATIONS:
