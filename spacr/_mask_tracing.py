@@ -32,13 +32,15 @@ def _trace_api(versions):
 def _public_trace_api():
     """Return the public API whose split-call contract has been verified for image lists.
 
-    Cellpose 4.0.9 returns resampled flows and derives the tracing iteration
-    count from the diameter. Other releases retain their combined eval call
-    until their public return and scaling contracts have been checked.
+    The list overlap uses the same split call as the single-image path, so it
+    shares one release list, :data:`_SPLIT_VERIFIED`. Item 1069 checked
+    Cellpose 4.2.1.1 on the GPU: list eval and the overlap gave byte-identical
+    masks on CP186A nucleus and cell crops (diameter None and 30, one odd
+    shape). Other releases keep the combined eval call until checked.
 
     :returns: model type, original eval and public tracing function, or None.
     """
-    return _trace_api(('4.0.9',))
+    return _trace_api(_SPLIT_VERIFIED)
 
 
 @lru_cache(maxsize=1)

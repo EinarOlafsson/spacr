@@ -1494,7 +1494,8 @@ def _mask_eval(model, x, *, site, settings=None, **kwargs):
         deterministic algorithms and turns a refusal into a
         :class:`spacr.gpu_determinism.GpuDeterminismError`.
     :param kwargs: passed to ``eval``; ``batch_size`` is the size asked for.
-        Supported flat Cellpose 4.0.9 CUDA batches overlap public tracing on
+        Supported flat CUDA batches (Cellpose releases in
+        ``_mask_tracing._SPLIT_VERIFIED``) overlap public tracing on
         an independent stream within the same resident batch.
     :returns: what ``eval`` returned.
     """

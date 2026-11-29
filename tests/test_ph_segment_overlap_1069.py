@@ -146,13 +146,17 @@ def test_only_the_checked_single_image_contract_defers(monkeypatch, changed):
     assert not tracing._can_defer(model, np.zeros((8, 8)), changed)
 
 
-def test_the_list_overlap_gate_is_unchanged():
-    """Make Masks list overlap keeps its own 4.0.9-only gate."""
+def test_the_list_overlap_gate_uses_the_verified_releases():
+    """Make Masks list overlap and the single-image split share one release list."""
     from importlib import metadata
 
-    assert '4.0.9' in tracing._SPLIT_VERIFIED
+    assert {'4.0.9', '4.2.1.1'} <= set(tracing._SPLIT_VERIFIED)
+    tracing._public_trace_api.cache_clear()
     found = tracing._public_trace_api()
-    if metadata.version('cellpose') != '4.0.9':
+    installed = metadata.version('cellpose')
+    if installed in tracing._SPLIT_VERIFIED:
+        assert found is not None
+    else:
         assert found is None
 
 
