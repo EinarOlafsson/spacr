@@ -561,7 +561,7 @@ The WS shows that any lever that adds calls from the ring raises split-read beyo
 
 
 Signed: Einar, 2026-11-28, via the spacr work session. Decisions:
-- Q1: the knee rule only, capped at fair FDR 0.0557 %. Split-read is no longer a pass guard.
+- Q1 (amended 2026-11-28, via master): the knee is judged on BOTH the decoy FDR and silver k0, because the decoy FDR is blind to bleed. The operating point is the most cells where NEITHER error rises faster than cells, with decoy FDR capped at 0.0557 %. Split-read is reported only.
 - Q2: ring_owner.
 - Q3: deferred.
 - Q4: Home scores first, by emulation on L6c.
@@ -580,5 +580,5 @@ Signed: Einar, 2026-11-28, via the spacr work session. Decisions:
 - The decoy-aware term of the caller removes only 21 of 21,528 calls.
 - L7 link radius (cross-field 8 / 10 px, owner nearest-neighbour 5 / 8 px): no gain. It acts on the phenotype side only, and smaller cross-field radii only add unmerged duplicates. Lever 5 is closed.
 - On this half, reach 3 has a fair FDR (0.0575 %) above the 0.0557 % cap. The cap is applied per half, with a CI.
-- **The errors disagree.** As reach grows, fair FDR falls but silver k0 wrong-guide rises from 1.2 % to 4.0-6.9 %, so the knee depends on which error is used. The decoy FDR cannot see bleed, and silver k0 can. Einar is being asked, via master, which error defines the knee.
+- **The errors disagree.** As reach grows, fair FDR falls but silver k0 wrong-guide rises from 1.2 % to 4.0-6.9 %, so the knee depends on which error is used. The decoy FDR cannot see bleed, and silver k0 can. Einar decided both errors define it (Q1 amended above).
 - Still pending: the ring_owner and empty-core emulation (Q4).
