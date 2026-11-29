@@ -2668,7 +2668,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 990
+SETTINGS_SCHEMA_VERSION = 991
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2750,6 +2750,11 @@ DEFAULT_CHANGES = {
     987: {'ops_decode_dataset_rule': 'target_gain'},
     988: {'ops_decode_dataset_rule': 'knee'},
     990: {'ome_zarr_ngff_version': '0.6'},
+    # 989 is reserved for item 1061f, 990 is item 1007. Item 1077 S7: files stamped 988 or
+    # earlier replay today's split layout (a store per well and a merged/
+    # export). The new default is 'plate' once S3 lands; until then the
+    # effective default stays 'split' (pending).
+    991: {'ops_ph_store_layout': 'split', 'ops_ph_merged_export': True},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},

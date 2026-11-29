@@ -380,8 +380,9 @@ Settings files saved by 1.5.1.7 or earlier replay the old value automatically (e
 | 983 | `ops_pixel_quality` | 0.1 | 0.2 |
 | 986 | `ops_decode_target_fdr` | 0.1 | None |
 | 987, 988 | `ops_decode_dataset_rule` | `target_gain`, then `knee` | `beat_reference` |
+| 991 | `ops_ph_store_layout`, `ops_ph_merged_export` | `split`, True | `split`, False (`plate` pending item 1077 S3) |
 
-The settings stamp is schema 988. Rows 967 (other nucleus fragment settings), 969, 972, 973 and 985 add or record a setting without changing its value, so they are not listed.
+The settings stamp is schema 991. Rows 967 (other nucleus fragment settings), 969, 972, 973 and 985 add or record a setting without changing its value, so they are not listed.
 
 ### Known limitations
 

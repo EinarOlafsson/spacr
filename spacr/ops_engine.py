@@ -7024,6 +7024,28 @@ def _ph_image_format(settings: Mapping[str, Any]) -> str:
     return value
 
 
+def _ph_store_layout(settings: Mapping[str, Any]) -> str:
+    """The selected phenotype store layout (item 1077), checked before output.
+
+    :param settings: read for ``ops_ph_store_layout`` and
+        ``ops_ph_image_format`` (``npz`` always uses ``split``).
+    :returns: ``split``, today's layout.
+    :raises ValueError: for ``plate``, which is declared but not built yet
+        (S2 to S4), or for any other value.
+    """
+    from .qt.i18n import tr
+
+    value = str(settings.get("ops_ph_store_layout") or "split").strip().lower()
+    if value not in ("split", "plate"):
+        raise ValueError(tr("ops_ph_store_layout must be split or plate; got {value}",
+                            value=value))
+    if value == "plate" and _ph_image_format(settings) != "npz":
+        raise ValueError(tr(
+            "ops_ph_store_layout 'plate' is not available yet: the "
+            "one-store-per-plate layout is still being built. Use 'split'."))
+    return "split"
+
+
 def _ph_crop_format(settings: Mapping[str, Any]) -> str:
     """The selected crop format, checked before any output is written.
 
@@ -8204,6 +8226,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     os.makedirs(mask_dir, exist_ok=True)
     os.makedirs(cell_dir, exist_ok=True)
     image_format = _ph_image_format(settings)
+    _ph_store_layout(settings)
     ngff_version = _ph_ngff_version(settings)
     store_raw = bool(ops_setting(settings, "ops_store_raw_masks"))
     mask_writer = None
@@ -11113,6 +11136,7 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
     if secondary:
         options["secondary"] = _ph_secondary(settings)
     image_format = _ph_image_format(settings)
+    _ph_store_layout(settings)
     out_dir = os.path.dirname(_ph_merged_path(root, plate, well, 0))
     os.makedirs(out_dir, exist_ok=True)
     completed = _ph_merged_paths(root, plate, well, settings)
