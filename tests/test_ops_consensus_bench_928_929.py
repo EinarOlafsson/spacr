@@ -301,7 +301,8 @@ def test_the_consensus_phase_writes_its_outputs(monkeypatch, tmp_path):
     assert list(partition.columns) == ["gene", "cluster", "stability", "unassigned", "targeting"]
     assert partition.cluster.notna().all() and partition[partition.targeting].cluster.nunique() == 4
     assert len(pd.read_csv(folder / "consensus_runs.csv")) == 3
-    saved = np.load(folder / "consensus_cooc.npz")
+    saved = oc.read_cluster_arrays(str(folder), "consensus_cooc", "consensus_cooc")
+    assert not list(folder.glob("*.npz"))
     assert saved["cooc"].shape == (len(partition), len(partition))
     assert (folder / "consensus.png").stat().st_size > 1000
     assert out["outputs"]["consensus_partition"].endswith("consensus_partition.csv")
