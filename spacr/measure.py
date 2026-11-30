@@ -9961,6 +9961,7 @@ def _dna_local_g2_call(counts, g1, cv1, *, min_share=_DNA_LOCAL_MIN_SHARE):
         return None
 
     def model(v, a, b, c2, s2, slope, c):
+        """Peak plus sloped late-S plateau plus flat debris, in cells per bin."""
         return (a * width * norm.pdf(v, c2, s2)
                 + b * (1 + slope * (v - c2) / g1) * (1 - norm.cdf((v - c2) / s2))
                 + c)
@@ -10138,8 +10139,10 @@ def _fit_dna_content(content, *, gates=None, max_iter=300, tol=1e-7, diagnostics
     fit.local = _dna_local_g2_call(fine, fit.g1, fit.sd1 / fit.g1)
     if gates is None:
         first, second, fit.crossing_missing = _dna_gates_detail(fit)
-        if gate_method == 'local_g2' and fit.local is not None:
-            second = max(first, fit.local['gate'])
+        if gate_method == 'local_g2':
+            # No resolved G2 peak, no G2 label: the cut goes to the top of the range.
+            second = max(first, fit.local['gate'] if fit.local is not None
+                         and fit.local['resolved'] else float(_dna_fine_edges(fit.g1)[-1]))
         fit.gates = (first, second)
         return fit
     try:
@@ -10177,9 +10180,11 @@ def _dna_fit_sanity(fit, *, reference=None, draws=_DNA_SANITY_BOOT_DRAWS,
     ``'local_g2'``); the 95 % range of the S share over ``draws`` redraws of
     the 0.01 x G1 histogram above ``boot_limit`` points; S or G2 outside the
     base card's reference interval; or the local G2/G1 outside 1.75 to 2.25.
-    An unresolved G2 (no peak above 0.5 % of the cells, or no
+    A FAIL collapses the well's G1, S and G2 labels to interphase
+    (:func:`spacr.ops_cell_cycle.failed_stages`). An unresolved G2 (no peak above 0.5 % of the cells, or no
     positive lower confidence bound) is a WARN: the share is reported as
-    measured, no floor is applied, and the checks that need a G2 peak
+    measured (under ``'local_g2'`` no G2 label is written for the well: the
+    cut goes to the top of the range), no floor is applied, and the checks that need a G2 peak
     (shares, gate offset, ratio, redraw range) only add to the warning. The redraws keep the EM peaks and
     G1/S cut and refit the local G2 count, so they measure how stable the
     S/G2 call is.
@@ -10197,23 +10202,26 @@ def _dna_fit_sanity(fit, *, reference=None, draws=_DNA_SANITY_BOOT_DRAWS,
         ``g2_resolved``, ``w_g2`` and ``n_g2_share``.
     """
     nan = float('nan')
-    loc = fit.local
+    loc = getattr(fit, 'local', None)
+    gate_method = getattr(fit, 'gate_method', 'crossing')
+    crossing_missing = bool(getattr(fit, 'crossing_missing', False))
+    fine = getattr(fit, 'fine', None)
     out = {'status': 'SKIPPED', 'passed': None, 'reasons': [], 'S': nan,
            'G2': nan, 'G1': nan, 's_range': nan, 'g2_range': nan,
            'gate_c': float(fit.c_value(fit.gates[1])), 'c2_c': nan,
            's2_c': nan, 'gate_offset_sd': nan,
-           'crossing_missing': bool(fit.crossing_missing),
+           'crossing_missing': crossing_missing,
            'g2_resolved': False, 'w_g2': float(fit.weights[2]),
            'n_g2_share': nan}
-    if not fit.fitted_gates or fit.fine is None:
+    if not getattr(fit, 'fitted_gates', True) or fine is None:
         out['reasons'] = ['gates given']
         return out
-    shares = _dna_shares(fit.fine, fit.g1, fit.sd1, fit.g2, fit.sd2, fit.gates)
+    shares = _dna_shares(fine, fit.g1, fit.sd1, fit.g2, fit.sd2, fit.gates)
     out.update(G1=shares[0], S=shares[1], G2=shares[2])
     reasons, warnings_ = [], []
     resolved = bool(loc and loc['resolved'])
     out['g2_resolved'] = resolved
-    local_method = fit.gate_method == 'local_g2'
+    local_method = gate_method == 'local_g2'
     if loc:
         out['c2_c'] = float(fit.c_value(loc['c2']))
         out['s2_c'] = float(2.0 * loc['s2'] / fit.g1)
@@ -10231,15 +10239,17 @@ def _dna_fit_sanity(fit, *, reference=None, draws=_DNA_SANITY_BOOT_DRAWS,
         ratio = loc['c2'] / fit.g1
         if not _DNA_SANITY_RATIO[0] <= ratio <= _DNA_SANITY_RATIO[1]:
             reasons.append('local G2/G1 %.2f outside 1.75-2.25' % ratio)
-    if fit.crossing_missing and not local_method:
+    if crossing_missing and not local_method:
         reasons.append('S/G2 crossing missing, fallback gate used')
+    if not resolved and not local_method and out['G2'] > 0:
+        reasons.append('G2 labels written without a resolved G2 peak')
     if reference:
         for key in ('S', 'G2'):
             band = reference.get(key)
             if band and not float(band[0]) <= out[key] <= float(band[1]):
                 reasons.append('%s share %.1f outside the reference' % (key, out[key]))
     rng = np.random.default_rng(seed)
-    counts = np.asarray(fit.fine, dtype=float)
+    counts = np.asarray(fine, dtype=float)
     total = counts.sum()
     if draws > 0 and total > 0:
         cv1 = fit.sd1 / fit.g1
@@ -10249,8 +10259,9 @@ def _dna_fit_sanity(fit, *, reference=None, draws=_DNA_SANITY_BOOT_DRAWS,
             second = fit.gates[1]
             if local_method:
                 redo = _dna_local_g2_call(again, fit.g1, cv1)
-                if redo is not None:
-                    second = max(fit.gates[0], redo['gate'])
+                top = float(_dna_fine_edges(fit.g1)[-1])
+                second = max(fit.gates[0], redo['gate'] if redo is not None
+                             and redo['resolved'] else top)
             got = _dna_shares(again, fit.g1, fit.sd1, fit.g2, fit.sd2,
                               (fit.gates[0], second))
             s_draws.append(got[1])
@@ -10585,14 +10596,14 @@ def _cell_cycle_fit_local_row(fit):
         need no redraws.
     """
     nan = float('nan')
-    loc = fit.local
+    loc = getattr(fit, 'local', None)
     verdict = _dna_fit_sanity(fit, draws=0)
     flag = {'PASS': 'ok', 'WARN': 'warn: G2 not resolved',
             'SKIPPED': 'not judged'}.get(verdict['status'])
     if flag is None:
         flag = 'fail: ' + '; '.join(verdict['reasons'])
-    return {'gate_method': str(fit.gate_method),
-            'crossing_missing': bool(fit.crossing_missing),
+    return {'gate_method': str(getattr(fit, 'gate_method', 'crossing')),
+            'crossing_missing': bool(getattr(fit, 'crossing_missing', False)),
             'n_g2': float(loc['n_g2']) if loc else nan,
             'n_g2_ci': float(loc['n_g2_ci']) if loc else nan,
             'g2_resolved': bool(loc and loc['resolved']),

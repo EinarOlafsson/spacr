@@ -1121,7 +1121,8 @@ def failed_stages(checks: pd.DataFrame) -> List[str]:
     ``mitotic`` to ``G2/M``. S5 failing collapses prometaphase and metaphase. S6 failing on
     its R² collapses G1, S and G2; on its G2/G1 ratio only, S and G2 become ``S/G2``
     (written as the failed stage ``'S/G2'``). S6b (DNA fit sanity, one row per well, item 1097)
-    failing in any well also makes S and G2 ``S/G2``. A skipped check collapses nothing.
+    failing in any well collapses G1, S and G2 to interphase (no phase label of a failed fit is
+    written; the reasons are in the S6b row's note). A skipped check collapses nothing.
 
     :param checks: from :func:`self_checks`.
     :returns: the failed stages, sorted.
@@ -1144,7 +1145,7 @@ def failed_stages(checks: pd.DataFrame) -> List[str]:
         else:
             out |= {"G1", "S", "G2"}
     if any(_verdict(v) is False for v in checks.loc[checks["check"] == "S6b", "passed"]):
-        out.add("S/G2")
+        out |= {"G1", "S", "G2"}
     return sorted(out)
 
 
@@ -1344,8 +1345,9 @@ def _dna_figure(cells: pd.DataFrame, dna: pd.DataFrame, fits: Mapping[str, Any])
             for gate in fit.gates:
                 ax.axvline(gate, color="#231F20", lw=0.6, ls=(0, (2, 2)))
             verdict = _dna_fit_sanity(fit, draws=0)
-            if fit.local is not None and verdict["g2_resolved"]:
-                ax.axvspan(fit.local["c2"] - fit.local["s2"], fit.local["c2"] + fit.local["s2"],
+            local = getattr(fit, "local", None)
+            if local is not None and verdict["g2_resolved"]:
+                ax.axvspan(local["c2"] - local["s2"], local["c2"] + local["s2"],
                            color=SERIES[3], alpha=0.15, lw=0)
             bad = verdict["passed"] is False
             ax.set_title(f"well {well}  G2/G1 {fit.g2 / fit.g1:.2f}  S6b {verdict['status']}",

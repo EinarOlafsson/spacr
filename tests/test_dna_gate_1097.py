@@ -14,7 +14,7 @@ import pytest
 
 from spacr import measure as M
 from spacr import settings as S
-from spacr.ops_cell_cycle import failed_stages
+from spacr.ops_cell_cycle import _s6b_rows, failed_stages
 
 DATA = Path(__file__).parent / "data" / "a1_interphase_histograms_1097.csv"
 
@@ -65,6 +65,11 @@ def test_no_g2_control_warns_without_a_floor():
     assert not check["g2_resolved"]
     assert check["status"] == "WARN" and check["passed"] is True
     assert fit.gates[1] > fit.gates[0]
+    # No G2 row is written for an unresolved G2: cells are G1 or S.
+    phases = np.asarray(M._gate_dna_content(x, fit)[0])
+    assert not (phases == "G2").any()
+    rows = _s6b_rows({"A1": {"fit": fit}}, {}, 0)
+    assert rows[0]["status"] == "WARN" and failed_stages(pd.DataFrame(rows)) == []
 
 
 def test_arrest_control_is_within_two_points():
@@ -121,7 +126,7 @@ def test_s6b_fires_on_a_hand_built_zero_g2_weight():
     assert check["passed"] is False and check["g2_resolved"]
     assert any("below 0.5 %" in r for r in check["reasons"])
     frame = pd.DataFrame([{"check": "S6b", "passed": False, "value": 0.0}])
-    assert "S/G2" in failed_stages(frame)
+    assert failed_stages(frame) == ["G1", "G2", "S"]
 
 
 def test_the_fit_table_carries_the_new_columns():
@@ -150,9 +155,13 @@ def test_real_a1_final_degenerates_under_crossing_and_passes_under_local_g2():
     old, old_check = _fit(x, "crossing")
     assert 2.5 <= old.c_value(old.gates[1]) <= 3.1          # the degenerate ~2.9 C gate
     assert old.crossing_missing and old_check["passed"] is False
+    rows = _s6b_rows({"A1": {"fit": old}}, {}, 0)
+    assert rows[0]["status"] == "FAIL" and "crossing missing" in rows[0]["note"]
+    assert failed_stages(pd.DataFrame(rows)) == ["G1", "G2", "S"]   # labels collapse, reason kept
     assert old_check["G2"] > 14.0                           # the late-S plateau called G2
     new, new_check = _fit(x, "local_g2")
     assert new_check["passed"] is True, new_check
+    assert failed_stages(pd.DataFrame(_s6b_rows({"A1": {"fit": new}}, {}, 0))) == []
     assert new_check["s_range"] <= 2.0
     assert 3.4 <= new.c_value(new.gates[1]) <= 3.9
     assert 20.0 <= new_check["S"] <= 26.0 and 4.0 <= new_check["G2"] <= 9.0
