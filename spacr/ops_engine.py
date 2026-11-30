@@ -4655,10 +4655,11 @@ def _revote_report(settings: Mapping[str, Any], cache_folder: str, tasks) -> Dic
         fields with a cache), ``settings_digest`` (sha256 of the settings)
         and ``code_sha`` (the spaCR checkout, None when not a checkout).
     """
+    from .ops_field_cache import cache_source
     from .run_journal import _git_hash
 
     plain = json.loads(json.dumps(dict(settings), default=str))
-    return {"revote": True, "source_cache": os.path.abspath(cache_folder),
+    return {"revote": True, "source_cache": cache_source(cache_folder),
             "fields_cached": sum(1 for t in tasks if t.get("revote")),
             "settings_digest": _digest_of(plain), "code_sha": _git_hash()}
 

@@ -63,6 +63,12 @@ def cache_folder_exists(folder: str) -> bool:
     return os.path.isdir(_group_dir(folder)) or os.path.isdir(folder)
 
 
+def cache_source(folder: str) -> str:
+    """The location a cache folder is read from: the store group when it exists, else the folder."""
+    group = _group_dir(folder)
+    return group if os.path.isdir(group) else os.path.abspath(folder)
+
+
 def field_cache_sites(folder: str) -> List[int]:
     """The sites a cache folder holds, in order (store and legacy ``.npz``)."""
     sites = set()
