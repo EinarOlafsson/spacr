@@ -127,6 +127,9 @@ __all__ = [
     "clear_field_cache",
     "extract_crop",
     "extract_crops",
+    "CropView",
+    "crop_view",
+    "field_percentiles",
     "png_view",
     "mask_dims_from_settings",
     "crop_settings_from_db",
@@ -1112,18 +1115,22 @@ class MergedField:
 def _load_mmap(path: str):
     """``np.load(path, mmap_mode='r')`` with spaCR-shaped error messages.
 
-    A field of ``fov.ome.zarr`` (item 0aj) is read whole through the shared
-    reader, :func:`spacr.image_store._read_field`.
+    A field of ``fov.ome.zarr`` (item 0aj) is opened as a windowed array
+    (:class:`spacr.crop_store._StoreArray`, item 1076): only the boxes asked
+    for are read, with the values :func:`spacr.image_store._read_field` gives.
     """
     store = _image_store()
     store_field = (store is not None and not os.path.isfile(path)
                    and store._store_field(path) is not None)
-    _read_field = _field_reader()
     if not os.path.isfile(path) and not store_field:
         raise MergedFileMissing(f"merged array not found: {path}")
     try:
-        arr = (_read_field(path) if store_field
-               else np.load(path, mmap_mode="r", allow_pickle=False))
+        if store_field:
+            from .crop_store import _StoreArray
+
+            arr = _StoreArray(path)
+        else:
+            arr = np.load(path, mmap_mode="r", allow_pickle=False)
     except Exception as exc:
         raise CorruptMergedFile(f"{path}: cannot read as .npy ({exc})") from exc
     if not hasattr(arr, "shape") or getattr(arr, "ndim", 0) != 3:
@@ -1794,6 +1801,177 @@ def _stretched_view(arr: np.ndarray) -> np.ndarray:
     if eight.shape[2] == 1:
         eight = np.repeat(eight, 3, axis=2)
     return np.ascontiguousarray(eight)
+
+
+
+# --------------------------------------------------------------------------
+# Item 1076: crop views. The cutter returns raw pixels; every consumer's
+# stretch, narrowing, cast, RGB assembly and resize is one of these.
+# --------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class CropView:
+    """How a consumer shows one raw crop (item 1076). The cut itself never changes.
+
+    :param stretch: ``'none'``; ``'measure_png'`` the per-channel percentile
+        stretch of the PNG path (``percentiles``, 0-100 when None; two
+        channels are padded with a zero third); ``'display'`` the 0.1-99.9
+        percentile stretch of the crop reader to uint8 (the store view);
+        ``'max_joint'`` Annotate's one joint maximum over every channel
+        (``0..max`` to ``0..255``).
+    :param stretch_by: ``'crop'``: percentiles of the crop; ``'field'``:
+        those of the whole field, given as ``percentile_list`` to
+        :func:`crop_view` (:func:`field_percentiles` computes them).
+    :param percentiles: ``(low, high)`` of ``'measure_png'``.
+    :param to: ``'native'`` keeps the dtype; ``'float32'``; ``'uint8'``
+        (:func:`spacr.measure._crop_to_uint8`: the high byte of integers,
+        a joint maximum for floats); ``'rgb_uint8'`` uint8 with three
+        channels (one repeated, two padded with zeros, more than three cut
+        to the first three).
+    :param rgb: the source channel of the red, green and blue slots (None
+        leaves a slot empty); with ``'display'`` the first three channels
+        when None.
+    :param resize: ``'none'``; ``'nearest_square'`` ``out_size[0]`` squared,
+        nearest neighbour (``crop_source``); ``'pil_bicubic'`` PIL's default
+        resize to ``out_size`` (Annotate's PNGs); ``'window'`` the object
+        pixels alone in a ``out_size`` window on the mask centroid (the
+        legacy PNG window).
+    :param out_size: ``(width, height)``.
+    """
+
+    stretch: str = "none"
+    stretch_by: str = "crop"
+    percentiles: Optional[Tuple[float, float]] = None
+    to: str = "native"
+    rgb: Optional[Tuple[Optional[int], Optional[int], Optional[int]]] = None
+    resize: str = "none"
+    out_size: Optional[Tuple[int, int]] = None
+
+    def __post_init__(self):
+        """Refuse a view that no consumer defines."""
+        for name, allowed in (("stretch", ("none", "measure_png", "display", "max_joint")),
+                              ("stretch_by", ("crop", "field")),
+                              ("to", ("native", "float32", "uint8", "rgb_uint8")),
+                              ("resize", ("none", "nearest_square", "pil_bicubic", "window"))):
+            if getattr(self, name) not in allowed:
+                raise ValueError(f"CropView.{name}={getattr(self, name)!r} is not one of {list(allowed)}")
+        if self.resize != "none" and self.out_size is None:
+            raise ValueError("a resizing view needs out_size=(width, height)")
+        if self.stretch == "max_joint" and self.to not in ("uint8", "rgb_uint8"):
+            raise ValueError("stretch='max_joint' narrows to uint8; use to='uint8' or 'rgb_uint8'")
+        if self.resize == "pil_bicubic" and self.to not in ("uint8", "rgb_uint8") and self.stretch != "display":
+            raise ValueError("resize='pil_bicubic' needs an 8-bit picture")
+        if self.out_size is not None:
+            object.__setattr__(self, "out_size", (int(self.out_size[0]), int(self.out_size[1])))
+        if self.percentiles is not None:
+            object.__setattr__(self, "percentiles", (float(self.percentiles[0]), float(self.percentiles[1])))
+
+
+def field_percentiles(field: "MergedField", channels: Sequence[int], percentiles: Sequence[float] = (1, 99),
+                      dtype=None) -> List[List[float]]:
+    """The per-channel percentiles of a whole field, read one channel at a time (item 1076).
+
+    The ``percentile_list`` of ``CropView(stretch_by='field')``; the values
+    :func:`extract_crop` takes from the whole field with ``normalize_by='fov'``.
+    """
+    height, width = field.shape[:2]
+    out: List[List[float]] = []
+    for channel in channels:
+        plane = field.read_window(0, height, 0, width, [int(channel)], dtype)
+        out.extend(_get_percentiles(plane, percentiles[0], percentiles[1]))
+    return out
+
+
+def crop_view(pixels: np.ndarray, mask: Optional[np.ndarray], view: CropView, *,
+              origin: Tuple[int, int] = (0, 0),
+              percentile_list: Optional[Sequence[Sequence[float]]] = None) -> np.ndarray:
+    """One raw crop as a consumer shows it (item 1076).
+
+    :param pixels: ``(C, h, w)`` from the cutter or :func:`spacr.crop_store.read_crops`.
+    :param mask: the crop's mask ``(h, w)`` (only ``resize='window'`` reads it).
+    :param view: the :class:`CropView`.
+    :param origin: ``(y0, x0)`` of the crop in its field (``resize='window'``).
+    :param percentile_list: the field's per-channel ``[low, high]`` for the
+        channels shown, in slot order, with ``stretch_by='field'``.
+    :returns: ``(h, w, C)``, channels last, as every display consumer takes it.
+    """
+    arr = np.moveaxis(np.asarray(pixels), 0, -1)
+    count = arr.shape[2]
+    if view.rgb is not None or view.stretch == "display":
+        slots = view.rgb if view.rgb is not None else tuple(range(min(3, count)))
+        chosen = np.zeros(arr.shape[:2] + (3,), arr.dtype)
+        for slot, channel in enumerate(tuple(slots)[:3]):
+            if channel is not None and int(channel) < count:
+                chosen[..., slot] = arr[..., int(channel)]
+        arr = chosen
+    elif view.to == "rgb_uint8" and count > 3:
+        arr = arr[..., :3]
+    if view.stretch == "measure_png":
+        if arr.dtype not in (np.dtype(np.uint8), np.dtype(np.uint16)):
+            arr = np.clip(arr, 0, 65535).astype(np.uint16)
+        low, high = view.percentiles if view.percentiles is not None else (0.0, 100.0)
+        listed = percentile_list if view.stretch_by == "field" else None
+        if view.stretch_by == "field" and listed is None:
+            raise ValueError("stretch_by='field' needs percentile_list")
+        arr = _normalize_to_dtype(arr, low, high, percentile_list=listed)
+        if arr.shape[2] == 2:
+            arr = np.dstack((arr, np.zeros_like(arr[:, :, 0])))
+    elif view.stretch == "display":
+        eight = np.zeros(arr.shape, np.uint8)
+        for slot in range(arr.shape[2]):
+            plane = arr[..., slot].astype(np.float64)
+            lo, hi = np.percentile(plane, (0.1, 99.9))
+            if hi > lo:
+                eight[..., slot] = np.round(np.clip((plane - lo) / (hi - lo), 0, 1) * 255).astype(np.uint8)
+        arr = eight
+    elif view.stretch == "max_joint":
+        arr = arr.astype(np.float32)
+    if view.resize == "window":
+        arr = _legacy_window(arr, np.asarray(mask), origin, view.out_size)
+    if view.to == "float32":
+        arr = arr.astype(np.float32)
+    elif view.to in ("uint8", "rgb_uint8"):
+        from .measure import _crop_to_uint8
+
+        arr = _crop_to_uint8(arr)
+        if view.to == "rgb_uint8":
+            if arr.shape[2] == 1:
+                arr = np.repeat(arr, 3, axis=2)
+            elif arr.shape[2] == 2:
+                padded = np.zeros(arr.shape[:2] + (3,), np.uint8)
+                padded[..., :2] = arr
+                arr = padded
+    if view.resize == "nearest_square":
+        from .crop_source import _resize
+
+        arr = _resize(arr, int(view.out_size[0]))
+    elif view.resize == "pil_bicubic":
+        from PIL import Image
+
+        grey = arr.shape[2] == 1
+        image = Image.fromarray(arr[:, :, 0] if grey else arr).resize(tuple(view.out_size))
+        arr = np.array(image)
+        arr = arr[:, :, None] if grey else arr
+    return arr
+
+
+def _legacy_window(arr: np.ndarray, mask: np.ndarray, origin: Tuple[int, int],
+                   size: Tuple[int, int]) -> np.ndarray:
+    """The object's pixels alone in a ``(width, height)`` window on its mask centroid."""
+    width, height = int(size[0]), int(size[1])
+    y0, x0 = int(origin[0]), int(origin[1])
+    arr = np.where(np.asarray(mask)[..., None] != 0, arr, 0).astype(arr.dtype, copy=False)
+    ys, xs = np.nonzero(mask)
+    cy, cx = float(ys.astype(np.int64).sum()) / ys.size, float(xs.astype(np.int64).sum()) / xs.size
+    start_y = int(np.round(cy + y0)) - height // 2
+    start_x = int(np.round(cx + x0)) - width // 2
+    out = np.zeros((height, width, arr.shape[2]), arr.dtype)
+    ys = slice(max(0, y0 - start_y), min(height, y0 - start_y + mask.shape[0]))
+    xs = slice(max(0, x0 - start_x), min(width, x0 - start_x + mask.shape[1]))
+    src_y = slice(ys.start - (y0 - start_y), ys.stop - (y0 - start_y))
+    src_x = slice(xs.start - (x0 - start_x), xs.stop - (x0 - start_x))
+    out[ys, xs] = arr[src_y, src_x]
+    return out
 
 
 class CropFormatConflict(CropError):

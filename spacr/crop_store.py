@@ -23,18 +23,21 @@ or npy for other tools.
 from __future__ import annotations
 
 import collections
+import dataclasses
 import functools
 import json
 import os
 import shutil
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
 from .ports import measurements_db_path
 
 __all__ = ["CROP_COLUMNS", "CropPoolWriter", "CropSink", "cut_crops",
+           "CropGeometry", "cut_objects", "cut_array", "CROP_SETS_TABLE", "write_crop_set",
+           "read_crop_set", "crop_set_names", "annotate_crop_set",
            "read_crop", "export_crops", "crop_relationships",
            "open_measure_sink", "receive_measure_crops", "close_measure_sink",
            "record_measure_crops", "record_measure_field_crops",
@@ -57,7 +60,7 @@ CROP_COLUMNS: Tuple[str, ...] = (
 #: how to cut a crop again from fov.ome.zarr, and its 0.6 transformations.
 INDEX_EXTRA_COLUMNS: Tuple[str, ...] = (
     "label_classes", "source_field", "source_channels", "crop_dtype",
-    "zero_outside", "coordinate_transformations")
+    "zero_outside", "coordinate_transformations", "geometry")
 
 #: Crops per pool shard; each shard is one array written whole (16 chunks of 256).
 DEFAULT_CROPS_PER_SHARD = 4096
@@ -163,6 +166,463 @@ def _cut_box(image: np.ndarray, own_labels: np.ndarray, label: int,
         out["labels"] = {str(name): np.array(np.asarray(plane)[y0:y1, x0:x1])
                          for name, plane in all_labels.items()}
     return out
+
+
+# --------------------------------------------------------------------------
+# Item 1076: THE crop cutter. One geometry, one cut, every caller.
+# --------------------------------------------------------------------------
+
+#: ``mask='flags'`` bits of a crop's uint8 mask (item 1076).
+FLAG_OWN, FLAG_NUCLEUS, FLAG_OTHER_CELL, FLAG_OFF_FIELD = 1, 2, 4, 8
+
+
+@dataclasses.dataclass(frozen=True)
+class CropGeometry:
+    """How one crop is cut: the whole recipe, recorded on every crop-index row (item 1076).
+
+    :param box: ``'bbox'``: the object's bounding box plus ``margin``;
+        ``'window'``: a fixed ``size`` window centred on the object.
+    :param margin: bbox: pixels added on every side.
+    :param size: window: ``(height, width)`` of the window.
+    :param centre: window: ``'centroid'`` (the rounded centroid of the
+        object, or of its dilated region) or ``'coordinates'`` (the centres
+        are given, as ``crop_at`` takes them).
+    :param edge: ``'clip'``: the box stops at the field edge; ``'pad'``: the
+        box may leave the field and the outside is 0.
+    :param keep: ``'all'``: every pixel of the box; ``'object'``: pixels
+        outside the object (its dilated region) are 0; ``'object_bbox'``:
+        pixels outside the object's bounding box plus ``buffer`` are 0.
+    :param buffer: ``keep='object_bbox'``: pixels added around the bounding box.
+    :param dilate_ratio: window: the region grows by ``int(sqrt(area) *
+        ratio)`` pixels before the window is centred; 0 is off.
+    :param mask: ``'own'``: the object's own mask (bool); ``'flags'``: a
+        uint8 mask with bits 1 own object, 2 another nucleus, 4 another cell,
+        8 outside the field; ``'labels'``: also every object class's labels.
+    :param channels: the source planes in output order; every intensity
+        plane when empty. A negative plane is refused, never wrapped.
+    """
+
+    box: str = "bbox"
+    margin: int = 0
+    size: Optional[Tuple[int, int]] = None
+    centre: str = "centroid"
+    edge: str = "clip"
+    keep: str = "all"
+    buffer: int = 10
+    dilate_ratio: float = 0.0
+    mask: str = "own"
+    channels: Tuple[int, ...] = ()
+
+    def __post_init__(self):
+        """Normalise the integer fields and refuse a recipe that cannot be cut."""
+        for name, allowed in (("box", ("bbox", "window")), ("centre", ("centroid", "coordinates")),
+                              ("edge", ("clip", "pad")),
+                              ("keep", ("all", "object", "object_bbox")),
+                              ("mask", ("own", "flags", "labels"))):
+            if getattr(self, name) not in allowed:
+                raise ValueError(f"CropGeometry.{name}={getattr(self, name)!r} is not one of {list(allowed)}")
+        if self.box == "window":
+            if self.size is None or len(self.size) != 2 or min(int(v) for v in self.size) <= 0:
+                raise ValueError("a window geometry needs size=(height, width), both positive")
+            object.__setattr__(self, "size", (int(self.size[0]), int(self.size[1])))
+        elif self.size is not None:
+            object.__setattr__(self, "size", (int(self.size[0]), int(self.size[1])))
+        if self.box == "bbox" and self.keep == "object_bbox":
+            raise ValueError("keep='object_bbox' needs box='window'")
+        if self.box == "bbox" and (self.dilate_ratio or self.centre != "centroid"):
+            raise ValueError("dilate_ratio and centre='coordinates' need box='window'")
+        if any(int(c) < 0 for c in self.channels):
+            raise ValueError(f"channels {tuple(self.channels)} has a negative plane; planes are never wrapped")
+        object.__setattr__(self, "channels", tuple(int(c) for c in self.channels))
+        object.__setattr__(self, "margin", int(self.margin))
+        object.__setattr__(self, "buffer", int(self.buffer))
+        object.__setattr__(self, "dilate_ratio", float(self.dilate_ratio))
+
+    def to_json(self) -> str:
+        """The recipe as the JSON text the ``geometry`` index column holds."""
+        return json.dumps(dataclasses.asdict(self), sort_keys=True)
+
+    @classmethod
+    def from_json(cls, text: Any) -> "CropGeometry":
+        """The geometry a ``geometry`` column value names (JSON text, a mapping or a geometry)."""
+        if isinstance(text, CropGeometry):
+            return text
+        data = json.loads(text) if isinstance(text, (str, bytes)) else dict(text)
+        if data.get("size") is not None:
+            data["size"] = tuple(data["size"])
+        data["channels"] = tuple(data.get("channels") or ())
+        return cls(**data)
+
+
+def _pad_slice(plane: Any, y0: int, y1: int, x0: int, x1: int) -> np.ndarray:
+    """``plane[y0:y1, x0:x1]`` with zeros where the box leaves the plane (never wrapped)."""
+    height, width = plane.shape[:2]
+    out = np.zeros((y1 - y0, x1 - x0) + tuple(plane.shape[2:]), dtype=plane.dtype)
+    sy0, sy1, sx0, sx1 = max(0, y0), min(height, y1), max(0, x0), min(width, x1)
+    if sy1 > sy0 and sx1 > sx0:
+        out[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = np.asarray(plane[sy0:sy1, sx0:sx1])
+    return out
+
+
+class _CutSource:
+    """The pixels and labels one cut reads: an array, a merged field or a store field's windows.
+
+    Every read is a box and zero outside the field; nothing here reads a
+    whole field.
+    """
+
+    def __init__(self, field: Any, labels: Any, object_type: str,
+                 all_labels: Optional[Mapping[str, Any]], channels_last: bool):
+        self.field, self.object_type = field, object_type
+        self.planes = dict(all_labels or {})
+        self.channels_last = bool(channels_last)
+        self.merged = field is not None and hasattr(field, "read_window")
+        self.windows = field is not None and hasattr(field, "channels") and hasattr(field, "prefetch")
+        self.array = None if field is None or self.merged or self.windows else np.asarray(field)
+        if labels is None:
+            if self.merged:
+                labels = field.mask_plane(object_type)
+            elif self.windows:
+                height, width = (int(v) for v in field.entry["shape"][:2])
+                labels = field.labels(object_type, 0, height, 0, width)
+            else:
+                raise ValueError("cut_objects needs the object labels (a 2-D array) for this field")
+        self.own = np.asarray(labels)
+        if self.own.ndim != 2:
+            raise ValueError(f"labels must be 2-D, got {self.own.shape}")
+        self.shape = (int(self.own.shape[0]), int(self.own.shape[1]))
+        if self.array is not None:
+            if self.array.ndim != 3:
+                raise ValueError(f"the field must be (C, Y, X), got {self.array.shape}")
+            frame = self.array.shape[:2] if self.channels_last else self.array.shape[1:]
+            if tuple(frame) != self.shape:
+                raise ValueError(f"image {self.array.shape} must cover labels {self.own.shape}")
+
+    @property
+    def intensity(self) -> List[int]:
+        """The planes a cut with no ``channels`` returns."""
+        if self.array is not None:
+            return list(range(self.array.shape[-1 if self.channels_last else 0]))
+        if self.merged:
+            masks = {int(v) for v in self.field.mask_dims.values() if v is not None}
+            return [c for c in range(self.field.shape[2]) if c not in masks]
+        return list(range(self.field.n_intensity))
+
+    def pixels(self, channels: Sequence[int], y0: int, y1: int, x0: int, x1: int) -> np.ndarray:
+        """``(C, h, w)`` of the box in the field's own dtype; zero outside the field."""
+        channels = [int(c) for c in channels]
+        if self.merged:
+            block = self.field.read_window(y0, y1, x0, x1, channels, dtype=self.field.crop_dtype)
+            return np.ascontiguousarray(np.moveaxis(block, -1, 0))
+        height, width = self.shape
+        cy0, cy1, cx0, cx1 = max(0, y0), min(height, y1), max(0, x0), min(width, x1)
+        if self.windows:
+            inside = (self.field.channels(channels, cy0, cy1, cx0, cx1) if cy1 > cy0 and cx1 > cx0
+                      else np.zeros((len(channels), 0, 0), self.field.dtype))
+        elif self.channels_last:
+            inside = np.moveaxis(np.asarray(self.array[cy0:cy1, cx0:cx1])[:, :, channels], -1, 0)
+        else:
+            inside = np.asarray(self.array[channels, cy0:cy1, cx0:cx1])
+        if (cy0, cy1, cx0, cx1) == (y0, y1, x0, x1):
+            return np.array(inside)
+        out = np.zeros((len(channels), y1 - y0, x1 - x0), inside.dtype)
+        if cy1 > cy0 and cx1 > cx0:
+            out[:, cy0 - y0:cy1 - y0, cx0 - x0:cx1 - x0] = inside
+        return out
+
+    def label_window(self, name: str, y0: int, y1: int, x0: int, x1: int) -> Optional[np.ndarray]:
+        """One object class's labels over the box, zero outside; None when the class is unknown."""
+        if name in self.planes:
+            return _pad_slice(np.asarray(self.planes[name]), y0, y1, x0, x1)
+        if name == self.object_type:
+            return _pad_slice(self.own, y0, y1, x0, x1)
+        height, width = self.shape
+        if self.merged:
+            try:
+                self.field.mask_dim(name)
+            except Exception:
+                return None
+            return self.field.read_mask_window(name, y0, y1, x0, x1)
+        if self.windows and name in self.field.mask_dims:
+            cy0, cy1, cx0, cx1 = max(0, y0), min(height, y1), max(0, x0), min(width, x1)
+            out = np.zeros((y1 - y0, x1 - x0), self.field.dtype)
+            if cy1 > cy0 and cx1 > cx0:
+                out[cy0 - y0:cy1 - y0, cx0 - x0:cx1 - x0] = self.field.labels(name, cy0, cy1, cx0, cx1)
+            return out
+        return None
+
+    def classes(self) -> List[str]:
+        """Every object class this source can cut labels for."""
+        if self.planes:
+            return sorted(set(self.planes) | {self.object_type})
+        if self.merged:
+            return sorted(k for k, v in self.field.mask_dims.items() if v is not None)
+        if self.windows:
+            return sorted(self.field.mask_dims)
+        return [self.object_type]
+
+
+class _Box:
+    """``image[:, y0:y1, x0:x1]`` of a :class:`_CutSource`, so :func:`_cut_box` cuts any source."""
+
+    def __init__(self, source: _CutSource, channels: Sequence[int]):
+        self.source, self.channels = source, list(channels)
+
+    def __getitem__(self, key):
+        """The pixels of the box ``key = (all, ys, xs)``."""
+        _all, ys, xs = key
+        return self.source.pixels(self.channels, ys.start, ys.stop, xs.start, xs.stop)
+
+
+def _flags(source: _CutSource, own: np.ndarray, box: Tuple[int, int, int, int]) -> np.ndarray:
+    """The uint8 ``mask='flags'`` of a box: own object, another nucleus, another cell, off the field."""
+    y0, y1, x0, x1 = box
+    flags = own.astype(np.uint8) * FLAG_OWN
+    for bit, name in ((FLAG_NUCLEUS, "nucleus"), (FLAG_OTHER_CELL, "cell")):
+        plane = source.label_window(name, y0, y1, x0, x1)
+        if plane is not None:
+            flags |= ((plane != 0) & ~own).astype(np.uint8) * bit
+    inside = np.zeros(own.shape, bool)
+    height, width = source.shape
+    inside[max(0, -y0):max(0, min(y1, height) - y0), max(0, -x0):max(0, min(x1, width) - x0)] = True
+    flags |= (~inside).astype(np.uint8) * FLAG_OFF_FIELD
+    return flags
+
+
+def cut_objects(field: Any, labels: Any, geometry: Any, *, objects: Optional[Sequence[int]] = None,
+                bboxes: Optional[Mapping[int, Sequence[int]]] = None,
+                centres: Optional[Sequence[Sequence[float]]] = None,
+                object_type: str = "cell", all_labels: Optional[Mapping[str, Any]] = None,
+                channels_last: bool = False) -> Iterator[Dict[str, Any]]:
+    """THE crop cutter (item 1076): every object's crop of a field, by one :class:`CropGeometry`.
+
+    Cuts raw pixels only. A stretch, a narrowing to uint8, a float cast, an
+    RGB assembly or a resize is a consumer view (:class:`spacr.crops.CropView`).
+    ``bbox`` boxes with ``edge='clip'`` cut through :func:`_cut_box`, the cut
+    Measure and OPS store crops with, so those crops are unchanged.
+
+    :param field: ``(C, Y, X)`` array (``(Y, X, C)`` with ``channels_last``),
+        a :class:`spacr.crops.MergedField` from :func:`spacr.crops.open_merged_field`
+        (windowed reads), a :class:`_StoreFieldWindows`, or None to give the
+        boxes only.
+    :param labels: the object labels ``(Y, X)``; None takes the field's own
+        ``object_type`` plane.
+    :param geometry: a :class:`CropGeometry` (or its JSON).
+    :param objects: the labels to cut; every label found, ascending, when None.
+    :param bboxes: ``{label: (y0, y1, x0, x1)}`` half-open, skipping the
+        scan of the label plane.
+    :param centres: ``centre='coordinates'``: one ``(row, column)`` per
+        crop; rounded half to even, as ``crop_at`` rounds.
+    :param object_type: the class of ``labels``.
+    :param all_labels: ``{class: labels (Y, X)}``, cut to the same box.
+    :returns: one record per object cut (an object absent from the labels is
+        skipped): ``object_label``, ``pixels`` ``(C, h, w)`` (None without
+        pixels), ``mask`` ``(h, w)`` (bool, or uint8 flags), ``bbox_y0/x0/y1/x1``
+        (the box, end-exclusive, in field coordinates; it may leave the field
+        with ``edge='pad'``), ``margin_px``, ``clipped_at_edge``,
+        ``off_field`` (the box misses the field entirely), ``geometry`` (JSON),
+        and with ``keep != 'all'`` ``region`` (the kept pixels); with
+        ``mask='labels'`` or ``all_labels``, ``labels`` ``{class: (h, w)}``.
+    """
+    geometry = CropGeometry.from_json(geometry)
+    source = _CutSource(field, labels, object_type, all_labels, channels_last)
+    wanted_channels = (list(geometry.channels) or source.intensity) if field is not None else []
+    text = geometry.to_json()
+    height, width = source.shape
+    own = source.own
+    coords = geometry.box == "window" and geometry.centre == "coordinates"
+    if coords:
+        if centres is None:
+            raise ValueError("centre='coordinates' needs centres=[(row, column), ...]")
+        sequence: List[Tuple[int, Any]] = [
+            (int(objects[i]) if objects is not None else i, tuple(c)) for i, c in enumerate(centres)]
+        boxes: Mapping[int, Any] = {}
+    else:
+        if bboxes is not None:
+            boxes = {int(k): tuple(int(v) for v in b) for k, b in bboxes.items()}
+            found = sorted(boxes) if objects is None else [int(v) for v in sorted(objects)]
+        else:
+            from scipy import ndimage
+
+            slices = ndimage.find_objects(own.astype(np.int64, copy=False))
+            present = np.unique(own[own > 0])
+            found = [int(v) for v in (present if objects is None else sorted(objects))]
+            boxes = {}
+            for label in found:
+                at = slices[label - 1] if 0 < label <= len(slices) else None
+                if at is not None:
+                    boxes[label] = (at[0].start, at[0].stop, at[1].start, at[1].stop)
+        sequence = [(label, None) for label in found if label in boxes]
+    want_labels = geometry.mask == "labels" or bool(all_labels)
+    for label, centre in sequence:
+        region = None
+        if geometry.box == "bbox":
+            by0, by1, bx0, bx1 = boxes[label]
+            y0, x0 = by0 - geometry.margin, bx0 - geometry.margin
+            y1, x1 = by1 + geometry.margin, bx1 + geometry.margin
+            clipped = y0 < 0 or x0 < 0 or y1 > height or x1 > width
+            if geometry.edge == "clip":
+                y0, x0, y1, x1 = max(y0, 0), max(x0, 0), min(y1, height), min(x1, width)
+        else:
+            win_h, win_w = geometry.size
+            if coords:
+                cy, cx = int(round(float(centre[0]))), int(round(float(centre[1])))
+            else:
+                by0, by1, bx0, bx1 = boxes[label]
+                ry0, ry1, rx0, rx1 = by0, by1, bx0, bx1
+                if geometry.keep == "object_bbox":
+                    ry0, rx0 = max(by0 - geometry.buffer, 0), max(bx0 - geometry.buffer, 0)
+                    ry1 = min(by1 - 1 + geometry.buffer, height - 1) + 1
+                    rx1 = min(bx1 - 1 + geometry.buffer, width - 1) + 1
+                    region = np.ones((ry1 - ry0, rx1 - rx0), dtype=bool)
+                    area = float(region.size)
+                    cy, cx = (ry0 + ry1 - 1) / 2.0, (rx0 + rx1 - 1) / 2.0
+                else:
+                    region = own[ry0:ry1, rx0:rx1] == label
+                    if not region.any():
+                        continue
+                    area = float(region.sum())
+                    ys, xs = np.nonzero(region)
+                    count = ys.size
+                    cy = (float(ys.astype(np.int64).sum()) + ry0 * count) / count
+                    cx = (float(xs.astype(np.int64).sum()) + rx0 * count) / count
+                if geometry.dilate_ratio:
+                    px = int(np.sqrt(area) * geometry.dilate_ratio)
+                    if px > 0:
+                        from .crops import _binary_dilate
+
+                        gy0, gy1 = max(0, ry0 - px), min(height, ry1 + px)
+                        gx0, gx1 = max(0, rx0 - px), min(width, rx1 + px)
+                        grown = np.zeros((gy1 - gy0, gx1 - gx0), dtype=bool)
+                        grown[ry0 - gy0:ry1 - gy0, rx0 - gx0:rx1 - gx0] = region
+                        region = _binary_dilate(grown, px)
+                        ry0, ry1, rx0, rx1 = gy0, gy1, gx0, gx1
+                        ys, xs = np.nonzero(region)
+                        cy = float(ys.astype(np.int64).sum()) / ys.size + ry0
+                        cx = float(xs.astype(np.int64).sum()) / xs.size + rx0
+                cy, cx = (int(v) for v in np.round(np.array([cy, cx])).astype(int))
+            y0, x0 = cy - win_h // 2, cx - win_w // 2
+            y1, x1 = y0 + win_h, x0 + win_w
+            clipped = y0 < 0 or x0 < 0 or y1 > height or x1 > width
+            if geometry.edge == "clip":
+                y0, x0, y1, x1 = max(y0, 0), max(x0, 0), min(y1, height), min(x1, width)
+        record: Dict[str, Any] = {
+            "object_label": int(label), "bbox_y0": int(y0), "bbox_x0": int(x0),
+            "bbox_y1": int(y1), "bbox_x1": int(x1), "margin_px": int(geometry.margin),
+            "clipped_at_edge": bool(clipped),
+            "off_field": bool(y1 <= 0 or x1 <= 0 or y0 >= height or x0 >= width),
+            "geometry": text}
+        if field is None:
+            out_pixels = None
+            record["pixels"] = None
+        elif geometry.box == "bbox" and geometry.edge == "clip" and geometry.mask == "own":
+            cut = _cut_box(_Box(source, wanted_channels), own, int(label), (y0, x0, y1, x1),
+                           zero_outside=geometry.keep == "object")
+            record.update(cut)
+            out_pixels = cut["pixels"]
+        else:
+            pixels = source.pixels(wanted_channels, y0, y1, x0, x1)
+            own_box = _pad_slice(own, y0, y1, x0, x1) == label
+            if geometry.keep != "all":
+                if geometry.box == "bbox":
+                    keep = own_box
+                else:
+                    keep = np.zeros((y1 - y0, x1 - x0), dtype=bool)
+                    oy0, oy1 = max(y0, ry0), min(y1, ry1)
+                    ox0, ox1 = max(x0, rx0), min(x1, rx1)
+                    if oy1 > oy0 and ox1 > ox0:
+                        keep[oy0 - y0:oy1 - y0, ox0 - x0:ox1 - x0] = region[oy0 - ry0:oy1 - ry0,
+                                                                            ox0 - rx0:ox1 - rx0]
+                pixels[:, ~keep] = 0
+                record["region"] = keep
+            record["pixels"] = pixels
+            record["mask"] = (_flags(source, own_box, (y0, y1, x0, x1)) if geometry.mask == "flags"
+                              else own_box)
+        if want_labels:
+            record["labels"] = {name: window for name in source.classes()
+                                if (window := source.label_window(name, y0, y1, x0, x1)) is not None}
+        yield record
+
+
+def cut_array(image: Any, labels: Any, geometry: Any, *, channels_last: bool = False, **kwargs: Any
+              ) -> Iterator[Dict[str, Any]]:
+    """:func:`cut_objects` on arrays already in memory (a merged stack, a Measure preview).
+
+    :param image: ``(C, Y, X)``, or ``(Y, X, C)`` with ``channels_last`` (a
+        merged ``(H, W, planes)`` array is passed as it is: no copy).
+    :param labels: the label plane ``(Y, X)``.
+    :param geometry: a :class:`CropGeometry`.
+    """
+    return cut_objects(np.asarray(image) if image is not None else None, labels, geometry,
+                       channels_last=channels_last, **kwargs)
+
+
+class _StoreArray:
+    """A ``fov.ome.zarr`` field as the ``(Y, X, planes)`` array its merged ``.npy`` was, read by window.
+
+    Only ``shape``, ``dtype``, ``ndim`` and ``__getitem__`` are offered, which is all
+    :class:`spacr.crops.MergedField` uses; every index reads just the box it
+    names (item 1076), where :func:`spacr.image_store._read_field` rebuilds
+    the whole field. A plane read whole (a label plane) is read as one box.
+    """
+
+    ndim = 3
+
+    def __init__(self, path: str):
+        """Open the field's ledger entry and layout; no pixel is read."""
+        from .image_store import _image_planes, _store_field, _store_layout
+
+        found = _store_field(path)
+        if found is None:
+            raise FileNotFoundError(path)
+        store, entry = found
+        layout = _store_layout(store) or {}
+        self.shape = tuple(int(v) for v in entry["shape"])
+        self.dtype = np.dtype(entry["dtype"])
+        self._entry = dict(entry)
+        self._group = store / entry["key"]
+        self._n = len(layout.get("intensity_channels") or ())
+        self._planes = _image_planes(entry, layout)
+        self._roles = {int(dim): str(role) for role, dim in (layout.get("mask_dims") or {}).items()
+                       if int(dim) < self.shape[-1]}
+
+    def _plane(self, plane: int, y0: int, y1: int, x0: int, x1: int) -> np.ndarray:
+        """One plane over a box, in the field's dtype, zero where the stored image is smaller."""
+        from .image_store import _is_layered, _open_field_array, read_frame_channels, read_frame_labels
+
+        out = np.zeros((y1 - y0, x1 - x0), self.dtype)
+        if plane < self._n:
+            channel = self._planes[plane]
+            if not _is_layered(self._entry):
+                array = _open_field_array(self._group / "0")
+                block = np.asarray(array[channel, y0:y1, x0:x1] if array.ndim == 3
+                                   else array[..., y0:y1, x0:x1].reshape(-1, y1 - y0, x1 - x0)[channel])
+            else:
+                block = read_frame_channels(self._group, self._entry, window=(y0, y1, x0, x1))[channel]
+        elif plane in self._roles:
+            block = read_frame_labels(self._group, self._entry, self._roles[plane], window=(y0, y1, x0, x1))
+        else:
+            return out
+        out[:block.shape[0], :block.shape[1]] = block
+        return out
+
+    def __getitem__(self, key):
+        """``array[ys, xs, planes]`` with slices for the box and an int, slice or list of planes."""
+        key = key if isinstance(key, tuple) else (key,)
+        if any(k is Ellipsis for k in key):
+            at = [i for i, k in enumerate(key) if k is Ellipsis][0]
+            key = key[:at] + (slice(None),) * (4 - len(key)) + key[at + 1:]
+        key = key + (slice(None),) * (3 - len(key))
+        ys, xs, planes = key
+        height, width, count = self.shape
+        (y0, y1, ystep), (x0, x1, xstep) = ys.indices(height), xs.indices(width)
+        if ystep != 1 or xstep != 1 or not isinstance(ys, slice) or not isinstance(xs, slice):
+            raise IndexError("a store field is read by plain y and x slices")
+        y1, x1 = max(y0, y1), max(x0, x1)
+        if isinstance(planes, (int, np.integer)):
+            return self._plane(int(planes) % count, y0, y1, x0, x1)
+        chosen = range(count)[planes] if isinstance(planes, slice) else [int(p) % count for p in planes]
+        return np.stack([self._plane(p, y0, y1, x0, x1) for p in chosen], axis=-1)
 
 
 def _writer_pool(workers: int, shard_bytes: int):
@@ -1407,8 +1867,8 @@ def _crop_ranges(starts: Sequence[int], sizes: Sequence[int], chunk_size: int
 
 
 def read_crops(project: Any, rows: Iterable[Mapping[str, Any]], *, context: bool = True,
-               size: Optional[Tuple[int, int]] = None
-               ) -> List[Tuple[np.ndarray, np.ndarray]]:
+               size: Optional[Tuple[int, int]] = None, view: Any = None
+               ) -> List[Any]:
     """Many crops at once, each pool opened once and requested chunk ranges read together.
 
     The same crops as :func:`read_crop` row by row, in the order given.
@@ -1423,9 +1883,21 @@ def read_crops(project: Any, rows: Iterable[Mapping[str, Any]], *, context: bool
         Rows with ``has_mask=False`` keep their pixels and return the stored
         zero placeholder mask, as :func:`read_crop` does.
     :param size: ``(h, w)`` to resize every crop to (nearest-neighbour).
+    :param view: a :class:`spacr.crops.CropView`: each crop comes back as the
+        view shows it (``(h, w, C)``, see :func:`spacr.crops.crop_view`)
+        instead of as raw ``(pixels, mask)``. A view with
+        ``stretch_by='field'`` needs the field's percentiles and is refused here.
     :returns: one ``(pixels (C, h, w), mask (h, w))`` per row, preserving
-        both stored dtypes and mask labels.
+        both stored dtypes and mask labels; one array per row with ``view``.
     """
+    if view is not None:
+        from .crops import crop_view
+
+        rows = list(rows)
+        raw = read_crops(project, rows, context=context, size=size)
+        return [crop_view(p, m, view, origin=(int(_row_field(r, "bbox_y0") or 0),
+                                              int(_row_field(r, "bbox_x0") or 0)))
+                for r, (p, m) in zip(rows, raw)]
     from .ome_zarr import require_zarr
 
     zarr = require_zarr()
@@ -2677,3 +3149,139 @@ def legacy_png_view(project: Any, row: Mapping[str, Any], png_size: Sequence[int
     src_x = slice(xs.start - (x0 - start_x), xs.stop - (x0 - start_x))
     out[ys, xs] = stack[src_y, src_x]
     return out
+
+
+# --------------------------------------------------------------------------
+# Item 1076: crop sets. One store table, ``crop_sets``, replaces png_list_N.
+# --------------------------------------------------------------------------
+
+#: The store table of every crop set (Annotate sets and training sets) of a project.
+CROP_SETS_TABLE = "crop_sets"
+
+_SET_KEYS = ("set_name", "object_id")
+_SET_ORDER = ("set_name", "object_type", "field", "object_label")
+_SET_INTEGERS = _INDEX_INTEGERS + ("height", "width", "bbox_y0", "bbox_x0", "bbox_y1", "bbox_x1",
+                                   "margin_px", "annotate", "object_label")
+_SET_BOOLEANS = ("clipped_at_edge", "zero_outside", "pooled")
+_SET_COLUMNS = ("set_name", "object_id", "object_type", "plate", "row", "well", "object_label",
+                "split", "class", "annotate", "pooled", "geometry")
+
+
+def _set_frame(rows: Sequence[Mapping[str, Any]]) -> Any:
+    """Crop-set rows as the ``crop_sets`` table stores them: fixed column types, pool columns renamed."""
+    import pandas as pd
+
+    frame = pd.DataFrame([dict(r) for r in rows]).rename(columns=_INDEX_RENAMES)
+    for column in frame.columns:
+        if column in _SET_INTEGERS:
+            frame[column] = pd.to_numeric(frame[column], errors="coerce").astype("Int64")
+        elif column in _SET_BOOLEANS:
+            frame[column] = frame[column].map(
+                lambda v: None if v is None or v != v else str(v).lower() in ("1", "true")).astype("boolean")
+        elif column == "coordinate_transformations" or frame[column].dtype == object:
+            frame[column] = frame[column].map(
+                lambda v: None if v is None or (isinstance(v, float) and v != v) else str(v)).astype("string")
+    return frame
+
+
+def _set_rows(project: Any, where: str = "", params: Sequence[Any] = ()) -> List[Dict[str, Any]]:
+    """The ``crop_sets`` rows matching ``where`` (all when empty), pool columns under their crop names."""
+    from . import store
+
+    folder = _index_folder(project)
+    try:
+        with store.open(str(folder), verify="none") as opened:
+            if CROP_SETS_TABLE not in opened.tables():
+                return []
+            found = opened.sql(f"SELECT * FROM {CROP_SETS_TABLE}" + (f" WHERE {where}" if where else "")
+                               + f" ORDER BY {', '.join(_SET_ORDER)}", list(params))
+    except store.StoreError:
+        return []
+    found = found.rename(columns={v: k for k, v in _INDEX_RENAMES.items()})
+    return found.astype(object).where(found.notna(), None).to_dict("records")
+
+
+def crop_set_names(project: Any) -> List[str]:
+    """The names of the crop sets a project holds, sorted."""
+    return sorted({str(r["set_name"]) for r in _set_rows(project)})
+
+
+def read_crop_set(project: Any, name: str) -> List[Dict[str, Any]]:
+    """The rows of one crop set, ready for :func:`read_crops` (cut on read, or from the set's own pools)."""
+    return _set_rows(project, "set_name = ?", [str(name)])
+
+
+def _store_set_rows(project: Any, plate_wells: Iterable[Tuple[str, str]], rows: Sequence[Mapping[str, Any]]) -> None:
+    """Replace the ``crop_sets`` rows of some wells with ``rows`` (every set's rows of those wells)."""
+    from . import store
+
+    folder = _index_folder(project, write=True)
+    for plate, well in sorted(set(plate_wells)):
+        part = [r for r in rows if str(r["plate"]) == plate and str(r["well"]) == well]
+        if not part:
+            store._drop_tables(str(folder), [CROP_SETS_TABLE], plate=plate, wells=[well])
+            continue
+        frame = _set_frame(part).sort_values(list(_SET_ORDER), kind="stable", na_position="last")
+        with store.writer(str(folder), CROP_SETS_TABLE, plate=plate, well=well,
+                          sort_by=_SET_ORDER, key_columns=_SET_KEYS) as writer:
+            writer.append(frame.reset_index(drop=True))
+    store.register(str(folder))
+
+
+def write_crop_set(project: Any, name: str, rows: Sequence[Mapping[str, Any]], geometry: Any, *,
+                   pooled: bool = False) -> List[Dict[str, Any]]:
+    """Save a crop set in the project's ``crop_sets`` table (item 1076); it replaces ``png_list_N``.
+
+    An Annotate set is index only (``pooled=False``): its rows keep the
+    pointers of the crop index (a Measure pool, or the source field and
+    box), so every crop is cut on read by :func:`read_crops`; no picture is
+    written. A training set (``pooled=True``) writes its pixels once, into
+    ``datasets/<name>.ome.zarr`` (:func:`write_training_dataset`), and the
+    rows point to those pools. A set written again under the same name
+    replaces the earlier one; other sets are left as they are.
+
+    :param project: the project folder.
+    :param name: the set name.
+    :param rows: crop-index rows with ``object_id``, ``plate``, ``well``,
+        ``field``, ``object_type``, ``object_label`` and the pointer
+        columns; ``class``, ``split`` and ``annotate`` are kept.
+    :param geometry: the :class:`CropGeometry` the crops are cut with; each
+        row without its own ``geometry`` gets it.
+    :param pooled: write the pixels (a training set) or not (Annotate).
+    :returns: the stored rows, in the order given.
+    """
+    text = CropGeometry.from_json(geometry).to_json()
+    rows = [dict(r) for r in rows]
+    if len({str(r.get("object_id")) for r in rows}) != len(rows):
+        raise ValueError(f"crop set {name!r}: object_id is not unique among its rows")
+    if pooled:
+        stored = write_training_dataset(project, name, rows)
+        rows = [{**{k: v for k, v in old.items() if k in ("class", "split", "annotate")}, **new}
+                for old, new in zip(rows, stored)]
+    for row in rows:
+        row.update(set_name=str(name), pooled=bool(pooled))
+        if not row.get("geometry"):
+            row["geometry"] = text
+    kept = [r for r in _set_rows(project) if str(r["set_name"]) != str(name)]
+    old_wells = {(str(r["plate"]), str(r["well"])) for r in _set_rows(project, "set_name = ?", [str(name)])}
+    wells = {(str(r["plate"]), str(r["well"])) for r in rows}
+    _store_set_rows(project, wells | old_wells, kept + rows)
+    return rows
+
+
+def annotate_crop_set(project: Any, name: str, annotations: Mapping[str, Any]) -> int:
+    """Write the ``annotate`` value of some objects of a crop set; the pixels are never touched.
+
+    :param annotations: ``{object_id: annotate value}``.
+    :returns: how many rows changed.
+    """
+    rows = _set_rows(project)
+    changed, wells = 0, set()
+    for row in rows:
+        if str(row["set_name"]) == str(name) and str(row["object_id"]) in annotations:
+            row["annotate"] = annotations[str(row["object_id"])]
+            wells.add((str(row["plate"]), str(row["well"])))
+            changed += 1
+    if changed:
+        _store_set_rows(project, wells, rows)
+    return changed
