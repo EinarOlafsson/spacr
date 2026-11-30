@@ -257,11 +257,36 @@ class CropGeometry:
 def _pad_slice(plane: Any, y0: int, y1: int, x0: int, x1: int) -> np.ndarray:
     """``plane[y0:y1, x0:x1]`` with zeros where the box leaves the plane (never wrapped)."""
     height, width = plane.shape[:2]
-    out = np.zeros((y1 - y0, x1 - x0) + tuple(plane.shape[2:]), dtype=plane.dtype)
     sy0, sy1, sx0, sx1 = max(0, y0), min(height, y1), max(0, x0), min(width, x1)
-    if sy1 > sy0 and sx1 > sx0:
-        out[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = np.asarray(plane[sy0:sy1, sx0:sx1])
+    inside = np.asarray(plane[sy0:sy1, sx0:sx1]) if sy1 > sy0 and sx1 > sx0 else None
+    dtype = plane.dtype if hasattr(plane, "dtype") else (inside.dtype if inside is not None else np.uint16)
+    out = np.zeros((y1 - y0, x1 - x0) + tuple(plane.shape[2:]), dtype=dtype)
+    if inside is not None:
+        out[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = inside
     return out
+
+
+class _LazyLabels:
+    """A label plane read by window: ``plane[y0:y1, x0:x1]`` reads that box only (item 1076).
+
+    :meth:`full` reads the whole plane, for the one scan that finds every
+    object's box when none were supplied.
+    """
+
+    ndim = 2
+
+    def __init__(self, read: Any, shape: Tuple[int, int]):
+        self._read, self.shape = read, tuple(shape)
+
+    def __getitem__(self, key):
+        """``plane[ys, xs]`` for two plain slices."""
+        ys, xs = key
+        (y0, y1, _), (x0, x1, _) = ys.indices(self.shape[0]), xs.indices(self.shape[1])
+        return np.asarray(self._read(y0, max(y0, y1), x0, max(x0, x1)))
+
+    def full(self) -> np.ndarray:
+        """The whole plane."""
+        return self[:, :]
 
 
 class _CutSource:
@@ -281,13 +306,15 @@ class _CutSource:
         self.array = None if field is None or self.merged or self.windows else np.asarray(field)
         if labels is None:
             if self.merged:
-                labels = field.mask_plane(object_type)
+                labels = _LazyLabels(lambda y0, y1, x0, x1: field.read_mask_window(object_type, y0, y1, x0, x1),
+                                     tuple(int(v) for v in field.shape[:2]))
             elif self.windows:
                 height, width = (int(v) for v in field.entry["shape"][:2])
-                labels = field.labels(object_type, 0, height, 0, width)
+                labels = _LazyLabels(lambda y0, y1, x0, x1: field.labels(object_type, y0, y1, x0, x1),
+                                     (height, width))
             else:
                 raise ValueError("cut_objects needs the object labels (a 2-D array) for this field")
-        self.own = np.asarray(labels)
+        self.own = labels if isinstance(labels, _LazyLabels) else np.asarray(labels)
         if self.own.ndim != 2:
             raise ValueError(f"labels must be 2-D, got {self.own.shape}")
         self.shape = (int(self.own.shape[0]), int(self.own.shape[1]))
@@ -444,8 +471,9 @@ def cut_objects(field: Any, labels: Any, geometry: Any, *, objects: Optional[Seq
         else:
             from scipy import ndimage
 
-            slices = ndimage.find_objects(own.astype(np.int64, copy=False))
-            present = np.unique(own[own > 0])
+            plane = own.full() if isinstance(own, _LazyLabels) else own
+            slices = ndimage.find_objects(plane.astype(np.int64, copy=False))
+            present = np.unique(plane[plane > 0])
             found = [int(v) for v in (present if objects is None else sorted(objects))]
             boxes = {}
             for label in found:
@@ -522,7 +550,15 @@ def cut_objects(field: Any, labels: Any, geometry: Any, *, objects: Optional[Seq
             out_pixels = cut["pixels"]
         else:
             pixels = source.pixels(wanted_channels, y0, y1, x0, x1)
-            own_box = _pad_slice(own, y0, y1, x0, x1) == label
+            if label in boxes:          # the object lies inside its box: read that, not the whole window
+                by0, by1, bx0, bx1 = boxes[label]
+                own_box = np.zeros((y1 - y0, x1 - x0), dtype=bool)
+                oy0, oy1, ox0, ox1 = max(y0, by0), min(y1, by1), max(x0, bx0), min(x1, bx1)
+                if oy1 > oy0 and ox1 > ox0:
+                    own_box[oy0 - y0:oy1 - y0, ox0 - x0:ox1 - x0] = (
+                        np.asarray(own[oy0:oy1, ox0:ox1]) == label)
+            else:
+                own_box = _pad_slice(own, y0, y1, x0, x1) == label
             if geometry.keep != "all":
                 if geometry.box == "bbox":
                     keep = own_box
