@@ -7039,6 +7039,9 @@ def _ph_store_layout(settings: Mapping[str, Any]) -> str:
     if value not in ("split", "plate"):
         raise ValueError(tr("ops_ph_store_layout must be split or plate; got {value}",
                             value=value))
+    # ``ops_ph_merged_export`` only acts with the plate layout (S4), so the
+    # split layout ignores it; it is read here so a bad value is seen early.
+    bool(settings.get("ops_ph_merged_export", False))
     if value == "plate" and _ph_image_format(settings) != "npz":
         raise ValueError(tr(
             "ops_ph_store_layout 'plate' is not available yet: the "
