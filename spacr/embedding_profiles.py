@@ -267,7 +267,9 @@ def write_crop_shard(merged: Any, cells: pd.DataFrame, out: Any, *, plate: str,
         dark = np.broadcast_to(field._offset_stack(channels), gain.shape)
         restore = (field._restore_stack(channels) if hasattr(field, '_restore_stack')
                    else np.zeros(len(channels), np.float32))
-    n, half, k = len(cells), size // 2, len(channels)
+    n, k = len(cells), len(channels)
+    geometry = crop_store.CropGeometry(box='window', size=(int(size), int(size)), edge='pad',
+                                       mask='flags', channels=tuple(channels))
     folder = Path(out)
     folder.mkdir(parents=True, exist_ok=True)
     attributes = {'size': int(size), 'channels_used': channels, 'mask_flags': bool(mask_flags),
@@ -292,12 +294,16 @@ def write_crop_shard(merged: Any, cells: pd.DataFrame, out: Any, *, plate: str,
                 folder, plate, str(well), CROP_CLASS, k, np.uint16, mask_dtype=np.uint8,
                 crops_per_shard=256, attributes=attributes)
         extras = part[carried].to_dict('records')
-        for label, extra in zip(part['Metadata_cell_id'].to_numpy(), extras):
-            cy, cx = index.centroid(int(label))
-            by0, by1, bx0, bx1 = index.bbox(int(label))
-            y0, x0 = int(round(cy)) - half, int(round(cx)) - half
-            y1, x1 = y0 + size, x0 + size
-            window = fld.read_window(y0, y1, x0, x1, tuple(channels), np.float32)
+        part_labels = [int(v) for v in part['Metadata_cell_id'].to_numpy()]
+        cut = {int(r['object_label']): r for r in crop_store.cut_objects(
+            fld, None, geometry, objects=part_labels,
+            bboxes={v: index.bbox(v) for v in part_labels}, object_type='cell')}
+        for label, extra in zip(part_labels, extras):
+            cy, cx = index.centroid(label)
+            by0, by1, bx0, bx1 = index.bbox(label)
+            got = cut[label]
+            y0, y1, x0, x1 = got['bbox_y0'], got['bbox_y1'], got['bbox_x0'], got['bbox_x1']
+            window = got['pixels'].transpose(1, 2, 0).astype(np.float32)
             sy0, sy1, sx0, sx1 = max(y0, 0), min(y1, height), max(x0, 0), min(x1, width)
             if gain is not None:
                 g = np.ones((size, size, k), np.float32)
@@ -311,15 +317,7 @@ def write_crop_shard(merged: Any, cells: pd.DataFrame, out: Any, *, plate: str,
                 else:
                     window = np.rint((window - d) * g)
             clipped = int((window > 65535).sum())
-            cell_mask = fld.read_mask_window('cell', y0, y1, x0, x1)
-            bits = (cell_mask == label).astype(np.uint8)
-            if mask_flags:
-                nucleus = fld.read_mask_window('nucleus', y0, y1, x0, x1)
-                bits |= (nucleus > 0).astype(np.uint8) << 1
-                bits |= ((cell_mask > 0) & (cell_mask != label)).astype(np.uint8) << 2
-                inside = np.zeros((size, size), bool)
-                inside[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = True
-                bits |= (~inside).astype(np.uint8) << 3
+            bits = got['mask'].astype(np.uint8) if mask_flags else (got['mask'] & 1).astype(np.uint8)
             pixels = np.clip(window, 0, 65535).astype(np.uint16)
             area = index.area(int(label))
             truncated = bool(int((bits & 1).sum()) < area)

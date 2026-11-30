@@ -196,7 +196,7 @@ class CropGeometry:
     :param dilate_ratio: window: the region grows by ``int(sqrt(area) *
         ratio)`` pixels before the window is centred; 0 is off.
     :param mask: ``'own'``: the object's own mask (bool); ``'flags'``: a
-        uint8 mask with bits 1 own object, 2 another nucleus, 4 another cell,
+        uint8 mask with bits 1 own object, 2 any nucleus, 4 another cell,
         8 outside the field; ``'labels'``: also every object class's labels.
     :param channels: the source planes in output order; every intensity
         plane when empty. A negative plane is refused, never wrapped.
@@ -375,13 +375,13 @@ class _Box:
 
 
 def _flags(source: _CutSource, own: np.ndarray, box: Tuple[int, int, int, int]) -> np.ndarray:
-    """The uint8 ``mask='flags'`` of a box: own object, another nucleus, another cell, off the field."""
+    """The uint8 ``mask='flags'`` of a box: own object, any nucleus, another cell, off the field."""
     y0, y1, x0, x1 = box
     flags = own.astype(np.uint8) * FLAG_OWN
     for bit, name in ((FLAG_NUCLEUS, "nucleus"), (FLAG_OTHER_CELL, "cell")):
         plane = source.label_window(name, y0, y1, x0, x1)
         if plane is not None:
-            flags |= ((plane != 0) & ~own).astype(np.uint8) * bit
+            flags |= ((plane != 0) & (~own if bit == FLAG_OTHER_CELL else True)).astype(np.uint8) * bit
     inside = np.zeros(own.shape, bool)
     height, width = source.shape
     inside[max(0, -y0):max(0, min(y1, height) - y0), max(0, -x0):max(0, min(x1, width) - x0)] = True

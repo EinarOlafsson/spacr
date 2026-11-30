@@ -153,7 +153,7 @@ def test_bbox_geometry_equals_crop_object_and_crop_at(dataset, syn_project):
 
 
 def test_flags_mask_marks_own_other_and_off_field(syn_project):
-    """mask='flags': 1 own object, 2 another nucleus, 4 another cell, 8 outside the field."""
+    """mask='flags': 1 own object, 2 any nucleus (also the own cell's), 4 another cell, 8 outside the field."""
     name, data, n_int, dims, _size, _labels = _field("syn", syn_project)
     geometry = CropGeometry(box="window", size=(40, 40), edge="pad", mask="flags", channels=(0, 1, 2))
     field = open_merged_field(str(Path(syn_project) / "merged" / name))
@@ -163,7 +163,9 @@ def test_flags_mask_marks_own_other_and_off_field(syn_project):
     assert (recs[1]["mask"] & 8).any() and (recs[1]["mask"] & 1).any()
     own = recs[4]["mask"] & 1
     assert own.sum() == (data[:, :, 3] == 4).sum()
-    assert ((recs[4]["mask"] & 2) != 0).sum() == 0       # the only nucleus there is inside the object itself
+    nucleus = data[:, :, dims["nucleus"]]
+    assert ((recs[4]["mask"] & 2) != 0).sum() > 0       # the object's own nucleus is flagged, as write_crop_shard always did
+    assert np.array_equal((recs[4]["mask"] & 2) != 0, np.pad(nucleus, 40)[recs[4]["bbox_y0"] + 40:recs[4]["bbox_y1"] + 40, recs[4]["bbox_x0"] + 40:recs[4]["bbox_x1"] + 40] > 0)
 
 
 def test_geometry_round_trips_and_refuses_bad_recipes():
@@ -458,3 +460,24 @@ def test_rewriting_a_set_drops_the_wells_it_no_longer_has(pooled_project):
     back = read_crop_set(project, "moving")
     assert sorted(r["object_id"] for r in back) == sorted(r["object_id"] for r in a02)
     assert {r["well"] for r in back} == {"A02"}
+
+
+def test_write_crop_shard_cuts_through_the_one_cutter_byte_equal(tmp_path):
+    """Step 3f: the embedding crop shard (window, edge='pad', mask='flags') equals its nightly golden."""
+    import shard_cases as sc
+
+    got = sc.compute(tmp_path)
+    want = sc.load()
+    assert sorted(got) == sorted(want)
+    for key in want:
+        assert got[key].dtype == want[key].dtype and got[key].shape == want[key].shape, key
+        np.testing.assert_array_equal(got[key], want[key], err_msg=key)
+
+
+def test_embedding_profiles_has_no_cutting_of_its_own():
+    import inspect
+
+    from spacr import embedding_profiles as ep
+
+    text = inspect.getsource(ep.write_crop_shard)
+    assert "cut_objects" in text and "read_window" not in text and "read_mask_window" not in text
