@@ -611,6 +611,12 @@ def convert_project(src, dst=None, *, what=("merged", "masks", "crops"),
                     dry_run=False, verify=True, delete_old=False):
     """Convert a closed legacy project, preserving originals unless explicitly deleted.
 
+    .. deprecated:: 1.6.0.0
+        The image path (``what`` with ``merged`` or ``masks``) is superseded by
+        :func:`spacr.project_migrate.migrate_project` (``spacr migrate``), which migrates in place
+        through the Make Masks writers (item 1073). The crop conversion and :func:`upgrade_ngff`
+        stay here.
+
     :param src: local project directory containing merged images, mask files
         and optionally measurements/measurements.db with png_list rows.
     :param dst: a separate destination; defaults to the sibling suffix
@@ -630,6 +636,11 @@ def convert_project(src, dst=None, *, what=("merged", "masks", "crops"),
     :raises ValueError: ambiguous inputs, incompatible resume, changed source,
         corruption, unsupported crop provenance or unsafe deletion.
     """
+    if "merged" in what or "masks" in what:
+        import warnings
+
+        warnings.warn("convert_project's image path is superseded by spacr migrate "
+                      "(spacr.project_migrate.migrate_project)", DeprecationWarning, stacklevel=2)
     src = _path(src)
     dst = _path(dst) if dst is not None else src.with_name(src.name + "_ome_zarr")
     _portable_name(src.name)

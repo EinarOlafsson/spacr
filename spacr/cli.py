@@ -1853,6 +1853,9 @@ def _in_its_own_era(settings: Dict[str, Any], known: Any,
     version = _settings_file_version(settings)
     _under_todays_names(settings, moved)
     _fold_older_defaults(settings, version, known=known)
+    from .core import _watch_replay_format
+
+    _watch_replay_format(settings, version)
     return settings
 
 
