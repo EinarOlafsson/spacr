@@ -15,6 +15,11 @@ from spacr import ops_cell_cycle as cc
 LEGACY = Path(__file__).parent / 'data/release_contracts/995_population_legacy_007ff7a707.py.txt'
 LEGACY_SHA256 = '9e2da66dd849653ab089a10f0fe813feb1ae047f80862c9a08a4a5c9af8ec4fd'
 
+@pytest.fixture(autouse=True)
+def _small_planted_wells_are_not_judged_on_the_s6b_redraws(monkeypatch):
+    """The planted plates have a few hundred nuclei, so the S6b redraw range (item 1097) is wide."""
+    monkeypatch.setattr("spacr.measure._DNA_SANITY_BOOT_RANGE_PT", 100.0)
+
 
 def _legacy_pipeline():
     """Load the exact shared fit and field-centred pipeline from the task base."""
@@ -53,11 +58,16 @@ def test_optional_capture_preserves_the_source_bound_legacy_pipeline_exactly(cen
     expected_frame, expected_fits = _legacy_pipeline()(content, **options)
     for capture in (False, True):
         frame, fits = measure._field_centred_dna_phases(content, **options,
-                                                       capture_diagnostics=capture)
+                                                       capture_diagnostics=capture,
+                                                       gate_method='crossing')
         pd.testing.assert_frame_equal(frame, expected_frame, check_exact=True)
         assert frame.to_csv(index=False).encode() == expected_frame.to_csv(index=False).encode()
         for well, positions in groups:
-            assert asdict(fits[well]['fit']) == asdict(expected_fits[well]['fit'])
+            # item 1097 added gate_method, crossing_missing, local and fine to the fit.
+            added = ('gate_method', 'crossing_missing', 'local', 'fine')
+            earlier = {k: v for k, v in asdict(fits[well]['fit']).items() if k not in added}
+            assert earlier == {k: v for k, v in asdict(expected_fits[well]['fit']).items()
+                               if k not in added}
             assert fits[well]['fields_shifted'] == expected_fits[well]['fields_shifted']
             assert fits[well]['pooled'] == expected_fits[well]['pooled']
             if not capture:
@@ -95,14 +105,16 @@ def test_diagnostics_and_report_keep_production_s6_bytes_without_refitting(tmp_p
     content, groups, fields, excluded, cells = _inputs()
     options = dict(groups=groups, fields=fields, mitotic=excluded)
     old_frame, old_fits = _legacy_pipeline()(content, **options)
-    frame, fits = measure._field_centred_dna_phases(content, **options, capture_diagnostics=True)
+    frame, fits = measure._field_centred_dna_phases(content, **options, capture_diagnostics=True,
+                                                    gate_method='crossing')
     stages = pd.DataFrame({'model_stage': np.where(excluded, 'artefact', 'interphase')})
     old_checks = cc.self_checks(cells, stages, old_frame, old_fits, card={},
                                 arrest_genes=None, permutations=3, seed=995)
     checks = cc.self_checks(cells, stages, frame, fits, card={},
                             arrest_genes=None, permutations=3, seed=995)
-    expected = old_checks.to_csv(index=False).encode()
-    assert checks.to_csv(index=False).encode() == expected
+    # S6b (item 1097) is new; the earlier checks are byte for byte the same.
+    expected = old_checks.loc[old_checks['check'] != 'S6b'].to_csv(index=False).encode()
+    assert checks.loc[checks['check'] != 'S6b'].to_csv(index=False).encode() == expected
     models = {name: asdict(info['fit']) for name, info in fits.items()}
 
     def forbid_refit(*args, **kwargs):
@@ -125,8 +137,11 @@ def test_diagnostics_and_report_keep_production_s6_bytes_without_refitting(tmp_p
     assert 'diagnostic, not used for the verdict' in text
     for label in ('Fit mask', 'Trimmed fitting range', 'Production scored population'):
         assert label in text
-    assert checks.to_csv(index=False).encode() == expected
-    assert {name: asdict(info['fit']) for name, info in fits.items()} == models
+    assert checks.loc[checks['check'] != 'S6b'].to_csv(index=False).encode() == expected
+    again = {name: asdict(info['fit']) for name, info in fits.items()}
+    for name in models:
+        np.testing.assert_array_equal(again[name].pop('fine'), models[name].pop('fine'))
+        assert again[name] == models[name]
     assert cc.FIT_R2 == 0.90
 
 

@@ -878,6 +878,8 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "cell_cycle_field_min_cells",
     "cell_cycle_fit_group",
     "cell_cycle_mitotic_column",
+    # Item 1097: the S/G2 gate rule of the DNA-content fit.
+    "cell_cycle_s_g2_gate",
     "ops_profile_cell_cycle_method",
     # Item 988 (2026-11-18): distance-aware read weights, the neighbour-bleed
     # discount and the multi-guide table in the guide call.

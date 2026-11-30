@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -84,64 +85,15 @@ def test_a_failed_write_preserves_its_cause_when_rollback_also_fails(monkeypatch
     assert connection.closed
 
 
-def test_a_table_reservation_failure_returns_actionable_trouble(monkeypatch):
-    """The generator names the database it could not reserve, then stops."""
-    monkeypatch.setattr(
-        module, "reserve_png_table", lambda _path: (_ for _ in ()).throw(
-            OSError("read only")
-        )
-    )
+def test_a_run_that_finds_no_object_writes_no_set_and_says_so(tmp_path):
+    """Item 1076: nothing is reserved any more; a run whose objects are all missing leaves no set."""
+    from spacr.crop_store import crop_set_names
 
-    report = module.generate_annotation_dataset({"database": "broken.db"})
-
-    assert report["written"] == 0 and report["table"] == ""
-    assert "broken.db" in " ".join(report["trouble"])
-
-
-def test_a_stream_that_writes_nothing_keeps_an_empty_reserved_record(
-    monkeypatch, tmp_path
-):
-    """A claimed table is not misreported as a populated annotation set."""
-    from spacr import stream_dataset
-
-    selection = pd.DataFrame({
-        "plateID": ["p1"],
-        "rowID": ["r1"],
-        "columnID": ["c1"],
-        "fieldID": ["f1"],
-        "objectID": [1],
-    })
-    monkeypatch.setattr(
-        module,
-        "reserve_png_table",
-        lambda _path: pytest.fail("an explicit table must not be reserved again"),
-    )
-    monkeypatch.setattr(
-        stream_dataset,
-        "build_selection",
-        lambda *_args, **_kwargs: (selection, "selection.csv"),
-    )
-    monkeypatch.setattr(
-        stream_dataset,
-        "stream",
-        lambda *_args, **_kwargs: {
-            "written": 0,
-            "missing": 0,
-            "fields": 1,
-            "folders": [],
-        },
-    )
-
-    report = module.generate_annotation_dataset({
-        "src": str(tmp_path),
-        "database": str(tmp_path / "measurements.db"),
-        "table": "png_list",
-    })
-
-    assert report["table"] == ""
-    assert report["trouble"] == [
-        "nothing was written; the reserved table png_list is empty"
-    ]
+    (tmp_path / "merged").mkdir()
+    np.save(tmp_path / "merged" / "plate1_A01_1_1.npy", np.zeros((8, 8, 4), np.uint16))
+    with pytest.raises(FileNotFoundError):
+        module.generate_annotation_dataset({"src": str(tmp_path), "stream_source": "array"})
+    assert crop_set_names(str(tmp_path)) == []
 
 
 def test_database_object_reader_distinguishes_missing_files_and_other_errors(

@@ -119,6 +119,12 @@ class CropThumbnails:
             are dropped first.
         """
         self.db_path = str(db_path or "")
+        #: Object-id lookups (item 1076): the project the crops are cut from and
+        #: optional crop-set rows (``object_id`` -> row); without them the rows come
+        #: from the project crop index.
+        self._project = (os.path.dirname(os.path.dirname(os.path.abspath(self.db_path)))
+                         if self.db_path else "")
+        self._crop_rows: Dict[str, Dict[str, Any]] = {}
         self.size = max(16, int(size))
         self.capacity = max(1, int(capacity))
         self._cache: "OrderedDict[Tuple[Any, ...], Optional[QPixmap]]" = \
@@ -192,6 +198,70 @@ class CropThumbnails:
             return self._cache[key]
         self.misses += 1
         pixmap = self._decode(str(path))
+        self._store(key, pixmap)
+        return pixmap
+
+    def set_crop_rows(self, project: str, rows) -> None:
+        """Name the project and the crop rows (a crop set) object ids are looked up in.
+
+        :param project: the project folder the crops are cut from.
+        :param rows: crop-index rows with an ``object_id``.
+        """
+        self._project = str(project)
+        self._crop_rows = {str(r["object_id"]): dict(r) for r in rows}
+
+    def _object_key(self, object_id: str) -> Tuple[Any, ...]:
+        """Cache key of an object-id thumbnail."""
+        return ("object", self._project, str(object_id), self.size)
+
+    def peek_object(self, object_id: str) -> Optional[QPixmap]:
+        """The thumbnail of ``object_id`` if already cut, else ``None``. Never reads pixels.
+
+        :param object_id: the crop-index object id.
+        """
+        key = self._object_key(object_id)
+        if key not in self._cache:
+            return None
+        self._cache.move_to_end(key)
+        self._last_used[key] = time.time()
+        self.hits += 1
+        return self._cache[key]
+
+    def pixmap_object(self, object_id: str) -> Optional[QPixmap]:
+        """The thumbnail of one object, cut by :func:`spacr.crop_store.read_crops`.
+
+        The crop is the store view (:func:`spacr.annotation_dataset.store_view`) of the
+        one cutter; no PNG is cut or read. An object the project does not know gives
+        ``None`` (cached, like an unreadable PNG).
+
+        :param object_id: the crop-index object id.
+        """
+        key = self._object_key(object_id)
+        if key in self._cache:
+            return self.peek_object(object_id)
+        self.misses += 1
+        self.decodes += 1
+        pixmap = None
+        try:
+            from PIL.ImageQt import ImageQt
+            from PIL import Image
+
+            from ..annotation_dataset import store_view
+            from ..crop_store import crop_rows, read_crops
+
+            row = self._crop_rows.get(str(object_id))
+            if row is None:
+                found = crop_rows(self._project, [str(object_id)]) or []
+                row = found[0] if found else None
+            if row is not None:
+                shown = read_crops(self._project, [row], view=store_view())[0]
+                image = Image.fromarray(shown)
+                image.thumbnail((self.size, self.size))
+                pixmap = QPixmap.fromImage(ImageQt(image).copy())
+        except Exception:
+            LOG.debug("could not cut the crop of %s", object_id, exc_info=True)
+        if pixmap is None:
+            self.failures += 1
         self._store(key, pixmap)
         return pixmap
 
