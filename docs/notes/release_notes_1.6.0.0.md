@@ -2,6 +2,33 @@
 
 This is a larger release than usual, and it changes how a project is laid out on disk. Measurements for a whole project now live in one `spacr.duckdb`, OPS phenotype fields are kept in `fov.ome.zarr`, and each physical cell in an OPS screen is counted once, in the field whose centre is nearest. Measure is about four times faster, a new `spacr store` command checks and exports your data, and every change from the unreleased 1.5.1.8 is included here: raw crops, recorded classifier inputs, fixes for infinite distance columns, NaN texture values and clipped flat-field correction, a GPU memory governor, and several new alpha features. Old projects and old settings files still open; the Upgrading section below says what is read as before and what to set to get the old behaviour.
 
+### At a glance
+
+- **Why 1.6.0.0.** The default way spaCR stores images and measurements changes, so existing scripts and tools that read the old files need a look. New images go to one `fov.ome.zarr` per project (all channels and masks in one place), and new measurements go to the spaCR store: Parquet tables with a DuckDB catalog (`spacr.duckdb`) that lists them.
+- **Your originals are safe.** Once a field is verified, the original images move into `orig/`, byte for byte identical to what you gave spaCR.
+- **Old projects still open.** Nothing is converted behind your back. Old measurement databases can be converted on request (see Upgrading).
+- **OPS (optical pooled screens).** Each cell is counted once, pixel-only guide calls are checked against the sequencing reads, and the stitched and aligned images are smoother. Several defaults changed; the table "Settings defaults that changed since 1.5.1.7" lists each one with the old and the new value.
+- **Faster and lighter.** Measure is about four times faster, and the OPS phenotype measurement no longer stalls on memory pressure (see Speed and memory).
+- **Things you need to do.** Re-run, or replay with an old settings file, any OPS run that you want to compare exactly with a 1.5.1.7 result; retrain old custom cell classifiers. Both are described below.
+
+### Project layout in 1.6.0.0
+
+| What | Where (new projects) |
+|---|---|
+| Images of every field, all channels, and every mask | `fov.ome.zarr` in the project folder |
+| Original images, untouched | `orig/` (after each field is verified) |
+| Measurement tables | `measurements/`: one Parquet file per table and well |
+| List of the tables (catalog) | `measurements/spacr.duckdb` |
+
+Older layouts (`stack/`, `masks/`, `merged/*.npy`, `measurements.db`) are still read.
+
+### Moving an old project
+
+- **Measurements.** Run `spacr store migrate <measurements.db or the folder holding it>` in a terminal. It writes a spaCR store beside the old file, checks that every table has the same number of rows as before, and keeps the old `measurements.db`. Check the result with `spacr store verify <project>`. There is no button for this in the app in this draft; the command line is the only entry.
+- **Images.** There is no converter from `stack/`, `masks/` and `merged/*.npy` to `fov.ome.zarr`. Old folders keep being read. To get the new layout, run Mask Generation again on the original images.
+- **Settings.** Old settings files replay with the defaults of the version that wrote them (see Upgrading). To get the new defaults, save a fresh settings file.
+- Other `spacr store` commands: `compact` (fold the edit log into snapshots), `compare` (compare the tables of two projects), `export` (write tables to SQLite, CSV or Parquet) and `ui` (open the catalog in the DuckDB shell).
+
 ### Upgrading
 
 **Migration from 1.5.1.7 or earlier (read this first).**
@@ -274,6 +301,101 @@ Desktop installers are listed under **Assets** below.
 - **Make Masks segments each batch for every object before the next batch (987b).** With the batches in memory, a single-worker run now builds one normalised batch, copies it to GPU memory when the batch, the network, the Cellpose working set and the memory-governor margin fit in the free memory (otherwise it stays in RAM and the log says so), segments the cell, nucleus and pathogen masks on it, then deletes it from the card and releases the cache before the next batch. The next batch is prepared in the background, but never more than one normalised batch is in RAM, and a batch waits for free RAM before it is built. A run that fails in any object frees its batch. The GPU memory governor no longer shrinks Cellpose's tile batch on a busy card without first waiting for the memory for the full batch, because a different tile batch moved a few mask pixels (39 of 50 fields differed in a test), so masks depended on what else was on the card; if the card stays full it still shrinks and the log says masks can then differ by a few pixels.
 - **`batch_size` is automatic by default in Make Masks (987b).** 0, -1, None, `'none'` and `'auto'` all mean automatic: before any batch is normalised, spaCR takes the largest batch of fields whose normalised copy, the network, the Cellpose working set and the margin fit in the free GPU memory, and that fits in RAM. A number that does not fit is reduced, with a warning that names the size asked for, the size used and the free memory. The last batch is the remainder; a last batch with fewer than half the median size of the others is normalised with the median lower and upper percentiles of the other batches, not its own (a single batch normalises itself). The sizes used, and the batches that borrowed percentiles, are written to `masks/batch_plan.json`, so a rerun or resume reuses them, and asking for the recorded size reproduces the masks exactly. Because each batch is normalised on its own, a larger batch changes the masks slightly: settings files from before this release keep `batch_size` 50 (settings version 945).
 - **Two new Make Masks settings for the Cellpose network (987b).** `mask_eval_batch_size` (default 0, one tile per field as before) sets how many 256-pixel tiles go through the network at once, and `mask_inference_precision` (`auto`, `bf16`, `fp32`; default `auto`, which is bfloat16 weights on a CUDA card as before) sets the weights' number format. Measured on 50 fields of the 2000 x 2000 test plate against today's setting: bfloat16 at 32 tiles kept every mask plane at F1 >= 0.997 (IoU 0.5) with object counts within 0.18 % and ran 15 % faster on a card shared with another job; 64 and 128 tiles were slower, and 16 tiles moved the pathogen count by 0.83 %. float32 is slower and changes counts by 1 to 1.7 %, so it is selectable but not the default. The defaults are unchanged pending the same measurement on an idle card.
+
+### Speed and memory
+
+- **Measure is about four times faster** (see Improved).
+- **OPS phenotype measurement no longer stalls the machine on memory pressure (1065).** On a 24-field PERISCOPE test the share of time spent stalled fell from 25.8 % to 0.01 %, and a field took 87 s instead of 163 s. The cause was a memory-page setting (numpy huge pages) that made the operating system defragment memory all the time; spaCR worker processes now switch it off. The tables are byte-identical. If you set the environment variable `NUMPY_MADVISE_HUGEPAGE` yourself, your value is kept.
+- **Faster start of OPS runs on large plates (1070).** The list of image tiles of a plate is now read once per run instead of once per process, and the checksum of the model weight files (1.2 GB) is remembered between processes in `~/.cache/spacr/weights_md5.json`, keyed by path, size and modification time.
+- **`ph_tables` streams one field at a time**, so large wells no longer run out of memory in that phase (see Improved).
+
+### Settings defaults that changed since 1.5.1.7
+
+Settings files saved by 1.5.1.7 or earlier replay the old value automatically (each row is listed in `DEFAULT_CHANGES` in `spacr/settings.py`; the number is the item that changed it). Set the old value yourself to keep the old behaviour in a fresh file. Values are read from the code of the current nightly. A dash means the setting has no single default that I could read from the code (it depends on the module that uses it).
+
+| Item | Setting | Old | New |
+|---|---|---|---|
+| 931 | `ops_compose_blend` | `average` | `feather` |
+| 932 | `ops_registration_precision` | `float64` | `float32` |
+| 932 | `ops_registration_backend` | `cpu` | `gpu` |
+| 933 | `ops_align_model` | `similarity` | `tile_affine` |
+| 934 | `aggregation_defaults` | `legacy` | `per_feature` |
+| 935 | `ops_placement_seed_export` | False | True |
+| 936 | `ops_blas_threads` | 1 | 2 |
+| 936 | `ops_consensus_space` | `refit` | `hybrid` |
+| 937 | `profile_optional_families`, `ops_ph_profile_optional_families` | texture_gabor, colocalisation, colocalisation_extra measured | None (the slow families are not measured) |
+| 938 | `seg_mask_vram_gb` (large OPS sites) | 0 | 6.0 |
+| 939 | `ops_decode_auto_unreachable` | `strictest` | `lowest_fdr` |
+| 940 | `ops_decode_preset` | `none` | `rule_a_s2` |
+| 940 | `ops_decode_threshold_mode` | `manual` | `auto` |
+| 940 | `ops_decode_auto_spot_grid` | 150, 200, 250, 315, 400 | empty (chosen automatically) |
+| 941 | `ops_cluster_published_controls` | False | True |
+| 942 | `ops_bench_null_permutations` | 200 | 1000 |
+| 943 | `seg_cells_from_nucleus_seeds` (large OPS sites) | False | True |
+| 943 | `seg_merge_small_nuclei_frac` (large OPS sites) | 0.0 | 0.25 |
+| 944 | `ops_read_mode` | `log` | None (chosen well by well in the spacer-prefix decode) |
+| 944 | `ops_prefix_threshold_tuning` | `none` | `per_well_decoy` |
+| 944 | `ops_prefix_decoy_k` | 0 | 4 |
+| 944 | `ops_prefix_fdr_target_pct` | 0.1 | 1.0 |
+| 945, 955 | `batch_size` | 50, then 0 | 64 (deep-learning modules); `auto_vram` in Mask Generation |
+| 946 | `ops_etest_mode` | `empirical_null` | `guide_null` |
+| 947 | `ops_prefix_minority_min_reads` | 0 | 3 |
+| 948 | `ops_ph_tile_batch`, `ops_sbs_tile_batch`, `spatial_tile_batch` | 8, 16, 16 | 0 (automatic) |
+| 949 | `mask_image_format` | `npy` | `ome-zarr` |
+| 949 | `crop_image_format` | `png` | `ome-zarr` |
+| 949 | `crop_source`, `image_source` | `auto`, `load_images` | `ome-zarr` |
+| 949 | `ops_ph_image_format` | `npz` | `ome-zarr` |
+| 949 | `ops_crop_image_format` | `tiff-tar` | `ome-zarr` |
+| 952 | `ops_flatfield` | `none` | `exact` |
+| 952 | `ops_flatfield_channel_fit` | `legacy` | None |
+| 955 | `mask_eval_batch_size` | 0 | `auto_vram` |
+| 955 | `randomize` | False | True |
+| 957 | `ops_decode_fdr_calibration`, `ops_prefix_fdr_calibration` | `none` | `never` |
+| 958 | `cytoskeleton_object_support` | False | True |
+| 959 | `ops_read_neighbour_discount` | 1.0 | 0.25 |
+| 960 | `ops_feature_screen_permutations` | 0 | 500 |
+| 960 | `ops_feature_screen_ridge` | 0.0 | 1e-06 |
+| 961 | `size_filter_inclusive` | False | True |
+| 962 | `ops_well_statistics` | `legacy` | `two_pass` |
+| 963 | `ops_cross_field_ownership` | False | True |
+| 963 | `ops_cross_field_metric` | `overlap_fraction` | `centroid` |
+| 963 | `ops_cross_field_policy` | `one_per_cell` | `owner_only` |
+| 963 | `ops_cross_field_rule` | `largest` | `nearest_centre` |
+| 964 | `ops_pixel_read_gate` | False | True |
+| 965 | `profile_outside_rule`, `ops_ph_profile_outside_rule` | `background` | `object` |
+| 966 | `ops_min_top_share` | 0.0 | 0.9 |
+| 966 | `ops_footprint` | 10.0 | 3.0 |
+| 966 | `ops_read_neighbour_reach` | None | 10.0 |
+| 967, 984 | `ops_ph_nucleus_fragment_max_valley_dip` | None | 0.3 |
+| 970 | `ops_cross_field_owner_centroid` | `per_copy` | `linked` |
+| 971 | `ops_tile_origin` | `float` | `paste` |
+| 974 | `ops_ph_segment_flatfield` | False | True |
+| 975 | `ops_cellpose_model` | `replay` | `cpsam_v2` |
+| 976 | `ops_ph_spanning_merge`, `spanning_merge` | `merge` | `best_parent` |
+| 978 | `ops_ph_downsample` | 2 | 1 |
+| 980 | `ops_sbs_cellpose_diameter` | 11.0 | None (estimated) |
+| 981 | `ops_pixel_ownership` | `nearest_nucleus` | `read_rule` |
+| 981 | `ops_pixel_footprint` | None | 5.0 |
+| 982 | `ops_owner_link_inherit` | `off` | `inherit_nn` |
+| 983 | `ops_pixel_quality` | 0.1 | 0.2 |
+| 986 | `ops_decode_target_fdr` | 0.1 | None |
+| 987, 988 | `ops_decode_dataset_rule` | `target_gain`, then `knee` | `beat_reference` |
+
+The settings stamp is schema 988. Rows 967 (other nucleus fragment settings), 969, 972, 973 and 985 add or record a setting without changing its value, so they are not listed.
+
+### Known limitations
+
+- **`ops_ring_owner` is off by default (alpha).** The ring-read rule of item 1061 (reads for nuclei with an empty core) is on nightly but is switched off; the item 1061f default flip has not landed, so this draft does not claim it.
+- **Migration covers measurements only.** There is no command or button that converts old `stack/`, `masks/` and `merged/*.npy` folders into `fov.ome.zarr`; re-run Mask Generation for that. `spacr store migrate` is a command, not an app screen.
+- **Timelapse keeps its NPY field path**, because the plate store cannot hold timepoints.
+- **Translations and video tutorials** are not updated for this release; new text shows in English first.
+- **Exact comparison with 1.5.1.7.** Flat objects now give NaN for some columns, four entropy columns differ by at most 6.5e-13, and the OPS defaults above change cell counts and calls. See Upgrading.
+
+### Planned, not in this draft
+
+- The default flip of the ring owner rule (item 1061f).
+- The bundled News panel entry (`spacr/resources/release_notes.json`) is generated from the published GitHub release by `tools/build_release_notes.py` at release time, so no entry is written here.
+- Version numbers, the tag and the installers are not touched by this draft.
 
 ### Improved
 

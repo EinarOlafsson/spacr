@@ -6994,8 +6994,49 @@ def weights_md5(path):
     stat = os.stat(path)
     identity = (os.path.abspath(path), stat.st_size, stat.st_mtime_ns)
     if identity not in _CPSAM_MD5_SEEN:
-        _CPSAM_MD5_SEEN[identity] = _file_md5(path)
+        saved = _weights_md5_disk()
+        label = "|".join(str(part) for part in identity)
+        digest = saved.get(label)
+        if not (isinstance(digest, str) and len(digest) == 32):
+            digest = _file_md5(path)
+            saved[label] = digest
+            _weights_md5_disk(saved)
+        _CPSAM_MD5_SEEN[identity] = digest
     return _CPSAM_MD5_SEEN[identity]
+
+
+def _weights_md5_disk(write=None):
+    """The md5 digests kept between processes, by ``path|size|mtime_ns`` (item 1070).
+
+    Every well of a plate is its own process, and each re-read the 1.2 GB
+    weight file for the provenance. The key holds the size and modification
+    time, so a changed file is read again; an unreadable or corrupt store
+    is an empty one.
+
+    :param write: a dict to save, or None to read.
+    :returns: the saved ``{key: digest}`` (read), or None (write).
+    """
+    import json
+
+    base = (os.environ.get("XDG_CACHE_HOME")
+            or os.path.join(os.path.expanduser("~"), ".cache"))
+    path = os.path.join(base, "spacr", "weights_md5.json")
+    if write is None:
+        try:
+            with open(path, encoding="utf-8") as handle:
+                saved = json.load(handle)
+            return saved if isinstance(saved, dict) else {}
+        except (OSError, ValueError):
+            return {}
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        part = f"{path}.{os.getpid()}.part"
+        with open(part, "w", encoding="utf-8") as handle:
+            json.dump(write, handle)
+        os.replace(part, path)
+    except OSError:
+        pass
+    return None
 
 
 def _installed_cellpose_models():

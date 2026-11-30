@@ -7418,13 +7418,18 @@ def _rescale_labels(labels: np.ndarray, shape: Tuple[int, int], factor) -> np.nd
     return grown
 
 
-def _spacr_cell_calls(path: str, plate: str):
-    """spaCR's per-cell guide calls, keyed like the reference calls."""
+def _spacr_cell_calls(path: str, plate: str, table=None):
+    """spaCR's per-cell guide calls, keyed like the reference calls.
+
+    ``table`` is the calls already read (the run's ``ops_cells_<plate>`` store
+    table, item 1078); without it ``path`` is read.
+    """
     import pandas as pd
 
     from .tabular import read_table
 
-    table = read_table(path, canonicalise=False, report=None)
+    if table is None:
+        table = read_table(path, canonicalise=False, report=None)
     guide = next((c for c in ("sgRNA", "mapped_guide", "guide") if c in table.columns), None)
     if guide is None or not {"well", "site", "label"} <= set(table.columns):
         raise ValueError(f"{path} needs well, site, label and sgRNA (or mapped_guide) columns")
@@ -7536,8 +7541,12 @@ def run_compare_masks(settings: Mapping[str, Any], report: Optional[Any] = None)
     elif spacr_source:
         spacr_calls = _spacr_cell_calls(str(spacr_source), plate)
     else:
-        default = os.path.join(root, f"ops_cells_{plate}.parquet")
-        spacr_calls = _spacr_cell_calls(default, plate) if os.path.isfile(default) else None
+        from .ops_store import _read_rows
+
+        name = f"ops_cells_{plate}"
+        stored = _read_rows(os.path.join(root, "measurements.db"), name)
+        spacr_calls = (_spacr_cell_calls(name, plate, stored)
+                       if stored is not None else None)
     fields = _compare_fields(settings, ref_calls)
     call_object = next((o for o in objects if o.lower() == "cells"), objects[0])
     shuffled = shuffle_calls_within_site(ref_calls, seed) if ref_calls is not None else None

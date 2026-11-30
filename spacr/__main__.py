@@ -32,6 +32,7 @@ def build_parser() -> argparse.ArgumentParser:
             "umap",
             "make-masks",
             "version",
+            "audit-annotations",
         ],
         help="Command to run.",
     )
@@ -62,6 +63,15 @@ def main(argv: list[str] | None = None) -> int:
         a command accepted by the parser has no dispatcher. ``parser.error``
         never returns, so there is no exit code to hand back in either case.
     """
+    import sys
+
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    if arguments[:1] == ["audit-annotations"]:
+        # read-only audit (item 1096): takes its own arguments, no window
+        from .annotation_audit import main as audit_main
+
+        return int(audit_main(arguments[1:]))
+
     parser = build_parser()
     args = parser.parse_args(argv)
 

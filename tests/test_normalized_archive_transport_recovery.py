@@ -83,6 +83,7 @@ def test_failed_channel_publication_restores_exactly_the_outputs_that_existed(tm
         previous = folder / 'previous.npy'
         np.save(previous, np.arange(12, dtype=np.uint16).reshape(3, 4))
         previous_bytes = previous.read_bytes()
+    settings = _settings(tmp_path)  # new channel order = new configuration; fresh settings
     replace = images.os.replace
     failed = []
 
