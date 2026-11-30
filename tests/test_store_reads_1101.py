@@ -162,8 +162,31 @@ def test_a_really_deleted_part_is_a_clear_store_error(tmp_path, verify):
         part = next(f["path"] for f in held._files
                     if f["table_name"] == "cells" and f["well"] == "B2")
     os.remove(tmp_path / part)
+    # DuckDB lists every file of a view when the view is made, so the view
+    # over the missing part fails at open; the catalog read again still
+    # lists the part, so it is a real loss and not a retry.
     with pytest.raises(store.StoreError) as raised:
         with store.open(tmp_path, verify=verify) as opened:
-            opened.query(table="cells")
+            opened.query({"well": "B2"}, table="cells")
     text = str(raised.value)
-    assert "missing" in text and part in text and "cells" in text
+    assert "missing" in text and "no newer catalog" in text
+    assert f"{part} of table cells" in text
+    assert not isinstance(raised.value, store._PartGone)
+
+
+def test_a_part_gone_under_an_open_store_is_a_clear_store_error(tmp_path):
+    """The store opened first; the read touching the gone part reports it."""
+    _write(tmp_path, WELLS, 30)
+    opened = store.open(tmp_path)
+    try:
+        part = next(f["path"] for f in opened._files
+                    if f["table_name"] == "cells" and f["well"] == "B2")
+        os.remove(tmp_path / part)
+        with pytest.raises(store.StoreError) as raised:
+            opened.query({"well": "B2"}, table="cells")
+        text = str(raised.value)
+        assert "missing" in text and "no newer catalog" in text
+        assert f"{part} of table cells" in text
+        assert not isinstance(raised.value, store._PartGone)
+    finally:
+        opened.close()
