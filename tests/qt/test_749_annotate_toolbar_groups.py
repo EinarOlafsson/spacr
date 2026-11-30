@@ -143,7 +143,7 @@ def test_the_setup_commands_are_on_the_setup_menu(qtbot, monkeypatch):
     menu = button.menu()
     assert isinstance(menu, QMenu) and menu is screen._setup_menu
     assert menu.actions() == [screen._btn_test_data, screen._btn_generate,
-                              screen._btn_pair_review]
+                              screen._btn_pick_set, screen._btn_pair_review]
     assert screen._btn_test_data.text() == "Load test data"
     assert screen._btn_generate.text() == "Generate annotation database…"
     toolbar_widgets = [w for g in screen._toolbar_groups.values()

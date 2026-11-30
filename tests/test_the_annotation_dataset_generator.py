@@ -269,7 +269,7 @@ def test_filling_a_reserved_table_does_not_recreate_it(tmp_path):
 
 
 def test_the_generator_pairs_the_folder_with_the_table(tmp_path):
-    """The claim, end to end: a second set lands in data_2 beside png_list_2."""
+    """End to end: a second set is a second crop set, and no crop folder is written."""
     import numpy as np
 
     from spacr.annotation_dataset import generate_annotation_dataset
@@ -288,7 +288,6 @@ def test_the_generator_pairs_the_folder_with_the_table(tmp_path):
     first = generate_annotation_dataset(dict(settings))
     second = generate_annotation_dataset(dict(settings))
 
-    assert (first["table"], second["table"]) == ("png_list", "png_list_2")
-    assert (tmp_path / "data").is_dir()
-    assert (tmp_path / "data_2").is_dir(), (
-        "the second set overwrote the first, or landed somewhere unrelated")
+    # item 1076: a set is index-only rows in crop_sets; a second one never overwrites the first
+    assert (first["set"], second["set"]) == ("annotation_1", "annotation_2")
+    assert not (tmp_path / "data").exists() and not (tmp_path / "data_2").exists()

@@ -20253,20 +20253,27 @@ def crop_objects_from_array(data, mask_dim, channels=(0, 1, 2),
     if limit:
         scored = scored[:int(limit)]
 
+    from .crop_store import CropGeometry, cut_array
+
+    wanted = [lbl for _area, lbl in scored]
+    if boxes is None:
+        found = {}
+        for lbl in wanted:
+            ys, xs = np.where(mask == lbl)
+            found[lbl] = (int(ys.min()), int(ys.max()) + 1, int(xs.min()), int(xs.max()) + 1)
+    else:
+        found = {lbl: (boxes[lbl - 1][0].start, boxes[lbl - 1][0].stop,
+                       boxes[lbl - 1][1].start, boxes[lbl - 1][1].stop) for lbl in wanted}
+    geometry = CropGeometry(box="bbox", margin=int(buffer), edge="clip",
+                            keep="object" if mask_background else "all", channels=tuple(channels))
+    cut = {int(rec["object_label"]): rec for rec in cut_array(
+        data, mask, geometry, channels_last=True, objects=wanted, bboxes=found)}
+
     out = []
     for area, lbl in scored:
-        if boxes is None:
-            ys, xs = np.where(mask == lbl)
-            top, bottom = int(ys.min()), int(ys.max()) + 1
-            left, right = int(xs.min()), int(xs.max()) + 1
-        else:
-            rows, cols = boxes[lbl - 1]
-            top, bottom, left, right = rows.start, rows.stop, cols.start, cols.stop
-        y0 = max(0, top - buffer); y1 = min(mask.shape[0], bottom + buffer)
-        x0 = max(0, left - buffer); x1 = min(mask.shape[1], right + buffer)
-
-        region = (mask[y0:y1, x0:x1] == lbl) if mask_background else None
-        crop = _crop_channels(data, y0, y1, x0, x1, channels, region)
+        rec = cut[lbl]
+        y0, y1, x0, x1 = rec["bbox_y0"], rec["bbox_y1"], rec["bbox_x0"], rec["bbox_x1"]
+        crop = np.ascontiguousarray(rec["pixels"].transpose(1, 2, 0))
         if normalize:
             crop = _normalize_crop(crop, percentiles, mask_background)
 

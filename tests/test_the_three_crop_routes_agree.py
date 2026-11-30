@@ -22,7 +22,9 @@ what these tests defend.
 """
 from __future__ import annotations
 
+import json
 import os
+import shutil
 import sqlite3
 import tempfile
 
@@ -46,20 +48,34 @@ def plate(tmp_path):
     stack[28:40, 28:40, 1] = 700        # object 2, bright in channel 1
     stack[28:40, 28:40, 3] = 2
     np.save(merged / "plate1_A01_1_1.npy", stack)
+    from spacr.crops import MERGED_LAYOUT_SIDECAR
 
-    # The coordinate columns a Measure run would have written.
-    database = tmp_path / "measurements" / "measurements.db"
-    connection = sqlite3.connect(database)
-    pd.DataFrame({
+    (merged / MERGED_LAYOUT_SIDECAR).write_text(json.dumps({
+        "version": 1, "intensity_channels": [0, 1, 2], "mask_plane_order": ["cell"],
+        "mask_dims": {"cell": 3}}))
+
+    # The coordinate columns a Measure run would have written, in the spaCR store (item 1076:
+    # a legacy measurements.db is refused by the generator).
+    from spacr import store
+
+    folder = str(tmp_path / "measurements")
+    store.write_table(folder, "cell", pd.DataFrame({
         "plateID": ["plate1", "plate1"],
         "rowID": ["r1", "r1"],
         "columnID": ["c1", "c1"],
         "fieldID": ["1", "1"],
         "objectID": [1, 2],
-    }).to_sql("cell", connection, index=False)
-    connection.commit()
-    connection.close()
+    }), plate="plate1", well="A01", sort_by=None)
+    store.register(folder)
     return tmp_path
+
+
+def _twin(plate, tmp_path):
+    """A copy of the plate: the first set written in a legacy-database project hides its
+    measurements.db tables from the engine, so the database route runs on its own copy."""
+    twin = tmp_path / "twin"
+    shutil.copytree(plate, twin)
+    return twin
 
 
 def _run(plate, source, dst):
@@ -70,14 +86,12 @@ def _run(plate, source, dst):
     })
 
 
-def _crops(folder):
-    """Every written crop, keyed by file name, as bytes."""
-    out = {}
-    for root, _dirs, files in os.walk(folder):
-        for name in sorted(files):
-            if name.endswith(".png"):
-                out[name] = open(os.path.join(root, name), "rb").read()
-    return out
+def _shown(plate, report):
+    """Every crop of the generated set as the store view shows it, keyed by object id."""
+    from spacr.annotation_dataset import CropSetSource
+
+    source = CropSetSource(str(plate), report["set"])
+    return {r["object_id"]: source.get({"object_id": r["object_id"]}).tobytes() for r in source.rows()}
 
 
 @pytest.mark.parametrize("route, folder", [("array", "a"), ("database", "d")])
@@ -87,42 +101,31 @@ def test_each_route_finds_both_objects(plate, tmp_path, route, folder):
 
 
 def test_the_two_streaming_routes_produce_the_same_images(plate, tmp_path):
-    """THE CLAIM INSTRUCTION 338 IS ABOUT.
-
-    Compared as BYTES, not by filename: identical names with different
-    contents is the failure this exists for, and it is the one that would be
-    invisible everywhere else.
-    """
-    _run(plate, "array", tmp_path / "a")
-    _run(plate, "database", tmp_path / "d")
-
-    from_array = _crops(tmp_path / "a")
-    from_database = _crops(tmp_path / "d")
-
-    assert set(from_array) == set(from_database), (
-        "the two routes selected different objects")
-    differing = [n for n in from_array if from_array[n] != from_database[n]]
-    assert not differing, (
-        f"same objects, different pixels, from {differing}")
+    """THE CLAIM INSTRUCTION 338 IS ABOUT, now for crop sets (item 1076): same objects, same pixels."""
+    twin = _twin(plate, tmp_path)
+    from_array = _shown(plate, _run(plate, "array", tmp_path / "a"))
+    from_database = _shown(twin, _run(twin, "database", tmp_path / "d"))
+    assert set(from_array) == set(from_database), "the two routes selected different objects"
+    assert from_array and from_array == from_database
 
 
-def test_each_route_registers_its_own_table(plate, tmp_path):
-    """Two sets in one database must not collide -- the second would otherwise
-    overwrite annotations already made against the first."""
-    first = _run(plate, "array", tmp_path / "a")["table"]
-    second = _run(plate, "database", tmp_path / "d")["table"]
-    assert (first, second) == ("png_list", "png_list_2")
+def test_each_route_registers_its_own_set(plate, tmp_path):
+    """Two sets in one project must not collide: the second would otherwise replace the first."""
+    from spacr.crop_store import crop_set_names
+
+    first = _run(plate, "array", tmp_path / "a")["set"]
+    second = _run(plate, "array", tmp_path / "b")["set"]
+    assert (first, second) == ("annotation_1", "annotation_2")
+    assert crop_set_names(str(plate)) == ["annotation_1", "annotation_2"]
 
 
-def test_the_registered_paths_point_at_files_that_exist(plate, tmp_path):
-    """A table naming a picture that is not there is worse than no table."""
+def test_the_registered_rows_point_at_fields_that_exist(plate, tmp_path):
+    """A set naming a field that is not there is worse than no set."""
+    from spacr.crop_store import read_crop_set
+
     report = _run(plate, "array", tmp_path / "a")
-    connection = sqlite3.connect(plate / "measurements" / "measurements.db")
-    paths = [r[0] for r in connection.execute(
-        f'select png_path from "{report["table"]}"')]
-    connection.close()
-    assert paths
-    assert all(os.path.isfile(p) for p in paths), paths
+    rows = read_crop_set(str(plate), report["set"])
+    assert rows and all((plate / "merged" / r["source_field"]).is_file() for r in rows)
 
 
 def test_filtration_reaches_both_routes(plate, tmp_path):
@@ -131,10 +134,11 @@ def test_filtration_reaches_both_routes(plate, tmp_path):
     settings = {"src": str(plate), "object_array": "cell",
                 "channel_arrays": [0, 1, 2], "bounding_box": True,
                 "max_objects": 1}
+    twin = _twin(plate, tmp_path)
     from_array = generate_annotation_dataset(
         {**settings, "stream_source": "array", "dst": str(tmp_path / "a")})
     from_database = generate_annotation_dataset(
-        {**settings, "stream_source": "database", "dst": str(tmp_path / "d")})
+        {**settings, "src": str(twin), "stream_source": "database", "dst": str(tmp_path / "d")})
     assert from_array["written"] == from_database["written"] == 1
 
 
@@ -143,7 +147,7 @@ def test_a_filter_that_keeps_nothing_says_so(plate, tmp_path):
         "src": str(plate), "stream_source": "array", "object_array": "cell",
         "dst": str(tmp_path / "a"), "max_objects": 0, "wells": ["nowhere"]})
     assert report["written"] == 0
-    assert report["table"] == ""
+    assert report["table"] == "" and report["set"] == ""
     assert "filtered out" in " ".join(report["trouble"])
 
 
@@ -158,14 +162,15 @@ def test_a_database_with_no_such_object_says_so(plate, tmp_path):
 
 
 def test_the_database_route_is_always_a_bounding_box(plate, tmp_path):
-    """It has coordinates and no mask, so asking it to cut to the object is a
-    request it cannot honour -- and silently returning a box would make the
-    parity comparison above meaningless."""
-    for flag, folder in ((True, "box"), (False, "cut")):
-        generate_annotation_dataset({
-            "src": str(plate), "stream_source": "database",
-            "object_array": "cell", "channel_arrays": [0, 1, 2],
-            "bounding_box": flag, "dst": str(tmp_path / folder)})
+    """It has coordinates and no mask, so asking it to cut to the object is a request it cannot
+    honour; the set records a box either way."""
+    from spacr.crop_store import read_crop_set
 
-    assert _crops(tmp_path / "box") == _crops(tmp_path / "cut")
-    assert len(_crops(tmp_path / "box")) == 2
+    twin = _twin(plate, tmp_path)
+    for flag, name, where in ((True, "box", plate), (False, "cut", twin)):
+        report = generate_annotation_dataset({
+            "src": str(where), "stream_source": "database", "set_name": name,
+            "object_array": "cell", "channel_arrays": [0, 1, 2], "bounding_box": flag})
+        assert not any(r["zero_outside"] for r in read_crop_set(str(where), report["set"]))
+    assert _shown(plate, {"set": "box"}) == _shown(twin, {"set": "cut"})
+    assert len(_shown(plate, {"set": "box"})) == 2
