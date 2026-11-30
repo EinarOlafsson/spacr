@@ -184,7 +184,7 @@ def test_without_sbs_cells_the_ring_is_set_aside_with_a_reason():
 
 #: The settings version that turned ring_owner on (item 1061f; 989 was reserved,
 #: then numbered by landing order).
-RING_ROW = 994
+RING_ROW = 998
 
 
 def test_the_ring_row_turns_it_on_and_older_files_replay_it_off():

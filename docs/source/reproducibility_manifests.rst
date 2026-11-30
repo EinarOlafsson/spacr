@@ -424,7 +424,7 @@ default after a higher-numbered item takes the next free number:
   written as OME-Zarr 0.6, like every new spaCR store. The default changed
   during version 959 (2026-11-24), so files stamped 960 to 989 get '0.6'
   and files stamped 959 or lower get '0.5'. The pixels are the same; only
-  the metadata differs. 989 was reserved for item 1061f, which took 994 in landing order.
+  the metadata differs. 989 was reserved for item 1061f, which took 998 in landing order.
 
 Public API
 ----------
