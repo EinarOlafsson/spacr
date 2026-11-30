@@ -105,6 +105,7 @@ def test_a_manual_replay_with_k_zero_is_not_refused():
     ops_decode.threshold_settings(resolved, ops_decode.decode_rule(resolved))
 
 
+@pytest.mark.usefixtures("replay_old_settings")
 def test_a_revote_with_k_four_matches_against_decoys(ops_e2e_full, tmp_path):
     """The stored-cache revote under the new default reports a number (opt-in e2e)."""
     from pathlib import Path
@@ -128,3 +129,37 @@ def test_a_revote_with_k_four_matches_against_decoys(ops_e2e_full, tmp_path):
     assert revoted["fdr"]["fdr_measurable"] is True
     assert revoted["fdr"]["decoy_library_k"] == 4
     assert isinstance(revoted["fdr"]["fdr_per_100"], float)
+
+
+@pytest.mark.usefixtures("replay_old_settings")
+def test_a_k_zero_decode_revoted_with_decoys_and_ring_owner_measures_the_fdr(
+        ops_e2e_full, tmp_path):
+    """Plate A case: production decoded with k 0; the revote adds decoys (k 4) and
+    ring_owner from settings and reports a measured FDR (opt-in e2e)."""
+    from pathlib import Path
+
+    import pandas as pd
+
+    from tests.test_ops_e2e_testdata import PLATE, WELL, _run, _settings
+    from spacr.ops_engine import _replace_well_rows
+
+    root = ops_e2e_full
+    settings = _settings(root, tmp_path)
+    settings.update({"n_workers": 1, "ops_store_field_cache": True, "ops_footprint": 3.0,
+                     "ops_decoy_library_k": 0, "ops_ring_owner": False,
+                     "ops_sbs_cell_method": "watershed"})
+    db = Path(_run(settings, ["stitch"])["db"])
+    objects = pd.read_parquet(root / "reference" / "objects" / "ops_objects.parquet")
+    _replace_well_rows(str(db), "ops_objects", objects, PLATE, WELL)
+    first = _run(settings, ["decode"])["wells"][WELL]["decode"]
+    assert first["fdr"]["fdr_measurable"] is False
+    settings.update({"ops_decode_revote": True, "ops_decoy_library_k": 4,
+                     "ops_ring_owner": True})
+    revoted = _run(settings, ["decode"])["wells"][WELL]["decode"]
+    assert revoted["revote"]["revote"] is True
+    assert revoted["fdr"]["fdr_measurable"] is True
+    assert revoted["fdr"]["decoy_library_k"] == 4
+    assert isinstance(revoted["fdr"]["fdr_per_100"], float)
+    assert revoted["decode_rules"]["ring"]["margin"] == 2.0
+    stats = pd.read_csv(db.parent / "results" / "ops_decode" / f"field_stats_{WELL}.csv")
+    assert stats["ring_admitted"].sum() > 0
