@@ -231,9 +231,9 @@ def test_the_aggregate_benchmark_writes_every_table_it_reports(monkeypatch, tmp_
     # Consensus runs cycle their own default sweep, not the benchmark's.
     assert summary["seed"] == 0
     assert [(r["run"], r["resolution"]) for r in summary["consensus_runs"]] == [(0, 3), (1, 5)]
-    with np.load(outputs["consensus_partitions"]) as saved:
-        assert saved["labels"].shape[0] == 2
-        assert len(saved["genes"]) == saved["labels"].shape[1]
+    saved = oc.read_cluster_arrays(outputs["consensus_partitions"], "ops_consensus_partitions", "P1_tvn")
+    assert saved["labels"].shape[0] == 2
+    assert len(saved["genes"]) == saved["labels"].shape[1]
     written = json.loads((out_dir / "ops_cluster_summary_P1_tvn.json").read_text())
     assert written["benchmark_files"] == {k: str(v) for k, v in paths.items()}
     if with_reference:

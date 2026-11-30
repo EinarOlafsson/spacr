@@ -44,7 +44,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 LOG = logging.getLogger("spacr.ops_store")
 
 __all__ = [
-    "StoreError",
+    "StoreError", "VARIANT_PREFIXES", "EXACT_TABLES",
     "OPS_TABLES", "CACHED_TABLES", "OBJECTS_TABLE",
     "write_table", "read_table", "row_count", "objects_ready",
     "Readiness",
@@ -66,7 +66,17 @@ class StoreError(ValueError):
 #: phenotype measurement pass has to read as an undeclared file beside the
 #: database.
 OPS_TABLES = ("ops_geometry", "ops_phenotype", "ops_objects", "ops_reads",
-              "ops_barcodes", "ops_merge", "ops_cell_cycle", "ops_cell_cycle_checks")
+              "ops_barcodes", "ops_merge", "ops_cell_cycle", "ops_cell_cycle_checks",
+              "ops_sbs_cells")
+
+#: Item 1078: the aggregate phase's tables are named by plate (and the
+#: run's tag), as their files were: ``ops_guides_<plate>[tag]`` is the store
+#: table ``guides_<plate>[tag]``. Each prefix below plus a plate is an OPS
+#: table. These, and ``ops_sbs_cells``, are stored and read EXACTLY as
+#: written: no dtype narrowing and no integer/float widening on reading,
+#: because they are results (p-values, guide medians), not feature columns.
+VARIANT_PREFIXES = ("ops_funnel_", "ops_cells_", "ops_guides_", "ops_genes_")
+EXACT_TABLES = ("ops_sbs_cells",)
 
 #: The wide tables read back in the types they were written in. Until item
 #: 0an these two had a parquet cache beside the SQLite authority, which
@@ -129,11 +139,19 @@ def _store_name(table: str) -> str:
 
 def _checked(table: str) -> None:
     """Refuse a table outside :data:`OPS_TABLES`."""
-    if table not in OPS_TABLES:
+    if table not in OPS_TABLES and not (
+            table.startswith(VARIANT_PREFIXES)
+            and len(table) > len(next(p for p in VARIANT_PREFIXES
+                                      if table.startswith(p)))):
         raise StoreError(
             f"{table!r} is not an OPS table; the storage contract names "
             f"{', '.join(OPS_TABLES)}. A table outside that list would not be "
             f"read by anything and would look like data that had been kept.")
+
+
+def _exact(table: str) -> bool:
+    """Whether ``table`` is stored and read exactly as written (item 1078)."""
+    return table in EXACT_TABLES or table.startswith(VARIANT_PREFIXES)
 
 
 def _open(project: str):
@@ -269,7 +287,7 @@ def _write_part(project: str, table: str, frame, plate: str, well: str,
         return part.manifest if manifest else 0
     written = store.write_table(project, _store_name(table), frame,
                                 plate=plate, well=well, sort_by=(),
-                                key_columns=keys, narrow=True)
+                                key_columns=keys, narrow=not _exact(table))
     return written if manifest else int(written["files"][0]["rows"])
 
 
@@ -556,7 +574,7 @@ def _as_read(frame, table: str):
     front = [c for c in ("plate", "well") if c in frame.columns]
     if front and list(frame.columns[:len(front)]) != front:
         frame = frame[front + [c for c in frame.columns if c not in front]]
-    if table in CACHED_TABLES:
+    if table in CACHED_TABLES or _exact(table):
         return frame
     casts = {}
     for name, dtype in frame.dtypes.items():
@@ -659,7 +677,9 @@ def row_count(db_path: str, table: str) -> Optional[int]:
     :param db_path: the run's OPS database path.
     :param table: the table to count.
     """
-    if table not in OPS_TABLES:
+    try:
+        _checked(table)
+    except StoreError:
         return None
     present = _stored(_store_project(db_path), _store_name(table))
     if present is not None:

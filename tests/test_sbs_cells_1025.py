@@ -12,6 +12,7 @@ decodes exactly as before.
 from __future__ import annotations
 
 import numpy as np
+import os
 import pytest
 
 pytest.importorskip("scipy")
@@ -261,7 +262,9 @@ def test_the_cells_are_stored_in_fov_ome_zarr(synthetic):
     result = runs["rule_reach_watershed"]["result"]
     report = result["wells"]["A1"]["decode"]["sbs_cells"]
     assert report["store"].endswith("fov.ome.zarr")
-    table = pd.read_parquet(report["table"])
+    from spacr.ops_store import read_table
+    db = os.path.join(os.path.dirname(os.path.dirname(report["store"])), "measurements.db")
+    table = read_table(db, report["table"])
     assert list(table.columns) == ["plate", "well", "site", "label", "has_cell",
                                    "cell_area_px", "owned"]
     assert not table.duplicated(["well", "site", "label"]).any()

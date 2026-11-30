@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import numpy as np
 import pandas as pd
+from spacr.ops_engine import read_ops_output
 import pytest
 
 from spacr import ops_engine
@@ -144,8 +145,8 @@ def _settings(tmp_path, **extra):
 
 
 def _tables(report):
-    return (pd.read_parquet(report["outputs"]["guides_parquet"]),
-            pd.read_parquet(report["outputs"]["genes_parquet"]))
+    return (read_ops_output(report["outputs"], "guides"),
+            read_ops_output(report["outputs"], "genes"))
 
 
 @pytest.mark.parametrize("block", [1, 3, 48])

@@ -324,7 +324,8 @@ def generate_annotation_dataset(settings: Mapping[str, Any]) -> Dict[str, Any]:
         destination, objects=objects, merged_folder=merged,
         object_array=object_type,
         test_split=float(settings.get("test_split") or 0.0),
-        seed=int(settings.get("random_seed") or 0))
+        seed=int(settings.get("random_seed") or 0),
+        mask_dims=settings.get("mask_dims"))
     selection = filter_selection(selection, settings)
     if not len(selection):
         return {"written": 0, "missing": 0, "fields": 0, "folders": [],
@@ -353,15 +354,28 @@ def generate_annotation_dataset(settings: Mapping[str, Any]) -> Dict[str, Any]:
         written.append(_save_object_crop(array, channels, target, png_size))
 
     report = stream(
-        selection, merged, destination,
+        selection, merged, destination, mask_dims=settings.get("mask_dims"),
         channel_arrays=list(settings.get("channel_arrays") or (0, 1, 2)),
         bounding_box=(True if source == "database"
                       else bool(settings.get("bounding_box", True))),
         crop_mode=object_type, write=_write)
     report["selection"] = selection_path
 
+    kept = list(report.get("written_rows") or [])
+    if len(kept) != len(written):
+        # cannot attribute crops to objects: refuse rather than guess
+        report.setdefault("trouble", []).append(
+            f"{len(written)} crops but {len(kept)} identified objects; "
+            "no rows written")
+        written, kept = [], []
+    dropped = len(selection) - len(kept)
+    if dropped and written:
+        LOG.warning("%d of %d selected objects have no crop (missing field, "
+                    "object absent from its mask, or write failure); their "
+                    "rows are dropped, the rest keep their own identity",
+                    dropped, len(selection))
     if written:
-        frame = png_list_frame(selection.head(len(written)), written)
+        frame = png_list_frame(selection.loc[kept], written)
         report["table"] = write_png_list(database, frame, table=table)
     else:
         report["table"] = ""

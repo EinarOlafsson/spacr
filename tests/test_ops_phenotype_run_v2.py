@@ -16,6 +16,7 @@ import tarfile
 
 import numpy as np
 import pandas as pd
+from spacr.ops_engine import read_ops_output
 import pytest
 
 pytest.importorskip("scipy")
@@ -216,8 +217,7 @@ def test_a_settings_file_run_writes_merged_tables_and_crops(measured):
     assert cell["object_id"].is_unique and cell["owned"].eq(1).all()
     assert set(cell["gene"]) == {"nontargeting", "GENE1", "GENE2"}
     assert image == [("P_1_r1_c1_f0", 4), ("P_1_r1_c1_f1", 4)]
-    joined = cell.merge(pd.read_parquet(
-        out["aggregate"]["outputs"]["cells_parquet"]).assign(
+    joined = cell.merge(read_ops_output(out["aggregate"]["outputs"], "cells").assign(
         prcfo=lambda f: "P_1_r1_c1_f" + f["site"].astype(str) + "_o"
         + f["label"].astype(str)), on="prcfo")
     assert (joined["gene_x"] == joined["gene_y"]).all()
