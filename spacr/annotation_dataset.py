@@ -340,6 +340,17 @@ def generate_annotation_dataset(settings: Mapping[str, Any]) -> Dict[str, Any]:
     failed = {"written": 0, "missing": 0, "fields": 0, "folders": [],
               "table": "", "set": ""}
 
+    from .measurement_store import _empty_sqlite, legacy_database
+
+    legacy = legacy_database(database)
+    if legacy is not None and not _empty_sqlite(legacy):
+        # A crop set creates the store catalog beside measurements.db, and from then on the
+        # engine reads the store and no longer sees the png_list tables of the old file.
+        return {**failed, "trouble": [
+            f"{database} is a legacy SQLite database. Convert the project to the spaCR "
+            "store first (spacr.store.migrate_sqlite); until then a new crop set would hide "
+            "its png_list tables and their annotations."]}
+
     if source == "database":
         objects = read_objects_from_database(database, object_type)
         if objects is None or not len(objects):

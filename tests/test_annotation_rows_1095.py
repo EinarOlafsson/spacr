@@ -7,6 +7,7 @@ names in `mask_dims`.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import sqlite3
@@ -17,10 +18,11 @@ import pandas as pd
 from spacr import stream_dataset as sd
 
 
-def test_the_set_rows_carry_their_own_object_ids_and_boxes(tmp_path):
-    """Five objects in one field: every crop-set row names its own object (item 1076: index only)."""
+def test_a_failed_crop_does_not_shift_later_rows_onto_other_cells(tmp_path, monkeypatch):
+    """Object 2 of 5 fails to cut: the other four rows keep their own ids and their box cuts their own object."""
+    from spacr import crop_store
     from spacr.annotation_dataset import generate_annotation_dataset
-    from spacr.crop_store import read_crop_set
+    from spacr.crop_store import read_crop_set, read_crops
 
     (tmp_path / "merged").mkdir()
     (tmp_path / "measurements").mkdir()
@@ -28,20 +30,32 @@ def test_the_set_rows_carry_their_own_object_ids_and_boxes(tmp_path):
     stack[..., 0] = 500
     for n in range(1, 6):
         stack[4 * n:4 * n + 3, 4 * n:4 * n + 3, 3] = n
+        stack[4 * n:4 * n + 3, 4 * n:4 * n + 3, 0] = 1000 + n    # the pixels name their object
     np.save(tmp_path / "merged" / "plate1_A01_1_1.npy", stack)
+    from spacr.crops import MERGED_LAYOUT_SIDECAR
 
+    (tmp_path / "merged" / MERGED_LAYOUT_SIDECAR).write_text(json.dumps({
+        "version": 1, "intensity_channels": [0, 1, 2], "mask_plane_order": ["cell"],
+        "mask_dims": {"cell": 3}}))
+
+    real = crop_store.cut_objects
+
+    def flaky(*args, **kwargs):
+        return (c for c in real(*args, **kwargs) if c["object_label"] != 2)   # object 2 fails
+
+    monkeypatch.setattr(crop_store, "cut_objects", flaky)
     report = generate_annotation_dataset({
         "src": str(tmp_path), "stream_source": "array",
         "object_array": "cell", "channel_arrays": [0, 1, 2],
         "mask_dims": {"cell": 3}})
 
     rows = read_crop_set(str(tmp_path), report["set"])
-    assert sorted(int(r["object_label"]) for r in rows) == [1, 2, 3, 4, 5]
+    assert sorted(int(r["object_label"]) for r in rows) == [1, 3, 4, 5] and report["missing"] == 1
     for row in rows:
         n = int(row["object_label"])
         assert row["object_id"].endswith(f"_cell_{n}"), row
-        assert (row["bbox_y0"], row["bbox_x0"]) == (4 * n, 4 * n)
-        assert (row["bbox_y1"], row["bbox_x1"]) == (4 * n + 3, 4 * n + 3)
+        pixels, mask = read_crops(str(tmp_path), [row])[0]
+        assert int(pixels[0].max()) == 1000 + n and int(mask.sum()) == 9, row   # the box cuts that object
 
 
 def test_an_unsorted_selection_with_an_early_missing_field_pairs_each_crop_with_its_row(

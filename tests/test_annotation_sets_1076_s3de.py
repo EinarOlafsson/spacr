@@ -67,10 +67,9 @@ def test_a_generated_set_is_cut_on_read_with_the_store_view(project):
 
 
 def test_the_model_lists_a_new_set_and_a_legacy_png_list_set_and_edits_both(project):
+    """A store project holding a png_list_2 table: both sets are listed and both save annotations."""
     from spacr.annotation_dataset import AnnotationSetModel, annotation_sets
-    from spacr.crop_store import crop_rows  # noqa: F401  (imported to prove the index API stays)
 
-    db = project / "measurements" / "measurements.db"
     legacy_png = project / "data_2" / "plate1_A01_1_o4.png"
     legacy_png.parent.mkdir()
     from PIL import Image
@@ -102,6 +101,29 @@ def test_the_model_lists_a_new_set_and_a_legacy_png_list_set_and_edits_both(proj
     old.annotate({str(legacy_png): 1})
     assert old.page(0, 5)[0][1] == 1 and old.class_counts() == [(1, 1)]
     assert legacy_png.read_bytes() == legacy_before
+
+
+def test_a_db_only_project_keeps_its_png_list_when_a_set_is_generated(project):
+    """measurements.db alone with png_list_1: generating is refused, png_list_1 stays listed and editable."""
+    import sqlite3
+
+    from spacr.annotation_dataset import AnnotationSetModel, annotation_sets
+
+    db = project / "measurements" / "measurements.db"
+    db.parent.mkdir(exist_ok=True)
+    con = sqlite3.connect(db)
+    con.execute('CREATE TABLE "png_list_1" (png_path TEXT, file_name TEXT, annotate INTEGER)')
+    con.execute("INSERT INTO png_list_1 VALUES ('a.png', 'a.png', NULL)")
+    con.commit()
+    con.close()
+    report = _generate(project)
+    assert report["written"] == 0 and report["set"] == "" and "legacy" in " ".join(report["trouble"])
+    assert not (project / "measurements" / "spacr.duckdb").exists()
+    listed = annotation_sets(str(project))
+    assert [(s.kind, s.table) for s in listed] == [("png_list", "png_list_1")]
+    model = AnnotationSetModel(str(project), listed[0])
+    model.annotate({"a.png": 3})
+    assert model.page(0, 5) == [("a.png", 3)]
 
 
 def test_thumbnails_are_cut_by_object_id_and_equal_the_crop_view(project):
