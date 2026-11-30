@@ -40,3 +40,17 @@ def test_normal_decode_still_requires_genotype_source(tmp_path):
         ops_engine.run_ops(settings, phases=["decode"])
     problems = validate_settings({**settings, "ops_phases": ["decode"]}, "ops")
     assert any(p.setting == "genotype_source" for p in problems)
+
+
+def test_revote_finds_store_caches_without_tiles(tmp_path):
+    """Items 1102 + 1079: caches in decode_cache.zarr (no <well>/decode_cache folder)
+    are found for named and unnamed wells, with their sites."""
+    from spacr.ops_field_cache import save_field_arrays
+
+    for site in (1, 3):
+        save_field_arrays(str(tmp_path / "B2" / "decode_cache"), site, {"x": np.zeros(2)})
+    assert not (tmp_path / "B2" / "decode_cache").is_dir() or not any(
+        p.suffix == ".npz" for p in (tmp_path / "B2" / "decode_cache").iterdir())
+    for wells in (["b2"], None):
+        index = ops_engine._revote_cache_index(str(tmp_path), wells)
+        assert sorted(index["B2"][1]) == [1, 3]

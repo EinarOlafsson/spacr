@@ -15814,21 +15814,23 @@ def _revote_cache_index(destination: str, wells) -> Dict[str, Any]:
     if wells:
         chosen = [str(w).upper() for w in wells]
     else:
-        chosen = sorted(
-            name for name in (os.listdir(destination) if os.path.isdir(destination) else ())
-            if os.path.isdir(os.path.join(destination, name, "decode_cache")))
+        from .ops_field_cache import cache_folder_exists
+
+        names = set(os.listdir(destination)) if os.path.isdir(destination) else set()
+        store = os.path.join(destination, "decode_cache.zarr")
+        if os.path.isdir(store):  # item 1079: caches in the store
+            names |= {n for n in os.listdir(store) if os.path.isdir(os.path.join(store, n))}
+        chosen = sorted(n for n in names
+                        if cache_folder_exists(os.path.join(destination, n, "decode_cache")))
     if not chosen:
         raise FileNotFoundError(
             f"ops_decode_revote found no <well>/decode_cache folder under {destination}")
     index: Dict[str, Any] = {}
     for well in chosen:
         folder = os.path.join(destination, well, "decode_cache")
-        sites = []
-        if os.path.isdir(folder):
-            for name in os.listdir(folder):
-                hit = re.fullmatch(r"site(\d+)\.npz", name)
-                if hit:
-                    sites.append(int(hit.group(1)))
+        from .ops_field_cache import field_cache_sites
+
+        sites = field_cache_sites(folder)  # store groups and legacy site*.npz (item 1079)
         if not sites:
             raise FileNotFoundError(
                 f"well {well}: ops_decode_revote reads the field caches in {folder}, "
