@@ -4625,10 +4625,12 @@ def _revote_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     site, cycles = task["site"], list(task["cycles"])
     base = {"site": site, "unreadable": [], "missing": []}
     path = task["revote"]
-    if not path or not os.path.isfile(str(path)):
+    from .ops_field_cache import field_cache_exists, load_field_cache
+
+    if not field_cache_exists(path):
         return {**base, "skipped": "no field cache to revote from"}
     rule = task["rule_a"]
-    with np.load(path) as stored:
+    with load_field_cache(path) as stored:
         has_cells = "cell_labels" in stored.files
     evidence = _cached_evidence(path, rule, None if has_cells else task.get("revote_cells"))
     values = np.asarray(evidence["values"])
@@ -4653,10 +4655,11 @@ def _revote_report(settings: Mapping[str, Any], cache_folder: str, tasks) -> Dic
         fields with a cache), ``settings_digest`` (sha256 of the settings)
         and ``code_sha`` (the spaCR checkout, None when not a checkout).
     """
+    from .ops_field_cache import cache_source
     from .run_journal import _git_hash
 
     plain = json.loads(json.dumps(dict(settings), default=str))
-    return {"revote": True, "source_cache": os.path.abspath(cache_folder),
+    return {"revote": True, "source_cache": cache_source(cache_folder),
             "fields_cached": sum(1 for t in tasks if t.get("revote")),
             "settings_digest": _digest_of(plain), "code_sha": _git_hash()}
 
@@ -5672,7 +5675,9 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
                              "their stored field caches under the item-873 decode rules "
                              "(ops_decode_preset rule_a_s2, ops_cell_rule 'mapped' and a "
                              "guide library); these settings do not run them")
-        if not os.path.isdir(cache_folder):
+        from .ops_field_cache import cache_folder_exists
+
+        if not cache_folder_exists(cache_folder):
             raise FileNotFoundError(
                 f"well {well}: ops_decode_revote reads the field caches in {cache_folder}, "
                 "which does not exist; decode the well once with ops_store_field_cache True")
@@ -5713,10 +5718,12 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
             **({"sbs_cells": sbs_options, "sbs_dapi": dapi} if sbs_options else {}),
         })
     if revote:
+        from .ops_field_cache import field_cache_exists
+
         store = os.path.join(_run_folder(db), "sbs", "fov.ome.zarr")
         for task in tasks:
             path = os.path.join(cache_folder, f"site{int(task['site']):04d}.npz")
-            task.update(revote=path if os.path.isfile(path) else None, cache_folder=None,
+            task.update(revote=path if field_cache_exists(path) else None, cache_folder=None,
                         revote_cells=(store, well) if os.path.isdir(store) else None)
 
     stored = None
@@ -16655,8 +16662,10 @@ def _dataset_thresholds(db: str, plate: str, wells: Sequence[str], index: Mappin
                   "and ops_decoy_library_k above 0); the thresholds stay as entered")
         _say(f"{plate}: {reason}")
         return {"skipped": reason}
+    from .ops_field_cache import cache_folder_exists
+
     caches = {well: os.path.join(destination, well, "decode_cache") for well in wells
-              if os.path.isdir(os.path.join(destination, well, "decode_cache"))}
+              if cache_folder_exists(os.path.join(destination, well, "decode_cache"))}
     if not caches:
         reason = "no well of this run stored its field caches"
         _say(f"{plate}: ops_decode_threshold_mode 'dataset': {reason}")

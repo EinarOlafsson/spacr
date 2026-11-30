@@ -17,6 +17,7 @@ import shutil
 from tests.ops_store_sql import ops_connect
 
 import numpy as np
+from spacr.ops_field_cache import load_field_cache
 import pytest
 
 pytest.importorskip("scipy")
@@ -387,7 +388,7 @@ def test_the_preset_decodes_the_well_and_writes_its_fdr_report(rule_a_run):
     assert stats["assigned_real"].sum() == fdr["assigned"]
     assert fdr["assigned_primary"] + fdr["assigned_pixel_fallback"] == fdr["assigned"]
     assert len(decode["field_cache"]) == decode["fields_decoded"]
-    cached = np.load(decode["field_cache"][0])
+    cached = load_field_cache(decode["field_cache"][0])
     assert {"peaks", "values", "gap", "pix_values"} <= set(cached.files)
     rows = rule_a_run[6]
     assert len(rows) == fdr["assigned"]

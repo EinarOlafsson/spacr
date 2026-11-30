@@ -14,6 +14,7 @@ well of the engine test with stored SBS cells.
 from __future__ import annotations
 
 import numpy as np
+from spacr.ops_field_cache import load_field_cache
 import pytest
 from scipy import ndimage
 
@@ -127,7 +128,7 @@ def _guides(out, source=None):
 def _cache(tmp_path, evidence, site=1):
     path = ops_decode.save_field_cache(str(tmp_path), site, evidence,
                                        objects=_task(False))
-    with np.load(path) as stored:
+    with load_field_cache(path) as stored:
         return path, {key: stored[key] for key in stored.files}
 
 

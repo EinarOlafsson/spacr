@@ -57,13 +57,22 @@ def test_a_revote_from_the_field_caches_writes_the_tables_of_a_decode(
         stats = pd.read_csv(db.parent / "results" / "ops_decode" / f"field_stats_{WELL}.csv")
         assert stats["ring_admitted"].sum() > 0
     before = _tables(db)
-    cache = db.parent / WELL / "decode_cache"
-    stamps = {p.name: p.stat().st_mtime_ns for p in cache.iterdir()}
+    from spacr.ops_field_cache import cache_source
+
+    cache = Path(cache_source(str(db.parent / WELL / "decode_cache")))
+    assert cache == db.parent / "decode_cache.zarr" / WELL
+
+    def _stamps():
+        return {str(p.relative_to(cache)): p.stat().st_mtime_ns for p in cache.rglob("*")}
+
+    stamps = _stamps()
+    assert any(n.startswith("site") for n in stamps)
     revoted = _run({**settings, "ops_decode_revote": True}, ["decode"])["wells"][WELL]
     assert _tables(db) == before
     stamp = revoted["decode"]["revote"]
     assert stamp["revote"] is True and stamp["source_cache"] == str(cache)
     assert stamp["fields_cached"] == 4 and len(stamp["settings_digest"]) == 64
-    assert {p.name: p.stat().st_mtime_ns for p in cache.iterdir()} == stamps
+    assert _stamps() == stamps
     report = json.loads((db.parent / WELL / "ops_report.json").read_text())
     assert report["decode"]["revote"]["revote"] is True
+    assert report["decode"]["revote"]["source_cache"] == str(cache)
