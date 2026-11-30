@@ -77,6 +77,8 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_single_read_quality": 0.03,
     "ops_ph_channels": "DAPI,GFP,A594,AF750",
     "ops_ph_image_format": "ome-zarr",
+    "ops_ph_store_layout": "split",
+    "ops_ph_merged_export": False,
     "ome_zarr_ngff_version": "0.6",
     "ome_zarr_store_registration": False,
     "ome_zarr_upgrade_link": True,
@@ -756,6 +758,8 @@ OPS_TYPES: Dict[str, object] = {
     "ops_single_read_quality": (float, int),
     "ops_ph_channels": str,
     "ops_ph_image_format": str,
+    "ops_ph_store_layout": str,
+    "ops_ph_merged_export": bool,
     "ome_zarr_ngff_version": str,
     "ome_zarr_store_registration": bool,
     "ome_zarr_upgrade_link": bool,
@@ -1501,7 +1505,8 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_compare_control_seed",
     ],
     "Phenotype segmentation": [
-        "ops_ph_channels", "ops_ph_image_format", "ome_zarr_ngff_version",
+        "ops_ph_channels", "ops_ph_image_format", "ops_ph_store_layout",
+        "ops_ph_merged_export", "ome_zarr_ngff_version",
         "ome_zarr_store_registration",
         "ome_zarr_upgrade_link",
         "ops_ph_cell_channel", "ops_ph_nucleus_model",
@@ -2131,6 +2136,21 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "ome-zarr keeps the images and named label masks in plate stores; "
         "npz keeps the legacy files. Saved settings from before schema 949 "
         "retain npz. Default ome-zarr. Alpha.",
+    "ops_ph_store_layout":
+        "(str) - Where the phenotype images and masks of a plate are kept. "
+        "'split' (the default for now) keeps one store per well and a "
+        "separate merged folder, as every earlier run did. 'plate' keeps one "
+        "store for the whole plate; it is not built yet, so choosing it stops "
+        "the run with a message. Saved settings from before schema 999 "
+        "retain split, and ops_ph_image_format 'npz' always uses split. "
+        "Alpha.",
+    "ops_ph_merged_export":
+        "(bool) - With ops_ph_store_layout 'plate', also write the merged "
+        "folder of field images from the plate store, for tools that read "
+        "it. Off by default, because the plate store already holds the same "
+        "pixels. It has no effect with the 'split' layout, which always "
+        "writes the merged folder. Saved settings from before schema 999 "
+        "retain True. Alpha.",
     "ome_zarr_upgrade_link":
         "(bool) - How the OME-Zarr 0.5 to 0.6 converter (Convert, Upgrade "
         "OME-Zarr) puts the pixel chunks into the new store: True hard-links "

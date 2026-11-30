@@ -2669,7 +2669,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 998
+SETTINGS_SCHEMA_VERSION = 999
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2756,6 +2756,11 @@ DEFAULT_CHANGES = {
     996: {'ops_decoy_library_k': 0},
     997: {'cell_cycle_s_g2_gate': 'crossing'},
     998: {'ops_ring_owner': False},
+    # 989 is reserved for item 1061f, 990 is item 1007. Item 1077 S7: files stamped 988 or
+    # earlier replay today's split layout (a store per well and a merged/
+    # export). The new default is 'plate' once S3 lands; until then the
+    # effective default stays 'split' (pending).
+    999: {'ops_ph_store_layout': 'split', 'ops_ph_merged_export': True},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3332,7 +3337,7 @@ def _fold_older_defaults(settings, version, known=None):
     ``'spacr_store'`` (``ops_settings._OPS_STORAGE_ALIASES``), which holds
     the same rows (item 974 proof). The row records what the file ran with,
     and the fold names the setting and where the tables now go. 989 is item
-    1061f, 990 item 1007, 991 item 1077, 992 item 1089.
+    1061f, 990 item 1007, 999 item 1077, 992 item 1089.
 
     Version 997 (provisional; renumbered at landing) is item 1097: the S/G2
     cut of the DNA-content fit (``cell_cycle_s_g2_gate``) is now the local G2

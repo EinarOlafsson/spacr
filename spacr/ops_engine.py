@@ -7117,6 +7117,24 @@ def _ph_image_format(settings: Mapping[str, Any]) -> str:
     return value
 
 
+def _ph_store_layout(settings: Mapping[str, Any]) -> str:
+    """The selected phenotype store layout (item 1077), checked before output.
+
+    Delegates to ``ops_field_store.ph_store_layout``, the one reader of the setting.
+
+    :param settings: read for ``ops_ph_store_layout`` and
+        ``ops_ph_image_format`` (``npz`` always uses ``split``).
+    :returns: ``split`` or ``plate``.
+    :raises ValueError: for any other value.
+    """
+    from . import ops_field_store
+
+    layout = ops_field_store.ph_store_layout(settings)
+    # ``ops_ph_merged_export`` only acts with the plate layout; read here so a bad value is seen early.
+    bool(settings.get("ops_ph_merged_export", False))
+    return layout
+
+
 def _ph_crop_format(settings: Mapping[str, Any]) -> str:
     """The selected crop format, checked before any output is written.
 
@@ -8358,6 +8376,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     os.makedirs(mask_dir, exist_ok=True)
     os.makedirs(cell_dir, exist_ok=True)
     image_format = _ph_image_format(settings)
+    _ph_store_layout(settings)
     ngff_version = _ph_ngff_version(settings)
     store_raw = bool(ops_setting(settings, "ops_store_raw_masks"))
     mask_writer = None
@@ -11350,6 +11369,7 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
     if secondary:
         options["secondary"] = _ph_secondary(settings)
     image_format = _ph_image_format(settings)
+    _ph_store_layout(settings)
     out_dir = os.path.dirname(_ph_merged_path(root, plate, well, 0))
     completed: Dict[int, str] = {}
     if export:
