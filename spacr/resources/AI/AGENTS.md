@@ -121,7 +121,8 @@ against Measure or Mask Generation, and for any other pair.
 48. (Retired 2026-11-30 by the maintainer: plotting one metric against another is allowed again. The number is kept so later rule numbers do not move.)
 
 49. Every analysis or long job, once started, must keep running and finish without any agent (maintainer, 2026-11-30; tokens now come in 5-hour windows and can run out).
-- Start it as a token-free process: a systemd user unit, a sched job, or a script chain that resumes on its own, never as a step an agent has to drive.
-- Make it resumable: it skips finished parts (DONE markers or a ledger) and a watchdog restarts it if it dies.
+- Start it as a token-free process: a systemd user unit or sched job with its follow-on steps chained (or timer/path units), never as a foreground agent loop or a step an agent has to drive.
+- Before starting anything long, check that it would survive the session ending.
+- Make it resume-safe with automatic retry: it skips finished parts (DONE markers or a ledger), and a watchdog or Restart= policy restarts it if it dies.
 - Agents only start, check and fix jobs. Losing the agent (no tokens, a closed session) must never stop or stall the analysis.
-- Spend tokens carefully: a check that finds nothing reports one line; heavy work goes to scripts, not to agent turns.
+- Spend tokens sparingly: token-free units, loops and watchdogs do the work; agents only for design, fixes and decisions; reports are one line.
