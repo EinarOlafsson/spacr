@@ -37,7 +37,7 @@ from .ports import measurements_db_path
 
 __all__ = ["CROP_COLUMNS", "CropPoolWriter", "CropSink", "cut_crops",
            "CropGeometry", "cut_objects", "cut_array", "CROP_SETS_TABLE", "write_crop_set",
-           "read_crop_set", "crop_set_names", "annotate_crop_set",
+           "read_crop_set", "crop_set_names", "annotate_crop_set", "crop_set_column",
            "read_crop", "export_crops", "crop_relationships",
            "open_measure_sink", "receive_measure_crops", "close_measure_sink",
            "record_measure_crops", "record_measure_field_crops",
@@ -3263,7 +3263,7 @@ CROP_SETS_TABLE = "crop_sets"
 _SET_KEYS = ("set_name", "object_id")
 _SET_ORDER = ("set_name", "object_type", "field", "object_label")
 _SET_INTEGERS = _INDEX_INTEGERS + ("height", "width", "bbox_y0", "bbox_x0", "bbox_y1", "bbox_x1",
-                                   "margin_px", "annotate", "object_label")
+                                   "margin_px", "annotate", "annotate_verdict", "object_label")
 _SET_BOOLEANS = ("clipped_at_edge", "zero_outside", "pooled")
 _SET_COLUMNS = ("set_name", "object_id", "object_type", "plate", "row", "well", "object_label",
                 "split", "class", "annotate", "pooled", "geometry")
@@ -3409,19 +3409,40 @@ def write_crop_set(project: Any, name: str, rows: Sequence[Mapping[str, Any]], g
     return rows
 
 
-def annotate_crop_set(project: Any, name: str, annotations: Mapping[str, Any]) -> int:
-    """Write the ``annotate`` value of some objects of a crop set; the pixels are never touched.
+def annotate_crop_set(project: Any, name: str, annotations: Mapping[str, Any], column: str = "annotate") -> int:
+    """Write the ``annotate`` value (or ``annotate_verdict``) of some objects of a crop set; pixels are never touched.
 
-    :param annotations: ``{object_id: annotate value}``.
+    :param project: the project folder.
+    :param name: the crop-set name.
+    :param annotations: ``{object_id: value}``.
+    :param column: ``annotate`` (the label) or ``annotate_verdict`` (item 1099: the judgement of a suggestion,
+        ``+c`` / ``-c``, as in the legacy ``<column>_verdict`` column).
     :returns: how many rows changed.
     """
     rows = _set_rows(project)
-    changed, wells = 0, set()
+    if column != "annotate" and not any(column in r for r in rows):
+        for row in rows:                                   # a new column: every well gets it, so the table stays one shape
+            row[column] = None
+        wells = {(str(r["plate"]), str(r["well"])) for r in rows}
+    else:
+        wells = set()
+    changed = 0
     for row in rows:
         if str(row["set_name"]) == str(name) and str(row["object_id"]) in annotations:
-            row["annotate"] = annotations[str(row["object_id"])]
+            row[column] = annotations[str(row["object_id"])]
             wells.add((str(row["plate"]), str(row["well"])))
             changed += 1
     if changed:
         _store_set_rows(project, wells, rows)
     return changed
+
+
+def crop_set_column(project: Any, name: str, column: str) -> Dict[str, Any]:
+    """``{object_id: value}`` of the rows of a crop set whose ``column`` is not NULL (empty when no such column).
+
+    :param project: the project folder.
+    :param name: the crop-set name.
+    :param column: the ``crop_sets`` column to read.
+    :returns: the non-NULL values by object id.
+    """
+    return {str(r["object_id"]): r[column] for r in read_crop_set(project, name) if r.get(column) is not None}
