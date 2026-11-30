@@ -3787,11 +3787,6 @@ def _sbs_cell_options(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
                 f"ops_read_assignment '{assignment}' gives reads to the SBS cells, but "
                 "ops_sbs_cell_method is 'off' and makes none; set it to 'cellpose' or "
                 "'watershed'")
-        if ring:
-            raise ValueError(
-                "ops_ring_owner with ops_ring_require_cell_label reads the SBS cell label at "
-                "each ring read, but ops_sbs_cell_method is 'off' and makes no cells; set it "
-                "to 'cellpose' or 'watershed', or set ops_ring_require_cell_label False")
         return None
     if assignment == "nucleus_first":
         _check_live_nucleus_first(settings)
@@ -5662,6 +5657,13 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
             rule_a = None
             cache_folder = None
     sbs_options = _sbs_cell_options(settings)
+    if rule_a is not None and (rule_a.get("ring") or {}).get("require_cell_label") \
+            and sbs_options is None:
+        from .ops_decode import ring_without_cells
+
+        rule_a = ring_without_cells(rule_a, "ops_sbs_cell_method is 'off' and makes no cells")
+        _say(f"{well} decode: {rule_a['ring_skipped']}; set ops_sbs_cell_method 'cellpose' or "
+             "'watershed', or ops_ring_require_cell_label False, to use it")
     revote = (not cells_only) and str(ops_setting(settings, "ops_decode_revote")).strip(
         ).lower() in ("true", "1", "yes", "on")
     if revote:

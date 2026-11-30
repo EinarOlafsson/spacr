@@ -118,7 +118,4 @@ against Measure or Mask Generation, and for any other pair.
 - Watch MemAvailable, swap and load while jobs run. When free RAM falls toward the scheduler reserve, stop admitting new work and let running jobs finish; do not add agents or parallel workers.
 - Size the number of parallel agents and workers to the free RAM, not to the number of tasks.
 
-48. Never plot one metric against another (maintainer, 2026-11-28; a hard rule, repeated many times). This applies to any data, in any figure, card, report or slide.
-- No scatter, frontier or trade-off plots, and no crosses of x and y errors, where one metric is on each axis.
-- Show one bar panel per metric instead, with the arms or conditions on the category axis.
-- A frontier or knee may be computed in code or shown in a table, never drawn as metric against metric.
+48. (Retired 2026-11-30 by the maintainer: plotting one metric against another is allowed again. The number is kept so later rule numbers do not move.)
