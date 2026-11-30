@@ -128,8 +128,8 @@ _EXPECTED_TYPES: Dict[str, Any] = {key: type(value) for key, value in _DEFAULTS.
 _TOOLTIPS: Dict[str, str] = {
     'train_arch': TRAIN_ARCH_TOOLTIP,
     'train_level': "(str) - What one training example is: 'well_set', all cell embeddings of one well, or 'cell', one cell crop. Default 'well_set'.",
-    'train_set_input': "(str) - Folder of per-plate cell embeddings, <plate>.npy with one row per cell, as the embedding profiles step writes them. Default blank.",
-    'train_set_cells': "(str) - Folder of the matching <plate>.cells.parquet tables (plate, well, compound, concentration, moa), in the same row order as the embeddings. Blank looks in train_set_input. Default blank.",
+    'train_set_input': "(str) - Folder of per-plate cell embeddings: the spaCR store (table embedding) the embedding profiles step writes, or an older folder of <plate>.npy with one row per cell (read only). Default blank.",
+    'train_set_cells': "(str) - Only for an older folder of <plate>.npy: the matching <plate>.cells.parquet tables (plate, well, compound, concentration, moa), in the same row order as the embeddings. Blank looks in train_set_input; a store holds them already. Default blank.",
     'train_set_tag': "(str) - Name of the embedding, written to the summary (such as resnet18 or openphenom). Default 'resnet18'.",
     'train_set_normalisation': "(str) - How the embeddings are normalised before training, without labels: 'plate_control_pca' centres and scales each dimension by the plate's control cells, then whitens with a PCA fitted on control cells of all plates; 'plate_control' stops after the plate step; 'none' keeps them as they are. Default 'plate_control_pca'.",
     'train_set_pca_dims': "(int) - Principal components kept when 'plate_control_pca' whitens the embeddings, fitted on control cells. Higher keeps more of the embedding's variation, up to its own width, but also more noise; lower compresses harder. The other normalisations ignore it. Default 256.",
