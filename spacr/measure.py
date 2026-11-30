@@ -69,6 +69,7 @@ import numpy as np
 import pandas as pd
 from collections import defaultdict
 from dataclasses import dataclass, field as dataclasses_field
+import warnings
 from typing import Dict, List, Optional, Tuple
 from scipy.stats import pearsonr, skew, kurtosis, mode
 import multiprocessing as mp
@@ -9728,6 +9729,20 @@ _CELL_CYCLE_FIT_RANGE = (0.35, 3.2)
 _CELL_CYCLE_WEAK_CONFIDENCE = 0.6
 _CELL_CYCLE_TORCH_BACKBONE = 'resnet18'
 _FUCCI_STATES = ('early G1', 'G1', 'G1/S', 'S/G2/M')
+#: Item 1097: how the S/G2 gate of the DNA fit is placed. ``'local_g2'`` (the
+#: default) counts G2 with a local fit of the G2 peak on the late-S plateau
+#: and puts the gate where exactly that many cells lie above it; ``'crossing'``
+#: is the earlier rule, the point where the fitted G2 density reaches the S
+#: density (replayed for settings files stamped before schema 997).
+_CELL_CYCLE_S_G2_GATES = ('local_g2', 'crossing')
+_CELL_CYCLE_S_G2_GATE = 'local_g2'
+_DNA_LOCAL_MIN_SHARE = 0.005
+#: S6b limits (item 1097).
+_DNA_SANITY_MIN_WEIGHT = 0.005
+_DNA_SANITY_GATE_SD = (-2.5, 0.5)
+_DNA_SANITY_RATIO = (1.75, 2.25)
+_DNA_SANITY_BOOT_RANGE_PT = 2.0
+_DNA_SANITY_BOOT_DRAWS = 25
 
 
 @dataclass
@@ -9739,7 +9754,11 @@ class _DnaFit:
     G2 and of a flat component that absorbs debris and aggregates, and
     ``gates`` the two integrated-intensity cuts between G1 and S and
     between S and G2 -- fitted crossings, or the user's gates converted
-    from DNA content units (the G1 peak is 2).
+    from DNA content units (the G1 peak is 2). ``gate_method`` is how the
+    S/G2 gate was placed (item 1097), ``crossing_missing`` whether the fitted
+    G2 density never reached the S density, ``local`` the local G2 fit
+    (:func:`_dna_local_g2_call`; None when it could not be fitted) and
+    ``fine`` the 0.01 x G1 histogram it was fitted to.
     """
 
     g1: float
@@ -9751,6 +9770,10 @@ class _DnaFit:
     n: int
     iterations: int
     fitted_gates: bool = True
+    gate_method: str = 'crossing'
+    crossing_missing: bool = False
+    local: Optional[dict] = None
+    fine: Optional[np.ndarray] = None
 
     def c_value(self, content):
         """DNA content in C units, the G1 peak at 2 and the G2 peak near 4.
@@ -9833,12 +9856,13 @@ def _dna_g2_seed(x, g1):
     return float(0.5 * (edges[centre] + edges[centre + 1]))
 
 
-def _dna_gates(fit):
-    """Where the fitted G1/S and S/G2 densities cross.
+def _dna_gates_detail(fit):
+    """:func:`_dna_gates` and whether the S/G2 crossing was missing.
 
     :param fit: a :class:`_DnaFit`.
-    :returns: two integrated-intensity cuts, the second never below the
-        first.
+    :returns: ``(g1_s, s_g2, missing)``; ``missing`` is True when the fitted
+        G2 density never reaches the S density after the G1/S crossing, so the
+        S/G2 cut falls back to where G2 reaches the G1 density (item 1097).
     """
     grid = np.linspace(fit.g1, fit.g2, 1024)
     dens = fit.densities(grid)
@@ -9846,15 +9870,175 @@ def _dna_gates(fit):
     g1_s = grid[first[0]] if first.size else None
     last = np.nonzero(dens[:, 2] >= dens[:, 1])[0]
     s_g2 = grid[last[0]] if last.size else None
+    missing = False
     if g1_s is None or s_g2 is None or s_g2 < g1_s:
+        missing = True
         cross = np.nonzero(dens[:, 2] >= dens[:, 0])[0]
         middle = grid[cross[0]] if cross.size else 0.5 * (fit.g1 + fit.g2)
         g1_s = middle if g1_s is None else g1_s
         s_g2 = max(middle, g1_s) if s_g2 is None or s_g2 < g1_s else s_g2
-    return float(g1_s), float(s_g2)
+    return float(g1_s), float(s_g2), missing
 
 
-def _fit_dna_content(content, *, gates=None, max_iter=300, tol=1e-7, diagnostics=None):
+def _dna_gates(fit):
+    """Where the fitted G1/S and S/G2 densities cross.
+
+    :param fit: a :class:`_DnaFit`.
+    :returns: two integrated-intensity cuts, the second never below the
+        first.
+    """
+    return _dna_gates_detail(fit)[:2]
+
+
+def _dna_fine_edges(g1):
+    """Edges of the 0.01 x G1 bins over the fitted range, 0.35 to 3.2 x G1."""
+    return g1 * (_CELL_CYCLE_FIT_RANGE[0] + 0.01 * np.arange(286))
+
+
+def _dna_g2_peak(centres, counts, g1):
+    """The G2 peak centre on the log2 histogram, or None when none stands out.
+
+    :param centres: bin centres in integrated-intensity units.
+    :param counts: cells per bin.
+    :param g1: the G1 peak.
+    :returns: the peak centre in intensity units, or None.
+    """
+    from scipy.ndimage import gaussian_filter1d
+
+    edges = np.arange(-0.6, 1.6, 0.02)
+    ok = counts > 0
+    hist, _ = np.histogram(np.log2(centres[ok] / g1), edges, weights=counts[ok])
+    smooth = gaussian_filter1d(hist.astype(float), 1.5)
+    mid = 0.5 * (edges[:-1] + edges[1:])
+    low, high = _CELL_CYCLE_RATIO_BOUNDS
+    window = (mid >= np.log2(low)) & (mid <= np.log2(high))
+    if not window.any():
+        return None
+    i = int(np.flatnonzero(window)[np.argmax(smooth[window])])
+    if not 0 < i < len(smooth) - 1 or smooth[i] <= smooth[i - 1] \
+            or smooth[i] <= smooth[i + 1]:
+        return None
+    y0, y1, y2 = smooth[i - 1], smooth[i], smooth[i + 1]
+    denominator = y0 - 2 * y1 + y2
+    shift = 0.5 * (y0 - y2) / denominator if denominator != 0 else 0.0
+    return float(g1 * 2 ** (mid[i] + 0.02 * shift))
+
+
+def _dna_local_g2_call(counts, g1, cv1, *, min_share=_DNA_LOCAL_MIN_SHARE):
+    """Count G2 with a local fit and place the S/G2 gate above that many cells.
+
+    Item 1097. On 0.01 x G1 bins around the G2 region a weighted least-squares
+    fit of ``A * Normal(c2, s2) + B * (1 + slope * (x - c2) / G1) *
+    (1 - Phi((x - c2) / s2)) + C``: a G2 peak on the falling end of a sloped
+    late-S plateau, plus flat debris. ``A`` is the number of G2 cells; it is
+    zero when ``c2`` runs to the 1.6 or 2.4 limit.
+
+    :param counts: cells per bin on :func:`_dna_fine_edges` of ``g1``.
+    :param g1: the G1 peak.
+    :param cv1: the fitted coefficient of variation.
+    :param min_share: the smallest G2 share of the cells that counts as seen.
+    :returns: a dict with ``c2``, ``s2``, ``n_g2``, ``n_g2_ci``, ``plateau``,
+        ``slope``, ``resolved`` and ``gate`` (the S/G2 cut in intensity
+        units), or None when the fit fails.
+    """
+    from scipy.optimize import curve_fit
+    from scipy.stats import norm
+
+    counts = np.asarray(counts, dtype=float)
+    edges = _dna_fine_edges(g1)
+    centres = 0.5 * (edges[:-1] + edges[1:])
+    width = float(edges[1] - edges[0])
+    total = float(counts.sum())
+    if total <= 0:
+        return None
+    guess = _dna_g2_peak(centres, counts, g1)
+    c0 = guess if guess else 1.95 * g1
+    low = max(1.45 * g1, c0 - 5 * cv1 * c0)
+    high = min(2.9 * g1, c0 + 8 * cv1 * c0)
+    keep = (centres >= low) & (centres <= high)
+    x, y = centres[keep], counts[keep]
+    if x.size < 12:
+        return None
+
+    def model(v, a, b, c2, s2, slope, c):
+        """Peak plus sloped late-S plateau plus flat debris, in cells per bin."""
+        return (a * width * norm.pdf(v, c2, s2)
+                + b * (1 + slope * (v - c2) / g1) * (1 - norm.cdf((v - c2) / s2))
+                + c)
+
+    p0 = [max(y.sum() * 0.1, 1.0), float(np.median(y[:max(3, y.size // 5)])), c0,
+          cv1 * c0, 0.0, float(np.median(y[-5:]))]
+    bounds = ([0, 0, 1.6 * g1, 0.6 * cv1 * 1.6 * g1, -3.0, 0],
+              [np.inf, np.inf, 2.4 * g1, 2.0 * cv1 * 2.4 * g1, 3.0, np.inf])
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            p, cov = curve_fit(model, x, y, p0=p0, bounds=bounds,
+                               sigma=np.sqrt(np.maximum(y, 1)),
+                               absolute_sigma=True, maxfev=20000)
+    except (RuntimeError, ValueError):
+        return None
+    a, b, c2, s2, slope, _c = (float(v) for v in p)
+    ci = 1.96 * float(np.sqrt(max(cov[0, 0], 0.0)))
+    if not np.isfinite(ci):
+        ci = float('inf')
+    at_bound = not 1.61 * g1 < c2 < 2.39 * g1
+    n = 0.0 if at_bound else a
+    resolved = bool(not at_bound and n >= min_share * total and n - ci > 0)
+    gate = _dna_gate_above(counts, edges, n)
+    return {'c2': c2, 's2': s2, 'n_g2': float(n), 'n_g2_ci': ci,
+            'plateau': b, 'slope': slope, 'resolved': resolved,
+            'gate': gate, 'total': total}
+
+
+def _dna_gate_above(counts, edges, n):
+    """The content above which ``n`` cells lie, interpolated within a bin."""
+    if n <= 0:
+        return float(edges[-1])
+    upward = np.cumsum(counts[::-1])
+    if n >= upward[-1]:
+        return float(edges[0])
+    k = int(np.searchsorted(upward, n))
+    before = upward[k - 1] if k else 0.0
+    top = edges[len(counts) - k]
+    return float(top - (n - before) / max(counts[::-1][k], 1e-12)
+                 * (edges[1] - edges[0]))
+
+
+def _dna_shares(counts, g1, sd1, g2, sd2, gates):
+    """G1, S and G2 shares in percent between four widths below G1 and above G2.
+
+    :returns: ``(G1, S, G2)`` percent of the cells in that range.
+    """
+    edges = _dna_fine_edges(g1)
+    centres = 0.5 * (edges[:-1] + edges[1:])
+    keep = (centres >= g1 - 4 * sd1) & (centres <= g2 + 4 * sd2)
+    first, second = gates
+    c = np.asarray(counts, dtype=float)
+    total = max(c[keep].sum(), 1e-12)
+    return (100.0 * c[keep & (centres < first)].sum() / total,
+            100.0 * c[keep & (centres >= first) & (centres < second)].sum() / total,
+            100.0 * c[keep & (centres >= second)].sum() / total)
+
+
+def _check_gate_method(method):
+    """The S/G2 gate method, None meaning the default; unknown names are an error."""
+    if method is None or method == '':
+        return _CELL_CYCLE_S_G2_GATE
+    text = str(method).strip().lower()
+    if text not in _CELL_CYCLE_S_G2_GATES:
+        from .qt.i18n import tr
+
+        raise ValueError(tr(
+            "Setting: cell_cycle_s_g2_gate must be one of {choices}; got "
+            "{got!r}. Choose local_g2 to count G2 with a local fit of its "
+            "peak, or crossing for the earlier density-crossing gate.",
+            choices=', '.join(_CELL_CYCLE_S_G2_GATES), got=method))
+    return text
+
+
+def _fit_dna_content(content, *, gates=None, max_iter=300, tol=1e-7, diagnostics=None,
+                     gate_method=None):
     """Fit G1 and G2 peaks with an S phase between them to DNA content.
 
     A Dean-Jett-Fox style mixture fitted by expectation maximisation: a
@@ -9877,10 +10061,15 @@ def _fit_dna_content(content, *, gates=None, max_iter=300, tol=1e-7, diagnostics
     :param diagnostics: optional mapping receiving exact selected and trimmed
         input copies and seed-relative trim bounds; None retains no inputs.
         Capture never changes the fitted model or the numerical procedure.
+    :param gate_method: ``'local_g2'`` (None, the default) counts G2 with a
+        local fit and puts the S/G2 cut above exactly that many cells;
+        ``'crossing'`` puts it where the fitted G2 density reaches the S
+        density (``cell_cycle_s_g2_gate``, item 1097).
     :returns: a :class:`_DnaFit`.
-    :raises ValueError: fewer than 30 usable nuclei, or gates that are not
-        two increasing numbers.
+    :raises ValueError: fewer than 30 usable nuclei, gates that are not
+        two increasing numbers, or an unknown gate method.
     """
+    gate_method = _check_gate_method(gate_method)
     x = np.asarray(content, dtype=float)
     if diagnostics is not None:
         diagnostics["fit_mask_content"] = x.copy()
@@ -9944,8 +10133,17 @@ def _fit_dna_content(content, *, gates=None, max_iter=300, tol=1e-7, diagnostics
         previous = likelihood
     fit = _DnaFit(g1, g2, sd1, sd2, tuple(float(w) for w in weights),
                   (g1, g2), int(x.size), iterations)
+    fit.gate_method = gate_method
+    fine, _ = np.histogram(x, _dna_fine_edges(fit.g1))
+    fit.fine = fine.astype(float)
+    fit.local = _dna_local_g2_call(fine, fit.g1, fit.sd1 / fit.g1)
     if gates is None:
-        fit.gates = _dna_gates(fit)
+        first, second, fit.crossing_missing = _dna_gates_detail(fit)
+        if gate_method == 'local_g2':
+            # No resolved G2 peak, no G2 label: the cut goes to the top of the range.
+            second = max(first, fit.local['gate'] if fit.local is not None
+                         and fit.local['resolved'] else float(_dna_fine_edges(fit.g1)[-1]))
+        fit.gates = (first, second)
         return fit
     try:
         first, second = (float(v) for v in gates)
@@ -9968,6 +10166,124 @@ def _fit_dna_content(content, *, gates=None, max_iter=300, tol=1e-7, diagnostics
     fit.gates = (first * g1 / 2.0, second * g1 / 2.0)
     fit.fitted_gates = False
     return fit
+
+
+def _dna_fit_sanity(fit, *, reference=None, draws=_DNA_SANITY_BOOT_DRAWS,
+                    seed=0, boot_limit=None):
+    """S6b, the sanity check of one DNA fit (item 1097).
+
+    FAIL when any of: a G1, S or G2 share below 0.5 % while the G2 peak is
+    resolved (the EM weights for ``'crossing'``, the reported shares for
+    ``'local_g2'``); the S/G2 gate outside ``[c2 - 2.5 s2, c2 + 0.5 s2]`` of
+    the local G2 fit; the S/G2 density crossing missing, so the old fallback
+    placed the gate (under ``'crossing'`` only; recorded under
+    ``'local_g2'``); the 95 % range of the S share over ``draws`` redraws of
+    the 0.01 x G1 histogram above ``boot_limit`` points; S or G2 outside the
+    base card's reference interval; or the local G2/G1 outside 1.75 to 2.25.
+    A FAIL collapses the well's G1, S and G2 labels to interphase
+    (:func:`spacr.ops_cell_cycle.failed_stages`). An unresolved G2 (no peak above 0.5 % of the cells, or no
+    positive lower confidence bound) is a WARN: the share is reported as
+    measured (under ``'local_g2'`` no G2 label is written for the well: the
+    cut goes to the top of the range), no floor is applied, and the checks that need a G2 peak
+    (shares, gate offset, ratio, redraw range) only add to the warning. The redraws keep the EM peaks and
+    G1/S cut and refit the local G2 count, so they measure how stable the
+    S/G2 call is.
+
+    :param fit: a :class:`_DnaFit` from :func:`_fit_dna_content`.
+    :param reference: optional ``{'S': [low, high], 'G2': [low, high]}`` in
+        percent from the base card's ``reference.S6b``.
+    :param draws: bootstrap redraws.
+    :param seed: the redraw seed.
+    :param boot_limit: the largest S range in points; None is 2.
+    :returns: a dict with ``status`` (``'PASS'``, ``'WARN'``, ``'FAIL'`` or
+        ``'SKIPPED'``), ``passed`` (True, False or None), ``reasons``,
+        ``S``, ``G2``, ``G1``, ``s_range``, ``g2_range``, ``gate_c``,
+        ``c2_c``, ``s2_c``, ``gate_offset_sd``, ``crossing_missing``,
+        ``g2_resolved``, ``w_g2`` and ``n_g2_share``.
+    """
+    boot_limit = _DNA_SANITY_BOOT_RANGE_PT if boot_limit is None else boot_limit
+    nan = float('nan')
+    loc = getattr(fit, 'local', None)
+    gate_method = getattr(fit, 'gate_method', 'crossing')
+    crossing_missing = bool(getattr(fit, 'crossing_missing', False))
+    fine = getattr(fit, 'fine', None)
+    out = {'status': 'SKIPPED', 'passed': None, 'reasons': [], 'S': nan,
+           'G2': nan, 'G1': nan, 's_range': nan, 'g2_range': nan,
+           'gate_c': float(2.0 * fit.gates[1] / fit.g1) if hasattr(fit, 'gates') else nan, 'c2_c': nan,
+           's2_c': nan, 'gate_offset_sd': nan,
+           'crossing_missing': crossing_missing,
+           'g2_resolved': False,
+           'w_g2': float(fit.weights[2]) if hasattr(fit, 'weights') else nan,
+           'n_g2_share': nan}
+    if not getattr(fit, 'fitted_gates', True) or fine is None or not hasattr(fit, 'gates') \
+            or not hasattr(fit, 'weights'):
+        out['reasons'] = ['gates given']
+        return out
+    shares = _dna_shares(fine, fit.g1, fit.sd1, fit.g2, fit.sd2, fit.gates)
+    out.update(G1=shares[0], S=shares[1], G2=shares[2])
+    reasons, warnings_ = [], []
+    resolved = bool(loc and loc['resolved'])
+    out['g2_resolved'] = resolved
+    local_method = gate_method == 'local_g2'
+    if loc:
+        out['c2_c'] = float(2.0 * loc['c2'] / fit.g1)
+        out['s2_c'] = float(2.0 * loc['s2'] / fit.g1)
+        out['n_g2_share'] = 100.0 * loc['n_g2'] / max(loc['total'], 1e-12)
+        out['gate_offset_sd'] = float((fit.gates[1] - loc['c2']) / loc['s2'])
+    if resolved:
+        shown = shares if local_method else tuple(
+            100.0 * w for w in (fit.weights[0], fit.weights[1], fit.weights[2]))
+        if min(shown) < 100.0 * _DNA_SANITY_MIN_WEIGHT:
+            reasons.append('a phase share is below 0.5 %')
+        low, high = _DNA_SANITY_GATE_SD
+        if not low <= out['gate_offset_sd'] <= high:
+            reasons.append('S/G2 gate is %.1f widths from the G2 peak'
+                           % out['gate_offset_sd'])
+        ratio = loc['c2'] / fit.g1
+        if not _DNA_SANITY_RATIO[0] <= ratio <= _DNA_SANITY_RATIO[1]:
+            reasons.append('local G2/G1 %.2f outside 1.75-2.25' % ratio)
+    if crossing_missing and not local_method:
+        reasons.append('S/G2 crossing missing, fallback gate used')
+    if not resolved and not local_method and out['G2'] > 0:
+        reasons.append('G2 labels written without a resolved G2 peak')
+    if reference:
+        for key in ('S', 'G2'):
+            band = reference.get(key)
+            if band and not float(band[0]) <= out[key] <= float(band[1]):
+                reasons.append('%s share %.1f outside the reference' % (key, out[key]))
+    rng = np.random.default_rng(seed)
+    counts = np.asarray(fine, dtype=float)
+    total = counts.sum()
+    if draws > 0 and total > 0:
+        cv1 = fit.sd1 / fit.g1
+        s_draws, g_draws = [], []
+        for _ in range(int(draws)):
+            again = rng.multinomial(int(total), counts / total).astype(float)
+            second = fit.gates[1]
+            if local_method:
+                redo = _dna_local_g2_call(again, fit.g1, cv1)
+                top = float(_dna_fine_edges(fit.g1)[-1])
+                second = max(fit.gates[0], redo['gate'] if redo is not None
+                             and redo['resolved'] else top)
+            got = _dna_shares(again, fit.g1, fit.sd1, fit.g2, fit.sd2,
+                              (fit.gates[0], second))
+            s_draws.append(got[1])
+            g_draws.append(got[2])
+        out['s_range'] = float(np.percentile(s_draws, 97.5) - np.percentile(s_draws, 2.5))
+        out['g2_range'] = float(np.percentile(g_draws, 97.5) - np.percentile(g_draws, 2.5))
+        if out['s_range'] > boot_limit:
+            note = 'S share bootstrap range %.1f points' % out['s_range']
+            # With no G2 peak the redraws only move a count of noise: a warning, not a failure.
+            (reasons if resolved else warnings_).append(note)
+    out['reasons'] = reasons
+    if reasons:
+        out.update(status='FAIL', passed=False)
+    elif not resolved:
+        out.update(status='WARN', passed=True,
+                   reasons=['G2 not resolved: share reported as measured', *warnings_])
+    else:
+        out.update(status='PASS', passed=True)
+    return out
 
 
 def _gate_dna_content(content, fit):
@@ -10185,7 +10501,8 @@ def _dna_field_offsets(log_dna, fields, use, *,
 def _field_centred_dna_phases(content, *, groups, fields=None, mitotic=None,
                               centre=True,
                               min_cells=_CELL_CYCLE_FIELD_MIN_CELLS,
-                              gates=None, capture_diagnostics=False):
+                              gates=None, capture_diagnostics=False,
+                              gate_method=None):
     """G1, S, G2, subG1, >4N or M of every nucleus from field-centred DNA.
 
     With ``centre``, the DNA content is taken as
@@ -10207,6 +10524,8 @@ def _field_centred_dna_phases(content, *, groups, fields=None, mitotic=None,
     :param gates: optional ``[G1/S, S/G2]`` in DNA content units.
     :param capture_diagnostics: retain exact fitting populations and trim
         bounds for fixed-fit audits; False preserves the earlier fit records.
+    :param gate_method: the S/G2 gate rule of :func:`_fit_dna_content`
+        (``cell_cycle_s_g2_gate``); None is ``'local_g2'``.
     :returns: ``(frame, fits)``: per nucleus ``field_offset_log2``,
         ``dna_content_centred``, ``phase``, ``confidence`` and the fitted
         ``posterior_G1``, ``posterior_S`` and ``posterior_G2``; ``fits``
@@ -10239,12 +10558,14 @@ def _field_centred_dna_phases(content, *, groups, fields=None, mitotic=None,
         used_pool = False
         diagnostics = {} if capture_diagnostics else None
         fit_options = {"diagnostics": diagnostics} if capture_diagnostics else {}
+        fit_options['gate_method'] = gate_method
         try:
             fit = _fit_dna_content(values[interphase], gates=gates, **fit_options)
         except ValueError:
             if pooled is None:
                 pooled_diagnostics = {} if capture_diagnostics else None
                 pool_options = {"diagnostics": pooled_diagnostics} if capture_diagnostics else {}
+                pool_options['gate_method'] = gate_method
                 pooled = _fit_dna_content(centred[~mitotic], gates=gates, **pool_options)
             fit, used_pool = pooled, True
             diagnostics = pooled_diagnostics
@@ -10266,6 +10587,33 @@ def _field_centred_dna_phases(content, *, groups, fields=None, mitotic=None,
     return frame, fits
 
 
+def _cell_cycle_fit_local_row(fit):
+    """The item 1097 columns of one ``cell_cycle_fit`` row.
+
+    :param fit: a :class:`_DnaFit`.
+    :returns: ``gate_method``, ``crossing_missing``, ``n_g2`` (cells in the
+        local G2 fit), ``n_g2_ci`` (its 95 % half-width), ``g2_resolved``,
+        ``c2`` and ``s2`` (the local G2 centre and width in C units) and
+        ``cell_cycle_fit_flag``: ``ok``, ``warn: G2 not resolved`` or
+        ``fail: <reasons>`` from the checks of :func:`_dna_fit_sanity` that
+        need no redraws.
+    """
+    nan = float('nan')
+    loc = getattr(fit, 'local', None)
+    verdict = _dna_fit_sanity(fit, draws=0)
+    flag = {'PASS': 'ok', 'WARN': 'warn: G2 not resolved',
+            'SKIPPED': 'not judged'}.get(verdict['status'])
+    if flag is None:
+        flag = 'fail: ' + '; '.join(verdict['reasons'])
+    return {'gate_method': str(getattr(fit, 'gate_method', 'crossing')),
+            'crossing_missing': bool(getattr(fit, 'crossing_missing', False)),
+            'n_g2': float(loc['n_g2']) if loc else nan,
+            'n_g2_ci': float(loc['n_g2_ci']) if loc else nan,
+            'g2_resolved': bool(loc and loc['resolved']),
+            'c2': verdict['c2_c'], 's2': verdict['s2_c'],
+            'cell_cycle_fit_flag': flag}
+
+
 def _cell_cycle_fit_rows(fits, fit_group):
     """One row per fit group: the fitted peaks, width, weights and gates.
 
@@ -10274,8 +10622,10 @@ def _cell_cycle_fit_rows(fits, fit_group):
     :returns: a frame with ``fit_group``, ``group``, ``g1``, ``g2``,
         ``g2_over_g1``, ``cv``, ``weight_G1``, ``weight_S``, ``weight_G2``,
         ``weight_outlier``, ``gate_g1_s`` and ``gate_s_g2`` in C units,
-        ``fitted_gates``, ``n``, ``iterations``, ``fields_shifted`` and
-        ``pooled``.
+        ``fitted_gates``, ``gate_method``, ``crossing_missing``, ``n_g2``,
+        ``n_g2_ci``, ``g2_resolved``, ``c2``, ``s2``, ``cell_cycle_fit_flag``
+        (item 1097; :func:`_cell_cycle_fit_local_row`), ``n``,
+        ``iterations``, ``fields_shifted`` and ``pooled``.
     """
     rows = []
     for name, entry in fits.items():
@@ -10290,7 +10640,9 @@ def _cell_cycle_fit_rows(fits, fit_group):
                 ('G1', 'S', 'G2', 'outlier'), fit.weights)},
             'gate_g1_s': float(fit.c_value(fit.gates[0])),
             'gate_s_g2': float(fit.c_value(fit.gates[1])),
-            'fitted_gates': bool(fit.fitted_gates), 'n': int(fit.n),
+            'fitted_gates': bool(fit.fitted_gates),
+            **_cell_cycle_fit_local_row(fit),
+            'n': int(fit.n),
             'iterations': int(fit.iterations),
             'fields_shifted': int(entry['fields_shifted']),
             'pooled': bool(entry['pooled'])})
@@ -10321,7 +10673,8 @@ def mitotic_holdout(*calls):
 
 def dna_phases(cells, *, dna='_dna_integrated', group='well', field='site',
                mitotic=None, centre=True, min_cells=_CELL_CYCLE_FIELD_MIN_CELLS,
-               gates=None, capture_diagnostics=False, groups=None, fields=None):
+               gates=None, capture_diagnostics=False, groups=None, fields=None,
+               gate_method=None):
     """The model-free DNA-content call of G1, S, G2, subG1, >4N and M (item 995).
 
     The one entry point of the field-centred call: Measure's cell-cycle step
@@ -10348,6 +10701,8 @@ def dna_phases(cells, *, dna='_dna_integrated', group='well', field='site',
     :param groups: ready-made ``(name, row positions)`` fit groups, for a
         caller that groups by more than one column; replaces ``group``.
     :param fields: ready-made field label per row; replaces ``field``.
+    :param gate_method: ``'local_g2'`` (None) or ``'crossing'``, the S/G2
+        gate rule (``cell_cycle_s_g2_gate``, item 1097).
     :returns: ``(frame, fits)`` of :func:`_field_centred_dna_phases`, the
         frame on the index of ``cells``; ``phase`` is G1, S, G2, subG1,
         >4N or M.
@@ -10384,7 +10739,7 @@ def dna_phases(cells, *, dna='_dna_integrated', group='well', field='site',
         pd.to_numeric(flat[dna], errors='coerce').to_numpy(dtype=float),
         groups=groups, fields=fields, mitotic=mitotic, centre=centre,
         gates=gates, min_cells=min_cells,
-        capture_diagnostics=capture_diagnostics)
+        capture_diagnostics=capture_diagnostics, gate_method=gate_method)
     frame.index = cells.index
     return frame, fits
 
@@ -10393,7 +10748,7 @@ def _cell_table_phases_measure_fc(cells, *, dna='_dna_integrated',
                                   group='well', field='site',
                                   mitotic='mitotic',
                                   min_cells=_CELL_CYCLE_FIELD_MIN_CELLS,
-                                  capture_diagnostics=False):
+                                  capture_diagnostics=False, gate_method=None):
     """Measure's field-centred DNA-content call on an OPS cell table.
 
     The ``ops_profile_cell_cycle_method 'measure_fc'`` path: :func:`dna_phases`
@@ -10407,17 +10762,19 @@ def _cell_table_phases_measure_fc(cells, *, dna='_dna_integrated',
     :param min_cells: the non-mitotic cells a field needs to be shifted.
     :param capture_diagnostics: retain exact fit populations for diagnostic
         reporting without changing phases, fitting or verdicts.
+    :param gate_method: the S/G2 gate rule of :func:`dna_phases`.
     :returns: ``(frame, fits)`` of :func:`dna_phases`.
     :raises ValueError: a column is missing.
     """
     return dna_phases(cells, dna=dna, group=group, field=field, mitotic=mitotic,
-                      min_cells=min_cells, capture_diagnostics=capture_diagnostics)
+                      min_cells=min_cells, capture_diagnostics=capture_diagnostics,
+                      gate_method=gate_method)
 
 
 def _phases_by_measurements(nuclei, *, column, gates=None,
                             mitotic_ratio=1.8, field_centre=False,
                             field_min_cells=_CELL_CYCLE_FIELD_MIN_CELLS,
-                            fit_group='plate', mitotic=None):
+                            fit_group='plate', mitotic=None, gate_method=None):
     """Cell-cycle phase of every nucleus from its measured DNA stain.
 
     Per plate (and time point), fits :func:`_fit_dna_content` and gates the
@@ -10446,6 +10803,9 @@ def _phases_by_measurements(nuclei, *, column, gates=None,
     :param fit_group: ``'plate'`` or ``'well'`` (``cell_cycle_fit_group``).
     :param mitotic: optional boolean mitotic call per nucleus, aligned with
         ``nuclei`` (``cell_cycle_mitotic_column``).
+    :param gate_method: ``'local_g2'`` (None) or ``'crossing'``
+        (``cell_cycle_s_g2_gate``, item 1097); the one rule of every
+        DNA-content fit, here and in the OPS cell-cycle phase.
     :returns: ``(frame, fits)``: per nucleus ``dna_content``, ``dna_mean``,
         ``dna_c``, ``condensation``, ``gate_g1_s`` and ``gate_s_g2`` (in C
         units), ``phase_measurements``, ``confidence_measurements`` and the
@@ -10460,7 +10820,7 @@ def _phases_by_measurements(nuclei, *, column, gates=None,
         return _phases_by_centred_measurements(
             nuclei, column=column, gates=gates, mitotic_ratio=mitotic_ratio,
             field_centre=bool(field_centre), field_min_cells=field_min_cells,
-            fit_group=fit_group, mitotic=mitotic)
+            fit_group=fit_group, mitotic=mitotic, gate_method=gate_method)
     dna = _nucleus_dna(nuclei, column)
     out = dna.copy()
     for name in ('dna_c', 'condensation', 'gate_g1_s', 'gate_s_g2',
@@ -10473,10 +10833,11 @@ def _phases_by_measurements(nuclei, *, column, gates=None,
     for name, index in _plate_groups(nuclei):
         content = dna.loc[index, 'dna_content']
         try:
-            fit = _fit_dna_content(content, gates=gates)
+            fit = _fit_dna_content(content, gates=gates, gate_method=gate_method)
         except ValueError:
             if pooled is None:
-                pooled = _fit_dna_content(dna['dna_content'], gates=gates)
+                pooled = _fit_dna_content(dna['dna_content'], gates=gates,
+                                          gate_method=gate_method)
             fit = pooled
         fits[name] = fit
         phases, confidence, posterior = _gate_dna_content(
@@ -10517,7 +10878,7 @@ def _field_labels(nuclei, groups):
 
 def _phases_by_centred_measurements(nuclei, *, column, gates, mitotic_ratio,
                                     field_centre, field_min_cells, fit_group,
-                                    mitotic):
+                                    mitotic, gate_method=None):
     """The centred path of :func:`_phases_by_measurements`.
 
     :param nuclei: the ``nucleus`` table, on a 0..n-1 index.
@@ -10528,6 +10889,7 @@ def _phases_by_centred_measurements(nuclei, *, column, gates, mitotic_ratio,
     :param field_min_cells: the nuclei a field needs to be shifted.
     :param fit_group: ``'plate'`` or ``'well'``.
     :param mitotic: optional boolean external mitotic call per nucleus.
+    :param gate_method: the S/G2 gate rule of :func:`_fit_dna_content`.
     :returns: ``(frame, fits)`` as :func:`_phases_by_measurements`.
     :raises ValueError: a field minimum below 1 or an unknown fit group.
     """
@@ -10551,7 +10913,7 @@ def _phases_by_centred_measurements(nuclei, *, column, gates, mitotic_ratio,
         dna[['dna_content']], dna='dna_content', groups=positions,
         fields=_field_labels(nuclei, groups) if field_centre else None,
         mitotic=external, centre=field_centre, min_cells=field_min_cells,
-        gates=gates)
+        gates=gates, gate_method=gate_method)
     out = dna.copy()
     out['field_offset_log2'] = called['field_offset_log2'].to_numpy()
     out['dna_content_centred'] = called['dna_content_centred'].to_numpy()
@@ -11485,7 +11847,8 @@ def _classify_cell_cycle(db_path, settings, *, plot=None):
         field_centre=centre,
         field_min_cells=settings.get('cell_cycle_field_min_cells',
                                      _CELL_CYCLE_FIELD_MIN_CELLS),
-        fit_group=fit_group, mitotic=mitotic)
+        fit_group=fit_group, mitotic=mitotic,
+        gate_method=settings.get('cell_cycle_s_g2_gate') or None)
     fit_rows = measured.attrs.get('cell_cycle_fits')
     table = nuclei[[k for k in (*_CELL_CYCLE_KEYS, 'timeID', 'prcf',
                                 'object_label', 'cell_id', 'file_name')

@@ -23,6 +23,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import time
 from collections import Counter
 from .checkpoint import _atomic_json
@@ -3121,27 +3122,61 @@ def _objects_window_load(folder: str, window, key: str):
     return labels, gain, area
 
 
-def _objects_window_save(folder: str, window, key: str, labels: np.ndarray,
-                         gain: float, area: int) -> None:
-    """Write one window's labels, then its done marker, each by rename (item 958).
+def _objects_window_store_path(folder: str) -> str:
+    """The scratch plate store of one well's resume windows (item 1077).
 
     :param folder: the well's window folder.
-    :param window: an :class:`spacr.ops_compose.Window`.
-    :param key: :func:`_objects_window_key`'s digest.
-    :param labels: the window's labels, uncovered pixels 0.
-    :param gain: the window's :func:`spacr.ops_compose.overlap_gain`.
-    :param area: how many of its pixels a tile covers.
+    :returns: ``<folder>.ome.zarr``, beside the folder.
     """
-    labels_path, marker_path = _objects_window_paths(folder, window)
-    os.makedirs(folder, exist_ok=True)
-    with open(labels_path + ".part", "wb") as handle:
-        np.savez_compressed(handle, labels=np.asarray(labels, np.int32),
-                            gain=np.float64(gain), area=np.int64(area))
-    os.replace(labels_path + ".part", labels_path)
-    with open(marker_path + ".part", "w", encoding="utf-8") as handle:
-        json.dump({"key": key, "top": int(window.top), "left": int(window.left),
-                   "labels": os.path.basename(labels_path)}, handle)
-    os.replace(marker_path + ".part", marker_path)
+    return folder + ".ome.zarr"
+
+
+def _objects_window_writer(folder: str, well: str):
+    """The scratch plate writer that holds a well's resume windows (item 1077).
+
+    Each finished window is one labels-only field whose ledger entry carries
+    the resume key, replacing the old per-window ``.npz`` files.
+
+    :param folder: the well's window folder.
+    :param well: the well name; the scratch store is named after it.
+    """
+    from .image_store import PlateWriter
+
+    return PlateWriter(os.path.dirname(folder), well,
+                       store_path=_objects_window_store_path(folder))
+
+
+def _objects_window_stored(writer, well: str, index: int, window, canvas,
+                           key: str):
+    """A window committed in a plate store under ``key``, or None (item 1077).
+
+    :param writer: the scratch writer or the raw mask writer.
+    :param well: the well name.
+    :param index: the window's field number.
+    :param window: the :class:`spacr.ops_compose.Window`.
+    :param canvas: the well frame ``(height, width)``.
+    :param key: :func:`_objects_window_key`'s digest.
+    :returns: ``(labels int32, gain, covered pixels)``, or None when the field
+        is not committed, carries another key or placement, or cannot be read.
+    """
+    from .image_store import field_key, read_labels
+
+    fkey = field_key(well, index)
+    entry = writer._committed.get(fkey) or {}
+    placed = [int(window.top), int(window.left), int(window.height), int(window.width)]
+    if (entry.get("window_key") != key or entry.get("window") != placed
+            or entry.get("canvas") != [int(v) for v in canvas]
+            or "nuclei_raw" not in (entry.get("labels") or ())
+            or "gain" not in entry or "area" not in entry):
+        return None
+    try:
+        labels = np.asarray(read_labels(writer.path, "nuclei_raw", key=fkey), np.int32)
+        gain, area = float(entry["gain"]), int(entry["area"])
+    except Exception:  # an unreadable stored window is segmented again
+        return None
+    if labels.shape != (window.height, window.width):
+        return None
+    return labels, gain, area
 
 
 def _objects_windows_clear(folder: str) -> int:
@@ -3150,9 +3185,17 @@ def _objects_windows_clear(folder: str) -> int:
     :param folder: the window folder for the well.
     :returns: how many mask and done-marker files were deleted.
     """
-    if not os.path.isdir(folder):
-        return 0
     deleted = 0
+    store = _objects_window_store_path(folder)
+    if os.path.isdir(store):
+        ledger = os.path.join(store, "spacr_commits.jsonl")
+        if os.path.isfile(ledger):
+            with open(ledger, encoding="utf-8") as handle:
+                deleted += sum(1 for line in handle if line.strip())
+        shutil.rmtree(store, ignore_errors=True)
+    if not os.path.isdir(folder):
+        _objects_windows_rmdirs(folder)
+        return deleted
     for name in os.listdir(folder):
         if re.fullmatch(r"w\d+_\d+\.(npz|done\.json)(\.part)?", name):
             os.remove(os.path.join(folder, name))
@@ -3161,6 +3204,12 @@ def _objects_windows_clear(folder: str) -> int:
         path = os.path.join(folder, name)
         if os.path.isfile(path):
             os.remove(path)
+    _objects_windows_rmdirs(folder)
+    return deleted
+
+
+def _objects_windows_rmdirs(folder: str) -> None:
+    """Remove the well window folder, and ``objects_windows`` once empty (item 1077)."""
     parent = os.path.dirname(folder)
     for path in ((folder, parent) if os.path.basename(parent) == "objects_windows"
                  else (folder,)):
@@ -3168,7 +3217,6 @@ def _objects_windows_clear(folder: str) -> int:
             os.rmdir(path)
         except OSError:
             break
-    return deleted
 
 
 def _objects_windows_journal(well: str, summary: Mapping[str, Any]) -> None:
@@ -3249,7 +3297,8 @@ def _objects_raw_writer(db: str, plate: str, attributes=None):
     return PlateWriter(_objects_raw_folder(db), plate, attributes=attributes)
 
 
-def _objects_raw_save(writer, well: str, index: int, window, canvas, masks) -> None:
+def _objects_raw_save(writer, well: str, index: int, window, canvas, masks,
+                      key=None, gain=None, area=None) -> None:
     """Keep one SBS window's nucleus labels as segmented, before sewing (item N6).
 
     :param writer: from :func:`_objects_raw_writer`.
@@ -3261,16 +3310,25 @@ def _objects_raw_save(writer, well: str, index: int, window, canvas, masks) -> N
     :param masks: the window's labels, uncovered pixels 0, as the objects
         phase reads them; stored as ``nuclei_raw`` in the smallest lossless
         label dtype (:func:`spacr.image_store._compact_labels`). A window
-        already committed with the same placement is not written again.
+        already committed with the same placement and ``key`` is not written
+        again.
+    :param key: the window's resume key (item 1077,
+        :func:`_objects_window_key`), or None; kept in the ledger entry.
+    :param gain: the window's overlap gain, kept with ``key``.
+    :param area: how many of its pixels a tile covers, kept with ``key``.
     """
     from .image_store import _compact_labels, field_key
 
     placed = [int(window.top), int(window.left), int(window.height), int(window.width)]
     entry = writer._committed.get(field_key(well, index)) or {}
-    if entry.get("window") == placed and entry.get("canvas") == [int(v) for v in canvas]:
+    if (entry.get("window") == placed and entry.get("canvas") == [int(v) for v in canvas]
+            and entry.get("window_key") == key):
         return
+    record = {"window": placed, "canvas": [int(v) for v in canvas]}
+    if key is not None:
+        record.update({"window_key": key, "gain": float(gain), "area": int(area)})
     writer.write_field(well, index, None, {"nuclei_raw": _compact_labels(masks)},
-                       record={"window": placed, "canvas": [int(v) for v in canvas]})
+                       record=record)
 
 
 def _objects_from_stored(db: str, plate: str, well: str):
@@ -3388,6 +3446,12 @@ def _objects(db: str, plate: str, well: str, cycle_files, reference: int,
          "software": _software_versions(),
          "gpu_deterministic": gpu_deterministic_on(settings)})
                   if ops_setting(settings, "ops_store_raw_masks") else None)
+    # Item 1077: the resume windows are ledger fields of the raw mask store
+    # when it is on, otherwise of a scratch store beside the well folder.
+    scratch = (_objects_window_writer(folder, well)
+               if folder and raw_writer is None else None)
+    window_writer = raw_writer if raw_writer is not None else scratch
+    window_index = {id(window): number for number, window in enumerate(windows)}
     kept = Counter()
     seconds = Counter()
     observations: list = []
@@ -3395,14 +3459,19 @@ def _objects(db: str, plate: str, well: str, cycle_files, reference: int,
     empty = 0
     from ._mask_array_batches import _array_batches
 
+    def stored_window(window, key):
+        """The finished window under ``key``: the store first, then old npz files."""
+        found = _objects_window_stored(window_writer, well, window_index[id(window)],
+                                       window, canvas, key)
+        return found if found is not None else _objects_window_load(folder, window, key)
+
     def load_window(window):
         """Compose the existing covered input once, or reuse its saved mask."""
         key, saved = None, None
         if folder:
             key, touched = _objects_window_key(basis, window, usable, sources,
                                                shape)
-            saved = (_objects_window_load(folder, window, key)
-                     if touched else None)
+            saved = stored_window(window, key) if touched else None
         if saved is not None:
             return None, (key, saved, None)
         tick = time.perf_counter()
@@ -3422,9 +3491,11 @@ def _objects(db: str, plate: str, well: str, cycle_files, reference: int,
         if not folder:
             return _touches(window, usable, shape)
         key, touched = _objects_window_key(basis, window, usable, sources, shape)
-        return touched and _objects_window_load(folder, window, key) is None
+        return touched and stored_window(window, key) is None
 
     plan_path = os.path.join(folder, 'mask_batch_plan.json') if folder else None
+    if plan_path:
+        os.makedirs(folder, exist_ok=True)
     with _ops_array_batches(windows, load_window, settings, gpu=gpu,
                             prepare=lambda image: (model, image, extra), site='ops_stitched',
                             plan_path=plan_path, stream=True, present=has_input,
@@ -3447,13 +3518,13 @@ def _objects(db: str, plate: str, well: str, cycle_files, reference: int,
                 seconds["segment"] += time.perf_counter() - tick
                 masks[~covered] = 0
                 if folder:
-                    _objects_window_save(folder, window, key, masks, *gains[-1])
                     kept["computed"] += 1
-            if raw_writer is not None:
+            if window_writer is not None:
                 tick = time.perf_counter()
-                _objects_raw_save(raw_writer, well, windows.index(window), window,
-                                  canvas, masks)
-                seconds["raw_masks"] += time.perf_counter() - tick
+                _objects_raw_save(window_writer, well, window_index[id(window)], window,
+                                  canvas, masks, *((key, *gains[-1]) if folder else ()))
+                seconds["raw_masks" if raw_writer is not None else "windows"] += (
+                    time.perf_counter() - tick)
             tick = time.perf_counter()
             observations.extend(objects_in_window(window, masks, canvas=canvas))
             seconds["objects_in_window"] += time.perf_counter() - tick
@@ -7101,15 +7172,9 @@ def _ph_mask_paths(destination: str, plate: str, well: str,
     :param mask_folder: the well subfolder of the masks.
     :returns: site to NPZ file or committed OME-Zarr field group.
     """
-    folder = os.path.join(destination, str(well), mask_folder)
-    legacy = {}
-    if os.path.isdir(folder):
-        legacy = {int(name[5:-4]): os.path.join(folder, name)
-                  for name in os.listdir(folder)
-                  if re.fullmatch(r"site-\d+\.npz", name)}
-    native = _ph_committed_fields(folder, plate, well)
-    return ({**legacy, **native} if _ph_image_format(settings) == "ome-zarr"
-            else {**native, **legacy})
+    from .ops_field_store import mask_paths
+
+    return mask_paths(destination, plate, well, settings, mask_folder)
 
 
 def _require_ph_masks(destination: str, plate: str, well: str,
@@ -7156,14 +7221,9 @@ def _ph_read_masks(path: str) -> Dict[str, np.ndarray]:
     :param path: a mask bundle or committed OME-Zarr field group.
     :returns: label names mapped to arrays, preserving dtype and values.
     """
-    if os.path.isfile(path):
-        with np.load(path, allow_pickle=False) as saved:
-            return {name: saved[name] for name in saved.files}
-    from .image_store import read_labels
+    from .ops_field_store import read_ph_masks
 
-    labels = os.path.join(path, "labels")
-    return {name: read_labels(path, name) for name in sorted(os.listdir(labels))
-            if os.path.isfile(os.path.join(labels, name, "zarr.json"))}
+    return read_ph_masks(path)
 
 
 def _ph_cells_path(destination: str, well: str) -> str:
@@ -12364,9 +12424,10 @@ def _ph_stored_field(field: Mapping[str, Any], channels: Sequence[str],
         shift = (int(secondary.get("dy") or 0), int(secondary.get("dx") or 0))
     height, width = (int(v) for v in entry["stack_shape"][:2])
     if window is None:
+        from .ops_field_store import _ph_frame_stack
+
         image = read_frame_channels(group, entry, z_projection="max")
-        planes = [image[stored.index(c)] for c in channels]
-        return _ph_projected(planes, channels, moved, shift), (height, width)
+        return _ph_frame_stack(image, entry, channels, secondary), (height, width)
     y0, y1, x0, x1 = (int(v) for v in window)
     image = read_frame_channels(group, entry, z_projection="max", window=(y0, y1, x0, x1))
     planes = []

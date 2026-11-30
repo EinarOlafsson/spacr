@@ -256,7 +256,7 @@ def test_the_decode_qc_phase_trains_the_false_call_model_from_the_cache(tmp_path
     from spacr import ops_sbs
 
     monkey = pytest.MonkeyPatch()
-    monkey.setattr(ops_sbs, "decoy_library", lambda library, k=4: decoys)
+    monkey.setattr(ops_sbs, "decoy_library", lambda library, k=4, seed=1: decoys)
     try:
         report = ops_decode.run_decode_qc(db, "P", ["A1"], settings, guides)
     finally:

@@ -254,7 +254,7 @@ def test_the_decode_rule_carries_the_weighting_only_when_on():
     assert on["read_weight"]["neighbour_discount"] == 0.25
     assert on["read_weight"]["distance_weight"] == "off"
     with pytest.raises(ValueError, match="decode rules"):
-        decode_rule({"ops_read_distance_weight": "decay"})
+        decode_rule({"ops_read_distance_weight": "decay", "ops_decoy_library_k": 0})
     with pytest.raises(ValueError, match="ops_read_distance_weight"):
         decode_rule({"ops_decode_preset": "rule_a_s2", "ops_read_distance_weight": "near"})
 

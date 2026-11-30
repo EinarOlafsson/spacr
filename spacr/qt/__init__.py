@@ -832,6 +832,11 @@ def run(argv: list[str] | None = None) -> int:
 
         return store_main(list(argv[1:]))
 
+    if argv and argv[0] == "migrate":
+        from ..cli_migrate import main as migrate_main
+
+        return migrate_main(list(argv[1:]))
+
     from . import timing as _timing
 
     _timing.begin()
