@@ -32,6 +32,8 @@ from .ops_settings import OPS_DEFAULTS, ops_setting
 import numpy as np
 
 from .checkpoint import _atomic_json
+from .ops_field_cache import (cache_folder_exists, field_cache_sites,
+                              load_field_cache)
 from .point_ownership import cell_ids, ownership_of
 
 #: The settings that reproduce "rule (a) + S2", the final decode rule of the
@@ -576,7 +578,9 @@ def ring_cells_or_aside(rule: Mapping[str, Any], paths: Sequence[str],
     """
     if not (rule.get("ring") or {}).get("require_cell_label") or stored_cells or not paths:
         return rule
-    with np.load(paths[0]) as stored:
+    from .ops_field_cache import load_field_cache
+
+    with load_field_cache(paths[0]) as stored:
         if "cell_labels" in stored.files:
             return rule
     return ring_without_cells(rule, "the field caches hold no SBS cell labels and no "
@@ -4016,7 +4020,9 @@ def _cached_evidence(path: str, rule: Mapping[str, Any],
         none are given.
     :returns: the evidence, every array read into memory.
     """
-    with np.load(path) as stored:
+    from .ops_field_cache import load_field_cache
+
+    with load_field_cache(path) as stored:
         evidence = {key: stored[key] for key in stored.files}
     if _read_assignment_of(rule) == "cell_mask":
         evidence = _stored_cell_evidence(evidence, int(os.path.basename(path)[4:8]), cells)
@@ -4166,9 +4172,9 @@ def _cache_paths(cache_folder: str, sites: Optional[Sequence[int]] = None) -> Li
     :returns: the paths.
     """
     wanted = None if sites is None else {int(s) for s in sites}
-    return sorted(os.path.join(cache_folder, name) for name in os.listdir(cache_folder)
-                  if name.startswith("site") and name.endswith(".npz")
-                  and (wanted is None or int(name[4:8]) in wanted))
+    return [os.path.join(cache_folder, f"site{site:04d}.npz")
+            for site in field_cache_sites(cache_folder)
+            if wanted is None or site in wanted]
 
 
 def decode_cached_well(cache_folder: str, settings: Mapping[str, Any],
@@ -4276,7 +4282,7 @@ def _fit_bleed_model(paths: Sequence[str], rule: Mapping[str, Any], library: Seq
     def fields():
         """Each field cache in turn, without its pixels, so one field is held at a time."""
         for path in paths:
-            with np.load(path) as stored:
+            with load_field_cache(path) as stored:
                 z = {key: stored[key] for key in stored.files
                      if not key.startswith(("pix_", "f_"))}
             absent = [key for key in CACHE_NUCLEUS_KEYS if key not in z]
@@ -4458,7 +4464,7 @@ def _watched_objects(path: str) -> np.ndarray:
         may hold a split read of (:func:`_split_reads`), before the read
         threshold and the barcode match.
     """
-    with np.load(path) as stored:
+    with load_field_cache(path) as stored:
         first = np.asarray(stored["id0"])
         mask = ~np.asarray(stored["owned0"], bool) & (np.asarray(stored["gap"])[:, 0] < 0) \
             & (first >= 0)
@@ -5643,7 +5649,7 @@ def _neighbour_keys(evidence: Mapping[str, Any]) -> Tuple[str, ...]:
 
 def save_field_cache(folder: str, site: int, evidence: Mapping[str, np.ndarray],
                      objects: Optional[Mapping[str, Any]] = None) -> str:
-    """Write one field's evidence as ``site<NNNN>.npz``.
+    """Write one field's evidence into the ``decode_cache.zarr`` store (item 1079).
 
     :param folder: the well's cache folder, created.
     :param site: the site.
@@ -5654,16 +5660,15 @@ def save_field_cache(folder: str, site: int, evidence: Mapping[str, np.ndarray],
         stores the evidence alone, as caches did before.
     :returns: the path written.
     """
-    os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, f"site{int(site):04d}.npz")
+    from .ops_field_cache import save_field_arrays
+
     stored = dict(evidence)
     if objects is not None:
         stored.update({
             "nuc_ids": np.asarray(objects["ids"], np.int64).reshape(-1),
             "nuc_centroids": np.asarray(objects["centroids"], np.float64).reshape(-1, 2),
             "nuc_areas": np.asarray(objects["areas"], np.float64).reshape(-1)})
-    np.savez_compressed(path, **stored)
-    return path
+    return save_field_arrays(folder, site, stored)
 
 
 def cached_neighbours(evidence: Mapping[str, Any], reach: float) -> Dict[int, set]:
@@ -6588,12 +6593,11 @@ def _cached_fields(destination: str, plate: str, wells: Sequence[str]):
     fields = []
     for well in sorted(wells):
         folder = os.path.join(destination, well, "decode_cache")
-        if not os.path.isdir(folder):
+        if not cache_folder_exists(folder):
             continue
-        for name in sorted(os.listdir(folder)):
-            if name.startswith("site") and name.endswith(".npz"):
-                fields.append({"plate": plate, "well": well, "site": int(name[4:8]),
-                               "z": np.load(os.path.join(folder, name))})
+        for site in field_cache_sites(folder):
+            fields.append({"plate": plate, "well": well, "site": site,
+                           "z": load_field_cache(os.path.join(folder, f"site{site:04d}.npz"))})
     return fields
 
 
