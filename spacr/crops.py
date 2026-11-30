@@ -1958,12 +1958,11 @@ def crop_view(pixels: np.ndarray, mask: Optional[np.ndarray], view: CropView, *,
 def _legacy_window(arr: np.ndarray, mask: np.ndarray, origin: Tuple[int, int],
                    size: Tuple[int, int]) -> np.ndarray:
     """The object's pixels alone in a ``(width, height)`` window on its mask centroid."""
-    from scipy import ndimage
-
     width, height = int(size[0]), int(size[1])
     y0, x0 = int(origin[0]), int(origin[1])
     arr = np.where(np.asarray(mask)[..., None] != 0, arr, 0).astype(arr.dtype, copy=False)
-    cy, cx = ndimage.center_of_mass(np.asarray(mask).astype(np.uint8))
+    ys, xs = np.nonzero(mask)
+    cy, cx = float(ys.astype(np.int64).sum()) / ys.size, float(xs.astype(np.int64).sum()) / xs.size
     start_y = int(np.round(cy + y0)) - height // 2
     start_x = int(np.round(cx + x0)) - width // 2
     out = np.zeros((height, width, arr.shape[2]), arr.dtype)
