@@ -16495,7 +16495,8 @@ def _well_provenance(settings: Mapping[str, Any], phases: Sequence[str],
         (whether ``gpu_deterministic`` was on, item 1047), ``cellpose_models`` (role to path, md5, model name) and
         ``segment_flatfield_md5`` (channel to md5, or None when the fields
         were segmented on raw pixels). A phase this run did not run leaves
-        what an earlier run of the well recorded.
+        what an earlier run of the well recorded, and a decode revote
+        (item 1103) keeps every role and adds ``revote``.
     """
     block = dict(report.get("provenance") or {})
     models = dict(block.get("cellpose_models") or {})
@@ -16508,7 +16509,13 @@ def _well_provenance(settings: Mapping[str, Any], phases: Sequence[str],
     if cells and not cells.get("reused"):
         made.append("sbs_cells")
     ran = _run_provenance(settings, made)
-    if ("decode" in phases or "sbs_cells" in phases) and not cells:
+    stamp = (report.get("decode") or {}).get("revote")
+    if stamp:
+        # Item 1103: a revote calls the fields again and makes no masks, so
+        # every role an earlier run recorded stays as it was; only the stamp
+        # is added.
+        block["revote"] = stamp
+    elif ("decode" in phases or "sbs_cells" in phases) and not cells:
         models.pop("sbs_cells", None)
     if "sbs_cells" in ran:
         ran["sbs_cells"]["made_by"] = cells.get("made_by", "decode")
