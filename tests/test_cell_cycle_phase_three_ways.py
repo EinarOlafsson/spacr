@@ -371,7 +371,8 @@ def _truth_for(table, truths):
 def test_measure_writes_the_phase_column_and_the_per_well_fractions(
         tmp_path):
     merged, truths = _write_plate(tmp_path)
-    measure.measure_crop(_measure_settings(merged, plot=True))
+    # 156 nuclei are too few for a resolved local G2 fit (item 1097): keep the crossing gate.
+    measure.measure_crop(_measure_settings(merged, plot=True, cell_cycle_s_g2_gate="crossing"))
 
     db = tmp_path / "measurements" / "measurements.db"
     with store_sql.connect(db) as conn:

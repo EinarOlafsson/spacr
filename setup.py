@@ -433,6 +433,7 @@ setup(
             'spacr-server=spacr.qt:run_without_setup',
             'spacr-tutorial=spacr.qt.tutorial.__main__:main',
             'spacr-repro=spacr.cli_repro:main',
+            'spacr-migrate=spacr.cli_migrate:main',
             'spacr-workspace=spacr.cli_workspace:main',
             'spacr-make-masks=spacr.cli_make_masks:main',
             'spacr-run=spacr.cli:main',

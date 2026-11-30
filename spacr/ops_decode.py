@@ -23,10 +23,11 @@ from __future__ import annotations
 
 import json
 import os
+import logging
 import warnings
 from functools import lru_cache
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
-from .ops_settings import ops_setting
+from .ops_settings import OPS_DEFAULTS, ops_setting
 
 import numpy as np
 
@@ -75,6 +76,17 @@ RULE_A_S2: Dict[str, Any] = {
 #: The presets ``ops_decode_preset`` may name.
 DECODE_PRESETS: Dict[str, Dict[str, Any]] = {"rule_a_s2": RULE_A_S2}
 
+_LOG = logging.getLogger(__name__)
+
+#: Decoys per guide a decode matches by default (item 1098), read from
+#: ``spacr.ops_settings.OPS_DEFAULTS``, where the value lives. A decode with
+#: none cannot report a false-call rate.
+DEFAULT_DECOY_LIBRARY_K = OPS_DEFAULTS["ops_decoy_library_k"]
+
+#: The seed of the decoy shuffle, made explicit (item 1098); it is the seed of
+#: ``spacr.ops_sbs.decoy_library`` and of the decode-yield study (item 873).
+DECOY_SEED = 1
+
 #: The defaults of the decode keys this module reads, which are the
 #: behaviour before item 873: every new rule off.
 _DEFAULTS: Dict[str, Any] = {
@@ -101,7 +113,7 @@ _DEFAULTS: Dict[str, Any] = {
     "ops_pixel_quality": 0.1,
     "ops_pixel_ownership": "read_rule",
     "ops_pixel_footprint": 5.0,
-    "ops_decoy_library_k": 0,
+    "ops_decoy_library_k": DEFAULT_DECOY_LIBRARY_K,
     "ops_fdr_scale": 1.268,
     "ops_decode_skip_unplaced_sites": True,
     "ops_store_field_cache": False,
@@ -3679,6 +3691,23 @@ def _fdr_by_source(field_stats, real: int, decoy: int, k: int,
     return out
 
 
+def _fdr_measurability(report: Mapping[str, Any]) -> Dict[str, Any]:
+    """Whether a decode report holds a false-call rate, and why not (item 1098).
+
+    :param report: the report with ``decoy_library_k`` and ``fdr_per_100``.
+    :returns: ``fdr_measurable`` and, when False, ``fdr_unmeasurable_reason``.
+    """
+    if int(report.get("decoy_library_k") or 0) < 1:
+        return {"fdr_measurable": False,
+                "fdr_unmeasurable_reason": "no decoys: ops_decoy_library_k is 0"}
+    value = report.get("fdr_per_100")
+    if value is None or not np.isfinite(float(value)):
+        return {"fdr_measurable": False,
+                "fdr_unmeasurable_reason": "the false-call rate is not a number "
+                                           "(no real calls to divide by)"}
+    return {"fdr_measurable": True}
+
+
 def fdr_report(field_stats, *, plate: str, well: str, k: int, scale: float,
                skipped_sites: Sequence[int] = (), calibration=None) -> Dict[str, Any]:
     """The decoy FDR report for one well.
@@ -3707,6 +3736,7 @@ def fdr_report(field_stats, *, plate: str, well: str, k: int, scale: float,
             "fdr_per_100": round(fdr(real, decoy, k, scale), 3) if k else None,
             "decoy_library_k": int(k), "fdr_scale": float(scale),
             "skipped_sites": sorted(int(s) for s in skipped_sites)}
+    report.update(_fdr_measurability(report))
     report.update(_fdr_by_source(field_stats, real, decoy, k, scale))
 
     if calibration:
@@ -4064,7 +4094,8 @@ def _cached_rule(resolved: Mapping[str, Any], library: Sequence[str], *,
                  "single_read_quality": float(single_read_quality),
                  "pixel_quality": float(pixel_quality)})
     library = sorted(set(library))
-    decoys = decoy_library(library, k=int(rule["decoy_k"])) if rule["decoy_k"] > 0 else []
+    decoys = (decoy_library(library, k=int(rule["decoy_k"]), seed=DECOY_SEED)
+              if rule["decoy_k"] > 0 else [])
     crosstalk = str(resolved.get("ops_crosstalk") or "none")
     return rule, library, decoys, crosstalk
 
@@ -5490,6 +5521,12 @@ def write_well_reports(db: str, plate: str, well: str, decoded: Sequence[Mapping
                         scale=float(rule['fdr_scale']), skipped_sites=skipped_sites,
                         calibration=calibration)
     report["split_read_concordance"] = _well_split_concordance(decoded, rule)
+    if not report.get("fdr_measurable"):
+        _LOG.warning(
+            "well %s: the false-call rate cannot be measured (%s). Set "
+            "ops_decoy_library_k to 1 or more (4 is the default) to measure it; "
+            "decode_fdr_%s.json records fdr_measurable false.",
+            well, report.get("fdr_unmeasurable_reason"), well)
     calibration_paths = {}
     if calibration and (str(calibration['method']).startswith('never')
                         or str(calibration.get('requested_method', '')).startswith('never')):
@@ -6571,7 +6608,7 @@ def run_decode_qc(db: str, plate: str, wells: Sequence[str],
         if not fields:
             raise ValueError("ops_decode_qc needs the field evidence the decode "
                              "stores with ops_decode_qc on; decode again with it")
-        decoys = decoy_library(library, k=max(rule["decoy_k"], 1))
+        decoys = decoy_library(library, k=max(rule["decoy_k"], 1), seed=DECOY_SEED)
         _, cells = false_call_tables(fields, library, decoys)
         chosen = settings.get("ops_decode_qc_features")
         features = ([f.strip() for f in str(chosen).split(",") if f.strip()]

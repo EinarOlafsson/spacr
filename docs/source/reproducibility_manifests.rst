@@ -425,6 +425,10 @@ default after a higher-numbered item takes the next free number:
   during version 959 (2026-11-24), so files stamped 960 to 989 get '0.6'
   and files stamped 959 or lower get '0.5'. The pixels are the same; only
   the metadata differs. 989 is reserved for item 1061f.
+- 996 (item 1098, decoys on by default): ``ops_decoy_library_k`` is 4, so a
+  decode matches decoy barcodes and reports a false-call rate. Files stamped
+  995 or lower get 0 and replay without decoys; they log a warning and
+  record ``fdr_measurable`` false in ``decode_fdr_<well>.json``.
 
 Public API
 ----------
