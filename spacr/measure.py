@@ -10169,7 +10169,7 @@ def _fit_dna_content(content, *, gates=None, max_iter=300, tol=1e-7, diagnostics
 
 
 def _dna_fit_sanity(fit, *, reference=None, draws=_DNA_SANITY_BOOT_DRAWS,
-                    seed=0, boot_limit=_DNA_SANITY_BOOT_RANGE_PT):
+                    seed=0, boot_limit=None):
     """S6b, the sanity check of one DNA fit (item 1097).
 
     FAIL when any of: a G1, S or G2 share below 0.5 % while the G2 peak is
@@ -10194,13 +10194,14 @@ def _dna_fit_sanity(fit, *, reference=None, draws=_DNA_SANITY_BOOT_DRAWS,
         percent from the base card's ``reference.S6b``.
     :param draws: bootstrap redraws.
     :param seed: the redraw seed.
-    :param boot_limit: the largest S range in points.
+    :param boot_limit: the largest S range in points; None is 2.
     :returns: a dict with ``status`` (``'PASS'``, ``'WARN'``, ``'FAIL'`` or
         ``'SKIPPED'``), ``passed`` (True, False or None), ``reasons``,
         ``S``, ``G2``, ``G1``, ``s_range``, ``g2_range``, ``gate_c``,
         ``c2_c``, ``s2_c``, ``gate_offset_sd``, ``crossing_missing``,
         ``g2_resolved``, ``w_g2`` and ``n_g2_share``.
     """
+    boot_limit = _DNA_SANITY_BOOT_RANGE_PT if boot_limit is None else boot_limit
     nan = float('nan')
     loc = getattr(fit, 'local', None)
     gate_method = getattr(fit, 'gate_method', 'crossing')
@@ -10208,7 +10209,7 @@ def _dna_fit_sanity(fit, *, reference=None, draws=_DNA_SANITY_BOOT_DRAWS,
     fine = getattr(fit, 'fine', None)
     out = {'status': 'SKIPPED', 'passed': None, 'reasons': [], 'S': nan,
            'G2': nan, 'G1': nan, 's_range': nan, 'g2_range': nan,
-           'gate_c': float(fit.c_value(fit.gates[1])), 'c2_c': nan,
+           'gate_c': float(2.0 * fit.gates[1] / fit.g1), 'c2_c': nan,
            's2_c': nan, 'gate_offset_sd': nan,
            'crossing_missing': crossing_missing,
            'g2_resolved': False, 'w_g2': float(fit.weights[2]),
@@ -10223,7 +10224,7 @@ def _dna_fit_sanity(fit, *, reference=None, draws=_DNA_SANITY_BOOT_DRAWS,
     out['g2_resolved'] = resolved
     local_method = gate_method == 'local_g2'
     if loc:
-        out['c2_c'] = float(fit.c_value(loc['c2']))
+        out['c2_c'] = float(2.0 * loc['c2'] / fit.g1)
         out['s2_c'] = float(2.0 * loc['s2'] / fit.g1)
         out['n_g2_share'] = 100.0 * loc['n_g2'] / max(loc['total'], 1e-12)
         out['gate_offset_sd'] = float((fit.gates[1] - loc['c2']) / loc['s2'])

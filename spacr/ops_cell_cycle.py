@@ -1486,7 +1486,7 @@ def _report_html(path: str, plate: str, checks: pd.DataFrame, counts: pd.Series,
                 "prometaphase; metaphase; ana_telo_cyto (anaphase, telophase and cytokinesis); "
                 "telophase_daughters (the two 2N daughters); artefact. CI: 95 % "
                 "field-bootstrap confidence interval. NT: non-targeting.")) + "</p>",
-            f"<h2>{esc(tr('Self-checks'))}</h2>", table(report_checks, [v is False for v in map(_verdict, report_checks['passed'])] if (report_checks['check'] == 'S6b').any() else None),
+            f"<h2>{esc(tr('Self-checks'))}</h2>", table(report_checks, [c == 'S6b' and _verdict(v) is False for c, v in zip(report_checks['check'], report_checks['passed'])] if (report_checks['check'] == 'S6b').any() else None),
             "<p>" + esc(tr("Collapsed: {stages}", stages=", ".join(failed) or tr("none")))
             + "</p>",
             *stage_judgements,

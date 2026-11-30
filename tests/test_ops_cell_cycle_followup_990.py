@@ -6,6 +6,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
+@pytest.fixture(autouse=True)
+def _small_planted_wells_are_not_judged_on_the_s6b_redraws(monkeypatch):
+    """The planted plates have a few hundred nuclei, so the S6b redraw range (item 1097) is wide."""
+    monkeypatch.setattr("spacr.measure._DNA_SANITY_BOOT_RANGE_PT", 100.0)
+
 
 @pytest.fixture
 def normalization_case(monkeypatch):

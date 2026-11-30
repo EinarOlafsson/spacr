@@ -10,6 +10,11 @@ import pytest
 
 from spacr import ops_cell_cycle as cc
 
+@pytest.fixture(autouse=True)
+def _small_planted_wells_are_not_judged_on_the_s6b_redraws(monkeypatch):
+    """The planted plates have a few hundred nuclei, so the S6b redraw range (item 1097) is wide."""
+    monkeypatch.setattr("spacr.measure._DNA_SANITY_BOOT_RANGE_PT", 100.0)
+
 
 def _well_checks(poor_fit):
     """Judge an actual seeded DNA histogram against a known two-peak mixture."""
