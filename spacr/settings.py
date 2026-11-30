@@ -2125,6 +2125,7 @@ def get_measure_crop_settings(settings=None):
     settings.setdefault('cell_cycle_field_centre', False)
     settings.setdefault('cell_cycle_field_min_cells', 50)
     settings.setdefault('cell_cycle_fit_group', 'plate')
+    settings.setdefault('cell_cycle_s_g2_gate', 'local_g2')
     settings.setdefault('cell_cycle_mitotic_column', '')
     settings.setdefault('wound_closure', False)
     settings.setdefault('wound_source', 'texture')
@@ -2668,7 +2669,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 995
+SETTINGS_SCHEMA_VERSION = 997
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2752,6 +2753,7 @@ DEFAULT_CHANGES = {
     990: {'ome_zarr_ngff_version': '0.6'},
     993: {'ops_storage': 'current'},
     995: {'crop_store': 'h5_shards'},
+    997: {'cell_cycle_s_g2_gate': 'crossing'},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3324,6 +3326,16 @@ def _fold_older_defaults(settings, version, known=None):
     the same rows (item 974 proof). The row records what the file ran with,
     and the fold names the setting and where the tables now go. 989 is item
     1061f, 990 item 1007, 991 item 1077, 992 item 1089.
+
+    Version 997 (provisional; renumbered at landing) is item 1097: the S/G2
+    cut of the DNA-content fit (``cell_cycle_s_g2_gate``) is now the local G2
+    fit, ``'local_g2'``. Before it was the point where the fitted G2 density
+    reaches the S density, ``'crossing'``, which falls to the far tail when a
+    small or broad G2 peak never rises above the late-S plateau and then calls
+    that plateau G2 (plate A, A1: S 22 % to 14 %, G2 3 % to 14 %). Files
+    stamped below 997 get ``'crossing'``, so their phases are unchanged; the
+    new S6b check still reports on them. Measure's own cell-cycle step and the
+    OPS cell-cycle phase share the one fit, so both change under the setting.
 
     :param settings: the file's settings under today's names, edited in
         place.
@@ -5186,6 +5198,7 @@ expected_types = {
     "cell_cycle_field_centre": bool,
     "cell_cycle_field_min_cells": int,
     "cell_cycle_fit_group": str,
+    "cell_cycle_s_g2_gate": str,
     "cell_cycle_mitotic_column": str,
     "wound_closure": bool,
     "wound_source": str,
@@ -6757,6 +6770,7 @@ tooltips = {
     "cell_cycle_field_centre": "(bool) - Centre every field on its own G1 peak before the DNA-content fit, so differences in DNA-stain brightness between fields do not broaden the G1 and G2 peaks. Each field's G1 peak is found on its non-mitotic nuclei and shifted onto the median peak of its plate or well (cell_cycle_fit_group); a field with fewer than cell_cycle_field_min_cells such nuclei is not shifted. Writes field_offset_log2 and dna_content_centred per nucleus and the fitted peaks per group to measurements.db:cell_cycle_fit. Default False.",
     "cell_cycle_field_min_cells": "(int) - The non-mitotic nuclei a field needs before cell_cycle_field_centre shifts it; fields with fewer keep their DNA content as measured. Default 50.",
     "cell_cycle_fit_group": "(str) - Which nuclei share one DNA-content fit: plate fits each plate (and time point) once; well fits every well on its own, which follows staining differences between wells. Default plate.",
+    "cell_cycle_s_g2_gate": "(str) - How the S/G2 cut of the DNA-content fit is placed. local_g2 counts G2 with a local fit of its peak on the late-S plateau and puts the cut above exactly that many nuclei, so a small or broad G2 peak no longer sends the whole late S to G2; crossing puts it where the fitted G2 density reaches the S density, as before 997, and falls to the far tail when it never does. The check S6b (DNA fit sanity) flags a fit whose cut is far from the G2 peak, whose G2 is not resolved, or whose S share is unstable. Files written before settings version 997 replay crossing. Default local_g2.",
     "cell_cycle_mitotic_column": "(str) - A True/False column of the nucleus table that marks mitotic nuclei, for example the call of a trained mitotic classifier. These nuclei are called M and are left out of the field peaks and the DNA-content fit, and cell_cycle_mitotic_ratio is then not used. Blank calls M from chromatin condensation as before. Default blank.",
     'intensity_calibration': '(bool) - Calibrate intensities before measuring, using beads or reference wells acquired in each imaging session. By default each plate is a session. An optional sessions CSV assigns fields independently of plates; an external bead folder can supply the reference images. Gains match the selected reference session or plate; blank choices keep the first-by-name default. The existing camera-offset gain method is unchanged. Gains and reference content identities are recorded in measurements.db:intensity_rescale. Default False.',
     'intensity_calibration_wells': "(list or None) - Wells holding the same calibration sample in each acquisition session, such as ['A01'] or ['A01', 'P24']. References come from the selected external bead folder, or otherwise the measured merged folder. Every measured session must have a usable reference field. In-source reference wells are measured like any other well. Default None.",
@@ -7672,7 +7686,7 @@ categories = {
         "cell_cycle_fucci_channels", "cell_cycle_labels", "cell_cycle_model",
         "cell_cycle_epochs", "cell_cycle_field_centre",
         "cell_cycle_field_min_cells", "cell_cycle_fit_group",
-        "cell_cycle_mitotic_column",
+        "cell_cycle_mitotic_column", "cell_cycle_s_g2_gate",
     ],
 
     "Wound Closure α": [

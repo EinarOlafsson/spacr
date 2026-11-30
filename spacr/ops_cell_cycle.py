@@ -689,7 +689,9 @@ def _dna_phases(cells: pd.DataFrame, settings: Mapping[str, Any], mitotic: np.nd
     """G1 / S / G2 of every cell from item 995's field-centred DNA fit (the one call into 995).
 
     :param cells: ``_dna_integrated``, ``well`` and ``site`` per cell.
-    :param settings: read for ``cell_cycle_field_min_cells`` (default 50).
+    :param settings: read for ``cell_cycle_field_min_cells`` (default 50) and
+        ``cell_cycle_s_g2_gate`` (default ``'local_g2'``, item 1097; the same
+        shared fit as Measure's cell-cycle step).
     :param mitotic: True for the cells the model calls mitotic, g2_prophase or artefact;
         they stay out of the field modes and the fit, as do the cells the cell table's
         DNA-rule ``mitotic`` column flags (when present), through
@@ -704,7 +706,8 @@ def _dna_phases(cells: pd.DataFrame, settings: Mapping[str, Any], mitotic: np.nd
         mitotic, cells["mitotic"] if "mitotic" in cells.columns else None)
     min_cells = int(settings.get("cell_cycle_field_min_cells") or 50)
     return dna_phases(table, dna="_dna_integrated", group="well", field="site",
-                      mitotic="mitotic", min_cells=min_cells, capture_diagnostics=True)
+                      mitotic="mitotic", min_cells=min_cells, capture_diagnostics=True,
+                      gate_method=settings.get("cell_cycle_s_g2_gate") or None)
 
 
 def _fit_quality(content: np.ndarray, fit) -> Tuple[float, float]:
@@ -728,14 +731,23 @@ def _s6_population_diagnostics(cells, dna, fits):
     :param cells: full OPS reference cells with their well labels.
     :param dna: current centred DNA values, in the same row order.
     :param fits: current fixed fits and optional exact fit-population records.
-    :returns: diagnostic rows only; missing retained populations remain unavailable.
+    :returns: diagnostic rows only (with the S6b fit fields ``w_G2``, ``n_G2_share``,
+        ``gate_C``, ``c2_C``, ``gate_offset_sd`` and ``crossing_missing``); missing retained
+        populations remain unavailable.
         No model is fitted and no production verdict is calculated or changed.
     """
+    from .measure import _dna_fit_sanity
+
     rows = []
     centred = dna["dna_content_centred"].to_numpy(float)
     wells = cells["well"].astype(str).to_numpy()
     for well, info in fits.items():
         fit = info["fit"]
+        verdict = _dna_fit_sanity(fit, draws=0)
+        sanity = {"w_G2": verdict["w_g2"], "n_G2_share": verdict["n_g2_share"],
+                  "gate_C": verdict["gate_c"], "c2_C": verdict["c2_c"],
+                  "gate_offset_sd": verdict["gate_offset_sd"],
+                  "crossing_missing": verdict["crossing_missing"]}
         recorded = info.get("diagnostics") or {}
         populations = (("fit_mask", recorded.get("fit_mask_content")),
                        ("trimmed", recorded.get("trimmed_content")),
@@ -746,7 +758,7 @@ def _s6_population_diagnostics(cells, dna, fits):
             values = np.asarray([] if values is None else values, dtype=float)
             finite = values[np.isfinite(values)]
             r2, ratio = _fit_quality(values, fit)
-            rows.append({"well": str(well), "population": population,
+            rows.append({**sanity, "well": str(well), "population": population,
                          "scope": "pooled" if info.get("pooled") else "well",
                          "cells": len(values) if available else None,
                          "finite_cells": len(finite) if available else None,
@@ -756,7 +768,8 @@ def _s6_population_diagnostics(cells, dna, fits):
                          "trim_low": float(bounds[0]), "trim_high": float(bounds[1])})
     frame = pd.DataFrame(rows, columns=["well", "population", "scope", "cells", "finite_cells",
                                        "dna_min", "dna_max", "r2", "g2_g1", "available",
-                                       "trim_low", "trim_high"])
+                                       "trim_low", "trim_high", "w_G2", "n_G2_share", "gate_C",
+                                       "c2_C", "gate_offset_sd", "crossing_missing"])
     for name in ("cells", "finite_cells"):
         frame[name] = frame[name].astype("Int64")
     return frame
@@ -1056,9 +1069,39 @@ def self_checks(cells: pd.DataFrame, stages: pd.DataFrame, dna: pd.DataFrame,
                           if ratio_ok else
                           tr("lowest fit R2; G2/G1 {low}-{high} (pass {lo}-{hi}); ratio out of "
                              "range", **span))})
+    rows.extend(_s6b_rows(fits, card, seed))
     frame = pd.DataFrame(rows)
     frame.attrs["samples"] = samples
     return frame
+
+
+def _s6b_rows(fits: Mapping[str, Any], card: Mapping[str, Any], seed: int) -> List[Dict[str, Any]]:
+    """S6b, DNA fit sanity: one row per well (item 1097; :func:`spacr.measure._dna_fit_sanity`).
+
+    FAIL: a phase share below 0.5 % while G2 is resolved, the S/G2 gate outside
+    ``[c2 - 2.5 s2, c2 + 0.5 s2]``, the S/G2 crossing missing (``'crossing'`` gate only), the
+    bootstrap 95 % range of the S share above 2 points, S or G2 outside the card's
+    ``reference.S6b`` interval, or the local G2/G1 outside 1.75-2.25. WARN: G2 not resolved
+    (its share is reported as measured). ``value`` is the S bootstrap range in points.
+    """
+    from .measure import _DNA_SANITY_BOOT_RANGE_PT, _dna_fit_sanity
+    from .qt.i18n import tr
+
+    reference = ((card or {}).get("reference") or {}).get("S6b")
+    rows = []
+    for well, info in fits.items():
+        verdict = _dna_fit_sanity(info["fit"], reference=reference, seed=seed)
+        reasons = "; ".join(verdict["reasons"])
+        rows.append({"check": "S6b", "well": str(well), "stages": "S,G2",
+                     "value": verdict["s_range"], "control": verdict["gate_offset_sd"],
+                     "threshold": _DNA_SANITY_BOOT_RANGE_PT, "passed": verdict["passed"],
+                     "status": verdict["status"],
+                     "note": tr("DNA fit sanity: S {s} %, G2 {g} %, gate {gate} C, G2 peak {c2} C; "
+                                "S bootstrap range {rng} points", s=f"{verdict['S']:.1f}",
+                                g=f"{verdict['G2']:.1f}", gate=f"{verdict['gate_c']:.2f}",
+                                c2=f"{verdict['c2_c']:.2f}", rng=f"{verdict['s_range']:.2f}")
+                     + (": " + reasons if reasons else "")})
+    return rows
 
 
 def _verdict(value: Any) -> Optional[bool]:
@@ -1077,12 +1120,14 @@ def failed_stages(checks: pd.DataFrame) -> List[str]:
     failing with S4 passing collapse to ``mitotic`` only, and S4 failing too collapses
     ``mitotic`` to ``G2/M``. S5 failing collapses prometaphase and metaphase. S6 failing on
     its R² collapses G1, S and G2; on its G2/G1 ratio only, S and G2 become ``S/G2``
-    (written as the failed stage ``'S/G2'``). A skipped check collapses nothing.
+    (written as the failed stage ``'S/G2'``). S6b (DNA fit sanity, one row per well, item 1097)
+    failing in any well also makes S and G2 ``S/G2``. A skipped check collapses nothing.
 
     :param checks: from :func:`self_checks`.
     :returns: the failed stages, sorted.
     """
-    state = {row.check: _verdict(row.passed) for row in checks.itertuples()}
+    state = {row.check: _verdict(row.passed) for row in checks.itertuples()
+             if row.check != "S6b"}
     out = set()
     if state.get("S1") is False or state.get("S5") is False:
         out |= {"prometaphase", "metaphase"}
@@ -1098,6 +1143,8 @@ def failed_stages(checks: pd.DataFrame) -> List[str]:
             out.add("S/G2")
         else:
             out |= {"G1", "S", "G2"}
+    if any(_verdict(v) is False for v in checks.loc[checks["check"] == "S6b", "passed"]):
+        out.add("S/G2")
     return sorted(out)
 
 
@@ -1230,9 +1277,16 @@ def _options(settings: Mapping[str, Any]) -> Dict[str, Any]:
             "labels": str(settings.get("ops_cell_cycle_labels") or "")}
 
 
-def _html_table(frame: pd.DataFrame) -> str:
-    """An HTML table of a frame, four significant digits."""
-    return frame.to_html(index=False, float_format=lambda v: f"{v:.4g}", na_rep="")
+def _html_table(frame: pd.DataFrame, red: Optional[Sequence[bool]] = None) -> str:
+    """An HTML table of a frame, four significant digits; rows flagged in ``red`` are red."""
+    html = frame.to_html(index=False, float_format=lambda v: f"{v:.4g}", na_rep="")
+    if red is None or not any(red):
+        return html
+    head, _, body = html.partition("<tbody>")
+    parts = body.split("<tr>")
+    rows = [parts[0]] + [("<tr style=\"color:#b00020\">" if flagged else "<tr>") + part
+                         for flagged, part in zip(red, parts[1:])]
+    return head + "<tbody>" + "".join(rows)
 
 
 def _png_data(figure) -> str:
@@ -1256,7 +1310,11 @@ def _png_data(figure) -> str:
 
 
 def _dna_figure(cells: pd.DataFrame, dna: pd.DataFrame, fits: Mapping[str, Any]) -> str:
-    """Each well's DNA-content histogram with its fitted G1, S and G2 and the gates."""
+    """Each well's DNA-content histogram with its fitted G1, S and G2 and the gates.
+
+    The S/G2 gate is dashed, the local G2 peak (c2 +/- s2) shaded, and the title carries the
+    well's S6b verdict (red when it fails; item 1097).
+    """
     import matplotlib
 
     matplotlib.use("Agg")
@@ -1264,6 +1322,7 @@ def _dna_figure(cells: pd.DataFrame, dna: pd.DataFrame, fits: Mapping[str, Any])
 
     from .figures.bundle import _register_figure_data
     from .figures.style import DATA_ALPHA, SERIES, figure_style
+    from .measure import _dna_fit_sanity
 
     wells = sorted(fits)
     with figure_style("print"):
@@ -1284,7 +1343,13 @@ def _dna_figure(cells: pd.DataFrame, dna: pd.DataFrame, fits: Mapping[str, Any])
                 ax.plot(centres, density[:, k], color=colour, lw=1.0, label=name)
             for gate in fit.gates:
                 ax.axvline(gate, color="#231F20", lw=0.6, ls=(0, (2, 2)))
-            ax.set_title(f"well {well}  G2/G1 {fit.g2 / fit.g1:.2f}", fontsize=8)
+            verdict = _dna_fit_sanity(fit, draws=0)
+            if fit.local is not None and verdict["g2_resolved"]:
+                ax.axvspan(fit.local["c2"] - fit.local["s2"], fit.local["c2"] + fit.local["s2"],
+                           color=SERIES[3], alpha=0.15, lw=0)
+            bad = verdict["passed"] is False
+            ax.set_title(f"well {well}  G2/G1 {fit.g2 / fit.g1:.2f}  S6b {verdict['status']}",
+                         fontsize=8, color="#b00020" if bad else "black")
             ax.set_xlabel("DNA content (field-centred)", fontsize=8)
         axes[0].set_ylabel("cells", fontsize=8)
         axes[0].legend(fontsize=7, frameon=False)
@@ -1401,7 +1466,11 @@ def _report_html(path: str, plate: str, checks: pd.DataFrame, counts: pd.Series,
             "cells": tr("Selected cells"), "finite_cells": tr("Finite cells"),
             "dna_min": tr("Minimum DNA"), "dna_max": tr("Maximum DNA"),
             "r2": tr("Fit R2"), "g2_g1": tr("G2/G1 ratio"), "available": tr("Availability"),
-            "trim_low": tr("Trim lower bound"), "trim_high": tr("Trim upper bound")})
+            "trim_low": tr("Trim lower bound"), "trim_high": tr("Trim upper bound"),
+            "w_G2": tr("G2 weight"), "n_G2_share": tr("Local G2 share (%)"),
+            "gate_C": tr("S/G2 gate (C)"), "c2_C": tr("G2 peak (C)"),
+            "gate_offset_sd": tr("Gate offset (G2 widths)"),
+            "crossing_missing": tr("Crossing missing")})
         diagnostic_sections = [
             "<h2>" + esc(tr("S6 populations: diagnostic, not used for the verdict")) + "</h2>",
             "<p>" + esc(tr(
@@ -1415,7 +1484,7 @@ def _report_html(path: str, plate: str, checks: pd.DataFrame, counts: pd.Series,
                 "prometaphase; metaphase; ana_telo_cyto (anaphase, telophase and cytokinesis); "
                 "telophase_daughters (the two 2N daughters); artefact. CI: 95 % "
                 "field-bootstrap confidence interval. NT: non-targeting.")) + "</p>",
-            f"<h2>{esc(tr('Self-checks'))}</h2>", table(report_checks),
+            f"<h2>{esc(tr('Self-checks'))}</h2>", table(report_checks, [v is False for v in map(_verdict, report_checks['passed'])] if (report_checks['check'] == 'S6b').any() else None),
             "<p>" + esc(tr("Collapsed: {stages}", stages=", ".join(failed) or tr("none")))
             + "</p>",
             *stage_judgements,
@@ -1560,6 +1629,10 @@ def run_cell_cycle_phase(db: str, plate: str, wells: Sequence[str],
                          permutations=permutations, labelled=labelled,
                          arrest_enrichment=arrest_enrichment)
     failed = failed_stages(checks)
+    for row in checks[checks["check"] == "S6b"].itertuples():
+        if row.status in ("FAIL", "WARN"):
+            notes.append(tr("S6b DNA fit sanity {status}, well {well}: {note}",
+                            status=row.status, well=row.well, note=row.note))
     checks.insert(0, "plate", str(plate))
     checks["collapsed"] = ",".join(failed)
     _replace_plate_rows(db, "ops_cell_cycle_checks", checks, plate)
