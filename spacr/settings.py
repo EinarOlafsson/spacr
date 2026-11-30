@@ -2668,7 +2668,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 995
+SETTINGS_SCHEMA_VERSION = 996
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2752,6 +2752,7 @@ DEFAULT_CHANGES = {
     990: {'ome_zarr_ngff_version': '0.6'},
     993: {'ops_storage': 'current'},
     995: {'crop_store': 'h5_shards'},
+    996: {'ops_decoy_library_k': 0},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
