@@ -417,6 +417,7 @@ def test_files_copied_in_one_by_one_give_the_batch_runs_results(
     try:
         result = core.preprocess_generate_masks(dict(
             MASK, src=str(watched), watch_folder=True,
+            mask_image_format="npy",  # item 1080: the old layout, asked for by name
             watch_pipeline="mask_measure",
             watch_measure_settings=str(settings_file),
             watch_settle_seconds=0.3, watch_poll_seconds=0.05,

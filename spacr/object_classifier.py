@@ -41,7 +41,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .crop_source import crop_object
+from .crop_source import crop_object, crop_objects
 
 LOG = logging.getLogger(__name__)
 
@@ -289,10 +289,8 @@ def _crops_for(image: np.ndarray, mask: np.ndarray, labels: Sequence[int], *,
     array = np.asarray(image)
     if array.ndim == 2:
         array = array[:, :, None]
-    return [crop_object(array, np.asarray(mask), int(label),
-                        channels=channels, shape=shape, size=size,
-                        padding=padding)
-            for label in labels]
+    return crop_objects(array, np.asarray(mask), [int(v) for v in labels],
+                        channels=channels, shape=shape, size=size, padding=padding)
 
 
 def classify_objects(image: np.ndarray, mask: np.ndarray, *,

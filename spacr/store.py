@@ -6883,14 +6883,19 @@ def migrate_sqlite(db, *, settings: Optional[Mapping[str, Any]] = None
     found = _legacy_file(os.path.abspath(os.path.expanduser(os.fspath(db))),
                          os.fspath(db) if os.path.isfile(os.fspath(db)) else None)
     from .measure import _measure_store_tables, _write_measure_store
-    from .tabular import read_table
-
     names = _measure_store_tables(found)
     wanted = {}
-    for name in names:
-        frame = read_table(found, table=name, canonicalise=False, report=None)
-        if not frame.empty and "prcfo" in frame.columns:
-            wanted[name] = int(len(frame))
+    import contextlib
+    import sqlite3
+
+    with contextlib.closing(sqlite3.connect(found)) as con:
+        for name in names:
+            quoted = '"' + name.replace('"', '""') + '"'
+            columns = [row[1] for row in con.execute(f"PRAGMA table_info({quoted})")]
+            if "prcfo" in columns:
+                rows = int(con.execute(f"SELECT COUNT(*) FROM {quoted}").fetchone()[0])
+                if rows:
+                    wanted[name] = rows
     report = _write_measure_store(found, dict(settings or {}))
     if report is None:
         raise StoreError(_message("could not write a store project from {path}",

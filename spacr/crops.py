@@ -80,6 +80,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -127,6 +128,9 @@ __all__ = [
     "clear_field_cache",
     "extract_crop",
     "extract_crops",
+    "CropView",
+    "crop_view",
+    "field_percentiles",
     "png_view",
     "mask_dims_from_settings",
     "crop_settings_from_db",
@@ -267,6 +271,117 @@ def _label_planes_digest(array, dims: Sequence[int]) -> str:
     return digest.hexdigest()
 
 
+#: Suffix of the NGFF label images that hold a store field's measured masks:
+#: ``labels/<object class>_measured`` (``cell_measured``, ``cytoplasm_measured``).
+#: Make Masks names its labels by the bare object class, so a measured label
+#: never replaces a segmentation label, and any later write of the field's
+#: segmentation labels drops them with the other labels it replaces.
+MEASURED_LABEL_SUFFIX = "_measured"
+
+
+def _measured_store_field(merged_path: str):
+    """``(store, entry)`` when ``merged_path`` is a plain field of a project fov.ome.zarr, else None.
+
+    A time-lapse (layered) store field is not handled here: it keeps the
+    legacy ``.npz`` record.
+    """
+    store = _image_store()
+    if store is None:
+        return None
+    try:
+        found = store._store_field(merged_path)
+    except (OSError, ValueError):
+        return None
+    if found is None or store._is_layered(found[1]):
+        return None
+    return found
+
+
+def _measured_label_dirs(store_dir, entry) -> list:
+    """The measured label image folders of one store field, sorted by name."""
+    labels = os.path.join(os.fspath(store_dir), entry["key"], "labels")
+    try:
+        names = sorted(n for n in os.listdir(labels)
+                       if n.endswith(MEASURED_LABEL_SUFFIX) and not n.startswith("."))
+    except OSError:
+        return []
+    return [os.path.join(labels, n) for n in names
+            if os.path.isfile(os.path.join(labels, n, "zarr.json"))]
+
+
+def _measured_group_record(folder: str) -> Optional[Dict[str, Any]]:
+    """The ``spacr.measured_masks`` attributes of one measured label image, or None."""
+    try:
+        with open(os.path.join(folder, "zarr.json"), "r", encoding="utf-8") as handle:
+            attrs = json.load(handle).get("attributes", {})
+    except (OSError, ValueError):
+        return None
+    record = (attrs.get("spacr") or {}).get("measured_masks")
+    return record if isinstance(record, dict) else None
+
+
+def _measured_store_record(merged_path: str):
+    """``(record, {label name: folder})`` of a store field's measured labels, or None."""
+    found = _measured_store_field(merged_path)
+    if found is None:
+        return None
+    store_dir, entry = found
+    folders = {os.path.basename(f): f for f in _measured_label_dirs(store_dir, entry)}
+    if not folders:
+        return None
+    record = _measured_group_record(next(iter(folders.values())))
+    if record is None or not all(name in folders for name in record.get("names", ())):
+        return None  # a record half written: treated as no record
+    return record, folders
+
+
+def _write_measured_labels(merged_path: str, found, planes, changed, cytoplasm,
+                           dims, digest) -> str:
+    """Write the measured planes as ``labels/<class>_measured`` of the field (item 1074).
+
+    Goes through the shared label writer (:meth:`PlateWriter.write_labels`,
+    other labels kept, channels untouched). Returns the field's store key.
+    """
+    store = _image_store()
+    store_dir, entry = found
+    layout = store._store_layout(store_dir) or {}
+    role_of = {int(dim): str(role) for role, dim in (layout.get("mask_dims") or {}).items()}
+    names = {dim: f"{role_of.get(dim, f'plane{dim}')}{MEASURED_LABEL_SUFFIX}" for dim in changed}
+    arrays = {names[dim]: np.asarray(planes[dim]) for dim in changed}
+    cyto_name = None
+    if cytoplasm is not None:
+        cyto_name = f"cytoplasm{MEASURED_LABEL_SUFFIX}"
+        arrays[cyto_name] = np.asarray(cytoplasm)
+    for old in _measured_label_dirs(store_dir, entry):
+        if os.path.basename(old) not in arrays:
+            shutil.rmtree(old)
+    _plate, well, field = store.split_field_name(entry["name"])
+    writer = store._label_writer(store_dir, entry)
+    key = writer.write_labels(well, field, arrays, keep_others=True)
+    record = {"measured_masks": {
+        "names": sorted(arrays), "planes": {names[d]: int(d) for d in changed},
+        "cytoplasm": cyto_name, "source_dims": [int(d) for d in dims],
+        "source_digest": digest}}
+    for name in arrays:
+        group = writer.zarr.open_group(str(store_dir / key / "labels" / name),
+                                       mode="a", zarr_format=3)
+        group.attrs.update({"spacr": record})
+    return key
+
+
+def _clear_measured_labels(found) -> None:
+    """Remove a store field's measured labels (the planes equal the field's own)."""
+    store = _image_store()
+    store_dir, entry = found
+    old = _measured_label_dirs(store_dir, entry)
+    if not old:
+        return
+    for folder in old:
+        shutil.rmtree(folder)
+    _plate, well, field = store.split_field_name(entry["name"])
+    store._label_writer(store_dir, entry).write_labels(well, field, {}, keep_others=True)
+
+
 def _write_measured_masks(merged_path: str, planes: Mapping[int, np.ndarray],
                           cytoplasm: Optional[np.ndarray] = None) -> Optional[str]:
     """Record the measured label planes of one field, or clear the record.
@@ -286,10 +401,25 @@ def _write_measured_masks(merged_path: str, planes: Mapping[int, np.ndarray],
     dims = sorted(int(dim) for dim in planes)
     changed = [dim for dim in dims
                if not np.array_equal(np.asarray(on_disk[..., dim]), planes[dim])]
+    found = _measured_store_field(merged_path)
+    if found is not None and any(np.ndim(planes[d]) != 2 for d in dims):
+        found = None
     if not changed and cytoplasm is None:
+        if found is not None:
+            _clear_measured_labels(found)
         if os.path.exists(path):
             os.remove(path)
         return None
+    if found is not None:
+        # Item 1074: the measured masks are NGFF labels of the field in
+        # fov.ome.zarr, not an .npz beside it. A legacy record is superseded.
+        digest = _label_planes_digest(on_disk, dims)
+        del on_disk
+        key = _write_measured_labels(merged_path, found, planes, changed,
+                                     cytoplasm, dims, digest)
+        if os.path.exists(path):
+            os.remove(path)
+        return os.path.join(os.fspath(found[0]), key, "labels")
     arrays = {f"plane_{dim}": np.asarray(planes[dim]) for dim in changed}
     if cytoplasm is not None:
         arrays["cytoplasm"] = np.asarray(cytoplasm)
@@ -311,6 +441,14 @@ def _write_measured_masks(merged_path: str, planes: Mapping[int, np.ndarray],
 
 def _measured_masks_stamp(merged_path: str) -> Optional[Tuple[int, int]]:
     """``(mtime_ns, size)`` of a field's measured-mask record, or ``None``."""
+    found = _measured_store_field(merged_path)
+    if found is not None:
+        files = [os.stat(os.path.join(base, name))
+                 for folder in _measured_label_dirs(*found)
+                 for base, _dirs, names in os.walk(folder) for name in names]
+        if files:
+            return (max(int(st.st_mtime_ns) for st in files),
+                    sum(int(st.st_size) for st in files))
     try:
         st = os.stat(_measured_masks_path(merged_path))
     except OSError:
@@ -346,11 +484,18 @@ def measured_masks_state(merged_path: str) -> str:
     """
     path = _measured_masks_path(merged_path)
     _read_field = _field_reader()
-    if not os.path.isfile(path):
+    stored = _measured_store_record(merged_path)
+    if stored is None and not os.path.isfile(path):
         return "none"
     array = _read_field(merged_path, mmap_mode="r")
     if array.ndim == 4 and array.shape[0] == 1:
         array = array[0]
+    if stored is not None:
+        dims = [int(dim) for dim in stored[0].get("source_dims", ())]
+        if any(not 0 <= dim < int(array.shape[-1]) for dim in dims):
+            return "stale"
+        return ("current" if str(stored[0].get("source_digest")) ==
+                _label_planes_digest(array, dims) else "stale")
     try:
         with np.load(path, allow_pickle=False) as record:
             dims = [int(dim) for dim in record["source_dims"]]
@@ -376,6 +521,21 @@ def _read_measured_masks(merged_path: str, array) -> Dict[Any, np.ndarray]:
     :raises CorruptMergedFile: when the record exists but cannot be read.
     """
     path = _measured_masks_path(merged_path)
+    stored = _measured_store_record(merged_path)
+    if stored is not None:
+        record, folders = stored
+        dims = [int(dim) for dim in record.get("source_dims", ())]
+        if any(not 0 <= dim < int(array.shape[-1]) for dim in dims):
+            return {}
+        if str(record.get("source_digest")) != _label_planes_digest(array, dims):
+            _note_stale_measured_masks(merged_path)
+            return {}
+        image_store = _image_store()
+        out = {int(dim): image_store.read_image(folders[name])
+               for name, dim in record.get("planes", {}).items()}
+        if record.get("cytoplasm"):
+            out["cytoplasm"] = image_store.read_image(folders[record["cytoplasm"]])
+        return out
     if not os.path.isfile(path):
         return {}
     try:
@@ -1112,18 +1272,22 @@ class MergedField:
 def _load_mmap(path: str):
     """``np.load(path, mmap_mode='r')`` with spaCR-shaped error messages.
 
-    A field of ``fov.ome.zarr`` (item 0aj) is read whole through the shared
-    reader, :func:`spacr.image_store._read_field`.
+    A field of ``fov.ome.zarr`` (item 0aj) is opened as a windowed array
+    (:class:`spacr.crop_store._StoreArray`, item 1076): only the boxes asked
+    for are read, with the values :func:`spacr.image_store._read_field` gives.
     """
     store = _image_store()
     store_field = (store is not None and not os.path.isfile(path)
                    and store._store_field(path) is not None)
-    _read_field = _field_reader()
     if not os.path.isfile(path) and not store_field:
         raise MergedFileMissing(f"merged array not found: {path}")
     try:
-        arr = (_read_field(path) if store_field
-               else np.load(path, mmap_mode="r", allow_pickle=False))
+        if store_field:
+            from .crop_store import _StoreArray
+
+            arr = _StoreArray(path)
+        else:
+            arr = np.load(path, mmap_mode="r", allow_pickle=False)
     except Exception as exc:
         raise CorruptMergedFile(f"{path}: cannot read as .npy ({exc})") from exc
     if not hasattr(arr, "shape") or getattr(arr, "ndim", 0) != 3:
@@ -1403,7 +1567,17 @@ def _region_for(fld: MergedField, spec: CropSpec):
 
 
 def _crop_from_field(fld: MergedField, spec: CropSpec) -> np.ndarray:
-    """Cut one crop out of an already-open field. See :func:`extract_crop`."""
+    """Cut one crop out of an already-open field. See :func:`extract_crop`.
+
+    The cut is the shared cutter (:func:`spacr.crop_store.cut_objects`, item
+    1076) with a window geometry; the stretch is the ``measure_png``
+    :class:`CropView`.
+    """
+    try:
+        from .crop_store import CropGeometry, cut_objects
+    except ImportError:         # this file loaded on its own: the installed package holds the cutter
+        from spacr.crop_store import CropGeometry, cut_objects
+
     if spec.label == 0:
         raise LabelMissing(
             "label 0 is background, not an object; pass the object_label "
@@ -1417,40 +1591,42 @@ def _crop_from_field(fld: MergedField, spec: CropSpec) -> np.ndarray:
     if width <= 0 or height <= 0:
         raise CropError(f"size must be positive, got {spec.size}")
 
-    dtype = fld.crop_dtype
-    centroid, (ry0, ry1, rx0, rx1), region = _region_for(fld, spec)
+    H, W, _ = fld.shape
+    if spec.bbox is not None:
+        by0, by1, bx0, bx1 = spec.bbox
+        if not (0 <= by0 < by1 <= H and 0 <= bx0 < bx1 <= W):
+            raise CropError(
+                f"{fld.path}: bbox {spec.bbox} runs outside the "
+                f"{H}x{W} field")
+        box = tuple(int(v) for v in spec.bbox)
+    else:
+        box = fld.label_index(spec.object_type).bbox(spec.label)
 
-    wy0 = int(centroid[0]) - height // 2
-    wy1 = wy0 + height
-    wx0 = int(centroid[1]) - width // 2
-    wx1 = wx0 + width
-
-    percentile_list = None
-    if (not spec.raw and isinstance(spec.normalize, (list, tuple))
-            and spec.normalize_by == "fov"):
-        fov = fld.read_window(0, fld.shape[0], 0, fld.shape[1], spec.channels, dtype)
-        percentile_list = _get_percentiles(fov, spec.normalize[0], spec.normalize[1])
-
-    crop = fld.read_window(wy0, wy1, wx0, wx1, spec.channels, dtype)
-
-    keep = np.zeros((height, width), dtype=bool)
-    oy0, oy1 = max(wy0, ry0), min(wy1, ry1)
-    ox0, ox1 = max(wx0, rx0), min(wx1, rx1)
-    keep[oy0 - wy0:oy1 - wy0, ox0 - wx0:ox1 - wx0] = \
-        region[oy0 - ry0:oy1 - ry0, ox0 - rx0:ox1 - rx0]
-    crop = np.where(keep[:, :, None], crop, 0).astype(dtype, copy=False)
+    geometry = CropGeometry(
+        box="window", size=(height, width), centre="centroid", edge="pad",
+        keep="object_bbox" if spec.use_bounding_box else "object",
+        buffer=spec.bbox_buffer, dilate_ratio=spec.dilate_ratio if spec.dilate else 0.0,
+        channels=tuple(spec.channels))
+    records = list(cut_objects(fld, None, geometry, objects=[spec.label],
+                               bboxes={spec.label: box}, object_type=spec.object_type))
+    if not records:
+        raise LabelMissing(
+            f"{fld.path}: label {spec.label} is not present in the "
+            f"{spec.object_type} mask plane")
+    record = records[0]
 
     if spec.raw:
-        pass
+        view = CropView(rgb=(0, 1, None)) if len(spec.channels) == 2 else CropView()
+        percentile_list = None
     elif isinstance(spec.normalize, (list, tuple)):
-        crop = _normalize_to_dtype(crop, spec.normalize[0], spec.normalize[1],
-                                   percentile_list=percentile_list)
+        by_field = spec.normalize_by == "fov"
+        view = CropView(stretch="measure_png", stretch_by="field" if by_field else "crop",
+                        percentiles=(spec.normalize[0], spec.normalize[1]))
+        percentile_list = (field_percentiles(fld, spec.channels, spec.normalize, fld.crop_dtype)
+                           if by_field else None)
     else:
-        crop = _normalize_to_dtype(crop, 0, 100)
-
-    if crop.shape[2] == 2:
-        crop = np.dstack((crop, np.zeros_like(crop[:, :, 0])))
-    return crop
+        view, percentile_list = CropView(stretch="measure_png"), None
+    return crop_view(record["pixels"], record["mask"], view, percentile_list=percentile_list)
 
 
 def extract_crop(merged_path: str, object_type: str = "cell", label: int = 0,
@@ -1794,6 +1970,177 @@ def _stretched_view(arr: np.ndarray) -> np.ndarray:
     if eight.shape[2] == 1:
         eight = np.repeat(eight, 3, axis=2)
     return np.ascontiguousarray(eight)
+
+
+
+# --------------------------------------------------------------------------
+# Item 1076: crop views. The cutter returns raw pixels; every consumer's
+# stretch, narrowing, cast, RGB assembly and resize is one of these.
+# --------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class CropView:
+    """How a consumer shows one raw crop (item 1076). The cut itself never changes.
+
+    :param stretch: ``'none'``; ``'measure_png'`` the per-channel percentile
+        stretch of the PNG path (``percentiles``, 0-100 when None; two
+        channels are padded with a zero third); ``'display'`` the 0.1-99.9
+        percentile stretch of the crop reader to uint8 (the store view);
+        ``'max_joint'`` Annotate's one joint maximum over every channel
+        (``0..max`` to ``0..255``).
+    :param stretch_by: ``'crop'``: percentiles of the crop; ``'field'``:
+        those of the whole field, given as ``percentile_list`` to
+        :func:`crop_view` (:func:`field_percentiles` computes them).
+    :param percentiles: ``(low, high)`` of ``'measure_png'``.
+    :param to: ``'native'`` keeps the dtype; ``'float32'``; ``'uint8'``
+        (:func:`spacr.measure._crop_to_uint8`: the high byte of integers,
+        a joint maximum for floats); ``'rgb_uint8'`` uint8 with three
+        channels (one repeated, two padded with zeros, more than three cut
+        to the first three).
+    :param rgb: the source channel of the red, green and blue slots (None
+        leaves a slot empty); with ``'display'`` the first three channels
+        when None.
+    :param resize: ``'none'``; ``'nearest_square'`` ``out_size[0]`` squared,
+        nearest neighbour (``crop_source``); ``'pil_bicubic'`` PIL's default
+        resize to ``out_size`` (Annotate's PNGs); ``'window'`` the object
+        pixels alone in a ``out_size`` window on the mask centroid (the
+        legacy PNG window).
+    :param out_size: ``(width, height)``.
+    """
+
+    stretch: str = "none"
+    stretch_by: str = "crop"
+    percentiles: Optional[Tuple[float, float]] = None
+    to: str = "native"
+    rgb: Optional[Tuple[Optional[int], Optional[int], Optional[int]]] = None
+    resize: str = "none"
+    out_size: Optional[Tuple[int, int]] = None
+
+    def __post_init__(self):
+        """Refuse a view that no consumer defines."""
+        for name, allowed in (("stretch", ("none", "measure_png", "display", "max_joint")),
+                              ("stretch_by", ("crop", "field")),
+                              ("to", ("native", "float32", "uint8", "rgb_uint8")),
+                              ("resize", ("none", "nearest_square", "pil_bicubic", "window"))):
+            if getattr(self, name) not in allowed:
+                raise ValueError(f"CropView.{name}={getattr(self, name)!r} is not one of {list(allowed)}")
+        if self.resize != "none" and self.out_size is None:
+            raise ValueError("a resizing view needs out_size=(width, height)")
+        if self.stretch == "max_joint" and self.to not in ("uint8", "rgb_uint8"):
+            raise ValueError("stretch='max_joint' narrows to uint8; use to='uint8' or 'rgb_uint8'")
+        if self.resize == "pil_bicubic" and self.to not in ("uint8", "rgb_uint8") and self.stretch != "display":
+            raise ValueError("resize='pil_bicubic' needs an 8-bit picture")
+        if self.out_size is not None:
+            object.__setattr__(self, "out_size", (int(self.out_size[0]), int(self.out_size[1])))
+        if self.percentiles is not None:
+            object.__setattr__(self, "percentiles", (float(self.percentiles[0]), float(self.percentiles[1])))
+
+
+def field_percentiles(field: "MergedField", channels: Sequence[int], percentiles: Sequence[float] = (1, 99),
+                      dtype=None) -> List[List[float]]:
+    """The per-channel percentiles of a whole field, read one channel at a time (item 1076).
+
+    The ``percentile_list`` of ``CropView(stretch_by='field')``; the values
+    :func:`extract_crop` takes from the whole field with ``normalize_by='fov'``.
+    """
+    height, width = field.shape[:2]
+    out: List[List[float]] = []
+    for channel in channels:
+        plane = field.read_window(0, height, 0, width, [int(channel)], dtype)
+        out.extend(_get_percentiles(plane, percentiles[0], percentiles[1]))
+    return out
+
+
+def crop_view(pixels: np.ndarray, mask: Optional[np.ndarray], view: CropView, *,
+              origin: Tuple[int, int] = (0, 0),
+              percentile_list: Optional[Sequence[Sequence[float]]] = None) -> np.ndarray:
+    """One raw crop as a consumer shows it (item 1076).
+
+    :param pixels: ``(C, h, w)`` from the cutter or :func:`spacr.crop_store.read_crops`.
+    :param mask: the crop's mask ``(h, w)`` (only ``resize='window'`` reads it).
+    :param view: the :class:`CropView`.
+    :param origin: ``(y0, x0)`` of the crop in its field (``resize='window'``).
+    :param percentile_list: the field's per-channel ``[low, high]`` for the
+        channels shown, in slot order, with ``stretch_by='field'``.
+    :returns: ``(h, w, C)``, channels last, as every display consumer takes it.
+    """
+    arr = np.moveaxis(np.asarray(pixels), 0, -1)
+    count = arr.shape[2]
+    if view.rgb is not None or view.stretch == "display":
+        slots = view.rgb if view.rgb is not None else tuple(range(min(3, count)))
+        chosen = np.zeros(arr.shape[:2] + (3,), arr.dtype)
+        for slot, channel in enumerate(tuple(slots)[:3]):
+            if channel is not None and int(channel) < count:
+                chosen[..., slot] = arr[..., int(channel)]
+        arr = chosen
+    elif view.to == "rgb_uint8" and count > 3:
+        arr = arr[..., :3]
+    if view.stretch == "measure_png":
+        if arr.dtype not in (np.dtype(np.uint8), np.dtype(np.uint16)):
+            arr = np.clip(arr, 0, 65535).astype(np.uint16)
+        low, high = view.percentiles if view.percentiles is not None else (0.0, 100.0)
+        listed = percentile_list if view.stretch_by == "field" else None
+        if view.stretch_by == "field" and listed is None:
+            raise ValueError("stretch_by='field' needs percentile_list")
+        arr = _normalize_to_dtype(arr, low, high, percentile_list=listed)
+        if arr.shape[2] == 2:
+            arr = np.dstack((arr, np.zeros_like(arr[:, :, 0])))
+    elif view.stretch == "display":
+        eight = np.zeros(arr.shape, np.uint8)
+        for slot in range(arr.shape[2]):
+            plane = arr[..., slot].astype(np.float64)
+            lo, hi = np.percentile(plane, (0.1, 99.9))
+            if hi > lo:
+                eight[..., slot] = np.round(np.clip((plane - lo) / (hi - lo), 0, 1) * 255).astype(np.uint8)
+        arr = eight
+    elif view.stretch == "max_joint":
+        arr = arr.astype(np.float32)
+    if view.resize == "window":
+        arr = _legacy_window(arr, np.asarray(mask), origin, view.out_size)
+    if view.to == "float32":
+        arr = arr.astype(np.float32)
+    elif view.to in ("uint8", "rgb_uint8"):
+        from .measure import _crop_to_uint8
+
+        arr = _crop_to_uint8(arr)
+        if view.to == "rgb_uint8":
+            if arr.shape[2] == 1:
+                arr = np.repeat(arr, 3, axis=2)
+            elif arr.shape[2] == 2:
+                padded = np.zeros(arr.shape[:2] + (3,), np.uint8)
+                padded[..., :2] = arr
+                arr = padded
+    if view.resize == "nearest_square":
+        from .crop_source import _resize
+
+        arr = _resize(arr, int(view.out_size[0]))
+    elif view.resize == "pil_bicubic":
+        from PIL import Image
+
+        grey = arr.shape[2] == 1
+        image = Image.fromarray(arr[:, :, 0] if grey else arr).resize(tuple(view.out_size))
+        arr = np.array(image)
+        arr = arr[:, :, None] if grey else arr
+    return arr
+
+
+def _legacy_window(arr: np.ndarray, mask: np.ndarray, origin: Tuple[int, int],
+                   size: Tuple[int, int]) -> np.ndarray:
+    """The object's pixels alone in a ``(width, height)`` window on its mask centroid."""
+    width, height = int(size[0]), int(size[1])
+    y0, x0 = int(origin[0]), int(origin[1])
+    arr = np.where(np.asarray(mask)[..., None] != 0, arr, 0).astype(arr.dtype, copy=False)
+    ys, xs = np.nonzero(mask)
+    cy, cx = float(ys.astype(np.int64).sum()) / ys.size, float(xs.astype(np.int64).sum()) / xs.size
+    start_y = int(np.round(cy + y0)) - height // 2
+    start_x = int(np.round(cx + x0)) - width // 2
+    out = np.zeros((height, width, arr.shape[2]), arr.dtype)
+    ys = slice(max(0, y0 - start_y), min(height, y0 - start_y + mask.shape[0]))
+    xs = slice(max(0, x0 - start_x), min(width, x0 - start_x + mask.shape[1]))
+    src_y = slice(ys.start - (y0 - start_y), ys.stop - (y0 - start_y))
+    src_x = slice(xs.start - (x0 - start_x), xs.stop - (x0 - start_x))
+    out[ys, xs] = arr[src_y, src_x]
+    return out
 
 
 class CropFormatConflict(CropError):

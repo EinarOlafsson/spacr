@@ -235,6 +235,39 @@ def _build_ngff_upgrade_controls(screen, outer):
     _apply_alpha_widgets(panel)
 
 
+def _build_project_migrate_controls(screen, outer):
+    """Add the old-project migration row (item 1073): Check (dry run) and Migrate, in place."""
+    panel = QWidget(screen)
+    panel.setObjectName("ConvertProjectMigrate")
+    layout = QVBoxLayout(panel)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.addWidget(QLabel(tr("Migrate an old project to OME-Zarr and the store"), panel))
+    row = QHBoxLayout()
+    screen._migrate_project = QLineEdit(panel)
+    screen._migrate_project.setPlaceholderText(tr("Old project folder"))
+    screen._migrate_pick = QPushButton(tr("Project…"), panel)
+    screen._migrate_pick.clicked.connect(partial(
+        _pick_ngff_folder, screen, screen._migrate_project, tr("Select the old project folder")))
+    screen._btn_migrate_check = QPushButton(tr("Check"), panel)
+    screen._btn_migrate_check.setToolTip(tr("Report what would be converted, kept and skipped. Changes nothing."))
+    screen._btn_migrate_check.clicked.connect(partial(screen.run_project_migrate, True))
+    screen._btn_migrate = QPushButton(tr("Migrate"), panel)
+    screen._btn_migrate.setToolTip(tr("Convert the project in place. Original images move to orig/."))
+    screen._btn_migrate.clicked.connect(partial(screen.run_project_migrate, False))
+    screen._migrate_delete_originals = Toggle(tr("Delete originals after verify"), panel)
+    screen._migrate_delete_originals.setChecked(False)
+    screen._migrate_delete_legacy = Toggle(tr("Remove old working folders"), panel)
+    screen._migrate_delete_legacy.setChecked(False)
+    for widget in (screen._migrate_project, screen._migrate_pick, screen._btn_migrate_check,
+                   screen._btn_migrate, screen._migrate_delete_originals,
+                   screen._migrate_delete_legacy):
+        row.addWidget(widget, 1 if isinstance(widget, QLineEdit) else 0)
+    layout.addLayout(row)
+    screen._migrate_project.textChanged.connect(lambda *_a: screen._update_controls())
+    screen._migrate_panel = panel
+    outer.addWidget(panel)
+
+
 def _ngff_upgrade_settings(screen):
     """The Upgrade row settings, captured on the GUI thread before the worker starts."""
     return {"ome_zarr_upgrade_link": screen._ngff_link.isChecked()}
@@ -530,6 +563,7 @@ class ConvertScreen(QWidget):
 
         _build_barcode_controls(self, outer)
         _build_ngff_upgrade_controls(self, outer)
+        _build_project_migrate_controls(self, outer)
 
         self._model = PlanTableModel(self)
         split = CollapsibleSplitter(Qt.Vertical, self,
@@ -915,8 +949,13 @@ class ConvertScreen(QWidget):
                        self._barcode_source, self._barcode_pick,
                        self._barcode_assignments, self._barcode_column,
                        self._ngff_src, self._ngff_src_pick, self._ngff_dst,
-                       self._ngff_dst_pick, self._ngff_link):
+                       self._ngff_dst_pick, self._ngff_link, self._migrate_project,
+                       self._migrate_pick, self._migrate_delete_originals,
+                       self._migrate_delete_legacy):
             widget.setEnabled(idle)
+        has_project = bool(self._migrate_project.text().strip())
+        self._btn_migrate_check.setEnabled(idle and has_project)
+        self._btn_migrate.setEnabled(idle and has_project)
         self._btn_convert.setEnabled(idle and has_plan)
         self._btn_ngff_upgrade.setEnabled(
             idle and bool(self._ngff_src.text().strip()) and bool(self._ngff_dst.text().strip()))
@@ -945,6 +984,35 @@ class ConvertScreen(QWidget):
         """Show the report from a finished upgrade."""
         self._set_summary(_ngff_upgrade_summary(report))
         self._set_status(tr("Upgrade verified: {path}").format(path=report.get("src", "")))
+
+    def run_project_migrate(self, dry_run=False, _checked=False) -> bool:
+        """Check (dry run) or run the in-place project migration off the GUI thread (item 1073).
+
+        :param dry_run: report only.
+        :returns: True when the job was started (or, unthreaded, succeeded).
+        """
+        from ... import project_migrate
+
+        project = self._migrate_project.text().strip()
+        if not project:
+            self._set_status(tr("Choose the old project folder."), error=True)
+            return False
+        flags = dict(delete_originals=self._migrate_delete_originals.isChecked(),
+                     delete_legacy=self._migrate_delete_legacy.isChecked())
+        self._set_status(tr("Checking {path}…").format(path=project) if dry_run
+                         else tr("Migrating {path}…").format(path=project))
+        return self._run_job(partial(project_migrate.migrate_project, project,
+                                     dry_run=bool(dry_run), printer=lambda *_a: None, **flags),
+                             self._on_project_migrated)
+
+    def _on_project_migrated(self, report) -> None:
+        """Show the migration report."""
+        from ... import project_migrate
+
+        self._set_summary(project_migrate.format_report(report))
+        self._set_status(tr("Migration {status}: {path}").format(
+            status=report.get("status"), path=report.get("project", "")),
+            error=report.get("status") in ("blocked", "incomplete"))
 
     def can_convert(self) -> bool:
         """True when the Convert button is live."""
