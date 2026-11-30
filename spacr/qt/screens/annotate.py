@@ -206,12 +206,39 @@ LOG = logging.getLogger(__name__)
 # on read with the store view). The engine's functions are wrapped, not replaced:
 # every other table goes to them unchanged.
 
-from ...annotation_dataset import (CROP_SET_PREFIX, AnnotationSetModel, CropSetSource,
-                                   annotation_sets, is_crop_set, project_of)
+#: Kept in step with :data:`spacr.annotation_dataset.CROP_SET_PREFIX`; this module must not import
+#: pandas at launch, which annotation_dataset does.
+CROP_SET_PREFIX = "crop_sets:"
 
 
-def _set_model(db_path, table, column: str = "annotate") -> AnnotationSetModel:
+def is_crop_set(table) -> bool:
+    """Whether ``table`` names a crop set (not a ``png_list`` table)."""
+    return str(table or "").startswith(CROP_SET_PREFIX)
+
+
+def project_of(db_path) -> str:
+    """The project folder of a ``measurements/measurements.db`` path."""
+    return os.path.dirname(os.path.dirname(os.path.abspath(str(db_path))))
+
+
+def CropSetSource(project, name):                          # noqa: N802
+    """:class:`spacr.annotation_dataset.CropSetSource`, imported on first use."""
+    from ...annotation_dataset import CropSetSource as _Source
+
+    return _Source(project, name)
+
+
+def annotation_sets(project):
+    """:func:`spacr.annotation_dataset.annotation_sets`, imported on first use."""
+    from ...annotation_dataset import annotation_sets as _sets
+
+    return _sets(project)
+
+
+def _set_model(db_path, table, column: str = "annotate"):
     """The :class:`AnnotationSetModel` of a crop-set table of the project of ``db_path``."""
+    from ...annotation_dataset import AnnotationSetModel
+
     return AnnotationSetModel(project_of(db_path), str(table), column)
 
 

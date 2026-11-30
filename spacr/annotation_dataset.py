@@ -296,8 +296,21 @@ def write_png_list(db_path: str, frame: pd.DataFrame, *,
     return name
 
 
+def _legacy_png_tables(path: str) -> List[str]:
+    """The ``png_list`` tables of a legacy SQLite file (empty when it has none or is unreadable)."""
+    try:
+        with contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as probe:
+            return [str(r[0]) for r in probe.execute("select name from sqlite_master where type = 'table'")
+                    if _TABLE_SUFFIX.match(str(r[0]))]
+    except sqlite3.Error:
+        return []
+
+
 def next_set_name(project: str) -> str:
-    """The first free ``annotation_N`` name among the project crop sets."""
+    """The first free ``annotation_N`` name among the project crop sets.
+
+    :param project: the project folder.
+    """
     from .crop_store import crop_set_names
 
     taken = set(crop_set_names(project))
@@ -320,7 +333,8 @@ def generate_annotation_dataset(settings: Mapping[str, Any]) -> Dict[str, Any]:
     :param settings: needs ``src`` (the plate folder) and accepts
         ``stream_source`` (:data:`STREAM_SOURCES`), ``object_array``,
         ``channel_arrays``, ``bounding_box``, ``mask_dims``, ``set_name``,
-        the filtration keys :func:`filter_selection` reads.
+        the filtration keys :func:`filter_selection` reads. ``png_size`` is accepted and
+        ignored: no PNG is written, the store view shows each crop at its own size.
     :returns: ``written`` (objects in the set), ``missing``, ``fields``,
         ``folders`` (always empty), ``set`` (the set name), ``table`` (what
         Annotate opens: :data:`CROP_SET_PREFIX` + the name) and ``trouble``.
@@ -340,16 +354,16 @@ def generate_annotation_dataset(settings: Mapping[str, Any]) -> Dict[str, Any]:
     failed = {"written": 0, "missing": 0, "fields": 0, "folders": [],
               "table": "", "set": ""}
 
-    from .measurement_store import _empty_sqlite, legacy_database
+    from .measurement_store import legacy_database
 
     legacy = legacy_database(database)
-    if legacy is not None and not _empty_sqlite(legacy):
+    if legacy is not None and _legacy_png_tables(legacy):
         # A crop set creates the store catalog beside measurements.db, and from then on the
         # engine reads the store and no longer sees the png_list tables of the old file.
         return {**failed, "trouble": [
-            f"{database} is a legacy SQLite database. Convert the project to the spaCR "
-            "store first (spacr.store.migrate_sqlite); until then a new crop set would hide "
-            "its png_list tables and their annotations."]}
+            f"{database} is a legacy SQLite database that holds png_list tables. Convert the "
+            "project to the spaCR store first (spacr.store.migrate_sqlite); until then a new "
+            "crop set would hide those tables and their annotations."]}
 
     if source == "database":
         objects = read_objects_from_database(database, object_type)
@@ -403,9 +417,10 @@ def generate_annotation_dataset(settings: Mapping[str, Any]) -> Dict[str, Any]:
         plate, well, number = _field_parts(os.path.basename(path))
         found = {int(c["object_label"]) for c in cut}
         missing += len(wanted) - len(found)
-        for crop in cut:
+        def _row(crop):
+            """The crop-set row of one cut object: its own id, its field, its box and its split."""
             label = int(crop["object_label"])
-            rows.append({
+            return {
                 "object_id": f"{plate}_{well}_{number}_{object_type}_{label}",
                 "object_type": object_type, "plate": plate, "well": well,
                 "field": number, "object_label": label,
@@ -415,7 +430,9 @@ def generate_annotation_dataset(settings: Mapping[str, Any]) -> Dict[str, Any]:
                 "zero_outside": not bounding_box, "label_classes": object_type,
                 "split": wanted[label], "annotate": None, "class": None,
                 **{k: crop[k] for k in ("bbox_y0", "bbox_x0", "bbox_y1", "bbox_x1",
-                                        "margin_px", "clipped_at_edge")}})
+                                        "margin_px", "clipped_at_edge")}}
+
+        rows.extend(_row(crop) for crop in cut)
     report: Dict[str, Any] = {"written": len(rows), "missing": missing, "fields": fields,
                               "folders": [], "set": "", "table": "", "trouble": []}
     if not rows:
@@ -434,7 +451,10 @@ CROP_SET_PREFIX = "crop_sets:"
 
 
 def is_crop_set(table: Any) -> bool:
-    """Whether ``table`` names a crop set (not a ``png_list`` table)."""
+    """Whether ``table`` names a crop set (not a ``png_list`` table).
+
+    :param table: the ``png_table`` value Annotate holds.
+    """
     return str(table or "").startswith(CROP_SET_PREFIX)
 
 
@@ -476,7 +496,10 @@ class AnnotationSet:
 
 
 def annotation_sets(project: str) -> List[AnnotationSet]:
-    """Every set a project offers Annotate: its crop sets, then its legacy ``png_list`` tables."""
+    """Every set a project offers Annotate: its crop sets, then its legacy ``png_list`` tables.
+
+    :param project: the project folder.
+    """
     from .crop_store import crop_set_names, read_crop_set
 
     found = [AnnotationSet(n, "crop_set", CROP_SET_PREFIX + n, len(read_crop_set(project, n)))
@@ -510,7 +533,11 @@ class CropSetSource:
     keeps_aspect = True
 
     def __init__(self, project: str, name: str):
-        """Load the set rows once; pixels are cut per request."""
+        """Load the set rows once; pixels are cut per request.
+
+        :param project: the project folder.
+        :param name: the crop-set name.
+        """
         from .crop_store import read_crop_set
 
         self.project, self.name = str(project), str(name)
@@ -525,13 +552,19 @@ class CropSetSource:
         return self._rows[str(row["object_id"] if isinstance(row, Mapping) else row)]
 
     def get(self, row: Any) -> np.ndarray:
-        """``(h, w, 3)`` uint8: the crop as the store view shows it."""
+        """``(h, w, 3)`` uint8: the crop as the store view shows it.
+
+        :param row: ``{"object_id": ...}`` or the object id.
+        """
         from .crop_store import read_crops
 
         return read_crops(self.project, [self._row(row)], view=store_view())[0]
 
     def get_raw(self, row: Any):
-        """``(pixels (C, h, w), mask (h, w))`` as stored or cut."""
+        """``(pixels (C, h, w), mask (h, w))`` as stored or cut.
+
+        :param row: ``{"object_id": ...}`` or the object id.
+        """
         from .crop_store import read_crops
 
         return read_crops(self.project, [self._row(row)])[0]
@@ -545,7 +578,12 @@ class AnnotationSetModel:
     """
 
     def __init__(self, project: str, entry: Any, column: str = "annotate"):
-        """Open the set ``entry`` (an :class:`AnnotationSet` or its ``table`` string)."""
+        """Open a set.
+
+        :param project: the project folder.
+        :param entry: an :class:`AnnotationSet` or its ``table`` string.
+        :param column: the annotation column.
+        """
         table = entry.table if isinstance(entry, AnnotationSet) else str(entry)
         self.project, self.table, self.column = str(project), table, column
         self.database = os.path.join(self.project, "measurements", "measurements.db")
@@ -562,7 +600,11 @@ class AnnotationSetModel:
         return count_rows(self.database, table=self.table)
 
     def page(self, offset: int, size: int) -> List[Tuple[str, Optional[int]]]:
-        """``(identity, annotation)`` rows in stored order: object ids, or ``png_path`` for legacy."""
+        """``(identity, annotation)`` rows in stored order: object ids, or ``png_path`` for legacy.
+
+        :param offset: rows to skip.
+        :param size: rows to return.
+        """
         if self.crop_set:
             rows = self.source.rows()[int(offset):int(offset) + int(size)]
             return [(str(r["object_id"]), None if r.get("annotate") is None else int(r["annotate"]))
@@ -572,7 +614,10 @@ class AnnotationSetModel:
         return fetch_page(self.database, self.column, offset, size, table=self.table)
 
     def crops(self, identities: Sequence[str]) -> List[np.ndarray]:
-        """The pictures of some identities, ``(h, w, 3)`` uint8."""
+        """The pictures of some identities, ``(h, w, 3)`` uint8.
+
+        :param identities: object ids (crop set) or ``png_path`` values (legacy).
+        """
         if self.crop_set:
             return [self.source.get(i) for i in identities]
         from .qt.annotate_engine import load_crop_image
@@ -580,7 +625,10 @@ class AnnotationSetModel:
         return [np.asarray(load_crop_image(str(p), db_path=self.database)) for p in identities]
 
     def annotate(self, values: Mapping[str, Optional[int]]) -> int:
-        """Write annotations by identity; pixels are never touched. Returns the rows changed."""
+        """Write annotations by identity; pixels are never touched. Returns the rows changed.
+
+        :param values: ``{identity: class or None}``.
+        """
         if self.crop_set:
             from .crop_store import annotate_crop_set
 

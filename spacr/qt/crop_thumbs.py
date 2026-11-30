@@ -215,7 +215,10 @@ class CropThumbnails:
         return ("object", self._project, str(object_id), self.size)
 
     def peek_object(self, object_id: str) -> Optional[QPixmap]:
-        """The thumbnail of ``object_id`` if already cut, else ``None``. Never reads pixels."""
+        """The thumbnail of ``object_id`` if already cut, else ``None``. Never reads pixels.
+
+        :param object_id: the crop-index object id.
+        """
         key = self._object_key(object_id)
         if key not in self._cache:
             return None
