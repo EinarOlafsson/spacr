@@ -15781,6 +15781,80 @@ def _in_pipeline_figures(function):
     return pipeline_figures()(function)
 
 
+def _tile_free_revote(settings: Mapping[str, Any], phases: Sequence[str]) -> bool:
+    """True when the run is only a decode revote, which reads field caches and no tiles (item 1102).
+
+    :param settings: the OPS settings (``ops_decode_revote``).
+    :param phases: the phases asked for.
+    :returns: True for the decode phase alone under ``ops_decode_revote``.
+    """
+    return (list(phases) == ["decode"]
+            and str(ops_setting(settings, "ops_decode_revote")).strip().lower()
+            in ("true", "1", "yes", "on"))
+
+
+def _revote_cache_index(destination: str, wells) -> Dict[str, Any]:
+    """``well -> cycle -> site -> {}`` read off the stored field caches, not the tiles (item 1102).
+
+    :param destination: the run folder holding ``<well>/decode_cache``.
+    :param wells: the wells asked for, or None for every well with a decode_cache.
+    :returns: the index a decode builds its field tasks from, with no paths.
+    :raises FileNotFoundError: naming a requested well with no decode_cache
+        folder or no field cache in it.
+    """
+    import re
+
+    if wells:
+        chosen = [str(w).upper() for w in wells]
+    else:
+        chosen = sorted(
+            name for name in (os.listdir(destination) if os.path.isdir(destination) else ())
+            if os.path.isdir(os.path.join(destination, name, "decode_cache")))
+    if not chosen:
+        raise FileNotFoundError(
+            f"ops_decode_revote found no <well>/decode_cache folder under {destination}")
+    index: Dict[str, Any] = {}
+    for well in chosen:
+        folder = os.path.join(destination, well, "decode_cache")
+        sites = []
+        if os.path.isdir(folder):
+            for name in os.listdir(folder):
+                hit = re.fullmatch(r"site(\d+)\.npz", name)
+                if hit:
+                    sites.append(int(hit.group(1)))
+        if not sites:
+            raise FileNotFoundError(
+                f"well {well}: ops_decode_revote reads the field caches in {folder}, "
+                "which "
+                + ("holds no site<NNNN>.npz" if os.path.isdir(folder) else "does not exist")
+                + "; decode the well once with ops_store_field_cache True")
+        cycles = _revote_cycles(destination, well)
+        index[well] = {cycle: {site: {} for site in sorted(sites)} for cycle in cycles}
+    return index
+
+
+def _revote_report_json(destination: str, well: str) -> Dict[str, Any]:
+    """The well report the earlier decode wrote, or {}."""
+    path = os.path.join(destination, well, "ops_report.json")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle) or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _revote_cycles(destination: str, well: str) -> List[int]:
+    """The cycles of the well's earlier decode, from its report (default 1)."""
+    cycles = _revote_report_json(destination, well).get("cycles")
+    return sorted(int(c) for c in cycles) if cycles else [1]
+
+
+def _revote_reference(destination: str, well: str, cycle_files) -> int:
+    """The reference cycle of the well's earlier decode, from its report."""
+    reference = _revote_report_json(destination, well).get("reference_cycle")
+    return int(reference) if reference is not None else sorted(cycle_files)[0]
+
+
 @_in_pipeline_figures
 def run_ops(settings: Mapping[str, Any], *,
             wells: Optional[Sequence[str]] = None,
@@ -15994,7 +16068,8 @@ def run_ops(settings: Mapping[str, Any], *,
         return {"compare_calls": run_compare_masks(settings, report=_say)}
     sequencing = any(phase in _PHASES + _SBS_CELL_PHASES for phase in phases)
     root = settings.get("genotype_source")
-    if sequencing and (not isinstance(root, (str, os.PathLike))
+    tile_free = _tile_free_revote(settings, phases)
+    if sequencing and not tile_free and (not isinstance(root, (str, os.PathLike))
                        or not os.path.isdir(str(root))):
         raise ValueError(
             f"genotype_source must be the folder of sequencing tiles; got {root!r}")
@@ -16017,7 +16092,11 @@ def run_ops(settings: Mapping[str, Any], *,
         library if library is not None else settings.get("ops_library") or None)
 
     index: Dict[str, Any] = {}
-    if sequencing:
+    if sequencing and tile_free:
+        _ops_sites(settings)
+        index = _revote_cache_index(destination, wells)
+        chosen = sorted(index)
+    elif sequencing:
         _ops_sites(settings)
         index = (cropped.index if cropped
                  else _cached_tile_index(destination, root, "cycled"))
@@ -16161,15 +16240,20 @@ def run_ops(settings: Mapping[str, Any], *,
         started = time.perf_counter()
         if sequencing:
             cycle_files = index[well]
-            nuclear = [cycle for cycle in sorted(cycle_files)
-                       if any(_NUCLEAR in _plane_sources(files)
-                              for files in cycle_files[cycle].values())]
-            if not nuclear:
-                raise ValueError(f"well {well} has no {_NUCLEAR} plane in any cycle")
-            reference = nuclear[0]
-            report.update({"reference_cycle": reference,
-                           "cycles": sorted(cycle_files)})
-            _missing_sites(settings, cycle_files, reference, well)
+            if tile_free:
+                reference = _revote_reference(destination, well, cycle_files)
+                report.update({"reference_cycle": reference,
+                               "cycles": sorted(cycle_files)})
+            else:
+                nuclear = [cycle for cycle in sorted(cycle_files)
+                           if any(_NUCLEAR in _plane_sources(files)
+                                  for files in cycle_files[cycle].values())]
+                if not nuclear:
+                    raise ValueError(f"well {well} has no {_NUCLEAR} plane in any cycle")
+                reference = nuclear[0]
+                report.update({"reference_cycle": reference,
+                               "cycles": sorted(cycle_files)})
+                _missing_sites(settings, cycle_files, reference, well)
             if _ops_sites(settings) is not None:
                 report["ops_sites"] = sorted(_ops_sites(settings))
         if "stitch" in phases and cropped:
@@ -16413,7 +16497,8 @@ def _well_provenance(settings: Mapping[str, Any], phases: Sequence[str],
         (whether ``gpu_deterministic`` was on, item 1047), ``cellpose_models`` (role to path, md5, model name) and
         ``segment_flatfield_md5`` (channel to md5, or None when the fields
         were segmented on raw pixels). A phase this run did not run leaves
-        what an earlier run of the well recorded.
+        what an earlier run of the well recorded, and a decode revote
+        (item 1103) keeps every role and adds ``revote``.
     """
     block = dict(report.get("provenance") or {})
     models = dict(block.get("cellpose_models") or {})
@@ -16426,7 +16511,13 @@ def _well_provenance(settings: Mapping[str, Any], phases: Sequence[str],
     if cells and not cells.get("reused"):
         made.append("sbs_cells")
     ran = _run_provenance(settings, made)
-    if ("decode" in phases or "sbs_cells" in phases) and not cells:
+    stamp = (report.get("decode") or {}).get("revote")
+    if stamp:
+        # Item 1103: a revote calls the fields again and makes no masks, so
+        # every role an earlier run recorded stays as it was; only the stamp
+        # is added.
+        block["revote"] = stamp
+    elif ("decode" in phases or "sbs_cells" in phases) and not cells:
         models.pop("sbs_cells", None)
     if "sbs_cells" in ran:
         ran["sbs_cells"]["made_by"] = cells.get("made_by", "decode")

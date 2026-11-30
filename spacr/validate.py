@@ -2144,6 +2144,28 @@ def _check_ops_umap_inputs(settings: Dict[str, Any]) -> List[Problem]:
     return problems
 
 
+def _ops_revote_only(settings: Dict[str, Any]) -> bool:
+    """True when the OPS run is only a decode revote, which reads field caches and no tiles (item 1102)."""
+    phases = settings.get("ops_phases")
+    if isinstance(phases, str):
+        phases = [p.strip() for p in phases.split(",") if p.strip()]
+    return (isinstance(phases, (list, tuple)) and [str(p) for p in phases] == ["decode"]
+            and str(settings.get("ops_decode_revote")).strip().lower()
+            in ("true", "1", "yes", "on"))
+
+
+def _check_ops_revote_inputs(settings: Dict[str, Any]) -> List[Problem]:
+    """A decode revote needs the run folder, not the sequencing tiles (item 1102)."""
+    root = settings.get("dst_root")
+    if not root:
+        return [Problem(ERROR, "dst_root", "dst_root is missing from the settings.",
+                        "Set dst_root to the run folder holding <well>/decode_cache.")]
+    if isinstance(root, str) and not os.path.isdir(root):
+        return [Problem(ERROR, "dst_root", f"dst_root does not exist: {root}",
+                        "Check the path for typos, and that the drive or share is mounted.")]
+    return []
+
+
 def _check_ops_power_inputs(settings: Dict[str, Any]) -> List[Problem]:
     """Check the calibration path and output root of a standalone OPS power simulation."""
     problems: List[Problem] = []
@@ -2333,10 +2355,12 @@ def validate_settings(settings: Dict[str, Any], app_key: str) -> List[Problem]:
     ops_map = app == "umap" and settings.get("umap_source") == "ops_profiles"
     ops_power = app == "ops" and bool(settings.get("ops_power_sim"))
     cpg = _is_cpg_layout(settings, app)
-    inventories = ([] if ops_map or cpg or ops_power else
+    ops_revote = app == "ops" and _ops_revote_only(settings)
+    inventories = ([] if ops_map or cpg or ops_power or ops_revote else
                    [_inventory(src, settings, app) for src in _src_values(settings, app)])
 
     problems.extend(_check_ops_power_inputs(settings) if ops_power
+                    else _check_ops_revote_inputs(settings) if ops_revote
                     else _check_ops_umap_inputs(settings) if ops_map
                     else _check_cpg_inputs(settings) if cpg
                     else _check_src(settings, app, inventories))
