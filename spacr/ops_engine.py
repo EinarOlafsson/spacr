@@ -7960,14 +7960,25 @@ def _ph_measure_table(task: Mapping[str, Any]):
     from . import ops_sample
 
     unreadable: list = []
-    if task.get("staged"):
+    if task.get("store_field"):
+        # Item 1077: the planes and the masks come from fov.ome.zarr, only the labels asked for.
+        found = _ph_stored_field(task["store_field"], task["channels"],
+                                 task.get("secondary"), unreadable)
+        stack = None if found is None else found[0]
+    elif task.get("staged"):
         stack = np.load(task["staged"])
     else:
         stack = _ph_read_field(task["files"], task["channels"], unreadable,
                                task.get("secondary"))
     if stack is None:
         return None, unreadable, None
-    saved = _ph_read_masks(task["mask_path"])
+    if task.get("store_field"):
+        from .ops_field_store import read_ph_masks
+
+        saved = read_ph_masks(task["mask_path"], names=["nuclei", "cells",
+                                                         *(task.get("objects") or ())])
+    else:
+        saved = _ph_read_masks(task["mask_path"])
     nuclei = saved["nuclei"].astype(np.int32)
     cells = saved["cells"].astype(np.int32)
     objects = _ph_saved_objects(saved, task.get("objects") or (),
@@ -8169,6 +8180,67 @@ def _ph_probe_input(stack, *, channels, settings, models, gpu, object_models):
     return models[1], body, dict(extra['cell'], channel_axis=-1)
 
 
+def _ph_in_plate_store(paths, store: str) -> bool:
+    """Whether any of the mask paths is a field group of the plate store ``store`` (item 1077)."""
+    prefix = os.path.normpath(store) + os.sep
+    return any(os.path.normpath(str(p)).startswith(prefix) for p in paths)
+
+
+def _ph_store_source(store: str, plate: str, well: str, site: int, mask_path: str
+                     ) -> Dict[str, Any]:
+    """``{'store_field': ...}`` when the field's masks and planes are in the plate store, else ``{}``.
+
+    The planes are read from the store only when the field was ingested
+    there (its ledger entry has the image).
+    """
+    from pathlib import Path
+
+    from .image_store import _image_entries
+
+    if not _ph_in_plate_store([mask_path], store):
+        return {}
+    name = _ph_field_name(plate, well, site)
+    if name not in _image_entries(Path(store)):
+        return {}
+    return {"store_field": {"store": store, "name": name}}
+
+
+def _ph_ingest_field(writer, store: str, plate: str, well: str, site: int,
+                     files: Mapping[str, str], channels: Sequence[str],
+                     secondary: Optional[Mapping[str, Any]], unreadable: list
+                     ) -> Optional[np.ndarray]:
+    """The segmentation stack of one field, its acquired planes saved to the plate store on first read (item 1077).
+
+    A field not yet in ``fov.ome.zarr`` is read from its tiles once
+    (:func:`_ph_field_frame`), committed exactly as acquired through the Make
+    Masks writer, and the stack is built from the frame in memory
+    (:func:`spacr.ops_field_store._ph_frame_stack`); a field already there
+    is read back from the store. Both equal :func:`_ph_read_field`.
+    """
+    from .image_store import _write_stack_field, _write_stack_series, field_key
+    from .ops_field_store import _ph_frame_stack
+
+    name = _ph_field_name(plate, well, site)
+    writer.refresh()
+    entry = writer._committed.get(field_key(well, site)) or {}
+    if (entry.get("image") and entry.get("name") == name
+            and entry.get("source_channels") == [str(c) for c in channels]):
+        found = _ph_stored_field({"store": store, "name": name}, channels, secondary, unreadable)
+        return None if found is None else found[0]
+    result = _ph_field_frame({"site": site, "files": files, "channels": list(channels),
+                              "secondary": secondary})
+    unreadable.extend(result["unreadable"])
+    frame = result["frame"]
+    if frame is None:
+        return None
+    if result["z"]:
+        _write_stack_series(writer, [name], [frame], channels, z_planes=True)
+    else:
+        _write_stack_field(writer, name, np.moveaxis(frame, 0, -1), channels)
+    return _ph_frame_stack(frame, {"source_channels": [str(c) for c in channels]},
+                           channels, secondary)
+
+
 def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                settings: Mapping[str, Any], gpu: bool, destination: str, *,
                segment: bool, measure: bool,
@@ -8277,7 +8349,23 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                                              else segment_flat["md5"])}
                   if segment else None)
     stored_masks = _ph_mask_paths(destination, plate, well, settings, mask_folder)
-    if segment and image_format == "ome-zarr":
+    from . import ops_field_store as field_store
+
+    plate_layout = bool(segment and image_format == "ome-zarr"
+                        and field_store.ph_store_layout(settings) == field_store.PLATE)
+    label_set = field_store.FOLDER_SET.get(mask_folder, field_store.SET_FINAL)
+    plate_store = field_store.plate_store_path(destination)
+    if plate_layout:
+        # Item 1077: one fov.ome.zarr per plate; the masks of this well are a
+        # label set of it, and the acquired planes are ingested on first read.
+        from .image_store import PlateWriter
+
+        mask_writer = PlateWriter(destination, plate, store_path=plate_store, shards=True,
+                                  ngff_version=(None if not settings.get("ome_zarr_ngff_version")
+                                                else ngff_version))
+        mask_writer.refresh()
+        stored_masks = field_store.committed_label_fields(plate_store, well, label_set)
+    elif segment and image_format == "ome-zarr":
         from .image_store import PlateWriter
 
         mask_writer = PlateWriter(mask_dir, plate, channel_names=channels,
@@ -8291,6 +8379,10 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
         """The selected output path, or the existing source for measurement."""
         if site in stored_masks:
             return stored_masks[site]
+        if plate_layout:
+            from .image_store import field_key
+
+            return os.path.join(plate_store, field_key(well, site))
         if image_format == "ome-zarr":
             from .image_store import field_key
 
@@ -8341,7 +8433,14 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             _say(tr("{well} ph_segment: no complete flat-field maps in {folder}, so the "
                     "fields are segmented on raw pixels", well=well,
                     folder=_ph_flat_folder(settings, destination)))
-        _ph_options_marker(mask_dir, mask_options, existing_parts=bool(stored_masks))
+        if plate_layout:
+            field_store.set_options_marker(mask_writer, label_set, well, mask_options)
+            options_digest = hashlib.sha256(json.dumps(
+                mask_options, default=str, sort_keys=True).encode()).hexdigest()[:16]
+            stored_masks = field_store.committed_label_fields(
+                plate_store, well, label_set, options_digest=options_digest)
+        else:
+            _ph_options_marker(mask_dir, mask_options, existing_parts=bool(stored_masks))
     flat_folder = None
     options: Dict[str, Any] = {}
     if measure:
@@ -8371,6 +8470,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
         """The ``ph_measure`` task of one field."""
         return {"site": site, "files": files[site], "channels": channels,
                 "mask_path": mask_path(site), "cell_path": cell_path(site),
+                **_ph_store_source(plate_store, plate, well, site, mask_path(site)),
                 "texture": bool(settings.get("ops_ph_texture", True)),
                 "flat_folder": flat_folder,
                 "funk_features": options["funk_features"],
@@ -8392,6 +8492,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                      and settings.get("ops_ph_measure_gpu_check", True))
     pipelined = bool(segment and measure and settings.get("ops_ph_pipeline"))
     stage_dir = settings.get("ops_ph_stage_dir") or None
+    if plate_layout or _ph_in_plate_store(stored_masks.values(), plate_store):
+        stage_dir = None  # the planes are read from fov.ome.zarr, once each
     streamed = pipelined or bool(stage_dir)
     todo: List[int] = []
     found: Dict[int, str] = {}
@@ -8477,6 +8579,10 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                 if stager is not None:
                     stack, lost = stager.load(site, mmap=os.name != "nt")
                     unreadable.extend(lost)
+                elif plate_layout:
+                    stack = _ph_ingest_field(mask_writer, plate_store, plate, well, site,
+                                             files[site], channels, secondary.get(site),
+                                             unreadable)
                 else:
                     stack = _ph_read_field(files[site], channels, unreadable,
                                            secondary.get(site))
@@ -8531,7 +8637,12 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                             arrays[role] = labels.astype(np.uint32)
                     if raw:
                         arrays.update(_ph_raw_arrays(raw))
-                    if mask_writer is None:
+                    if plate_layout:
+                        mask_writer.commit_labels(
+                            well, site, {field_store.stored_label_name(n, label_set): a
+                                         for n, a in arrays.items()},
+                            set_name=label_set, record={"options_digest": options_digest})
+                    elif mask_writer is None:
                         np.savez_compressed(mask_path(site) + ".part.npz", **arrays)
                         os.replace(mask_path(site) + ".part.npz", mask_path(site))
                     else:
