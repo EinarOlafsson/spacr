@@ -2483,15 +2483,42 @@ def _recorded_mask_provenance(db: str, plate: str, destination: str, well: str,
             return record, path
     except (OSError, ValueError):
         pass
-    if role == "sbs_nuclei":
-        from .image_store import _store_spacr_attrs
+    from .image_store import _merged_store_path, _store_spacr_attrs
 
-        store = os.path.join(_objects_raw_folder(db), f"{plate}.ome.zarr")
+    # Item 1104: the stores record the provenance of every role they hold, so
+    # it is provable without ops_report.json.
+    if role.startswith("sbs"):
+        stores = [os.path.join(_objects_raw_folder(db), f"{plate}.ome.zarr")]
+        if role == "sbs_cells":
+            stores.append(str(_merged_store_path(_sbs_cells_folder(db))))
+    else:
+        stores = [os.path.join(destination, well, "phenotype_masks", f"{plate}.ome.zarr")]
+    for store in stores:
         if os.path.isdir(store):
             record = (_store_spacr_attrs(store).get("cellpose_models") or {}).get(role)
-            if record and record.get("md5"):
+            if record and (record.get("md5") or record.get("settings_digest")):
                 return record, store
     return None, None
+
+
+def _record_sbs_cells_provenance(settings: Mapping[str, Any], db: str, plate: str,
+                                 made_by: str) -> None:
+    """Record the SBS cell weights and settings in the stores that hold the cells (item 1104).
+
+    The same record ``ops_report.json`` carries (:func:`_run_provenance`),
+    written when the cells are, into ``sbs/fov.ome.zarr`` and, when the run
+    keeps raw masks, ``sbs_masks/<plate>.ome.zarr`` beside the SBS nuclei.
+    """
+    from .image_store import _merged_store_path, _record_role_provenance
+
+    ran = _run_provenance(settings, ("sbs_cells",))
+    if "sbs_cells" not in ran:
+        return
+    ran["sbs_cells"]["made_by"] = made_by
+    for store in (_merged_store_path(_sbs_cells_folder(db)),
+                  os.path.join(_objects_raw_folder(db), f"{plate}.ome.zarr")):
+        if os.path.isdir(store):
+            _record_role_provenance(store, ran)
 
 
 def _recorded_objects_md5(db: str, plate: str, destination: str, well: str):
@@ -4135,7 +4162,8 @@ def _sbs_stored_fields(db: str, plate: str, well: str,
 def _sbs_store_cells(db: str, plate: str, well: str, options: Mapping[str, Any],
                      tasks: Sequence[Mapping[str, Any]],
                      results: Sequence[Dict[str, Any]],
-                     made_by: str = "decode") -> Dict[str, Any]:
+                     made_by: str = "decode",
+                     settings: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Store a well's SBS cells and their pairing (item 1025).
 
     The masks go into ``<run>/sbs/fov.ome.zarr``
@@ -4156,6 +4184,8 @@ def _sbs_store_cells(db: str, plate: str, well: str, options: Mapping[str, Any],
     :param results: the decoded fields; each loses its ``sbs_cells``.
     :param made_by: the phase that made them, 'decode' or 'sbs_cells' (item
         1055), recorded in the report and the provenance.
+    :param settings: when given, the cells' weights and settings are recorded
+        in the stores that hold them (item 1104).
     :returns: the report: ``method``, ``made_by``, ``store``,
         ``table``, ``fields``, ``nuclei`` and ``nuclei_with_cell``.
     """
@@ -4191,6 +4221,8 @@ def _sbs_store_cells(db: str, plate: str, well: str, options: Mapping[str, Any],
         frame = frame.astype({"site": np.int64, "label": np.int64, "has_cell": bool,
                               "cell_area_px": np.int64, "owned": bool})
     _replace_well_rows(db, _SBS_CELLS_TABLE, frame, plate, well)
+    if settings is not None:
+        _record_sbs_cells_provenance(settings, db, plate, made_by)
     kept = frame[frame["owned"]]
     report = {"method": options["method"], "made_by": made_by,
               **({"read_assignment": options["assignment"]} if options.get("assignment") else {}),
@@ -5777,7 +5809,8 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
             sbs_report = _sbs_reused_report(db, plate, well, sbs_options, decoded)
         else:
             sbs_report = (_sbs_store_cells(db, plate, well, sbs_options, tasks, decoded,
-                                           "sbs_cells" if cells_only else "decode")
+                                           "sbs_cells" if cells_only else "decode",
+                                           settings=settings)
                           if sbs_options else None)
         if cells_only:
             return {"sbs_cells": sbs_report, "fields": len(decoded),
