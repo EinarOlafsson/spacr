@@ -153,21 +153,21 @@ from ..annotate_engine import (
     FILTER_MEASURES,
     AnnotateSettings,
     OutlineCancelled,
-    SaveWorker,
+    SaveWorker as _EngineSaveWorker,
     _annotation_database_access_message,
     _is_readonly_database_error,
     _missing_annotation_database_message,
     _require_writable_annotation_database,
-    class_counts,
-    clear_column,
-    count_rows,
-    ensure_annotation_column,
-    fetch_filtered_paths,
-    fetch_page,
+    class_counts as _engine_class_counts,
+    clear_column as _engine_clear_column,
+    count_rows as _engine_count_rows,
+    ensure_annotation_column as _engine_ensure_annotation_column,
+    fetch_filtered_paths as _engine_fetch_filtered_paths,
+    fetch_page as _engine_fetch_page,
     filter_bound,
     filter_channels_pil,
     filter_key,
-    find_last_annotated_offset,
+    find_last_annotated_offset as _engine_find_last_annotated_offset,
     label_to_hex,
     load_crop_image,
     normalize_object_filters,
@@ -197,6 +197,141 @@ from ..annotate_engine import _measurements_exist
 from ...logging_util import _legacy_text_encoding
 
 LOG = logging.getLogger(__name__)
+
+
+# ---- Item 1076 (3d): a crop set is an Annotate source beside the png_list tables. ----
+#
+# `png_table` names either a legacy ``png_list`` table (the engine, as before) or
+# ``crop_sets:<set name>`` (an index-only set of the project ``crop_sets`` table, cut
+# on read with the store view). The engine's functions are wrapped, not replaced:
+# every other table goes to them unchanged.
+
+from ...annotation_dataset import (CROP_SET_PREFIX, AnnotationSetModel, CropSetSource,
+                                   annotation_sets, is_crop_set, project_of)
+
+
+def _set_model(db_path, table, column: str = "annotate") -> AnnotationSetModel:
+    """The :class:`AnnotationSetModel` of a crop-set table of the project of ``db_path``."""
+    return AnnotationSetModel(project_of(db_path), str(table), column)
+
+
+def count_rows(db_path, image_type=None, *, table="png_list"):
+    """Row count of the table, or of the crop set ``crop_sets:<name>``."""
+    if is_crop_set(table):
+        return _set_model(db_path, table).count()
+    return _engine_count_rows(db_path, image_type, table=table)
+
+
+def fetch_page(db_path, annotation_column, offset, page_size, image_type=None, *, table="png_list"):
+    """One page of ``(identity, annotation)``; the identity of a crop set row is its object id."""
+    if is_crop_set(table):
+        return _set_model(db_path, table, annotation_column).page(offset, page_size)
+    return _engine_fetch_page(db_path, annotation_column, offset, page_size, image_type, table=table)
+
+
+def fetch_filtered_paths(db_path, annotation_column, measurements, thresholds, directions,
+                         image_type=None, *, table="png_list"):
+    """A measurement filter of a table; a crop set has no measurements, so all its rows come back."""
+    if is_crop_set(table):
+        model = _set_model(db_path, table, annotation_column)
+        return model.page(0, max(1, model.count()))
+    return _engine_fetch_filtered_paths(db_path, annotation_column, measurements, thresholds,
+                                        directions, image_type, table=table)
+
+
+def class_counts(db_path, annotation_column, *, table="png_list"):
+    """``(class, count)`` of the annotated rows of the table or crop set."""
+    if is_crop_set(table):
+        return _set_model(db_path, table, annotation_column).class_counts()
+    return _engine_class_counts(db_path, annotation_column, table=table)
+
+
+def clear_column(db_path, annotation_column, *, table="png_list"):
+    """Clear the annotations of the table or crop set."""
+    if is_crop_set(table):
+        return _set_model(db_path, table, annotation_column).clear()
+    return _engine_clear_column(db_path, annotation_column, table=table)
+
+
+def ensure_annotation_column(db_path, column, *, table="png_list"):
+    """Make sure the table has its annotation column; a crop set always has one."""
+    if is_crop_set(table):
+        return None
+    return _engine_ensure_annotation_column(db_path, column, table=table)
+
+
+def find_last_annotated_offset(db_path, annotation_column, page_size, image_type=None, *,
+                               table="png_list"):
+    """Page-aligned offset of the last annotated row of the table or crop set."""
+    if is_crop_set(table):
+        rows = _set_model(db_path, table, annotation_column).page(0, 10 ** 9)
+        last = None
+        for index, (_identity, value) in enumerate(rows):
+            if value is not None and value != 0:
+                last = index
+        return None if last is None else (last // page_size) * page_size
+    return _engine_find_last_annotated_offset(db_path, annotation_column, page_size, image_type,
+                                              table=table)
+
+
+class SaveWorker(_EngineSaveWorker):
+    """The engine save worker; for a crop set it writes ``annotate`` into ``crop_sets``."""
+
+    def _run(self) -> None:
+        """Drain the queue into the engine, or into the crop set when ``table`` names one."""
+        if not is_crop_set(self.table):
+            return super()._run()
+        import queue as _queue
+
+        from ...crop_store import annotate_crop_set
+
+        project, name = project_of(self.db_path), self.table[len(CROP_SET_PREFIX):]
+        while True:
+            try:
+                item = self._q.get(timeout=0.1)
+            except _queue.Empty:
+                if self._terminate:
+                    break
+                continue
+            if item is self._SENTINEL:
+                self._q.task_done()
+                break
+            pending: dict = {}
+            others: dict = {}
+            self._absorb(item, pending, others)
+            while True:
+                try:
+                    extra = self._q.get_nowait()
+                except _queue.Empty:
+                    break
+                if extra is self._SENTINEL:
+                    self._q.task_done()
+                    self._q.put(self._SENTINEL)
+                    break
+                self._absorb(extra, pending, others)
+                with self._lock:
+                    self._pending_batches -= 1
+                self._q.task_done()
+            self._busy = True
+            try:
+                if pending:
+                    annotate_crop_set(project, name, {str(k): (None if v is None else int(v))
+                                                      for k, v in pending.items()})
+            except BaseException as exc:                      # noqa: BLE001
+                with self._lock:
+                    self._last_error = (f"{type(exc).__name__}: {exc}. Annotations were not saved; "
+                                        "resolve the problem before closing this module.")
+                    self._failed_batch = pending
+                self._busy = False
+                LOG.exception("Annotate crop-set save failed for %s", self.table)
+                self._q.task_done()
+                break
+            with self._lock:
+                self._pending_batches -= 1
+            self._last_save_ts = time.time()
+            self._busy = False
+            self._q.task_done()
+
 
 #: Registry keys of the modules folded onto this screen's masthead, in
 #: the order the strip draws them. Annotator Agreement measures Cohen's
@@ -3826,6 +3961,16 @@ def _load_thumb_image_worker(row, src, settings, should_stop=None):
     if src is not None and getattr(src, "kind", "png") in ("merged", "ome-zarr"):
         try:
             roles = getattr(s, "channel_roles", None)
+            if getattr(src, "keeps_aspect", False):
+                # a crop set: the store view, already stretched; the aspect is kept (item 1076)
+                from PIL import ImageOps
+
+                shown = Image.fromarray(src.get(row)).convert("RGB")
+                fitted = ImageOps.contain(shown, tuple(s.image_size))
+                canvas = Image.new("RGB", tuple(s.image_size), (30, 30, 30))
+                canvas.paste(fitted, ((s.image_size[0] - fitted.width) // 2,
+                                      (s.image_size[1] - fitted.height) // 2))
+                return canvas, annotation
             if roles and getattr(src, "kind", "") == "ome-zarr":
                 from spacr.crop_store import composite_crop
                 pixels, mask = src.get_raw(row)
@@ -5036,7 +5181,7 @@ class _GenerateAnnotationDatabaseDialog(QDialog):
     Everything the run needs is already on disk twice over: the object masks
     inside the merged arrays, and the coordinate columns in measurements.db.
     This chooses between them, filters, and registers the result as a new
-    ``png_list`` table. See :mod:`spacr.annotation_dataset`.
+    crop set (item 1076: an object list, no pictures). See :mod:`spacr.annotation_dataset`.
 
     THE TWO SOURCES ARE NOT INTERCHANGEABLE and the difference is not
     guessable, so it is written on the form rather than left to the manual:
@@ -7076,7 +7221,9 @@ class AnnotateScreen(QWidget):
                                           "crop_source": self._settings.crop_source})
         except CropError:
             source = None
-        if source is not None and source.kind == "ome-zarr":
+        if is_crop_set(table):
+            pass                                    # a crop set stays what it is (item 1076)
+        elif source is not None and source.kind == "ome-zarr":
             table = "ssCell_Crops"
         try:
             _require_writable_annotation_database(db_path)
@@ -7691,7 +7838,7 @@ class AnnotateScreen(QWidget):
                        self._btn_browse_db, self._btn_settings,
                        self._console_switch, self._ai_switch,
                        self._btn_train, self._btn_generate,
-                       self._btn_pair_review):
+                       self._btn_pick_set, self._btn_pair_review):
             if on:
                 button.setProperty("_spacr_blind_was", button.isEnabled())
                 button.setEnabled(False)
@@ -8945,9 +9092,16 @@ class AnnotateScreen(QWidget):
         self._btn_generate.setToolTip(tr(
             "Build a set of crops to annotate by streaming them from the "
             "merged arrays or from the coordinates in measurements.db, "
-            "without measuring the plate again. The result is registered as "
-            "a new png_list table."))
+            "without measuring the plate again. The result is a crop set: the "
+            "object list only, no pictures are written."))
         self._btn_generate.triggered.connect(self._on_generate_annotation_db)
+        self._btn_pick_set = menu.addAction(tr("Annotation set…"))
+        self._btn_pick_set.setObjectName("AnnotatePickSet")
+        self._btn_pick_set.setToolTip(tr(
+            "Choose which set to annotate: crop sets made here, or older "
+            "png_list sets (their annotations stay editable, their pictures "
+            "are read-only)."))
+        self._btn_pick_set.triggered.connect(self._on_pick_set)
         self._btn_pair_review = menu.addAction(tr("Review touching pairs…"))
         self._btn_pair_review.setObjectName("AnnotatePairReview")
         self._btn_pair_review.setToolTip(tr(
@@ -9481,20 +9635,51 @@ class AnnotateScreen(QWidget):
         dialog = _GenerateAnnotationDatabaseDialog(self._settings, self)
         if dialog.exec() != QDialog.Accepted:
             return
-        from spacr.annotation_dataset import crops_folder_for
 
         table = dialog.written_table()
         if not table:
             return
-        self._settings.png_table = table
-        try:
-            self._reload()
-        except Exception:                                    # noqa: BLE001
-            LOG.debug("could not open the generated set", exc_info=True)
+        self._adopt_set(table)
         QMessageBox.information(
             self, "Annotation set ready",
-            f"Wrote {table} and opened it. Its crops are in "
-            f"{crops_folder_for(table)}/ beside the database.")
+            f"Wrote the crop set {table[len(CROP_SET_PREFIX):]} and opened it. It holds "
+            "the object list only; each crop is cut from the images when it is shown.")
+
+    def _set_choices(self) -> list:
+        """The sets Annotate can open for the current source: crop sets first, then ``png_list`` tables."""
+        if not self._settings.db_path:
+            return []
+        return annotation_sets(project_of(self._settings.db_path))
+
+    def _adopt_set(self, table: str) -> None:
+        """Open the set ``table`` (``crop_sets:<name>`` or a ``png_list`` table) in the grid."""
+        self._flush_pending()
+        self._settings.png_table = table
+        self._cropsrc_key = None
+        if self._worker is not None:
+            self._worker.stop(wait=True)
+            self._worker = SaveWorker(self._settings.db_path, self._settings.annotation_column,
+                                      table=table)
+            self._worker.start()
+        self._offset = 0
+        self._filtered_rows = None
+        try:
+            self._refresh_total(then=self._load_page)
+        except Exception:                                    # noqa: BLE001
+            LOG.debug("could not open the set", exc_info=True)
+
+    def _on_pick_set(self) -> None:
+        """Ask which set to annotate (new crop sets and legacy ``png_list`` ones) and open it."""
+        choices = self._set_choices()
+        if not choices:
+            QMessageBox.information(self, "Annotation sets", "This source has no annotation sets yet.")
+            return
+        labels = [f"{c.name}  ({'crop set' if c.kind == 'crop_set' else 'legacy png_list, pixels read-only'}, "
+                  f"{c.count} objects)" for c in choices]
+        current = next((i for i, c in enumerate(choices) if c.table == self._settings.png_table), 0)
+        label, ok = QInputDialog.getItem(self, "Annotation set", "Set to annotate", labels, current, False)
+        if ok:
+            self._adopt_set(choices[labels.index(label)].table)
 
     def _on_thumb_left(self, slot: int):
         """Assign class 1 to one crop, or confirm it if it is a suggestion.
@@ -9832,6 +10017,13 @@ class AnnotateScreen(QWidget):
         priority. See :func:`spacr.crops.resolve_crop_source`.
         """
         s = self._settings
+        if is_crop_set(s.png_table):
+            key = (s.db_path, s.png_table, "crop_set")
+            if getattr(self, "_cropsrc_key", None) != key:
+                self._cropsrc = CropSetSource(project_of(s.db_path),
+                                              s.png_table[len(CROP_SET_PREFIX):])
+                self._cropsrc_key = key
+            return self._cropsrc
         key = (s.db_path, getattr(s, "crop_source", "auto"), s.image_type)
         if getattr(self, "_cropsrc_key", None) != key:
             from ...crops import resolve_crop_source
@@ -10202,6 +10394,8 @@ class AnnotateScreen(QWidget):
         ``<column>_verdict`` and gains one the first time it is opened here.
         """
         db_path = self._settings.db_path
+        if is_crop_set(self._settings.png_table):
+            return False                      # a crop set carries no verdict column (item 1076)
         key = (str(db_path), str(self._settings.annotation_column),
                str(self._settings.png_table))
         if self._verdict_ready == key:
