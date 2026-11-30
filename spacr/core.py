@@ -3029,7 +3029,7 @@ def _watch_replay_format(settings, version):
 #: (item 1082). A volumetric settings file stamped lower, with no explicit
 #: ``mask_image_format``, keeps the NPY staging it ran with. Provisional;
 #: renumbered when the item lands.
-VOLUME_STORE_VERSION = 1001
+VOLUME_STORE_VERSION = 1000
 
 
 def _volume_replay_format(settings, version):

@@ -172,3 +172,14 @@ def test_an_old_volumetric_settings_file_keeps_npy_until_it_chooses(caplog):
     # other runs are never touched
     for other in ({}, {"z_stack": True}, {"z_stack": True, "z_segmentation_mode": "project"}):
         assert not core._volume_replay_format(dict(other), 995)
+
+
+def test_the_store_versions_are_reachable_by_new_settings_files():
+    """A file saved today is stamped SETTINGS_SCHEMA_VERSION, so each store-layout
+    version must be at or below it, or new files would replay the old layout forever."""
+    from spacr.core import VOLUME_STORE_VERSION, WATCH_STORE_VERSION
+    from spacr.settings import DEFAULT_CHANGES, SETTINGS_SCHEMA_VERSION
+
+    assert VOLUME_STORE_VERSION <= SETTINGS_SCHEMA_VERSION
+    assert WATCH_STORE_VERSION <= SETTINGS_SCHEMA_VERSION
+    assert VOLUME_STORE_VERSION in DEFAULT_CHANGES
