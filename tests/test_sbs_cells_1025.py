@@ -217,14 +217,15 @@ def synthetic(tmp_path_factory):
             rows = conn.execute("SELECT * FROM ops_barcodes ORDER BY object_id").fetchall()
         runs[name] = {"result": result, "rows": rows, "fields": list(captured)}
 
-    run("default")
-    run("explicit_off", ops_sbs_cell_method="off")
+    # ring_owner (1061f default) uses the SBS cell labels by design, so these runs keep it off
+    run("default", ops_ring_owner=False)
+    run("explicit_off", ops_sbs_cell_method="off", ops_ring_owner=False)
     rule = {"ops_decode_preset": "rule_a_s2", "ops_decode_fdr_calibration": "none",
             "ops_ring_owner": False}
     run("rule_default", **rule)
     run("rule_reach_watershed", **rule, ops_sbs_cell_method="watershed")
     run("rule_reach_cellpose", **rule, ops_sbs_cell_method="cellpose")
-    run("legacy_watershed", ops_sbs_cell_method="watershed")
+    run("legacy_watershed", ops_sbs_cell_method="watershed", ops_ring_owner=False)
     yield runs, model, library
     monkeypatch.undo()
 
