@@ -1410,7 +1410,17 @@ def _region_for(fld: MergedField, spec: CropSpec):
 
 
 def _crop_from_field(fld: MergedField, spec: CropSpec) -> np.ndarray:
-    """Cut one crop out of an already-open field. See :func:`extract_crop`."""
+    """Cut one crop out of an already-open field. See :func:`extract_crop`.
+
+    The cut is the shared cutter (:func:`spacr.crop_store.cut_objects`, item
+    1076) with a window geometry; the stretch is the ``measure_png``
+    :class:`CropView`.
+    """
+    try:
+        from .crop_store import CropGeometry, cut_objects
+    except ImportError:         # this file loaded on its own: the installed package holds the cutter
+        from spacr.crop_store import CropGeometry, cut_objects
+
     if spec.label == 0:
         raise LabelMissing(
             "label 0 is background, not an object; pass the object_label "
@@ -1424,40 +1434,42 @@ def _crop_from_field(fld: MergedField, spec: CropSpec) -> np.ndarray:
     if width <= 0 or height <= 0:
         raise CropError(f"size must be positive, got {spec.size}")
 
-    dtype = fld.crop_dtype
-    centroid, (ry0, ry1, rx0, rx1), region = _region_for(fld, spec)
+    H, W, _ = fld.shape
+    if spec.bbox is not None:
+        by0, by1, bx0, bx1 = spec.bbox
+        if not (0 <= by0 < by1 <= H and 0 <= bx0 < bx1 <= W):
+            raise CropError(
+                f"{fld.path}: bbox {spec.bbox} runs outside the "
+                f"{H}x{W} field")
+        box = tuple(int(v) for v in spec.bbox)
+    else:
+        box = fld.label_index(spec.object_type).bbox(spec.label)
 
-    wy0 = int(centroid[0]) - height // 2
-    wy1 = wy0 + height
-    wx0 = int(centroid[1]) - width // 2
-    wx1 = wx0 + width
-
-    percentile_list = None
-    if (not spec.raw and isinstance(spec.normalize, (list, tuple))
-            and spec.normalize_by == "fov"):
-        fov = fld.read_window(0, fld.shape[0], 0, fld.shape[1], spec.channels, dtype)
-        percentile_list = _get_percentiles(fov, spec.normalize[0], spec.normalize[1])
-
-    crop = fld.read_window(wy0, wy1, wx0, wx1, spec.channels, dtype)
-
-    keep = np.zeros((height, width), dtype=bool)
-    oy0, oy1 = max(wy0, ry0), min(wy1, ry1)
-    ox0, ox1 = max(wx0, rx0), min(wx1, rx1)
-    keep[oy0 - wy0:oy1 - wy0, ox0 - wx0:ox1 - wx0] = \
-        region[oy0 - ry0:oy1 - ry0, ox0 - rx0:ox1 - rx0]
-    crop = np.where(keep[:, :, None], crop, 0).astype(dtype, copy=False)
+    geometry = CropGeometry(
+        box="window", size=(height, width), centre="centroid", edge="pad",
+        keep="object_bbox" if spec.use_bounding_box else "object",
+        buffer=spec.bbox_buffer, dilate_ratio=spec.dilate_ratio if spec.dilate else 0.0,
+        channels=tuple(spec.channels))
+    records = list(cut_objects(fld, None, geometry, objects=[spec.label],
+                               bboxes={spec.label: box}, object_type=spec.object_type))
+    if not records:
+        raise LabelMissing(
+            f"{fld.path}: label {spec.label} is not present in the "
+            f"{spec.object_type} mask plane")
+    record = records[0]
 
     if spec.raw:
-        pass
+        view = CropView(rgb=(0, 1, None)) if len(spec.channels) == 2 else CropView()
+        percentile_list = None
     elif isinstance(spec.normalize, (list, tuple)):
-        crop = _normalize_to_dtype(crop, spec.normalize[0], spec.normalize[1],
-                                   percentile_list=percentile_list)
+        by_field = spec.normalize_by == "fov"
+        view = CropView(stretch="measure_png", stretch_by="field" if by_field else "crop",
+                        percentiles=(spec.normalize[0], spec.normalize[1]))
+        percentile_list = (field_percentiles(fld, spec.channels, spec.normalize, fld.crop_dtype)
+                           if by_field else None)
     else:
-        crop = _normalize_to_dtype(crop, 0, 100)
-
-    if crop.shape[2] == 2:
-        crop = np.dstack((crop, np.zeros_like(crop[:, :, 0])))
-    return crop
+        view, percentile_list = CropView(stretch="measure_png"), None
+    return crop_view(record["pixels"], record["mask"], view, percentile_list=percentile_list)
 
 
 def extract_crop(merged_path: str, object_type: str = "cell", label: int = 0,
