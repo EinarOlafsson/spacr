@@ -54,18 +54,19 @@ def plate(tmp_path):
         "version": 1, "intensity_channels": [0, 1, 2], "mask_plane_order": ["cell"],
         "mask_dims": {"cell": 3}}))
 
-    # The coordinate columns a Measure run would have written.
-    database = tmp_path / "measurements" / "measurements.db"
-    connection = sqlite3.connect(database)
-    pd.DataFrame({
+    # The coordinate columns a Measure run would have written, in the spaCR store (item 1076:
+    # a legacy measurements.db is refused by the generator).
+    from spacr import store
+
+    folder = str(tmp_path / "measurements")
+    store.write_table(folder, "cell", pd.DataFrame({
         "plateID": ["plate1", "plate1"],
         "rowID": ["r1", "r1"],
         "columnID": ["c1", "c1"],
         "fieldID": ["1", "1"],
         "objectID": [1, 2],
-    }).to_sql("cell", connection, index=False)
-    connection.commit()
-    connection.close()
+    }), plate="plate1", well="A01", sort_by=None)
+    store.register(folder)
     return tmp_path
 
 

@@ -3228,6 +3228,39 @@ def _store_set_rows(project: Any, plate_wells: Iterable[Tuple[str, str]], rows: 
     store.register(str(folder))
 
 
+LEGACY_DATABASE_MESSAGE = (
+    "This project keeps its measurements in the old measurements.db. Convert it to the spaCR store "
+    "first (spacr.store.migrate_sqlite <db>, or `spacr migrate <project>` in spaCR 1.6), then "
+    "generate the set.")
+
+
+def legacy_database_problem(project: Any) -> Optional[str]:
+    """The refusal text when ``project`` keeps measurements in a legacy ``measurements.db``, else None.
+
+    A crop set creates the store catalog beside the old file; from then on the store is the
+    project's measurements and every table of the file (measurements, ``png_list_N``, their
+    annotations) is no longer read. So a legacy SQLite file holding any table, with no store
+    catalog yet, refuses the write. An empty file, a store project and a new project pass.
+
+    :param project: the project folder.
+    :returns: :data:`LEGACY_DATABASE_MESSAGE`, or None when a crop set may be written.
+    """
+    import contextlib
+    import sqlite3
+
+    from .measurement_store import legacy_database
+
+    legacy = legacy_database(Path(project) / "measurements" / "measurements.db")
+    if legacy is None:
+        return None
+    try:
+        with contextlib.closing(sqlite3.connect(f"file:{legacy}?mode=ro", uri=True)) as probe:
+            held = probe.execute("select count(*) from sqlite_master where type = 'table'").fetchone()[0]
+    except sqlite3.Error:
+        return None
+    return LEGACY_DATABASE_MESSAGE if held else None
+
+
 def write_crop_set(project: Any, name: str, rows: Sequence[Mapping[str, Any]], geometry: Any, *,
                    pooled: bool = False) -> List[Dict[str, Any]]:
     """Save a crop set in the project's ``crop_sets`` table (item 1076); it replaces ``png_list_N``.
@@ -3249,7 +3282,12 @@ def write_crop_set(project: Any, name: str, rows: Sequence[Mapping[str, Any]], g
         row without its own ``geometry`` gets it.
     :param pooled: write the pixels (a training set) or not (Annotate).
     :returns: the stored rows, in the order given.
+    :raises ValueError: the project keeps its measurements in a legacy ``measurements.db``
+        (:func:`legacy_database_problem`); nothing is written.
     """
+    refused = legacy_database_problem(project)
+    if refused:
+        raise ValueError(refused)
     text = CropGeometry.from_json(geometry).to_json()
     rows = [dict(r) for r in rows]
     if len({str(r.get("object_id")) for r in rows}) != len(rows):

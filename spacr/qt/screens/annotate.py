@@ -212,24 +212,41 @@ CROP_SET_PREFIX = "crop_sets:"
 
 
 def is_crop_set(table) -> bool:
-    """Whether ``table`` names a crop set (not a ``png_list`` table)."""
+    """Whether ``table`` names a crop set (not a ``png_list`` table).
+
+    :param table: the ``png_table`` value Annotate holds.
+    :returns: True for ``crop_sets:<name>``.
+    """
     return str(table or "").startswith(CROP_SET_PREFIX)
 
 
 def project_of(db_path) -> str:
-    """The project folder of a ``measurements/measurements.db`` path."""
+    """The project folder of a ``measurements/measurements.db`` path.
+
+    :param db_path: the measurements database path.
+    :returns: the project folder.
+    """
     return os.path.dirname(os.path.dirname(os.path.abspath(str(db_path))))
 
 
 def CropSetSource(project, name):                          # noqa: N802
-    """:class:`spacr.annotation_dataset.CropSetSource`, imported on first use."""
+    """:class:`spacr.annotation_dataset.CropSetSource`, imported on first use.
+
+    :param project: the project folder.
+    :param name: the crop-set name.
+    :returns: the source of the set.
+    """
     from ...annotation_dataset import CropSetSource as _Source
 
     return _Source(project, name)
 
 
 def annotation_sets(project):
-    """:func:`spacr.annotation_dataset.annotation_sets`, imported on first use."""
+    """:func:`spacr.annotation_dataset.annotation_sets`, imported on first use.
+
+    :param project: the project folder.
+    :returns: the sets Annotate can open.
+    """
     from ...annotation_dataset import annotation_sets as _sets
 
     return _sets(project)
@@ -243,14 +260,29 @@ def _set_model(db_path, table, column: str = "annotate"):
 
 
 def count_rows(db_path, image_type=None, *, table="png_list"):
-    """Row count of the table, or of the crop set ``crop_sets:<name>``."""
+    """Row count of the table, or of the crop set ``crop_sets:<name>``.
+
+    :param db_path: the measurements database path.
+    :param image_type: optional image-type filter (png tables only).
+    :param table: the ``png_table`` value.
+    :returns: the number of rows.
+    """
     if is_crop_set(table):
         return _set_model(db_path, table).count()
     return _engine_count_rows(db_path, image_type, table=table)
 
 
 def fetch_page(db_path, annotation_column, offset, page_size, image_type=None, *, table="png_list"):
-    """One page of ``(identity, annotation)``; the identity of a crop set row is its object id."""
+    """One page of ``(identity, annotation)``; the identity of a crop set row is its object id.
+
+    :param db_path: the measurements database path.
+    :param annotation_column: the annotation column.
+    :param offset: rows to skip.
+    :param page_size: rows to return.
+    :param image_type: optional image-type filter (png tables only).
+    :param table: the ``png_table`` value.
+    :returns: the page rows.
+    """
     if is_crop_set(table):
         return _set_model(db_path, table, annotation_column).page(offset, page_size)
     return _engine_fetch_page(db_path, annotation_column, offset, page_size, image_type, table=table)
@@ -258,7 +290,17 @@ def fetch_page(db_path, annotation_column, offset, page_size, image_type=None, *
 
 def fetch_filtered_paths(db_path, annotation_column, measurements, thresholds, directions,
                          image_type=None, *, table="png_list"):
-    """A measurement filter of a table; a crop set has no measurements, so all its rows come back."""
+    """A measurement filter of a table; a crop set has no measurements, so all its rows come back.
+
+    :param db_path: the measurements database path.
+    :param annotation_column: the annotation column.
+    :param measurements: measurement names to filter on.
+    :param thresholds: one threshold per measurement.
+    :param directions: one direction per measurement.
+    :param image_type: optional image-type filter (png tables only).
+    :param table: the ``png_table`` value.
+    :returns: the matching ``(identity, annotation)`` rows.
+    """
     if is_crop_set(table):
         model = _set_model(db_path, table, annotation_column)
         return model.page(0, max(1, model.count()))
@@ -267,21 +309,37 @@ def fetch_filtered_paths(db_path, annotation_column, measurements, thresholds, d
 
 
 def class_counts(db_path, annotation_column, *, table="png_list"):
-    """``(class, count)`` of the annotated rows of the table or crop set."""
+    """``(class, count)`` of the annotated rows of the table or crop set.
+
+    :param db_path: the measurements database path.
+    :param annotation_column: the annotation column.
+    :param table: the ``png_table`` value.
+    :returns: sorted ``(class, count)`` pairs.
+    """
     if is_crop_set(table):
         return _set_model(db_path, table, annotation_column).class_counts()
     return _engine_class_counts(db_path, annotation_column, table=table)
 
 
 def clear_column(db_path, annotation_column, *, table="png_list"):
-    """Clear the annotations of the table or crop set."""
+    """Clear the annotations of the table or crop set.
+
+    :param db_path: the measurements database path.
+    :param annotation_column: the annotation column.
+    :param table: the ``png_table`` value.
+    """
     if is_crop_set(table):
         return _set_model(db_path, table, annotation_column).clear()
     return _engine_clear_column(db_path, annotation_column, table=table)
 
 
 def ensure_annotation_column(db_path, column, *, table="png_list"):
-    """Make sure the table has its annotation column; a crop set always has one."""
+    """Make sure the table has its annotation column; a crop set always has one.
+
+    :param db_path: the measurements database path.
+    :param column: the annotation column.
+    :param table: the ``png_table`` value.
+    """
     if is_crop_set(table):
         return None
     return _engine_ensure_annotation_column(db_path, column, table=table)
@@ -289,7 +347,15 @@ def ensure_annotation_column(db_path, column, *, table="png_list"):
 
 def find_last_annotated_offset(db_path, annotation_column, page_size, image_type=None, *,
                                table="png_list"):
-    """Page-aligned offset of the last annotated row of the table or crop set."""
+    """Page-aligned offset of the last annotated row of the table or crop set.
+
+    :param db_path: the measurements database path.
+    :param annotation_column: the annotation column.
+    :param page_size: rows per page.
+    :param image_type: optional image-type filter (png tables only).
+    :param table: the ``png_table`` value.
+    :returns: the offset, or None when nothing is annotated.
+    """
     if is_crop_set(table):
         rows = _set_model(db_path, table, annotation_column).page(0, 10 ** 9)
         last = None

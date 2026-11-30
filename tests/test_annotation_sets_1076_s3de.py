@@ -117,13 +117,39 @@ def test_a_db_only_project_keeps_its_png_list_when_a_set_is_generated(project):
     con.commit()
     con.close()
     report = _generate(project)
-    assert report["written"] == 0 and report["set"] == "" and "legacy" in " ".join(report["trouble"])
+    assert report["written"] == 0 and report["set"] == "" and "old measurements.db" in " ".join(report["trouble"])
     assert not (project / "measurements" / "spacr.duckdb").exists()
     listed = annotation_sets(str(project))
     assert [(s.kind, s.table) for s in listed] == [("png_list", "png_list_1")]
     model = AnnotationSetModel(str(project), listed[0])
     model.annotate({"a.png": 3})
     assert model.page(0, 5) == [("a.png", 3)]
+
+
+def test_a_legacy_db_with_cell_tables_and_no_png_list_is_refused_and_stays_readable(project):
+    """Measurement tables alone are enough to refuse: no catalog is created, the tables stay readable."""
+    import sqlite3
+
+    from spacr.crop_store import write_crop_set
+
+    db = project / "measurements" / "measurements.db"
+    db.parent.mkdir(exist_ok=True)
+    con = sqlite3.connect(db)
+    con.execute("CREATE TABLE cell (objectID INTEGER, cell_area REAL)")
+    con.execute("INSERT INTO cell VALUES (1, 12.5)")
+    con.commit()
+    con.close()
+    for stream_source in ("array", "database"):
+        report = _generate(project, stream_source=stream_source)
+        assert report["written"] == 0 and report["set"] == ""
+        assert "old measurements.db" in " ".join(report["trouble"]) and "migrate" in report["trouble"][0]
+    with pytest.raises(ValueError, match="old measurements.db"):
+        write_crop_set(str(project), "x", [], {})
+    assert not (project / "measurements" / "spacr.duckdb").exists()
+    from spacr.measurement_store import connect
+
+    with connect(str(db), readonly=True) as live:
+        assert live.execute("select cell_area from cell").fetchall() == [(12.5,)]
 
 
 def test_thumbnails_are_cut_by_object_id_and_equal_the_crop_view(project):

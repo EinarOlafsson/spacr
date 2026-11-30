@@ -296,16 +296,6 @@ def write_png_list(db_path: str, frame: pd.DataFrame, *,
     return name
 
 
-def _legacy_png_tables(path: str) -> List[str]:
-    """The ``png_list`` tables of a legacy SQLite file (empty when it has none or is unreadable)."""
-    try:
-        with contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as probe:
-            return [str(r[0]) for r in probe.execute("select name from sqlite_master where type = 'table'")
-                    if _TABLE_SUFFIX.match(str(r[0]))]
-    except sqlite3.Error:
-        return []
-
-
 def next_set_name(project: str) -> str:
     """The first free ``annotation_N`` name among the project crop sets.
 
@@ -354,16 +344,11 @@ def generate_annotation_dataset(settings: Mapping[str, Any]) -> Dict[str, Any]:
     failed = {"written": 0, "missing": 0, "fields": 0, "folders": [],
               "table": "", "set": ""}
 
-    from .measurement_store import legacy_database
+    from .crop_store import legacy_database_problem
 
-    legacy = legacy_database(database)
-    if legacy is not None and _legacy_png_tables(legacy):
-        # A crop set creates the store catalog beside measurements.db, and from then on the
-        # engine reads the store and no longer sees the png_list tables of the old file.
-        return {**failed, "trouble": [
-            f"{database} is a legacy SQLite database that holds png_list tables. Convert the "
-            "project to the spaCR store first (spacr.store.migrate_sqlite); until then a new "
-            "crop set would hide those tables and their annotations."]}
+    refused = legacy_database_problem(src)
+    if refused:
+        return {**failed, "trouble": [refused]}
 
     if source == "database":
         objects = read_objects_from_database(database, object_type)
@@ -677,7 +662,9 @@ def read_objects_from_database(db_path: str, object_type: str
     :param object_type: ``cell``, ``nucleus``, ``pathogen`` …
     :returns: the rows, or ``None`` when the table is not there.
     """
-    if not os.path.isfile(str(db_path)):
+    from .measurement_store import exists
+
+    if not (os.path.isfile(str(db_path)) or exists(db_path)):
         return None
     try:
         frame, = read_database(
