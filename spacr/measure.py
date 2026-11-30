@@ -10209,12 +10209,14 @@ def _dna_fit_sanity(fit, *, reference=None, draws=_DNA_SANITY_BOOT_DRAWS,
     fine = getattr(fit, 'fine', None)
     out = {'status': 'SKIPPED', 'passed': None, 'reasons': [], 'S': nan,
            'G2': nan, 'G1': nan, 's_range': nan, 'g2_range': nan,
-           'gate_c': float(2.0 * fit.gates[1] / fit.g1), 'c2_c': nan,
+           'gate_c': float(2.0 * fit.gates[1] / fit.g1) if hasattr(fit, 'gates') else nan, 'c2_c': nan,
            's2_c': nan, 'gate_offset_sd': nan,
            'crossing_missing': crossing_missing,
-           'g2_resolved': False, 'w_g2': float(fit.weights[2]),
+           'g2_resolved': False,
+           'w_g2': float(fit.weights[2]) if hasattr(fit, 'weights') else nan,
            'n_g2_share': nan}
-    if not getattr(fit, 'fitted_gates', True) or fine is None:
+    if not getattr(fit, 'fitted_gates', True) or fine is None or not hasattr(fit, 'gates') \
+            or not hasattr(fit, 'weights'):
         out['reasons'] = ['gates given']
         return out
     shares = _dna_shares(fine, fit.g1, fit.sd1, fit.g2, fit.sd2, fit.gates)
