@@ -773,15 +773,129 @@ def _aggregate_benchmark(guides: pd.DataFrame, genes: pd.DataFrame, columns: Seq
     if runs > 0:
         consensus = consensus_clustering(genes, guides, columns, runs=runs,
                                          control_prefix=control_prefix)
-        target = os.path.join(destination, f"ops_consensus_partitions_{stem}.npz")
-        np.savez_compressed(target, labels=consensus["labels"],
-                            genes=consensus["genes"].astype(str))
+        target = write_cluster_arrays(destination, "ops_consensus_partitions", stem,
+                                      consensus["genes"], {"labels": consensus["labels"]})
         written["consensus_partitions"] = target
         summary["consensus_runs"] = consensus["runs"]
     with open(os.path.join(destination, f"ops_cluster_summary_{stem}.json"), "w",
               encoding="utf-8") as handle:
         json.dump(summary, handle, indent=1, default=str)
     return summary
+
+
+#: The plate and well every cluster-array table is partitioned under in its store.
+CLUSTER_PLATE = "ops_clusters"
+CLUSTER_WELL = "all"
+
+
+def _matrix_frame(matrix: np.ndarray, tag: str, *, sparse: bool = False, **columns: Any) -> pd.DataFrame:
+    """A matrix as long rows ``(row_id, col_id, value)`` with integer ids, entries unchanged.
+
+    :param matrix: the 2-D array.
+    :param tag: the ``set_name`` of the rows.
+    :param sparse: keep only the non-zero entries.
+    """
+    matrix = np.asarray(matrix)
+    if sparse:
+        rows, cols = np.nonzero(matrix)
+    else:
+        rows, cols = np.divmod(np.arange(matrix.size), max(matrix.shape[1], 1))
+    return pd.DataFrame({"plate": CLUSTER_PLATE, "well": CLUSTER_WELL, "set_name": tag,
+                         **{k: v for k, v in columns.items()},
+                         "row_id": rows.astype(np.int32), "col_id": cols.astype(np.int32),
+                         "value": matrix[rows, cols]})
+
+
+def write_cluster_arrays(folder: str, name: str, tag: str, genes: Sequence[Any],
+                         matrices: Mapping[str, np.ndarray], *, sparse: bool = False,
+                         extra: Optional[Mapping[str, np.ndarray]] = None) -> str:
+    """Register cluster arrays as store tables, in place of the ``.npz`` the module wrote.
+
+    ``<name>`` holds ``set_name``, ``arm``, ``row_id``, ``col_id`` and the
+    entry (``value``, dtype kept); ``<name>_genes`` maps the integer
+    ``gene_id`` (the column ``col_id``) to the gene and carries the
+    per-gene arrays of ``extra``.
+
+    :param folder: the store folder.
+    :param name: the table name.
+    :param tag: the name of this set of arrays (a file stem).
+    :param genes: the gene of each column.
+    :param matrices: ``{arm: 2-D array}`` with one column per gene.
+    :param sparse: store only the non-zero entries (a co-occurrence matrix).
+    :param extra: per-gene arrays kept with the genes.
+    :returns: ``folder``.
+    """
+    from . import store
+
+    os.makedirs(folder, exist_ok=True)
+    frame = pd.concat([_matrix_frame(m, tag, sparse=sparse, arm=str(arm))
+                       for arm, m in matrices.items()], ignore_index=True)
+    shapes = pd.DataFrame({"arm": [str(a) for a in matrices],
+                           "n_rows": np.asarray([np.asarray(m).shape[0] for m in matrices.values()], np.int32)})
+    gene_frame = pd.DataFrame({"plate": CLUSTER_PLATE, "well": CLUSTER_WELL, "set_name": tag,
+                               "gene_id": np.arange(len(genes), dtype=np.int32),
+                               "gene": np.asarray(genes).astype(str),
+                               **{k: np.asarray(v) for k, v in (extra or {}).items()}})
+    gene_frame["n_rows"] = np.int32(0)
+    for arm, n in zip(shapes["arm"], shapes["n_rows"]):
+        gene_frame[f"n_rows_{arm}"] = n
+    for table, data in ((name, frame), (f"{name}_genes", gene_frame)):
+        old = _read_store_table(folder, table)
+        if old is not None:
+            data = pd.concat([old[old["set_name"] != tag], data], ignore_index=True)
+        store.write_table(folder, table, data, plate=CLUSTER_PLATE, well=CLUSTER_WELL, sort_by=())
+    store.register(folder)
+    return folder
+
+
+def _read_store_table(folder: str, table: str) -> Optional[pd.DataFrame]:
+    """A table of the store in ``folder``, or None when there is none."""
+    if not os.path.isfile(os.path.join(folder, "spacr.duckdb")):
+        return None
+    from . import store
+
+    handle = store.open(folder)
+    try:
+        if table not in handle.tables():
+            return None
+        return handle.sql(f"SELECT * FROM {table}")
+    finally:
+        handle.close()
+
+
+def read_cluster_arrays(folder: str, name: str, tag: str, *, legacy: Optional[str] = None,
+                        sparse: bool = False) -> Dict[str, np.ndarray]:
+    """The arrays :func:`write_cluster_arrays` stored, keyed as the old ``.npz`` was.
+
+    :param folder: the store folder.
+    :param name: the table name.
+    :param tag: the set name written.
+    :param legacy: an older run's ``.npz`` path, read when the store holds
+        no such set (read-only fallback).
+    :param sparse: the set was written sparse (a co-occurrence matrix).
+    :returns: ``{arm: array, "genes": ..., <extra>: ...}``.
+    :raises FileNotFoundError: when neither holds the set.
+    """
+    long = _read_store_table(folder, name)
+    names = _read_store_table(folder, f"{name}_genes")
+    if long is not None and names is not None and (long["set_name"] == tag).any():
+        long, names = long[long["set_name"] == tag], names[names["set_name"] == tag]
+        names = names.sort_values("gene_id")
+        out: Dict[str, np.ndarray] = {"genes": names["gene"].to_numpy().astype(str)}
+        skip = {"plate", "well", "set_name", "gene_id", "gene", "n_rows"}
+        for column in names.columns:
+            if column not in skip and not column.startswith("n_rows_"):
+                out[column] = names[column].to_numpy()
+        for arm, part in long.groupby("arm", sort=False):
+            rows = int(names[f"n_rows_{arm}"].iat[0])
+            dense = np.zeros((rows, len(names)), dtype=part["value"].dtype)
+            dense[part["row_id"].to_numpy(), part["col_id"].to_numpy()] = part["value"].to_numpy()
+            out[str(arm)] = dense
+        return out
+    if legacy and os.path.isfile(legacy):
+        with np.load(legacy, allow_pickle=True) as stored:
+            return {k: stored[k] for k in stored.files}
+    raise FileNotFoundError(f"no {name} set {tag!r} in the store {folder} (or {legacy})")
 
 
 #: The MitoCarta sub-compartments the retrieval benchmark scores: each label
@@ -3255,9 +3369,9 @@ def cluster_consensus_phase(settings: Mapping[str, Any], genes: Optional[pd.Data
         result = _run_consensus(data, options, options.seed, options.draw_seed, _draw(data, None), report=say)
     labels, mask = result["labels"], data["mask"]
     outputs: Dict[str, str] = {}
-    path = os.path.join(out_dir, "consensus_cooc.npz")
-    np.savez_compressed(path, cooc=result["cooc"], genes=data["order"].astype(str), targeting=mask)
-    outputs["consensus_cooc"] = path
+    outputs["consensus_cooc"] = write_cluster_arrays(
+        out_dir, "consensus_cooc", "consensus_cooc", data["order"], {"cooc": result["cooc"]},
+        sparse=True, extra={"targeting": mask})
     partition = pd.DataFrame({"gene": data["order"], "cluster": labels, "stability": result["stability"],
                               "unassigned": result["unassigned"], "targeting": mask})
     outputs["consensus_partition"] = write_table(partition, os.path.join(out_dir, "consensus_partition.csv"),
@@ -3437,10 +3551,9 @@ def cluster_bench_test_phase(settings: Mapping[str, Any], genes: Optional[pd.Dat
     units = {arm: stack_units([partition_units(lab, reference, nulls, options.nperm) for lab in parts])
              for arm, parts in labels.items()}
     outputs: Dict[str, str] = {}
-    path = os.path.join(out_dir, "bench_partitions.npz")
-    np.savez_compressed(path, genes=data["order"][mask].astype(str),
-                        **{arm: np.vstack(parts) for arm, parts in labels.items()})
-    outputs["bench_partitions"] = path
+    outputs["bench_partitions"] = write_cluster_arrays(
+        out_dir, "bench_partitions", "bench_partitions", data["order"][mask],
+        {arm: np.vstack(parts) for arm, parts in labels.items()})
     outputs["bench_replicates"] = write_table(pd.DataFrame(records), os.path.join(out_dir, "bench_replicates.csv"),
                                               canonicalise=False)
     gate_arm = options.gate_arm
