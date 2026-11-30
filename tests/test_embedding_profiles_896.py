@@ -9,9 +9,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from spacr import crop_store
 from spacr import embedding_profiles as ep
 
-h5py = pytest.importorskip("h5py")
 
 
 def _field(seed: int) -> np.ndarray:
@@ -61,29 +61,35 @@ def test_the_draw_is_capped_per_well_and_repeatable():
         ep.select_crop_cells(cells.drop(columns="site"))
 
 
+def _read(info, plate="Wk_1"):
+    rows = ep.shard_rows(info["shard"], plate)
+    pairs = crop_store.read_crops(info["shard"], rows)
+    images = np.stack([p.transpose(1, 2, 0) for p, _ in pairs])
+    masks = np.stack([m for _, m in pairs])
+    return images, masks
+
+
 def test_a_shard_holds_raw_windows_and_bit_masks(tmp_path):
     merged = _plate(tmp_path)
     info = ep.write_crop_shard(merged, ep.select_crop_cells(_cells(), cap_per_well=0),
                                tmp_path / "crops", plate="Wk_1", size=16)
     assert info["n_crops"] == 9 and info["n_wells"] == 2 and info["clipped_px"] == 0
-    with h5py.File(info["shard"]) as handle:
-        images, masks = handle["images"][:], handle["masks"][:]
-        assert json.loads(handle.attrs["mask_bits"])["8"] == "outside the field"
+    images, masks = _read(info)
     assert images.dtype == np.uint16 and images.shape == (9, 16, 16, 3)
     field = _field(0)
     np.testing.assert_array_equal(images[0], field[6:22, 6:22, :3].astype(np.uint16))
     assert (masks[0] & 1).sum() == 100 and ((masks[0] & 2) > 0).sum() == 16
     edge = masks[2]
     assert ((edge & 8) > 0).any() and not ((masks[0] & 8) > 0).any()
-    index = pd.read_parquet(info["cells"])
-    assert index["row"].tolist() == list(range(9))
+    index = ep.shard_cells(info["shard"], "Wk_1")
+    assert index["crop_row"].tolist() == list(range(9))
     assert index["truncated"].tolist()[:2] == [False, False]
+    assert not list((tmp_path / "crops").glob("*.h5"))
     only = ep.write_crop_shard(merged, ep.select_crop_cells(_cells(), cap_per_well=0),
                                tmp_path / "only", plate="Wk_1", size=8, only_wells=["C03"],
                                mask_flags=False)
-    with h5py.File(only["shard"]) as handle:
-        assert "masks" not in handle and handle["images"].shape[0] == 3
-    assert pd.read_parquet(only["cells"])["truncated"].all()
+    assert len(ep.shard_rows(only["shard"], "Wk_1")) == 3
+    assert ep.shard_cells(only["shard"], "Wk_1")["truncated"].all()
 
 
 def test_the_flat_field_divides_the_window(tmp_path, monkeypatch):
@@ -104,8 +110,7 @@ def test_the_flat_field_divides_the_window(tmp_path, monkeypatch):
     info = ep.write_crop_shard(merged, cells, tmp_path / "c", plate="Wk_1", size=16,
                                illumination="model.npz")
     assert seen == {"path": "model.npz", "key": "Wk%5F1"}
-    with h5py.File(info["shard"]) as handle:
-        image = handle["images"][0]
+    image = _read(info)[0][0]
     expected = np.clip(np.rint((_field(0)[6:22, 6:22, :3] - 100.0) * 2.0), 0, 65535)
     np.testing.assert_array_equal(image, expected.astype(np.uint16))
 
@@ -118,12 +123,14 @@ def test_embeddings_aggregate_to_wells_and_percentiles(tmp_path):
     assert spec.input_transform == "none" and spec.normalize and spec.channels == (0, 1, 2)
     info = ep.embed_crop_shard(shard["shard"], spec, tmp_path / "emb", encoder=_encoder, chunk=4)
     assert info["n"] == 9 and info["dims"] == 6 and len(info["channel_scale"]) == 3
-    values = np.load(info["path"])
-    crops = ep.ShardCrops(shard["shard"])
+    values, stored = ep.read_embedding(info["path"], "Wk_1")
+    assert values.dtype == np.float32 and len(stored) == 9
+    assert not list((tmp_path / "emb").glob("*.npy"))
+    crops = ep.ShardCrops(shard["shard"], plate="Wk_1")
     assert len(crops) == 9 and crops[np.array([0, 2])].shape == (2, 16, 16, 3)
     assert (crops[0:1][0][..., 0] == 0).sum() == 16 * 16 - 100
     crops.close()
-    table = ep.embedding_cells(values, pd.read_parquet(shard["cells"]), keep=("plate", "well", "moa"))
+    table = ep.embedding_cells(values, ep.shard_cells(shard["shard"], "Wk_1"), keep=("plate", "well", "moa"))
     result = ep.aggregate_embedding_wells([table], tmp_path / "tables")
     assert result["n_cells"] == 9 and result["n_features"] == 6
     median = pd.read_parquet(tmp_path / "tables" / "wells_median.parquet")
@@ -139,7 +146,7 @@ def test_embeddings_aggregate_to_wells_and_percentiles(tmp_path):
         ep.embedding_spec({"embedding_channel_scale": "auto"})
     assert ep.embedding_spec({"embedding_input_normalisation": "imagenet"}).input_transform == "pretrained"
     with pytest.raises(ValueError, match="no masks"):
-        ep.ShardCrops(_unmasked(tmp_path, merged))
+        ep.ShardCrops(_unmasked(tmp_path, merged), plate="Wk_1")
 
 
 def _unmasked(tmp_path, merged):

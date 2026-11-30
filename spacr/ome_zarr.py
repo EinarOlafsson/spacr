@@ -2712,7 +2712,8 @@ def write_ome_zarr(path: Union[str, os.PathLike], array: Any, *,
             _write_zarr_v3_array(
                 group, str(k), level_array, level_chunks, shards,
                 compressor, int(compression_level), fill_value,
-                bool(write_empty_chunks))
+                bool(write_empty_chunks),
+                dimension_names=[a.name for a in axis_list])
         else:
             _write_zarr_v2_array(
                 target / str(k), level_array, level_chunks, compressor,
@@ -3074,8 +3075,13 @@ def _write_zarr_v3_array(group, name: str, array: np.ndarray,
                          chunks: Sequence[int],
                          shards: Optional[Union[Sequence[int], Literal[False]]],
                          compressor: Optional[str], level: int,
-                         fill_value: Any, write_empty_chunks: bool) -> None:
+                         fill_value: Any, write_empty_chunks: bool,
+                         dimension_names: Optional[Sequence[str]] = None) -> None:
     """Write one level as a zarr-format 3 array, sharded by default (item 983).
+
+    :param dimension_names: the axis names written to the array's
+        ``zarr.json`` (item 1092), which OME-NGFF 0.5 validators require.
+        Stores written before lack them; readers do not need them.
 
     :param shards: the shard shape, or None for one shard over the level,
         rounded up to whole chunks. False stores chunks without sharding.
@@ -3115,6 +3121,8 @@ def _write_zarr_v3_array(group, name: str, array: np.ndarray,
         name, shape=array.shape, dtype=array.dtype, chunks=tuple(chunks),
         shards=shard_shape, compressors=codecs,
         fill_value=_json_fill(fill_value, array.dtype),
+        dimension_names=(None if dimension_names is None
+                         else tuple(str(n) for n in dimension_names)),
         config={"write_empty_chunks": write_empty_chunks})
     out[...] = array
 

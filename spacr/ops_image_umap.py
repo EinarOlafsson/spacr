@@ -566,6 +566,79 @@ def read_crop(cell: Mapping[str, Any], crop_px: int) -> Optional[np.ndarray]:
     return crop[..., None] if crop.ndim == 2 else crop
 
 
+#: The plate, object class and well prefix the medoid crops are stored under.
+MEDOID_PLATE = "ops_umap"
+MEDOID_CLASS = "medoid"
+
+
+def write_medoid_crops(dst: str, group: Any, items: Sequence[Tuple[str, np.ndarray]]) -> None:
+    """Store one group's raw medoid crops in the shared crop store of ``dst``.
+
+    Replaces the ``crops/g<group>_<cell>.npy`` and ``.png`` files: the pixels
+    go through :class:`spacr.crop_store.CropPoolWriter` unchanged (same
+    dtype, channels first), and a figure view is drawn from them with
+    :func:`composite` when needed, so no PNG is written.
+
+    :param dst: the output folder (the store root).
+    :param group: the group the crops belong to.
+    :param items: ``(cell_id, crop)`` with crops ``(crop_px, crop_px, C)``.
+    """
+    import shutil
+
+    from . import crop_store
+
+    if not items:
+        return
+    well = f"group{group}"
+    stale = crop_store.class_dir(dst, MEDOID_PLATE, well, MEDOID_CLASS)
+    if stale.exists():
+        shutil.rmtree(stale)
+    first = np.asarray(items[0][1])
+    writer = crop_store.CropPoolWriter(dst, MEDOID_PLATE, well, MEDOID_CLASS, first.shape[2],
+                                       first.dtype, attributes={"group": str(group)})
+    for k, (cell_id, crop) in enumerate(items):
+        crop = np.asarray(crop)
+        h, w = crop.shape[:2]
+        writer.add([dict(pixels=np.ascontiguousarray(crop.transpose(2, 0, 1)),
+                         mask=np.zeros((h, w), bool), object_label=k, cell_id=str(cell_id),
+                         object_id=str(cell_id), bbox_y0=0, bbox_y1=h, bbox_x0=0, bbox_x1=w,
+                         margin_px=0, clipped_at_edge=False)])
+    writer.commit()
+
+
+def read_medoid_crops(dst: str, group: Any = None) -> Dict[Any, List[Tuple[str, np.ndarray]]]:
+    """The raw medoid crops of a Image UMAP run, by group, as ``(cell_id, (h, w, C))``.
+
+    Reads the shared crop store of ``dst``; a run of an older version that
+    only has ``crops/g<group>_<cell>.npy`` is read from those files
+    (read-only fallback).
+
+    :param dst: the run's output folder.
+    :param group: one group, or ``None`` for all.
+    :returns: ``{group: [(cell_id, crop), ...]}``, crops in stored order.
+    """
+    import glob
+    import re
+
+    from . import crop_store
+
+    found: Dict[Any, List[Tuple[str, np.ndarray]]] = {}
+    rows = [r for r in crop_store.committed_rows(dst) if r.get("object_type") == MEDOID_CLASS]
+    for row in rows:
+        g = str(row["well"])[len("group"):]
+        if group is not None and str(group) != g:
+            continue
+        pixels, _ = crop_store.read_crop(dst, row)
+        found.setdefault(g, []).append((str(row["cell_id"]), pixels.transpose(1, 2, 0)))
+    if found:
+        return found
+    for path in sorted(glob.glob(os.path.join(dst, "crops", "g*_*.npy"))):
+        match = re.match(r"g(.+?)_(.+)\.npy$", os.path.basename(path))
+        if match and (group is None or str(group) == match.group(1)):
+            found.setdefault(match.group(1), []).append((match.group(2), np.load(path)))
+    return found
+
+
 def shared_display_range(crops: Sequence[np.ndarray], channels: Sequence[int], *,
                          percentiles: Sequence[float] = (0.5, 99.5),
                          fixed: Optional[Mapping[Any, Sequence[float]]] = None
@@ -767,8 +840,8 @@ def run_ops_image_umap(settings: Mapping[str, Any]) -> Dict[str, Any]:
     ``ops_umap``): ``umap_coords.csv``, ``clusters.csv``,
     ``cluster_hierarchy.csv``, ``cluster_enrichment.csv``,
     ``enrichment_control.json``, ``layout_stability.csv``,
-    ``cluster_medoids.csv``, ``crops/`` (raw ``.npy`` and PNG at the shared
-    range), ``crops_display.json``, ``ops_umap.pdf/png/svg`` and
+    ``cluster_medoids.csv``, ``crop.ome.zarr`` (the shared crop store: the raw
+    medoid crops, class ``medoid``, one well ``group<g>`` per group), ``crops_display.json``, ``ops_umap.pdf/png/svg`` and
     ``umap_provenance.json``.
 
     :param settings: Image UMAP settings with ``umap_source='ops_profiles'``;
@@ -788,7 +861,7 @@ def run_ops_image_umap(settings: Mapping[str, Any]) -> Dict[str, Any]:
         raise ValueError("ops_umap_crop_channels is required when ops_umap_cell_embedding is set")
     dst = s.get("ops_umap_dst") or os.path.join(
         os.path.dirname(os.path.abspath(s["ops_umap_profiles"])), "ops_umap")
-    os.makedirs(os.path.join(dst, "crops"), exist_ok=True)
+    os.makedirs(dst, exist_ok=True)
     names, rows = read_profiles(s["ops_umap_profiles"], "gene")
     guide_names, guide_rows = (read_profiles(s["ops_umap_guide_profiles"], "guide")
                                if s.get("ops_umap_guide_profiles") else (None, None))
@@ -876,17 +949,9 @@ def run_ops_image_umap(settings: Mapping[str, Any]) -> Dict[str, Any]:
                                                "channel shared by every crop shown"}
         with open(os.path.join(dst, "crops_display.json"), "w", encoding="utf-8") as handle:
             json.dump(display, handle, indent=2, sort_keys=True)
-        from matplotlib.image import imsave
-
         for group, items in raw.items():
-            images = []
-            for cell_id, crop in items:
-                stem = os.path.join(dst, "crops", f"g{group}_{cell_id}")
-                np.save(stem + ".npy", crop)
-                view = composite(crop, colours, ranges)
-                imsave(stem + ".png", view)
-                images.append(view)
-            panels[group] = {"images": images}
+            write_medoid_crops(dst, group, items)
+            panels[group] = {"images": [composite(crop, colours, ranges) for _, crop in items]}
         medoids["cell_addresses"] = [
             ";".join(str(by_id.loc[i].get("field_path") or by_id.loc[i].get("crop_path")
                          or by_id.loc[i].get("png_path")) for i in str(ids).split(";") if i)

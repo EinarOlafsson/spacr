@@ -504,6 +504,8 @@ class PlateWriter:
 
         Takes the ledger lock, so it never reads a half-written line;
         :meth:`committed` then answers for every process.
+
+        :returns: None.
         """
         with _ledger_lock(self.path):
             self._refresh_committed()
@@ -578,6 +580,9 @@ class PlateWriter:
         array bytes, plane checksums and the ledger are not touched. Needs an
         OME-Zarr 0.6 store.
 
+        :param well: the well name.
+        :param field: the field number.
+        :param row: the phenotype or shift row holding the registration.
         :returns: the field's store key.
         :raises ValueError: the field is not committed or the store is 0.5.
         """

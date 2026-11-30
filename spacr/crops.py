@@ -80,6 +80,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -267,6 +268,117 @@ def _label_planes_digest(array, dims: Sequence[int]) -> str:
     return digest.hexdigest()
 
 
+#: Suffix of the NGFF label images that hold a store field's measured masks:
+#: ``labels/<object class>_measured`` (``cell_measured``, ``cytoplasm_measured``).
+#: Make Masks names its labels by the bare object class, so a measured label
+#: never replaces a segmentation label, and any later write of the field's
+#: segmentation labels drops them with the other labels it replaces.
+MEASURED_LABEL_SUFFIX = "_measured"
+
+
+def _measured_store_field(merged_path: str):
+    """``(store, entry)`` when ``merged_path`` is a plain field of a project fov.ome.zarr, else None.
+
+    A time-lapse (layered) store field is not handled here: it keeps the
+    legacy ``.npz`` record.
+    """
+    store = _image_store()
+    if store is None:
+        return None
+    try:
+        found = store._store_field(merged_path)
+    except (OSError, ValueError):
+        return None
+    if found is None or store._is_layered(found[1]):
+        return None
+    return found
+
+
+def _measured_label_dirs(store_dir, entry) -> list:
+    """The measured label image folders of one store field, sorted by name."""
+    labels = os.path.join(os.fspath(store_dir), entry["key"], "labels")
+    try:
+        names = sorted(n for n in os.listdir(labels)
+                       if n.endswith(MEASURED_LABEL_SUFFIX) and not n.startswith("."))
+    except OSError:
+        return []
+    return [os.path.join(labels, n) for n in names
+            if os.path.isfile(os.path.join(labels, n, "zarr.json"))]
+
+
+def _measured_group_record(folder: str) -> Optional[Dict[str, Any]]:
+    """The ``spacr.measured_masks`` attributes of one measured label image, or None."""
+    try:
+        with open(os.path.join(folder, "zarr.json"), "r", encoding="utf-8") as handle:
+            attrs = json.load(handle).get("attributes", {})
+    except (OSError, ValueError):
+        return None
+    record = (attrs.get("spacr") or {}).get("measured_masks")
+    return record if isinstance(record, dict) else None
+
+
+def _measured_store_record(merged_path: str):
+    """``(record, {label name: folder})`` of a store field's measured labels, or None."""
+    found = _measured_store_field(merged_path)
+    if found is None:
+        return None
+    store_dir, entry = found
+    folders = {os.path.basename(f): f for f in _measured_label_dirs(store_dir, entry)}
+    if not folders:
+        return None
+    record = _measured_group_record(next(iter(folders.values())))
+    if record is None or not all(name in folders for name in record.get("names", ())):
+        return None  # a record half written: treated as no record
+    return record, folders
+
+
+def _write_measured_labels(merged_path: str, found, planes, changed, cytoplasm,
+                           dims, digest) -> str:
+    """Write the measured planes as ``labels/<class>_measured`` of the field (item 1074).
+
+    Goes through the shared label writer (:meth:`PlateWriter.write_labels`,
+    other labels kept, channels untouched). Returns the field's store key.
+    """
+    store = _image_store()
+    store_dir, entry = found
+    layout = store._store_layout(store_dir) or {}
+    role_of = {int(dim): str(role) for role, dim in (layout.get("mask_dims") or {}).items()}
+    names = {dim: f"{role_of.get(dim, f'plane{dim}')}{MEASURED_LABEL_SUFFIX}" for dim in changed}
+    arrays = {names[dim]: np.asarray(planes[dim]) for dim in changed}
+    cyto_name = None
+    if cytoplasm is not None:
+        cyto_name = f"cytoplasm{MEASURED_LABEL_SUFFIX}"
+        arrays[cyto_name] = np.asarray(cytoplasm)
+    for old in _measured_label_dirs(store_dir, entry):
+        if os.path.basename(old) not in arrays:
+            shutil.rmtree(old)
+    _plate, well, field = store.split_field_name(entry["name"])
+    writer = store._label_writer(store_dir, entry)
+    key = writer.write_labels(well, field, arrays, keep_others=True)
+    record = {"measured_masks": {
+        "names": sorted(arrays), "planes": {names[d]: int(d) for d in changed},
+        "cytoplasm": cyto_name, "source_dims": [int(d) for d in dims],
+        "source_digest": digest}}
+    for name in arrays:
+        group = writer.zarr.open_group(str(store_dir / key / "labels" / name),
+                                       mode="a", zarr_format=3)
+        group.attrs.update({"spacr": record})
+    return key
+
+
+def _clear_measured_labels(found) -> None:
+    """Remove a store field's measured labels (the planes equal the field's own)."""
+    store = _image_store()
+    store_dir, entry = found
+    old = _measured_label_dirs(store_dir, entry)
+    if not old:
+        return
+    for folder in old:
+        shutil.rmtree(folder)
+    _plate, well, field = store.split_field_name(entry["name"])
+    store._label_writer(store_dir, entry).write_labels(well, field, {}, keep_others=True)
+
+
 def _write_measured_masks(merged_path: str, planes: Mapping[int, np.ndarray],
                           cytoplasm: Optional[np.ndarray] = None) -> Optional[str]:
     """Record the measured label planes of one field, or clear the record.
@@ -286,10 +398,25 @@ def _write_measured_masks(merged_path: str, planes: Mapping[int, np.ndarray],
     dims = sorted(int(dim) for dim in planes)
     changed = [dim for dim in dims
                if not np.array_equal(np.asarray(on_disk[..., dim]), planes[dim])]
+    found = _measured_store_field(merged_path)
+    if found is not None and any(np.ndim(planes[d]) != 2 for d in dims):
+        found = None
     if not changed and cytoplasm is None:
+        if found is not None:
+            _clear_measured_labels(found)
         if os.path.exists(path):
             os.remove(path)
         return None
+    if found is not None:
+        # Item 1074: the measured masks are NGFF labels of the field in
+        # fov.ome.zarr, not an .npz beside it. A legacy record is superseded.
+        digest = _label_planes_digest(on_disk, dims)
+        del on_disk
+        key = _write_measured_labels(merged_path, found, planes, changed,
+                                     cytoplasm, dims, digest)
+        if os.path.exists(path):
+            os.remove(path)
+        return os.path.join(os.fspath(found[0]), key, "labels")
     arrays = {f"plane_{dim}": np.asarray(planes[dim]) for dim in changed}
     if cytoplasm is not None:
         arrays["cytoplasm"] = np.asarray(cytoplasm)
@@ -311,6 +438,14 @@ def _write_measured_masks(merged_path: str, planes: Mapping[int, np.ndarray],
 
 def _measured_masks_stamp(merged_path: str) -> Optional[Tuple[int, int]]:
     """``(mtime_ns, size)`` of a field's measured-mask record, or ``None``."""
+    found = _measured_store_field(merged_path)
+    if found is not None:
+        files = [os.stat(os.path.join(base, name))
+                 for folder in _measured_label_dirs(*found)
+                 for base, _dirs, names in os.walk(folder) for name in names]
+        if files:
+            return (max(int(st.st_mtime_ns) for st in files),
+                    sum(int(st.st_size) for st in files))
     try:
         st = os.stat(_measured_masks_path(merged_path))
     except OSError:
@@ -346,11 +481,18 @@ def measured_masks_state(merged_path: str) -> str:
     """
     path = _measured_masks_path(merged_path)
     _read_field = _field_reader()
-    if not os.path.isfile(path):
+    stored = _measured_store_record(merged_path)
+    if stored is None and not os.path.isfile(path):
         return "none"
     array = _read_field(merged_path, mmap_mode="r")
     if array.ndim == 4 and array.shape[0] == 1:
         array = array[0]
+    if stored is not None:
+        dims = [int(dim) for dim in stored[0].get("source_dims", ())]
+        if any(not 0 <= dim < int(array.shape[-1]) for dim in dims):
+            return "stale"
+        return ("current" if str(stored[0].get("source_digest")) ==
+                _label_planes_digest(array, dims) else "stale")
     try:
         with np.load(path, allow_pickle=False) as record:
             dims = [int(dim) for dim in record["source_dims"]]
@@ -376,6 +518,21 @@ def _read_measured_masks(merged_path: str, array) -> Dict[Any, np.ndarray]:
     :raises CorruptMergedFile: when the record exists but cannot be read.
     """
     path = _measured_masks_path(merged_path)
+    stored = _measured_store_record(merged_path)
+    if stored is not None:
+        record, folders = stored
+        dims = [int(dim) for dim in record.get("source_dims", ())]
+        if any(not 0 <= dim < int(array.shape[-1]) for dim in dims):
+            return {}
+        if str(record.get("source_digest")) != _label_planes_digest(array, dims):
+            _note_stale_measured_masks(merged_path)
+            return {}
+        image_store = _image_store()
+        out = {int(dim): image_store.read_image(folders[name])
+               for name, dim in record.get("planes", {}).items()}
+        if record.get("cytoplasm"):
+            out["cytoplasm"] = image_store.read_image(folders[record["cytoplasm"]])
+        return out
     if not os.path.isfile(path):
         return {}
     try:
