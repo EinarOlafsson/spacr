@@ -1290,6 +1290,8 @@ class _Session:
             for name in list(self._created()):
                 quoted = '"' + name.replace('"', '""') + '"'
                 shadow = '"__shadow_' + name.replace('"', '""') + '"'
+                if name in self.store._alias_tables:
+                    continue
                 if name not in self.tables:
                     written += self._persist_new(name, quoted, shadow)
                     continue
@@ -1593,6 +1595,10 @@ class _StoreConnection(__import__('sqlite3').Connection):
         target = _WRITE_TARGET.match(text)
         if target is not None:
             name = target.group('name').strip('"')
+            if name in self._session.store._alias_tables:
+                raise sqlite3.OperationalError(
+                    f'{name} is a view of the crop index (crop_index) in the '
+                    f'spaCR store; record labels with spacr.store.edit.')
             if (name in self._session.tables
                     and name not in self._session.editable):
                 raise sqlite3.OperationalError(

@@ -1774,6 +1774,7 @@ class Store:
         self._tables: Dict[str, Dict[str, Any]] = {}
         self._arrays: Dict[str, Any] = {}
         self._views: List[str] = []
+        self._alias_tables: set = set()
         self._described: Dict[str, List[str]] = {}
         self._parts: Dict[str, Any] = {}
         self._column_rows: List[tuple] = []
@@ -1841,9 +1842,35 @@ class Store:
                 self._conn.execute(
                     f"CREATE OR REPLACE VIEW {_ident(name)} AS "
                     f"SELECT * FROM {_source(paths, uniform=same)}")
+        self._crop_alias()
         self._edit_state = None
         self._labels()
         return self
+
+    def _crop_alias(self) -> None:
+        """Answer ``ssCell_Crops`` from ``crop_index`` when the store holds no such table (item 1084).
+
+        The crop index is written once, as ``crop_index``; Annotate, Classify
+        and every older reader that asks for ``ssCell_Crops`` get this view of
+        it (pool columns under their old names), and the annotation edit log
+        labels it like any table. A project that still holds a stored
+        ``ssCell_Crops`` keeps it.
+        """
+        if "crop_index" not in self._views or CROP_ALIAS in self._views:
+            return
+        held = {r[0] for r in self._conn.execute(
+            f"DESCRIBE SELECT * FROM {_ident('crop_index')}").fetchall()}
+        renames = ", ".join(f"{_ident(a)} AS {_ident(b)}" for a, b in
+                            (("pool_store", "crop_store"),
+                             ("pool_index", "crop_index")) if a in held)
+        self._conn.execute(
+            f"CREATE OR REPLACE VIEW {_ident(CROP_ALIAS)} AS SELECT *"
+            + (f" RENAME ({renames})" if renames else "")
+            + f" FROM {_ident('crop_index')}")
+        self._views = sorted(set(self._views) | {CROP_ALIAS})
+        self._tables[CROP_ALIAS] = dict(self._tables.get(
+            "crop_index", {"sort_by": [], "key_columns": []}))
+        self._alias_tables = {CROP_ALIAS}
 
     def _labels(self) -> Dict[str, str]:
         """Rebuild the edit views when the edit log changed since last time.
@@ -3510,6 +3537,10 @@ def _legacy_ident(name: str, table_columns: Sequence[str] = ()) -> str:
     if str(name).lower() in _ROWIDS and str(name).lower() not in taken:
         return str(name)
     return _legacy_quoted(name)
+
+
+#: The name older readers use for the crop index; a view of ``crop_index`` (item 1084).
+CROP_ALIAS = "ssCell_Crops"
 
 
 #: The cell of an edit: which row of which table, and which column.

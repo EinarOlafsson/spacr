@@ -2601,9 +2601,10 @@ def _write_crop_index(db_path: Any, frame: Any, *, project: Any = None) -> None:
     plate and well (:func:`_crop_index_writer`), keyed like every table
     (``plate``, ``well``, ``field``, ``object_type``, ``object_label``,
     ``object_id``), registered in its catalog. The same rows are mirrored
-    to ``measurements.db:ssCell_Crops``, because Annotate and Classify write
-    their annotation columns into that table by ``object_id`` and old
-    readers read it; it is the annotation table, not a second index.
+    to ``measurements.db:ssCell_Crops`` only for a legacy SQLite project;
+    a store project keeps the one ``crop_index`` and answers the old
+    ``ssCell_Crops`` name with a view of it (item 1084), and annotations go
+    to the edit log.
 
     :param db_path: the run's ``measurements.db``.
     :param frame: the crop rows, as :func:`committed_rows` gives them.
@@ -2621,11 +2622,9 @@ def _write_crop_index(db_path: Any, frame: Any, *, project: Any = None) -> None:
         with _crop_index_writer(folder, plate, well) as writer:
             writer.append(part.reset_index(drop=True))
     store.register(str(folder))
-    from .measurement_store import drop_tables, store_native, write_rows
+    from .measurement_store import store_native
     if store_native(db_path):
-        drop_tables(db_path, ["ssCell_Crops"])
-        write_rows(os.path.dirname(os.path.abspath(os.fspath(db_path))),
-                   "ssCell_Crops", frame, narrow=False)
+        # one index: ``ssCell_Crops`` is a view of ``crop_index`` in the store (item 1084)
         return
     write_database(frame, os.fspath(db_path), "ssCell_Crops",
                    if_exists="replace", canonicalise=False)
