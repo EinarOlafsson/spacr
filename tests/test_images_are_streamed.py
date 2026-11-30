@@ -332,7 +332,7 @@ class TestBoundingBoxOrTheMaskAlone:
 
         from spacr import stream_dataset
 
-        assert "crop_object" in inspect.getsource(stream_dataset.cut)
+        assert "cut_array" in inspect.getsource(stream_dataset.cut)
 
 
 class TestTheStreamingPass:

@@ -1763,6 +1763,64 @@ class _StoreFieldWindows:
                                    y0, y1, x0, x1), dtype=self.dtype)
 
 
+def _row_geometry(row: Mapping[str, Any]) -> Optional["CropGeometry"]:
+    """The :class:`CropGeometry` a crop row records (its ``geometry`` column), or None."""
+    value = _row_field(row, "geometry")
+    if isinstance(value, CropGeometry):
+        return value
+    if not isinstance(value, (str, bytes, Mapping)) or not value:
+        return None
+    try:
+        return CropGeometry.from_json(value)
+    except (ValueError, TypeError):
+        return None
+
+
+def _needs_recut(geometry: "CropGeometry", box: Tuple[int, int, int, int],
+                 shape: Tuple[int, int]) -> bool:
+    """Whether a crop must be cut again from its recipe: a window (its pixels outside the
+    object follow the recipe, not the object) or any box that leaves the field (padded)."""
+    y0, x0, y1, x1 = box
+    return geometry.box == "window" or y0 < 0 or x0 < 0 or y1 > shape[0] or x1 > shape[1]
+
+
+def _recut(source: Any, row: Mapping[str, Any], geometry: "CropGeometry",
+           channels: Sequence[int], dtype: Any, labels: bool) -> Dict[str, Any]:
+    """One streamed crop cut again by :func:`cut_objects` from the geometry its row records.
+
+    This is how a padded box (outside the field the pixels are 0) and a
+    window crop are read back: the stored box alone cannot say them.
+
+    :param source: a :class:`_StoreFieldWindows` or a merged field.
+    :param geometry: the recorded recipe; its channels are the row's.
+    """
+    from .image_store import _compact_labels
+
+    y0, x0, y1, x1 = (int(_row_field(row, k)) for k in ("bbox_y0", "bbox_x0", "bbox_y1", "bbox_x1"))
+    label = int(_row_field(row, "object_label"))
+    object_type = str(_row_field(row, "object_type"))
+    recipe = dataclasses.replace(geometry, channels=tuple(int(c) for c in channels),
+                                 mask="labels" if labels and geometry.mask == "own" else geometry.mask)
+    options: Dict[str, Any] = {"objects": [label], "object_type": object_type}
+    if recipe.box == "bbox":
+        m = recipe.margin
+        options["bboxes"] = {label: (y0 + m, y1 - m, x0 + m, x1 - m)}
+    elif recipe.centre == "coordinates":
+        options["centres"] = [(y0 + recipe.size[0] // 2, x0 + recipe.size[1] // 2)]
+    records = list(cut_objects(source, None, recipe, **options))
+    if not records:
+        from .qt.i18n import tr
+        raise ValueError(tr("crop {object_id}: object {label} is not in its field",
+                            object_id=_row_field(row, "object_id"), label=label))
+    rec = records[0]
+    out: Dict[str, Any] = {"pixels": rec["pixels"].astype(dtype, copy=False), "mask": rec["mask"]}
+    if labels:
+        wanted = _label_classes(row)
+        out["labels"] = {cls: _compact_labels(plane) for cls, plane in rec.get("labels", {}).items()
+                         if cls in wanted}
+    return out
+
+
 def _stream_crop(project: Any, row: Mapping[str, Any], *, labels: bool = False
                  ) -> Dict[str, Any]:
     """Cut one crop from its field on the fly (item 0aj; saving crops off).
@@ -1794,9 +1852,13 @@ def _stream_crop(project: Any, row: Mapping[str, Any], *, labels: bool = False
     local = (0, 0, y1 - y0, x1 - x0)
     object_type = str(_row_field(row, "object_type"))
     found = _store_field(path)
+    geometry = _row_geometry(row)
     if found is not None:
         window_of = _field_windows(path, found[0], found[1])
         dtype = np.dtype(_row_field(row, "crop_dtype") or window_of.dtype)
+        if geometry is not None and _needs_recut(geometry, (y0, x0, y1, x1),
+                                                 tuple(window_of.entry["shape"][:2])):
+            return _recut(window_of, row, geometry, channels, dtype, labels)
         window = window_of.channels(channels, y0, y1, x0, x1).astype(dtype, copy=False)
         own = window_of.labels(object_type, y0, y1, x0, x1)
         planes = ({cls: _compact_labels(window_of.labels(cls, y0, y1, x0, x1))
@@ -1804,6 +1866,8 @@ def _stream_crop(project: Any, row: Mapping[str, Any], *, labels: bool = False
     else:
         field = open_merged_field(path)
         dtype = np.dtype(_row_field(row, "crop_dtype") or field.crop_dtype)
+        if geometry is not None and _needs_recut(geometry, (y0, x0, y1, x1), tuple(field.shape[:2])):
+            return _recut(field, row, geometry, channels, dtype, labels)
         window = np.moveaxis(field.read_window(y0, y1, x0, x1, channels, dtype=dtype), -1, 0)
         own = field.mask_plane(object_type)[y0:y1, x0:x1]
         planes = ({cls: _compact_labels(field.mask_plane(cls)[y0:y1, x0:x1])
@@ -1930,8 +1994,10 @@ def read_crops(project: Any, rows: Iterable[Mapping[str, Any]], *, context: bool
                 windows = _field_windows(path, *found)
                 boxes = np.array([[int(_row_field(rows[i], k)) for k in
                                    ("bbox_y0", "bbox_y1", "bbox_x0", "bbox_x1")] for i in members])
-                windows.prefetch(boxes[:, 0].min(), boxes[:, 1].max(),
-                                 boxes[:, 2].min(), boxes[:, 3].max())
+                height, width = (int(v) for v in windows.entry["shape"][:2])
+                # a padded box may leave the field; only the part inside is read
+                windows.prefetch(max(0, boxes[:, 0].min()), min(height, boxes[:, 1].max()),
+                                 max(0, boxes[:, 2].min()), min(width, boxes[:, 3].max()))
         try:
             for index in members:
                 out[index] = read_crop(project, rows[index], context=context, size=size)
