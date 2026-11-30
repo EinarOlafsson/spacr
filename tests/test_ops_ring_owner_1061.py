@@ -168,7 +168,8 @@ def test_the_settings_are_checked_and_a_run_it_cannot_act_on_says_why():
     assert "ring" not in other and "nucleus_reach" in other["ring_skipped"]
     with pytest.raises(ValueError, match="ops_ring_min_px"):
         _rule(ops_ring_owner=True, ops_ring_min_px=7.0)
-    off = ops_decode.decode_rule(ops_decode.resolve_settings({"ops_ring_owner": True}))
+    off = ops_decode.decode_rule(ops_decode.resolve_settings({"ops_ring_owner": True,
+                                                                "ops_decoy_library_k": 0}))
     assert "ring" not in off and "decode rules" in off["ring_skipped"]
 
 

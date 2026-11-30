@@ -655,8 +655,8 @@ _MODULE_LIST: Tuple[Module, ...] = (
         requires=("embedding_src \u2014 the plate folder with merged/ fields",
                   "embedding_cells \u2014 the cells to crop, such as the "
                   "screen run's <plate>.parquet"),
-        writes=("<out>/crops/<plate>.h5, .cells.parquet and .json",
-                "<out>/emb/<plate>.npy and .json",
+        writes=("<out>/crops/crop.ome.zarr (the shared crop store) and <plate>.json",
+                "<out>/emb/ spaCR store, table embedding, and <plate>.json",
                 "<out>/tables/wells_median, wells_mean and "
                 "<control>_percentiles .parquet",
                 "<out>/well_umap.csv with embedding_umap"),
@@ -1853,6 +1853,9 @@ def _in_its_own_era(settings: Dict[str, Any], known: Any,
     version = _settings_file_version(settings)
     _under_todays_names(settings, moved)
     _fold_older_defaults(settings, version, known=known)
+    from .core import _watch_replay_format
+
+    _watch_replay_format(settings, version)
     return settings
 
 

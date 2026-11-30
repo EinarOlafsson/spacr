@@ -296,7 +296,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_pixel_min_pixels": 2,
     "ops_pixel_min_fraction": 0.6,
     "ops_pixel_quality": 0.2,
-    "ops_decoy_library_k": 0,
+    "ops_decoy_library_k": 4,
     "ops_fdr_scale": 1.268,
     "ops_decode_threshold_mode": "auto",
     "ops_decode_fdr_max": 0.1,
@@ -362,6 +362,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_profile_cell_cycle": None,
     "ops_profile_g1_sg2_split_log2": 0.3,
     "ops_profile_cell_cycle_method": "",
+    "cell_cycle_s_g2_gate": "local_g2",
     "ops_mitotic_source": "rule",
     "ops_cell_cycle": None,
     "ops_cell_cycle_model_family": 'tabular',
@@ -1028,6 +1029,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_profile_cell_cycle": (str, type(None)),
     "ops_profile_g1_sg2_split_log2": (float, int),
     "ops_profile_cell_cycle_method": str,
+    "cell_cycle_s_g2_gate": str,
     "ops_mitotic_source": str,
     "ops_cell_cycle": (str, type(None)),
     "ops_cell_cycle_model_family": str,
@@ -3929,7 +3931,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "cells (ops_read_assignment 'cell_mask'). 'cellpose': the cell probability of Cellpose "
         "(ops_sbs_cell_model) on the base-channel proxy. 'watershed': the "
         "proxy above ops_sbs_cell_threshold. Masks go to sbs/fov.ome.zarr and "
-        "the pairing to ops_sbs_cells_<well>.parquet; a nucleus without a "
+        "the pairing to the ops_sbs_cells store table; a nucleus without a "
         "cell has has_cell False. 'off' makes none. Default 'off'. Alpha.",
     "ops_sbs_cell_model":
         "(str) - Changes the cells ops_sbs_cell_method 'cellpose' grows: the "
@@ -4067,8 +4069,11 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "matched alongside the library. A nucleus assigned a decoy is "
         "dropped and counted, which estimates how many real calls are "
         "false; each decode then writes decode_fdr_<well>.json and "
-        "per-field stats under results/ops_decode. 0 matches no decoys. "
-        "Default 0.",
+        "per-field stats under results/ops_decode. 0 matches no decoys, "
+        "so the false-call rate cannot be measured: the decode logs a "
+        "warning and decode_fdr_<well>.json records fdr_measurable false. "
+        "Automatic and dataset thresholds need 1 or more. The decoys are "
+        "shuffled with seed 1. Default 4 (0 before schema 996).",
     "ops_fdr_scale":
         "(float) - Entered multiplier for the decoy FDR after accounting for decoys per guide. This is the starting scale and fallback when calibration has too little evidence; 'none' keeps it fixed. Values below 1 count as 1. The Funk library reference value is 1.268. Default 1.268.",
     "ops_decode_threshold_mode":
@@ -4386,7 +4391,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_compare_spacr_calls":
         "(str or None) - spaCR's per-cell call table (well, site, label, "
         "sgRNA, gene), or 'reference' to compare the reference with itself "
-        "as a control. Empty uses ops_cells_<plate>.parquet in dst_root when "
+        "as a control. Empty uses the ops_cells_<plate> store table in dst_root when "
         "it exists. Default None. Alpha.",
     "ops_compare_edge_policy":
         "(str) - 'exclude' leaves cells touching the image border out of "

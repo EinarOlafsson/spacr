@@ -219,7 +219,7 @@ def well(tmp_path):
                 "plate": "plate", "ops_gpu": False, "n_workers": 1,
                 "ops_reuse_unprovenanced_objects": True,
                 "ops_decode_threshold_mode": "manual", "ops_decode_preset": "none",
-                "ops_store_reads": True}
+                "ops_decoy_library_k": 0, "ops_store_reads": True}
     return settings, db
 
 

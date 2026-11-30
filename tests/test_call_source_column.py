@@ -13,6 +13,7 @@ import os
 
 import numpy as np
 import pandas as pd
+from spacr.ops_engine import read_ops_output
 import pytest
 
 pytest.importorskip("scipy")
@@ -116,7 +117,7 @@ def test_every_per_cell_table_carries_the_call_source(two_runs):
     barcodes = read_table(db, "ops_barcodes")
     source_of = dict(zip(barcodes["object_id"].astype(int), barcodes["call_source"]))
     assert set(source_of.values()) == {"read", "pixel"}
-    cells = pd.read_parquet(out["aggregate"]["outputs"]["cells_parquet"])
+    cells = read_ops_output(out["aggregate"]["outputs"], "cells")
     assert list(cells.columns)[-1] == "call_source"
     assert len(cells) and cells["call_source"].tolist() == [
         source_of[int(o)] for o in cells["object_id"]]
@@ -135,17 +136,19 @@ def test_every_per_cell_table_carries_the_call_source(two_runs):
 def test_the_column_is_additive_and_an_old_decode_gives_nulls(two_runs):
     (new, new_db), (old, old_db) = two_runs[True], two_runs[False]
     assert "call_source" not in read_table(old_db, "ops_barcodes").columns
-    a = pd.read_parquet(new["aggregate"]["outputs"]["cells_parquet"])
-    b = pd.read_parquet(old["aggregate"]["outputs"]["cells_parquet"])
+    a = read_ops_output(new["aggregate"]["outputs"], "cells")
+    b = read_ops_output(old["aggregate"]["outputs"], "cells")
     assert b["call_source"].isna().all()
     pd.testing.assert_frame_equal(a.drop(columns="call_source"),
                                   b.drop(columns="call_source"))
     for suffix in ("guides", "genes"):
-        for kind in ("csv", "parquet"):
-            key = f"{suffix}_{kind}"
-            with open(new["aggregate"]["outputs"][key], "rb") as x, \
-                    open(old["aggregate"]["outputs"][key], "rb") as y:
-                assert x.read() == y.read(), key
+        key = f"{suffix}_csv"
+        with open(new["aggregate"]["outputs"][key], "rb") as x, \
+                open(old["aggregate"]["outputs"][key], "rb") as y:
+            assert x.read() == y.read(), key
+        pd.testing.assert_frame_equal(
+            read_ops_output(new["aggregate"]["outputs"], suffix),
+            read_ops_output(old["aggregate"]["outputs"], suffix))
     new_tables, old_tables = _store_tables(new), _store_tables(old)
     for name in new_tables:
         assert old_tables[name]["call_source"].isna().all(), name
@@ -160,4 +163,4 @@ def test_the_column_is_additive_and_an_old_decode_gives_nulls(two_runs):
         for key in keep:
             if isinstance(keep[key], (int, float, bool)):
                 assert keep[key] == other[key], (report, key)
-    assert os.path.isfile(new["aggregate"]["outputs"]["cells_parquet"])
+    assert read_ops_output(new["aggregate"]["outputs"], "cells") is not None

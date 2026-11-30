@@ -178,6 +178,15 @@ def test_one_method_with_fucci_writes_no_agreement_table(tmp_path):
     assert "cell_cycle_agreement" not in names and "cell_cycle" in names
 
 
+@pytest.fixture(autouse=True)
+def _small_planted_plate_keeps_the_crossing_gate(monkeypatch):
+    """The planted plate has a few hundred nuclei, so a local G2 fit (item 1097) is not
+    resolved and writes no G2 labels; the torch-route tests need two phases, so they keep
+    the earlier crossing gate, as the other planted-plate tests do."""
+    monkeypatch.setattr("spacr.measure._DNA_SANITY_BOOT_RANGE_PT", 100.0)
+    monkeypatch.setattr("spacr.measure._CELL_CYCLE_S_G2_GATE", "crossing")
+
+
 @pytest.fixture(scope="module")
 def plate(tmp_path_factory):
     root = tmp_path_factory.mktemp("cc_plate")
