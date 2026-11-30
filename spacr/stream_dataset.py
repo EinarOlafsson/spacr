@@ -167,9 +167,31 @@ def selection_from_objects(frame: pd.DataFrame, *, object_array: str = "cell",
     return out[list(SELECTION_COLUMNS)]
 
 
+def _mask_plane(mask_dims: Optional[Mapping[str, int]], object_array: str,
+                mask_index: Optional[int]) -> int:
+    """The merged-array plane that holds the mask of `object_array`.
+
+    :param mask_dims: object name -> plane index, as the screen records it.
+    :param object_array: the object type being cut.
+    :param mask_index: explicit plane; used when `mask_dims` has no entry.
+    :returns: the plane index. Only when neither names a plane is the last
+        plane used, with a warning.
+    """
+    if mask_dims and object_array in mask_dims:
+        return int(mask_dims[object_array])
+    if mask_index is not None:
+        return int(mask_index)
+    LOG.warning("no mask_dims for %r: taking the mask from the LAST plane "
+                "of the field, which is wrong when it is not the mask",
+                object_array)
+    return -1
+
+
 def selection_from_arrays(merged_folder: str, *, object_array: str = "cell",
                           test_split: float = 0.2, seed: int = 0,
-                          mask_index: Optional[int] = None) -> pd.DataFrame:
+                          mask_index: Optional[int] = None,
+                          mask_dims: Optional[Mapping[str, int]] = None
+                          ) -> pd.DataFrame:
     """Build a streaming selection from labels in merged arrays.
 
     Parameters
@@ -215,7 +237,7 @@ def selection_from_arrays(merged_folder: str, *, object_array: str = "cell",
         except Exception:                                    # noqa: BLE001
             LOG.debug("could not read %s", name, exc_info=True)
             continue
-        plane = stack[..., -1 if mask_index is None else int(mask_index)] \
+        plane = stack[..., _mask_plane(mask_dims, object_array, mask_index)] \
             if getattr(stack, "ndim", 0) >= 3 else stack
         labels = np.unique(np.asarray(plane))
         parts = parts_from_path(name)
@@ -242,7 +264,8 @@ def selection_from_arrays(merged_folder: str, *, object_array: str = "cell",
 
 def build_selection(dst: str, *, objects: Optional[pd.DataFrame] = None,
                     merged_folder: str = "", object_array: str = "cell",
-                    test_split: float = 0.2, seed: int = 0
+                    test_split: float = 0.2, seed: int = 0,
+                    mask_dims: Optional[Mapping[str, int]] = None
                     ) -> Tuple[pd.DataFrame, str]:
     """Build and save the object-selection table.
 
@@ -268,7 +291,8 @@ def build_selection(dst: str, *, objects: Optional[pd.DataFrame] = None,
     else:
         table = selection_from_arrays(merged_folder,
                                       object_array=object_array,
-                                      test_split=test_split, seed=seed)
+                                      test_split=test_split, seed=seed,
+                                      mask_dims=mask_dims)
     os.makedirs(str(dst), exist_ok=True)
     path = os.path.join(str(dst), SELECTION_FILE)
     from .tabular import write_table
@@ -413,6 +437,7 @@ def _well_spelling(stem: str) -> str:
 def stream(selection: pd.DataFrame, merged_folder: str, dst: str, *,
            channel_arrays: Sequence[int] = (0, 1, 2),
            mask_index: Optional[int] = None,
+           mask_dims: Optional[Mapping[str, int]] = None,
            bounding_box: bool = True,
            crop_mode: str = "cell",
            write=None) -> Dict[str, Any]:
@@ -461,7 +486,8 @@ def stream(selection: pd.DataFrame, merged_folder: str, dst: str, *,
             np.save(os.path.splitext(path)[0] + ".npy", np.asarray(array))
 
     report: Dict[str, Any] = {"written": 0, "missing": 0, "fields": 0,
-                              "folders": [], "trouble": []}
+                              "folders": [], "trouble": [],
+                              "written_rows": []}
     if selection is None or not len(selection):
         report["trouble"].append(
             "the selection table is empty, so there is nothing to stream")
@@ -490,9 +516,9 @@ def stream(selection: pd.DataFrame, merged_folder: str, dst: str, *,
             report["trouble"].append(f"{stem}: {type(error).__name__}")
             continue
         report["fields"] += 1
-        plane = -1 if mask_index is None else int(mask_index)
+        plane = _mask_plane(mask_dims, crop_mode, mask_index)
         mask = stack[..., plane] if getattr(stack, "ndim", 0) >= 3 else stack
-        for _, row in here.iterrows():
+        for idx, row in here.iterrows():
             try:
                 from .crops import object_label
 
@@ -507,8 +533,16 @@ def stream(selection: pd.DataFrame, merged_folder: str, dst: str, *,
                 continue
             name = crop_name(found_stem, label, crop_mode=crop_mode)
             out = os.path.join(str(dst), str(row.get("split", "train")), name)
-            write(out, crop)
+            try:
+                write(out, crop)
+            except Exception as error:                       # noqa: BLE001
+                report["missing"] += 1
+                report["trouble"].append(
+                    f"{found_stem} o{label}: crop not written "
+                    f"({type(error).__name__}: {error})")
+                continue
             report["written"] += 1
+            report["written_rows"].append(idx)
     return report
 
 
@@ -537,9 +571,10 @@ def stream_dataset(settings: Mapping[str, Any], dst: str, *,
         dst, objects=objects, merged_folder=merged,
         object_array=str(settings.get("object_array") or "cell"),
         test_split=float(settings.get("test_split") or 0.2),
-        seed=int(settings.get("random_seed") or 0))
+        seed=int(settings.get("random_seed") or 0),
+        mask_dims=settings.get("mask_dims"))
     report = stream(
-        table, merged, dst,
+        table, merged, dst, mask_dims=settings.get("mask_dims"),
         channel_arrays=list(settings.get("channel_arrays") or (0, 1, 2)),
         bounding_box=bool(settings.get("bounding_box", True)),
         crop_mode=str(settings.get("object_array") or "cell"))

@@ -12,6 +12,7 @@ import json
 
 import numpy as np
 import pandas as pd
+from spacr.ops_engine import read_ops_output
 import pytest
 
 tifffile = pytest.importorskip("tifffile")
@@ -527,7 +528,7 @@ def test_aggregate_tests_genes_against_control_guides(tmp_path):
                                             "cell_gfp_mean_intensity"]
     # The DAPI column is absent, so the first nuclear intensity is used.
     assert report["mitotic_rule"]["dna"] == "nucleus_hoechst_mean_intensity"
-    genes = pd.read_parquet(report["outputs"]["genes_parquet"]).set_index(
+    genes = read_ops_output(report["outputs"], "genes").set_index(
         "gene")
     assert genes.loc["GENE1", "nucleus_area"] > 2.0
     assert genes.loc["GENE1", "nucleus_area_pvalue"] < 0.05

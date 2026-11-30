@@ -2749,11 +2749,14 @@ DEFAULT_CHANGES = {
     986: {'ops_decode_target_fdr': 0.1},
     987: {'ops_decode_dataset_rule': 'target_gain'},
     988: {'ops_decode_dataset_rule': 'knee'},
+    990: {'ome_zarr_ngff_version': '0.6'},
+    993: {'ops_storage': 'current'},
     995: {'crop_store': 'h5_shards'},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
     980: {'ops_sbs_cellpose_diameter': (973, None)},
+    990: {'ome_zarr_ngff_version': (960, '0.5')},
 }
 #: Per version, ``{key: {old value: value that replays it}}``: a value whose
 #: meaning that version changed. A file stamped below the version, whether
@@ -3303,6 +3306,25 @@ def _fold_older_defaults(settings, version, known=None):
     to the walk-and-stop rule of 987 without a reference. Files stamped 987
     get 'knee', the rule they ran with. Only the dataset mode reads the key.
 
+    Version 990 is item 1007: the OPS phenotype plate stores and merged
+    field images (``ome_zarr_ngff_version``) are OME-Zarr 0.6 by default,
+    as every new spaCR store is. The default became 0.6 on nightly during
+    settings version 959 (landing train 40, 2026-11-24) without a row, so
+    the row records it now: files stamped 960 to 989 get '0.6', what they
+    ran with, and files stamped 959 or lower (or unstamped) get '0.5'
+    (``_DEFAULT_CHANGE_EARLIER``). Pixels and chunks are the same in both
+    versions; only the metadata differs. 989 is reserved for item 1061f.
+
+    Version 993 is the OPS switch of ``ops_storage`` (item 974, made the only
+    target by item 0an, landing train 43, bc55e3d698): the OPS tables and
+    crops go to the spaCR store. Before it the default was ``'current'``,
+    the tables in ``measurements.db``. That backend no longer exists in the
+    code, so it cannot run again; item 0an reads ``'current'`` as
+    ``'spacr_store'`` (``ops_settings._OPS_STORAGE_ALIASES``), which holds
+    the same rows (item 974 proof). The row records what the file ran with,
+    and the fold names the setting and where the tables now go. 989 is item
+    1061f, 990 item 1007, 991 item 1077, 992 item 1089.
+
     :param settings: the file's settings under today's names, edited in
         place.
     :param version: the file's schema version from
@@ -3359,6 +3381,12 @@ def _fold_older_defaults(settings, version, known=None):
                 "shard per plate ('h5_shards'). The run now writes the same "
                 "crops, pixel for pixel, to the shared spaCR crop store "
                 "('spacr_crops') instead; an existing .h5 shard is still read.")
+        if 'ops_storage' in applied and applied['ops_storage'][0] == 'current':
+            LOG.warning(
+                "ops_storage: these settings ran with the OPS tables in "
+                "measurements.db ('current'). That storage was removed, so "
+                "the run writes the same tables to the spaCR store "
+                "('spacr_store') instead; read them with spacr.store.")
     return applied
 
 
