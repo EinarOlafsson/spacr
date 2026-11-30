@@ -7484,6 +7484,19 @@ def _read_labels(path: str, obj: str) -> np.ndarray:
     return np.asarray(tifffile.imread(path))
 
 
+def _read_mine(path: str, obj: str, from_template: bool) -> np.ndarray:
+    """spaCR's own labels of one object: a template file as given, else through the shared reader (item 1077)."""
+    if from_template:
+        return _read_labels(path, obj)
+    from .ops_field_store import read_ph_masks
+
+    key = MASK_OBJECT_KEYS.get(obj.lower(), obj.lower())
+    found = read_ph_masks(path, names=(key,)) if os.path.exists(path) else {}
+    if key not in found:
+        return _read_labels(path, obj)
+    return np.asarray(found[key])
+
+
 def _rescale_labels(labels: np.ndarray, shape: Tuple[int, int], factor) -> np.ndarray:
     """A label image brought to ``shape`` by an integer factor, or refused."""
     if labels.shape == tuple(shape):
@@ -7634,9 +7647,9 @@ def run_compare_masks(settings: Mapping[str, Any], report: Optional[Any] = None)
     mask_paths = {}
     for number, (well, site) in enumerate(fields, 1):
         if not spacr_template and well not in mask_paths:
-            from .ops_engine import _ph_mask_paths
+            from .ops_field_store import mask_paths as _field_mask_paths
 
-            mask_paths[well] = _ph_mask_paths(root, plate, well, settings)
+            mask_paths[well] = _field_mask_paths(root, plate, well, settings)
         for obj in objects:
             ref_path = _mask_path(template, plate=plate, well=well, site=site, obj=obj, root=root)
             mine_path = (_mask_path(spacr_template, plate=plate, well=well, site=site, obj=obj, root=root)
@@ -7646,7 +7659,7 @@ def run_compare_masks(settings: Mapping[str, Any], report: Optional[Any] = None)
                 if not os.path.isfile(path) and not os.path.isdir(path):
                     raise ValueError(f"compare_calls (mask_overlap) needs {path}")
             theirs = _read_labels(ref_path, obj)
-            mine = _rescale_labels(_read_labels(mine_path, obj), theirs.shape,
+            mine = _rescale_labels(_read_mine(mine_path, obj, bool(spacr_template)), theirs.shape,
                                    settings.get("ops_compare_mask_scale"))
             result = match_masks(mine, theirs, iou=threshold, edge_policy=policy)
             key = {"plate": plate, "well": well, "site": int(site), "object": obj}
