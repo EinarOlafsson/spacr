@@ -2990,6 +2990,40 @@ def _watch_measure_settings(settings):
     return measure
 
 
+#: The settings version from which watch mode keeps fields in fov.ome.zarr
+#: (item 1080). A watch settings file stamped lower, with no explicit
+#: ``mask_image_format``, keeps the NPY layout it ran with. Provisional;
+#: renumbered when the item lands.
+WATCH_STORE_VERSION = 997
+
+
+def _watch_replay_format(settings, version):
+    """Keep an older watch settings file on NPY unless it chose a format.
+
+    Watch mode forced NPY before item 1080, so a file stamped below
+    :data:`WATCH_STORE_VERSION` that does not set ``mask_image_format``
+    must not switch to the store layout without anyone noticing. An
+    unstamped file (a fresh GUI or CLI run) and one stamped at or above the
+    constant use the store; a format the file sets always wins.
+
+    :param settings: the settings mapping, edited in place.
+    :param version: the file's stamp as a whole number, 0 when unstamped.
+    :returns: True when ``mask_image_format='npy'`` was filled in.
+    """
+    if (not _watch_truthy(settings.get('watch_folder', False))
+            or not 0 < int(version) < WATCH_STORE_VERSION
+            or 'mask_image_format' in settings):
+        return False
+    settings['mask_image_format'] = 'npy'
+    import logging
+
+    logging.getLogger(__name__).warning(
+        "These watch settings predate the store layout (settings version "
+        "%s); they keep writing NPY folders. Set mask_image_format='ome-zarr' "
+        "to use it.", version)
+    return True
+
+
 def _watch_image_format(field_dir, settings):
     """The format a watch run keeps one field's images and masks in.
 
@@ -3004,6 +3038,12 @@ def _watch_image_format(field_dir, settings):
     :param settings: the watch run settings.
     :returns: ``'ome-zarr'``, ``'npy'`` or ``'tiff'``.
     """
+    from .settings import SETTINGS_VERSION_KEY
+
+    stamp = settings.get(SETTINGS_VERSION_KEY)
+    if stamp is not None and not isinstance(stamp, bool) and str(stamp).strip().isdigit():
+        settings = dict(settings)
+        _watch_replay_format(settings, int(str(stamp).strip()))
     chosen = str(settings.get('mask_image_format') or 'ome-zarr').strip().lower()
     if chosen != 'ome-zarr':
         return chosen

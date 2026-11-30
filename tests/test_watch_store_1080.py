@@ -196,3 +196,33 @@ def test_explicit_npy_keeps_the_old_layout(tmp_path):
     assert core._watch_image_format("x", {}) == "ome-zarr"
     assert core._watch_image_format("x", {"mask_image_format": "ome-zarr"}) == "ome-zarr"
     assert core._watch_image_format("x", {"timelapse": True}) == "npy"
+
+
+def test_an_old_watch_settings_file_keeps_npy_until_it_chooses(caplog):
+    import logging
+
+    from spacr.core import WATCH_STORE_VERSION, _watch_image_format
+    from spacr.settings import SETTINGS_VERSION_KEY
+
+    def read(**file):
+        settings = {"watch_folder": True, **file}
+        core._watch_replay_format(settings, settings.pop(SETTINGS_VERSION_KEY, 0))
+        return _watch_image_format("x", settings), settings
+
+    with caplog.at_level(logging.WARNING):
+        assert read(**{SETTINGS_VERSION_KEY: 995})[0] == "npy"
+    assert "predate the store layout" in caplog.text
+    caplog.clear()
+    assert read(**{SETTINGS_VERSION_KEY: WATCH_STORE_VERSION})[0] == "ome-zarr"
+    assert read()[0] == "ome-zarr"                      # unstamped: fresh run
+    assert read(**{SETTINGS_VERSION_KEY: 995,
+                   "mask_image_format": "ome-zarr"})[0] == "ome-zarr"
+    assert read(**{SETTINGS_VERSION_KEY: WATCH_STORE_VERSION,
+                   "mask_image_format": "npy"})[0] == "npy"
+    assert not caplog.records
+    # a raw stamped mapping is read the same way inside the field step
+    assert _watch_image_format("x", {"watch_folder": True,
+                                     SETTINGS_VERSION_KEY: 995}) == "npy"
+    # a batch Make Masks file is never touched
+    batch = {}
+    assert not core._watch_replay_format(batch, 995) and not batch
