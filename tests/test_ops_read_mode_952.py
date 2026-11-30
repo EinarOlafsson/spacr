@@ -245,7 +245,8 @@ def engine_well(tmp_path_factory):
     runs["auto"] = ops_engine.run_ops({**settings, **auto, "ops_read_mode": "auto"},
                                       phases=("decode",), library=library)
     runs["plain_raw"] = ops_engine.run_ops(
-        {**settings, "ops_decode_preset": "none", "ops_read_mode": "raw"},
+        {**settings, "ops_decode_preset": "none", "ops_read_mode": "raw",
+         "ops_decoy_library_k": 0},
         phases=("decode",), library=library)
     yield runs, settings, library
     monkeypatch.undo()

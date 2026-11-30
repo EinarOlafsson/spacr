@@ -155,7 +155,7 @@ def test_rules_off_skip_only_the_new_default_and_log_once(capsys):
     """A default discount cannot activate disabled rules or excuse an explicit other weight."""
     from spacr import ops_decode as D
 
-    settings = {'ops_decode_preset': 'none'}
+    settings = {'ops_decode_preset': 'none', 'ops_decoy_library_k': 0}
     first = D.decode_rule(settings)
     second = D.decode_rule(settings)
     assert not first['active'] and 'read_weight' not in first
@@ -163,9 +163,9 @@ def test_rules_off_skip_only_the_new_default_and_log_once(capsys):
     assert second['ops_read_neighbour_discount_applied']['full_barcode'] is False
     assert capsys.readouterr().out.count('reads are not discounted') == 1
     with pytest.raises(ValueError, match='decode rules'):
-        D.decode_rule({'ops_read_neighbour_discount': 0.5})
+        D.decode_rule({'ops_read_neighbour_discount': 0.5, 'ops_decoy_library_k': 0})
     with pytest.raises(ValueError, match='decode rules'):
-        D.decode_rule({'ops_read_distance_weight': 'decay'})
+        D.decode_rule({'ops_read_distance_weight': 'decay', 'ops_decoy_library_k': 0})
 
 
 def test_positionless_cache_default_matches_discount_off_and_logs_once(capsys):
@@ -205,7 +205,7 @@ def test_application_flags_are_published_to_the_existing_run_journal(tmp_path, m
 
     run = J.Run(app_key='ops', settings={'ops_read_neighbour_discount': 0.25}, dir=tmp_path)
     monkeypatch.setattr(J._RUN_LOCAL, 'active', run, raising=False)
-    settings = {'ops_decode_preset': 'none'}
+    settings = {'ops_decode_preset': 'none', 'ops_decoy_library_k': 0}
     D.decode_rule(settings)
     D.decode_rule(dict(settings))
     saved = json.loads((tmp_path / 'settings.json').read_text())
@@ -377,7 +377,7 @@ def test_ops_resolver_shares_one_notice_across_well_copies(capsys):
     """Actual OPS settings retain one notice context across repeated shallow resolutions."""
     from spacr import ops_decode as D
 
-    settings = {'ops_decode_preset': 'none'}
+    settings = {'ops_decode_preset': 'none', 'ops_decoy_library_k': 0}
     first = D.resolve_settings(settings)
     second = D.resolve_settings(settings)
     assert first['_meta_neighbour_discount'] is second['_meta_neighbour_discount']

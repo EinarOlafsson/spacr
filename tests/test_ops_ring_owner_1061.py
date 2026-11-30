@@ -169,7 +169,8 @@ def test_the_settings_are_checked():
     with pytest.raises(ValueError, match="ops_ring_min_px"):
         _rule(ops_ring_owner=True, ops_ring_min_px=7.0)
     with pytest.raises(ValueError, match="decode rules"):
-        ops_decode.decode_rule(ops_decode.resolve_settings({"ops_ring_owner": True}))
+        ops_decode.decode_rule(ops_decode.resolve_settings({"ops_ring_owner": True,
+                                                                  "ops_decoy_library_k": 0}))
 
 
 def test_the_live_decode_refuses_without_sbs_cells():

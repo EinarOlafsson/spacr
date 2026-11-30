@@ -10,9 +10,10 @@ steps that :func:`run_embedding_profiles` runs in order:
    bit-flag mask (1 this cell, 2 any nucleus, 4 another cell, 8 outside
    the field). At most ``crop_cap_per_well`` cells per well are drawn by
    ``numpy.random.default_rng(crop_seed)``, well by well in sorted order.
-   One HDF5 shard per plate holds ``images`` and ``masks``, beside a
-   ``.cells.parquet`` with one row per crop;
-2. :func:`embed_crop_shard` encodes the masked crops with a pretrained
+   The crops go into the shared spaCR crop store (``crop.ome.zarr``), the
+   cell index in their rows (:func:`shard_cells`);
+2. :func:`embed_crop_shard` (embeddings registered as the store table
+   ``embedding``, :func:`read_embedding`) encodes the masked crops with a pretrained
    backbone (:mod:`spacr.embeddings`), each channel alone, under one fixed
    scale per plate and channel (the 99th percentile of a 2,048-crop
    sample, item 410);
@@ -27,6 +28,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shutil
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence
@@ -40,7 +42,16 @@ logger = logging.getLogger(__name__)
 APP_KEY = 'embedding_profiles'
 
 #: The crop stores :func:`write_crop_shard` writes.
-CROP_STORES = ('h5_shards',)
+CROP_STORES = ('spacr_crops',)
+
+#: Older values of ``crop_store`` read as the value they became (item 1085).
+CROP_STORE_ALIASES = {'h5_shards': 'spacr_crops'}
+
+#: The object class the crops are stored under in the shared crop store.
+CROP_CLASS = 'cell'
+
+#: The store table the per-cell embeddings are registered under.
+EMBEDDING_TABLE = 'embedding'
 
 #: How a crop window is corrected for illumination.
 CROP_ILLUMINATIONS = ('none', 'gain_offset')
@@ -57,7 +68,7 @@ _DEFAULTS: Dict[str, Any] = {
     'embedding_src': '',
     'embedding_cells': '',
     'embedding_wells': '',
-    'crop_store': 'h5_shards',
+    'crop_store': 'spacr_crops',
     'crop_window': 128,
     'crop_channels': '0,1,2',
     'crop_cap_per_well': 300,
@@ -90,7 +101,7 @@ _TOOLTIPS: Dict[str, str] = {
     'embedding_src': "(str) - The plate folder: merged/ holds its fields and illumination/illumination_model.npz its saved flat field. Default blank.",
     'embedding_cells': "(str) - Per-cell table of the cells to crop, such as the screen run's <plate>.parquet (plate, well, site, Metadata_cell_id). Default blank.",
     'embedding_wells': "(str) - Optional table of the wells to crop, with plate, well and any labels (such as moa) to carry; blank crops every well of the cell table. Default blank.",
-    'crop_store': "(str) - How the crops are stored: 'h5_shards', one HDF5 shard per plate with images and masks and a .cells.parquet index. Default 'h5_shards'.",
+    'crop_store': "(str) - How the crops are stored: 'spacr_crops', the shared spaCR crop store (crop.ome.zarr) of the output folder, with the cell index in its rows. Default 'spacr_crops'.",
     'crop_window': "(int) - Side of the square window around each cell's centroid, in pixels; past the field edge it is zero padded. Default 128.",
     'crop_channels': "(str) - Comma-separated intensity planes of the merged field to crop, in order, such as 0,1,2. Each plane becomes one channel of the crop and, in per_channel mode, its own block of the embedding, so more planes give a wider embedding and a longer run. Default '0,1,2'.",
     'crop_cap_per_well': "(int) - Most cells cropped per well, drawn at random with crop_seed; 0 crops every cell. Default 300.",
@@ -211,7 +222,7 @@ def write_crop_shard(merged: Any, cells: pd.DataFrame, out: Any, *, plate: str,
                      size: int = 128, channels: Sequence[int] = (0, 1, 2),
                      illumination: Optional[str] = None, mask_flags: bool = True,
                      only_wells: Optional[Sequence[str]] = None) -> Dict[str, Any]:
-    """Cut one plate's chosen cells into an HDF5 shard of raw crops.
+    """Cut one plate's chosen cells into the shared spaCR crop store.
 
     For each cell the window of side ``size`` centred on its rounded
     centroid in the ``cell`` label plane is read from
@@ -219,11 +230,12 @@ def write_crop_shard(merged: Any, cells: pd.DataFrame, out: Any, *, plate: str,
     ``illumination`` the plate's flat field is applied as Measure applies
     it: ``rint((window - offset) * gain)``, clipped to uint16 and the
     clipped pixels counted. ``mask_flags`` adds the bit mask of
-    :data:`MASK_BITS`. Writes ``<out>/<plate>.h5`` (``images`` uint16
-    ``(n, size, size, channels)`` and ``masks`` uint8, gzip 4, chunks of
-    32), ``<plate>.cells.parquet`` (the cells in shard order with
-    ``row``, centroid, bounding box, mask area, clipped pixels and
-    ``truncated``) and ``<plate>.json``.
+    :data:`MASK_BITS`. The windows go through
+    :class:`spacr.crop_store.CropPoolWriter` into
+    ``<out>/crop.ome.zarr`` (uint16 pixels, uint8 bit masks), one class
+    ``cell`` per well; the crop rows carry the cell index (``crop_row``, centroid,
+    bounding box, mask area, clipped pixels, ``truncated`` and the columns of
+    ``cells``), read back by :func:`shard_cells`. No HDF5 shard is written.
 
     :param merged: the plate's ``merged/`` folder.
     :param cells: the chosen cells (:func:`select_crop_cells`).
@@ -237,13 +249,8 @@ def write_crop_shard(merged: Any, cells: pd.DataFrame, out: Any, *, plate: str,
     :param only_wells: crop these wells alone (the draw is unchanged).
     :returns: the shard record: ``plate``, ``n_crops``, ``n_wells``,
         ``truncated_frac``, ``clipped_px``, ``seconds`` and the paths.
-    :raises ImportError: when h5py is missing.
     """
-    try:
-        import h5py
-    except ImportError as missing:
-        raise ImportError('writing crop shards needs h5py: pip install "spacr[embeddings]"') from missing
-
+    from . import crop_store
     from .crops import open_merged_field
 
     start = time.time()
@@ -263,100 +270,178 @@ def write_crop_shard(merged: Any, cells: pd.DataFrame, out: Any, *, plate: str,
     n, half, k = len(cells), size // 2, len(channels)
     folder = Path(out)
     folder.mkdir(parents=True, exist_ok=True)
-    pending = folder / f'{plate}.h5.tmp'
+    attributes = {'size': int(size), 'channels_used': channels, 'mask_flags': bool(mask_flags),
+                  'mask_bits': {str(b): t for b, t in MASK_BITS.items()},
+                  'illumination': 'gain_offset' if gain is not None else 'none',
+                  'window': 'raw windows centred on the cell centroid'}
+    writers: Dict[str, Any] = {}
+    for well in cells['well'].drop_duplicates():
+        stale = crop_store.class_dir(folder, plate, str(well), CROP_CLASS)
+        if stale.exists():
+            shutil.rmtree(stale)
     meta = np.zeros((n, 7), dtype=np.float64)
-    with h5py.File(pending, 'w') as handle:
-        images = handle.create_dataset('images', (n, size, size, k), dtype='uint16',
-                                       chunks=(min(32, max(n, 1)), size, size, k),
-                                       compression='gzip', compression_opts=4, shuffle=True)
-        masks = handle.create_dataset('masks', (n, size, size), dtype='uint8',
-                                      chunks=(min(32, max(n, 1)), size, size),
-                                      compression='gzip', compression_opts=4,
-                                      shuffle=True) if mask_flags else None
-        row = 0
-        for (well, site), part in cells.groupby(['well', 'site'], sort=False):
-            fld = open_merged_field(os.path.join(os.fspath(merged), f'{key}_{well}_{site}_1.npy'),
-                                    use_cache=False)
-            height, width, _ = fld.shape
-            index = fld.label_index('cell')
-            for label in part['Metadata_cell_id'].to_numpy():
-                cy, cx = index.centroid(int(label))
-                by0, by1, bx0, bx1 = index.bbox(int(label))
-                y0, x0 = int(round(cy)) - half, int(round(cx)) - half
-                y1, x1 = y0 + size, x0 + size
-                window = fld.read_window(y0, y1, x0, x1, tuple(channels), np.float32)
-                sy0, sy1, sx0, sx1 = max(y0, 0), min(y1, height), max(x0, 0), min(x1, width)
-                if gain is not None:
-                    g = np.ones((size, size, k), np.float32)
-                    d = np.zeros((size, size, k), np.float32)
-                    g[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = gain[sy0:sy1, sx0:sx1]
-                    d[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = dark[sy0:sy1, sx0:sx1]
-                    if np.any(restore):
-                        r = np.zeros((size, size, k), np.float32)
-                        r[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = restore
-                        window = np.rint((window - d) * g + r)
-                    else:
-                        window = np.rint((window - d) * g)
-                clipped = int((window > 65535).sum())
-                cell_mask = fld.read_mask_window('cell', y0, y1, x0, x1)
-                bits = (cell_mask == label).astype(np.uint8)
-                if mask_flags:
-                    nucleus = fld.read_mask_window('nucleus', y0, y1, x0, x1)
-                    bits |= (nucleus > 0).astype(np.uint8) << 1
-                    bits |= ((cell_mask > 0) & (cell_mask != label)).astype(np.uint8) << 2
-                    inside = np.zeros((size, size), bool)
-                    inside[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = True
-                    bits |= (~inside).astype(np.uint8) << 3
-                    masks[row] = bits
-                images[row] = np.clip(window, 0, 65535).astype(np.uint16)
-                area = index.area(int(label))
-                meta[row] = (cy, cx, by1 - by0, bx1 - bx0, area, clipped,
-                             float(int((bits & 1).sum()) < area))
-                row += 1
-        handle.attrs['plate'] = plate
-        handle.attrs['size'] = size
-        handle.attrs['channels'] = json.dumps(channels)
-        handle.attrs['mask_bits'] = json.dumps({str(b): t for b, t in MASK_BITS.items()})
-        handle.attrs['illumination'] = 'gain_offset' if gain is not None else 'none'
-    shard = folder / f'{plate}.h5'
-    os.replace(pending, shard)
-    table = cells.assign(row=np.arange(n), centroid_y=meta[:, 0], centroid_x=meta[:, 1],
-                         bbox_h=meta[:, 2].astype(np.int32), bbox_w=meta[:, 3].astype(np.int32),
-                         mask_area=meta[:, 4].astype(np.int32),
-                         clipped_px=meta[:, 5].astype(np.int32), truncated=meta[:, 6].astype(bool))
-    from .tabular import write_table
-
-    index_path = write_table(table, folder / f'{plate}.cells.parquet', canonicalise=False)
-    info = {'plate': plate, 'n_crops': int(n), 'n_wells': int(table['well'].nunique()),
-            'truncated_frac': float(table['truncated'].mean()) if n else 0.0,
-            'clipped_px': int(table['clipped_px'].sum()), 'seconds': round(time.time() - start, 1),
-            'shard': str(shard), 'cells': index_path}
+    carried = [c for c in cells.columns if c not in ('plate', 'well', 'site')]
+    row = 0
+    for (well, site), part in cells.groupby(['well', 'site'], sort=False):
+        fld = open_merged_field(os.path.join(os.fspath(merged), f'{key}_{well}_{site}_1.npy'),
+                                use_cache=False)
+        height, width, _ = fld.shape
+        index = fld.label_index('cell')
+        if well not in writers:
+            writers[well] = crop_store.CropPoolWriter(
+                folder, plate, str(well), CROP_CLASS, k, np.uint16, mask_dtype=np.uint8,
+                crops_per_shard=256, attributes=attributes)
+        extras = part[carried].to_dict('records')
+        for label, extra in zip(part['Metadata_cell_id'].to_numpy(), extras):
+            cy, cx = index.centroid(int(label))
+            by0, by1, bx0, bx1 = index.bbox(int(label))
+            y0, x0 = int(round(cy)) - half, int(round(cx)) - half
+            y1, x1 = y0 + size, x0 + size
+            window = fld.read_window(y0, y1, x0, x1, tuple(channels), np.float32)
+            sy0, sy1, sx0, sx1 = max(y0, 0), min(y1, height), max(x0, 0), min(x1, width)
+            if gain is not None:
+                g = np.ones((size, size, k), np.float32)
+                d = np.zeros((size, size, k), np.float32)
+                g[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = gain[sy0:sy1, sx0:sx1]
+                d[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = dark[sy0:sy1, sx0:sx1]
+                if np.any(restore):
+                    r = np.zeros((size, size, k), np.float32)
+                    r[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = restore
+                    window = np.rint((window - d) * g + r)
+                else:
+                    window = np.rint((window - d) * g)
+            clipped = int((window > 65535).sum())
+            cell_mask = fld.read_mask_window('cell', y0, y1, x0, x1)
+            bits = (cell_mask == label).astype(np.uint8)
+            if mask_flags:
+                nucleus = fld.read_mask_window('nucleus', y0, y1, x0, x1)
+                bits |= (nucleus > 0).astype(np.uint8) << 1
+                bits |= ((cell_mask > 0) & (cell_mask != label)).astype(np.uint8) << 2
+                inside = np.zeros((size, size), bool)
+                inside[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = True
+                bits |= (~inside).astype(np.uint8) << 3
+            pixels = np.clip(window, 0, 65535).astype(np.uint16)
+            area = index.area(int(label))
+            truncated = bool(int((bits & 1).sum()) < area)
+            meta[row] = (cy, cx, by1 - by0, bx1 - bx0, area, clipped, float(truncated))
+            record = {k_: (v.item() if hasattr(v, 'item') else v) for k_, v in extra.items()}
+            record.update(crop_row=row, site=int(site), centroid_y=float(cy), centroid_x=float(cx),
+                          bbox_h=int(by1 - by0), bbox_w=int(bx1 - bx0), mask_area=int(area),
+                          clipped_px=clipped, truncated=truncated)
+            writers[well].add([dict(
+                pixels=np.ascontiguousarray(pixels.transpose(2, 0, 1)), mask=bits,
+                object_label=int(label), bbox_y0=y0, bbox_y1=y1, bbox_x0=x0, bbox_x1=x1,
+                margin_px=0, clipped_at_edge=truncated, **record)], field=int(site))
+            row += 1
+    for writer in writers.values():
+        writer.commit()
+    n_wells = int(cells['well'].nunique())
+    info = {'plate': plate, 'n_crops': int(n), 'n_wells': n_wells,
+            'truncated_frac': float(meta[:, 6].mean()) if n else 0.0,
+            'clipped_px': int(meta[:, 5].sum()), 'seconds': round(time.time() - start, 1),
+            'shard': str(folder), 'cells': None}
     (folder / f'{plate}.json').write_text(json.dumps(info, indent=1), encoding='utf-8')
     return info
 
 
-class ShardCrops:
-    """The crops of one shard as ``float32`` ``(n, h, w, c)``, optionally masked to the cell.
+def shard_rows(shard: Any, plate: Optional[str] = None) -> List[Dict[str, Any]]:
+    """The crop rows of a plate in shard order, from the shared crop store.
 
-    Indexable by a slice or a sorted integer array, which is what
+    :param shard: the folder :func:`write_crop_shard` wrote to.
+    :param plate: the plate; ``None`` takes the only one the store holds.
+    :returns: the committed rows, ordered by ``crop_row``.
+    :raises ValueError: when the plate is ambiguous or holds no crops.
+    """
+    from . import crop_store
+
+    rows = [r for r in crop_store.committed_rows(shard) if r.get('object_type') == CROP_CLASS]
+    plates = sorted({str(r['plate']) for r in rows})
+    if plate is None:
+        if len(plates) != 1:
+            raise ValueError(f'{shard} holds crops of {plates or "no plate"}: name the plate')
+        plate = plates[0]
+    rows = [r for r in rows if str(r['plate']) == str(plate)]
+    if not rows:
+        raise ValueError(f'{shard} holds no crops of plate {plate}')
+    return sorted(rows, key=lambda r: int(r['crop_row']))
+
+
+_LAYOUT_KEYS = ('object_type', 'row', 'column', 'crop_store', 'crop_array', 'crop_index', 'offset',
+                'height', 'width', 'mask_offset', 'png_path', 'coordinate_transformations',
+                'object_id', 'bbox_y0', 'bbox_y1', 'bbox_x0', 'bbox_x1', 'margin_px',
+                'clipped_at_edge', 'label_classes', 'field', 'timepoint', 'object_label')
+
+
+def shard_cells(shard: Any, plate: Optional[str] = None) -> pd.DataFrame:
+    """One row per crop in shard order: the cells table that used to be ``<plate>.cells.parquet``.
+
+    :param shard: the folder :func:`write_crop_shard` wrote to.
+    :param plate: the plate; ``None`` takes the only one.
+    :returns: the cells with ``crop_row``, ``site``, centroid, box, mask
+        area, ``clipped_px`` and ``truncated``; the ``Metadata_cell_id`` is
+        the object label.
+    """
+    rows = shard_rows(shard, plate)
+    frame = pd.DataFrame([{k: v for k, v in r.items() if k not in _LAYOUT_KEYS} for r in rows])
+    if 'Metadata_cell_id' not in frame:
+        frame.insert(2, 'Metadata_cell_id', [int(r['object_label']) for r in rows])
+    return frame.reset_index(drop=True)
+
+
+class ShardCrops:
+    """The crops of one plate as ``float32`` ``(n, h, w, c)``, optionally masked to the cell.
+
+    Reads the shared crop store written by :func:`write_crop_shard`
+    (:func:`spacr.crop_store.read_crops`). A legacy ``<plate>.h5`` shard
+    that an earlier version wrote is still read, read-only. Indexable by a
+    slice or a sorted integer array, which is what
     :func:`spacr.embeddings._estimate_channel_scale` and
     :func:`spacr.embeddings._embed_plate` read.
 
-    :param path: the ``.h5`` shard.
+    :param path: the folder :func:`write_crop_shard` wrote to, or a legacy
+        ``.h5`` shard.
     :param masked: multiply by bit 1 of the mask (this cell).
+    :param plate: the plate of a crop store; ``None`` takes the only one.
     """
 
-    def __init__(self, path: Any, masked: bool = True) -> None:
-        """Open the shard read-only."""
-        import h5py
+    def __init__(self, path: Any, masked: bool = True, plate: Optional[str] = None) -> None:
+        """Open the plate's crops read-only."""
+        self.handle = None
+        self.images = self.masks = self.rows = None
+        if os.fspath(path).endswith('.h5'):
+            import h5py
 
-        self.handle = h5py.File(os.fspath(path), 'r')
-        self.images = self.handle['images']
-        self.masks = self.handle['masks'] if 'masks' in self.handle else None
-        if masked and self.masks is None:
+            self.handle = h5py.File(os.fspath(path), 'r')
+            self.images = self.handle['images']
+            self.masks = self.handle['masks'] if 'masks' in self.handle else None
+            has_masks = self.masks is not None
+            self.shape = tuple(self.images.shape)
+        else:
+            self.project = os.fspath(path)
+            self.rows = shard_rows(path, plate)
+            has_masks = self._flags(self.rows)
+            first = self.rows[0]
+            self.shape = (len(self.rows), int(first['height']), int(first['width']),
+                          int(self._channels()))
+        if masked and not has_masks:
             raise ValueError(f'{path} has no masks to mask the crops with')
         self.masked = masked
-        self.shape = tuple(self.images.shape)
+
+    def _channels(self) -> int:
+        """The channel count of the plate's crop class."""
+        from . import crop_store
+
+        first = self.rows[0]
+        record = crop_store.read_commit(self.project, first['plate'], first['well'], CROP_CLASS)
+        return int(record['attributes']['channels'])
+
+    def _flags(self, rows: Sequence[Mapping[str, Any]]) -> bool:
+        """Whether the plate was written with the bit mask (``mask_flags``)."""
+        from . import crop_store
+
+        first = rows[0]
+        record = crop_store.read_commit(self.project, first['plate'], first['well'], CROP_CLASS)
+        return bool(record['attributes'].get('mask_flags', True))
 
     def __len__(self) -> int:
         """The number of crops."""
@@ -366,14 +451,26 @@ class ShardCrops:
         """The crops at ``index`` (a slice or sorted integers), as float32."""
         if not isinstance(index, slice):
             index = np.asarray(index)
-        values = self.images[index].astype(np.float32)
+        if self.handle is not None:
+            values = self.images[index].astype(np.float32)
+            if self.masked:
+                values *= (self.masks[index] & 1)[..., None]
+            return values
+        from . import crop_store
+
+        chosen = self.rows[index] if isinstance(index, slice) else [self.rows[i] for i in index]
+        pairs = crop_store.read_crops(self.project, chosen)
+        if not pairs:
+            return np.zeros((0,) + self.shape[1:], np.float32)
+        values = np.stack([p.transpose(1, 2, 0) for p, _ in pairs]).astype(np.float32)
         if self.masked:
-            values *= (self.masks[index] & 1)[..., None]
+            values *= np.stack([m & 1 for _, m in pairs])[..., None]
         return values
 
     def close(self) -> None:
         """Close the shard."""
-        self.handle.close()
+        if self.handle is not None:
+            self.handle.close()
 
 
 def embedding_spec(settings: Mapping[str, Any]) -> Any:
@@ -404,29 +501,44 @@ def embedding_spec(settings: Mapping[str, Any]) -> Any:
 
 
 def embed_crop_shard(shard: Any, spec: Any, out: Any, *, masked: bool = True,
-                     encoder: Any = None, chunk: int = 1024) -> Dict[str, Any]:
-    """Embed one shard's crops and write ``<out>/<plate>.npy`` and ``<plate>.json``.
+                     encoder: Any = None, chunk: int = 1024,
+                     plate: Optional[str] = None) -> Dict[str, Any]:
+    """Embed one plate's crops and register them as the store table ``embedding``.
 
-    The plate's channel scale is estimated once from the shard
+    The plate's channel scale is estimated once from the crops
     (:func:`spacr.embeddings._estimate_channel_scale`) and recorded; the
     crops are then embedded ``chunk`` at a time under it
-    (:func:`spacr.embeddings._embed_plate`).
+    (:func:`spacr.embeddings._embed_plate`). The embeddings are float32
+    columns ``emb_0000``... beside the cell index (``crop_row``, ``plate``,
+    ``well``, ``site``, ``Metadata_cell_id`` and the rest), one store part
+    per well in ``<out>``, read back by :func:`read_embedding`. No
+    ``.npy`` is written.
 
-    :param shard: the ``.h5`` shard of :func:`write_crop_shard`.
+    :param shard: the folder of :func:`write_crop_shard` (or a legacy
+        ``.h5`` shard, with its ``.cells.parquet`` beside it).
     :param spec: an :class:`spacr.embeddings.EmbeddingSpec`.
-    :param out: the output folder.
+    :param out: the output folder, a spaCR store.
     :param masked: mask each crop to its cell.
     :param encoder: a ready encoder; ``None`` builds the spec's backbone.
     :param chunk: crops embedded per call.
+    :param plate: the plate; ``None`` takes the only one of the store, or
+        the legacy shard's name.
     :returns: the record: ``plate``, ``n``, ``dims``, ``fingerprint``,
         ``channel_scale``, ``columns_first``/``columns_last``, ``seconds``
-        and ``path``.
+        and ``path`` (the store folder).
     """
+    from . import store
     from .embeddings import _backbone_encoder, _embed_plate, _estimate_channel_scale
 
-    shard = Path(shard)
-    plate = shard.name[:-len('.h5')]
-    crops = ShardCrops(shard, masked=masked)
+    legacy = os.fspath(shard).endswith('.h5')
+    if legacy:
+        plate = Path(shard).name[:-len('.h5')]
+        index = pd.read_parquet(Path(shard).with_name(f'{plate}.cells.parquet'))
+        index = index.rename(columns={'row': 'crop_row'}) if 'crop_row' not in index else index
+    else:
+        index = shard_cells(shard, plate)
+        plate = str(index['plate'].iat[0])
+    crops = ShardCrops(shard, masked=masked, plate=plate)
     try:
         start = time.time()
         encoder = encoder or _backbone_encoder(spec)
@@ -448,16 +560,57 @@ def embed_crop_shard(shard: Any, spec: Any, out: Any, *, masked: bool = True,
     values = np.concatenate(parts) if parts else np.zeros((0, 0), np.float32)
     folder = Path(out)
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f'{plate}.npy'
-    np.save(path, values)
+    table = pd.concat([index.reset_index(drop=True), pd.DataFrame(
+        values, columns=[f'emb_{i:04d}' for i in range(values.shape[1])])], axis=1)
+    table['crop_row'] = table['crop_row'].astype(np.int32)
+    for well, part in table.groupby('well', sort=False):
+        store.write_table(folder, EMBEDDING_TABLE, part.reset_index(drop=True), plate=plate,
+                          well=str(well), sort_by=())
+    store.register(folder)
     info = {'plate': plate, 'backbone': spec.backbone, 'n': int(n), 'dims': int(values.shape[1]),
             'masked': bool(masked), 'fingerprint': fingerprint,
             'channel_scale': record.get('channel_scale'),
             'channel_scale_sample': record.get('channel_scale_sample'),
             'columns_first': columns[0] if columns else '', 'columns_last': columns[-1] if columns else '',
-            'seconds': round(time.time() - start, 1), 'path': str(path)}
+            'seconds': round(time.time() - start, 1), 'path': str(folder)}
     (folder / f'{plate}.json').write_text(json.dumps(info, indent=1), encoding='utf-8')
     return info
+
+
+def read_embedding(path: Any, plate: Optional[str] = None) -> Any:
+    """One plate's embeddings and cell index, from the store or a legacy ``.npy``.
+
+    :param path: the folder :func:`embed_crop_shard` wrote (a spaCR store),
+        or an older folder of ``<plate>.npy`` with ``<plate>.cells.parquet``
+        (read-only fallback).
+    :param plate: the plate; ``None`` takes the only one.
+    :returns: ``(values, cells)``: float32 embeddings ``(n, d)`` and the
+        cell index, rows in shard order.
+    :raises FileNotFoundError: when neither layout holds the plate.
+    """
+    folder = Path(os.fspath(path))
+    if (folder / 'spacr.duckdb').is_file():
+        from . import store
+
+        handle = store.open(folder)
+        try:
+            if EMBEDDING_TABLE in handle.tables():
+                where = ' WHERE plate = ?' if plate is not None else ''
+                frame = handle.sql(f'SELECT * FROM {EMBEDDING_TABLE}{where}',
+                                   [str(plate)] if plate is not None else None)
+                if len(frame):
+                    frame = frame.sort_values(['plate', 'crop_row']).reset_index(drop=True)
+                    features = [c for c in frame.columns if str(c).startswith('emb_')]
+                    return (frame[features].to_numpy(np.float32),
+                            frame.drop(columns=features))
+        finally:
+            handle.close()
+    files = sorted(folder.glob(f'{plate}.npy' if plate else '*.npy'))
+    if len(files) != 1:
+        raise FileNotFoundError(f'no embeddings of {plate or "one plate"} in {folder}')
+    cells = files[0].with_name(f'{files[0].stem}.cells.parquet')
+    return (np.load(files[0]).astype(np.float32),
+            pd.read_parquet(cells) if cells.is_file() else None)
 
 
 def embedding_cells(values: np.ndarray, cells: pd.DataFrame,
@@ -558,7 +711,8 @@ def run_embedding_profiles(settings: Mapping[str, Any]) -> Dict[str, Any]:
     ``embedding_umap``, writes ``well_umap.csv`` (:func:`well_umap`) of
     the median wells, scaled to the control cells' percentiles when
     ``umap_percentiles`` is on. Everything goes to ``embedding_out``
-    (default ``<src>/embeddings``): ``crops/``, ``emb/``, ``tables/``.
+    (default ``<src>/embeddings``): ``crops/`` (the shared crop store), ``emb/``
+    (a spaCR store with the ``embedding`` table), ``tables/``.
 
     :param settings: the keys of :func:`embedding_profiles_defaults`.
     :returns: ``{"shard", "embedding", "aggregate", "umap"}``.
@@ -570,6 +724,11 @@ def run_embedding_profiles(settings: Mapping[str, Any]) -> Dict[str, Any]:
     s = embedding_profiles_defaults(settings)
     if not s['embedding_src'] or (isinstance(s['embedding_cells'], str) and not s['embedding_cells']):
         raise ValueError('embedding_src and embedding_cells are needed')
+    if s['crop_store'] in CROP_STORE_ALIASES:
+        logger.warning("crop_store %r ran with one HDF5 shard per plate; the crops now go, pixel for "
+                       "pixel, to the shared spaCR crop store (%r). An existing .h5 shard is still "
+                       "read.", s['crop_store'], CROP_STORE_ALIASES[s['crop_store']])
+        s['crop_store'] = CROP_STORE_ALIASES[s['crop_store']]
     if s['crop_store'] not in CROP_STORES:
         raise ValueError(f'crop_store must be one of {CROP_STORES}')
     if s['crop_illumination'] not in CROP_ILLUMINATIONS:
@@ -595,11 +754,11 @@ def run_embedding_profiles(settings: Mapping[str, Any]) -> Dict[str, Any]:
                              size=int(s['crop_window']), channels=_ints(s['crop_channels']),
                              illumination=illumination, mask_flags=bool(s['crop_mask_flags']))
     embedding = embed_crop_shard(shard['shard'], embedding_spec(s), out / 'emb',
-                                 masked=bool(s['embedding_masked']))
-    index = read_table(shard['cells'], canonicalise=False, report=None)
+                                 masked=bool(s['embedding_masked']), plate=plate)
+    index = shard_cells(shard['shard'], plate)
     keep = ['plate', 'well'] + ([s['embedding_control_column']]
                                 if s['embedding_control_column'] in index.columns else [])
-    table = embedding_cells(np.load(embedding['path']), index, keep=keep)
+    table = embedding_cells(read_embedding(embedding['path'], plate)[0], index, keep=keep)
     aggregate = aggregate_embedding_wells([table], out / 'tables', levels=s['embedding_aggregate'],
                                           control_column=s['embedding_control_column'],
                                           control=s['embedding_control'])

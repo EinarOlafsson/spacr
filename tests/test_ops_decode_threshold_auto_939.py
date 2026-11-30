@@ -383,7 +383,7 @@ def test_auto_without_decoys_or_the_rule_a_decode_keeps_the_thresholds(auto_run)
     # 'none', so no decoys, or a rule other than 'mapped') runs with the
     # thresholds as entered, exactly as 'manual' does, instead of stopping.
     _manual, _auto, _loose, settings, library = auto_run
-    for change in ({"ops_decode_preset": "none"}, {"ops_cell_rule": "agree"}):
+    for change in ({"ops_decode_preset": "none", "ops_decoy_library_k": 0}, {"ops_cell_rule": "agree"}):
         runs = [ops_engine.run_ops({**settings, **change,
                                     "ops_decode_threshold_mode": mode},
                                    phases=("decode",), library=library)

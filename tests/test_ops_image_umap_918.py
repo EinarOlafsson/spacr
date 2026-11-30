@@ -240,8 +240,12 @@ def test_the_run_writes_every_output_and_reruns_byte_identically(tmp_path, leide
                  "cluster_enrichment.csv", "cluster_medoids.csv", "crops_display.json",
                  "enrichment_control.json", "layout_stability.csv", "ops_umap.png"):
         assert filecmp.cmp(a / name, b / name, shallow=False), name
-    for path in glob.glob(str(a / "crops" / "*")):
-        assert filecmp.cmp(path, b / "crops" / os.path.basename(path), shallow=False)
+    assert not glob.glob(str(a / "crops" / "*"))
+    stored_a, stored_b = oiu.read_medoid_crops(str(a)), oiu.read_medoid_crops(str(b))
+    assert stored_a.keys() == stored_b.keys()
+    for group in stored_a:
+        for (ida, ca), (idb, cb) in zip(stored_a[group], stored_b[group]):
+            assert ida == idb and np.array_equal(ca, cb)
     for ext in ("pdf", "svg"):
         assert os.path.getsize(a / f"ops_umap.{ext}") > 0
     assert first["clusters"] == 6 and first["labelled"] == 1 and first["labelled_shuffled"] == 0
@@ -251,7 +255,7 @@ def test_the_run_writes_every_output_and_reruns_byte_identically(tmp_path, leide
     centre_cells = pd.read_parquet(tmp_path / "cells.parquet").query("gene == 'G0_00'").cell_id
     assert set(row0.cell_ids.split(";")) == set(centre_cells.iloc[2:])
     display = json.loads((a / "crops_display.json").read_text())
-    pooled = [np.load(p) for p in sorted(glob.glob(str(a / "crops" / "*.npy")))]
+    pooled = [c for items in stored_a.values() for _, c in items]
     for c in (0, 1):
         lo, hi = np.percentile(np.concatenate([p[..., c].ravel() for p in pooled]).astype(float),
                                [0.5, 99.5])
