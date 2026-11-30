@@ -10,6 +10,7 @@ import json
 
 import numpy as np
 import pandas as pd
+from spacr.ops_engine import read_ops_output
 import pytest
 
 pytest.importorskip("scipy")
@@ -125,7 +126,7 @@ def test_counts_against_a_reference_give_the_known_rho(tmp_path):
     scaled = sbs["spacr_scaled"].sum()
     assert scaled == pytest.approx(sbs["reference_count"].sum())
     phenotype = table[(table.level == "phenotype") & (table.unit == "guide")]
-    guides = pd.read_parquet(aggregate["outputs"]["guides_parquet"])
+    guides = read_ops_output(aggregate["outputs"], "guides")
     assert sorted(phenotype["key"]) == sorted(guides["guide"])
     again = ops_engine._ph_report(
         db, PLATE, ["A1"], {**settings,

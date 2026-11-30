@@ -419,6 +419,16 @@ default after a higher-numbered item takes the next free number:
   the keys you did not set. No default changes. Files stamped before 985
   carry ``_meta_explicit_keys`` = ``'default_equals_unset'`` and run as
   they did: a key at its default took the preset's value.
+- 990 (item 1007, OME-Zarr 0.6 by default): ``ome_zarr_ngff_version`` is
+  '0.6', so the OPS phenotype plate stores and merged field images are
+  written as OME-Zarr 0.6, like every new spaCR store. The default changed
+  during version 959 (2026-11-24), so files stamped 960 to 989 get '0.6'
+  and files stamped 959 or lower get '0.5'. The pixels are the same; only
+  the metadata differs. 989 is reserved for item 1061f.
+- 996 (item 1098, decoys on by default): ``ops_decoy_library_k`` is 4, so a
+  decode matches decoy barcodes and reports a false-call rate. Files stamped
+  995 or lower get 0 and replay without decoys; they log a warning and
+  record ``fdr_measurable`` false in ``decode_fdr_<well>.json``.
 
 Public API
 ----------

@@ -1203,11 +1203,50 @@ def _source(paths: Sequence[str], *, uniform: bool = False) -> str:
             f"union_by_name = {'false' if uniform else 'true'})")
 
 
+#: Seconds :func:`_connect` retries a catalog another process holds open (item 1072).
+_CONNECT_WAIT = 120.0
+
+
+def _lock_conflict(error: BaseException) -> bool:
+    """Whether a DuckDB error is another process holding the file's lock."""
+    return "Could not set lock" in str(error)
+
+
+def _connect_file(duckdb, path: str, read_only: bool):
+    """Open the DuckDB file ``path``; wait while another process holds it (item 1072).
+
+    DuckDB lets one process at a time open a file read-write, and no
+    other process may open it at all meanwhile, so a lane that registers
+    while another reads or writes the catalog waits (0.05 s, doubling to
+    1 s) for up to :data:`_CONNECT_WAIT` seconds. Other errors are raised
+    at once.
+
+    :raises StoreError: the lock stayed held for :data:`_CONNECT_WAIT` seconds.
+    """
+    deadline = time.monotonic() + _CONNECT_WAIT
+    delay = 0.05
+    while True:
+        try:
+            return duckdb.connect(path, read_only=read_only)
+        except duckdb.IOException as error:
+            if not _lock_conflict(error):
+                raise
+            if time.monotonic() + delay > deadline:
+                raise StoreError(_message(
+                    "{path} stayed open in another process for {seconds} s, "
+                    "so it could not be opened {mode}: {error}", path=path,
+                    seconds=int(_CONNECT_WAIT),
+                    mode="read-only" if read_only else "for writing",
+                    error=str(error).splitlines()[0])) from error
+            time.sleep(delay)
+            delay = min(delay * 2, 1.0)
+
+
 def _connect(path: Optional[str] = None, *, read_only: bool = False,
              threads: Optional[int] = None):
     """A DuckDB connection, in memory when ``path`` is None."""
     duckdb = _require("duckdb")
-    conn = (duckdb.connect(path, read_only=read_only) if path
+    conn = (_connect_file(duckdb, path, read_only) if path
             else duckdb.connect())
     conn.execute("SET enable_progress_bar = false")
     if not path:
@@ -2718,6 +2757,15 @@ def _drop_tables(project, tables: Sequence[str], *, plate=None,
     chosen = sorted({str(w) for w in (wells or ())})
     if scoped and not chosen:
         return []
+    if not os.path.isdir(project):
+        return _drop_tables_locked(project, names, scoped, plate, chosen)
+    with _register_lock(project):
+        return _drop_tables_locked(project, names, scoped, plate, chosen)
+
+
+def _drop_tables_locked(project: str, names: Sequence[str], scoped: bool,
+                        plate, chosen: Sequence[str]) -> List[str]:
+    """:func:`_drop_tables` under the register lock (item 1072)."""
     removed: List[str] = []
     catalog = os.path.join(project, CATALOG)
     if os.path.isfile(catalog):

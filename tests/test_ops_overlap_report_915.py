@@ -186,9 +186,12 @@ def test_the_read_stage_joins_the_funnel(tmp_path):
                                        "nuclei_with_read": 6}}]
     ops_decode.write_well_reports(db, PLATE, "A1", decoded, {"decoy_k": 0, "fdr_scale": 1.0,
                                                              "read_stage": True}, [])
-    pd.DataFrame({"plate": PLATE, "well": ["A1", "A2"], "cells_segmented": [10, 12],
-                  "owned_whole": [9, 11], "linked": [8, 9], "with_guide": [7, 8],
-                  "interphase": [6, 7]}).to_parquet(tmp_path / f"ops_funnel_{PLATE}.parquet")
+    from spacr.ops_store import write_table as store_table
+
+    store_table(db, f"ops_funnel_{PLATE}", pd.DataFrame({
+        "plate": PLATE, "well": ["A1", "A2"], "cells_segmented": [10, 12],
+        "owned_whole": [9, 11], "linked": [8, 9], "with_guide": [7, 8],
+        "interphase": [6, 7]}))
     folder = _report(tmp_path, ops_report_read_stage=True)
     funnel = pd.read_csv(folder / "funnel_per_well.csv").set_index("well")
     assert funnel.loc["A1", "sbs_nuclei_with_read"] == 6 and funnel.loc["A1", "sbs_nuclei_with_read_pct"] == 75.0

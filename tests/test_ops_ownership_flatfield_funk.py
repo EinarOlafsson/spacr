@@ -14,6 +14,7 @@ import os
 
 import numpy as np
 import pandas as pd
+from spacr.ops_engine import read_ops_output
 import pytest
 
 pytest.importorskip("scipy")
@@ -381,8 +382,8 @@ def test_aggregate_leaves_out_cut_cells_and_corrects_intensities(tmp_path):
     report = ops_engine._ph_aggregate(db, PLATE, wells, {
         **settings, "ops_ownership": "a1b", "ops_flatfield": "analytic",
         "ops_flatfield_maps": folder}, str(tmp_path / "new"))
-    guides = pd.read_parquet(report["outputs"]["guides_parquet"])
-    genes = pd.read_parquet(report["outputs"]["genes_parquet"])
+    guides = read_ops_output(report["outputs"], "guides")
+    genes = read_ops_output(report["outputs"], "genes")
     pd.testing.assert_frame_equal(guides.reset_index(drop=True),
                                   want_guides.reset_index(drop=True),
                                   check_dtype=False, rtol=1e-6)

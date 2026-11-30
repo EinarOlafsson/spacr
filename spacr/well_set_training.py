@@ -178,26 +178,43 @@ def load_cell_embeddings(embeddings: Any, cells: Any = None, *, method: str = 'p
                          pca_dims: int = 256, control: str = 'DMSO') -> Tuple[pd.DataFrame, np.ndarray]:
     """Read per-plate embeddings and their cell tables, and normalise them.
 
-    :param embeddings: folder of ``<plate>.npy``, read in sorted order.
-    :param cells: folder of ``<plate>.cells.parquet``; None uses ``embeddings``.
+    :param embeddings: the spaCR store :func:`spacr.embedding_profiles.embed_crop_shard`
+        wrote (table ``embedding``), or an older folder of ``<plate>.npy`` (read-only), plates in sorted order.
+    :param cells: folder of ``<plate>.cells.parquet`` for an older ``.npy`` folder; None uses ``embeddings``.
     :param method: one of :data:`NORMALISATIONS`.
     :param pca_dims: dimensions kept by the PCA.
     :param control: MoA value of the control cells.
     :returns: the cell table (plate, well, compound, concentration, moa and
         ``week``, the plate name up to its first underscore) and the
         normalised embeddings, row-aligned.
-    :raises FileNotFoundError: no ``.npy`` file in ``embeddings``.
+    :raises FileNotFoundError: no embeddings in ``embeddings``.
     """
     emb = Path(os.fspath(embeddings))
     cdir = Path(os.fspath(cells)) if cells else emb
-    files = sorted(emb.glob('*.npy'))
-    if not files:
-        raise FileNotFoundError(f"no <plate>.npy embeddings in {emb}")
     blocks, tables = [], []
-    for f in files:
-        c = _read(cdir / f"{f.stem}.cells.parquet")[['plate', 'well', 'compound', 'concentration', 'moa']]
-        blocks.append(np.load(f))
-        tables.append(c.reset_index(drop=True))
+    if (emb / 'spacr.duckdb').is_file() and cells is None:
+        from .embedding_profiles import EMBEDDING_TABLE, read_embedding
+        from . import store
+
+        handle = store.open(emb)
+        try:
+            plates = (sorted(handle.sql(f'SELECT DISTINCT plate FROM {EMBEDDING_TABLE}')['plate'])
+                      if EMBEDDING_TABLE in handle.tables() else [])
+        finally:
+            handle.close()
+        for plate in plates:
+            values, c = read_embedding(emb, plate)
+            blocks.append(values)
+            tables.append(c[['plate', 'well', 'compound', 'concentration', 'moa']].reset_index(drop=True))
+    else:
+        # Read-only fallback: an older folder of <plate>.npy and <plate>.cells.parquet.
+        files = sorted(emb.glob('*.npy'))
+        for f in files:
+            c = _read(cdir / f"{f.stem}.cells.parquet")[['plate', 'well', 'compound', 'concentration', 'moa']]
+            blocks.append(np.load(f))
+            tables.append(c.reset_index(drop=True))
+    if not blocks:
+        raise FileNotFoundError(f"no embeddings (store table or <plate>.npy) in {emb}")
     Z = normalise_embeddings(blocks, tables, method=method, pca_dims=pca_dims, control=control)
     t = pd.concat(tables, ignore_index=True)
     t['week'] = t['plate'].str.split('_').str[0]

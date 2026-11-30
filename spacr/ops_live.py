@@ -1758,8 +1758,10 @@ def _run_merge(ctx: _Context, cancelled=None) -> Dict[str, Any]:
     aggregate = run_ops(settings, wells=[ctx.well], phases=["aggregate"])
     _check(cancelled)
     outputs = (aggregate.get("aggregate") or {}).get("outputs") or {}
-    genes = (pd.read_parquet(outputs["genes_parquet"])
-             if outputs.get("genes_parquet") else pd.DataFrame())
+    from .ops_engine import read_ops_output
+
+    genes = read_ops_output(outputs, "genes")
+    genes = genes if genes is not None else pd.DataFrame()
     merged = _rows(db, "ops_merge", plate, ctx.well)
     objects = _rows(db, "ops_objects", plate, ctx.well)
     cells = pd.read_parquet(os.path.join(str(ctx.folder),
