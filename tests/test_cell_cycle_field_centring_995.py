@@ -298,5 +298,5 @@ def test_the_new_settings_are_alpha_and_off_by_default():
     assert set(settings.ALPHA_FEATURES[995]["settings"]) == {
         "cell_cycle_field_centre", "cell_cycle_field_min_cells",
         "cell_cycle_fit_group", "cell_cycle_mitotic_column",
-        "ops_profile_cell_cycle_method"}
+        "cell_cycle_s_g2_gate", "ops_profile_cell_cycle_method"}
     assert measure._CELL_CYCLE_FIELD_MIN_CELLS == 50

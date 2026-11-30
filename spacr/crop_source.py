@@ -50,6 +50,8 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .crop_store import CropGeometry, cut_array
+
 LOG = logging.getLogger("spacr.crop_source")
 
 #: What a crop source can be, in the order the settings panel offers them.
@@ -302,6 +304,20 @@ def crop_object(array: np.ndarray, mask: np.ndarray, label: int, *,
     :raises CropSourceError: a plane the array does not have, or an explicit
         ``size`` that is not positive.
     """
+    return crop_objects(array, mask, [int(label)], channels=channels, shape=shape,
+                        size=size, padding=padding)[0]
+
+
+def crop_objects(array: np.ndarray, mask: np.ndarray, labels: Sequence[int], *,
+                 channels: Sequence[int], shape: str = "bounding_box",
+                 size: Optional[int] = None,
+                 padding: int = 0) -> List[Optional[np.ndarray]]:
+    """Cut several objects out of one merged array in one pass of the shared cutter.
+
+    :func:`crop_object` for every label of ``labels``, in that order, with the
+    same checks; an object that is not there gives None. The cut is
+    :func:`spacr.crop_store.cut_array` (item 1076), seen as float32.
+    """
     if shape not in CROP_SHAPES:
         raise CropSourceError(
             f"crop_shape={shape!r} is not one of {list(CROP_SHAPES)}")
@@ -315,24 +331,19 @@ def crop_object(array: np.ndarray, mask: np.ndarray, label: int, *,
             f"extract_channels asks for plane {max(planes)} but the merged "
             f"array has {array.shape[2]}")
     target_size = _positive_size(size) if size is not None else None
+    geometry = CropGeometry(box="bbox", margin=int(padding), edge="clip",
+                            keep="object" if shape == "object" else "all", channels=tuple(planes))
+    cut = {r["object_label"]: _as_float32(r["pixels"]) for r in cut_array(
+        array, np.asarray(mask), geometry, objects=[int(v) for v in labels if int(v) > 0],
+        channels_last=True)}
+    return [None if int(v) not in cut else
+            (_resize(cut[int(v)], target_size) if target_size is not None else cut[int(v)])
+            for v in labels]
 
-    bounds = object_bounds(mask, label)
-    if bounds is None:
-        return None
-    row0, row1, col0, col1 = bounds
-    if padding:
-        row0 = max(0, row0 - padding)
-        col0 = max(0, col0 - padding)
-        row1 = min(mask.shape[0], row1 + padding)
-        col1 = min(mask.shape[1], col1 + padding)
 
-    cut = array[row0:row1, col0:col1, :][:, :, planes].astype(np.float32)
-    if shape == "object":
-        inside = (mask[row0:row1, col0:col1] == label)
-        cut = cut * inside[:, :, None]
-    if target_size is not None:
-        cut = _resize(cut, target_size)
-    return cut
+def _as_float32(pixels: np.ndarray) -> np.ndarray:
+    """A cutter's ``(C, h, w)`` pixels as the ``(h, w, C)`` float32 view this module returns."""
+    return np.moveaxis(pixels, 0, -1).astype(np.float32)
 
 
 def crop_at(array: np.ndarray, row: float, column: float, *,
@@ -366,21 +377,14 @@ def crop_at(array: np.ndarray, row: float, column: float, *,
     """
     planes = _as_indices(channels, "extract_channels")
     side = _positive_size(size)
-    r, c = int(round(float(row))), int(round(float(column)))
-    row0, row1 = r - side // 2, r - side // 2 + side
-    col0, col1 = c - side // 2, c - side // 2 + side
-    source_row0, source_row1 = max(0, row0), min(array.shape[0], row1)
-    source_col0, source_col1 = max(0, col0), min(array.shape[1], col1)
-    if source_row1 <= source_row0 or source_col1 <= source_col0:
+    geometry = CropGeometry(box="window", size=(side, side), centre="coordinates", edge="pad",
+                            channels=tuple(planes))
+    # No outline is needed: a zero-cost all-background plane stands in for the labels.
+    nothing = np.broadcast_to(np.zeros(1, np.uint8), array.shape[:2])
+    (record,) = cut_array(array, nothing, geometry, centres=[(row, column)], channels_last=True)
+    if record["off_field"]:
         return None
-    cut = array[source_row0:source_row1, source_col0:source_col1, :][
-        :, :, planes].astype(np.float32)
-    return np.pad(
-        cut,
-        ((source_row0 - row0, row1 - source_row1),
-         (source_col0 - col0, col1 - source_col1),
-         (0, 0)),
-        mode="constant")
+    return _as_float32(record["pixels"])
 
 
 def _resize(image: np.ndarray, size: int) -> np.ndarray:
@@ -453,13 +457,9 @@ def crops_from_merged(array: np.ndarray, settings: Mapping[str, Any], *,
     size = settings.get("image_size")
     shape = str(settings.get("crop_shape") or "bounding_box")
 
-    out: List[Tuple[int, np.ndarray]] = []
-    for label in labels:
-        cut = crop_object(array, mask, int(label), channels=channels,
-                          shape=shape, size=size)
-        if cut is not None:
-            out.append((int(label), cut))
-    return out
+    cut = crop_objects(array, mask, [int(v) for v in labels], channels=channels,
+                       shape=shape, size=size)
+    return [(int(label), crop) for label, crop in zip(labels, cut) if crop is not None]
 
 
 def stream_planes(settings: Mapping[str, Any]) -> List[int]:

@@ -118,25 +118,16 @@ def test_selection_order_difference_is_reported(tmp_path):
     assert detail[1]["shifted_to"] == "plate1_A01_1_1_o1"
 
 
-def test_a_set_made_with_the_fixed_code_all_matches(tmp_path, monkeypatch):
-    from spacr import measure
+def test_a_set_made_with_the_fixed_code_has_no_png_list_to_audit(tmp_path):
+    """Item 1076: a generated set is a crop set (ids and boxes, guarded by test_annotation_rows_1095),
+    so there is no png_list for the audit to find and none that can have shifted."""
     from spacr.annotation_dataset import generate_annotation_dataset
+    from spacr.crop_store import read_crop_set
 
     _project(tmp_path)
-    real = measure._save_object_crop
-
-    def flaky(array, channels, target, size):
-        if os.path.basename(target).endswith("A01_1_1_2.png"):
-            raise OSError("disk said no")
-        return real(array, channels, target, size)
-
-    monkeypatch.setattr(measure, "_save_object_crop", flaky)
     report = generate_annotation_dataset(_settings(tmp_path))
-    monkeypatch.setattr(measure, "_save_object_crop", real)
-    assert report["table"]
-    (s,) = _audit(tmp_path)["sets"]
-    assert s["rows"] == 5 and s["match"] == 5 and s["mismatch"] == 0
-    assert s["shift_runs"] == [] and s["repair_mapping"] == []
+    assert report["set"] and len(read_crop_set(str(tmp_path), report["set"])) == 6
+    assert _audit(tmp_path)["sets"] == []
 
 
 def test_missing_field_is_source_missing_not_a_guess(tmp_path):
