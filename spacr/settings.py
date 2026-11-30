@@ -2753,6 +2753,7 @@ DEFAULT_CHANGES = {
     990: {'ome_zarr_ngff_version': '0.6'},
     993: {'ops_storage': 'current'},
     995: {'crop_store': 'h5_shards'},
+    996: {'ops_decoy_library_k': 0},
     997: {'cell_cycle_s_g2_gate': 'crossing'},
 }
 _DEFAULT_CHANGE_EARLIER = {

@@ -111,13 +111,15 @@ def _tables(folder):
     return out
 
 
-def _window_files(folder):
-    """Count mask/marker files while checking that their batch grouping is saved."""
-    well = folder / "objects_windows" / "A1"
-    if not well.is_dir():
+def _window_files(folder, root=None):
+    """Count committed windows of the scratch store (item 1077), checking the batch plan."""
+    well = (root or folder / "objects_windows") / "A1"
+    ledger = well.parent / "A1.ome.zarr" / "spacr_commits.jsonl"
+    if not ledger.is_file():
         return []
     assert (well / 'mask_batch_plan.json').is_file()
-    return sorted(name for name in os.listdir(well) if name.startswith('w'))
+    assert not list(well.glob("*.npz"))
+    return [line for line in ledger.read_text().splitlines() if line.strip()]
 
 
 @pytest.fixture(scope="module")
@@ -151,14 +153,13 @@ def test_a_well_stopped_part_way_resumes_to_the_same_tables(
     with pytest.raises(_Stop):
         _run(stitched, tmp_path, monkeypatch, model=_CountingModel(stop))
     files = _window_files(tmp_path)
-    assert len(files) == 2 * stop
-    assert all(name.endswith((".npz", ".done.json")) for name in files)
+    assert len(files) == stop
 
     result, model = _run(stitched, tmp_path, monkeypatch)
     assert model.calls == segmented - stop
     resumed = result["wells"]["A1"]["objects"]["windows_resumed"]
     assert (resumed["reused"], resumed["computed"]) == (stop, segmented - stop)
-    assert resumed["deleted"] == 2 * segmented
+    assert resumed["deleted"] == segmented
     assert _tables(tmp_path) == tables
     assert not (tmp_path / "objects_windows").exists()
 
@@ -177,7 +178,7 @@ def test_a_changed_segmentation_setting_reuses_no_window(
     with pytest.raises(_Stop):
         _run(stitched, resumed, monkeypatch, model=_CountingModel(2),
              cellpose_diameter=12)
-    assert len(_window_files(resumed)) == 4
+    assert len(_window_files(resumed)) == 2
     result, model = _run(stitched, resumed, monkeypatch, cellpose_diameter=17)
     assert model.calls == segmented
     assert "windows_resumed" not in result["wells"]["A1"]["objects"]
@@ -191,7 +192,7 @@ def test_kept_windows_are_all_reused_and_a_touched_tile_is_segmented_again(
     windows it covers back to the model."""
     tables, segmented = reference
     _run(stitched, tmp_path, monkeypatch, ops_objects_keep_windows=True)
-    assert len(_window_files(tmp_path)) == 2 * segmented
+    assert len(_window_files(tmp_path)) == segmented
 
     result, model = _run(stitched, tmp_path, monkeypatch,
                          ops_objects_keep_windows=True)
@@ -224,15 +225,16 @@ def test_an_unreadable_window_file_is_segmented_again(
     _run(stitched, tmp_path, monkeypatch, ops_objects_keep_windows=True,
          ops_objects_windows_dir=str(folder))
     assert not (tmp_path / "objects_windows").exists()
-    labels = sorted((folder / "A1").glob("*.npz"))
-    assert len(labels) == segmented
-    labels[0].write_bytes(labels[0].read_bytes()[:100])
+    store = folder / "A1.ome.zarr"
+    assert len(_window_files(tmp_path, folder)) == segmented
+    victim = next(store.glob("*/*/*/labels/nuclei_raw/zarr.json"))
+    victim.write_bytes(victim.read_bytes()[:10])
     result, model = _run(stitched, tmp_path, monkeypatch,
                          ops_objects_windows_dir=str(folder))
     assert model.calls == 1
     assert result["wells"]["A1"]["objects"]["windows_resumed"]["reused"] == segmented - 1
     assert _tables(tmp_path) == tables
-    assert not (folder / "A1").exists() and folder.is_dir()
+    assert not (folder / "A1").exists() and not store.exists() and folder.is_dir()
 
 
 def test_checkpoints_off_write_nothing(stitched, tmp_path, monkeypatch):

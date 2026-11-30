@@ -118,7 +118,7 @@ def test_the_setting_is_opt_in_and_registered():
 
     assert ops_settings.OPS_DEFAULTS["ops_read_assignment"] == "nucleus_reach"
     assert "nucleus_first" in ops_decode.READ_ASSIGNMENTS
-    plain = ops_decode.decode_rule(ops_decode.resolve_settings({}))
+    plain = ops_decode.decode_rule(ops_decode.resolve_settings({"ops_decoy_library_k": 0}))
     assert "read_assignment" not in plain and "bleed_gate" not in plain
     rule = _rule("nucleus_first")
     assert rule["read_assignment"] == "nucleus_first"
@@ -137,7 +137,8 @@ def test_the_setting_is_opt_in_and_registered():
     assert len(ops_settings.OPS_CATEGORIES["SBS cells α"]) <= 20
     with pytest.raises(ValueError, match="decode rules"):
         ops_decode.decode_rule({"ops_read_assignment": "nucleus_first",
-                                "ops_nucleus_first_bleed_curve": "arm2"})
+                                "ops_nucleus_first_bleed_curve": "arm2",
+                                "ops_decoy_library_k": 0})
     with pytest.raises(ValueError, match="must lie in"):
         _rule("nucleus_first", ops_nucleus_first_max_bleed=1.5)
     with pytest.raises(FileNotFoundError, match="no bleed curve at"):
@@ -425,7 +426,8 @@ def _golden(evidence_sets):
                           {"ops_decode_pixel_fallback": False}):
                 rule = ops_decode.decode_rule(ops_decode.resolve_settings({
                     "ops_decode_pixel_fallback": True, "ops_assign_by_cell_territory": True,
-                    "ops_footprint": 3.0, "ops_pixel_ownership": ownership, **extra}))
+                    "ops_footprint": 3.0, "ops_pixel_ownership": ownership,
+                    "ops_decoy_library_k": 0, **extra}))
                 out = ops_decode.field_calls(
                     evidence, rule, LIBRARY, matcher, decoys, threshold=50.0, footprint=3.0,
                     max_distance=0, min_fraction=0.6, single_read_quality=0.0,
