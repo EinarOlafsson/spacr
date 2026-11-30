@@ -146,3 +146,29 @@ def test_merge_stores_the_volume_and_its_masks_with_z(tmp_path, fake_model):
     assert merged.shape == (*SHAPE, 3)
     np.testing.assert_array_equal(merged[..., :2], expected)
     assert set(np.unique(merged[..., 2])) == {0, 1, 2}
+
+
+def test_an_old_volumetric_settings_file_keeps_npy_until_it_chooses(caplog):
+    import logging
+
+    from spacr import core
+    from spacr.core import VOLUME_STORE_VERSION
+    from spacr.settings import SETTINGS_VERSION_KEY
+
+    def read(**file):
+        settings = {"z_stack": True, "z_segmentation_mode": "volumetric", **file}
+        core._volume_replay_format(settings, settings.pop(SETTINGS_VERSION_KEY, 0))
+        return settings.get("mask_image_format", "ome-zarr")
+
+    with caplog.at_level(logging.WARNING):
+        assert read(**{SETTINGS_VERSION_KEY: VOLUME_STORE_VERSION - 1}) == "npy"
+    assert "predate the store layout" in caplog.text
+    caplog.clear()
+    assert read(**{SETTINGS_VERSION_KEY: VOLUME_STORE_VERSION}) == "ome-zarr"
+    assert read() == "ome-zarr"                          # unstamped: fresh run
+    assert read(**{SETTINGS_VERSION_KEY: 995, "mask_image_format": "ome-zarr"}) == "ome-zarr"
+    assert read(**{SETTINGS_VERSION_KEY: VOLUME_STORE_VERSION, "mask_image_format": "npy"}) == "npy"
+    assert not caplog.records
+    # other runs are never touched
+    for other in ({}, {"z_stack": True}, {"z_stack": True, "z_segmentation_mode": "project"}):
+        assert not core._volume_replay_format(dict(other), 995)

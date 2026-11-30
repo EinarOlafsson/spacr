@@ -3024,6 +3024,42 @@ def _watch_replay_format(settings, version):
     return True
 
 
+#: The settings version from which a volumetric z run (``z_stack`` with
+#: ``z_segmentation_mode='volumetric'``) stages its stack in fov.ome.zarr
+#: (item 1082). A volumetric settings file stamped lower, with no explicit
+#: ``mask_image_format``, keeps the NPY staging it ran with. Provisional;
+#: renumbered when the item lands.
+VOLUME_STORE_VERSION = 1001
+
+
+def _volume_replay_format(settings, version):
+    """Keep an older volumetric settings file on NPY unless it chose a format.
+
+    Volumetric staging wrote ``stack/*.npy`` before item 1082, so a file
+    stamped below :data:`VOLUME_STORE_VERSION` that does not set
+    ``mask_image_format`` must not switch to fov.ome.zarr unnoticed. An
+    unstamped file and one stamped at or above the constant use the store;
+    a format the file sets always wins; other runs are never touched.
+
+    :param settings: the settings mapping, edited in place.
+    :param version: the file's stamp as a whole number, 0 when unstamped.
+    :returns: True when ``mask_image_format='npy'`` was filled in.
+    """
+    if (not _watch_truthy(settings.get('z_stack', False))
+            or settings.get('z_segmentation_mode') != 'volumetric'
+            or not 0 < int(version) < VOLUME_STORE_VERSION
+            or 'mask_image_format' in settings):
+        return False
+    settings['mask_image_format'] = 'npy'
+    import logging
+
+    logging.getLogger(__name__).warning(
+        "These volumetric settings predate the store layout (settings version "
+        "%s); they keep staging NPY stacks. Set mask_image_format='ome-zarr' "
+        "to use it.", version)
+    return True
+
+
 def _watch_image_format(field_dir, settings):
     """The format a watch run keeps one field's images and masks in.
 
