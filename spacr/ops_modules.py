@@ -171,6 +171,69 @@ def _consensus_run(genes: pd.DataFrame, guides: pd.DataFrame, columns: Sequence[
     return resolution, int(len(np.unique(labels))), full
 
 
+#: The store tables the modules phase keeps its consensus arrays in (folder = the consensus folder).
+REFERENCE_TABLE, PARTITION_TABLE, RUN_TABLE = "ops_modules_reference", "ops_modules_partitions", "ops_modules_runs"
+
+
+def write_reference(folder: str, ref: Mapping[str, Any], genes: Sequence[str]) -> str:
+    """Store the reference ``pcs`` and per-resolution labels (store tables, no ``.npz``)."""
+    from .ops_clusters import write_cluster_arrays
+
+    arms = {"pcs": np.asarray(ref["pcs"]).T}
+    arms.update({f"r{r}": np.asarray(v)[None, :] for r, v in ref["labels"].items()})
+    return write_cluster_arrays(folder, REFERENCE_TABLE, "reference", genes, arms)
+
+
+def read_reference(folder: str) -> Optional[Dict[str, np.ndarray]]:
+    """``{"pcs", "r<res>": labels}`` from the store, else the legacy ``reference.npz``; None when neither exists."""
+    from .ops_clusters import read_cluster_arrays
+
+    try:
+        stored = read_cluster_arrays(folder, REFERENCE_TABLE, "reference")
+    except FileNotFoundError:
+        legacy = os.path.join(folder, "reference.npz")
+        if not os.path.isfile(legacy):
+            return None
+        with np.load(legacy) as handle:
+            return {k: handle[k] for k in handle.files}
+    return {k: (v.T if k == "pcs" else v[0]) for k, v in stored.items() if k != "genes"}
+
+
+def read_partitions(folder: str) -> Optional[Dict[str, np.ndarray]]:
+    """``{"labels", "genes"}`` of the consensus partitions (store, else legacy ``.npz``); None when absent."""
+    from .ops_clusters import read_cluster_arrays
+
+    try:
+        return read_cluster_arrays(folder, PARTITION_TABLE, "consensus_partitions",
+                                   legacy=os.path.join(folder, "consensus_partitions.npz"))
+    except FileNotFoundError:
+        return None
+
+
+def _read_run(folder: str, k: int) -> Optional[Tuple[np.ndarray, int, int]]:
+    """Run ``k`` as ``(labels, resolution, clusters)`` from the store or the legacy ``run_<k>.npz``."""
+    from .ops_clusters import read_cluster_arrays
+
+    stem = f"run_{k:03d}"
+    try:
+        got = read_cluster_arrays(folder, RUN_TABLE, stem, legacy=os.path.join(folder, stem + ".npz"))
+    except FileNotFoundError:
+        return None
+    if "genes" in got:
+        return got["labels"][0], int(got["resolution"][0]), int(got["clusters"][0])
+    return got["labels"], int(got["resolution"]), int(got["clusters"])
+
+
+def _write_run(folder: str, k: int, full: np.ndarray, resolution: int, clusters: int) -> None:
+    from .ops_clusters import write_cluster_arrays
+
+    n = len(full)
+    write_cluster_arrays(folder, RUN_TABLE, f"run_{k:03d}", np.arange(n).astype(str),
+                         {"labels": np.asarray(full)[None, :]},
+                         extra={"resolution": np.full(n, resolution, np.int32),
+                                "clusters": np.full(n, clusters, np.int32)})
+
+
 def consensus_partitions(genes: pd.DataFrame, guides: pd.DataFrame, columns: Sequence[str], *,
                          runs: int = 100, precomputed: bool = False,
                          folder: Optional[str] = None,
@@ -183,7 +246,7 @@ def consensus_partitions(genes: pd.DataFrame, guides: pd.DataFrame, columns: Seq
     :param columns: the profile columns.
     :param runs: the number of runs.
     :param precomputed: use the columns as they are in every run.
-    :param folder: when given, run ``k`` is written to ``run_<k>.npz``
+    :param folder: when given, run ``k`` is written to the store tables ``ops_modules_runs``
         there and an existing file is read instead of rerun.
     :param report: called with one line per run.
     :param options: the sweep (``resolutions``, :data:`CONSENSUS_SWEEP`),
@@ -198,16 +261,14 @@ def consensus_partitions(genes: pd.DataFrame, guides: pd.DataFrame, columns: Seq
     say = report or (lambda text: None)
     labels, meta = [], []
     for k in range(int(runs)):
-        path = os.path.join(folder, f"run_{k:03d}.npz") if folder else None
-        if path and os.path.isfile(path):
-            with np.load(path) as stored:
-                full = stored["labels"]
-                resolution, clusters = int(stored["resolution"]), int(stored["clusters"])
+        kept = _read_run(folder, k) if folder else None
+        if kept is not None:
+            full, resolution, clusters = kept
         else:
             resolution, clusters, full = _consensus_run(genes, guides, columns, k,
                                                         precomputed=precomputed, **options)
-            if path:
-                np.savez(path, labels=full, resolution=resolution, clusters=clusters)
+            if folder:
+                _write_run(folder, k, full, resolution, clusters)
             say(json.dumps({"run": k, "resolution": resolution, "clusters": clusters}))
         labels.append(full)
         meta.append({"resolution": int(resolution), "clusters": int(clusters)})
@@ -625,8 +686,9 @@ def run_module_phase(settings: Mapping[str, Any],
     Reads ``genes.parquet`` and ``guides.parquet`` from
     ``ops_modules_profiles`` (the profile path's run folder,
     ``<dst_root>/ops_profile/<run>``, when empty) and writes
-    ``modules/consensus/`` (``rows_reference.parquet``, ``reference.npz``,
-    ``reference.json``, ``run_<k>.npz``, ``consensus_partitions.npz``,
+    ``modules/consensus/`` (``rows_reference.parquet``, the store tables of reference, runs and
+    partitions (``spacr.duckdb``, legacy ``.npz`` still read),
+    ``reference.json``,
     ``consensus_runs.json``) and ``modules/atlas/`` (``module_members.csv``,
     ``module_atlas.csv``, ``module_summary.json``) beside them. Partitions
     already written are read back, so a stopped run resumes.
@@ -673,24 +735,26 @@ def run_module_phase(settings: Mapping[str, Any],
     rows = consensus_rows(genes, guides, columns, control_prefix=prefix)
     outputs["rows_reference"] = write_table(rows, os.path.join(consensus_dir, "rows_reference.parquet"),
                                             canonicalise=False)
-    reference_npz = os.path.join(consensus_dir, "reference.npz")
-    if not os.path.isfile(reference_npz):
+    stored_ref = read_reference(consensus_dir)
+    if stored_ref is None:
         ref = reference_partitions(rows, columns, precomputed=precomputed)
-        np.savez(reference_npz, pcs=ref["pcs"], **{f"r{r}": v for r, v in ref["labels"].items()})
+        write_reference(consensus_dir, ref, rows.gene.to_numpy())
         with open(os.path.join(consensus_dir, "reference.json"), "w", encoding="utf-8") as handle:
             json.dump(ref["info"], handle, indent=1)
         say(json.dumps(ref["info"]))
-    outputs["reference"] = reference_npz
+    outputs["reference"] = consensus_dir
     consensus = consensus_partitions(genes, guides, columns, runs=runs, precomputed=precomputed,
                                      folder=consensus_dir, report=say, control_prefix=prefix)
-    partitions = os.path.join(consensus_dir, "consensus_partitions.npz")
-    np.savez_compressed(partitions, labels=consensus["labels"], genes=rows.gene.to_numpy())
+    from .ops_clusters import write_cluster_arrays
+
+    partitions = write_cluster_arrays(consensus_dir, PARTITION_TABLE, "consensus_partitions",
+                                      rows.gene.to_numpy(), {"labels": consensus["labels"]})
     with open(os.path.join(consensus_dir, "consensus_runs.json"), "w", encoding="utf-8") as handle:
         json.dump(consensus["runs"], handle, indent=1)
     outputs["consensus_partitions"] = partitions
-    with np.load(reference_npz) as stored:
-        pcs = stored["pcs"]
-        reference = {r: stored[f"r{r}"] for r in MODULE_RESOLUTIONS.values()}
+    stored = read_reference(consensus_dir)
+    pcs = stored["pcs"]
+    reference = {r: stored[f"r{r}"] for r in MODULE_RESOLUTIONS.values()}
     reference_dir = settings.get("ops_reference_dir")
     background = set(rows.gene[~rows.gene.str.startswith("NTpseudo")])
     groups = module_groups(background, [

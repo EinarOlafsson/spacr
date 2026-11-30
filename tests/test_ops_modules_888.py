@@ -220,14 +220,15 @@ def test_the_modules_phase_runs_from_settings_and_resumes(fake_clustering, tmp_p
     consensus_dir = profiles / "modules" / "consensus"
     for name in ("module_members.csv", "module_atlas.csv", "module_summary.json"):
         assert (atlas_dir / name).is_file()
-    for name in ("rows_reference.parquet", "reference.npz", "reference.json", "run_003.npz",
-                 "consensus_partitions.npz", "consensus_runs.json"):
+    for name in ("rows_reference.parquet", "reference.json", "spacr.duckdb", "consensus_runs.json"):
         assert (consensus_dir / name).is_file()
     summary = json.loads((atlas_dir / "module_summary.json").read_text())
     assert summary["stable_new_member_genes"] == out["summary"]["stable_new_member_genes"] == 1
     assert json.loads((consensus_dir / "reference.json").read_text())["pcs"] == DIMS
-    with np.load(consensus_dir / "consensus_partitions.npz", allow_pickle=True) as stored:
-        assert stored["labels"].shape == (4, N_GENES + 8)
+    from spacr.ops_modules import read_partitions
+
+    assert read_partitions(str(consensus_dir))["labels"].shape == (4, N_GENES + 8)
+    assert not list(consensus_dir.glob("*.npz"))
     calls = len(fake_clustering)
     listed = {**settings, "ops_modules_driver_profiles": [str(drivers / "genes.parquet"),
                                                           str(drivers / "guides.parquet")]}
