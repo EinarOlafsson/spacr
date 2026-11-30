@@ -1106,8 +1106,10 @@ def _write_merged_field(writer: PlateWriter, name: str, stack: np.ndarray,
         field still waits for other frames, item 0aj P3).
     """
     stack = np.asarray(stack)
-    if stack.ndim != 3:
-        raise ValueError(f"{name}: a merged field is (Y, X, planes), not {stack.shape}")
+    if stack.ndim not in (3, 4):
+        raise ValueError(f"{name}: a merged field is (Y, X, planes) or a volume "
+                         f"(Z, Y, X, planes), not {stack.shape}")
+    axes = dict(axes="czyx", label_axes="zyx") if stack.ndim == 4 else {}
     n_intensity = len(layout.get("intensity_channels") or ())
     image = np.moveaxis(stack[..., :n_intensity], -1, 0)
     if image_dtype is not None and np.dtype(image_dtype) != image.dtype:
@@ -1128,14 +1130,14 @@ def _write_merged_field(writer: PlateWriter, name: str, stack: np.ndarray,
             and stored.get("name") == os.path.basename(str(name))):
         return writer.write_labels(well, field, labels, record={
             "dtype": stack.dtype.str, "shape": [int(v) for v in stack.shape]},
-            unchanged=stored_labels)
+            unchanged=stored_labels, label_axes=axes.get("label_axes"))
     image = np.ascontiguousarray(image)
     return writer.write_field(well, field, image, labels,
                               record={"name": os.path.basename(str(name)),
                                       "dtype": stack.dtype.str,
                                       "shape": [int(v) for v in stack.shape],
                                       "image_dtype": image.dtype.str,
-                                      "plane_sha256": _plane_hashes(image)})
+                                      "plane_sha256": _plane_hashes(image)}, **axes)
 
 
 def _plane_hashes(image: np.ndarray) -> List[str]:
@@ -1748,12 +1750,17 @@ def _read_field(path: Any, *, mmap_mode: Optional[str] = None,
     n_intensity = len(layout.get("intensity_channels") or ())
     group = store / entry["key"]
     if n_intensity:
-        image = read_frame_channels(group, entry, z_projection=z_projection)
+        volume = len(shape) == 4
+        image = read_frame_channels(group, entry,
+                                    z_projection=None if volume else z_projection)
         planes = np.moveaxis(image[_image_planes(entry, layout)], 0, -1)
-        height, width = planes.shape[:2]
-        if (height, width) != shape[:2]:
-            data[..., :n_intensity] = 0
-        data[:height, :width, :n_intensity] = planes
+        if volume:
+            data[..., :n_intensity] = planes
+        else:
+            height, width = planes.shape[:2]
+            if (height, width) != shape[:2]:
+                data[..., :n_intensity] = 0
+            data[:height, :width, :n_intensity] = planes
     stored = set(entry.get("labels") or ())
     for role, dim in (layout.get("mask_dims") or {}).items():
         if int(dim) < shape[-1]:
@@ -1802,6 +1809,11 @@ def _field_stat(path: Any) -> os.stat_result:
 #: the whole acquired stack (every channel, in sorted channel order), as
 #: Mask preprocessing writes it (item 0aj P1c).
 STACK_PLANES = "stack"
+
+
+#: The ``stack_order`` of a field stored as a z volume: :func:`_read_stack`
+#: returns it ``(Z, Y, X, channels)``, exactly the volumetric ``.npy`` it replaces.
+VOLUME_ORDER = "zyxc"
 
 
 def _stack_store(stack_dir: Any) -> Path:
@@ -1872,6 +1884,9 @@ def _read_stack(path: Any, *, mmap_mode: Optional[str] = None,
     if found is None:
         return np.load(os.fspath(path), mmap_mode=mmap_mode, allow_pickle=False)
     store, entry = found
+    if entry.get("stack_order") == VOLUME_ORDER:
+        volume = read_frame_channels(store / entry["key"], entry, z_projection=None)
+        return np.ascontiguousarray(np.moveaxis(volume, 0, -1))
     image = read_frame_channels(store / entry["key"], entry, z_projection=z_projection)
     if image.ndim == 4:
         return np.ascontiguousarray(np.moveaxis(image, (0, 1), (2, 3)))
@@ -1934,6 +1949,36 @@ def _write_stack_field(writer: PlateWriter, name: str, stack: np.ndarray,
         "image_dtype": image.dtype.str, "plane_sha256": _plane_hashes(image),
         "source_channels": [str(c) for c in channels]})
 
+
+
+def _write_volume_field(writer: PlateWriter, name: str, volume: np.ndarray,
+                        channels: Sequence[Any]) -> str:
+    """Write one z volume ``(Z, Y, X, C)`` into fov.ome.zarr on a z axis and commit it (item 1082).
+
+    The volumetric counterpart of :func:`_write_stack_field`: the channels
+    are stored exactly as acquired (no cast) as one ``(C, Z, Y, X)`` image
+    with axes ``czyx``, every plane's sha256 recorded, and
+    ``stack_order='zyxc'`` so :func:`_read_stack` returns the volume as the
+    ``.npy`` it replaces held it, value for value.
+
+    :param writer: from :func:`_stack_writer`.
+    :param name: ``<plate>_<well>_<field>_<time>.npy``.
+    :param volume: the field's channels ``(Z, Y, X, C)``.
+    :param channels: the channel id of each plane.
+    :returns: the field's store key.
+    """
+    volume = np.asarray(volume)
+    if volume.ndim != 4:
+        raise ValueError(f"{name}: a field volume is (Z, Y, X, channels), not {volume.shape}")
+    image = np.ascontiguousarray(np.moveaxis(volume, -1, 0))
+    _plate, well, field = split_field_name(name)
+    return writer.write_field(well, field, image, None, axes="czyx", record={
+        "name": os.path.basename(str(name)), "image_planes": STACK_PLANES,
+        "stack_order": VOLUME_ORDER, "stack_dtype": volume.dtype.str,
+        "stack_shape": [int(v) for v in volume.shape],
+        "image_dtype": image.dtype.str, "image_shape": [int(v) for v in image.shape],
+        "plane_sha256": _plane_hashes(image),
+        "source_channels": [str(c) for c in channels]})
 
 
 #: The suffix of the folder Mask Generation names after each object class.
@@ -2205,7 +2250,8 @@ def _write_mask(path: Any, mask: np.ndarray) -> str:
     writer = _label_writer(store, entry)
     if "shape" in entry or entry.get("masks") == MASKS_CONSUMED:
         _reopen_merged_field(writer, store, entry)
-    writer.write_labels(well, field, {label: _compact_labels(mask)}, keep_others=True)
+    writer.write_labels(well, field, {label: _compact_labels(mask)}, keep_others=True,
+                        label_axes="zyx" if np.ndim(mask) == 3 else None)
     return os.fspath(path)
 
 
