@@ -3009,7 +3009,9 @@ def _watch_image_format(field_dir, settings):
         return chosen
     if (any(_watch_truthy(settings.get(key, False))
             for key in ('timelapse', 'z_stack', 't_stack'))
-            or os.path.exists(os.path.join(field_dir, 'conversion_map.csv'))):
+            or str(settings.get('watch_normalization_pool') or 'per_field') != 'per_field'
+            or any(os.path.exists(os.path.join(field_dir, name))
+                   for name in ('conversion_map.csv', '.watch_planar'))):
         return 'npy'
     return 'ome-zarr'
 
@@ -3037,10 +3039,11 @@ def _watch_analyse_field(field_dir, settings):
     if image_format == 'ome-zarr':
         from .image_store import _list_fields
 
-        if not _list_fields(os.path.join(field_dir, 'fov.ome.zarr')):
-            raise RuntimeError('Make Masks wrote no field to fov.ome.zarr for '
-                               'this field; the log above says why.')
-        merged = field_dir
+        if _list_fields(os.path.join(field_dir, 'fov.ome.zarr')):
+            merged = field_dir
+        elif not os.path.isdir(merged) or not _overlay_candidates(merged):
+            raise RuntimeError('Make Masks wrote no merged stack (fov.ome.zarr or '
+                               'merged/) for this field; the log above says why.')
     elif not os.path.isdir(merged) or not _overlay_candidates(merged):
         raise RuntimeError('Make Masks wrote no merged stack for this field; '
                            'the log above says why.')
