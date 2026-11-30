@@ -2506,7 +2506,10 @@ def _stored_masks_exist(db: str, plate: str, destination: str, well: str,
         rows = _well_rows(db, "ops_objects", plate, well)
         return rows is not None and not rows.empty
     if role == "sbs_cells":
-        return os.path.isfile(_sbs_cells_table(db, well))
+        from .ops_store import _store_project, _stored
+
+        held = _stored(_store_project(db), "sbs_cells") or {}
+        return (str(plate), str(well)) in held
     folder = os.path.join(destination, well, "phenotype_masks")
     return bool(_ph_mask_paths(destination, plate, well, settings)) if os.path.isdir(folder) else False
 
@@ -3978,21 +3981,21 @@ def _sbs_reusable_cells(settings: Mapping[str, Any], db: str, plate: str,
     return _sbs_stored_fields(db, plate, well, tasks)
 
 
-def _sbs_reused_report(db: str, well: str, options: Mapping[str, Any],
+def _sbs_reused_report(db: str, plate: str, well: str, options: Mapping[str, Any],
                        decoded: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
     """The report of SBS cells a decode reused, from their stored table."""
     import pandas as pd
 
     for result in decoded:
         result.pop("sbs_cells", None)
-    table = _sbs_cells_table(db, well)
-    frame = pd.read_parquet(table)
+    frame = _well_rows(db, _SBS_CELLS_TABLE, plate, well)
     kept = frame[frame["owned"]]
     from .image_store import _merged_store_path
 
     return {"method": options["method"], "made_by": "sbs_cells", "reused": True,
             **({"read_assignment": options["assignment"]} if options.get("assignment") else {}),
-            "store": str(_merged_store_path(_sbs_cells_folder(db))), "table": table,
+            "store": str(_merged_store_path(_sbs_cells_folder(db))),
+            "table": _SBS_CELLS_TABLE,
             "fields": int(len(decoded)), "nuclei": int(len(kept)),
             "nuclei_with_cell": int(kept["has_cell"].sum())}
 
@@ -4002,9 +4005,9 @@ def _sbs_cells_folder(db: str) -> str:
     return os.path.join(os.path.dirname(os.path.abspath(db)), "sbs")
 
 
-def _sbs_cells_table(db: str, well: str) -> str:
-    """The pairing table ``ops_sbs_cells_<well>.parquet`` beside the database."""
-    return os.path.join(os.path.dirname(os.path.abspath(db)), f"ops_sbs_cells_{well}.parquet")
+#: Item 1078: the SBS cell pairing is the store table ``sbs_cells`` (one part
+#: per well), not an ``ops_sbs_cells_<well>.parquet`` file beside the database.
+_SBS_CELLS_TABLE = "ops_sbs_cells"
 
 
 def _sbs_stored_fields(db: str, plate: str, well: str,
@@ -4023,11 +4026,10 @@ def _sbs_stored_fields(db: str, plate: str, well: str,
 
     from .image_store import field_key, read_labels, _merged_store_path
 
-    table = _sbs_cells_table(db, well)
     store = _merged_store_path(_sbs_cells_folder(db))
-    if not os.path.isfile(table) or not os.path.exists(store):
+    frame = _well_rows(db, _SBS_CELLS_TABLE, plate, well)
+    if frame is None or not os.path.exists(store):
         return None
-    frame = pd.read_parquet(table)
     found = {}
     for task in tasks:
         site = int(task["site"])
@@ -4071,7 +4073,7 @@ def _sbs_store_cells(db: str, plate: str, well: str, options: Mapping[str, Any],
     (well, site), as labels ``sbs_cell`` and ``sbs_nucleus`` whose values
     are the SBS ``object_id``: the (well, site, label) key space of the
     other OPS labels. The pairing goes to
-    ``ops_sbs_cells_<well>.parquet`` beside the database, one row per
+    the ``ops_sbs_cells`` store table (item 1078), one row per
     nucleus and field: ``plate, well, site, label, has_cell, cell_area_px,
     owned``.
 
@@ -4089,7 +4091,6 @@ def _sbs_store_cells(db: str, plate: str, well: str, options: Mapping[str, Any],
     import pandas as pd
 
     from .image_store import PlateWriter, _compact_labels, _merged_store_path
-    from .tabular import write_table
 
     folder = _sbs_cells_folder(db)
     writer = PlateWriter(folder, plate, store_path=_merged_store_path(folder), shards=True)
@@ -4118,12 +4119,11 @@ def _sbs_store_cells(db: str, plate: str, well: str, options: Mapping[str, Any],
         # dtypes a filled one has (an all-object empty column cannot mask rows).
         frame = frame.astype({"site": np.int64, "label": np.int64, "has_cell": bool,
                               "cell_area_px": np.int64, "owned": bool})
-    table = _sbs_cells_table(db, well)
-    write_table(frame, table, canonicalise=False)
+    _replace_well_rows(db, _SBS_CELLS_TABLE, frame, plate, well)
     kept = frame[frame["owned"]]
     report = {"method": options["method"], "made_by": made_by,
               **({"read_assignment": options["assignment"]} if options.get("assignment") else {}),
-              "store": str(writer.path), "table": table, "fields": fields,
+              "store": str(writer.path), "table": _SBS_CELLS_TABLE, "fields": fields,
               "nuclei": int(len(kept)), "nuclei_with_cell": int(kept["has_cell"].sum())}
     _say(f"{well} SBS cells ({options['method']}): {report['nuclei_with_cell']} of "
          f"{report['nuclei']} owned nuclei have a cell in {fields} fields")
@@ -5703,7 +5703,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
 
         decoded = [r for r in results if "skipped" not in r]
         if stored is not None:
-            sbs_report = _sbs_reused_report(db, well, sbs_options, decoded)
+            sbs_report = _sbs_reused_report(db, plate, well, sbs_options, decoded)
         else:
             sbs_report = (_sbs_store_cells(db, plate, well, sbs_options, tasks, decoded,
                                            "sbs_cells" if cells_only else "decode")
@@ -10433,25 +10433,26 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
     if len(pooled) < len(run_wells):
         tag += "_wells-" + "-".join(pooled)
     outputs = {}
-    funnel_path = os.path.join(destination, f"ops_funnel_{plate}{tag}.parquet")
-    funnel.frame(plate).to_parquet(funnel_path + ".part", index=False)
-    os.replace(funnel_path + ".part", funnel_path)
-    outputs["funnel_parquet"] = funnel_path
+    from .ops_store import write_table as store_table
+
+    outputs["store"] = db
+    outputs["funnel_table"] = _ph_output_table("funnel", plate, tag)
+    store_table(db, outputs["funnel_table"], funnel.frame(plate))
     if keep_cells:
-        target = _ph_cells_table_path(destination, plate, tag)
+        target = _ph_output_table("cells", plate, tag)
         kept = cells[["well", "site", "label", "object_id", "mapped_guide",
                       "sgRNA", "gene", "mitotic", "call_source"]].copy()
         kept.insert(0, "plate", plate)
         kept["mitotic"] = kept["mitotic"].astype(bool)
-        kept.to_parquet(target + ".part", index=False)
-        os.replace(target + ".part", target)
-        outputs["cells_parquet"] = target
+        store_table(db, target, kept)
+        outputs["cells_table"] = target
     for name, table in (("guides", guides), ("genes", genes)):
-        for suffix in ("csv", "parquet"):
-            target = os.path.join(destination,
-                                  f"ops_{name}_{plate}{tag}.{suffix}")
-            write_table(table, target, canonicalise=False)
-            outputs[f"{name}_{suffix}"] = target
+        outputs[f"{name}_table"] = _ph_output_table(name, plate, tag)
+        store_table(db, outputs[f"{name}_table"], table)
+        # The CSV stays as the export people open; nothing reads it back.
+        target = os.path.join(destination, f"ops_{name}_{plate}{tag}.csv")
+        write_table(table, target, canonicalise=False)
+        outputs[f"{name}_csv"] = target
     tvn_report = None
     profile_report = None
     wants_profiles = any(settings.get(key) for key in _PH_PROFILE_SWITCHES)
@@ -11218,9 +11219,57 @@ _PH_TABLE_KEYS = ("prcfo", "object_key", "rowID", "columnID", "fieldID",
                   "genotype_rule", "mitotic", "owned", "call_source")
 
 
-def _ph_cells_table_path(destination: str, plate: str, tag: str = "") -> str:
-    """Where the aggregate phase writes each pooled cell's genotype and call."""
-    return os.path.join(destination, f"ops_cells_{plate}{tag}.parquet")
+def _ph_output_table(kind: str, plate: str, tag: str = "") -> str:
+    """The OPS store table of an aggregate output (item 1078).
+
+    ``kind`` is ``funnel``, ``cells``, ``guides`` or ``genes``; the name is the
+    old file name without its extension, ``ops_<kind>_<plate><tag>``.
+    """
+    return f"ops_{kind}_{plate}{tag}"
+
+
+def read_ops_output(outputs: Mapping[str, Any], kind: str, columns=None):
+    """One aggregate output (``funnel``, ``cells``, ``guides``, ``genes``) from the store.
+
+    :param outputs: the aggregate report's ``outputs``.
+    :param kind: which table.
+    :param columns: keep only these columns.
+    :returns: the DataFrame, or None when this run did not write it.
+    """
+    from .ops_store import _read_rows
+
+    name = outputs.get(f"{kind}_table")
+    frame = _read_rows(outputs["store"], name) if name else None
+    if frame is not None and columns is not None:
+        frame = frame[list(columns)]
+    return frame
+
+
+def _ph_genotype_frame(db: str, plate: str, genotype_path: Optional[str],
+                       columns=None):
+    """The aggregate phase's per-cell genotype table, or None.
+
+    ``genotype_path`` is a Parquet or CSV file, or an ``ops_cells_...`` store
+    table name; None means the plate's own ``ops_cells_<plate>`` (item 1078).
+    """
+    from .ops_store import _read_rows
+    from .tabular import read_table
+
+    name = genotype_path or _ph_output_table("cells", plate)
+    if os.path.isfile(name):
+        if columns is None:
+            return read_table(name, canonicalise=False, report=None)
+        import pyarrow.parquet as pq
+
+        present = set(pq.ParquetFile(name).schema_arrow.names)
+        return read_table(name, canonicalise=False, report=None,
+                          columns=[c for c in columns if c in present])
+    if not str(name).startswith("ops_cells_"):
+        return None
+    frame = _read_rows(db, name)
+    if frame is not None and columns is not None:
+        frame = frame[[c for c in columns if c in frame.columns]]
+    return frame
 
 
 def _ph_genotype_rule(settings: Mapping[str, Any]) -> str:
@@ -11750,18 +11799,9 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
     started = time.perf_counter()
     folder = os.path.join(destination, "measurements")
     os.makedirs(folder, exist_ok=True)
-    path = genotype_path or _ph_cells_table_path(destination, plate)
-    genotype = None
-    if os.path.isfile(path):
-        import pyarrow.parquet as pq
-
-        present = set(pq.ParquetFile(path).schema_arrow.names)
-        from .tabular import read_table
-
-        genotype = read_table(path, canonicalise=False, report=None,
-                              columns=[c for c in (
-                                  "well", "site", "label", "sgRNA", "gene",
-                                  "mitotic", "call_source") if c in present])
+    path = genotype_path or _ph_output_table("cells", plate)
+    genotype = _ph_genotype_frame(db, plate, genotype_path, (
+        "well", "site", "label", "sgRNA", "gene", "mitotic", "call_source"))
     links = _ph_merge_links(db, plate, wells, destination, settings)
     genotype_source = path if genotype is not None else None
     if genotype is None and links is not None and len(links):
@@ -13361,9 +13401,7 @@ def _ops_store_write(db: str, plate: str, wells: Sequence[str],
     started = time.perf_counter()
     run_id = uuid.uuid4().hex
     project = os.path.join(destination, "measurements")
-    path = genotype_path or _ph_cells_table_path(destination, plate)
-    genotype = (read_table(path, canonicalise=False, report=None)
-                if os.path.isfile(path) else None)
+    genotype = _ph_genotype_frame(db, plate, genotype_path)
     links = _ph_merge_links(db, plate, wells, destination, settings)
     rule = _ph_genotype_rule(settings)
     integer_keys = bool(settings.get("ops_tables_integer_keys", False))
@@ -14992,13 +15030,17 @@ def _ph_report(db: str, plate: str, wells: Sequence[str],
     folder = os.path.join(destination, "results", "ops_report")
     os.makedirs(folder, exist_ok=True)
     outputs = dict((aggregate or {}).get("outputs") or {})
-    funnel_path = outputs.get("funnel_parquet") or os.path.join(
-        destination, f"ops_funnel_{plate}.parquet")
+    funnel = None
+    if outputs.get("funnel_table"):
+        funnel = read_ops_output(outputs, "funnel")
+    else:
+        from .ops_store import _read_rows
+
+        funnel = _read_rows(db, _ph_output_table("funnel", plate))
     report: Dict[str, Any] = {"folder": folder}
     read_stage = (_ph_read_stage(db, wells)
                   if bool(settings.get("ops_report_read_stage", False)) else None)
-    if os.path.isfile(funnel_path):
-        funnel = pd.read_parquet(funnel_path)
+    if funnel is not None:
         out = funnel[["plate", "well"]].copy()
         for name, source in _PH_FUNNEL_COLUMNS:
             if source is None:
@@ -15074,21 +15116,25 @@ def _ph_report(db: str, plate: str, wells: Sequence[str],
                 .map(counts).fillna(0).astype(float))
             genes = guides.groupby("gene")[["count", "spacr"]].sum().reset_index()
         else:
-            guide_path = outputs.get("guides_parquet") or os.path.join(
-                destination, f"ops_guides_{plate}.parquet")
-            gene_path = outputs.get("genes_parquet") or os.path.join(
-                destination, f"ops_genes_{plate}.parquet")
-            if not (os.path.isfile(guide_path) and os.path.isfile(gene_path)):
+            from .ops_store import _read_rows
+
+            guide_table = outputs.get("guides_table") or _ph_output_table(
+                "guides", plate)
+            gene_table = outputs.get("genes_table") or _ph_output_table(
+                "genes", plate)
+            guide_rows = _read_rows(db, guide_table)
+            gene_rows = _read_rows(db, gene_table)
+            if guide_rows is None or gene_rows is None:
                 raise ValueError(tr(
                     "the phenotype level needs the aggregate phase's guide "
                     "and gene tables at {path}; run aggregate first",
-                    path=guide_path))
-            mine = pd.read_parquet(guide_path, columns=["guide", "n_cells"])
+                    path=guide_table))
+            mine = guide_rows[["guide", "n_cells"]]
             guides = mine.merge(reference, on="guide", how="inner").rename(
                 columns={"n_cells": "spacr"})
             guides = guides[["guide", "gene", "count", "spacr"]]
             pooled = reference.groupby("gene")["count"].sum()
-            genes = pd.read_parquet(gene_path, columns=["gene", "n_cells"]).merge(
+            genes = gene_rows[["gene", "n_cells"]].merge(
                 pooled.rename("count"), left_on="gene", right_index=True,
                 how="inner").rename(columns={"n_cells": "spacr"})
         block = {}
@@ -16206,7 +16252,7 @@ def run_ops(settings: Mapping[str, Any], *,
         out["ph_tables"] = _ph_tables(
             db, plate, chosen, settings, destination,
             ((out.get("aggregate") or {}).get("outputs") or {}).get(
-                "cells_parquet"))
+                "cells_table"))
     if "ph_crops" in phases:
         out["ph_crops"] = _ph_crops(db, plate, chosen, phenotype_index,
                                     settings, destination,
@@ -16217,7 +16263,7 @@ def run_ops(settings: Mapping[str, Any], *,
         out["store"] = _ops_store_write(
             db, plate, chosen, settings, destination,
             ((out.get("aggregate") or {}).get("outputs") or {}).get(
-                "cells_parquet"))
+                "cells_table"))
     if "report" in phases:
         out["report"] = _ph_report(db, plate, chosen, settings, destination,
                                    out.get("aggregate"))
