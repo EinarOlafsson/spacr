@@ -819,6 +819,8 @@ class JobQueueController(QObject):
                 self._consecutive = 0
                 self._say("{job} finished in {time}.", job=job.id,
                           time=bt.fmt_duration(job.duration_s))
+                if job.is_partial:
+                    self.console_text.emit(job.id, "PARTIAL: " + job.error, True)
             elif job.status == bt.STATUS_SKIPPED:
                 self.console_text.emit(job.id, job.error, True)
             elif job.status == bt.STATUS_NOT_RUN:

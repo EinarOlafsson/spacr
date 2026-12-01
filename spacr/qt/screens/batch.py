@@ -97,6 +97,7 @@ def _job_row_qss(palette, opacity=None) -> str:
     }}
     QFrame#JobQueueRow[running="true"] {{ border: 2px solid {hi}; }}
     QFrame#JobQueueRow[selected="true"] {{ border: 1px solid {white}; }}
+    QFrame#JobQueueRow[selected="true"][running="true"] {{ border: 2px solid {hi}; }}
     QFrame#JobQueueRow QLabel {{ color: {white}; background: transparent; }}
     QFrame#JobQueueRow QLabel#JobQueueBang {{
         color: {lo}; background: {white}; border-radius: 8px;
@@ -769,6 +770,25 @@ class JobQueueScreen(QWidget):
         self._tick.start()
         self._refresh()
 
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt name
+        """Open the console the first time the screen shows.
+
+        Every message of the queue (refusals, problems, job output) goes to the
+        console, so it must not start folded away.
+        """
+        super().showEvent(event)
+        if not getattr(self, "_console_opened", False):
+            self._console_opened = True
+            QTimer.singleShot(0, self._open_console)
+
+    def _open_console(self) -> None:
+        """Unfold the console pane without remembering it as the user's choice."""
+        try:
+            if self._body.is_collapsed("Console"):
+                self._body.set_collapsed("Console", False, by_user=False)
+        except RuntimeError:  # the screen was closed meanwhile
+            pass
+
     # ------------------------------------------------------------ layout ---
 
     def _build_ui(self) -> None:
@@ -803,13 +823,14 @@ class JobQueueScreen(QWidget):
         self.job_list = JobList(self._controller, self)
         self.job_list.row_clicked.connect(self.select_job)
         self._body.add_section(self.job_list, "Jobs", persist_key="batch/Jobs",
-                               stretch=3)
+                               stretch=3, extent=260)
         from ..widgets.console_panel import ConsolePanel
 
         self.console = ConsolePanel(active_app_label=tr("Job queue"), parent=self,
                                     persist_key="batch", follow_log=False, chat=False)
+        self.console.setMinimumHeight(160)
         self._body.add_section(self.console, "Console", persist_key="batch/Console",
-                               stretch=2)
+                               stretch=2, extent=200)
         self._log_view = QPlainTextEdit()
         self._log_view.setReadOnly(True)
         self._log_view.setPlaceholderText(tr(
@@ -818,6 +839,7 @@ class JobQueueScreen(QWidget):
         self._body.add_section(self._log_view, "Job log", persist_key="batch/Job log",
                                stretch=2)
         outer.addWidget(self._body, 1)
+        self._body_splitter = self._body
 
     def _wire(self) -> None:
         """Connect the Job queue's signals to this screen."""

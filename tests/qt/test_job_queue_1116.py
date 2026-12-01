@@ -684,3 +684,123 @@ def test_a_screen_rebuild_during_a_run_keeps_the_run(window, qtbot, tmp_path):
     qtbot.waitUntil(lambda: job.status == bt.STATUS_SUCCESS, timeout=15000)
     qtbot.waitUntil(lambda: ctl.running_id() == "" and not ctl.active_threads(), timeout=5000)
     ctl.shutdown()
+
+
+# ------------------------------- behaviours carried over from the old screen ---
+
+def test_a_failed_job_skips_its_dependents_and_says_why(make_controller, tmp_path):
+    class _Fails(FakeRunner):
+        def __call__(self, job, settings_path, log_path):
+            super().__call__(job, settings_path, log_path)
+            return 1
+
+    runner = _Fails()
+    ctl = make_controller(runner=runner)
+    mask, measure = ctl.add_template(_plate(tmp_path, "B"), _template(tmp_path, "A"))
+    bt._save_job_settings(mask, {"nucleus_channel": 0})
+    assert ctl.request_run_from(mask.id) == 2
+    assert [c[0] for c in runner.calls] == [mask.id], "the dependent job was run anyway"
+    assert mask.status == bt.STATUS_FAILED and measure.status == bt.STATUS_SKIPPED
+    assert mask.id in measure.error
+
+
+def test_the_log_pane_reads_the_last_bytes_not_the_first(window, tmp_path, monkeypatch):
+    import spacr.qt.screens.batch as batch_mod
+
+    screen = _open_queue(window)
+    job = _ready_job(screen.controller(), tmp_path)
+    log = tmp_path / "long.log"
+    tail = b"latest failure\r\n"
+    payload = b"stale beginning\n" + "\N{EURO SIGN}".encode() + tail
+    log.write_bytes(payload)
+    job.log_path = str(log)
+    monkeypatch.setattr(batch_mod, "_LOG_TAIL_BYTES", len(tail) + 2)
+    screen._load_log(job)
+    expected = payload[-(len(tail) + 2):].decode("utf-8", errors="replace")
+    assert screen.log_text() == expected.replace("\r\n", "\n").replace("\r", "\n")
+    assert "stale beginning" not in screen.log_text()
+    log.write_bytes(b"short log\n")
+    screen._load_log(job)
+    assert screen.log_text() == "short log\n"
+    job.log_path = str(tmp_path / "gone.log")
+    screen._load_log(job)
+    assert "no log yet" in screen.log_text()
+
+
+def test_the_run_happens_off_the_gui_thread_and_settles_on_it(make_controller, qtbot, tmp_path):
+    from PySide6.QtCore import QThread
+
+    threads = []
+
+    def _runner(job, settings_path, log_path):
+        threads.append(QThread.currentThread())
+        Path(log_path).write_text("ran\n", encoding="utf-8")
+        return 0
+
+    ctl = make_controller(threaded=True, runner=_runner)
+    job = _ready_job(ctl, tmp_path)
+    ctl.request_run(job.id)
+    qtbot.waitUntil(lambda: job.status == bt.STATUS_SUCCESS and ctl.running_id() == "",
+                    timeout=15000)
+    assert ctl.settled_thread is ctl.thread(), "the settle step did not run on the GUI thread"
+    assert threads and threads[0] is not ctl.thread(), "the job ran on the GUI thread"
+    qtbot.waitUntil(lambda: ctl.active_threads() == 0, timeout=15000)
+
+
+def test_the_queue_file_follows_every_job_transition(make_controller, tmp_path):
+    ctl = make_controller()
+    job = _ready_job(ctl, tmp_path)
+    ctl.request_run(job.id)
+    saved = json.loads(Path(ctl.path()).read_text())
+    (entry,) = saved["jobs"]
+    assert entry["status"] == "success" and entry["source"] == job.source
+    assert saved["spacr_queue"] == 1
+
+
+def test_a_partial_job_is_shown_as_partial_not_success(window, tmp_path):
+    from spacr.errors import RunLedger
+
+    screen = _open_queue(window)
+    ctl = screen.controller()
+    job = _ready_job(ctl, tmp_path)
+    measurements = Path(job.source) / "measurements"
+    measurements.mkdir(parents=True, exist_ok=True)
+
+    def _partial(job_, settings_path, log_path):
+        Path(log_path).write_text("done\n", encoding="utf-8")
+        ledger = RunLedger("mask")
+        ledger.record_success("field1")
+        ledger.record_failure("field2", exc=ValueError("unreadable"))
+        ledger.stamp(measurements / "measurements.db")
+        return 0
+
+    ctl.set_runner(_partial)
+    ctl.request_run(job.id)
+    assert job.is_partial
+    assert screen.job_list.row(job.id).status_label.text().startswith("Done (partial)")
+    assert "PARTIAL" in screen.console_text()
+
+
+def test_a_worker_error_is_kept_as_its_last_line_and_fails_the_job(make_controller, tmp_path):
+    ctl = make_controller()
+    job = _ready_job(ctl, tmp_path)
+    job.status = bt.STATUS_RUNNING
+    ctl._running = job.id
+    ctl._on_worker_error_text("Traceback (most recent call last):\n  File x\nValueError: boom")
+    ctl._on_job_settled(False)
+    assert job.status == bt.STATUS_FAILED and job.error == "ValueError: boom"
+    assert ctl.running_id() == ""
+
+
+def test_stop_takes_a_waiting_job_off_the_run_list(make_controller, qtbot, tmp_path):
+    ctl = make_controller(threaded=True, runner=FakeRunner(delay=0.8))
+    one = _ready_job(ctl, tmp_path, "P1")
+    two = _ready_job(ctl, tmp_path, "P2")
+    ctl.request_run(one.id)
+    ctl.request_run(two.id)
+    qtbot.waitUntil(lambda: ctl.running_id() == one.id, timeout=5000)
+    assert ctl.stop(two.id) and ctl.waiting() == []
+    qtbot.waitUntil(lambda: one.status == bt.STATUS_SUCCESS and ctl.running_id() == "",
+                    timeout=15000)
+    assert two.status == bt.STATUS_PENDING
+    qtbot.waitUntil(lambda: ctl.active_threads() == 0, timeout=15000)

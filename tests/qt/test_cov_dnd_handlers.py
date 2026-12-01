@@ -614,17 +614,22 @@ def test_the_plate_queue_says_what_it_accepts(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_a_plate_folders_snapshots_become_batch_jobs(tmp_path):
+def test_a_plate_folder_becomes_one_job(tmp_path):
     plate = tmp_path / "plate"
-    snapshot = _touch(plate / "settings" / "classify_settings.csv", "Key,Value\n")
-    jobs = []
-    screen = _Screen(add_job=lambda module, settings:
-                      jobs.append((module, settings)) or True)
+    _touch(plate / "settings" / "classify_settings.csv", "Key,Value\n")
+    added = []
+
+    class _Controller:
+        def add_path(self, path):
+            added.append(path)
+            return [object()]
+
+    screen = _Screen(controller=lambda: _Controller())
     handler = dh.BatchDropHandler()
     assert handler.accepts_multiple() is True
     assert "JSON/YAML queue" in handler.error_message(tmp_path)
     handler.apply(plate, screen)
-    assert jobs == [("classify", str(snapshot))]
+    assert added == [plate]
 
 
 # ---------------------------------------------------------------------------
@@ -1035,7 +1040,8 @@ def test_external_masks_takes_a_folder_and_the_image_types_it_names(tmp_path):
     assert handler.can_accept(_touch(tmp_path / "notes.txt")) is False
 
 
-def test_the_batch_runner_refuses_a_folder_with_no_snapshots_in_it(tmp_path):
+def test_the_job_queue_takes_any_folder_and_refuses_unrelated_files(tmp_path):
     empty = tmp_path / "plate"
     empty.mkdir()
-    assert dh.BatchDropHandler().can_accept(empty) is False
+    assert dh.BatchDropHandler().can_accept(empty) is True
+    assert dh.BatchDropHandler().can_accept(_touch(tmp_path / "notes.txt")) is False
