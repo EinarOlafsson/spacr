@@ -484,9 +484,16 @@ def test_job_rows_are_blue_with_white_text(window, qtbot, tmp_path):
     window.show()
     qtbot.waitExposed(window)
     image = row.grab().toImage()
-    colour = image.pixelColor(image.width() // 2, image.height() // 2)
+    # The row background is its most common colour; a single centre pixel can
+    # land on the path label or a button, depending on the window width.
+    from collections import Counter
+    counts = Counter()
+    for x in range(0, image.width(), 2):
+        for y in range(0, image.height(), 2):
+            c = image.pixelColor(x, y)
+            counts[(c.red(), c.green(), c.blue())] += 1
     expected = active_palette()["accent_lo"].lstrip("#")
-    assert (colour.red(), colour.green(), colour.blue()) == tuple(
+    assert counts.most_common(1)[0][0] == tuple(
         int(expected[i:i + 2], 16) for i in (0, 2, 4))
     white = sum(1 for x in range(image.width()) for y in range(image.height())
                 if image.pixelColor(x, y).red() > 240 and image.pixelColor(x, y).green() > 240
