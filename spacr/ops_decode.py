@@ -32,6 +32,8 @@ from .ops_settings import OPS_DEFAULTS, ops_setting
 import numpy as np
 
 from .checkpoint import _atomic_json
+from .ops_field_cache import (cache_folder_exists, field_cache_sites,
+                              load_field_cache)
 from .point_ownership import cell_ids, ownership_of
 
 #: The settings that reproduce "rule (a) + S2", the final decode rule of the
@@ -87,44 +89,46 @@ DEFAULT_DECOY_LIBRARY_K = OPS_DEFAULTS["ops_decoy_library_k"]
 #: ``spacr.ops_sbs.decoy_library`` and of the decode-yield study (item 873).
 DECOY_SEED = 1
 
-#: The defaults of the decode keys this module reads, which are the
-#: behaviour before item 873: every new rule off.
-_DEFAULTS: Dict[str, Any] = {
-    "ops_registration_refine_px": 3,
-    "ops_spot_min_peak": 20.0,
-    "ops_spot_overrule_share": 0.5,
-    "ops_decode_library_calibration": False,
-    "ops_calibration_passes": 2,
-    "ops_calibration_min_labels": 30,
-    "ops_decode_runner_up": False,
-    "ops_runner_up_margin": 0.1,
-    "ops_decode_impute_missing_cycles": True,
-    "ops_assign_by_cell_territory": False,
-    "ops_tie": 1.0,
-    "ops_decode_quality_weighted": False,
-    "ops_vote_weight_floor": 0.05,
-    "ops_min_top_share": 0.9,
-    "ops_decode_pixel_fallback": False,
-    "ops_pixel_read_gate": True,
-    "ops_pixel_percentile": 97.0,
-    "ops_pixel_radius": 10.0,
-    "ops_pixel_min_pixels": 2,
-    "ops_pixel_min_fraction": 0.6,
-    "ops_pixel_quality": 0.1,
-    "ops_pixel_ownership": "read_rule",
-    "ops_pixel_footprint": 5.0,
-    "ops_decoy_library_k": DEFAULT_DECOY_LIBRARY_K,
-    "ops_fdr_scale": 1.268,
-    "ops_decode_skip_unplaced_sites": True,
-    "ops_store_field_cache": False,
-    "ops_decode_qc": False,
-    "ops_read_distance_decay_px": 4.0,
-    "ops_read_distance_interior_px": 0.0,
-    "ops_read_distance_min_weight": 0.05,
-    "ops_read_neighbour_discount": 0.25,
-    "ops_read_neighbour_reach": 10.0,
-    "ops_read_cache_floor": 100.0,
-}
+#: The decode keys this module reads. The value of each is the one in
+#: ``spacr.ops_settings.OPS_DEFAULTS`` (item 1115: one default per setting);
+#: nothing is defined here, so the two cannot differ.
+_DEFAULT_KEYS = (
+    "ops_registration_refine_px",
+    "ops_spot_min_peak",
+    "ops_spot_overrule_share",
+    "ops_decode_library_calibration",
+    "ops_calibration_passes",
+    "ops_calibration_min_labels",
+    "ops_decode_runner_up",
+    "ops_runner_up_margin",
+    "ops_decode_impute_missing_cycles",
+    "ops_assign_by_cell_territory",
+    "ops_tie",
+    "ops_decode_quality_weighted",
+    "ops_vote_weight_floor",
+    "ops_min_top_share",
+    "ops_decode_pixel_fallback",
+    "ops_pixel_read_gate",
+    "ops_pixel_percentile",
+    "ops_pixel_radius",
+    "ops_pixel_min_pixels",
+    "ops_pixel_min_fraction",
+    "ops_pixel_quality",
+    "ops_pixel_ownership",
+    "ops_pixel_footprint",
+    "ops_decoy_library_k",
+    "ops_fdr_scale",
+    "ops_decode_skip_unplaced_sites",
+    "ops_store_field_cache",
+    "ops_decode_qc",
+    "ops_read_distance_decay_px",
+    "ops_read_distance_interior_px",
+    "ops_read_distance_min_weight",
+    "ops_read_neighbour_discount",
+    "ops_read_neighbour_reach",
+    "ops_read_cache_floor",
+)
+_DEFAULTS: Dict[str, Any] = {key: OPS_DEFAULTS[key] for key in _DEFAULT_KEYS}
 
 #: How a fallback pixel finds the nucleus it votes for
 #: (``ops_pixel_ownership``, item 1044), the first being the default:
@@ -391,7 +395,9 @@ def decode_rule(settings: Mapping[str, Any]) -> Dict[str, Any]:
     elif assignment == "nucleus_first":
         rule.update(_nucleus_first_rule(settings, bool(rule["active"])))
     ring = ring_owner_rule(settings, assignment, bool(rule["active"]))
-    if ring is not None:
+    if ring is not None and "skipped" in ring:
+        rule["ring_skipped"] = ring["skipped"]
+    elif ring is not None:
         rule["ring"] = ring
     weighting = _read_weighting(settings)
     unavailable = False
@@ -430,9 +436,11 @@ READ_ASSIGNMENTS = ("nucleus_reach", "cell_mask", "nucleus_first")
 #: may explain as bleed from a neighbour, and the least agreeing reads the
 #: curve leaves. They are read here and not kept in :data:`_DEFAULTS`, so
 #: the resolved settings of the other assignments are unchanged.
-NUCLEUS_FIRST_DEFAULTS = {"ops_nucleus_first_bleed_curve": "fit",
-                          "ops_nucleus_first_max_bleed": 0.5,
-                          "ops_nucleus_first_min_reads": 1.0}
+NUCLEUS_FIRST_DEFAULTS = {key: OPS_DEFAULTS[key] for key in (
+    "ops_nucleus_first_bleed_curve",
+    "ops_nucleus_first_max_bleed",
+    "ops_nucleus_first_min_reads",
+)}
 
 #: Why the 'nucleus_first' gate refused a cell-mask read call (items 1052,
 #: 1052b): the bleed curve explains more than ``ops_nucleus_first_max_bleed``
@@ -483,13 +491,20 @@ def _nucleus_first_rule(settings: Mapping[str, Any], active: bool) -> Dict[str, 
     return out
 
 
-#: The settings of the ring owner rule (``ops_ring_owner``, item 1061) and
-#: their defaults; the rule is off by default, so a decode that does not
-#: ask for it has no ``ring`` key in its rule and decodes as before.
-RING_OWNER_DEFAULTS: Dict[str, Any] = {
-    "ops_ring_owner": False, "ops_ring_margin_px": 2.0, "ops_ring_min_px": 3.0,
-    "ops_ring_max_px": 7.0, "ops_ring_max_reads": 2, "ops_ring_require_cell_label": True,
-    "ops_ring_core_empty": True, "ops_ring_bleed_gate": False}
+#: The settings of the ring owner rule (``ops_ring_owner``, item 1061). Their
+#: values are those of :data:`spacr.ops_settings.OPS_DEFAULTS` (item 1115: one
+#: default per setting), so a mapping that does not name the rule gets it as
+#: the panel does (on from schema 989, item 1061f).
+RING_OWNER_DEFAULTS: Dict[str, Any] = {key: OPS_DEFAULTS[key] for key in (
+    "ops_ring_owner",
+    "ops_ring_margin_px",
+    "ops_ring_min_px",
+    "ops_ring_max_px",
+    "ops_ring_max_reads",
+    "ops_ring_require_cell_label",
+    "ops_ring_core_empty",
+    "ops_ring_bleed_gate",
+)}
 
 
 def ring_owner_rule(settings: Mapping[str, Any], assignment: str = "nucleus_reach",
@@ -502,9 +517,11 @@ def ring_owner_rule(settings: Mapping[str, Any], assignment: str = "nucleus_reac
         the rule acts on 'nucleus_reach' only.
     :param active: whether the decode rules are on.
     :returns: ``min_px``, ``max_px``, ``margin``, ``max_reads``,
-        ``require_cell_label``, ``core_empty`` and ``bleed_gate``.
-    :raises ValueError: when the decode rules are off, under another read
-        assignment, or for a ring that does not lie beyond the core.
+        ``require_cell_label``, ``core_empty`` and ``bleed_gate``; or, when
+        the rule is on but cannot act (decode rules off, another read
+        assignment), only ``skipped``, the reason, which the decode report
+        records (the rule is on by default from schema 989, item 1061f).
+    :raises ValueError: for a ring that does not lie beyond the core.
     """
     def value(key):
         """One ring setting, its default when missing or empty."""
@@ -520,11 +537,10 @@ def ring_owner_rule(settings: Mapping[str, Any], assignment: str = "nucleus_reac
     if not flag("ops_ring_owner"):
         return None
     if not active:
-        raise ValueError("ops_ring_owner acts in the calls of the decode rules; turn them on, for "
-                         "example with ops_decode_preset 'rule_a_s2'")
+        return {"skipped": "ops_ring_owner acts in the calls of the decode rules, which are off"}
     if assignment != "nucleus_reach":
-        raise ValueError("ops_ring_owner acts on ops_read_assignment 'nucleus_reach' only; "
-                         f"got {assignment!r}")
+        return {"skipped": "ops_ring_owner acts on ops_read_assignment 'nucleus_reach' only; "
+                           f"this run uses {assignment!r}"}
     try:
         ring = {"min_px": float(value("ops_ring_min_px")),
                 "max_px": float(value("ops_ring_max_px")),
@@ -540,6 +556,44 @@ def ring_owner_rule(settings: Mapping[str, Any], assignment: str = "nucleus_reac
                  "core_empty": flag("ops_ring_core_empty"),
                  "bleed_gate": flag("ops_ring_bleed_gate")})
     return ring
+
+
+def ring_without_cells(rule: Mapping[str, Any], why: str) -> Dict[str, Any]:
+    """The rule with the ring owner rule set aside for want of SBS cells (item 1061f).
+
+    The rule is on by default from schema 989 and its cell-label test needs
+    the SBS cells, which a run with ``ops_sbs_cell_method`` 'off' does not
+    make; such a run decodes as before and its report says why.
+
+    :param rule: from :func:`decode_rule`, with ``ring``.
+    :param why: what is missing.
+    :returns: a copy without ``ring`` and with ``ring_skipped``.
+    """
+    out = {k: v for k, v in rule.items() if k != "ring"}
+    out["ring_skipped"] = f"ops_ring_owner needs the SBS cell labels: {why}"
+    return out
+
+
+def ring_cells_or_aside(rule: Mapping[str, Any], paths: Sequence[str],
+                        stored_cells: bool) -> Mapping[str, Any]:
+    """The rule of a replay, the ring owner rule set aside when no SBS cells exist (item 1061f).
+
+    :param rule: from :func:`decode_rule`.
+    :param paths: the field caches replayed.
+    :param stored_cells: whether stored SBS cells are given (``cell_store``).
+    :returns: ``rule`` itself unless the ring rule needs the cell labels,
+        none are stored and the first cache holds none; then
+        :func:`ring_without_cells`.
+    """
+    if not (rule.get("ring") or {}).get("require_cell_label") or stored_cells or not paths:
+        return rule
+    from .ops_field_cache import load_field_cache
+
+    with load_field_cache(paths[0]) as stored:
+        if "cell_labels" in stored.files:
+            return rule
+    return ring_without_cells(rule, "the field caches hold no SBS cell labels and no "
+                                    "cell_store was given")
 
 
 def _ring_reads(evidence: Mapping[str, Any], rule: Mapping[str, Any], selected: np.ndarray,
@@ -3975,7 +4029,9 @@ def _cached_evidence(path: str, rule: Mapping[str, Any],
         none are given.
     :returns: the evidence, every array read into memory.
     """
-    with np.load(path) as stored:
+    from .ops_field_cache import load_field_cache
+
+    with load_field_cache(path) as stored:
         evidence = {key: stored[key] for key in stored.files}
     if _read_assignment_of(rule) == "cell_mask":
         evidence = _stored_cell_evidence(evidence, int(os.path.basename(path)[4:8]), cells)
@@ -4125,9 +4181,9 @@ def _cache_paths(cache_folder: str, sites: Optional[Sequence[int]] = None) -> Li
     :returns: the paths.
     """
     wanted = None if sites is None else {int(s) for s in sites}
-    return sorted(os.path.join(cache_folder, name) for name in os.listdir(cache_folder)
-                  if name.startswith("site") and name.endswith(".npz")
-                  and (wanted is None or int(name[4:8]) in wanted))
+    return [os.path.join(cache_folder, f"site{site:04d}.npz")
+            for site in field_cache_sites(cache_folder)
+            if wanted is None or site in wanted]
 
 
 def decode_cached_well(cache_folder: str, settings: Mapping[str, Any],
@@ -4185,6 +4241,7 @@ def decode_cached_well(cache_folder: str, settings: Mapping[str, Any],
         resolved, library, read_threshold=read_threshold,
         single_read_quality=single_read_quality, pixel_quality=pixel_quality)
     paths = _cache_paths(cache_folder, sites)
+    rule = ring_cells_or_aside(rule, paths, cell_store is not None)
     if _read_assignment_of(rule) == "nucleus_first" and not rule.get("bleed_model"):
         rule["bleed_model"] = _fit_bleed_model(paths, rule, library, decoys, crosstalk,
                                                resolved)
@@ -4234,7 +4291,7 @@ def _fit_bleed_model(paths: Sequence[str], rule: Mapping[str, Any], library: Seq
     def fields():
         """Each field cache in turn, without its pixels, so one field is held at a time."""
         for path in paths:
-            with np.load(path) as stored:
+            with load_field_cache(path) as stored:
                 z = {key: stored[key] for key in stored.files
                      if not key.startswith(("pix_", "f_"))}
             absent = [key for key in CACHE_NUCLEUS_KEYS if key not in z]
@@ -4416,7 +4473,7 @@ def _watched_objects(path: str) -> np.ndarray:
         may hold a split read of (:func:`_split_reads`), before the read
         threshold and the barcode match.
     """
-    with np.load(path) as stored:
+    with load_field_cache(path) as stored:
         first = np.asarray(stored["id0"])
         mask = ~np.asarray(stored["owned0"], bool) & (np.asarray(stored["gap"])[:, 0] < 0) \
             & (first >= 0)
@@ -5251,6 +5308,7 @@ def tune_dataset_thresholds(caches: Mapping[str, str], settings: Mapping[str, An
     decoy_index[len(library):] = True
     wells = sorted(caches)
     paths = [(well, path) for well in wells for path in _cache_paths(caches[well])]
+    rule = ring_cells_or_aside(rule, [path for _, path in paths], bool(cell_stores))
     watched: Dict[str, set] = {}
     for well, path in paths:
         watched.setdefault(well, set()).update(_watched_objects(path).tolist())
@@ -5600,7 +5658,7 @@ def _neighbour_keys(evidence: Mapping[str, Any]) -> Tuple[str, ...]:
 
 def save_field_cache(folder: str, site: int, evidence: Mapping[str, np.ndarray],
                      objects: Optional[Mapping[str, Any]] = None) -> str:
-    """Write one field's evidence as ``site<NNNN>.npz``.
+    """Write one field's evidence into the ``decode_cache.zarr`` store (item 1079).
 
     :param folder: the well's cache folder, created.
     :param site: the site.
@@ -5611,16 +5669,15 @@ def save_field_cache(folder: str, site: int, evidence: Mapping[str, np.ndarray],
         stores the evidence alone, as caches did before.
     :returns: the path written.
     """
-    os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, f"site{int(site):04d}.npz")
+    from .ops_field_cache import save_field_arrays
+
     stored = dict(evidence)
     if objects is not None:
         stored.update({
             "nuc_ids": np.asarray(objects["ids"], np.int64).reshape(-1),
             "nuc_centroids": np.asarray(objects["centroids"], np.float64).reshape(-1, 2),
             "nuc_areas": np.asarray(objects["areas"], np.float64).reshape(-1)})
-    np.savez_compressed(path, **stored)
-    return path
+    return save_field_arrays(folder, site, stored)
 
 
 def cached_neighbours(evidence: Mapping[str, Any], reach: float) -> Dict[int, set]:
@@ -6545,12 +6602,11 @@ def _cached_fields(destination: str, plate: str, wells: Sequence[str]):
     fields = []
     for well in sorted(wells):
         folder = os.path.join(destination, well, "decode_cache")
-        if not os.path.isdir(folder):
+        if not cache_folder_exists(folder):
             continue
-        for name in sorted(os.listdir(folder)):
-            if name.startswith("site") and name.endswith(".npz"):
-                fields.append({"plate": plate, "well": well, "site": int(name[4:8]),
-                               "z": np.load(os.path.join(folder, name))})
+        for site in field_cache_sites(folder):
+            fields.append({"plate": plate, "well": well, "site": site,
+                           "z": load_field_cache(os.path.join(folder, f"site{site:04d}.npz"))})
     return fields
 
 

@@ -20,6 +20,7 @@ import json
 import os
 
 import numpy as np
+from spacr.ops_field_cache import load_field_cache
 import pandas as pd
 import pytest
 
@@ -190,7 +191,7 @@ def synthetic(tmp_path_factory):
         caches = {}
         for task, out in captured:
             if "cache" in out:
-                with np.load(out["cache"]) as saved:
+                with load_field_cache(out["cache"]) as saved:
                     caches[int(task["site"])] = {key: saved[key] for key in saved.files}
         return {"rows": rows, "fields": list(captured), "caches": caches}
 

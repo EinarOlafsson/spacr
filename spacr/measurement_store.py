@@ -1290,6 +1290,8 @@ class _Session:
             for name in list(self._created()):
                 quoted = '"' + name.replace('"', '""') + '"'
                 shadow = '"__shadow_' + name.replace('"', '""') + '"'
+                if name in self.store._alias_tables:
+                    continue
                 if name not in self.tables:
                     written += self._persist_new(name, quoted, shadow)
                     continue
@@ -1406,17 +1408,25 @@ def _sql_text(value: str) -> str:
 
 
 def _catalog_key(project: str) -> tuple:
-    """``(project, catalog mtime, size, edit-log signature)``.
+    """``(project, catalog mtime, size, edit-log signature, run-status stamp)``.
 
     The edit log (step S5) is part of the key, so a session built before a
-    label was saved is rebuilt and reads the latest labels.
+    label was saved is rebuilt and reads the latest labels. So is the run
+    ledger sidecar, which a run writes beside the catalog without touching it:
+    a session built before the stamp would have no ``run_status`` table.
     """
     from . import store
+    from .errors import _sidecar_path
 
     path = os.path.join(project, store.CATALOG)
     stat = os.stat(path)
+    try:
+        stamp = os.stat(str(_sidecar_path(path)))
+        stamped = (stamp.st_mtime_ns, stamp.st_size)
+    except OSError:
+        stamped = None
     return (project, stat.st_mtime_ns, stat.st_size,
-            store._edit_signature(project))
+            store._edit_signature(project), stamped)
 
 
 def _session(project: str) -> _Session:
@@ -1593,6 +1603,10 @@ class _StoreConnection(__import__('sqlite3').Connection):
         target = _WRITE_TARGET.match(text)
         if target is not None:
             name = target.group('name').strip('"')
+            if name in self._session.store._alias_tables:
+                raise sqlite3.OperationalError(
+                    f'{name} is a view of the crop index (crop_index) in the '
+                    f'spaCR store; record labels with spacr.store.edit.')
             if (name in self._session.tables
                     and name not in self._session.editable):
                 raise sqlite3.OperationalError(

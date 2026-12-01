@@ -242,7 +242,7 @@ def test_the_objects_match_the_reference(ops_e2e_core, tmp_path, era):
     for column in ref.columns:
         if column in ("plate", "well"):
             continue
-        if np.issubdtype(ref[column].dtype, np.floating):
+        if pd.api.types.is_float_dtype(ref[column]):
             np.testing.assert_allclose(found[column], ref[column], rtol=0,
                                        atol=1e-6, err_msg=column)
         else:
@@ -258,12 +258,12 @@ def _assert_frames_equal(found: pd.DataFrame, ref: pd.DataFrame, *,
     """
     assert sorted(found.columns) == sorted(ref.columns), what
     keys = [c for c in ref.columns
-            if not np.issubdtype(ref[c].dtype, np.floating)]
+            if not pd.api.types.is_float_dtype(ref[c])]
     found = found[ref.columns].sort_values(keys).reset_index(drop=True)
     ref = ref.sort_values(keys).reset_index(drop=True)
     assert len(found) == len(ref), what
     for column in ref.columns:
-        if np.issubdtype(ref[column].dtype, np.floating):
+        if pd.api.types.is_float_dtype(ref[column]):
             np.testing.assert_allclose(found[column].astype(float), ref[column],
                                        rtol=rtol, atol=atol, equal_nan=True,
                                        err_msg=f"{what}: {column}")
