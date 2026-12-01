@@ -176,3 +176,168 @@ def test_run_job_runs_one_job_like_run_queue(tmp_path, jobdir):
     assert reason == "" and job.status == bt.STATUS_SUCCESS
     assert runner.calls == [(job.id, "mask")]
     assert Path(job.log_path).read_text().startswith("hello")
+
+
+# ------------------------------------------------------------ controller ---
+
+@pytest.fixture(autouse=True)
+def _spacr_home(tmp_path, monkeypatch):
+    """Everything the Job queue writes lands in the test folder."""
+    monkeypatch.setenv("SPACR_HOME", str(tmp_path / "home"))
+    return tmp_path / "home"
+
+
+@pytest.fixture
+def make_controller(qtbot, tmp_path):
+    from spacr.qt.job_queue import JobQueueController
+
+    made = []
+
+    def make(threaded=False, runner=None, **kw):
+        ctl = JobQueueController(threaded=threaded, runner=runner or FakeRunner(), **kw)
+        made.append(ctl)
+        return ctl
+
+    yield make
+    for ctl in made:
+        ctl.shutdown()
+
+
+def _ready_job(ctl, tmp_path, name="P", module="mask"):
+    """A job that passes validation: a plate with images and a channel set."""
+    plate = _plate(tmp_path, name)
+    job = ctl.add_folder(plate, module)
+    bt._save_job_settings(job, {"nucleus_channel": 0, "metadata_type": "cq1"})
+    return job
+
+
+def test_an_image_folder_is_one_job_without_a_validity_check(make_controller, tmp_path):
+    ctl = make_controller()
+    plate = _plate(tmp_path, "P", sub="orig").parent
+    job = ctl.add_folder(plate / "orig")
+    assert (job.module, job.source, job.origin) == ("mask", str(plate), "folder")
+    assert len(ctl.queue()) == 1
+    assert Path(ctl.path()).is_file()
+
+
+def test_a_new_job_with_missing_settings_is_added_and_flagged(make_controller, tmp_path):
+    ctl = make_controller()
+    texts = []
+    ctl.console_text.connect(lambda jid, text, err: texts.append((jid, text, err)))
+    job = ctl.add_folder(_plate(tmp_path, "P"))
+    assert not ctl.request_run(job.id)
+    assert ctl.waiting() == [] and job.status == bt.STATUS_PENDING
+    assert any(err and "channel" in text.lower() for _j, text, err in texts)
+
+
+def test_jobs_run_one_at_a_time_and_the_queue_keeps_accepting(make_controller, qtbot, tmp_path):
+    runner = FakeRunner(delay=0.4)
+    ctl = make_controller(threaded=True, runner=runner)
+    one = _ready_job(ctl, tmp_path, "P1")
+    two = _ready_job(ctl, tmp_path, "P2")
+    assert ctl.request_run(one.id)
+    assert ctl.request_run(two.id)
+    qtbot.waitUntil(lambda: ctl.running_id() == one.id, timeout=5000)
+    assert ctl.waiting() == [two.id]
+    extra = ctl.add_folder(_plate(tmp_path, "P3"))
+    assert extra is not None and len(ctl.queue()) == 3
+    qtbot.waitUntil(lambda: one.status == bt.STATUS_SUCCESS
+                    and two.status == bt.STATUS_SUCCESS, timeout=15000)
+    qtbot.waitUntil(lambda: ctl.running_id() == "" and not ctl.active_threads(), timeout=5000)
+    (a0, a1), (b0, b1) = runner.spans
+    assert a1 <= b0
+    assert [c[0] for c in runner.calls] == [one.id, two.id]
+
+
+def test_a_running_job_cannot_be_edited(make_controller, qtbot, tmp_path):
+    ctl = make_controller(threaded=True, runner=FakeRunner(delay=0.6))
+    job = _ready_job(ctl, tmp_path)
+    ctl.request_run(job.id)
+    qtbot.waitUntil(lambda: ctl.running_id() == job.id, timeout=5000)
+    assert ctl.is_locked(job.id) and not ctl.is_editable(job.id)
+    before = Path(job.settings_path).read_text()
+    assert not ctl.set_module(job.id, "measure")
+    assert not ctl.import_settings(job.id, tmp_path)
+    assert not ctl.remove(job.id)
+    assert Path(job.settings_path).read_text() == before
+    qtbot.waitUntil(lambda: job.status == bt.STATUS_SUCCESS, timeout=15000)
+    qtbot.waitUntil(lambda: ctl.running_id() == "" and not ctl.active_threads(), timeout=5000)
+
+
+def test_duplicate_lands_below_and_can_change_module(make_controller, tmp_path):
+    ctl = make_controller()
+    a = _ready_job(ctl, tmp_path, "P1")
+    b = _ready_job(ctl, tmp_path, "P2")
+    copy = ctl.duplicate(a.id)
+    assert [j.id for j in ctl.queue().jobs] == [a.id, copy.id, b.id]
+    assert copy.origin == "duplicate" and copy.settings != a.settings
+    assert bt._read_job_settings(copy)["nucleus_channel"] == 0
+    assert ctl.set_module(copy.id, "measure")
+    assert copy.module == "measure" and copy.source == a.source
+    assert bt._read_job_settings(copy)["src"] == a.source
+    assert "nucleus_channel" not in bt._read_job_settings(copy)
+
+
+def test_drag_reorder_respects_dependencies(make_controller, tmp_path):
+    ctl = make_controller()
+    template = _template(tmp_path, "A")
+    jobs = ctl.add_template(_plate(tmp_path, "B"), template)
+    mask, measure = jobs
+    other = _ready_job(ctl, tmp_path, "C")
+    assert not ctl.move(measure.id, 0)
+    assert [j.id for j in ctl.queue().jobs][:2] == [mask.id, measure.id]
+    assert any("must run before" in n for n in ctl.notices)
+    assert not ctl.move(mask.id, 2)
+    assert ctl.move(other.id, 0)
+    assert ctl.queue().jobs[0] is other
+
+
+def test_queue_survives_a_restart(make_controller, tmp_path):
+    ctl = make_controller()
+    one = _ready_job(ctl, tmp_path, "P1")
+    two = _ready_job(ctl, tmp_path, "P2")
+    two.status = bt.STATUS_RUNNING
+    ctl.save()
+    again = make_controller()
+    assert [j.id for j in again.queue().jobs] == [one.id, two.id]
+    reread = again.queue().find(two.id)
+    assert reread.status == bt.STATUS_NOT_RUN and "closed while this job ran" in reread.error
+    assert again.queue().find(one.id).source == one.source
+    assert again.waiting() == [] and again.running_id() == ""
+
+
+def test_old_queue_file_loads_and_adopts_files(make_controller, tmp_path):
+    plate = _plate(tmp_path, "P")
+    old = tmp_path / "old_queue.json"
+    old.write_text(json.dumps({"spacr_queue": 1, "jobs": [
+        {"id": "mask-1", "module": "mask", "settings": {"src": str(plate)}}]}))
+    before = old.read_text()
+    ctl = make_controller()
+    existing = ctl.add_folder(plate)
+    added = ctl.add_queue_file(str(old))
+    assert len(added) == 1 and added[0].id != existing.id
+    assert bt._is_template_job(added[0], ctl._job_dir)
+    assert bt._read_job_settings(added[0])["src"] == str(plate)
+    assert old.read_text() == before
+    assert len(ctl.queue()) == 2
+
+
+def test_console_shows_job_output(make_controller, qtbot, tmp_path):
+    ctl = make_controller(threaded=True, runner=FakeRunner(delay=1.5))
+    seen = []
+    ctl.console_text.connect(lambda jid, text, err: seen.append((jid, text)))
+    job = _ready_job(ctl, tmp_path)
+    ctl.request_run(job.id)
+    qtbot.waitUntil(lambda: any("hello" in t for _j, t in seen), timeout=8000)
+    assert seen[0][0] == job.id
+    qtbot.waitUntil(lambda: job.status == bt.STATUS_SUCCESS, timeout=15000)
+    qtbot.waitUntil(lambda: ctl.running_id() == "" and not ctl.active_threads(), timeout=5000)
+
+
+def test_run_from_runs_this_and_every_job_below(make_controller, tmp_path):
+    runner = FakeRunner()
+    ctl = make_controller(runner=runner)
+    jobs = [_ready_job(ctl, tmp_path, f"P{n}") for n in range(3)]
+    assert ctl.request_run_from(jobs[1].id) == 2
+    assert [c[0] for c in runner.calls] == [jobs[1].id, jobs[2].id]
+    assert jobs[0].status == bt.STATUS_PENDING

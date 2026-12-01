@@ -9612,6 +9612,9 @@ class MainWindow(QMainWindow):
         iconset._retire_prefetch_pool()
         from ..crashreport import _note_native_context
         _note_native_context(action="close stops running jobs")
+        queue = getattr(self, "_job_queue", None)
+        if queue is not None:
+            queue.shutdown()
         from .bridge import registry, retire_live_work
         parked = retire_live_work(timeout_ms=5000)
         running = [handle for handle in registry().active() if handle.is_running()]
@@ -10465,6 +10468,19 @@ class MainWindow(QMainWindow):
         except Exception:                                    # noqa: BLE001
             LOG.debug("could not return to %s", home_key, exc_info=True)
         return done
+
+    def job_queue(self):
+        """The Job queue of this window, made on first use.
+
+        It lives here, not on the Job queue screen, so "Add job" works while
+        the screen has never been built and a rebuilt screen loses nothing.
+        """
+        queue = getattr(self, "_job_queue", None)
+        if queue is None:
+            from .job_queue import JobQueueController
+
+            queue = self._job_queue = JobQueueController(self)
+        return queue
 
     def open_module(self, app_key: str) -> str:
         """Navigate to the screen that carries ``app_key``, folded or not.
