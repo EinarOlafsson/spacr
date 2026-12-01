@@ -142,6 +142,7 @@
   /* --------------------------------------------------- console / figs --- */
   function select(id, userAction) {
     S.sel = id;
+    S.loadedFor = id;
     store("spacr.sel", id);
     renderJobs();
     loadLog(id);
@@ -319,6 +320,7 @@
     S.snap = data; S.last = data.seq || S.last;
     renderJobs();
     const job = S.sel ? data.jobs.find((j) => j.id === S.sel) : null;
+    if (job && S.loadedFor !== job.id) { select(job.id, false); }
     if (job) {
       if (S.seen[job.id] !== undefined && S.seen[job.id] !== job.status && job.status !== "running") {
         loadFigures(job.id); loadSettings(job.id);
