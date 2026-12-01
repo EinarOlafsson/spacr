@@ -388,10 +388,10 @@ def test_crop_demo_runs_end_to_end_through_measure_crop(tmp_path: Path):
     # mask and a size floor, and is cell minus its nucleus/pathogen/organelle.
     assert counts["cytoplasm"] == truth["cell"]
     # save_png=True is the whole difference between the crop and measure demos.
-    # Since settings schema 949 the crops are native OME-Zarr: one row per
-    # cell in ssCell_Crops and per-well stores under crops/, no PNG folders.
+    # The crops are native OME-Zarr: one row per cell in ssCell_Crops and
+    # one pool in <project>/crop.ome.zarr, no PNG folders.
     assert counts["ssCell_Crops"] == truth["cell"]
-    assert list((layout.src / "crops").glob("plate=*/well=*.zarr"))
+    assert list((layout.src / "crop.ome.zarr").glob("plate=*"))
     assert not list(layout.src.rglob("*.png"))
 
 
