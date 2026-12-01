@@ -2165,7 +2165,8 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
 
         with _mask_archive_arrays(
                 path, native=(t_plan is not None or z_plan is not None)
-                and not timelapse, workspace=output_folder,
+                and not timelapse,
+                workspace=output_folder if os.path.isdir(output_folder) else None,
                 settings=settings) as (stack, filenames, source_map):
             clock = _add_stage(stages, 'load', clock)
             try:

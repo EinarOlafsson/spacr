@@ -13,6 +13,7 @@ import os
 from tests.ops_store_sql import ops_connect
 
 import numpy as np
+from spacr.ops_field_cache import load_field_cache
 import pytest
 
 pytest.importorskip("scipy")
@@ -76,8 +77,8 @@ def _engine_rule(discount):
 
 def test_the_cache_adds_the_nucleus_positions_and_leaves_the_evidence_unchanged(tmp_path):
     evidence = _evidence()
-    old = np.load(ops_decode.save_field_cache(str(tmp_path / "old"), 3, evidence))
-    new = np.load(ops_decode.save_field_cache(str(tmp_path / "new"), 3, evidence,
+    old = load_field_cache(ops_decode.save_field_cache(str(tmp_path / "old"), 3, evidence))
+    new = load_field_cache(ops_decode.save_field_cache(str(tmp_path / "new"), 3, evidence,
                                               objects=_task()))
     assert set(new.files) - set(old.files) == set(ops_decode.CACHE_NUCLEUS_KEYS)
     for key in old.files:
@@ -90,7 +91,7 @@ def test_the_cache_adds_the_nucleus_positions_and_leaves_the_evidence_unchanged(
 
 
 def test_the_cached_neighbours_are_the_ones_the_engine_builds(tmp_path):
-    cache = np.load(ops_decode.save_field_cache(str(tmp_path), 1, _evidence(),
+    cache = load_field_cache(ops_decode.save_field_cache(str(tmp_path), 1, _evidence(),
                                                 objects=_task()))
     assert ops_decode.cached_neighbours(cache, 10.0) == _disc_neighbours(
         IDS, CENTROIDS, AREAS, 10.0) == {11: {12}, 12: {11}}
@@ -100,7 +101,7 @@ def test_the_cached_neighbours_are_the_ones_the_engine_builds(tmp_path):
 def test_a_replay_with_the_discount_equals_the_decode_with_it(tmp_path, discount):
     evidence = _evidence()
     full = _calls(evidence, _engine_rule(discount))
-    cache = np.load(ops_decode.save_field_cache(str(tmp_path), 1, evidence,
+    cache = load_field_cache(ops_decode.save_field_cache(str(tmp_path), 1, evidence,
                                                 objects=_task()))
     replay = _calls(cache, _rule(discount))
     assert replay == full
@@ -115,7 +116,7 @@ def test_a_joint_grid_replay_equals_the_decode_with_the_discount(tmp_path):
                 footprint=10.0, max_distance=0, min_fraction=0.8, crosstalk="none")
     full = ops_decode._joint_field_candidates(evidence, _engine_rule(0.25), GUIDES, matcher,
                                               decoys, **grid)
-    cache = np.load(ops_decode.save_field_cache(str(tmp_path), 1, evidence,
+    cache = load_field_cache(ops_decode.save_field_cache(str(tmp_path), 1, evidence,
                                                 objects=_task()))
     replay = ops_decode._joint_field_candidates(cache, _rule(0.25), GUIDES, matcher,
                                                 decoys, **grid)
@@ -126,7 +127,7 @@ def test_a_joint_grid_replay_equals_the_decode_with_the_discount(tmp_path):
 
 def test_an_old_cache_still_loads_and_refuses_only_the_discount(tmp_path):
     evidence = _evidence()
-    old = np.load(ops_decode.save_field_cache(str(tmp_path), 1, evidence))
+    old = load_field_cache(ops_decode.save_field_cache(str(tmp_path), 1, evidence))
     assert _calls(old, _rule(1.0)) == _calls(evidence, _rule(1.0))
     with pytest.raises(ValueError, match="written before they were stored"):
         _calls(old, _rule(0.5))
@@ -192,7 +193,7 @@ def test_the_cache_changes_no_call_of_the_engine(synthetic_runs):
     decode = runs["on"]["result"]["wells"]["A1"]["decode"]
     assert decode["field_cache"]
     for path in decode["field_cache"]:
-        assert set(ops_decode.CACHE_NUCLEUS_KEYS) <= set(np.load(path).files)
+        assert set(ops_decode.CACHE_NUCLEUS_KEYS) <= set(load_field_cache(path).files)
 
 
 def test_an_engine_cache_replays_its_fields_with_the_discount(synthetic_runs):
@@ -201,7 +202,7 @@ def test_an_engine_cache_replays_its_fields_with_the_discount(synthetic_runs):
     for task, out in runs["on"]["fields"]:
         if "cache" not in out:
             continue
-        cache = np.load(out["cache"])
+        cache = load_field_cache(out["cache"])
         assert cache["nuc_ids"].tolist() == np.asarray(task["ids"]).tolist()
         assert cache["nuc_centroids"].tobytes() == np.asarray(
             task["centroids"], np.float64).tobytes()

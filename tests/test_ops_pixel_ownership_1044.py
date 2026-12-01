@@ -8,6 +8,7 @@ cache and :func:`field_calls`.
 """
 
 import numpy as np
+from spacr.ops_field_cache import load_field_cache
 import pytest
 from scipy import ndimage
 
@@ -96,7 +97,7 @@ def _calls(evidence, rule, **kw):
 def _cache(tmp_path, evidence, site=1):
     """The field written as a field cache and read back, as a replay reads it."""
     path = ops_decode.save_field_cache(str(tmp_path), site, evidence, objects=_task())
-    with np.load(path) as stored:
+    with load_field_cache(path) as stored:
         return {key: stored[key] for key in stored.files}
 
 

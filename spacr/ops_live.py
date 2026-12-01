@@ -1226,7 +1226,9 @@ def _run_spots(ctx: _Context, cancelled=None) -> Dict[str, Any]:
     rows: List[Dict[str, Any]] = []
     if result.get("rule_a") is not None:
         evidence_path = cache_folder / f"site{int(site):04d}.npz"
-        with np.load(evidence_path) as saved:
+        from .ops_field_cache import load_field_cache
+
+        with load_field_cache(str(evidence_path)) as saved:
             peaks = saved["peaks"].astype(float)
             strength = saved["strength"].astype(float)
             values = saved["values"].astype(np.float32)

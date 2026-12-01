@@ -2669,7 +2669,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 997
+SETTINGS_SCHEMA_VERSION = 1000
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2755,6 +2755,8 @@ DEFAULT_CHANGES = {
     995: {'crop_store': 'h5_shards'},
     996: {'ops_decoy_library_k': 0},
     997: {'cell_cycle_s_g2_gate': 'crossing'},
+    998: {'ops_ring_owner': False},
+    1000: {},  # item 1082: volumetric staging moves to fov.ome.zarr; core.VOLUME_STORE_VERSION replays older files to npy
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3316,7 +3318,12 @@ def _fold_older_defaults(settings, version, known=None):
     the row records it now: files stamped 960 to 989 get '0.6', what they
     ran with, and files stamped 959 or lower (or unstamped) get '0.5'
     (``_DEFAULT_CHANGE_EARLIER``). Pixels and chunks are the same in both
-    versions; only the metadata differs. 989 is reserved for item 1061f.
+    versions; only the metadata differs. 989 was reserved for item 1061f, which took 998 in landing order.
+    Version 998 is item 1061f (alpha): the ring owner rule is on
+    (``ops_ring_owner`` True). An owned nucleus with no read in its core
+    takes up to ``ops_ring_max_reads`` exact ring reads that pass the margin
+    and cell-label rules. Files stamped before 998 get False, the decode they
+    ran with.
 
     Version 993 is the OPS switch of ``ops_storage`` (item 974, made the only
     target by item 0an, landing train 43, bc55e3d698): the OPS tables and

@@ -26,8 +26,9 @@ ROW = 996
 def _well(tmp_path, given):
     """Decode the synthetic field under settings and write its reports."""
     guides, evidence = _field()
+    # the synthetic field has no SBS cell labels, so the ring rule (1061f default) stays off
     resolved = ops_decode._replay_settings({"ops_pixel_ownership": "nearest_nucleus",
-                                            **given})
+                                            "ops_ring_owner": False, **given})
     rule, library, decoys, crosstalk = ops_decode._cached_rule(
         resolved, guides, read_threshold=315.0, single_read_quality=0.0,
         pixel_quality=0.1)
