@@ -389,3 +389,10 @@ def test_dna_peaks_without_responsibility_keep_their_seeded_positions(monkeypatc
     assert fit.sd1 == pytest.approx(0.02 * g1_seed)
     assert fit.gates == pytest.approx((2.5 * g1_seed / 2, 3.5 * g1_seed / 2))
     assert fit.fitted_gates is False
+
+
+def test_split_field_name_accepts_f_prefixed_field():
+    from spacr.image_store import split_field_name
+    assert split_field_name('plate1_A01_F001.npy') == ('plate1', 'A01', 1)
+    assert split_field_name('plate1_A01_F001_1.npy') == ('plate1', 'A01', 1)
+    assert split_field_name('plate1_A01_3.npy') == ('plate1', 'A01', 3)
