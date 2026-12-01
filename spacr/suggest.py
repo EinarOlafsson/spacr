@@ -446,6 +446,19 @@ def verdict_column(annotation_column: str) -> str:
     return f"{annotation_column}{VERDICT_SUFFIX}"
 
 
+def _crop_set_of(png_table: str):
+    """``name`` when ``png_table`` is ``crop_sets:<name>`` (item 1099), else None."""
+    table = str(png_table or "")
+    return table[len("crop_sets:"):] if table.startswith("crop_sets:") else None
+
+
+def _crop_set_project(db_path: str) -> str:
+    """The project folder of a ``measurements/measurements.db`` path."""
+    import os
+
+    return os.path.dirname(os.path.dirname(os.path.abspath(str(db_path))))
+
+
 def ensure_verdict_column(db_path: str, annotation_column: str, *,
                           png_table: str = "png_list") -> bool:
     """Add the verdict column to ``png_table`` if it is missing.
@@ -461,6 +474,8 @@ def ensure_verdict_column(db_path: str, annotation_column: str, *,
     """
     if not annotation_column:
         return False
+    if _crop_set_of(png_table) is not None:
+        return True                       # a crop set gains the column on its first verdict write (item 1099)
     from . import store
 
     verdict = verdict_column(annotation_column)
@@ -489,6 +504,11 @@ def fetch_verdicts(db_path: str, annotation_column: str,
         return {}
     verdict = verdict_column(annotation_column)
     out: Dict[str, int] = {}
+    if _crop_set_of(png_table) is not None:
+        from .crop_store import crop_set_column
+
+        found = crop_set_column(_crop_set_project(db_path), _crop_set_of(png_table), verdict)
+        return {p: int(found[p]) for p in paths if p in found}
     with _connect_read_only(db_path) as db:
         if not _has_column(db, png_table, verdict):
             return {}
@@ -523,6 +543,15 @@ def judgement_counts(db_path: str, annotation_column: str, *,
     """
     counts = {"left": 0, "confirmed": 0, "rejected": 0}
     verdict = verdict_column(annotation_column)
+    if _crop_set_of(png_table) is not None:
+        from .crop_store import read_crop_set
+
+        for row in read_crop_set(_crop_set_project(db_path), _crop_set_of(png_table)):
+            if row.get(annotation_column) is not None and int(row[annotation_column]) > SUGGESTION_OFFSET:
+                counts["left"] += 1
+            if row.get(verdict) is not None:
+                counts["confirmed" if int(row[verdict]) > 0 else "rejected"] += int(int(row[verdict]) != 0)
+        return counts
     with _connect_read_only(db_path) as db:
         if _has_column(db, png_table, annotation_column):
             try:
@@ -564,6 +593,12 @@ def rejected_suggestions(db_path: str, annotation_column: str, *,
     """
     verdict = verdict_column(annotation_column)
     out: Dict[str, int] = {}
+    if _crop_set_of(png_table) is not None:
+        from .crop_store import read_crop_set
+
+        return {str(r["object_id"]): -int(r[verdict]) for r in read_crop_set(
+            _crop_set_project(db_path), _crop_set_of(png_table))
+            if r.get(verdict) is not None and int(r[verdict]) < 0 and r.get(annotation_column) is None}
     with _connect_read_only(db_path) as db:
         if not _has_column(db, png_table, verdict):
             return out
