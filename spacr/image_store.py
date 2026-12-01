@@ -255,7 +255,15 @@ class PlateWriter:
                         "version. Write to a new folder or convert the store.",
                         path=self.path, stored=stored, wanted=self.ngff_version))
             if attributes:
-                self._set_spacr_attrs(dict(attributes))
+                attributes = dict(attributes)
+                # Item 1104: per-role provenance merges (a role rewritten with
+                # other weights replaces its entry and records the change);
+                # every other attribute still refuses a change.
+                roles = attributes.pop("cellpose_models", None)
+                if attributes:
+                    self._set_spacr_attrs(attributes)
+                if roles:
+                    self.record_provenance(roles)
             self._committed: Dict[str, Dict[str, Any]] = {}
             #: ``(device, inode, bytes read)`` of the ledger read into ``_committed``.
             self._ledger_seen: Tuple[int, int, int] = (0, 0, 0)
@@ -635,6 +643,17 @@ class PlateWriter:
         ome = dict(group.attrs.get("ome", {}))
         ome.update(extra)
         group.attrs.update({"ome": ome})
+
+    def record_provenance(self, roles: Mapping[str, Mapping[str, Any]]) -> None:
+        """Record the Cellpose provenance of the mask roles this store holds (item 1104).
+
+        Merged into ``spacr.cellpose_models[role]`` under the ledger lock, so
+        two lanes writing different roles never lose each other's entries.
+        See :func:`_record_role_provenance`.
+
+        :param roles: ``{role: {model, md5, settings_digest, ...}}``.
+        """
+        _record_role_provenance(self.path, roles)
 
     def _set_spacr_attrs(self, extra: Mapping[str, Any]) -> None:
         """Merge ``extra`` into the store root's ``spacr`` attributes; refuse a change.
@@ -1106,8 +1125,10 @@ def _write_merged_field(writer: PlateWriter, name: str, stack: np.ndarray,
         field still waits for other frames, item 0aj P3).
     """
     stack = np.asarray(stack)
-    if stack.ndim != 3:
-        raise ValueError(f"{name}: a merged field is (Y, X, planes), not {stack.shape}")
+    if stack.ndim not in (3, 4):
+        raise ValueError(f"{name}: a merged field is (Y, X, planes) or a volume "
+                         f"(Z, Y, X, planes), not {stack.shape}")
+    axes = dict(axes="czyx", label_axes="zyx") if stack.ndim == 4 else {}
     n_intensity = len(layout.get("intensity_channels") or ())
     image = np.moveaxis(stack[..., :n_intensity], -1, 0)
     if image_dtype is not None and np.dtype(image_dtype) != image.dtype:
@@ -1128,14 +1149,14 @@ def _write_merged_field(writer: PlateWriter, name: str, stack: np.ndarray,
             and stored.get("name") == os.path.basename(str(name))):
         return writer.write_labels(well, field, labels, record={
             "dtype": stack.dtype.str, "shape": [int(v) for v in stack.shape]},
-            unchanged=stored_labels)
+            unchanged=stored_labels, label_axes=axes.get("label_axes"))
     image = np.ascontiguousarray(image)
     return writer.write_field(well, field, image, labels,
                               record={"name": os.path.basename(str(name)),
                                       "dtype": stack.dtype.str,
                                       "shape": [int(v) for v in stack.shape],
                                       "image_dtype": image.dtype.str,
-                                      "plane_sha256": _plane_hashes(image)})
+                                      "plane_sha256": _plane_hashes(image)}, **axes)
 
 
 def _plane_hashes(image: np.ndarray) -> List[str]:
@@ -1334,6 +1355,68 @@ def _store_spacr_attrs(store: Any) -> Dict[str, Any]:
     except (OSError, ValueError):
         return {}
     return dict(attrs.get("spacr") or {})
+
+
+def _record_role_provenance(store: Any, roles: Mapping[str, Mapping[str, Any]]) -> None:
+    """Merge per-role Cellpose provenance into a store root (item 1104).
+
+    Entries live in ``spacr.cellpose_models[role]``. The read-modify-write is
+    one step under the ledger lock. A role already recorded with other
+    weights, model or mask settings is replaced and the change is appended to
+    ``spacr.provenance_changes`` (role, before and after model, md5, digest).
+
+    :param store: the ``.ome.zarr`` store root.
+    :param roles: ``{role: record}``, JSON-ready records.
+    """
+    from .ome_zarr import require_zarr
+
+    wanted = json.loads(json.dumps({str(k): dict(v) for k, v in roles.items()},
+                                   default=str))
+    keys = ("model", "md5", "settings_digest")
+    with _ledger_lock(store):
+        group = require_zarr().open_group(str(store), mode="a", zarr_format=3)
+        stored = dict(group.attrs.get("spacr") or {})
+        models = dict(stored.get("cellpose_models") or {})
+        changes = list(stored.get("provenance_changes") or [])
+        for role, record in wanted.items():
+            before = models.get(role)
+            if before and any(before.get(k) != record.get(k) for k in keys):
+                changes.append({"role": role,
+                                "before": {k: before.get(k) for k in keys},
+                                "after": {k: record.get(k) for k in keys}})
+            models[role] = record
+        stored["cellpose_models"] = models
+        if changes:
+            stored["provenance_changes"] = changes
+        group.attrs.update({"spacr": stored})
+
+
+def _record_make_masks_provenance(src: Any, object_type: str, model_name: Any,
+                                  settings: Mapping[str, Any],
+                                  object_settings: Mapping[str, Any]) -> None:
+    """Record the model of one Make Masks class in the project's fov.ome.zarr (item 1104).
+
+    Nothing happens when the project keeps no ``fov.ome.zarr``. The record
+    is the one :func:`spacr.ops_engine._cellpose_provenance` makes (model,
+    weights path and md5), plus the digest of the object settings.
+
+    :param src: the ``masks`` folder; the project is its parent.
+    :param object_type: the class, e.g. ``'nucleus'``; it is the role name.
+    :param model_name: the model the class is segmented with.
+    :param settings: the run settings, for a pinned model file.
+    :param object_settings: the class settings the digest covers.
+    """
+    store = _merged_store_path(Path(os.fspath(src)).parent)
+    if not (store / "zarr.json").is_file():
+        return
+    from .ops_engine import _cellpose_provenance, _digest_of
+
+    key = "make_masks_model"
+    record = _cellpose_provenance({**dict(settings), key: str(model_name or "cpsam")}, key)
+    values = json.loads(json.dumps(dict(object_settings), default=str))
+    record.update(setting="model_name", mask_settings=values,
+                  settings_digest=_digest_of(values), made_by="make_masks")
+    _record_role_provenance(store, {str(object_type): record})
 
 
 def _update_store_spacr_attrs(store: Any, values: Mapping[str, Any]) -> None:
@@ -1748,12 +1831,17 @@ def _read_field(path: Any, *, mmap_mode: Optional[str] = None,
     n_intensity = len(layout.get("intensity_channels") or ())
     group = store / entry["key"]
     if n_intensity:
-        image = read_frame_channels(group, entry, z_projection=z_projection)
+        volume = len(shape) == 4
+        image = read_frame_channels(group, entry,
+                                    z_projection=None if volume else z_projection)
         planes = np.moveaxis(image[_image_planes(entry, layout)], 0, -1)
-        height, width = planes.shape[:2]
-        if (height, width) != shape[:2]:
-            data[..., :n_intensity] = 0
-        data[:height, :width, :n_intensity] = planes
+        if volume:
+            data[..., :n_intensity] = planes
+        else:
+            height, width = planes.shape[:2]
+            if (height, width) != shape[:2]:
+                data[..., :n_intensity] = 0
+            data[:height, :width, :n_intensity] = planes
     stored = set(entry.get("labels") or ())
     for role, dim in (layout.get("mask_dims") or {}).items():
         if int(dim) < shape[-1]:
@@ -1802,6 +1890,11 @@ def _field_stat(path: Any) -> os.stat_result:
 #: the whole acquired stack (every channel, in sorted channel order), as
 #: Mask preprocessing writes it (item 0aj P1c).
 STACK_PLANES = "stack"
+
+
+#: The ``stack_order`` of a field stored as a z volume: :func:`_read_stack`
+#: returns it ``(Z, Y, X, channels)``, exactly the volumetric ``.npy`` it replaces.
+VOLUME_ORDER = "zyxc"
 
 
 def _stack_store(stack_dir: Any) -> Path:
@@ -1872,6 +1965,9 @@ def _read_stack(path: Any, *, mmap_mode: Optional[str] = None,
     if found is None:
         return np.load(os.fspath(path), mmap_mode=mmap_mode, allow_pickle=False)
     store, entry = found
+    if entry.get("stack_order") == VOLUME_ORDER:
+        volume = read_frame_channels(store / entry["key"], entry, z_projection=None)
+        return np.ascontiguousarray(np.moveaxis(volume, 0, -1))
     image = read_frame_channels(store / entry["key"], entry, z_projection=z_projection)
     if image.ndim == 4:
         return np.ascontiguousarray(np.moveaxis(image, (0, 1), (2, 3)))
@@ -1934,6 +2030,36 @@ def _write_stack_field(writer: PlateWriter, name: str, stack: np.ndarray,
         "image_dtype": image.dtype.str, "plane_sha256": _plane_hashes(image),
         "source_channels": [str(c) for c in channels]})
 
+
+
+def _write_volume_field(writer: PlateWriter, name: str, volume: np.ndarray,
+                        channels: Sequence[Any]) -> str:
+    """Write one z volume ``(Z, Y, X, C)`` into fov.ome.zarr on a z axis and commit it (item 1082).
+
+    The volumetric counterpart of :func:`_write_stack_field`: the channels
+    are stored exactly as acquired (no cast) as one ``(C, Z, Y, X)`` image
+    with axes ``czyx``, every plane's sha256 recorded, and
+    ``stack_order='zyxc'`` so :func:`_read_stack` returns the volume as the
+    ``.npy`` it replaces held it, value for value.
+
+    :param writer: from :func:`_stack_writer`.
+    :param name: ``<plate>_<well>_<field>_<time>.npy``.
+    :param volume: the field's channels ``(Z, Y, X, C)``.
+    :param channels: the channel id of each plane.
+    :returns: the field's store key.
+    """
+    volume = np.asarray(volume)
+    if volume.ndim != 4:
+        raise ValueError(f"{name}: a field volume is (Z, Y, X, channels), not {volume.shape}")
+    image = np.ascontiguousarray(np.moveaxis(volume, -1, 0))
+    _plate, well, field = split_field_name(name)
+    return writer.write_field(well, field, image, None, axes="czyx", record={
+        "name": os.path.basename(str(name)), "image_planes": STACK_PLANES,
+        "stack_order": VOLUME_ORDER, "stack_dtype": volume.dtype.str,
+        "stack_shape": [int(v) for v in volume.shape],
+        "image_dtype": image.dtype.str, "image_shape": [int(v) for v in image.shape],
+        "plane_sha256": _plane_hashes(image),
+        "source_channels": [str(c) for c in channels]})
 
 
 #: The suffix of the folder Mask Generation names after each object class.
@@ -2205,7 +2331,8 @@ def _write_mask(path: Any, mask: np.ndarray) -> str:
     writer = _label_writer(store, entry)
     if "shape" in entry or entry.get("masks") == MASKS_CONSUMED:
         _reopen_merged_field(writer, store, entry)
-    writer.write_labels(well, field, {label: _compact_labels(mask)}, keep_others=True)
+    writer.write_labels(well, field, {label: _compact_labels(mask)}, keep_others=True,
+                        label_axes="zyx" if np.ndim(mask) == 3 else None)
     return os.fspath(path)
 
 

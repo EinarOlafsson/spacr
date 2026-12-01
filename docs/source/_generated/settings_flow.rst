@@ -61409,7 +61409,7 @@ Read by ``ops_defaults``.
 ops_ring_owner
 --------------
 
-(bool) - Call more nuclei: an owned nucleus with no read in its core may take up to ops_ring_max_reads exact reads from the ring around it (beyond ops_ring_min_px, up to ops_ring_max_px) when the next nucleus is at least ops_ring_margin_px farther and the SBS cell label at the read is that nucleus. Admitted reads vote as reads at the footprint edge. Only under ops_read_assignment 'nucleus_reach'. Default False. Alpha.
+(bool) - Call more nuclei: an owned nucleus with no read in its core may take up to ops_ring_max_reads exact reads from the ring around it (beyond ops_ring_min_px, up to ops_ring_max_px) when the next nucleus is at least ops_ring_margin_px farther and the SBS cell label at the read is that nucleus. Admitted reads vote as reads at the footprint edge. Only under ops_read_assignment 'nucleus_reach' and with the SBS cells (ops_sbs_cell_method), unless ops_ring_require_cell_label is False; otherwise the run decodes without it and says so. Settings saved before schema 989 keep it off. Default True. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``

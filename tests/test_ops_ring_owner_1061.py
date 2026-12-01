@@ -163,24 +163,43 @@ def test_missing_cell_masks_refuse_with_a_clear_message():
         _calls(_rule(ops_ring_owner=True), _evidence(labels=False))
 
 
-def test_the_settings_are_checked():
-    with pytest.raises(ValueError, match="nucleus_reach"):
-        _rule(ops_ring_owner=True, ops_read_assignment="cell_mask")
+def test_the_settings_are_checked_and_a_run_it_cannot_act_on_says_why():
+    other = _rule(ops_ring_owner=True, ops_read_assignment="cell_mask")
+    assert "ring" not in other and "nucleus_reach" in other["ring_skipped"]
     with pytest.raises(ValueError, match="ops_ring_min_px"):
         _rule(ops_ring_owner=True, ops_ring_min_px=7.0)
-    with pytest.raises(ValueError, match="decode rules"):
-        ops_decode.decode_rule(ops_decode.resolve_settings({"ops_ring_owner": True,
-                                                                  "ops_decoy_library_k": 0}))
+    off = ops_decode.decode_rule(ops_decode.resolve_settings({"ops_ring_owner": True,
+                                                                "ops_decoy_library_k": 0}))
+    assert "ring" not in off and "decode rules" in off["ring_skipped"]
 
 
-def test_the_live_decode_refuses_without_sbs_cells():
+def test_without_sbs_cells_the_ring_is_set_aside_with_a_reason():
     from spacr.ops_engine import _sbs_cell_options
 
-    with pytest.raises(ValueError, match="ops_ring_require_cell_label"):
-        _sbs_cell_options({"ops_ring_owner": True, "ops_sbs_cell_method": "off"})
-    assert _sbs_cell_options({"ops_ring_owner": True, "ops_ring_require_cell_label": False,
-                              "ops_sbs_cell_method": "off"}) is None
-    assert _sbs_cell_options({"ops_sbs_cell_method": "off"}) is None
+    assert _sbs_cell_options({"ops_ring_owner": True, "ops_sbs_cell_method": "off"}) is None
+    assert _sbs_cell_options({"ops_ring_owner": True, "ops_sbs_cell_method": "watershed"}
+                             )["ring"] is True
+    aside = ops_decode.ring_without_cells(_rule(ops_ring_owner=True), "no cells")
+    assert "ring" not in aside and aside["ring_skipped"].endswith("no cells")
+
+
+#: The settings version that turned ring_owner on (item 1061f; 989 was reserved,
+#: then numbered by landing order).
+RING_ROW = 998
+
+
+def test_the_ring_row_turns_it_on_and_older_files_replay_it_off():
+    from spacr.ops_settings import OPS_DEFAULTS
+    from spacr.settings import DEFAULT_CHANGES, SETTINGS_SCHEMA_VERSION, _fold_older_defaults
+
+    assert OPS_DEFAULTS["ops_ring_owner"] is True and SETTINGS_SCHEMA_VERSION >= RING_ROW
+    assert DEFAULT_CHANGES[RING_ROW] == {"ops_ring_owner": False}
+    old = {}
+    _fold_older_defaults(old, RING_ROW - 1)
+    assert old["ops_ring_owner"] is False
+    new = {}
+    _fold_older_defaults(new, RING_ROW)
+    assert "ops_ring_owner" not in new
 
 
 def test_the_admission_reads_the_shared_candidates():
@@ -199,7 +218,8 @@ def test_a_replay_from_field_caches_reproduces_the_live_calls(tmp_path):
     folder.mkdir(parents=True)
     for site in (1, 2):
         np.savez(folder / f"site{site:04d}.npz", **_evidence())
-    settings = {**BASE, "ops_decode_pixel_fallback": False, "ops_min_top_share": 0.9}
+    settings = {**BASE, "ops_decode_pixel_fallback": False, "ops_min_top_share": 0.9,
+                "ops_ring_owner": False}
     kw = dict(read_threshold=100.0, single_read_quality=0.0, pixel_quality=0.2)
     off = ops_decode.decode_cached_well(str(folder), settings, LIBRARY, **kw)
     ring = ops_decode.decode_cached_well(str(folder), {**settings, "ops_ring_owner": True},
@@ -217,14 +237,18 @@ def test_a_replay_from_field_caches_reproduces_the_live_calls(tmp_path):
     assert stats["ring_refused_too_many"].tolist() == [1, 1]
     for f in folder.iterdir():
         np.savez(f, **_evidence(labels=False))
-    with pytest.raises(ValueError, match="needs the SBS cell masks"):
-        ops_decode.decode_cached_well(str(folder), {**settings, "ops_ring_owner": True},
-                                      LIBRARY, **kw)
+    aside = ops_decode.decode_cached_well(str(folder), {**settings, "ops_ring_owner": True},
+                                          LIBRARY, **kw)
+    assert "ring" not in aside["rule"] and "cell labels" in aside["rule"]["ring_skipped"]
+    assert aside["assigned_real"] == off["assigned_real"]
 
 
 def test_the_defaults_agree_with_the_panel():
     from spacr.ops_settings import OPS_CATEGORIES, OPS_DEFAULTS
 
     for key, value in ops_decode.RING_OWNER_DEFAULTS.items():
-        assert OPS_DEFAULTS[key] == value, key
+        if key != "ops_ring_owner":
+            assert OPS_DEFAULTS[key] == value, key
+    assert ops_decode.RING_OWNER_DEFAULTS["ops_ring_owner"] is False
+    assert OPS_DEFAULTS["ops_ring_owner"] is True
     assert OPS_CATEGORIES["Ring owner α"] == list(ops_decode.RING_OWNER_DEFAULTS)
