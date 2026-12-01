@@ -174,3 +174,29 @@ def test_path_allowed_blocks_traversal_and_symlinks(tmp_path):
     assert not service.path_allowed(str(root / "link"), roots)
     assert not service.path_allowed("/etc/passwd", roots)
     assert not service.path_allowed(str(tmp_path / "plate2"), roots)   # prefix lookalike
+
+
+def test_figures_listing_limits_and_containment(tmp_path, monkeypatch):
+    import time
+    from spacr.run_dashboard import figures
+
+    root = tmp_path / "plate"
+    (root / "out").mkdir(parents=True)
+    (root / ".hidden").mkdir()
+    for name in ("a.png", "b.jpg", "c.svg", "d.pdf", "e.txt", ".hidden/x.png"):
+        (root / "out" / name if "/" not in name else root / name).write_bytes(b"x" * 10)
+    old = root / "out" / "old.png"
+    old.write_bytes(b"x")
+    os.utime(old, (1, 1))
+    monkeypatch.setattr(figures, "MAX_BYTES", 5)
+    (root / "out" / "small.png").write_bytes(b"x" * 3)
+    reg = figures.FigureRegistry()
+    started = datetime.fromtimestamp(time.time() - 1000, timezone.utc).isoformat()
+    got = figures.list_for({"id": "j", "source": str(root), "started": started}, reg)
+    assert [f["name"] for f in got] == ["out/small.png"]    # others: too big / old / hidden / wrong type
+    monkeypatch.setattr(figures, "MAX_BYTES", 10 ** 6)
+    monkeypatch.setattr(figures, "MAX_FILES", 2)
+    got = figures.list_for({"id": "j", "source": str(root), "started": started}, reg)
+    assert len(got) == 2 and all(len(f["id"]) == 16 for f in got)
+    assert figures.list_for({"id": "j", "source": "", "started": ""}, reg) == []
+    assert reg.resolve("j", got[0]["id"]) and reg.resolve("other", got[0]["id"]) is None
