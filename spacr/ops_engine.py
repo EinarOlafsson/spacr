@@ -2534,13 +2534,11 @@ def _stored_masks_exist(db: str, plate: str, destination: str, well: str,
     if role == "sbs_nuclei":
         rows = _well_rows(db, "ops_objects", plate, well)
         return rows is not None and not rows.empty
-    if role == "sbs_cells":
-        from .ops_store import _store_project, _stored
+    from .ops_store import _store_project
+    from .store import well_outputs
 
-        held = _stored(_store_project(db), "sbs_cells") or {}
-        return (str(plate), str(well)) in held
-    folder = os.path.join(destination, well, "phenotype_masks")
-    return bool(_ph_mask_paths(destination, plate, well, settings)) if os.path.isdir(folder) else False
+    kind = "sbs_cells" if role == "sbs_cells" else "masks"
+    return bool(well_outputs(destination, plate, well, kind, store=_store_project(db)))
 
 
 def _check_objects_weights(settings: Mapping[str, Any], db: str, plate: str,
@@ -11972,8 +11970,9 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
     if layout == "wide":
         layouts["cell_wide"] = _PH_TABLE_COMPARTMENTS
     run_id = _ph_tables_run_id(settings, plate, chosen)
-    store._rebuild(folder, [*_PH_TABLE_COMPARTMENTS, "cell_wide", "image"],
-                   plate=plate, wells=[str(w) for w in wells])
+    store._rebuild(folder, [], plate=plate, wells=[])  # the older measurements.db only
+    for _well in dict.fromkeys(str(w) for w in wells):
+        store.drop_well_outputs(destination, plate, _well, "ph_tables")
     counts: Dict[str, int] = {}
     wells_report: Dict[str, Any] = {}
     total = copies = 0
