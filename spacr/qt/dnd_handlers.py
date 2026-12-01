@@ -3165,6 +3165,36 @@ class JobQueueDropHandler(DropHandler):
 BatchDropHandler = JobQueueDropHandler
 
 
+class FolderLineDropHandler(DropHandler):
+    """A line edit that takes one dropped folder as its text."""
+
+    def can_accept(self, path: Path) -> bool:
+        """A folder, or a file (its folder is used).
+
+        :param path: the dropped file or folder.
+        :returns: True for a folder or a file.
+        """
+        return path.is_dir() or path.is_file()
+
+    def error_message(self, path: Path) -> str:
+        """Say what the box takes.
+
+        :param path: the dropped item.
+        :returns: the sentence shown when the drop is refused.
+        """
+        from .i18n import tr
+
+        return tr("Drop a folder.")
+
+    def apply(self, path: Path, screen) -> None:
+        """Put the folder in the box.
+
+        :param path: the dropped file or folder.
+        :param screen: the line edit.
+        """
+        screen.setText(str(path if path.is_dir() else path.parent))
+
+
 class ImageFieldsDropHandler(DropHandler):
     """Image-folder input shared by Model Compare."""
 

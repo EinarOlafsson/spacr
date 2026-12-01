@@ -564,6 +564,24 @@ class JobQueueController(QObject):
         self.job_edited(job_id)
         return True
 
+    def delta_sides(self, job_id: str) -> Optional[Tuple[Dict[str, Any], Dict[str, Any]]]:
+        """The resolved settings a job was made with and has now, or None.
+
+        Both sides go through :func:`spacr.batch.resolve_job_settings`, so a
+        key the file does not name compares as its default.
+
+        :param job_id: the job.
+        """
+        job = self._queue.find(job_id)
+        if job is None or not job.base_settings or not os.path.isfile(job.base_settings):
+            return None
+        try:
+            before = bt.resolve_job_settings(
+                bt.Job(module=job.module, settings=job.base_settings))
+            return before, bt.resolve_job_settings(job)
+        except Exception:  # noqa: BLE001 - nothing to compare
+            return None
+
     def settings_delta(self, job_id: str) -> List[Any]:
         """The settings that changed since the job was made, as diff rows.
 
@@ -571,16 +589,52 @@ class JobQueueController(QObject):
         """
         from .settings_diff import diff_settings
 
+        sides = self.delta_sides(job_id)
+        return diff_settings(*sides) if sides is not None else []
+
+    def open_job_editor(self, job_id: str):
+        """Open a job on its module screen, loaded with the job settings.
+
+        Every change made there is saved to the job settings file as it is
+        made, until another job is opened or editing is stopped.
+
+        :param job_id: the job.
+        :returns: the module screen, or None when it could not be opened.
+        """
+        from .screens.batch import _JobEditor
+
         job = self._queue.find(job_id)
-        if job is None or not job.base_settings or not os.path.isfile(job.base_settings):
-            return []
+        if job is None or not job.settings_path:
+            self._say("That job has no settings file to edit.", problem=True)
+            return None
+        window = self.parent()
+        open_module = getattr(window, "open_module", None)
+        screens = getattr(window, "_screens", None)
+        if not callable(open_module) or screens is None:
+            self._say("A job is edited on its module screen, which needs the "
+                      "main spaCR window.", problem=True)
+            return None
         try:
-            before = bt.resolve_job_settings(
-                bt.Job(module=job.module, settings=job.base_settings))
-            after = bt.resolve_job_settings(job)
-        except Exception:  # noqa: BLE001 - nothing to compare
-            return []
-        return diff_settings(before, after)
+            settings = bt._read_job_settings(job)
+        except Exception as exc:  # noqa: BLE001 - reported in the console
+            self._say("Could not read the job settings: {error}", problem=True,
+                      error=str(exc).splitlines()[0])
+            return None
+        previous = getattr(window, "_batch_job_editor", None)
+        if previous is not None:
+            previous.stop(window)
+        target = open_module(job.module)
+        screen = screens.get(target)
+        if screen is None or not hasattr(screen, "apply_settings_dict"):
+            self._say("The {module} screen could not be opened.", problem=True,
+                      module=module_label(job.module))
+            return None
+        screen.apply_settings_dict(settings)
+        screen = screens.get(target, screen)
+        editor = _JobEditor(self, job.id, str(getattr(screen, "app_key", target)))
+        window._batch_job_editor = editor
+        editor.show_on(screen)
+        return screen
 
     # ----------------------------------------------------------- running ---
 
