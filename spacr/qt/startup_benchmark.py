@@ -1601,10 +1601,10 @@ class _DistributionSmokeController(QObject):
     @staticmethod
     def _read_result(database):
         """Require a real terminal database and release its handle on Windows."""
-        from ..database_concurrency import connect
+        from ..measurement_store import connect, exists
         from contextlib import closing
 
-        if not database.is_file():
+        if not exists(database):
             raise RuntimeError('Measure did not produce measurements.db')
         with closing(connect(database, readonly=True)) as connection:
             status = connection.execute(
