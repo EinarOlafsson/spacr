@@ -4652,7 +4652,7 @@ _BUILTIN_APPS = [
     ("foreign",        "Import",         "Bring images, masks and measurement tables into a spaCR project -- converting microscope formats, mapping source columns, or adopting masks made elsewhere", SECTION_DATA),
     ("external_masks", "External Masks", "Import images and externally generated label masks as a measured spaCR project ready for annotation", SECTION_DATA),
     ("queue",          "Plate Queue",    "Execute the same processing pipeline across multiple plates", SECTION_DATA),
-    ("batch",          "Batch Runner",   "Queue modules, plates and settings for unattended sequential execution", SECTION_DATA),
+    ("batch",          "Job queue",      "Run modules on source folders one after another while you keep adding jobs", SECTION_DATA),
     ("distributed_jobs", "Distributed Jobs", "Submit and monitor spaCR runs on SSH workstations, Slurm or cloud/HPC commands", SECTION_DATA),
     ("db_browser",     "Database Browser", "Browse, filter and export tables from measurements.db", SECTION_DATA),
     ("run_history",    "Run History",    "Search run settings, outputs, warnings, failures and performance metrics", SECTION_DATA),
@@ -4851,9 +4851,6 @@ _HELP_MODULES: Tuple[Tuple[str, str, str], ...] = (
      "the source images."),
     ("queue", "Plate Queue",
      "Run the same processing pipeline across several plates."),
-    ("batch", "Batch Runner",
-     "Queue modules, plates and settings for unattended sequential "
-     "execution."),
     ("distributed_jobs", "Distributed Jobs",
      "Submit and monitor spaCR runs on SSH workstations, Slurm, or "
      "cloud and HPC commands."),
@@ -8201,6 +8198,11 @@ class MainWindow(QMainWindow):
         reset = getattr(self, "_act_reset_layout", None)
         if reset is not None:
             app_menu.insertAction(quit_action, reset)
+        for name in ("_act_add_job", "_act_job_queue"):
+            action = getattr(self, name, None)
+            if action is not None:
+                app_menu.insertAction(quit_action, action)
+        app_menu.aboutToShow.connect(self._update_add_job_action)
         app_menu.insertSeparator(quit_action)
 
     def _build_window_menu(self, bar):
@@ -8317,6 +8319,25 @@ class MainWindow(QMainWindow):
         menu.addAction(act_reset_layout)
         self._act_reset_layout = act_reset_layout
 
+        act_add_job = QAction(tr("Add job"), self)
+        act_add_job.setObjectName("AddJobAction")
+        act_add_job.setStatusTip(tr(
+            "Add this module, with its current settings and source folder, "
+            "to the job queue."))
+        act_add_job.setMenuRole(QAction.MenuRole.NoRole)
+        act_add_job.triggered.connect(self._add_current_module_as_job)
+        menu.addAction(act_add_job)
+        self._act_add_job = act_add_job
+
+        act_job_queue = QAction(tr("Job queue"), self)
+        act_job_queue.setObjectName("JobQueueAction")
+        act_job_queue.setStatusTip(tr(
+            "Open the job queue: modules run on source folders one after another."))
+        act_job_queue.setMenuRole(QAction.MenuRole.NoRole)
+        act_job_queue.triggered.connect(lambda *_a: self.open_module("batch"))
+        menu.addAction(act_job_queue)
+        self._act_job_queue = act_job_queue
+
         act_close = QAction(tr("Close window"), self)
         act_close.setStatusTip(tr("Close the main window. spaCR quits with it."))
         act_close.triggered.connect(self.close)
@@ -8341,6 +8362,46 @@ class MainWindow(QMainWindow):
         self._act_quit_here = act_quit_here
 
         return menu
+
+    def _current_job_screen(self):
+        """The module screen a job could be made from, or None.
+
+        A job needs a runnable module and a settings model: Home, the
+        interactive-only screens and the Job queue itself give None.
+        """
+        from ..cli import INTERACTIVE_ONLY, resolve_module
+
+        screen = self._stack.currentWidget() if hasattr(self, "_stack") else None
+        key = str(getattr(screen, "app_key", "") or "")
+        module = resolve_module(key) if key and key != "batch" else None
+        if (module is None or module.key in INTERACTIVE_ONLY
+                or getattr(screen, "_settings_model", None) is None):
+            return None
+        return screen
+
+    def _update_add_job_action(self, *_args) -> None:
+        """Enable Add job only on a screen a job can be made from."""
+        action = getattr(self, "_act_add_job", None)
+        if action is not None:
+            action.setEnabled(self._current_job_screen() is not None)
+
+    def _add_current_module_as_job(self, *_args):
+        """Add the module on screen, with its settings and source, to the Job queue.
+
+        The window stays on the module screen and says what was added in the
+        status bar.
+
+        :returns: the new job, or None when this screen has none to give.
+        """
+        screen = self._current_job_screen()
+        if screen is None:
+            return None
+        job = self.job_queue().add_from_screen(screen)
+        if job is not None:
+            self.statusBar().showMessage(tr(
+                "Added {module} for {folder} to the job queue.",
+                module=job.module, folder=os.path.basename(job.source) or job.source), 6000)
+        return job
 
     def _reset_current_layout(self, *_args) -> int:
         """Put the module on screen back to its default layout.
@@ -12591,8 +12652,8 @@ class MainWindow(QMainWindow):
             from .screens.foreign import ForeignScreen
             return ForeignScreen()
         if key == "batch":
-            from .screens.batch import BatchScreen
-            return BatchScreen()
+            from .screens.batch import JobQueueScreen
+            return JobQueueScreen(controller=self.job_queue())
         if key == "distributed_jobs":
             from .screens.distributed_jobs import DistributedJobsScreen
             return DistributedJobsScreen()

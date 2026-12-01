@@ -47,7 +47,7 @@ bindings of :mod:`spacr.chaining`. A folder becomes jobs only when
 :func:`_check_template_folder` finds no difference from the template: file
 names, channels, z planes, image size and pixel type, and every error
 :func:`spacr.validate.validate_settings` reports. These helpers serve the
-Batch Runner and are not part of the public API.
+Job queue and are not part of the public API.
 
 Concurrency: jobs run **strictly one at a time**. They compete for one GPU, and
 two Cellpose jobs on one card can run out of CUDA memory. There is no
