@@ -2756,7 +2756,7 @@ DEFAULT_CHANGES = {
     996: {'ops_decoy_library_k': 0},
     997: {'cell_cycle_s_g2_gate': 'crossing'},
     998: {'ops_ring_owner': False},
-    1000: {},  # item 1082: volumetric staging moves to fov.ome.zarr; core.VOLUME_STORE_VERSION replays older files to npy
+    1000: {},  # item 1082: volumetric staging moves to fov.ome.zarr; settings_replay.VOLUME_STORE_VERSION replays older files to npy
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},

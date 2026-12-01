@@ -1,4 +1,4 @@
-"""Batch Runner template runs (item 0ai).
+"""Job queue template runs (item 0ai, driven through the 1116 controller).
 
 A finished run folder is imported as a template; new image folders become
 jobs once they match it; a Mask+Measure template makes two chained jobs per
@@ -62,13 +62,14 @@ def _template(root, measure=True):
 
 
 @pytest.fixture
-def screen(qtbot, qt_theme_applied, tmp_path):
-    from spacr.qt.screens.batch import BatchScreen
+def controller(qtbot, qt_theme_applied, tmp_path, monkeypatch):
+    from spacr.qt.job_queue import JobQueueController
 
-    widget = BatchScreen(threaded=False, runner=FakeRunner())
-    widget._template_job_dir = str(tmp_path / "jobs")
-    qtbot.addWidget(widget)
-    return widget
+    monkeypatch.setenv("SPACR_HOME", str(tmp_path / "home"))
+    ctl = JobQueueController(threaded=False, runner=FakeRunner(),
+                             job_dir=str(tmp_path / "jobs"))
+    yield ctl
+    ctl.shutdown()
 
 
 def test_a_mask_only_template_reads_its_mask_settings(tmp_path):
@@ -90,11 +91,9 @@ def test_a_folder_without_settings_is_not_a_template(tmp_path):
         bt._read_template_run(_plate(tmp_path, "raw"))
 
 
-def test_one_folder_makes_a_mask_job_and_a_chained_measure_job(screen, tmp_path):
-    assert screen._import_template(str(_template(tmp_path)))
+def test_one_folder_makes_a_mask_job_and_a_chained_measure_job(controller, tmp_path):
     new = _plate(tmp_path, "plate_b")
-    assert screen._add_template_folders([str(new)]) == 1
-    mask, measure = screen.queue().jobs
+    mask, measure = controller.add_template(new, _template(tmp_path))
     assert (mask.module, measure.module) == ("mask", "measure")
     assert measure.depends_on == [mask.id]
     stored = bt._read_job_settings(mask)
@@ -102,14 +101,16 @@ def test_one_folder_makes_a_mask_job_and_a_chained_measure_job(screen, tmp_path)
     assert stored["nucleus_background"] == 100
     assert stored["pathogen_channel"] == 2
     assert bt._read_job_settings(measure)["src"] == str(new)
-    assert screen._template_jobs.count() == 2
+    assert (mask.origin, mask.source) == ("template", str(new))
+    assert Path(mask.base_settings).is_file()
 
 
-def test_three_folders_make_three_job_pairs(screen, tmp_path):
-    screen._import_template(str(_template(tmp_path)))
+def test_three_folders_make_three_job_pairs(controller, tmp_path):
+    run = _template(tmp_path)
     folders = [str(_plate(tmp_path, f"plate_{n}")) for n in "cde"]
-    assert screen._add_template_folders(folders) == 3
-    jobs = screen.queue().jobs
+    for folder in folders:
+        assert len(controller.add_template(folder, run)) == 2
+    jobs = controller.queue().jobs
     assert [j.module for j in jobs] == ["mask", "measure"] * 3
     for mask, measure in zip(jobs[::2], jobs[1::2]):
         assert measure.depends_on == [mask.id]
@@ -117,17 +118,19 @@ def test_three_folders_make_three_job_pairs(screen, tmp_path):
     assert sorted(bt._read_job_settings(j)["src"] for j in jobs[::2]) == sorted(folders)
 
 
-def test_a_folder_that_does_not_match_is_refused_in_plain_words(screen, tmp_path):
-    screen._import_template(str(_template(tmp_path)))
+def test_a_folder_that_does_not_match_is_refused_in_plain_words(controller, tmp_path):
+    run = _template(tmp_path)
     fewer = _plate(tmp_path, "two_channels", channels=(1, 2), shape=(32, 32))
     other = _plate(tmp_path, "other_names", pattern="img_{well}_c{channel}.tif")
-    assert screen._add_template_folders([str(fewer), str(other)]) == 0
-    assert not screen.queue().jobs
-    problems = screen.problems_text()
+    lines = []
+    controller.console_text.connect(lambda _j, text, _e: lines.append(text))
+    assert controller.add_template(fewer, run) == []
+    assert controller.add_template(other, run) == []
+    assert not controller.queue().jobs
+    problems = "\n".join(lines)
     assert "The channels differ: the template has 1, 2, 3, this folder has 1, 2." in problems
     assert "The image size differs" in problems
     assert "do not follow the file-name pattern of the template (cq1)" in problems
-    assert screen.last_error
     assert not list((tmp_path / "jobs").glob("*.json"))
 
 
@@ -140,42 +143,29 @@ def test_the_pixel_type_and_z_planes_are_checked(tmp_path):
     assert any("z planes differ" in p for p in bt._check_template_folder(template, stacks))
 
 
-def test_the_queue_runs_mask_before_measure(screen, tmp_path):
-    screen._import_template(str(_template(tmp_path)))
-    screen._add_template_folders([str(_plate(tmp_path, "plate_b"))])
-    assert screen.run()
-    assert [module for _id, module in screen._runner.calls] == ["mask", "measure"]
-    assert all(j.status == bt.STATUS_SUCCESS for j in screen.queue().jobs)
-
-
-def test_the_drop_sections_take_a_run_folder_and_image_folders(screen, tmp_path):
-    from spacr.qt.dnd_handlers import _TemplateJobsDropHandler, _TemplateRunDropHandler
-
-    run = _template(tmp_path)
-    raw = _plate(tmp_path, "plate_b")
-    assert _TemplateRunDropHandler().can_accept(run)
-    assert not _TemplateRunDropHandler().can_accept(raw)
-    _TemplateRunDropHandler().apply(run, screen)
-    assert screen._template is not None
-    assert _TemplateJobsDropHandler().apply_all([raw], screen)
-    assert len(screen.queue().jobs) == 2
+def test_the_queue_runs_mask_before_measure(controller, tmp_path):
+    controller.add_template(_plate(tmp_path, "plate_b"), _template(tmp_path))
+    assert controller.request_run_from(controller.queue().jobs[0].id) == 2
+    assert [module for _id, module in controller._runner.calls] == ["mask", "measure"]
+    assert all(j.status == bt.STATUS_SUCCESS for j in controller.queue().jobs)
 
 
 def test_editing_a_job_on_its_module_screen_saves_to_the_job(qtbot, qt_theme_applied,
-                                                             tmp_path):
+                                                             tmp_path, monkeypatch):
     from spacr.qt import app as qt_app
+    from spacr.qt.job_queue import JobQueueController
 
+    monkeypatch.setenv("SPACR_HOME", str(tmp_path / "home"))
     window = qt_app.MainWindow()
     qtbot.addWidget(window)
+    window._job_queue = JobQueueController(window, threaded=False, runner=FakeRunner(),
+                                           job_dir=str(tmp_path / "jobs"))
     window.open_module("batch")
-    batch = window._screens["batch"]
-    batch._template_job_dir = str(tmp_path / "jobs")
-    batch.set_runner(FakeRunner())
-    assert batch._import_template(str(_template(tmp_path)))
-    batch._add_template_folders([str(_plate(tmp_path, "plate_b"))])
-    mask = batch.queue().jobs[0]
+    queue = window.job_queue()
+    queue.add_template(_plate(tmp_path, "plate_b"), _template(tmp_path))
+    mask = queue.queue().jobs[0]
 
-    batch._template_jobs.itemClicked.emit(batch._template_jobs.item(0))
+    queue.open_job_editor(mask.id)
     screen = window._screens["mask"]
     model = screen._settings_model
     assert model.collect()["nucleus_background"] == 100

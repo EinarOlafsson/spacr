@@ -1,1301 +1,1085 @@
-"""Batch Runner — the Tools module that runs a queue of jobs unattended.
+"""Job queue — run modules on source folders one after another while you keep adding jobs.
 
-The Plate Queue chains *plates* through *one* pipeline. This screen is the
-other axis: arbitrary ``(module, settings)`` jobs in any order —
-``Mask → Measure → Classify (CV) → Classify (ML)``, then the same four again
-with a different diameter, then a fifth plate's Mask — built, validated, saved
-to a file and run unattended.
+Drop a source folder anywhere on this screen and it becomes one job. Each job
+is a module, a source folder and the settings the module runs with; the jobs
+run one at a time, each in its own process, and the queue keeps accepting more
+while it runs.
 
-The screen is deliberately thin. Everything it knows about a queue it learns
-from :mod:`spacr.batch`, which is headless, torch-free and tested without Qt.
-This file is only the part that has to be a GUI: pick a module and a settings
-file, duplicate a job and edit it, reorder, validate, save/load, run, and watch
-per-job status, progress and log.
+The queue itself lives on the main window
+(:class:`spacr.qt.job_queue.JobQueueController`); this screen only draws it, so
+rebuilding the screen (font scale, language) loses nothing and "Add job" works
+while the screen has never been built. Everything the queue knows comes from
+:mod:`spacr.batch`, which is headless and tested without Qt.
 
 Three decisions are visible to the user:
 
-* **Jobs are validated when they are added, not when they run.** A job whose
-  settings file is missing, whose ``src`` is misspelled or whose module is
-  GUI-only is refused at the Add button, with the reason inline, instead of
-  failing when the queue reaches it.
-* **No modal dialogs, ever.** Every failure lands in the inline problems pane
-  and in :attr:`BatchScreen.last_error`. A ``QMessageBox`` hangs a headless
-  run (it did, in ``MakeMasksScreen``), and this screen is exercised headlessly.
-* **The run happens off the GUI thread, and its completion handler comes back
-  onto it.** ``PipelineWorker.finished`` is emitted *in the worker thread*;
-  every widget-mutating receiver therefore uses an explicit queued connection
-  to a bound method of this GUI-thread widget.
-
-Jobs run one at a time — they compete for one GPU — and each one is its own
-``spacr-run`` process, so a segfault in cellpose kills that job rather than
-this window.
+* **A job is added first and checked when you run it.** A folder you drop has
+  no channel chosen yet, so refusing it would refuse every drop. The row says
+  "Needs settings" and Run lists every problem in the console.
+* **No modal dialogs, ever.** Every message lands in the console, and every
+  popup (Table, Delta, Import template) opens without blocking. A
+  ``QMessageBox`` hangs a headless run (it did, in ``MakeMasksScreen``).
+* **A running job is locked.** Its module, settings, position and removal are
+  disabled until it finishes, so a run never reads half-edited settings.
 """
 from __future__ import annotations
 
+import json
 import os
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence
 
-from PySide6.QtCore import QEvent, QObject, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QMimeData, QPoint, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QDrag, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
+    QDialog,
     QFileDialog,
     QFrame,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
-    QListWidget,
-    QListWidgetItem,
+    QMenu,
     QPlainTextEdit,
     QPushButton,
-    QSizePolicy,
-    QSpinBox,
+    QScrollArea,
     QTableWidget,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from ... import batch as bt
-from ...cli import MODULES
-from ..bridge import make_thread
 from ..i18n import tr
-from ..theme import SPACING, active_palette
-from ..widgets import Divider
+from ..job_queue import (EDITABLE_STATUSES, LOCKED_TIP, JobQueueController,
+                         module_label)
+from ..theme import SPACING, active_palette, register_widget_qss
 from ..widgets.collapsible_splitter import CollapsibleSplitter
-from ..widgets.sortable_table import (SORT_KEY_ROLE, _spare_items,
-                                      _spare_table_item, install_sorting,
-                                      table_item)
+from ..widgets.eliding import ElidingLabel
+from ..widgets.sortable_table import install_sorting, table_item
 
-__all__ = ["BatchScreen", "COLUMNS", "ON_ERROR_LABELS", "STATUS_COLOURS"]
+__all__ = ["JobQueueScreen", "BatchScreen", "JobRow", "JobList", "DragHandle",
+           "JobSettingsTableDialog", "TemplateImportDialog", "JOB_MIME",
+           "STATUS_WORDS"]
 
+#: the mime type of a job row being dragged to a new place
+JOB_MIME = "application/x-spacr-job-id"
 
-#: Table columns, in order.
-COLUMNS: Tuple[str, ...] = (
-    "#", "Job", "Module", "Label", "After", "Status", "Time", "Log",
-)
-
-#: What the on-error combo offers, mapping label to ``run_queue(on_error=...)``.
-ON_ERROR_LABELS: Tuple[Tuple[str, str], ...] = (
-    ("Continue with the jobs that don't depend on it", "continue"),
-    ("Stop the queue at the first failure", "stop"),
-)
-
-#: Per-status colours. ``skipped`` is deliberately not the failure colour: it
-#: is not a failure, it is a job that was correctly never run.
-STATUS_COLOURS: Dict[str, str] = {
-    bt.STATUS_PENDING: "fg_muted",
-    bt.STATUS_RUNNING: "info",
-    bt.STATUS_SUCCESS: "success",
-    bt.STATUS_FAILED: "error",
-    bt.STATUS_SKIPPED: "warning",
-    bt.STATUS_NOT_RUN: "fg_dim",
+#: What the status label says for each job status.
+STATUS_WORDS: Dict[str, str] = {
+    bt.STATUS_PENDING: "",
+    bt.STATUS_RUNNING: "Running",
+    bt.STATUS_SUCCESS: "Done",
+    bt.STATUS_FAILED: "Failed",
+    bt.STATUS_SKIPPED: "Skipped",
+    bt.STATUS_NOT_RUN: "Not run",
 }
 
 _LOG_TAIL_BYTES = 200_000
 
 
-class _CloseDrain(QObject):
-    """Event filter that drains a screen's queue run when the screen closes.
+def _job_row_qss(palette, opacity=None) -> str:
+    """The Job queue row: a rounded blue band with white text.
 
-    :param screen: the BatchScreen to watch.
+    White on ``accent_lo`` reaches about 4:1; ``accent`` only about 2.9:1.
+
+    :param palette: the active palette.
+    :param opacity: the page opacity; unused, the rows are solid.
+    :returns: the QSS.
+    """
+    lo, hi = palette["accent_lo"], palette["accent_hi"]
+    white = "#FFFFFF"
+    return f"""
+    QFrame#JobQueueRow {{
+        background: {lo};
+        border: 1px solid {lo};
+        border-radius: 8px;
+    }}
+    QFrame#JobQueueRow[running="true"] {{ border: 2px solid {hi}; }}
+    QFrame#JobQueueRow[selected="true"] {{ border: 1px solid {white}; }}
+    QFrame#JobQueueRow[selected="true"][running="true"] {{ border: 2px solid {hi}; }}
+    QFrame#JobQueueRow QLabel {{ color: {white}; background: transparent; }}
+    QFrame#JobQueueRow QLabel#JobQueueBang {{
+        color: {lo}; background: {white}; border-radius: 8px;
+        padding: 0px 6px; font-weight: bold;
+    }}
+    QFrame#JobQueueRow QPushButton, QFrame#JobQueueRow QToolButton,
+    QFrame#JobQueueRow QComboBox {{
+        color: {white};
+        background: rgba(255, 255, 255, 36);
+        border: 1px solid rgba(255, 255, 255, 110);
+        border-radius: 4px;
+        padding: 2px 8px;
+    }}
+    QFrame#JobQueueRow QPushButton:hover, QFrame#JobQueueRow QToolButton:hover,
+    QFrame#JobQueueRow QComboBox:hover {{
+        background: rgba(255, 255, 255, 70);
+    }}
+    QFrame#JobQueueRow QPushButton:disabled, QFrame#JobQueueRow QToolButton:disabled,
+    QFrame#JobQueueRow QComboBox:disabled {{
+        color: rgba(255, 255, 255, 140);
+        background: rgba(255, 255, 255, 14);
+        border: 1px solid rgba(255, 255, 255, 50);
+    }}
+    QFrame#JobQueueRow QComboBox QAbstractItemView {{
+        color: {palette['fg']}; background: {palette['surface_hi']};
+        selection-background-color: {lo}; selection-color: {white};
+    }}
     """
 
-    def __init__(self, screen):
-        """Parent the filter to ``screen`` so it goes when the screen does.
 
-        :param screen: the BatchScreen to watch.
-        """
-        super().__init__(screen)
-        self._screen = screen
-
-    def eventFilter(self, watched, event):  # noqa: N802 - Qt name
-        """Drain the screen's jobs on its close event; never consume the event.
-
-        :param watched: the object the event was sent to.
-        :param event: the event.
-        :returns: ``False``, so the close carries on as usual.
-        """
-        if event.type() == QEvent.Close and watched is self._screen:
-            self._screen._drain_jobs()
-        return False
+register_widget_qss("JobQueueRow", _job_row_qss, replace=True)
 
 
-class BatchScreen(QWidget):
-    """Build a queue of module+settings jobs, validate it, and run it overnight.
+class DragHandle(QWidget):
+    """Three short white bars at the left of a row; drag them to move the job.
 
-    :param parent: parent widget.
-    :param threaded: run the queue on a worker thread (the default). Tests
-        pass ``False`` for deterministic, synchronous behaviour.
-    :param runner: ``(job, settings_path, log_path) -> exit_code``, forwarded
-        to :func:`spacr.batch.run_queue`. Defaults to
-        :func:`spacr.batch.subprocess_runner` — one child process per job.
-        Tests inject a fake so nothing real is ever segmented.
-    :ivar last_error: text of the most recent failure, ``""`` when the last
-        operation succeeded. Errors are *only* ever reported here and in the
-        inline panes — never in a modal dialog.
-    :ivar settled_thread: the thread the completion handler last ran on.
-        Exists so a test can prove it was the GUI thread.
+    :param job_id: the job the handle belongs to.
+    :param parent: the row.
     """
 
-    #: emitted with the job count whenever the queue is edited
-    queue_changed = Signal(int)
-    #: emitted with (job_id, status) on every per-job transition
-    job_status_changed = Signal(str, str)
-    #: emitted when the whole queue finishes; True when nothing failed,
-    #: nothing was skipped and nothing came back partial
-    queue_finished = Signal(bool)
-
-    #: private. Re-emitted from the worker thread purely to hop onto the GUI
-    #: thread — see :meth:`_on_progress`.
-    _progress_relayed = Signal(object)
-    def __init__(self, parent=None, threaded: bool = True,
-                 runner: Optional[Callable[[Any, str, str], int]] = None):
-        """Build the screen, arm its drop zone and start the elapsed-time tick.
-
-        :param parent: parent widget, or ``None``.
-        :param threaded: run the queue on a worker thread. Set ``False`` in
-            tests so ``run`` finishes before it returns.
-        :param runner: callable invoked per job as ``(job, settings, log_path)``
-            returning an exit code; ``None`` uses the module's own runner.
-        """
+    def __init__(self, job_id: str, parent=None):
+        """Draw the three bars, 10 px long, 2 px thick, 3 px apart."""
         super().__init__(parent)
-        self._threaded = bool(threaded)
-        self._runner = runner
-        self._queue = bt.Queue(name="queue")
-        self._path: str = ""
-        self._busy = False
-        self._stop_requested = False
-        self._result: Optional[bt.QueueResult] = None
-        self._problems: List[bt.Problem] = []
-        self._template: Optional[bt._TemplateRun] = None
-        self._template_job_dir: str = ""
-        self._jobs: List[tuple] = []
-        self._close_drain = _CloseDrain(self)
-        self.installEventFilter(self._close_drain)
-        self._pending: List[Dict[str, Any]] = []
-        self._thread = None
-        self._worker = None
-        self.last_error: str = ""
-        self.settled_thread: Optional[QThread] = None
+        self._job_id = job_id
+        self._press: Optional[QPoint] = None
+        self.setFixedSize(14, 12)
+        self.setCursor(Qt.OpenHandCursor)
+        self.setToolTip(tr("Drag to move this job."))
 
-        self._progress_relayed.connect(
-            self._on_progress, Qt.QueuedConnection)
+    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt name
+        """Paint the bars, dimmed while the handle is disabled."""
+        painter = QPainter(self)
+        colour = QColor("#FFFFFF")
+        colour.setAlphaF(1.0 if self.isEnabled() else 0.4)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(colour)
+        for n in range(3):
+            painter.drawRect(2, n * 5, 10, 2)
 
-        self._build_ui()
-        from ..dnd import install_dropzone
-        from ..dnd_handlers import get_handler
-        install_dropzone(self, get_handler("batch"), self)
-        from ..dnd_handlers import _TemplateJobsDropHandler, _TemplateRunDropHandler
-        install_dropzone(self._template_card, _TemplateRunDropHandler(), self)
-        install_dropzone(self._jobs_card, _TemplateJobsDropHandler(), self)
-        self._refresh_table()
-        self._update_controls()
-        self._set_status("Add a job: pick a module and the settings file you "
-                         "would run it with.")
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt name
+        """Remember where the press began."""
+        if event.button() == Qt.LeftButton and self.isEnabled():
+            self._press = event.position().toPoint()
+            self.setCursor(Qt.ClosedHandCursor)
+        super().mousePressEvent(event)
 
-        self._tick = QTimer(self)
-        self._tick.setInterval(1000)
-        self._tick.timeout.connect(self._refresh_running_row)
-        self._tick.start()
-        from .settings_model import retarget_field_tooltips
-        retarget_field_tooltips(self)
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802 - Qt name
+        """Start a drag once the pointer has moved far enough."""
+        from PySide6.QtWidgets import QApplication
 
+        if (self._press is None or not (event.buttons() & Qt.LeftButton)
+                or (event.position().toPoint() - self._press).manhattanLength()
+                < QApplication.startDragDistance()):
+            return
+        self._press = None
+        self.start_drag()
 
-    def _build_ui(self) -> None:
-        """Lay out the job editor, the queue toolbar, the run controls and the panes."""
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(SPACING["lg"], SPACING["lg"],
-                                 SPACING["lg"], SPACING["lg"])
-        outer.setSpacing(SPACING["md"])
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt name
+        """End a press that never became a drag."""
+        self._press = None
+        self.setCursor(Qt.OpenHandCursor)
+        super().mouseReleaseEvent(event)
 
-        title = QLabel("Batch Runner")
-        title.setObjectName("DisplayHeading")
-        outer.addWidget(title)
-
-        subtitle = QLabel(
-            "Configure modules in any order with independent settings and "
-            "execute them sequentially without supervision, for example "
-            "Mask → Measure → Classify followed by another configuration. "
-            "Each job is validated when added, the queue persists across a "
-            "restart, and jobs whose inputs failed are skipped to prevent use "
-            "of incomplete results. Jobs execute sequentially to preserve "
-            "dependency order and prevent resource contention.")
-        subtitle.setObjectName("Muted")
-        subtitle.setWordWrap(True)
-        outer.addWidget(subtitle)
-
-        outer.addWidget(Divider())
-        self._build_template_ui(outer)
-
-        edit = QHBoxLayout()
-        edit.setSpacing(SPACING["sm"])
-        edit.addWidget(QLabel("Module", self))
-        self._module_combo = QComboBox(self)
-        for key in sorted(MODULES):
-            self._module_combo.addItem(key, key)
-            self._module_combo.setItemData(self._module_combo.count() - 1,
-                                           MODULES[key].summary, Qt.ToolTipRole)
-        self._module_combo.setMinimumWidth(150)
-        edit.addWidget(self._module_combo)
-
-        self._settings_edit = QLineEdit(self)
-        self._settings_edit.setPlaceholderText(
-            "Settings file")
-        self._settings_edit.setToolTip("…/settings/gen_mask_settings.csv — the settings file this job runs with")
-        self._settings_edit.setClearButtonEnabled(True)
-        self._settings_edit.returnPressed.connect(self._on_add_clicked)
-        edit.addWidget(self._settings_edit, 1)
-
-        self._btn_pick = QPushButton("Choose settings…", self)
-        self._btn_pick.clicked.connect(self._pick_settings_file)
-        edit.addWidget(self._btn_pick)
-        outer.addLayout(edit)
-
-        edit2 = QHBoxLayout()
-        edit2.setSpacing(SPACING["sm"])
-        self._label_edit = QLineEdit(self)
-        self._label_edit.setPlaceholderText("Label (optional)")
-        self._label_edit.setToolTip("Label (optional) — e.g. 'plate 3 mask, 30 px'")
-        edit2.addWidget(self._label_edit, 1)
-        self._depends_edit = QLineEdit(self)
-        self._depends_edit.setPlaceholderText(
-            "Run after (optional)")
-        self._depends_edit.setToolTip("After (optional) — job ids, comma separated; this job is skipped if they fail")
-        edit2.addWidget(self._depends_edit, 1)
-        self._overrides_edit = QLineEdit(self)
-        self._overrides_edit.setPlaceholderText(
-            "Overrides (optional)")
-        self._overrides_edit.setToolTip("Overrides (optional) — key=value, comma separated")
-        edit2.addWidget(self._overrides_edit, 1)
-        self._btn_add = QPushButton("Add job", self)
-        self._btn_add.clicked.connect(self._on_add_clicked)
-        edit2.addWidget(self._btn_add)
-        outer.addLayout(edit2)
-
-        bar = QHBoxLayout()
-        bar.setSpacing(SPACING["sm"])
-        self._btn_dup = QPushButton("Duplicate", self)
-        self._btn_dup.setToolTip("Copy the selected job so you can edit the copy, "
-                                 "for example to vary one setting.")
-        self._btn_dup.clicked.connect(self.duplicate_selected)
-        self._btn_remove = QPushButton("Remove", self)
-        self._btn_remove.clicked.connect(self.remove_selected)
-        self._btn_up = QPushButton("Move up", self)
-        self._btn_up.clicked.connect(lambda: self.move_selected(-1))
-        self._btn_down = QPushButton("Move down", self)
-        self._btn_down.clicked.connect(lambda: self.move_selected(1))
-        self._btn_validate = QPushButton("Validate", self)
-        self._btn_validate.clicked.connect(self.validate_now)
-        self._btn_load = QPushButton("Load queue…", self)
-        self._btn_load.clicked.connect(self._pick_queue_to_load)
-        self._btn_save = QPushButton("Save queue…", self)
-        self._btn_save.clicked.connect(self._pick_queue_to_save)
-        for button in (self._btn_dup, self._btn_remove, self._btn_up,
-                       self._btn_down, self._btn_validate, self._btn_load,
-                       self._btn_save):
-            bar.addWidget(button)
-        bar.addStretch(1)
-        outer.addLayout(bar)
-
-        run_row = QHBoxLayout()
-        run_row.setSpacing(SPACING["sm"])
-        run_row.addWidget(QLabel("On failure", self))
-        self._on_error_combo = QComboBox(self)
-        for label, value in ON_ERROR_LABELS:
-            self._on_error_combo.addItem(label, value)
-        run_row.addWidget(self._on_error_combo)
-        run_row.addWidget(QLabel("Stop after", self))
-        self._threshold_spin = QSpinBox(self)
-        self._threshold_spin.setRange(0, 99)
-        self._threshold_spin.setValue(3)
-        self._threshold_spin.setSuffix(" failures in a row")
-        self._threshold_spin.setToolTip(
-            "Stop the queue after this many failed jobs in a row; consecutive "
-            "failures usually share a cause that would also fail the remaining "
-            "jobs. 0 disables the check.")
-        run_row.addWidget(self._threshold_spin)
-        run_row.addStretch(1)
-        self._btn_run = QPushButton("Run queue", self)
-        self._btn_run.clicked.connect(self.run)
-        self._btn_stop = QPushButton("Stop", self)
-        self._btn_stop.clicked.connect(self.stop)
-        run_row.addWidget(self._btn_run)
-        run_row.addWidget(self._btn_stop)
-        outer.addLayout(run_row)
-
-        from ..widgets.eliding import ProgressLine
-
-        self._progress = ProgressLine(self, detail=False)
-        self._progress.setRange(0, 1)
-        self._progress.setValue(0)
-        self._progress.setTextVisible(True)
-        self._progress.setFormat("%v / %m jobs")
-        outer.addWidget(self._progress)
-
-        split = CollapsibleSplitter(Qt.Vertical, self,
-                                    persist_key="batch::body")
-
-        self._table = QTableWidget()
-        install_sorting(self._table)
-        self._table.setColumnCount(len(COLUMNS))
-        self._table.setHorizontalHeaderLabels(list(COLUMNS))
-        self._table.verticalHeader().setVisible(False)
-        self._table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self._table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self._table.setSelectionMode(QAbstractItemView.SingleSelection)
-        self._table.horizontalHeader().setStretchLastSection(True)
-        self._table.horizontalHeader().setSectionResizeMode(
-            QHeaderView.ResizeToContents)
-        self._table.horizontalHeader().setSectionResizeMode(
-            COLUMNS.index("Label"), QHeaderView.Stretch)
-        self._table.itemSelectionChanged.connect(self._on_selection_changed)
-        split.add_section(self._table, "Job queue",
-                          persist_key="batch/Job queue", stretch=3)
-
-        self._problems_view = QPlainTextEdit()
-        self._problems_view.setReadOnly(True)
-        self._problems_view.setPlaceholderText(
-            "Validation problems appear here — all of them at once, so the queue "
-            "can be fixed in one pass.")
-        split.add_section(self._problems_view, "Validation problems",
-                          persist_key="batch/Validation problems", stretch=0,
-                          extent=140)
-        self._log_view = QPlainTextEdit()
-        self._log_view.setReadOnly(True)
-        self._log_view.setPlaceholderText(
-            "Select a job to read its own log. Every job writes its own log "
-            "file, so the logs of different jobs are not interleaved.")
-        split.add_section(self._log_view, "Job log",
-                          persist_key="batch/Job log", stretch=2)
-        outer.addWidget(split, 1)
-        self._body_splitter = split
-
-        self._status = QLabel("", self)
-        self._status.setObjectName("Muted")
-        self._status.setWordWrap(True)
-        outer.addWidget(self._status)
+    def start_drag(self) -> None:
+        """Drag this job's row; the drop is handled by :class:`JobList`."""
+        row = self.parent()
+        mime = QMimeData()
+        mime.setData(JOB_MIME, self._job_id.encode("utf-8"))
+        drag = QDrag(self)
+        drag.setMimeData(mime)
+        if row is not None:
+            drag.setPixmap(row.grab().scaledToWidth(
+                min(row.width(), 420), Qt.SmoothTransformation))
+        drag.exec(Qt.MoveAction)
+        self.setCursor(Qt.OpenHandCursor)
 
 
-    def _build_template_ui(self, outer) -> None:
-        """Lay out the template run section and the jobs section, side by side."""
-        from ..widgets import Card
+class JobRow(QFrame):
+    """One job: a blue rounded band with its module, source, status and buttons.
 
-        row = QHBoxLayout()
-        row.setSpacing(SPACING["md"])
+    :param controller: the Job queue.
+    :param job: the job it draws.
+    :param parent: the list.
+    """
 
-        self._template_card = Card(
-            tr("Template run"),
-            tr("Import a finished run, or drop its folder here. Its module "
-               "settings become the settings of every new job."), self)
-        self._template_card.setObjectName("BatchTemplateSection")
-        template_row = QHBoxLayout()
-        template_row.setSpacing(SPACING["sm"])
-        self._btn_template = QPushButton(tr("Import template run…"), self)
-        self._btn_template.setToolTip(tr(
-            "Choose a finished run folder. Every module settings file in its "
-            "settings folder is read."))
-        self._btn_template.clicked.connect(self._pick_template_run)
-        template_row.addWidget(self._btn_template, 0, Qt.AlignTop)
-        self._template_label = QLabel(tr("No template run imported."), self)
-        self._template_label.setObjectName("Muted")
-        self._template_label.setWordWrap(True)
-        template_row.addWidget(self._template_label, 1)
-        self._template_card.body_layout.addLayout(template_row)
-        self._template_card.body_layout.addStretch(1)
-        row.addWidget(self._template_card, 1, Qt.AlignTop)
-        self._template_card.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+    clicked = Signal(str)
 
-        self._jobs_card = Card(
-            tr("Jobs"),
-            tr("Add new image folders, or drop them here. A folder that matches "
-               "the template becomes one job per module. Click a job to edit it; "
-               "every change is saved to the job."),
-            self)
-        self._jobs_card.setObjectName("BatchJobsSection")
-        jobs_row = QHBoxLayout()
-        jobs_row.setSpacing(SPACING["sm"])
-        self._btn_jobs = QPushButton(tr("Jobs…"), self)
-        self._btn_jobs.setToolTip(tr(
-            "Choose a new image folder. It becomes one job per module of the "
-            "template, once it matches the template."))
-        self._btn_jobs.clicked.connect(self._pick_job_folder)
-        jobs_row.addWidget(self._btn_jobs, 0, Qt.AlignTop)
-        self._template_jobs = QListWidget(self)
-        self._template_jobs.setObjectName("BatchTemplateJobs")
-        self._template_jobs.setMinimumHeight(48)
-        self._template_jobs.setMaximumHeight(96)
-        self._template_jobs.itemClicked.connect(self._on_template_job_clicked)
-        jobs_row.addWidget(self._template_jobs, 1)
-        self._jobs_card.body_layout.addLayout(jobs_row)
-        row.addWidget(self._jobs_card, 1, Qt.AlignTop)
-        self._jobs_card.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
-        outer.addLayout(row)
+    def __init__(self, controller: JobQueueController, job: bt.Job, parent=None):
+        """Build the row for ``job``; :meth:`refresh` fills it in."""
+        super().__init__(parent)
+        self._controller = controller
+        self.job_id = job.id
+        self.setObjectName("JobQueueRow")
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self.setProperty("running", False)
+        self.setProperty("selected", False)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(SPACING["md"], SPACING["sm"], SPACING["md"], SPACING["sm"])
+        layout.setSpacing(SPACING["md"])
 
-    def _pick_template_run(self) -> None:
-        """Ask for a finished run folder and import it as the template."""
-        path = QFileDialog.getExistingDirectory(
-            self, tr("Choose a finished run folder"), "")
-        if path:
-            self._import_template(path)
+        self.handle = DragHandle(job.id, self)
+        layout.addWidget(self.handle, 0, Qt.AlignVCenter)
 
-    def _pick_job_folder(self) -> None:
-        """Ask for a new image folder and add it as jobs."""
-        path = QFileDialog.getExistingDirectory(
-            self, tr("Choose a new image folder"), "")
-        if path:
-            self._add_template_folders([path])
+        self.module_combo = QComboBox(self)
+        for key in bt.runnable_modules():
+            self.module_combo.addItem(module_label(key), key)
+            self.module_combo.setItemData(
+                self.module_combo.count() - 1, _summary(key), Qt.ToolTipRole)
+        self.module_combo.activated.connect(self._on_module_chosen)
+        layout.addWidget(self.module_combo)
 
-    def _import_template(self, path: str) -> bool:
-        """Read every module settings snapshot of a finished run as the template.
+        self.source_label = ElidingLabel("", self)
+        layout.addWidget(self.source_label, 1)
 
-        :param path: the finished run folder, or its settings folder.
-        :returns: True when the template was imported.
+        self.bang = QLabel("!", self)
+        self.bang.setObjectName("JobQueueBang")
+        self.bang.hide()
+        layout.addWidget(self.bang)
+        self.status_label = QLabel("", self)
+        layout.addWidget(self.status_label)
+
+        self.delta_button = QPushButton(tr("Delta"), self)
+        self.delta_button.clicked.connect(self._on_delta)
+        layout.addWidget(self.delta_button)
+
+        self.settings_button = QToolButton(self)
+        self.settings_button.setText(tr("Settings"))
+        self.settings_button.setPopupMode(QToolButton.InstantPopup)
+        menu = QMenu(self.settings_button)
+        self.act_import = menu.addAction(tr("Import…"))
+        self.act_table = menu.addAction(tr("Table…"))
+        self.act_module = menu.addAction(tr("Module"))
+        self.act_import.triggered.connect(self._on_import)
+        self.act_table.triggered.connect(self._on_table)
+        self.act_module.triggered.connect(self._on_module)
+        self.settings_button.setMenu(menu)
+        layout.addWidget(self.settings_button)
+
+        self.run_button = QToolButton(self)
+        self.run_button.setText(tr("Run"))
+        self.run_button.setPopupMode(QToolButton.MenuButtonPopup)
+        run_menu = QMenu(self.run_button)
+        self.act_duplicate = run_menu.addAction(tr("Duplicate"))
+        self.act_run_below = run_menu.addAction(tr("Run this and every job below"))
+        self.act_remove = run_menu.addAction(tr("Remove"))
+        self.act_duplicate.triggered.connect(
+            lambda: self._controller.duplicate(self.job_id))
+        self.act_run_below.triggered.connect(
+            lambda: self._controller.request_run_from(self.job_id))
+        self.act_remove.triggered.connect(
+            lambda: self._controller.remove(self.job_id))
+        self.run_button.setMenu(run_menu)
+        self.run_button.clicked.connect(self._on_run_clicked)
+        layout.addWidget(self.run_button)
+        self.refresh(job)
+
+    # --------------------------------------------------------------- drawing
+
+    def refresh(self, job: bt.Job, selected: Optional[bool] = None) -> None:
+        """Draw the current state of ``job``.
+
+        :param job: the job.
+        :param selected: whether this row is the selected one, or None to keep.
         """
+        ctl = self._controller
+        running = ctl.running_id() == job.id
+        waiting = job.id in ctl.waiting()
+        locked = running or waiting
+        editable = job.status in EDITABLE_STATUSES and not locked
+        index = self.module_combo.findData(job.module)
+        if index >= 0 and index != self.module_combo.currentIndex():
+            self.module_combo.setCurrentIndex(index)
+        self.source_label.setText(job.source or tr("(no source folder)"))
+        self.source_label.setToolTip(job.source or "")
+        self._set_flag("running", running)
+        if selected is not None:
+            self._set_flag("selected", selected)
+
+        self.bang.setVisible(job.status == bt.STATUS_FAILED)
+        self.bang.setToolTip(job.error)
+        self.status_label.setText(self.status_text(job, running, waiting))
+        self.status_label.setToolTip(job.error)
+
+        movable = (job.status in EDITABLE_STATUSES) and not locked
+        self.handle.setEnabled(movable)
+        self.handle.setCursor(Qt.OpenHandCursor if movable else Qt.ArrowCursor)
+        can_retarget = editable and job.status in (bt.STATUS_PENDING, bt.STATUS_NOT_RUN)
+        self.module_combo.setEnabled(can_retarget)
+        self.module_combo.setToolTip(LOCKED_TIP if locked else tr(
+            "The module this job runs. To run the folder with another module, "
+            "use Duplicate."))
+        self.settings_button.setEnabled(not locked)
+        self.settings_button.setToolTip(LOCKED_TIP if locked else tr(
+            "Change the settings of this job."))
+        self.act_import.setEnabled(editable)
+        self.act_remove.setEnabled(not locked)
+        self.act_run_below.setEnabled(not locked)
+        self.run_button.setText(tr("Stop") if locked else tr("Run"))
+        self.run_button.setToolTip(
+            tr("Stop this job.") if running else
+            tr("Take this job off the run list.") if waiting else
+            tr("Run this job when nothing else is running."))
+        has_delta = bool(ctl.settings_delta(job.id))
+        self.delta_button.setEnabled(has_delta)
+        self.delta_button.setToolTip(
+            tr("Settings before and after your changes") if has_delta
+            else tr("No changes"))
+
+    def status_text(self, job: bt.Job, running: bool, waiting: bool) -> str:
+        """The words in the status label for ``job``."""
+        if running:
+            return tr("Running") + " " + bt.fmt_duration(job.elapsed_s)
+        if waiting:
+            return tr("Waiting")
+        if job.status == bt.STATUS_SUCCESS:
+            word = tr("Done")
+            if job.is_partial:
+                word = tr("Done (partial)")
+            return f"{word} {bt.fmt_duration(job.duration_s)}".strip()
+        if job.status == bt.STATUS_PENDING:
+            return tr("Needs settings") if self._needs_settings(job) else ""
+        return tr(STATUS_WORDS.get(job.status, job.status))
+
+    def _needs_settings(self, job: bt.Job) -> bool:
+        """True when running the job now would be refused."""
         try:
-            template = bt._read_template_run(path)
-        except bt._TemplateError as exc:
-            self._set_status(str(exc), error=True)
+            return any(p.is_error for p in bt.validate_job(job, self._controller.queue()))
+        except Exception:  # noqa: BLE001 - a row must always draw
             return False
-        self._template = template
-        names = ", ".join(m.capitalize() for m in template.modules)
-        text = tr("{folder}: {modules}.", folder=template.root, modules=names)
-        if template.skipped:
-            text += " " + tr("Not read: {names}.", names=", ".join(template.skipped))
-        self._template_label.setText(text)
-        self._template_label.setToolTip("\n".join(
-            f"{m}: {template.files[m]}" for m in template.modules))
-        self._set_status(tr(
-            "Imported the template run {folder} with {count} module(s). Add new "
-            "image folders as jobs.", folder=os.path.basename(template.root),
-            count=len(template.modules)))
-        self._update_controls()
-        return True
 
-    def _add_template_folders(self, paths: Sequence[str]) -> int:
-        """Add each folder as one job per template module, if it matches.
+    def _set_flag(self, name: str, value: bool) -> None:
+        """Set a dynamic property the stylesheet selects on, and repolish."""
+        if bool(self.property(name)) == bool(value):
+            return
+        self.setProperty(name, bool(value))
+        self.style().unpolish(self)
+        self.style().polish(self)
 
-        :param paths: the new image folders.
-        :returns: how many folders became jobs.
-        """
-        if self._template is None:
-            self._set_status(tr(
-                "Import a template run first; new folders are checked against it."),
-                error=True)
-            return 0
-        if self._busy:
-            self._set_status(tr("The queue is running; add jobs after it stops."),
-                             error=True)
-            return 0
-        added = 0
-        refused: List[str] = []
-        for path in paths:
-            try:
-                jobs = bt._add_template_jobs(self._queue, self._template, path,
-                                           directory=self._template_job_dir or None)
-            except bt._TemplateError as exc:
-                refused.append(tr("{folder} was not added:", folder=path) + "\n"
-                               + "\n".join(f"  - {line}" for line in str(exc).splitlines()))
-                continue
-            added += 1
-            for job in jobs:
-                self.job_status_changed.emit(job.id, job.status)
-        self._size_progress()
-        self._refresh_table()
-        self._update_controls()
-        self.queue_changed.emit(len(self._queue))
-        if refused:
-            self._show_problems_text("\n\n".join(refused))
-            self._set_status(tr(
-                "{added} of {total} folder(s) added as jobs; the others do not "
-                "match the template, see the problems above.",
-                added=added, total=len(paths)), error=True)
+    def tick(self, job: bt.Job) -> None:
+        """Update the elapsed time of a running job, and only that label."""
+        if self._controller.running_id() == job.id:
+            self.status_label.setText(self.status_text(job, True, False))
+
+    # --------------------------------------------------------------- actions
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt name
+        """Select this row."""
+        self.clicked.emit(self.job_id)
+        super().mousePressEvent(event)
+
+    def _on_module_chosen(self, _index: int) -> None:
+        """Retarget the job to the chosen module."""
+        key = self.module_combo.currentData()
+        if key:
+            self._controller.set_module(self.job_id, str(key))
+            job = self._controller.queue().find(self.job_id)
+            if job is not None:
+                self.refresh(job)
+
+    def _on_run_clicked(self) -> None:
+        """Run, or stop, this job."""
+        if self._controller.is_locked(self.job_id):
+            self._controller.stop(self.job_id)
         else:
-            self.validate_now(quiet=True)
-            self._set_status(tr("{added} folder(s) added as jobs.", added=added))
-        return added
+            self._controller.request_run(self.job_id)
 
-    def _template_job_list(self) -> List[bt.Job]:
-        """The queued jobs that keep their settings as template jobs."""
-        directory = self._template_job_dir or None
-        return [job for job in self._queue.jobs
-                if bt._is_template_job(job, directory)]
+    def _screen(self):
+        """The Job queue screen this row is on."""
+        widget = self.parent()
+        while widget is not None and not isinstance(widget, JobQueueScreen):
+            widget = widget.parent()
+        return widget
 
-    def _refresh_template_jobs(self) -> None:
-        """Rebuild the jobs list from the queue."""
-        self._template_jobs.clear()
-        for job in self._template_job_list():
-            text = f"{job.id}:  {job.label}"
-            if job.depends_on:
-                text += "  " + tr("(after {jobs})", jobs=", ".join(job.depends_on))
-            item = QListWidgetItem(text)
-            item.setData(Qt.UserRole, job.id)
-            item.setToolTip(job.settings_path)
-            self._template_jobs.addItem(item)
+    def _on_delta(self) -> None:
+        """Open the before/after popup."""
+        screen = self._screen()
+        if screen is not None:
+            screen.open_delta(self.job_id)
 
-    def _on_template_job_clicked(self, item) -> None:
-        """Open the clicked job on its module screen."""
-        self._open_job_editor(str(item.data(Qt.UserRole) or ""))
+    def _on_table(self) -> None:
+        """Open the settings table popup."""
+        screen = self._screen()
+        if screen is not None:
+            screen.open_table(self.job_id)
 
-    def _open_job_editor(self, job_id: str):
-        """Open a job on its module screen, loaded with the job settings.
+    def _on_import(self) -> None:
+        """Choose an analysed project and copy its settings into the job."""
+        path = QFileDialog.getExistingDirectory(
+            self, tr("Choose an analysed spaCR project"), "")
+        if path:
+            self._controller.import_settings(self.job_id, path)
 
-        Every change made there is saved to the job settings file as it is
-        made, until another job is opened or editing is stopped.
+    def _on_module(self) -> None:
+        """Edit the job on its module screen."""
+        self._controller.open_job_editor(self.job_id)
+
+
+def _summary(key: str) -> str:
+    """The one-line summary of module ``key``, for the combo tooltip."""
+    from ...cli import MODULES
+
+    module = MODULES.get(key)
+    return str(getattr(module, "summary", "") or "")
+
+
+class JobList(QScrollArea):
+    """The rows, top to bottom, and the place they are dropped to reorder.
+
+    Only a job being dragged by its handle is accepted here. Every other drag,
+    in particular files and folders from the file manager, is ignored so that
+    it reaches the screen-wide dropzone.
+
+    :param controller: the Job queue.
+    :param parent: the screen.
+    """
+
+    def __init__(self, controller: JobQueueController, parent=None):
+        """Create the empty list."""
+        super().__init__(parent)
+        self._controller = controller
+        self._rows: Dict[str, JobRow] = {}
+        self._drop_index = -1
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.NoFrame)
+        self.setAcceptDrops(True)
+        body = QWidget()
+        body.setObjectName("JobQueueBody")
+        self._layout = QVBoxLayout(body)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        self._layout.setSpacing(6)
+        self._layout.addStretch(1)
+        self.setWidget(body)
+
+    def rows(self) -> List[JobRow]:
+        """The rows in queue order."""
+        return [self._rows[j.id] for j in self._controller.queue().jobs
+                if j.id in self._rows]
+
+    def row(self, job_id: str) -> Optional[JobRow]:
+        """The row for ``job_id``, or None.
 
         :param job_id: the job.
-        :returns: the module screen, or None when it could not be opened.
         """
-        job = self._queue.find(job_id)
-        if job is None or not job.settings_path:
-            self._set_status(tr("That job has no settings file to edit."), error=True)
-            return None
-        window = self.window()
-        open_module = getattr(window, "open_module", None)
-        screens = getattr(window, "_screens", None)
-        if not callable(open_module) or screens is None:
-            self._set_status(tr(
-                "A job is edited on its module screen, which needs the main "
-                "spaCR window."), error=True)
-            return None
-        try:
-            settings = bt._read_job_settings(job)
-        except Exception as exc:
-            self._set_status(tr("Could not read the job settings: {error}",
-                                error=str(exc).splitlines()[0]), error=True)
-            return None
-        previous = getattr(window, "_batch_job_editor", None)
-        if previous is not None:
-            previous.stop()
-        target = open_module(job.module)
-        screen = screens.get(target)
-        if screen is None or not hasattr(screen, "apply_settings_dict"):
-            self._set_status(tr("The {module} screen could not be opened.",
-                                module=job.module), error=True)
-            return None
-        screen.apply_settings_dict(settings)
-        screen = screens.get(target, screen)
-        editor = _JobEditor(self, job.id, str(getattr(screen, "app_key", target)))
-        window._batch_job_editor = editor
-        editor.show_on(screen)
-        return screen
+        return self._rows.get(job_id)
 
-    def _job_edited(self, job_id: str) -> None:
-        """Refresh after a job settings file changed on its module screen.
+    def rebuild(self, selected: str = "") -> None:
+        """Make the rows match the queue, keeping the rows that still apply."""
+        jobs = self._controller.queue().jobs
+        wanted = {j.id for j in jobs}
+        for job_id in [i for i in self._rows if i not in wanted]:
+            row = self._rows.pop(job_id)
+            row.hide()
+            row.deleteLater()
+        while self._layout.count() > 1:
+            self._layout.takeAt(0)
+        for position, job in enumerate(jobs):
+            row = self._rows.get(job.id)
+            if row is None:
+                row = self._rows[job.id] = JobRow(self._controller, job, self.widget())
+                row.clicked.connect(self._forward_click)
+            self._layout.insertWidget(position, row)
+            row.show()
+            row.refresh(job, selected=(job.id == selected))
 
-        :param job_id: the job that changed.
-        """
-        job = self._queue.find(job_id)
-        if job is None:
-            return
-        self._refresh_table()
-        self.validate_now(quiet=True)
-        self._set_status(tr("Saved a change to {job}.", job=job_id))
+    #: forwarded to the screen
+    row_clicked = Signal(str)
 
-    def queue(self) -> bt.Queue:
-        """The live :class:`spacr.batch.Queue` this screen is editing."""
-        return self._queue
+    def _forward_click(self, job_id: str) -> None:
+        """Tell the screen which row was clicked."""
+        self.row_clicked.emit(job_id)
 
-    def result(self) -> Optional[bt.QueueResult]:
-        """The :class:`spacr.batch.QueueResult` of the last run, or None."""
-        return self._result
+    # ----------------------------------------------------------- dragging
 
-    def add_job(self, module: str = "", settings: str = "", label: str = "",
-                depends_on: Sequence[str] = (), overrides: Sequence[str] = ()) -> bool:
-        """Add one job, validating it now. Problems land inline, never modally.
-
-        :param module: module key; the combo's current value when empty.
-        :param settings: settings file path; the settings box when empty.
-        :param label: display label; derived from the module and src when empty.
-        :param depends_on: ids of jobs that must succeed first.
-        :param overrides: ``key=value`` strings, exactly like ``--set``.
-        :returns: True when the job was added.
-        """
-        settings = (settings if str(settings).strip()
-                    else self._settings_edit.text().strip())
-        job = bt.Job(
-            module=module or self._module_combo.currentData() or "",
-            settings=settings,
-            label=label,
-            depends_on=[d for d in depends_on if d],
-            overrides=[o for o in overrides if o],
-        )
-        try:
-            self._queue.add(job)
-        except bt.QueueError as exc:
-            self._show_problems_text(str(exc))
-            self._set_status(f"{job.module}: not added — see the problems above.",
-                             error=True)
-            return False
-        self._after_edit(f"Added {job.id} ({job.label}).")
-        return True
-
-    def duplicate_selected(self) -> bool:
-        """Copy the selected job, never-run, and select the copy.
-
-        A queue is usually built from one job and several edited copies of
-        it.
-        """
-        job = self.selected_job()
-        if job is None:
-            self._set_status("Select a job to duplicate.", error=True)
-            return False
-        clone = job.copy()
-        clone.label = f"{job.label} (copy)"
-        try:
-            self._queue.add(clone)
-        except bt.QueueError as exc:
-            self._show_problems_text(str(exc))
-            self._set_status("Could not duplicate — see the problems above.",
-                             error=True)
-            return False
-        self._after_edit(f"Duplicated {job.id} as {clone.id}. Edit the copy's "
-                         f"settings or overrides, then run.")
-        self.select_job(clone.id)
-        return True
-
-    def remove_selected(self) -> bool:
-        """Remove the selected job, and any dependency other jobs had on it."""
-        job = self.selected_job()
-        if job is None:
-            self._set_status("Select a job to remove.", error=True)
-            return False
-        if self._busy and job.status == bt.STATUS_RUNNING:
-            self._set_status("That job is running — stop the queue first.",
-                             error=True)
-            return False
-        self._queue.remove(job.id)
-        self._after_edit(f"Removed {job.id}.")
-        return True
-
-    def move_selected(self, offset: int) -> bool:
-        """Move the selected job ``offset`` places (negative is earlier).
-
-        :param offset: number of queue places to move the selected job;
-            negative moves it earlier, and the new position is clamped to the
-            queue.
-        """
-        job = self.selected_job()
-        if job is None:
-            self._set_status("Select a job to reorder.", error=True)
-            return False
-        if self._busy:
-            self._set_status("The queue is running — stop it before reordering.",
-                             error=True)
-            return False
-        self._queue.move(job.id, offset)
-        self._after_edit(f"Moved {job.id}.")
-        self.select_job(job.id)
-        return True
-
-    def _size_progress(self) -> None:
-        """Count the queued jobs on the progress bar while nothing runs."""
-        if not self._busy:
-            self._progress.setRange(0, max(1, len(self._queue)))
-
-    def _after_edit(self, message: str) -> None:
-        """Refresh everything an edit touches, then re-validate quietly."""
-        self._size_progress()
-        self._refresh_table()
-        self._update_controls()
-        self.queue_changed.emit(len(self._queue))
-        self._set_status(message)
-        self.validate_now(quiet=True)
-
-
-    def validate_now(self, quiet: bool = False) -> List[bt.Problem]:
-        """Validate the whole queue and show every problem inline at once.
-
-        :param quiet: do not overwrite the status line when the queue is clean.
-        :returns: the problems, errors and warnings mixed.
-        """
-        problems = bt.validate_queue(self._queue)
-        self._problems = problems
-        errors = [p for p in problems if p.is_error]
-        if problems:
-            self._problems_view.setPlainText(bt.format_problems(problems))
+    def dragEnterEvent(self, event) -> None:  # noqa: N802 - Qt name
+        """Accept a job being moved; ignore everything else."""
+        if event.mimeData().hasFormat(JOB_MIME):
+            event.acceptProposedAction()
         else:
-            self._problems_view.setPlainText("")
-        if errors:
-            self._set_status(
-                f"{len(errors)} job(s) cannot run — the queue will not start "
-                f"until they are fixed.", error=True)
-        elif not quiet:
-            warnings = len(problems)
-            self._set_status(
-                f"{len(self._queue)} job(s) ready"
-                + (f", {warnings} warning(s)." if warnings else ", no problems found."))
-        self._update_controls()
-        return problems
+            event.ignore()
 
-    def problems_text(self) -> str:
-        """The inline problems pane (test/introspection helper)."""
-        return self._problems_view.toPlainText()
-
-    def has_errors(self) -> bool:
-        """True when the last validation found something that blocks the run."""
-        return any(p.is_error for p in self._problems)
-
-
-    def save_queue_to(self, path: str) -> bool:
-        """Write the queue to ``path`` atomically. Errors land inline.
-
-        :param path: destination queue JSON file, written by
-            :func:`spacr.batch.save_queue`; on success it also becomes the file
-            the run keeps up to date.
-        """
-        try:
-            bt.save_queue(self._queue, path)
-        except (OSError, bt.QueueError) as exc:
-            self._set_status(f"Could not save the queue: {exc}", error=True)
-            return False
-        self._path = str(path)
-        self._set_status(f"Saved {len(self._queue)} job(s) to {path}. The run "
-                         f"keeps this file up to date, so it can be resumed.")
-        return True
-
-    def load_queue_from(self, path: str) -> bool:
-        """Replace the queue with the one in ``path``. Errors land inline.
-
-        :param path: queue JSON file read with :func:`spacr.batch.load_queue`;
-            on success it also becomes the file the run keeps up to date.
-        """
-        try:
-            queue = bt.load_queue(path)
-        except bt.QueueError as exc:
-            self._show_problems_text(str(exc))
-            self._set_status(f"Could not load {path} — see above.", error=True)
-            return False
-        self._queue = queue
-        self._path = str(path)
-        self._result = None
-        self._refresh_table()
-        self.queue_changed.emit(len(self._queue))
-        self._set_status(f"Loaded {len(self._queue)} job(s) from {path}.")
-        self.validate_now(quiet=True)
-        return True
-
-    def queue_path(self) -> str:
-        """The queue file this screen saves to and resumes from, or ``''``."""
-        return self._path
-
-
-    def set_runner(self, runner: Optional[Callable[[Any, str, str], int]]) -> None:
-        """Replace the per-job runner. None restores the subprocess default.
-
-        :param runner: callable ``runner(job, settings_path, log_path)``
-            returning the job's exit code, passed to
-            :func:`spacr.batch.run_queue` for every job; None lets
-            :func:`~spacr.batch.run_queue` use its subprocess default.
-        """
-        self._runner = runner
-
-    def is_busy(self) -> bool:
-        """True while the queue is running."""
-        return self._busy
-
-    def active_jobs(self) -> int:
-        """How many worker threads are still winding down."""
-        return len(self._jobs)
-
-    def run(self) -> bool:
-        """Validate, then run the queue off the GUI thread.
-
-        :returns: True when the run started (or, unthreaded, completed).
-        """
-        if self._busy:
-            return False
-        if not self._queue.jobs:
-            self._set_status("Nothing to run — add a job first.", error=True)
-            return False
-        problems = self.validate_now(quiet=True)
-        if any(p.is_error for p in problems):
-            self._set_status(
-                "The queue will not start: some jobs cannot run. Every problem "
-                "is listed above — fixing them now is the whole point of "
-                "checking before the night, not during it.", error=True)
-            return False
-
-        self._stop_requested = False
-        self._result = None
-        self._busy = True
-        self._progress.setRange(0, len(self._queue))
-        self._progress.setValue(0)
-        self._update_controls()
-        self._set_status(f"Running {len(self._queue)} job(s), one at a time…")
-
-        box: Dict[str, Any] = {}
-        on_error = self._on_error_combo.currentData() or "continue"
-        max_failures = self._threshold_spin.value()
-
-        def _job(payload: Dict[str, Any]) -> None:
-            """Run the whole plate queue. Off the GUI thread."""
-            payload["result"] = bt.run_queue(
-                self._queue,
-                path=self._path or None,
-                on_error=on_error,
-                max_consecutive_failures=max_failures,
-                on_progress=self._relay_progress,
-                runner=self._runner,
-                stop_flag=lambda: self._stop_requested,
-                echo=False,
-            )
-
-        if not self._threaded:
-            ok = True
-            try:
-                _job(box)
-            except Exception as exc:  # noqa: BLE001 - reported inline, never raised
-                self._on_run_error(exc)
-                ok = False
-            self._pending.append(box)
-            self._on_queue_settled(ok)
-            return ok
-
-        thread, worker = make_thread(_job, box, app_key="batch")
-        self._jobs.append((thread, worker))
-        self._thread, self._worker = thread, worker
-        self._pending.append(box)
-        worker.error.connect(
-            self._on_worker_error_text, Qt.QueuedConnection)
-        worker.finished.connect(
-            self._on_queue_settled, Qt.QueuedConnection)
-        thread.finished.connect(self._retire_finished_jobs)
-        thread.start()
-        return True
-
-    def stop(self) -> bool:
-        """Ask the queue to stop after the job that is currently running.
-
-        Killing a job mid-write would leave exactly the half-written artifact
-        the skip rules exist to avoid, so the running job is always allowed to
-        finish.
-        """
-        if not self._busy:
-            return False
-        self._stop_requested = True
-        self._set_status("Stopping after the current job finishes — killing it "
-                         "would leave a half-written result.")
-        return True
-
-
-    def _relay_progress(self, progress: "bt.Progress") -> None:
-        """Relay a queue progress event onto the widget's owning thread.
-
-        Production runs call this on the worker thread, where emitting the
-        explicitly queued signal is the only safe option. The deterministic
-        synchronous mode calls it on the GUI thread and can update directly,
-        ensuring :meth:`run` returns with its table/log state fully settled.
-        """
-        if QThread.currentThread() is self.thread():
-            self._on_progress(progress)
+    def dragMoveEvent(self, event) -> None:  # noqa: N802 - Qt name
+        """Follow a job being moved; ignore everything else."""
+        if event.mimeData().hasFormat(JOB_MIME):
+            event.acceptProposedAction()
         else:
-            self._progress_relayed.emit(progress)
+            event.ignore()
 
-    def _on_progress(self, progress: "bt.Progress") -> None:
-        """Handle one progress report. Always on the GUI thread."""
-        self._refresh_table()
-        if progress.total:
-            self._progress.setRange(0, progress.total)
-        done = sum(1 for job in self._queue.jobs
-                   if job.status in (bt.STATUS_SUCCESS, bt.STATUS_FAILED,
-                                     bt.STATUS_SKIPPED))
-        self._progress.setValue(done)
-        self._report_to_jobs_window(done, progress)
-        if progress.job_id:
-            job = self._queue.find(progress.job_id)
-            if job is not None:
-                self.job_status_changed.emit(job.id, job.status)
-        if progress.message:
-            self._set_status(progress.message,
-                             error=progress.status in (bt.STATUS_FAILED,
-                                                       bt.STATUS_SKIPPED))
-        if progress.event == "job_started" and progress.job_id:
-            self.select_job(progress.job_id)
-        selected = self.selected_job()
-        if selected is not None:
-            self._load_log(selected)
+    def dragLeaveEvent(self, event) -> None:  # noqa: N802 - Qt name
+        """Forget the drop marker."""
+        self._drop_index = -1
+        super().dragLeaveEvent(event)
 
+    def drop_index_at(self, y: int, dragged: str) -> int:
+        """Where a job dropped at height ``y`` ends up, among the other jobs.
 
-    def _report_to_jobs_window(self, done: int, progress: "bt.Progress") -> None:
-        """Show the queue's own progress on its row of the Jobs window.
-
-        The queue prints nothing itself (each job's output goes to that job's
-        log), so the row would otherwise sit on a busy bar with no line.
-
-        :param done: jobs finished, failed or skipped so far.
-        :param progress: the progress event just received.
+        :param y: the height in the list's body.
+        :param dragged: the id of the job being moved.
         """
-        from ..bridge import _registered_handle
-
-        handle = _registered_handle(self._worker)
-        if handle is None:
-            return
-        total = progress.total or len(self._queue)
-        if total:
-            handle.progress = (int(done), int(total))
-            record = getattr(handle, "run_progress", None)
-            if record is not None:
-                from ..run_progress import ProgressSample
-                record.observe(ProgressSample(done, total))
-        if progress.message:
-            handle.last_line = str(progress.message).strip()[:200]
-        handle.changed.emit()
-
-    def _on_queue_settled(self, ok: bool) -> None:
-        """Finish the run. Always on the GUI thread — see the module docstring."""
-        self.settled_thread = QThread.currentThread()
-        self._busy = False
-        box = self._pending.pop(0) if self._pending else {}
-        result = box.get("result")
-        if isinstance(result, bt.QueueResult):
-            self._result = result
-            self._problems_view.setPlainText(result.summary())
-            counts = self._queue.counts()
-            head = (f"{counts[bt.STATUS_SUCCESS]} ok, {counts[bt.STATUS_FAILED]} failed, "
-                    f"{counts[bt.STATUS_SKIPPED]} skipped")
-            if result.partial:
-                head += f", {len(result.partial)} PARTIAL"
-            self._set_status(
-                f"Queue finished — {head}. {result.stopped_reason}".strip(),
-                error=bool(result.failed or result.partial or result.stopped_reason))
-            ok = bool(ok) and result.ok
-        self._refresh_table()
-        self._progress.setValue(self._progress.maximum())
-        self._update_controls()
-        self.queue_finished.emit(bool(ok))
-
-    def _retire_finished_jobs(self) -> None:
-        """Retire every job whose QThread has stopped. GUI thread only.
-
-        A BOUND METHOD, not a closure — the rule ``make_thread`` states and
-        then relies on for its own ``handle.retire``. With a closure PySide6
-        makes the QThread itself the receiver, and ``make_thread`` connects
-        ``thread.finished -> thread.deleteLater`` FIRST; slots run in
-        connection order, so the DeferredDelete is posted ahead of the
-        closure's metacall and Qt discards queued events for a destroyed
-        receiver. The job was then never retired, ``active_jobs()`` never
-        returned to zero, and every ``waitUntil(active_jobs() == 0)`` sat
-        there until it timed out with the QThread's C++ half already gone.
-
-        It sweeps rather than naming a sender for the same reason: by the
-        time this runs, the emitter may be exactly what is gone, and
-        ``QObject.sender()`` is null for a queued call whose emitter was
-        destroyed.
-        """
-        from ..bridge import thread_has_stopped
-
-        for thread, _worker in list(self._jobs):
-            if thread_has_stopped(thread):
-                self._retire_job(thread)
-
-    def _drain_jobs(self) -> None:
-        """Stop the queue run and wait briefly for each job thread.
-
-        A thread that will not stop is parked by ``drain_thread`` instead of
-        being dropped, so nothing destroys a running QThread or leaves its
-        worker emitting at a deleted widget.
-
-        :returns: None.
-        """
-        from ..bridge import drain_thread
-
-        self._stop_requested = True
-        for thread, worker in list(self._jobs):
-            try:
-                drain_thread(thread, worker, timeout_ms=1500)
-            except (AttributeError, RuntimeError):
+        index = 0
+        for job in self._controller.queue().jobs:
+            row = self._rows.get(job.id)
+            if job.id == dragged or row is None:
                 continue
-        self._jobs.clear()
-        self._thread = None
-        self._worker = None
+            if row.geometry().center().y() < y:
+                index += 1
+        return index
 
-    def _retire_job(self, thread) -> None:
-        """Release this job's refs once its own event loop has exited."""
-        self._jobs = [(t, w) for (t, w) in self._jobs if t is not thread]
-        if self._thread is thread:
-            self._thread = None
-            self._worker = None
+    def dropEvent(self, event) -> None:  # noqa: N802 - Qt name
+        """Move the dragged job; anything but a job is ignored."""
+        mime = event.mimeData()
+        if not mime.hasFormat(JOB_MIME):
+            event.ignore()
+            return
+        job_id = bytes(mime.data(JOB_MIME)).decode("utf-8")
+        body_y = self.widget().mapFrom(self, event.position().toPoint()).y()
+        self._controller.move(job_id, self.drop_index_at(body_y, job_id))
+        event.acceptProposedAction()
 
-    def _on_run_error(self, exc: BaseException) -> None:
-        """Clear the busy flag and report a failed queue run.
 
-        :param exc: the exception raised by the worker.
+class JobSettingsTableDialog(QDialog):
+    """Every setting of one job in a table; edited values are saved by Apply.
+
+    A typed value is checked at once (a bad value is marked and refused);
+    Apply writes the accepted edits to the job, Close closes the table and
+    drops edits not yet applied. Opens without blocking, like every popup
+    of the Job queue.
+
+    :param controller: the Job queue.
+    :param job_id: the job.
+    :param parent: the screen.
+    """
+
+    def __init__(self, controller: JobQueueController, job_id: str, parent=None):
+        """Build the table from the job file and the module defaults."""
+        super().__init__(parent)
+        self._controller = controller
+        self.job_id = job_id
+        self.setObjectName("JobSettingsTable")
+        self.setWindowTitle(tr("Settings of {job}", job=job_id))
+        self.setMinimumSize(640, 420)
+        layout = QVBoxLayout(self)
+        self.table = QTableWidget(0, 3, self)
+        install_sorting(self.table)
+        self.table.setHorizontalHeaderLabels(
+            [tr("Setting"), tr("Value"), tr("Default")])
+        self.table.verticalHeader().setVisible(False)
+        self.table.setEditTriggers(QAbstractItemView.DoubleClicked
+                                   | QAbstractItemView.EditKeyPressed)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        layout.addWidget(self.table, 1)
+        self._pending: Dict[str, Any] = {}
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        self.apply_button = QPushButton(tr("Apply"), self)
+        self.apply_button.setObjectName("JobSettingsTableApply")
+        self.apply_button.setEnabled(False)
+        self.apply_button.clicked.connect(self.apply)
+        self.close_button = QPushButton(tr("Close"), self)
+        self.close_button.setObjectName("JobSettingsTableClose")
+        self.close_button.clicked.connect(self.close)
+        buttons.addWidget(self.apply_button)
+        buttons.addWidget(self.close_button)
+        layout.addLayout(buttons)
+        self._loading = False
+        self._fill()
+        self.table.itemChanged.connect(self._on_item_changed)
+
+    @staticmethod
+    def _show(value: Any) -> str:
+        """A settings value as the text a person would type."""
+        if isinstance(value, str):
+            return value
+        if isinstance(value, (list, tuple, dict)):
+            return json.dumps(value, default=str)
+        return str(value)
+
+    def _fill(self) -> None:
+        """Fill the rows: every key in the job file or in the module defaults."""
+        from ...cli import module_defaults, resolve_module
+
+        job = self._controller.queue().find(self.job_id)
+        if job is None:
+            return
+        module = resolve_module(job.module)
+        defaults = module_defaults(module) if module is not None else {}
+        stored = bt._read_job_settings(job)
+        keys = sorted(k for k in set(stored) | set(defaults) if not str(k).startswith("_"))
+        locked = self._controller.is_locked(self.job_id)
+        self._loading = True
+        self.table.setRowCount(len(keys))
+        for row, key in enumerate(keys):
+            name = table_item(key)
+            name.setFlags(name.flags() & ~Qt.ItemIsEditable)
+            value = table_item(self._show(stored[key] if key in stored else defaults.get(key)))
+            if locked:
+                value.setFlags(value.flags() & ~Qt.ItemIsEditable)
+            default = table_item(self._show(defaults[key]) if key in defaults else "")
+            default.setFlags(default.flags() & ~Qt.ItemIsEditable)
+            for col, item in enumerate((name, value, default)):
+                self.table.setItem(row, col, item)
+        self.table.resizeColumnToContents(0)
+        self._loading = False
+
+    def row_of(self, key: str) -> int:
+        """The table row of setting ``key``, or -1.
+
+        :param key: the setting name.
         """
-        self._busy = False
-        self._set_status(f"The queue runner failed: {exc}", error=True)
-
-    def _on_worker_error_text(self, text: str) -> None:
-        """Clear the busy flag and report a worker failure given as text.
-
-        :param text: the worker's error output; only its last line is shown,
-            which for a traceback is the exception itself.
-        """
-        line = (text or "").strip().splitlines()[-1] if text else "unknown error"
-        self._busy = False
-        self._set_status(f"The queue runner failed: {line}", error=True)
-
-
-    def selected_job(self) -> Optional[bt.Job]:
-        """The :class:`spacr.batch.Job` for the selected row, or None.
-
-        By the job's id, never by the row number: the table sorts, so the
-        third row is not the third job once the user has clicked a header.
-        """
-        job_id = self._job_id_at(self._table.currentRow())
-        if not job_id:
-            return None
-        return next((job for job in self._queue.jobs if job.id == job_id),
-                    None)
-
-    def _job_id_at(self, row: int) -> str:
-        """The id of the job drawn on ``row``, or "" when there is none."""
-        if row < 0 or row >= self._table.rowCount():
-            return ""
-        item = self._table.item(row, 0)
-        if item is None:
-            return ""
-        return str(item.data(Qt.UserRole) or "")
-
-    def _row_of_job(self, job_id: str) -> int:
-        """The row ``job_id`` is drawn on, or -1."""
-        for row in range(self._table.rowCount()):
-            if self._job_id_at(row) == str(job_id):
+        for row in range(self.table.rowCount()):
+            if self.table.item(row, 0).text() == key:
                 return row
         return -1
 
-    def select_job(self, job_id: str) -> bool:
-        """Select the row for ``job_id``.
+    def apply(self) -> bool:
+        """Write the accepted, not yet applied edits to the job (the Apply button).
 
-        :param job_id: identifier of the queued job; False is returned when no
-            row shows it.
+        :returns: True when there was something to save and it was saved.
         """
-        row = self._row_of_job(job_id)
-        if row < 0:
+        job = self._controller.queue().find(self.job_id)
+        if not self._pending or job is None or self._controller.is_locked(self.job_id):
             return False
-        self._table.selectRow(row)
+        try:
+            bt._save_job_settings(job, dict(self._pending))
+        except OSError as exc:
+            self._controller.console_text.emit(self.job_id, str(exc), True)
+            return False
+        self._pending.clear()
+        self.apply_button.setEnabled(False)
+        self._controller.job_edited(self.job_id)
         return True
 
-    def row_values(self, row: int) -> List[str]:
-        """Text of every cell in ``row`` (test/introspection helper).
+    def edit(self, key: str, text: str) -> bool:
+        """Type ``text`` into the value cell of ``key``, as a person would.
 
-        :param row: zero-based table row; a missing cell reads as an empty
-            string.
+        :returns: True when the value was accepted (it is saved by :meth:`apply`).
         """
-        return [(self._table.item(row, col).text()
-                 if self._table.item(row, col) is not None else "")
-                for col in range(len(COLUMNS))]
+        row = self.row_of(key)
+        if row < 0:
+            return False
+        item = self.table.item(row, 1)
+        item.setText(text)
+        return not bool(item.data(Qt.UserRole + 7))
 
-    def row_status(self, row: int) -> str:
-        """Status text shown in ``row`` (test/introspection helper).
+    def _on_item_changed(self, item) -> None:
+        """Coerce a typed value like ``spacr-run --set`` and save it, or refuse it."""
+        if self._loading or item.column() != 1:
+            return
+        from ...cli import SettingsError, apply_overrides, module_defaults, resolve_module
 
-        :param row: zero-based table row; an empty string is returned when it
-            has no Status cell.
+        job = self._controller.queue().find(self.job_id)
+        if job is None or self._controller.is_locked(self.job_id):
+            return
+        key = self.table.item(item.row(), 0).text()
+        text = item.text()
+        module = resolve_module(job.module)
+        try:
+            probe = module_defaults(module)
+            apply_overrides(probe, [f"{key}={text}"], module)
+            coerced = probe[key]
+        except (SettingsError, ValueError, KeyError) as exc:
+            self._pending.pop(key, None)
+            self.apply_button.setEnabled(bool(self._pending))
+            item.setData(Qt.UserRole + 7, True)
+            item.setBackground(QColor(active_palette()["error"]))
+            item.setToolTip(str(exc).splitlines()[0] if str(exc) else "")
+            self._controller.console_text.emit(
+                self.job_id, tr("{key}: {error}", key=key,
+                                error=str(exc).splitlines()[0] if str(exc) else text), True)
+            return
+        item.setData(Qt.UserRole + 7, False)
+        item.setData(Qt.BackgroundRole, None)
+        item.setToolTip("")
+        self._loading = True
+        item.setText(self._show(coerced))
+        self._loading = False
+        self._pending[key] = coerced
+        self.apply_button.setEnabled(True)
+
+
+class TemplateImportDialog(QDialog):
+    """Pick a source folder and an analysed project; one job per module is made.
+
+    Opens without blocking. Both boxes take a folder drop.
+
+    :param controller: the Job queue.
+    :param parent: the screen.
+    """
+
+    def __init__(self, controller: JobQueueController, parent=None):
+        """Build the two rows and the Create jobs button."""
+        super().__init__(parent)
+        self._controller = controller
+        self.setObjectName("JobQueueTemplateDialog")
+        self.setWindowTitle(tr("Import template"))
+        self.setMinimumWidth(560)
+        layout = QVBoxLayout(self)
+        intro = QLabel(tr(
+            "Copy the settings of an analysed spaCR project onto a new source "
+            "folder. One job is made for every module the project ran."), self)
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        self.source_edit = self._row(layout, tr("Source folder"),
+                                     tr("Choose a source folder"))
+        self.project_edit = self._row(layout, tr("Analysed spaCR project"),
+                                      tr("Choose an analysed spaCR project"))
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        self.create_button = QPushButton(tr("Create jobs"), self)
+        self.create_button.setEnabled(False)
+        self.create_button.clicked.connect(self._create)
+        buttons.addWidget(self.create_button)
+        layout.addLayout(buttons)
+        self.source_edit.textChanged.connect(self._update)
+        self.project_edit.textChanged.connect(self._update)
+
+    def _row(self, layout, label: str, title: str) -> QLineEdit:
+        """One labelled line edit with a Choose… button and a folder dropzone."""
+        from ..dnd import install_dropzone
+        from ..dnd_handlers import FolderLineDropHandler
+
+        row = QHBoxLayout()
+        caption = QLabel(label, self)
+        caption.setMinimumWidth(160)
+        row.addWidget(caption)
+        edit = QLineEdit(self)
+        edit.setClearButtonEnabled(True)
+        install_dropzone(edit, FolderLineDropHandler(), edit)
+        row.addWidget(edit, 1)
+        button = QPushButton(tr("Choose…"), self)
+        button.clicked.connect(lambda: self._choose(edit, title))
+        row.addWidget(button)
+        layout.addLayout(row)
+        return edit
+
+    def _choose(self, edit: QLineEdit, title: str) -> None:
+        """Ask for a folder and put it in ``edit``."""
+        path = QFileDialog.getExistingDirectory(self, title, edit.text())
+        if path:
+            edit.setText(path)
+
+    def _update(self) -> None:
+        """Enable Create jobs when both folders are named."""
+        self.create_button.setEnabled(bool(self.source_edit.text().strip()
+                                           and self.project_edit.text().strip()))
+
+    def _create(self) -> None:
+        """Make the jobs and close; a refusal stays in the console."""
+        jobs = self._controller.add_template(self.source_edit.text().strip(),
+                                             self.project_edit.text().strip())
+        if jobs:
+            self.accept()
+
+
+class JobQueueScreen(QWidget):
+    """The Job queue: the rows, the console and the log of the selected job.
+
+    :param parent: parent widget.
+    :param threaded: run jobs on a worker thread; used only when the screen
+        makes its own controller (tests pass False).
+    :param runner: ``(job, settings_path, log_path) -> exit_code`` for a screen
+        that makes its own controller; tests inject a fake.
+    :param controller: the window's Job queue; one is made when None.
+    :ivar last_error: text of the most recent problem, ``""`` when the last
+        message was not one.
+    """
+
+    def __init__(self, parent=None, threaded: bool = True, runner=None,
+                 controller: Optional[JobQueueController] = None):
+        """Build the screen and connect it to the Job queue."""
+        super().__init__(parent)
+        self.setObjectName("JobQueueScreen")
+        self.app_key = "batch"
+        self._controller = controller or JobQueueController(
+            self, threaded=threaded, runner=runner)
+        self._selected = ""
+        self.last_error = ""
+        self._popups: List[QDialog] = []
+        self._build_ui()
+        self._wire()
+        from ..dnd import install_dropzone
+        from ..dnd_handlers import get_handler
+        install_dropzone(self, get_handler("batch"), self)
+        self._tick = QTimer(self)
+        self._tick.setInterval(1000)
+        self._tick.timeout.connect(self._on_tick)
+        self._tick.start()
+        self._refresh()
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt name
+        """Open the console the first time the screen shows.
+
+        Every message of the queue (refusals, problems, job output) goes to the
+        console, so it must not start folded away.
         """
-        item = self._table.item(row, COLUMNS.index("Status"))
-        return item.text() if item is not None else ""
+        super().showEvent(event)
+        if not getattr(self, "_console_opened", False):
+            self._console_opened = True
+            QTimer.singleShot(0, self._open_console)
 
-    def _status_text(self, job: bt.Job) -> str:
-        """What the Status cell says — partial is not success."""
-        if job.status == bt.STATUS_SUCCESS and job.is_partial:
-            return "success (partial)"
-        if job.status == bt.STATUS_NOT_RUN:
-            return "not run"
-        return job.status
+    def _open_console(self) -> None:
+        """Unfold the console pane without remembering it as the user's choice."""
+        try:
+            if self._body.is_collapsed("Console"):
+                self._body.set_collapsed("Console", False, by_user=False)
+        except RuntimeError:  # the screen was closed meanwhile
+            pass
 
-    def _refresh_table(self) -> None:
-        """Rebuild the queue table from the queue.
+    # ------------------------------------------------------------ layout ---
 
-        The elapsed-time cells sort on the seconds behind them rather than on
-        the rendered text, or ``"2m"`` would land under ``"9s"``, and each
-        row carries its job id, so a re-sorted table still knows which job the
-        user picked.
+    def _build_ui(self) -> None:
+        """Lay out the header, the job list, the console and the job log."""
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(SPACING["lg"], SPACING["lg"], SPACING["lg"], SPACING["lg"])
+        outer.setSpacing(SPACING["md"])
+
+        header = QHBoxLayout()
+        title = QLabel(tr("Job queue"), self)
+        title.setObjectName("DisplayHeading")
+        header.addWidget(title)
+        header.addStretch(1)
+        self.import_template_button = QPushButton(tr("Import template"), self)
+        self.import_template_button.setToolTip(tr(
+            "Copy the settings of an analysed spaCR project onto a new source "
+            "folder, one job per module."))
+        self.import_template_button.clicked.connect(self.open_template_dialog)
+        header.addWidget(self.import_template_button)
+        self.import_button = QPushButton(tr("Import"), self)
+        self.import_button.setToolTip(tr(
+            "Add a source folder, a settings file or a saved queue as jobs. "
+            "You can also drop them anywhere on this screen."))
+        menu = QMenu(self.import_button)
+        menu.addAction(tr("Source folder…")).triggered.connect(self._pick_folder)
+        menu.addAction(tr("Settings file or saved queue…")).triggered.connect(self._pick_file)
+        self.import_button.setMenu(menu)
+        header.addWidget(self.import_button)
+        outer.addLayout(header)
+
+        self._body = CollapsibleSplitter(Qt.Vertical, self, persist_key="batch::body")
+        self.job_list = JobList(self._controller, self)
+        self.job_list.row_clicked.connect(self.select_job)
+        self._body.add_section(self.job_list, "Jobs", persist_key="batch/Jobs",
+                               stretch=3, extent=260)
+        from ..widgets.console_panel import ConsolePanel
+
+        self.console = ConsolePanel(active_app_label=tr("Job queue"), parent=self,
+                                    persist_key="batch", follow_log=False, chat=False)
+        self.console.setMinimumHeight(160)
+        self._body.add_section(self.console, "Console", persist_key="batch/Console",
+                               stretch=2, extent=200)
+        self._log_view = QPlainTextEdit()
+        self._log_view.setReadOnly(True)
+        self._log_view.setPlaceholderText(tr(
+            "Click a job to read its own log. Every job writes its own log "
+            "file, so the logs of different jobs are not interleaved."))
+        self._body.add_section(self._log_view, "Job log", persist_key="batch/Job log",
+                               stretch=2)
+        outer.addWidget(self._body, 1)
+        self._body_splitter = self._body
+
+    def _wire(self) -> None:
+        """Connect the Job queue's signals to this screen."""
+        ctl = self._controller
+        ctl.jobs_changed.connect(self._refresh)
+        ctl.job_changed.connect(self._on_job_changed)
+        ctl.console_text.connect(self._on_console_text)
+        ctl.notice.connect(self._on_notice)
+        ctl.problem.connect(self._on_problem)
+        ctl.topic.connect(self._on_topic)
+        ctl.running_changed.connect(self._on_running_changed)
+
+    # ----------------------------------------------------------- queue API ---
+
+    def controller(self) -> JobQueueController:
+        """The Job queue this screen draws."""
+        return self._controller
+
+    def queue(self) -> bt.Queue:
+        """The live :class:`spacr.batch.Queue`."""
+        return self._controller.queue()
+
+    def set_runner(self, runner) -> None:
+        """Replace the per-job runner; None restores the subprocess default.
+
+        :param runner: ``(job, settings_path, log_path) -> exit_code``.
         """
-        jobs = self._queue.jobs
-        spare = _spare_items(self._table)
-        for row in range(len(jobs), self._table.rowCount()):
-            for col in range(self._table.columnCount()):
-                tail = self._table.takeItem(row, col)
-                if tail is not None:
-                    spare.append(tail)
-        self._table.setRowCount(len(jobs))
-        for row, job in enumerate(jobs):
-            cells = (
-                str(row + 1),
-                job.id,
-                job.module,
-                job.label,
-                ", ".join(job.depends_on),
-                self._status_text(job),
-                bt.fmt_duration(job.elapsed_s),
-                os.path.basename(job.log_path),
-            )
-            for col, text in enumerate(cells):
-                key = (job.elapsed_s if col == COLUMNS.index("Time")
-                       else None)
-                item = self._table.item(row, col)
-                fresh = item is None
-                if fresh:
-                    item = _spare_table_item(self._table, text)
-                else:
-                    item.setData(Qt.ForegroundRole, None)
-                    item.setData(Qt.ToolTipRole, None)
-                    item.setData(Qt.UserRole, None)
-                item.setData(SORT_KEY_ROLE,
-                             None if key is None else float(key))
-                item.setText(text)
-                if col == COLUMNS.index("Status"):
-                    palette = active_palette()
-                    colour = palette.get(
-                        STATUS_COLOURS.get(job.status, "fg"))
-                    if job.status == bt.STATUS_SUCCESS and job.is_partial:
-                        colour = palette["warning"]
-                    if colour:
-                        item.setForeground(_brush(colour))
-                if col in (COLUMNS.index("Label"), COLUMNS.index("Status")) and job.error:
-                    item.setToolTip(job.error)
-                if col == 0:
-                    item.setData(Qt.UserRole, job.id)
-                if fresh:
-                    self._table.setItem(row, col, item)
-        self._refresh_template_jobs()
+        self._controller.set_runner(runner)
 
-    def _refresh_running_row(self) -> None:
-        """Tick the elapsed cell of the running job, and only that cell."""
-        for job in self._queue.jobs:
-            if job.status != bt.STATUS_RUNNING:
-                continue
-            row = self._row_of_job(job.id)
-            if row < 0:
-                continue
-            cell = self._table.item(row, COLUMNS.index("Time"))
-            if cell is None:
-                self._table.setItem(row, COLUMNS.index("Time"), table_item(
-                    bt.fmt_duration(job.elapsed_s), key=job.elapsed_s))
-            else:
-                cell.setData(SORT_KEY_ROLE, float(job.elapsed_s))
-                cell.setText(bt.fmt_duration(job.elapsed_s))
-            if self._table.currentRow() == row:
-                self._load_log(job)
+    def select_job(self, job_id: str) -> bool:
+        """Select a row and show its log.
 
-    def _on_selection_changed(self) -> None:
-        """Load the selected job into the editor and show its log.
-
-        The editor fields are left alone while the queue is running: overwriting
-        what the user is typing because a job finished and the selection moved
-        would lose the edit.
+        :param job_id: the job.
+        :returns: False when no row shows it.
         """
-        job = self.selected_job()
+        if self.job_list.row(job_id) is None:
+            return False
+        self._selected = job_id
+        for row in self.job_list.rows():
+            row.refresh(self._job(row.job_id), selected=(row.job_id == job_id))
+        self._load_log(self._job(job_id))
+        return True
+
+    def selected_job(self) -> Optional[bt.Job]:
+        """The selected job, or None."""
+        return self._job(self._selected)
+
+    def _job(self, job_id: str) -> Optional[bt.Job]:
+        """The job with ``job_id``, or None."""
+        return self._controller.queue().find(job_id) if job_id else None
+
+    # ------------------------------------------------------------ updates ---
+
+    def _refresh(self) -> None:
+        """Redraw the rows after the list changed."""
+        self.job_list.rebuild(self._selected)
+
+    def _on_job_changed(self, job_id: str) -> None:
+        """Redraw one row."""
+        job = self._job(job_id)
+        row = self.job_list.row(job_id)
         if job is None:
             return
-        if not self._busy:
-            self._settings_edit.setText(job.settings_path)
-            self._label_edit.setText(job.label)
-            self._depends_edit.setText(", ".join(job.depends_on))
-            self._overrides_edit.setText(", ".join(job.override_args))
-            index = self._module_combo.findData(job.module)
-            if index >= 0:
-                self._module_combo.setCurrentIndex(index)
-        self._load_log(job)
-        self._update_controls()
+        if row is None:
+            self._refresh()
+            return
+        row.refresh(job)
+        if job_id == self._selected:
+            self._load_log(job)
 
-    def _load_log(self, job: bt.Job) -> None:
-        """Show this job's own log file — never a queue-wide interleaved one."""
+    def _on_tick(self) -> None:
+        """Tick the running row and keep the selected log fresh."""
+        running = self._controller.running_id()
+        job = self._job(running)
+        row = self.job_list.row(running) if running else None
+        if job is not None and row is not None:
+            row.tick(job)
+            if running == self._selected:
+                self._load_log(job)
+
+    def _on_running_changed(self, job_id: str) -> None:
+        """Select the job that just started."""
+        if job_id:
+            self.select_job(job_id)
+
+    def _on_topic(self, _job_id: str, title: str) -> None:
+        """Start a console topic for a job."""
+        self.console.begin_topic(title)
+
+    def _on_console_text(self, job_id: str, text: str, is_error: bool) -> None:
+        """Show job output, problems and failures in the console."""
+        if not text:
+            return
+        if not is_error:
+            self.console.append_stdout(text)
+            return
+        job = self._job(job_id)
+        if job is not None and job.status == bt.STATUS_FAILED and job.error == text:
+            self.console.append_error(text)
+        else:
+            self.console.append_warning(text)
+            self.last_error = text
+
+    def _on_notice(self, source: str, values: object) -> None:
+        """Show one translated sentence in the console."""
+        self.console.append_notice(source, **dict(values or {}))
+
+    def _on_problem(self, source: str, values: object) -> None:
+        """Show one translated problem in the console, as a warning."""
+        text = tr(source, **dict(values or {}))
+        self.last_error = text
+        self.console.append_warning(text)
+
+    def console_text(self) -> str:
+        """Everything the console shows (test/introspection helper)."""
+        return self.console.as_text()
+
+    # ---------------------------------------------------------------- log ---
+
+    def _load_log(self, job: Optional[bt.Job]) -> None:
+        """Show this job's own log file - never a queue-wide interleaved one."""
+        if job is None:
+            self._log_view.setPlainText("")
+            return
         if not job.log_path or not os.path.isfile(job.log_path):
-            self._log_view.setPlainText(
-                "" if not job.log_path else f"(no log yet at {job.log_path})")
+            self._log_view.setPlainText("" if not job.log_path else tr(
+                "(no log yet at {path})", path=job.log_path))
             return
         try:
             with open(job.log_path, "rb") as handle:
                 handle.seek(0, os.SEEK_END)
                 size = handle.tell()
                 handle.seek(-min(size, _LOG_TAIL_BYTES), os.SEEK_END)
-                raw = handle.read(_LOG_TAIL_BYTES)
-                text = raw.decode("utf-8", errors="replace")
+                text = handle.read(_LOG_TAIL_BYTES).decode("utf-8", errors="replace")
                 text = text.replace("\r\n", "\n").replace("\r", "\n")
         except OSError as exc:
-            text = f"(could not read {job.log_path}: {exc})"
+            text = tr("(could not read {path}: {error})", path=job.log_path, error=exc)
         if self._log_view.toPlainText() != text:
             self._log_view.setPlainText(text)
             bar = self._log_view.verticalScrollBar()
             bar.setValue(bar.maximum())
 
     def log_text(self) -> str:
-        """The log pane (test/introspection helper)."""
+        """The job log pane (test/introspection helper)."""
         return self._log_view.toPlainText()
 
+    # ------------------------------------------------------------- popups ---
 
-    def _on_add_clicked(self) -> None:
-        """Add a job from the editor fields."""
-        self.add_job(
-            settings=self._settings_edit.text().strip(),
-            label=self._label_edit.text().strip(),
-            depends_on=_split_list(self._depends_edit.text()),
-            overrides=_split_list(self._overrides_edit.text()),
-        )
+    def _keep(self, dialog: QDialog) -> QDialog:
+        """Show a popup without blocking, and keep it alive until it closes."""
+        self._popups.append(dialog)
+        dialog.setAttribute(Qt.WA_DeleteOnClose, True)
+        dialog.finished.connect(lambda *_a, d=dialog: self._popups.remove(d)
+                                if d in self._popups else None)
+        dialog.setWindowModality(Qt.NonModal)   # open() would block the window
+        dialog.show()
+        return dialog
 
-    def _pick_settings_file(self) -> None:
-        """Ask for a settings file and put it in the editor."""
-        path, _ = QFileDialog.getOpenFileName(
-            self, "Choose a settings file", "",
-            "Settings (*.csv *.json);;All files (*)")
-        if path:
-            self._settings_edit.setText(path)
+    def open_delta(self, job_id: str) -> Optional[QDialog]:
+        """Open the before/after popup of a job.
 
-    def _pick_queue_to_load(self) -> None:
-        """Ask for a queue file and load it."""
-        path, _ = QFileDialog.getOpenFileName(
-            self, "Open a queue", "", "Queue files (*.json);;All files (*)")
-        if path:
-            self.load_queue_from(path)
-
-    def _pick_queue_to_save(self) -> None:
-        """Ask where to write the queue and save it."""
-        path, _ = QFileDialog.getSaveFileName(
-            self, "Save the queue", self._path or "queue.json",
-            "Queue files (*.json);;All files (*)")
-        if path:
-            self.save_queue_to(path)
-
-    def _show_problems_text(self, text: str) -> None:
-        """Write the validation pane.
-
-        :param text: every problem at once, so the queue can be fixed in one
-            pass rather than one error per attempt.
+        :param job_id: the job.
         """
-        self._problems_view.setPlainText(text)
+        from ..settings_diff import SettingsDiffDialog
 
-    def _set_status(self, text: str, error: bool = False) -> None:
-        """Report inline. Deliberately never a QMessageBox — a modal dialog
-        would hang a headless run (and did, in MakeMasksScreen)."""
-        self.last_error = text if error else ""
-        palette = active_palette()
-        colour = palette["error"] if error else palette["fg_muted"]
-        self._status.setStyleSheet(f"color: {colour};")
-        self._status.setText(text)
+        sides = self._controller.delta_sides(job_id)
+        if sides is None:
+            return None
+        before, after = sides
+        dialog = SettingsDiffDialog(before, after, self, tr("Before"), tr("After"),
+                                    arrow=True)
+        dialog.setObjectName("JobQueueDelta")
+        return self._keep(dialog)
 
-    def status_text(self) -> str:
-        """Current inline status message (test/introspection helper)."""
-        return self._status.text()
+    def open_table(self, job_id: str) -> Optional[QDialog]:
+        """Open the settings table of a job.
 
-    def _update_controls(self) -> None:
-        """Enable the toolbar and run controls to match the queue and run state.
-
-        Run additionally needs the queue to be free of errors: starting an
-        overnight queue whose first job cannot run is the failure this prevents.
+        :param job_id: the job.
         """
-        has_jobs = bool(self._queue.jobs)
-        has_selection = self.selected_job() is not None
-        for button in (self._btn_add, self._btn_load):
-            button.setEnabled(not self._busy)
-        for button in (self._btn_dup, self._btn_remove, self._btn_up, self._btn_down):
-            button.setEnabled(has_selection and not self._busy)
-        self._btn_validate.setEnabled(has_jobs)
-        self._btn_save.setEnabled(has_jobs)
-        self._btn_run.setEnabled(has_jobs and not self._busy and not self.has_errors())
-        self._btn_stop.setEnabled(self._busy)
-        self._btn_template.setEnabled(not self._busy)
-        self._btn_jobs.setEnabled(self._template is not None and not self._busy)
+        if self._job(job_id) is None:
+            return None
+        return self._keep(JobSettingsTableDialog(self._controller, job_id, self))
+
+    def open_template_dialog(self) -> QDialog:
+        """Open the Import template popup."""
+        return self._keep(TemplateImportDialog(self._controller, self))
+
+    def _pick_folder(self) -> None:
+        """Choose a source folder and add it as a job."""
+        path = QFileDialog.getExistingDirectory(self, tr("Choose a source folder"), "")
+        if path:
+            self._controller.add_folder(path)
+
+    def _pick_file(self) -> None:
+        """Choose a settings file or a saved queue and add it."""
+        path, _ = QFileDialog.getOpenFileName(
+            self, tr("Choose a settings file or a saved queue"), "",
+            "Settings or queue (*.csv *.json *.yaml *.yml);;All files (*)")
+        if path:
+            self._controller.add_path(path)
+
+
+#: The internal key is still ``batch``; the old class name stays importable.
+BatchScreen = JobQueueScreen
 
 
 def _split_list(text: str) -> List[str]:
@@ -1303,35 +1087,29 @@ def _split_list(text: str) -> List[str]:
     return [part.strip() for part in str(text or "").split(",") if part.strip()]
 
 
-def _brush(colour: str):
-    """A QBrush for a palette colour string."""
-    from PySide6.QtGui import QBrush, QColor
-
-    return QBrush(QColor(colour))
-
-
 class _JobEditor:
-    """Saves the edits made on one module screen to one Batch Runner job.
+    """Saves the edits made on one module screen to one Job queue job.
 
     Held by the main window as ``_batch_job_editor``; the module screen calls
     :meth:`setting_committed` for every completed edit, so a change is on
-    disk as soon as it is made.
+    disk as soon as it is made. A job that is waiting or running refuses the
+    edit.
 
-    :param batch: the Batch Runner that owns the job.
+    :param controller: the Job queue that owns the job.
     :param job_id: the job being edited.
     :param app_key: the module screen it is edited on.
     """
 
-    def __init__(self, batch: "BatchScreen", job_id: str, app_key: str):
+    def __init__(self, controller: JobQueueController, job_id: str, app_key: str):
         """Remember which job and which screen belong together."""
-        self.batch = batch
+        self.controller = controller
         self.job_id = job_id
         self.app_key = app_key
 
     def job(self) -> Optional[bt.Job]:
         """The job, or None when it has left the queue."""
         try:
-            return self.batch.queue().find(self.job_id)
+            return self.controller.queue().find(self.job_id)
         except RuntimeError:
             return None
 
@@ -1348,6 +1126,10 @@ class _JobEditor:
         model = getattr(screen, "_settings_model", None)
         if job is None or model is None:
             return False
+        if self.controller.is_locked(self.job_id):
+            self.controller.console_text.emit(
+                self.job_id, tr(LOCKED_TIP), True)
+            return False
         self.show_on(screen)
         try:
             if key:
@@ -1358,12 +1140,13 @@ class _JobEditor:
             return False
         try:
             changed = bt._save_job_settings(job, values)
-        except Exception as exc:
-            self.batch._set_status(tr("Could not save the change to {job}: {error}",
-                                      job=self.job_id, error=exc), error=True)
+        except Exception as exc:  # noqa: BLE001 - reported in the console
+            self.controller.console_text.emit(
+                self.job_id, tr("Could not save the change to {job}: {error}",
+                                job=self.job_id, error=exc), True)
             return False
         if changed:
-            self.batch._job_edited(self.job_id)
+            self.controller.job_edited(self.job_id)
         return changed
 
     def show_on(self, screen) -> None:
@@ -1380,9 +1163,12 @@ class _JobEditor:
         layout.insertWidget(index + 1 if index >= 0 else 0, bar)
         screen._batch_job_bar = bar
 
-    def stop(self) -> None:
-        """Stop saving edits to the job and remove the strip."""
-        window = self.batch.window()
+    def stop(self, window=None) -> None:
+        """Stop saving edits to the job and remove the strip.
+
+        :param window: the main window; found from the strip when None.
+        """
+        window = window or self.controller.parent()
         if getattr(window, "_batch_job_editor", None) is self:
             window._batch_job_editor = None
         screens = getattr(window, "_screens", {}) or {}
@@ -1413,7 +1199,7 @@ class _JobEditingBar(QFrame):
         self._label = QLabel(self)
         self._label.setWordWrap(True)
         layout.addWidget(self._label, 1)
-        back = QPushButton(tr("Back to the Batch Runner"), self)
+        back = QPushButton(tr("Back to the job queue"), self)
         back.clicked.connect(self._back)
         layout.addWidget(back)
         done = QPushButton(tr("Stop editing the job"), self)
@@ -1427,12 +1213,15 @@ class _JobEditingBar(QFrame):
         self.set_editor(editor)
 
     def set_editor(self, editor: _JobEditor) -> None:
-        """Show which job the edits on this screen are saved to."""
+        """Show which job the edits on this screen are saved to.
+
+        :param editor: the job editor.
+        """
         self._editor = editor
         job = editor.job()
         label = job.label if job is not None else editor.job_id
         self._label.setText(tr(
-            "Editing the Batch Runner job {job} ({label}). Every change is saved "
+            "Editing job {job} ({label}) of the job queue. Every change is saved "
             "to the job.", job=editor.job_id, label=label))
 
     def text(self) -> str:
@@ -1440,7 +1229,7 @@ class _JobEditingBar(QFrame):
         return self._label.text()
 
     def _back(self) -> None:
-        """Go back to the Batch Runner."""
+        """Go back to the Job queue."""
         window = self.window()
         opener = getattr(window, "open_module", None)
         if callable(opener):
@@ -1448,4 +1237,4 @@ class _JobEditingBar(QFrame):
 
     def _stop(self) -> None:
         """Stop saving edits to the job."""
-        self._editor.stop()
+        self._editor.stop(self.window())

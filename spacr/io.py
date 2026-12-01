@@ -1484,7 +1484,7 @@ def _split_plates(src, plan, printer=print):
         json.dump(record, handle, indent=2, sort_keys=True)
     printer(tr("Split {files} files into {count} plate folders, each checked for its "
                "file count and sizes: {plates}. Each plate is analysed as its own "
-               "project; run them one by one or together with the Batch Runner.",
+               "project; run them one by one or together with the Job queue.",
                files=len(plan['moves']), count=len(plan['plates']),
                plates=', '.join(os.path.join(src, p) for p in plan['plates'])))
     return [os.path.join(src, plate) for plate in sorted(plan['plates'])]
@@ -1585,7 +1585,7 @@ def _plate_sources(sources, settings, printer=print):
                 "{src} holds images of {count} plates, and one project holds one plate. "
                 "Nothing was moved. To split them into one folder per plate inside {src}, "
                 "confirm the split in the GUI or set split_plates to True; each plate is "
-                "then analysed on its own or together with the Batch Runner.",
+                "then analysed on its own or together with the Job queue.",
                 src=src, count=len(plan['plates'])))
         split = _split_plates(src, plan, printer=printer)
         folders.extend(sorted(set(split) | set(recorded)))

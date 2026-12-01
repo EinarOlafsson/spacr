@@ -281,24 +281,24 @@ def test_the_jobs_dock_opens_wide_enough_to_read(qtbot, fake_registry):
     assert _jobs_dock_width(600) == 300
 
 
-def test_a_batch_runner_queue_is_listed_with_progress_and_cancel(
-        qtbot, qt_theme_applied, tmp_path):
-    """A running queue is a row of the Jobs window; Cancel stops its child."""
+def test_a_job_queue_run_is_listed_with_progress_and_cancel(
+        qtbot, qt_theme_applied, tmp_path, monkeypatch):
+    """A running Job queue is a row of the Jobs window; Cancel stops its child."""
     import threading
     from pathlib import Path
 
     from spacr.qt.bridge import registry
-    from spacr.qt.screens.batch import BatchScreen
+    from spacr.qt.job_queue import JobQueueController
     from spacr.qt.widgets.activity_spinner import _JobsPanel
 
+    monkeypatch.setenv("SPACR_HOME", str(tmp_path / "home"))
     plate = tmp_path / "plate1"
     plate.mkdir()
     (plate / "plate1_A01_T0001F001L01A01Z01C01.tif").write_bytes(b"")
     csv = tmp_path / "mask.csv"
     csv.write_text(f"Key,Value\nsrc,{plate}\ncell_channel,0\n", encoding="utf-8")
 
-    screen = BatchScreen(threaded=True)
-    qtbot.addWidget(screen)
+    screen = JobQueueController(threaded=True)
     release = threading.Event()
     calls = []
 
@@ -310,12 +310,12 @@ def test_a_batch_runner_queue_is_listed_with_progress_and_cancel(
         return 0
 
     screen.set_runner(_runner)
-    screen.add_job("mask", str(csv), label="first")
-    screen.add_job("mask", str(csv), label="second")
+    first = screen.add_settings_file(str(csv), "mask")
+    screen.add_settings_file(str(csv), "mask")
     panel = _JobsPanel()
     qtbot.addWidget(panel)
     try:
-        assert screen.run() is True
+        assert screen.request_run_from(first.id) == 2
         qtbot.waitUntil(lambda: len(calls) == 2, timeout=10000)
         qtbot.waitUntil(lambda: any(
             h.app_key == "batch" and h.progress == (1, 2)
@@ -334,8 +334,9 @@ def test_a_batch_runner_queue_is_listed_with_progress_and_cancel(
         assert handle.worker.cancel_token.cancelled
     finally:
         release.set()
-    qtbot.waitUntil(lambda: screen.active_jobs() == 0, timeout=15000)
+    qtbot.waitUntil(lambda: screen.active_threads() == 0, timeout=15000)
     assert not [h for h in registry().active() if h.app_key == "batch"]
+    screen.shutdown()
 
 
 def test_an_external_job_is_listed_cancelled_and_retired(qtbot):

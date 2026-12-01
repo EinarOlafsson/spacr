@@ -271,64 +271,35 @@ def test_plate_queue_queues_plate_lists_and_snapshots(subtests, tmp_path,
             assert screen.log == log
 
 
-def test_batch_runner_loads_queues_and_adds_snapshot_jobs(subtests, tmp_path):
-    """A queue file replaces via load_queue_from; snapshots add one job each."""
+def test_job_queue_routes_each_kind_of_drop_to_the_controller(subtests, tmp_path):
+    """A queue file, a settings csv and a folder each go to add_path; a refusal raises."""
     plate = tmp_path / "plate"
-    mask = _touch(plate / "settings" / "mask_settings.csv", "Key,Value\n")
-    measure = _touch(plate / "measure_settings.csv", "Key,Value\n")
-    _touch(plate / "settings" / "readme.txt")
-    single = _touch(tmp_path / "classify_settings.csv", "Key,Value\n")
-
-    def loader(answer):
-        def load(path):
-            load.calls.append(path)
-            return answer
-        load.calls = []
-        return load
-
-    def adder(answer):
-        def add(module, settings):
-            add.calls.append((module, settings))
-            return answer
-        add.calls = []
-        return add
-
+    _touch(plate / "settings" / "mask_settings.csv", "Key,Value\n")
     cases = [
-        # (id, dropped, loader result, last_error, adder result,
-        #  loaded, added, error)
-        ("a saved json queue is loaded", _touch(tmp_path / "queue.json", "[]"),
-         True, None, None, ["queue.json"], None, None),
-        ("a yaml queue that will not load reports the screen's reason",
-         _touch(tmp_path / "queue.yaml", "[]"), False, "bad YAML", None,
-         ["queue.yaml"], None, "bad YAML"),
-        ("a yml queue that will not load names the path",
-         _touch(tmp_path / "queue.yml", "[]"), False, None, None,
-         ["queue.yml"], None, f"Could not load {tmp_path / 'queue.yml'}."),
-        ("a folder adds each snapshot as a job", plate, None, None, True,
-         None, [("mask", str(mask)), ("measure", str(measure))], None),
-        ("a settings csv is one job", single, None, None, True, None,
-         [("classify", str(single))], None),
-        ("a folder whose snapshots are all refused is reported", plate, None,
-         None, False, None,
-         [("mask", str(mask)), ("measure", str(measure))],
-         f"No runnable settings jobs found in {plate}."),
+        ("a saved json queue", _touch(tmp_path / "queue.json", "[]"), [object()], None),
+        ("a settings csv", _touch(tmp_path / "classify_settings.csv", "Key,Value\n"),
+         [object()], None),
+        ("a folder is one job whatever it holds", plate, [object()], None),
+        ("a drop that adds nothing is reported", plate, [],
+         f"Nothing was added from {plate}."),
     ]
-    for case_id, dropped, loaded, reason, added, load_calls, add_calls, error \
-            in cases:
+    for case_id, dropped, answer, error in cases:
         with subtests.test(msg=case_id):
-            load, add = loader(loaded), adder(added)
-            attrs = {"load_queue_from": load, "add_job": add}
-            if reason is not None:
-                attrs["last_error"] = reason
-            screen = _Screen(**attrs)
+            calls = []
+
+            class _Controller:
+                def add_path(self, path, answer=answer):
+                    calls.append(Path(path))
+                    return answer
+
+            screen = _Screen(controller=lambda c=_Controller(): c)
             if error is None:
                 dh.BatchDropHandler().apply(dropped, screen)
             else:
                 with pytest.raises(ValueError) as raised:
                     dh.BatchDropHandler().apply(dropped, screen)
                 assert str(raised.value) == error
-            assert [Path(p).name for p in load.calls] == (load_calls or [])
-            assert add.calls == (add_calls or [])
+            assert calls == [dropped]
 
 
 def test_results_database_opens_through_either_setter(subtests, tmp_path):
