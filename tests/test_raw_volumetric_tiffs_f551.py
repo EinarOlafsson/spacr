@@ -18,7 +18,8 @@ def _settings(folder, **changes):
                     anisotropy=2, metadata_type='cellvoyager', plot=False,
                     test_mode=False, n_jobs=1, batch_size=8, verbose=False,
                     normalize=True, masks=True, save_original_images=False,
-                    remove_background_nucleus=False)
+                    remove_background_nucleus=False,
+                    mask_image_format='npy')
     settings.update(changes)
     return set_default_settings_preprocess_generate_masks(settings)
 

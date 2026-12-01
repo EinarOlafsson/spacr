@@ -15,6 +15,7 @@ listed in the report; it does not cost the well.
 """
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import functools
 from contextlib import ExitStack, contextmanager
@@ -7490,6 +7491,50 @@ def _ph_flat_blocks(task: Mapping[str, Any]) -> Dict[str, Any]:
     return {"well": task["well"], "site": task["site"],
             "blocks": None if stack is None else field_blocks(stack),
             "unreadable": unreadable}
+
+
+@contextlib.contextmanager
+def _report_lock(path: str):
+    """Hold an exclusive ``flock`` on the side file ``path`` (item 1100).
+
+    ``ops_report.json`` had no writer lock; this is the same kind of lock the
+    plate store's ledger takes (:func:`spacr.image_store._ledger_lock`), on a
+    side file next to the one it guards. Not re-entrant: do not nest it.
+    """
+    import fcntl
+
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "a", encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def _write_well_report(path: str, report: Dict[str, Any], *, merge: bool) -> None:
+    """Write one well's ``ops_report.json`` under its lock (item 1100).
+
+    With ``merge`` the file is read again under the lock and the keys of
+    ``report`` laid over it, so another process's update of the same file
+    between this run's read and write is kept.
+    """
+    with _report_lock(os.path.join(os.path.dirname(path), ".ops_report.json.lock")):
+        merged = report
+        if merge and os.path.isfile(path):
+            try:
+                with open(path, encoding="utf-8") as handle:
+                    merged = {**(json.load(handle) or {}), **report}
+            except (OSError, ValueError):
+                merged = report
+        _atomic_json(path, merged, indent=1, sort_keys=False, default=str,
+                     normalize=False, ensure_ascii=True, newline=False)
+
+
+def _flat_record(result: Mapping[str, Any]) -> Dict[str, Any]:
+    """The flat-field record a well's report keeps: which maps, by md5."""
+    keys = ("built", "reused", "md5", "n_fields", "pending")
+    return {k: result[k] for k in keys if k in result}
 
 
 def _ph_flatfield(plate: str, wells: Sequence[str], phenotype_index,
@@ -16181,8 +16226,12 @@ def run_ops(settings: Mapping[str, Any], *,
     if out_acquisitions is not None:
         out["ph_acquisitions"] = out_acquisitions
     if "ph_flatfield" in phases:
-        out["ph_flatfield"] = _ph_flatfield(plate, chosen, phenotype_index,
-                                            settings, destination, db)
+        # Item 1100: two lanes of one plate share the maps folder; the build
+        # (or the reuse check) runs under the folder's lock, so the second
+        # lane reuses what the first wrote instead of failing on it.
+        with _report_lock(_ph_flat_folder(settings, destination) + ".lock"):
+            out["ph_flatfield"] = _ph_flatfield(plate, chosen, phenotype_index,
+                                                settings, destination, db)
         with open(os.path.join(destination, f"ops_flatfield_{plate}.json"),
                   "w", encoding="utf-8") as handle:
             json.dump(out["ph_flatfield"], handle, indent=1, default=str)
@@ -16339,11 +16388,13 @@ def run_ops(settings: Mapping[str, Any], *,
             report["ph_merged"] = _ph_merged(
                 db, plate, well, phenotype_index.get(well) or {}, settings,
                 destination)
+        if "ph_flatfield" in out:
+            # Only the wells of this run (``chosen``) get the record.
+            report["ph_flatfield"] = _flat_record(out["ph_flatfield"])
         report["provenance"] = _well_provenance(settings, phases, report)
         report["seconds"] = round(time.perf_counter() - started, 1)
         report["peak_rss_gb"] = _peak_rss_gb()
-        _atomic_json(report_path, report, indent=1, sort_keys=False,
-                     default=str, normalize=False, ensure_ascii=True, newline=False)
+        _write_well_report(report_path, report, merge=not sequencing)
         if archive_root:
             from .ops_run_infra import archive_well
 
