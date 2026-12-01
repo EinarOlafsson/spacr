@@ -560,3 +560,22 @@ def test_shell_pages_are_public_and_have_no_inline_script_or_style(dash):
 def test_localstorage_use_is_guarded():
     js = (Path(server.STATIC_DIR) / "app.js").read_text()
     assert js.count("localStorage") == 2 and "catch (e)" in js
+
+
+def test_revoke_from_another_process_signs_everyone_out(dash):
+    assert dash.login()[0] == 200
+    new = auth.new_password()
+    other = session.DashboardSession.load(dash.session.directory)   # what the CLI does
+    other.password_hash = auth.hash_password(new)
+    other.save()
+    assert dash.json("GET", "/api/me")[0] == 401
+    assert dash.login(PASSWORD)[0] == 401
+    assert dash.login(new)[0] == 200
+
+
+def test_purge_from_another_process_kills_the_page(dash):
+    import shutil
+    assert dash.login()[0] == 200
+    shutil.rmtree(dash.session.directory)
+    assert dash.json("GET", "/api/me")[0] == 503
+    assert dash.req("GET", "/login", cookie=False)[0] == 503

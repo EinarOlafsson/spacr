@@ -248,7 +248,8 @@ class DashboardManager(QObject):
 
     def _check_expiry(self) -> None:
         """Every ten minutes: has the run been over for 24 hours?"""
-        if self.session is not None and self.session.is_expired():
+        if self.session is not None and (self.session.is_expired()
+                                         or not self.session.directory.exists()):
             self.shutdown_session()
 
     def stop(self) -> None:

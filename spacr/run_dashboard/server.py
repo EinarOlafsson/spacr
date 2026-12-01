@@ -103,6 +103,13 @@ class DashboardContext:
     clock: Callable[[], float] = time.time
     version: str = ""
 
+    def __post_init__(self) -> None:
+        """Remember the record file time, so only later changes count."""
+        try:
+            self._stamp = (self.session.directory / "session.json").stat().st_mtime_ns
+        except OSError:
+            self._stamp = 0
+
     # -------------------------------------------------- allowed names ---
 
     def allow_host(self, host: str) -> None:
@@ -128,6 +135,29 @@ class DashboardContext:
         self.store.drop_all()
         self.limiter.reset()
         return password
+
+    def reload_if_changed(self) -> bool:
+        """Follow ``spacr run dashboard --revoke`` / ``--purge`` done from another process.
+
+        :returns: False when the session folder is gone (purged): the page is dead.
+        """
+        path = self.session.directory / "session.json"
+        try:
+            stamp = path.stat().st_mtime_ns
+        except OSError:
+            return False
+        if stamp == getattr(self, "_stamp", stamp):
+            self._stamp = stamp
+            return True
+        self._stamp = stamp
+        fresh = DashboardSession.load(self.session.directory)
+        if fresh is not None and fresh.password_hash != self.session.password_hash:
+            self.session.password_hash = fresh.password_hash
+            self.store.drop_all()
+            self.limiter.reset()
+            self.say("Dashboard: the password was changed from the command line; "
+                     "every device was signed out.", False)
+        return True
 
     def log(self, request: web.Request, status: int) -> None:
         """One JSON line in ``access.log``: no cookies, no query, no body."""
@@ -236,6 +266,9 @@ def _middlewares(ctx: DashboardContext):
         request[_SID] = request.cookies.get(COOKIE, "")
         request[_ENTRY] = None
         path = request.path
+        if (path.startswith("/api/") or path == "/login") and not ctx.reload_if_changed():
+            ctx.store.drop_all()
+            return _error(503, "This dashboard was removed.")
         if path.startswith("/api/") and path != "/api/login" and path != "/api/test-login":
             entry = ctx.store.get(request[_SID])
             if entry is None:
