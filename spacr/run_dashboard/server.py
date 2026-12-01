@@ -54,6 +54,7 @@ _CSP = ("default-src 'self'; img-src 'self' data: blob:; connect-src 'self'; "
 _STATIC = {
     "app.css": ("app.css", "text/css; charset=utf-8"),
     "app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "login.js": ("login.js", "text/javascript; charset=utf-8"),
     "icons/icon-192.png": ("icons/icon-192.png", "image/png"),
     "icons/icon-512.png": ("icons/icon-512.png", "image/png"),
     "icons/icon-maskable-512.png": ("icons/icon-maskable-512.png", "image/png"),

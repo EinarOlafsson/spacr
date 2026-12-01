@@ -526,3 +526,37 @@ def test_test_login_route_absent_by_default(dash):
     assert dash.req("GET", "/api/test-login?nonce=x", cookie=False)[0] == 404
     assert "test-login" not in [r.resource.canonical for r in server.build_app(dash.ctx).router.routes()
                                 if hasattr(r.resource, "canonical")]
+
+
+def test_manifest_and_sw_served_with_correct_types(dash):
+    status, h, data = dash.req("GET", "/manifest.webmanifest", cookie=False)
+    assert status == 200 and h["Content-Type"].startswith("application/manifest+json")
+    manifest = json.loads(data)
+    assert manifest["display"] == "standalone" and manifest["name"] == "spaCR Run - testbox"
+    assert {i["sizes"] for i in manifest["icons"]} == {"192x192", "512x512"}
+    status, h, data = dash.req("GET", "/sw.js", cookie=False)
+    assert status == 200 and h["Content-Type"].startswith("text/javascript")
+    assert h["Service-Worker-Allowed"] == "/" and b"/api/" in data
+    for icon in manifest["icons"]:
+        status, h, data = dash.req("GET", icon["src"], cookie=False)
+        assert status == 200 and h["Content-Type"] == "image/png" and data.startswith(b"\x89PNG")
+
+
+def test_shell_pages_are_public_and_have_no_inline_script_or_style(dash):
+    import re
+    for path in ("/", "/login"):
+        status, h, data = dash.req("GET", path, cookie=False)
+        assert status == 200 and h["Content-Type"].startswith("text/html")
+        text = data.decode()
+        assert not re.search(r"<script(?![^>]*\bsrc=)", text) and " style=" not in text
+        assert "onclick=" not in text
+    for name in ("app.js", "app.css", "login.js"):
+        assert dash.req("GET", f"/static/{name}", cookie=False)[0] == 200
+    js = dash.req("GET", "/static/app.js", cookie=False)[2].decode()
+    assert "innerHTML" not in js and "eval(" not in js
+    assert "Set-Cookie" in " ".join(dash.req("GET", "/login", cookie=False)[1])
+
+
+def test_localstorage_use_is_guarded():
+    js = (Path(server.STATIC_DIR) / "app.js").read_text()
+    assert js.count("localStorage") == 2 and "catch (e)" in js

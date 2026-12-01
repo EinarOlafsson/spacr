@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0b1a4a">
+<title>spaCR Run</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body data-tab="jobs">
+<header class="top">
+  <img class="logo" src="/static/icons/icon-192.png" alt="" width="36" height="36">
+  <div class="who">
+    <h1 id="machine">spaCR Run</h1>
+    <p id="subtitle" class="muted">Connecting...</p>
+  </div>
+  <span id="badge" class="badge" hidden></span>
+  <span id="conn" class="dot" title="Connection" role="status" aria-label="Connection"></span>
+  <button id="pause" class="btn" type="button" hidden>Pause after a safe point</button>
+  <button id="menu-btn" class="btn ghost" type="button" aria-haspopup="menu" aria-label="Menu">Menu</button>
+  <div id="menu" class="menu" role="menu" hidden>
+    <button id="signout" class="btn ghost" type="button" role="menuitem">Sign out</button>
+    <button id="signout-all" class="btn ghost" type="button" role="menuitem">Sign out every device</button>
+  </div>
+</header>
+<p id="offline" class="banner" hidden></p>
+<nav id="tabs" class="tabs" aria-label="Sections">
+  <button type="button" data-tab="jobs" class="on">Jobs</button>
+  <button type="button" data-tab="console">Console</button>
+  <button type="button" data-tab="figures">Figures</button>
+  <button type="button" data-tab="new">New</button>
+</nav>
+<main class="grid">
+  <section id="pane-jobs" class="pane" data-pane="jobs" aria-label="Jobs">
+    <div id="summary" class="summary muted"></div>
+    <ul id="jobs" class="jobs"></ul>
+    <p id="empty" class="muted" hidden>No jobs yet. Add one under New job.</p>
+    <div id="pane-new" class="card newjob" data-pane="new">
+      <h2>New job</h2>
+      <label for="module">Module</label>
+      <select id="module"></select>
+      <label for="folder">Folder on this computer</label>
+      <input id="folder" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="/path/to/plate">
+      <button id="add" class="btn primary" type="button">Add job</button>
+      <p id="add-msg" class="muted" role="status"></p>
+    </div>
+  </section>
+  <section id="pane-console" class="pane" data-pane="console" aria-label="Console">
+    <div class="paneh"><h2 id="console-title">Console</h2><span id="phase-text" class="muted"></span></div>
+    <div id="phase" class="phase" hidden><div id="phase-bar" class="bar"><span></span></div></div>
+    <pre id="console" class="console" tabindex="0"></pre>
+    <ul id="notices" class="notices"></ul>
+  </section>
+  <section id="pane-figures" class="pane" data-pane="figures" aria-label="Figures and settings">
+    <div class="paneh"><h2 id="figures-title">Figures</h2></div>
+    <div id="figures" class="figures"></div>
+    <p id="figures-empty" class="muted" hidden>No figures from this job yet.</p>
+    <div class="paneh"><h2>Key settings</h2></div>
+    <dl id="settings" class="settings"></dl>
+  </section>
+</main>
+<dialog id="editor" class="sheet">
+  <form method="dialog" id="editor-form">
+    <h2 id="editor-title">Settings</h2>
+    <p id="editor-note" class="muted"></p>
+    <div id="editor-fields" class="fields"></div>
+    <p id="editor-msg" class="msg" role="alert"></p>
+    <div class="row">
+      <button id="editor-save" class="btn" type="button">Save</button>
+      <button id="editor-rerun" class="btn primary" type="button">Run again with these settings</button>
+      <button id="editor-close" class="btn ghost" type="button">Close</button>
+    </div>
+  </form>
+</dialog>
+<script src="/static/app.js" defer></script>
+</body>
+</html>
