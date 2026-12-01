@@ -727,6 +727,124 @@ def _channel_axis(array: np.ndarray, axes: str) -> int:
     return 0
 
 
+def _load_tiff(path: str) -> Tuple[np.ndarray, str]:
+    """The first series of a TIFF as ``(array, axes)``; raises on a damaged file."""
+    import tifffile
+
+    with tifffile.TiffFile(path) as handle:
+        series = handle.series[0]
+        return (np.asarray(series.asarray()),
+                str(getattr(series, "axes", "") or ""))
+
+
+def _guarded_field_read(read, *, path: str, phase: Optional[str] = None,
+                        field: Any = None, retries: int = 1
+                        ) -> Tuple[Any, Optional[Dict[str, Any]]]:
+    """THE one guard of a per-field image read (item 1117): retry once, then a failed record.
+
+    Every per-field reader of the OPS phases (objects, decode, ph_segment,
+    ph_measure and the flat-field workers) reads its TIFFs through this, so a
+    file that cannot be read is a field left out, not a well lost. One bad
+    phenotype TIFF ("TiffFrame ... missing required tags", then tifffile's
+    "incompatible keyframe", a RuntimeError the earlier handlers did not
+    name) ended a whole well; any ``Exception`` is caught here, because
+    the file is damaged whatever tifffile calls it. A memory-overload failure
+    is not a damaged file and is raised, as before.
+
+    :param read: a no-argument callable doing the read.
+    :param path: the file, for the record.
+    :param phase: the phase, for the record (None when the caller sets it).
+    :param field: the site, for the record (None when not known).
+    :param retries: how many more times to try after a failure (default 1).
+    :returns: ``(value, None)``, or ``(None, record)`` with the record
+        ``{"phase", "site", "path", "reason"}`` (reason: exception type and
+        message, at most 200 characters).
+    """
+    failure: Optional[BaseException] = None
+    for _ in range(int(retries) + 1):
+        try:
+            return read(), None
+        except Exception as caught:
+            from .runctx import _is_overload_failure
+
+            if _is_overload_failure(caught):
+                raise
+            failure = caught
+    return None, {"phase": phase, "site": field, "path": str(path),
+                  "reason": f"{type(failure).__name__}: {failure}"[:200]}
+
+
+def _failed_records(phase: str, unreadable: Sequence[Any],
+                    site: Any = None) -> List[Dict[str, Any]]:
+    """``failed_fields`` records for ``(path, reason)`` pairs of one phase's unreadable list."""
+    return [{"phase": phase, "site": site if site is None else int(site),
+             "path": str(item[0]), "reason": str(item[1])} for item in unreadable]
+
+
+def _failed_by_path(phase: str, unreadable: Sequence[Any],
+                    site_of: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """Failed records whose site is looked up from the file path (None when unknown)."""
+    return [r for item in unreadable
+            for r in _failed_records(phase, [item], site_of.get(str(item[0])))]
+
+
+def _failed_field_summary(report: Mapping[str, Any], phases: Sequence[str]
+                          ) -> Tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+    """The failed fields of a well's report and the per-phase count, from the phase blocks.
+
+    :param report: the well's report.
+    :param phases: the phases of this run; only these are in the counts.
+    :returns: ``(failed_fields, counts)``; ``counts`` is
+        ``phase -> {"attempted", "failed", "share"}``, a field counted once
+        however many of its files failed.
+    """
+    blocks = {"objects": report.get("objects"), "decode": report.get("decode"),
+              "ph_segment": report.get("ph_fields"),
+              "ph_measure": report.get("ph_fields")}
+    failed: List[Dict[str, Any]] = []
+    counts: Dict[str, Dict[str, Any]] = {}
+    for phase, block in blocks.items():
+        if not isinstance(block, Mapping) or phase not in phases:
+            continue
+        records = [r for r in block.get("failed_fields") or ()
+                   if r.get("phase") == phase]
+        attempted = block.get("fields_attempted")
+        attempted = attempted.get(phase) if isinstance(attempted, Mapping) else (
+            attempted if attempted is not None else block.get("fields"))
+        distinct = {(r["site"] if r.get("site") is not None else r["path"])
+                    for r in records}
+        if attempted is None:
+            continue
+        failed.extend(records)
+        counts[phase] = {"attempted": int(attempted), "failed": len(distinct),
+                         "share": (round(len(distinct) / attempted, 6)
+                                   if attempted else 0.0)}
+    return failed, counts
+
+
+def _check_failed_field_share(settings: Mapping[str, Any], well: str,
+                              failed: Sequence[Mapping[str, Any]],
+                              counts: Mapping[str, Mapping[str, Any]]) -> None:
+    """Fail the well when a phase left out more fields than ``ops_max_failed_field_share``.
+
+    :raises ValueError: naming the phase, the counts, the limit and the first paths.
+    """
+    limit = settings.get("ops_max_failed_field_share")
+    limit = 0.01 if limit is None else float(limit)
+    if not 0 <= limit <= 1:
+        raise ValueError(
+            f"ops_max_failed_field_share must be between 0 and 1, got {limit!r}")
+    for phase, count in counts.items():
+        if count["failed"] and count["failed"] / max(count["attempted"], 1) > limit:
+            first = [f"{r['path']} ({r['reason']})" for r in failed
+                     if r.get("phase") == phase][:3]
+            raise ValueError(
+                f"well {well} {phase}: {count['failed']} of {count['attempted']} "
+                f"fields could not be read ({count['share']:.2%}), above "
+                f"ops_max_failed_field_share {limit:g}; first: " + "; ".join(first)
+                + ". All are listed under failed_fields in ops_report.json.")
+
+
 def _read_plane(source: Optional[Tuple[str, Optional[int]]],
                 unreadable: Optional[list] = None) -> Optional[np.ndarray]:
     """One 2-D plane, or None when the file cannot give it.
@@ -763,22 +881,12 @@ def _read_plane(source: Optional[Tuple[str, Optional[int]]],
         if unreadable is not None:
             unreadable.append((path, "not a file"))
         return None
-    import tifffile
-
-    try:
-        with tifffile.TiffFile(path) as handle:
-            series = handle.series[0]
-            axes = str(getattr(series, "axes", "") or "")
-            array = np.asarray(series.asarray())
-    except (OSError, ValueError, IndexError,
-            getattr(tifffile, "TiffFileError", ValueError)) as failure:
-        from .runctx import _is_overload_failure
-
-        if _is_overload_failure(failure):
-            raise
+    loaded, failed = _guarded_field_read(lambda: _load_tiff(path), path=path)
+    if failed is not None:
         if unreadable is not None:
-            unreadable.append((path, f"{type(failure).__name__}: {failure}"[:200]))
+            unreadable.append((path, failed["reason"]))
         return None
+    array, axes = loaded
     if plane is not None:
         axis = _channel_axis(array, axes) if array.ndim >= 3 else -1
         if axis < 0 or array.shape[axis] <= plane:
@@ -3595,6 +3703,10 @@ def _objects(db: str, plate: str, well: str, cycle_files, reference: int,
         "overlap_gain": round(sum(g * a for g, a in gains) / max(1, sum(a for _, a in gains)), 3),
         "objects_ready": [bool(gate), gate.rows, gate.reason],
         "unreadable": unreadable,
+        "fields_attempted": len(placements),
+        "failed_fields": _failed_by_path(
+            "objects", unreadable,
+            {src[0]: site for site, src in sources.items() if src is not None}),
         "seconds": {k: round(v, 1) for k, v in seconds.items()},
         "total_seconds": round(time.perf_counter() - started, 1),
     }
@@ -5238,6 +5350,10 @@ def _decode_rule_a_report(db, plate, well, settings, rule_a, tasks, results,
         "cycles_refused": {str(r["site"]): r["refused"] for r in decoded if r["refused"]},
         "channels_refused": sum(len(r["refused_channels"]) for r in decoded),
         "unreadable": [item for r in results for item in r["unreadable"]],
+        "fields_attempted": len(tasks),
+        "failed_fields": [rec for r in results
+                          for rec in _failed_records("decode", r["unreadable"],
+                                                     r.get("site"))],
         "spots": spots, "containment": round(containment, 4),
         "containment_below_gate": bool(containment < _MIN_CONTAINMENT),
         "reads_ambiguous": sum(r["ambiguous"] for r in decoded),
@@ -5925,6 +6041,10 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
         "cycles_refused": {str(r["site"]): r["refused"] for r in decoded if r["refused"]},
         "channels_refused": sum(len(r["refused_channels"]) for r in decoded),
         "unreadable": [item for r in results for item in r["unreadable"]],
+        "fields_attempted": len(tasks),
+        "failed_fields": [rec for r in results
+                          for rec in _failed_records("decode", r["unreadable"],
+                                                     r.get("site"))],
         "spots": spots,
         "library_exact_rate": (round(sum(r["exact"] for r in decoded) / spots, 4)
                                if library and spots else None),
@@ -6363,8 +6483,6 @@ def _ph_field_planes(files: Mapping[str, str], channels: Sequence[str],
         the channels taken from the second acquisition and their
         ``(dy, dx)``; None when any channel is missing or unreadable.
     """
-    import tifffile
-
     moved: set = set()
     shift = (0, 0)
     if secondary and secondary.get("channels"):
@@ -6390,16 +6508,11 @@ def _ph_field_planes(files: Mapping[str, str], channels: Sequence[str],
             return None
         path, plane = source
         if path not in cache:
-            try:
-                with tifffile.TiffFile(path) as handle:
-                    series = handle.series[0]
-                    cache[path] = (np.asarray(series.asarray()),
-                                   str(getattr(series, "axes", "") or ""))
-            except (OSError, ValueError, IndexError,
-                    getattr(tifffile, "TiffFileError", ValueError)) as failure:
-                unreadable.append((path, f"{type(failure).__name__}: "
-                                         f"{failure}"[:200]))
+            loaded, failed = _guarded_field_read(lambda: _load_tiff(path), path=path)
+            if failed is not None:
+                unreadable.append((path, failed["reason"]))
                 return None
+            cache[path] = loaded
         array, axes = cache[path]
         if plane is not None:
             axis = _channel_axis(array, axes) if array.ndim >= 3 else -1
@@ -8385,6 +8498,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
         return os.path.join(cell_dir, f"site-{site}.parquet")
 
     unreadable: list = []
+    failed_fields: List[Dict[str, Any]] = []
+    attempted = {"ph_segment": 0, "ph_measure": 0}
     report: Dict[str, Any] = {"fields": len(sites)}
     if provenance:
         report["provenance"] = provenance
@@ -8529,6 +8644,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             staged, lost = stager.path(site)
             if staged is None:
                 unreadable.extend(lost)
+                failed_fields.extend(_failed_records("ph_measure", lost, site))
                 return
             task["staged"] = staged
         if check_gpu and "ph_measure_gpu_check" not in report:
@@ -8544,6 +8660,9 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
         futures.append(future)
 
     stream_tick = time.perf_counter()
+    attempted["ph_segment"] = len(todo)
+    if streamed:
+        attempted["ph_measure"] = len(to_measure)
     try:
         if segment:
             models = []
@@ -8564,6 +8683,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                     stack = _ph_read_field(files[site], channels, unreadable,
                                            secondary.get(site))
                 seconds["read"] += time.perf_counter() - tick
+                failed_fields.extend(_failed_records(
+                    "ph_segment", unreadable[before:], site))
                 if stack is None:
                     found[site] = "; ".join(str(r) for _p, r in
                                             unreadable[before:]) or "unreadable"
@@ -8671,6 +8792,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                      and not os.path.isfile(cell_path(s))]
             if check_gpu and tasks:
                 report["ph_measure_gpu_check"] = _ph_gpu_check(tasks[0])
+            attempted["ph_measure"] = len(tasks)
             workers = _ph_measure_workers(settings, len(tasks),
                                           options["measure_gpu"])
             if workers == 1:
@@ -8687,6 +8809,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                                     total=len(tasks)))
         for result in results:
             unreadable.extend(result["unreadable"])
+            failed_fields.extend(_failed_records(
+                "ph_measure", result["unreadable"], result.get("site")))
             field_shape = field_shape or result.get("shape")
         parts = [cell_path(s) for s in sites if os.path.isfile(cell_path(s))]
         from .tabular import write_table_from_parts
@@ -8723,6 +8847,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     if field_shape is not None:
         _ph_transforms(db, plate, well, destination, tuple(field_shape))
     report["unreadable"] = unreadable
+    report["failed_fields"] = failed_fields
+    report["fields_attempted"] = attempted
     report["total_seconds"] = round(time.perf_counter() - started, 1)
     _say(tr("{well} phenotype fields: {fields} in {seconds} s", well=well,
             fields=len(sites), seconds=report["total_seconds"]))
@@ -16426,7 +16552,17 @@ def run_ops(settings: Mapping[str, Any], *,
         report["provenance"] = _well_provenance(settings, phases, report)
         report["seconds"] = round(time.perf_counter() - started, 1)
         report["peak_rss_gb"] = _peak_rss_gb()
+        failed_fields, failed_counts = _failed_field_summary(report, phases)
+        report["failed_fields"] = failed_fields
+        report["failed_field_counts"] = failed_counts
+        if failed_fields:
+            _say(f"{well}: {len(failed_fields)} unreadable field file(s) skipped; "
+                 "per phase " + ", ".join(
+                     f"{p} {c['failed']}/{c['attempted']}"
+                     for p, c in failed_counts.items() if c["failed"])
+                 + "; listed under failed_fields in ops_report.json")
         _write_well_report(report_path, report, merge=not sequencing)
+        _check_failed_field_share(settings, well, failed_fields, failed_counts)
         if archive_root:
             from .ops_run_infra import archive_well
 

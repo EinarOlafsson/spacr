@@ -251,6 +251,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_reference_shuffles": 1000,
     "ops_reference_seed": 0,
     "ops_retry_missing": False,
+    "ops_max_failed_field_share": 0.01,
     "ops_crop_flat_mean_one": False,
     "ops_decode_preset": "rule_a_s2",
     "ops_registration_refine_px": 3,
@@ -918,6 +919,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_reference_shuffles": int,
     "ops_reference_seed": int,
     "ops_retry_missing": bool,
+    "ops_max_failed_field_share": (int, float),
     "ops_crop_flat_mean_one": bool,
     "ops_decode_preset": str,
     "ops_registration_refine_px": int,
@@ -1373,7 +1375,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_gpu_min_process_mib", "ops_gpu_vram_cap_gb",
         "ops_gpu_ignore_process_patterns", "ops_stress_report",
         "ops_feature_screen_device", "ops_ph_granularity_subsample",
-        "ops_retry_missing",
+        "ops_retry_missing", "ops_max_failed_field_share",
     ],
     "Archive": [
         "ops_archive_root", "ops_archive_verify", "ops_archive_delete_local",
@@ -3811,6 +3813,15 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "ops_missing_fields_<well>.parquet). Off, a resumed run skips them, "
         "so a well with fields absent from a public download still "
         "finishes. Default False. Alpha.",
+    "ops_max_failed_field_share":
+        "(float) - The share of a phase's fields (0 to 1) that may be left "
+        "out because their image file could not be read (a truncated or "
+        "damaged TIFF). Each unreadable file is read twice, then the field is "
+        "skipped and listed with its path and reason under failed_fields in "
+        "ops_report.json. When the share of skipped fields in the objects, "
+        "decode, ph_segment or ph_measure phase is above this, the well fails "
+        "with the count, this limit and the first paths. 0 allows none; 1 "
+        "allows any number. Default 0.01 (1 %).",
     "ops_crop_flat_mean_one":
         "(bool) - Scale each flat-field map to a mean of 1 over the field "
         "before the crops are corrected with it, as the plate A gene-class "

@@ -389,6 +389,8 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_nucleus_first_min_reads",
     # Item 1063 (alpha): revote a decoded well from its field caches.
     "ops_decode_revote",
+    # Item 1117: share of unreadable fields a phase may skip.
+    "ops_max_failed_field_share",
     # Item 1061 (alpha): the ring owner rule (no schema row: off by default).
     "ops_ring_owner", "ops_ring_margin_px", "ops_ring_min_px", "ops_ring_max_px",
     "ops_ring_max_reads", "ops_ring_require_cell_label", "ops_ring_core_empty",
