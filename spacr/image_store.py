@@ -255,7 +255,15 @@ class PlateWriter:
                         "version. Write to a new folder or convert the store.",
                         path=self.path, stored=stored, wanted=self.ngff_version))
             if attributes:
-                self._set_spacr_attrs(dict(attributes))
+                attributes = dict(attributes)
+                # Item 1104: per-role provenance merges (a role rewritten with
+                # other weights replaces its entry and records the change);
+                # every other attribute still refuses a change.
+                roles = attributes.pop("cellpose_models", None)
+                if attributes:
+                    self._set_spacr_attrs(attributes)
+                if roles:
+                    self.record_provenance(roles)
             self._committed: Dict[str, Dict[str, Any]] = {}
             #: ``(device, inode, bytes read)`` of the ledger read into ``_committed``.
             self._ledger_seen: Tuple[int, int, int] = (0, 0, 0)
@@ -635,6 +643,17 @@ class PlateWriter:
         ome = dict(group.attrs.get("ome", {}))
         ome.update(extra)
         group.attrs.update({"ome": ome})
+
+    def record_provenance(self, roles: Mapping[str, Mapping[str, Any]]) -> None:
+        """Record the Cellpose provenance of the mask roles this store holds (item 1104).
+
+        Merged into ``spacr.cellpose_models[role]`` under the ledger lock, so
+        two lanes writing different roles never lose each other's entries.
+        See :func:`_record_role_provenance`.
+
+        :param roles: ``{role: {model, md5, settings_digest, ...}}``.
+        """
+        _record_role_provenance(self.path, roles)
 
     def _set_spacr_attrs(self, extra: Mapping[str, Any]) -> None:
         """Merge ``extra`` into the store root's ``spacr`` attributes; refuse a change.
@@ -1336,6 +1355,68 @@ def _store_spacr_attrs(store: Any) -> Dict[str, Any]:
     except (OSError, ValueError):
         return {}
     return dict(attrs.get("spacr") or {})
+
+
+def _record_role_provenance(store: Any, roles: Mapping[str, Mapping[str, Any]]) -> None:
+    """Merge per-role Cellpose provenance into a store root (item 1104).
+
+    Entries live in ``spacr.cellpose_models[role]``. The read-modify-write is
+    one step under the ledger lock. A role already recorded with other
+    weights, model or mask settings is replaced and the change is appended to
+    ``spacr.provenance_changes`` (role, before and after model, md5, digest).
+
+    :param store: the ``.ome.zarr`` store root.
+    :param roles: ``{role: record}``, JSON-ready records.
+    """
+    from .ome_zarr import require_zarr
+
+    wanted = json.loads(json.dumps({str(k): dict(v) for k, v in roles.items()},
+                                   default=str))
+    keys = ("model", "md5", "settings_digest")
+    with _ledger_lock(store):
+        group = require_zarr().open_group(str(store), mode="a", zarr_format=3)
+        stored = dict(group.attrs.get("spacr") or {})
+        models = dict(stored.get("cellpose_models") or {})
+        changes = list(stored.get("provenance_changes") or [])
+        for role, record in wanted.items():
+            before = models.get(role)
+            if before and any(before.get(k) != record.get(k) for k in keys):
+                changes.append({"role": role,
+                                "before": {k: before.get(k) for k in keys},
+                                "after": {k: record.get(k) for k in keys}})
+            models[role] = record
+        stored["cellpose_models"] = models
+        if changes:
+            stored["provenance_changes"] = changes
+        group.attrs.update({"spacr": stored})
+
+
+def _record_make_masks_provenance(src: Any, object_type: str, model_name: Any,
+                                  settings: Mapping[str, Any],
+                                  object_settings: Mapping[str, Any]) -> None:
+    """Record the model of one Make Masks class in the project's fov.ome.zarr (item 1104).
+
+    Nothing happens when the project keeps no ``fov.ome.zarr``. The record
+    is the one :func:`spacr.ops_engine._cellpose_provenance` makes (model,
+    weights path and md5), plus the digest of the object settings.
+
+    :param src: the ``masks`` folder; the project is its parent.
+    :param object_type: the class, e.g. ``'nucleus'``; it is the role name.
+    :param model_name: the model the class is segmented with.
+    :param settings: the run settings, for a pinned model file.
+    :param object_settings: the class settings the digest covers.
+    """
+    store = _merged_store_path(Path(os.fspath(src)).parent)
+    if not (store / "zarr.json").is_file():
+        return
+    from .ops_engine import _cellpose_provenance, _digest_of
+
+    key = "make_masks_model"
+    record = _cellpose_provenance({**dict(settings), key: str(model_name or "cpsam")}, key)
+    values = json.loads(json.dumps(dict(object_settings), default=str))
+    record.update(setting="model_name", mask_settings=values,
+                  settings_digest=_digest_of(values), made_by="make_masks")
+    _record_role_provenance(store, {str(object_type): record})
 
 
 def _update_store_spacr_attrs(store: Any, values: Mapping[str, Any]) -> None:
