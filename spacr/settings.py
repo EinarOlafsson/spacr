@@ -10190,6 +10190,9 @@ ALPHA_FEATURES = {
                     'IntensityCalibrationSessionColumn', 'IntensityCalibrationBeads',
                     'IntensityCalibrationReferenceSession'),
     },
+    1118: {
+        'widgets': ('DashboardEnabled', 'DashboardRemote'),
+    },
     577: {
         'widgets': ('NotifyTabHelp', 'NotifyRunsEnabled', 'NotifyRunsWhen',
                     'NotifyRunsMinMinutes', 'NotifyDesktop', 'NotifyEmail',

@@ -59,9 +59,9 @@ def _as_bool(raw: Any, default: bool) -> bool:
 def _store() -> Any:
     """The preferences store, or None when Qt is not available."""
     try:
-        from PySide6.QtCore import QSettings
+        from ..qt.preferences import _settings  # the store Preferences writes
 
-        return QSettings("spacr", "qt")
+        return _settings()
     except Exception:  # noqa: BLE001 - no Qt means defaults
         return None
 

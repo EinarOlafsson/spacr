@@ -6590,6 +6590,9 @@ _NOTIFY_DEFAULTS = {
 _NOTIFY_WHEN = ("always", "failed")
 _NOTIFY_SECURITY = ("starttls", "ssl", "none")
 _NOTIFY_ALPHA_WIDGET = "NotifyRunsEnabled"
+#: ``values`` key -> preference key of the Run dashboard (alpha) switches
+_DASHBOARD_KEYS = {"dashboard_enabled": "dashboard/enabled",
+                   "dashboard_remote": "dashboard/remote"}
 
 
 def _get_run_notifications() -> dict:
@@ -6646,6 +6649,9 @@ def _set_run_notifications(values: dict, secrets=None) -> None:
     for key in _NOTIFY_DEFAULTS:
         if key in values:
             store.setValue(_KEY_NOTIFY_PREFIX + key, values[key])
+    for key, name in _DASHBOARD_KEYS.items():  # item 1118: the Run dashboard (alpha)
+        if key in values:
+            store.setValue(name, bool(values[key]))
     saved = set(_saved_notification_secrets())
     if secrets:
         from ..run_journal import _store_notify_secret
@@ -6740,6 +6746,36 @@ class _NotificationsPage:
             "and where its output is. Runs from the app and from the command "
             "line are both announced. A run you cancel is not. Default off.")
         form.addRow(tr("Notify me"), self.enabled)
+
+        self.dashboard = Toggle()
+        self.dashboard.setObjectName("DashboardEnabled")
+        self.dashboard.setToolTip(tr(
+            "While a Job queue run goes on, serve a page with its progress, "
+            "console and figures that you can open on your phone or another "
+            "computer on this network, and use to stop, pause or add jobs. "
+            "It asks for a name and password shown in the spaCR console, "
+            "uses an encrypted connection, and is deleted 24 hours after the "
+            "run ends. Default off."))
+        form.addRow(tr("Run dashboard (alpha)"), self.dashboard)
+
+        self.dashboard_remote = Toggle()
+        self.dashboard_remote.setObjectName("DashboardRemote")
+        self.dashboard_remote.setToolTip(tr(
+            "Also make the run dashboard reachable from the internet through "
+            "a secure tunnel (Tailscale or cloudflared must be installed). "
+            "Anyone with the address, name and password can stop your jobs "
+            "and start new ones, so keep the password to yourself. Default "
+            "off."))
+        form.addRow(tr("Allow access from outside this network"),
+                    self.dashboard_remote)
+        try:
+            from ..run_dashboard.config import load_settings as _dashboard_settings
+
+            _dash = _dashboard_settings()
+            self.dashboard.setChecked(_dash.enabled)
+            self.dashboard_remote.setChecked(_dash.remote)
+        except Exception:                                    # noqa: BLE001
+            LOG.debug("could not read the run dashboard settings", exc_info=True)
 
         self.when = QComboBox()
         self.when.setObjectName("NotifyRunsWhen")
@@ -7024,6 +7060,8 @@ class _NotificationsPage:
             "webhook": self.webhook.isChecked(),
             "ntfy_server": (self.ntfy_server.text().strip()
                             or _NOTIFY_DEFAULTS["ntfy_server"]),
+            "dashboard_enabled": self.dashboard.isChecked(),
+            "dashboard_remote": self.dashboard_remote.isChecked(),
         }
 
     def secrets(self) -> dict:
@@ -7041,6 +7079,8 @@ class _NotificationsPage:
         Saved secrets are not touched; Forget saved secrets does that.
         """
         self._show(_get_run_notifications())
+        self.dashboard.setChecked(False)
+        self.dashboard_remote.setChecked(False)
         self._sync()
 
     def _forget(self) -> None:

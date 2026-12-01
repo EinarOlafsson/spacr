@@ -10541,6 +10541,12 @@ class MainWindow(QMainWindow):
             from .job_queue import JobQueueController
 
             queue = self._job_queue = JobQueueController(self)
+            try:  # item 1118: the Run dashboard (alpha, off unless switched on)
+                from .. import run_dashboard
+
+                self._run_dashboard = run_dashboard.attach(queue)
+            except Exception:  # noqa: BLE001 - the dashboard must never stop the queue
+                LOG.warning("the run dashboard could not be attached", exc_info=True)
         return queue
 
     def open_module(self, app_key: str) -> str:
