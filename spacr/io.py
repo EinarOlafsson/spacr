@@ -10345,24 +10345,14 @@ def generate_training_dataset(settings):
                     qcol = rand_col.replace('"', '""')
                     table = 'ssCell_Crops' if 'object_id' in df.columns else 'png_list'
                     identity = 'object_id' if table == 'ssCell_Crops' else 'png_path'
-                    with sqlite3.connect(db_path, timeout=30) as conn:
-                        cur = conn.cursor()
-                        cur.execute(f'PRAGMA table_info("{table}")')
-                        existing = {r[1] for r in cur.fetchall()}
-                        if rand_col not in existing:
-                            cur.execute(f'ALTER TABLE "{table}" ADD COLUMN "{qcol}" INTEGER')
-                            conn.commit()
-
-                        for p in rand_paths:
-                            png_path = (p.row.get(identity)
-                                        if isinstance(p, LazyCropPNG) else p)
-                            if not png_path:
-                                continue
-                            cur.execute(
-                                f'UPDATE "{table}" SET "{qcol}" = 1 WHERE "{identity}" = ?',
-                                (png_path,)
-                            )
-                        conn.commit()
+                    from . import store as _spacr_store
+                    _spacr_store.ensure_columns(db_path, table, {rand_col: "INTEGER"})
+                    keys = [p.row.get(identity) if isinstance(p, LazyCropPNG) else p
+                            for p in rand_paths]
+                    _spacr_store.edit(
+                        db_path, [{"key": str(k), "value": 1} for k in keys if k],
+                        kind="annotation", source="annotator", table=table,
+                        column=rand_col)
 
         return names, lists
 

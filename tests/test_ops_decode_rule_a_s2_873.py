@@ -256,7 +256,8 @@ def _field(owned_ids=(11, 12, 13)):
 
 
 def _calls(rule_settings, evidence, guides, decoys=()):
-    rule = ops_decode.decode_rule({"ops_pixel_ownership": "nearest_nucleus",
+    rule = ops_decode.decode_rule({"ops_ring_owner": False,
+                                   "ops_pixel_ownership": "nearest_nucleus",
                                    **rule_settings})
     matcher, decoy_set = ops_decode.matcher_for(guides, decoys)
     return ops_decode.field_calls(evidence, rule, guides, matcher, decoy_set,
@@ -418,7 +419,7 @@ def test_the_new_rules_fall_back_without_the_mapped_rule(rule_a_run, capsys):
 
 def test_evidence_rows_carry_the_support_behind_each_call():
     guides, evidence = _field()
-    rule = ops_decode.decode_rule({"ops_assign_by_cell_territory": True,
+    rule = ops_decode.decode_rule({"ops_ring_owner": False, "ops_assign_by_cell_territory": True,
                                    "ops_decode_pixel_fallback": True,
                                    "ops_decode_quality_weighted": True,
                                    "ops_pixel_ownership": "nearest_nucleus"})

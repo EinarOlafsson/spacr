@@ -438,11 +438,12 @@ def _draw_spots(result: Mapping[str, Any], colours):
 
 def _first_column(table, *names: str) -> Optional[str]:
     """The first of ``names`` the table has, or its first numeric column."""
+    import pandas as pd
     for name in names:
         if name in table.columns:
             return name
     numeric = [c for c in table.columns if c not in ("site", "label")
-               and np.issubdtype(table[c].dtype, np.number)]
+               and pd.api.types.is_numeric_dtype(table[c])]
     return numeric[0] if numeric else None
 
 
@@ -470,6 +471,7 @@ def _draw_objects(result: Mapping[str, Any], colours):
 
     :returns: the tab's pictures, graphs, table and sample line.
     """
+    import pandas as pd
     channels = result["channels"]
     body_name = result["cell_channel"]
     parts = result.get("parts") or [result]
@@ -494,7 +496,7 @@ def _draw_objects(result: Mapping[str, Any], colours):
                                  bins=25))
         shown.append(column)
     extra = [c for c in table.columns if c not in ("site", "label", *shown)
-             and np.issubdtype(table[c].dtype, np.number)][:3]
+             and pd.api.types.is_numeric_dtype(table[c])][:3]
     columns = shown + extra
     with_site = "site" in table.columns and len(parts) > 1
     header = ([tr("Field")] if with_site else []) + [tr("Cell")] + columns
@@ -582,6 +584,7 @@ def _draw_merge(result: Mapping[str, Any], colours):
 
     :returns: the tab's pictures (none), graphs, table and sample line.
     """
+    import pandas as pd
     cells, joined = _merge_points(result)
     objects, genes, fields = result["objects"], result["genes"], result["per_field"]
     prefix = str(result.get("control_prefix") or "nontargeting").lower()
@@ -692,7 +695,7 @@ def _draw_merge(result: Mapping[str, Any], colours):
             [(tr("non-targeting"), genes[feature].to_numpy(float)[control], _CONTROL_GREY),
              (tr("genes"), genes[feature].to_numpy(float)[~control], colours["blue"])]))
     features = [c for c in genes.columns if c not in ("gene", "n_cells", "n_guides")
-                and np.issubdtype(genes[c].dtype, np.number)][:3]
+                and pd.api.types.is_numeric_dtype(genes[c])][:3]
     header = [tr("Gene")] + [c for c in ("n_cells", "n_guides") if c in genes.columns] \
         + features
     keys = header[1:]
