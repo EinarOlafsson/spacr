@@ -540,8 +540,15 @@ def test_table_edit_coerces_and_refuses_bad_values(window, qtbot, tmp_path):
     assert not dialog.edit(key, "abc")
     assert Path(job.settings_path).read_text() == before
     assert dialog.edit(key, "250")
+    assert Path(job.settings_path).read_text() == before  # held until Apply
+    assert dialog.apply_button.isEnabled()
+    dialog.apply_button.click()
     assert bt._read_job_settings(job)[key] == 250
-    dialog.close()
+    assert not dialog.apply_button.isEnabled()
+    assert dialog.edit(key, "300")
+    dialog.close_button.click()  # Close drops edits not yet applied
+    assert bt._read_job_settings(job)[key] == 250
+    assert not dialog.isVisible()
 
 
 def test_delta_lists_old_and_new_values(window, qtbot, tmp_path):

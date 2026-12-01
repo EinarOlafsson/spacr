@@ -538,9 +538,12 @@ class JobList(QScrollArea):
 
 
 class JobSettingsTableDialog(QDialog):
-    """Every setting of one job in a table; edit a value and it is saved at once.
+    """Every setting of one job in a table; edited values are saved by Apply.
 
-    Opens without blocking, like every popup of the Job queue.
+    A typed value is checked at once (a bad value is marked and refused);
+    Apply writes the accepted edits to the job, Close closes the table and
+    drops edits not yet applied. Opens without blocking, like every popup
+    of the Job queue.
 
     :param controller: the Job queue.
     :param job_id: the job.
@@ -565,6 +568,19 @@ class JobSettingsTableDialog(QDialog):
                                    | QAbstractItemView.EditKeyPressed)
         self.table.horizontalHeader().setStretchLastSection(True)
         layout.addWidget(self.table, 1)
+        self._pending: Dict[str, Any] = {}
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        self.apply_button = QPushButton(tr("Apply"), self)
+        self.apply_button.setObjectName("JobSettingsTableApply")
+        self.apply_button.setEnabled(False)
+        self.apply_button.clicked.connect(self.apply)
+        self.close_button = QPushButton(tr("Close"), self)
+        self.close_button.setObjectName("JobSettingsTableClose")
+        self.close_button.clicked.connect(self.close)
+        buttons.addWidget(self.apply_button)
+        buttons.addWidget(self.close_button)
+        layout.addLayout(buttons)
         self._loading = False
         self._fill()
         self.table.itemChanged.connect(self._on_item_changed)
@@ -615,10 +631,28 @@ class JobSettingsTableDialog(QDialog):
                 return row
         return -1
 
+    def apply(self) -> bool:
+        """Write the accepted, not yet applied edits to the job (the Apply button).
+
+        :returns: True when there was something to save and it was saved.
+        """
+        job = self._controller.queue().find(self.job_id)
+        if not self._pending or job is None or self._controller.is_locked(self.job_id):
+            return False
+        try:
+            bt._save_job_settings(job, dict(self._pending))
+        except OSError as exc:
+            self._controller.console_text.emit(self.job_id, str(exc), True)
+            return False
+        self._pending.clear()
+        self.apply_button.setEnabled(False)
+        self._controller.job_edited(self.job_id)
+        return True
+
     def edit(self, key: str, text: str) -> bool:
         """Type ``text`` into the value cell of ``key``, as a person would.
 
-        :returns: True when the value was accepted and saved.
+        :returns: True when the value was accepted (it is saved by :meth:`apply`).
         """
         row = self.row_of(key)
         if row < 0:
@@ -643,8 +677,9 @@ class JobSettingsTableDialog(QDialog):
             probe = module_defaults(module)
             apply_overrides(probe, [f"{key}={text}"], module)
             coerced = probe[key]
-            bt._save_job_settings(job, {key: coerced})
-        except (SettingsError, ValueError, KeyError, OSError) as exc:
+        except (SettingsError, ValueError, KeyError) as exc:
+            self._pending.pop(key, None)
+            self.apply_button.setEnabled(bool(self._pending))
             item.setData(Qt.UserRole + 7, True)
             item.setBackground(QColor(active_palette()["error"]))
             item.setToolTip(str(exc).splitlines()[0] if str(exc) else "")
@@ -658,7 +693,8 @@ class JobSettingsTableDialog(QDialog):
         self._loading = True
         item.setText(self._show(coerced))
         self._loading = False
-        self._controller.job_edited(self.job_id)
+        self._pending[key] = coerced
+        self.apply_button.setEnabled(True)
 
 
 class TemplateImportDialog(QDialog):
