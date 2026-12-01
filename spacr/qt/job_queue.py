@@ -20,12 +20,15 @@ The rules:
 """
 from __future__ import annotations
 
+import json
 import os
+import socket
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal
 
 from .. import batch as bt
+from ..progress_parse import PROGRESS_RE
 from .i18n import tr
 
 __all__ = ["JobQueueController", "module_label", "LOCKED_TIP", "EDITABLE_STATUSES"]
@@ -111,6 +114,10 @@ class JobQueueController(QObject):
         self._session_total = 0
         self._jobs: List[tuple] = []
         self._ledger = None
+        self._paused = False
+        self._pause_job = ""
+        self._phase: Dict[str, Tuple[int, int, str]] = {}
+        self._lock = None
         #: every sentence said so far, in English (test/introspection helper)
         self.notices: List[str] = []
         self.settled_thread: Optional[QThread] = None
@@ -205,6 +212,11 @@ class JobQueueController(QObject):
     def waiting(self) -> List[str]:
         """The ids waiting to run, in the order they will start."""
         return [jid for jid, _group in self._fifo]
+
+    @property
+    def paused(self) -> bool:
+        """True while the run list is held (see :meth:`pause`)."""
+        return self._paused
 
     def is_locked(self, job_id: str) -> bool:
         """True while ``job_id`` runs or waits to run.
@@ -710,9 +722,133 @@ class JobQueueController(QObject):
                 return True
         return False
 
+    def pause(self) -> bool:
+        """Hold the run list and stop the running job at its next safe point.
+
+        The running job is cancelled safely, so it resumes from its checkpoint
+        when it is run again; :meth:`resume` puts it first on the run list.
+
+        :returns: False when already paused or there is nothing to hold.
+        """
+        if self._paused or not (self._running or self._fifo):
+            return False
+        self._paused = True
+        self._pause_job = self._running
+        if self._running and self._worker is not None:
+            self._worker.request_cancel("paused")
+        self._say("The queue is paused; {job} stops at its next safe point.",
+                  job=self._running or "nothing")
+        self.jobs_changed.emit()
+        return True
+
+    def resume(self) -> bool:
+        """Let the held run list go on; the job that was paused starts first.
+
+        :returns: False when the queue was not paused.
+        """
+        if not self._paused:
+            return False
+        self._paused = False
+        self._pause_job = ""
+        self._say("The queue goes on.")
+        self.jobs_changed.emit()
+        self._pump()
+        return True
+
+    def phase(self, job_id: str) -> Dict[str, Any]:
+        """The newest ``Progress: n/total`` the job printed.
+
+        :param job_id: the job.
+        """
+        done, total, text = self._phase.get(job_id, (0, 0, ""))
+        return {"done": done, "total": total, "text": text}
+
+    def snapshot(self) -> Dict[str, Any]:
+        """The whole queue as plain JSON-serialisable data (for the dashboard).
+
+        Source folders are given by their last name only.
+        """
+        from .. import __version__ as version
+
+        jobs = []
+        for job in self._queue.jobs:
+            elapsed = job.elapsed_s
+            jobs.append({
+                "id": job.id, "label": job.label, "module": job.module,
+                "module_label": module_label(job.module),
+                "status": job.status,
+                "source": os.path.basename(str(job.source).rstrip("/\\")) if job.source else "",
+                "started": job.started, "finished": job.finished,
+                "elapsed_s": None if elapsed is None else round(float(elapsed), 1),
+                "exit_code": job.exit_code, "error": job.error,
+                "phase": self.phase(job.id),
+                "editable": self.is_editable(job.id),
+                "locked": self.is_locked(job.id),
+                "waiting": job.id in self.waiting(),
+            })
+        counts: Dict[str, int] = {}
+        for entry in jobs:
+            counts[entry["status"]] = counts.get(entry["status"], 0) + 1
+        return {"machine": socket.gethostname(), "version": str(version), "seq": 0,
+                "running_id": self._running, "paused": self._paused,
+                "waiting": self.waiting(), "counts": counts, "jobs": jobs}
+
+    def edit_settings(self, job_id: str, values: Dict[str, Any]) -> List[bt.Problem]:
+        """Change settings of an editable job, through the one settings writer.
+
+        Keys must exist for the job module; values are coerced like
+        ``spacr-run --set``. Nothing is written when a key or a value is
+        wrong. After a write the job is checked and every problem returned
+        (the settings stay saved; Run repeats the check).
+
+        :param job_id: the job.
+        :param values: ``{setting: value}``; text is coerced to the setting type.
+        :returns: the problems; an empty list means all is well.
+        """
+        from ..cli import SettingsError, coerce_value, resolve_module
+        from ..settings import expected_types
+
+        job = self._queue.find(job_id)
+        if job is None:
+            return [bt.Problem(job_id, bt.ERROR, f"no job {job_id!r}.", "Pick a job in the list.")]
+        if not self.is_editable(job_id) or not job.settings_path:
+            return [bt.Problem(job_id, bt.ERROR, tr(LOCKED_TIP),
+                               "Use Run again to change a finished job.")]
+        try:
+            current = bt.resolve_job_settings(job)
+        except Exception as exc:  # noqa: BLE001 - reported as a problem
+            return [bt.Problem(job_id, bt.ERROR, str(exc).splitlines()[0], "Fix the settings file.")]
+        module = resolve_module(job.module)
+        problems: List[bt.Problem] = []
+        coerced: Dict[str, Any] = {}
+        for key, raw in dict(values or {}).items():
+            if key not in current:
+                problems.append(bt.Problem(
+                    job_id, bt.ERROR, f"{key!r} is not a setting of {job.module}.",
+                    "Use a name from the settings list.", setting=str(key)))
+                continue
+            if isinstance(raw, str):
+                text = raw
+            elif isinstance(raw, (list, tuple, dict)):
+                text = repr(raw if not isinstance(raw, tuple) else list(raw))
+            else:
+                text = "none" if raw is None else str(raw)
+            try:
+                coerced[key] = coerce_value(key, text, current.get(key), expected_types,
+                                            module.key if module is not None else "")
+            except SettingsError as exc:
+                problems.append(bt.Problem(job_id, bt.ERROR, str(exc).splitlines()[0],
+                                           "Enter a value of the right type.", setting=str(key)))
+        if problems:
+            return problems
+        if bt._save_job_settings(job, coerced):
+            self.job_edited(job_id)
+        return list(bt.validate_job(job, self._queue))
+
     def _pump(self) -> None:
         """Start the next waiting job when nothing runs."""
-        while not self._running and self._fifo and not self._closing:
+        while (not self._running and self._fifo and not self._closing
+               and not self._paused):
             job_id, group = self._fifo.pop(0)
             job = self._queue.find(job_id)
             if job is None:
@@ -726,6 +862,7 @@ class JobQueueController(QObject):
         from ..errors import RunLedger
 
         job.reset()
+        self._acquire_lock()
         self._running = job.id
         self._running_group = group
         self._offsets[job.id] = 0
@@ -826,6 +963,11 @@ class JobQueueController(QObject):
             elif job.status == bt.STATUS_NOT_RUN:
                 self._say("{job} stopped; run it again to resume.", job=job.id)
         finished = self._running
+        if (self._paused and finished == self._pause_job and job is not None
+                and job.status == bt.STATUS_NOT_RUN):
+            self._fifo.insert(0, (finished, self._running_group))
+            self._session_done = max(0, self._session_done - 1)
+        self._pause_job = ""
         self._offsets.pop(finished, None)
         self._running = ""
         self._running_group = 0
@@ -836,6 +978,8 @@ class JobQueueController(QObject):
             self._consecutive = 0
         if not self._fifo:
             self._session_done = self._session_total = 0
+        if not self._fifo and not self._paused:
+            self._release_lock()
         self.save()
         self.running_changed.emit("")
         self.job_changed.emit(finished)
@@ -857,8 +1001,36 @@ class JobQueueController(QObject):
         if not raw:
             return
         self._offsets[job.id] = start + len(raw)
-        self.console_text.emit(job.id, raw.decode("utf-8", errors="replace")
-                               .replace("\r\n", "\n").replace("\r", "\n"), False)
+        text = raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+        for match in PROGRESS_RE.finditer(text):
+            line_end = text.find("\n", match.end())
+            line = text[text.rfind("\n", 0, match.start()) + 1:
+                        len(text) if line_end < 0 else line_end]
+            self._phase[job.id] = (int(match.group(1)), int(match.group(2)), line.strip()[:200])
+        self.console_text.emit(job.id, text, False)
+
+    def lock_path(self) -> str:
+        """The lock file the process that runs jobs holds."""
+        return os.path.join(os.path.dirname(self.path()), "job_queue.lock")
+
+    def _acquire_lock(self) -> None:
+        """Hold the queue lock while jobs run, so other spaCR processes can see it."""
+        if self._lock is not None:
+            return
+        from ..queue_lock import QueueLock
+
+        lock = QueueLock(self.lock_path())
+        if lock.acquire():
+            self._lock = lock
+        else:
+            self._say("Another spaCR is running the queue (process {pid}).",
+                      problem=True, pid=lock.owner_pid())
+
+    def _release_lock(self) -> None:
+        """Let go of the queue lock."""
+        if self._lock is not None:
+            self._lock.release()
+            self._lock = None
 
     def _retire_finished(self) -> None:
         """Release the threads that have stopped. A bound method, on purpose."""
@@ -897,6 +1069,7 @@ class JobQueueController(QObject):
             job.error = _RESTART_NOTE
         self._running = ""
         self._timer.stop()
+        self._release_lock()
         self.save()
 
     def _changed(self, job_id: str = "") -> None:
