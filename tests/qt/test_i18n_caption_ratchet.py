@@ -113,7 +113,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Help > Window menu item with no key) left the surface. Their rows stay.
 COMPACT_CAPTION_COUNT = 286
 COMPACT_CAPTION_SHA256 = (
-    "b03302af0c4bf02dfb2ea84536af36c545b1be960a75ba80d240a3b7d3e8882a"
+    "e0c28c09dba989ef853be874882acae5bfb0c71d7bb0c6b58ebeb416ce25dfda"
 )
 
 # The complementary source-bound layer is pinned separately.  Keys are

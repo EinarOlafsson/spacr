@@ -441,3 +441,246 @@ def test_the_trigger_layout_on_a_tmp_copy(make_controller, tmp_path):
     (job,) = ctl.queue().jobs
     assert job.source == str(root) and job.module == "mask"
     assert bt._read_job_settings(job)["src"] == str(root)
+
+
+# ------------------------------------------------------------------ window ---
+
+@pytest.fixture
+def window(qtbot, qt_theme_applied, tmp_path):
+    """The real main window with the Job queue on a fake runner (unthreaded)."""
+    from spacr.qt import app as qt_app
+    from spacr.qt.job_queue import JobQueueController
+
+    win = qt_app.MainWindow()
+    qtbot.addWidget(win)
+    win._job_queue = JobQueueController(win, threaded=False, runner=FakeRunner())
+    win.resize(1500, 900)
+    return win
+
+
+def _open_queue(window):
+    window.open_module("batch")
+    return window._screens["batch"]
+
+
+def test_the_screen_is_the_job_queue_and_the_old_widgets_are_gone(window):
+    screen = _open_queue(window)
+    assert screen.controller() is window.job_queue()
+    assert screen.import_template_button.text() and screen.import_button.text()
+    for gone in ("_template_card", "_jobs_card", "_module_combo", "_table",
+                 "_problems_view", "_progress", "_on_error_combo", "_btn_load"):
+        assert not hasattr(screen, gone)
+    assert screen.console is not None and screen.job_list is not None
+
+
+def test_job_rows_are_blue_with_white_text(window, qtbot, tmp_path):
+    from spacr.qt.theme import active_palette
+
+    screen = _open_queue(window)
+    job = screen.controller().add_folder(_plate(tmp_path, "P"))
+    qtbot.waitUntil(lambda: screen.job_list.row(job.id) is not None, timeout=3000)
+    row = screen.job_list.row(job.id)
+    assert row.objectName() == "JobQueueRow"
+    window.show()
+    qtbot.waitExposed(window)
+    image = row.grab().toImage()
+    colour = image.pixelColor(image.width() // 2, image.height() // 2)
+    expected = active_palette()["accent_lo"].lstrip("#")
+    assert (colour.red(), colour.green(), colour.blue()) == tuple(
+        int(expected[i:i + 2], 16) for i in (0, 2, 4))
+    white = sum(1 for x in range(image.width()) for y in range(image.height())
+                if image.pixelColor(x, y).red() > 240 and image.pixelColor(x, y).green() > 240
+                and image.pixelColor(x, y).blue() > 240)
+    assert white > 40    # the handle bars and the label text are white
+
+
+def test_a_dropped_folder_makes_a_row_with_its_source_and_menus(window, qtbot, tmp_path):
+    screen = _open_queue(window)
+    plate = _plate(tmp_path, "P", sub="orig").parent
+    screen.controller().add_path(plate / "orig")
+    (row,) = screen.job_list.rows()
+    assert row.source_label.full_text() == str(plate)
+    assert row.module_combo.currentData() == "mask"
+    assert [a.text() for a in row.settings_button.menu().actions()] == ["Import…", "Table…", "Module"]
+    assert [a.text() for a in row.run_button.menu().actions()] == [
+        "Duplicate", "Run this and every job below", "Remove"]
+    assert row.status_label.text() == "Needs settings"
+    assert not row.delta_button.isEnabled()
+
+
+def test_a_running_row_locks_its_controls(window, qtbot, tmp_path):
+    screen = _open_queue(window)
+    ctl = screen.controller()
+    job = _ready_job(ctl, tmp_path)
+    row = screen.job_list.row(job.id)
+    ctl._running = job.id  # as during a run
+    ctl.job_changed.emit(job.id)
+    assert not row.module_combo.isEnabled() and not row.settings_button.isEnabled()
+    assert not row.handle.isEnabled() and not row.act_remove.isEnabled()
+    assert row.run_button.text() == "Stop"
+    assert row.status_label.text().startswith("Running")
+    ctl._running = ""
+    ctl.job_changed.emit(job.id)
+    assert row.module_combo.isEnabled() and row.run_button.text() == "Run"
+
+
+def test_table_edit_coerces_and_refuses_bad_values(window, qtbot, tmp_path):
+    from spacr.cli import module_defaults, resolve_module
+
+    screen = _open_queue(window)
+    ctl = screen.controller()
+    job = _ready_job(ctl, tmp_path)
+    defaults = module_defaults(resolve_module("mask"))
+    key = next(k for k, v in defaults.items()
+               if type(v) is int and not k.startswith("_") and k != "nucleus_channel"
+               and k not in bt._read_job_settings(job))
+    dialog = screen.open_table(job.id)
+    before = Path(job.settings_path).read_text()
+    assert dialog.row_of(key) >= 0
+    assert not dialog.edit(key, "abc")
+    assert Path(job.settings_path).read_text() == before
+    assert dialog.edit(key, "250")
+    assert bt._read_job_settings(job)[key] == 250
+    dialog.close()
+
+
+def test_delta_lists_old_and_new_values(window, qtbot, tmp_path):
+    screen = _open_queue(window)
+    ctl = screen.controller()
+    job = _ready_job(ctl, tmp_path)
+    (row,) = screen.job_list.rows()
+    assert not row.delta_button.isEnabled()
+    bt._save_job_settings(job, {"nucleus_channel": 2})
+    ctl.job_edited(job.id)
+    assert row.delta_button.isEnabled()
+    rows = ctl.settings_delta(job.id)
+    changed = {r.key: (r.a_val, r.b_val) for r in rows}
+    assert changed["nucleus_channel"][1] == 2
+    dialog = screen.open_delta(job.id)
+    headers = [dialog.table.horizontalHeaderItem(c).text() for c in range(4)]
+    assert headers[2] == "→" and headers[0] == "Setting"
+    assert dialog.windowTitle() == "Settings changed since this job was made"
+    dialog.close()
+
+
+def test_popups_do_not_block(window, qtbot, tmp_path):
+    screen = _open_queue(window)
+    job = _ready_job(screen.controller(), tmp_path)
+    for dialog in (screen.open_table(job.id), screen.open_template_dialog()):
+        qtbot.waitUntil(dialog.isVisible, timeout=3000)
+        assert not dialog.isModal()
+        dialog.close()
+
+
+def test_drag_handle_reorders_and_urls_fall_through(window, qtbot, tmp_path):
+    from PySide6.QtCore import QMimeData, QPointF, QUrl, Qt
+    from PySide6.QtGui import QDragEnterEvent, QDropEvent
+
+    from spacr.qt.screens.batch import JOB_MIME
+
+    screen = _open_queue(window)
+    ctl = screen.controller()
+    a, b, c = (_ready_job(ctl, tmp_path, f"P{n}") for n in range(3))
+    window.show()
+    qtbot.waitExposed(window)
+    lst = screen.job_list
+    # a file drag is ignored by the list so the screen-wide dropzone takes it
+    urls = QMimeData()
+    urls.setUrls([QUrl.fromLocalFile(str(tmp_path))])
+    enter = QDragEnterEvent(lst.rect().center(), Qt.CopyAction, urls, Qt.LeftButton, Qt.NoModifier)
+    lst.dragEnterEvent(enter)
+    assert not enter.isAccepted()
+    # a job drag is taken, and dropping c above a moves it first
+    mime = QMimeData()
+    mime.setData(JOB_MIME, c.id.encode())
+    pos = lst.widget().mapTo(lst, lst.row(a.id).geometry().topLeft())
+    drop = QDropEvent(QPointF(pos.x() + 5, pos.y()), Qt.MoveAction,
+                      mime, Qt.LeftButton, Qt.NoModifier)
+    lst.dropEvent(drop)
+    assert [j.id for j in ctl.queue().jobs] == [c.id, a.id, b.id]
+
+
+def test_a_url_drop_on_the_screen_reaches_the_dropzone_handler(window, qtbot, tmp_path):
+    """The list ignores URL drags, so the screen-wide filter handles them."""
+    from spacr.qt.dnd_handlers import JobQueueDropHandler
+
+    screen = _open_queue(window)
+    assert isinstance(screen._dnd_handler, JobQueueDropHandler)
+    assert screen._dnd_screen is screen
+    assert screen.job_list.acceptDrops()
+
+
+def test_import_template_dialog_fills_and_creates_jobs(window, qtbot, tmp_path):
+    screen = _open_queue(window)
+    dialog = screen.open_template_dialog()
+    project = _template(tmp_path, "A")
+    new = _plate(tmp_path, "B", sub="orig").parent
+    assert not dialog.create_button.isEnabled()
+    dialog.source_edit.setText(str(new / "orig"))
+    assert not dialog.create_button.isEnabled()
+    dialog.project_edit.setText(str(project))
+    assert dialog.create_button.isEnabled()
+    dialog.create_button.click()
+    rows = screen.job_list.rows()
+    assert [r.module_combo.currentData() for r in rows] == ["mask", "measure"]
+    assert all(r.source_label.full_text() == str(new) for r in rows)
+
+
+def test_add_job_menu_adds_the_current_module(window, qtbot, tmp_path):
+    window.open_module("mask")
+    mask = window._screens["mask"]
+    plate = _plate(tmp_path, "P")
+    assert mask._settings_model.set_value_for_key("src", str(plate))
+    window._update_add_job_action()
+    assert window._act_add_job.isEnabled()
+    window._act_add_job.trigger()
+    (job,) = window.job_queue().queue().jobs
+    assert (job.module, job.source, job.origin) == ("mask", str(plate), "module")
+    assert window._stack.currentWidget() is mask
+
+
+def test_add_job_is_off_on_the_queue_itself(window):
+    _open_queue(window)
+    window._update_add_job_action()
+    assert not window._act_add_job.isEnabled()
+
+
+def test_menu_order_and_help(window):
+    app_menu = next(m for m in window.menuBar().findChildren(type(window._window_menu))
+                    if window._act_add_job in m.actions() and window._act_reset_layout in m.actions())
+    actions = app_menu.actions()
+    names = [a.objectName() for a in actions]
+    at = names.index("ResetModuleLayoutAction")
+    assert names[at + 1:at + 3] == ["AddJobAction", "JobQueueAction"]
+    assert actions[at + 1].text() == "Add job" and actions[at + 2].text() == "Job queue"
+    texts = _all_menu_texts(window.menuBar())
+    assert not [t for t in texts if "Batch Runner" in t]
+    assert "Job queue" in texts
+
+
+def _all_menu_texts(bar):
+    from PySide6.QtWidgets import QMenu
+
+    out = []
+    for menu in bar.findChildren(QMenu):
+        for action in menu.actions():
+            out.append(action.text())
+    return out
+
+
+def test_a_screen_rebuild_during_a_run_keeps_the_run(window, qtbot, tmp_path):
+    from spacr.qt.job_queue import JobQueueController
+
+    ctl = JobQueueController(window, threaded=True, runner=FakeRunner(delay=1.0))
+    window._job_queue = ctl
+    window._screens.pop("batch", None)
+    screen = _open_queue(window)
+    job = _ready_job(ctl, tmp_path)
+    ctl.request_run(job.id)
+    qtbot.waitUntil(lambda: ctl.running_id() == job.id, timeout=5000)
+    window._rebuild_for_scale("batch")
+    rebuilt = window._screens.get("batch")
+    assert rebuilt is not None and rebuilt.controller() is ctl
+    qtbot.waitUntil(lambda: job.status == bt.STATUS_SUCCESS, timeout=15000)
+    qtbot.waitUntil(lambda: ctl.running_id() == "" and not ctl.active_threads(), timeout=5000)
+    ctl.shutdown()

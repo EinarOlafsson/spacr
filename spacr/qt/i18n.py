@@ -880,6 +880,10 @@ _ROWS: Dict[str, tuple[str, ...]] = {
         "Batchkörning", "Stapelverarbeitung", "Ejecución por lotes",
         "批处理运行器", "Executor em lote", "बैच रनर",
         "배치 실행기", "Lotukeyrsla", "Exécution par lots"),
+    "Job queue": _row(
+        "Jobbkö", "Auftragswarteschlange", "Cola de tareas", "任务队列",
+        "Fila de tarefas", "कार्य कतार", "작업 대기열", "Verkröð",
+        "File d’attente des tâches"),
     "Database Browser": _row(
         "Databasutforskare", "Datenbankbrowser", "Explorador de base de datos",
         "数据库浏览器", "Navegador de banco de dados", "डेटाबेस ब्राउज़र",
