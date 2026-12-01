@@ -107,7 +107,8 @@ def test_no_module_falls_out_of_the_dock_altogether():
     from spacr.settings import _alpha_names
 
     # Alpha-gated apps (item 634) have a dock row only with alpha on.
-    lost = sorted({row[0] for row in APPS} - reachable - _alpha_names("apps"))
+    # The Job queue ("batch") has no tile; the spaCR menu action "Job queue" opens it.
+    lost = sorted({row[0] for row in APPS} - reachable - _alpha_names("apps") - {"batch"})
     assert not lost, (
         f"these modules have no dock row and no host that does: {lost}")
 

@@ -4401,7 +4401,6 @@ def _indirect_runtime_ui_sources() -> set[str]:
     from spacr.qt.widgets.organism_diagram import _ORGANISM_LABELS
     from spacr.qt.screens.annotate import AnnotateScreen
     from spacr.qt.screens.app_screen import DIMENSION_TOGGLES
-    from spacr.qt.screens.batch import ON_ERROR_LABELS
     from spacr.qt.screens.hyperparam import TOGGLE_TEXT, TOGGLE_TOOLTIP
     from spacr.qt.screens.mask import (
         OPS_TOGGLE_TOOLTIP,
@@ -4598,7 +4597,6 @@ def _indirect_runtime_ui_sources() -> set[str]:
     )
     for _dimension, label, tooltip in DIMENSION_TOGGLES:
         found.update((str(label), str(tooltip)))
-    found.update(str(label) for label, _value in ON_ERROR_LABELS)
     found.update((
         str(TOGGLE_TEXT),
         str(TOGGLE_TOOLTIP),

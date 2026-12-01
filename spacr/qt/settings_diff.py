@@ -356,7 +356,7 @@ class SettingsDiffDialog:
     """Deferred: real Qt dialog is built on demand so this module can
     be imported (and diff_settings called) without needing PySide6."""
 
-    def __new__(cls, a, b, parent=None, a_label="A", b_label="B"):
+    def __new__(cls, a, b, parent=None, a_label="A", b_label="B", arrow=False):
         """Build and return the settings-diff dialog.
 
         Qt is imported inside the call so the module can be used headlessly --
@@ -368,7 +368,8 @@ class SettingsDiffDialog:
         :param parent: parent widget, or ``None``.
         :param a_label: caption for the left side.
         :param b_label: caption for the right side.
-        :returns: the dialog, ready to ``exec``.
+        :param arrow: show the Job queue form: Setting, before, an arrow, after.
+        :returns: the dialog, ready to ``exec`` or ``open``.
         """
         from PySide6.QtCore import Qt
         from PySide6.QtWidgets import (
@@ -377,7 +378,12 @@ class SettingsDiffDialog:
         )
 
         dlg = QDialog(parent)
-        dlg.setWindowTitle(f"Settings diff — {a_label} → {b_label}")
+        if arrow:
+            from .i18n import tr
+
+            dlg.setWindowTitle(tr("Settings changed since this job was made"))
+        else:
+            dlg.setWindowTitle(f"Settings diff — {a_label} → {b_label}")
         dlg.setMinimumSize(720, 480)
         layout = QVBoxLayout(dlg)
 
@@ -394,9 +400,16 @@ class SettingsDiffDialog:
 
         table = QTableWidget(len(rows), 4, dlg)
         install_sorting(table)
-        table.setHorizontalHeaderLabels(
-            ["Key", a_label, b_label, "Change"]
-        )
+        if arrow:
+            from .i18n import tr
+
+            table.setHorizontalHeaderLabels(
+                [tr("Setting"), a_label, "→", b_label])
+        else:
+            table.setHorizontalHeaderLabels(
+                ["Key", a_label, b_label, "Change"]
+            )
+        dlg.table = table
         table.verticalHeader().setVisible(False)
         table.setAlternatingRowColors(True)
         table.setEditTriggers(QTableWidget.NoEditTriggers)
@@ -408,7 +421,8 @@ class SettingsDiffDialog:
         }
         for i, r in enumerate(rows):
             tint = _qcolor(colours[r.kind])
-            cells = (r.key, _render(r.a_val), _render(r.b_val), r.kind)
+            cells = ((r.key, _render(r.a_val), "→", _render(r.b_val)) if arrow
+                     else (r.key, _render(r.a_val), _render(r.b_val), r.kind))
             for col, text in enumerate(cells):
                 item = table_item(text)
                 item.setBackground(tint)

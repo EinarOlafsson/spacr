@@ -8,7 +8,7 @@ import pytest
     ("foreign", "ForeignScreen", "ForeignProjectDropHandler"),
     ("align", "AlignScreen", "AlignDropHandler"),
     ("convert", "ConvertScreen", "ConvertDropHandler"),
-    ("batch", "BatchScreen", "BatchDropHandler"),
+    ("batch", "BatchScreen", "JobQueueDropHandler"),
     ("model_compare", "ModelCompareScreen", "ImageFieldsDropHandler"),
     ("model_zoo", "ModelZooScreen", "ModelZooDropHandler"),
     ("plate_view", "PlateViewScreen", "ResultsDatabaseDropHandler"),

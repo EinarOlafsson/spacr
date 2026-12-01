@@ -838,7 +838,7 @@ INTERACTIVE_ONLY: Dict[str, str] = {
                   "spacr.plate_qc.detect_edge_effect + format_edge_report.",
     "model_compare": "Model Compare runs two Cellpose models side by side for you to "
                      "look at; headless, call spacr.model_compare.compare_models.",
-    "batch": "Batch Runner is the GUI for building a queue file. Headless, run the "
+    "batch": "The Job queue is the GUI for building a queue of jobs. Headless, run the "
              "queue itself: from spacr.batch import load_queue, run_queue; "
              "run_queue(load_queue('night.queue.json'), path='night.queue.json') "
              "-- each job in it is a spacr-run invocation.",

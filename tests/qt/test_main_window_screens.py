@@ -243,7 +243,7 @@ DEDICATED = {
     "agreement": "AgreementScreen", "plate_view": "PlateViewScreen",
     "model_compare": "ModelCompareScreen", "align": "AlignScreen",
     "convert": "ConvertScreen", "foreign": "ForeignScreen",
-    "batch": "BatchScreen", "distributed_jobs": "DistributedJobsScreen",
+    "batch": "JobQueueScreen", "distributed_jobs": "DistributedJobsScreen",
     "model_zoo": "ModelZooScreen", "report": "ReportScreen",
     "train_compare": "TrainCompareScreen",
     "classifier_evaluation": "ClassifierEvaluationScreen",

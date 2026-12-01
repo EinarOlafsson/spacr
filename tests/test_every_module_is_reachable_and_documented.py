@@ -41,7 +41,9 @@ def routes():
         {row[0] for row in APPS},
         {row[0] for row in tiled_apps()},
         folded,
-        {key for key, *_rest in _HELP_MODULES} | {"feature_dict"},
+        # "batch" (the Job queue) lost its Help row in item 1116; the spaCR menu
+        # action "Job queue" opens it, like feature_dict has its own action.
+        {key for key, *_rest in _HELP_MODULES} | {"feature_dict", "batch"},
     )
 
 
