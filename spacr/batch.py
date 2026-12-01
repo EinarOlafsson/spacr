@@ -139,6 +139,9 @@ __all__ = [
     'subprocess_runner',
     'inprocess_runner',
     'run_queue',
+    'run_job',
+    'runnable_modules',
+    'suggested_module',
     'resume_queue',
 ]
 
@@ -313,6 +316,12 @@ class Job:
     :param log_path: this job's own log file.
     :param run_status: the job's :func:`spacr.errors.read_run_status` verdict,
         summarised — ``None`` when the job stamped nothing.
+    :param source: the source folder (project root) the job runs on; shown on
+        the Job queue row. ``''`` for a job that never named one.
+    :param base_settings: path to the frozen settings the job was made with,
+        the "before" side of the Job queue Delta.
+    :param origin: how the job was made: ``'folder'``, ``'template'``,
+        ``'module'``, ``'duplicate'`` or ``'file'``. Display only.
     """
 
     module: str
@@ -328,6 +337,9 @@ class Job:
     error: str = ''
     log_path: str = ''
     run_status: Optional[Dict[str, Any]] = None
+    source: str = ''
+    base_settings: str = ''
+    origin: str = ''
 
 
     @property
@@ -392,6 +404,9 @@ class Job:
             ('id', self.id),
             ('module', self.module),
             ('label', self.label),
+            ('source', self.source),
+            ('base_settings', self.base_settings),
+            ('origin', self.origin),
             ('settings', self.settings),
             ('overrides', self.override_args),
             ('depends_on', list(self.depends_on)),
@@ -438,6 +453,9 @@ class Job:
             settings=data.get('settings') or '',
             id=str(data.get('id') or ''),
             label=str(data.get('label') or ''),
+            source=str(data.get('source') or ''),
+            base_settings=str(data.get('base_settings') or ''),
+            origin=str(data.get('origin') or ''),
             overrides=overrides if isinstance(overrides, (list, dict)) else [str(overrides)],
             depends_on=[str(d) for d in depends],
             status=status,
@@ -562,6 +580,19 @@ class Queue:
                     f'job {job.id!r} cannot be added:\n' +
                     '\n'.join(f'  {p}' for p in errors))
         self.jobs.append(job)
+        return job
+
+    def insert(self, job: Job, index: int, validate: bool = True) -> Job:
+        """Add ``job`` like :meth:`add`, but at position ``index``.
+
+        :param job: the job to add.
+        :param index: where it goes; clamped to the queue.
+        :param validate: as for :meth:`add`.
+        :returns: the job, now owned by this queue.
+        """
+        self.add(job, validate=validate)
+        self.jobs.remove(job)
+        self.jobs.insert(max(0, min(len(self.jobs), int(index))), job)
         return job
 
     def remove(self, job_id: str) -> bool:
@@ -1567,6 +1598,153 @@ def _materialize_settings(job: Job, settings: Mapping[str, Any],
     return str(path)
 
 
+def _run_job_body(job: Job, queue: Queue, *, index: int, total: int,
+                  log_root: Path, runner: Callable[[Job, str, str], int],
+                  ledger: RunLedger,
+                  on_progress: Optional[Callable[[Progress], None]],
+                  persist: Callable[[], None]) -> Tuple[str, bool]:
+    """Run one job. Returns ``(stop reason or '', settings could not be read)``.
+
+    The one runner both :func:`run_queue` and the Job queue screen use. A job
+    whose dependency did not succeed is skipped, a job whose settings cannot be
+    read fails, anything else runs through ``runner``.
+    """
+    i = index
+    blocker = _blocking_dependency(job, queue)
+    if blocker is not None:
+        job.status = STATUS_SKIPPED
+        job.error = (f'skipped: it depends on {blocker.id} ({blocker.label}), '
+                     f'which is {blocker.status}. Running it anyway would '
+                     f'produce a result computed from a missing or partial input.')
+        job.finished = _now_iso()
+        LOG.error((
+            'batch: SKIPPED %s — %s. Resolve the dependency problem shown '
+            'above, then run that dependency successfully before this job.'), job.id, job.error)
+        persist()
+        _safe(on_progress, Progress('job_skipped', job.id, i, total,
+                                    job.status, job.error))
+        return '', False
+
+    try:
+        settings = resolve_job_settings(job)
+    except SettingsError as exc:
+        job.status = STATUS_FAILED
+        job.exit_code = EXIT_USAGE
+        job.error = str(exc).splitlines()[0]
+        job.started = job.finished = _now_iso()
+        ledger.record_failure(job.id, stage=job.module,
+                              exc=_failure_class('ConfigurationError')(job.error))
+        persist()
+        _safe(on_progress, Progress('job_finished', job.id, i, total,
+                                    job.status, job.error))
+        return '', True
+
+    settings_path = _materialize_settings(job, settings, log_root)
+    log_path = str(log_root / f'{i:02d}_{job.id}.log')
+    job.log_path = log_path
+    job.status = STATUS_RUNNING
+    job.started = _now_iso()
+    job.finished = ''
+    job.exit_code = None
+    job.error = ''
+    job.run_status = None
+    persist()
+    LOG.info('batch: [%d/%d] %s — %s', i, total, job.id, job.label)
+    _safe(on_progress, Progress('job_started', job.id, i, total, job.status,
+                                f'[{i}/{total}] {job.label}'))
+
+    before = _status_snapshot(settings)
+    interrupted = False
+    try:
+        code = int(runner(job, settings_path, log_path))
+    except PipelineCancelled:
+        job.status = STATUS_NOT_RUN
+        job.finished = _now_iso()
+        job.exit_code = None
+        job.error = "cancelled safely; run this job again to resume"
+        persist()
+        _safe(
+            on_progress,
+            Progress(
+                'queue_stopped', job.id, i, total, job.status, job.error),
+        )
+        raise
+    except KeyboardInterrupt:
+        code = 1
+        interrupted = True
+    except Exception as exc:
+        code = 1
+        Path(log_path).parent.mkdir(parents=True, exist_ok=True)
+        with open(log_path, 'a', encoding='utf-8') as handle:
+            handle.write(f'\n# the queue runner raised: {type(exc).__name__}: {exc}\n')
+
+    job.exit_code = code
+    job.finished = _now_iso()
+    job.run_status = _collect_run_status(settings, before)
+
+    if code == EXIT_OK:
+        job.status = STATUS_SUCCESS
+        ledger.record_success(job.id, stage=job.module)
+        if job.is_partial:
+            status = job.run_status or {}
+            job.error = (f'exited 0 but its run_status says {status.get("n_failed")} '
+                         f'of {status.get("n_attempted")} items failed — the '
+                         f'artifacts cover a subset')
+            LOG.error((
+                'batch: %s is PARTIAL — %s. Read the failed-item list in the run '
+                'report. Resolve those failures and rerun the affected items '
+                'before using the artifacts as a complete result.'), job.id, job.error)
+        LOG.info('batch: %s finished in %s', job.id, fmt_duration(job.duration_s))
+    else:
+        kind, message = classify_failure(code, log_path)
+        if interrupted:
+            kind, message = 'KeyboardInterrupt', 'interrupted by the user'
+        job.status = STATUS_FAILED
+        job.error = f'{message} (exit code {code}; log {log_path})'
+        ledger.record_failure(job.id, stage=job.module,
+                              exc=_failure_class(kind)(message))
+
+    persist()
+    _safe(on_progress, Progress('job_finished', job.id, i, total, job.status,
+                                job.error or f'{job.label} finished'))
+    cancellation_checkpoint()
+    if interrupted:
+        return 'interrupted by the user (Ctrl-C) — the remaining jobs were not run.', False
+    return '', False
+
+
+def run_job(job: Job, queue: Queue, *, index: int, total: int, log_root: Union[str, os.PathLike],
+            runner: Optional[Callable[[Job, str, str], int]] = None,
+            ledger: Optional[RunLedger] = None,
+            on_progress: Optional[Callable[[Progress], None]] = None,
+            persist: Optional[Callable[[], None]] = None) -> str:
+    """Run one job of ``queue``, the way :func:`run_queue` runs each of its jobs.
+
+    :param job: the job; its status, times, exit code and log path are filled in.
+    :param queue: the queue it belongs to, for ``depends_on``.
+    :param index: its position in the run, for the log name and progress.
+    :param total: how many jobs the run holds.
+    :param log_root: folder for the job log.
+    :param runner: ``(job, settings_path, log_path) -> exit_code``;
+        :func:`subprocess_runner` when None.
+    :param ledger: the run ledger; a new one when None.
+    :param on_progress: called with a :class:`Progress` on every transition.
+    :param persist: called after every transition.
+    :returns: ``''`` when the job ended normally (ok, failed or skipped), else
+        the reason the run must stop.
+    :raises PipelineCancelled: when the run was cancelled; the job is then
+        ``not_run``.
+    """
+    root = Path(log_root)
+    root.mkdir(parents=True, exist_ok=True)
+    reason, _settings_failed = _run_job_body(
+        job, queue, index=index, total=total, log_root=root,
+        runner=runner or subprocess_runner,
+        ledger=ledger or RunLedger(f'queue:{queue.name}', logger=LOG),
+        on_progress=on_progress, persist=persist or (lambda: None))
+    return reason
+
+
 def run_queue(queue: Queue,
               path: Optional[Union[str, os.PathLike]] = None,
               on_error: str = 'continue',
@@ -1664,34 +1842,17 @@ def run_queue(queue: Queue,
         if job.status in (STATUS_SUCCESS, STATUS_FAILED, STATUS_SKIPPED):
             continue
 
-        blocker = _blocking_dependency(job, queue)
-        if blocker is not None:
-            job.status = STATUS_SKIPPED
-            job.error = (f'skipped: it depends on {blocker.id} ({blocker.label}), '
-                         f'which is {blocker.status}. Running it anyway would '
-                         f'produce a result computed from a missing or partial input.')
-            job.finished = _now_iso()
-            LOG.error((
-                'batch: SKIPPED %s — %s. Resolve the dependency problem shown '
-                'above, then run that dependency successfully before this job.'), job.id, job.error)
-            persist()
-            _safe(on_progress, Progress('job_skipped', job.id, i, total,
-                                        job.status, job.error))
+        interrupted_reason, settings_failed = _run_job_body(
+            job, queue, index=i, total=total, log_root=log_root, runner=runner,
+            ledger=ledger, on_progress=on_progress, persist=persist)
+        if job.status == STATUS_SKIPPED:
             continue
-
-        try:
-            settings = resolve_job_settings(job)
-        except SettingsError as exc:
-            job.status = STATUS_FAILED
-            job.exit_code = EXIT_USAGE
-            job.error = str(exc).splitlines()[0]
-            job.started = job.finished = _now_iso()
-            ledger.record_failure(job.id, stage=job.module,
-                                  exc=_failure_class('ConfigurationError')(job.error))
+        if job.status == STATUS_SUCCESS:
+            consecutive = 0
+        elif job.status == STATUS_FAILED:
             consecutive += 1
-            persist()
-            _safe(on_progress, Progress('job_finished', job.id, i, total,
-                                        job.status, job.error))
+
+        if settings_failed:
             if on_error == 'stop':
                 stopped = (f'job {job.id} failed and on_error="stop", so the '
                            f'remaining jobs were not run: {job.error}')
@@ -1699,80 +1860,8 @@ def run_queue(queue: Queue,
                 stopped = _systematic_message(consecutive, queue)
             continue
 
-        settings_path = _materialize_settings(job, settings, log_root)
-        log_path = str(log_root / f'{i:02d}_{job.id}.log')
-        job.log_path = log_path
-        job.status = STATUS_RUNNING
-        job.started = _now_iso()
-        job.finished = ''
-        job.exit_code = None
-        job.error = ''
-        job.run_status = None
-        persist()
-        LOG.info('batch: [%d/%d] %s — %s', i, total, job.id, job.label)
-        _safe(on_progress, Progress('job_started', job.id, i, total, job.status,
-                                    f'[{i}/{total}] {job.label}'))
-
-        before = _status_snapshot(settings)
-        interrupted = False
-        try:
-            code = int(runner(job, settings_path, log_path))
-        except PipelineCancelled:
-            job.status = STATUS_NOT_RUN
-            job.finished = _now_iso()
-            job.exit_code = None
-            job.error = "cancelled safely; run this job again to resume"
-            persist()
-            _safe(
-                on_progress,
-                Progress(
-                    'queue_stopped', job.id, i, total, job.status, job.error),
-            )
-            raise
-        except KeyboardInterrupt:
-            code = 1
-            interrupted = True
-        except Exception as exc:
-            code = 1
-            Path(log_path).parent.mkdir(parents=True, exist_ok=True)
-            with open(log_path, 'a', encoding='utf-8') as handle:
-                handle.write(f'\n# the queue runner raised: {type(exc).__name__}: {exc}\n')
-
-        job.exit_code = code
-        job.finished = _now_iso()
-        job.run_status = _collect_run_status(settings, before)
-
-        if code == EXIT_OK:
-            job.status = STATUS_SUCCESS
-            ledger.record_success(job.id, stage=job.module)
-            consecutive = 0
-            if job.is_partial:
-                status = job.run_status or {}
-                job.error = (f'exited 0 but its run_status says {status.get("n_failed")} '
-                             f'of {status.get("n_attempted")} items failed — the '
-                             f'artifacts cover a subset')
-                LOG.error((
-                    'batch: %s is PARTIAL — %s. Read the failed-item list in the run '
-                    'report. Resolve those failures and rerun the affected items '
-                    'before using the artifacts as a complete result.'), job.id, job.error)
-            LOG.info('batch: %s finished in %s', job.id, fmt_duration(job.duration_s))
-        else:
-            kind, message = classify_failure(code, log_path)
-            if interrupted:
-                kind, message = 'KeyboardInterrupt', 'interrupted by the user'
-            job.status = STATUS_FAILED
-            job.error = f'{message} (exit code {code}; log {log_path})'
-            ledger.record_failure(job.id, stage=job.module,
-                                  exc=_failure_class(kind)(message))
-            consecutive += 1
-
-        persist()
-        _safe(on_progress, Progress('job_finished', job.id, i, total, job.status,
-                                    job.error or f'{job.label} finished'))
-        cancellation_checkpoint()
-
-        if interrupted:
-            stopped = 'interrupted by the user (Ctrl-C) — the remaining jobs were not run.'
+        if interrupted_reason:
+            stopped = interrupted_reason
             continue
         if job.status == STATUS_FAILED and on_error == 'stop':
             stopped = (f'job {job.id} failed and on_error="stop", so the remaining '
@@ -2037,12 +2126,20 @@ def _upstream_port(module: str, earlier: Sequence[str]):
     return None, None
 
 
-def _run_order(modules: Sequence[str]) -> List[str]:
+def _run_order(modules: Sequence[str],
+               ranks: Optional[Mapping[str, Any]] = None) -> List[str]:
     """``modules`` with every producer before the modules that read its output.
 
+    Modules that do not depend on each other keep the order the analysed
+    project ran them in: the age of their settings snapshot, oldest first.
+
     :param modules: module keys in the order their snapshots were found.
+    :param ranks: ``{module: sort key}``, the snapshot age then its name; the
+        order of ``modules`` is kept when None.
     """
     remaining = list(modules)
+    if ranks:
+        remaining.sort(key=lambda m: ranks.get(m, (float("inf"), m)))
     ordered: List[str] = []
     while remaining:
         for module in remaining:
@@ -2087,7 +2184,14 @@ def _read_template_run(path: Any) -> _TemplateRun:
             "No module settings were found in {path}. A finished run keeps "
             "them in its settings folder, for example "
             "settings/gen_mask_settings.json.", path=os.path.join(root, "settings")))
-    for module in _run_order(list(found)):
+    ranks: Dict[str, Tuple[float, str]] = {}
+    for module, (snapshot, _values) in found.items():
+        try:
+            age = os.path.getmtime(snapshot)
+        except OSError:
+            age = 0.0
+        ranks[module] = (age, os.path.basename(snapshot))
+    for module in _run_order(list(found), ranks):
         snapshot, values = found[module]
         template.files[module] = snapshot
         template.settings[module] = values
@@ -2106,26 +2210,95 @@ def _rebased(value: Any, old_root: str, new_root: str) -> Any:
     return value
 
 
+def _normalised_source(path: Any) -> str:
+    """The project root a source folder belongs to, as an absolute path.
+
+    ``.../Plate/orig`` is the raw-image folder of the project ``.../Plate``,
+    and every module reads its inputs from the project, so the project is the
+    source. A folder that is not inside a project layout folder is unchanged.
+
+    :param path: the dropped or chosen source folder.
+    """
+    from .chaining import project_root_of
+
+    return project_root_of(os.path.expanduser(str(path))) if str(path).strip() else ""
+
+
+def _template_roots(template: _TemplateRun) -> List[str]:
+    """Every folder the template paths may lie under, longest first.
+
+    The run folder, and the project root of each module recorded source. They
+    differ when the analysed project was moved or remounted after it ran.
+
+    :param template: the imported template.
+    """
+    from .chaining import source_key
+
+    roots = [os.path.abspath(template.root)]
+    for module, values in template.settings.items():
+        recorded = values.get(source_key(module))
+        for item in (recorded if isinstance(recorded, (list, tuple)) else [recorded]):
+            if isinstance(item, str) and os.path.isabs(item):
+                roots.append(_normalised_source(item))
+    return sorted(dict.fromkeys(os.path.normpath(r) for r in roots if r),
+                  key=lambda r: (-len(r), r))
+
+
+def _rebased_any(value: Any, roots: Sequence[str], new_root: str) -> Any:
+    """``value`` moved from the first of ``roots`` that holds it to ``new_root``."""
+    if isinstance(value, str):
+        for root in roots:
+            if os.path.isabs(value) and _within(value, root):
+                return _rebased(value, root, new_root)
+        return value
+    if isinstance(value, list):
+        return [_rebased_any(item, roots, new_root) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_rebased_any(item, roots, new_root) for item in value)
+    return value
+
+
 def _template_job_settings(template: _TemplateRun, module: str, folder: Any) -> Dict[str, Any]:
     """The settings of ``module`` for a new folder, from the template.
 
-    The template settings, with the source folder set to ``folder`` and every
-    path that lay inside the template run moved to the same place in
-    ``folder``. Nothing else changes.
+    The template settings, with the source folder set to the project root of
+    ``folder`` and every path that lay inside the template project moved to
+    the same place in the new one. Paths outside every old root stay.
 
     :param template: the imported template.
     :param module: one of ``template.modules``.
-    :param folder: the new source folder.
+    :param folder: the new source folder; ``.../Plate/orig`` means ``.../Plate``.
     :returns: a new settings dict.
     """
     from .chaining import source_key
 
-    new_root = os.path.abspath(os.path.expanduser(str(folder)))
-    values = {key: _rebased(deepcopy(value), template.root, new_root)
+    new_root = _normalised_source(folder) or os.path.abspath(os.path.expanduser(str(folder)))
+    roots = _template_roots(template)
+    values = {key: _rebased_any(deepcopy(value), roots, new_root)
               for key, value in template.settings[module].items()}
     key = source_key(module)
     values[key] = [new_root] if isinstance(values.get(key), list) else new_root
     return values
+
+
+def _missing_paths(module: str, settings: Mapping[str, Any], new_root: str) -> List[str]:
+    """Plain sentences for absolute paths of ``settings`` that do not exist.
+
+    Paths inside the new project are skipped: an earlier job writes them.
+
+    :param module: the module key, named in the sentence.
+    :param settings: the job settings.
+    :param new_root: the project root the job reads and writes.
+    """
+    found: List[str] = []
+    for key, value in settings.items():
+        for item in (value if isinstance(value, (list, tuple)) else [value]):
+            if (_looks_like_path(item) and os.path.isabs(str(item))
+                    and not _within(str(item), new_root)
+                    and not os.path.exists(str(item))):
+                found.append(_tr("{module}: {key} points to {path}, which does not exist.",
+                                 module=module, key=key, path=item))
+    return found
 
 
 def _chained_input(template: _TemplateRun, module: str,
@@ -2281,7 +2454,7 @@ def _check_template_folder(template: _TemplateRun, folder: Any) -> List[str]:
     :returns: one plain sentence per difference; empty when the folder can
         become jobs.
     """
-    path = os.path.abspath(os.path.expanduser(str(folder)))
+    path = _normalised_source(folder)
     if not os.path.isdir(path):
         return [_tr("{folder} is not a folder.", folder=path)]
     if os.path.normpath(path) == os.path.normpath(template.root):
@@ -2320,7 +2493,8 @@ def _template_job_folder() -> str:
 
 
 def _add_template_jobs(queue, template: _TemplateRun, folder: Any,
-                    directory: Optional[str] = None) -> List[Any]:
+                    directory: Optional[str] = None,
+                    notes: Optional[List[str]] = None) -> List[Any]:
     """Add one job per template module for a new folder, chained in order.
 
     Nothing is added when the folder does not match the template, and a
@@ -2331,6 +2505,8 @@ def _add_template_jobs(queue, template: _TemplateRun, folder: Any,
     :param folder: the new source folder.
     :param directory: where the job settings files go; :func:`_template_job_folder`
         when None.
+    :param notes: a list that receives one sentence per absolute path the new
+        jobs point to that does not exist; the jobs are added anyway.
     :returns: the added :class:`spacr.batch.Job` objects, in run order.
     :raises _TemplateError: listing every mismatch, or why a job could not be
         added.
@@ -2338,7 +2514,7 @@ def _add_template_jobs(queue, template: _TemplateRun, folder: Any,
     problems = _check_template_folder(template, folder)
     if problems:
         raise _TemplateError("\n".join(problems))
-    path = os.path.abspath(os.path.expanduser(str(folder)))
+    path = _normalised_source(folder)
     target = directory or _template_job_folder()
     name = os.path.basename(os.path.normpath(path)) or "plate"
     tag = uuid.uuid4().hex[:6]
@@ -2359,6 +2535,8 @@ def _add_template_jobs(queue, template: _TemplateRun, folder: Any,
             settings_path = os.path.join(target, f"{name}_{module}_{tag}.json")
             _write_template_job_settings(settings_path, settings)
             files.append(settings_path)
+            if notes is not None:
+                notes.extend(_missing_paths(module, settings, path))
             job = Job(module=module, settings=settings_path,
                       label=f"{module} {name}", depends_on=depends)
             queue.add(job)
@@ -2411,3 +2589,123 @@ def _is_template_job(job, directory: Optional[str] = None) -> bool:
     """
     path = job.settings_path
     return bool(path) and _within(os.path.abspath(path), directory or _template_job_folder())
+
+
+
+def runnable_modules() -> List[str]:
+    """The module keys a job can run: every module but the interactive-only ones."""
+    from .cli import MODULES
+
+    return sorted(k for k in MODULES if k not in INTERACTIVE_ONLY)
+
+
+def _job_source(job: Job) -> str:
+    """The project root ``job`` reads, from its resolved settings; ``''`` if none."""
+    from .chaining import source_key
+
+    module = resolve_module(job.module)
+    try:
+        values = _src_values({'src': resolve_job_settings(job).get(
+            source_key(module.key if module is not None else job.module))})
+    except (SettingsError, OSError):
+        return ''
+    return _normalised_source(values[0]) if values else ''
+
+
+def _job_file_names(module: str, root: str, directory: Optional[str]) -> Tuple[str, str]:
+    """A fresh ``(job file, base file)`` pair in the job folder."""
+    target = directory or _template_job_folder()
+    name = os.path.basename(os.path.normpath(root)) or 'plate'
+    stem = os.path.join(target, f'{name}_{module}_{uuid.uuid4().hex[:6]}')
+    return stem + '.json', stem + '.base.json'
+
+
+def _write_job_pair(module: str, root: str, values: Mapping[str, Any],
+                    directory: Optional[str]) -> Tuple[str, str]:
+    """Write a job settings file and its frozen base copy; return both paths."""
+    from .settings import SETTINGS_SCHEMA_VERSION, SETTINGS_VERSION_KEY
+
+    stamped = dict(values)
+    stamped.setdefault(SETTINGS_VERSION_KEY, SETTINGS_SCHEMA_VERSION)
+    settings_path, base_path = _job_file_names(module, root, directory)
+    _write_template_job_settings(settings_path, stamped)
+    _write_template_job_settings(base_path, stamped)
+    return settings_path, base_path
+
+
+def suggested_module(folder: Any) -> str:
+    """The module a dropped folder most likely wants.
+
+    ``mask`` when the folder holds raw images, otherwise ``measure`` when
+    ``merged`` exists, ``classify`` when the measurements database exists,
+    and ``mask`` when nothing is recognised.
+
+    :param folder: the source folder, or its ``orig`` folder.
+    """
+    from .validate import _raw_image_names
+
+    root = _normalised_source(folder)
+    if _raw_image_names(root)[1]:
+        return 'mask'
+    if os.path.isdir(os.path.join(root, 'merged')):
+        return 'measure'
+    if os.path.isfile(os.path.join(root, 'measurements', 'measurements.db')):
+        return 'classify'
+    return 'mask'
+
+
+def _new_job_for_folder(module: str, folder: Any, directory: Optional[str] = None,
+                        origin: str = 'folder') -> Job:
+    """A job of ``module`` for a source folder, with its own settings files.
+
+    The settings file holds the source and the settings version stamp only;
+    the module defaults fill the rest when it runs. The frozen base copy next
+    to it is what Delta compares against. The job is not validated or added.
+
+    :param module: a runnable module key.
+    :param folder: the source folder; ``.../Plate/orig`` means ``.../Plate``.
+    :param directory: where the files go; :func:`_template_job_folder` when None.
+    :param origin: the job origin.
+    :raises QueueError: for an unknown or interactive-only module.
+    """
+    from .chaining import source_key
+
+    resolved = resolve_module(module)
+    if resolved is None or resolved.key in INTERACTIVE_ONLY:
+        raise QueueError(f'{module!r} is not a module a job can run.')
+    root = _normalised_source(folder)
+    settings_path, base_path = _write_job_pair(
+        resolved.key, root, {source_key(resolved.key): root}, directory)
+    name = os.path.basename(os.path.normpath(root)) or root
+    return Job(module=resolved.key, settings=settings_path, base_settings=base_path,
+               source=root, origin=origin, label=f'{resolved.key} {name}')
+
+
+def _adopt_job_file(job: Job, directory: Optional[str] = None) -> Job:
+    """Give ``job`` a settings file of its own in the job folder.
+
+    A job loaded from an old queue file may hold an inline settings dict, or a
+    path outside the job folder. Its settings are copied into a job file, so
+    Settings and Delta work on it; the original file is never written.
+
+    :param job: the job; changed in place.
+    :param directory: the job folder; :func:`_template_job_folder` when None.
+    :returns: ``job``.
+    :raises SettingsError: when its settings cannot be read.
+    """
+    if not job.source:
+        job.source = _job_source(job)
+    if _is_template_job(job, directory):
+        return job
+    if isinstance(job.settings, Mapping):
+        values = deepcopy(dict(job.settings))
+    elif isinstance(job.settings, str) and job.settings.strip():
+        values = dict(load_settings_file(job.settings))
+    else:
+        values = {}
+    settings_path, base_path = _write_job_pair(
+        job.module, job.source or 'job', values, directory)
+    job.settings = settings_path
+    job.base_settings = job.base_settings or base_path
+    job.origin = job.origin or 'file'
+    return job

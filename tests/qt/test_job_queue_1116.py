@@ -1,0 +1,178 @@
+"""Job queue (item 1116): the Batch Runner reborn as a queue you keep adding to.
+
+Engine tests first (no widgets), then the controller, the drop handler, the
+screen and the menus. Nothing real is run: the queue uses a fake runner, and
+nothing is ever written under /nas_mnt.
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+import tifffile
+
+from spacr import batch as bt
+from spacr.settings import SETTINGS_SCHEMA_VERSION, SETTINGS_VERSION_KEY
+
+TRIGGER = Path("/nas_mnt/carruthers/Veronica/20261120T153947_iSAVU-tEBU/Projection/orig")
+
+
+class FakeRunner:
+    """Records the order jobs run in and when; runs nothing."""
+
+    def __init__(self, delay=0.0, text="hello"):
+        self.calls = []
+        self.spans = []
+        self.delay = delay
+        self.text = text
+
+    def __call__(self, job, settings_path, log_path):
+        start = time.monotonic()
+        self.calls.append((job.id, job.module))
+        Path(log_path).parent.mkdir(parents=True, exist_ok=True)
+        Path(log_path).write_text(f"{self.text} {job.id}\n", encoding="utf-8")
+        if self.delay:
+            time.sleep(self.delay)
+        self.spans.append((start, time.monotonic()))
+        return 0
+
+
+def _plate(root, name, channels=(1, 2, 3), sub="", shape=(16, 16)):
+    folder = Path(root) / name / sub if sub else Path(root) / name
+    folder.mkdir(parents=True, exist_ok=True)
+    for well in ("0001", "0002"):
+        for channel in channels:
+            tifffile.imwrite(folder / f"W{well}F0001T0001Z000C{channel}.tif",
+                             np.zeros(shape, np.uint16))
+    return folder
+
+
+def _template(root, name="A", recorded_src=None, order=("gen_mask", "measure_crop")):
+    run = _plate(root, name)
+    settings = run / "settings"
+    settings.mkdir()
+    src = recorded_src or str(run)
+    mask = {"src": src, "metadata_type": "cq1", "nucleus_channel": 0,
+            "pathogen_channel": 2, SETTINGS_VERSION_KEY: SETTINGS_SCHEMA_VERSION}
+    measure = {"src": src, "nucleus_mask_dim": 3,
+               "cell_label_folder": str(Path(src) / "masks" / "cell"),
+               "psf_path": "/models/psf.tif",
+               SETTINGS_VERSION_KEY: SETTINGS_SCHEMA_VERSION}
+    base = time.time() - 100
+    for n, token in enumerate(order):
+        path = settings / f"{token}_settings.json"
+        path.write_text(json.dumps(mask if token == "gen_mask" else measure),
+                        encoding="utf-8")
+        os.utime(path, (base + n, base + n))
+    return run
+
+
+@pytest.fixture
+def jobdir(tmp_path, monkeypatch):
+    folder = tmp_path / "home" / "batch" / "template_jobs"
+    monkeypatch.setattr(bt, "_template_job_folder", lambda: str(folder))
+    return folder
+
+
+# ---------------------------------------------------------------- engine ---
+
+def test_template_import_maps_measure_to_the_new_plate(tmp_path, jobdir):
+    template = bt._read_template_run(_template(tmp_path, "A"))
+    new = _plate(tmp_path, "B", sub="orig").parent
+    queue = bt.Queue()
+    notes = []
+    jobs = bt._add_template_jobs(queue, template, new / "orig", notes=notes)
+    assert [j.module for j in jobs] == ["mask", "measure"]
+    mask, measure = jobs
+    values = bt._read_job_settings(measure)
+    assert values["src"] == str(new)
+    assert values["cell_label_folder"] == str(new / "masks" / "cell")
+    assert values["psf_path"] == "/models/psf.tif"
+    assert measure.depends_on == [mask.id]
+    assert bt._read_job_settings(mask)["src"] == str(new)
+    assert any("psf_path points to /models/psf.tif" in n for n in notes)
+
+
+def test_template_roots_include_the_recorded_source(tmp_path, jobdir):
+    template = bt._read_template_run(_template(tmp_path, "A", recorded_src="/gone/A"))
+    assert "/gone/A" in bt._template_roots(template)
+    new = _plate(tmp_path, "B")
+    values = bt._template_job_settings(template, "measure", new)
+    assert values["cell_label_folder"] == str(new / "masks" / "cell")
+    assert values["src"] == str(new)
+
+
+def test_run_order_falls_back_to_snapshot_age():
+    ranks = {"umap": (5.0, "umap_settings.json"), "regression": (1.0, "regression_settings.json")}
+    assert bt._run_order(["regression", "umap"], ranks) == ["regression", "umap"]
+    assert bt._run_order(["umap", "regression"], ranks) == ["regression", "umap"]
+    assert bt._run_order(["umap", "regression"]) == ["umap", "regression"]
+
+
+def test_a_template_run_order_follows_the_snapshot_age(tmp_path):
+    run = _template(tmp_path, "A", order=("measure_crop", "gen_mask"))
+    # measure was written first, but mask produces what measure reads
+    assert bt._read_template_run(run).modules == ("mask", "measure")
+
+
+def test_job_fields_round_trip_and_old_files_load():
+    job = bt.Job(module="mask", settings="/x.json", source="/p", base_settings="/b.json",
+                 origin="folder")
+    again = bt.Job.from_dict(job.to_dict())
+    assert (again.source, again.base_settings, again.origin) == ("/p", "/b.json", "folder")
+    assert bt.Job.from_dict({"module": "mask"}).source == ""
+    assert job.copy().source == "/p"
+
+
+def test_queue_insert_lands_at_the_index():
+    queue = bt.Queue()
+    for m in ("mask", "measure"):
+        queue.add(bt.Job(module=m, settings={}), validate=False)
+    queue.insert(bt.Job(module="mask", settings={}), 1, validate=False)
+    assert [j.id for j in queue.jobs] == ["mask-1", "mask-2", "measure-1"]
+
+
+def test_a_new_folder_job_has_a_stamped_file_and_a_base(tmp_path, jobdir):
+    plate = _plate(tmp_path, "P", sub="orig").parent
+    job = bt._new_job_for_folder("mask", plate / "orig")
+    assert job.source == str(plate)
+    stored = bt._read_job_settings(job)
+    assert stored["src"] == str(plate)
+    assert stored[SETTINGS_VERSION_KEY] == SETTINGS_SCHEMA_VERSION
+    assert Path(job.base_settings).is_file()
+    assert bt._is_template_job(job)
+    assert "mask" in bt.runnable_modules() and "make_masks" not in bt.runnable_modules()
+    assert bt.suggested_module(plate / "orig") == "mask"
+    assert bt.suggested_module(tmp_path) == "mask"
+
+
+def test_an_old_queue_job_is_adopted_into_a_job_file(tmp_path, jobdir):
+    plate = _plate(tmp_path, "P")
+    original = tmp_path / "old.json"
+    original.write_text(json.dumps({"src": str(plate), "nucleus_channel": 1}), encoding="utf-8")
+    inline = bt.Job(module="mask", settings={"src": str(plate)})
+    from_file = bt.Job(module="mask", settings=str(original))
+    before = original.read_text()
+    for job in (inline, from_file):
+        bt._adopt_job_file(job)
+        assert bt._is_template_job(job)
+        assert job.source == str(plate)
+        assert bt._read_job_settings(job)["src"] == str(plate)
+    assert original.read_text() == before
+
+
+def test_run_job_runs_one_job_like_run_queue(tmp_path, jobdir):
+    plate = _plate(tmp_path, "P")
+    queue = bt.Queue()
+    job = bt._new_job_for_folder("mask", plate)
+    queue.add(job, validate=False)
+    runner = FakeRunner()
+    reason = bt.run_job(job, queue, index=1, total=1, log_root=tmp_path / "logs",
+                        runner=runner)
+    assert reason == "" and job.status == bt.STATUS_SUCCESS
+    assert runner.calls == [(job.id, "mask")]
+    assert Path(job.log_path).read_text().startswith("hello")
