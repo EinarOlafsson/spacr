@@ -341,3 +341,103 @@ def test_run_from_runs_this_and_every_job_below(make_controller, tmp_path):
     assert ctl.request_run_from(jobs[1].id) == 2
     assert [c[0] for c in runner.calls] == [jobs[1].id, jobs[2].id]
     assert jobs[0].status == bt.STATUS_PENDING
+
+
+# ------------------------------------------------------------ drop handler ---
+
+class _StubScreen:
+    """Stands in for the screen: the handler only asks for the controller."""
+
+    last_error = ""
+
+    def __init__(self, controller):
+        self._controller = controller
+
+    def controller(self):
+        return self._controller
+
+
+def test_an_image_folder_drop_is_accepted_and_makes_one_job(make_controller, tmp_path):
+    from spacr.qt.dnd_handlers import JobQueueDropHandler, get_handler
+
+    plate = _plate(tmp_path, "P")
+    handler = JobQueueDropHandler()
+    assert isinstance(get_handler("batch"), JobQueueDropHandler)
+    assert handler.accepts_multiple() and handler.can_accept(plate)
+    ctl = make_controller()
+    handler.apply(plate, _StubScreen(ctl))
+    (job,) = ctl.queue().jobs
+    assert (job.module, job.source) == ("mask", str(plate))
+    assert not handler.can_accept(tmp_path / "missing.txt")
+
+
+def test_an_orig_folder_drop_uses_the_plate_folder_as_source(make_controller, tmp_path):
+    from spacr.qt.dnd_handlers import JobQueueDropHandler
+
+    plate = _plate(tmp_path, "P", sub="orig").parent
+    ctl = make_controller()
+    handler = JobQueueDropHandler()
+    assert handler.can_accept(plate / "orig")
+    handler.apply(plate / "orig", _StubScreen(ctl))
+    (job,) = ctl.queue().jobs
+    assert job.source == str(plate)
+    assert bt._read_job_settings(job)["src"] == str(plate)
+
+
+def test_dropping_an_image_file_adds_its_folder(make_controller, tmp_path):
+    from spacr.qt.dnd_handlers import JobQueueDropHandler
+
+    plate = _plate(tmp_path, "P")
+    image = next(plate.glob("*.tif"))
+    ctl = make_controller()
+    handler = JobQueueDropHandler()
+    assert handler.can_accept(image)
+    handler.apply(image, _StubScreen(ctl))
+    assert ctl.queue().jobs[0].source == str(plate)
+
+
+def test_a_settings_csv_and_a_queue_file_keep_their_meaning(make_controller, tmp_path):
+    from spacr.qt.dnd_handlers import JobQueueDropHandler
+
+    plate = _plate(tmp_path, "P")
+    csv = tmp_path / "gen_mask_settings.csv"
+    csv.write_text(f"Key,Value\nsrc,{plate}\nnucleus_channel,0\n", encoding="utf-8")
+    queue_file = tmp_path / "q.json"
+    queue_file.write_text(json.dumps({"spacr_queue": 1, "jobs": [
+        {"module": "measure", "settings": {"src": str(plate)}}]}))
+    ctl = make_controller()
+    handler = JobQueueDropHandler()
+    assert handler.can_accept(csv) and handler.can_accept(queue_file)
+    handler.apply(csv, _StubScreen(ctl))
+    handler.apply(queue_file, _StubScreen(ctl))
+    assert [j.module for j in ctl.queue().jobs] == ["mask", "measure"]
+    assert ctl.queue().jobs[0].origin == "file"
+
+
+@pytest.mark.skipif(not TRIGGER.is_dir(), reason="the NAS folder is not mounted")
+def test_the_trigger_folder_is_accepted():
+    from spacr.chaining import project_root_of
+    from spacr.qt.dnd_handlers import JobQueueDropHandler
+
+    assert JobQueueDropHandler().can_accept(TRIGGER)
+    assert project_root_of(TRIGGER) == str(TRIGGER.parent)
+    assert bt.suggested_module(TRIGGER) == "mask"
+
+
+def test_the_trigger_layout_on_a_tmp_copy(make_controller, tmp_path):
+    """The same structure as the real folder: Projection/orig with W...C1.tif files."""
+    from spacr.qt.dnd_handlers import JobQueueDropHandler
+
+    root = tmp_path / "Veronica" / "20261120T153947_iSAVU-tEBU" / "Projection"
+    orig = root / "orig"
+    orig.mkdir(parents=True)
+    for n in range(8):
+        tifffile.imwrite(orig / f"W00{14 + n // 4:02d}F000{1 + n % 4}T0001Z000C1.tif",
+                         np.zeros((8, 8), np.uint16))
+    ctl = make_controller()
+    handler = JobQueueDropHandler()
+    assert handler.can_accept(orig)
+    handler.apply(orig, _StubScreen(ctl))
+    (job,) = ctl.queue().jobs
+    assert job.source == str(root) and job.module == "mask"
+    assert bt._read_job_settings(job)["src"] == str(root)
