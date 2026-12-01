@@ -646,7 +646,7 @@ def test_never_threshold_settings_keep_manual_values_and_auto_grid(mode):
     """Manual calibration uses entered thresholds; automatic mode retains its search grid."""
     from spacr import ops_decode as D
 
-    rule = D.decode_rule({'ops_decoy_library_k': 4, 'ops_decode_pixel_fallback': True})
+    rule = D.decode_rule({'ops_ring_owner': False, 'ops_decoy_library_k': 4, 'ops_decode_pixel_fallback': True})
     settings = {'ops_decode_threshold_mode': mode, 'ops_decode_fdr_calibration': 'never',
                 'ops_single_read_quality': 0.17,
                 'ops_decode_auto_spot_grid': [200.0, 400.0]}

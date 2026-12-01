@@ -12,6 +12,7 @@ import os
 import re
 
 import numpy as np
+from spacr.ops_field_cache import load_field_cache
 import pandas as pd
 import pytest
 
@@ -33,8 +34,17 @@ def _hash_tables(out):
 
 
 def _caches(out):
-    return {os.path.basename(p): dict(np.load(p))
-            for p in sorted(glob.glob(os.path.join(out, "*", "decode_cache", "*.npz")))}
+    from spacr.ops_field_cache import field_cache_sites
+
+    found = {}
+    wells = {os.path.basename(p) for p in glob.glob(os.path.join(out, "decode_cache.zarr", "*"))
+             if os.path.isdir(p)} | {os.path.basename(os.path.dirname(p))
+                                     for p in glob.glob(os.path.join(out, "*", "decode_cache"))}
+    for well_dir in sorted(os.path.join(out, w, "decode_cache") for w in wells):
+        for site in field_cache_sites(well_dir):
+            name = f"site{site:04d}.npz"
+            found[name] = dict(load_field_cache(os.path.join(well_dir, name)))
+    return found
 
 
 @pytest.fixture(scope="module")

@@ -24,6 +24,7 @@ import json
 import math
 import os
 import re
+import sys
 import time
 import urllib.parse
 import uuid
@@ -226,17 +227,20 @@ def _fsync(path: str) -> None:
 
 
 def _next_name(folder: str, stem: str, suffix: str) -> str:
-    """The first ``<stem><N><suffix>`` not yet in ``folder``."""
-    used = set()
+    """``<stem><N><suffix>`` with N one past the highest in ``folder``.
+
+    Never the number of a part a register just superseded, so a path names
+    one file's bytes for as long as a reader's catalog can list it: a
+    reader whose catalog is older finds the file gone, never another
+    generation's rows under its name (item 1101).
+    """
+    used = [-1]
     for path in glob.glob(os.path.join(glob.escape(folder),
                                        f"{stem}*{suffix}")):
         middle = os.path.basename(path)[len(stem):-len(suffix)]
         if middle.isdigit():
-            used.add(int(middle))
-    number = 0
-    while number in used:
-        number += 1
-    return f"{stem}{number}{suffix}"
+            used.append(int(middle))
+    return f"{stem}{max(used) + 1}{suffix}"
 
 
 def _row_group_rows(schema, requested: Optional[int]) -> int:
@@ -725,7 +729,9 @@ class WellWriter:
                                 f"plate={_encoded(self.plate)}")
         os.makedirs(crop_dir, exist_ok=True)
         stem = f"well={_encoded(self.well)}"
-        name = (f"{stem}.zarr" if not os.path.exists(
+        versioned = glob.glob(os.path.join(glob.escape(crop_dir),
+                                           f"{glob.escape(stem)}.v*.zarr"))
+        name = (f"{stem}.zarr" if not versioned and not os.path.exists(
             os.path.join(crop_dir, f"{stem}.zarr"))
             else _next_name(crop_dir, f"{stem}.v", ".zarr"))
         self._crop_final = os.path.join(crop_dir, name)
@@ -1754,6 +1760,146 @@ def _reader_of(conn, sql: str, params, rows: int):
     raise StoreError("this DuckDB has no Arrow batch reader")
 
 
+#: Times a read reads the catalog again when a part it named is gone (item 1101).
+_READ_RETRIES = 10
+
+
+def _backoff(attempt: int) -> float:
+    """Seconds to wait before retry ``attempt``: 0.02 s, doubling to 0.5 s."""
+    return min(0.02 * 2 ** attempt, 0.5)
+
+
+class _PartGone(StoreError):
+    """A registered file a read touched is missing (item 1101)."""
+
+    def __init__(self, message: str, path: str = ""):
+        super().__init__(message)
+        self.path = path
+
+
+def _gone_path(error: BaseException) -> Optional[str]:
+    """The missing file a failed read names; ``""`` when it names none.
+
+    None when ``error`` is not a missing file, so the read does not retry.
+    """
+    if isinstance(error, _PartGone):
+        return error.path
+    if isinstance(error, FileNotFoundError):
+        return str(error.filename or "")
+    duckdb = sys.modules.get("duckdb")
+    if duckdb is not None and isinstance(error, duckdb.IOException):
+        text = str(error)
+        if any(mark in text for mark in ("No files found", "No such file",
+                                         "does not exist")):
+            found = re.search(r'"([^"]+)"', text)
+            return found.group(1) if found else ""
+    return None
+
+
+def _check_files(project: str, entries, *, full: bool) -> int:
+    """Check registered files against their catalog rows.
+
+    :param full: rehash every file; otherwise compare sizes and mtimes.
+    :returns: how many files were checked.
+    :raises _PartGone: when a file is missing.
+    :raises StoreError: naming each file that changed.
+    """
+    changed, missing = [], []
+    for entry in entries:
+        path = os.path.join(project, entry["path"])
+        found = _stat(path)
+        if found is None:
+            changed.append(f"{entry['path']} is missing")
+            missing.append(entry["path"])
+            continue
+        if full:
+            digest = _fingerprint(path)["sha256"]
+            if digest != entry["sha256"]:
+                changed.append(f"{entry['path']}: sha256 {digest[:12]} "
+                               f"!= registered {entry['sha256'][:12]}")
+        elif (found["bytes"], found["mtime_ns"]) != (entry["bytes"],
+                                                     entry["mtime_ns"]):
+            changed.append(f"{entry['path']}: size or mtime changed")
+    if changed:
+        text = ("files changed outside spaCR: " + "; ".join(changed[:10]) +
+                ". Write those wells again, or register them with "
+                "accept_changes=True to adopt the new bytes.")
+        if missing:
+            raise _PartGone(text, missing[0])
+        raise StoreError(text)
+    return len(entries)
+
+
+def _tolerant(method):
+    """Run a Store read again on the current catalog when a part is gone.
+
+    A concurrent :func:`register` removes the parts it superseded after
+    its commit; a read built on the catalog before it then meets a
+    missing file. The read reads the catalog again and runs once more on
+    that one generation, so it never mixes old and new parts of a table
+    (item 1101). Nested reads leave the retry to the outermost.
+    """
+    import inspect
+
+    signature = inspect.signature(method)
+
+    @functools.wraps(method)
+    def read(self, *args, **kwargs):
+        if self.legacy is not None:
+            return method(self, *args, **kwargs)
+        if self._depth:
+            self._touch(self._read_names(signature, args, kwargs))
+            return method(self, *args, **kwargs)
+        for attempt in range(_READ_RETRIES + 1):
+            self._depth += 1
+            try:
+                self._touch(self._read_names(signature, args, kwargs))
+                return method(self, *args, **kwargs)
+            except Exception as error:
+                if self.legacy is not None or _gone_path(error) is None:
+                    raise
+                failed = error
+            finally:
+                self._depth -= 1
+            self._recover(failed, self._read_names(signature, args, kwargs),
+                          attempt)
+        raise AssertionError("unreachable")
+
+    return read
+
+
+def _tolerant_iter(method):
+    """:func:`_tolerant` for a streaming read: it retries until the first
+    item; a part removed later in the stream raises."""
+    import inspect
+
+    signature = inspect.signature(method)
+
+    @functools.wraps(method)
+    def read(self, *args, **kwargs):
+        if self.legacy is not None:
+            yield from method(self, *args, **kwargs)
+            return
+        for attempt in range(_READ_RETRIES + 1):
+            try:
+                self._touch(self._read_names(signature, args, kwargs))
+                stream = method(self, *args, **kwargs)
+                first = next(stream)
+                break
+            except StopIteration:
+                return
+            except Exception as error:
+                if self.legacy is not None or _gone_path(error) is None:
+                    raise
+                failed = error
+            self._recover(failed, self._read_names(signature, args, kwargs),
+                          attempt)
+        yield first
+        yield from stream
+
+    return read
+
+
 class Store:
     """An open spaCR store, or an older SQLite project, made by :func:`open`.
 
@@ -1781,17 +1927,48 @@ class Store:
         self._active: List[tuple] = []
         self._edit_state: Optional[tuple] = None
         self._labeled: Dict[str, str] = {}
+        self._verify = verify
+        self._checked: set = set()
+        self._depth = 0
         self.legacy: Optional[str] = None
         self.refresh(verify=verify)
 
     def refresh(self, *, verify: str = "quick") -> "Store":
         """Read the registry again and rebuild the views.
 
-        :param verify: ``"quick"`` compares sizes and mtimes, ``"full"``
-            rehashes every file, ``"none"`` checks nothing.
+        Nothing is stat-ed here (item 1101): with ``"quick"`` each read
+        compares the sizes and mtimes of the files of the tables it touches,
+        once per refresh, so opening a store of thousands of parts costs one
+        catalog read. A view that names a part a concurrent :func:`register`
+        has since removed makes the catalog be read again, up to
+        :data:`_READ_RETRIES` times.
+
+        :param verify: ``"quick"`` compares sizes and mtimes of what a read
+            touches, ``"full"`` rehashes every file now, ``"none"`` checks
+            nothing.
         :returns: the store.
+        :raises StoreError: when a registered file is missing although the
+            catalog, read again, still lists it, or a file changed.
         """
+        previous = None
+        for attempt in range(_READ_RETRIES + 1):
+            try:
+                return self._load(verify)
+            except Exception as error:
+                if self.legacy is not None or _gone_path(error) is None:
+                    raise
+                current = self._snapshot()
+                if attempt == _READ_RETRIES or current == previous:
+                    self._raise_lost((), error, attempt)
+                previous = current
+                time.sleep(_backoff(attempt))
+        return self
+
+    def _load(self, verify: str) -> "Store":
+        """One :meth:`refresh`: read the catalog once and build its views."""
         self.close()
+        self._verify = verify
+        self._checked = set()
         self._arrays = {}
         catalog = os.path.join(self.project, CATALOG)
         if os.path.isfile(self.project) or not os.path.isfile(catalog):
@@ -1827,8 +2004,8 @@ class Store:
                 self._active = []
         finally:
             source.close()
-        if verify != "none":
-            self.verify(full=verify == "full")
+        if verify == "full":
+            self.verify(full=True)
         self._views = sorted({f["table_name"] for f in self._files
                               if f["kind"] == "parquet"})
         self._described = {}
@@ -1839,9 +2016,16 @@ class Store:
             paths = [os.path.join(self.project, f["path"]) for f in held]
             if paths:
                 same = _uniform([f.get("schema_digest") for f in held])
-                self._conn.execute(
-                    f"CREATE OR REPLACE VIEW {_ident(name)} AS "
-                    f"SELECT * FROM {_source(paths, uniform=same)}")
+                try:
+                    self._conn.execute(
+                        f"CREATE OR REPLACE VIEW {_ident(name)} AS "
+                        f"SELECT * FROM {_source(paths, uniform=same)}")
+                except Exception as error:
+                    if _gone_path(error) is not None:
+                        raise
+                    # A footer DuckDB cannot read: name the file that changed.
+                    _check_files(self.project, held, full=False)
+                    raise
         self._crop_alias()
         self._edit_state = None
         self._labels()
@@ -1961,6 +2145,7 @@ class Store:
 
         return pd.DataFrame(self._active, columns=["kind", "table", "target"])
 
+    @_tolerant
     def training(self, table: str, column: str, *, features=None):
         """The labelled rows of one label column, with their features.
 
@@ -2106,6 +2291,7 @@ class Store:
                               "dtype_map_version": None})
         return frame[names]
 
+    @_tolerant
     def count(self, table: str, where=None) -> int:
         """The number of rows of ``table``, optionally matching ``where``.
 
@@ -2141,6 +2327,7 @@ class Store:
                     raise
         return 0
 
+    @_tolerant
     def page(self, table: str, *, columns=None, where=None, order_by=None,
              after=None, limit: int = 200):
         """One page of ``table`` by keyset, not by offset.
@@ -2278,27 +2465,91 @@ class Store:
         :returns: how many files were checked.
         :raises StoreError: naming each file that is missing or changed.
         """
-        changed = []
-        for entry in self._files:
-            path = os.path.join(self.project, entry["path"])
-            found = _stat(path)
-            if found is None:
-                changed.append(f"{entry['path']} is missing")
-                continue
-            if full:
-                digest = _fingerprint(path)["sha256"]
-                if digest != entry["sha256"]:
-                    changed.append(f"{entry['path']}: sha256 {digest[:12]} "
-                                   f"!= registered {entry['sha256'][:12]}")
-            elif (found["bytes"], found["mtime_ns"]) != (entry["bytes"],
-                                                         entry["mtime_ns"]):
-                changed.append(f"{entry['path']}: size or mtime changed")
-        if changed:
-            raise StoreError(
-                "files changed outside spaCR: " + "; ".join(changed[:10]) +
-                ". Write those wells again, or register them with "
-                "accept_changes=True to adopt the new bytes.")
-        return len(self._files)
+        return _check_files(self.project, self._files, full=full)
+
+    def _snapshot(self) -> tuple:
+        """The registered files and hashes: one catalog generation (item 1101)."""
+        return tuple(sorted((f["path"], f.get("sha256")) for f in self._files))
+
+    def _touch(self, names) -> None:
+        """Quick-check the files of the tables a read touches, once a refresh.
+
+        A table brings its key, row-copy and crop files along. Missing
+        files raise :class:`_PartGone`, which a read answers by reading the
+        catalog again (item 1101).
+        """
+        if self.legacy is not None or getattr(self, "_verify", "none") != "quick":
+            return
+        wanted = set()
+        for name in names:
+            if name.endswith("_labeled"):
+                name = name[:-len("_labeled")]
+            wanted |= {name, _keys_name(name), _rows_name(name)}
+        todo = wanted - self._checked
+        if not todo:
+            return
+        _check_files(self.project, [f for f in self._files
+                                    if f["table_name"] in todo], full=False)
+        self._checked |= todo
+
+    def _read_names(self, signature, args, kwargs) -> List[str]:
+        """The tables one read names: its ``table`` and any view in its SQL."""
+        try:
+            bound = signature.bind(self, *args, **kwargs)
+        except TypeError:
+            return []
+        bound.apply_defaults()
+        found = bound.arguments
+        names = [found["table"]] if isinstance(found.get("table"), str) else []
+        text = " ".join(v for k, v in found.items()
+                        if k in ("where", "statement") and isinstance(v, str))
+        if text:
+            names += [v for v in self._views
+                      if re.search(rf"\b{re.escape(v)}\b", text)]
+        return names
+
+    def _recover(self, error: BaseException, names, attempt: int) -> None:
+        """Read the catalog again after a read met a missing part (item 1101).
+
+        Returns when the catalog moved on, so the read can run again on the
+        new generation; raises when it did not (a real loss) or after
+        :data:`_READ_RETRIES` attempts.
+        """
+        previous = self._snapshot()
+        time.sleep(_backoff(attempt))
+        self.refresh(verify="none" if self._verify == "none" else "quick")
+        if self._snapshot() != previous and attempt < _READ_RETRIES:
+            return
+        self._raise_lost(names, error, attempt)
+
+    def _raise_lost(self, names, error: BaseException, attempt: int) -> None:
+        """Raise a StoreError naming the registered files that are missing."""
+        wanted = set()
+        for name in names:
+            if name.endswith("_labeled"):
+                name = name[:-len("_labeled")]
+            wanted |= {name, _keys_name(name), _rows_name(name)}
+        entries = [f for f in self._files
+                   if not wanted or f["table_name"] in wanted]
+        missing = [f for f in entries if not os.path.exists(
+            os.path.join(self.project, f["path"]))]
+        if not missing and wanted:
+            missing = [f for f in self._files if not os.path.exists(
+                os.path.join(self.project, f["path"]))]
+        if missing:
+            listed = "; ".join(f"{f['path']} of table {f['table_name']}"
+                               for f in missing[:10])
+            raise StoreError(_message(
+                "registered file(s) missing and no newer catalog replaces "
+                "them: {listed}. Write those wells again.", listed=listed)
+            ) from error
+        if attempt >= _READ_RETRIES:
+            raise StoreError(_message(
+                "the catalog of {project} changed on each of {count} reads "
+                "while other processes registered; read again: {error}",
+                project=self.project, count=attempt + 1,
+                error=str(error).splitlines()[0])) from error
+        raise error
 
     def _columns(self, table: str) -> List[str]:
         """The columns of ``table``, read once."""
@@ -2484,6 +2735,7 @@ class Store:
         sql += clause
         return sql, params or None
 
+    @_tolerant
     def query(self, where=None, *, table: str = "cells", features=None,
               crops: bool = False, as_: str = "pandas"):
         """Rows of one table, optionally with their crops in row order.
@@ -2507,6 +2759,7 @@ class Store:
             result = _arrow_bounded(self._conn, sql, params)
         return self._shaped(result, table, features, crops, as_)
 
+    @_tolerant
     def sql(self, statement: str, params=None, *, as_: str = "pandas"):
         """Run raw SQL against the views.
 
@@ -2519,6 +2772,7 @@ class Store:
         result = _upcast_half(_arrow_of(self._conn, statement, params))
         return result if as_ == "arrow" else result.to_pandas()
 
+    @_tolerant_iter
     def batches(self, where=None, *, table: str = "cells", features=None,
                 crops: bool = False, as_: str = "numpy",
                 batch_size: int = 1024, shuffle: bool = False,
@@ -2695,6 +2949,7 @@ class Store:
             raise StoreError(f"no table {table!r}; this store holds "
                              f"{self.tables()}")
 
+    @_tolerant
     def _table_columns(self, table: str):
         """The columns of one table, in stored order.
 
@@ -2712,6 +2967,7 @@ class Store:
                 f"DESCRIBE SELECT * FROM {_ident(table)}").fetchall()]
         return pd.DataFrame(rows, columns=["name", "type"])
 
+    @_tolerant_iter
     def _frames(self, table: str, *, limit: Optional[int] = None,
                 chunksize: int = 100_000, **sqlite_kwargs) -> Iterator[Any]:
         """One table as stored, in pandas frames of at most ``chunksize`` rows.
@@ -6689,3 +6945,30 @@ def migrate_sqlite(db, *, settings: Optional[Mapping[str, Any]] = None
                                   what="; ".join(wrong)))
     return {"project": project, "tables": counts}
 __all__ += ["compare", "migrate_sqlite"]
+
+
+def well_outputs(dst, plate, well, kind=None, *, store=None):
+    """The outputs of one well of a run as ``(kind, location)`` (item 1094).
+
+    Public; see :func:`spacr.well_outputs.well_outputs` for the kinds and
+    whether each location is a path or a store table name. Same answer on the
+    split layout and on the one-store layout of item 1077.
+    """
+    from .well_outputs import well_outputs as _impl
+
+    return _impl(dst, plate, well, kind, store=store)
+
+
+def drop_well_outputs(dst, plate, well, kind):
+    """Remove one kind of output of one well only (item 1094).
+
+    Public; takes the register lock for store tables and the ledger lock for
+    plate-store labels, so it is safe while another process writes other
+    wells. See :func:`spacr.well_outputs.drop_well_outputs`.
+    """
+    from .well_outputs import drop_well_outputs as _impl
+
+    return _impl(dst, plate, well, kind)
+
+
+__all__ += ["well_outputs", "drop_well_outputs"]

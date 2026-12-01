@@ -1408,17 +1408,25 @@ def _sql_text(value: str) -> str:
 
 
 def _catalog_key(project: str) -> tuple:
-    """``(project, catalog mtime, size, edit-log signature)``.
+    """``(project, catalog mtime, size, edit-log signature, run-status stamp)``.
 
     The edit log (step S5) is part of the key, so a session built before a
-    label was saved is rebuilt and reads the latest labels.
+    label was saved is rebuilt and reads the latest labels. So is the run
+    ledger sidecar, which a run writes beside the catalog without touching it:
+    a session built before the stamp would have no ``run_status`` table.
     """
     from . import store
+    from .errors import _sidecar_path
 
     path = os.path.join(project, store.CATALOG)
     stat = os.stat(path)
+    try:
+        stamp = os.stat(str(_sidecar_path(path)))
+        stamped = (stamp.st_mtime_ns, stamp.st_size)
+    except OSError:
+        stamped = None
     return (project, stat.st_mtime_ns, stat.st_size,
-            store._edit_signature(project))
+            store._edit_signature(project), stamped)
 
 
 def _session(project: str) -> _Session:

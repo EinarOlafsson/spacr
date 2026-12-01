@@ -265,10 +265,13 @@ def _load_settings_for(app_key: str,
 # The chain
 # ---------------------------------------------------------------------------
 
-@pytest.mark.slow
-@pytest.mark.network
-def test_hf_e2e_mask_stage(_prepared_workspace):
-    """Mask stage runs against the HF dataset + settings pack."""
+@pytest.fixture(scope="module")
+def _masked_workspace(_prepared_workspace):
+    """Run the mask stage once; the measure stage reads its output.
+
+    The collection order puts the measure test before the mask test, so the
+    mask stage cannot be left to whichever test happens to run first.
+    """
     dataset, settings_root = _prepared_workspace
     from spacr.core import preprocess_generate_masks
     from spacr.run_journal import open_run
@@ -281,6 +284,14 @@ def test_hf_e2e_mask_stage(_prepared_workspace):
     with open_run("mask", settings) as run:
         preprocess_generate_masks(settings)
     print(f"[hf-e2e] mask stage: {time.time() - t0:.1f}s -> {run.dir}")
+    return dataset, settings_root, run
+
+
+@pytest.mark.slow
+@pytest.mark.network
+def test_hf_e2e_mask_stage(_masked_workspace):
+    """Mask stage runs against the HF dataset + settings pack."""
+    dataset, _settings_root, run = _masked_workspace
     assert (run.dir / "manifest.json").exists()
 
     # WHAT THIS USED TO ASSERT, and why that was the whole problem:
@@ -297,18 +308,19 @@ def test_hf_e2e_mask_stage(_prepared_workspace):
     # stage that segments one cell in one field is a stage that is broken.
     #
     # So: one labelled mask per merged field, and every field found cells.
-    masks_dir = dataset / "masks"
-    stack = masks_dir / "cell_mask_stack"
-    assert stack.is_dir(), (
-        f"the mask stage wrote no cell_mask_stack. {masks_dir} holds "
-        f"{sorted(p.name for p in masks_dir.glob('*')) if masks_dir.is_dir() else 'nothing — the folder does not exist'}")
-    masks = sorted(stack.glob("*.npy"))
-    fields = sorted((dataset / "merged").glob("*.npy"))
-    assert len(masks) == len(fields), (
-        f"{len(fields)} merged field(s) went in and {len(masks)} cell mask(s) "
-        f"came out; a field with no mask is a field dropped in silence")
+    # The masks live in the plate's fov.ome.zarr, one labels/cell per field.
+    from spacr.image_store import MERGED_STORE_NAME, _store_entries, read_labels
 
-    counts = {p.name: int(np.unique(np.load(p)).size - 1) for p in masks}
+    store = dataset / MERGED_STORE_NAME
+    entries = _store_entries(store)
+    assert entries, f"the mask stage wrote no fields to {store}"
+    missing = sorted(n for n, e in entries.items() if "cell" not in e["labels"])
+    assert not missing, (f"{len(entries)} field(s) went in and these have no "
+                         f"cell mask: {missing}; a field with no mask is a "
+                         f"field dropped in silence")
+
+    counts = {n: int(np.unique(read_labels(store, "cell", key=e["key"])).size - 1)
+              for n, e in entries.items()}
     print(f"[hf-e2e] cell objects per field: {counts}")
     empty = sorted(name for name, n in counts.items() if n == 0)
     assert not empty, (
@@ -326,9 +338,9 @@ def test_hf_e2e_mask_stage(_prepared_workspace):
 
 @pytest.mark.slow
 @pytest.mark.network
-def test_hf_e2e_measure_stage(_prepared_workspace):
+def test_hf_e2e_measure_stage(_masked_workspace):
     """Measure stage runs against the previous stage's mask output."""
-    dataset, settings_root = _prepared_workspace
+    dataset, settings_root, _run = _masked_workspace
     # No guard: spacr.measure is spaCR's own code, not an optional dependency.
     # An ImportError here is the bug, not a reason to stand the stage down.
     from spacr.measure import measure_crop
@@ -340,8 +352,9 @@ def test_hf_e2e_measure_stage(_prepared_workspace):
     # to withhold it.
     measure_crop(settings)
     # A measurements DB somewhere under scratch is proof-of-life
-    assert list(dataset.rglob("measurements.db")), \
-        "measure stage wrote no measurements.db"
+    from tests import store_sql
+    assert store_sql.measured(dataset / "measurements" / "measurements.db"), \
+        "measure stage wrote no measurements"
 
 
 @pytest.mark.slow

@@ -43,7 +43,7 @@ def _mask(folder):
     """Use the same one-field volumetric recipe for batch and watch."""
     return dict(MASK, src=str(folder), z_stack=True,
                 z_segmentation_mode='volumetric', z_axis=0, anisotropy=2,
-                save_original_images=False)
+                save_original_images=False, mask_image_format='npy')
 
 
 def test_raw_volume_channel_ten_keeps_numeric_position(tmp_path):
