@@ -14355,7 +14355,7 @@ def _ph_cross_field_filter(cells, destination: str, wells: Sequence[str],
     checked = ~cells["well"].astype(str).isin(bare).to_numpy()
     owner, unlisted = _ph_listed_owners(owners, cells["well"], cells["site"],
                                         cells["label"])
-    unlisted &= checked
+    unlisted = unlisted & checked
     if unlisted.any():
         _say(tr("{count} cells are not in the cross-field ownership table of "
                 "their well and are left out (a field that was not placed, "

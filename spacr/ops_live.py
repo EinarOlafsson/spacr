@@ -1884,6 +1884,7 @@ def _run_cluster(ctx: _Context, cancelled=None) -> Dict[str, Any]:
 
     :returns: the genes, their embedding, the clusters and what ran.
     """
+    import pandas as pd
     from .ops_clusters import embed_profiles
 
     merged = _result(ctx, "merge", cancelled)
@@ -1903,7 +1904,7 @@ def _run_cluster(ctx: _Context, cancelled=None) -> Dict[str, Any]:
                                 ).head(most).reset_index(drop=True)
     numeric = [c for c in kept.columns
                if c not in ("gene", "n_cells", "n_guides", "sgRNA")
-               and np.issubdtype(kept[c].dtype, np.number)
+               and pd.api.types.is_numeric_dtype(kept[c])
                and not c.startswith(("p_", "q_", "n_"))]
     if len(kept) < 5 or not numeric:
         raise _NotReady("few_genes", n=len(kept), floor=floor)
