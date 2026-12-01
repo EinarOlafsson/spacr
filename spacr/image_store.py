@@ -900,6 +900,7 @@ def read_labels(path: Any, name: str, *, key: Optional[str] = None
 
 def split_field_name(name: str) -> Tuple[str, str, int]:
     """``'plate1_B03_2.npy'`` -> ``('plate1', 'B03', 2)``, spaCR's field name.
+    A vendor-prefixed field reads as its number (``plate1_B03_F002.npy`` is field 2).
 
     The name is read as :func:`spacr.schema.parse_field_stem` reads it: the
     plate (with its underscores escaped), the well and the field, then the
@@ -917,10 +918,11 @@ def split_field_name(name: str) -> Tuple[str, str, int]:
     parts = stem.split(KEY_SEPARATOR)
     if len(parts) == 4 and (parse_int_token(parts[3]) is not None or parts[3] == "None"):
         parts = parts[:3]
-    if len(parts) != 3 or parse_int_token(parts[2]) is None:
+    field = parse_int_token(parts[2]) if len(parts) == 3 else None
+    if field is None:
         raise ValueError(f"cannot identify a field from {stem!r}: expected "
                          f"<plate>_<well>_<field>[_<time>]")
-    return unescape_filename_component(parts[0]), parts[1], int(parts[2])
+    return unescape_filename_component(parts[0]), parts[1], field
 
 
 #: The former private name, kept for existing callers.

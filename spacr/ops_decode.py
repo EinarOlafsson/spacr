@@ -89,44 +89,46 @@ DEFAULT_DECOY_LIBRARY_K = OPS_DEFAULTS["ops_decoy_library_k"]
 #: ``spacr.ops_sbs.decoy_library`` and of the decode-yield study (item 873).
 DECOY_SEED = 1
 
-#: The defaults of the decode keys this module reads, which are the
-#: behaviour before item 873: every new rule off.
-_DEFAULTS: Dict[str, Any] = {
-    "ops_registration_refine_px": 3,
-    "ops_spot_min_peak": 20.0,
-    "ops_spot_overrule_share": 0.5,
-    "ops_decode_library_calibration": False,
-    "ops_calibration_passes": 2,
-    "ops_calibration_min_labels": 30,
-    "ops_decode_runner_up": False,
-    "ops_runner_up_margin": 0.1,
-    "ops_decode_impute_missing_cycles": True,
-    "ops_assign_by_cell_territory": False,
-    "ops_tie": 1.0,
-    "ops_decode_quality_weighted": False,
-    "ops_vote_weight_floor": 0.05,
-    "ops_min_top_share": 0.9,
-    "ops_decode_pixel_fallback": False,
-    "ops_pixel_read_gate": True,
-    "ops_pixel_percentile": 97.0,
-    "ops_pixel_radius": 10.0,
-    "ops_pixel_min_pixels": 2,
-    "ops_pixel_min_fraction": 0.6,
-    "ops_pixel_quality": 0.1,
-    "ops_pixel_ownership": "read_rule",
-    "ops_pixel_footprint": 5.0,
-    "ops_decoy_library_k": DEFAULT_DECOY_LIBRARY_K,
-    "ops_fdr_scale": 1.268,
-    "ops_decode_skip_unplaced_sites": True,
-    "ops_store_field_cache": False,
-    "ops_decode_qc": False,
-    "ops_read_distance_decay_px": 4.0,
-    "ops_read_distance_interior_px": 0.0,
-    "ops_read_distance_min_weight": 0.05,
-    "ops_read_neighbour_discount": 0.25,
-    "ops_read_neighbour_reach": 10.0,
-    "ops_read_cache_floor": 100.0,
-}
+#: The decode keys this module reads. The value of each is the one in
+#: ``spacr.ops_settings.OPS_DEFAULTS`` (item 1115: one default per setting);
+#: nothing is defined here, so the two cannot differ.
+_DEFAULT_KEYS = (
+    "ops_registration_refine_px",
+    "ops_spot_min_peak",
+    "ops_spot_overrule_share",
+    "ops_decode_library_calibration",
+    "ops_calibration_passes",
+    "ops_calibration_min_labels",
+    "ops_decode_runner_up",
+    "ops_runner_up_margin",
+    "ops_decode_impute_missing_cycles",
+    "ops_assign_by_cell_territory",
+    "ops_tie",
+    "ops_decode_quality_weighted",
+    "ops_vote_weight_floor",
+    "ops_min_top_share",
+    "ops_decode_pixel_fallback",
+    "ops_pixel_read_gate",
+    "ops_pixel_percentile",
+    "ops_pixel_radius",
+    "ops_pixel_min_pixels",
+    "ops_pixel_min_fraction",
+    "ops_pixel_quality",
+    "ops_pixel_ownership",
+    "ops_pixel_footprint",
+    "ops_decoy_library_k",
+    "ops_fdr_scale",
+    "ops_decode_skip_unplaced_sites",
+    "ops_store_field_cache",
+    "ops_decode_qc",
+    "ops_read_distance_decay_px",
+    "ops_read_distance_interior_px",
+    "ops_read_distance_min_weight",
+    "ops_read_neighbour_discount",
+    "ops_read_neighbour_reach",
+    "ops_read_cache_floor",
+)
+_DEFAULTS: Dict[str, Any] = {key: OPS_DEFAULTS[key] for key in _DEFAULT_KEYS}
 
 #: How a fallback pixel finds the nucleus it votes for
 #: (``ops_pixel_ownership``, item 1044), the first being the default:
@@ -434,9 +436,11 @@ READ_ASSIGNMENTS = ("nucleus_reach", "cell_mask", "nucleus_first")
 #: may explain as bleed from a neighbour, and the least agreeing reads the
 #: curve leaves. They are read here and not kept in :data:`_DEFAULTS`, so
 #: the resolved settings of the other assignments are unchanged.
-NUCLEUS_FIRST_DEFAULTS = {"ops_nucleus_first_bleed_curve": "fit",
-                          "ops_nucleus_first_max_bleed": 0.5,
-                          "ops_nucleus_first_min_reads": 1.0}
+NUCLEUS_FIRST_DEFAULTS = {key: OPS_DEFAULTS[key] for key in (
+    "ops_nucleus_first_bleed_curve",
+    "ops_nucleus_first_max_bleed",
+    "ops_nucleus_first_min_reads",
+)}
 
 #: Why the 'nucleus_first' gate refused a cell-mask read call (items 1052,
 #: 1052b): the bleed curve explains more than ``ops_nucleus_first_max_bleed``
@@ -487,15 +491,20 @@ def _nucleus_first_rule(settings: Mapping[str, Any], active: bool) -> Dict[str, 
     return out
 
 
-#: The settings of the ring owner rule (``ops_ring_owner``, item 1061) and
-#: the values a mapping that does not name them takes here: off, as the other
-#: rules of :data:`_DEFAULTS`, so a decode that does not ask for it has no
-#: ``ring`` key in its rule. The panel default
-#: (:data:`spacr.ops_settings.OPS_DEFAULTS`) is on from schema 989 (item 1061f).
-RING_OWNER_DEFAULTS: Dict[str, Any] = {
-    "ops_ring_owner": False, "ops_ring_margin_px": 2.0, "ops_ring_min_px": 3.0,
-    "ops_ring_max_px": 7.0, "ops_ring_max_reads": 2, "ops_ring_require_cell_label": True,
-    "ops_ring_core_empty": True, "ops_ring_bleed_gate": False}
+#: The settings of the ring owner rule (``ops_ring_owner``, item 1061). Their
+#: values are those of :data:`spacr.ops_settings.OPS_DEFAULTS` (item 1115: one
+#: default per setting), so a mapping that does not name the rule gets it as
+#: the panel does (on from schema 989, item 1061f).
+RING_OWNER_DEFAULTS: Dict[str, Any] = {key: OPS_DEFAULTS[key] for key in (
+    "ops_ring_owner",
+    "ops_ring_margin_px",
+    "ops_ring_min_px",
+    "ops_ring_max_px",
+    "ops_ring_max_reads",
+    "ops_ring_require_cell_label",
+    "ops_ring_core_empty",
+    "ops_ring_bleed_gate",
+)}
 
 
 def ring_owner_rule(settings: Mapping[str, Any], assignment: str = "nucleus_reach",
