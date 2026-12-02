@@ -832,6 +832,11 @@ def run(argv: list[str] | None = None) -> int:
 
         return store_main(list(argv[1:]))
 
+    if argv and argv[0] == "run":
+        from ..cli_run import main as run_main
+
+        return run_main(list(argv[1:]))
+
     if argv and argv[0] == "migrate":
         from ..cli_migrate import main as migrate_main
 

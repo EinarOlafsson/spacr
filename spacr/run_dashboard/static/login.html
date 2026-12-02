@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0b1a4a">
+<title>Sign in - spaCR Run</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icons/icon-192.png">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="login">
+<main class="card loginbox">
+  <img class="logo big" src="/static/icons/icon-192.png" alt="spaCR" width="72" height="72">
+  <h1>spaCR Run</h1>
+  <p class="muted">Sign in with the name and password shown in the spaCR console on the computer that runs the job.</p>
+  <form id="login-form" autocomplete="off">
+    <label for="username">Name</label>
+    <input id="username" name="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button id="login-btn" class="btn primary" type="submit">Sign in</button>
+    <p id="login-msg" class="msg" role="alert"></p>
+  </form>
+</main>
+<script src="/static/login.js" defer></script>
+</body>
+</html>

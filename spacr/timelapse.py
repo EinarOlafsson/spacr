@@ -5908,7 +5908,7 @@ def _smooth_tracks_and_features(df, max_displacement=50.0, track_outlier_zscore=
     cell_feature_cols = [c for c in candidate_cols if c in df.columns]
 
     for col in [y_col, x_col] + cell_feature_cols:
-        if col in df.columns and not np.issubdtype(df[col].dtype, np.floating):
+        if col in df.columns and not pd.api.types.is_float_dtype(df[col]):
             df[col] = df[col].astype(float)
 
     grouped = df.groupby(["plateID", "wellID", "fieldID", "cellID"], sort=False)
@@ -7542,7 +7542,7 @@ def _feature_velocity_correlations(all_df, track_df, measurements_dir):
             c
             for c in track_features.columns
             if c not in exclude_cols
-            and np.issubdtype(track_features[c].dtype, np.number)
+            and pd.api.types.is_numeric_dtype(track_features[c])
         ]
 
         if not candidate_cols:

@@ -410,6 +410,9 @@ class SaveWorker(_EngineSaveWorker):
                 if pending:
                     annotate_crop_set(project, name, {str(k): (None if v is None else int(v))
                                                       for k, v in pending.items()})
+                for column, batch in others.items():      # judgements (item 1099)
+                    annotate_crop_set(project, name, {str(k): (None if v is None else int(v))
+                                                      for k, v in batch.items()}, column)
             except BaseException as exc:                      # noqa: BLE001
                 with self._lock:
                     self._last_error = (f"{type(exc).__name__}: {exc}. Annotations were not saved; "
@@ -10488,7 +10491,7 @@ class AnnotateScreen(QWidget):
         """
         db_path = self._settings.db_path
         if is_crop_set(self._settings.png_table):
-            return False                      # a crop set carries no verdict column (item 1076)
+            return True                       # a crop set's verdict column is made on first write (item 1099)
         key = (str(db_path), str(self._settings.annotation_column),
                str(self._settings.png_table))
         if self._verdict_ready == key:

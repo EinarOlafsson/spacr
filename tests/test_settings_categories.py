@@ -661,6 +661,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_ph_stage_dir",
     "ops_ph_stage_ahead",
     "ops_ph_stage_threads",
+    "ops_ph_segment_overlap",
     "ops_ph_measure_gpu_check",
     "ops_archive_root",
     "ops_archive_verify",

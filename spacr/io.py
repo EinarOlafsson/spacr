@@ -1484,7 +1484,7 @@ def _split_plates(src, plan, printer=print):
         json.dump(record, handle, indent=2, sort_keys=True)
     printer(tr("Split {files} files into {count} plate folders, each checked for its "
                "file count and sizes: {plates}. Each plate is analysed as its own "
-               "project; run them one by one or together with the Batch Runner.",
+               "project; run them one by one or together with the Job queue.",
                files=len(plan['moves']), count=len(plan['plates']),
                plates=', '.join(os.path.join(src, p) for p in plan['plates'])))
     return [os.path.join(src, plate) for plate in sorted(plan['plates'])]
@@ -1585,7 +1585,7 @@ def _plate_sources(sources, settings, printer=print):
                 "{src} holds images of {count} plates, and one project holds one plate. "
                 "Nothing was moved. To split them into one folder per plate inside {src}, "
                 "confirm the split in the GUI or set split_plates to True; each plate is "
-                "then analysed on its own or together with the Batch Runner.",
+                "then analysed on its own or together with the Job queue.",
                 src=src, count=len(plan['plates'])))
         split = _split_plates(src, plan, printer=printer)
         folders.extend(sorted(set(split) | set(recorded)))
@@ -10345,24 +10345,14 @@ def generate_training_dataset(settings):
                     qcol = rand_col.replace('"', '""')
                     table = 'ssCell_Crops' if 'object_id' in df.columns else 'png_list'
                     identity = 'object_id' if table == 'ssCell_Crops' else 'png_path'
-                    with sqlite3.connect(db_path, timeout=30) as conn:
-                        cur = conn.cursor()
-                        cur.execute(f'PRAGMA table_info("{table}")')
-                        existing = {r[1] for r in cur.fetchall()}
-                        if rand_col not in existing:
-                            cur.execute(f'ALTER TABLE "{table}" ADD COLUMN "{qcol}" INTEGER')
-                            conn.commit()
-
-                        for p in rand_paths:
-                            png_path = (p.row.get(identity)
-                                        if isinstance(p, LazyCropPNG) else p)
-                            if not png_path:
-                                continue
-                            cur.execute(
-                                f'UPDATE "{table}" SET "{qcol}" = 1 WHERE "{identity}" = ?',
-                                (png_path,)
-                            )
-                        conn.commit()
+                    from . import store as _spacr_store
+                    _spacr_store.ensure_columns(db_path, table, {rand_col: "INTEGER"})
+                    keys = [p.row.get(identity) if isinstance(p, LazyCropPNG) else p
+                            for p in rand_paths]
+                    _spacr_store.edit(
+                        db_path, [{"key": str(k), "value": 1} for k in keys if k],
+                        kind="annotation", source="annotator", table=table,
+                        column=rand_col)
 
         return names, lists
 

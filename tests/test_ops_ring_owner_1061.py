@@ -73,7 +73,7 @@ def _guides(out):
 
 
 def test_off_is_the_rule_before_and_calls_only_the_core():
-    off = _rule()
+    off = _rule(ops_ring_owner=False)
     assert "ring" not in off and "ring" not in _rule(ops_ring_owner=False)
     out = _calls(off)
     assert _guides(out) == {1: A, 5: E}
@@ -249,6 +249,6 @@ def test_the_defaults_agree_with_the_panel():
     for key, value in ops_decode.RING_OWNER_DEFAULTS.items():
         if key != "ops_ring_owner":
             assert OPS_DEFAULTS[key] == value, key
-    assert ops_decode.RING_OWNER_DEFAULTS["ops_ring_owner"] is False
+    assert ops_decode.RING_OWNER_DEFAULTS["ops_ring_owner"] is True  # item 1115
     assert OPS_DEFAULTS["ops_ring_owner"] is True
     assert OPS_CATEGORIES["Ring owner α"] == list(ops_decode.RING_OWNER_DEFAULTS)

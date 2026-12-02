@@ -55,7 +55,7 @@ def _calls(evidence, rule):
 
 
 def _rule(discount):
-    return ops_decode.decode_rule({"ops_decoy_library_k": 4, "ops_min_top_share": 0.0,
+    return ops_decode.decode_rule({"ops_ring_owner": False, "ops_decoy_library_k": 4, "ops_min_top_share": 0.0,
                                    "ops_read_neighbour_discount": discount})
 
 

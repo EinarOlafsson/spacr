@@ -2669,7 +2669,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1001
+SETTINGS_SCHEMA_VERSION = 1002
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2756,8 +2756,8 @@ DEFAULT_CHANGES = {
     996: {'ops_decoy_library_k': 0},
     997: {'cell_cycle_s_g2_gate': 'crossing'},
     998: {'ops_ring_owner': False},
-    1000: {},  # item 1082: volumetric staging moves to fov.ome.zarr; core.VOLUME_STORE_VERSION replays older files to npy
-    1001: {'ops_max_failed_field_share': 1.0},  # item 1117 (provisional row): unreadable fields may be skipped without limit before this
+    1000: {},  # item 1082: volumetric staging moves to fov.ome.zarr; settings_replay.VOLUME_STORE_VERSION replays older files to npy
+    1002: {'ops_max_failed_field_share': 1.0},  # item 1117 (renumbered from provisional 1001 at landing; 1001 is item 1077): unreadable fields may be skipped without limit before this
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -10190,6 +10190,9 @@ ALPHA_FEATURES = {
         'widgets': ('IntensityCalibrationReferencePlate', 'IntensityCalibrationSessions',
                     'IntensityCalibrationSessionColumn', 'IntensityCalibrationBeads',
                     'IntensityCalibrationReferenceSession'),
+    },
+    1118: {
+        'widgets': ('DashboardEnabled', 'DashboardRemote'),
     },
     577: {
         'widgets': ('NotifyTabHelp', 'NotifyRunsEnabled', 'NotifyRunsWhen',

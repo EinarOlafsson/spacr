@@ -3108,146 +3108,91 @@ class PlateQueueDropHandler(DropHandler):
                  f"from {path.name}. Skipped: {', '.join(skipped)}.")
 
 
-class BatchDropHandler(DropHandler):
-    """Load queue files or add dropped settings snapshots as jobs."""
+class JobQueueDropHandler(DropHandler):
+    """Add jobs to the Job queue: a source folder, a settings file or a saved queue.
+
+    Every folder becomes exactly one job, whatever it holds, and no template
+    is needed: ``.../Plate/orig`` becomes the job for ``.../Plate``. A settings
+    CSV becomes a job with those settings, and a saved JSON/YAML queue is
+    appended to the queue (nothing already queued is replaced).
+    """
 
     def accepts_multiple(self) -> bool:
-        """Accept several items in one drop; each one can add a job.
+        """Accept several items in one drop; each one adds a job.
 
         :returns: True to be called once per item on a multi-drop.
         """
         return True
 
     def can_accept(self, path: Path) -> bool:
-        """A saved queue, a settings CSV, or a folder of settings snapshots.
+        """Any folder, an image or container file, a settings CSV or a queue file.
+
+        Cheap and filesystem-only: the dropped folder is not read.
 
         :param path: the dropped file or folder.
-        :returns: True when this handler can use ``path`` as-is.
+        :returns: True when this handler can use ``path``.
         """
-        if path.is_file():
-            return path.suffix.lower() in {".csv", ".json", ".yaml", ".yml"}
-        return path.is_dir() and bool(_settings_files(path))
+        if path.is_dir():
+            return True
+        suffix = path.suffix.lower()
+        return path.is_file() and (
+            suffix in _IMAGE_SUFFIXES or suffix in {".csv", ".json", ".yaml", ".yml"})
 
     def error_message(self, path: Path) -> str:
-        """Name all three shapes; only the first is guessable from the name.
+        """Say what the Job queue takes.
 
         :param path: the dropped file or folder.
         :returns: the sentence shown when the drop is refused.
         """
-        return ("Batch Runner accepts a saved JSON/YAML queue, a settings CSV, "
-                "or a plate folder containing settings snapshots.")
+        from .i18n import tr
+
+        return tr("Drop a source folder, an image, a settings CSV or a saved "
+                  "JSON/YAML queue to add jobs to the Job queue.")
 
     def apply(self, path: Path, screen) -> None:
-        """Load a saved queue, or add each settings snapshot as a job.
-
-        A queue replaces, snapshots add. A JSON or YAML file is a whole queue
-        and replaces the current one; a CSV or a folder adds jobs to the
-        queue that is already there.
+        """Add the job or jobs this item stands for.
 
         :param path: the dropped file or folder.
-        :param screen: the screen to wire the drop into.
+        :param screen: the Job queue screen.
         """
-        if path.is_file() and path.suffix.lower() in {".json", ".yaml", ".yml"}:
-            if not screen.load_queue_from(str(path)):
-                raise ValueError(getattr(screen, "last_error", "")
-                                 or f"Could not load {path}.")
-            return
-        candidates = [path] if path.is_file() else _settings_files(path)
-        added = 0
-        for settings_path in candidates:
-            if screen.add_job(
-                    module=_module_from_settings(settings_path),
-                    settings=str(settings_path)):
-                added += 1
-        if not added:
-            raise ValueError(f"No runnable settings jobs found in {path}.")
+        controller = screen.controller()
+        if not controller.add_path(path):
+            raise ValueError(getattr(screen, "last_error", "")
+                             or f"Nothing was added from {path}.")
 
 
-class _TemplateRunDropHandler(BatchDropHandler):
-    """The Batch Runner template section: a finished run folder to copy."""
+#: The old name; tests and saved callers import it.
+BatchDropHandler = JobQueueDropHandler
 
-    def accepts_multiple(self) -> bool:
-        """No: one template at a time.
 
-        :returns: False.
-        """
-        return False
+class FolderLineDropHandler(DropHandler):
+    """A line edit that takes one dropped folder as its text."""
 
     def can_accept(self, path: Path) -> bool:
-        """A folder holding settings snapshots, as CSV or JSON.
+        """A folder, or a file (its folder is used).
 
-        :param path: the dropped folder.
-        :returns: True when the folder records module settings.
+        :param path: the dropped file or folder.
+        :returns: True for a folder or a file.
         """
-        from ..batch import _snapshot_files
-
-        return path.is_dir() and bool(_snapshot_files(path))
+        return path.is_dir() or path.is_file()
 
     def error_message(self, path: Path) -> str:
-        """Say which folder a template is.
+        """Say what the box takes.
 
         :param path: the dropped item.
         :returns: the sentence shown when the drop is refused.
         """
         from .i18n import tr
 
-        return tr("Drop a finished run folder, one whose settings folder holds "
-                  "the module settings, for example settings/gen_mask_settings.json.")
+        return tr("Drop a folder.")
 
     def apply(self, path: Path, screen) -> None:
-        """Import the run as the template.
+        """Put the folder in the box.
 
-        :param path: the finished run folder.
-        :param screen: the Batch Runner.
+        :param path: the dropped file or folder.
+        :param screen: the line edit.
         """
-        screen._import_template(str(path))
-
-
-class _TemplateJobsDropHandler(BatchDropHandler):
-    """The Batch Runner jobs section: new image folders for the template."""
-
-    def accepts_multiple(self) -> bool:
-        """Yes: several plates are dropped at once.
-
-        :returns: True.
-        """
-        return True
-
-    def can_accept(self, path: Path) -> bool:
-        """Any folder; the match with the template is checked when it is added.
-
-        :param path: the dropped item.
-        :returns: True for a folder.
-        """
-        return path.is_dir()
-
-    def error_message(self, path: Path) -> str:
-        """Say what the jobs section takes.
-
-        :param path: the dropped item.
-        :returns: the sentence shown when the drop is refused.
-        """
-        from .i18n import tr
-
-        return tr("Drop one or more image folders to add them as jobs.")
-
-    def apply_all(self, paths: Sequence[Path], screen) -> bool:
-        """Add every dropped folder, reporting the ones that do not match.
-
-        :param paths: the dropped folders, in drop order.
-        :param screen: the Batch Runner.
-        :returns: True: the drop is handled here.
-        """
-        screen._add_template_folders([str(p) for p in paths])
-        return True
-
-    def apply(self, path: Path, screen) -> None:
-        """Add one folder as jobs.
-
-        :param path: the dropped folder.
-        :param screen: the Batch Runner.
-        """
-        screen._add_template_folders([str(path)])
+        screen.setText(str(path if path.is_dir() else path.parent))
 
 
 class ImageFieldsDropHandler(DropHandler):
@@ -4233,7 +4178,7 @@ _HANDLERS = {
     "align":           AlignDropHandler,
     "convert":         ConvertDropHandler,
     "queue":           PlateQueueDropHandler,
-    "batch":           BatchDropHandler,
+    "batch":           JobQueueDropHandler,
     "model_compare":   ImageFieldsDropHandler,
     "model_zoo":       ModelZooDropHandler,
     "plate_view":      ResultsDatabaseDropHandler,

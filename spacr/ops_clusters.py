@@ -1058,8 +1058,8 @@ def module_coherence(consensus_dir: str, genes: Iterable[str], rng: np.random.Ge
     """How tightly an external module holds together in a consensus atlas.
 
     :param consensus_dir: a consensus folder of the modules phase
-        (``rows_reference.parquet``, ``consensus_partitions.npz``,
-        ``reference.npz``).
+        (``rows_reference.parquet`` and the store tables, or the legacy
+        ``consensus_partitions.npz`` / ``reference.npz``).
     :param genes: the module's genes; taken in sorted order.
     :param rng: the generator of the null draws (advanced).
     :param n_null: fitness-matched random gene sets of the same size.
@@ -1069,18 +1069,17 @@ def module_coherence(consensus_dir: str, genes: Iterable[str], rng: np.random.Ge
         that 99th percentile, and the largest share of the module in one
         ~250-cluster of the reference clustering.
     """
-    from .ops_modules import MODULE_RESOLUTIONS
+    from .ops_modules import MODULE_RESOLUTIONS, read_partitions, read_reference
     from .tabular import read_table
 
-    partitions = os.path.join(consensus_dir, "consensus_partitions.npz")
-    if not os.path.isfile(partitions):
+    stored_partitions = read_partitions(consensus_dir)
+    if stored_partitions is None:
         return None
     rows = read_table(os.path.join(consensus_dir, "rows_reference.parquet"), canonicalise=False, report=None)
-    with np.load(partitions, allow_pickle=True) as stored:
-        labels = stored["labels"]
+    labels = stored_partitions["labels"]
     key = f"r{MODULE_RESOLUTIONS['~250']}"
-    with np.load(os.path.join(consensus_dir, "reference.npz")) as stored:
-        r250 = stored[key] if key in stored else None
+    stored = read_reference(consensus_dir) or {}
+    r250 = stored.get(key)
     ix = {g: i for i, g in enumerate(rows.gene)}
     idx = np.array([ix[g] for g in sorted(genes) if g in ix])
     if len(idx) < 3:
