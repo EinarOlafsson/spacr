@@ -382,8 +382,9 @@ Settings files saved by 1.5.1.7 or earlier replay the old value automatically (e
 | 986 | `ops_decode_target_fdr` | 0.1 | None |
 | 987, 988 | `ops_decode_dataset_rule` | `target_gain`, then `knee` | `beat_reference` |
 | 996 (item 1098) | `ops_decoy_library_k` | 0 (no decoys, so no false-call rate) | 4 (decoy seed 1). A decode or revote with 0 logs a warning and records `fdr_measurable` false in `decode_fdr_<well>.json` and `ops_report.json`; automatic and dataset thresholds still refuse 0. |
+| 999 (item 1077) | `ops_ph_store_layout`, `ops_ph_merged_export` | `split`, True | `split`, False (`plate` is opt-in) |
 
-The settings stamp is schema 988. Rows 967 (other nucleus fragment settings), 969, 972, 973 and 985 add or record a setting without changing its value, so they are not listed.
+The settings stamp is schema 999. Rows 967 (other nucleus fragment settings), 969, 972, 973 and 985 add or record a setting without changing its value, so they are not listed.
 
 ### Known limitations
 

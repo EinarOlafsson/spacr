@@ -55,6 +55,10 @@ class _Card:
         monkeypatch.setattr(cuda, "max_memory_reserved",
                             lambda index=0: self.peak_reserved)
         monkeypatch.setattr(cuda, "is_initialized", lambda: True)
+        # seed_everything (run_context) reseeds every CUDA generator once the
+        # fake card says it is initialised; on a box with a real GPU that
+        # indexes generators that were never created (IndexError).
+        monkeypatch.setattr(cuda, "manual_seed_all", lambda seed: None)
         monkeypatch.setattr(cuda, "empty_cache", self._empty)
         monkeypatch.setattr(cuda, "set_per_process_memory_fraction",
                             lambda fraction, index=0:
@@ -788,12 +792,17 @@ def test_measure_rows_carry_the_compute_path(tmp_path):
 def test_measure_stamps_the_field_compute_path_when_measuring_on_the_gpu():
     source = (ROOT / "spacr" / "measure.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
-    core = next(node for node in ast.walk(tree)
-                if isinstance(node, ast.FunctionDef)
-                and node.name == "_measure_crop_core")
-    text = ast.get_source_segment(source, core)
-    assert "with _path_scope() as compute:" in text
-    assert "'compute_path': compute.path" in text
+    def text_of(name):
+        node = next(n for n in ast.walk(tree)
+                    if isinstance(n, ast.FunctionDef) and n.name == name)
+        return ast.get_source_segment(source, node)
+
+    # the shared field measurement (ops-measure-shared, 1076-era refactor)
+    # holds the path scope; _measure_crop_core only stamps the result
+    assert "with _path_scope() as compute:" in text_of("_measure_field_objects")
+    assert "compute_path=compute.path" in text_of("_measure_field_objects")
+    text = text_of("_measure_crop_core")
+    assert "'compute_path': measured['compute_path']" in text
     assert "stamp=field_stamp" in text
 
 

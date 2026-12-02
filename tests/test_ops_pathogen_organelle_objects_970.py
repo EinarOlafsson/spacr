@@ -209,10 +209,16 @@ def test_the_default_run_writes_what_it_wrote_before(tmp_path, models):
     # marker names them; only cpsam_v1 masks leave the key out. Schema 978
     # (item 1039): factor 1, the default, is named per object; only the
     # old factor 2 leaves the keys out.
+    # Item 1054 (2db8d45eb8): the marker keys the masks on the resolved weights
+    # md5 per role (``cellpose_md5``), replacing the ``cellpose_weights`` name.
+    # The fixture cell model "cyto-like" is not a real model, so it is unresolved.
+    md5 = mask_options.pop("cellpose_md5")
+    assert set(md5) == {"ph_nuclei", "ph_cells"}
+    assert len(md5["ph_nuclei"]) == 32 and not md5["ph_nuclei"].startswith("unresolved")
+    assert md5["ph_cells"] == "unresolved:cyto-like"
     assert mask_options == {"mask_eval_batch_size": 0, "ops_ph_tile_batch": 0,
                             "mask_inference_precision": "auto",
-                            "cellpose_weights": "cpsam_v2", "nucleus_downsample": 1,
-                            "cell_downsample": 1}
+                            "nucleus_downsample": 1, "cell_downsample": 1}
     marker = json.loads((tmp_path / "A1" / "phenotype_cells"
                          / "part_options.json").read_text())
     assert "objects" not in marker

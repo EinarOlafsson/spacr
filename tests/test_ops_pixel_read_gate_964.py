@@ -53,7 +53,10 @@ def _field():
 
 
 def _rule(gate):
+    # item 1061 (ring owner, schema 998) is on by default and needs SBS cell labels
+    # this 964 fixture does not have; the fixture predates it, so switch it off.
     settings = {"ops_decode_pixel_fallback": True, "ops_min_top_share": 0.0,
+                "ops_ring_owner": False,
                 "ops_pixel_ownership": "nearest_nucleus"}
     if gate is not None:
         settings["ops_pixel_read_gate"] = gate

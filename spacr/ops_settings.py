@@ -77,6 +77,8 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_single_read_quality": 0.03,
     "ops_ph_channels": "DAPI,GFP,A594,AF750",
     "ops_ph_image_format": "ome-zarr",
+    "ops_ph_store_layout": "split",
+    "ops_ph_merged_export": False,
     "ome_zarr_ngff_version": "0.6",
     "ome_zarr_store_registration": False,
     "ome_zarr_upgrade_link": True,
@@ -251,6 +253,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_reference_shuffles": 1000,
     "ops_reference_seed": 0,
     "ops_retry_missing": False,
+    "ops_max_failed_field_share": 0.01,
     "ops_crop_flat_mean_one": False,
     "ops_decode_preset": "rule_a_s2",
     "ops_registration_refine_px": 3,
@@ -775,6 +778,8 @@ OPS_TYPES: Dict[str, object] = {
     "ops_single_read_quality": (float, int),
     "ops_ph_channels": str,
     "ops_ph_image_format": str,
+    "ops_ph_store_layout": str,
+    "ops_ph_merged_export": bool,
     "ome_zarr_ngff_version": str,
     "ome_zarr_store_registration": bool,
     "ome_zarr_upgrade_link": bool,
@@ -937,6 +942,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_reference_shuffles": int,
     "ops_reference_seed": int,
     "ops_retry_missing": bool,
+    "ops_max_failed_field_share": (int, float),
     "ops_crop_flat_mean_one": bool,
     "ops_decode_preset": str,
     "ops_registration_refine_px": int,
@@ -1412,7 +1418,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_gpu_min_process_mib", "ops_gpu_vram_cap_gb",
         "ops_gpu_ignore_process_patterns", "ops_stress_report",
         "ops_feature_screen_device", "ops_ph_granularity_subsample",
-        "ops_retry_missing",
+        "ops_retry_missing", "ops_max_failed_field_share",
     ],
     "Archive": [
         "ops_archive_root", "ops_archive_verify", "ops_archive_delete_local",
@@ -1540,7 +1546,8 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_compare_control_seed",
     ],
     "Phenotype segmentation": [
-        "ops_ph_channels", "ops_ph_image_format", "ome_zarr_ngff_version",
+        "ops_ph_channels", "ops_ph_image_format", "ops_ph_store_layout",
+        "ops_ph_merged_export", "ome_zarr_ngff_version",
         "ome_zarr_store_registration",
         "ome_zarr_upgrade_link",
         "ops_ph_cell_channel", "ops_ph_nucleus_model",
@@ -2181,6 +2188,21 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "ome-zarr keeps the images and named label masks in plate stores; "
         "npz keeps the legacy files. Saved settings from before schema 949 "
         "retain npz. Default ome-zarr. Alpha.",
+    "ops_ph_store_layout":
+        "(str) - Where the phenotype images and masks of a plate are kept. "
+        "'split' (the default for now) keeps one store per well and a "
+        "separate merged folder, as every earlier run did. 'plate' keeps one "
+        "store for the whole plate; it is not built yet, so choosing it stops "
+        "the run with a message. Saved settings from before schema 1001 "
+        "retain split, and ops_ph_image_format 'npz' always uses split. "
+        "Alpha.",
+    "ops_ph_merged_export":
+        "(bool) - With ops_ph_store_layout 'plate', also write the merged "
+        "folder of field images from the plate store, for tools that read "
+        "it. Off by default, because the plate store already holds the same "
+        "pixels. It has no effect with the 'split' layout, which always "
+        "writes the merged folder. Saved settings from before schema 1001 "
+        "retain True. Alpha.",
     "ome_zarr_upgrade_link":
         "(bool) - How the OME-Zarr 0.5 to 0.6 converter (Convert, Upgrade "
         "OME-Zarr) puts the pixel chunks into the new store: True hard-links "
@@ -3861,6 +3883,15 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "ops_missing_fields_<well>.parquet). Off, a resumed run skips them, "
         "so a well with fields absent from a public download still "
         "finishes. Default False. Alpha.",
+    "ops_max_failed_field_share":
+        "(float) - The share of a phase's fields (0 to 1) that may be left "
+        "out because their image file could not be read (a truncated or "
+        "damaged TIFF). Each unreadable file is read twice, then the field is "
+        "skipped and listed with its path and reason under failed_fields in "
+        "ops_report.json. When the share of skipped fields in the objects, "
+        "decode, ph_segment or ph_measure phase is above this, the well fails "
+        "with the count, this limit and the first paths. 0 allows none; 1 "
+        "allows any number. Default 0.01 (1 %).",
     "ops_crop_flat_mean_one":
         "(bool) - Scale each flat-field map to a mean of 1 over the field "
         "before the crops are corrected with it, as the plate A gene-class "

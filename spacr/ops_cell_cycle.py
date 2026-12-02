@@ -1880,7 +1880,7 @@ def write_label_queue(queue: pd.DataFrame, crop_root: str, folder: str, *,
     from .crop_store import pool_attributes, read_crop
     from .ops_run_infra import crop_index
     from .image_store import read_image
-    from .ops_engine import _ph_read_masks
+    from .ops_field_store import read_ph_masks as _ph_read_masks
     from .qt.i18n import tr
     from .tabular import read_table, write_table
 
@@ -1958,7 +1958,7 @@ def write_label_queue(queue: pd.DataFrame, crop_root: str, folder: str, *,
                 "masks", f"site-{key[2]}.npz")))
             pair = (field_path, mask_path)
             if pair not in field_cache:
-                field_cache[pair] = (read_image(field_path), _ph_read_masks(mask_path))
+                field_cache[pair] = (read_image(field_path), _ph_read_masks(mask_path, str(record.get("mask_set") or "final")))
             image, masks = field_cache[pair]
             if "nuclei" not in masks:
                 raise ValueError(tr("The context field needs a nuclei label mask for stage labelling."))

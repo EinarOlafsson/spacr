@@ -144,3 +144,17 @@ def test_two_processes_drop_one_well_while_another_writes_another(tmp_path):
         assert len(fs.committed_label_fields(fs.plate_store_path(dst), well)) == 3
         assert (PLATE, well) in (_stored(_store_project(os.path.join(dst, "measurements.db")),
                                          "sbs_cells") or {})
+
+
+def test_drop_only_keeps_other_locations_of_the_kind(monkeypatch):
+    """Item 1125: ``only`` removes just the named locations of a kind."""
+    from spacr import well_outputs as wo
+
+    dropped = []
+    monkeypatch.setattr(wo, "well_outputs", lambda *a, **k: [
+        ("ph_tables", "cell"), ("ph_tables", "image"), ("ph_tables", "cells_P_1")])
+    monkeypatch.setattr(wo, "_project", lambda dst: "proj")
+    import spacr.store as st
+    monkeypatch.setattr(st, "_drop_tables", lambda project, tables, plate, wells: dropped.extend(tables))
+    wo.drop_well_outputs("/tmp/x", "P", "1", "ph_tables", only=["cell", "image"])
+    assert dropped == ["cell", "image"]

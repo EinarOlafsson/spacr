@@ -2321,6 +2321,31 @@ def frame_labels(labels: Optional[np.ndarray], chosen: Mapping[str, Any], *,
     return shift_image(labels, found["dy"], found["dx"])
 
 
+#: ``ops_prefix_masks`` starts with this to read the masks of a run folder through
+#: :mod:`spacr.ops_field_store` (either layout) instead of a file path (item 1077).
+STORE_TEMPLATE = "store:"
+
+
+def _store_labels(template: str, name: str, *, plate: str, well_id: str, site: int,
+                  what: str, setting: str) -> np.ndarray:
+    """One label image of a run folder's phenotype masks, whichever layout holds them.
+
+    :param template: ``store:<dst_root>``.
+    :param name: the label name, ``'cells'`` or ``'nuclei'``.
+    :raises ValueError: the site has no committed masks.
+    """
+    from .ops_field_store import mask_paths, read_ph_masks
+
+    destination = str(template)[len(STORE_TEMPLATE):]
+    paths = mask_paths(destination, plate, well_id, {})
+    if int(site) not in paths:
+        raise ValueError(f"no {what} at {destination} well {well_id} site {site} ({setting})")
+    found = read_ph_masks(paths[int(site)], names=(name,))
+    if name not in found:
+        raise ValueError(f"no {what} at {paths[int(site)]} ({setting})")
+    return found[name]
+
+
 def site_labels(template: Optional[str], *, plate: str, well: str, well_id: str,
                 site: int, merged: Optional[str] = None) -> Optional[np.ndarray]:
     """The cell label image of one site, or None.
@@ -2338,6 +2363,9 @@ def site_labels(template: Optional[str], *, plate: str, well: str, well_id: str,
     :returns: the labels, or None when neither source has them.
     :raises ValueError: when the template names a file that does not exist.
     """
+    if template and str(template).startswith(STORE_TEMPLATE):
+        return _store_labels(template, "cells", plate=plate, well_id=well_id, site=site,
+                             what="cell labels", setting="ops_prefix_masks")
     if template:
         path = str(template).format(plate=plate, well=well, well_id=well_id,
                                     well_number=well_id[1:], site=int(site))
@@ -2375,6 +2403,9 @@ def _site_nuclei(template: Optional[str], *, plate: str, well: str, well_id: str
     :returns: the labels, or None when neither source has them.
     :raises ValueError: when the template names a file that does not exist.
     """
+    if template and str(template).startswith(STORE_TEMPLATE):
+        return _store_labels(template, "nuclei", plate=plate, well_id=well_id, site=site,
+                             what="nucleus labels", setting="ops_prefix_nuclei_masks")
     if template:
         path = str(template).format(plate=plate, well=well, well_id=well_id,
                                     well_number=well_id[1:], site=int(site))

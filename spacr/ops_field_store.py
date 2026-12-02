@@ -334,6 +334,43 @@ def read_options_marker(store: str, set_name: str, well: str) -> Optional[Dict[s
     return dict(options) if isinstance(options, dict) else None
 
 
+def set_provenance(writer: Any, set_name: str, well: str,
+                   provenance: Mapping[str, Any]) -> None:
+    """Record how a well's masks were made, in the store root attributes (item 1077 S9).
+
+    Stored at ``spacr.label_sets.<set>.wells.<well>.provenance`` beside the
+    options marker: ``cellpose_models`` (role to weights md5 and mask
+    settings digest), ``software``, ``gpu_deterministic`` and
+    ``segment_flatfield_md5``. The same dict goes to ``ops_report.json``;
+    the store copy lets the weights guard work when the report is gone.
+    Unlike the options marker it is replaced, not refused: a re-run with
+    other weights is the guard's business, not the store's.
+
+    :param writer: a :class:`spacr.image_store.PlateWriter`.
+    """
+    from .image_store import _ledger_lock
+
+    value = json.loads(json.dumps(dict(provenance), default=str, sort_keys=True))
+    with _ledger_lock(writer.path):
+        group = writer.zarr.open_group(str(writer.path), mode="a", zarr_format=3)
+        stored = json.loads(json.dumps(dict(group.attrs.get("spacr") or {})))
+        node = stored.setdefault("label_sets", {}).setdefault(
+            set_name, {}).setdefault("wells", {}).setdefault(str(well), {})
+        node["provenance"] = value
+        group.attrs.update({"spacr": stored})
+
+
+def read_provenance(store: str, set_name: str = SET_FINAL,
+                    well: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
+    """The provenance :func:`set_provenance` stored, ``{well: provenance}``.
+
+    :param well: one well, or every well of the set when None.
+    """
+    node = ((_root_attrs(store).get("label_sets") or {}).get(set_name) or {}).get("wells") or {}
+    return {str(w): dict(v["provenance"]) for w, v in node.items()
+            if isinstance(v.get("provenance"), dict) and (well is None or str(w) == str(well))}
+
+
 def _ph_frame_stack(frame: np.ndarray, entry: Mapping[str, Any], channels: Sequence[str],
                     secondary: Optional[Mapping[str, Any]] = None) -> np.ndarray:
     """The ``(H, W, C)`` float32 segmentation stack of a field frame already in memory.
