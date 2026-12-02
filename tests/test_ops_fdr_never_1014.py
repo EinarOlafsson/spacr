@@ -784,7 +784,7 @@ def test_prefix_never_runs_end_to_end_and_always_reports_shuffle(tmp_path, tunin
     assert calibration['method'] == 'never'
     assert calibration['status'] == 'insufficient_never_calls'
     assert calibration['reason'] == 'insufficient_library_guides'
-    assert calibration['scale'] == 1.2998  # item 1129: the prefix default scale is ops_fdr_scale auto
+    assert calibration['scale'] == 1  # item 1129: auto is scale 1.0
     assert {'rho1', 'rho2', 'fields', 'never_sets', 'real_call_change_pct',
             'scale_report_half', 'fdr_cal_pct', 'shuffle_call_rate'} <= calibration.keys()
     assert 'shuffle_call_rate_pct' in report
@@ -804,7 +804,7 @@ def test_prefix_never_without_decoys_reports_a_fixed_scale_fallback(tmp_path):
     result = _run(tmp_path, 'never-no-decoys', ops_prefix_fdr_calibration='never')
     report = json.loads((Path(result['folder']) / 'fdr_calibration_W1.json').read_text())
     assert report['method'] == 'none' and report['requested_method'] == 'never'
-    assert report['status'] == 'no_decoys' and report['scale'] == 1.2998  # item 1129
+    assert report['status'] == 'no_decoys' and report['scale'] == 1  # item 1129
 
 
 def test_full_field_wiring_calibrates_fixed_thresholds_and_writes_reports_without_parent_worker_globals(tmp_path, monkeypatch):
@@ -882,7 +882,7 @@ def test_prefix_grid_never_calibration_reuses_fixed_grid_and_reports_applied_sca
     result = G._run_grid_search(settings)
     table = pd.read_csv(result['csv'])
     assert {'calibration', 'fdr_scale', 'shuffle_rate_pct', 'decoy_fdr_pct'} <= set(table)
-    assert table['fdr_scale'].eq(1.2998).all()  # item 1129: one auto scale
+    assert table['fdr_scale'].eq(1).all()  # item 1129: auto is scale 1.0
     assert table['calibration'].str.contains('insufficient_never_calls').all()
     for key in ('ops_never_barcode_k', 'ops_never_barcode_seed', 'ops_never_barcode_sets'):
         assert key in G._ID_KEYS

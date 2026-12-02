@@ -402,8 +402,9 @@ Settings files saved by 1.5.1.7 or earlier (no stamp) replay the old value autom
 | 998 (item 1061f) | `ops_ring_owner` | False | True |
 | 1001 (item 1077) | `ops_ph_merged_export` | True | False. `ops_ph_store_layout` stays `split` (`plate` is opt-in, alpha). |
 | 1002 (item 1117) | `ops_max_failed_field_share` | 1.0 (no limit) | 0.01 |
+| 1003 (item 1129) | `ops_fdr_scale` (also replaces `ops_prefix_fdr_scale` and `ops_auto_fdr_scale`) | 1.268 on the barcode decode, 1.0 on the spacer-prefix decode | `auto`: scale 1.0 on both. The false-call rate is the plain decoy ratio, FDR = 100 x decoys / (k x real calls), k = decoys per guide of the run's own decoy library; no empirical constant. A number overrides it. Old files replay their old scale. Reported barcode FDR is 0.789 times the old value; prefix is unchanged. The scale and k are written into the FDR report (`fdr_scale_derivation`). |
 
-The settings stamp is schema 1002. Rows 967 (other nucleus fragment settings), 969, 972, 973, 985 and 1000 add or record a setting without changing its value, so they are not listed. Three settings changed twice and end where 1.5.1.7 was, so they are not listed either: `ops_sbs_cellpose_diameter` (None, 11.0 for files stamped 973 to 979, None), `ops_ph_spanning_merge` (best_parent, merge for 959 to 975, best_parent) and `ops_decode_auto_spot_grid` (empty, a five-value grid, empty). There is no row 999 (it became 1001).
+The settings stamp is schema 1003. Rows 967 (other nucleus fragment settings), 969, 972, 973, 985 and 1000 add or record a setting without changing its value, so they are not listed. Three settings changed twice and end where 1.5.1.7 was, so they are not listed either: `ops_sbs_cellpose_diameter` (None, 11.0 for files stamped 973 to 979, None), `ops_ph_spanning_merge` (best_parent, merge for 959 to 975, best_parent) and `ops_decode_auto_spot_grid` (empty, a five-value grid, empty). There is no row 999 (it became 1001).
 
 ### Known limitations
 

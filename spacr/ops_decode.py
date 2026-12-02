@@ -4004,20 +4004,11 @@ def _evidence_rows(primary, pixel, tallies, owned, decoys, objects,
     return rows
 
 
-#: The one false-discovery-rate scale of both decode paths (item 1129): the
-#: calibration of a decoy match to a wrong real match, EMPIRICAL and not a
-#: function of k. 1.2998 is the audit-06 value of plate A (the paper tables,
-#: ``100 x 1.2998 / 4 x decoy / real`` for k 4); the old barcode default 1.268
-#: was the Funk et al. 2022 library value, the old prefix default 1.0. The
-#: decoys are base-shuffled barcodes at least two edits from every guide
-#: (:func:`spacr.ops_sbs.decoy_library`), so a wrong REAL match, which may lie
-#: one edit away, is slightly more likely than a decoy match; the audit measured
-#: that ratio. Per-guide precision enters through the 1/k of :func:`fdr`, so
-#: ``ops_fdr_scale = 'auto'`` gives a reported FDR of ``100 x 1.2998 / k x
-#: decoy / real``.
-FDR_SCALE_REFERENCE = 1.2998
-#: What a settings file stamped below schema 1003 ran with, per path.
-FDR_SCALE_BEFORE_1129 = {"barcode": 1.268, "prefix": 1.0}
+#: The false-discovery rate of both decode paths (item 1129) is the plain decoy
+#: ratio, ``100 x decoy calls / (k x real calls)``, k being the decoys per guide
+#: of the run's own decoy library; ``ops_fdr_scale = 'auto'`` is scale 1.0, no
+#: empirical constant. A number still overrides it. Files written before schema
+#: 1003 replay their old scale (``spacr.settings.DEFAULT_CHANGES``).
 #: The retired keys that still carry a number, per path (item 1129).
 _LEGACY_FDR_KEYS = {"prefix": ("_meta_prefix_fdr_scale", "ops_prefix_fdr_scale"),
                     "barcode": ("ops_auto_fdr_scale",)}
@@ -4034,8 +4025,8 @@ def fdr_scale_resolution(settings: Mapping[str, Any], path: str = "barcode",
     :param path: ``'barcode'`` or ``'prefix'``.
     :param k: decoys per guide, recorded with the per-100 factor.
     :returns: ``scale`` (the number :func:`fdr` takes), ``mode`` (``auto``,
-        ``entered`` or ``replayed``), ``source`` (a sentence), ``reference``
-        and, with ``k``, ``k`` and ``factor`` = scale / k.
+        ``entered`` or ``replayed``), ``source`` (a sentence), ``path``
+        ``k`` and, with ``k``, ``factor`` = scale / k.
     :raises ValueError: when the setting is neither ``auto`` nor a number.
     """
     legacy = next((settings.get(key) for key in _LEGACY_FDR_KEYS.get(path, ())
@@ -4049,7 +4040,7 @@ def fdr_scale_resolution(settings: Mapping[str, Any], path: str = "barcode",
         if legacy is not None:
             value, how = legacy, "replayed"
         else:
-            value, how = FDR_SCALE_REFERENCE, "auto"
+            value, how = 1.0, "auto"
     else:
         how = "entered"
     try:
@@ -4057,15 +4048,14 @@ def fdr_scale_resolution(settings: Mapping[str, Any], path: str = "barcode",
     except (TypeError, ValueError):
         raise ValueError(f"ops_fdr_scale must be 'auto' or a number; got {value!r}") from None
     source = {
-        "auto": (f"auto: the empirical decoy-to-wrong-match ratio {FDR_SCALE_REFERENCE} "
-                 "(audit 06, plate A) over k decoys per guide, as in the paper tables"),
+        "auto": "auto: the plain decoy ratio, scale 1.0, FDR = 100 x decoy / (k x real)",
         "entered": "entered by the user as ops_fdr_scale",
         "replayed": ("replayed from a settings file written before schema 1003 "
                      f"({path} path)")}[how]
     out = {"scale": scale, "mode": how, "source": source, "path": path,
-           "reference": FDR_SCALE_REFERENCE}
+           "k": int(k) if k else 0}
     if k:
-        out.update(k=int(k), factor=scale / float(k))
+        out["factor"] = scale / float(k)
     return out
 
 
@@ -4076,7 +4066,7 @@ def fdr(real: int, decoy: int, k: float, scale: float) -> float:
     :param decoy: decoy calls.
     :param k: decoys per guide.
     :param scale: the calibration of a decoy match to a wrong real match
-        (:data:`FDR_SCALE_REFERENCE`, 1.2998; 1.268 for the Funk et al. 2022 library before item 1129); never below 1, so a decoy
+        (1.0 by default; item 1129); never below 1, so a decoy
         shortfall is never credited.
     :returns: ``100 * max(scale, 1) / k * decoy / max(real, 1)``; NaN without
         decoys.
@@ -6215,7 +6205,7 @@ class _Logistic:
 
 def genotype_confidence(calls, *, model: str = "hist_gbm",
                         calibration: str = "target_decoy", bins: int = 10,
-                        seed: int = CONFIDENCE_SEED, fdr_scale: float = 1.268,
+                        seed: int = CONFIDENCE_SEED, fdr_scale: float = 1.0,
                         decoy_k: int = 4, folds: int = 5,
                         max_real: int = 1_000_000) -> Dict[str, Any]:
     """Each call's calibrated probability of being correct (item 877).
@@ -6240,7 +6230,7 @@ def genotype_confidence(calls, *, model: str = "hist_gbm",
         real call as above; ``none`` reports ``1 - P(decoy)``.
     :param bins: reliability bins, each expecting an equal number of decoys.
     :param seed: the subsampling, shuffling and boosting seed.
-    :param fdr_scale: the decoy calibration (1.268 for the Funk library).
+    :param fdr_scale: the decoy calibration (1.0 is the plain decoy ratio).
     :param decoy_k: decoys per guide.
     :param folds: cross-fitting folds, keyed on the md5 of ``well|site``.
     :param max_real: the most real calls each fit sees, weighted back.
@@ -7243,7 +7233,7 @@ def _reported_fdr_scale(db, well, entered, method):
 
 
 def compare_summary(units, names: Sequence[str], *, decoy_k: int = 4,
-                    fdr_scale: float = 1.268,
+                    fdr_scale: float = 1.0,
                     labels: Optional[Mapping[str, str]] = None):
     """Category counts with a decoy FDR per table, and per-table totals.
 

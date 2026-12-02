@@ -16,18 +16,18 @@ def test_the_default_is_auto_and_is_declared_once():
 
 
 @pytest.mark.parametrize("path", ["barcode", "prefix"])
-def test_auto_is_the_audit_scale_over_k_on_both_paths(path):
+def test_auto_is_the_plain_decoy_ratio_on_both_paths(path):
     out = ops_decode.fdr_scale_resolution({}, path, K)
-    assert out["mode"] == "auto" and out["scale"] == ops_decode.FDR_SCALE_REFERENCE == 1.2998
-    assert out["factor"] == pytest.approx(1.2998 / 4)
-    assert ops_decode.fdr(1000, 10, K, out["scale"]) == pytest.approx(100 * 1.2998 / 4 * 10 / 1000)
-    assert "audit 06" in out["source"]
+    assert out["mode"] == "auto" and out["scale"] == 1.0 and out["k"] == K
+    assert out["factor"] == pytest.approx(1 / 4)
+    assert ops_decode.fdr(1000, 10, K, out["scale"]) == pytest.approx(100 * 10 / (4 * 1000))
+    assert not hasattr(ops_decode, "FDR_SCALE_REFERENCE")
 
 
 def test_both_decoders_read_the_same_setting():
     rule = ops_decode.decode_rule({})
     chosen = ops_prefix.prefix_settings(ops_defaults({"ops_library": "Barcodes.csv"}))
-    assert rule["fdr_scale"] == chosen["ops_fdr_scale"] == 1.2998
+    assert rule["fdr_scale"] == chosen["ops_fdr_scale"] == 1.0
     assert rule["fdr_scale_derivation"]["mode"] == chosen["ops_fdr_scale_derivation"]["mode"] == "auto"
 
 
@@ -55,7 +55,7 @@ def test_an_old_file_replays_each_path_its_old_scale():
     assert ops_decode.decode_rule(old)["fdr_scale"] == 1.268
     assert ops_prefix.prefix_settings(ops_defaults({**old, "ops_library": "Barcodes.csv"}))["ops_fdr_scale"] == 1.0
     current = _fold({}, 1003)
-    assert ops_decode.fdr_scale_resolution(current, "prefix", K)["scale"] == 1.2998
+    assert ops_decode.fdr_scale_resolution(current, "prefix", K)["scale"] == 1.0
 
 
 def test_the_schema_row_is_1003():
@@ -83,8 +83,9 @@ def test_the_report_records_scale_and_derivation():
     derivation = ops_decode.fdr_scale_resolution({}, "barcode", K)
     report = ops_decode.fdr_report(stats, plate="P", well="A1", k=K, scale=derivation["scale"],
                                    derivation=derivation)
-    assert report["fdr_scale"] == 1.2998 and report["fdr_scale_derivation"]["mode"] == "auto"
-    assert report["fdr_per_100"] == pytest.approx(round(100 * 1.2998 / 4 * 2 / 80, 3))
+    assert report["fdr_scale"] == 1.0 and report["fdr_scale_derivation"]["mode"] == "auto"
+    assert report["fdr_scale_derivation"]["k"] == K
+    assert report["fdr_per_100"] == pytest.approx(round(100 * 2 / (4 * 80), 3))
     json.dumps(report)
 
 

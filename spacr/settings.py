@@ -2764,7 +2764,7 @@ DEFAULT_CHANGES = {
     # and 'plate' is opt-in (set ops_ph_store_layout to 'plate').
     1001: {'ops_ph_store_layout': 'split', 'ops_ph_merged_export': True},
     1002: {'ops_max_failed_field_share': 1.0},  # item 1117 (renumbered from provisional 1001 at landing; 1001 is item 1077): unreadable fields may be skipped without limit before this
-    # Item 1129 (row 1003): ONE FDR scale. ops_fdr_scale is 'auto' (1.2998 over k decoys per guide). Files stamped below replay the scale of their path: the
+    # Item 1129 (row 1003): ONE FDR scale. ops_fdr_scale is 'auto' (1.0: FDR = decoys / (k x real)). Files stamped below replay the scale of their path: the
     # barcode decode 1.268; the prefix decode 1.0, carried as the record-only '_meta_prefix_fdr_scale' (the retired ops_prefix_fdr_scale) that the prefix decode reads.
     1003: {'ops_fdr_scale': 1.268, '_meta_prefix_fdr_scale': 1.0},
 }

@@ -4203,7 +4203,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "Automatic and dataset thresholds need 1 or more. The decoys are "
         "shuffled with seed 1. Default 4 (0 before schema 996).",
     "ops_fdr_scale":
-        "(str or float) - The one multiplier of the decoy FDR for both decode paths (item 1129): the calibration of a decoy match to a wrong real match. 'auto' (default) uses the empirical ratio 1.2998 (audit 06, plate A) over k decoys per guide, so the reported FDR is 100 x 1.2998 / k x decoy / real calls, as in the paper tables; the scale and how it was obtained are written into the FDR report. A number overrides it. It is the starting scale and fallback when calibration has too little evidence; 'none' calibration keeps it fixed. Values below 1 count as 1. Before schema 1003 the barcode decode used 1.268 and the prefix decode 1.0; older files replay those. Default auto.",
+        "(str or float) - The one multiplier of the decoy FDR for both decode paths (item 1129). 'auto' (default) is 1.0: FDR = 100 x decoy calls / (k x real calls), k being the decoys per guide of the run's own decoy library, with no empirical constant. A number overrides it (a wrong real match is then scaled by it). It is the starting scale and fallback when calibration has too little evidence; 'none' calibration keeps it fixed. Values below 1 count as 1. Before schema 1003 the barcode decode used 1.268 and the prefix decode 1.0; older files replay those. Default auto.",
     "ops_decode_threshold_mode":
         "(str) - How the rule (a) decode's thresholds are set. 'manual' "
         "uses the values you enter. 'auto' tunes them well by well from "
