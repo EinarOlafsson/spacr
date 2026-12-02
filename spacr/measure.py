@@ -1995,6 +1995,7 @@ _NUCLEUS_PAIRING_DEFAULTS = {
     'nucleus_fragment_max_area_rel': None,
     'cellless_nuclei': 'drop',
     'cellless_nucleus_max_distance_px': 5.0,
+    'cellless_grow_min_nucleus_px': 200.0,
     'extra_nuclei': 'drop',
     'merge_small_nuclei_px': 0.0,
 }
@@ -2172,83 +2173,172 @@ def _attach_cellless_nuclei(nucleus_mask, cell_mask, max_distance):
     return attached, still, bridged
 
 
+def _grow_levels(cell_image, cell_mask, nucleus_mask, seeds):
+    """The cell-channel thresholds ``'grow'`` grows into (item 1130b).
+
+    The image is smoothed (Gaussian, sigma 1 px). The field level is the
+    lower of the Otsu level and the half-way level between the background
+    (median of the pixels outside every cell and nucleus) and the existing
+    cells (their median): Otsu alone is set by whichever of bright debris
+    and the cells dominates. Each seed also gets a local level, half-way
+    between the background and the upper quartile of the unlabelled ring 2
+    to 6 px around its nucleus (the cell stain of that cell), so a cell
+    dimmer than its neighbours is still found; it never falls below 15 % of
+    the background-to-cells contrast, so a ring of pure background grows
+    nothing.
+
+    :param cell_image: the flat-field corrected cell-channel image.
+    :param cell_mask: cell labels.
+    :param nucleus_mask: nucleus labels.
+    :param seeds: the nuclei to grow (labels), others 0.
+    :returns: ``(smooth, field_level, {nucleus: level})``; ``field_level`` is
+        None and the dict empty when the image is flat.
+    """
+    smooth = gaussian_filter(np.asarray(cell_image, np.float32), 1.0)
+    finite = smooth[np.isfinite(smooth)]
+    if not finite.size or float(finite.max()) <= float(finite.min()):
+        return smooth, None, {}
+    level = float(filters.threshold_otsu(finite))
+    inside = cell_mask > 0
+    outside = ~(inside | (nucleus_mask > 0))
+    background = float(np.median(smooth[outside])) if outside.any() else float(finite.min())
+    contrast = 0.0
+    if inside.any():
+        contrast = float(np.median(smooth[inside])) - background
+        if contrast > 0:
+            level = min(level, background + 0.5 * contrast)
+    floor = background + 0.15 * contrast if contrast > 0 else level
+    levels = {}
+    for label_value in np.unique(seeds[seeds > 0]):
+        seed = seeds == label_value
+        ring = (distance_transform_edt(~seed) <= 6) & (distance_transform_edt(~seed) > 2)
+        ring &= (cell_mask == 0) & (nucleus_mask == 0)
+        local = level
+        if ring.any():
+            own = background + 0.5 * (float(np.percentile(smooth[ring], 75)) - background)
+            local = min(level, max(own, floor))
+        levels[int(label_value)] = float(local)
+    return smooth, level, levels
+
+
 def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
-                                    cell_foreground=None):
-    """Item 1130: give each nucleus outside every cell a cell grown from it.
+                                    cell_foreground=None,
+                                    min_nucleus_px=200.0):
+    """Item 1130/1130b: give each nucleus outside every cell a cell grown from it.
 
     THE one implementation of ``cellless_nuclei`` ``'grow'``; Measure and
     OPS both reach it through :func:`_assign_nuclei_to_cells`.
 
-    A cell is grown from the nucleus (the seed, always inside its cell) into
-    pixels that belong to no cell and lie in the cell-channel foreground,
-    staying one connected object and never reaching farther from the
-    nucleus centre than the median equivalent radius of the field cells. Pixels of existing cells are never
-    taken, and two grown cells never overlap (each pixel goes to the
-    nearest of the nuclei being grown).
+    The nuclei without a cell seed a watershed on the inverted, smoothed
+    cell-channel intensity (a bright cell is a basin), over the pixels that
+    belong to no cell and lie in the foreground. Each nucleus is also held to its own local level (:func:`_grow_levels`). Pixels of existing cells
+    are never taken, and two grown cells never overlap. The cap comes from
+    the field cell-size distribution, not from the nucleus: a cell may not
+    exceed the 90th percentile of the field cell areas, and when it would,
+    the pixels nearest the nucleus are kept (a compact cell of that size).
 
     :param nucleus_mask: nucleus labels.
     :param cell_mask: cell labels, changed in place; a grown cell takes the
         next free label.
-    :param cell_image: the cell-channel image of the field; its foreground
-        is the pixels above the Otsu threshold of the field. Ignored when
-        ``cell_foreground`` is given.
+    :param cell_image: the cell-channel image of the field, flat-field
+        corrected as segmentation saw it (item 1035); its foreground is
+        :func:`_grow_levels`. Ignored when ``cell_foreground`` is given.
     :param cell_foreground: a boolean mask of cell foreground (for example a
         cellprob map above its threshold); preferred over ``cell_image``.
+    :param min_nucleus_px: a nucleus smaller than this many pixels is not
+        grown (probably debris).
     :returns: ``(grown, cellless, info)``: ``{nucleus: new cell}``, the
         nuclei still without a cell, and ``{'grown_cells', 'radius_px',
-        'foreground'}`` with ``foreground`` ``'cellprob'``, ``'otsu'`` or
-        ``'none'`` (no image given, so nothing was grown).
+        'foreground', 'threshold', 'median_area_px', 'cap_px',
+        'reasons'}``; ``foreground`` is ``'cellprob'``, ``'otsu'`` or
+        ``'none'``, ``reasons`` is ``{nucleus: 'too_small' | 'no_foreground'
+        | 'capped_out' | 'no_cells' | 'no_image'}`` for every nucleus left
+        without a cell.
     """
     labels = np.unique(nucleus_mask[nucleus_mask > 0]).astype(np.int64)
     kids, _parents, _ = _label_overlaps(nucleus_mask, cell_mask)
     cellless = labels[~np.isin(labels, kids)]
-    info = {'grown_cells': 0, 'radius_px': 0.0, 'foreground': 'none'}
+    info = {'grown_cells': 0, 'radius_px': 0.0, 'foreground': 'none',
+            'threshold': None, 'median_area_px': 0.0, 'cap_px': 0.0,
+            'reasons': {}}
     if not cellless.size:
         return {}, [], info
+
+    def _left(reason):
+        info['reasons'] = {int(v): reason for v in cellless}
+        return {}, [int(v) for v in cellless], info
+
     if cell_foreground is not None:
         foreground = np.asarray(cell_foreground, bool)
         info['foreground'] = 'cellprob'
     elif cell_image is not None:
-        image = np.asarray(cell_image, np.float32)
-        finite = image[np.isfinite(image)]
-        if finite.size and float(finite.max()) > float(finite.min()):
-            foreground = image > filters.threshold_otsu(finite)
-        else:
-            foreground = np.zeros(image.shape, bool)
         info['foreground'] = 'otsu'
     else:
-        return {}, [int(v) for v in cellless], info
+        return _left('no_image')
     areas = np.bincount(cell_mask[cell_mask > 0].ravel())
     areas = areas[areas > 0]
     if not areas.size:
-        return {}, [int(v) for v in cellless], info
-    radius = float(np.median(np.sqrt(areas / np.pi)))
-    info['radius_px'] = radius
-    seeds = np.where(np.isin(nucleus_mask, cellless), nucleus_mask, 0)
-    _distance, (rows, cols) = distance_transform_edt(
-        seeds == 0, return_indices=True)
-    owner = seeds[rows, cols]
+        return _left('no_cells')
+    median_area = float(np.median(areas))
+    cap = int(np.ceil(np.percentile(areas, 90)))
+    info.update(median_area_px=median_area, cap_px=float(cap),
+                radius_px=float(np.sqrt(median_area / np.pi)))
+    nucleus_area = dict(zip(*np.unique(nucleus_mask[nucleus_mask > 0],
+                                       return_counts=True)))
+    big = [int(v) for v in cellless
+           if nucleus_area[v] >= float(min_nucleus_px)]
+    reasons = {int(v): 'too_small' for v in cellless if int(v) not in big}
+    seeds = np.where(np.isin(nucleus_mask, big), nucleus_mask, 0)
+    levels = {}
+    if cell_foreground is None:
+        smooth, info['threshold'], levels = _grow_levels(
+            cell_image, cell_mask, nucleus_mask, seeds)
+        foreground = (smooth > min(levels.values())) if levels else np.zeros(
+            seeds.shape, bool)
     free = (cell_mask == 0) & (foreground | (seeds > 0))
-    next_label = int(cell_mask.max()) + 1
-    grown, still = {}, []
-    for label_value in cellless:
-        region = free & (owner == label_value)
-        centre = np.argwhere(seeds == label_value).mean(0)
-        rr, cc = np.nonzero(region)
-        reach = np.hypot(rr - centre[0], cc - centre[1]) <= radius
-        region = np.zeros_like(region)
-        region[rr[reach], cc[reach]] = True
-        region |= seeds == label_value
-        components, _n = ndimage_label(region)
-        keep = np.unique(components[(seeds == label_value) & region])
-        keep = keep[keep > 0]
-        if not keep.size:
-            still.append(int(label_value))
-            continue
-        cell_mask[np.isin(components, keep)] = next_label
-        grown[int(label_value)] = next_label
-        next_label += 1
+    grown, still = {}, [int(v) for v in cellless if int(v) not in big]
+    if big:
+        if cell_foreground is None:
+            elevation = -smooth
+        else:
+            elevation = -distance_transform_edt(free)
+        elevation = np.asarray(elevation, np.float64)
+        from skimage.segmentation import watershed
+
+        flooded = watershed(elevation, markers=seeds, mask=free)
+        next_label = int(cell_mask.max()) + 1
+        for label_value in big:
+            seed = seeds == label_value
+            region = flooded == label_value
+            if label_value in levels:
+                region &= (smooth > levels[label_value]) | seed
+            components, _n = ndimage_label(region)
+            keep = np.unique(components[seed & region])
+            region = np.isin(components, keep[keep > 0]) | seed
+            n_seed = int(seed.sum())
+            if n_seed >= cap:
+                still.append(label_value)
+                reasons[label_value] = 'capped_out'
+                continue
+            if int(region.sum()) > cap:
+                near = distance_transform_edt(~seed)
+                order = np.argsort(near[region], kind='stable')
+                rr, cc = np.nonzero(region)
+                region = np.zeros_like(region)
+                region[rr[order[:cap]], cc[order[:cap]]] = True
+                region |= seed
+                components, _n = ndimage_label(region)
+                keep = np.unique(components[seed])
+                region = np.isin(components, keep[keep > 0])
+            if int(region.sum()) <= n_seed:
+                still.append(label_value)
+                reasons[label_value] = 'no_foreground'
+                continue
+            cell_mask[region] = next_label
+            grown[label_value] = next_label
+            next_label += 1
     info['grown_cells'] = len(grown)
+    info['reasons'] = reasons
     return grown, still, info
 
 
@@ -2770,7 +2860,8 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
         grown, grow_info = {}, None
         if options['cellless_nuclei'] == 'grow':
             grown, cellless, grow_info = _grow_cells_for_cellless_nuclei(
-                nucleus_mask, cell_mask, cell_image, cell_foreground)
+                nucleus_mask, cell_mask, cell_image, cell_foreground,
+                options['cellless_grow_min_nucleus_px'])
         if options['cellless_nuclei'] == 'nearest_cell':
             attached, cellless, bridged = _attach_cellless_nuclei(
                 nucleus_mask, cell_mask,
@@ -2792,7 +2883,11 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
         if grow_info is not None:
             record.update(grown=grown, grown_cells=grow_info['grown_cells'],
                           grow_radius_px=grow_info['radius_px'],
-                          grow_foreground=grow_info['foreground'])
+                          grow_foreground=grow_info['foreground'],
+                          grow_threshold=grow_info['threshold'],
+                          grow_median_area_px=grow_info['median_area_px'],
+                          grow_cap_px=grow_info['cap_px'],
+                          cellless_reasons=grow_info['reasons'])
         if options['extra_nuclei'] == 'keep_all':
             record['nucleus_ids'] = _nucleus_ids_per_cell(nucleus_mask, cell_mask)
     return nucleus_mask, cell_mask, shared_nuclei, shared_cells, merged

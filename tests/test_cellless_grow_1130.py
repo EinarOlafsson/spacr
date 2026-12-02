@@ -32,7 +32,8 @@ def _field(extra_blob=None):
 
 def _measure(image, nuclei, cells, mode, **kw):
     record = {}
-    options = measure._nucleus_pairing_options({'cellless_nuclei': mode})
+    options = measure._nucleus_pairing_options(
+        {'cellless_nuclei': mode, 'cellless_grow_min_nucleus_px': 0})
     n, c, *_ = measure._assign_nuclei_to_cells(
         nuclei.copy(), cells.copy(), options=options, record=record,
         cell_image=image, **kw)
@@ -40,7 +41,8 @@ def _measure(image, nuclei, cells, mode, **kw):
 
 
 def _ops(image, nuclei, cells, mode):
-    options = measure._nucleus_pairing_options({'cellless_nuclei': mode})
+    options = measure._nucleus_pairing_options(
+        {'cellless_nuclei': mode, 'cellless_grow_min_nucleus_px': 0})
     return _pair_nuclei_with_cells(nuclei, cells, options, cell_image=image)
 
 
@@ -98,9 +100,10 @@ def test_grow_is_capped_at_median_radius():
     radius = record['grow_radius_px']
     assert 11 < radius < 13
     centre = np.array([150, 200])
-    far = np.hypot(*(np.argwhere(new) - centre).T).max()
-    assert far <= radius + 1e-6
-    assert new.sum() > 0.8 * np.pi * radius ** 2
+    areas = np.bincount(cells[cells > 0])
+    areas = areas[areas > 0]
+    assert new.sum() <= np.percentile(areas, 90) + 1  # item 1130b: cap by area
+    assert new.sum() > 0.8 * np.median(areas)
 
 
 def test_measure_and_ops_agree():

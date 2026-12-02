@@ -197,6 +197,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_nucleus_fragment_max_area_rel": None,
     "ops_ph_cellless_nuclei": "drop",
     "ops_ph_cellless_nucleus_max_distance_px": 5.0,
+    "ops_ph_cellless_grow_min_nucleus_px": 200.0,
     "ops_ph_extra_nuclei": "drop",
     "ops_ph_merge_small_nuclei_px": 0.0,
     "ops_drop_failed_fields": False,
@@ -889,6 +890,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ph_nucleus_fragment_max_area_rel": (float, int, type(None)),
     "ops_ph_cellless_nuclei": str,
     "ops_ph_cellless_nucleus_max_distance_px": (float, int),
+    "ops_ph_cellless_grow_min_nucleus_px": (float, int),
     "ops_ph_extra_nuclei": str,
     "ops_ph_merge_small_nuclei_px": (float, int),
     "ops_drop_failed_fields": bool,
@@ -1573,6 +1575,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_ph_nucleus_fragment_max_area_rel",
         "ops_ph_cellless_nuclei",
         "ops_ph_cellless_nucleus_max_distance_px",
+        "ops_ph_cellless_grow_min_nucleus_px",
         "ops_ph_extra_nuclei",
         "ops_ph_merge_small_nuclei_px",
         "ops_store_raw_masks",
@@ -2495,6 +2498,8 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "'nearest_cell' to give it to that cell; 1 is touching. Nuclei "
         "farther away stay without a cell. Only read when "
         "ops_ph_cellless_nuclei is 'nearest_cell'. Default 5.0. Alpha.",
+    "ops_ph_cellless_grow_min_nucleus_px":
+        "(float) - Smaller nuclei are left without a cell: the fewest pixels a nucleus outside every cell may have for ops_ph_cellless_nuclei 'grow' to draw a cell around it. Smaller ones are probably debris and are listed in the pairing record as too_small. Pixels are counted as for ops_ph_merge_small_nuclei_px. Only read when ops_ph_cellless_nuclei is 'grow'. Default 200. Alpha.",
     "ops_ph_extra_nuclei":
         "(str) - 'keep_all' keeps every nucleus of a cell that holds "
         "several (a binucleate cell) instead of only the largest: the "
