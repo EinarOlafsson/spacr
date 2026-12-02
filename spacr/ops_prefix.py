@@ -649,35 +649,6 @@ def match_prefix_reads(reads: Sequence[str], library: PrefixLibrary, *,
 _CALL_SORTS = ("count", "quality", "peak")
 
 
-def _sorted_call(matched: pd.DataFrame, counts: Mapping[str, List[int]], sort: str,
-                 min_reads: int) -> Tuple[List[Tuple[str, List[int]]], str]:
-    """One cell's barcodes ranked by ``ops_call_sort``, and its quality class.
-
-    :param matched: the cell's exact and corrected reads (``prefix``,
-        ``quality`` and, for ``'peak'``, ``peak``).
-    :param counts: ``barcode -> [exact, corrected]``.
-    :param sort: a key of :data:`_CALL_SORTS`.
-    :param min_reads: exact reads a ``perfect`` cell needs.
-    :returns: ``(ranked, quality)``: ``(barcode, counts)`` best first, and a
-        key of :data:`QUALITY_CLASSES`.
-    """
-    if not counts:
-        return [], "none"
-    if sort == "count":
-        score = {b: float(sum(v)) for b, v in counts.items()}
-    else:
-        column = "quality" if sort == "quality" else "peak"
-        grouped = matched.groupby("prefix", sort=False)[column]
-        values = grouped.mean() if sort == "quality" else grouped.max()
-        score = {b: float(values.get(b, 0.0)) for b in counts}
-    ranked = sorted(counts.items(), key=lambda kv: (-score[kv[0]], -sum(kv[1]), kv[0]))
-    if len(ranked) > 1 and score[ranked[0][0]] == score[ranked[1][0]]:
-        return ranked, "ambiguous"
-    if len(ranked) == 1 and ranked[0][1][0] >= int(min_reads):
-        return ranked, "perfect"
-    return ranked, "great"
-
-
 def classify_cell(counts: Mapping[str, Tuple[int, int]], min_reads: int = 2) -> str:
     """One cell's quality class from its matched reads.
 
@@ -763,52 +734,6 @@ def recipe_simple_quality(spots: pd.DataFrame, *, cell_cols: Sequence[str] = ("c
         "quality_index": index.astype(int),
         "quality": [_RECIPE_SIMPLE_INDEX[int(i)] for i in index]})
     return out.sort_values(cell_cols, kind="stable").reset_index(drop=True)[columns]
-
-
-def _minority_ignored(matched: pd.DataFrame, cell_cols: Sequence[str],
-                      min_reads: int, *, neighbour_bleed: bool = False,
-                      neighbours: Optional[pd.DataFrame] = None) -> np.ndarray:
-    """Identify matched reads excluded by the existing minority rule or opt-in recipe bleed.
-
-    :param matched: exact and corrected reads with ``cell_cols`` and ``prefix``.
-    :param cell_cols: columns naming a cell.
-    :param min_reads: the minority-read floor; 0 and 1 disable that rule.
-    :param neighbour_bleed: additionally exclude minority barcode groups flagged
-        by :func:`spacr.ops_sbs.neighbour_bleed_flags` for the recipe path.
-    :param neighbours: touching-cell rows in the layout of :func:`prefix_cell_calls`.
-    :returns: one boolean per matched read; top-count ties are always retained.
-    :raises ValueError: when recipe bleed is enabled without touching-cell information.
-    """
-    ignored = np.zeros(len(matched), bool)
-    if matched.empty:
-        return ignored
-    cell_cols = list(cell_cols)
-    if int(min_reads) > 1:
-        per_barcode = matched.groupby(cell_cols + ["prefix"], sort=False)["prefix"].transform("size")
-        most = per_barcode.groupby([matched[c] for c in cell_cols], sort=False).transform("max")
-        ignored = ((per_barcode < int(min_reads)) & (per_barcode < most)).to_numpy(bool)
-    if neighbour_bleed:
-        if neighbours is None:
-            raise ValueError("ops_prefix_bleed_in_recipe needs touching-cell information")
-        code = matched.groupby(cell_cols, sort=True).ngroup().to_numpy(np.int64)
-        table = matched[cell_cols].assign(code=code).drop_duplicates("code").sort_values("code")
-        pairs = _neighbour_codes(table, cell_cols, neighbours)
-        groups = _barcode_groups(code, matched["prefix"].to_numpy(), pairs)
-        ignored |= groups["bleed"][groups["group"]]
-    return ignored
-
-
-def _class_counts(matched: pd.DataFrame) -> Dict[str, List[int]]:
-    """``barcode -> [exact reads, corrected reads]`` of one cell's matched reads.
-
-    :param matched: the cell's exact and corrected reads.
-    :returns: the counts, in first-read order.
-    """
-    counts: Dict[str, List[int]] = {}
-    for prefix, kind in zip(matched["prefix"], matched["status"]):
-        slot = counts.setdefault(prefix, [0, 0])
-        slot[0 if kind == "exact" else 1] += 1
-    return counts
 
 
 def _touching_cells(labels: np.ndarray) -> np.ndarray:
@@ -1168,71 +1093,68 @@ def _neighbour_codes(cells: pd.DataFrame, keys: Sequence[str],
                      both["neighbour_code"].to_numpy(np.int64)], 1)
 
 
-def _weighted_cells(matched: pd.DataFrame, keys: Sequence[str], *, distance_weight: str,
-                    decay_px: float, interior_px: float, min_weight: float,
-                    weighted_quality: bool, neighbour_discount: float, share: float,
-                    neighbours: Optional[pd.DataFrame]) -> Dict[tuple, Dict[str, Any]]:
-    """Each cell's weighted-majority call from its matched reads (item 988).
+def _read_column(reads: pd.DataFrame, name: str, kind, as_list: bool = True):
+    """One column of a read table for the shared vote; zeros when the table has none.
 
-    :param matched: the exact and corrected reads in cells.
-    :param keys: the columns naming a cell.
-    :param distance_weight: ``ops_prefix_distance_weight``.
-    :param decay_px: the decay length, read unless ``distance_weight`` is
-        ``'off'``.
-    :param interior_px: the distance with full weight.
-    :param min_weight: the smallest distance term.
-    :param weighted_quality: use the quality term.
-    :param neighbour_discount: the neighbour-bleed discount; 1 is off.
-    :param share: the share of the weight the top barcode needs.
-    :param neighbours: the touching cells (:func:`prefix_cell_calls`).
-    :returns: cell key -> ``called``, ``prefix`` (the top barcode) and the
-        columns of :data:`_WEIGHTED_COLUMNS`.
-    :raises ValueError: for a distance term without ``nuc_gap_px``, or a
-        discount below 1 without ``neighbours``.
+    :param reads: the matched reads.
+    :param name: the column.
+    :param kind: ``int`` or ``float``.
+    :param as_list: a list, else an array.
+    :returns: the values.
     """
-    keys = list(keys)
-    if matched.empty:
-        return {}
-    length = float(decay_px) if distance_weight != "off" else 0.0
-    if length > 0 and "nuc_gap_px" not in matched.columns:
-        raise ValueError("ops_prefix_distance_weight needs each read's nucleus distance "
-                         "(nuc_gap_px); set ops_prefix_nuclei_masks")
-    discount = float(neighbour_discount)
-    if discount != 1.0 and neighbours is None:
-        raise ValueError("ops_read_neighbour_discount below 1 needs the touching cells")
-    code = matched.groupby(keys, sort=True).ngroup().to_numpy(np.int64)
-    table = matched[keys].assign(code=code).drop_duplicates("code").sort_values("code")
-    pairs = _neighbour_codes(table, keys, neighbours) if discount != 1.0 else None
-    groups = _barcode_groups(code, matched["prefix"].to_numpy(), pairs)
-    term, used = _weight_terms(distance_weight, weighted_quality, length)
-    gap = matched["nuc_gap_px"].to_numpy(float) if "nuc_gap_px" in matched.columns else None
-    per_read = _read_weights(matched["quality"].to_numpy(float), gap, quality_term=term,
-                             decay_px=used, interior_px=interior_px, min_weight=min_weight)
-    distance = (_read_weights(np.zeros(len(matched)), gap, quality_term=False, decay_px=used,
-                              interior_px=interior_px, min_weight=min_weight))
-    size = len(groups["n"])
-    summed = _discounted(np.bincount(groups["group"], weights=per_read, minlength=size),
-                         groups, discount)
-    d_summed = np.bincount(groups["group"], weights=distance, minlength=size)
-    called, top = _weighted_decision(summed, groups, share)
-    total = np.add.reduceat(summed, groups["starts"])
-    bleed = (np.add.reduceat(groups["bleed"].astype(np.int64), groups["starts"])
-             if discount != 1.0 else np.zeros(len(groups["starts"]), np.int64))
-    if gap is not None:
-        medians = (pd.Series(gap).groupby(groups["group"]).median()
-                   .reindex(range(size)).to_numpy(float))
-    else:
-        medians = np.full(size, np.nan)
-    out: Dict[tuple, Dict[str, Any]] = {}
-    for i, row in enumerate(table[keys].itertuples(index=False, name=None)):
-        g = int(top[i])
-        out[tuple(row)] = {"called": bool(called[i]),
-                           "prefix": str(groups["barcodes"][groups["barcode"][g]]),
-                           "weight_top": float(summed[g]), "weight_total": float(total[i]),
-                           "d_weight_top": float(d_summed[g]),
-                           "g_median_top": float(medians[g]),
-                           "bleed_discounted": int(bleed[i])}
-    return out
+    values = (reads[name].to_numpy(kind) if name in reads.columns
+              else np.zeros(len(reads), kind))
+    return values.tolist() if as_list else values
+
+
+def _vote_rule(method: str, *, minority_min_reads: int = 0, sort: Optional[str] = None,
+               distance_weight: str = "off", decay_px: float = 8.0, interior_px: float = 0.0,
+               min_weight: float = 0.05, weighted_quality: bool = True,
+               neighbour_discount: float = 1.0, weighted_min_share: float = 0.6,
+               bleed_in_recipe: bool = False) -> Dict[str, Any]:
+    """The vote part of the rule a spacer-prefix decode runs under (item 1108).
+
+    The one mapping of a quality method and its options onto
+    :func:`spacr.ops_decode.vote_field`'s rule, shared by :func:`prefix_rule`
+    (a run) and :func:`prefix_cell_calls` (a read table). ``recipe_simple``
+    calls a cell only when one barcode remains, which is a top share of 1;
+    ``spacr`` calls a unique top, share 0; ``weighted_majority`` calls the
+    top of the summed weights when it holds ``weighted_min_share`` of them.
+
+    :param method: ``ops_prefix_quality_method``.
+    :param minority_min_reads: ``ops_prefix_minority_min_reads``.
+    :param sort: ``ops_call_sort``: None, ``'count'``, ``'quality'`` or ``'peak'``.
+    :param distance_weight: ``ops_prefix_distance_weight``.
+    :param decay_px: ``ops_prefix_distance_decay_px``.
+    :param interior_px: ``ops_prefix_distance_interior_px``.
+    :param min_weight: ``ops_prefix_distance_min_weight``.
+    :param weighted_quality: ``ops_prefix_weighted_quality``.
+    :param neighbour_discount: ``ops_read_neighbour_discount``.
+    :param weighted_min_share: ``ops_prefix_weighted_min_share``.
+    :param bleed_in_recipe: ``ops_prefix_bleed_in_recipe``.
+    :returns: ``min_fraction``, ``single_read_quality``, ``quality_weighted``,
+        ``weight_floor``, ``min_top_share``, ``rank_by`` and ``vote``.
+    """
+    weighted = method == "weighted_majority"
+    mode = distance_weight if weighted else "off"
+    quality_term = bool(weighted and weighted_quality and mode != "distance_only")
+    if mode != "off" and not float(decay_px) > 0:
+        mode = "off"
+    recipe_bleed = bool(bleed_in_recipe and method == "recipe_simple"
+                        and float(neighbour_discount) < 1.0)
+    return {
+        "min_fraction": 0.0, "single_read_quality": 0.0, "weight_floor": 0.05,
+        "quality_weighted": quality_term,
+        "min_top_share": (float(weighted_min_share) if weighted
+                          else 1.0 if method == "recipe_simple" else 0.0),
+        "rank_by": {None: "votes", "count": "votes", "quality": "quality",
+                    "peak": "strength"}[sort],
+        "vote": {"minority_min_reads": 0 if weighted else int(minority_min_reads or 0),
+                 "distance_weight": mode, "decay_px": float(decay_px),
+                 "interior_px": float(interior_px), "min_weight": float(min_weight),
+                 "neighbour_discount": (float(neighbour_discount)
+                                        if weighted or recipe_bleed else 1.0),
+                 "drop_neighbour_bleed": recipe_bleed}}
 
 
 def prefix_cell_calls(reads: pd.DataFrame, *, min_reads: int = 2,
@@ -1399,27 +1321,52 @@ def _prefix_cell_calls(reads: pd.DataFrame, *, min_reads: int = 2,
     frame = reads[reads["cell"] > 0] if "cell" in reads.columns else reads.iloc[0:0]
     if frame.empty:
         return pd.DataFrame(columns=columns)
-    decided: Dict[tuple, Dict[str, Any]] = {}
-    if weighted:
-        decided = _weighted_cells(
-            frame[frame["status"].isin(("exact", "corrected"))], keys,
-            distance_weight=distance_weight, decay_px=decay_px, interior_px=interior_px,
-            min_weight=min_weight, weighted_quality=weighted_quality,
-            neighbour_discount=neighbour_discount, share=weighted_min_share,
-            neighbours=neighbours)
-    ignored = pd.Series(False, index=frame.index)
-    if minority:
-        is_matched = frame["status"].isin(("exact", "corrected"))
-        ignored[is_matched] = _minority_ignored(
-            frame[is_matched], keys, minority_min_reads,
-            neighbour_bleed=recipe_bleed, neighbours=neighbours)
+    keys = list(keys)
+    rule = _vote_rule(method, minority_min_reads=minority_min_reads, sort=sort,
+                      distance_weight=distance_weight, decay_px=decay_px,
+                      interior_px=interior_px, min_weight=min_weight,
+                      weighted_quality=weighted_quality, neighbour_discount=neighbour_discount,
+                      weighted_min_share=weighted_min_share, bleed_in_recipe=bleed_in_recipe)
+    length = float(decay_px) if distance_weight != "off" else 0.0
+    if weighted and length > 0 and "nuc_gap_px" not in frame.columns:
+        raise ValueError("ops_prefix_distance_weight needs each read's nucleus distance "
+                         "(nuc_gap_px); set ops_prefix_nuclei_masks")
+    discount = float(neighbour_discount)
+    if weighted and discount != 1.0 and neighbours is None:
+        raise ValueError("ops_read_neighbour_discount below 1 needs the touching cells")
+    if recipe_bleed and neighbours is None:
+        raise ValueError("ops_prefix_bleed_in_recipe needs touching-cell information")
+    codes = frame.groupby(keys, sort=True).ngroup().to_numpy(np.int64)
+    is_matched = frame["status"].isin(("exact", "corrected")).to_numpy(bool)
+    matched = frame[is_matched]
+    mcode = codes[is_matched]
+    nearby = None
+    if (weighted and discount != 1.0) or recipe_bleed:
+        table = frame[keys].assign(code=codes).drop_duplicates("code").sort_values("code")
+        pairs = _neighbour_codes(table, keys, neighbours)
+        nearby = {}
+        for one, other in pairs.tolist():
+            nearby.setdefault(one, set()).add(other)
+    gaps = (matched["nuc_gap_px"].to_numpy(float)
+            if weighted and "nuc_gap_px" in matched.columns else None)
+    from .ops_decode import vote_field
+
+    called_hits, _short, tally = vote_field(
+        mcode.tolist(), matched["prefix"].tolist(), _read_column(matched, "distance", int),
+        _read_column(matched, "quality", float, as_list=False), rule, gaps=gaps,
+        strength=(matched["peak"].to_numpy() if sort == "peak" else None),
+        neighbours=nearby, evidence={})
+    first_row = (matched.assign(_code=mcode).drop_duplicates(["_code", "prefix"])
+                 .set_index(["_code", "prefix"])[["guide", "gene", "level"]])
     recipe: Dict[tuple, str] = {}
     recipe_all: Dict[tuple, str] = {}
     if method == "recipe_simple":
-        scored = frame[frame["status"].isin(("exact", "corrected"))]
-        scored = scored.assign(score=1.0 - scored["distance"].astype(float)
-                               / scored["key"].str.len().astype(float))
-        sets = [(recipe, scored[~ignored[scored.index].to_numpy()] if minority else scored)]
+        scored = matched.assign(score=1.0 - matched["distance"].astype(float)
+                                / matched["key"].str.len().astype(float))
+        left = [(owner, name) for owner, names in tally["dropped"].items() for name in names]
+        gone = (pd.MultiIndex.from_arrays([mcode, scored["prefix"].to_numpy()]).isin(left)
+                if left else np.zeros(len(scored), bool))
+        sets = [(recipe, scored[~gone] if minority else scored)]
         if minority:
             sets.append((recipe_all, scored))
         for target, rows in sets:
@@ -1427,46 +1374,60 @@ def _prefix_cell_calls(reads: pd.DataFrame, *, min_reads: int = 2,
                                             gene_col="gene", score_col="score")
             target.update(zip(map(tuple, classes[list(keys)].to_numpy().tolist()),
                               classes["quality"]))
+    all_counts: Dict[int, Dict[str, List[int]]] = {}
+    if minority and method == "spacr":
+        for owner, names in tally["dropped"].items():
+            all_counts[owner] = {g: [tally["exact"][owner].get(g, 0),
+                                     tally["corrected"][owner].get(g, 0)]
+                                 for g in list(tally["votes"][owner]) + sorted(names)}
     out = []
-    for cell_key, group in frame.groupby(list(keys), sort=True):
+    for index, (cell_key, group) in enumerate(frame.groupby(keys, sort=True)):
         status = group["status"].value_counts()
-        all_matched = group[group["status"].isin(("exact", "corrected"))]
-        matched = (all_matched[~ignored[all_matched.index].to_numpy()] if minority
-                   else all_matched)
-        counts = _class_counts(matched)
         named = tuple(cell_key) if isinstance(cell_key, tuple) else (cell_key,)
-        decision = decided.get(named)
+        votes = tally["votes"].get(index)
+        counts = ({g: [int(tally["exact"][index].get(g, 0)), int(tally["corrected"][index].get(g, 0))]
+                   for g in votes} if votes else {})
+        n_matched = int(tally["matched"].get(index, 0))
+        called = index in called_hits
+        decision = None
+        if weighted and votes:
+            heaviest = max(votes.values())
+            decision = min(g for g, v in votes.items() if v == heaviest)
         if method == "recipe_simple":
             quality = recipe.get(named, "none")
             before = recipe_all.get(named, "none") if minority else quality
         elif weighted:
-            quality = ("none" if decision is None else
-                       ("perfect" if len(counts) == 1 else "great") if decision["called"]
-                       else "ambiguous")
+            quality = ("none" if not votes else
+                       ("perfect" if len(counts) == 1 else "great") if called else "ambiguous")
             before = quality
         else:
             quality = classify_cell({k: tuple(v) for k, v in counts.items()}, min_reads)
-            before = (classify_cell({k: tuple(v) for k, v in _class_counts(all_matched).items()},
+            if sort is not None:
+                single = len(counts) == 1 and next(iter(counts.values()))[0] >= int(min_reads)
+                quality = ("none" if not counts else "ambiguous" if not called
+                           else "perfect" if single else "great")
+            before = (classify_cell({k: tuple(v) for k, v in all_counts.get(index, counts).items()},
                                     min_reads) if minority else quality)
-        ranked = sorted(counts.items(), key=lambda kv: (-(kv[1][0] + kv[1][1]), kv[0]))
-        if sort is not None:
-            ranked, quality = _sorted_call(matched, counts, sort, min_reads)
-        elif decision is not None:
-            ranked = ([(decision["prefix"], counts[decision["prefix"]])]
-                      + [kv for kv in ranked if kv[0] != decision["prefix"]])
+        if called != (quality in ("perfect", "great")):
+            raise RuntimeError(f"item 1108: the shared vote and the class '{quality}' disagree "
+                               f"on cell {named}: called={called}")
+        if sort in ("quality", "peak") and votes:
+            ranked = [(g, counts[g]) for g in tally["ranked"][index]]
+        else:
+            ranked = sorted(counts.items(), key=lambda kv: (-(kv[1][0] + kv[1][1]), kv[0]))
+            if decision is not None:
+                ranked = ([(decision, counts[decision])]
+                          + [kv for kv in ranked if kv[0] != decision])
         top = ranked[0] if ranked else None
-        call = (matched[matched["prefix"] == top[0]].iloc[0]
+        call = (first_row.loc[(index, top[0])]
                 if top is not None and quality in ("perfect", "great") else None)
-        n_matched = int(len(all_matched))
         top_reads = int(sum(top[1])) if top else 0
-        extra = ({"minority_ignored": int(len(all_matched) - len(matched)),
+        extra = ({"minority_ignored": int(n_matched - sum(sum(v) for v in counts.values())),
                   "minority_rescued": bool(quality in ("perfect", "great")
                                            and before not in ("perfect", "great"))}
                  if minority else {})
         if weighted:
-            extra = {name: (decision[name] if decision is not None else
-                            (0 if name == "bleed_discounted" else float("nan")))
-                     for name in _WEIGHTED_COLUMNS}
+            extra = _weighted_row(tally, index, votes, decision)
         out.append({
             **dict(zip(keys, cell_key if isinstance(cell_key, tuple) else (cell_key,))),
             "reads": int(len(group)), "matched": n_matched,
@@ -1482,6 +1443,32 @@ def _prefix_cell_calls(reads: pd.DataFrame, *, min_reads: int = 2,
             "has_exact_read": bool(status.get("exact", 0) > 0),
             "quality": quality, **extra})
     return pd.DataFrame(out, columns=columns)
+
+
+def _weighted_row(tally: Mapping[str, Any], index: int, votes: Optional[Mapping[str, float]],
+                  top: Optional[str]) -> Dict[str, Any]:
+    """The weighted-majority columns of one cell, from the shared vote's tallies (item 988).
+
+    :param tally: the tallies of :func:`spacr.ops_decode.vote_field`.
+    :param index: the cell's object id in the vote.
+    :param votes: the cell's summed read weight per barcode, or None.
+    :param top: the barcode with the most weight, the first by name among equals.
+    :returns: the columns of :data:`_WEIGHTED_COLUMNS`; NaN, and 0 for
+        ``bleed_discounted``, for a cell without a matched read.
+    """
+    if not votes:
+        return {name: (0 if name == "bleed_discounted" else float("nan"))
+                for name in _WEIGHTED_COLUMNS}
+    total = 0.0
+    for name in sorted(votes):
+        total += votes[name]
+    reads = tally["exact"][index].get(top, 0) + tally["corrected"][index].get(top, 0)
+    distance = tally["distance_votes"].get(index, {}).get(top)
+    gaps = tally["gaps"].get(index, {}).get(top)
+    return {"weight_top": float(votes[top]), "weight_total": float(total),
+            "d_weight_top": float(distance if distance is not None else reads),
+            "g_median_top": float(pd.Series(gaps, dtype=float).median()) if gaps else float("nan"),
+            "bleed_discounted": int(len(tally["flagged"].get(index, ())))}
 
 
 def compensate_prefix(values: np.ndarray, mode: str = "none") -> np.ndarray:
@@ -1952,44 +1939,38 @@ def _called_counts(reads: pd.DataFrame, method: str, nearmiss: bool = False,
         (one barcode only); the perfect and great classes of each.
     :param nearmiss: also return the near-miss decoy calls (item 949).
     :param minority_min_reads: ``ops_prefix_minority_min_reads`` (item 967):
-        the reads :func:`_minority_ignored` flags are left out first.
+        the minority barcodes the shared vote leaves out (:func:`spacr.ops_sbs.vote_matched_reads`) do not count.
     :param opportunity_profiles: optional shared profiles reduced from these same winners.
     :returns: with profiles a dict of counts and opportunity totals; otherwise
         ``(real, decoy)`` called cells, or ``(real, decoy, nearmiss)``;
         a near-miss decoy call is never a real call.
     """
     matched = reads[(reads["cell"] > 0) & reads["status"].isin(("exact", "corrected"))]
-    if int(minority_min_reads or 0) > 1 and len(matched):
-        matched = matched[~_minority_ignored(matched, ["cell"], minority_min_reads)]
     if matched.empty:
         counts = (0, 0, 0) if nearmiss else (0, 0)
         return {'counts': counts, 'opportunities': _prefix_opportunities([], [], opportunity_profiles)} \
             if opportunity_profiles else counts
-    tally = matched.groupby(["cell", "prefix"], sort=False).size().rename("n").reset_index()
-    tally = tally.sort_values(["cell", "n"], ascending=[True, False], kind="stable")
-    tally["rank"] = tally.groupby("cell", sort=False).cumcount()
-    top = tally[tally["rank"] == 0].set_index("cell")
-    runner = (tally[tally["rank"] == 1].set_index("cell")["n"]
-              .reindex(top.index).fillna(0).to_numpy())
-    if method == "recipe_simple":
-        barcodes = tally.groupby("cell", sort=False).size().reindex(top.index)
-        called = barcodes.to_numpy() == 1
-    else:
-        called = top["n"].to_numpy() > runner
+    from .ops_decode import vote_field
+
+    primary, _short, _tally = vote_field(
+        matched["cell"].tolist(), matched["prefix"].tolist(),
+        _read_column(matched, "distance", int), _read_column(matched, "quality", float, False),
+        _vote_rule(method, minority_min_reads=minority_min_reads), evidence={})
     gene = dict(zip(matched["prefix"], matched["gene"]))
-    decoy = np.array([gene.get(p) == DECOY_GENE for p in top["prefix"]], bool)
-    near = np.array([gene.get(p) == NEARMISS_GENE for p in top["prefix"]], bool)
-    selected = called & ~decoy & ~near
+    prefixes = [hit["guide"] for hit in primary.values()]
+    decoy = np.array([gene.get(p) == DECOY_GENE for p in prefixes], bool)
+    near = np.array([gene.get(p) == NEARMISS_GENE for p in prefixes], bool)
+    selected = ~decoy & ~near
     real = int(selected.sum())
     if opportunity_profiles:
-        counts = (real, int((called & decoy).sum()))
+        counts = (real, int(decoy.sum()))
         if nearmiss:
-            counts += (int((called & near).sum()),)
+            counts += (int(near.sum()),)
         return {'counts': counts,
-                'opportunities': _prefix_opportunities(top['prefix'], selected, opportunity_profiles)}
+                'opportunities': _prefix_opportunities(prefixes, selected, opportunity_profiles)}
     if nearmiss:
-        return real, int((called & decoy).sum()), int((called & near).sum())
-    return real, int((called & decoy).sum())
+        return real, int(decoy.sum()), int(near.sum())
+    return real, int(decoy.sum())
 
 
 def _flag_decoy_cells(cells: pd.DataFrame, nearmiss: bool = False) -> pd.DataFrame:
@@ -2237,26 +2218,23 @@ def prefix_rule(settings: Mapping[str, Any], *, bases: Sequence[str] = ("G", "T"
         raise ValueError("prefix_rule needs ops_read_mode 'log' or 'raw'; 'auto' chooses it "
                          "per well from the tuning")
     method = chosen["ops_prefix_quality_method"]
-    weighted = method == "weighted_majority"
-    distance_weight = chosen["ops_prefix_distance_weight"] if weighted else "off"
-    decay = float(chosen["ops_prefix_distance_decay_px"])
-    if weighted and distance_weight != "off" and decay <= 0:
-        distance_weight = "off"
-    top_share = (chosen["ops_prefix_weighted_min_share"] if weighted
-                 else 1.0 if method == "recipe_simple" else 0.0)
-    recipe_bleed = bool(chosen["ops_prefix_bleed_in_recipe"] and method == "recipe_simple"
-                        and chosen["ops_read_neighbour_discount"] < 1.0)
+    vote = _vote_rule(
+        method, minority_min_reads=chosen["ops_prefix_minority_min_reads"],
+        distance_weight=chosen["ops_prefix_distance_weight"],
+        decay_px=chosen["ops_prefix_distance_decay_px"],
+        interior_px=chosen["ops_prefix_distance_interior_px"],
+        min_weight=chosen["ops_prefix_distance_min_weight"],
+        weighted_quality=chosen["ops_prefix_weighted_quality"],
+        neighbour_discount=chosen["ops_read_neighbour_discount"],
+        weighted_min_share=chosen["ops_prefix_weighted_min_share"],
+        bleed_in_recipe=chosen["ops_prefix_bleed_in_recipe"])
     return {
         "read_assignment": "cell_mask", "tie": 1.0, "territory": False, "runner_up": False,
         "runner_up_margin": 0.0, "impute": True, "calibration": False, "pixels": False,
         "pixel_read_gate": False, "ring_skipped": RING_SKIPPED,
         "threshold": float(chosen["ops_read_threshold"]), "footprint": 0.0,
         "max_distance": int(chosen["ops_prefix_max_distance"]),
-        "min_fraction": 0.0, "single_read_quality": 0.0, "weight_floor": 0.05,
-        "quality_weighted": bool(weighted and chosen["ops_prefix_weighted_quality"]
-                                 and distance_weight != "distance_only"),
-        "min_top_share": float(top_share), "read_quality_floor": float(
-            chosen["ops_prefix_min_read_quality"]),
+        "read_quality_floor": float(chosen["ops_prefix_min_read_quality"]),
         "decoy_k": int(chosen["ops_prefix_decoy_k"]),
         "fdr_scale": float(chosen["ops_prefix_fdr_scale"]),
         "store_cache": bool(ops_setting(settings, "ops_store_field_cache")),
@@ -2264,15 +2242,7 @@ def prefix_rule(settings: Mapping[str, Any], *, bases: Sequence[str] = ("G", "T"
         "prefix_calls": {"bases": tuple(bases), "crosstalk": chosen["ops_prefix_crosstalk"],
                          "read_mode": mode},
         "values_key": "values_raw" if mode == "raw" else "values",
-        "vote": {"minority_min_reads": 0 if weighted else int(
-                     chosen["ops_prefix_minority_min_reads"]),
-                 "distance_weight": distance_weight, "decay_px": decay,
-                 "interior_px": float(chosen["ops_prefix_distance_interior_px"]),
-                 "min_weight": float(chosen["ops_prefix_distance_min_weight"]),
-                 "neighbour_discount": (float(chosen["ops_read_neighbour_discount"])
-                                        if weighted or recipe_bleed else 1.0),
-                 "drop_neighbour_bleed": recipe_bleed},
-        "method": method, "min_reads": int(chosen["ops_quality_min_reads"]),
+        "method": method, "min_reads": int(chosen["ops_quality_min_reads"]), **vote,
     }
 
 

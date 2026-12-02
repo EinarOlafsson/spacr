@@ -1957,6 +1957,52 @@ def _field_votes(evidence: Mapping[str, np.ndarray], rule: Mapping[str, Any],
             "reads_ambiguous": int(ambiguous.sum())}
 
 
+def vote_field(objects: Sequence[int], targets: Sequence[str], distances: Sequence[int],
+               quality: Sequence[float], rule: Mapping[str, Any], *,
+               gaps: Optional[Sequence[float]] = None, strength: Optional[Sequence[float]] = None,
+               neighbours: Optional[Mapping[int, Any]] = None,
+               evidence: Optional[dict] = None) -> Tuple[Dict[int, dict], frozenset, dict]:
+    """The vote of a field's owned, matched reads under a rule (item 1108).
+
+    The second half of a field's vote, for reads that are already matched:
+    :func:`spacr.ops_sbs.vote_matched_reads` with the rule's weights, quality
+    floor of one read, minority rule and ranking, then the top-share refusal
+    (:func:`_top_share_kept`). The spacer-prefix decode votes here, with
+    :func:`spacr.ops_prefix.prefix_rule`; the barcode decode matches inside
+    :func:`spacr.ops_sbs.vote_mapped_reads`, which ends in the same vote.
+
+    :param objects: one object id per read.
+    :param targets: the matched barcode of each read.
+    :param distances: each read's distance from its target.
+    :param quality: each read's quality.
+    :param rule: a rule with ``min_fraction``, ``single_read_quality``,
+        ``quality_weighted``, ``weight_floor``, ``min_top_share``, optional
+        ``rank_by`` and the vote options in ``vote``
+        (:func:`spacr.ops_prefix.prefix_rule`).
+    :param gaps: each read's distance for the distance weight.
+    :param strength: each read's spot strength (``rank_by`` 'strength').
+    :param neighbours: object -> the objects it touches.
+    :param evidence: the dict the vote tallies are written to; a new one
+        when None.
+    :returns: ``(calls, short_share, tallies)``: the calls of
+        :func:`spacr.ops_sbs.vote_matched_reads` that pass the top share, the
+        objects the share refused, and the tallies (with ``ranked``,
+        ``dropped``, ``flagged``, ``distance_votes`` and ``gaps``).
+    """
+    from .ops_sbs import vote_matched_reads
+
+    tally = evidence if evidence is not None else {}
+    primary = vote_matched_reads(
+        objects, targets, distances, quality, min_fraction=float(rule["min_fraction"]),
+        single_read_quality=float(rule["single_read_quality"]),
+        quality_weighted=bool(rule["quality_weighted"]),
+        weight_floor=float(rule["weight_floor"]), rank_by=rule.get("rank_by", "votes"),
+        gaps=gaps, strength=strength, neighbours=neighbours, evidence=tally, extras=True,
+        **rule["vote"])
+    primary, short = _top_share_kept(primary, tally, float(rule.get("min_top_share") or 0.0))
+    return primary, short, tally
+
+
 def _refusal_counts(refused: Mapping[int, str], owned) -> Dict[str, int]:
     """How many pixel votes of owned objects the bleed gate refused, by reason (item 1044).
 

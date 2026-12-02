@@ -1710,7 +1710,7 @@ def vote_matched_reads(objects: Sequence[int], targets: Sequence[str],
     matched: Counter = Counter()
     full = evidence is not None
     extra = bool(full and extras)
-    keep_quality = full or rank_by == "quality"
+    keep_quality = (full and not extras) or rank_by == "quality"
     for i, (owner, guide, distance) in enumerate(zip(objects, targets, distances)):
         owner = int(owner)
         if distance > 0:
@@ -1734,7 +1734,7 @@ def vote_matched_reads(objects: Sequence[int], targets: Sequence[str],
             qualities[owner][guide].append(float(quality[i]))
         if extra and gaps is not None:
             read_gaps[owner][guide].append(float(gaps[i]))
-        if (full or rank_by == "strength") and strength is not None:
+        if ((full and not extras) or rank_by == "strength") and strength is not None:
             brightest[owner][guide] = max(brightest[owner][guide], float(strength[i]))
     dropped: Dict[int, set] = defaultdict(set)
     if int(minority_min_reads or 0) > 1 or (drop_neighbour_bleed
@@ -1791,7 +1791,7 @@ def vote_matched_reads(objects: Sequence[int], targets: Sequence[str],
         total = sum(tally.values())
         if len(ranked) > 1 and scores[1] == scores[0]:
             continue
-        if top / total < min_fraction:
+        if not total > 0 or top / total < min_fraction:
             continue
         support = exact[owner].get(guide, 0) + corrected[owner].get(guide, 0)
         if support == 1 and best[owner][guide] < single_read_quality:
