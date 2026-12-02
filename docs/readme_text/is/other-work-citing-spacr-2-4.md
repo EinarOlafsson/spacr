@@ -1,1 +1,1 @@
-- [Hydrogen sulfide dynamically upregulates copper uptake and localization.](<https://www.biorxiv.org/content/10.64898/2026.07.30.741779v1>)
+- [Hydrogen sulfide dynamically up-regulates copper uptake and localization.](<https://doi.org/10.1073/pnas.2627760123>)

@@ -932,6 +932,9 @@ def _weighted_counts(reads: pd.DataFrame, *, neighbours: Optional[np.ndarray],
                      min_weight: float, opportunity_profiles=None):
     """Real and decoy cells the weighted majority calls at every weight setting (item 988).
 
+    Each setting is one array vote of the shared core (:func:`_vote_counts`,
+    item 1127) over the same grouped reads.
+
     :param reads: one site's rows with ``cell``, ``status``, ``prefix``,
         ``gene``, ``quality`` and, for a decay length above 0, ``nuc_gap_px``.
     :param neighbours: the site's touching cells (:func:`_touching_cells`).
@@ -946,6 +949,8 @@ def _weighted_counts(reads: pd.DataFrame, *, neighbours: Optional[np.ndarray],
     :returns: ``(decay, discount, quality, 2)`` int64 real and decoy calls,
         or a dict of counts and opportunity grids when profiles are supplied.
     """
+    from .ops_sbs import group_matched_reads
+
     out = np.zeros((len(decay), len(discount), len(quality), 2), np.int64)
     opportunities = {f'opp{d}_{name}': np.zeros(out.shape[:-1], np.int64)
                      for name in (opportunity_profiles or {}) if name != 'guides'
@@ -954,33 +959,32 @@ def _weighted_counts(reads: pd.DataFrame, *, neighbours: Optional[np.ndarray],
     if matched.empty:
         return {'counts': out, 'opportunities': opportunities} if opportunity_profiles else out
     use_bleed = any(float(b) != 1.0 for b in discount)
-    groups = _barcode_groups(matched["cell"].to_numpy(np.int64), matched["prefix"].to_numpy(),
-                             neighbours if use_bleed else None)
-    gene = dict(zip(matched["prefix"].astype(str), matched["gene"]))
-    labels = np.array([gene.get(name) for name in groups["barcodes"]], dtype=object)
-    decoy = labels == DECOY_GENE
-    near = labels == NEARMISS_GENE
+    touching: Optional[Dict[int, set]] = None
+    if use_bleed and neighbours is not None and len(neighbours):
+        touching = {}
+        for cell, other in np.asarray(neighbours, np.int64).reshape(-1, 2).tolist():
+            touching.setdefault(cell, set()).add(other)
+    cells = matched["cell"].to_numpy(np.int64)
+    distance = _read_column(matched, "distance", int, False)
+    grouped = group_matched_reads(cells, matched["prefix"].to_numpy(), distance)
     gap = matched["nuc_gap_px"].to_numpy(float) if "nuc_gap_px" in matched.columns else None
-    q_values = matched["quality"].to_numpy(float)
     for a, length in enumerate(decay):
         for c, q_on in enumerate(quality):
             term, used = _weight_terms(mode, bool(q_on), float(length))
-            per_read = _read_weights(q_values, gap, quality_term=term, decay_px=used,
-                                     interior_px=interior_px, min_weight=min_weight)
-            summed = np.bincount(groups["group"], weights=per_read,
-                                 minlength=len(groups["n"]))
             for b, value in enumerate(discount):
-                called, top = _weighted_decision(_discounted(summed, groups, value),
-                                                 groups, share)
-                top_bc = groups["barcode"][top]
-                is_decoy = decoy[top_bc] & called
-                real = called & ~decoy[top_bc] & ~near[top_bc]
-                out[a, b, c] = (int(real.sum()), int(is_decoy.sum()))
+                rule = _vote_rule("weighted_majority", distance_weight=mode,
+                                  decay_px=used if used > 0 else 0.0, interior_px=interior_px,
+                                  min_weight=min_weight, weighted_quality=term,
+                                  neighbour_discount=float(value), weighted_min_share=share)
+                if gap is None and rule["vote"]["distance_weight"] != "off":
+                    rule["vote"]["distance_weight"] = "off"
+                values = _vote_counts(matched, rule, opportunity_profiles=opportunity_profiles,
+                                      groups=grouped, gaps=gap, neighbours=touching)
+                counts = values['counts'] if opportunity_profiles else values
+                out[a, b, c] = counts[:2]
                 if opportunity_profiles:
-                    values = _prefix_opportunities(groups['barcodes'][top_bc], real,
-                                                    opportunity_profiles)
-                    for key, value in values.items():
-                        opportunities[key][a, b, c] = value
+                    for key, number in values['opportunities'].items():
+                        opportunities[key][a, b, c] = number
     return {'counts': out, 'opportunities': opportunities} if opportunity_profiles else out
 
 
@@ -2173,32 +2177,40 @@ def _called_counts(reads: pd.DataFrame, method: str, nearmiss: bool = False,
 
 
 def _vote_counts(matched: pd.DataFrame, rule: Mapping[str, Any], *, nearmiss: bool = False,
-                 opportunity_profiles=None, calls: Optional[dict] = None):
+                 opportunity_profiles=None, calls: Optional[dict] = None,
+                 groups: Optional[dict] = None, gaps: Optional[np.ndarray] = None,
+                 neighbours: Optional[Mapping[int, Any]] = None):
     """Real, decoy and near-miss cells the shared vote calls from a site's matched reads.
+
+    The vote is the array form of the one core vote (item 1127).
 
     :param matched: the exact and corrected reads inside cells.
     :param rule: a rule with the vote options (:func:`_vote_rule`).
     :param nearmiss: also count the near-miss decoy calls.
     :param opportunity_profiles: optional shared profiles reduced from the winners.
     :param calls: a dict the called cells are written to (cell -> barcode).
+    :param groups: the matched reads grouped once
+        (:func:`spacr.ops_sbs.group_matched_reads`), to vote them under many rules.
+    :param gaps: each read's nucleus distance, for a distance weight.
+    :param neighbours: cell -> touching cells, for the neighbour discount.
     :returns: as :func:`_called_counts`.
     """
     if matched.empty:
         counts = (0, 0, 0) if nearmiss else (0, 0)
         return {'counts': counts, 'opportunities': _prefix_opportunities([], [], opportunity_profiles)} \
             if opportunity_profiles else counts
-    from .ops_decode import vote_field
+    from .ops_decode import vote_field_guides
 
-    primary, _short, _tally = vote_field(
-        matched["cell"].tolist(), matched["prefix"].tolist(),
-        _read_column(matched, "distance", int), _read_column(matched, "quality", float, False),
-        rule, evidence={})
+    called, prefixes = vote_field_guides(
+        matched["cell"].to_numpy(np.int64), matched["prefix"].to_numpy(),
+        _read_column(matched, "distance", int, False), _read_column(matched, "quality", float, False),
+        rule, gaps=gaps, neighbours=neighbours, groups=groups)
     gene = dict(zip(matched["prefix"], matched["gene"]))
-    prefixes = [hit["guide"] for hit in primary.values()]
     if calls is not None:
-        calls.update({int(cell): hit["guide"] for cell, hit in primary.items()})
-    decoy = np.array([gene.get(p) == DECOY_GENE for p in prefixes], bool)
-    near = np.array([gene.get(p) == NEARMISS_GENE for p in prefixes], bool)
+        calls.update(zip(called.tolist(), prefixes.tolist()))
+    labels = {name: gene.get(name) for name in set(prefixes.tolist())}
+    decoy = np.array([labels[p] == DECOY_GENE for p in prefixes.tolist()], bool)
+    near = np.array([labels[p] == NEARMISS_GENE for p in prefixes.tolist()], bool)
     selected = ~decoy & ~near
     real = int(selected.sum())
     if opportunity_profiles:
@@ -4106,67 +4118,58 @@ def _sweep_matched(frame: pd.DataFrame, library: PrefixLibrary, *, metric: str,
     return out
 
 
-def _sweep_tops(matched: pd.DataFrame, max_d: int, qmin: float) -> pd.DataFrame:
-    """Each cell's top barcode at one read filter.
+#: The core vote's ``min_fraction`` of each sweep rule (item 1127): ``maxcount``
+#: calls a unique top barcode, ``purity50`` one that holds half of the reads and
+#: ``purity100`` one that holds all of them.
+_SWEEP_SHARE = {"maxcount": 0.0, "purity50": 0.5, "purity100": 1.0}
+
+
+def _sweep_group(matched: pd.DataFrame, max_d: int, qmin: float) -> Tuple[dict, np.ndarray]:
+    """One read filter's reads grouped by cell and barcode, for the core vote (item 1127).
 
     :param matched: from :func:`_sweep_matched`.
     :param max_d: the largest read distance kept.
     :param qmin: the lowest read quality kept; minus infinity keeps all.
-    :returns: per cell ``site``, ``n`` (reads of the top barcode, ties
-        broken by the alphabetically first barcode), ``second`` (reads of the
-        runner-up, 0 without), ``barcodes``, ``total`` (matched reads) and
-        ``decoy`` (the top barcode is a decoy).
+    :returns: ``(groups, decoy)``: :func:`spacr.ops_sbs.group_matched_reads` of the
+        kept reads (a cell is one object per site) and whether each barcode of
+        ``groups['names']`` is a decoy.
     """
+    from .ops_sbs import group_matched_reads
+
     keep = matched["distance"].to_numpy() <= max_d
     if qmin > -np.inf:
         keep &= matched["quality"].to_numpy() >= qmin
     reads = matched[keep]
-    if reads.empty:
-        return pd.DataFrame(columns=["site", "cell", "n", "second", "barcodes", "total", "decoy"])
-    counts = (reads.groupby(["site", "cell", "prefix"], sort=False)
-              .agg(n=("decoy", "size"), decoy=("decoy", "first")).reset_index())
-    counts = counts.sort_values(["site", "cell", "n", "prefix"],
-                                ascending=[True, True, False, True], kind="mergesort")
-    groups = counts.groupby(["site", "cell"], sort=False)
-    counts["barcodes"] = groups["n"].transform("size")
-    counts["total"] = groups["n"].transform("sum")
-    counts["second"] = groups["n"].shift(-1).fillna(0)
-    return groups.head(1)[["site", "cell", "n", "second", "barcodes", "total",
-                           "decoy"]].reset_index(drop=True)
+    obj = (reads["site"].to_numpy(np.int64) << 32) + reads["cell"].to_numpy(np.int64)
+    groups = group_matched_reads(obj, reads["prefix"].to_numpy(),
+                                 reads["distance"].to_numpy(np.int64))
+    flagged = set(reads.loc[reads["decoy"].to_numpy(bool), "prefix"].astype(str))
+    return groups, np.array([name in flagged for name in groups["names"]], bool)
 
 
-def _sweep_called(tops: pd.DataFrame, min_reads: int, rule: str) -> pd.Series:
-    """Which cells one configuration calls.
+def _sweep_site_counts(groups: dict, decoy: np.ndarray, min_reads: int, rule: str,
+                       sites: Sequence[int]) -> Tuple[np.ndarray, np.ndarray]:
+    """Real and decoy calls per site: one array vote of the shared core per configuration.
 
-    :param tops: from :func:`_sweep_tops`.
+    :param groups: from :func:`_sweep_group`.
+    :param decoy: from :func:`_sweep_group`.
     :param min_reads: the top barcode's fewest reads.
     :param rule: one of :data:`FDR_SWEEP_RULES`.
-    :returns: a boolean per row of ``tops``.
-    """
-    keep = tops["n"] >= min_reads
-    if rule == "purity100":
-        return keep & (tops["barcodes"] == 1)
-    keep &= tops["n"] > tops["second"]
-    if rule == "purity50":
-        keep &= 2 * tops["n"] >= tops["total"]
-    return keep
-
-
-def _sweep_site_counts(tops: pd.DataFrame, called: pd.Series,
-                       sites: Sequence[int]) -> Tuple[np.ndarray, np.ndarray]:
-    """Real and decoy calls per site.
-
-    :param tops: from :func:`_sweep_tops`.
-    :param called: from :func:`_sweep_called`.
     :param sites: the sites, in output order.
     :returns: ``(real, decoy)`` arrays over ``sites``.
     """
-    hit = tops[called.to_numpy(bool)]
-    decoy = hit["decoy"].to_numpy(bool)
-    real = pd.Series(~decoy).groupby(hit["site"].to_numpy()).sum()
-    fake = pd.Series(decoy).groupby(hit["site"].to_numpy()).sum()
+    from .ops_sbs import vote_matched_arrays
+
+    vote = vote_matched_arrays((), (), (), np.zeros(groups["n"]), min_fraction=_SWEEP_SHARE[rule],
+                               single_read_quality=0.0, min_support=int(min_reads),
+                               groups=groups)
+    hit = vote.called
+    site = vote.owners[hit] >> 32
+    fake = decoy[vote.guide[hit]]
+    real = pd.Series(~fake).groupby(site).sum()
+    drawn = pd.Series(fake).groupby(site).sum()
     return (real.reindex(list(sites), fill_value=0).to_numpy(np.int64),
-            fake.reindex(list(sites), fill_value=0).to_numpy(np.int64))
+            drawn.reindex(list(sites), fill_value=0).to_numpy(np.int64))
 
 
 def _sweep_strictness(row: Mapping[str, Any]) -> Tuple[float, ...]:
@@ -4360,11 +4363,11 @@ def fdr_sweep(reads: Any, cells: Any, library: PrefixLibrary,
                             ) if finite.size else [-np.inf]
         for max_d in chosen["ops_fdr_sweep_max_distance"]:
             for qi, qmin in enumerate(cuts[name]):
-                tops = _sweep_tops(matched[name], max_d, qmin)
+                grouped, is_decoy = _sweep_group(matched[name], max_d, qmin)
                 for min_reads in chosen["ops_fdr_sweep_min_reads"]:
                     for rule in chosen["ops_fdr_sweep_rules"]:
-                        real, decoy = _sweep_site_counts(
-                            tops, _sweep_called(tops, min_reads, rule), sites)
+                        real, decoy = _sweep_site_counts(grouped, is_decoy, min_reads, rule,
+                                                         sites)
                         per_site[(name, max_d, min_reads, rule, qmin)] = (real, decoy)
                         for i, site in enumerate(sites):
                             rows.append({"method": name, "max_d": max_d,
@@ -4420,9 +4423,10 @@ def fdr_sweep(reads: Any, cells: Any, library: PrefixLibrary,
                     shuffles[(name, seed)] = _sweep_matched(frames[name], shuffled_lib,
                                                             metric=metric, max_distance=reach,
                                                             decoy=False)
-                tops = _sweep_tops(shuffles[(name, seed)], int(best["max_d"]), best["qmin"])
-                called, _ = _sweep_site_counts(
-                    tops, _sweep_called(tops, int(best["min_reads"]), best["rule"]), sites)
+                grouped, is_decoy = _sweep_group(shuffles[(name, seed)], int(best["max_d"]),
+                                                 best["qmin"])
+                called, _ = _sweep_site_counts(grouped, is_decoy, int(best["min_reads"]),
+                                               best["rule"], sites)
                 shuffled.append(called[rep_idx].astype(float))
             rate = (shuffle_call_rate(np.mean(shuffled, axis=0), rep_cells)
                     if shuffled else None)

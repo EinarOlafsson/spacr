@@ -1957,11 +1957,51 @@ def _field_votes(evidence: Mapping[str, np.ndarray], rule: Mapping[str, Any],
             "reads_ambiguous": int(ambiguous.sum())}
 
 
+def _array_vote(objects, targets, distances, quality, rule, *, gaps=None, strength=None,
+                neighbours=None, groups=None):
+    """The array vote of a rule and the objects its top share keeps (item 1127).
+
+    :param objects: as :func:`vote_field`; the other parameters too.
+    :returns: ``(vote, keep, short)``: the :class:`spacr.ops_sbs.ArrayVote`, a boolean per
+        voting object for the top share (None keeps all) and the objects below it.
+    """
+    from .ops_sbs import vote_matched_arrays
+
+    vote = vote_matched_arrays(
+        objects, targets, distances, quality, min_fraction=float(rule["min_fraction"]),
+        single_read_quality=float(rule["single_read_quality"]),
+        quality_weighted=bool(rule["quality_weighted"]),
+        weight_floor=float(rule["weight_floor"]), rank_by=rule.get("rank_by", "votes"),
+        gaps=gaps, strength=strength, neighbours=neighbours, groups=groups, **rule["vote"])
+    share = float(rule.get("min_top_share") or 0.0)
+    if share <= 0:
+        return vote, None, frozenset()
+    floor = share - _SHARE_TOLERANCE
+    return vote, ~(vote.share < floor), vote.short_share(floor)
+
+
+def vote_field_guides(objects, targets, distances, quality, rule, *, gaps=None, neighbours=None,
+                      groups=None) -> Tuple[np.ndarray, np.ndarray]:
+    """The called objects and their guides, without call dicts (item 1127).
+
+    The same vote as :func:`vote_field` with ``tallies`` False, for callers that
+    only count: no per-call dict is built.
+
+    :param objects: as :func:`vote_field`; the other parameters too.
+    :returns: ``(objects, guides)`` of the calls, in ascending object order.
+    """
+    vote, keep, _short = _array_vote(objects, targets, distances, quality, rule, gaps=gaps,
+                                     neighbours=neighbours, groups=groups)
+    take = vote.called if keep is None else vote.called & keep
+    return vote.owners[take], vote.names[vote.guide[take]]
+
+
 def vote_field(objects: Sequence[int], targets: Sequence[str], distances: Sequence[int],
                quality: Sequence[float], rule: Mapping[str, Any], *,
                gaps: Optional[Sequence[float]] = None, strength: Optional[Sequence[float]] = None,
                neighbours: Optional[Mapping[int, Any]] = None,
-               evidence: Optional[dict] = None) -> Tuple[Dict[int, dict], frozenset, dict]:
+               evidence: Optional[dict] = None, tallies: bool = True,
+               groups: Optional[dict] = None) -> Tuple[Dict[int, dict], frozenset, dict]:
     """The vote of a field's owned, matched reads under a rule (item 1108).
 
     The second half of a field's vote, for reads that are already matched:
@@ -1984,6 +2024,11 @@ def vote_field(objects: Sequence[int], targets: Sequence[str], distances: Sequen
     :param neighbours: object -> the objects it touches.
     :param evidence: the dict the vote tallies are written to; a new one
         when None.
+    :param tallies: False votes in array form (:func:`spacr.ops_sbs.vote_matched_arrays`,
+        item 1127) and keeps no tallies, for callers that only count calls; the
+        calls and the refused objects are the same.
+    :param groups: with ``tallies`` False, the reads grouped once
+        (:func:`spacr.ops_sbs.group_matched_reads`) for many votes of the same reads.
     :returns: ``(calls, short_share, tallies)``: the calls of
         :func:`spacr.ops_sbs.vote_matched_reads` that pass the top share, the
         objects the share refused, and the tallies (with ``ranked``,
@@ -1991,6 +2036,10 @@ def vote_field(objects: Sequence[int], targets: Sequence[str], distances: Sequen
     """
     from .ops_sbs import vote_matched_reads
 
+    if not tallies:
+        vote, keep, short = _array_vote(objects, targets, distances, quality, rule, gaps=gaps,
+                                        strength=strength, neighbours=neighbours, groups=groups)
+        return vote.calls(keep), short, {}
     tally = evidence if evidence is not None else {}
     primary = vote_matched_reads(
         objects, targets, distances, quality, min_fraction=float(rule["min_fraction"]),
