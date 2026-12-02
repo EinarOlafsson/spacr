@@ -362,7 +362,8 @@ def decode_rule(settings: Mapping[str, Any]) -> Dict[str, Any]:
         "store_cache": (_flag(settings, "ops_store_field_cache")
                         or _flag(settings, "ops_decode_qc")
                         or _qc_panel_flag(settings, "ops_decode_qc_bleed_panel")
-                        or _qc_panel_flag(settings, "ops_decode_qc_depth_curve")),
+                        or _qc_panel_flag(settings, "ops_decode_qc_depth_curve")
+                        or _qc_panel_flag(settings, "ops_genotype_auto")),
         "cache_floor": _number(settings, "ops_read_cache_floor"),
         "features": _flag(settings, "ops_decode_qc"),
     }
@@ -2053,21 +2054,23 @@ def vote_field(objects: Sequence[int], targets: Sequence[str], distances: Sequen
 
 
 #: The sweep axes of item 1109: ``Q`` the read quality floor, ``T`` the top
-#: share of the vote, ``M`` the ring owner's margin.
-REVOTE_AXES = ("Q", "T", "M")
+#: share of the vote, ``M`` the ring owner's margin and, on the prefix path
+#: only, ``R`` the fewest reads a minority barcode needs.
+REVOTE_AXES = ("Q", "T", "M", "R")
 
 
 def revote_axis_key(rule: Mapping[str, Any], name: str) -> Tuple[Optional[str], str]:
     """The rule key a revote axis moves, on the barcode and on the prefix path (item 1108).
 
     :param rule: from :func:`decode_rule` or :func:`spacr.ops_prefix.prefix_rule`.
-    :param name: ``'Q'``, ``'T'`` or ``'M'`` (:data:`REVOTE_AXES`).
+    :param name: ``'Q'``, ``'T'``, ``'M'`` or ``'R'`` (:data:`REVOTE_AXES`).
     :returns: ``(key, reason)``: ``Q`` is ``single_read_quality`` on the barcode
         path and ``read_quality_floor`` on the prefix path (two different floors
         that keep their own meaning), ``T`` is ``min_top_share`` on both, ``M`` is
         ``ring.margin`` on the barcode path and has no key on the prefix path,
-        whose objects are phenotype cell masks. A missing key comes with the
-        reason the axis is dropped.
+        whose objects are phenotype cell masks. ``R`` is ``vote.minority_min_reads``
+        on the prefix path, whose minority rule has no barcode-path twin. A
+        missing key comes with the reason the axis is dropped.
     :raises ValueError: for another name.
     """
     prefix = rule.get("prefix_calls") is not None
@@ -2081,6 +2084,10 @@ def revote_axis_key(rule: Mapping[str, Any], name: str) -> Tuple[Optional[str], 
         if rule.get("ring"):
             return "ring.margin", ""
         return None, str(rule.get("ring_skipped") or "the ring owner is off")
+    if name == "R":
+        if prefix:
+            return "vote.minority_min_reads", ""
+        return None, "the minority rule belongs to the prefix path"
     raise ValueError(f"a revote axis is one of {list(REVOTE_AXES)}; got {name!r}")
 
 
@@ -2097,6 +2104,8 @@ def _rule_at(rule: Mapping[str, Any], keys: Sequence[str], values: Sequence[floa
     for key, value in zip(keys, values):
         if key == "ring.margin":
             point["ring"] = {**rule["ring"], "margin": float(value)}
+        elif key == "vote.minority_min_reads":
+            point["vote"] = {**rule["vote"], "minority_min_reads": int(round(value))}
         else:
             point[key] = float(value)
     return point
@@ -2105,8 +2114,9 @@ def _rule_at(rule: Mapping[str, Any], keys: Sequence[str], values: Sequence[floa
 def revote_grid(paths: Sequence[str], rule: Mapping[str, Any], library: Any, decoys: Sequence[str],
                 axes: Mapping[str, Sequence[float]], *, crosstalk: str = "none",
                 cells: Optional[Tuple[str, str]] = None, workers: int = 1,
-                keep_calls: bool = False, metric: str = "hamming") -> Dict[str, Any]:
-    """Revote every stored field at every grid point of the Q, T and M axes (item 1108).
+                keep_calls: bool = False, metric: str = "hamming",
+                on_point=None) -> Dict[str, Any]:
+    """Revote every stored field at every grid point of the Q, T, M and R axes (item 1108).
 
     Each field cache is read once; each grid point is one vote of the shared
     core, on the barcode path (:func:`field_calls`) and on the prefix path
@@ -2126,6 +2136,10 @@ def revote_grid(paths: Sequence[str], rule: Mapping[str, Any], library: Any, dec
     :param workers: reserved; fields are voted one at a time.
     :param keep_calls: also return the called objects of every point.
     :param metric: the match metric (prefix path).
+    :param on_point: ``on_point(site_index, grid_index, point_rule, hit, evidence)``
+        called after each vote, ``hit`` being the :func:`field_calls` result
+        (barcode path) or the ``{object: barcode}`` calls (prefix path); item 1109
+        measures its errors here, on the one vote.
     :returns: ``axes`` (name -> values moved), ``dropped`` (name -> reason),
         ``keys`` (name -> rule key), ``counts`` (``[site, *axes, (real, decoy)]``),
         ``nuclei`` (owned objects per site) and, with ``keep_calls``, ``calls``
@@ -2179,6 +2193,8 @@ def revote_grid(paths: Sequence[str], rule: Mapping[str, Any], library: Any, dec
                 nuclei[i] = int(found["nuclei"])
                 hit = {int(o): c["guide"] for o, c in found["calls"].items()}
             counts[(i,) + index] = (real, decoy)
+            if on_point is not None:
+                on_point(i, index, point, hit if prefix else found, evidence)
             if keep_calls:
                 kept[(i, index)] = hit
     out = {"axes": dict(zip(names, grids)), "dropped": dropped, "keys": dict(zip(names, keys)),
@@ -6971,6 +6987,10 @@ def run_decode_qc(db: str, plate: str, wells: Sequence[str],
         from .ops_decode_qc_panels import run_qc_panels
 
         report["qc_panels"] = run_qc_panels(db, plate, wells, settings, library, folder)
+    if _flag_or(settings, "ops_genotype_auto"):
+        from .ops_auto_genotype import run_auto_genotype_plate
+
+        report["auto_genotyping"] = run_auto_genotype_plate(db, plate, wells, settings, library)
     return report
 
 

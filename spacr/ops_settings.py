@@ -290,6 +290,14 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ring_require_cell_label": True,
     "ops_ring_core_empty": True,
     "ops_ring_bleed_gate": False,
+    "ops_genotype_auto": False,
+    "ops_err_decoy": True,
+    "ops_err_split": True,
+    "ops_err_silver": True,
+    "ops_auto_reps": 2000,
+    "ops_auto_seed": 1,
+    "ops_auto_fdr_scale": 1.2998,
+    "ops_auto_min_silver": 100,
     "ops_decode_pixel_fallback": False,
     "ops_pixel_read_gate": True,
     "ops_pixel_percentile": 97.0,
@@ -979,6 +987,14 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ring_require_cell_label": bool,
     "ops_ring_core_empty": bool,
     "ops_ring_bleed_gate": bool,
+    "ops_genotype_auto": bool,
+    "ops_err_decoy": bool,
+    "ops_err_split": bool,
+    "ops_err_silver": bool,
+    "ops_auto_reps": int,
+    "ops_auto_seed": int,
+    "ops_auto_fdr_scale": (float, int),
+    "ops_auto_min_silver": int,
     "ops_decode_pixel_fallback": bool,
     "ops_pixel_read_gate": bool,
     "ops_pixel_percentile": (float, int),
@@ -1475,6 +1491,10 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_ring_owner", "ops_ring_margin_px", "ops_ring_min_px", "ops_ring_max_px",
         "ops_ring_max_reads", "ops_ring_require_cell_label", "ops_ring_core_empty",
         "ops_ring_bleed_gate",
+    ],
+    "Auto genotyping α": [
+        "ops_genotype_auto", "ops_err_decoy", "ops_err_split", "ops_err_silver",
+        "ops_auto_reps", "ops_auto_seed", "ops_auto_fdr_scale", "ops_auto_min_silver",
     ],
     "Pixel fallback": [
         "ops_decode_pixel_fallback", "ops_pixel_read_gate",
@@ -4091,6 +4111,40 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_ring_bleed_gate":
         "(bool) - Also refuse a ring read whose guide is the read call of "
         "the next-nearest nucleus, a likely bleed read. Default False. Alpha.",
+    "ops_genotype_auto":
+        "(bool) - Capped auto-genotyping (item 1109). After the decode, vote the "
+        "stored field caches again over the read quality floor, the top-share "
+        "gate and the ring margin (on the spacer-prefix path the fewest reads of "
+        "a minority barcode), measure the decoy FDR, the split-read disagreement "
+        "and the silver k0 error of every setting, and report the setting with "
+        "the most single-gene yield whose every error is at or below the smaller "
+        "of its error at its knee and at the defaults. Nothing is applied: the "
+        "choice, the per-setting table and the figure are written to "
+        "results/ops_auto_genotype, and the defaults stay. Turns on "
+        "ops_store_field_cache. Default False. Alpha.",
+    "ops_err_decoy":
+        "(bool) - Auto-genotyping measures and caps the decoy FDR "
+        "(100 x ops_auto_fdr_scale / k x decoy / real calls). Default True. Alpha.",
+    "ops_err_split":
+        "(bool) - Auto-genotyping measures and caps the split-read disagreement "
+        "(needs tile overlaps; absent on the spacer-prefix path). Default True. Alpha.",
+    "ops_err_silver":
+        "(bool) - Auto-genotyping measures the silver k0 error, the share of silver "
+        "cells called as another guide once their own reads are taken away; it caps "
+        "the choice only when its 95 % interval lies beyond the interval of the "
+        "setting the other caps choose. Default True. Alpha.",
+    "ops_auto_reps":
+        "(int) - Bootstrap replicates of the 95 % intervals of auto-genotyping, "
+        "resampling fields. Default 2000. Alpha.",
+    "ops_auto_seed":
+        "(int) - Seed of the auto-genotyping bootstrap. Default 1. Alpha.",
+    "ops_auto_fdr_scale":
+        "(float) - The calibration of a decoy match to a wrong real match in the "
+        "decoy FDR of auto-genotyping; never below 1. Default 1.2998. Alpha.",
+    "ops_auto_min_silver":
+        "(int) - The fewest silver cells auto-genotyping needs to measure the silver "
+        "k0 error; below it the error is skipped and the report says so. "
+        "Default 100. Alpha.",
     "ops_prefix_bleed_in_recipe":
         "(bool) - Under ops_prefix_quality_method 'recipe_simple', ignore a "
         "minority barcode that has the most reads in a touching cell when "

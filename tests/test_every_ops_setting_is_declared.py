@@ -203,6 +203,9 @@ def test_the_engine_reads_every_setting_the_panel_offers(declared):
     # 1123: the cluster_search phase reads the ops_cluster_search_* settings in ops_cluster_search.
     from spacr import ops_cluster_search
 
+    # 1109: auto-genotyping reads the ops_err_* and ops_auto_* settings in ops_auto_genotype.
+    from spacr import ops_auto_genotype
+
     # 960: the prefix_grid_search phase reads the ops_grid_* settings in
     # ops_grid_search.
     # 968: the power_sim phase reads the ops_power_sim settings in power_ops.
@@ -215,7 +218,8 @@ def test_the_engine_reads_every_setting_the_panel_offers(declared):
                                gene_measurement_compare, cpg_cropped,
                                ops_prefix, voyager3, ops_grid_search, power_ops,
                                ops_feature_info, ops_insitu, cpg_measure,
-                               ops_cell_cycle, ops_maxproj, ops_cluster_search))
+                               ops_cell_cycle, ops_maxproj, ops_cluster_search,
+                               ops_auto_genotype))
     source += inspect.getsource(ome_zarr_convert.upgrade_ngff)
     unread = sorted(key for key in keys if f'"{key}"' not in source)
     assert not unread, f"in the OPS panel and never read by the engine: {unread}"
