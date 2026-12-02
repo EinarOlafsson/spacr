@@ -395,6 +395,9 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_ring_owner", "ops_ring_margin_px", "ops_ring_min_px", "ops_ring_max_px",
     "ops_ring_max_reads", "ops_ring_require_cell_label", "ops_ring_core_empty",
     "ops_ring_bleed_gate",
+    # Item 1109 (alpha): capped auto-genotyping (off by default; schema row if one is needed: 1003).
+    "ops_genotype_auto", "ops_err_decoy", "ops_err_split", "ops_err_silver",
+    "ops_auto_reps", "ops_auto_seed", "ops_auto_fdr_scale", "ops_auto_min_silver",
     # L5 audit, schema 965: the ring of the outside profiling family.
     "profile_outside_rule", "ops_ph_profile_outside_rule",
     # Merge 4: one size-filter boundary rule; the legacy rule is kept for old files.

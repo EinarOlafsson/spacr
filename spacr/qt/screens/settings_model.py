@@ -3079,6 +3079,11 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "Alpha: a nucleus with no read in its core may take a few reads from "
         "the ring around it, when the next nucleus is clearly farther and "
         "the SBS cell label agrees. Off by default, which decodes as before.",
+    "AUTO GENOTYPING Α":
+        "Alpha: after the decode, vote the stored field caches again over the "
+        "read quality floor, the top-share gate and the ring margin, and report "
+        "the setting with the most single-gene yield whose decoy, split-read and "
+        "silver errors stay at or below their caps. Reports only; off by default.",
     "PIXEL FALLBACK":
         "For a nucleus no read reached, call the brightest nearby pixels "
         "like reads, with its own percentile, radius, pixel count, share and "
