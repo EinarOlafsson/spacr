@@ -456,6 +456,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_stage_dir": None,
     "ops_ph_stage_ahead": 48,
     "ops_ph_stage_threads": 4,
+    "ops_ph_segment_overlap": False,
     "ops_ph_measure_gpu_check": True,
     "ops_archive_root": None,
     "ops_archive_verify": 'md5',
@@ -1123,6 +1124,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ph_stage_dir": (str, type(None)),
     "ops_ph_stage_ahead": int,
     "ops_ph_stage_threads": int,
+    "ops_ph_segment_overlap": bool,
     "ops_ph_measure_gpu_check": bool,
     "ops_archive_root": (str, type(None)),
     "ops_archive_verify": str,
@@ -1369,7 +1371,8 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_gpu", "n_workers", "ops_deterministic_blas", "ops_blas_threads",
         "ops_ph_pipeline", "ops_ph_measure_workers", "ops_ph_measure_gpu",
         "ops_ph_measure_gpu_check", "ops_ph_stage_dir", "ops_ph_stage_ahead",
-        "ops_ph_stage_threads", "ops_gpu_admission", "ops_gpu_idle_checks",
+        "ops_ph_stage_threads", "ops_ph_segment_overlap", "ops_gpu_admission",
+        "ops_gpu_idle_checks",
         "ops_gpu_min_process_mib", "ops_gpu_vram_cap_gb",
         "ops_gpu_ignore_process_patterns", "ops_stress_report",
         "ops_feature_screen_device", "ops_ph_granularity_subsample",
@@ -4671,6 +4674,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(int) - How many phenotype fields are read into ops_ph_stage_dir "
         "at once. More threads keep the measurement fed from slow storage "
         "but load the disk and network harder. Default 4. Alpha.",
+    "ops_ph_segment_overlap":
+        "(bool) - On the GPU, keep the card busy during ph_segment: the next "
+        "field is read ahead on a helper thread, the mask tracing of each "
+        "Cellpose call runs on a second thread while the next network call "
+        "starts, and pairing and writing the masks run on a third thread. "
+        "The masks are those of the serial run (same calls, same options). "
+        "Holds about two more fields in memory. Off (default) segments one "
+        "call after another, as before.",
     "ops_ph_measure_gpu_check":
         "(bool) - With ops_ph_measure_gpu on, measure the first field on "
         "the card and on the CPU before the run and report the columns that "
