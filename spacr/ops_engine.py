@@ -12066,7 +12066,10 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
     run_id = _ph_tables_run_id(settings, plate, chosen)
     store._rebuild(folder, [], plate=plate, wells=[])  # the older measurements.db only
     for _well in dict.fromkeys(str(w) for w in wells):
-        store.drop_well_outputs(destination, plate, _well, "ph_tables")
+        # Item 1125: only this phase's own tables; the aggregate tables (cells_*,
+        # guides_*, genes_*, funnel_*) hold the genotypes this phase joins.
+        store.drop_well_outputs(destination, plate, _well, "ph_tables",
+                                only=[*_PH_TABLE_COMPARTMENTS, "cell_wide", "image"])
     counts: Dict[str, int] = {}
     wells_report: Dict[str, Any] = {}
     total = copies = 0

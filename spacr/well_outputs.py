@@ -167,7 +167,8 @@ def well_outputs(dst: str, plate: str, well: str,
     return out
 
 
-def drop_well_outputs(dst: str, plate: str, well: str, kind: str) -> List[str]:
+def drop_well_outputs(dst: str, plate: str, well: str, kind: str,
+                      only: Optional[Sequence[str]] = None) -> List[str]:
     """Remove one kind of output of one well, leaving every other well and kind.
 
     Safe while another process writes other wells: store tables are removed
@@ -178,12 +179,19 @@ def drop_well_outputs(dst: str, plate: str, well: str, kind: str) -> List[str]:
     and folders belong to the well alone.
 
     :param kind: as in :func:`well_outputs`.
+    :param only: when given, remove only these locations of the kind (store
+        table names or paths). The ``ph_tables`` phase passes its own tables,
+        so the aggregate tables of item 1078 (``cells_*`` and the others),
+        which the phase reads its genotypes from, are kept (item 1125).
     :returns: the locations removed (paths or table names), as listed.
     :raises ValueError: ``kind`` is not one of the kinds.
     """
     _check_kind(kind)
     dst, plate, well = os.path.abspath(os.fspath(dst)), str(plate), str(well)
     held = well_outputs(dst, plate, well, kind)
+    if only is not None:
+        keep = {str(loc) for loc in only}
+        held = [(k, loc) for k, loc in held if loc in keep]
     tables = [loc for _, loc in held if not os.path.isabs(loc)]
     if tables:
         from .store import _drop_tables

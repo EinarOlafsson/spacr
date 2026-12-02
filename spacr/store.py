@@ -6959,8 +6959,8 @@ def well_outputs(dst, plate, well, kind=None, *, store=None):
     return _impl(dst, plate, well, kind, store=store)
 
 
-def drop_well_outputs(dst, plate, well, kind):
-    """Remove one kind of output of one well only (item 1094).
+def drop_well_outputs(dst, plate, well, kind, only=None):
+    """Remove one kind of output of one well only (item 1094); ``only`` limits it to those locations (item 1125).
 
     Public; takes the register lock for store tables and the ledger lock for
     plate-store labels, so it is safe while another process writes other
@@ -6968,7 +6968,7 @@ def drop_well_outputs(dst, plate, well, kind):
     """
     from .well_outputs import drop_well_outputs as _impl
 
-    return _impl(dst, plate, well, kind)
+    return _impl(dst, plate, well, kind, only=only)
 
 
 __all__ += ["well_outputs", "drop_well_outputs"]
