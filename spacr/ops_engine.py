@@ -17268,7 +17268,8 @@ def _wants_decode_qc(settings: Mapping[str, Any], phases: Sequence[str]) -> bool
     return "decode" in phases and (_flag_or(settings, "ops_decode_qc")
                                    or _flag_or(settings, "ops_genotype_confidence")
                                    or _flag_or(settings, "ops_decode_qc_bleed_panel")
-                                   or _flag_or(settings, "ops_decode_qc_depth_curve"))
+                                   or _flag_or(settings, "ops_decode_qc_depth_curve")
+                                   or _flag_or(settings, "ops_genotype_auto"))
 
 
 def _decoded_wells(db: str, plate: str, wells) -> List[str]:

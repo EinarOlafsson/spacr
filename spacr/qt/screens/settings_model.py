@@ -2358,7 +2358,7 @@ _APP_CATEGORY_PARENTS["ops"] = {
         "Stitching", "Placement seeds", "Nuclei segmentation")},
     **{title: "OPS decoding" for title in (
         "Spot detection & registration", "Base calling", "Read assignment",
-        "SBS cells α", "Ring owner α", "Pixel fallback", "Decoys & auto thresholds",
+        "SBS cells α", "Ring owner α", "Auto genotyping α", "Pixel fallback", "Decoys & auto thresholds",
         "Call quality & confidence", "Spacer-prefix library",
         "Spacer-prefix FDR & tuning", "Prefix FDR sweep", "Grid search",
         "Comparison with other pipelines")},
