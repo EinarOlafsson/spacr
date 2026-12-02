@@ -299,12 +299,13 @@ def test_the_settings_defaults_are_the_engine_defaults():
 
 
 @pytest.fixture(scope="module")
-def decoded(tmp_path_factory):
+def decoded(tmp_path_factory, request):
     """The synthetic well of the end-to-end test, decoded under rule (a) + S2
     in float64 with the diagnostics on, and again with the defaults."""
     import tests.test_the_ops_engine_runs_a_well_end_to_end as base
 
     monkeypatch = pytest.MonkeyPatch()
+    request.addfinalizer(monkeypatch.undo)  # undone even if setup fails (item 1124)
     monkeypatch.setattr(ops_engine, "_RASTER_OVERLAP", base.OVERLAP)
     monkeypatch.setitem(ops_settings.OPS_DEFAULTS, "ops_raster_overlap", base.OVERLAP)
     monkeypatch.setattr(ops_engine, "_WINDOW", 256)
@@ -341,7 +342,6 @@ def decoded(tmp_path_factory):
             shutil.copytree(folder, root / f"diagnostics_{name}")
             shutil.rmtree(folder)
     yield out, root
-    monkeypatch.undo()
 
 
 def test_the_old_and_new_defaults_give_the_same_calls(decoded):

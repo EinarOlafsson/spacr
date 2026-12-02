@@ -320,11 +320,12 @@ def test_a_settings_file_from_before_939_reruns_on_manual_thresholds(tmp_path):
 
 
 @pytest.fixture(scope="module")
-def auto_run(tmp_path_factory):
+def auto_run(tmp_path_factory, request):
     """The synthetic well of item 873's tests, decoded manual and auto."""
     import tests.test_the_ops_engine_runs_a_well_end_to_end as base
 
     monkeypatch = pytest.MonkeyPatch()
+    request.addfinalizer(monkeypatch.undo)  # undone even if setup fails (item 1124)
     monkeypatch.setattr(ops_engine, "_RASTER_OVERLAP", base.OVERLAP)
     monkeypatch.setitem(ops_settings.OPS_DEFAULTS, "ops_raster_overlap", base.OVERLAP)
     monkeypatch.setattr(ops_engine, "_WINDOW", 256)
@@ -350,7 +351,6 @@ def auto_run(tmp_path_factory):
                                 "ops_decode_auto_tune_fraction": 0.5},
                                phases=("decode",), library=library)
     yield manual, auto, loose, settings, library
-    monkeypatch.undo()
 
 
 def test_the_engine_writes_the_chosen_thresholds_per_well(auto_run):

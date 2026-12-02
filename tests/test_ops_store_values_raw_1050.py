@@ -48,11 +48,12 @@ def _caches(out):
 
 
 @pytest.fixture(scope="module")
-def runs(tmp_path_factory):
+def runs(tmp_path_factory, request):
     """The item-873 synthetic well decoded with manual thresholds three ways."""
     import tests.test_the_ops_engine_runs_a_well_end_to_end as base
 
     monkeypatch = pytest.MonkeyPatch()
+    request.addfinalizer(monkeypatch.undo)  # undone even if setup fails (item 1124)
     monkeypatch.setattr(ops_engine, "_RASTER_OVERLAP", base.OVERLAP)
     monkeypatch.setitem(ops_settings.OPS_DEFAULTS, "ops_raster_overlap", base.OVERLAP)
     monkeypatch.setattr(ops_engine, "_WINDOW", 256)
@@ -79,7 +80,6 @@ def runs(tmp_path_factory):
                            library=library, **({"phases": phases} if phases else {}))
         outs[name] = out
     yield outs
-    monkeypatch.undo()
 
 
 def test_the_default_is_off():
