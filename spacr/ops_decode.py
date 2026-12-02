@@ -864,6 +864,10 @@ def _call(values: np.ndarray, rule: Mapping[str, Any], library: Sequence[str],
     """
     from .ops_sbs import _raw_called_bases, called_bases, library_calibrated_bases
 
+    if rule.get("prefix_calls") is not None:
+        from .ops_prefix import _prefix_called
+
+        return _prefix_called(values, **rule["prefix_calls"])
     if len(values) == 0:
         cycles = values.shape[1] if values.ndim == 3 else 0
         return (np.zeros((0, cycles, 4), np.float32), [],
@@ -1751,6 +1755,82 @@ def _nucleus_first_calls(evidence: Mapping[str, np.ndarray], rule: Mapping[str, 
     return out
 
 
+def field_reads(evidence: Mapping[str, np.ndarray], rule: Mapping[str, Any],
+                library: Sequence[str], matcher, *, threshold: float, footprint: float,
+                max_distance: int, min_fraction: float, single_read_quality: float,
+                crosstalk: str) -> Dict[str, Any]:
+    """The reads of one field and who owns them: the first half of a field's vote (item 1108).
+
+    The one read stage of both decodes. A spot is a read when its strength
+    is above ``threshold`` and, with the rule's ``read_quality_floor``
+    (``ops_prefix_min_read_quality``, 0 for none), its quality reaches the
+    floor. The reads are called (:func:`_call`, or the spacer-prefix calling
+    when the rule has ``prefix_calls``), given to the object they lie in
+    (:func:`spacr.point_ownership.ownership_of`), and, under the ring owner,
+    the ring reads are admitted.
+
+    :param evidence: from :func:`field_evidence`, a field cache, or
+        :func:`spacr.ops_prefix.prefix_field_evidence`.
+    :param rule: from :func:`decode_rule` or :func:`spacr.ops_prefix.prefix_rule`.
+    :param library: the guide barcodes.
+    :param matcher: from :func:`matcher_for`; the ring owner's bleed gate
+        votes with it.
+    :param threshold: the read threshold on the spot strength.
+    :param footprint: how far beyond a boundary a read may lie, in pixels.
+    :param max_distance: the mismatches a read may carry (for the ring gate).
+    :param min_fraction: the share of the votes the guide must hold (ditto).
+    :param single_read_quality: the quality a one-read guide needs (ditto).
+    :param crosstalk: the unmixing method.
+    :returns: ``rule`` (with the neighbour sets added), ``strength`` (of every
+        spot), ``selected`` (boolean per spot: the reads), ``codes``,
+        ``quality``, ``data`` and ``margin`` of the reads, their ``gap``,
+        ``first`` (nearest object id) and ``owned_first``, the ownership
+        ``near``, ``ambiguous`` and ``own``, ``ring`` (the ring owner's
+        record or None), ``rows`` (the reads an object owns), ``objects``
+        (their ids) and ``distance`` (the mismatches the vote allows).
+    """
+    _check_read_assignment(evidence, rule)
+    rule = _rule_with_pixel_neighbours(
+        _rule_with_neighbours(rule, evidence, footprint), evidence, footprint)
+    strength = np.asarray(evidence["strength"])
+    selected = strength > threshold
+    values = np.asarray(evidence[rule.get("values_key", "values")])[selected]
+    data, codes, margin, quality = _call(values, rule, library, crosstalk)
+    floor = float(rule.get("read_quality_floor") or 0.0)
+    if floor > 0:
+        keep = quality >= floor
+        selected = selected.copy()
+        selected[np.flatnonzero(selected)[~keep]] = False
+        data, margin, quality = data[keep], margin[keep], quality[keep]
+        codes = [code for code, kept in zip(codes, keep) if kept]
+    gap = np.asarray(evidence["gap"])[selected]
+    first = np.asarray(evidence["id0"])[selected]
+    owned_first = np.asarray(evidence["owned0"])[selected]
+    near, ambiguous, own = ownership_of(gap, owned_first, rule, footprint)
+    ring = None
+    if rule.get("ring"):
+        called = None
+        if rule["ring"]["bleed_gate"]:
+            core = _field_votes(
+                evidence, {k: v for k, v in rule.items() if k != "ring"}, library, matcher,
+                threshold=threshold, footprint=footprint, max_distance=max_distance,
+                min_fraction=min_fraction, single_read_quality=single_read_quality,
+                pixel_qualities=(), crosstalk=crosstalk, evidence_rows=False)
+            called = {int(o): hit["guide"] for o, hit in core["primary"].items()}
+        ring = _ring_reads(evidence, rule, selected, gap, first, owned_first, own, codes,
+                           matcher, called)
+        own = own | ring["admitted"]
+        gap = gap.copy()
+        gap[ring["admitted"], 0] = float(footprint)
+    rows = np.flatnonzero(own)
+    objects = first[rows]
+    distance = max(int(max_distance), 1) if rule["runner_up"] else int(max_distance)
+    return {"rule": rule, "strength": strength, "selected": selected, "codes": codes,
+            "quality": quality, "data": data, "margin": margin, "gap": gap, "first": first,
+            "owned_first": owned_first, "near": near, "ambiguous": ambiguous, "own": own,
+            "ring": ring, "rows": rows, "objects": objects, "distance": distance}
+
+
 def _field_votes(evidence: Mapping[str, np.ndarray], rule: Mapping[str, Any],
                  library: Sequence[str], matcher, *, threshold: float,
                  footprint: float, max_distance: int, min_fraction: float,
@@ -1791,35 +1871,15 @@ def _field_votes(evidence: Mapping[str, np.ndarray], rule: Mapping[str, Any],
 
     from .ops_sbs import vote_mapped_reads, vote_pixels
 
-    _check_read_assignment(evidence, rule)
-    rule = _rule_with_pixel_neighbours(
-        _rule_with_neighbours(rule, evidence, footprint), evidence, footprint)
-    strength = np.asarray(evidence["strength"])
-    selected = strength > threshold
-    values = np.asarray(evidence["values"])[selected]
-    data, codes, margin, quality = _call(values, rule, library, crosstalk)
-    gap = np.asarray(evidence["gap"])[selected]
-    first = np.asarray(evidence["id0"])[selected]
-    owned_first = np.asarray(evidence["owned0"])[selected]
-    near, ambiguous, own = ownership_of(gap, owned_first, rule, footprint)
-    ring = None
-    if rule.get("ring"):
-        called = None
-        if rule["ring"]["bleed_gate"]:
-            core = _field_votes(
-                evidence, {k: v for k, v in rule.items() if k != "ring"}, library, matcher,
-                threshold=threshold, footprint=footprint, max_distance=max_distance,
-                min_fraction=min_fraction, single_read_quality=single_read_quality,
-                pixel_qualities=(), crosstalk=crosstalk, evidence_rows=False)
-            called = {int(o): hit["guide"] for o, hit in core["primary"].items()}
-        ring = _ring_reads(evidence, rule, selected, gap, first, owned_first, own, codes,
-                           matcher, called)
-        own = own | ring["admitted"]
-        gap = gap.copy()
-        gap[ring["admitted"], 0] = float(footprint)
-    rows = np.flatnonzero(own)
-    objects = first[rows]
-    distance = max(int(max_distance), 1) if rule["runner_up"] else int(max_distance)
+    reads = field_reads(evidence, rule, library, matcher, threshold=threshold,
+                        footprint=footprint, max_distance=max_distance,
+                        min_fraction=min_fraction, single_read_quality=single_read_quality,
+                        crosstalk=crosstalk)
+    rule, strength, selected = reads["rule"], reads["strength"], reads["selected"]
+    codes, quality, data, margin = reads["codes"], reads["quality"], reads["data"], reads["margin"]
+    gap, first, owned_first = reads["gap"], reads["first"], reads["owned_first"]
+    near, ambiguous, own, ring = reads["near"], reads["ambiguous"], reads["own"], reads["ring"]
+    rows, objects, distance = reads["rows"], reads["objects"], reads["distance"]
     tallies: Optional[dict] = {} if evidence_rows else None
     gate = bool(rule.get("pixel_read_gate"))
     share = float(rule.get("min_top_share") or 0.0)

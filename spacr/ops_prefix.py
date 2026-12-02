@@ -1614,8 +1614,8 @@ def decode_prefix_site(stack: np.ndarray, library: PrefixLibrary, *,
                         control=control)
 
 
-def _prefix_calls(values: np.ndarray, *, bases: Sequence[str], crosstalk: str,
-                  read_mode: str = "log", margins: bool = False):
+def _prefix_called(values: np.ndarray, *, bases: Sequence[str], crosstalk: str,
+                   read_mode: str = "log"):
     """Call one site's reads as the spacer-prefix decode calls them.
 
     :param values: ``(N, cycles, bases)`` read intensities.
@@ -1624,24 +1624,43 @@ def _prefix_calls(values: np.ndarray, *, bases: Sequence[str], crosstalk: str,
     :param read_mode: ``log`` (unmixed as asked, then the brightest base
         after the per-cycle median normalisation) or ``raw`` (item 952: the
         brightest base as read, no unmixing or normalisation).
-    :param margins: also return the per-cycle margins (item 961's
-        per-segment quality).
-    :returns: ``(calls, quality)``: one string per read and its worst
-        cycle's margin; with ``margins`` also the ``(N, cycles)`` margins.
+    :returns: ``(data, calls, margin, quality)``: the intensities called
+        from, one string per read, the ``(N, cycles)`` margins and each
+        read's worst cycle margin. This is what
+        :func:`spacr.ops_decode._call` returns for a rule with
+        ``prefix_calls`` (item 1108).
     """
     from .ops_sbs import _raw_called_bases, called_bases
 
     if read_mode == "raw":
-        _data, calls, margin = _raw_called_bases(values, bases)
+        data, calls, margin = _raw_called_bases(values, bases)
     else:
         values = compensate_prefix(values, crosstalk)
-        _data, calls, margin = called_bases(values, bases=tuple(bases), compensate=False,
-                                            normalise=True, gpu=False)
+        data, calls, margin = called_bases(values, bases=tuple(bases), compensate=False,
+                                           normalise=True, gpu=False)
     if len(calls):
         worst = np.where(np.isnan(margin), np.inf, margin).min(axis=1)
         quality = np.where(np.isfinite(worst), worst, 0.0).astype(np.float32)
     else:
         quality = np.zeros(0, np.float32)
+    return data, calls, margin, quality
+
+
+def _prefix_calls(values: np.ndarray, *, bases: Sequence[str], crosstalk: str,
+                  read_mode: str = "log", margins: bool = False):
+    """Call one site's reads as the spacer-prefix decode calls them.
+
+    :param values: ``(N, cycles, bases)`` read intensities.
+    :param bases: the base letter of each plane.
+    :param crosstalk: :func:`compensate_prefix` mode, used in ``log`` mode.
+    :param read_mode: ``log`` or ``raw`` (:func:`_prefix_called`).
+    :param margins: also return the per-cycle margins (item 961's
+        per-segment quality).
+    :returns: ``(calls, quality)``: one string per read and its worst
+        cycle's margin; with ``margins`` also the ``(N, cycles)`` margins.
+    """
+    _data, calls, margin, quality = _prefix_called(values, bases=bases, crosstalk=crosstalk,
+                                                   read_mode=read_mode)
     if margins:
         return calls, quality, np.asarray(margin, np.float32).reshape(len(calls), -1)
     return calls, quality
