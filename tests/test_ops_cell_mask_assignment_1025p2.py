@@ -94,7 +94,8 @@ def _field(spots, cell_mask, seed=3):
 
 def _rule(assignment, ownership="read_rule", **extra):
     """The item-1023 rule (footprint 3, territory, top share 0.9) with the pixel fallback."""
-    settings = {"ops_decode_pixel_fallback": True, "ops_assign_by_cell_territory": True,
+    settings = {"ops_ring_owner": False, "ops_decode_pixel_fallback": True,  # 1115: legacy path
+                "ops_assign_by_cell_territory": True,
                 "ops_footprint": 3.0, "ops_pixel_ownership": ownership,
                 "ops_read_assignment": assignment, **extra}
     return ops_decode.decode_rule(ops_decode.resolve_settings(settings))
@@ -336,7 +337,8 @@ def synthetic(tmp_path_factory, request):
     raw.mkdir()
     _nuclei, codes, _centre, _tops = base._plate(raw)
     library = sorted(set(codes)) + ["TTTT", "GGGG"]
-    settings = {"genotype_source": str(raw), "plate": "synthetic", "ops_gpu": False,
+    settings = {"ops_max_failed_field_share": 1.0,  # 1117: the plate cuts 1 of 5 fields on purpose
+                "genotype_source": str(raw), "plate": "synthetic", "ops_gpu": False,
                 "n_workers": 1, "ops_decode_threshold_mode": "manual",
                 "ops_decode_preset": "none"}
     captured = []
