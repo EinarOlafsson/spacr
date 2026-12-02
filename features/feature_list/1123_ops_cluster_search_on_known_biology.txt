@@ -1,0 +1,48 @@
+================================================================================
+THE OPS PROFILE PATH SEARCHES CLUSTERINGS AND MAPS AND PICKS THE BEST ON KNOWN BIOLOGY
+================================================================================
+
+Lifecycle: new
+Status:    in progress (alpha, default OFF; built 2026-12-02 on branch ws-offload-ws-ops-cluster-1123)
+Requested: 2026-12-01 — "try everything and see what gets the best score" (the positive control is how well KNOWN INTERACTING PROTEINS and known gene sets cluster together); OPS clustering + map options with an automatic search scored on known biology. Design: /media/carruthers/mnt2/spacr/evidence/design_1123/DESIGN.md
+Owner:     WS "spacr work" (work item 1123 in the WS task list)
+
+--------------------------------------------------------------------------------
+WHAT THE STATE IS
+--------------------------------------------------------------------------------
+
+BUILT (steps 1-8 of the design):
+  spacr/cluster_search.py     standalone shared module (imports only numpy, pandas, scipy, scikit-learn at the
+                              top; every optional package lazily; no spacr import; torch never at top level), so
+                              ParaScape can vendor it byte for byte. Methods louvain, leiden, leiden_cpm, infomap,
+                              hdbscan, brieflow_phate, sbm; maps phate, umap, densmap, pacmap, trimap, mde;
+                              KnownBiology; score_partition; score_map; combine; guard; select; run_search
+                              (resumable, one file per set, pilot + budget + sample plan);
+                              figure_hyperparameter_search.
+  spacr/ops_cluster_search.py glue: inputs (whitened, rescaled_whitened, top50, map-only pca99), KnownBiology from
+                              ops_reference, outputs under results/ops_clusters/search/<run>/.
+  phase cluster_search        in _PROFILE_PHASES after cluster_sweep; runs after it when
+                              ops_cluster_search_enabled; 18 ops_cluster_search_* settings (OPS_DEFAULTS only,
+                              group "Cluster search", ALPHA_FEATURES[1123]).
+  setup.py extra cluster_search (infomap, pacmap, trimap, pymde), also in all.
+  ops_reference.fetch_reference_pack + `spacr-download references`: pinned-sha256 loader; the pack is NOT yet
+                              uploaded (REFERENCE_PACK_REPO and REFERENCE_PACK_MANIFEST_SHA256 are None).
+
+NOT DONE: step 9 (a real run on WS through sched, stage times and peak RSS), the Hugging Face pack upload,
+ParaScape switch-over (separate item), the downstream use of chosen.json behind ops_cluster_search_apply (the
+setting exists and does nothing yet), the HTML/GUI report panel, translations and tutorials (on hold).
+
+--------------------------------------------------------------------------------
+WHY IT MATTERS
+--------------------------------------------------------------------------------
+
+The cluster default was tuned by hand on one dataset. E24 on ParaScape showed the choice moves held-out known
+pairs, sets and F1 by about 14 % and that an unguarded search picks a few giant clusters. This phase repeats that
+search on any OPS screen, with the guard (largest cluster <= 10 %, F1 >= 97 % of the default) built in.
+
+--------------------------------------------------------------------------------
+HOW TO KNOW IT WORKED
+--------------------------------------------------------------------------------
+
+  pytest tests/test_cluster_search.py tests/test_ops_cluster_search.py tests/test_reference_pack_1123.py
+  tests/test_cluster_search.py::test_e24_parity reproduces the E24 winner and its scores to 1e-9.
