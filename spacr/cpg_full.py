@@ -194,7 +194,7 @@ class Prepared:
         :returns: the report of :func:`spacr.ops_prefix.run_prefix_decode`.
         """
         from .ops_engine import _require_ph_masks
-        from .ops_prefix import run_prefix_decode
+        from .ops_prefix import STORE_TEMPLATE, run_prefix_decode
 
         _require_ph_masks(destination, self.plate, well, settings,
                           self.sites[well], phase="prefix_decode")
@@ -202,8 +202,9 @@ class Prepared:
         chosen.update({
             "cpg_wells": [self.folders[well]],
             "cpg_sites": list(self.sites[well]),
-            "ops_prefix_masks": os.path.join(destination, well, "phenotype_masks",
-                                             "site-{site}.npz"),
+            # item 1087: the run folder, read through ops_field_store (default ome-zarr
+            # masks never have a site-<n>.npz; the plate layout has no well folder)
+            "ops_prefix_masks": STORE_TEMPLATE + destination,
             "ops_prefix_masks_frame": "painting"})
         return run_prefix_decode(chosen, report=report)
 

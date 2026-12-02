@@ -144,11 +144,18 @@ def test_raw_labels_take_the_smallest_lossless_dtype():
 # --- N6 sequencing windows, N7 cache floor, assignment from stored data ----------
 
 @pytest.fixture(scope="module")
-def synthetic(tmp_path_factory):
-    """The synthetic sequencing well: objects and decode rerun with each storage setting."""
+def synthetic(tmp_path_factory, request):
+    """The synthetic sequencing well: objects and decode rerun with each storage setting.
+
+    The patches are undone by a finalizer registered before the first one is
+    set: a run that raises during setup never reaches the code after the
+    ``yield``, and would leave ``ops_engine._cellpose_model`` patched for every
+    later test in the worker.
+    """
     import tests.test_the_ops_engine_runs_a_well_end_to_end as base
 
     monkeypatch = pytest.MonkeyPatch()
+    request.addfinalizer(monkeypatch.undo)
     monkeypatch.setattr(ops_engine, "_RASTER_OVERLAP", base.OVERLAP)
     monkeypatch.setitem(ops_settings.OPS_DEFAULTS, "ops_raster_overlap", base.OVERLAP)
     monkeypatch.setattr(ops_engine, "_WINDOW", 256)
@@ -162,7 +169,9 @@ def synthetic(tmp_path_factory):
     library = sorted(set(codes)) + ["TTTT", "GGGG"]
     settings = {"genotype_source": str(raw), "dst_root": str(root / "out"),
                 "plate": "synthetic", "ops_gpu": False, "n_workers": 1,
-                "ops_decode_threshold_mode": "manual", "ops_decode_preset": "none"}
+                "ops_decode_threshold_mode": "manual", "ops_decode_preset": "none",
+                # item 1117: the synthetic plate cuts 1 of 5 fields on purpose
+                "ops_max_failed_field_share": 1.0}
     first = ops_engine.run_ops(settings, library=library)
     db = first["db"]
     objects_before = ops_sql(db, "SELECT * FROM ops_objects ORDER BY object_id")
@@ -201,7 +210,6 @@ def synthetic(tmp_path_factory):
     yield {"db": db, "settings": settings, "again": again, "decodes": decodes,
            "decode": decode, "objects_before": objects_before,
            "objects_after": objects_after}
-    monkeypatch.undo()
 
 
 def test_storing_sbs_raw_windows_changes_no_object(synthetic):
