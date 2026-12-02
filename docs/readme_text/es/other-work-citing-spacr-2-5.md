@@ -1,1 +1,1 @@
-- [spaCR: Análisis espacial del fenotipo de cribados CRISPR-Cas9 (versión preliminar 1).](<https://www.researchsquare.com/article/rs-7368254/v1>)
+- [Toxoplasma TgATG2 works with TgATG9 and TgProp1 to drive autophagic flux for parasite extracellular survival and persistence.](<https://doi.org/10.64898/2026.07.16.739079>)

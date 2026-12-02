@@ -73,7 +73,7 @@ import warnings
 from typing import Dict, List, Optional, Tuple
 from scipy.stats import pearsonr, skew, kurtosis, mode
 import multiprocessing as mp
-from scipy.ndimage import distance_transform_edt, generate_binary_structure, binary_dilation, binary_erosion, gaussian_filter, center_of_mass, convolve, find_objects
+from scipy.ndimage import label as ndimage_label, distance_transform_edt, generate_binary_structure, binary_dilation, binary_erosion, gaussian_filter, center_of_mass, convolve, find_objects
 from scipy.spatial import cKDTree
 from skimage.measure import regionprops, regionprops_table, shannon_entropy
 from skimage.exposure import rescale_intensity
@@ -2009,7 +2009,7 @@ _NUCLEUS_PAIRING_INTERNAL = {'nucleus_small_piece_frac': 0.0}
 _NUCLEUS_FRAGMENT_MERGE_MODES = ('off', 'rule')
 
 #: The values of ``cellless_nuclei``, the first the default.
-_CELLLESS_NUCLEI_MODES = ('drop', 'nearest_cell', 'nucleus_only')
+_CELLLESS_NUCLEI_MODES = ('drop', 'nearest_cell', 'nucleus_only', 'grow')
 
 #: Items 1028/1029 (alpha): the values of ``extra_nuclei``, the first the
 #: default. ``'keep_all'`` keeps every nucleus of a cell with several
@@ -2170,6 +2170,86 @@ def _attach_cellless_nuclei(nucleus_mask, cell_mask, max_distance):
                 bridged += 1
         attached[int(label_value)] = owner
     return attached, still, bridged
+
+
+def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
+                                    cell_foreground=None):
+    """Item 1130: give each nucleus outside every cell a cell grown from it.
+
+    THE one implementation of ``cellless_nuclei`` ``'grow'``; Measure and
+    OPS both reach it through :func:`_assign_nuclei_to_cells`.
+
+    A cell is grown from the nucleus (the seed, always inside its cell) into
+    pixels that belong to no cell and lie in the cell-channel foreground,
+    staying one connected object and never reaching farther from the
+    nucleus centre than the median equivalent radius of the field cells. Pixels of existing cells are never
+    taken, and two grown cells never overlap (each pixel goes to the
+    nearest of the nuclei being grown).
+
+    :param nucleus_mask: nucleus labels.
+    :param cell_mask: cell labels, changed in place; a grown cell takes the
+        next free label.
+    :param cell_image: the cell-channel image of the field; its foreground
+        is the pixels above the Otsu threshold of the field. Ignored when
+        ``cell_foreground`` is given.
+    :param cell_foreground: a boolean mask of cell foreground (for example a
+        cellprob map above its threshold); preferred over ``cell_image``.
+    :returns: ``(grown, cellless, info)``: ``{nucleus: new cell}``, the
+        nuclei still without a cell, and ``{'grown_cells', 'radius_px',
+        'foreground'}`` with ``foreground`` ``'cellprob'``, ``'otsu'`` or
+        ``'none'`` (no image given, so nothing was grown).
+    """
+    labels = np.unique(nucleus_mask[nucleus_mask > 0]).astype(np.int64)
+    kids, _parents, _ = _label_overlaps(nucleus_mask, cell_mask)
+    cellless = labels[~np.isin(labels, kids)]
+    info = {'grown_cells': 0, 'radius_px': 0.0, 'foreground': 'none'}
+    if not cellless.size:
+        return {}, [], info
+    if cell_foreground is not None:
+        foreground = np.asarray(cell_foreground, bool)
+        info['foreground'] = 'cellprob'
+    elif cell_image is not None:
+        image = np.asarray(cell_image, np.float32)
+        finite = image[np.isfinite(image)]
+        if finite.size and float(finite.max()) > float(finite.min()):
+            foreground = image > filters.threshold_otsu(finite)
+        else:
+            foreground = np.zeros(image.shape, bool)
+        info['foreground'] = 'otsu'
+    else:
+        return {}, [int(v) for v in cellless], info
+    areas = np.bincount(cell_mask[cell_mask > 0].ravel())
+    areas = areas[areas > 0]
+    if not areas.size:
+        return {}, [int(v) for v in cellless], info
+    radius = float(np.median(np.sqrt(areas / np.pi)))
+    info['radius_px'] = radius
+    seeds = np.where(np.isin(nucleus_mask, cellless), nucleus_mask, 0)
+    _distance, (rows, cols) = distance_transform_edt(
+        seeds == 0, return_indices=True)
+    owner = seeds[rows, cols]
+    free = (cell_mask == 0) & (foreground | (seeds > 0))
+    next_label = int(cell_mask.max()) + 1
+    grown, still = {}, []
+    for label_value in cellless:
+        region = free & (owner == label_value)
+        centre = np.argwhere(seeds == label_value).mean(0)
+        rr, cc = np.nonzero(region)
+        reach = np.hypot(rr - centre[0], cc - centre[1]) <= radius
+        region = np.zeros_like(region)
+        region[rr[reach], cc[reach]] = True
+        region |= seeds == label_value
+        components, _n = ndimage_label(region)
+        keep = np.unique(components[(seeds == label_value) & region])
+        keep = keep[keep > 0]
+        if not keep.size:
+            still.append(int(label_value))
+            continue
+        cell_mask[np.isin(components, keep)] = next_label
+        grown[int(label_value)] = next_label
+        next_label += 1
+    info['grown_cells'] = len(grown)
+    return grown, still, info
 
 
 def _centre_line(a, b, shape):
@@ -2542,7 +2622,8 @@ def _spanning_mode(value):
 
 
 def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
-                            record=None, spanning='best_parent'):
+                            record=None, spanning='best_parent',
+                            cell_image=None, cell_foreground=None):
     """THE nucleus and cell ownership of every spaCR module, in one call.
 
     Measure, External Masks (through Measure), OPS
@@ -2581,7 +2662,10 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
        cell within ``cellless_nucleus_max_distance_px`` and fills the
        shortest line between them, so the grown cell is one object
        (:func:`_attach_cellless_nuclei`); ``'nucleus_only'`` records the
-       nuclei without a cell for the caller to keep.
+       nuclei without a cell for the caller to keep; ``'grow'`` (item 1130)
+       grows a new cell from each such nucleus into unlabelled cell-channel
+       foreground, capped at the median cell radius
+       (:func:`_grow_cells_for_cellless_nuclei`).
     4. Item 1024, alpha, only with ``nucleus_fragment_merge`` ``'rule'``:
        the nucleus pieces of one cell that pass the fragment test are
        merged pair by pair under their lowest label
@@ -2609,6 +2693,11 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
         ``small_fragments`` (its ``info``), and with ``extra_nuclei``
         ``'keep_all'``, ``nucleus_ids`` (``{cell: [nuclei]}``, largest
         nucleus first, then by label).
+    :param cell_image: the field cell-channel image, read only by
+        ``cellless_nuclei`` ``'grow'`` (Otsu foreground).
+    :param cell_foreground: a boolean cell foreground (cellprob above its
+        threshold) that ``'grow'`` prefers over ``cell_image``. Without
+        either, ``'grow'`` grows nothing and the record says so.
     :param spanning: ``'best_parent'`` (default) runs step 2 only, so every
         nucleus goes to its largest-overlap cell and cells are never merged
         -- the OPS pairing of the frozen A1 run (before settings schema
@@ -2678,6 +2767,10 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
         nucleus_mask, cell_mask)
     if record is not None:
         attached, cellless, bridged = {}, [], 0
+        grown, grow_info = {}, None
+        if options['cellless_nuclei'] == 'grow':
+            grown, cellless, grow_info = _grow_cells_for_cellless_nuclei(
+                nucleus_mask, cell_mask, cell_image, cell_foreground)
         if options['cellless_nuclei'] == 'nearest_cell':
             attached, cellless, bridged = _attach_cellless_nuclei(
                 nucleus_mask, cell_mask,
@@ -2686,7 +2779,7 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
         if options['nucleus_fragment_merge'] == 'rule':
             fragments, binucleate = _merge_nucleus_fragments(
                 nucleus_mask, cell_mask, dna, options)
-        if options['cellless_nuclei'] != 'nearest_cell':
+        if options['cellless_nuclei'] not in ('nearest_cell', 'grow'):
             labels = np.unique(nucleus_mask[nucleus_mask > 0]).astype(np.int64)
             kids = _label_overlaps(nucleus_mask, cell_mask)[0]
             cellless = [int(v) for v in labels[~np.isin(labels, kids)]]
@@ -2696,6 +2789,10 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
         record.update(fragments=fragments, binucleate=binucleate,
                       nuclei_per_cell=per_cell, attached=attached,
                       bridged=bridged, cellless=cellless)
+        if grow_info is not None:
+            record.update(grown=grown, grown_cells=grow_info['grown_cells'],
+                          grow_radius_px=grow_info['radius_px'],
+                          grow_foreground=grow_info['foreground'])
         if options['extra_nuclei'] == 'keep_all':
             record['nucleus_ids'] = _nucleus_ids_per_cell(nucleus_mask, cell_mask)
     return nucleus_mask, cell_mask, shared_nuclei, shared_cells, merged
@@ -15632,6 +15729,8 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
                     options=pairing if pairing_record is not None else None,
                     dna=(_pairing_stain(data, settings)
                          if pairing_record is not None else None),
+                    cell_image=(_pairing_cell_image(data, settings)
+                                if pairing_record is not None else None),
                     record=pairing_record,
                     spanning=settings.get('spanning_merge'))
                 shared_labels = {'nucleus': shared_nuclei, 'cell': shared_cells}
@@ -16762,6 +16861,24 @@ def _pairing_stain(data, settings):
     :param settings: read for ``nucleus_channel``; empty skips the dip.
     """
     channel = settings.get('nucleus_channel')
+    if channel is None or channel == '':
+        return None
+    index = _measurement_channel_index(channel)
+    if index >= data.shape[-1]:
+        return None
+    return np.asarray(data[..., index], np.float32)
+
+
+def _pairing_cell_image(data, settings):
+    """The cell channel Measure gives ``cellless_nuclei`` ``'grow'``, or None.
+
+    :param data: the field merged ``(..., channels)`` array.
+    :param settings: read for ``cell_channel`` and ``cellless_nuclei``; the
+        image is only returned for ``'grow'``.
+    """
+    if str(settings.get('cellless_nuclei') or '').strip().lower() != 'grow':
+        return None
+    channel = settings.get('cell_channel')
     if channel is None or channel == '':
         return None
     index = _measurement_channel_index(channel)

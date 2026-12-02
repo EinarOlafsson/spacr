@@ -174,11 +174,12 @@ def test_the_shared_functions_serve_phenotype_and_sbs(monkeypatch):
 
 
 @pytest.fixture(scope="module")
-def synthetic(tmp_path_factory):
+def synthetic(tmp_path_factory, request):
     """The end-to-end synthetic well: objects once, then decodes under several settings."""
     import tests.test_the_ops_engine_runs_a_well_end_to_end as base
 
     monkeypatch = pytest.MonkeyPatch()
+    request.addfinalizer(monkeypatch.undo)  # undone even if setup fails (item 1124)
     monkeypatch.setattr(ops_engine, "_RASTER_OVERLAP", base.OVERLAP)
     monkeypatch.setitem(ops_settings.OPS_DEFAULTS, "ops_raster_overlap", base.OVERLAP)
     monkeypatch.setattr(ops_engine, "_WINDOW", 256)
@@ -195,7 +196,8 @@ def synthetic(tmp_path_factory):
     raw.mkdir()
     _nuclei, codes, _centre, _tops = base._plate(raw)
     library = sorted(set(codes)) + ["TTTT", "GGGG"]
-    settings = {"genotype_source": str(raw), "dst_root": str(root / "out"),
+    settings = {"ops_max_failed_field_share": 1.0,  # 1117: the plate cuts 1 of 5 fields on purpose
+                "genotype_source": str(raw), "dst_root": str(root / "out"),
                 "plate": "synthetic", "ops_gpu": False, "n_workers": 1,
                 "ops_decode_threshold_mode": "manual", "ops_decode_preset": "none"}
     ops_engine.run_ops(settings, library=library)
@@ -227,7 +229,6 @@ def synthetic(tmp_path_factory):
     run("rule_reach_cellpose", **rule, ops_sbs_cell_method="cellpose")
     run("legacy_watershed", ops_sbs_cell_method="watershed", ops_ring_owner=False)
     yield runs, model, library
-    monkeypatch.undo()
 
 
 def test_default_off_is_identical(synthetic):

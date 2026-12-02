@@ -2501,8 +2501,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "between them, so it stays one connected object, and the nucleus "
         "is genotyped and measured with it. 'nucleus_only' keeps it as a "
         "nucleus without a cell, keyed after the paired nuclei, with "
-        "has_cell False and empty cell and cytoplasm columns. 'drop' "
-        "pairs as before. Default 'drop'. Alpha.",
+        "has_cell False and empty cell and cytoplasm columns. 'grow' "
+        "draws a cell around a nucleus that has none, into free bright "
+        "cell stain, at most a median cell radius. 'drop' pairs as before. Default 'drop'. Alpha.",
     "ops_ph_cellless_nucleus_max_distance_px":
         "(float) - Farther gives more nuclei a cell but can give one to "
         "the wrong cell: the farthest, in pixels, a nucleus outside every"

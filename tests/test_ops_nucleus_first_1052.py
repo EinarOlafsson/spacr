@@ -93,7 +93,8 @@ def _field(spots, seed=3, cells=True):
 
 
 def _rule(assignment, **extra):
-    settings = {"ops_decode_pixel_fallback": True, "ops_assign_by_cell_territory": True,
+    settings = {"ops_ring_owner": False, "ops_decode_pixel_fallback": True,  # 1115: pin the legacy path
+                "ops_assign_by_cell_territory": True,
                 "ops_footprint": 3.0, "ops_read_assignment": assignment,
                 "ops_nucleus_first_bleed_curve": "arm2", **extra}
     return ops_decode.decode_rule(ops_decode.resolve_settings(settings))
@@ -427,7 +428,8 @@ def _golden(evidence_sets):
                 rule = ops_decode.decode_rule(ops_decode.resolve_settings({
                     "ops_decode_pixel_fallback": True, "ops_assign_by_cell_territory": True,
                     "ops_footprint": 3.0, "ops_pixel_ownership": ownership,
-                    "ops_decoy_library_k": 0, **extra}))
+                    "ops_decoy_library_k": 0, "ops_ring_owner": False,
+                    "ops_pixel_quality": 0.1, **extra}))
                 out = ops_decode.field_calls(
                     evidence, rule, LIBRARY, matcher, decoys, threshold=50.0, footprint=3.0,
                     max_distance=0, min_fraction=0.6, single_read_quality=0.0,
@@ -449,13 +451,14 @@ def test_nucleus_reach_is_byte_identical():
 
 
 @pytest.fixture(scope="module")
-def synthetic(tmp_path_factory):
+def synthetic(tmp_path_factory, request):
     """The synthetic well of the engine decoded with stored SBS cells, under both assignments."""
     import tests.test_the_ops_engine_runs_a_well_end_to_end as base
     from tests.ops_store_sql import ops_connect
     from tests.test_sbs_cells_1025 import _ProbabilityModel
 
     monkeypatch = pytest.MonkeyPatch()
+    request.addfinalizer(monkeypatch.undo)  # undone even if setup fails (item 1124)
     monkeypatch.setattr(ops_engine, "_RASTER_OVERLAP", base.OVERLAP)
     monkeypatch.setitem(ops_settings.OPS_DEFAULTS, "ops_raster_overlap", base.OVERLAP)
     monkeypatch.setattr(ops_engine, "_WINDOW", 256)
@@ -472,7 +475,8 @@ def synthetic(tmp_path_factory):
     raw.mkdir()
     _nuclei, codes, _centre, _tops = base._plate(raw)
     library = sorted(set(codes)) + ["TTTT", "GGGG"]
-    settings = {"genotype_source": str(raw), "plate": "synthetic", "ops_gpu": False,
+    settings = {"ops_max_failed_field_share": 1.0,  # 1117: the plate cuts 1 of 5 fields on purpose
+                "genotype_source": str(raw), "plate": "synthetic", "ops_gpu": False,
                 "n_workers": 1, "ops_decode_threshold_mode": "manual",
                 "ops_decode_preset": "rule_a_s2", "ops_decode_fdr_calibration": "none",
                 "ops_store_field_cache": True, "ops_sbs_cell_method": "watershed"}
@@ -502,7 +506,6 @@ def synthetic(tmp_path_factory):
     run("reach")
     run("first", ops_read_assignment="nucleus_first", ops_nucleus_first_bleed_curve="arm2")
     yield runs, library
-    monkeypatch.undo()
 
 
 def _well_replay(runs, name, library, **extra):

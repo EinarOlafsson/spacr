@@ -164,13 +164,14 @@ def _plate(root):
 
 
 @pytest.fixture(scope="module")
-def engine_run(tmp_path_factory):
+def engine_run(tmp_path_factory, request):
     """Run all three phases once on the synthetic well.
 
     :param tmp_path_factory: pytest's module-scoped temporary directories.
     :returns: ``(result, nuclei, codes, centre, tops, settings)``.
     """
     monkeypatch = pytest.MonkeyPatch()
+    request.addfinalizer(monkeypatch.undo)  # undone even if setup fails (item 1124)
     monkeypatch.setattr(ops_engine, "_RASTER_OVERLAP", OVERLAP)
     monkeypatch.setitem(ops_settings.OPS_DEFAULTS, "ops_raster_overlap", OVERLAP)
     monkeypatch.setattr(ops_engine, "_WINDOW", 256)
@@ -188,7 +189,6 @@ def engine_run(tmp_path_factory):
     library = sorted(set(codes)) + ["TTTT", "GGGG"]
     result = ops_engine.run_ops(settings, library=library)
     yield result, nuclei, codes, centre, tops, settings, library, monkeypatch
-    monkeypatch.undo()
 
 
 def test_the_well_is_stitched_from_its_nuclear_plane(engine_run):

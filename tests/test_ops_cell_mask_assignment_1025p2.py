@@ -94,7 +94,8 @@ def _field(spots, cell_mask, seed=3):
 
 def _rule(assignment, ownership="read_rule", **extra):
     """The item-1023 rule (footprint 3, territory, top share 0.9) with the pixel fallback."""
-    settings = {"ops_decode_pixel_fallback": True, "ops_assign_by_cell_territory": True,
+    settings = {"ops_ring_owner": False, "ops_decode_pixel_fallback": True,  # 1115: legacy path
+                "ops_assign_by_cell_territory": True,
                 "ops_footprint": 3.0, "ops_pixel_ownership": ownership,
                 "ops_read_assignment": assignment, **extra}
     return ops_decode.decode_rule(ops_decode.resolve_settings(settings))
@@ -312,13 +313,14 @@ def test_a_cache_without_cell_labels_fails_naming_them(tmp_path):
 
 
 @pytest.fixture(scope="module")
-def synthetic(tmp_path_factory):
+def synthetic(tmp_path_factory, request):
     """The engine's synthetic well decoded with stored SBS cells, both assignments."""
     import tests.test_the_ops_engine_runs_a_well_end_to_end as base
     from tests.ops_store_sql import ops_connect
     from tests.test_sbs_cells_1025 import _ProbabilityModel
 
     monkeypatch = pytest.MonkeyPatch()
+    request.addfinalizer(monkeypatch.undo)  # undone even if setup fails (item 1124)
     monkeypatch.setattr(ops_engine, "_RASTER_OVERLAP", base.OVERLAP)
     monkeypatch.setitem(ops_settings.OPS_DEFAULTS, "ops_raster_overlap", base.OVERLAP)
     monkeypatch.setattr(ops_engine, "_WINDOW", 256)
@@ -335,7 +337,8 @@ def synthetic(tmp_path_factory):
     raw.mkdir()
     _nuclei, codes, _centre, _tops = base._plate(raw)
     library = sorted(set(codes)) + ["TTTT", "GGGG"]
-    settings = {"genotype_source": str(raw), "plate": "synthetic", "ops_gpu": False,
+    settings = {"ops_max_failed_field_share": 1.0,  # 1117: the plate cuts 1 of 5 fields on purpose
+                "genotype_source": str(raw), "plate": "synthetic", "ops_gpu": False,
                 "n_workers": 1, "ops_decode_threshold_mode": "manual",
                 "ops_decode_preset": "none"}
     captured = []
@@ -369,7 +372,6 @@ def synthetic(tmp_path_factory):
     run("legacy_reach", ops_sbs_cell_method="watershed")
     run("legacy_cell", ops_sbs_cell_method="watershed", ops_read_assignment="cell_mask")
     yield runs, library
-    monkeypatch.undo()
 
 
 def test_the_engine_gives_the_cells_to_the_decode(synthetic):

@@ -48,11 +48,12 @@ def _caches(out):
 
 
 @pytest.fixture(scope="module")
-def runs(tmp_path_factory):
+def runs(tmp_path_factory, request):
     """The item-873 synthetic well decoded with manual thresholds three ways."""
     import tests.test_the_ops_engine_runs_a_well_end_to_end as base
 
     monkeypatch = pytest.MonkeyPatch()
+    request.addfinalizer(monkeypatch.undo)  # undone even if setup fails (item 1124)
     monkeypatch.setattr(ops_engine, "_RASTER_OVERLAP", base.OVERLAP)
     monkeypatch.setitem(ops_settings.OPS_DEFAULTS, "ops_raster_overlap", base.OVERLAP)
     monkeypatch.setattr(ops_engine, "_WINDOW", 256)
@@ -64,7 +65,8 @@ def runs(tmp_path_factory):
     raw.mkdir()
     _nuclei, codes, _centre, _tops = base._plate(raw)
     library = sorted(set(codes)) + ["TTTT", "GGGG"]
-    common = {"genotype_source": str(raw), "plate": "synthetic", "ops_gpu": False,
+    common = {"ops_max_failed_field_share": 1.0,  # 1117: the plate cuts 1 of 5 fields on purpose
+              "genotype_source": str(raw), "plate": "synthetic", "ops_gpu": False,
               "n_workers": 1, "ops_decode_preset": "rule_a_s2",
               "ops_decode_threshold_mode": "manual", "ops_store_field_cache": True}
     outs = {}
@@ -79,7 +81,6 @@ def runs(tmp_path_factory):
                            library=library, **({"phases": phases} if phases else {}))
         outs[name] = out
     yield outs
-    monkeypatch.undo()
 
 
 def test_the_default_is_off():

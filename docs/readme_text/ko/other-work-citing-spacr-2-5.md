@@ -1,1 +1,1 @@
-- [spaCR: CRISPR-Cas9 스크린의 공간 현상 분석 (프리 프린트 버전 1).](<https://www.researchsquare.com/article/rs-7368254/v1>)
+- [Toxoplasma TgATG2 works with TgATG9 and TgProp1 to drive autophagic flux for parasite extracellular survival and persistence.](<https://doi.org/10.64898/2026.07.16.739079>)

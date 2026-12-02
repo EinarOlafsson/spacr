@@ -327,11 +327,12 @@ def test_every_873_setting_left_alpha_and_is_declared():
 
 
 @pytest.fixture(scope="module")
-def rule_a_run(tmp_path_factory):
+def rule_a_run(tmp_path_factory, request):
     """The synthetic well, stitched and segmented, decoded under the preset."""
     import tests.test_the_ops_engine_runs_a_well_end_to_end as base
 
     monkeypatch = pytest.MonkeyPatch()
+    request.addfinalizer(monkeypatch.undo)  # undone even if setup fails (item 1124)
     monkeypatch.setattr(ops_engine, "_RASTER_OVERLAP", base.OVERLAP)
     monkeypatch.setitem(ops_settings.OPS_DEFAULTS, "ops_raster_overlap", base.OVERLAP)
     monkeypatch.setattr(ops_engine, "_WINDOW", 256)
@@ -342,7 +343,8 @@ def rule_a_run(tmp_path_factory):
     raw = root / "raw"
     raw.mkdir()
     nuclei, codes, centre, tops = base._plate(raw)
-    settings = {"genotype_source": str(raw), "dst_root": str(root / "out"),
+    settings = {"ops_max_failed_field_share": 1.0,  # 1117: the plate cuts 1 of 5 fields on purpose
+                "genotype_source": str(raw), "dst_root": str(root / "out"),
                 "plate": "synthetic", "ops_gpu": False, "n_workers": 1,
                 "ops_decode_threshold_mode": "manual", "ops_decode_preset": "none"}
     library = sorted(set(codes)) + ["TTTT", "GGGG"]
@@ -359,7 +361,6 @@ def rule_a_run(tmp_path_factory):
                             "FROM ops_barcodes b JOIN ops_objects o USING "
                             "(plate, well, object_id)").fetchall()
     yield plain, result, codes, nuclei, library, preset, rows
-    monkeypatch.undo()
 
 
 def test_the_preset_decodes_the_well_and_writes_its_fdr_report(rule_a_run):

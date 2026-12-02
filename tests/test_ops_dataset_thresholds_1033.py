@@ -347,11 +347,12 @@ def test_the_engine_refuses_phases_that_read_the_decode_after_it():
 
 
 @pytest.fixture(scope="module")
-def dataset_run(tmp_path_factory):
+def dataset_run(tmp_path_factory, request):
     """The synthetic well of item 873's tests, decoded manual and dataset."""
     import tests.test_the_ops_engine_runs_a_well_end_to_end as base
 
     monkeypatch = pytest.MonkeyPatch()
+    request.addfinalizer(monkeypatch.undo)  # undone even if setup fails (item 1124)
     monkeypatch.setattr(ops_engine, "_RASTER_OVERLAP", base.OVERLAP)
     monkeypatch.setitem(ops_settings.OPS_DEFAULTS, "ops_raster_overlap", base.OVERLAP)
     monkeypatch.setattr(ops_engine, "_WINDOW", 256)
@@ -362,7 +363,8 @@ def dataset_run(tmp_path_factory):
     raw = root / "raw"
     raw.mkdir()
     _nuclei, codes, _centre, _tops = base._plate(raw)
-    settings = {"genotype_source": str(raw), "dst_root": str(root / "out"),
+    settings = {"ops_max_failed_field_share": 1.0,  # 1117: the plate cuts 1 of 5 fields on purpose
+                "genotype_source": str(raw), "dst_root": str(root / "out"),
                 "plate": "synthetic", "ops_gpu": False, "n_workers": 1,
                 "ops_decode_preset": "rule_a_s2", "ops_decode_threshold_mode": "manual",
                 "ops_decode_fdr_calibration": "none"}
@@ -371,7 +373,6 @@ def dataset_run(tmp_path_factory):
     dataset = ops_engine.run_ops({**settings, "ops_decode_threshold_mode": "dataset"},
                                  phases=("decode",), library=library)
     yield manual, dataset, settings
-    monkeypatch.undo()
 
 
 def test_the_engine_tunes_the_plate_and_keeps_the_decode_unless_it_gains(dataset_run):
