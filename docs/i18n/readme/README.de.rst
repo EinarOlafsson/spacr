@@ -637,11 +637,15 @@ Website: `einarolafsson.github.io/projects/spacr <https://einarolafsson.github.i
 
 .. raw:: html
 
-   <div><a href="../../readme_text/de/other-work-citing-spacr-2-4.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/de/other-work-citing-spacr-2-4.desktop.svg"><img src="../../readme_images/de/other-work-citing-spacr-2-4.svg" alt="Hydrogen sulfide dynamically upregulates copper uptake and localization."></picture></a></div>
+   <div><a href="../../readme_text/de/other-work-citing-spacr-2-4.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/de/other-work-citing-spacr-2-4.desktop.svg"><img src="../../readme_images/de/other-work-citing-spacr-2-4.svg" alt="Hydrogen sulfide dynamically up-regulates copper uptake and localization."></picture></a></div>
 
 .. raw:: html
 
-   <div><a href="../../readme_text/de/other-work-citing-spacr-2-5.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/de/other-work-citing-spacr-2-5.desktop.svg"><img src="../../readme_images/de/other-work-citing-spacr-2-5.svg" alt="spaCR: Räumliche Phänotypanalyse von CRISPR-Cas9-Bildschirmen (Vordruckversion 1)."></picture></a></div>
+   <div><a href="../../readme_text/de/other-work-citing-spacr-2-5.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/de/other-work-citing-spacr-2-5.desktop.svg"><img src="../../readme_images/de/other-work-citing-spacr-2-5.svg" alt="Toxoplasma TgATG2 works with TgATG9 and TgProp1 to drive autophagic flux for parasite extracellular survival and persistence."></picture></a></div>
+
+.. raw:: html
+
+   <div><a href="../../readme_text/de/other-work-citing-spacr-2-6.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/de/other-work-citing-spacr-2-6.desktop.svg"><img src="../../readme_images/de/other-work-citing-spacr-2-6.svg" alt="spaCR: Räumliche Phänotypanalyse von CRISPR-Cas9-Bildschirmen (Vordruckversion 1)."></picture></a></div>
 
 .. spacr-citing-papers-end
 
