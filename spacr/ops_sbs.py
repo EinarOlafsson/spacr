@@ -1623,7 +1623,8 @@ def vote_matched_reads(objects: Sequence[int], targets: Sequence[str],
                        neighbour_discount: float = 1.0, drop_neighbour_bleed: bool = False,
                        strength: Optional[Sequence[float]] = None,
                        raw: Optional[Sequence[str]] = None,
-                       evidence: Optional[dict] = None, extras: bool = False
+                       evidence: Optional[dict] = None, extras: bool = False,
+                       min_support: int = 0, array: Optional[bool] = None
                        ) -> Dict[int, dict]:
     """The one vote: each object's guide from its matched reads (item 1108).
 
@@ -1673,6 +1674,11 @@ def vote_matched_reads(objects: Sequence[int], targets: Sequence[str],
     :param evidence: a dict filled with the tallies behind every vote:
         ``votes``, ``exact``, ``corrected``, ``best``, ``qualities``,
         ``strength`` and ``matched``.
+    :param min_support: a call needs at least this many reads behind its target
+        (0 and 1 change nothing); the fdr sweep's ``min_reads`` (item 1127).
+    :param array: True votes through :func:`vote_matched_arrays`, False through
+        the loop; None takes the array form from :data:`ARRAY_VOTE_MIN_READS`
+        reads when no ``evidence`` is asked for. Calls and counts are the same.
     :param extras: with ``evidence``, also fill ``ranked`` (object -> targets,
         best first), ``dropped`` (object -> targets left out by the minority
         rule or the bleed filter), ``flagged`` (targets the neighbour
@@ -1698,6 +1704,19 @@ def vote_matched_reads(objects: Sequence[int], targets: Sequence[str],
         raise ValueError("ops_read_distance_weight needs each read's distance")
     if rank_by == "strength" and strength is None:
         raise ValueError("rank_by 'strength' needs each read's spot strength")
+    if array is None:
+        array = evidence is None and len(objects) >= ARRAY_VOTE_MIN_READS
+    if array:
+        if evidence is not None:
+            raise ValueError("the array vote keeps no evidence; pass array=False")
+        return vote_matched_arrays(
+            objects, targets, distances, quality, min_fraction=min_fraction,
+            single_read_quality=single_read_quality, min_support=min_support,
+            minority_min_reads=minority_min_reads, rank_by=rank_by,
+            quality_weighted=quality_weighted, weight_floor=weight_floor, gaps=gaps,
+            distance_weight=distance_weight, decay_px=decay_px, interior_px=interior_px,
+            min_weight=min_weight, neighbours=neighbours, neighbour_discount=neighbour_discount,
+            drop_neighbour_bleed=drop_neighbour_bleed, strength=strength, raw=raw).calls()
     votes: Dict[int, Dict[str, float]] = defaultdict(lambda: defaultdict(float))
     exact: Dict[int, Dict[str, int]] = defaultdict(lambda: defaultdict(int))
     corrected: Dict[int, Dict[str, int]] = defaultdict(lambda: defaultdict(int))
@@ -1796,6 +1815,8 @@ def vote_matched_reads(objects: Sequence[int], targets: Sequence[str],
         support = exact[owner].get(guide, 0) + corrected[owner].get(guide, 0)
         if support == 1 and best[owner][guide] < single_read_quality:
             continue
+        if support < int(min_support or 0):
+            continue
         second = ranked[1][1] if len(ranked) > 1 else 0.0
         out[owner] = {"guide": guide, "fraction": float(top / total),
                       "n_support": int(support),
@@ -1808,6 +1829,304 @@ def vote_matched_reads(objects: Sequence[int], targets: Sequence[str],
                       "quality": float(best[owner][guide]),
                       "barcode": raw_reads[owner][guide].most_common(1)[0][0]}
     return out
+
+
+#: From this many matched reads :func:`vote_matched_reads` (without evidence)
+#: votes through :func:`vote_matched_arrays`; below it the loop is as quick and
+#: the two give the same calls (item 1127).
+ARRAY_VOTE_MIN_READS = 256
+
+
+def group_matched_reads(objects: Sequence[int], targets: Sequence[str],
+                        distances: Sequence[int], raw: Optional[Sequence[str]] = None
+                        ) -> Dict[str, Any]:
+    """Group matched reads by (object, target) once, for many votes of the same reads (item 1127).
+
+    :param objects: one object id per read.
+    :param targets: the matched barcode of each read.
+    :param distances: each read's distance from its target; 0 is exact.
+    :param raw: each read's raw barcode, for the ``barcode`` of a call.
+    :returns: the grouping :func:`vote_matched_arrays` takes as ``groups``.
+    """
+    obj = np.asarray(objects, np.int64).reshape(-1)
+    names, t_code = np.unique(np.asarray(targets, dtype=object).astype(str), return_inverse=True)
+    owners, o_code = np.unique(obj, return_inverse=True)
+    width = max(len(names), 1)
+    key, first, group = np.unique(o_code.astype(np.int64) * width + t_code,
+                                  return_index=True, return_inverse=True)
+    group = group.reshape(-1)
+    corrected = np.asarray(distances).reshape(-1) > 0
+    size = len(key)
+    return {"n": len(obj), "owners": owners, "names": names, "group": group,
+            "size": size, "g_owner": key // width, "g_target": key % width,
+            "first": first, "appearance": np.argsort(first, kind="stable"),
+            "n_exact": np.bincount(group[~corrected], minlength=size),
+            "n_corrected": np.bincount(group[corrected], minlength=size),
+            "n_matched": np.bincount(o_code, minlength=len(owners)),
+            "raw": None if raw is None else np.asarray(raw, dtype=object).astype(str)}
+
+
+def _python_sum(owner: np.ndarray, values: np.ndarray, n: int) -> np.ndarray:
+    """``sum(values)`` of each owner, in the order given, as Python's ``sum`` adds floats.
+
+    From Python 3.12 ``sum`` of floats is compensated (Neumaier), so the total
+    of a loop vote differs in the last digit from a plain running sum; this
+    takes the same steps for every owner at once.
+
+    :param owner: the owner index (below ``n``) of each value.
+    :param values: the float values.
+    :param n: the number of owners.
+    :returns: ``n`` totals.
+    """
+    import sys
+
+    if sys.version_info < (3, 12) or not len(values):
+        return np.bincount(owner, weights=values, minlength=n).astype(np.float64)
+    by_owner = np.argsort(owner, kind="stable")
+    sorted_owner = owner[by_owner]
+    first = np.searchsorted(sorted_owner, np.arange(n), side="left")
+    rank = np.empty(len(owner), np.int64)
+    rank[by_owner] = np.arange(len(owner)) - first[sorted_owner]
+    total, comp = np.zeros(n), np.zeros(n)
+    for r in range(int(rank.max()) + 1):
+        at = np.flatnonzero(rank == r)
+        o, x = owner[at], values[at]
+        f = total[o]
+        t = f + x
+        comp[o] += np.where(np.abs(f) >= np.abs(x), (f - t) + x, (x - t) + f)
+        total[o] = t
+    return np.where((comp != 0) & np.isfinite(comp), total + comp, total)
+
+
+def _quality_weights(q: np.ndarray, floor: float) -> np.ndarray:
+    """``float(min(1.0, max(q, 0.0)) + floor)`` of the loop vote, for an array.
+
+    :param q: the qualities; a float32 array keeps float32 arithmetic where the
+        loop's scalars do.
+    :param floor: ``weight_floor``.
+    :returns: float64 weights.
+    """
+    wide = q.astype(np.float64)
+    x = np.where(0.0 > wide, 0.0, wide)
+    y = np.where(x < 1.0, x, 1.0)
+    out = y + floor
+    if q.dtype != np.float64:
+        small = (wide >= 0.0) & (wide < 1.0)
+        out = np.where(small, (q + floor).astype(np.float64), out)
+    return out
+
+
+class ArrayVote:
+    """The outcome of :func:`vote_matched_arrays`: every voting object, its call or none (item 1127).
+
+    :ivar owners: the objects with a vote left, ascending.
+    :ivar called: True where the object has a call.
+    :ivar guide: the target of each object's top group, as an index into ``names``.
+    :ivar top: the top vote; ``total`` the vote total; ``second`` the runner-up vote.
+    :ivar share: the largest vote over the total, for the top-share refusal.
+    """
+
+    def __init__(self, **fields: Any) -> None:
+        """Keep the arrays.
+
+        :param fields: the arrays and the grouping.
+        """
+        self.__dict__.update(fields)
+
+    def short_share(self, floor: float) -> frozenset:
+        """The objects whose largest vote is below ``floor`` of their total.
+
+        :param floor: the share, already lowered by the tolerance.
+        :returns: the object ids.
+        """
+        return frozenset(self.owners[self.share < floor].tolist())
+
+    def calls(self, keep: Optional[np.ndarray] = None) -> Dict[int, dict]:
+        """The calls as :func:`vote_matched_reads` returns them.
+
+        :param keep: a boolean per object that further restricts the calls; None keeps all.
+        :returns: object -> call dict, in ascending object order.
+        """
+        take = self.called if keep is None else self.called & keep
+        at = np.flatnonzero(take)
+        out: Dict[int, dict] = {}
+        barcode = self.barcode(at)
+        for k, i in enumerate(at.tolist()):
+            out[int(self.owners[i])] = {
+                "guide": str(self.names[self.guide[i]]), "fraction": float(self.top[i] / self.total[i]),
+                "n_support": int(self.support[i]), "n_exact": int(self.n_exact[i]),
+                "n_corrected": int(self.n_corrected[i]), "n_matched": int(self.n_matched[i]),
+                "n_guides": int(self.n_guides[i]), "vote_top": float(self.top[i]),
+                "vote_total": float(self.total[i]),
+                "runner_margin": float((self.top[i] - self.second[i]) / self.total[i]),
+                "quality": float(self.best[i]), "barcode": barcode[k]}
+        return out
+
+    def barcode(self, at: np.ndarray) -> List[str]:
+        """The commonest raw read behind each chosen call (first seen wins a tie).
+
+        :param at: indices into ``owners``.
+        :returns: one barcode per index.
+        """
+        g = self.grouping
+        if g["raw"] is None or not len(at):
+            return [str(self.names[self.guide[i]]) for i in at]
+        picked = np.full(g["size"], -1, np.int64)
+        picked[self.group_of[at]] = np.arange(len(at))
+        reads = np.flatnonzero(picked[g["group"]] >= 0)
+        raw_names, raw_code = np.unique(g["raw"][reads], return_inverse=True)
+        key = g["group"][reads].astype(np.int64) * len(raw_names) + raw_code
+        pair, first, count = np.unique(key, return_index=True, return_counts=True)
+        order = np.lexsort((first, -count, pair // len(raw_names)))
+        head = order[np.r_[True, (pair[order] // len(raw_names))[1:]
+                           != (pair[order] // len(raw_names))[:-1]]]
+        by_group = {int(p // len(raw_names)): str(raw_names[p % len(raw_names)])
+                    for p in pair[head]}
+        return [by_group[int(self.group_of[i])] for i in at]
+
+
+def vote_matched_arrays(objects: Sequence[int], targets: Sequence[str],
+                        distances: Sequence[int], quality: Sequence[float], *,
+                        min_fraction: float = 0.6, single_read_quality: float = 0.03,
+                        min_support: int = 0, minority_min_reads: int = 0,
+                        rank_by: str = "votes", quality_weighted: bool = False,
+                        weight_floor: float = 0.05, gaps: Optional[Sequence[float]] = None,
+                        distance_weight: str = "off", decay_px: float = 4.0,
+                        interior_px: float = 0.0, min_weight: float = 0.05,
+                        neighbours: Optional[Mapping[int, Any]] = None,
+                        neighbour_discount: float = 1.0, drop_neighbour_bleed: bool = False,
+                        strength: Optional[Sequence[float]] = None,
+                        raw: Optional[Sequence[str]] = None,
+                        groups: Optional[Dict[str, Any]] = None) -> ArrayVote:
+    """The vote of :func:`vote_matched_reads` in array form, with the same calls and counts (item 1127).
+
+    Reads are grouped by (object, target) once and everything after is
+    vectorised; sums are taken in read order (``numpy.bincount``) so every vote
+    is the float the loop adds up, and the distance term uses ``math.exp``.
+    No evidence tallies are kept: use :func:`vote_matched_reads` with
+    ``evidence`` for those. The parameters are those of
+    :func:`vote_matched_reads` plus:
+
+    :param min_support: a call needs at least this many reads behind its target
+        (0 and 1 change nothing); the fdr sweep's ``min_reads``.
+    :param groups: from :func:`group_matched_reads` of the same reads, to vote
+        many times (weights, discounts) without grouping again; ``objects``,
+        ``targets``, ``distances`` and ``raw`` are then only read for length.
+    :returns: an :class:`ArrayVote`.
+    :raises ValueError: as :func:`vote_matched_reads`.
+    """
+    if distance_weight not in ("off", "decay", "distance_only"):
+        raise ValueError("ops_read_distance_weight must be 'off', 'decay' or "
+                         f"'distance_only'; got {distance_weight!r}")
+    if rank_by not in RANK_BY:
+        raise ValueError(f"rank_by must be one of {list(RANK_BY)}; got {rank_by!r}")
+    decay = distance_weight != "off"
+    if decay and gaps is None:
+        raise ValueError("ops_read_distance_weight needs each read's distance")
+    if rank_by == "strength" and strength is None:
+        raise ValueError("rank_by 'strength' needs each read's spot strength")
+    g = groups if groups is not None else group_matched_reads(objects, targets, distances, raw)
+    size, n_owner = g["size"], len(g["owners"])
+    if not g["n"]:
+        none = np.zeros(0)
+        return ArrayVote(owners=np.zeros(0, np.int64), called=np.zeros(0, bool),
+                         guide=np.zeros(0, np.int64), top=none, total=none, second=none,
+                         share=none, support=np.zeros(0, np.int64), n_exact=np.zeros(0, np.int64),
+                         n_corrected=np.zeros(0, np.int64), n_matched=np.zeros(0, np.int64),
+                         n_guides=np.zeros(0, np.int64), best=none, names=g["names"],
+                         grouping=g, group_of=np.zeros(0, np.int64))
+    group = g["group"]
+    q = np.asarray(quality)
+    if q.dtype.kind != "f" or q.dtype == np.float16:
+        q = q.astype(np.float64)
+    q = q.reshape(-1)
+    weight = (_quality_weights(q, float(weight_floor))
+              if quality_weighted and distance_weight != "distance_only"
+              else np.ones(len(q)))
+    floor_quality = q
+    if decay:
+        gap = np.asarray(gaps, np.float64).reshape(-1)
+        excess = np.maximum(np.maximum(gap, 0.0) - float(interior_px), 0.0)
+        unique, back = np.unique(excess, return_inverse=True)
+        term = np.maximum(np.array([math.exp(-float(x) / float(decay_px)) for x in unique],
+                                   np.float64), float(min_weight))[back.reshape(-1)]
+        weight = weight * term
+        floor_quality = q * term.astype(q.dtype)
+    votes = np.bincount(group, weights=weight, minlength=size).astype(np.float64)
+    fq = np.where(np.isnan(floor_quality), 0.0, floor_quality)
+    best = np.zeros(size, q.dtype)
+    np.maximum.at(best, group, fq)
+    n_reads = g["n_exact"] + g["n_corrected"]
+    g_owner = g["g_owner"]
+    alive = np.ones(size, bool)
+    use_minority = int(minority_min_reads or 0) > 1
+    use_bleed = float(neighbour_discount) != 1.0
+    if use_minority or (drop_neighbour_bleed and use_bleed) or use_bleed:
+        flags = None
+        if use_bleed:
+            pairs = np.array([(int(owner), int(other)) for owner in g["owners"].tolist()
+                              for other in (neighbours or {}).get(int(owner), ())],
+                             np.int64).reshape(-1, 2)
+            flags = neighbour_bleed_flags(g["owners"][g_owner], g["g_target"], n_reads, pairs)
+        if use_minority:
+            most = np.zeros(n_owner, n_reads.dtype)
+            np.maximum.at(most, g_owner, n_reads)
+            alive &= ~((n_reads < int(minority_min_reads)) & (n_reads < most[g_owner]))
+        if use_bleed and drop_neighbour_bleed:
+            alive &= ~flags
+        elif use_bleed:
+            votes = np.where(flags, votes * float(neighbour_discount), votes)
+    kept = np.flatnonzero(alive)
+    ow = g_owner[kept]
+    starts = np.flatnonzero(np.r_[True, ow[1:] != ow[:-1]]) if len(kept) else np.zeros(0, np.int64)
+    sizes = np.diff(np.r_[starts, len(kept)])
+    v = votes[kept]
+    order = g["appearance"]
+    in_order = order[alive[order]]
+    total_all = _python_sum(g_owner[in_order], votes[in_order], n_owner)
+    total = total_all[ow[starts]]
+    vmax = np.maximum.reduceat(v, starts) if len(v) else np.zeros(0)
+    n_k, best_k = n_reads[kept], best[kept]
+    if rank_by == "votes":
+        score = v
+    elif rank_by == "quality":
+        by_read = np.argsort(group, kind="stable")
+        counts = np.bincount(group, minlength=size)
+        edges = np.r_[0, np.cumsum(counts)[:-1]]
+        sums = np.add.reduceat(q.astype(np.float64)[by_read], edges)
+        score = (sums / counts)[kept]
+    else:
+        peak = np.zeros(size, np.float64)
+        s = np.asarray(strength, np.float64).reshape(-1)
+        np.maximum.at(peak, group, np.where(np.isnan(s), 0.0, s))
+        score = peak[kept]
+    if rank_by == "votes":
+        rank = np.lexsort((-v, ow))
+    else:
+        rank = np.lexsort((g["g_target"][kept], -n_k, -score, ow))
+    head = rank[starts]
+    second_at = np.minimum(starts + 1, max(len(kept) - 1, 0))
+    has_second = sizes > 1
+    second_row = rank[second_at] if len(kept) else second_at
+    tie = has_second & (score[second_row] == score[head])
+    top = v[head]
+    second = np.where(has_second, v[second_row], 0.0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        fraction = top / total
+        share = vmax / total
+    support = n_k[head]
+    srq = np.asarray(single_read_quality, dtype=np.float64).astype(q.dtype)
+    called = (~tie) & (total > 0) & ~(fraction < float(min_fraction))
+    called &= ~((support == 1) & (best_k[head] < srq))
+    if int(min_support or 0) > 1:
+        called &= support >= int(min_support)
+    guide_row = kept[head]
+    return ArrayVote(owners=g["owners"][ow[starts]], called=called, guide=g["g_target"][guide_row],
+                     top=top, total=total, second=second, share=share, support=support,
+                     n_exact=g["n_exact"][guide_row], n_corrected=g["n_corrected"][guide_row],
+                     n_matched=g["n_matched"][ow[starts]], n_guides=sizes,
+                     best=best_k[head].astype(np.float64), names=g["names"], grouping=g,
+                     group_of=guide_row)
 
 
 def vote_pixels(objects: np.ndarray, barcodes: Sequence[str],
