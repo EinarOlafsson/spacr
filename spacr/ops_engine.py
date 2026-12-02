@@ -6700,7 +6700,7 @@ def _ph_segmentation_inputs(stack, channels, settings, flat=None):
 
 def _ph_pair_raw(nuclei: np.ndarray, cells: np.ndarray,
                  settings: Optional[Mapping[str, Any]] = None, *, dna=None,
-                 pairing_record=None):
+                 pairing_record=None, cell_image=None):
     """THE pairing step of the phenotype path, from the raw pre-pairing masks (item N6).
 
     The live segmentation (:func:`_ph_segment_field`) and the rerun from
@@ -6717,6 +6717,10 @@ def _ph_pair_raw(nuclei: np.ndarray, cells: np.ndarray,
         (:func:`_ph_pairing_options`).
     :param dna: the field's nucleus stain for the dip and the valley of the
         1024 fragment test (:func:`_ph_pairing_stain`), or None to skip both.
+    :param cell_image: the field cell-channel image for
+        ``ops_ph_cellless_nuclei`` ``'grow'`` (item 1130; without it nothing
+        is grown, as when a field is paired again from stored masks), or
+        None.
     :param pairing_record: a dict, or None. With a pairing option on, it is
         filled with the ``fragments``, ``second_nuclei`` and
         ``nucleus_only`` keys of
@@ -6730,7 +6734,8 @@ def _ph_pair_raw(nuclei: np.ndarray, cells: np.ndarray,
     pairing = _ph_pairing_options(settings)
     nuclei, cells, counts, record = _pair_nuclei_with_cells(
         nuclei, cells, pairing, dna=dna if pairing is not None else None,
-        spanning=settings.get("ops_ph_spanning_merge"))
+        spanning=settings.get("ops_ph_spanning_merge"),
+        cell_image=cell_image if pairing is not None else None)
     if pairing_record is not None and record is not None:
         pairing_record.update(record)
     return nuclei, cells, counts
@@ -6749,6 +6754,16 @@ def _ph_pairing_stain(stack: np.ndarray, channels: Sequence[str],
     if _ph_pairing_options(settings) is None:
         return None
     return np.asarray(stack[..., list(channels).index(_NUCLEAR)], np.float32)
+
+
+def _ph_grow_cell_image(stack, channels, settings):
+    """The cell channel of one field for ``ops_ph_cellless_nuclei`` ``'grow'``, else None."""
+    if str(settings.get("ops_ph_cellless_nuclei") or "").strip().lower() != "grow":
+        return None
+    cell_channel = str(settings.get("ops_ph_cell_channel") or "AF750")
+    if cell_channel not in channels:
+        return None
+    return np.asarray(stack[..., list(channels).index(cell_channel)], np.float32)
 
 
 #: The label names of the raw pre-pairing phenotype masks (item N6), by
@@ -6875,7 +6890,9 @@ def _ph_segment_field(stack: np.ndarray, channels: Sequence[str], models,
         if raw is not None:
             raw.update(nuclei=paired_nuclei, cells=paired_cells)
         return _ph_pair_raw(paired_nuclei, paired_cells, settings, dna=stain,
-                            pairing_record=pairing_record)
+                            pairing_record=pairing_record,
+                            cell_image=_ph_grow_cell_image(stack, channels,
+                                                           settings))
 
     return finish if deferred else finish()
 
