@@ -10,7 +10,7 @@ called as one library guide) and on up to three errors, each switchable with
 ``ops_err_<name>``:
 
 * ``decoy``: the decoy false-discovery rate per 100 real calls
-  (:func:`spacr.ops_decode.fdr`, k 4, seed 1, scale ``ops_auto_fdr_scale``),
+  (:func:`spacr.ops_decode.fdr`, k 4, seed 1, scale ``ops_fdr_scale``),
   measured along ``Q``;
 * ``split``: the split-read disagreement, the share of nuclei read in two
   overlapping tiles whose call differs from the other tile's reads
@@ -432,7 +432,7 @@ def run_auto_genotype(paths: Sequence[str], rule: Mapping[str, Any], library: An
     :param library: the guide barcodes, or the prefix whitelist with its decoys.
     :param decoys: the decoy barcodes (barcode path).
     :param settings: the settings (``ops_err_<name>``, ``ops_auto_reps``,
-        ``ops_auto_seed``, ``ops_auto_fdr_scale``, ``ops_auto_min_silver``).
+        ``ops_auto_seed``, ``ops_fdr_scale``, ``ops_auto_min_silver``).
     :param crosstalk: the unmixing method (barcode path).
     :param cells: ``(store, well)`` of the stored SBS cells, for the ring owner.
     :param metric: the match metric (prefix path).
@@ -478,8 +478,11 @@ def run_auto_genotype(paths: Sequence[str], rule: Mapping[str, Any], library: An
     enabled = {e: _flag(settings, f"ops_err_{e}") for e in ERRORS}
     reps = int(ops_setting(settings, "ops_auto_reps"))
     seed = int(ops_setting(settings, "ops_auto_seed"))
-    scale = float(ops_setting(settings, "ops_auto_fdr_scale"))
     k = int(rule.get("decoy_k") or 0)
+    from .ops_decode import fdr_scale_resolution
+
+    derivation = fdr_scale_resolution(settings, "prefix" if prefix else "barcode", k)
+    scale = derivation["scale"]
     sites = [int(os.path.basename(p)[4:8]) for p in paths]
     arms = _Arms(len(paths))
     notes: Dict[str, str] = {}
@@ -584,14 +587,14 @@ def run_auto_genotype(paths: Sequence[str], rule: Mapping[str, Any], library: An
             "spacr_version": __version__, "path": "prefix" if prefix else "barcode",
             "fields": len(paths), "sites": sites, "nuclei": int(arms.data[default][:, 2].sum()),
             "bootstrap": {"reps": reps, "seed": seed, "unit": "field"},
-            "fdr": {"k": k, "scale": scale, "decoy_seed": 1},
+            "fdr": {"k": k, "scale": scale, "decoy_seed": 1, "derivation": derivation},
             "grids": {_name(n, prefix): sweep[n] for n in names if keys[n]},
             "stage2": {_name(n, prefix): v for n, v in stage2.items()},
             "dropped": {_name(n, prefix): why[n] for n in why},
             "defaults": {_name(n, prefix): default[i] for i, n in enumerate(names) if keys[n]},
             "settings": {key: ops_setting(settings, key) for key in (
                 "ops_genotype_auto", "ops_err_decoy", "ops_err_split", "ops_err_silver",
-                "ops_auto_reps", "ops_auto_seed", "ops_auto_fdr_scale", "ops_auto_min_silver")},
+                "ops_auto_reps", "ops_auto_seed", "ops_fdr_scale", "ops_auto_min_silver")},
         },
     }
 

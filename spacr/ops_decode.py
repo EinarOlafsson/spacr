@@ -71,7 +71,7 @@ RULE_A_S2: Dict[str, Any] = {
     "ops_pixel_min_fraction": 0.6,
     "ops_pixel_quality": 0.1,
     "ops_decoy_library_k": 4,
-    "ops_fdr_scale": 1.268,
+    "ops_fdr_scale": "auto",
     "ops_decode_skip_unplaced_sites": True,
 }
 
@@ -358,7 +358,7 @@ def decode_rule(settings: Mapping[str, Any]) -> Dict[str, Any]:
         "pixel_ownership": _pixel_ownership(settings),
         "pixel_footprint": _pixel_footprint_setting(settings),
         "decoy_k": _number(settings, "ops_decoy_library_k", int),
-        "fdr_scale": _number(settings, "ops_fdr_scale"),
+        "fdr_scale": fdr_scale_resolution(settings, "barcode")["scale"],
         "store_cache": (_flag(settings, "ops_store_field_cache")
                         or _flag(settings, "ops_decode_qc")
                         or _qc_panel_flag(settings, "ops_decode_qc_bleed_panel")
@@ -388,6 +388,7 @@ def decode_rule(settings: Mapping[str, Any]) -> Dict[str, Any]:
 
         raise ValueError(tr("ops_min_top_share must lie in [0, 1]; got {value}",
                             value=rule["min_top_share"]))
+    rule["fdr_scale_derivation"] = fdr_scale_resolution(settings, "barcode", rule["decoy_k"])
     rule["active"] = bool(rule["decoy_k"] > 0 or any(
         _flag(settings, key) for key in _RULE_SWITCHES))
     assignment = read_assignment_setting(settings)
@@ -4003,6 +4004,71 @@ def _evidence_rows(primary, pixel, tallies, owned, decoys, objects,
     return rows
 
 
+#: The one false-discovery-rate scale of both decode paths (item 1129): the
+#: calibration of a decoy match to a wrong real match, EMPIRICAL and not a
+#: function of k. 1.2998 is the audit-06 value of plate A (the paper tables,
+#: ``100 x 1.2998 / 4 x decoy / real`` for k 4); the old barcode default 1.268
+#: was the Funk et al. 2022 library value, the old prefix default 1.0. The
+#: decoys are base-shuffled barcodes at least two edits from every guide
+#: (:func:`spacr.ops_sbs.decoy_library`), so a wrong REAL match, which may lie
+#: one edit away, is slightly more likely than a decoy match; the audit measured
+#: that ratio. Per-guide precision enters through the 1/k of :func:`fdr`, so
+#: ``ops_fdr_scale = 'auto'`` gives a reported FDR of ``100 x 1.2998 / k x
+#: decoy / real``.
+FDR_SCALE_REFERENCE = 1.2998
+#: What a settings file stamped below schema 1003 ran with, per path.
+FDR_SCALE_BEFORE_1129 = {"barcode": 1.268, "prefix": 1.0}
+#: The retired keys that still carry a number, per path (item 1129).
+_LEGACY_FDR_KEYS = {"prefix": ("_meta_prefix_fdr_scale", "ops_prefix_fdr_scale"),
+                    "barcode": ("ops_auto_fdr_scale",)}
+
+
+def fdr_scale_resolution(settings: Mapping[str, Any], path: str = "barcode",
+                         k: Optional[float] = None) -> Dict[str, Any]:
+    """The FDR scale of a run and how it was obtained (item 1129).
+
+    :param settings: the run settings; ``ops_fdr_scale`` is ``'auto'`` (the
+        default) or a number that overrides it. A prefix run replaying a file
+        stamped below schema 1003 carries ``_meta_prefix_fdr_scale`` (the old
+        ``ops_prefix_fdr_scale``), which that path then uses.
+    :param path: ``'barcode'`` or ``'prefix'``.
+    :param k: decoys per guide, recorded with the per-100 factor.
+    :returns: ``scale`` (the number :func:`fdr` takes), ``mode`` (``auto``,
+        ``entered`` or ``replayed``), ``source`` (a sentence), ``reference``
+        and, with ``k``, ``k`` and ``factor`` = scale / k.
+    :raises ValueError: when the setting is neither ``auto`` nor a number.
+    """
+    legacy = next((settings.get(key) for key in _LEGACY_FDR_KEYS.get(path, ())
+                   if settings.get(key) not in (None, "")), None)
+    value = settings.get("ops_fdr_scale")
+    if value is None or value == "":
+        value = OPS_DEFAULTS["ops_fdr_scale"]
+    if path == "prefix" and legacy is not None:
+        value, how = legacy, "replayed"
+    elif str(value).strip().lower() == "auto":
+        if legacy is not None:
+            value, how = legacy, "replayed"
+        else:
+            value, how = FDR_SCALE_REFERENCE, "auto"
+    else:
+        how = "entered"
+    try:
+        scale = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"ops_fdr_scale must be 'auto' or a number; got {value!r}") from None
+    source = {
+        "auto": (f"auto: the empirical decoy-to-wrong-match ratio {FDR_SCALE_REFERENCE} "
+                 "(audit 06, plate A) over k decoys per guide, as in the paper tables"),
+        "entered": "entered by the user as ops_fdr_scale",
+        "replayed": ("replayed from a settings file written before schema 1003 "
+                     f"({path} path)")}[how]
+    out = {"scale": scale, "mode": how, "source": source, "path": path,
+           "reference": FDR_SCALE_REFERENCE}
+    if k:
+        out.update(k=int(k), factor=scale / float(k))
+    return out
+
+
 def fdr(real: int, decoy: int, k: float, scale: float) -> float:
     """The decoy-estimated false calls per 100 real calls.
 
@@ -4010,7 +4076,7 @@ def fdr(real: int, decoy: int, k: float, scale: float) -> float:
     :param decoy: decoy calls.
     :param k: decoys per guide.
     :param scale: the calibration of a decoy match to a wrong real match
-        (1.268 for the Funk et al. 2022 library); never below 1, so a decoy
+        (:data:`FDR_SCALE_REFERENCE`, 1.2998; 1.268 for the Funk et al. 2022 library before item 1129); never below 1, so a decoy
         shortfall is never credited.
     :returns: ``100 * max(scale, 1) / k * decoy / max(real, 1)``; NaN without
         decoys.
@@ -4070,7 +4136,8 @@ def _fdr_measurability(report: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 def fdr_report(field_stats, *, plate: str, well: str, k: int, scale: float,
-               skipped_sites: Sequence[int] = (), calibration=None) -> Dict[str, Any]:
+               skipped_sites: Sequence[int] = (), calibration=None,
+               derivation: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """The decoy FDR report for one well.
 
     :param field_stats: one row per decoded field with ``nuclei``,
@@ -4081,6 +4148,9 @@ def fdr_report(field_stats, *, plate: str, well: str, k: int, scale: float,
     :param scale: the FDR calibration (:func:`fdr`).
     :param skipped_sites: the sites not decoded because the stitch did not
         place them.
+    :param derivation: how the entered scale was obtained
+        (:func:`fdr_scale_resolution`, item 1129); recorded as
+        ``fdr_scale_derivation``.
     :param calibration: optional shared calibration report; supplied only
         after controls were measured. Available shuffle fields retain
         their existing names. Never calibration adds its full report,
@@ -4097,6 +4167,8 @@ def fdr_report(field_stats, *, plate: str, well: str, k: int, scale: float,
             "fdr_per_100": round(fdr(real, decoy, k, scale), 3) if k else None,
             "decoy_library_k": int(k), "fdr_scale": float(scale),
             "skipped_sites": sorted(int(s) for s in skipped_sites)}
+    if derivation:
+        report["fdr_scale_derivation"] = dict(derivation)
     report.update(_fdr_measurability(report))
     report.update(_fdr_by_source(field_stats, real, decoy, k, scale))
 
@@ -5884,7 +5956,8 @@ def write_well_reports(db: str, plate: str, well: str, decoded: Sequence[Mapping
     calibration = (rule.get('threshold_choice') or {}).get('calibration')
     report = fdr_report(stats, plate=plate, well=well, k=int(rule['decoy_k']),
                         scale=float(rule['fdr_scale']), skipped_sites=skipped_sites,
-                        calibration=calibration)
+                        calibration=calibration,
+                        derivation=rule.get('fdr_scale_derivation'))
     report["split_read_concordance"] = _well_split_concordance(decoded, rule)
     if not report.get("fdr_measurable"):
         _LOG.warning(

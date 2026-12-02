@@ -1173,7 +1173,6 @@ SETTING_API_TARGETS = {
     'ops_prefix_distance_min_weight': ('spacr.ops_prefix', 'prefix_settings', True),
     'ops_prefix_distance_weight': ('spacr.ops_prefix', 'prefix_settings', True),
     'ops_prefix_fdr_calibration': ('spacr.ops_prefix', 'prefix_settings', True),
-    'ops_prefix_fdr_scale': ('spacr.ops_prefix', 'prefix_settings', True),
     'ops_prefix_fdr_target_pct': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_prefix_length': ('spacr.ops_prefix', 'prefix_settings', True),
     'ops_prefix_masks': ('spacr.ops_prefix', 'prefix_settings', True),

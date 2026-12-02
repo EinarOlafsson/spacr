@@ -1703,7 +1703,6 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'ops_prefix_distance_min_weight',
     'ops_prefix_distance_weight',
     'ops_prefix_fdr_calibration',
-    'ops_prefix_fdr_scale',
     'ops_prefix_fdr_target_pct',
     'ops_prefix_length',
     'ops_prefix_masks',

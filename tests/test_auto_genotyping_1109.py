@@ -230,7 +230,7 @@ def test_report_files_are_written(caches, tmp_path):
     assert all(os.path.exists(p) for p in paths.values())
     record = json.load(open(paths["choice"]))
     assert record["provenance"]["bootstrap"]["seed"] == 1 and "chosen" in record
-    assert record["provenance"]["fdr"]["scale"] == 1.2998
+    assert record["provenance"]["fdr"]["scale"] == 1.2998  # item 1129: ops_fdr_scale auto
 
 
 def test_settings_are_registered_once_and_off():
