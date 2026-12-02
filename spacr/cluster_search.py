@@ -86,7 +86,11 @@ def _limit(threads: int = 1):
 
 # ============================================================================================ graph + partitions
 def knn_graph(X, k: int):
-    """Cosine kNN graph, binary and symmetric (csr, never a dense n x n)."""
+    """Cosine kNN graph, binary and symmetric (csr, never a dense n x n).
+
+    :param X: one row per gene.
+    :param k: neighbours per gene (capped at n - 1).
+    """
     from sklearn.neighbors import NearestNeighbors
     X = np.asarray(X, dtype=np.float64)
     n = len(X)
@@ -98,7 +102,10 @@ def knn_graph(X, k: int):
 
 
 def phate_operator(X, knn: int = 10, decay: int = 40, metric: str = "cosine", seed: int = 0):
-    """PHATE diffusion operator symmetrised, (P + P.T) / 2 (the Brieflow phate_leiden recipe)."""
+    """PHATE diffusion operator symmetrised, (P + P.T) / 2 (the Brieflow phate_leiden recipe).
+
+    :param X: one row per gene.
+    """
     import phate
     p = phate.PHATE(n_components=2, knn=int(knn), knn_dist=metric, decay=decay, random_state=int(seed) + 42,
                     n_jobs=1, verbose=0)
@@ -195,7 +202,12 @@ def _renumber(lab):
 def partition(A, method: str, param, seed: int = 0, X=None):
     """One clustering run -> int labels (-1 = unassigned), clusters numbered by size. ``A`` is the kNN graph
     (binary, symmetric); for ``brieflow_phate`` it is the PHATE diffusion operator; ``hdbscan`` takes ``X`` (it is
-    L2-normalised here) and ``param`` = min_cluster_size or (min_cluster_size, min_samples)."""
+    L2-normalised here) and ``param`` = min_cluster_size or (min_cluster_size, min_samples).
+
+    :param A: the kNN graph (or the PHATE operator for brieflow_phate); None for hdbscan.
+    :param method: one of METHODS.
+    :param param: the resolution, Markov time, SBM level, or (min_cluster_size, min_samples) for hdbscan.
+    """
     if method not in METHODS:
         raise ValueError(f"unknown clustering method {method!r}; choose from {list(METHODS)}")
     if method == "hdbscan":
@@ -210,7 +222,10 @@ def partition(A, method: str, param, seed: int = 0, X=None):
 def consensus(runs):
     """cluster_all rule: co-association over the runs, average linkage on 1 - co-association cut at the median
     number of groups, clusters renumbered by size (cluster 0 largest). Returns (labels, confidence per gene,
-    cohesion per cluster)."""
+    cohesion per cluster).
+
+    :param runs: a list of label vectors, one per seed.
+    """
     from scipy.cluster.hierarchy import fcluster, linkage
     from scipy.spatial.distance import squareform
     runs = [np.asarray(r) for r in runs]
@@ -247,13 +262,16 @@ def consensus(runs):
     return labels, confidence, {int(new[c]): v for c, v in cohesion.items()}
 
 
-def default_knn(method: str) -> int:
+def _default_knn(method: str) -> int:
     return DEFAULT_KNN.get(method, DEFAULT_KNN_OTHER)
 
 
 def consensus_partition(X, method=None, knn=None, param=None, consensus_runs: int = CONSENSUS, seed: int = 0, **kw):
     """Cosine kNN graph, ``consensus_runs`` seeds (``seed + 97 b``), then :func:`consensus`.
-    ``consensus=`` is accepted as a keyword for the cluster_all signature. Returns (labels, confidence, cohesion)."""
+    ``consensus=`` is accepted as a keyword for the cluster_all signature. Returns (labels, confidence, cohesion).
+
+    :param X: one row per gene.
+    """
     consensus_runs = int(kw.pop("consensus", consensus_runs))
     if kw:
         raise TypeError(f"unexpected arguments {sorted(kw)}")
@@ -261,7 +279,7 @@ def consensus_partition(X, method=None, knn=None, param=None, consensus_runs: in
     if method not in METHODS:
         raise ValueError(f"unknown clustering method {method!r}; choose from {list(METHODS)}")
     param = DEFAULT_PARAM.get(method) if param is None else param
-    knn = default_knn(method) if knn is None else knn
+    knn = _default_knn(method) if knn is None else knn
     if method == "hdbscan":
         return consensus([partition(None, method, param, seed, X=X)])
     A = phate_operator(X, knn, seed=seed) if method == "brieflow_phate" else knn_graph(X, knn)
@@ -271,7 +289,11 @@ def consensus_partition(X, method=None, knn=None, param=None, consensus_runs: in
 
 # ============================================================================================ maps
 def embed_map(X, method: str, params: dict | None = None, seed: int = 0):
-    """A 2-D map (n, 2) float32. Missing optional packages raise ImportError."""
+    """A 2-D map (n, 2) float32. Missing optional packages raise ImportError.
+
+    :param X: one row per gene.
+    :param method: one of MAPS.
+    """
     params = dict(params or {})
     X = np.asarray(X, dtype=np.float64)
     Xn = X / np.maximum(np.linalg.norm(X, axis=1, keepdims=True), 1e-12)
@@ -339,6 +361,9 @@ class KnownBiology:
     train, evaluate  bool[n]                               gene split of the F1 (train: enrichment is learned;
                                                            evaluate: F1 is read)
     folds      [(train, evaluate)]                         inner folds of the development F1 for dev=None groups
+
+    :param pairs: {name: (P int[m, 2], dev bool[m])} known partners.
+    :param groups: {name: [(members, dev)]} known groups per source.
     """
 
     def __init__(self, pairs, groups, f1_labels=None, train=None, evaluate=None, folds=None, *, gene_dev=None,
@@ -368,7 +393,14 @@ class KnownBiology:
     def from_labels(cls, labels, pairs, dev, fin, folds, rows=None, pair_sources=None, min_dev=5, max_binary=1500):
         """ParaScape form: ``labels`` {name: (values over all genes, "binary" | "multi")}, ``pairs`` {name: int[m, 2]}
         of row positions, ``dev``/``fin`` masks over all genes, ``folds`` [(train, val)] over all genes, ``rows``
-        = positions of the scored genes among all genes (default all)."""
+        = positions of the scored genes among all genes (default all).
+
+    :param labels: {name: (values over all genes, 'binary' or 'multi')}.
+    :param pairs: {name: int[m, 2] of row positions}.
+    :param dev: bool mask over all genes: development genes.
+    :param fin: bool mask over all genes: held-out genes.
+    :param folds: [(train mask, validation mask)] over all genes.
+    """
         dev = np.asarray(dev, bool)
         fin = np.asarray(fin, bool)
         rows = np.arange(len(dev)) if rows is None else np.asarray(rows)
@@ -412,6 +444,7 @@ class KnownBiology:
         return m
 
     def coverage(self) -> dict:
+        """How much known biology there is: development pairs and development groups, per source and in total."""
         pairs = {k: int(dev.sum()) for k, (P, dev) in self.pairs.items()}
         groups = {k: int(sum(1 for mem, f in v if (f is None or f) and len(mem) >= self.min_group))
                   for k, v in self.groups.items()}
@@ -419,7 +452,10 @@ class KnownBiology:
                 "dev_groups_total": int(sum(groups.values()))}
 
     def subset(self, idx):
-        """The same knowledge restricted to the genes ``idx`` (renumbered 0..len(idx)-1)."""
+        """The same knowledge restricted to the genes ``idx`` (renumbered 0..len(idx)-1).
+
+    :param idx: indices of the genes kept.
+    """
         idx = np.asarray(idx, np.int64)
         remap = np.full(self.n, -1, np.int64)
         remap[idx] = np.arange(len(idx))
@@ -508,7 +544,11 @@ def _f1_source(p, groups, train, evaluate, min_train, min_eval):
 
 
 def score_partition(p, kb: KnownBiology) -> dict:
-    """Scores of one partition ``p`` (labels over the scored genes, -1 = unassigned)."""
+    """Scores of one partition ``p`` (labels over the scored genes, -1 = unassigned).
+
+    :param p: labels of the scored genes, -1 = unassigned.
+    :param kb: the known biology.
+    """
     p = np.asarray(p)
     n = len(p)
     out = {}
@@ -587,7 +627,13 @@ def score_partition(p, kb: KnownBiology) -> dict:
 def score_map(X, Y, p_ref, kb: KnownBiology, sample: int = 5000, seed: int = 0) -> dict:
     """Scores of a 2-D map ``Y`` of the profile ``X``: AUROC of known-pair map distance against random pairs
     (the map's own primary score, all pairs), plus trustworthiness/continuity (k 10 and 30), kNN-10 preservation,
-    inter-cluster centroid distance Spearman, island silhouette and stray share against ``p_ref`` on a sample."""
+    inter-cluster centroid distance Spearman, island silhouette and stray share against ``p_ref`` on a sample.
+
+    :param X: the profile the map was made from.
+    :param Y: the map, (n, 2).
+    :param p_ref: the reference partition.
+    :param kb: the known biology.
+    """
     from sklearn.metrics import roc_auc_score
     Y = np.asarray(Y, np.float64)
     out = {}
@@ -651,7 +697,11 @@ def score_map(X, Y, p_ref, kb: KnownBiology, sample: int = 5000, seed: int = 0) 
 # ============================================================================================ combine, guard, select
 def combine(df: pd.DataFrame, base) -> pd.DataFrame:
     """combined_{dev,heldout} = mean of (pairs, sets, f1) each divided by the base row. A component whose base is
-    <= 1e-6 (or missing) is left out and ``combined_note`` says so."""
+    <= 1e-6 (or missing) is left out and ``combined_note`` says so.
+
+    :param df: one row per set with the pairs, sets and f1 columns.
+    :param base: the default row to divide by.
+    """
     df = df.copy()
     notes = []
     for part in ("dev", "heldout"):
@@ -669,7 +719,11 @@ def combine(df: pd.DataFrame, base) -> pd.DataFrame:
 
 def guard(df: pd.DataFrame, base, max_largest: float = MAX_LARGEST, f1_keep: float = F1_KEEP) -> pd.DataFrame:
     """Mandatory guard: eligible = largest cluster <= ``max_largest`` of the genes AND development F1 >=
-    ``f1_keep`` x the base F1. Ineligible rows carry ``guard_reason``."""
+    ``f1_keep`` x the base F1. Ineligible rows carry ``guard_reason``.
+
+    :param df: one row per set, with combined_dev.
+    :param base: the default row.
+    """
     df = df.copy()
     b = base["f1_dev"] if not hasattr(base, "get") else base.get("f1_dev", np.nan)
     ok_l = df["largest_share"].to_numpy(float) <= max_largest
@@ -691,7 +745,11 @@ def guard(df: pd.DataFrame, base, max_largest: float = MAX_LARGEST, f1_keep: flo
 def select(df: pd.DataFrame, base_set: str, score: str = "combined_dev", tol: float = TIE) -> str:
     """The chosen set: highest ``score`` among eligible rows; ties (within ``tol``) go to the smaller largest
     cluster, then to the earlier method in ``METHODS``. None eligible -> ``base_set``. Held-out columns are
-    never looked at."""
+    never looked at.
+
+    :param df: one row per set, with eligible, largest_share and the score column.
+    :param base_set: the set returned when none is eligible.
+    """
     e = df[df["eligible"].astype(bool) & np.isfinite(df[score].to_numpy(float))]
     if not len(e):
         return base_set
@@ -709,7 +767,7 @@ def _fmt(x) -> str:
     return f"{x:g}"
 
 
-def set_name(inp, method, knn, param) -> str:
+def _set_name(inp, method, knn, param) -> str:
     return f"{inp}__{method}__k{knn}__r{_fmt(param)}"
 
 
@@ -733,7 +791,7 @@ def _config(grid, inputs) -> dict:
     return cfg
 
 
-def make_grid(cfg: dict, inputs: dict) -> list:
+def _make_grid(cfg: dict, inputs: dict) -> list:
     """All clustering sets of the grid as dicts {set, input, method, knn, param, kind}."""
     res = {m: list(v) for m, v in RES_GRID.items()}
     for m, v in (cfg.get("resolutions") or {}).items():
@@ -741,7 +799,7 @@ def make_grid(cfg: dict, inputs: dict) -> list:
     out, seen = [], set()
 
     def add(inp, method, knn, param, kind="graph"):
-        nm = set_name(inp, method, knn, param)
+        nm = _set_name(inp, method, knn, param)
         if nm in seen:
             return
         seen.add(nm)
@@ -774,13 +832,13 @@ def make_grid(cfg: dict, inputs: dict) -> list:
     return out
 
 
-def brieflow_recipe(cfg: dict):
+def _brieflow_recipe(cfg: dict):
     if "brieflow_phate" in cfg["methods"] and cfg.get("brieflow_param") is not None:
-        return set_name(cfg["brieflow_input"], "brieflow_phate", PHATE_GRAPH_KNN, cfg["brieflow_param"])
+        return _set_name(cfg["brieflow_input"], "brieflow_phate", PHATE_GRAPH_KNN, cfg["brieflow_param"])
     return None
 
 
-def map_grid(kind: str = "primary", reduced: bool = False) -> list:
+def _map_grid(kind: str = "primary", reduced: bool = False) -> list:
     """[(map, params)]: ``primary`` 42 maps on the chosen clustering input; ``secondary`` 10 on each unwhitened input."""
     G = []
     if kind == "primary":
@@ -808,13 +866,18 @@ def map_grid(kind: str = "primary", reduced: bool = False) -> list:
     return G
 
 
-def map_name(inp, method, params) -> str:
+def _map_name(inp, method, params) -> str:
     return f"{inp}__{method}__" + "_".join(f"{k}{v}" for k, v in params.items())
 
 
 def sample_plan(kb: KnownBiology, n: int, max_genes: int, seed: int = 0):
     """Deterministic sample of ``max_genes`` genes: every gene with a development pair or group first (up to 70 %
-    of the sample, random among them above that), the rest random."""
+    of the sample, random among them above that), the rest random.
+
+    :param kb: the known biology.
+    :param n: the number of genes.
+    :param max_genes: the sample size.
+    """
     if n <= max_genes:
         return np.arange(n)
     rng = np.random.default_rng(seed)
@@ -893,7 +956,7 @@ def _graph_for(X, spec_kind, knn, seed):
     return phate_operator(X, knn, seed=seed) if spec_kind == "phate" else knn_graph(X, knn)
 
 
-def t_screen(d, spec):
+def _t_screen(d, spec):
     """One graph (input, k), every set on it: one run each, scored. One file per set."""
     _limit()
     inputs, kb = _context(d)
@@ -931,7 +994,7 @@ def _consensus_runs(X, item, base, runs):
     return [partition(A, method, item["param"], base + 97 * b) for b in range(runs)]
 
 
-def t_consensus(d, spec):
+def _t_consensus(d, spec):
     _limit()
     inputs, kb = _context(d)
     item, runs = spec["item"], spec["runs"]
@@ -956,7 +1019,7 @@ def t_consensus(d, spec):
     return done
 
 
-def t_control(d, spec):
+def _t_control(d, spec):
     """The same set on column-shuffled input (negative control): expected excess near 0."""
     _limit()
     inputs, kb = _context(d)
@@ -981,7 +1044,7 @@ def t_control(d, spec):
     return [name]
 
 
-def t_map(d, spec):
+def _t_map(d, spec):
     _limit()
     inputs, kb = _context(d)
     name = spec["name"]
@@ -999,7 +1062,7 @@ def t_map(d, spec):
     return [name]
 
 
-def t_map_score(d, spec):
+def _t_map_score(d, spec):
     _limit()
     inputs, kb = _context(d)
     name = spec["name"]
@@ -1073,7 +1136,11 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
     inputs used only by maps (unwhitened PCA). ``grid`` overrides of the defaults (see ``_config``). Every set writes
     its own file under ``out_dir`` and a re-run resumes from them. Returns a dict with the grid DataFrame, the chosen
     set and map, and their partition/coordinates; writes ``hyperparameter_grid.csv``, ``chosen.json``,
-    ``partition_chosen.csv`` and ``map_chosen.csv``."""
+    ``partition_chosen.csv`` and ``map_chosen.csv``.
+
+    :param inputs: {name: array (n, d)} the clustering inputs.
+    :param kb: the known biology of those n genes.
+    """
     if out_dir is None:
         raise ValueError("out_dir is required")
     t_start = time.time()
@@ -1110,9 +1177,9 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
     _CTX.pop(os.path.abspath(d), None)
 
     # ---- the grid --------------------------------------------------------------------------------------------------
-    sets = make_grid(cfg, inputs)
-    base_set = set_name(cfg["base"]["input"], cfg["base"]["method"], cfg["base"]["knn"], cfg["base"]["param"])
-    brief_set = brieflow_recipe(cfg)
+    sets = _make_grid(cfg, inputs)
+    base_set = _set_name(cfg["base"]["input"], cfg["base"]["method"], cfg["base"]["knn"], cfg["base"]["param"])
+    brief_set = _brieflow_recipe(cfg)
     skip_rows = []
     runnable = []
     for s in sets:
@@ -1130,7 +1197,7 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
     calib = 1.0
     if base_item is not None:
         t0 = time.time()
-        t_screen(d, {"input": base_item["input"], "kind": base_item["kind"],
+        _t_screen(d, {"input": base_item["input"], "kind": base_item["kind"],
                      "graph_knn": base_item["knn"], "items": [base_item], "seed": seed})
         if os.path.exists(pilot_path):
             pilot = _jload(pilot_path)["seconds"]
@@ -1141,13 +1208,13 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
         calib = float(min(max(pilot / max(predicted, 1e-9), 0.02), 200.0))
 
     # ---- budget: drop in the documented order until the projection fits ----------------------------------------------
-    maps_primary = [(m, p) for m, p in map_grid("primary") if m in cfg["maps"]]
+    maps_primary = [(m, p) for m, p in _map_grid("primary") if m in cfg["maps"]]
     reduced_map = False
     extra_bases = cfg["extra_seeds"]
     inputs_order = list(cfg["inputs"])
 
     def projection():
-        return _project(runnable, cfg["leaders"] + 2, maps_primary + [(m, p) for m, p in map_grid("secondary")
+        return _project(runnable, cfg["leaders"] + 2, maps_primary + [(m, p) for m, p in _map_grid("secondary")
                         if m in cfg["maps"]] * (1 if map_inputs else 0), n, clusters_workers,
                         cfg["consensus"], calib, extra_bases=extra_bases * 3 / max(cfg["leaders"] + 2, 1))
 
@@ -1182,9 +1249,9 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
         elif label == "PHATE map grid reduced":
             if not reduced_map and "phate" in cfg["maps"]:
                 reduced_map = True
-                full = {map_name("x", m, p) for m, p in maps_primary}
-                maps_primary = [(m, p) for m, p in map_grid("primary", True) if m in cfg["maps"]]
-                kept = {map_name("x", m, p) for m, p in maps_primary}
+                full = {_map_name("x", m, p) for m, p in maps_primary}
+                maps_primary = [(m, p) for m, p in _map_grid("primary", True) if m in cfg["maps"]]
+                kept = {_map_name("x", m, p) for m, p in maps_primary}
                 for nm in sorted(full - kept):
                     budget_rows.append({"kind": "map", "map": nm.replace("x__", "<input>__", 1),
                                         "skipped_reason": "budget"})
@@ -1208,7 +1275,7 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
             g["items"].append(s)
     if not _stage_done(d, "screen"):
         order = sorted(groups.values(), key=lambda g: (g["kind"] != "phate", -len(g["items"])))
-        _pmap(t_screen, d, order, clusters_workers)
+        _pmap(_t_screen, d, order, clusters_workers)
         _mark(d, "screen")
     meta = {s["set"]: s for s in runnable}
 
@@ -1243,7 +1310,7 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
     runs = cfg["consensus"]
     cw = max(1, min(clusters_workers, 2))
     if not _stage_done(d, "consensus"):
-        _pmap(t_consensus, d, [{"item": meta[s], "runs": runs, "bases": [seed]} for s in leaders], cw)
+        _pmap(_t_consensus, d, [{"item": meta[s], "runs": runs, "bases": [seed]} for s in leaders], cw)
         _mark(d, "consensus")
 
     def cons_frame(bases=None):
@@ -1274,7 +1341,7 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
     extra_sets = list(dict.fromkeys(top + [base_set]))
     bases = [seed + i for i in range(1, extra_bases + 1)]
     if bases and not _stage_done(d, "extra_seeds"):
-        _pmap(t_consensus, d, [{"item": meta[s], "runs": runs, "bases": bases} for s in extra_sets], cw)
+        _pmap(_t_consensus, d, [{"item": meta[s], "runs": runs, "bases": bases} for s in extra_sets], cw)
         _mark(d, "extra_seeds")
     allb = [seed] + (bases if bases else [])
     C = with_base(cons_frame(allb))
@@ -1298,21 +1365,21 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
     # ---- stage 3: maps on the chosen input + the two unwhitened inputs ---------------------------------------------------
     map_specs, map_meta = [], {}
     for m, p in maps_primary:
-        nm = map_name(chosen_item["input"], m, p)
+        nm = _map_name(chosen_item["input"], m, p)
         map_specs.append({"name": nm, "input": chosen_item["input"], "method": m, "params": p, "seed": seed,
                           "sample": 5000})
     for inp in map_inputs:
-        for m, p in map_grid("secondary"):
+        for m, p in _map_grid("secondary"):
             if m in cfg["maps"]:
-                nm = map_name(inp, m, p)
+                nm = _map_name(inp, m, p)
                 map_specs.append({"name": nm, "input": inp, "method": m, "params": p, "seed": seed, "sample": 5000})
     for sp in map_specs:
         map_meta[sp["name"]] = sp
     if not _stage_done(d, "maps"):
-        _pmap(t_map, d, map_specs, clusters_workers)
+        _pmap(_t_map, d, map_specs, clusters_workers)
         _mark(d, "maps")
     if not _stage_done(d, "map_scores"):
-        _pmap(t_map_score, d, map_specs, clusters_workers)
+        _pmap(_t_map_score, d, map_specs, clusters_workers)
         _mark(d, "map_scores")
     map_rows = []
     for sp in map_specs:
@@ -1349,7 +1416,7 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
     # ---- stage 4: negative control ------------------------------------------------------------------------------------
     ctrl_sets = list(dict.fromkeys([chosen_set, base_set])) if cfg["control"] else []
     if ctrl_sets and not _stage_done(d, "control"):
-        _pmap(t_control, d, [{"item": meta[s], "runs": runs, "seed": seed} for s in ctrl_sets], cw)
+        _pmap(_t_control, d, [{"item": meta[s], "runs": runs, "seed": seed} for s in ctrl_sets], cw)
         _mark(d, "control")
     ctrl_rows = []
     for s in ctrl_sets:
@@ -1478,7 +1545,10 @@ def figure_hyperparameter_search(grid: pd.DataFrame, coords=None, labels=None, p
     """Supplementary figure of the search (A4 width, 8 pt): A combined development score against the largest
     cluster with the guard line; B held-out pairs/sets/F1 of chosen, default, Brieflow recipe and unconstrained top;
     C best eligible combined score per method; D held-out pair AUROC of the best map per method; E the chosen map
-    coloured by the chosen clusters. Returns the matplotlib Figure; with ``path`` writes .png and .pdf."""
+    coloured by the chosen clusters. Returns the matplotlib Figure; with ``path`` writes .png and .pdf.
+
+    :param grid: the hyperparameter_grid table.
+    """
     import matplotlib
     from matplotlib.figure import Figure
     rc = {"font.size": 8, "axes.titlesize": 8, "axes.labelsize": 8, "xtick.labelsize": 8, "ytick.labelsize": 8,

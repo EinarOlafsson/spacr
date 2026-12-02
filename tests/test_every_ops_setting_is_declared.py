@@ -200,6 +200,8 @@ def test_the_engine_reads_every_setting_the_panel_offers(declared):
     # 990: the cell-cycle phase reads the ops_cell_cycle_* settings in ops_cell_cycle.
     # 992: the maxproj phase reads the ops_maxproj_* settings in ops_maxproj.
     from spacr import ops_cell_cycle, ops_maxproj
+    # 1123: the cluster_search phase reads the ops_cluster_search_* settings in ops_cluster_search.
+    from spacr import ops_cluster_search
 
     # 960: the prefix_grid_search phase reads the ops_grid_* settings in
     # ops_grid_search.
@@ -213,7 +215,7 @@ def test_the_engine_reads_every_setting_the_panel_offers(declared):
                                gene_measurement_compare, cpg_cropped,
                                ops_prefix, voyager3, ops_grid_search, power_ops,
                                ops_feature_info, ops_insitu, cpg_measure,
-                               ops_cell_cycle, ops_maxproj))
+                               ops_cell_cycle, ops_maxproj, ops_cluster_search))
     source += inspect.getsource(ome_zarr_convert.upgrade_ngff)
     unread = sorted(key for key in keys if f'"{key}"' not in source)
     assert not unread, f"in the OPS panel and never read by the engine: {unread}"

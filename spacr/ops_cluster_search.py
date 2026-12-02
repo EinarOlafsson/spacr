@@ -35,18 +35,24 @@ def search_options(settings: Mapping[str, Any]) -> Dict[str, Any]:
     """The ``ops_cluster_search_*`` settings as the keyword grid of :func:`spacr.cluster_search.run_search`.
 
     ``settings`` must carry every key (:func:`spacr.ops_settings.ops_defaults` fills them: the one default of each
-    setting lives there)."""
-    def get(key):
-        return settings[f"ops_cluster_search_{key}"]
-    resolutions = get("resolutions")
-    return {"grid": {"inputs": list(get("inputs")), "methods": list(get("methods")),
-                     "knn": [int(k) for k in get("knn")],
+    setting lives there).
+
+    :param settings: the OPS settings, defaults filled in.
+    """
+    resolutions = settings["ops_cluster_search_resolutions"]
+    return {"grid": {"inputs": list(settings["ops_cluster_search_inputs"]),
+                     "methods": list(settings["ops_cluster_search_methods"]),
+                     "knn": [int(k) for k in settings["ops_cluster_search_knn"]],
                      "resolutions": dict(resolutions) if resolutions else None,
-                     "consensus": int(get("consensus")), "leaders": int(get("leaders")),
-                     "maps": [str(m).lower() for m in get("maps")],
-                     "max_largest": float(get("max_largest")), "f1_keep": float(get("f1_keep"))},
-            "workers": int(get("workers")), "seed": int(get("seed")),
-            "budget_minutes": float(get("budget_minutes")), "max_genes": int(get("max_genes"))}
+                     "consensus": int(settings["ops_cluster_search_consensus"]),
+                     "leaders": int(settings["ops_cluster_search_leaders"]),
+                     "maps": [str(m).lower() for m in settings["ops_cluster_search_maps"]],
+                     "max_largest": float(settings["ops_cluster_search_max_largest"]),
+                     "f1_keep": float(settings["ops_cluster_search_f1_keep"])},
+            "workers": int(settings["ops_cluster_search_workers"]), "seed": int(settings["ops_cluster_search_seed"]),
+            "budget_minutes": float(settings["ops_cluster_search_budget_minutes"]),
+            "max_genes": int(settings["ops_cluster_search_max_genes"]),
+            "apply": bool(settings["ops_cluster_search_apply"])}
 
 
 def _filled(values: np.ndarray) -> np.ndarray:
@@ -138,6 +144,9 @@ def build_known_biology(names: Sequence[str], settings: Mapping[str, Any]):
 
     :raises ValueError: when fewer than 50 development pairs or 10 development groups fall on the screened genes;
         the message names the reference files that were not found.
+
+    :param names: the scored row names.
+    :param settings: the OPS settings, defaults filled in.
     """
     from . import ops_reference
     from .cluster_search import KnownBiology
@@ -283,6 +292,7 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
     with open(os.path.join(out_dir, "chosen.json"), encoding="utf-8") as handle:
         stored = json.load(handle)
     stored["inputs"] = info_inputs
+    stored["apply_requested"] = options["apply"]          # downstream use of the chosen set is a later step
     with open(os.path.join(out_dir, "chosen.json"), "w", encoding="utf-8") as handle:
         json.dump(stored, handle, indent=1, default=str)
     return {"outputs": outputs, "info": info}
