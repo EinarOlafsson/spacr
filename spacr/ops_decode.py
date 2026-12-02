@@ -2086,6 +2086,8 @@ def revote_grid(paths: Sequence[str], rule: Mapping[str, Any], library: Any, dec
     keys: List[str] = []
     grids: List[List[float]] = []
     dropped: Dict[str, str] = {}
+    if rule.get("prefix_calls") is None:
+        rule = ring_cells_or_aside(rule, list(paths), cells is not None)
     for name, values in axes.items():
         key, why = revote_axis_key(rule, name)
         if key is None:
