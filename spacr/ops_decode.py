@@ -494,7 +494,7 @@ def _nucleus_first_rule(settings: Mapping[str, Any], active: bool) -> Dict[str, 
 #: The settings of the ring owner rule (``ops_ring_owner``, item 1061). Their
 #: values are those of :data:`spacr.ops_settings.OPS_DEFAULTS` (item 1115: one
 #: default per setting), so a mapping that does not name the rule gets it as
-#: the panel does (on from schema 989, item 1061f).
+#: the panel does (on from schema 998, item 1061f).
 RING_OWNER_DEFAULTS: Dict[str, Any] = {key: OPS_DEFAULTS[key] for key in (
     "ops_ring_owner",
     "ops_ring_margin_px",
@@ -520,7 +520,7 @@ def ring_owner_rule(settings: Mapping[str, Any], assignment: str = "nucleus_reac
         ``require_cell_label``, ``core_empty`` and ``bleed_gate``; or, when
         the rule is on but cannot act (decode rules off, another read
         assignment), only ``skipped``, the reason, which the decode report
-        records (the rule is on by default from schema 989, item 1061f).
+        records (the rule is on by default from schema 998, item 1061f).
     :raises ValueError: for a ring that does not lie beyond the core.
     """
     def value(key):
@@ -561,7 +561,7 @@ def ring_owner_rule(settings: Mapping[str, Any], assignment: str = "nucleus_reac
 def ring_without_cells(rule: Mapping[str, Any], why: str) -> Dict[str, Any]:
     """The rule with the ring owner rule set aside for want of SBS cells (item 1061f).
 
-    The rule is on by default from schema 989 and its cell-label test needs
+    The rule is on by default from schema 998 and its cell-label test needs
     the SBS cells, which a run with ``ops_sbs_cell_method`` 'off' does not
     make; such a run decodes as before and its report says why.
 
