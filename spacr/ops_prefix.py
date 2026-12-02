@@ -505,46 +505,91 @@ def _levenshtein_indexes(library: PrefixLibrary):
     return dropped, shorter
 
 
-#: The lookups of the last whitelists matched, so a run that matches many
-#: sites against one whitelist builds them once.
-_INDEX_CACHE: List[Tuple[Any, ...]] = []
+class PrefixMatcher:
+    """A spacer-prefix whitelist as a read matcher (item 1108).
 
-#: How many whitelists' lookups :data:`_INDEX_CACHE` keeps: the library,
+    A thin wrapper of the one matcher, :class:`spacr.ops_sbs.LibraryMatcher`:
+    it cuts a called read to the key's cycles, asks the matcher (whose
+    entries are every key, decoys included, and whose callable entries are
+    the keys that name one guide or gene), and, under the Levenshtein metric
+    only, adds the one-indel lookups to the Hamming neighbours. The
+    matcher keeps one answer per distinct key and limit.
+
+    :param library: the whitelist, from :func:`spacer_prefix_library`.
+    :param metric: ``'hamming'`` or ``'levenshtein'``.
+    """
+
+    def __init__(self, library: PrefixLibrary, metric: str = "hamming"):
+        """Index the whitelist.
+
+        :param library: the whitelist.
+        :param metric: ``'hamming'`` or ``'levenshtein'``.
+        """
+        from .ops_sbs import LibraryMatcher
+
+        self.library = library
+        self.metric = metric
+        self.index0 = [p - 1 for p in library.positions]
+        self.matcher = LibraryMatcher(library.keys, callable_entries=library.callable_keys)
+        self._indels: Optional[Tuple[Dict[str, set], Dict[str, set]]] = None
+
+    def key_of(self, read: str) -> str:
+        """A called read cut to the key's cycles; a cycle past its end is ``N``.
+
+        :param read: the called read, one letter per cycle from cycle 1.
+        :returns: the key.
+        """
+        return "".join(read[i] if i < len(read) else "N" for i in self.index0)
+
+    def match_detail(self, key: str, max_distance: int) -> Tuple[Optional[str], int, str]:
+        """Match one key.
+
+        :param key: a read cut to the key's cycles (:meth:`key_of`).
+        :param max_distance: the largest distance corrected.
+        :returns: ``(whitelist key or None, distance or -1, status)`` as
+            :meth:`spacr.ops_sbs.LibraryMatcher.match_detail` returns it.
+        """
+        if (self.metric == "levenshtein" and max_distance >= 1
+                and key not in self.matcher.known and "N" not in key):
+            if self._indels is None:
+                self._indels = _levenshtein_indexes(self.library)
+            dropped, shorter = self._indels
+            best, near = self.matcher.closest(key)
+            found = set(near) if best == 1 else set()
+            found |= dropped.get(key, set())
+            for position in range(len(key)):
+                found |= shorter.get(key[:position] + key[position + 1:], set())
+            if not found:
+                return None, -1, "out_of_library"
+            if len(found) > 1:
+                return None, 1, "ambiguous"
+            return self.matcher._entry_status(next(iter(found)), 1)
+        return self.matcher.match_detail(key, max_distance)
+
+
+#: The matchers of the last whitelists matched, so a run that matches many
+#: sites against one whitelist builds each once.
+_MATCHER_CACHE: List[Tuple[Any, ...]] = []
+
+#: How many whitelists' matchers :data:`_MATCHER_CACHE` keeps: the library,
 #: the control and item 949's shuffled whitelists fit at once.
-_INDEX_CACHE_SIZE = 6
+_MATCHER_CACHE_SIZE = 6
 
 
-def _match_indexes(library: PrefixLibrary, metric: str, max_distance: int):
-    """The exact, deletion, indel and table lookups of one whitelist, cached.
+def prefix_matcher(library: PrefixLibrary, metric: str = "hamming") -> PrefixMatcher:
+    """The matcher of one whitelist, built once while it is in use.
 
     :param library: the whitelist.
     :param metric: ``'hamming'`` or ``'levenshtein'``.
-    :param max_distance: the largest distance corrected.
-    :returns: ``(known, deletion, dropped, shorter, entries, table)``.
+    :returns: its :class:`PrefixMatcher`.
     """
-    for held, held_metric, held_distance, indexes in _INDEX_CACHE:
-        if held is library and held_metric == metric and held_distance == max_distance:
-            return indexes
-    known = set(library.keys)
-    deletion = _deletion_index(library.keys) if max_distance >= 1 else {}
-    dropped, shorter = (_levenshtein_indexes(library) if metric == "levenshtein"
-                        and max_distance >= 1 else ({}, {}))
-    entries = list(library.keys)
-    width = len(library.positions)
-    table = (np.frombuffer("".join(entries).encode("ascii"), dtype=np.uint8)
-             .reshape(len(entries), width) if entries else None)
-    indexes = (known, deletion, dropped, shorter, entries, table)
-    _INDEX_CACHE.insert(0, (library, metric, max_distance, indexes))
-    del _INDEX_CACHE[_INDEX_CACHE_SIZE:]
-    return indexes
-
-
-def _compare(read: str, table: np.ndarray, entries: Sequence[str]) -> Tuple[int, List[str]]:
-    """The smallest Hamming distance to ``entries`` (N matching any base) and who has it."""
-    letters = np.frombuffer(read.encode("ascii"), dtype=np.uint8)
-    distance = ((table != letters) & (letters != ord("N"))).sum(axis=1)
-    best = int(distance.min())
-    return best, [entries[i] for i in np.flatnonzero(distance == best)]
+    for held, held_metric, matcher in _MATCHER_CACHE:
+        if held is library and held_metric == metric:
+            return matcher
+    matcher = PrefixMatcher(library, metric)
+    _MATCHER_CACHE.insert(0, (library, metric, matcher))
+    del _MATCHER_CACHE[_MATCHER_CACHE_SIZE:]
+    return matcher
 
 
 def match_prefix_reads(reads: Sequence[str], library: PrefixLibrary, *,
@@ -584,48 +629,15 @@ def match_prefix_reads(reads: Sequence[str], library: PrefixLibrary, *,
         raise ValueError("ops_prefix_max_distance must be 0 or more")
     if metric == "levenshtein" and max_distance > 1:
         raise ValueError("Levenshtein matching corrects at most one edit")
-    index0 = [p - 1 for p in library.positions]
-    known, deletion, dropped, shorter, entries, table = _match_indexes(
-        library, metric, max_distance)
+    matcher = prefix_matcher(library, metric)
     rows = []
     for read in reads:
         read = str(read)
-        key = read if keyed else "".join(read[i] if i < len(read) else "N" for i in index0)
-        best, found = -1, []
-        if key in known:
-            best, found = 0, [key]
-        elif "N" in key:
-            if table is not None:
-                distance, closest = _compare(key, table, entries)
-                if distance <= max_distance:
-                    best, found = distance, closest
-        elif max_distance >= 1:
-            found_set = set()
-            for position in range(len(key)):
-                found_set |= deletion.get((position, key[:position] + key[position + 1:]), set())
-            if metric == "levenshtein":
-                found_set |= dropped.get(key, set())
-                for position in range(len(key)):
-                    found_set |= shorter.get(key[:position] + key[position + 1:], set())
-            if found_set:
-                best, found = 1, sorted(found_set)
-            elif max_distance >= 2 and table is not None:
-                distance, closest = _compare(key, table, entries)
-                if distance <= max_distance:
-                    best, found = distance, closest
-        if not found:
-            status, prefix = "out_of_library", None
-        elif len(found) > 1:
-            status, prefix = "ambiguous", None
-        else:
-            prefix = found[0]
-            if prefix not in library.callable_keys:
-                status = "collision"
-            else:
-                status = "exact" if best == 0 else "corrected"
+        key = read if keyed else matcher.key_of(read)
+        prefix, distance, status = matcher.match_detail(key, max_distance)
         call = library.callable_keys.get(prefix) if status in ("exact", "corrected") else None
         rows.append({"read": read, "key": key, "prefix": prefix,
-                     "distance": int(best) if found else -1, "status": status,
+                     "distance": int(distance), "status": status,
                      "guide": call[0] if call else None,
                      "gene": call[1] if call else None,
                      "level": call[2] if call else None})

@@ -980,13 +980,23 @@ class LibraryMatcher:
     to a guide and a decoy maps to neither.
 
     :param entries: the barcodes to match against.
+    :param callable_entries: the barcodes a read may be called as; None
+        makes every entry callable. A read that matches an entry outside it
+        is reported by :meth:`match_detail` as ``collision`` (the entry is
+        known, but several guides share it), and :meth:`match` gives it no
+        barcode. Item 1108: the spacer-prefix whitelist keeps its colliding
+        keys in the index so a read near one is not matched to another key.
     """
 
-    def __init__(self, entries: Sequence[str]):
+    def __init__(self, entries: Sequence[str], callable_entries: Optional[Any] = None):
         """Index the barcodes.
 
         :param entries: the barcodes; duplicates are dropped.
+        :param callable_entries: the callable barcodes, or None for all.
         """
+        self.callable_entries = (None if callable_entries is None
+                                 else frozenset(str(entry) for entry in callable_entries))
+        self._detail: Dict[Tuple[str, int], Tuple[Optional[str], int, str]] = {}
         self.entries = sorted(set(str(entry) for entry in entries))
         width = len(self.entries[0]) if self.entries else 0
         self.width = width
@@ -1005,30 +1015,89 @@ class LibraryMatcher:
             and matches any letter without counting as a mismatch.
         :param max_distance: the most mismatches accepted.
         :returns: ``(barcode, distance)``, or ``(None, -1)`` when no barcode
-            is close enough or two tie for closest.
+            is close enough, two tie for closest, or the closest is a
+            ``collision`` (an entry outside ``callable_entries``).
         """
         key = (read, max_distance)
         found = self.cache.get(key)
         if found is not None:
             return found
-        if read in self.known:
-            result: Tuple[Optional[str], int] = (read, 0)
-        elif (max_distance == 0 and "N" not in read) or len(read) != self.width \
-                or not self.entries:
-            result = (None, -1)
-        elif max_distance == 1 and _ACGT.issuperset(read):
-            hit = self._one_mismatch().get(read)
-            result = ((None, -1) if hit is None or hit == _TIED
-                      else (self.entries[hit], 1))
-        else:
-            distance = self._scan_distance(read)
-            best = int(distance.min())
-            if best > max_distance or int((distance == best).sum()) > 1:
-                result = (None, -1)
-            else:
-                result = (self.entries[int(distance.argmin())], best)
+        target, distance, status = self.match_detail(read, max_distance)
+        result: Tuple[Optional[str], int] = ((target, distance)
+                                             if status in ("exact", "corrected")
+                                             else (None, -1))
         self.cache[key] = result
         return result
+
+    def match_detail(self, read: str, max_distance: int) -> Tuple[Optional[str], int, str]:
+        """Match one read and say how it matched (item 1108), the one matcher.
+
+        :param read: the called read, as for :meth:`match`.
+        :param max_distance: the most mismatches accepted.
+        :returns: ``(barcode, distance, status)``. ``exact`` and ``corrected``
+            carry the unique closest callable barcode and its distance;
+            ``collision`` the unique closest entry that is not callable;
+            ``ambiguous`` no barcode and the tied distance; ``out_of_library``
+            no barcode and -1.
+        """
+        key = (read, max_distance)
+        found = self._detail.get(key)
+        if found is not None:
+            return found
+        result = self._resolve(read, max_distance)
+        self._detail[key] = result
+        return result
+
+    def _entry_status(self, entry: str, distance: int) -> Tuple[Optional[str], int, str]:
+        """The detail of a unique closest entry.
+
+        :param entry: the barcode.
+        :param distance: its distance from the read.
+        :returns: ``(entry, distance, status)``.
+        """
+        if self.callable_entries is not None and entry not in self.callable_entries:
+            return entry, distance, "collision"
+        return entry, distance, ("exact" if distance == 0 else "corrected")
+
+    def _resolve(self, read: str, max_distance: int) -> Tuple[Optional[str], int, str]:
+        """The uncached :meth:`match_detail`.
+
+        :param read: the called read.
+        :param max_distance: the most mismatches accepted.
+        :returns: ``(barcode, distance, status)``.
+        """
+        if read in self.known:
+            return self._entry_status(read, 0)
+        if (max_distance == 0 and "N" not in read) or len(read) != self.width \
+                or not self.entries:
+            return None, -1, "out_of_library"
+        if max_distance == 1 and _ACGT.issuperset(read):
+            hit = self._one_mismatch().get(read)
+            if hit is None:
+                return None, -1, "out_of_library"
+            if hit == _TIED:
+                return None, 1, "ambiguous"
+            return self._entry_status(self.entries[hit], 1)
+        distance = self._scan_distance(read)
+        best = int(distance.min())
+        if best > max_distance:
+            return None, -1, "out_of_library"
+        if int((distance == best).sum()) > 1:
+            return None, best, "ambiguous"
+        return self._entry_status(self.entries[int(distance.argmin())], best)
+
+    def closest(self, read: str) -> Tuple[int, List[str]]:
+        """The smallest distance to the entries and every entry at it.
+
+        :param read: the called read, as long as the barcodes.
+        :returns: ``(distance, entries)``; ``(-1, [])`` for no entries or a
+            read of another length.
+        """
+        if not self.entries or len(read) != self.width:
+            return -1, []
+        distance = self._scan_distance(read)
+        best = int(distance.min())
+        return best, [self.entries[i] for i in np.flatnonzero(distance == best)]
 
     def _scan_distance(self, read: str) -> np.ndarray:
         """The mismatches of a read against every barcode.
@@ -1363,6 +1432,26 @@ def neighbour_bleed_flags(cell, barcode, reads, neighbours) -> np.ndarray:
     return minority & groups.isin(candidates)
 
 
+def _bleed_flagged(votes, exact, corrected, neighbours: Mapping[int, Any]):
+    """The (object, guide) groups the shared bleed flags mark.
+
+    :param votes: object to guide to summed vote.
+    :param exact: object to guide to exact read count.
+    :param corrected: object to guide to corrected read count.
+    :param neighbours: object to neighbouring object identifiers.
+    :returns: ``(object, guide)`` pairs of the flagged groups, in tally order.
+    """
+    groups = [(owner, guide) for owner, tally in votes.items() for guide in tally]
+    cells = np.array([owner for owner, guide in groups], np.int64)
+    barcodes = np.array([guide for owner, guide in groups])
+    reads = np.array([exact[owner].get(guide, 0) + corrected[owner].get(guide, 0)
+                      for owner, guide in groups])
+    pairs = np.array([(owner, int(other)) for owner in votes
+                      for other in neighbours.get(owner, ())], np.int64).reshape(-1, 2)
+    flags = neighbour_bleed_flags(cells, barcodes, reads, pairs)
+    return [group for group, flagged in zip(groups, flags) if flagged]
+
+
 def _discount_neighbour_bleed(votes, exact, corrected, neighbours: Mapping[int, Any],
                               discount: float) -> None:
     """Apply the shared bleed flags to existing full-barcode vote tallies in place.
@@ -1373,16 +1462,8 @@ def _discount_neighbour_bleed(votes, exact, corrected, neighbours: Mapping[int, 
     :param neighbours: object to neighbouring object identifiers.
     :param discount: factor multiplied into each flagged guide vote.
     """
-    groups = [(owner, guide) for owner, tally in votes.items() for guide in tally]
-    cells = np.array([owner for owner, guide in groups], np.int64)
-    barcodes = np.array([guide for owner, guide in groups])
-    reads = np.array([exact[owner].get(guide, 0) + corrected[owner].get(guide, 0)
-                      for owner, guide in groups])
-    pairs = np.array([(owner, int(other)) for owner in votes
-                      for other in neighbours.get(owner, ())], np.int64).reshape(-1, 2)
-    for (owner, guide), flagged in zip(groups, neighbour_bleed_flags(cells, barcodes, reads, pairs)):
-        if flagged:
-            votes[owner][guide] *= discount
+    for owner, guide in _bleed_flagged(votes, exact, corrected, neighbours):
+        votes[owner][guide] *= discount
 
 
 def _disc_neighbours(ids: np.ndarray, centroids: np.ndarray, areas: np.ndarray,
@@ -1492,34 +1573,147 @@ def vote_mapped_reads(objects: np.ndarray, barcodes: Sequence[str],
         commonest raw read behind the guide, ``runner_margin`` the top vote
         minus the second over the total.
     """
-    from collections import Counter, defaultdict
-
-    votes: Dict[int, Dict[str, float]] = defaultdict(lambda: defaultdict(float))
-    exact: Dict[int, Dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    corrected: Dict[int, Dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    best: Dict[int, Dict[str, float]] = defaultdict(lambda: defaultdict(float))
-    raw: Dict[int, Dict[str, Counter]] = defaultdict(lambda: defaultdict(Counter))
-    qualities: Dict[int, Dict[str, list]] = defaultdict(lambda: defaultdict(list))
-    brightest: Dict[int, Dict[str, float]] = defaultdict(lambda: defaultdict(float))
-    matched: Counter = Counter()
-    decay = distance_weight != "off"
     if distance_weight not in ("off", "decay", "distance_only"):
         raise ValueError("ops_read_distance_weight must be 'off', 'decay' or "
                          f"'distance_only'; got {distance_weight!r}")
-    if decay and gaps is None:
+    if distance_weight != "off" and gaps is None:
         raise ValueError("ops_read_distance_weight needs each read's distance")
+    kept: List[int] = []
+    targets: List[str] = []
+    distances: List[int] = []
     for i, (owner, read) in enumerate(zip(objects, barcodes)):
         if not impute_missing and "N" in read:
             continue
         guide, distance = matcher.match(read, max_distance if max_distance else 0)
         if guide is None:
             continue
+        if distance > 0 and runner_up_margin is not None and not runner_up_consistent(
+                data[i], margin[i], read, guide, runner_up_margin, bases=bases):
+            continue
+        kept.append(i)
+        targets.append(guide)
+        distances.append(distance)
+    return vote_matched_reads(
+        [int(objects[i]) for i in kept], targets, distances,
+        [quality[i] for i in kept], min_fraction=min_fraction,
+        single_read_quality=single_read_quality, quality_weighted=quality_weighted,
+        weight_floor=weight_floor,
+        gaps=None if gaps is None else [gaps[i] for i in kept],
+        distance_weight=distance_weight, decay_px=decay_px, interior_px=interior_px,
+        min_weight=min_weight, neighbours=neighbours, neighbour_discount=neighbour_discount,
+        strength=None if strength is None else [strength[i] for i in kept],
+        raw=[barcodes[i] for i in kept], evidence=evidence)
+
+
+#: The rankings :func:`vote_matched_reads` takes a guide's place from
+#: (``ops_call_sort``, item 961): the summed vote, the mean read quality, or
+#: the brightest read's spot strength.
+RANK_BY = ("votes", "quality", "strength")
+
+
+def vote_matched_reads(objects: Sequence[int], targets: Sequence[str],
+                       distances: Sequence[int], quality: Sequence[float], *,
+                       min_fraction: float = 0.6, single_read_quality: float = 0.03,
+                       minority_min_reads: int = 0, rank_by: str = "votes",
+                       quality_weighted: bool = False, weight_floor: float = 0.05,
+                       gaps: Optional[Sequence[float]] = None,
+                       distance_weight: str = "off", decay_px: float = 4.0,
+                       interior_px: float = 0.0, min_weight: float = 0.05,
+                       neighbours: Optional[Mapping[int, Any]] = None,
+                       neighbour_discount: float = 1.0, drop_neighbour_bleed: bool = False,
+                       strength: Optional[Sequence[float]] = None,
+                       raw: Optional[Sequence[str]] = None,
+                       evidence: Optional[dict] = None, extras: bool = False
+                       ) -> Dict[int, dict]:
+    """The one vote: each object's guide from its matched reads (item 1108).
+
+    The reads are already matched, one per entry of ``objects``, ``targets``
+    and ``distances`` (a read that matched nothing is not passed). Both
+    decodes vote here: the barcode decode through :func:`vote_mapped_reads`,
+    which matches first, and the spacer-prefix decode through its cell
+    table. Each read votes with weight one, or ``min(1, quality) +
+    weight_floor`` when ``quality_weighted``, times the distance term when
+    ``distance_weight`` is on. An object takes the top target when it holds
+    at least ``min_fraction`` of the votes with no tie, and, when one read is
+    all that supports it, that read's quality (times its distance term)
+    reaches ``single_read_quality``.
+
+    :param objects: one object id per read.
+    :param targets: the matched barcode of each read.
+    :param distances: the read's distance from its target; 0 is exact.
+    :param quality: one quality per read.
+    :param min_fraction: the share of the votes the target must hold.
+    :param single_read_quality: the quality a one-read target needs.
+    :param minority_min_reads: from 2 up, a target with fewer reads than this
+        leaves the vote when another target of the object has strictly more
+        reads; tied targets stay (item 967). 0 and 1 change nothing.
+    :param rank_by: ``'votes'`` ranks targets by their summed vote and a tie
+        for the top refuses the call; ``'quality'`` and ``'strength'`` rank
+        them by the mean read quality or the brightest spot strength
+        (``strength`` needed), a tie of scores refusing the call (item 961).
+    :param quality_weighted: weight votes by read quality.
+    :param weight_floor: added to every quality weight.
+    :param gaps: one distance per read for the distance term: the distance
+        to the object's boundary on the barcode path, the nucleus distance
+        on the prefix path. Read only with ``distance_weight`` on.
+    :param distance_weight: ``'off'``, ``'decay'`` or ``'distance_only'``
+        (see :func:`vote_mapped_reads`).
+    :param decay_px: the decay length in pixels.
+    :param interior_px: the distance with full weight.
+    :param min_weight: the smallest distance term.
+    :param neighbours: object -> the objects it touches, for the discount.
+    :param neighbour_discount: a target with strictly fewer reads than its
+        object's top, and a top of a neighbour, has its vote multiplied by
+        this; 1 is off.
+    :param drop_neighbour_bleed: leave such a target out of the vote instead
+        of discounting it (the recipe's bleed filter, item 1013).
+    :param strength: one spot strength per read.
+    :param raw: one raw read per read, for the ``barcode`` of a call; the
+        target when None.
+    :param evidence: a dict filled with the tallies behind every vote:
+        ``votes``, ``exact``, ``corrected``, ``best``, ``qualities``,
+        ``strength`` and ``matched``.
+    :param extras: with ``evidence``, also fill ``ranked`` (object -> targets,
+        best first), ``dropped`` (object -> targets left out by the minority
+        rule or the bleed filter), ``flagged`` (targets the neighbour
+        discount weighed down), ``distance_votes`` (the summed distance
+        terms) and ``gaps`` (the reads' gaps), which the spacer-prefix cell
+        table reports.
+    :returns: ``{object: {"guide", "fraction", "n_support", "n_exact",
+        "n_corrected", "n_matched", "n_guides", "vote_top", "vote_total",
+        "runner_margin", "quality", "barcode"}}`` for the called objects.
+    :raises ValueError: for an unknown ranking or distance weight, a distance
+        weight without ``gaps``, or ``rank_by`` ``'strength'`` without
+        ``strength``.
+    """
+    from collections import Counter, defaultdict
+
+    if distance_weight not in ("off", "decay", "distance_only"):
+        raise ValueError("ops_read_distance_weight must be 'off', 'decay' or "
+                         f"'distance_only'; got {distance_weight!r}")
+    if rank_by not in RANK_BY:
+        raise ValueError(f"rank_by must be one of {list(RANK_BY)}; got {rank_by!r}")
+    decay = distance_weight != "off"
+    if decay and gaps is None:
+        raise ValueError("ops_read_distance_weight needs each read's distance")
+    if rank_by == "strength" and strength is None:
+        raise ValueError("rank_by 'strength' needs each read's spot strength")
+    votes: Dict[int, Dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    exact: Dict[int, Dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    corrected: Dict[int, Dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    best: Dict[int, Dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    raw_reads: Dict[int, Dict[str, Counter]] = defaultdict(lambda: defaultdict(Counter))
+    qualities: Dict[int, Dict[str, list]] = defaultdict(lambda: defaultdict(list))
+    brightest: Dict[int, Dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    terms: Dict[int, Dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    read_gaps: Dict[int, Dict[str, list]] = defaultdict(lambda: defaultdict(list))
+    matched: Counter = Counter()
+    full = evidence is not None
+    extra = bool(full and extras)
+    keep_quality = full or rank_by == "quality"
+    for i, (owner, guide, distance) in enumerate(zip(objects, targets, distances)):
         owner = int(owner)
         if distance > 0:
-            if runner_up_margin is not None and not runner_up_consistent(
-                    data[i], margin[i], read, guide, runner_up_margin,
-                    bases=bases):
-                continue
             corrected[owner][guide] += 1
         else:
             exact[owner][guide] += 1
@@ -1530,28 +1724,72 @@ def vote_mapped_reads(objects: np.ndarray, barcodes: Sequence[str],
             term = _distance_term(float(gaps[i]), decay_px, interior_px, min_weight)
             weight *= term
             floor_quality = quality[i] * term
+            if extra:
+                terms[owner][guide] += term
         votes[owner][guide] += weight
         best[owner][guide] = max(best[owner][guide], floor_quality)
-        raw[owner][guide][read] += 1
+        raw_reads[owner][guide][raw[i] if raw is not None else guide] += 1
         matched[owner] += 1
-        if evidence is not None:
+        if keep_quality:
             qualities[owner][guide].append(float(quality[i]))
-            if strength is not None:
-                brightest[owner][guide] = max(brightest[owner][guide],
-                                              float(strength[i]))
-    if float(neighbour_discount) != 1.0:
+        if extra and gaps is not None:
+            read_gaps[owner][guide].append(float(gaps[i]))
+        if (full or rank_by == "strength") and strength is not None:
+            brightest[owner][guide] = max(brightest[owner][guide], float(strength[i]))
+    dropped: Dict[int, set] = defaultdict(set)
+    if int(minority_min_reads or 0) > 1 or (drop_neighbour_bleed
+                                            and float(neighbour_discount) != 1.0):
+        leave = {}
+        if int(minority_min_reads or 0) > 1:
+            for owner, tally in votes.items():
+                reads = {g: exact[owner].get(g, 0) + corrected[owner].get(g, 0) for g in tally}
+                most = max(reads.values())
+                for g, n in reads.items():
+                    if n < int(minority_min_reads) and n < most:
+                        leave.setdefault(owner, set()).add(g)
+        if drop_neighbour_bleed and float(neighbour_discount) != 1.0:
+            for owner, g in _bleed_flagged(votes, exact, corrected, neighbours or {}):
+                leave.setdefault(owner, set()).add(g)
+        for owner, names in leave.items():
+            dropped[owner] |= names
+    flagged: Dict[int, set] = defaultdict(set)
+    if float(neighbour_discount) != 1.0 and not drop_neighbour_bleed:
+        if extra:
+            for owner, g in _bleed_flagged(votes, exact, corrected, neighbours or {}):
+                flagged[owner].add(g)
         _discount_neighbour_bleed(votes, exact, corrected, neighbours or {},
                                   float(neighbour_discount))
+    for owner, names in dropped.items():
+        for g in names:
+            votes[owner].pop(g, None)
+    for owner in [o for o, tally in votes.items() if not tally]:
+        del votes[owner]
     if evidence is not None:
         evidence.update({"votes": votes, "exact": exact, "corrected": corrected,
                          "best": best, "qualities": qualities,
                          "strength": brightest, "matched": matched})
+        if extra:
+            evidence.update({"dropped": dropped, "flagged": flagged,
+                             "distance_votes": terms, "gaps": read_gaps, "ranked": {}})
     out: Dict[int, dict] = {}
     for owner, tally in votes.items():
-        ranked = sorted(tally.items(), key=lambda kv: -kv[1])
+        if rank_by == "votes":
+            ranked = sorted(tally.items(), key=lambda kv: -kv[1])
+            scores = [v for _, v in ranked]
+        else:
+            if rank_by == "quality":
+                score = {g: float(np.mean(qualities[owner][g])) for g in tally}
+            else:
+                score = {g: float(brightest[owner][g]) for g in tally}
+            ranked = sorted(tally.items(), key=lambda kv: (-score[kv[0]],
+                            -(exact[owner].get(kv[0], 0) + corrected[owner].get(kv[0], 0)),
+                            kv[0]))
+            scores = [score[g] for g, _ in ranked]
+        if extra:
+            evidence["ranked"][owner] = [g for g, _ in ranked]
         guide, top = ranked[0]
         total = sum(tally.values())
-        if len(ranked) > 1 and ranked[1][1] == top:
+        if len(ranked) > 1 and scores[1] == scores[0]:
             continue
         if top / total < min_fraction:
             continue
@@ -1568,7 +1806,7 @@ def vote_mapped_reads(objects: np.ndarray, barcodes: Sequence[str],
                       "vote_total": float(total),
                       "runner_margin": float((top - second) / total),
                       "quality": float(best[owner][guide]),
-                      "barcode": raw[owner][guide].most_common(1)[0][0]}
+                      "barcode": raw_reads[owner][guide].most_common(1)[0][0]}
     return out
 
 
