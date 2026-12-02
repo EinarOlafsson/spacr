@@ -2190,10 +2190,10 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "retain npz. Default ome-zarr. Alpha.",
     "ops_ph_store_layout":
         "(str) - Where the phenotype images and masks of a plate are kept. "
-        "'split' (the default for now) keeps one store per well and a "
-        "separate merged folder, as every earlier run did. 'plate' keeps one "
-        "store for the whole plate; it is not built yet, so choosing it stops "
-        "the run with a message. Saved settings from before schema 1001 "
+        "'split' (the default) keeps one store per well and a separate "
+        "merged folder, as every earlier run did. 'plate' keeps one store "
+        "(fov.ome.zarr) for the whole plate, with the masks as label sets "
+        "inside it; choose it to try the plate store. Saved settings from before schema 1001 "
         "retain split, and ops_ph_image_format 'npz' always uses split. "
         "Alpha.",
     "ops_ph_merged_export":
@@ -4065,7 +4065,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "the footprint edge. Only under ops_read_assignment 'nucleus_reach' and "
         "with the SBS cells (ops_sbs_cell_method), unless "
         "ops_ring_require_cell_label is False; otherwise the run decodes "
-        "without it and says so. Settings saved before schema 989 keep it "
+        "without it and says so. Settings saved before schema 998 keep it "
         "off. Default True. Alpha.",
     "ops_ring_margin_px":
         "(float) - Higher admits fewer ring reads: how much farther, in "

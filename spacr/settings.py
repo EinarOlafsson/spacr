@@ -2750,6 +2750,7 @@ DEFAULT_CHANGES = {
     986: {'ops_decode_target_fdr': 0.1},
     987: {'ops_decode_dataset_rule': 'target_gain'},
     988: {'ops_decode_dataset_rule': 'knee'},
+    # 990: files stamped 960 to 989 get '0.6' and files stamped below 960 get '0.5' (_DEFAULT_CHANGE_EARLIER), because the default became 0.6 during version 959 without a row.
     990: {'ome_zarr_ngff_version': '0.6'},
     993: {'ops_storage': 'current'},
     995: {'crop_store': 'h5_shards'},
@@ -2758,9 +2759,9 @@ DEFAULT_CHANGES = {
     998: {'ops_ring_owner': False},
     1000: {},  # item 1082: volumetric staging moves to fov.ome.zarr; settings_replay.VOLUME_STORE_VERSION replays older files to npy
     # 989 is reserved for item 1061f, 990 is item 1007. Item 1077 S7 (row 1001, renumbered from provisional 999 at landing): files stamped 1000 or
-    # earlier replay today's split layout (a store per well and a merged/
-    # export). The new default is 'plate' once S3 lands; until then the
-    # effective default stays 'split' (pending).
+    # earlier replay the split layout (a store per well and a merged/
+    # export). OPS_DEFAULTS still has 'split', so split stays the default
+    # and 'plate' is opt-in (set ops_ph_store_layout to 'plate').
     1001: {'ops_ph_store_layout': 'split', 'ops_ph_merged_export': True},
     1002: {'ops_max_failed_field_share': 1.0},  # item 1117 (renumbered from provisional 1001 at landing; 1001 is item 1077): unreadable fields may be skipped without limit before this
 }

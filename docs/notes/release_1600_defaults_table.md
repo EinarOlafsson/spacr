@@ -1,8 +1,8 @@
 # Settings defaults that changed since 1.5.1.7 (draft for Einar to check)
 
-Source: spacr/settings.py `DEFAULT_CHANGES` on origin/nightly (stamp `SETTINGS_SCHEMA_VERSION` 1000), `_DEFAULT_CHANGE_EARLIER`, new defaults read from ops_settings.py, settings.py, ops_large_sites.py and settings_spec.py, and docs/notes/release_notes_1.6.0.0.md.
+Source: spacr/settings.py `DEFAULT_CHANGES` on origin/nightly (stamp `SETTINGS_SCHEMA_VERSION` 1002, checked 2026-12-02 against nightly 08da685c85), `_DEFAULT_CHANGE_EARLIER`, new defaults read from ops_settings.py, settings.py, ops_large_sites.py and settings_spec.py, and docs/notes/release_notes_1.6.0.0.md.
 
-How to read it: 1.5.1.7 carried no schema stamp, so every row (931 to 1000) is newer than the release. A file with no stamp replays the old value in the table. Most keys here are new since 1.5.1.7, so old means the behaviour 1.5.1.7 had, new means what a fresh file gets now. Rows 969, 972, 973, 985 and 1000 change no value and are left out. Where the ledger item is a dash, the row number is the only name the schema gives.
+How to read it: 1.5.1.7 carried no schema stamp, so every row (931 to 1002) is newer than the release. A file with no stamp replays the old value in the table. Most keys here are new since 1.5.1.7, so old means the behaviour 1.5.1.7 had, new means what a fresh file gets now. Rows 969, 972, 973, 985 and 1000 change no value (there is no row 999: it became 1001) and are left out. Where the ledger item is a dash, the row number is the only name the schema gives.
 
 
 ## OPS
@@ -62,6 +62,8 @@ How to read it: 1.5.1.7 carried no schema stamp, so every row (931 to 1000) is n
 | `ops_decode_target_fdr` | Error target for the dataset threshold | 0.1 | None (fair target is computed) | 986 | 1033b | The dataset tuner takes a fair target from the reference or 0.06. |
 | `ops_decode_dataset_rule` | Rule of the dataset threshold | target_gain (987), knee (988) | beat_reference | 987, 988 | 1033c, 1033d | The tuner picks the point with the most cells that beats the reference. |
 | `ops_ring_owner` | Use ring reads for nuclei with no core read | False | True | 998 | 1061f | Nuclei with an empty core can take reads from the ring around them. |
+| `ops_ph_merged_export` | Also write the merged folder from the plate store | True | False | 1001 | 1077c | Only acts with the opt-in plate store layout (`ops_ph_store_layout` `plate`, alpha); with `split`, the default and unchanged, the merged folder is always written. |
+| `ops_max_failed_field_share` | Share of unreadable fields a well may skip | 1.0 (no limit) | 0.01 | 1002 | 1117 | A well fails when more than 1 percent of its fields cannot be read; each skipped field is listed under `failed_fields` in `ops_report.json`. |
 | `ops_decoy_library_k` | Decoys in the barcode library | 0 | 4 | 996 | 1098 | A decoy set is made, so the false-call rate can be measured. |
 | `ops_storage` | Where OPS tables are stored | current (measurements.db) | spacr_store | 993 | 974, 0an | OPS tables go to the spaCR store. |
 | `cell_cycle_s_g2_gate` | Cut between S and G2 phase | crossing | local_g2 | 997 | 1097 | Late S cells are no longer called G2 (plate A A1: S 22 to 14 percent, G2 3 to 14 percent). |
@@ -113,18 +115,13 @@ Net effect since 1.5.1.7 is none, although the release notes list some of them a
 
 ## Mismatches between the release notes and DEFAULT_CHANGES
 
-In DEFAULT_CHANGES but missing from the table "Settings defaults that changed since 1.5.1.7" in the 1.6.0.0 notes:
+Fixed in docs/notes/release_notes_1.6.0.0.md on 2026-12-02 (item 1114): the stamp is now 1002; rows 990, 993, 995, 997, 998, 1001 and 1002 are in its table; the Measure twin `nucleus_fragment_max_valley_dip` (row 984) is listed with the OPS one; `ops_ring_owner` is described as on by default; `batch_size`, `randomize`, `spanning_merge` and the twice-flipped settings are corrected as described above; the OME-Zarr 0.6 and `ops_storage` / `measurement_backend` paragraphs no longer say the old default.
 
-- Row 990 `ome_zarr_ngff_version` (0.5 to 0.6), row 993 `ops_storage` (current to spacr_store), row 995 `crop_store` (h5_shards to spacr_crops), row 997 `cell_cycle_s_g2_gate` (crossing to local_g2) and row 998 `ops_ring_owner` (False to True). Some are described in the text of the notes but not in the table.
-- Row 984 also moves `nucleus_fragment_max_valley_dip` (None to 0.30), not only the `ops_ph_` twin that the notes list.
+Remaining mismatches, all in code text, not in the notes (docs-only change, so not fixed here):
 
-In the release notes but different from DEFAULT_CHANGES or the code:
-
-- `ops_ring_owner`: the Known limitations section and the Planned section say it is off by default and that item 1061f has not landed. The code and row 998 say True. The notes need fixing.
-- The notes say the settings stamp is schema 988; `SETTINGS_SCHEMA_VERSION` is 1000.
-- `batch_size` 64: the notes give 64 for deep-learning modules and auto_vram in Mask Generation. The 64 default was already in 1.5.1.7 in the same place, so it is not a change; only Mask Generation changed.
-- `randomize` False to True (row 955): the replay applies only where the OPS tile-batch key is read; Mask Generation already defaulted to True in 1.5.1.7.
-- Rows 976 and 980: see the double-flip list above.
-- The note for row 944 and 943 lists `ops_read_mode` None and the large-site keys; both match the code.
-
-Worth a look: ops_decode.py holds internal rule dictionaries with `ops_pixel_quality` 0.1 and `ops_ring_owner` False (lines 72, 115, 496). These look like the frozen older rule, but they were not checked against the new defaults.
+- The help text of `ops_ph_store_layout` in `spacr/ops_settings.py` says the `plate` layout "is not built yet, so choosing it stops the run". `spacr/ops_field_store.py` and item 1077 S3 implement it, so the text is out of date. The notes call it opt-in alpha.
+- The help text of `ops_ring_owner` says "Settings saved before schema 989 keep it off"; `DEFAULT_CHANGES` has the row at 998, so the stamp that matters is 998.
+- The comment above row 1001 in `spacr/settings.py` says the new default is `plate` once S3 lands; `OPS_DEFAULTS` still has `split`.
+- Row 990 in `DEFAULT_CHANGES` records old value 0.6 with `_DEFAULT_CHANGE_EARLIER` giving 0.5 below 960; a file stamped 960 to 989 therefore replays 0.6. The notes say files stamped before 960 replay 0.5; that is what the code does, but the 960 to 989 band is not explained anywhere in the code.
+- `ops_decode.py` internal rule dictionaries now read `OPS_DEFAULTS` (item 1115), so the earlier worry about frozen `ops_pixel_quality` 0.1 and `ops_ring_owner` False no longer applies; tests that pin the old fallback set `ops_ring_owner` False themselves.
+- Not checked by running: the plain-language "what it changes" column was written from the code text, not from a new run.
