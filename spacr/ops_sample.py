@@ -286,7 +286,8 @@ def pair_nuclei_with_cells(nuclei: np.ndarray, cells: np.ndarray
 
 
 def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
-                            spanning="best_parent"):
+                            spanning="best_parent", cell_image=None,
+                            cell_foreground=None):
     """:func:`pair_nuclei_with_cells` with the item-1024 alpha options and
     the spanning-nucleus rule chosen.
 
@@ -299,6 +300,10 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
         Measure pair the same way.
     :param dna: the field's nucleus stain for the dip of the fragment
         test, or None.
+    :param cell_image: the field cell-channel image for
+        ``cellless_nuclei`` ``'grow'`` (item 1130), or None.
+    :param cell_foreground: a boolean cell foreground that ``'grow'`` prefers
+        over ``cell_image``, or None.
     :param spanning: ``ops_ph_spanning_merge``, passed to
         :func:`spacr.measure._assign_nuclei_to_cells`. ``'best_parent'``
         (the default, and what :func:`pair_nuclei_with_cells` uses): every
@@ -355,7 +360,8 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
     active = _nucleus_pairing_active(pairing)
     record = {} if active else None
     before = int(np.unique(cells[cells > 0]).size)
-    options = ({"options": pairing, "dna": dna, "record": record}
+    options = ({"options": pairing, "dna": dna, "record": record,
+                "cell_image": cell_image, "cell_foreground": cell_foreground}
                if active else {})
     nuclei, cells, _shared_n, shared_c, merged = _assign_nuclei_to_cells(
         nuclei.copy(), cells.copy(), spanning=spanning, **options)
@@ -417,6 +423,7 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
         "extra_nuclei_in_cell": int(best_n.size - keep_n.size),
         "merged_cells": merged,
     }
+    grown_record = dict(record) if record is not None else {}
     if record is not None:
         counts.update(_pairing_counts(record, int(alone.size),
                                       int(second_n.size)))
@@ -427,6 +434,10 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
             "second_nuclei": [(int(n_lut[label]), int(home))
                               for label, home in zip(second_n, homes)],
             "nucleus_only": [int(v) for v in n_lut[alone]]}
+        if "grown" in grown_record:
+            record["grown_cells"] = int(grown_record["grown_cells"])
+            record["grow_foreground"] = grown_record["grow_foreground"]
+            record["grow_radius_px"] = float(grown_record["grow_radius_px"])
     return new_nuclei, new_cells, counts, record
 
 
@@ -441,6 +452,8 @@ def _pairing_counts(record, nucleus_only, second_nuclei):
               "binucleate_kept": int(second_nuclei),
               "attached_cellless": len(record["attached"]),
               "nucleus_only": int(nucleus_only)}
+    if "grown" in record:
+        counts["grown_cells"] = int(record["grown_cells"])
     if "small_fragments" in record:
         counts["small_fragments_merged"] = int(record["small_fragments"]["n_merged"])
     return counts

@@ -449,13 +449,14 @@ def test_nucleus_reach_is_byte_identical():
 
 
 @pytest.fixture(scope="module")
-def synthetic(tmp_path_factory):
+def synthetic(tmp_path_factory, request):
     """The synthetic well of the engine decoded with stored SBS cells, under both assignments."""
     import tests.test_the_ops_engine_runs_a_well_end_to_end as base
     from tests.ops_store_sql import ops_connect
     from tests.test_sbs_cells_1025 import _ProbabilityModel
 
     monkeypatch = pytest.MonkeyPatch()
+    request.addfinalizer(monkeypatch.undo)  # undone even if setup fails (item 1124)
     monkeypatch.setattr(ops_engine, "_RASTER_OVERLAP", base.OVERLAP)
     monkeypatch.setitem(ops_settings.OPS_DEFAULTS, "ops_raster_overlap", base.OVERLAP)
     monkeypatch.setattr(ops_engine, "_WINDOW", 256)
@@ -502,7 +503,6 @@ def synthetic(tmp_path_factory):
     run("reach")
     run("first", ops_read_assignment="nucleus_first", ops_nucleus_first_bleed_curve="arm2")
     yield runs, library
-    monkeypatch.undo()
 
 
 def _well_replay(runs, name, library, **extra):

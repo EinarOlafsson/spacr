@@ -140,13 +140,14 @@ def _write(root, dapi, tops, centres):
 
 
 @pytest.fixture(scope="module")
-def placed(tmp_path_factory):
+def placed(tmp_path_factory, request):
     """Stitch the well and place the phenotype fields on it, once.
 
     :param tmp_path_factory: pytest's module-scoped temporary directories.
     :returns: ``(result, tops, centres)``.
     """
     monkeypatch = pytest.MonkeyPatch()
+    request.addfinalizer(monkeypatch.undo)  # undone even if setup fails (item 1124)
     monkeypatch.setattr(ops_engine, "_RASTER_OVERLAP", OVERLAP)
     monkeypatch.setitem(ops_settings.OPS_DEFAULTS, "ops_raster_overlap", OVERLAP)
     root = tmp_path_factory.mktemp("ops_a4")
@@ -158,7 +159,6 @@ def placed(tmp_path_factory):
                 "ops_gpu": False, "n_workers": 1}
     result = ops_engine.run_ops(settings, phases=("stitch", "phenotype"))
     yield result, tops, centres, settings
-    monkeypatch.undo()
 
 
 def test_six_fields_are_aligned_and_the_rest_are_predicted(placed):
