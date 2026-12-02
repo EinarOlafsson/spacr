@@ -76,3 +76,33 @@ def test_non_callable_entry_matches_as_collision_1108():
     assert matcher.match("CCCCCCCA", 1) == (None, -1)
     assert matcher.match_detail("AAAAAAAT", 1) == ("AAAAAAAA", 1, "corrected")
     assert matcher.match_detail("AAAAAAAA", 0) == ("AAAAAAAA", 0, "exact")
+
+
+def test_prefix_settings_read_ops_defaults_1108():
+    """Every prefix setting of an empty mapping is the OPS default (one default per setting)."""
+    from spacr.ops_settings import OPS_DEFAULTS
+
+    chosen = P.prefix_settings({"ops_library": "Barcodes.csv"})
+    for key, value in chosen.items():
+        if key in ("ops_library", "ops_prefix_threshold_tuning", "ops_prefix_fdr_calibration"):
+            continue
+        declared = OPS_DEFAULTS[key]
+        assert value == declared or (value in (None, "", []) and declared in (None, "", [])), key
+    # the two settings whose partial-mapping fallback the tests of items 944 to 967 pin
+    assert chosen["ops_prefix_threshold_tuning"] == "none"
+    assert chosen["ops_prefix_fdr_calibration"] == "none"
+
+
+def test_prefix_rule_maps_the_settings_onto_the_shared_rule_1108():
+    """The prefix rule carries the cell-mask assignment, the floor, the share and the ring reason."""
+    rule = P.prefix_rule({"ops_library": "x", "ops_prefix_quality_method": "recipe_simple",
+                          "ops_prefix_min_read_quality": 0.1, "ops_read_mode": "raw"})
+    assert rule["read_assignment"] == "cell_mask" and rule["footprint"] == 0.0
+    assert rule["read_quality_floor"] == 0.1 and rule["min_top_share"] == 1.0
+    assert rule["vote"]["minority_min_reads"] == 3 and rule["values_key"] == "values_raw"
+    assert rule["ring_skipped"] == P.RING_SKIPPED and not rule["pixels"]
+    spacr = P.prefix_rule({"ops_library": "x", "ops_prefix_quality_method": "spacr",
+                           "ops_read_mode": "log"})
+    assert spacr["min_top_share"] == 0.0 and spacr["values_key"] == "values"
+    with pytest.raises(ValueError, match="auto"):
+        P.prefix_rule({"ops_library": "x", "ops_read_mode": "auto"})

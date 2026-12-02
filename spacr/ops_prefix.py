@@ -35,7 +35,7 @@ import os
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
-from .ops_settings import ops_setting
+from .ops_settings import OPS_DEFAULTS, ops_setting
 
 import numpy as np
 import pandas as pd
@@ -2090,7 +2090,6 @@ def prefix_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
         unavailable on a valid path; the run records that outcome.
     """
     from .ops_decode import FDR_CALIBRATIONS, _never_settings
-    from .ops_settings import OPS_DEFAULTS
 
     library = settings.get("ops_library")
     if not library:
@@ -2101,41 +2100,44 @@ def prefix_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
         mask = [int(p) for p in mask.replace(";", ",").split(",") if p.strip()]
     out = {
         "ops_library": str(library),
-        "ops_library_sequence_col": str(settings.get("ops_library_sequence_col") or "sgRNA"),
-        "ops_library_gene_col": str(settings.get("ops_library_gene_col") or "gene_symbol"),
-        "ops_prefix_length": int(settings.get("ops_prefix_length", 10)),
-        "ops_sbs_cycles": int(settings.get("ops_sbs_cycles", 12)),
+        "ops_library_sequence_col": str(ops_setting(settings, "ops_library_sequence_col")),
+        "ops_library_gene_col": str(ops_setting(settings, "ops_library_gene_col")),
+        "ops_prefix_length": int(ops_setting(settings, "ops_prefix_length")),
+        "ops_sbs_cycles": int(ops_setting(settings, "ops_sbs_cycles")),
         "ops_cycle_mask": sorted({int(c) for c in mask}),
-        "ops_prefix_collision": str(settings.get("ops_prefix_collision") or "exclude"),
-        "ops_prefix_metric": str(settings.get("ops_prefix_metric") or "hamming"),
-        "ops_prefix_max_distance": int(settings.get("ops_prefix_max_distance", 1)),
-        "ops_prefix_crosstalk": str(settings.get("ops_prefix_crosstalk") or "none"),
-        "ops_quality_min_reads": int(settings.get("ops_quality_min_reads", 2)),
-        "ops_prefix_quality_method": str(settings.get("ops_prefix_quality_method") or "spacr"),
-        "ops_random_barcode_control": bool(settings.get("ops_random_barcode_control", True)),
-        "ops_control_seed": int(settings.get("ops_control_seed", 0) or 0),
-        "ops_prefix_masks": settings.get("ops_prefix_masks") or None,
-        "ops_prefix_masks_frame": str(settings.get("ops_prefix_masks_frame")
-                                      or MASK_FRAMES[0]).strip().lower(),
-        "cpg_align_source": str(settings.get("cpg_align_source")
-                                or "periscope_logged").strip().lower(),
-        "cpg_align_table": settings.get("cpg_align_table") or None,
-        "ops_read_threshold": float(settings.get("ops_read_threshold", 315.0)),
+        "ops_prefix_collision": str(ops_setting(settings, "ops_prefix_collision")),
+        "ops_prefix_metric": str(ops_setting(settings, "ops_prefix_metric")),
+        "ops_prefix_max_distance": int(ops_setting(settings, "ops_prefix_max_distance")),
+        "ops_prefix_crosstalk": str(ops_setting(settings, "ops_prefix_crosstalk")),
+        "ops_quality_min_reads": int(ops_setting(settings, "ops_quality_min_reads")),
+        "ops_prefix_quality_method": str(ops_setting(settings, "ops_prefix_quality_method")),
+        "ops_random_barcode_control": bool(ops_setting(settings, "ops_random_barcode_control")),
+        "ops_control_seed": int(ops_setting(settings, "ops_control_seed") or 0),
+        "ops_prefix_masks": ops_setting(settings, "ops_prefix_masks") or None,
+        "ops_prefix_masks_frame": str(ops_setting(settings, "ops_prefix_masks_frame")
+                                      ).strip().lower(),
+        "cpg_align_source": str(ops_setting(settings, "cpg_align_source")).strip().lower(),
+        "cpg_align_table": ops_setting(settings, "cpg_align_table") or None,
+        "ops_read_threshold": float(ops_setting(settings, "ops_read_threshold")),
         "ops_prefix_decoy_k": int(ops_setting(settings, "ops_prefix_decoy_k")),
         "ops_prefix_decoy_seed": int(ops_setting(settings, "ops_prefix_decoy_seed")),
-        "ops_prefix_fdr_scale": float(settings.get("ops_prefix_fdr_scale") or 1.0),
-        "ops_prefix_min_read_quality": float(settings.get("ops_prefix_min_read_quality")
+        "ops_prefix_fdr_scale": float(ops_setting(settings, "ops_prefix_fdr_scale") or 1.0),
+        "ops_prefix_min_read_quality": float(ops_setting(settings, "ops_prefix_min_read_quality")
                                              or 0.0),
+        # Item 1108 keeps these two fallbacks: a direct caller that passes a partial
+        # mapping (the tests of items 944, 966, 967) gets the pre-944 behaviour; a
+        # run through the CLI is filled with OPS_DEFAULTS first.
         "ops_prefix_threshold_tuning": str(settings.get("ops_prefix_threshold_tuning")
                                            or PREFIX_TUNING_MODES[0]),
         "ops_prefix_fdr_target_pct": float(ops_setting(settings, "ops_prefix_fdr_target_pct")),
-        "ops_prefix_tuning_grid": settings.get("ops_prefix_tuning_grid") or None,
-        "ops_prefix_nearmiss_decoy_k": int(settings.get("ops_prefix_nearmiss_decoy_k") or 0),
+        "ops_prefix_tuning_grid": ops_setting(settings, "ops_prefix_tuning_grid") or None,
+        "ops_prefix_nearmiss_decoy_k": int(ops_setting(settings, "ops_prefix_nearmiss_decoy_k")
+                                           or 0),
         "ops_prefix_fdr_calibration": str(settings.get("ops_prefix_fdr_calibration")
                                           or FDR_CALIBRATIONS[0]).strip().lower(),
         "ops_prefix_minority_min_reads": int(ops_setting(settings, "ops_prefix_minority_min_reads")),
-        "ops_prefix_distance_weight": str(settings.get("ops_prefix_distance_weight")
-                                          or READ_WEIGHT_MODES[0]).strip().lower(),
+        "ops_prefix_distance_weight": str(ops_setting(settings, "ops_prefix_distance_weight")
+                                          ).strip().lower(),
         "ops_prefix_distance_decay_px": _setting_float(settings, "ops_prefix_distance_decay_px",
                                                        8.0),
         "ops_prefix_distance_interior_px": _setting_float(
@@ -2150,11 +2152,12 @@ def prefix_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
                                                       OPS_DEFAULTS["ops_read_neighbour_discount"]),
         "ops_prefix_bleed_in_recipe": _setting_flag(
             settings, "ops_prefix_bleed_in_recipe", OPS_DEFAULTS["ops_prefix_bleed_in_recipe"]),
-        "ops_prefix_nuclei_masks": settings.get("ops_prefix_nuclei_masks") or None,
+        "ops_prefix_nuclei_masks": ops_setting(settings, "ops_prefix_nuclei_masks") or None,
         "ops_keep_multi_guide_cells": _setting_flag(settings, "ops_keep_multi_guide_cells",
                                                     False),
-        "ops_multi_guide_min_reads": int(settings.get("ops_multi_guide_min_reads") or 2),
-        "ops_prefix_tuning_min_sites": int(settings.get("ops_prefix_tuning_min_sites") or 0),
+        "ops_multi_guide_min_reads": int(ops_setting(settings, "ops_multi_guide_min_reads") or 2),
+        "ops_prefix_tuning_min_sites": int(ops_setting(settings, "ops_prefix_tuning_min_sites")
+                                           or 0),
     }
 
     out.update(_never_settings({
@@ -2199,6 +2202,80 @@ def prefix_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
     return out
 
 
+#: Why the ring owner does not act on a spacer-prefix run (item 1108): its
+#: objects are the phenotype cell masks moved onto the SBS frame, and the ring
+#: owner admits reads around SBS nuclei that have SBS cells.
+RING_SKIPPED = ("objects are phenotype cell masks; the ring owner acts on SBS nuclei "
+                "with SBS cells")
+
+
+def prefix_rule(settings: Mapping[str, Any], *, bases: Sequence[str] = ("G", "T", "A", "C"),
+                read_mode: Optional[str] = None) -> Dict[str, Any]:
+    """The rule the shared field stage and vote run a spacer-prefix decode under (item 1108).
+
+    The prefix decode's settings (:func:`prefix_settings`) mapped onto the
+    keys of :func:`spacr.ops_decode.decode_rule`, so
+    :func:`spacr.ops_decode.field_reads` and :func:`spacr.ops_decode.vote_field`
+    take both decodes: reads are given to the phenotype cell they lie in
+    (``read_assignment`` 'cell_mask', no footprint or tie), the quality floor
+    is ``ops_prefix_min_read_quality``, the top share is ``ops_prefix_weighted_min_share``
+    under the weighted majority, 1 under ``recipe_simple`` (one barcode only)
+    and 0 under ``spacr`` (a unique top), and the vote options are in
+    ``vote``. The ring owner, the pixel fallback, the runner-up rule and the
+    library calibration are off, the ring with its reason in ``ring_skipped``.
+
+    :param settings: the run's settings, any missing key at its default.
+    :param bases: the base letter of each plane.
+    :param read_mode: ``'log'`` or ``'raw'``; None takes
+        :func:`_prefix_read_mode`, which must not be ``'auto'``.
+    :returns: the rule.
+    :raises ValueError: for ``'auto'`` without a mode.
+    """
+    chosen = prefix_settings(settings)
+    mode = read_mode or _prefix_read_mode(settings, chosen)
+    if mode == "auto":
+        raise ValueError("prefix_rule needs ops_read_mode 'log' or 'raw'; 'auto' chooses it "
+                         "per well from the tuning")
+    method = chosen["ops_prefix_quality_method"]
+    weighted = method == "weighted_majority"
+    distance_weight = chosen["ops_prefix_distance_weight"] if weighted else "off"
+    decay = float(chosen["ops_prefix_distance_decay_px"])
+    if weighted and distance_weight != "off" and decay <= 0:
+        distance_weight = "off"
+    top_share = (chosen["ops_prefix_weighted_min_share"] if weighted
+                 else 1.0 if method == "recipe_simple" else 0.0)
+    recipe_bleed = bool(chosen["ops_prefix_bleed_in_recipe"] and method == "recipe_simple"
+                        and chosen["ops_read_neighbour_discount"] < 1.0)
+    return {
+        "read_assignment": "cell_mask", "tie": 1.0, "territory": False, "runner_up": False,
+        "runner_up_margin": 0.0, "impute": True, "calibration": False, "pixels": False,
+        "pixel_read_gate": False, "ring_skipped": RING_SKIPPED,
+        "threshold": float(chosen["ops_read_threshold"]), "footprint": 0.0,
+        "max_distance": int(chosen["ops_prefix_max_distance"]),
+        "min_fraction": 0.0, "single_read_quality": 0.0, "weight_floor": 0.05,
+        "quality_weighted": bool(weighted and chosen["ops_prefix_weighted_quality"]
+                                 and distance_weight != "distance_only"),
+        "min_top_share": float(top_share), "read_quality_floor": float(
+            chosen["ops_prefix_min_read_quality"]),
+        "decoy_k": int(chosen["ops_prefix_decoy_k"]),
+        "fdr_scale": float(chosen["ops_prefix_fdr_scale"]),
+        "store_cache": bool(ops_setting(settings, "ops_store_field_cache")),
+        "cache_floor": float(ops_setting(settings, "ops_read_cache_floor")),
+        "prefix_calls": {"bases": tuple(bases), "crosstalk": chosen["ops_prefix_crosstalk"],
+                         "read_mode": mode},
+        "values_key": "values_raw" if mode == "raw" else "values",
+        "vote": {"minority_min_reads": 0 if weighted else int(
+                     chosen["ops_prefix_minority_min_reads"]),
+                 "distance_weight": distance_weight, "decay_px": decay,
+                 "interior_px": float(chosen["ops_prefix_distance_interior_px"]),
+                 "min_weight": float(chosen["ops_prefix_distance_min_weight"]),
+                 "neighbour_discount": (float(chosen["ops_read_neighbour_discount"])
+                                        if weighted or recipe_bleed else 1.0),
+                 "drop_neighbour_bleed": recipe_bleed},
+        "method": method, "min_reads": int(chosen["ops_quality_min_reads"]),
+    }
+
+
 def _setting_float(settings: Mapping[str, Any], key: str, default: float) -> float:
     """One float setting, its default when empty (item 988).
 
@@ -2207,8 +2284,7 @@ def _setting_float(settings: Mapping[str, Any], key: str, default: float) -> flo
     :param default: the value of an empty or missing key.
     :returns: the value.
     """
-    value = settings.get(key)
-    return float(default) if value is None or value == "" else float(value)
+    return float(ops_setting(settings, key) if key in OPS_DEFAULTS else default)
 
 
 def _setting_flag(settings: Mapping[str, Any], key: str, default: bool) -> bool:
@@ -2222,7 +2298,7 @@ def _setting_flag(settings: Mapping[str, Any], key: str, default: bool) -> bool:
     """
     value = settings.get(key)
     if value is None or value == "":
-        return bool(default)
+        value = OPS_DEFAULTS[key] if key in OPS_DEFAULTS else default
     if isinstance(value, str):
         return value.strip().lower() not in ("false", "0", "no", "off")
     return bool(value)
@@ -2236,7 +2312,6 @@ def _check_weight_settings(out: Mapping[str, Any]) -> None:
         range, an explicit nondefault weight setting without a compatible method, or the
         weighted majority combined with the minority-read rule.
     """
-    from .ops_settings import OPS_DEFAULTS
 
     weighted = out["ops_prefix_quality_method"] == "weighted_majority"
     recipe_bleed = (out["ops_prefix_quality_method"] == "recipe_simple"
