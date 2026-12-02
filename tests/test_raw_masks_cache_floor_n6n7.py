@@ -169,7 +169,9 @@ def synthetic(tmp_path_factory, request):
     library = sorted(set(codes)) + ["TTTT", "GGGG"]
     settings = {"genotype_source": str(raw), "dst_root": str(root / "out"),
                 "plate": "synthetic", "ops_gpu": False, "n_workers": 1,
-                "ops_decode_threshold_mode": "manual", "ops_decode_preset": "none"}
+                "ops_decode_threshold_mode": "manual", "ops_decode_preset": "none",
+                # item 1117: the synthetic plate cuts 1 of 5 fields on purpose
+                "ops_max_failed_field_share": 1.0}
     first = ops_engine.run_ops(settings, library=library)
     db = first["db"]
     objects_before = ops_sql(db, "SELECT * FROM ops_objects ORDER BY object_id")
