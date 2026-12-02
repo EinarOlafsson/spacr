@@ -311,7 +311,7 @@ _PH_PLATE_PHASES = ("ph_flatfield", "ph_flatfield_objects", "ph_cell_cycle", "ag
 #: sweep (item 916) and the per-gene E-test (item 917). Needs no image step
 #: and no database.
 _PROFILE_PHASES = ("profile", "evaluate", "modules", "mitocarta",
-                   "cluster_sweep", "etest", "cluster_consensus",
+                   "cluster_sweep", "cluster_search", "etest", "cluster_consensus",
                    "cluster_bench_test", "cluster_maxproj", "voyager3")
 
 #: The nuclear-median flat-field path (alpha, item 912): per-plate maps from

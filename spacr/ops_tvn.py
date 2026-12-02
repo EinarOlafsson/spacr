@@ -2052,7 +2052,10 @@ def run_profile_phases(settings: Mapping[str, Any], phases: Sequence[str] = ("pr
         with ``ops_etest`` on, the profile phase keeps the first cell state's
         per-cell embedding as ``cells_E.npy`` and ``cells_meta.parquet``) and
         ``"cluster_sweep"`` (item 916,
-        :func:`spacr.ops_clusters.cluster_sweep_phase`), ``"cluster_consensus"``
+        :func:`spacr.ops_clusters.cluster_sweep_phase`), ``"cluster_search"``
+        (item 1123, :func:`spacr.ops_cluster_search.cluster_search_phase`;
+        also after ``"cluster_sweep"`` when ``ops_cluster_search_enabled`` is
+        on), ``"cluster_consensus"``
         (item 928, :func:`spacr.ops_clusters.cluster_consensus_phase`; also
         after ``"cluster_sweep"`` when ``ops_consensus_enabled`` is on) and
         ``"cluster_bench_test"`` (item 929,
@@ -2130,6 +2133,17 @@ def run_profile_phases(settings: Mapping[str, Any], phases: Sequence[str] = ("pr
             info["cluster_sweep"] = cluster_sweep_phase(settings, gene_rows, str(settings["dst_root"]),
                                                         report=say)
             outputs.update(info["cluster_sweep"]["outputs"])
+        if "cluster_search" in phases or (
+                "cluster_sweep" in phases and bool(settings.get("ops_cluster_search_enabled", False))):
+            from .ops_cluster_search import cluster_search_phase
+
+            first = "" if states == ["interphase_rule"] else f"_{states[0]}"
+            tables = [os.path.join(folder, f"{kind}{first}.parquet") for kind in ("genes", "guides")]
+            gene_rows, guide_rows = (read_table(path, canonicalise=False, report=None)
+                                     if os.path.isfile(path) else None for path in tables)
+            info["cluster_search"] = cluster_search_phase(settings, gene_rows, guide_rows,
+                                                          str(settings["dst_root"]), report=say)
+            outputs.update(info["cluster_search"]["outputs"])
         consensus = "cluster_consensus" in phases or (
             "cluster_sweep" in phases and bool(settings.get("ops_consensus_enabled", False)))
         if consensus or "cluster_bench_test" in phases:
@@ -2167,7 +2181,8 @@ def run_profile_phases(settings: Mapping[str, Any], phases: Sequence[str] = ("pr
     extra = (("ops_mitotic_", "ops_guide_efficacy") if states != ["interphase_rule"]
              or settings.get("ops_mitotic_index_test") else ())
     recorded = ("ops_profile_", "ops_eval_", "ops_reference_") + extra + tuple(
-        prefix for phase, prefix in (("cluster_sweep", "ops_cluster_"), ("etest", "ops_etest"),
+        prefix for phase, prefix in (("cluster_sweep", "ops_cluster_"), ("cluster_search", "ops_cluster_search_"),
+                                     ("etest", "ops_etest"),
                                      ("etest", "ops_power_"), ("cluster_consensus", "ops_cluster_"),
                                      ("cluster_consensus", "ops_consensus_"),
                                      ("cluster_bench_test", "ops_cluster_"),

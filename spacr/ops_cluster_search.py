@@ -1,0 +1,297 @@
+"""The ``cluster_search`` phase of the OPS profile path (item 1123, alpha, default off).
+
+A hyperparameter search over clustering methods, graph sizes and 2-D maps, scored on known biology (CORUM, STRING,
+KEGG, optional compartments), run on the gene profiles the ``profile`` phase wrote. The search itself is the
+standalone :mod:`spacr.cluster_search`; this module only builds its inputs and its known biology with spaCR code
+(:func:`spacr.ops_clusters.embed_profiles`, :func:`spacr.ops_tvn.tvn_on_controls`, :mod:`spacr.ops_reference`) and
+writes the outputs.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+import numpy as np
+import pandas as pd
+
+#: development pairs and groups below which the search refuses to run (a search with no known biology must not
+#: fall back to geometry)
+MIN_DEV_PAIRS = 50
+MIN_DEV_GROUPS = 10
+#: below this many control rows the whitening reference is every targeting gene (ParaScape's rule)
+MIN_CONTROLS = 20
+#: group references whose members are scored as known sets
+GROUP_REFERENCES = ("CORUM", "KEGG")
+
+
+def _parity(text: str) -> bool:
+    """A seed-free split of a symbol or class name: True is the development side."""
+    return int(hashlib.md5(str(text).encode()).hexdigest(), 16) % 2 == 0
+
+
+def search_options(settings: Mapping[str, Any]) -> Dict[str, Any]:
+    """The ``ops_cluster_search_*`` settings as the keyword grid of :func:`spacr.cluster_search.run_search`.
+
+    ``settings`` must carry every key (:func:`spacr.ops_settings.ops_defaults` fills them: the one default of each
+    setting lives there)."""
+    def get(key):
+        return settings[f"ops_cluster_search_{key}"]
+    resolutions = get("resolutions")
+    return {"grid": {"inputs": list(get("inputs")), "methods": list(get("methods")),
+                     "knn": [int(k) for k in get("knn")],
+                     "resolutions": dict(resolutions) if resolutions else None,
+                     "consensus": int(get("consensus")), "leaders": int(get("leaders")),
+                     "maps": [str(m).lower() for m in get("maps")],
+                     "max_largest": float(get("max_largest")), "f1_keep": float(get("f1_keep"))},
+            "workers": int(get("workers")), "seed": int(get("seed")),
+            "budget_minutes": float(get("budget_minutes")), "max_genes": int(get("max_genes"))}
+
+
+def _filled(values: np.ndarray) -> np.ndarray:
+    x = np.where(np.isfinite(values), values, np.nan)
+    keep = np.isnan(x).mean(axis=0) < 0.05
+    x = x[:, keep]
+    return np.where(np.isnan(x), np.nanmedian(x, axis=0), x)
+
+
+def _rescaled_components(values: np.ndarray, reference: np.ndarray, variance: float, seed: int) -> np.ndarray:
+    """Brieflow ``centerscale_on_controls``: centre and scale every feature on the reference rows, then PCA."""
+    from sklearn.decomposition import PCA
+
+    x = _filled(values)
+    mean = x[reference].mean(axis=0)
+    sd = x[reference].std(axis=0, ddof=1)
+    ok = np.isfinite(sd) & (sd > 0)
+    x = (x[:, ok] - mean[ok]) / sd[ok]
+    return PCA(n_components=variance, random_state=seed).fit(x).transform(x)
+
+
+def build_inputs(rows: pd.DataFrame, features: Sequence[str], settings: Mapping[str, Any]
+                 ) -> Tuple[Dict[str, np.ndarray], Dict[str, np.ndarray], np.ndarray, Dict[str, Any]]:
+    """The clustering inputs and the map-only inputs of the targeting genes (DESIGN section 5).
+
+    :param rows: from :func:`spacr.ops_clusters.benchmark_rows` (targeting genes plus one row per control guide).
+    :param features: the profile columns.
+    :param settings: read for ``ops_cluster_search_whiten_epsilon``, ``ops_cluster_search_seed`` and
+        ``ops_control_prefix``.
+    :returns: ``(inputs, map_inputs, targeting mask, info)``. Inputs: ``whitened``, ``rescaled_whitened``,
+        ``top50``; map inputs: ``pca99`` and ``pca99_top50``. Control rows are used only to fit the whitening.
+    """
+    from . import ops_reference
+    from .ops_clusters import embed_profiles
+    from .ops_tvn import tvn_on_controls
+
+    seed = int(settings["ops_cluster_search_seed"])
+    eps = float(settings["ops_cluster_search_whiten_epsilon"])
+    prefix = str(settings["ops_control_prefix"])
+    names = rows["gene"].astype(str).to_numpy()
+    nt = ops_reference.is_control(names, (prefix, *ops_reference.CONTROL_PREFIXES))
+    target = ~nt
+    reference, label = (nt, "controls") if int(nt.sum()) >= MIN_CONTROLS else (target, "all genes")
+    pca, n_pc, _used = embed_profiles(rows, features, variance=0.99, seed=seed)
+    keep = min(int(n_pc), int(reference.sum()) - 1)
+
+    def whiten(components):
+        out, _info = tvn_on_controls(np.asarray(components, float), reference, None, components=keep,
+                                     whiten_epsilon=eps, rotation="eigh")
+        return out
+    whitened = whiten(pca)
+    values = rows[list(features)].to_numpy(float)
+    rescaled = whiten(_rescaled_components(values, reference, 0.99, seed))
+    inputs = {"whitened": whitened[target], "rescaled_whitened": rescaled[target], "top50": whitened[target][:, :50]}
+    map_inputs = {"pca99": pca[target], "pca99_top50": pca[target][:, :50]}
+    cov = np.atleast_2d(np.cov(whitened[reference], rowvar=False))
+    info = {"whiten_reference": label, "control_rows": int(nt.sum()), "genes": int(target.sum()),
+            "components": int(n_pc), "components_whitened": int(whitened.shape[1]),
+            "reference_covariance_error": float(np.abs(cov - np.eye(len(cov))).max())}
+    return inputs, map_inputs, target, info
+
+
+def _rows_of(symbols: Sequence[str]) -> Dict[str, List[int]]:
+    index: Dict[str, List[int]] = {}
+    for i, s in enumerate(symbols):
+        index.setdefault(s, []).append(i)
+    return index
+
+
+def _compartment_groups(source: Any) -> Dict[str, List[str]]:
+    from .tabular import read_table
+
+    table = source if isinstance(source, pd.DataFrame) else read_table(str(source), canonicalise=False, report=None)
+    if "gene" not in table.columns:
+        raise ValueError("ops_cluster_search_compartments needs a table with a gene column and a compartment column")
+    other = [c for c in table.columns if c != "gene"]
+    if not other:
+        raise ValueError("ops_cluster_search_compartments needs a compartment column beside gene")
+    table = table[["gene", other[0]]].dropna()
+    return {str(k): sorted(set(d["gene"].astype(str))) for k, d in table.groupby(other[0])}
+
+
+def build_known_biology(names: Sequence[str], settings: Mapping[str, Any]):
+    """:class:`spacr.cluster_search.KnownBiology` of the scored genes, from :mod:`spacr.ops_reference`.
+
+    Pairs ``NAME@SELECT`` are development, ``NAME@REPORT`` held out; groups of CORUM and KEGG are split by
+    :func:`spacr.ops_reference.group_halves`, compartment classes by the md5 parity of their name. The gene split of
+    the F1 is the md5 parity of the symbol (even = train), the same on every run.
+
+    :raises ValueError: when fewer than 50 development pairs or 10 development groups fall on the screened genes;
+        the message names the reference files that were not found.
+    """
+    from . import ops_reference
+    from .cluster_search import KnownBiology
+
+    folder = settings.get("ops_cluster_reference_dir") or settings.get("ops_reference_dir")
+    if not folder:
+        raise ValueError("cluster_search needs ops_cluster_reference_dir (or ops_reference_dir), the folder holding "
+                         "the CORUM, STRING and KEGG reference files")
+    wanted = [str(n) for n in settings["ops_cluster_search_references"]]
+    symbols = [ops_reference.gene_symbol(n) for n in names]
+    index = _rows_of(symbols)
+    missing: List[str] = []
+
+    def rows_of(pair_a, pair_b):
+        return [(i, j) for i in index.get(pair_a, ()) for j in index.get(pair_b, ()) if i != j]
+    pairs: Dict[str, Tuple[np.ndarray, np.ndarray]] = {}
+    groups: Dict[str, List[Tuple[np.ndarray, bool]]] = {}
+    for name in wanted:
+        try:
+            ops_reference.reference_file(name, folder)
+        except FileNotFoundError as error:
+            missing.append(str(error))
+            continue
+        found, dev = [], []
+        for half, is_dev in (("SELECT", True), ("REPORT", False)):
+            for a, b in ops_reference.reference_pairs(f"{name}@{half}", folder):
+                for p in rows_of(a, b):
+                    found.append(p)
+                    dev.append(is_dev)
+        if found:
+            pairs[name] = (np.asarray(found, np.int64), np.asarray(dev, bool))
+        if name in GROUP_REFERENCES:
+            raw = ops_reference.reference_groups(name, folder)
+            halves = ops_reference.group_halves(raw)
+            items = []
+            for g, members in raw.items():
+                m = sorted({i for s in members for i in index.get(s, ())})
+                if len(m) >= 2:
+                    items.append((np.asarray(m, np.int64), halves[g] == 0))
+            if items:
+                groups[name] = items
+    compartments = settings["ops_cluster_search_compartments"]
+    if compartments is not None and (isinstance(compartments, pd.DataFrame) or str(compartments).strip()):
+        items = []
+        for g, members in _compartment_groups(compartments).items():
+            m = sorted({i for s in members for i in index.get(s, ())})
+            if len(m) >= 2:
+                items.append((np.asarray(m, np.int64), _parity(g)))
+        if items:
+            groups["compartments"] = items
+    train = np.array([_parity(s) for s in symbols])
+    kb = KnownBiology(pairs, groups, None, train=train, evaluate=~train)
+    cover = kb.coverage()
+    if cover["dev_pairs_total"] < MIN_DEV_PAIRS or cover["dev_groups_total"] < MIN_DEV_GROUPS:
+        lines = [f"cluster_search needs known biology on the screened genes: {cover['dev_pairs_total']} development "
+                 f"pairs (at least {MIN_DEV_PAIRS}) and {cover['dev_groups_total']} development groups (at least "
+                 f"{MIN_DEV_GROUPS}) were found among {len(names)} genes in {folder}"]
+        if missing:
+            lines.append("missing reference files: " + "; ".join(missing))
+        raise ValueError(". ".join(lines))
+    return kb
+
+
+def _closest_sweep_resolution(folder: str, target: int) -> Optional[float]:
+    """The ``cluster_sweep`` PHATE resolution whose mean cluster count is nearest ``target``, when that sweep ran."""
+    path = os.path.join(folder, "results", "ops_clusters", "sweep_summary.csv")
+    if not os.path.isfile(path):
+        return None
+    table = pd.read_csv(path)
+    real = table[(table["control"] == "real") & (table["graph"] == "phate")]
+    if real.empty:
+        return None
+    from .ops_clusters import closest_resolution
+
+    return float(closest_resolution(dict(zip(real["resolution"], real["clusters mean"])), target))
+
+
+def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFrame],
+                         guides: Optional[pd.DataFrame], dst_root: str, report=None) -> Dict[str, Any]:
+    """The ``cluster_search`` phase: pick the best clustering and map on the gene profiles, scored on known biology.
+
+    :param settings: the ``ops_cluster_search_*`` settings (see :mod:`spacr.ops_settings`), plus
+        ``ops_cluster_reference_dir`` (or ``ops_reference_dir``), ``ops_profile_min_cells``,
+        ``ops_control_prefix``, ``ops_cluster_target_clusters`` and ``ops_profile_run``/``plate``.
+    :param genes: the profile phase's gene table.
+    :param guides: the profile phase's guide table (its control guides fit the whitening).
+    :param dst_root: outputs go to ``<dst_root>/results/ops_clusters/search/<run>/``.
+    :param report: called with progress lines.
+    :returns: ``{"outputs", "info"}``; ``info`` is what ``runtime.json`` records (chosen set and map, their scores,
+        the guard, the reason, budget drops, sample size).
+    :raises ValueError: without gene or guide rows, or without enough known biology on the screened genes.
+    """
+    from . import cluster_search as cs
+    from . import ops_reference
+    from .ops_clusters import benchmark_rows
+
+    from .ops_settings import ops_defaults
+
+    settings = ops_defaults(dict(settings))
+    say = report or (lambda text: None)
+    if genes is None or guides is None:
+        raise ValueError("cluster_search needs the profile phase's gene and guide tables: run the profile phase first")
+    prefix = str(settings["ops_control_prefix"])
+    features = [c for c in genes.columns if str(c).startswith(("PC_", "w_"))]
+    if not features:
+        raise ValueError("cluster_search found no profile columns (PC_* or w_*) in the gene table")
+    rows = benchmark_rows(genes, guides, features, min_cells=int(settings["ops_profile_min_cells"]),
+                          control_prefix=prefix)
+    inputs, map_inputs, target, info_inputs = build_inputs(rows, features, settings)
+    names = rows["gene"].astype(str).to_numpy()[target]
+    kb = build_known_biology(names, settings)
+    options = search_options(settings)
+    folder = settings.get("ops_cluster_reference_dir") or settings.get("ops_reference_dir")
+    wanted = [str(n) for n in settings["ops_cluster_search_references"]]
+    record = {"references": ops_reference.reference_record(
+        [f"{n}@{h}" for n in wanted for h in ("SELECT", "REPORT") if _has(n, folder)], folder),
+        "inputs": info_inputs, "settings": {k: v for k, v in settings.items() if str(k).startswith("ops_cluster_search_")}}
+    run = str(settings.get("ops_profile_run") or settings.get("plate") or "A")
+    out_dir = os.path.join(str(dst_root), "results", "ops_clusters", "search", run)
+    options["grid"]["brieflow_param"] = _closest_sweep_resolution(
+        str(dst_root), int(settings["ops_cluster_target_clusters"]))
+    say(f"cluster search: {len(names)} genes, {info_inputs['control_rows']} control rows "
+        f"(whitening on {info_inputs['whiten_reference']}), {kb.coverage()['dev_pairs_total']} development pairs, "
+        f"{kb.coverage()['dev_groups_total']} development groups")
+    result = cs.run_search(inputs, kb, options["grid"], out_dir, workers=options["workers"],
+                           budget_minutes=options["budget_minutes"], max_genes=options["max_genes"],
+                           seed=options["seed"], log=say, map_inputs=map_inputs, names=names, record=record)
+    outputs = {"cluster_search_grid": os.path.join(out_dir, "hyperparameter_grid.csv"),
+               "cluster_search_chosen": os.path.join(out_dir, "chosen.json"),
+               "cluster_search_partition": os.path.join(out_dir, "partition_chosen.csv"),
+               "cluster_search_map": os.path.join(out_dir, "map_chosen.csv")}
+    try:
+        cs.figure_hyperparameter_search(result["grid"], result["coords"], result["partition"],
+                                        os.path.join(out_dir, "figure_cluster_search.png"))
+        outputs["cluster_search_figure"] = os.path.join(out_dir, "figure_cluster_search.png")
+        outputs["cluster_search_figure_pdf"] = os.path.join(out_dir, "figure_cluster_search.pdf")
+    except ImportError:                                            # matplotlib is optional; the tables stand
+        say("cluster search: matplotlib is not installed, the figure was skipped")
+    info = {k: result["info"][k] for k in ("chosen", "chosen_map", "base", "brieflow", "guard", "budget", "sample")}
+    info["folder"] = out_dir
+    info["inputs"] = info_inputs
+    with open(os.path.join(out_dir, "chosen.json"), encoding="utf-8") as handle:
+        stored = json.load(handle)
+    stored["inputs"] = info_inputs
+    with open(os.path.join(out_dir, "chosen.json"), "w", encoding="utf-8") as handle:
+        json.dump(stored, handle, indent=1, default=str)
+    return {"outputs": outputs, "info": info}
+
+
+def _has(name: str, folder: Any) -> bool:
+    from . import ops_reference
+
+    try:
+        ops_reference.reference_file(name, folder)
+        return True
+    except (FileNotFoundError, KeyError):
+        return False

@@ -2377,7 +2377,7 @@ _APP_CATEGORY_PARENTS["ops"] = {
         "Power simulation")},
     **{title: "OPS cluster" for title in (
         "Cluster benchmark", "Resolution sweep", "Consensus clustering",
-        "Consensus inputs", "Calibrated cluster test", "Max-projection clustering",
+        "Consensus inputs", "Cluster search", "Calibrated cluster test", "Max-projection clustering",
         "Module atlas & MitoCarta", "Voyager3 cluster annotation")},
     **{title: "OPS evaluation" for title in (
         "Profile scoring", "Scoring references", "Reference evaluation")},
@@ -3228,6 +3228,10 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "What the consensus clusters: the guide rows, the profile space, "
         "the profile or gene-pairs mode, and its search, workers and cell "
         "tables.",
+    "CLUSTER SEARCH":
+        "The cluster_search phase (alpha): which clusterings and maps are "
+        "tried, the known biology they are scored on, the guard against "
+        "giant clusters, and the sample, time budget and workers.",
     "CALIBRATED CLUSTER TEST":
         "The cluster_bench_test phase: paired replicates, the jitter gate "
         "that calibrates it, the test level and margin, the reference half "

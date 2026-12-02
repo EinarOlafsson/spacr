@@ -655,6 +655,24 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_read_compartment": None,
     "ops_recomb_min_quality": None,
     "ops_insitu_preset": None,
+    "ops_cluster_search_enabled": False,
+    "ops_cluster_search_inputs": ["whitened", "rescaled_whitened", "top50"],
+    "ops_cluster_search_methods": ["leiden", "leiden_cpm", "louvain", "infomap", "hdbscan", "brieflow_phate"],
+    "ops_cluster_search_knn": [10, 15, 30],
+    "ops_cluster_search_resolutions": None,
+    "ops_cluster_search_consensus": 5,
+    "ops_cluster_search_leaders": 6,
+    "ops_cluster_search_maps": ["phate", "umap", "densmap", "pacmap", "trimap", "mde"],
+    "ops_cluster_search_references": ["CORUM", "STRING>=0.7", "KEGG"],
+    "ops_cluster_search_compartments": None,
+    "ops_cluster_search_max_largest": 0.10,
+    "ops_cluster_search_f1_keep": 0.97,
+    "ops_cluster_search_whiten_epsilon": 0.0,
+    "ops_cluster_search_max_genes": 20000,
+    "ops_cluster_search_budget_minutes": 60,
+    "ops_cluster_search_workers": 4,
+    "ops_cluster_search_seed": 0,
+    "ops_cluster_search_apply": False,
 }
 
 #: The Measure setting each OPS phenotype measurement setting stands for
@@ -1323,6 +1341,24 @@ OPS_TYPES: Dict[str, object] = {
     "ops_read_compartment": (str, type(None)),
     "ops_recomb_min_quality": (float, int, type(None)),
     "ops_insitu_preset": (str, type(None)),
+    "ops_cluster_search_enabled": bool,
+    "ops_cluster_search_inputs": (list, tuple),
+    "ops_cluster_search_methods": (list, tuple),
+    "ops_cluster_search_knn": (list, tuple),
+    "ops_cluster_search_resolutions": (dict, type(None)),
+    "ops_cluster_search_consensus": int,
+    "ops_cluster_search_leaders": int,
+    "ops_cluster_search_maps": (list, tuple),
+    "ops_cluster_search_references": (list, tuple),
+    "ops_cluster_search_compartments": (str, type(None)),
+    "ops_cluster_search_max_largest": (float, int),
+    "ops_cluster_search_f1_keep": (float, int),
+    "ops_cluster_search_whiten_epsilon": (float, int),
+    "ops_cluster_search_max_genes": int,
+    "ops_cluster_search_budget_minutes": (float, int),
+    "ops_cluster_search_workers": int,
+    "ops_cluster_search_seed": int,
+    "ops_cluster_search_apply": bool,
 }
 
 #: Which panel section each setting appears under.
@@ -1704,6 +1740,17 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_consensus_guides", "ops_consensus_space", "ops_consensus_mode",
         "ops_consensus_pairs_search", "ops_consensus_workers",
         "ops_consensus_cells", "ops_consensus_view_columns",
+    ],
+    "Cluster search": [
+        "ops_cluster_search_enabled", "ops_cluster_search_inputs",
+        "ops_cluster_search_methods", "ops_cluster_search_knn",
+        "ops_cluster_search_resolutions", "ops_cluster_search_consensus",
+        "ops_cluster_search_leaders", "ops_cluster_search_maps",
+        "ops_cluster_search_references", "ops_cluster_search_compartments",
+        "ops_cluster_search_max_largest", "ops_cluster_search_f1_keep",
+        "ops_cluster_search_whiten_epsilon", "ops_cluster_search_max_genes",
+        "ops_cluster_search_budget_minutes", "ops_cluster_search_workers",
+        "ops_cluster_search_seed", "ops_cluster_search_apply",
     ],
     "Calibrated cluster test": [
         "ops_bench_replicates", "ops_bench_replicate_seed",
@@ -5154,6 +5201,90 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "a recomb segment needs to be checked against its construct, as "
         "Brieflow's recomb_q_thresh; a lower-quality segment is neither "
         "trusted nor flagged as recombined. Empty is 0. Default None. Alpha.",
+    "ops_cluster_search_enabled":
+        "(bool) - Also run the cluster search after the cluster_sweep phase "
+        "(the cluster_search phase runs it on its own). It clusters the "
+        "gene profiles many ways (Louvain, Leiden, Leiden CPM, Infomap, "
+        "HDBSCAN, Leiden on the PHATE graph, nested SBM), draws many 2-D "
+        "maps (PHATE, UMAP, densMAP, PaCMAP, TriMap, MDE), scores each on "
+        "known biology (known pairs, complexes, pathways, compartments) "
+        "and picks the best clustering and map automatically; "
+        "hyperparameter_grid.csv lists every set. Default False. Alpha.",
+    "ops_cluster_search_inputs":
+        "(list) - The profile versions that are clustered: 'whitened' "
+        "(the PCs whitened on the control rows, Brieflow's recipe), "
+        "'rescaled_whitened' (every feature centred and scaled on the "
+        "control rows before the PCA, then whitened) and 'top50' (the "
+        "first 50 whitened PCs). Default ['whitened', 'rescaled_whitened', "
+        "'top50']. Alpha.",
+    "ops_cluster_search_methods":
+        "(list) - The clustering methods tried: leiden, leiden_cpm, "
+        "louvain, infomap, hdbscan, brieflow_phate (Leiden on the PHATE "
+        "graph) and sbm (nested SBM, only when graph-tool is installed). A "
+        "method whose package is missing is skipped and recorded, not an "
+        "error. Default ['leiden', 'leiden_cpm', 'louvain', 'infomap', "
+        "'hdbscan', 'brieflow_phate']. Alpha.",
+    "ops_cluster_search_knn":
+        "(list) - The sizes of the cosine nearest-neighbour graph the "
+        "clusterings run on. Default [10, 15, 30]. Alpha.",
+    "ops_cluster_search_resolutions":
+        "(dict or None) - The resolutions tried per method, "
+        "{method: [values]}. Empty uses the built-in grid (Leiden "
+        "0.5 to 16, Leiden CPM 0.005 to 0.2, Louvain 1 to 8, Infomap Markov "
+        "time 0.5 to 2). Default None. Alpha.",
+    "ops_cluster_search_consensus":
+        "(int) - How many seeds each leading set is clustered with before "
+        "the runs are merged into one partition (genes that keep sharing a "
+        "cluster stay together). Default 5. Alpha.",
+    "ops_cluster_search_leaders":
+        "(int) - How many of the best sets that pass the guard are re-run "
+        "with the full multi-seed consensus; the default set and the "
+        "Brieflow recipe always are. Default 6. Alpha.",
+    "ops_cluster_search_maps":
+        "(list) - The 2-D map methods tried: phate, umap, densmap, pacmap, "
+        "trimap, mde. A map whose package is missing is skipped and "
+        "recorded. The map that puts known partners closest wins. Default "
+        "['phate', 'umap', 'densmap', 'pacmap', 'trimap', 'mde']. Alpha.",
+    "ops_cluster_search_references":
+        "(list) - The known-biology references the sets are scored on, by "
+        "the names of ops_reference (CORUM, KEGG, STRING>=0.7, ...), read "
+        "from ops_cluster_reference_dir. Half of each is used to choose, the "
+        "other half is only reported. Default ['CORUM', 'STRING>=0.7', "
+        "'KEGG']. Alpha.",
+    "ops_cluster_search_compartments":
+        "(str or None) - Optional table with a gene column and a "
+        "compartment (or pathway) column; each class is scored as a known "
+        "set. Default None. Alpha.",
+    "ops_cluster_search_max_largest":
+        "(float) - Guard: a set whose largest cluster holds more than this "
+        "share of the genes cannot be chosen (merging everything raises the "
+        "known-pair score). Default 0.10. Alpha.",
+    "ops_cluster_search_f1_keep":
+        "(float) - Guard: a set whose development F1 is below this share of "
+        "the default set's cannot be chosen. Default 0.97. Alpha.",
+    "ops_cluster_search_whiten_epsilon":
+        "(float) - Added to the control variances when the gene profiles "
+        "are whitened for the search; 0 is Brieflow. Not the cell-level "
+        "ops_tvn_whiten_epsilon. Default 0.0. Alpha.",
+    "ops_cluster_search_max_genes":
+        "(int) - Above this many genes the search runs on a sample (genes "
+        "with known partners first) and only the chosen set is re-run on all "
+        "genes. Default 20000. Alpha.",
+    "ops_cluster_search_budget_minutes":
+        "(float) - Wall-clock budget: if the projected time is longer, "
+        "extra seeds, the PHATE map grid, k 30, Louvain and the third input "
+        "are dropped in that order and recorded as budget in the grid. "
+        "Default 60. Alpha.",
+    "ops_cluster_search_workers":
+        "(int) - Processes used, each limited to one BLAS thread. Default "
+        "4. Alpha.",
+    "ops_cluster_search_seed":
+        "(int) - The seed every search seed derives from. Default 0. Alpha.",
+    "ops_cluster_search_apply":
+        "(bool) - Let the later cluster phases use the chosen method, graph "
+        "size and resolution instead of their PHATE + Leiden default. Off "
+        "until one real dataset shows the chosen set beats the default on "
+        "held-out groups. Default False. Alpha.",
     "ops_stress_report":
         "(bool) - At the end of the run, time the store as the reference "
         "stress test did (database rows, queries for one field, one gene, "
