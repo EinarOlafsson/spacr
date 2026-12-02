@@ -718,6 +718,8 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_pixel_min_fraction",
     "ops_pixel_quality",
     "ops_decoy_library_k",
+    "ops_ph_store_layout",
+    "ops_ph_merged_export",
     "ops_fdr_scale",
     "ops_decode_skip_unplaced_sites",
     "ops_store_field_cache",

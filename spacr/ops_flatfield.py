@@ -1772,7 +1772,7 @@ def run_flat_phases(settings: Mapping[str, object], phases: Sequence[str] = FLAT
                                  "held-out fields")
             masks_root = str(_per_plate(settings.get("ops_flatfield_holdout_masks"), plate)
                              or settings.get("dst_root") or "")
-            from .ops_engine import _ph_mask_paths, _ph_read_masks
+            from .ops_field_store import mask_paths as _ph_mask_paths, read_ph_masks
 
             fields = {}
             mask_paths = {}
@@ -1781,7 +1781,7 @@ def run_flat_phases(settings: Mapping[str, object], phases: Sequence[str] = FLAT
                     mask_paths[well] = _ph_mask_paths(masks_root, plate, well, settings)
                 path = mask_paths[well].get(site, os.path.join(
                     masks_root, well, "phenotype_masks", f"site-{site}.npz"))
-                labels = _ph_read_masks(path)["nuclei"]
+                labels = read_ph_masks(path, names=("nuclei",))["nuclei"]
                 fields[(well, site)] = (_field_image(str(images), well, site), labels)
             gain = f"nucleus_{channel}_g" if "earlier" in compare else None
             ordered = ({"earlier": compare.pop("earlier"), **compare} if "earlier" in compare else compare)

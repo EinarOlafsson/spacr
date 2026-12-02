@@ -1665,6 +1665,17 @@ def _tile_affine_placement(ctx: _Context, plate: str,
             "sbs": np.asarray(sbs, np.float32), "phenotype": sampled}
 
 
+def _copy_plate_store(source_run, target_run) -> None:
+    """Copy a reference run's plate-layout phenotype store (item 1077) into the workspace, once."""
+    import shutil
+
+    from .ops_field_store import plate_store_path
+
+    source, target = plate_store_path(str(source_run)), plate_store_path(str(target_run))
+    if os.path.isdir(source) and not os.path.exists(target):
+        shutil.copytree(source, target)
+
+
 def _aggregation_inputs(ctx: _Context, db: str, plate: str,
                         block: Optional[Sequence[int]] = None) -> Dict[str, Any]:
     """Put the aggregation set's nuclei, calls and cells in the workspace.
@@ -1700,7 +1711,9 @@ def _aggregation_inputs(ctx: _Context, db: str, plate: str,
                     target)
         masks = ctx.folder / ctx.well / "phenotype_masks"
         masks.mkdir(parents=True, exist_ok=True)
-        for path in sorted((ref / "phenotype" / "phenotype_masks").iterdir()):
+        _copy_plate_store(ref / "phenotype", ctx.folder)
+        source = ref / "phenotype" / "phenotype_masks"
+        for path in sorted(source.iterdir() if source.is_dir() else ()):
             if (masks / path.name).exists():
                 continue
             if path.is_dir():
