@@ -181,7 +181,7 @@ def engine_run(tmp_path_factory):
     raw = root / "raw"
     raw.mkdir()
     nuclei, codes, centre, tops = _plate(raw)
-    settings = {"genotype_source": str(raw), "dst_root": str(root / "out"),
+    settings = {"ops_max_failed_field_share": 1.0, "genotype_source": str(raw), "dst_root": str(root / "out"),
                 "plate": "synthetic", "ops_gpu": False, "n_workers": 1,
                 "ops_decode_threshold_mode": "manual", "ops_decode_preset": "none",
                 "ops_decoy_library_k": 0, **OLD_CALL_SETTINGS}

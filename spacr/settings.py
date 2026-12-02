@@ -2669,7 +2669,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1000
+SETTINGS_SCHEMA_VERSION = 1002
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2757,6 +2757,12 @@ DEFAULT_CHANGES = {
     997: {'cell_cycle_s_g2_gate': 'crossing'},
     998: {'ops_ring_owner': False},
     1000: {},  # item 1082: volumetric staging moves to fov.ome.zarr; settings_replay.VOLUME_STORE_VERSION replays older files to npy
+    # 989 is reserved for item 1061f, 990 is item 1007. Item 1077 S7 (row 1001, renumbered from provisional 999 at landing): files stamped 1000 or
+    # earlier replay today's split layout (a store per well and a merged/
+    # export). The new default is 'plate' once S3 lands; until then the
+    # effective default stays 'split' (pending).
+    1001: {'ops_ph_store_layout': 'split', 'ops_ph_merged_export': True},
+    1002: {'ops_max_failed_field_share': 1.0},  # item 1117 (renumbered from provisional 1001 at landing; 1001 is item 1077): unreadable fields may be skipped without limit before this
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3333,7 +3339,7 @@ def _fold_older_defaults(settings, version, known=None):
     ``'spacr_store'`` (``ops_settings._OPS_STORAGE_ALIASES``), which holds
     the same rows (item 974 proof). The row records what the file ran with,
     and the fold names the setting and where the tables now go. 989 is item
-    1061f, 990 item 1007, 991 item 1077, 992 item 1089.
+    1061f, 990 item 1007, 1001 item 1077, 992 item 1089.
 
     Version 997 (provisional; renumbered at landing) is item 1097: the S/G2
     cut of the DNA-content fit (``cell_cycle_s_g2_gate``) is now the local G2
