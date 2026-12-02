@@ -75,7 +75,8 @@ def stitched(tmp_path_factory):
     raw = root / "raw"
     raw.mkdir()
     _nuclei, codes, _centre, _tops = _plate(raw)
-    settings = {"genotype_source": str(raw), "dst_root": str(root / "stitched"),
+    settings = {"ops_max_failed_field_share": 1.0,
+                "genotype_source": str(raw), "dst_root": str(root / "stitched"),
                 "plate": "synthetic", "ops_gpu": False, "n_workers": 1}
     library = sorted(set(codes)) + ["TTTT", "GGGG"]
     ops_engine.run_ops(settings, phases=("stitch",))

@@ -727,6 +727,124 @@ def _channel_axis(array: np.ndarray, axes: str) -> int:
     return 0
 
 
+def _load_tiff(path: str) -> Tuple[np.ndarray, str]:
+    """The first series of a TIFF as ``(array, axes)``; raises on a damaged file."""
+    import tifffile
+
+    with tifffile.TiffFile(path) as handle:
+        series = handle.series[0]
+        return (np.asarray(series.asarray()),
+                str(getattr(series, "axes", "") or ""))
+
+
+def _guarded_field_read(read, *, path: str, phase: Optional[str] = None,
+                        field: Any = None, retries: int = 1
+                        ) -> Tuple[Any, Optional[Dict[str, Any]]]:
+    """THE one guard of a per-field image read (item 1117): retry once, then a failed record.
+
+    Every per-field reader of the OPS phases (objects, decode, ph_segment,
+    ph_measure and the flat-field workers) reads its TIFFs through this, so a
+    file that cannot be read is a field left out, not a well lost. One bad
+    phenotype TIFF ("TiffFrame ... missing required tags", then tifffile's
+    "incompatible keyframe", a RuntimeError the earlier handlers did not
+    name) ended a whole well; any ``Exception`` is caught here, because
+    the file is damaged whatever tifffile calls it. A memory-overload failure
+    is not a damaged file and is raised, as before.
+
+    :param read: a no-argument callable doing the read.
+    :param path: the file, for the record.
+    :param phase: the phase, for the record (None when the caller sets it).
+    :param field: the site, for the record (None when not known).
+    :param retries: how many more times to try after a failure (default 1).
+    :returns: ``(value, None)``, or ``(None, record)`` with the record
+        ``{"phase", "site", "path", "reason"}`` (reason: exception type and
+        message, at most 200 characters).
+    """
+    failure: Optional[BaseException] = None
+    for _ in range(int(retries) + 1):
+        try:
+            return read(), None
+        except Exception as caught:
+            from .runctx import _is_overload_failure
+
+            if _is_overload_failure(caught):
+                raise
+            failure = caught
+    return None, {"phase": phase, "site": field, "path": str(path),
+                  "reason": f"{type(failure).__name__}: {failure}"[:200]}
+
+
+def _failed_records(phase: str, unreadable: Sequence[Any],
+                    site: Any = None) -> List[Dict[str, Any]]:
+    """``failed_fields`` records for ``(path, reason)`` pairs of one phase's unreadable list."""
+    return [{"phase": phase, "site": site if site is None else int(site),
+             "path": str(item[0]), "reason": str(item[1])} for item in unreadable]
+
+
+def _failed_by_path(phase: str, unreadable: Sequence[Any],
+                    site_of: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """Failed records whose site is looked up from the file path (None when unknown)."""
+    return [r for item in unreadable
+            for r in _failed_records(phase, [item], site_of.get(str(item[0])))]
+
+
+def _failed_field_summary(report: Mapping[str, Any], phases: Sequence[str]
+                          ) -> Tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+    """The failed fields of a well's report and the per-phase count, from the phase blocks.
+
+    :param report: the well's report.
+    :param phases: the phases of this run; only these are in the counts.
+    :returns: ``(failed_fields, counts)``; ``counts`` is
+        ``phase -> {"attempted", "failed", "share"}``, a field counted once
+        however many of its files failed.
+    """
+    blocks = {"objects": report.get("objects"), "decode": report.get("decode"),
+              "ph_segment": report.get("ph_fields"),
+              "ph_measure": report.get("ph_fields")}
+    failed: List[Dict[str, Any]] = []
+    counts: Dict[str, Dict[str, Any]] = {}
+    for phase, block in blocks.items():
+        if not isinstance(block, Mapping) or phase not in phases:
+            continue
+        records = [r for r in block.get("failed_fields") or ()
+                   if r.get("phase") == phase]
+        attempted = block.get("fields_attempted")
+        attempted = attempted.get(phase) if isinstance(attempted, Mapping) else (
+            attempted if attempted is not None else block.get("fields"))
+        distinct = {(r["site"] if r.get("site") is not None else r["path"])
+                    for r in records}
+        if attempted is None:
+            continue
+        failed.extend(records)
+        counts[phase] = {"attempted": int(attempted), "failed": len(distinct),
+                         "share": (round(len(distinct) / attempted, 6)
+                                   if attempted else 0.0)}
+    return failed, counts
+
+
+def _check_failed_field_share(settings: Mapping[str, Any], well: str,
+                              failed: Sequence[Mapping[str, Any]],
+                              counts: Mapping[str, Mapping[str, Any]]) -> None:
+    """Fail the well when a phase left out more fields than ``ops_max_failed_field_share``.
+
+    :raises ValueError: naming the phase, the counts, the limit and the first paths.
+    """
+    limit = settings.get("ops_max_failed_field_share")
+    limit = 0.01 if limit is None else float(limit)
+    if not 0 <= limit <= 1:
+        raise ValueError(
+            f"ops_max_failed_field_share must be between 0 and 1, got {limit!r}")
+    for phase, count in counts.items():
+        if count["failed"] and count["failed"] / max(count["attempted"], 1) > limit:
+            first = [f"{r['path']} ({r['reason']})" for r in failed
+                     if r.get("phase") == phase][:3]
+            raise ValueError(
+                f"well {well} {phase}: {count['failed']} of {count['attempted']} "
+                f"fields could not be read ({count['share']:.2%}), above "
+                f"ops_max_failed_field_share {limit:g}; first: " + "; ".join(first)
+                + ". All are listed under failed_fields in ops_report.json.")
+
+
 def _read_plane(source: Optional[Tuple[str, Optional[int]]],
                 unreadable: Optional[list] = None) -> Optional[np.ndarray]:
     """One 2-D plane, or None when the file cannot give it.
@@ -763,22 +881,12 @@ def _read_plane(source: Optional[Tuple[str, Optional[int]]],
         if unreadable is not None:
             unreadable.append((path, "not a file"))
         return None
-    import tifffile
-
-    try:
-        with tifffile.TiffFile(path) as handle:
-            series = handle.series[0]
-            axes = str(getattr(series, "axes", "") or "")
-            array = np.asarray(series.asarray())
-    except (OSError, ValueError, IndexError,
-            getattr(tifffile, "TiffFileError", ValueError)) as failure:
-        from .runctx import _is_overload_failure
-
-        if _is_overload_failure(failure):
-            raise
+    loaded, failed = _guarded_field_read(lambda: _load_tiff(path), path=path)
+    if failed is not None:
         if unreadable is not None:
-            unreadable.append((path, f"{type(failure).__name__}: {failure}"[:200]))
+            unreadable.append((path, failed["reason"]))
         return None
+    array, axes = loaded
     if plane is not None:
         axis = _channel_axis(array, axes) if array.ndim >= 3 else -1
         if axis < 0 or array.shape[axis] <= plane:
@@ -2484,6 +2592,15 @@ def _recorded_mask_provenance(db: str, plate: str, destination: str, well: str,
             return record, path
     except (OSError, ValueError):
         pass
+    if role in ("ph_nuclei", "ph_cells"):
+        from . import ops_field_store as field_store
+
+        store = field_store.plate_store_path(destination)
+        if os.path.isdir(store):
+            held = field_store.read_provenance(store, field_store.SET_FINAL, well).get(str(well))
+            record = ((held or {}).get("cellpose_models") or {}).get(role)
+            if record and (record.get("md5") or record.get("settings_digest")):
+                return record, store
     from .image_store import _merged_store_path, _store_spacr_attrs
 
     # Item 1104: the stores record the provenance of every role they hold, so
@@ -2538,7 +2655,15 @@ def _stored_masks_exist(db: str, plate: str, destination: str, well: str,
     from .store import well_outputs
 
     kind = "sbs_cells" if role == "sbs_cells" else "masks"
-    return bool(well_outputs(destination, plate, well, kind, store=_store_project(db)))
+    if well_outputs(destination, plate, well, kind, store=_store_project(db)):
+        return True
+    if role == "sbs_cells":
+        return False
+    from .ops_field_store import plate_store_path
+
+    # Item 1077: a plate-layout phenotype store keeps the masks outside the well folder.
+    return (os.path.isdir(plate_store_path(destination))
+            and bool(_ph_mask_paths(destination, plate, well, settings)))
 
 
 def _check_objects_weights(settings: Mapping[str, Any], db: str, plate: str,
@@ -2655,6 +2780,14 @@ def _recorded_cellpose_versions(destination: str) -> Dict[str, str]:
             continue
         if isinstance(software, Mapping) and software.get("cellpose"):
             found[path] = str(software["cellpose"])
+    from .ops_field_store import plate_store_path, read_provenance
+
+    held = plate_store_path(destination)
+    if os.path.isdir(held):
+        for well_provenance in read_provenance(held).values():
+            version = (well_provenance.get("software") or {}).get("cellpose")
+            if version:
+                found[held] = str(version)
     stores = glob.glob(os.path.join(destination, "*", "phenotype_masks", "*.ome.zarr"))
     stores += glob.glob(os.path.join(_objects_raw_folder_in(destination), "*.ome.zarr"))
     for store in sorted(stores):
@@ -3595,6 +3728,10 @@ def _objects(db: str, plate: str, well: str, cycle_files, reference: int,
         "overlap_gain": round(sum(g * a for g, a in gains) / max(1, sum(a for _, a in gains)), 3),
         "objects_ready": [bool(gate), gate.rows, gate.reason],
         "unreadable": unreadable,
+        "fields_attempted": len(placements),
+        "failed_fields": _failed_by_path(
+            "objects", unreadable,
+            {src[0]: site for site, src in sources.items() if src is not None}),
         "seconds": {k: round(v, 1) for k, v in seconds.items()},
         "total_seconds": round(time.perf_counter() - started, 1),
     }
@@ -5238,6 +5375,10 @@ def _decode_rule_a_report(db, plate, well, settings, rule_a, tasks, results,
         "cycles_refused": {str(r["site"]): r["refused"] for r in decoded if r["refused"]},
         "channels_refused": sum(len(r["refused_channels"]) for r in decoded),
         "unreadable": [item for r in results for item in r["unreadable"]],
+        "fields_attempted": len(tasks),
+        "failed_fields": [rec for r in results
+                          for rec in _failed_records("decode", r["unreadable"],
+                                                     r.get("site"))],
         "spots": spots, "containment": round(containment, 4),
         "containment_below_gate": bool(containment < _MIN_CONTAINMENT),
         "reads_ambiguous": sum(r["ambiguous"] for r in decoded),
@@ -5925,6 +6066,10 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
         "cycles_refused": {str(r["site"]): r["refused"] for r in decoded if r["refused"]},
         "channels_refused": sum(len(r["refused_channels"]) for r in decoded),
         "unreadable": [item for r in results for item in r["unreadable"]],
+        "fields_attempted": len(tasks),
+        "failed_fields": [rec for r in results
+                          for rec in _failed_records("decode", r["unreadable"],
+                                                     r.get("site"))],
         "spots": spots,
         "library_exact_rate": (round(sum(r["exact"] for r in decoded) / spots, 4)
                                if library and spots else None),
@@ -6363,8 +6508,6 @@ def _ph_field_planes(files: Mapping[str, str], channels: Sequence[str],
         the channels taken from the second acquisition and their
         ``(dy, dx)``; None when any channel is missing or unreadable.
     """
-    import tifffile
-
     moved: set = set()
     shift = (0, 0)
     if secondary and secondary.get("channels"):
@@ -6390,16 +6533,11 @@ def _ph_field_planes(files: Mapping[str, str], channels: Sequence[str],
             return None
         path, plane = source
         if path not in cache:
-            try:
-                with tifffile.TiffFile(path) as handle:
-                    series = handle.series[0]
-                    cache[path] = (np.asarray(series.asarray()),
-                                   str(getattr(series, "axes", "") or ""))
-            except (OSError, ValueError, IndexError,
-                    getattr(tifffile, "TiffFileError", ValueError)) as failure:
-                unreadable.append((path, f"{type(failure).__name__}: "
-                                         f"{failure}"[:200]))
+            loaded, failed = _guarded_field_read(lambda: _load_tiff(path), path=path)
+            if failed is not None:
+                unreadable.append((path, failed["reason"]))
                 return None
+            cache[path] = loaded
         array, axes = cache[path]
         if plane is not None:
             axis = _channel_axis(array, axes) if array.ndim >= 3 else -1
@@ -7159,6 +7297,24 @@ def _ph_image_format(settings: Mapping[str, Any]) -> str:
         raise ValueError(tr("ops_ph_image_format must be ome-zarr or npz; got {value}",
                             value=value))
     return value
+
+
+def _ph_store_layout(settings: Mapping[str, Any]) -> str:
+    """The selected phenotype store layout (item 1077), checked before output.
+
+    Delegates to ``ops_field_store.ph_store_layout``, the one reader of the setting.
+
+    :param settings: read for ``ops_ph_store_layout`` and
+        ``ops_ph_image_format`` (``npz`` always uses ``split``).
+    :returns: ``split`` or ``plate``.
+    :raises ValueError: for any other value.
+    """
+    from . import ops_field_store
+
+    layout = ops_field_store.ph_store_layout(settings)
+    # ``ops_ph_merged_export`` only acts with the plate layout; read here so a bad value is seen early.
+    bool(settings.get("ops_ph_merged_export", False))
+    return layout
 
 
 def _ph_crop_format(settings: Mapping[str, Any]) -> str:
@@ -8068,14 +8224,25 @@ def _ph_measure_table(task: Mapping[str, Any]):
     from . import ops_sample
 
     unreadable: list = []
-    if task.get("staged"):
+    if task.get("store_field"):
+        # Item 1077: the planes and the masks come from fov.ome.zarr, only the labels asked for.
+        found = _ph_stored_field(task["store_field"], task["channels"],
+                                 task.get("secondary"), unreadable)
+        stack = None if found is None else found[0]
+    elif task.get("staged"):
         stack = np.load(task["staged"])
     else:
         stack = _ph_read_field(task["files"], task["channels"], unreadable,
                                task.get("secondary"))
     if stack is None:
         return None, unreadable, None
-    saved = _ph_read_masks(task["mask_path"])
+    if task.get("store_field"):
+        from .ops_field_store import read_ph_masks
+
+        saved = read_ph_masks(task["mask_path"], names=["nuclei", "cells",
+                                                         *(task.get("objects") or ())])
+    else:
+        saved = _ph_read_masks(task["mask_path"])
     nuclei = saved["nuclei"].astype(np.int32)
     cells = saved["cells"].astype(np.int32)
     objects = _ph_saved_objects(saved, task.get("objects") or (),
@@ -8277,6 +8444,67 @@ def _ph_probe_input(stack, *, channels, settings, models, gpu, object_models):
     return models[1], body, dict(extra['cell'], channel_axis=-1)
 
 
+def _ph_in_plate_store(paths, store: str) -> bool:
+    """Whether any of the mask paths is a field group of the plate store ``store`` (item 1077)."""
+    prefix = os.path.normpath(store) + os.sep
+    return any(os.path.normpath(str(p)).startswith(prefix) for p in paths)
+
+
+def _ph_store_source(store: str, plate: str, well: str, site: int, mask_path: str
+                     ) -> Dict[str, Any]:
+    """``{'store_field': ...}`` when the field's masks and planes are in the plate store, else ``{}``.
+
+    The planes are read from the store only when the field was ingested
+    there (its ledger entry has the image).
+    """
+    from pathlib import Path
+
+    from .image_store import _image_entries
+
+    if not _ph_in_plate_store([mask_path], store):
+        return {}
+    name = _ph_field_name(plate, well, site)
+    if name not in _image_entries(Path(store)):
+        return {}
+    return {"store_field": {"store": store, "name": name}}
+
+
+def _ph_ingest_field(writer, store: str, plate: str, well: str, site: int,
+                     files: Mapping[str, str], channels: Sequence[str],
+                     secondary: Optional[Mapping[str, Any]], unreadable: list
+                     ) -> Optional[np.ndarray]:
+    """The segmentation stack of one field, its acquired planes saved to the plate store on first read (item 1077).
+
+    A field not yet in ``fov.ome.zarr`` is read from its tiles once
+    (:func:`_ph_field_frame`), committed exactly as acquired through the Make
+    Masks writer, and the stack is built from the frame in memory
+    (:func:`spacr.ops_field_store._ph_frame_stack`); a field already there
+    is read back from the store. Both equal :func:`_ph_read_field`.
+    """
+    from .image_store import _write_stack_field, _write_stack_series, field_key
+    from .ops_field_store import _ph_frame_stack
+
+    name = _ph_field_name(plate, well, site)
+    writer.refresh()
+    entry = writer._committed.get(field_key(well, site)) or {}
+    if (entry.get("image") and entry.get("name") == name
+            and entry.get("source_channels") == [str(c) for c in channels]):
+        found = _ph_stored_field({"store": store, "name": name}, channels, secondary, unreadable)
+        return None if found is None else found[0]
+    result = _ph_field_frame({"site": site, "files": files, "channels": list(channels),
+                              "secondary": secondary})
+    unreadable.extend(result["unreadable"])
+    frame = result["frame"]
+    if frame is None:
+        return None
+    if result["z"]:
+        _write_stack_series(writer, [name], [frame], channels, z_planes=True)
+    else:
+        _write_stack_field(writer, name, np.moveaxis(frame, 0, -1), channels)
+    return _ph_frame_stack(frame, {"source_channels": [str(c) for c in channels]},
+                           channels, secondary)
+
+
 def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                settings: Mapping[str, Any], gpu: bool, destination: str, *,
                segment: bool, measure: bool,
@@ -8385,6 +8613,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     os.makedirs(mask_dir, exist_ok=True)
     os.makedirs(cell_dir, exist_ok=True)
     image_format = _ph_image_format(settings)
+    _ph_store_layout(settings)
     ngff_version = _ph_ngff_version(settings)
     store_raw = bool(ops_setting(settings, "ops_store_raw_masks"))
     mask_writer = None
@@ -8396,7 +8625,23 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                                              else segment_flat["md5"])}
                   if segment else None)
     stored_masks = _ph_mask_paths(destination, plate, well, settings, mask_folder)
-    if segment and image_format == "ome-zarr":
+    from . import ops_field_store as field_store
+
+    plate_layout = bool(segment and image_format == "ome-zarr"
+                        and field_store.ph_store_layout(settings) == field_store.PLATE)
+    label_set = field_store.FOLDER_SET.get(mask_folder, field_store.SET_FINAL)
+    plate_store = field_store.plate_store_path(destination)
+    if plate_layout:
+        # Item 1077: one fov.ome.zarr per plate; the masks of this well are a
+        # label set of it, and the acquired planes are ingested on first read.
+        from .image_store import PlateWriter
+
+        mask_writer = PlateWriter(destination, plate, store_path=plate_store, shards=True,
+                                  ngff_version=(None if not settings.get("ome_zarr_ngff_version")
+                                                else ngff_version))
+        mask_writer.refresh()
+        stored_masks = field_store.committed_label_fields(plate_store, well, label_set)
+    elif segment and image_format == "ome-zarr":
         from .image_store import PlateWriter
 
         mask_writer = PlateWriter(mask_dir, plate, channel_names=channels,
@@ -8410,6 +8655,10 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
         """The selected output path, or the existing source for measurement."""
         if site in stored_masks:
             return stored_masks[site]
+        if plate_layout:
+            from .image_store import field_key
+
+            return os.path.join(plate_store, field_key(well, site))
         if image_format == "ome-zarr":
             from .image_store import field_key
 
@@ -8421,6 +8670,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
         return os.path.join(cell_dir, f"site-{site}.parquet")
 
     unreadable: list = []
+    failed_fields: List[Dict[str, Any]] = []
+    attempted = {"ph_segment": 0, "ph_measure": 0}
     report: Dict[str, Any] = {"fields": len(sites)}
     if provenance:
         report["provenance"] = provenance
@@ -8460,7 +8711,16 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             _say(tr("{well} ph_segment: no complete flat-field maps in {folder}, so the "
                     "fields are segmented on raw pixels", well=well,
                     folder=_ph_flat_folder(settings, destination)))
-        _ph_options_marker(mask_dir, mask_options, existing_parts=bool(stored_masks))
+        if plate_layout:
+            field_store.set_options_marker(mask_writer, label_set, well, mask_options)
+            if provenance is not None:
+                field_store.set_provenance(mask_writer, label_set, well, provenance)
+            options_digest = hashlib.sha256(json.dumps(
+                mask_options, default=str, sort_keys=True).encode()).hexdigest()[:16]
+            stored_masks = field_store.committed_label_fields(
+                plate_store, well, label_set, options_digest=options_digest)
+        else:
+            _ph_options_marker(mask_dir, mask_options, existing_parts=bool(stored_masks))
     flat_folder = None
     options: Dict[str, Any] = {}
     if measure:
@@ -8490,6 +8750,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
         """The ``ph_measure`` task of one field."""
         return {"site": site, "files": files[site], "channels": channels,
                 "mask_path": mask_path(site), "cell_path": cell_path(site),
+                **_ph_store_source(plate_store, plate, well, site, mask_path(site)),
                 "texture": bool(settings.get("ops_ph_texture", True)),
                 "flat_folder": flat_folder,
                 "funk_features": options["funk_features"],
@@ -8511,6 +8772,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                      and settings.get("ops_ph_measure_gpu_check", True))
     pipelined = bool(segment and measure and settings.get("ops_ph_pipeline"))
     stage_dir = settings.get("ops_ph_stage_dir") or None
+    if plate_layout or _ph_in_plate_store(stored_masks.values(), plate_store):
+        stage_dir = None  # the planes are read from fov.ome.zarr, once each
     streamed = pipelined or bool(stage_dir)
     todo: List[int] = []
     found: Dict[int, str] = {}
@@ -8568,6 +8831,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             staged, lost = stager.path(site)
             if staged is None:
                 unreadable.extend(lost)
+                failed_fields.extend(_failed_records("ph_measure", lost, site))
                 return
             task["staged"] = staged
         if check_gpu and "ph_measure_gpu_check" not in report:
@@ -8583,6 +8847,9 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
         futures.append(future)
 
     stream_tick = time.perf_counter()
+    attempted["ph_segment"] = len(todo)
+    if streamed:
+        attempted["ph_measure"] = len(to_measure)
     failed = True
     try:
         if segment:
@@ -8609,6 +8876,10 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                 if stager is not None:
                     stack, lost = stager.load(site, mmap=os.name != "nt")
                     unreadable.extend(lost)
+                elif plate_layout:
+                    stack = _ph_ingest_field(mask_writer, plate_store, plate, well, site,
+                                             files[site], channels, secondary.get(site),
+                                             unreadable)
                 elif reader is not None:
                     stack, lost = reader.load(site)
                     reader.release(site)
@@ -8617,6 +8888,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                     stack = _ph_read_field(files[site], channels, unreadable,
                                            secondary.get(site))
                 seconds["read"] += time.perf_counter() - tick
+                failed_fields.extend(_failed_records(
+                    "ph_segment", unreadable[before:], site))
                 if stack is None:
                     found[site] = "; ".join(str(r) for _p, r in
                                             unreadable[before:]) or "unreadable"
@@ -8646,7 +8919,15 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                         arrays.update(_ph_raw_arrays(raw))
                     seconds["finish"] += time.perf_counter() - tick
                     tick = time.perf_counter()
-                    if mask_writer is None:
+                    if plate_layout:
+                        mask_writer.commit_labels(
+                            well, site, {field_store.stored_label_name(n, label_set): a
+                                         for n, a in arrays.items()},
+                            set_name=label_set, record={
+                                "options_digest": options_digest,
+                                "weights_md5": {r: m.get("md5") for r, m in (
+                                    (provenance or {}).get("cellpose_models") or {}).items()}})
+                    elif mask_writer is None:
                         np.savez_compressed(mask_path(site) + ".part.npz", **arrays)
                         os.replace(mask_path(site) + ".part.npz", mask_path(site))
                     else:
@@ -8765,6 +9046,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                      and not os.path.isfile(cell_path(s))]
             if check_gpu and tasks:
                 report["ph_measure_gpu_check"] = _ph_gpu_check(tasks[0])
+            attempted["ph_measure"] = len(tasks)
             workers = _ph_measure_workers(settings, len(tasks),
                                           options["measure_gpu"])
             if workers == 1:
@@ -8781,6 +9063,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                                     total=len(tasks)))
         for result in results:
             unreadable.extend(result["unreadable"])
+            failed_fields.extend(_failed_records(
+                "ph_measure", result["unreadable"], result.get("site")))
             field_shape = field_shape or result.get("shape")
         parts = [cell_path(s) for s in sites if os.path.isfile(cell_path(s))]
         from .tabular import write_table_from_parts
@@ -8817,6 +9101,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     if field_shape is not None:
         _ph_transforms(db, plate, well, destination, tuple(field_shape))
     report["unreadable"] = unreadable
+    report["failed_fields"] = failed_fields
+    report["fields_attempted"] = attempted
     report["total_seconds"] = round(time.perf_counter() - started, 1)
     _say(tr("{well} phenotype fields: {fields} in {seconds} s", well=well,
             fields=len(sites), seconds=report["total_seconds"]))
@@ -11050,6 +11336,31 @@ def _ph_secondary_by_site(db: str, plate: str, well: str,
     return out
 
 
+def _ph_write_image_rows(db: str, plate: str, well: str,
+                        rows: Mapping[int, Mapping[str, Any]]) -> None:
+    """Store one well's ``image`` rows in the run's store, table ``ops_image_rows`` (item 1077 S4).
+
+    One row per field (``plate``, ``well``, ``site`` and the row's values),
+    replacing the well's earlier rows, as the aggregate tables of item 1078 are.
+    """
+    import pandas as pd
+
+    frame = pd.DataFrame([{"plate": str(plate), "well": str(well), "site": int(site), **row}
+                          for site, row in sorted(rows.items())])
+    _replace_well_rows(db, "ops_image_rows", frame, plate, well)
+
+
+def _ph_read_image_rows(db: str, plate: str, well: str) -> Optional[Dict[int, Dict[str, Any]]]:
+    """``{site: image row}`` that :func:`_ph_write_image_rows` stored, or None."""
+    from .ops_store import _read_rows
+
+    frame = _read_rows(db, "ops_image_rows", plate, [well])
+    if frame is None or frame.empty:
+        return None
+    return {int(r["site"]): {k: v for k, v in r.items() if k not in ("plate", "well", "site")}
+            for r in frame.to_dict("records")}
+
+
 def _ph_merged_root(settings: Mapping[str, Any], destination: str) -> str:
     """Where ``merged/`` and the crop store go: ``ops_merged_root``, else
     ``dst_root``."""
@@ -11184,8 +11495,13 @@ def _ph_merged_field(task: Mapping[str, Any]) -> Dict[str, Any]:
         row.
     """
     unreadable: list = []
-    stack = _ph_read_field(task["files"], task["channels"], unreadable,
-                           task.get("secondary"))
+    if task.get("store_field"):
+        found = _ph_stored_field(task["store_field"], task["channels"],
+                                 task.get("secondary"), unreadable)
+        stack = None if found is None else found[0]
+    else:
+        stack = _ph_read_field(task["files"], task["channels"], unreadable,
+                               task.get("secondary"))
     if stack is None:
         return {"site": task["site"], "cells": None, "unreadable": unreadable}
     saved = _ph_read_masks(task["mask_path"])
@@ -11214,6 +11530,9 @@ def _ph_merged_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     owned[_ph_edge_labels(cells)] = 2
     image = _ph_image_row(stored, task["channels"], nuclei, cells)
     meta = dict(task["meta"], image=image)
+    if task.get("rows_only"):  # plate layout without the merged/ export (item 1077)
+        return {"site": task["site"], "cells": int(present.size),
+                "unreadable": unreadable, "image": image}
     if task.get("image_format") == "ome-zarr":
         return {"site": task["site"], "cells": int(present.size),
                 "unreadable": unreadable, "image": image,
@@ -11321,8 +11640,13 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
         raise ValueError(tr(
             "ops_merged_dtype must be uint16 or float32; got {value}",
             value=dtype))
+    from . import ops_field_store as field_store
+
     mask_dir = os.path.join(destination, well, "phenotype_masks")
-    if not os.path.isdir(mask_dir):
+    plate_layout = field_store.detect_layout(
+        destination, plate, well, settings) == field_store.PLATE
+    export = (not plate_layout) or bool(settings.get("ops_ph_merged_export", False))
+    if not plate_layout and not os.path.isdir(mask_dir):
         raise ValueError(tr(
             "well {well} has no masks in {folder}; run ph_segment first",
             well=well, folder=mask_dir))
@@ -11353,24 +11677,28 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
     if secondary:
         options["secondary"] = _ph_secondary(settings)
     image_format = _ph_image_format(settings)
+    _ph_store_layout(settings)
     out_dir = os.path.dirname(_ph_merged_path(root, plate, well, 0))
-    os.makedirs(out_dir, exist_ok=True)
-    completed = _ph_merged_paths(root, plate, well, settings)
-    _ph_options_marker(out_dir, options, existing_parts=bool(completed))
-    os.makedirs(os.path.join(root, "merged"), exist_ok=True)
+    completed: Dict[int, str] = {}
+    if export:
+        os.makedirs(out_dir, exist_ok=True)
+        completed = _ph_merged_paths(root, plate, well, settings)
+        _ph_options_marker(out_dir, options, existing_parts=bool(completed))
+        os.makedirs(os.path.join(root, "merged"), exist_ok=True)
     layout_path = os.path.join(root, "merged", "LAYOUT.json")
-    _atomic_json(
-        layout_path,
-        {"layout": _PH_MERGED_LAYOUT, "channels": list(channels),
-         "masks": ["nuclei", "cells", "cytoplasm"],
-         "flags": {"owned": {"0": "copy owned by another field",
-                             "1": "owned by this field",
-                             "2": "touches the field edge"}},
-         "dtype": dtype, "axes": "CYX",
-         **({"image_format": "ome-zarr", "field_metadata": "ops_field.json"}
-            if image_format == "ome-zarr" else {})},
-        indent=1, sort_keys=False, normalize=False, ensure_ascii=True,
-        newline=False)
+    if export:
+        _atomic_json(
+            layout_path,
+            {"layout": _PH_MERGED_LAYOUT, "channels": list(channels),
+             "masks": ["nuclei", "cells", "cytoplasm"],
+             "flags": {"owned": {"0": "copy owned by another field",
+                                 "1": "owned by this field",
+                                 "2": "touches the field edge"}},
+             "dtype": dtype, "axes": "CYX",
+             **({"image_format": "ome-zarr", "field_metadata": "ops_field.json"}
+                if image_format == "ome-zarr" else {})},
+            indent=1, sort_keys=False, normalize=False, ensure_ascii=True,
+            newline=False)
     placed = _ph_transforms(db, plate, well, destination)
     by_site = {int(r["site"]): r for r in placed.to_dict("records")}
     owned = _ph_owned_flags(destination, well, settings)
@@ -11378,7 +11706,7 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
     from . import __version__
 
     writer = None
-    if image_format == "ome-zarr":
+    if export and image_format == "ome-zarr":
         from .image_store import PlateWriter
 
         writer = PlateWriter(os.path.join(root, "merged", "phenotype"), plate,
@@ -11387,6 +11715,7 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
                               registration=(by_site if settings.get("ome_zarr_store_registration")
                                             else None))
     tasks = []
+    plate_store = field_store.plate_store_path(destination)
     for site in sites:
         out_path = _ph_merged_path(root, plate, well, site, image_format)
         if completed.get(site) == out_path:
@@ -11403,15 +11732,21 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
                       {label: flag for (s, label), flag in owned.items()
                        if s == site}),
             "secondary": secondary.get(site),
+            **({"rows_only": not export,
+                **_ph_store_source(plate_store, plate, well, site, mask_paths[site])}
+               if plate_layout else {}),
             "meta": {"plate": plate, "well": well, "site": site,
                      "transform": transform, "spacr_version": __version__,
                      "spacr_commit": commit}})
     workers = max(1, min(int(ops_setting(settings, "n_workers")), len(tasks) or 1))
     results = []
+    image_rows: Dict[int, Dict[str, Any]] = {}
 
     def persist(result):
         """Commit one worker payload in the parent and retain only its small report."""
         payload = result.pop("payload", None)
+        if plate_layout and result.get("image") is not None:
+            image_rows[int(result["site"])] = result["image"]
         if payload is not None:
             key = writer.write_field(well, result["site"], payload["channels"],
                                       payload["labels"])
@@ -11433,9 +11768,27 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
                 for result in pool.map(_ph_merged_field, tasks[start:start + 2 * workers]):
                     persist(result)
     unreadable = [item for r in results for item in r["unreadable"]]
+    registered = 0
+    if plate_layout:
+        _ph_write_image_rows(db, plate, well, image_rows)
+        if settings.get("ome_zarr_store_registration"):
+            from .image_store import PlateWriter
+
+            registrar = PlateWriter(destination, plate, store_path=plate_store, shards=True,
+                                    ngff_version=(_ph_ngff_version(settings)
+                                                  if settings.get("ome_zarr_ngff_version")
+                                                  else None))
+            registrar.refresh()
+            for site in sites:
+                if site in by_site and site in image_rows:
+                    registrar.set_field_registration(well, site, by_site[site])
+                    registered += 1
     report = {"fields": len(sites), "written": sum(
         1 for r in results if r["cells"] is not None),
               "resumed": len(sites) - len(tasks),
+              **({"layout": "plate", "merged_export": export,
+                  "image_rows": "ops_image_rows",
+                  "registered": registered} if plate_layout else {}),
               "fields_without_files": missing_files,
               "unreadable": unreadable, "root": root,
               "flatfield_md5": options["flatfield"], "dtype": dtype,
@@ -11445,7 +11798,8 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
               "workers": workers,
               "seconds": round(time.perf_counter() - started, 1)}
     _say(tr("{well} ph_merged: {count} fields written to {folder}",
-            well=well, count=report["written"], folder=out_dir))
+            well=well, count=report["written"],
+            folder=out_dir if export else plate_store))
     return report
 
 
@@ -12088,16 +12442,24 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
             "dtypes", "promoted")}
         copies += streamed["copies_owned_elsewhere"]
         image_rows = []
-        for _site, field_path in sorted(_ph_merged_paths(
-                merged_root, plate, well, settings).items(),
-                key=lambda item: f"{item[0]}.npz"):
-            if os.path.isdir(field_path):
-                with open(os.path.join(field_path, "ops_field.json"),
-                          encoding="utf-8") as handle:
-                    meta = json.load(handle)["meta"]
-            else:
-                with np.load(field_path) as saved:
-                    meta = json.loads(str(saved["meta"]))
+        stored_rows = _ph_read_image_rows(db, plate, well)
+        if stored_rows is not None:  # the plate layout (item 1077)
+            metas = [{"site": site, "image": row}
+                     for site, row in sorted(stored_rows.items(),
+                                             key=lambda item: f"{item[0]}.npz")]
+        else:
+            metas = []
+            for _site, field_path in sorted(_ph_merged_paths(
+                    merged_root, plate, well, settings).items(),
+                    key=lambda item: f"{item[0]}.npz"):
+                if os.path.isdir(field_path):
+                    with open(os.path.join(field_path, "ops_field.json"),
+                              encoding="utf-8") as handle:
+                        metas.append(json.load(handle)["meta"])
+                else:
+                    with np.load(field_path) as saved:
+                        metas.append(json.loads(str(saved["meta"])))
+        for meta in metas:
             record = _ph_image_record(plate, well, int(meta["site"]),
                                       meta.get("image") or {})
             image_rows.append({
@@ -16523,7 +16885,17 @@ def run_ops(settings: Mapping[str, Any], *,
         report["provenance"] = _well_provenance(settings, phases, report)
         report["seconds"] = round(time.perf_counter() - started, 1)
         report["peak_rss_gb"] = _peak_rss_gb()
+        failed_fields, failed_counts = _failed_field_summary(report, phases)
+        report["failed_fields"] = failed_fields
+        report["failed_field_counts"] = failed_counts
+        if failed_fields:
+            _say(f"{well}: {len(failed_fields)} unreadable field file(s) skipped; "
+                 "per phase " + ", ".join(
+                     f"{p} {c['failed']}/{c['attempted']}"
+                     for p, c in failed_counts.items() if c["failed"])
+                 + "; listed under failed_fields in ops_report.json")
         _write_well_report(report_path, report, merge=not sequencing)
+        _check_failed_field_share(settings, well, failed_fields, failed_counts)
         if archive_root:
             from .ops_run_infra import archive_well
 
