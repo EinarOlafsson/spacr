@@ -2003,6 +2003,140 @@ def vote_field(objects: Sequence[int], targets: Sequence[str], distances: Sequen
     return primary, short, tally
 
 
+#: The sweep axes of item 1109: ``Q`` the read quality floor, ``T`` the top
+#: share of the vote, ``M`` the ring owner's margin.
+REVOTE_AXES = ("Q", "T", "M")
+
+
+def revote_axis_key(rule: Mapping[str, Any], name: str) -> Tuple[Optional[str], str]:
+    """The rule key a revote axis moves, on the barcode and on the prefix path (item 1108).
+
+    :param rule: from :func:`decode_rule` or :func:`spacr.ops_prefix.prefix_rule`.
+    :param name: ``'Q'``, ``'T'`` or ``'M'`` (:data:`REVOTE_AXES`).
+    :returns: ``(key, reason)``: ``Q`` is ``single_read_quality`` on the barcode
+        path and ``read_quality_floor`` on the prefix path (two different floors
+        that keep their own meaning), ``T`` is ``min_top_share`` on both, ``M`` is
+        ``ring.margin`` on the barcode path and has no key on the prefix path,
+        whose objects are phenotype cell masks. A missing key comes with the
+        reason the axis is dropped.
+    :raises ValueError: for another name.
+    """
+    prefix = rule.get("prefix_calls") is not None
+    if name == "Q":
+        return ("read_quality_floor" if prefix else "single_read_quality"), ""
+    if name == "T":
+        return "min_top_share", ""
+    if name == "M":
+        if prefix:
+            return None, "objects are phenotype cell masks: no ring"
+        if rule.get("ring"):
+            return "ring.margin", ""
+        return None, str(rule.get("ring_skipped") or "the ring owner is off")
+    raise ValueError(f"a revote axis is one of {list(REVOTE_AXES)}; got {name!r}")
+
+
+def _rule_at(rule: Mapping[str, Any], keys: Sequence[str], values: Sequence[float]
+             ) -> Dict[str, Any]:
+    """A copy of the rule with revote axis keys set.
+
+    :param rule: the rule.
+    :param keys: the keys of :func:`revote_axis_key`.
+    :param values: their values.
+    :returns: the rule at that grid point.
+    """
+    point = dict(rule)
+    for key, value in zip(keys, values):
+        if key == "ring.margin":
+            point["ring"] = {**rule["ring"], "margin": float(value)}
+        else:
+            point[key] = float(value)
+    return point
+
+
+def revote_grid(paths: Sequence[str], rule: Mapping[str, Any], library: Any, decoys: Sequence[str],
+                axes: Mapping[str, Sequence[float]], *, crosstalk: str = "none",
+                cells: Optional[Tuple[str, str]] = None, workers: int = 1,
+                keep_calls: bool = False, metric: str = "hamming") -> Dict[str, Any]:
+    """Revote every stored field at every grid point of the Q, T and M axes (item 1108).
+
+    Each field cache is read once; each grid point is one vote of the shared
+    core, on the barcode path (:func:`field_calls`) and on the prefix path
+    (:func:`spacr.ops_prefix._prefix_point_counts`) alike, which item 1109
+    sweeps. An axis the path cannot move is dropped with its reason.
+
+    :param paths: the ``site<NNNN>`` field caches.
+    :param rule: a rule with its thresholds, from :func:`_cached_rule` (barcode)
+        or :func:`spacr.ops_prefix.prefix_rule` (prefix).
+    :param library: the guide barcodes (barcode path), or the whitelist with its
+        decoys (:class:`spacr.ops_prefix.PrefixLibrary`, prefix path).
+    :param decoys: the decoy barcodes (barcode path; ignored on the prefix path).
+    :param axes: axis name (:data:`REVOTE_AXES`) -> values.
+    :param crosstalk: the unmixing method (barcode path).
+    :param cells: ``(store, well)`` of the stored SBS cells, as for
+        :func:`decode_cached_well` (barcode path).
+    :param workers: reserved; fields are voted one at a time.
+    :param keep_calls: also return the called objects of every point.
+    :param metric: the match metric (prefix path).
+    :returns: ``axes`` (name -> values moved), ``dropped`` (name -> reason),
+        ``keys`` (name -> rule key), ``counts`` (``[site, *axes, (real, decoy)]``),
+        ``nuclei`` (owned objects per site) and, with ``keep_calls``, ``calls``
+        (``(site index, grid index)`` -> ``{object: barcode}``).
+    """
+    names: List[str] = []
+    keys: List[str] = []
+    grids: List[List[float]] = []
+    dropped: Dict[str, str] = {}
+    for name, values in axes.items():
+        key, why = revote_axis_key(rule, name)
+        if key is None:
+            dropped[name] = why
+            continue
+        names.append(name)
+        keys.append(key)
+        grids.append([float(v) for v in values])
+    shape = tuple(len(v) for v in grids)
+    counts = np.zeros((len(paths),) + shape + (2,), np.int64)
+    nuclei = np.zeros(len(paths), np.int64)
+    kept: Dict[Tuple[int, tuple], Dict[int, str]] = {}
+    prefix = rule.get("prefix_calls") is not None
+    if not prefix:
+        matcher, decoy_set = matcher_for(list(library), list(decoys))
+    for i, path in enumerate(paths):
+        if prefix:
+            from .ops_field_cache import load_field_cache
+
+            with load_field_cache(path) as stored:
+                evidence = {key: stored[key] for key in stored.files}
+            nuclei[i] = int(len(evidence["owned_ids"]))
+        else:
+            evidence = _cached_evidence(path, rule, cells)
+        for index in np.ndindex(*shape):
+            point = _rule_at(rule, keys, [grids[a][j] for a, j in enumerate(index)])
+            hit: Dict[int, str] = {}
+            if prefix:
+                from .ops_prefix import _prefix_point_counts
+
+                real, decoy, _ = _prefix_point_counts(evidence, point, library, metric=metric,
+                                                      calls=hit)
+            else:
+                found = field_calls(
+                    evidence, point, list(library), matcher, decoy_set,
+                    threshold=point["threshold"], footprint=point["footprint"],
+                    max_distance=point["max_distance"], min_fraction=point["min_fraction"],
+                    single_read_quality=point["single_read_quality"], crosstalk=crosstalk)
+                real, decoy = int(found["assigned_real"]), int(found["assigned_decoy"])
+                nuclei[i] = int(found["nuclei"])
+                hit = {int(o): c["guide"] for o, c in found["calls"].items()}
+            counts[(i,) + index] = (real, decoy)
+            if keep_calls:
+                kept[(i, index)] = hit
+    out = {"axes": dict(zip(names, grids)), "dropped": dropped, "keys": dict(zip(names, keys)),
+           "counts": counts, "nuclei": nuclei}
+    if keep_calls:
+        out["calls"] = kept
+    return out
+
+
 def _refusal_counts(refused: Mapping[int, str], owned) -> Dict[str, int]:
     """How many pixel votes of owned objects the bleed gate refused, by reason (item 1044).
 

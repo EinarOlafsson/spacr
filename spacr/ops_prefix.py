@@ -1670,11 +1670,139 @@ def _raw_candidates(stack: np.ndarray, candidates):
     return (candidates[0], candidates[1], raw) + tuple(candidates[3:])
 
 
+def prefix_field_evidence(peaks: np.ndarray, strength: np.ndarray, values: np.ndarray,
+                          labels: Optional[np.ndarray], *, cycles: Sequence[int],
+                          positions: Sequence[int], values_raw: Optional[np.ndarray] = None,
+                          weight_gap: Optional[np.ndarray] = None,
+                          bases: Optional[Sequence[str]] = None) -> Dict[str, np.ndarray]:
+    """One site's spots as field evidence, in the decode field-cache layout (item 1108).
+
+    The spacer-prefix counterpart of :func:`spacr.ops_decode.field_evidence`
+    under ``ops_read_assignment`` 'cell_mask': a spot lies in the phenotype
+    cell (moved onto the sequencing frame) under it, with gap -1 inside and
+    no runner-up, or in none (gap 1e30), and every labelled cell is owned.
+    Both the live decode and a replay from the stored cache read their reads
+    from it (:func:`spacr.ops_decode.field_reads`).
+
+    :param peaks: ``(N, 2)`` spot positions ``(y, x)``.
+    :param strength: ``(N,)`` each spot's strength.
+    :param values: ``(N, cycles, bases)`` the filtered read intensities.
+    :param labels: the cell label image of the sequencing frame, or None.
+    :param cycles: the cycle number of each plane of ``values``.
+    :param positions: the cycles the whitelist key reads (``key_positions``).
+    :param values_raw: the raw read intensities, when the read mode is raw.
+    :param weight_gap: each spot's nucleus distance, for the weighted majority.
+    :param bases: the base letter of each plane, kept so a replay calls the same letters.
+    :returns: ``peaks``, ``strength``, ``values``, ``gap``, ``id0``, ``id1``,
+        ``owned0``, ``owned_ids``, ``owned_areas``, ``cycles``,
+        ``read_assignment`` 'cell_mask', ``key_positions`` and, when given,
+        ``values_raw``, ``weight_gap`` and ``cell_labels``.
+    """
+    from .point_ownership import OUTSIDE_EVERY_CELL, cell_ids
+
+    peaks = np.asarray(peaks).reshape(-1, 2)
+    if labels is not None and len(peaks):
+        gap, ids = cell_ids(peaks, np.asarray(labels))
+    else:
+        gap = np.full((len(peaks), 2), np.inf)
+        gap[:, 0] = OUTSIDE_EVERY_CELL
+        ids = np.full((len(peaks), 2), -1, np.int64)
+    if labels is not None:
+        counts = np.bincount(np.asarray(labels, np.int64).ravel())
+        owned = np.flatnonzero(counts[1:] > 0) + 1 if len(counts) > 1 else np.zeros(0, np.int64)
+        areas = counts[owned].astype(float) if len(owned) else np.zeros(0)
+    else:
+        owned, areas = np.zeros(0, np.int64), np.zeros(0)
+    out: Dict[str, np.ndarray] = {
+        "peaks": peaks, "strength": np.asarray(strength), "values": np.asarray(values),
+        "gap": gap.astype(np.float32), "id0": ids[:, 0], "id1": ids[:, 1],
+        "owned0": ids[:, 0] >= 0, "owned_ids": owned.astype(np.int64), "owned_areas": areas,
+        "cycles": np.asarray(list(cycles)), "read_assignment": np.asarray("cell_mask"),
+        "key_positions": np.asarray(list(positions), np.int64)}
+    if values_raw is not None:
+        out["values_raw"] = np.asarray(values_raw)
+    if weight_gap is not None:
+        out["weight_gap"] = np.asarray(weight_gap)
+    if bases is not None:
+        out["bases"] = np.asarray(list(bases))
+    if labels is not None:
+        from .image_store import _compact_labels
+
+        out["cell_labels"] = _compact_labels(np.asarray(labels))
+    return out
+
+
+def prefix_reads_table(evidence: Mapping[str, np.ndarray], rule: Mapping[str, Any],
+                       library: PrefixLibrary, *, metric: str = "hamming",
+                       control: Optional[PrefixLibrary] = None,
+                       peak: bool = False) -> pd.DataFrame:
+    """The reads of one site: :func:`spacr.ops_decode.field_reads`, matched to the whitelist (item 1108).
+
+    :param evidence: from :func:`prefix_field_evidence`, or a stored field cache.
+    :param rule: from :func:`prefix_rule` (or the minimal rule of
+        :func:`_decode_site`): the read threshold, the quality floor and the
+        base calling.
+    :param library: the whitelist, decoys included.
+    :param metric: :func:`match_prefix_reads` metric.
+    :param control: a shuffled whitelist; adds ``control_status``.
+    :param peak: add a ``peak`` column, each read's spot strength.
+    :returns: one row per read, the columns :func:`decode_prefix_site` returns.
+    """
+    from .ops_decode import field_reads
+
+    reads = field_reads(evidence, rule, [], None, threshold=rule["threshold"],
+                        footprint=rule["footprint"], max_distance=rule["max_distance"],
+                        min_fraction=0.0, single_read_quality=0.0, crosstalk="none")
+    chosen = np.flatnonzero(reads["selected"])
+    peaks = np.asarray(evidence["peaks"]).reshape(-1, 2)[chosen]
+    first = np.asarray(reads["first"])
+    frame = pd.DataFrame({"y": peaks[:, 0].astype(np.int64) if len(peaks)
+                          else np.zeros(0, np.int64),
+                          "x": peaks[:, 1].astype(np.int64) if len(peaks)
+                          else np.zeros(0, np.int64),
+                          "cell": np.where(first > 0, first, 0).astype(np.int64),
+                          "quality": reads["quality"]})
+    if peak:
+        frame["peak"] = np.asarray(evidence["strength"], np.float32)[chosen]
+    calls = list(reads["codes"])
+    matched = match_prefix_reads(calls, library, metric=metric, max_distance=rule["max_distance"])
+    frame = pd.concat([frame, matched], axis=1)
+    if control is not None:
+        frame["control_status"] = match_prefix_reads(
+            calls, control, metric=metric, max_distance=rule["max_distance"])["status"].to_numpy()
+    return frame
+
+
+def _site_rule(*, bases: Sequence[str], crosstalk: str, read_mode: str, threshold: float,
+               max_distance: int, quality_floor: float = 0.0) -> Dict[str, Any]:
+    """The minimal rule :func:`_decode_site` reads a site's spots under.
+
+    :param bases: the base letter of each plane.
+    :param crosstalk: :func:`compensate_prefix` mode.
+    :param read_mode: ``log`` or ``raw``.
+    :param threshold: the read threshold.
+    :param max_distance: the mismatch limit.
+    :param quality_floor: reads below this quality leave the site.
+    :returns: the rule.
+    """
+    return {"read_assignment": "cell_mask", "tie": 1.0, "territory": False, "runner_up": False,
+            "pixels": False, "footprint": 0.0, "threshold": float(threshold),
+            "max_distance": int(max_distance), "read_quality_floor": float(quality_floor),
+            "prefix_calls": {"bases": tuple(bases), "crosstalk": crosstalk,
+                             "read_mode": read_mode},
+            "values_key": "values_raw" if read_mode == "raw" else "values"}
+
+
 def _decode_site(stack: np.ndarray, library: PrefixLibrary, *, bases: Sequence[str],
                  labels: Optional[np.ndarray], threshold: float, crosstalk: str,
                  metric: str, max_distance: int, control: Optional[PrefixLibrary],
-                 read_mode: str = "log", peak: bool = False) -> pd.DataFrame:
-    """:func:`decode_prefix_site` with the read mode of item 952.
+                 read_mode: str = "log", peak: bool = False, quality_floor: float = 0.0,
+                 cache: Optional[Mapping[str, Any]] = None) -> pd.DataFrame:
+    """:func:`decode_prefix_site` with the read mode of item 952 and the shared field stage.
+
+    The site's spots become field evidence (:func:`prefix_field_evidence`);
+    its reads are what :func:`spacr.ops_decode.field_reads` takes from it and
+    :func:`prefix_reads_table` matches (item 1108).
 
     :param stack: as for :func:`decode_prefix_site`.
     :param library: the whitelist.
@@ -1688,38 +1816,132 @@ def _decode_site(stack: np.ndarray, library: PrefixLibrary, *, bases: Sequence[s
     :param read_mode: ``log`` or ``raw`` (:func:`_prefix_calls`).
     :param peak: add a ``peak`` column, each read's spot strength (item
         961's peak-prioritised calling).
+    :param quality_floor: reads below this quality are left out
+        (``ops_prefix_min_read_quality``).
+    :param cache: ``folder`` (the well's ``decode_cache``), ``site`` and
+        ``floor`` (the weakest spot strength stored): the evidence is written
+        to the field cache with :func:`spacr.ops_field_cache.save_field_arrays`
+        and spots down to ``floor`` are kept.
     :returns: :func:`decode_prefix_site`'s rows.
     :raises ValueError: when ``labels`` is not the stack's grid.
     """
-    strength = None
-    if read_mode == "raw":
-        peaks, strength, values = _raw_candidates(
-            stack, _spot_candidates(stack, floor=threshold))
-    elif peak:
-        peaks, strength, values = _spot_candidates(stack, floor=threshold)
-    else:
-        peaks, values = detect_spots(stack, threshold=threshold)
-    calls, quality = _prefix_calls(values, bases=bases, crosstalk=crosstalk,
-                                   read_mode=read_mode)
-    cell = np.zeros(len(peaks), np.int64)
     if labels is not None:
         labels = np.asarray(labels)
         if labels.shape != stack.shape[1:3]:
             raise ValueError(f"the cell labels are {labels.shape}, the sequencing "
                              f"stack {stack.shape[1:3]}")
-        if len(peaks):
-            cell = labels[peaks[:, 0], peaks[:, 1]].astype(np.int64)
-    matched = match_prefix_reads(calls, library, metric=metric, max_distance=max_distance)
-    frame = pd.DataFrame({"y": peaks[:, 0] if len(peaks) else np.zeros(0, np.int64),
-                          "x": peaks[:, 1] if len(peaks) else np.zeros(0, np.int64),
-                          "cell": cell, "quality": quality})
-    if peak:
-        frame["peak"] = np.asarray(strength, np.float32)
-    frame = pd.concat([frame, matched], axis=1)
-    if control is not None:
-        frame["control_status"] = match_prefix_reads(
-            calls, control, metric=metric, max_distance=max_distance)["status"].to_numpy()
-    return frame
+    floor = threshold if cache is None else min(float(threshold), float(cache["floor"]))
+    peaks, strength, values = _spot_candidates(stack, floor=floor)
+    raw = _raw_candidates(stack, (peaks, strength, values))[2] if read_mode == "raw" else None
+    evidence = prefix_field_evidence(peaks, strength, values, labels,
+                                     cycles=range(1, stack.shape[0] + 1),
+                                     positions=library.positions, values_raw=raw, bases=bases)
+    if cache is not None:
+        from .ops_field_cache import save_field_arrays
+
+        save_field_arrays(str(cache["folder"]), int(cache["site"]), evidence)
+    rule = _site_rule(bases=bases, crosstalk=crosstalk, read_mode=read_mode,
+                      threshold=threshold, max_distance=max_distance,
+                      quality_floor=quality_floor)
+    return prefix_reads_table(evidence, rule, library, metric=metric, control=control, peak=peak)
+
+
+def _prefix_library_of(chosen: Mapping[str, Any]):
+    """The whitelist a prefix run matches against, its control and its decoys (item 1108).
+
+    :param chosen: from :func:`prefix_settings`.
+    :returns: ``(library, matching, control)``: the whitelist, the whitelist
+        with its far decoys, and the shuffled control or None.
+    """
+    library = spacer_prefix_library(
+        chosen["ops_library"], sequence_col=chosen["ops_library_sequence_col"],
+        gene_col=chosen["ops_library_gene_col"], prefix_length=chosen["ops_prefix_length"],
+        n_cycles=chosen["ops_sbs_cycles"], cycle_mask=chosen["ops_cycle_mask"],
+        collision=chosen["ops_prefix_collision"])
+    matching = (prefix_decoy_library(library, chosen["ops_prefix_decoy_k"],
+                                     chosen["ops_prefix_decoy_seed"])
+                if chosen["ops_prefix_decoy_k"] > 0 else library)
+    control = (shuffled_library(library, chosen["ops_control_seed"])
+               if chosen["ops_random_barcode_control"] else None)
+    return library, matching, control
+
+
+def decode_cached_prefix_well(cache_folder: str, settings: Mapping[str, Any], *,
+                              sites: Optional[Sequence[int]] = None, workers: int = 1,
+                              overrides: Optional[Mapping[str, Any]] = None,
+                              plate: str = "", well_id: str = "W1") -> Dict[str, Any]:
+    """Decode a spacer-prefix well again from its stored field caches, without images (item 1108).
+
+    The prefix counterpart of :func:`spacr.ops_decode.decode_cached_well`: each
+    site's evidence is read from ``<dst_root>/<well>/decode_cache``
+    (``ops_store_field_cache``), its reads are what
+    :func:`spacr.ops_decode.field_reads` takes from it under
+    :func:`prefix_rule`, and the cells are called by the vote of the run
+    (:func:`_site_row`). At the run's settings it reproduces the run's reads and
+    cells; ``overrides`` changes settings (the quality floor, the top share
+    through the method, the read threshold at or above the cache floor) as a
+    revote does.
+
+    :param cache_folder: the well's ``decode_cache`` folder.
+    :param settings: the settings of the run.
+    :param sites: only these sites; None replays every cache.
+    :param workers: reserved; sites are replayed one at a time.
+    :param overrides: settings replacing the run's.
+    :param plate: the plate, written to the tables.
+    :param well_id: the normalised well id, written to the tables.
+    :returns: ``rule``, ``reads`` and ``cells`` (every site's tables, with
+        ``plate``, ``well`` and ``site`` first), ``rows`` (one site-summary row
+        per site) and ``sites``.
+    :raises ValueError: for the weighted majority, the recipe bleed filter or
+        the multi-guide table, which need nucleus distances or touching cells
+        the cache does not hold, and for an ``auto`` read mode without an
+        override.
+    """
+    from .ops_decode import _cache_paths
+    from .ops_field_cache import load_field_cache
+
+    resolved = {**dict(settings), **dict(overrides or {})}
+    chosen = prefix_settings(resolved)
+    method = chosen["ops_prefix_quality_method"]
+    if (method == "weighted_majority" or chosen["ops_keep_multi_guide_cells"]
+            or (chosen["ops_prefix_bleed_in_recipe"] and chosen["ops_read_neighbour_discount"] < 1.0
+                and method == "recipe_simple")):
+        raise ValueError("decode_cached_prefix_well replays the recipe_simple and spacr methods; "
+                         "the weighted majority, the recipe bleed filter and the multi-guide "
+                         "table need nucleus distances or touching cells the cache does not hold")
+    mode = _prefix_read_mode(resolved, chosen)
+    if mode == "auto":
+        raise ValueError("decode_cached_prefix_well needs ops_read_mode 'log' or 'raw'")
+    _, matching, control = _prefix_library_of(chosen)
+    class_names = RECIPE_SIMPLE_CLASSES if method == "recipe_simple" else QUALITY_CLASSES
+    rule = None
+    reads_all, cells_all, rows, done = [], [], [], []
+    for path in _cache_paths(cache_folder, sites):
+        site = int(os.path.basename(path)[4:8])
+        with load_field_cache(path) as stored:
+            evidence = {key: stored[key] for key in stored.files}
+        bases = tuple(str(b) for b in evidence["bases"]) if "bases" in evidence else (
+            "G", "T", "A", "C")
+        rule = prefix_rule(resolved, bases=bases, read_mode=mode)
+        reads = prefix_reads_table(evidence, rule, matching, metric=chosen["ops_prefix_metric"],
+                                   control=control, peak=False)
+        reads.insert(0, "site", site)
+        reads.insert(0, "well", well_id)
+        reads.insert(0, "plate", plate)
+        row, cells = _site_row(
+            reads, plate=plate, well_id=well_id, site=site, chosen=chosen, method=method,
+            class_names=class_names, labelled="cell_labels" in evidence,
+            n_labelled=int(len(evidence["owned_ids"])) if "cell_labels" in evidence else None,
+            decoy_k=chosen["ops_prefix_decoy_k"], nearmiss_k=chosen["ops_prefix_nearmiss_decoy_k"],
+            scale=chosen["ops_prefix_fdr_scale"], shuffled=None)
+        reads_all.append(reads)
+        cells_all.append(cells)
+        rows.append(row)
+        done.append(site)
+    return {"rule": rule,
+            "reads": pd.concat(reads_all, ignore_index=True) if reads_all else pd.DataFrame(),
+            "cells": pd.concat(cells_all, ignore_index=True) if cells_all else pd.DataFrame(),
+            "rows": pd.DataFrame(rows), "sites": done}
 
 
 #: The grid ``ops_prefix_threshold_tuning='per_well_decoy'`` tries when
@@ -1946,6 +2168,21 @@ def _called_counts(reads: pd.DataFrame, method: str, nearmiss: bool = False,
         a near-miss decoy call is never a real call.
     """
     matched = reads[(reads["cell"] > 0) & reads["status"].isin(("exact", "corrected"))]
+    return _vote_counts(matched, _vote_rule(method, minority_min_reads=minority_min_reads),
+                        nearmiss=nearmiss, opportunity_profiles=opportunity_profiles)
+
+
+def _vote_counts(matched: pd.DataFrame, rule: Mapping[str, Any], *, nearmiss: bool = False,
+                 opportunity_profiles=None, calls: Optional[dict] = None):
+    """Real, decoy and near-miss cells the shared vote calls from a site's matched reads.
+
+    :param matched: the exact and corrected reads inside cells.
+    :param rule: a rule with the vote options (:func:`_vote_rule`).
+    :param nearmiss: also count the near-miss decoy calls.
+    :param opportunity_profiles: optional shared profiles reduced from the winners.
+    :param calls: a dict the called cells are written to (cell -> barcode).
+    :returns: as :func:`_called_counts`.
+    """
     if matched.empty:
         counts = (0, 0, 0) if nearmiss else (0, 0)
         return {'counts': counts, 'opportunities': _prefix_opportunities([], [], opportunity_profiles)} \
@@ -1955,9 +2192,11 @@ def _called_counts(reads: pd.DataFrame, method: str, nearmiss: bool = False,
     primary, _short, _tally = vote_field(
         matched["cell"].tolist(), matched["prefix"].tolist(),
         _read_column(matched, "distance", int), _read_column(matched, "quality", float, False),
-        _vote_rule(method, minority_min_reads=minority_min_reads), evidence={})
+        rule, evidence={})
     gene = dict(zip(matched["prefix"], matched["gene"]))
     prefixes = [hit["guide"] for hit in primary.values()]
+    if calls is not None:
+        calls.update({int(cell): hit["guide"] for cell, hit in primary.items()})
     decoy = np.array([gene.get(p) == DECOY_GENE for p in prefixes], bool)
     near = np.array([gene.get(p) == NEARMISS_GENE for p in prefixes], bool)
     selected = ~decoy & ~near
@@ -1971,6 +2210,25 @@ def _called_counts(reads: pd.DataFrame, method: str, nearmiss: bool = False,
     if nearmiss:
         return real, int(decoy.sum()), int(near.sum())
     return real, int(decoy.sum())
+
+
+def _prefix_point_counts(evidence: Mapping[str, np.ndarray], rule: Mapping[str, Any],
+                         matching: PrefixLibrary, *, metric: str = "hamming",
+                         calls: Optional[dict] = None) -> Tuple[int, int, int]:
+    """One stored site voted again under a rule: its real and decoy cells and its cells (item 1108).
+
+    :param evidence: a stored field cache or :func:`prefix_field_evidence`.
+    :param rule: from :func:`prefix_rule`, possibly with a changed quality
+        floor or top share.
+    :param matching: the whitelist with its decoys.
+    :param metric: the match metric.
+    :param calls: a dict the called cells are written to.
+    :returns: ``(real, decoy, cells)`` where ``cells`` are the cells the site owns.
+    """
+    reads = prefix_reads_table(evidence, rule, matching, metric=metric)
+    matched = reads[(reads["cell"] > 0) & reads["status"].isin(("exact", "corrected"))]
+    real, decoy = _vote_counts(matched, rule, calls=calls)
+    return real, decoy, int(len(evidence["owned_ids"]))
 
 
 def _flag_decoy_cells(cells: pd.DataFrame, nearmiss: bool = False) -> pd.DataFrame:
@@ -2923,6 +3181,11 @@ def run_prefix_decode(settings: Mapping[str, Any],
     method = chosen["ops_prefix_quality_method"]
     from .ops_decode import _neighbour_discount_state
 
+    store_cache = bool(ops_setting(settings, "ops_store_field_cache"))
+    ring_note = bool(ops_setting(settings, "ops_ring_owner"))
+    if ring_note:
+        say(f"prefix_decode: the ring owner (ops_ring_owner) is set aside: {RING_SKIPPED}")
+    cache_floor = float(ops_setting(settings, "ops_read_cache_floor"))
     discount = chosen["ops_read_neighbour_discount"]
     enabled = (method == "weighted_majority"
                or (method == "recipe_simple" and chosen["ops_prefix_bleed_in_recipe"]))
@@ -3169,10 +3432,12 @@ def run_prefix_decode(settings: Mapping[str, Any],
                     crosstalk=chosen["ops_prefix_crosstalk"],
                     metric=chosen["ops_prefix_metric"],
                     max_distance=chosen["ops_prefix_max_distance"], control=control,
-                    read_mode=read_mode, peak=insitu["call_sort"] == "peak")
+                    read_mode=read_mode, peak=insitu["call_sort"] == "peak",
+                    quality_floor=min_quality,
+                    cache=(None if not store_cache else
+                           {"folder": os.path.join(str(destination), well_id, "decode_cache"),
+                            "site": site, "floor": cache_floor}))
                 del loaded
-                if min_quality > 0:
-                    reads = reads[reads["quality"] >= min_quality].reset_index(drop=True)
                 labelled = labels is not None
                 n_labelled = None if legacy else _labelled_cells(labels, pd.DataFrame())
                 site_pairs[site], extra = _site_geometry(
@@ -3315,6 +3580,13 @@ def run_prefix_decode(settings: Mapping[str, Any],
     out = {"folder": folder, "library": library.summary, "sites": int(len(summary)),
            "totals": totals, "cells": int(len(cells)), "called_cells": int(len(called)),
            "seconds": round(time.perf_counter() - started, 1)}
+    # item 1108: the rule the shared field stage and vote ran under, and why the ring owner
+    # is not part of it (additive keys of the report)
+    out["rule"] = {**prefix_rule(settings, bases=pinned["cpg_sbs_bases"],
+                                 read_mode="raw" if read_mode == "auto" else read_mode),
+                   "read_mode": read_mode}
+    if ring_note:
+        out["ring_skipped"] = RING_SKIPPED
     if not legacy:
         out.update({"seconds_per_well": well_seconds, "fdr": well_fdr, "tuning": tuned})
     if calibration:

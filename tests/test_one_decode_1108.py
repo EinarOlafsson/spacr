@@ -106,3 +106,192 @@ def test_prefix_rule_maps_the_settings_onto_the_shared_rule_1108():
     assert spacr["min_top_share"] == 0.0 and spacr["values_key"] == "values"
     with pytest.raises(ValueError, match="auto"):
         P.prefix_rule({"ops_library": "x", "ops_read_mode": "auto"})
+
+
+# --- the shared vote (step 2) and the prefix cell calls (step 5) ---
+
+def test_minority_rule_in_the_core_1108():
+    """Two barcodes of 5 and 2 reads: called at minority 3, refused at 0 under share 1."""
+    from spacr.ops_sbs import vote_matched_reads
+
+    objects = [1] * 7
+    targets = ["AAA"] * 5 + ["CCC"] * 2
+    distances = [0] * 7
+    quality = [0.5] * 7
+    common = dict(min_fraction=1.0, single_read_quality=0.0)
+    assert vote_matched_reads(objects, targets, distances, quality, **common) == {}
+    called = vote_matched_reads(objects, targets, distances, quality, minority_min_reads=3,
+                                **common)
+    assert called[1]["guide"] == "AAA" and called[1]["n_matched"] == 7 and called[1]["n_guides"] == 1
+    # tied barcodes are never dropped
+    tied = vote_matched_reads([1] * 4, ["AAA"] * 2 + ["CCC"] * 2, [0] * 4, [0.5] * 4,
+                              minority_min_reads=3, min_fraction=0.0, single_read_quality=0.0)
+    assert tied == {}
+    # without the rule the barcode decode votes as before
+    plain = vote_matched_reads(objects, targets, distances, quality, min_fraction=0.6,
+                               single_read_quality=0.0)
+    assert plain[1]["guide"] == "AAA" and plain[1]["n_guides"] == 2
+
+
+def _frozen(name):
+    return pd.read_pickle(os.path.join(DATA, name))
+
+
+@pytest.mark.parametrize("name,config", [
+    ("recipe_m0", dict(method="recipe_simple", minority=0)),
+    ("recipe_m3", dict(method="recipe_simple", minority=3)),
+    ("spacr_m0", dict(method="spacr", minority=0)),
+    ("spacr_m3", dict(method="spacr", minority=3)),
+    ("spacr_sort_count", dict(method="spacr", minority=0, sort="count")),
+    ("spacr_sort_quality", dict(method="spacr", minority=3, sort="quality")),
+    ("spacr_sort_peak", dict(method="spacr", minority=0, sort="peak")),
+    ("weighted_off", dict(method="weighted_majority", minority=0,
+                          w=dict(distance_weight="off", discount=1.0, quality=True, share=0.6))),
+    ("weighted_decay", dict(method="weighted_majority", minority=0,
+                            w=dict(distance_weight="decay", decay=6.0, discount=1.0,
+                                   quality=True, share=0.6))),
+    ("weighted_decay_bleed", dict(method="weighted_majority", minority=0, pairs=True,
+                                  w=dict(distance_weight="decay", decay=6.0, discount=0.25,
+                                         quality=False, share=0.7))),
+    ("recipe_bleed", dict(method="recipe_simple", minority=3, bleed=True, pairs=True)),
+])
+def test_prefix_calls_come_from_the_shared_vote_1108(name, config):
+    """The cell table of every quality method equals the pre-1108 table frozen on synthetic reads."""
+    import numpy as np
+
+    reads = _frozen("cells_input.pkl")
+    pairs = np.array([[i, i + 1] for i in range(1, 60, 2)]
+                     + [[i + 1, i] for i in range(1, 60, 2)], np.int64)
+    chosen = dict(P.prefix_settings({"ops_library": "x", "ops_prefix_length": 10,
+                                     "ops_prefix_decoy_k": 3,
+                                     "ops_prefix_minority_min_reads": config["minority"]}),
+                  ops_quality_min_reads=2)
+    weighting = None
+    if "w" in config:
+        w = config["w"]
+        weighting = dict(distance_weight=w["distance_weight"], decay_px=w.get("decay", 8.0),
+                         interior_px=0.0, min_weight=0.05, weighted_quality=w["quality"],
+                         neighbour_discount=w["discount"], weighted_min_share=w["share"],
+                         neighbours=P._neighbour_table(pairs, "PL", "W1", 3)
+                         if config.get("pairs") else None)
+    elif config.get("bleed"):
+        chosen["ops_prefix_bleed_in_recipe"] = True
+        weighting = dict(neighbour_discount=0.25, bleed_in_recipe=True,
+                         neighbours=P._neighbour_table(pairs, "PL", "W1", 3))
+    classes = (P.RECIPE_SIMPLE_CLASSES if config["method"] == "recipe_simple" else
+               P.WEIGHTED_CLASSES if config["method"] == "weighted_majority"
+               else P.QUALITY_CLASSES)
+    row, cells = P._site_row(reads, plate="PL", well_id="W1", site=3, chosen=chosen,
+                             method=config["method"], class_names=classes, labelled=True,
+                             n_labelled=60, decoy_k=3, nearmiss_k=0, scale=1.0, shuffled=None,
+                             weighting=weighting, sort=config.get("sort"))
+    frozen = _frozen(f"cells_{name}.pkl")
+    if config["method"] == "weighted_majority":
+        # the distance term is math.exp on the barcode path and np.exp before 1108: 1 ulp
+        for column in ("weight_top", "weight_total", "d_weight_top"):
+            np.testing.assert_allclose(cells[column], frozen[column], rtol=1e-12, atol=0)
+            cells[column], frozen[column] = 0.0, 0.0
+    pd.testing.assert_frame_equal(cells, frozen, check_exact=True)
+    pd.testing.assert_series_equal(pd.Series(row), _frozen(f"row_{name}.pkl"), check_exact=True)
+
+
+# --- the prefix field cache, its replay and the revote grid (step 7) ---
+
+def _cropped_run(tmp_path, **extra):
+    """Two synthetic cropped sites decoded by the prefix phase, with the field cache stored."""
+    import sys
+
+    sys.path.insert(0, os.path.dirname(__file__))
+    from test_ops_spacer_prefix_decode_920 import (SPACERS, library_table, synthetic_site,
+                                                    write_cpg_site)
+
+    stack, labels = synthetic_site()
+    for site in (1, 2):
+        write_cpg_site(tmp_path, site, stack, labels)
+    library = tmp_path / "Barcodes.csv"
+    library_table(SPACERS).to_csv(library, index=False)
+    settings = {"ops_layout": "cpg_cropped", "ops_library_mode": "spacer_prefix",
+                "cpg_root": str(tmp_path / "images_corrected_cropped"),
+                "cpg_phenotype_channels": ["CorrDNA"], "ops_library": str(library),
+                "ops_prefix_masks": str(tmp_path / "masks" / "{plate}_{well}_{site}_cells.tiff"),
+                "ops_read_threshold": 10.0, "n_workers": 1, "ops_store_field_cache": True,
+                "ops_prefix_quality_method": "spacr", "dst_root": str(tmp_path / "run"), **extra}
+    return settings, P.run_prefix_decode(settings)
+
+
+def test_prefix_field_cache_replays_the_run_1108(tmp_path):
+    """A run writes decode_cache.zarr; its replay at the run settings returns the run tables."""
+    from spacr.tabular import read_table
+
+    settings, report = _cropped_run(tmp_path)
+    folder = os.path.join(settings["dst_root"], "W1", "decode_cache")
+    assert os.path.isdir(os.path.join(settings["dst_root"], "decode_cache.zarr", "W1"))
+    replay = P.decode_cached_prefix_well(folder, settings, plate="CP9", well_id="W1")
+    assert replay["sites"] == [1, 2]
+    run_cells = read_table(os.path.join(report["folder"], "cells_CP9_W1.csv"),
+                           canonicalise=False, report=None)
+    run_reads = read_table(os.path.join(report["folder"], "reads_CP9_W1.parquet"),
+                           canonicalise=False, report=None)
+    pd.testing.assert_frame_equal(replay["cells"].reset_index(drop=True), run_cells,
+                                  check_dtype=False)
+    pd.testing.assert_frame_equal(replay["reads"].reset_index(drop=True), run_reads,
+                                  check_dtype=False)
+    # a higher quality floor leaves a subset of the calls, a lower top share a superset
+    strict = P.decode_cached_prefix_well(folder, settings, plate="CP9", well_id="W1",
+                                         overrides={"ops_prefix_min_read_quality": 1e9})
+    called = lambda frame: set(map(tuple, frame[frame["quality"].isin(("perfect", "great"))]
+                                   [["site", "cell", "prefix"]].to_numpy().tolist()))
+    assert called(strict["cells"]) <= called(replay["cells"])
+    assert len(strict["reads"]) < len(replay["reads"])
+
+
+def test_prefix_ring_is_set_aside_with_a_reason_1108(tmp_path):
+    """The report names why the ring owner does not act, and the log says so once."""
+    lines = []
+    settings, _ = _cropped_run(tmp_path)
+    report = P.run_prefix_decode({**settings, "dst_root": str(tmp_path / "again")},
+                                 report=lines.append)
+    assert report["ring_skipped"] == P.RING_SKIPPED
+    assert report["rule"]["read_assignment"] == "cell_mask"
+    assert sum(P.RING_SKIPPED in line for line in lines) == 1
+
+
+def test_prefix_fdr_measurable_1108(tmp_path):
+    """Decoys k 4 make the false-call rate measurable; k 0 says why not."""
+    from spacr.ops_decode import fdr_report
+
+    _, report = _cropped_run(tmp_path)
+    assert report["fdr"]["CP9_W1"]["fdr_measurable"] is True
+    stats = pd.DataFrame({"nuclei": [8], "assigned_real": [6], "assigned_decoy": [0]})
+    none = fdr_report(stats, plate="CP9", well="W1", k=0, scale=1.0)
+    assert none["fdr_measurable"] is False and "ops_decoy_library_k is 0" in none[
+        "fdr_unmeasurable_reason"]
+
+
+def test_revote_grid_equals_single_revotes_1108(tmp_path):
+    """Every grid point equals the vote of that setting alone; M on the prefix path is dropped."""
+    from spacr.ops_decode import revote_axis_key, revote_grid
+    from spacr.ops_field_cache import load_field_cache
+
+    settings, report = _cropped_run(tmp_path, ops_prefix_quality_method="recipe_simple")
+    folder = os.path.join(settings["dst_root"], "W1", "decode_cache")
+    from spacr.ops_decode import _cache_paths
+
+    paths = _cache_paths(folder)
+    chosen = P.prefix_settings(settings)
+    _, matching, _ = P._prefix_library_of(chosen)
+    rule = P.prefix_rule(settings, read_mode="log")
+    assert revote_axis_key(rule, "M")[0] is None and "no ring" in revote_axis_key(rule, "M")[1]
+    assert revote_axis_key(rule, "Q")[0] == "read_quality_floor"
+    grid = revote_grid(paths, rule, matching, [], {"Q": [0.0, 1e9], "T": [0.0, 1.0],
+                                                   "M": [1.0, 2.0]}, keep_calls=True)
+    assert "M" in grid["dropped"] and list(grid["axes"]) == ["Q", "T"]
+    assert grid["counts"].shape == (2, 2, 2, 2)
+    for i, path in enumerate(paths):
+        with load_field_cache(path) as stored:
+            evidence = {key: stored[key] for key in stored.files}
+        for a, q in enumerate([0.0, 1e9]):
+            for b, t in enumerate([0.0, 1.0]):
+                alone = P._prefix_point_counts(
+                    evidence, {**rule, "read_quality_floor": q, "min_top_share": t}, matching)
+                assert tuple(grid["counts"][i, a, b]) == alone[:2]
