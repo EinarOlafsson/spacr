@@ -1494,7 +1494,8 @@ def _mask_eval(model, x, *, site, settings=None, **kwargs):
         deterministic algorithms and turns a refusal into a
         :class:`spacr.gpu_determinism.GpuDeterminismError`.
     :param kwargs: passed to ``eval``; ``batch_size`` is the size asked for.
-        Supported flat Cellpose 4.0.9 CUDA batches overlap public tracing on
+        Supported flat CUDA batches (Cellpose releases in
+        ``_mask_tracing._SPLIT_VERIFIED``) overlap public tracing on
         an independent stream within the same resident batch.
     :returns: what ``eval`` returned.
     """
@@ -2165,7 +2166,8 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
 
         with _mask_archive_arrays(
                 path, native=(t_plan is not None or z_plan is not None)
-                and not timelapse, workspace=output_folder,
+                and not timelapse,
+                workspace=output_folder if os.path.isdir(output_folder) else None,
                 settings=settings) as (stack, filenames, source_map):
             clock = _add_stage(stages, 'load', clock)
             try:
@@ -2666,9 +2668,14 @@ def generate_cellpose_masks(src, settings, object_type):
     
     model_name = _pinned_object_model(settings, object_type, model_name, 'cellpose')
     model = _choose_model(model_name, device, object_type=object_type, restore_type=None, object_settings=object_settings)
+    if settings.get('save'):
+        try:
+            from .image_store import _record_make_masks_provenance
 
-    
-    
+            _record_make_masks_provenance(src, object_type, model_name, settings, object_settings)
+        except Exception as error:
+            print(f"mask provenance not recorded in fov.ome.zarr: {error}")
+
     count_loc = os.path.join(os.path.dirname(src), 'measurements', 'measurements.db')
     os.makedirs(os.path.dirname(src)+'/measurements', exist_ok=True)
     from .measurement_store import ensure_store

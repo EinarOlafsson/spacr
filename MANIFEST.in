@@ -163,3 +163,4 @@ exclude features/HANDOFF*.md
 # Editorial review inputs are external build inputs, not installed product data.
 prune docs/i18n/reviewed
 prune docs/i18n/retired
+recursive-include spacr/run_dashboard/static *

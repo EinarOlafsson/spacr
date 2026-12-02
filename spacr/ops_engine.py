@@ -15,6 +15,7 @@ listed in the report; it does not cost the well.
 """
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import functools
 from contextlib import ExitStack, contextmanager
@@ -2492,15 +2493,42 @@ def _recorded_mask_provenance(db: str, plate: str, destination: str, well: str,
             record = ((held or {}).get("cellpose_models") or {}).get(role)
             if record and (record.get("md5") or record.get("settings_digest")):
                 return record, store
-    if role == "sbs_nuclei":
-        from .image_store import _store_spacr_attrs
+    from .image_store import _merged_store_path, _store_spacr_attrs
 
-        store = os.path.join(_objects_raw_folder(db), f"{plate}.ome.zarr")
+    # Item 1104: the stores record the provenance of every role they hold, so
+    # it is provable without ops_report.json.
+    if role.startswith("sbs"):
+        stores = [os.path.join(_objects_raw_folder(db), f"{plate}.ome.zarr")]
+        if role == "sbs_cells":
+            stores.append(str(_merged_store_path(_sbs_cells_folder(db))))
+    else:
+        stores = [os.path.join(destination, well, "phenotype_masks", f"{plate}.ome.zarr")]
+    for store in stores:
         if os.path.isdir(store):
             record = (_store_spacr_attrs(store).get("cellpose_models") or {}).get(role)
-            if record and record.get("md5"):
+            if record and (record.get("md5") or record.get("settings_digest")):
                 return record, store
     return None, None
+
+
+def _record_sbs_cells_provenance(settings: Mapping[str, Any], db: str, plate: str,
+                                 made_by: str) -> None:
+    """Record the SBS cell weights and settings in the stores that hold the cells (item 1104).
+
+    The same record ``ops_report.json`` carries (:func:`_run_provenance`),
+    written when the cells are, into ``sbs/fov.ome.zarr`` and, when the run
+    keeps raw masks, ``sbs_masks/<plate>.ome.zarr`` beside the SBS nuclei.
+    """
+    from .image_store import _merged_store_path, _record_role_provenance
+
+    ran = _run_provenance(settings, ("sbs_cells",))
+    if "sbs_cells" not in ran:
+        return
+    ran["sbs_cells"]["made_by"] = made_by
+    for store in (_merged_store_path(_sbs_cells_folder(db)),
+                  os.path.join(_objects_raw_folder(db), f"{plate}.ome.zarr")):
+        if os.path.isdir(store):
+            _record_role_provenance(store, ran)
 
 
 def _recorded_objects_md5(db: str, plate: str, destination: str, well: str):
@@ -2515,16 +2543,19 @@ def _stored_masks_exist(db: str, plate: str, destination: str, well: str,
     if role == "sbs_nuclei":
         rows = _well_rows(db, "ops_objects", plate, well)
         return rows is not None and not rows.empty
-    if role == "sbs_cells":
-        from .ops_store import _store_project, _stored
+    from .ops_store import _store_project
+    from .store import well_outputs
 
-        held = _stored(_store_project(db), "sbs_cells") or {}
-        return (str(plate), str(well)) in held
+    kind = "sbs_cells" if role == "sbs_cells" else "masks"
+    if well_outputs(destination, plate, well, kind, store=_store_project(db)):
+        return True
+    if role == "sbs_cells":
+        return False
     from .ops_field_store import plate_store_path
 
-    folder = os.path.join(destination, well, "phenotype_masks")
-    return (bool(_ph_mask_paths(destination, plate, well, settings))
-            if os.path.isdir(folder) or os.path.isdir(plate_store_path(destination)) else False)
+    # Item 1077: a plate-layout phenotype store keeps the masks outside the well folder.
+    return (os.path.isdir(plate_store_path(destination))
+            and bool(_ph_mask_paths(destination, plate, well, settings)))
 
 
 def _check_objects_weights(settings: Mapping[str, Any], db: str, plate: str,
@@ -4150,7 +4181,8 @@ def _sbs_stored_fields(db: str, plate: str, well: str,
 def _sbs_store_cells(db: str, plate: str, well: str, options: Mapping[str, Any],
                      tasks: Sequence[Mapping[str, Any]],
                      results: Sequence[Dict[str, Any]],
-                     made_by: str = "decode") -> Dict[str, Any]:
+                     made_by: str = "decode",
+                     settings: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Store a well's SBS cells and their pairing (item 1025).
 
     The masks go into ``<run>/sbs/fov.ome.zarr``
@@ -4171,6 +4203,8 @@ def _sbs_store_cells(db: str, plate: str, well: str, options: Mapping[str, Any],
     :param results: the decoded fields; each loses its ``sbs_cells``.
     :param made_by: the phase that made them, 'decode' or 'sbs_cells' (item
         1055), recorded in the report and the provenance.
+    :param settings: when given, the cells' weights and settings are recorded
+        in the stores that hold them (item 1104).
     :returns: the report: ``method``, ``made_by``, ``store``,
         ``table``, ``fields``, ``nuclei`` and ``nuclei_with_cell``.
     """
@@ -4206,6 +4240,8 @@ def _sbs_store_cells(db: str, plate: str, well: str, options: Mapping[str, Any],
         frame = frame.astype({"site": np.int64, "label": np.int64, "has_cell": bool,
                               "cell_area_px": np.int64, "owned": bool})
     _replace_well_rows(db, _SBS_CELLS_TABLE, frame, plate, well)
+    if settings is not None:
+        _record_sbs_cells_provenance(settings, db, plate, made_by)
     kept = frame[frame["owned"]]
     report = {"method": options["method"], "made_by": made_by,
               **({"read_assignment": options["assignment"]} if options.get("assignment") else {}),
@@ -4645,10 +4681,12 @@ def _revote_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     site, cycles = task["site"], list(task["cycles"])
     base = {"site": site, "unreadable": [], "missing": []}
     path = task["revote"]
-    if not path or not os.path.isfile(str(path)):
+    from .ops_field_cache import field_cache_exists, load_field_cache
+
+    if not field_cache_exists(path):
         return {**base, "skipped": "no field cache to revote from"}
     rule = task["rule_a"]
-    with np.load(path) as stored:
+    with load_field_cache(path) as stored:
         has_cells = "cell_labels" in stored.files
     evidence = _cached_evidence(path, rule, None if has_cells else task.get("revote_cells"))
     values = np.asarray(evidence["values"])
@@ -4673,10 +4711,11 @@ def _revote_report(settings: Mapping[str, Any], cache_folder: str, tasks) -> Dic
         fields with a cache), ``settings_digest`` (sha256 of the settings)
         and ``code_sha`` (the spaCR checkout, None when not a checkout).
     """
+    from .ops_field_cache import cache_source
     from .run_journal import _git_hash
 
     plain = json.loads(json.dumps(dict(settings), default=str))
-    return {"revote": True, "source_cache": os.path.abspath(cache_folder),
+    return {"revote": True, "source_cache": cache_source(cache_folder),
             "fields_cached": sum(1 for t in tasks if t.get("revote")),
             "settings_digest": _digest_of(plain), "code_sha": _git_hash()}
 
@@ -5692,7 +5731,9 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
                              "their stored field caches under the item-873 decode rules "
                              "(ops_decode_preset rule_a_s2, ops_cell_rule 'mapped' and a "
                              "guide library); these settings do not run them")
-        if not os.path.isdir(cache_folder):
+        from .ops_field_cache import cache_folder_exists
+
+        if not cache_folder_exists(cache_folder):
             raise FileNotFoundError(
                 f"well {well}: ops_decode_revote reads the field caches in {cache_folder}, "
                 "which does not exist; decode the well once with ops_store_field_cache True")
@@ -5733,10 +5774,12 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
             **({"sbs_cells": sbs_options, "sbs_dapi": dapi} if sbs_options else {}),
         })
     if revote:
+        from .ops_field_cache import field_cache_exists
+
         store = os.path.join(_run_folder(db), "sbs", "fov.ome.zarr")
         for task in tasks:
             path = os.path.join(cache_folder, f"site{int(task['site']):04d}.npz")
-            task.update(revote=path if os.path.isfile(path) else None, cache_folder=None,
+            task.update(revote=path if field_cache_exists(path) else None, cache_folder=None,
                         revote_cells=(store, well) if os.path.isdir(store) else None)
 
     stored = None
@@ -5799,7 +5842,8 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
             sbs_report = _sbs_reused_report(db, plate, well, sbs_options, decoded)
         else:
             sbs_report = (_sbs_store_cells(db, plate, well, sbs_options, tasks, decoded,
-                                           "sbs_cells" if cells_only else "decode")
+                                           "sbs_cells" if cells_only else "decode",
+                                           settings=settings)
                           if sbs_options else None)
         if cells_only:
             return {"sbs_cells": sbs_report, "fields": len(decoded),
@@ -6646,7 +6690,8 @@ def _ph_pair_stored(mask_path: str,
 def _ph_segment_field(stack: np.ndarray, channels: Sequence[str], models,
                       settings: Mapping[str, Any], *, field_count=1,
                       pairing_record=None,
-                      raw: Optional[Dict[str, np.ndarray]] = None, flat=None):
+                      raw: Optional[Dict[str, np.ndarray]] = None, flat=None,
+                      tracer=None, deferred: bool = False):
     """Nuclei and cells of one field, paired so nucleus k is in cell k.
 
     :param stack: the ``(H, W, C)`` field.
@@ -6669,7 +6714,16 @@ def _ph_segment_field(stack: np.ndarray, channels: Sequence[str], models,
     :param flat: ``(planes, offsets)`` to segment flat-field corrected
         inputs (item 1035, :func:`_ph_segmentation_inputs`), or None for the
         raw pixels.
-    :returns: ``(nuclei, cells, counts)``.
+    :param tracer: a :class:`spacr._mask_tracing._DeferredTracer`, or None
+        (item 1069). Given, the two networks run here and the mask tracing
+        of each runs on the tracer thread, so the next network call starts
+        while these masks are traced. The masks are those of the combined
+        call: the same public network call, then the same public tracing
+        function with the same options.
+    :param deferred: return ``finish() -> (nuclei, cells, counts)`` instead
+        of calling it, so the upscaling and pairing (which wait for the
+        traces) can run on another thread.
+    :returns: ``(nuclei, cells, counts)``, or ``finish`` when ``deferred``.
 
     NUCLEI ON DAPI, CELLS ON THE CELL STAIN WITH DAPI AS THE SECOND
     CHANNEL, as the Cellpose cytoplasm models are trained and as Funk et
@@ -6682,20 +6736,35 @@ def _ph_segment_field(stack: np.ndarray, channels: Sequence[str], models,
     """
     dna, body, extra, factors = _ph_segmentation_inputs(stack, channels, settings, flat)
     nucleus_model, cell_model = models
-    nuclei = _ops_mask_eval(nucleus_model, dna, settings, site='ops_phenotype',
-                            field_count=field_count,
-                            **extra["nucleus"])[0]
-    cells = _ops_mask_eval(cell_model, body, settings,
-                           site='ops_phenotype', field_count=field_count, channel_axis=-1,
-                           **extra["cell"])[0]
     shape = stack.shape[:2]
-    nuclei = _ph_upscale(nuclei, factors["nucleus"], shape)
-    cells = _ph_upscale(cells, factors["cell"], shape)
-    if raw is not None:
-        raw.update(nuclei=nuclei, cells=cells)
-    return _ph_pair_raw(nuclei, cells, settings,
-                        dna=_ph_pairing_stain(stack, channels, settings),
-                        pairing_record=pairing_record)
+    stain = _ph_pairing_stain(stack, channels, settings)
+
+    def evaluate(model, image, **options):
+        """One network-and-trace call: the mask now, or its future with ``tracer``."""
+        def network(**split):
+            """The governed public eval of this image."""
+            return _ops_mask_eval(model, image, settings, site='ops_phenotype',
+                                  field_count=field_count, **options, **split)
+
+        if tracer is None:
+            return network()[0]
+        return tracer.eval(model, image, network, **options)
+
+    nuclei = evaluate(nucleus_model, dna, **extra["nucleus"])
+    cells = evaluate(cell_model, body, channel_axis=-1, **extra["cell"])
+
+    def finish():
+        """Upscale and pair the two masks of the field."""
+        found = [value.result() if tracer is not None else value
+                 for value in (nuclei, cells)]
+        paired_nuclei = _ph_upscale(found[0], factors["nucleus"], shape)
+        paired_cells = _ph_upscale(found[1], factors["cell"], shape)
+        if raw is not None:
+            raw.update(nuclei=paired_nuclei, cells=paired_cells)
+        return _ph_pair_raw(paired_nuclei, paired_cells, settings, dna=stain,
+                            pairing_record=pairing_record)
+
+    return finish if deferred else finish()
 
 
 def _ph_pairing_options(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
@@ -7523,6 +7592,50 @@ def _ph_flat_blocks(task: Mapping[str, Any]) -> Dict[str, Any]:
             "unreadable": unreadable}
 
 
+@contextlib.contextmanager
+def _report_lock(path: str):
+    """Hold an exclusive ``flock`` on the side file ``path`` (item 1100).
+
+    ``ops_report.json`` had no writer lock; this is the same kind of lock the
+    plate store's ledger takes (:func:`spacr.image_store._ledger_lock`), on a
+    side file next to the one it guards. Not re-entrant: do not nest it.
+    """
+    import fcntl
+
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "a", encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def _write_well_report(path: str, report: Dict[str, Any], *, merge: bool) -> None:
+    """Write one well's ``ops_report.json`` under its lock (item 1100).
+
+    With ``merge`` the file is read again under the lock and the keys of
+    ``report`` laid over it, so another process's update of the same file
+    between this run's read and write is kept.
+    """
+    with _report_lock(os.path.join(os.path.dirname(path), ".ops_report.json.lock")):
+        merged = report
+        if merge and os.path.isfile(path):
+            try:
+                with open(path, encoding="utf-8") as handle:
+                    merged = {**(json.load(handle) or {}), **report}
+            except (OSError, ValueError):
+                merged = report
+        _atomic_json(path, merged, indent=1, sort_keys=False, default=str,
+                     normalize=False, ensure_ascii=True, newline=False)
+
+
+def _flat_record(result: Mapping[str, Any]) -> Dict[str, Any]:
+    """The flat-field record a well's report keeps: which maps, by md5."""
+    keys = ("built", "reused", "md5", "n_fields", "pending")
+    return {k: result[k] for k in keys if k in result}
+
+
 def _ph_flatfield(plate: str, wells: Sequence[str], phenotype_index,
                   settings: Mapping[str, Any], destination: str,
                   db: str) -> Dict[str, Any]:
@@ -8344,12 +8457,23 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     runs use the same staging order and configured measurement workers.
     Masks and tables are the same either way.
 
+    OVERLAPPED ON THE CARD WHEN ASKED (item 1069). ``ops_ph_segment_overlap``
+    with the GPU keeps the card busy: the next field is read ahead in memory
+    (:class:`spacr.ops_run_infra.FieldStager` without a folder, unless
+    ``ops_ph_stage_dir`` stages it), each Cellpose network call hands its
+    mask tracing to :class:`spacr._mask_tracing._DeferredTracer` so the next
+    network call starts at once, and the pairing and writing of a field run
+    on one writer thread while the next field is segmented. Fields are
+    recorded, reported and measured in the same order, and the masks are
+    those of the serial path. Off by default.
+
     With ``ops_ph_measure_gpu`` and ``ops_ph_measure_gpu_check`` (the
     default), the first field to measure is measured on the card and on
     the CPU first and the columns beyond relative 1e-4 are reported under
     ``ph_measure_gpu_check`` (item 872, B7).
     """
     import multiprocessing
+    from collections import deque
     from concurrent.futures import ThreadPoolExecutor as _OneThread
 
     import pandas as pd
@@ -8556,15 +8680,18 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
 
     processing_order = _field_order(sites, dict(settings, randomize=ops_setting(settings, 'randomize')))
     stager = None
+    overlap = bool(segment and gpu and ops_setting(settings, "ops_ph_segment_overlap"))
+    overlap_depth = 1
+    tracer = writer = reader = None
+    from .ops_run_infra import FieldStager
+
+    def stage_read(site: int):
+        """One field's projected stack, for the stager."""
+        lost: list = []
+        return _ph_read_field(files[site], channels, lost,
+                              secondary.get(site)), lost
+
     if stage_dir:
-        from .ops_run_infra import FieldStager
-
-        def stage_read(site: int):
-            """One field's projected stack, for the stager."""
-            lost: list = []
-            return _ph_read_field(files[site], channels, lost,
-                                  secondary.get(site)), lost
-
         stager = FieldStager(
             os.path.join(str(stage_dir), str(plate), str(well)),
             [s for s in processing_order if s in to_measure or s in todo], stage_read,
@@ -8604,12 +8731,22 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
         futures.append(future)
 
     stream_tick = time.perf_counter()
+    failed = True
     try:
         if segment:
             models = []
             seconds = Counter()
             counts = Counter()
             order = [s for s in processing_order if s in todo or (streamed and s in to_measure)]
+            pending: deque = deque()
+            if overlap:
+                from ._mask_tracing import _DeferredTracer
+
+                tracer = _DeferredTracer()
+                writer = _OneThread(1, thread_name_prefix="spacr-ph-write")
+                if stager is None:
+                    reader = FieldStager(None, [s for s in order if s in todo], stage_read,
+                                         ahead=overlap_depth + 1, threads=1)
 
             def load_field(site):
                 """Read one unchanged OPS field once for every segmentation role."""
@@ -8624,6 +8761,10 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                     stack = _ph_ingest_field(mask_writer, plate_store, plate, well, site,
                                              files[site], channels, secondary.get(site),
                                              unreadable)
+                elif reader is not None:
+                    stack, lost = reader.load(site)
+                    reader.release(site)
+                    unreadable.extend(lost)
                 else:
                     stack = _ph_read_field(files[site], channels, unreadable,
                                            secondary.get(site))
@@ -8643,41 +8784,20 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                                 max_fields=stager.ahead if stager is not None else None,
                                 plan_path=os.path.join(mask_dir, 'mask_batch_plan.json'),
                                     stream=True) as resident:
-                for count, (site, stack, _metadata, field_count) in enumerate(resident, start=1):
-                    if site not in todo:
-                        measure_now(site)
-                        continue
-                    if stack is None:
-                        continue
-                    field_shape = field_shape or stack.shape[:2]
-                    if not models:
-                        models.extend(_ph_model_pair(settings, gpu, object_models))
+                def store(site, finish, objects, pairing_record, raw):
+                    """Finish one field's masks and write them: ``(paired, arrays)``."""
                     tick = time.perf_counter()
-                    pairing_record = {} if pairing_options else None
-                    raw = {} if store_raw else None
-                    flat = (None if segment_flat is None else _ph_flat_planes(
-                        segment_flat["folder"], channels, stack.shape[:2])[:2])
-                    nuclei, cells, paired = _ph_segment_field(
-                        stack, channels, models, settings, field_count=field_count,
-                        pairing_record=pairing_record, raw=raw, flat=flat)
-                    seconds["segment"] += time.perf_counter() - tick
-                    counts.update(paired)
+                    nuclei, cells, paired = finish()
                     if pairing_record is not None:
                         _ph_write_fragments(_ph_fragments_path(mask_dir, site),
                                             well, site, pairing_record)
                     arrays = {"nuclei": nuclei.astype(np.uint32),
                               "cells": cells.astype(np.uint32)}
-                    if object_roles:
-                        tick = time.perf_counter()
-                        objects = _ph_segment_objects(
-                            stack, channels, settings, gpu, object_models,
-                            field_count=field_count)
-                        seconds["objects"] += time.perf_counter() - tick
-                        for role, labels in objects.items():
-                            counts[role] += int(len(np.unique(labels[labels > 0])))
-                            arrays[role] = labels.astype(np.uint32)
+                    arrays.update(objects)
                     if raw:
                         arrays.update(_ph_raw_arrays(raw))
+                    seconds["finish"] += time.perf_counter() - tick
+                    tick = time.perf_counter()
                     if plate_layout:
                         mask_writer.commit_labels(
                             well, site, {field_store.stored_label_name(n, label_set): a
@@ -8691,6 +8811,13 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                         os.replace(mask_path(site) + ".part.npz", mask_path(site))
                     else:
                         mask_writer.write_field(well, site, None, arrays)
+                    seconds["write"] += time.perf_counter() - tick
+                    return paired
+
+                def stored(site, count, paired, found_counts):
+                    """Record one written field and hand it on, in field order."""
+                    counts.update(paired)
+                    counts.update(found_counts)
                     stored_masks[site] = mask_path(site)
                     _say(tr("{well} ph_segment: site {site}, {cells} cells, "
                             "{count} of {total}", well=well, site=site,
@@ -8700,7 +8827,55 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                         measure_now(site)
                     elif stager is not None:
                         stager.release(site)
+
+                def drain(keep):
+                    """Collect written fields, oldest first, until at most ``keep`` are pending."""
+                    while len(pending) > keep:
+                        site, count, found_counts, future = pending.popleft()
+                        tick = time.perf_counter()
+                        paired = future.result()
+                        seconds["wait_writer"] += time.perf_counter() - tick
+                        stored(site, count, paired, found_counts)
+
+                for count, (site, stack, _metadata, field_count) in enumerate(resident, start=1):
+                    if site not in todo:
+                        drain(0)
+                        measure_now(site)
+                        continue
+                    if stack is None:
+                        continue
+                    field_shape = field_shape or stack.shape[:2]
+                    if not models:
+                        models.extend(_ph_model_pair(settings, gpu, object_models))
+                    tick = time.perf_counter()
+                    pairing_record = {} if pairing_options else None
+                    raw = {} if store_raw else None
+                    flat = (None if segment_flat is None else _ph_flat_planes(
+                        segment_flat["folder"], channels, stack.shape[:2])[:2])
+                    finish = _ph_segment_field(
+                        stack, channels, models, settings, field_count=field_count,
+                        pairing_record=pairing_record, raw=raw, flat=flat, tracer=tracer,
+                        deferred=True)
+                    seconds["segment"] += time.perf_counter() - tick
+                    objects, found_counts = {}, Counter()
+                    if object_roles:
+                        tick = time.perf_counter()
+                        found_objects = _ph_segment_objects(
+                            stack, channels, settings, gpu, object_models,
+                            field_count=field_count)
+                        seconds["objects"] += time.perf_counter() - tick
+                        for role, labels in found_objects.items():
+                            found_counts[role] += int(len(np.unique(labels[labels > 0])))
+                            objects[role] = labels.astype(np.uint32)
+                    if writer is None:
+                        stored(site, count, store(site, finish, objects, pairing_record, raw),
+                               found_counts)
+                    else:
+                        pending.append((site, count, found_counts, writer.submit(
+                            store, site, finish, objects, pairing_record, raw)))
+                        drain(overlap_depth)
                     del stack
+                drain(0)
             fresh = sum(1 for s in todo if s in stored_masks)
             _ph_record_missing(plate, well, destination, found)
             if pairing_options:
@@ -8723,7 +8898,14 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                 measure_now(site)
         for future in futures:
             results.append(future.result())
+        failed = False
     finally:
+        if writer is not None:
+            writer.shutdown(wait=True, cancel_futures=failed)
+        if tracer is not None:
+            tracer.close(cancel=failed)
+        if reader is not None:
+            reader.close()
         if pool is not None:
             pool.shutdown(wait=True)
         if stager is not None:
@@ -12110,8 +12292,9 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
     if layout == "wide":
         layouts["cell_wide"] = _PH_TABLE_COMPARTMENTS
     run_id = _ph_tables_run_id(settings, plate, chosen)
-    store._rebuild(folder, [*_PH_TABLE_COMPARTMENTS, "cell_wide", "image"],
-                   plate=plate, wells=[str(w) for w in wells])
+    store._rebuild(folder, [], plate=plate, wells=[])  # the older measurements.db only
+    for _well in dict.fromkeys(str(w) for w in wells):
+        store.drop_well_outputs(destination, plate, _well, "ph_tables")
     counts: Dict[str, int] = {}
     wells_report: Dict[str, Any] = {}
     total = copies = 0
@@ -14534,7 +14717,7 @@ def _ph_cross_field_filter(cells, destination: str, wells: Sequence[str],
     checked = ~cells["well"].astype(str).isin(bare).to_numpy()
     owner, unlisted = _ph_listed_owners(owners, cells["well"], cells["site"],
                                         cells["label"])
-    unlisted &= checked
+    unlisted = unlisted & checked
     if unlisted.any():
         _say(tr("{count} cells are not in the cross-field ownership table of "
                 "their well and are left out (a field that was not placed, "
@@ -16012,6 +16195,82 @@ def _in_pipeline_figures(function):
     return pipeline_figures()(function)
 
 
+def _tile_free_revote(settings: Mapping[str, Any], phases: Sequence[str]) -> bool:
+    """True when the run is only a decode revote, which reads field caches and no tiles (item 1102).
+
+    :param settings: the OPS settings (``ops_decode_revote``).
+    :param phases: the phases asked for.
+    :returns: True for the decode phase alone under ``ops_decode_revote``.
+    """
+    return (list(phases) == ["decode"]
+            and str(ops_setting(settings, "ops_decode_revote")).strip().lower()
+            in ("true", "1", "yes", "on"))
+
+
+def _revote_cache_index(destination: str, wells) -> Dict[str, Any]:
+    """``well -> cycle -> site -> {}`` read off the stored field caches, not the tiles (item 1102).
+
+    :param destination: the run folder holding ``<well>/decode_cache``.
+    :param wells: the wells asked for, or None for every well with a decode_cache.
+    :returns: the index a decode builds its field tasks from, with no paths.
+    :raises FileNotFoundError: naming a requested well with no decode_cache
+        folder or no field cache in it.
+    """
+    import re
+
+    if wells:
+        chosen = [str(w).upper() for w in wells]
+    else:
+        from .ops_field_cache import cache_folder_exists
+
+        names = set(os.listdir(destination)) if os.path.isdir(destination) else set()
+        store = os.path.join(destination, "decode_cache.zarr")
+        if os.path.isdir(store):  # item 1079: caches in the store
+            names |= {n for n in os.listdir(store) if os.path.isdir(os.path.join(store, n))}
+        chosen = sorted(n for n in names
+                        if cache_folder_exists(os.path.join(destination, n, "decode_cache")))
+    if not chosen:
+        raise FileNotFoundError(
+            f"ops_decode_revote found no <well>/decode_cache folder under {destination}")
+    index: Dict[str, Any] = {}
+    for well in chosen:
+        folder = os.path.join(destination, well, "decode_cache")
+        from .ops_field_cache import field_cache_sites
+
+        sites = field_cache_sites(folder)  # store groups and legacy site*.npz (item 1079)
+        if not sites:
+            raise FileNotFoundError(
+                f"well {well}: ops_decode_revote reads the field caches in {folder}, "
+                "which "
+                + ("holds no site<NNNN>.npz" if os.path.isdir(folder) else "does not exist")
+                + "; decode the well once with ops_store_field_cache True")
+        cycles = _revote_cycles(destination, well)
+        index[well] = {cycle: {site: {} for site in sorted(sites)} for cycle in cycles}
+    return index
+
+
+def _revote_report_json(destination: str, well: str) -> Dict[str, Any]:
+    """The well report the earlier decode wrote, or {}."""
+    path = os.path.join(destination, well, "ops_report.json")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle) or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _revote_cycles(destination: str, well: str) -> List[int]:
+    """The cycles of the well's earlier decode, from its report (default 1)."""
+    cycles = _revote_report_json(destination, well).get("cycles")
+    return sorted(int(c) for c in cycles) if cycles else [1]
+
+
+def _revote_reference(destination: str, well: str, cycle_files) -> int:
+    """The reference cycle of the well's earlier decode, from its report."""
+    reference = _revote_report_json(destination, well).get("reference_cycle")
+    return int(reference) if reference is not None else sorted(cycle_files)[0]
+
+
 @_in_pipeline_figures
 def run_ops(settings: Mapping[str, Any], *,
             wells: Optional[Sequence[str]] = None,
@@ -16225,7 +16484,8 @@ def run_ops(settings: Mapping[str, Any], *,
         return {"compare_calls": run_compare_masks(settings, report=_say)}
     sequencing = any(phase in _PHASES + _SBS_CELL_PHASES for phase in phases)
     root = settings.get("genotype_source")
-    if sequencing and (not isinstance(root, (str, os.PathLike))
+    tile_free = _tile_free_revote(settings, phases)
+    if sequencing and not tile_free and (not isinstance(root, (str, os.PathLike))
                        or not os.path.isdir(str(root))):
         raise ValueError(
             f"genotype_source must be the folder of sequencing tiles; got {root!r}")
@@ -16248,7 +16508,11 @@ def run_ops(settings: Mapping[str, Any], *,
         library if library is not None else settings.get("ops_library") or None)
 
     index: Dict[str, Any] = {}
-    if sequencing:
+    if sequencing and tile_free:
+        _ops_sites(settings)
+        index = _revote_cache_index(destination, wells)
+        chosen = sorted(index)
+    elif sequencing:
         _ops_sites(settings)
         index = (cropped.index if cropped
                  else _cached_tile_index(destination, root, "cycled"))
@@ -16324,8 +16588,12 @@ def run_ops(settings: Mapping[str, Any], *,
     if out_acquisitions is not None:
         out["ph_acquisitions"] = out_acquisitions
     if "ph_flatfield" in phases:
-        out["ph_flatfield"] = _ph_flatfield(plate, chosen, phenotype_index,
-                                            settings, destination, db)
+        # Item 1100: two lanes of one plate share the maps folder; the build
+        # (or the reuse check) runs under the folder's lock, so the second
+        # lane reuses what the first wrote instead of failing on it.
+        with _report_lock(_ph_flat_folder(settings, destination) + ".lock"):
+            out["ph_flatfield"] = _ph_flatfield(plate, chosen, phenotype_index,
+                                                settings, destination, db)
         with open(os.path.join(destination, f"ops_flatfield_{plate}.json"),
                   "w", encoding="utf-8") as handle:
             json.dump(out["ph_flatfield"], handle, indent=1, default=str)
@@ -16392,15 +16660,20 @@ def run_ops(settings: Mapping[str, Any], *,
         started = time.perf_counter()
         if sequencing:
             cycle_files = index[well]
-            nuclear = [cycle for cycle in sorted(cycle_files)
-                       if any(_NUCLEAR in _plane_sources(files)
-                              for files in cycle_files[cycle].values())]
-            if not nuclear:
-                raise ValueError(f"well {well} has no {_NUCLEAR} plane in any cycle")
-            reference = nuclear[0]
-            report.update({"reference_cycle": reference,
-                           "cycles": sorted(cycle_files)})
-            _missing_sites(settings, cycle_files, reference, well)
+            if tile_free:
+                reference = _revote_reference(destination, well, cycle_files)
+                report.update({"reference_cycle": reference,
+                               "cycles": sorted(cycle_files)})
+            else:
+                nuclear = [cycle for cycle in sorted(cycle_files)
+                           if any(_NUCLEAR in _plane_sources(files)
+                                  for files in cycle_files[cycle].values())]
+                if not nuclear:
+                    raise ValueError(f"well {well} has no {_NUCLEAR} plane in any cycle")
+                reference = nuclear[0]
+                report.update({"reference_cycle": reference,
+                               "cycles": sorted(cycle_files)})
+                _missing_sites(settings, cycle_files, reference, well)
             if _ops_sites(settings) is not None:
                 report["ops_sites"] = sorted(_ops_sites(settings))
         if "stitch" in phases and cropped:
@@ -16477,11 +16750,13 @@ def run_ops(settings: Mapping[str, Any], *,
             report["ph_merged"] = _ph_merged(
                 db, plate, well, phenotype_index.get(well) or {}, settings,
                 destination)
+        if "ph_flatfield" in out:
+            # Only the wells of this run (``chosen``) get the record.
+            report["ph_flatfield"] = _flat_record(out["ph_flatfield"])
         report["provenance"] = _well_provenance(settings, phases, report)
         report["seconds"] = round(time.perf_counter() - started, 1)
         report["peak_rss_gb"] = _peak_rss_gb()
-        _atomic_json(report_path, report, indent=1, sort_keys=False,
-                     default=str, normalize=False, ensure_ascii=True, newline=False)
+        _write_well_report(report_path, report, merge=not sequencing)
         if archive_root:
             from .ops_run_infra import archive_well
 
@@ -16644,7 +16919,8 @@ def _well_provenance(settings: Mapping[str, Any], phases: Sequence[str],
         (whether ``gpu_deterministic`` was on, item 1047), ``cellpose_models`` (role to path, md5, model name) and
         ``segment_flatfield_md5`` (channel to md5, or None when the fields
         were segmented on raw pixels). A phase this run did not run leaves
-        what an earlier run of the well recorded.
+        what an earlier run of the well recorded, and a decode revote
+        (item 1103) keeps every role and adds ``revote``.
     """
     block = dict(report.get("provenance") or {})
     models = dict(block.get("cellpose_models") or {})
@@ -16657,7 +16933,13 @@ def _well_provenance(settings: Mapping[str, Any], phases: Sequence[str],
     if cells and not cells.get("reused"):
         made.append("sbs_cells")
     ran = _run_provenance(settings, made)
-    if ("decode" in phases or "sbs_cells" in phases) and not cells:
+    stamp = (report.get("decode") or {}).get("revote")
+    if stamp:
+        # Item 1103: a revote calls the fields again and makes no masks, so
+        # every role an earlier run recorded stays as it was; only the stamp
+        # is added.
+        block["revote"] = stamp
+    elif ("decode" in phases or "sbs_cells" in phases) and not cells:
         models.pop("sbs_cells", None)
     if "sbs_cells" in ran:
         ran["sbs_cells"]["made_by"] = cells.get("made_by", "decode")
@@ -16795,8 +17077,10 @@ def _dataset_thresholds(db: str, plate: str, wells: Sequence[str], index: Mappin
                   "and ops_decoy_library_k above 0); the thresholds stay as entered")
         _say(f"{plate}: {reason}")
         return {"skipped": reason}
+    from .ops_field_cache import cache_folder_exists
+
     caches = {well: os.path.join(destination, well, "decode_cache") for well in wells
-              if os.path.isdir(os.path.join(destination, well, "decode_cache"))}
+              if cache_folder_exists(os.path.join(destination, well, "decode_cache"))}
     if not caches:
         reason = "no well of this run stored its field caches"
         _say(f"{plate}: ops_decode_threshold_mode 'dataset': {reason}")

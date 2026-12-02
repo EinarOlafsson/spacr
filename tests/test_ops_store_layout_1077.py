@@ -18,25 +18,25 @@ from tests import test_ops_phenotype_run_v2 as fixture
 
 models = fixture.models
 
-def test_layout_settings_declared_with_row_999():
+def test_layout_settings_declared_with_row_1001():
     assert OPS_DEFAULTS["ops_ph_store_layout"] == "split"
     assert OPS_DEFAULTS["ops_ph_merged_export"] is False
-    assert spacr_settings.DEFAULT_CHANGES[999] == {
+    assert spacr_settings.DEFAULT_CHANGES[1001] == {
         "ops_ph_store_layout": "split", "ops_ph_merged_export": True}
     assert 989 not in spacr_settings.DEFAULT_CHANGES
-    assert spacr_settings.SETTINGS_SCHEMA_VERSION >= 999
+    assert spacr_settings.SETTINGS_SCHEMA_VERSION >= 1001
     for key in ("ops_ph_store_layout", "ops_ph_merged_export"):
         assert key in OPS_TOOLTIPS and "'s " not in OPS_TOOLTIPS[key]
 
 
 def test_old_stamp_replays_split_layout():
-    for stamp in (0, 948, 988, 989, 990):
+    for stamp in (0, 948, 988, 989, 990, 1000):
         filled = {}
         spacr_settings._fold_older_defaults(filled, stamp)
         assert filled["ops_ph_store_layout"] == "split"
         assert filled["ops_ph_merged_export"] is True
     filled = {}
-    spacr_settings._fold_older_defaults(filled, 999)
+    spacr_settings._fold_older_defaults(filled, 1001)
     assert "ops_ph_store_layout" not in filled
 
 

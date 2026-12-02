@@ -326,17 +326,21 @@ def test_measure_demo_writes_every_expected_measurement_table(tmp_path):
 @pytest.mark.slow
 def test_crop_demo_writes_one_png_per_measured_cell(tmp_path):
     """Crop is Measure with ``save_png``; assert the crops exist and carry signal."""
-    from PIL import Image
+    from spacr import crop_store
     from spacr.measure import measure_crop
 
     layout = syn.generate_crop_demo(tmp_path / "crop")
     measure_crop(_load_demo_settings(layout))
 
-    pngs = sorted((Path(layout.src) / "data").rglob(f"{syn.CROP_FOLDER}/*.png"))
-    assert len(pngs) == 64, f"expected one crop per cell, got {len(pngs)}"
-    # np.ptp(arr), not arr.ptp(): the ndarray method was removed in NumPy 2.0.
-    blank = [p for p in pngs if np.ptp(np.asarray(Image.open(p))) == 0]
-    assert not blank, f"{len(blank)} crops are a single flat value: {blank[:3]}"
+    # Crops are stored in the project store (crop_index + crop.ome.zarr), not as PNGs.
+    rows = crop_store._read_crop_index(layout.src)
+    assert rows is not None and len(rows) == 64, (
+        f"expected one crop per cell, got {0 if rows is None else len(rows)}")
+    blank = 0
+    for row in rows.to_dict("records"):
+        pixels, _mask = crop_store.read_crop(layout.src, row)
+        blank += int(np.ptp(np.asarray(pixels)) == 0)
+    assert not blank, f"{blank} crops are a single flat value"
 
 
 @pytest.mark.slow

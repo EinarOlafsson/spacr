@@ -1484,7 +1484,7 @@ def _split_plates(src, plan, printer=print):
         json.dump(record, handle, indent=2, sort_keys=True)
     printer(tr("Split {files} files into {count} plate folders, each checked for its "
                "file count and sizes: {plates}. Each plate is analysed as its own "
-               "project; run them one by one or together with the Batch Runner.",
+               "project; run them one by one or together with the Job queue.",
                files=len(plan['moves']), count=len(plan['plates']),
                plates=', '.join(os.path.join(src, p) for p in plan['plates'])))
     return [os.path.join(src, plate) for plate in sorted(plan['plates'])]
@@ -1585,7 +1585,7 @@ def _plate_sources(sources, settings, printer=print):
                 "{src} holds images of {count} plates, and one project holds one plate. "
                 "Nothing was moved. To split them into one folder per plate inside {src}, "
                 "confirm the split in the GUI or set split_plates to True; each plate is "
-                "then analysed on its own or together with the Batch Runner.",
+                "then analysed on its own or together with the Job queue.",
                 src=src, count=len(plan['plates'])))
         split = _split_plates(src, plan, printer=printer)
         folders.extend(sorted(set(split) | set(recorded)))
@@ -4524,6 +4524,71 @@ def _volume_file_hash(path):
     return digest.hexdigest()
 
 
+def _volume_array_hash(array):
+    """The sha256 of one staged volume's bytes (C order), as its ``.npy`` would hash modulo header."""
+    import hashlib
+
+    return hashlib.sha256(np.ascontiguousarray(array).tobytes()).hexdigest()
+
+
+def _read_volume_receipt(path):
+    """Read and check a volumetric source receipt (at most 16 MiB, version 1)."""
+    with open(path, encoding='utf8') as handle:
+        content = handle.read(16 * 1024 * 1024 + 1)
+    if len(content) > 16 * 1024 * 1024:
+        raise ValueError('Volumetric source receipt exceeds 16 MiB')
+    receipt = json.loads(content)
+    if not isinstance(receipt, dict) or receipt.get('version') != 1:
+        raise ValueError('Volumetric source receipt has an unsupported format')
+    return receipt
+
+
+def _stage_volumes_in_store(src, settings, fields, channels, inputs, recipe, receipt_path):
+    """Stage every raw ZYX volume into the project fov.ome.zarr on a z axis (item 1082).
+
+    The shared Make Masks writer stores each field as one ``(C, Z, Y, X)``
+    image (axes ``czyx``) with the acquired values and dtype, so the
+    volumetric path reads the stack through the shared field reader exactly
+    as the ``stack/<field>.npy`` it replaces held it. The receipt is
+    published after the last field is committed; an interrupted run leaves
+    fields without a receipt and is refused on reuse.
+    """
+    import tifffile
+    from .cancellation import checkpoint
+    from .image_store import _stack_writer, _write_volume_field
+
+    names = [stem + '.npy' for stem in fields]
+    plate = _merged_store_plan(names, series=False)
+    if not plate:
+        raise ValueError('Volumetric fields do not share one plate name')
+    writer = _stack_writer(src, plate)
+    stacks = {}
+    for stem, field in fields.items():
+        checkpoint()
+        volumes = []
+        for channel in channels:
+            row = field[channel]
+            path = os.path.join(src, row['name'])
+            with tifffile.TiffFile(path) as image:
+                volume = image.series[0].asarray()
+            if (list(volume.shape) != row['shape'] or str(volume.dtype) != row['dtype']
+                    or not np.isfinite(volume).all()
+                    or _volume_file_hash(path) != row['sha256']):
+                raise ValueError(f'Volume changed or contains nonfinite intensities: {path}')
+            volumes.append(volume)
+        stacked = np.stack(volumes, axis=-1)
+        _write_volume_field(writer, stem + '.npy', stacked, channels)
+        stacks[stem + '.npy'] = _volume_array_hash(stacked)
+        del volumes, volume, stacked
+    for row in inputs:
+        if _volume_file_hash(os.path.join(src, row['name'])) != row['sha256']:
+            raise ValueError('Volumetric input changed before stack publication')
+    with open(receipt_path, 'w', encoding='utf8') as handle:
+        json.dump(dict(version=1, axes='ZYXC', inputs=inputs, channels=channels,
+                       recipe=recipe, stacks=stacks), handle, indent=2)
+        handle.write('\n')
+
+
 def _preprocess_volume_tiffs(settings, metadata_well_map=None):
     """Preserve explicitly labelled ZYX TIFFs through raw Mask preprocessing.
 
@@ -4607,10 +4672,30 @@ def _preprocess_volume_tiffs(settings, metadata_well_map=None):
     recipe = json.loads(json.dumps({
         key: value for key, value in settings.items()
         if key in recipe_keys or key.startswith(recipe_prefixes)}, default=str))
-    receipt_path = os.path.join(src, 'stack', '.spacr_volume_ingest.json')
-    stack_path = os.path.dirname(receipt_path)
+    stack_path = os.path.join(src, 'stack')
+    in_store = _store_settles_originals(settings)
+    receipt_path = os.path.join(src, 'fov.ome.zarr' if in_store else 'stack',
+                                '.spacr_volume_ingest.json')
     existing = _stack_field_stems(stack_path)
-    if os.path.isfile(receipt_path):
+    if in_store and os.path.isfile(receipt_path):
+        receipt = _read_volume_receipt(receipt_path)
+        if (receipt.get('inputs') != inputs or receipt.get('channels') != channels
+                or receipt.get('recipe') != recipe):
+            raise ValueError('Volumetric source identity or processing settings changed; use a fresh output folder')
+        if existing != set(fields):
+            raise ValueError('Volumetric stack inventory differs from its receipt; use a fresh output folder')
+        if set(receipt.get('stacks', {})) != {stem + '.npy' for stem in fields}:
+            raise ValueError('Volumetric stack receipt is incomplete')
+        from .image_store import _read_stack
+        for name, digest in receipt['stacks'].items():
+            if _volume_array_hash(_read_stack(os.path.join(stack_path, name))) != digest:
+                raise ValueError(f'Volumetric stack changed: {name}')
+    elif in_store:
+        if existing or os.path.isdir(os.path.join(src, 'stack')) or any(
+                os.path.exists(os.path.join(src, name)) for name in ('masks', 'merged')):
+            raise ValueError('Existing outputs have no volumetric source receipt; use a fresh output folder')
+        _stage_volumes_in_store(src, settings, fields, channels, inputs, recipe, receipt_path)
+    elif os.path.isfile(receipt_path):
         with open(receipt_path, encoding='utf8') as handle:
             content = handle.read(16 * 1024 * 1024 + 1)
         if len(content) > 16 * 1024 * 1024:
@@ -6545,7 +6630,8 @@ def _load_and_concatenate_arrays(
                 and _merged_store_plan(reference_files, series=stacks_in_store))
     first_npy = next((n for n in reference_files if n.endswith('.npy')), None)
     if to_store and first_npy is not None and len(_stack_header(
-            os.path.join(reference_folder, first_npy))[0]) != 3:
+            os.path.join(reference_folder, first_npy))[0]) not in (
+                (3, 4) if stacks_in_store else (3,)):
         from .qt.i18n import tr
         print(tr('fov.ome.zarr not written: the fields have time or depth axes, '
                  'which the plate store has no place for yet; the fields are '
@@ -10259,24 +10345,14 @@ def generate_training_dataset(settings):
                     qcol = rand_col.replace('"', '""')
                     table = 'ssCell_Crops' if 'object_id' in df.columns else 'png_list'
                     identity = 'object_id' if table == 'ssCell_Crops' else 'png_path'
-                    with sqlite3.connect(db_path, timeout=30) as conn:
-                        cur = conn.cursor()
-                        cur.execute(f'PRAGMA table_info("{table}")')
-                        existing = {r[1] for r in cur.fetchall()}
-                        if rand_col not in existing:
-                            cur.execute(f'ALTER TABLE "{table}" ADD COLUMN "{qcol}" INTEGER')
-                            conn.commit()
-
-                        for p in rand_paths:
-                            png_path = (p.row.get(identity)
-                                        if isinstance(p, LazyCropPNG) else p)
-                            if not png_path:
-                                continue
-                            cur.execute(
-                                f'UPDATE "{table}" SET "{qcol}" = 1 WHERE "{identity}" = ?',
-                                (png_path,)
-                            )
-                        conn.commit()
+                    from . import store as _spacr_store
+                    _spacr_store.ensure_columns(db_path, table, {rand_col: "INTEGER"})
+                    keys = [p.row.get(identity) if isinstance(p, LazyCropPNG) else p
+                            for p in rand_paths]
+                    _spacr_store.edit(
+                        db_path, [{"key": str(k), "value": 1} for k in keys if k],
+                        kind="annotation", source="annotator", table=table,
+                        column=rand_col)
 
         return names, lists
 

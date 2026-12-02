@@ -72,6 +72,12 @@ def main(argv: list[str] | None = None) -> int:
 
         return int(audit_main(arguments[1:]))
 
+    if arguments[:1] == ["run"]:
+        # the Job queue from the command line (item 1118): its own arguments, no window
+        from .cli_run import main as run_main
+
+        return int(run_main(arguments[1:]))
+
     parser = build_parser()
     args = parser.parse_args(argv)
 

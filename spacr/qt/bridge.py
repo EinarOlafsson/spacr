@@ -508,7 +508,7 @@ def pausable(fn: Callable) -> Callable:
 #: the only progress signal the pipelines emit. Parsing it off stdout is
 #: read-only observation — it gives the Home screen a real "field 41 of
 #: 96" without anything having to be threaded through the pipeline.
-_PROGRESS_RE = re.compile(r"\bProgress:\s*(\d+)\s*/\s*(\d+)")
+from ..progress_parse import PROGRESS_RE as _PROGRESS_RE  # noqa: E402
 
 _MASK_GPU_RE = re.compile(
     r"\[mask GPUs\] (\w+) Progress: (\d+)/(\d+) archives, failed (\d+)"

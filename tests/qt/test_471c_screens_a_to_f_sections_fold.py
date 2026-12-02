@@ -149,7 +149,7 @@ SCREENS = [
      [("_body_splitter", False)]),
     ("annotate", _annotate, ["Crops", "Console + AI"],
      [("_runtime_splitter", False)]),
-    ("batch", _batch, ["Job queue", "Validation problems", "Job log"],
+    ("batch", _batch, ["Jobs", "Console", "Job log"],
      [("_body_splitter", True)]),
     ("classifier_evaluation", _classifier_evaluation,
      ["Evaluation results", "Confusion table", "Error inspector"],

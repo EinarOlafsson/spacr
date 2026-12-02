@@ -119,3 +119,5 @@ against Measure or Mask Generation, and for any other pair.
 - Size the number of parallel agents and workers to the free RAM, not to the number of tasks.
 
 48. (Retired 2026-11-30 by the maintainer: plotting one metric against another is allowed again. The number is kept so later rule numbers do not move.)
+
+49. Analyses outlive the token budget (maintainer, 2026-11-30). Work now runs on 5-hour token windows, so spend tokens carefully and never let a usage limit stop an analysis. Every analysis that runs longer than a few minutes is started as a token-free job (a systemd --user unit or a sched job with its own driver script that runs every step to the end and writes its results and a DONE/FAILED marker), never as a chain of steps that needs an agent or session to issue the next command. Before relying on it, check that the job completes, recovers or restarts without any model call. When the session comes back, it reads the markers and continues from there instead of re-running. Agents that hit the limit are resumed with SendMessage, not restarted.

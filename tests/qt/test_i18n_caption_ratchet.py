@@ -113,7 +113,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Help > Window menu item with no key) left the surface. Their rows stay.
 COMPACT_CAPTION_COUNT = 286
 COMPACT_CAPTION_SHA256 = (
-    "b03302af0c4bf02dfb2ea84536af36c545b1be960a75ba80d240a3b7d3e8882a"
+    "e0c28c09dba989ef853be874882acae5bfb0c71d7bb0c6b58ebeb416ce25dfda"
 )
 
 # The complementary source-bound layer is pinned separately.  Keys are
@@ -843,7 +843,6 @@ def _indirect_registry_captions() -> set[str]:
     )
     from spacr.qt.preview_registry import PREVIEWS
     from spacr.qt.screens.app_screen import DIMENSION_TOGGLES
-    from spacr.qt.screens.batch import ON_ERROR_LABELS
     from spacr.qt.screens.hyperparam import TOGGLE_TEXT, TOGGLE_TOOLTIP
     from spacr.qt.screens.parameter_sweep import (
         SWEEP_TOGGLE_TEXT,
@@ -879,7 +878,6 @@ def _indirect_registry_captions() -> set[str]:
     found.update(MODE_LABELS.values())
     found.update(MODE_NOTES.values())
     found.update(value for value in MODE_WARNINGS.values() if value)
-    found.update(label for label, _value in ON_ERROR_LABELS)
     for _dimension, label, tooltip in DIMENSION_TOGGLES:
         found.update((label, tooltip))
     found.update((

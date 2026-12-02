@@ -15962,6 +15962,7 @@ SETTING_CONSUMERS = {
     'ops_ph_sites': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_ph_stage_ahead': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_ph_stage_dir': (('spacr.ops_settings', 'ops_defaults'),),
+    'ops_ph_segment_overlap': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_ph_stage_threads': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_ph_texture': (('spacr.cpg_measure', 'measure_settings'), ('spacr.ops_settings', 'ops_defaults'),),
     'ops_ph_tile_batch': (('spacr.ops_settings', 'ops_defaults'),),
