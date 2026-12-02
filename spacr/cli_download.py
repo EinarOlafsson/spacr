@@ -32,6 +32,7 @@ Usage::
     spacr-download --screen measurements      # the four databases (~2.1 GB)
     spacr-download --screen crops --plate 1   # one plate of crops (~8.9 GB)
     spacr-download all --yes                  # everything, screen included
+    spacr-download references                 # the pinned CORUM/STRING/BioGRID pack (item 1123)
 
 Exit codes::
 
@@ -762,15 +763,41 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _references_main(argv: Sequence[str]) -> int:
+    """``spacr-download references``: fetch the pinned reference pack (item 1123) into its cache and verify it."""
+    parser = argparse.ArgumentParser(
+        prog="spacr-download references",
+        description="Fetch the pinned reference pack (STRING, BioGRID, CORUM tables for the OPS cluster search) "
+                    "into ~/.cache/spacr/references/<version> and check every file's sha256.")
+    parser.add_argument("--version", default=None, help="The pack version tag (default: the current one).")
+    parser.add_argument("--source", default=None, help="A folder or base URL that holds the pack.")
+    try:
+        args = parser.parse_args(list(argv))
+    except SystemExit as exc:
+        return exc.code if isinstance(exc.code, int) else EXIT_USAGE
+    from .ops_reference import ReferencePackError, fetch_reference_pack
+
+    try:
+        folder = fetch_reference_pack(args.version, source=args.source)
+    except ReferencePackError as error:
+        print(f"spacr-download references: {error}", file=sys.stderr)
+        return EXIT_RUNTIME
+    print(folder)
+    return EXIT_OK
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """``spacr-download`` entry point.
 
     :param argv: argument list; ``sys.argv[1:]`` when None.
     :returns: 0 done, 1 a download failed, 2 bad arguments or no room.
     """
+    given = list(argv) if argv is not None else sys.argv[1:]
+    if given and given[0] == "references":
+        return _references_main(given[1:])
     parser = build_parser()
     try:
-        args = parser.parse_args(list(argv) if argv is not None else None)
+        args = parser.parse_args(given)
     except SystemExit as exc:
         return exc.code if isinstance(exc.code, int) else EXIT_USAGE
     return cmd_download(args)

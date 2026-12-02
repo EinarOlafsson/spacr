@@ -904,3 +904,118 @@ def specificity_metrics(names: Sequence[Any], pcs, cells_per_guide: Mapping[str,
         rows += [dict(arm=arm, **r) for r in _time_split(np.where(np.isfinite(sims), sims, -1e9), names, bins,
                                                           controls, reference_dir)]
     return pd.DataFrame(rows)
+
+
+# ------------------------------------------------------------------------------------------ the reference pack
+#: Item 1123. A pinned pack of human reference tables (STRING, BioGRID, optionally CORUM) hosted once in the
+#: maintainer's Hugging Face account and cached here, so the cluster search has known biology offline. The pack
+#: is NOT published yet: ``REFERENCE_PACK_REPO`` and ``REFERENCE_PACK_MANIFEST_SHA256`` stay ``None`` until the
+#: maintainer uploads it and pins the hash of its ``MANIFEST.json`` here. Until then a missing pack raises
+#: :class:`ReferencePackError` that names the folder to fill by hand. KEGG is never redistributed: it is read
+#: from the user's own folder (``ops_cluster_reference_dir``), which always wins over the pack.
+REFERENCE_PACK_VERSION = "2026.12"
+REFERENCE_PACK_REPO: Optional[str] = None
+REFERENCE_PACK_MANIFEST_SHA256: Optional[str] = None
+REFERENCE_PACK_MANIFEST = "MANIFEST.json"
+
+
+class ReferencePackError(RuntimeError):
+    """The reference pack is missing, altered or not yet published."""
+
+
+def reference_pack_folder(version: Optional[str] = None) -> str:
+    """Where a pack version is cached: ``$SPACR_REFERENCE_CACHE`` or ``~/.cache/spacr/references``, then the version."""
+    root = os.environ.get("SPACR_REFERENCE_CACHE", "").strip() or os.path.join(
+        os.path.expanduser("~"), ".cache", "spacr", "references")
+    return os.path.join(os.path.expanduser(root), version or REFERENCE_PACK_VERSION)
+
+
+def _sha256(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def verify_reference_pack(folder: str, manifest_sha256: Optional[str] = None) -> Dict[str, Any]:
+    """Check a pack folder against its manifest and return the manifest.
+
+    :param folder: holds ``MANIFEST.json`` and the files it lists.
+    :param manifest_sha256: the pinned hash of the manifest itself; skipped when None.
+    :raises ReferencePackError: for a missing manifest or file, or any sha256 that differs (nothing is repaired or
+        used).
+    """
+    path = os.path.join(folder, REFERENCE_PACK_MANIFEST)
+    if not os.path.isfile(path):
+        raise ReferencePackError(f"{path} is missing")
+    if manifest_sha256 is not None and _sha256(path) != manifest_sha256:
+        raise ReferencePackError(f"{path} does not match the pinned sha256 {manifest_sha256}; refusing to use it")
+    with open(path, encoding="utf-8") as handle:
+        manifest = json.load(handle)
+    for name, record in manifest.get("files", {}).items():
+        target = os.path.join(folder, name)
+        if not os.path.isfile(target):
+            raise ReferencePackError(f"{target} is listed in the manifest but missing")
+        got = _sha256(target)
+        if got != record["sha256"]:
+            raise ReferencePackError(f"{target} has sha256 {got}, the manifest pins {record['sha256']}; refusing "
+                                     "to use it")
+    return manifest
+
+
+def fetch_reference_pack(version: Optional[str] = None, *, cache: Optional[str] = None,
+                         source: Optional[str] = None, manifest_sha256: Optional[str] = None) -> str:
+    """The folder of a verified reference pack, fetched once and cached.
+
+    :param version: the pack version tag; :data:`REFERENCE_PACK_VERSION` when None.
+    :param cache: the folder to cache in (default :func:`reference_pack_folder`).
+    :param source: a folder (copied from) or a base URL (``<url>/<file>`` downloaded) holding the pack; the Hugging
+        Face dataset :data:`REFERENCE_PACK_REPO` when None.
+    :param manifest_sha256: the pinned hash of ``MANIFEST.json`` (default :data:`REFERENCE_PACK_MANIFEST_SHA256`).
+    :returns: the cache folder, every file's sha256 checked.
+    :raises ReferencePackError: when the pack is not published or not on this machine, or a hash differs.
+    """
+    version = version or REFERENCE_PACK_VERSION
+    folder = cache or reference_pack_folder(version)
+    pin = manifest_sha256 if manifest_sha256 is not None else REFERENCE_PACK_MANIFEST_SHA256
+    if os.path.isfile(os.path.join(folder, REFERENCE_PACK_MANIFEST)):
+        verify_reference_pack(folder, pin)
+        return folder
+    if source is None and REFERENCE_PACK_REPO is None:
+        raise ReferencePackError(
+            f"the reference pack {version} is not on this machine and has not been published yet. Put its "
+            f"{REFERENCE_PACK_MANIFEST} and files in {folder} by hand, or set ops_cluster_reference_dir to a "
+            "folder holding the CORUM, STRING and KEGG tables (see the module docstring for the names).")
+    base = source or f"https://huggingface.co/datasets/{REFERENCE_PACK_REPO}/resolve/{version}"
+
+    def get(name: str, target: str) -> None:
+        if os.path.isdir(base):
+            import shutil
+
+            shutil.copyfile(os.path.join(base, name), target)
+        else:
+            import urllib.request
+
+            with urllib.request.urlopen(f"{base.rstrip('/')}/{name}", timeout=60) as reply, \
+                    open(target, "wb") as out:
+                out.write(reply.read())
+    os.makedirs(folder, exist_ok=True)
+    staging = tempfile.mkdtemp(prefix="pack_", dir=os.path.dirname(folder.rstrip(os.sep)) or ".")
+    try:
+        try:
+            get(REFERENCE_PACK_MANIFEST, os.path.join(staging, REFERENCE_PACK_MANIFEST))
+            with open(os.path.join(staging, REFERENCE_PACK_MANIFEST), encoding="utf-8") as handle:
+                names = list(json.load(handle).get("files", {}))
+            for name in names:
+                get(name, os.path.join(staging, name))
+        except OSError as error:
+            raise ReferencePackError(f"could not fetch the reference pack {version} from {base}: {error}") from None
+        verify_reference_pack(staging, pin)
+        for name in os.listdir(staging):
+            os.replace(os.path.join(staging, name), os.path.join(folder, name))
+    finally:
+        import shutil
+
+        shutil.rmtree(staging, ignore_errors=True)
+    return folder

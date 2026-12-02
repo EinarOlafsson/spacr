@@ -145,7 +145,8 @@ def build_known_biology(names: Sequence[str], settings: Mapping[str, Any]):
     folder = settings.get("ops_cluster_reference_dir") or settings.get("ops_reference_dir")
     if not folder:
         raise ValueError("cluster_search needs ops_cluster_reference_dir (or ops_reference_dir), the folder holding "
-                         "the CORUM, STRING and KEGG reference files")
+                         "the CORUM, STRING and KEGG reference files (spacr-download references fetches the pinned "
+                         "pack and prints its folder)")
     wanted = [str(n) for n in settings["ops_cluster_search_references"]]
     symbols = [ops_reference.gene_symbol(n) for n in names]
     index = _rows_of(symbols)
