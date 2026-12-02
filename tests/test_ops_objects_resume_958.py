@@ -60,13 +60,14 @@ class _CountingModel(_ThresholdModel):
 
 
 @pytest.fixture(scope="module")
-def stitched(tmp_path_factory):
+def stitched(tmp_path_factory, request):
     """The synthetic well, stitched once.
 
     :returns: ``(root, settings, library)``; ``root / 'stitched'`` holds the
         stitched run's store (``measurements/``, item 0an).
     """
     monkeypatch = pytest.MonkeyPatch()
+    request.addfinalizer(monkeypatch.undo)  # undone even if setup fails (item 1124)
     monkeypatch.setattr(ops_engine, "_RASTER_OVERLAP", OVERLAP)
     monkeypatch.setitem(ops_settings.OPS_DEFAULTS, "ops_raster_overlap", OVERLAP)
     monkeypatch.setattr(ops_engine, "_WINDOW", 256)
@@ -81,7 +82,6 @@ def stitched(tmp_path_factory):
     library = sorted(set(codes)) + ["TTTT", "GGGG"]
     ops_engine.run_ops(settings, phases=("stitch",))
     yield root, settings, library
-    monkeypatch.undo()
 
 
 def _run(stitched, folder, monkeypatch, model=None, **extra):
@@ -124,13 +124,13 @@ def _window_files(folder, root=None):
 
 
 @pytest.fixture(scope="module")
-def reference(stitched, tmp_path_factory):
+def reference(stitched, tmp_path_factory, request):
     """One uninterrupted run with checkpoints off, as before item 958."""
     monkeypatch = pytest.MonkeyPatch()
+    request.addfinalizer(monkeypatch.undo)  # undone even if setup fails (item 1124)
     folder = tmp_path_factory.mktemp("reference")
     _result, model = _run(stitched, folder, monkeypatch,
                           ops_objects_resume=False)
-    monkeypatch.undo()
     return _tables(folder), model.calls
 
 

@@ -28,12 +28,13 @@ from tests.test_the_ops_engine_runs_a_well_end_to_end import (
 
 
 @pytest.fixture(scope="module")
-def well(tmp_path_factory):
+def well(tmp_path_factory, request):
     """The synthetic well, run whole once.
 
     :returns: ``(raw, root, settings, library, whole, tops)``.
     """
     monkeypatch = pytest.MonkeyPatch()
+    request.addfinalizer(monkeypatch.undo)  # undone even if setup fails (item 1124)
     monkeypatch.setattr(ops_engine, "_RASTER_OVERLAP", OVERLAP)
     monkeypatch.setitem(ops_settings.OPS_DEFAULTS, "ops_raster_overlap", OVERLAP)
     monkeypatch.setattr(ops_engine, "_WINDOW", 256)
@@ -51,7 +52,6 @@ def well(tmp_path_factory):
     library = sorted(set(codes)) + ["TTTT", "GGGG"]
     whole = ops_engine.run_ops(settings, library=library)
     yield raw, root, settings, library, whole, tops
-    monkeypatch.undo()
 
 
 def _rows(db, table):

@@ -213,11 +213,12 @@ def test_raw_and_auto_in_the_prefix_decode(tmp_path):
 
 
 @pytest.fixture(scope="module")
-def engine_well(tmp_path_factory):
+def engine_well(tmp_path_factory, request):
     """The synthetic well of item 873's tests, decoded under each read mode."""
     import tests.test_the_ops_engine_runs_a_well_end_to_end as base
 
     monkeypatch = pytest.MonkeyPatch()
+    request.addfinalizer(monkeypatch.undo)  # undone even if setup fails (item 1124)
     monkeypatch.setattr(ops_engine, "_RASTER_OVERLAP", base.OVERLAP)
     monkeypatch.setitem(ops_settings.OPS_DEFAULTS, "ops_raster_overlap", base.OVERLAP)
     monkeypatch.setattr(ops_engine, "_WINDOW", 256)
@@ -249,7 +250,6 @@ def engine_well(tmp_path_factory):
          "ops_decoy_library_k": 0},
         phases=("decode",), library=library)
     yield runs, settings, library
-    monkeypatch.undo()
 
 
 def test_the_ops_decode_reads_raw_on_request(engine_well):
