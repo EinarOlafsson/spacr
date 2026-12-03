@@ -2779,8 +2779,8 @@ DEFAULT_CHANGES = {
     1001: {'ops_ph_store_layout': 'split', 'ops_ph_merged_export': True},
     1002: {'ops_max_failed_field_share': 1.0},
     1003: {'ops_fdr_scale': 1.268, '_meta_prefix_fdr_scale': 1.0},
-    # Item 1137 (row 1004): 'linked' seam ownership gives every physical cell exactly one owner, ties
-    # (to 1e-6 px) to the lowest field, and flags owner_fallback; files stamped below read 'linked' as
+    # Item 1137/1137b (row 1004): 'linked' seam ownership ties (to 1e-6 px) to the lowest field and writes
+    # owner_fallback and owner_status (cells cut in every field stay unowned); files stamped below read 'linked' as
     # 'linked_970' (VALUE_MEANING_CHANGES), and files below 970 keep 'per_copy' from row 970.
     1004: {'ops_cross_field_owner_centroid': 'linked'},
 }
@@ -3163,11 +3163,12 @@ def _fold_older_defaults(settings, version, known=None):
     owners. Versions 966 to 969 belong to other items.
 
     Version 1004 is item 1137's seam owner: under
-    ``ops_cross_field_owner_centroid`` ``'linked'`` every physical cell has
-    exactly one owner (a cell cut by the edge of every field that holds it
-    is owned by its copy in the field nearest its centroid), distances equal
-    to within 1e-6 px go to the lowest field id, and ``owner_fallback`` is
-    written. Files stamped before read ``'linked'`` as ``'linked_970'``
+    ``ops_cross_field_owner_centroid`` ``'linked'`` distances equal to
+    within 1e-6 px go to the lowest field id, the nearest field is chosen
+    among all tied centres, and ``owner_fallback`` and ``owner_status`` are
+    written (item 1137b amended the row before any plate used it: a cell
+    whose copies are all cut stays an unowned edge exclusion,
+    ``'cut_single'`` or ``'cut_everywhere'``). Files stamped before read ``'linked'`` as ``'linked_970'``
     and reproduce their owners; files stamped before 970 keep
     ``'per_copy'``.
 

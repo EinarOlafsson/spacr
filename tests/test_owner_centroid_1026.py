@@ -115,13 +115,13 @@ def test_a_copy_cut_by_its_field_edge_still_never_owns():
         first = owned[owned.label == 1]
         assert first.loc[first.is_owner, "site"].tolist() == [2]
         cut_everywhere = owned[owned.label == 2]
+        assert not owned.loc[~owned.whole.astype(bool), "is_owner"].any()
+        assert cut_everywhere.owner_field.isna().all()
         if centroid == "linked":
-            # Item 1137 (schema 1004): every cell has exactly one owner.
-            assert int(cut_everywhere.is_owner.sum()) == 1
-            assert cut_everywhere.owner_fallback.all()
-        else:
-            assert not owned.loc[~owned.whole.astype(bool), "is_owner"].any()
-            assert cut_everywhere.owner_field.isna().all()
+            # Item 1137b: an edge exclusion, counted by its status.
+            assert (cut_everywhere.owner_status == "cut_everywhere").all()
+            assert (first.owner_status == "owned").all()
+            assert first.owner_fallback.all()
     linked = FO._assign_field_owners(cells, edges, centres=centres)
     first = linked[linked.label == 1]
     assert (first.nearest_field == 1).all() and (first.owner_field == 2).all()

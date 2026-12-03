@@ -8,8 +8,9 @@ by a pixel or two, so near the bisector the winner was noise. Under
 owner is the field whose centre is nearest ONE linked centroid per cell,
 equal distances go to the lowest field id, a cell whose nearest field holds
 no whole copy is owned by the nearest field that does (``owner_fallback``),
-and every physical cell has exactly one owner, also a cell cut by the edge
-of every field that holds it (on A1, 130 such components had none).
+and every physical cell has exactly one owner or, when every copy is cut by
+its field edge, an exclusion status (item 1137b, ``owner_status``
+``'cut_single'`` / ``'cut_everywhere'``; 4,648 and 130 on A1).
 ``spacr store reown-fields`` rebuilds the ownership table of a finished run
 from its stored copies.
 """
@@ -69,8 +70,14 @@ def _seam(seed=0, cells=300, jitter=5.0):
 
 
 def _one_owner_per_component(owned):
-    per = owned.groupby("component")["is_owner"].sum()
-    return bool((per == 1).all())
+    """Exactly one owner, or none and an exclusion status, per component."""
+    per = owned.groupby("component").agg(
+        owners=("is_owner", "sum"), status=("owner_status", "nunique"),
+        first=("owner_status", "first"))
+    return bool(((per.status == 1)
+                 & (per.owners == (per["first"] == "owned").astype(int))
+                 & per["first"].isin(["owned", "cut_single",
+                                      "cut_everywhere"])).all())
 
 
 def test_every_owner_agrees_with_the_bisector_side():
@@ -135,14 +142,12 @@ def test_a_nearest_field_without_a_copy_is_a_flagged_fallback():
     assert _one_owner_per_component(owned)
 
 
-def test_a_cell_cut_in_every_field_still_has_exactly_one_owner():
-    """The cause of the 130 ownerless A1 components: every copy is cut.
+def test_cut_cells_are_edge_exclusions_with_a_status():
+    """Item 1137b: a cell whose copies are all cut is never owned.
 
-    A copy cut by its field edge never owned a cell, so a cell cut by the
-    edge of every field that held it (a single cut copy at the edge of the
-    imaged area, or a cell cut on both sides of a seam) had no owner and
-    was dropped by owner-only tables. Now its copy in the nearest field owns
-    it, flagged ``owner_fallback``; schema 970-1003 files replay no owner.
+    A single copy cut by its field edge is ``'cut_single'``; a cell cut on
+    both sides of a seam is ``'cut_everywhere'``; whole-copy cells are owned
+    as before, and the owned cells are the per-copy rule's owned cells.
     """
     offsets, cells, edges = _seam(cells=40)
     extra = pd.DataFrame({"site": [1, 2, 1], "label": [900, 900, 901],
@@ -156,12 +161,22 @@ def test_a_cell_cut_in_every_field_still_has_exactly_one_owner():
     owned = FO._assign_field_owners(cells, edges, centres=_centres(offsets))
     assert _one_owner_per_component(owned)
     cut = owned[owned.label >= 900]
-    assert cut["owner_fallback"].all()
-    assert cut.loc[cut.label == 900, "owner_field"].tolist() == [1, 1]
-    old = FO._assign_field_owners(cells, edges, centres=_centres(offsets),
-                                  centroid="linked_970")
-    per = old.groupby("component")["is_owner"].sum()
-    assert int((per == 0).sum()) == 2
+    assert not cut["is_owner"].any() and cut["owner_field"].isna().all()
+    assert not cut["owner_fallback"].any()
+    assert cut.loc[cut.label == 900, "owner_status"].tolist() == [
+        "cut_everywhere"] * 2
+    assert cut.loc[cut.label == 901, "owner_status"].tolist() == [
+        "cut_single"]
+    whole = owned[owned.label < 900]
+    assert (whole["owner_status"] == "owned").all()
+    assert int(whole["is_owner"].sum()) == 40
+    for centroid in ("per_copy", "linked_970"):
+        old = FO._assign_field_owners(cells, edges,
+                                      centres=_centres(offsets),
+                                      centroid=centroid)
+        assert FO._owner_counts(old) == FO._owner_counts(owned)
+        has = old.groupby("component")["is_owner"].any()
+        assert has.equals(owned.groupby("component")["is_owner"].any())
 
 
 # --- the re-own command -----------------------------------------------------
@@ -214,17 +229,18 @@ def _own(db, tmp_path, **extra):
 
 
 def test_reown_equals_a_fresh_merge_and_dry_run_writes_nothing(tmp_path):
-    db = _run(tmp_path)
+    db = _run(tmp_path, seed=5)  # a seed whose per-copy owners differ
     path = ops_engine._ph_cross_field_path(str(tmp_path), "A1")
     report = _own(db, tmp_path)
-    assert report["cells_without_owner"] == 0
+    assert report["cells_cut_single"] >= 2
+    assert report["cells_without_owner"] == (report["cells_cut_single"]
+                                             + report["cells_cut_everywhere"])
     fresh = pd.read_parquet(path)
     assert _one_owner_per_component(fresh)
-    assert fresh["owner_fallback"].any()  # cells cut in every field
-    # The stored table as the old rule (schema 970-1003) wrote it.
-    _own(db, tmp_path, ops_cross_field_owner_centroid="linked_970")
+    # The stored table as the per-copy rule (schema before 970) wrote it.
+    _own(db, tmp_path, ops_cross_field_owner_centroid="per_copy")
     old = pd.read_parquet(path)
-    assert (old.groupby("component")["is_owner"].sum() == 0).any()
+    assert int(old["is_owner"].sum()) == int(fresh["is_owner"].sum())
     before = os.stat(path).st_mtime_ns, open(path, "rb").read()
 
     dry = ops_engine.reown_cross_field(str(tmp_path), dry_run=True)

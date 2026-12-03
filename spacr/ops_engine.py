@@ -14841,7 +14841,8 @@ def _ph_cross_field_table(cells, plate: str, well: str, rule: str):
                "n_copies", "owner_field", "owner_label", "is_owner",
                "owned_area_share", "well_y", "well_x", "centre_distance_px",
                "owner_rule"]
-    columns += [c for c in ("nearest_field", "owner_fallback") if c in cells]
+    columns += [c for c in ("nearest_field", "owner_fallback", "owner_status")
+                if c in cells]
     cells = cells[columns]
     cells.insert(0, "well", well)
     cells.insert(0, "plate", plate)
@@ -14870,8 +14871,10 @@ def _ph_cross_field_counts(cells) -> Dict[str, Any]:
             if "nearest_field" in cells else None),
         "cells_owned_by_fallback": (int(owners["owner_fallback"].sum())
                                     if "owner_fallback" in cells else None),
-        "cells_owned_by_a_cut_copy": int(_ph_touches_edge(
-            owners["touches_field_edge"]).sum()),
+        **({f"cells_{status}": int(cells.drop_duplicates("component")[
+            "owner_status"].eq(status).sum())
+            for status in ("cut_single", "cut_everywhere")}
+           if "owner_status" in cells else {}),
         "edges_refused_two_copies_in_one_field": int(
             cells.attrs.get("refused_edges", 0)),
         "components_with_two_copies_in_one_field": int(cells.loc[
@@ -15065,7 +15068,8 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
     ``component``, ``n_copies``, ``owner_field``, ``owner_label``,
     ``is_owner``, ``owned_area_share``, ``well_y``, ``well_x``,
     ``centre_distance_px``, ``owner_rule``, and with the ``'linked'``
-    centroid ``nearest_field`` and ``owner_fallback``, item 1137) and
+    centroid ``nearest_field``, ``owner_fallback`` and ``owner_status``,
+    item 1137) and
     ``ops_cross_field_edges_<well>.parquet``. Only sites with mask-pass
     rows and a placement take part, and with a mask metric a label image.
     """
