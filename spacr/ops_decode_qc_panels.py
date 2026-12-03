@@ -532,12 +532,17 @@ def bleed_figure(summary, path: str, title: str = "") -> str:
     import matplotlib
 
     matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    import pandas as pd
+    from matplotlib.figure import Figure
 
-    from .figures.style import figure_style
+    from .figures.bundle import _register_figure_data
+    from .figures.style import figure_style, resolve_ink
+    from .plot import _checked_savefig
 
     with figure_style("print"):
-        fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.8), gridspec_kw={"width_ratios": [6, 3]})
+        ink = resolve_ink("print")
+        fig = Figure(figsize=(7.2, 2.8))
+        axes = fig.subplots(1, 2, gridspec_kw={"width_ratios": [6, 3]})
         for ax, dim, names in ((axes[0], "read_to_neighbour_gap", GAP_NAMES),
                                (axes[1], "spot_position", POSITION_NAMES)):
             for group, colour, shift in (("sisters_excluded", "#2a6f97", -0.18), ("all", "#8d99ae", 0.18)):
@@ -547,8 +552,8 @@ def bleed_figure(summary, path: str, title: str = "") -> str:
                 ax.bar(x, part.observed_pct, 0.32, color=colour, alpha=0.6, label=f"observed, {group.replace('_', ' ')}")
                 ax.errorbar(x, part.observed_pct, yerr=[part.observed_pct - part.observed_lo,
                                                         part.observed_hi - part.observed_pct],
-                            fmt="none", ecolor="black", lw=0.6)
-                ax.plot(x, part.null_mean_pct, "_", color="black", ms=9, mew=1.2,
+                            fmt="none", ecolor=ink, lw=0.6)
+                ax.plot(x, part.null_mean_pct, "_", color=ink, ms=9, mew=1.2,
                         label="ring-matched null" if group == "all" else None)
             ax.set_xticks(np.arange(len(names)))
             ax.set_xticklabels(names, fontsize=7)
@@ -561,9 +566,13 @@ def bleed_figure(summary, path: str, title: str = "") -> str:
         axes[0].legend(fontsize=6, frameon=False)
         if title:
             fig.suptitle(title, fontsize=8)
+        _register_figure_data(
+            fig, lambda: pd.DataFrame(summary)[["group", "dimension", "bin", "observed_pct",
+                                                 "null_mean_pct"]],
+            x="bin", y="observed_pct", hue="group", kind="bar",
+            title="Reads matching the neighbour guide, observed and ring-matched null")
         fig.tight_layout()
-        fig.savefig(path, dpi=200)
-        plt.close(fig)
+        _checked_savefig(fig, path, dpi=200)
     return path
 
 
@@ -579,20 +588,24 @@ def depth_figure(table, null: Mapping[str, float], path: str, title: str = "") -
     import matplotlib
 
     matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    import pandas as pd
+    from matplotlib.figure import Figure
 
-    from .figures.style import figure_style
+    from .figures.bundle import _register_figure_data
+    from .figures.style import figure_style, resolve_ink
+    from .plot import _checked_savefig
 
     with figure_style("print"):
         levels = [k for k in table.k.tolist()]
         x = np.arange(len(levels))
-        fig, ax = plt.subplots(figsize=(3.6, 2.8))
+        fig = Figure(figsize=(3.6, 2.8))
+        ax = fig.subplots()
         for name, colour, label in (("rec", "#2a6f97", "recovered"), ("wrong", "#c1121f", "wrong guide"),
                                     ("none", "#8d99ae", "no call")):
             ax.plot(x, table[f"{name}_pct"], "-o", color=colour, ms=3, lw=1, alpha=0.8, label=label)
             ax.fill_between(x, table[f"{name}_lo"], table[f"{name}_hi"], color=colour, alpha=0.15, lw=0)
         if np.isfinite(null.get("mean_pct", np.nan)):
-            ax.axhline(null["mean_pct"], color="black", lw=0.6, ls=":", label="permuted null")
+            ax.axhline(null["mean_pct"], color=resolve_ink("print"), lw=0.6, ls=":", label="permuted null")
         ax.set_xticks(x)
         ax.set_xticklabels(levels, fontsize=7)
         ax.tick_params(labelsize=7)
@@ -603,9 +616,13 @@ def depth_figure(table, null: Mapping[str, float], path: str, title: str = "") -
             ax.spines[side].set_visible(False)
         if title:
             ax.set_title(title, fontsize=8)
+        _register_figure_data(
+            fig, lambda: pd.DataFrame({"k": levels, **{f"{name}_pct": list(table[f"{name}_pct"])
+                                                      for name in ("rec", "wrong", "none")}}),
+            x="k", y="rec_pct", kind="line",
+            title="Recovery and wrong-guide rate against the reads kept")
         fig.tight_layout()
-        fig.savefig(path, dpi=200)
-        plt.close(fig)
+        _checked_savefig(fig, path, dpi=200)
     return path
 
 

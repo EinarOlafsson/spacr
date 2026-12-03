@@ -662,16 +662,19 @@ def auto_figure(result: Mapping[str, Any], path: str, title: str = "") -> str:
     import matplotlib
 
     matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    import pandas as pd
+    from matplotlib.figure import Figure
 
-    from .figures.style import figure_style
+    from .figures.bundle import _register_figure_data
+    from .figures.style import figure_style, reference_line
+    from .plot import _checked_savefig
 
     errors = result["errors"]["measured"]
     arms, default = result["arms"], result["default"]
     chosen = result["choice"]["chosen"]
     with figure_style("print"):
-        fig, axes = plt.subplots(1, max(len(errors), 1), figsize=(2.6 * max(len(errors), 1) + 0.6, 2.6),
-                                 squeeze=False)
+        fig = Figure(figsize=(2.6 * max(len(errors), 1) + 0.6, 2.6))
+        axes = fig.subplots(1, max(len(errors), 1), squeeze=False)
         for ax, error in zip(axes[0], errors):
             i = {"decoy": 0, "split": 1, "silver": 2}[error]
             xs = np.array([a["yield"]["v"] for a in arms.values()])
@@ -684,7 +687,7 @@ def auto_figure(result: Mapping[str, Any], path: str, title: str = "") -> str:
                           key=lambda s: s[i])
             ax.plot([arms[s]["yield"]["v"] for s in line], [arms[s][error]["v"] for s in line],
                     "-", color="#2a6f97", lw=1, alpha=0.6)
-            ax.axhline(arms[default][error]["v"], ls="--", color="black", lw=0.6)
+            reference_line(ax, y=arms[default][error]["v"])
             knee_row = result["knees"].get(error)
             if knee_row is not None:
                 point = tuple(knee_row["value"] if j == i else default[j] for j in range(3))
@@ -699,10 +702,16 @@ def auto_figure(result: Mapping[str, Any], path: str, title: str = "") -> str:
                 ax.spines[side].set_visible(False)
         if title:
             fig.suptitle(title, fontsize=8)
+        _register_figure_data(
+            fig, lambda: pd.DataFrame([
+                {"error": error, "arm": str(arm), "yield": arms[arm]["yield"]["v"],
+                 "value": arms[arm][error]["v"]}
+                for error in errors for arm in arms]),
+            x="yield", y="value", hue="error", kind="scatter",
+            title="Error against single-gene yield per arm")
         fig.tight_layout()
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        fig.savefig(path, dpi=200)
-        plt.close(fig)
+        _checked_savefig(fig, path, dpi=200)
     return path
 
 
