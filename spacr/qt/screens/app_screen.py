@@ -13587,11 +13587,20 @@ class AppScreen(QWidget):
             self._settings_model.note_loaded_record(record)
 
             loaded.setdefault(RESOLVED_PARAMETERS_KEY, None)
-            filled = len(set(loaded) - own)
+            filled_keys = set(loaded) - own
+            filled = len(filled_keys)
+            self._landed_setting_keys = None
             applied = self.apply_settings_dict(loaded)
+            # Count only the file's own keys that landed: era-filled defaults
+            # are reported by the version warning, and a filled key that no
+            # control takes (a _meta_ record) must not cancel one of the
+            # file's own settings. Own keys renamed on the way in still count.
+            landed = getattr(self, "_landed_setting_keys", None)
+            count = (len(set(landed) - filled_keys) if landed is not None
+                     else max(0, applied - filled))
             self._console.append_notice(
                 "Loaded {count} settings from {path}\n",
-                count=max(0, applied - filled), path=path,
+                count=count, path=path,
             )
             self._warn_about_moved_settings(loaded)
             self._notice_unknown_settings(file_keys)
@@ -14147,6 +14156,8 @@ class AppScreen(QWidget):
                                 return fresh.apply_settings_dict(settings)
                             finally:
                                 fresh._built_for_this_bulk_apply = False
+                                self._landed_setting_keys = getattr(
+                                    fresh, "_landed_setting_keys", None)
 
         applied = 0
         if model is not None:
@@ -14274,22 +14285,27 @@ class AppScreen(QWidget):
         return settings
 
     def _apply_each_setting(self, settings: dict) -> int:
-        """Push each key into its widget. Returns how many landed."""
-        applied = 0
+        """Push each key into its widget. Returns how many landed.
+
+        The keys that landed are kept on ``_landed_setting_keys`` so Import
+        can count the file's own keys among them.
+        """
+        landed = []
         for key, val in settings.items():
             w = self._settings_model._widgets.get(key)
             if w is None:
                 if self._settings_model.set_hidden_value(key, val):
-                    applied += 1
+                    landed.append(key)
                 continue
             try:
                 self._apply_value(w, val)
                 self._settings_model._record_setting_undo(key, rebase=True)
-                applied += 1
+                landed.append(key)
             except Exception:
                 pass
+        self._landed_setting_keys = frozenset(landed)
         self._settings_model._refresh_contextual_widgets()
-        return applied
+        return len(landed)
 
     def _apply_value(self, widget, val):
         """Write one loaded value into whichever kind of control holds it.
