@@ -31,7 +31,8 @@ opt-in tests run twice. ``pre_l6`` replays the settings schema before L6
 (:data:`PRE_L6_SCHEMA`, through ``spacr.settings._fold_older_defaults``) and
 is held to the shipped references, which were made under those defaults; it
 proves that a settings file written before L6 still gives what it gave. ``l6``
-runs today's defaults against ``tests/data/ops_e2e_l6/``, built by
+runs today's defaults against ``tests/data/ops_e2e_l6/`` (a spaCR store since
+item 1111), built by
 ``tools/build_ops_e2e_reference.py --l6`` and explained in its
 ``PROVENANCE_l6.json``. Each difference between the two is the effect of
 named items: the SBS nuclei move from 5025 to 5028 under item 975 (the
@@ -137,16 +138,25 @@ def _pinned_environment(root: Path) -> bool:
     return torch == lock["torch"] and cellpose == lock["cellpose"]
 
 
-def _reference_file(root: Path, era, name: str, shipped: str) -> Path:
+def _reference_frame(root: Path, era, table: str, shipped: str) -> pd.DataFrame:
     """The reference of one table for an era of settings.
 
     :param root: the tier root.
     :param era: :data:`PRE_L6_SCHEMA` or None.
-    :param name: the file in ``tests/data/ops_e2e_l6/``.
+    :param table: the table in the spaCR store ``tests/data/ops_e2e_l6/``
+        (item 1111: ``ops_objects``, ``ops_barcodes``, ``ops_phenotype_cells``).
     :param shipped: the file in the tier's ``reference/``.
-    :returns: the shipped reference for the pre-L6 era, else the L6 one.
+    :returns: the shipped reference for the pre-L6 era, else the L6 one, read
+        through the store with every file's sha256 checked (a git checkout
+        changes mtimes, never bytes). The store puts ``plate`` and ``well``
+        last; every comparison here goes by column name.
     """
-    return root / "reference" / shipped if era is not None else L6_REFERENCE / name
+    if era is not None:
+        return pd.read_parquet(root / "reference" / shipped)
+    from spacr import store
+
+    with store.open(str(L6_REFERENCE), verify="full") as opened:
+        return opened.query(table=table)
 
 
 def _assert_geometry(found: pd.DataFrame, root: Path) -> None:
@@ -232,9 +242,8 @@ def test_the_objects_match_the_reference(ops_e2e_core, tmp_path, era):
     result = _run(settings, ["stitch", "objects"])
     found = _table(Path(result["db"]), "ops_objects").sort_values(
         "object_id").reset_index(drop=True)
-    ref = pd.read_parquet(_reference_file(
-        root, era, "ops_objects.parquet", "objects/ops_objects.parquet")
-                          ).sort_values("object_id").reset_index(drop=True)
+    ref = _reference_frame(root, era, "ops_objects", "objects/ops_objects.parquet"
+                           ).sort_values("object_id").reset_index(drop=True)
     if not _pinned_environment(root):
         assert abs(len(found) - len(ref)) <= 0.005 * len(ref)
         return
@@ -357,9 +366,8 @@ def test_the_phenotype_segmentation_and_measurement_match_the_reference(
     settings, _ = _seeded_run(root, tmp_path, "ops_testdata_settings.csv", era)
     _run(settings, ["ph_flatfield", "ph_segment", "ph_measure"])
     found = pd.read_parquet(tmp_path / "ops_phenotype_cells_A1.parquet")
-    ref = pd.read_parquet(_reference_file(
-        root, era, "ops_phenotype_cells_A1.parquet",
-        "phenotype/ops_phenotype_cells_A1.parquet"))
+    ref = _reference_frame(root, era, "ops_phenotype_cells",
+                           "phenotype/ops_phenotype_cells_A1.parquet")
     if not _pinned_environment(root):
         assert abs(len(found) - len(ref)) <= 0.005 * len(ref)
         return
@@ -448,8 +456,7 @@ def test_the_full_tier_decode_meets_gate_c(ops_e2e_full, tmp_path, era):
     assert both > 10_000
     assert fraction >= 0.99, f"gate (c): {fraction:.4f} same guide on {both}"
 
-    ref = pd.read_parquet(_reference_file(
-        root, era, "ops_barcodes.parquet", "genotype/ops_barcodes.parquet"))
+    ref = _reference_frame(root, era, "ops_barcodes", "genotype/ops_barcodes.parquet")
     found = found.sort_values("object_id").reset_index(drop=True)
     ref = ref.sort_values("object_id").reset_index(drop=True)
     assert found.object_id.tolist() == ref.object_id.tolist()
