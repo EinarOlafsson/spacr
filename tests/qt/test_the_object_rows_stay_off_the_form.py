@@ -151,26 +151,31 @@ def test_all_settings_does_not_put_the_absent_slots_headings_back(qtbot):
 # And the rule still lets a run's own objects through
 # ---------------------------------------------------------------------------
 
-def test_cell_is_never_gated_even_under_all_settings(qtbot):
-    """Instruction 300 keeps the reference object available at all times."""
+def test_cell_follows_its_channel_even_under_all_settings(qtbot):
+    """All settings neither forces the cell column on nor its rows back.
+
+    2026-11-24 (f1fe249e59, items 592 and 0ah): the cell column is drawn
+    only while the cell channel names a plane -- it was always drawn until
+    then (instruction 300). Its flat rows stay behind the table either way,
+    even under All settings.
+    """
     from spacr.qt.settings_search import ALL
 
     screen, model = _screen(qtbot, "mask")
+    assert model.set_value_for_key("cell_channel", 1)
     bar = _strip(qtbot, screen)
     bar.set_level(ALL)
     qtbot.wait(1)
 
-    # 2026-09-29 (item 592): the cell column of the per-object table is
-    # where the reference object stays available; its flat rows stay behind
-    # the table even under All settings.
     assert the_table_answers(screen, "cell_diameter") is True
     assert the_table_answers(screen, "cell_cellprob_threshold") is True
     assert screen.setting_row_is_visible("cell_diameter") is False
     assert screen.setting_row_is_visible("nucleus_diameter") is False
 
     model._widgets["cell_channel"].clear()
+    model.refresh_object_visibility()
     qtbot.wait(1)
-    assert the_table_answers(screen, "cell_diameter") is True
+    assert the_table_answers(screen, "cell_diameter") is False
     assert screen.setting_row_is_visible("cell_diameter") is False
 
 

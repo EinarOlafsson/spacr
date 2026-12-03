@@ -34,7 +34,10 @@ def test_a_check_state_is_read_from_a_bool_a_state_an_integer_or_a_word(value, e
 
 
 def test_an_object_without_a_switch_keeps_its_column_and_a_set_switch_shows_it():
-    assert osg._object_is_in_the_run('cell', {}) is True
+    # Cell is no longer the exception: with no channel it has no column
+    # (2026-11-24, f1fe249e59, items 592 and 0ah).
+    assert osg._object_is_in_the_run('cell', {}) is False
+    assert osg._object_is_in_the_run('organelle', {}) is True
     assert osg._object_is_in_the_run('cytoplasm', {'cell_channel': 0}) is True
     assert osg._object_is_in_the_run('nucleus', {'nucleus_channel': 1}) is True
     assert osg._object_is_in_the_run('nucleus', {'nucleus_channel': None}) is False

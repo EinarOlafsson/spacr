@@ -8,7 +8,8 @@ Three rules, and one promise that runs underneath all three:
 
   * the CHANNEL is the switch for nucleus and pathogen, and the mask plane is
     the switch on a module that reads masks somebody else made;
-  * cell is the deliberate exception: its settings always remain available;
+  * cell follows its channel too (2026-11-24, items 592 and 0ah; it was
+    the exception until then);
   * an organelle SLOT is switched the same way, one slot at a time;
   * the slot's TYPE narrows it further -- a punctate organelle shows the
     punctate controls and not the network or ring ones;
@@ -144,28 +145,24 @@ def _set(model, key, value) -> None:
 # The channel is the switch
 # ---------------------------------------------------------------------------
 
-def test_cell_is_never_gated_by_its_channel(qtbot):
-    # Instruction 300 superseded the earlier all-object rule for cell: it is
-    # what every other object is measured against, so a fresh form must keep
-    # its family available even while its channel is empty.
-    #
-    # 2026-09-29 (item 592): the per-object table is Mask generation's only
-    # layout of these questions, so "available" is the cell COLUMN of the
-    # table; the flat rows are hidden behind it on either channel.
-    #
-    # 2026-09-29 (item 592, "hide unset objects"): the cell column stays
-    # with its channel unset; the channel itself is a row of the form.
+def test_cell_follows_its_channel_like_every_other_object(qtbot):
+    # 2026-11-24 (f1fe249e59, items 592 and 0ah; maintainer: "in mask
+    # generation if nothing is in cell channel there should be no per object
+    # settings cell column") replaced the earlier rule that the cell column
+    # always stays. The channel itself is still a row of the form, and the
+    # flat cell rows stay behind the table on either channel.
     screen, model = _screen(qtbot, "mask")
 
     assert model.collect()["cell_channel"] is None
-    assert "cell" in screen._object_grid.objects()
+    assert "cell" not in screen._object_grid.objects()
     assert _row_shown(screen, "cell_channel") is True
     for key in ("cell_diameter", "cell_cellprob_threshold"):
-        assert the_table_answers(screen, key) is True, key
+        assert the_table_answers(screen, key) is False, key
         assert _row_shown(screen, key) is False, (
-            f"{key} is on the flat form as well as in the table")
+            f"{key} is on the flat form while the table holds it")
 
     _set(model, "cell_channel", 1)
+    assert "cell" in screen._object_grid.objects()
     assert the_table_answers(screen, "cell_diameter") is True
     assert the_table_answers(screen, "cell_cellprob_threshold") is True
 
@@ -179,6 +176,9 @@ def test_each_optional_object_is_switched_by_its_own_channel(qtbot):
     """
     screen, model = _screen(qtbot, "mask")
     grid = screen._object_grid
+    # The cell column follows its own channel (2026-11-24, f1fe249e59), so
+    # it is set first: the other objects' channels must leave it alone.
+    _set(model, "cell_channel", 0)
 
     for role in ("nucleus", "pathogen"):
         assert role not in grid.objects()
@@ -211,22 +211,23 @@ def test_the_switch_itself_is_never_hidden(qtbot):
     assert _row_shown(screen, "organelleb_type") is False
 
 
-def test_the_screen_agrees_that_cell_remains_on_the_form(qtbot):
+def test_the_screen_agrees_that_cell_follows_its_channel(qtbot):
     """Read back through the screen's own answer, not through the rule.
 
     2026-09-29 (item 592): the screen reports the flat cell rows as off the
-    form because the table answers them; the table keeps the cell column.
+    form because the table answers them. 2026-11-24 (f1fe249e59, items 592
+    and 0ah): the table draws the cell column only once the cell channel
+    names a plane.
     """
     screen, model = _screen(qtbot, "mask")
     screen.show()
     qtbot.wait(1)
 
-    # 2026-09-29 (item 592, "hide unset objects"): the channel is a
-    # form row, the cell column stays on either channel.
     assert screen.setting_row_is_visible("cell_channel") is True
     assert screen.setting_row_is_visible("cell_diameter") is False
-    assert the_table_answers(screen, "cell_diameter") is True
+    assert the_table_answers(screen, "cell_diameter") is False
     _set(model, "cell_channel", 0)
+    assert screen.setting_row_is_visible("cell_diameter") is False
     assert the_table_answers(screen, "cell_diameter") is True
 
 
