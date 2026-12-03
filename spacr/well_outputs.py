@@ -189,6 +189,9 @@ def drop_well_outputs(dst: str, plate: str, well: str, kind: str,
         table names or paths). The ``ph_tables`` phase passes its own tables,
         so the aggregate tables of item 1078 (``cells_*`` and the others),
         which the phase reads its genotypes from, are kept (item 1125).
+    :param dst: the run output folder.
+    :param plate: the plate.
+    :param well: the well.
     :returns: the locations removed (paths or table names), as listed.
     :raises ValueError: ``kind`` is not one of the kinds.
     """

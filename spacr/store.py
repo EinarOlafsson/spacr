@@ -7042,6 +7042,10 @@ def well_outputs(dst, plate, well, kind=None, *, store=None):
     Public; see :func:`spacr.well_outputs.well_outputs` for the kinds and
     whether each location is a path or a store table name. Same answer on the
     split layout and on the one-store layout of item 1077.
+
+    :param dst: the run output folder.
+    :param plate: the plate.
+    :param well: the well.
     """
     from .well_outputs import well_outputs as _impl
 
@@ -7054,6 +7058,11 @@ def drop_well_outputs(dst, plate, well, kind, only=None):
     Public; takes the register lock for store tables and the ledger lock for
     plate-store labels, so it is safe while another process writes other
     wells. See :func:`spacr.well_outputs.drop_well_outputs`.
+
+    :param dst: the run output folder.
+    :param plate: the plate.
+    :param well: the well.
+    :param kind: the output kind, as in :func:`well_outputs`.
     """
     from .well_outputs import drop_well_outputs as _impl
 

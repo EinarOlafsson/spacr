@@ -176,7 +176,12 @@ REFERENCE_TABLE, PARTITION_TABLE, RUN_TABLE = "ops_modules_reference", "ops_modu
 
 
 def write_reference(folder: str, ref: Mapping[str, Any], genes: Sequence[str]) -> str:
-    """Store the reference ``pcs`` and per-resolution labels (store tables, no ``.npz``)."""
+    """Store the reference ``pcs`` and per-resolution labels (store tables, no ``.npz``).
+
+    :param folder: the modules output folder.
+    :param ref: ``pcs`` and the ``r<res>`` label arrays.
+    :param genes: the gene of each row.
+    """
     from .ops_clusters import write_cluster_arrays
 
     arms = {"pcs": np.asarray(ref["pcs"]).T}
@@ -185,7 +190,10 @@ def write_reference(folder: str, ref: Mapping[str, Any], genes: Sequence[str]) -
 
 
 def read_reference(folder: str) -> Optional[Dict[str, np.ndarray]]:
-    """``{"pcs", "r<res>": labels}`` from the store, else the legacy ``reference.npz``; None when neither exists."""
+    """``{"pcs", "r<res>": labels}`` from the store, else the legacy ``reference.npz``; None when neither exists.
+
+    :param folder: the modules output folder.
+    """
     from .ops_clusters import read_cluster_arrays
 
     try:
@@ -200,7 +208,10 @@ def read_reference(folder: str) -> Optional[Dict[str, np.ndarray]]:
 
 
 def read_partitions(folder: str) -> Optional[Dict[str, np.ndarray]]:
-    """``{"labels", "genes"}`` of the consensus partitions (store, else legacy ``.npz``); None when absent."""
+    """``{"labels", "genes"}`` of the consensus partitions (store, else legacy ``.npz``); None when absent.
+
+    :param folder: the modules output folder.
+    """
     from .ops_clusters import read_cluster_arrays
 
     try:

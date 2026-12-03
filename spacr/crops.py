@@ -2042,6 +2042,8 @@ def field_percentiles(field: "MergedField", channels: Sequence[int], percentiles
 
     The ``percentile_list`` of ``CropView(stretch_by='field')``; the values
     :func:`extract_crop` takes from the whole field with ``normalize_by='fov'``.
+    :param field: the merged field read channel by channel.
+    :param channels: the channels whose percentiles are returned.
     """
     height, width = field.shape[:2]
     out: List[List[float]] = []

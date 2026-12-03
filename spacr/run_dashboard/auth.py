@@ -124,7 +124,10 @@ class SessionStore:
             return sid, self._sessions[self._key(sid)]["csrf"]
 
     def get(self, sid: Optional[str]) -> Optional[Dict[str, Any]]:
-        """The live session of ``sid``, or None (unknown, idle too long, expired)."""
+        """The live session of ``sid``, or None (unknown, idle too long, expired).
+
+        :param sid: the session id from the cookie, or None.
+        """
         if not sid:
             return None
         key = self._key(sid)
@@ -140,7 +143,10 @@ class SessionStore:
             return dict(entry)
 
     def drop(self, sid: Optional[str]) -> None:
-        """End one session."""
+        """End one session.
+
+        :param sid: the session id; None does nothing.
+        """
         if sid:
             with self._lock:
                 self._sessions.pop(self._key(sid), None)
@@ -170,7 +176,10 @@ class SessionStore:
         return nonce
 
     def login_nonce_ok(self, nonce: Optional[str]) -> bool:
-        """True for a login nonce this store handed out and that is still fresh."""
+        """True for a login nonce this store handed out and that is still fresh.
+
+        :param nonce: the nonce the login form sent back.
+        """
         if not nonce:
             return False
         now = self._clock()
@@ -212,13 +221,19 @@ class RateLimiter:
         return self._global >= self._global_limit
 
     def retry_after(self, ip: str) -> int:
-        """Seconds until ``ip`` may try again; 0 when it may now."""
+        """Seconds until ``ip`` may try again; 0 when it may now.
+
+        :param ip: the client address.
+        """
         with self._lock:
             until = self._locked_until.get(ip, 0.0)
         return max(0, int(until - self._clock() + 0.999)) if until > self._clock() else 0
 
     def record_failure(self, ip: str) -> None:
-        """Count a failed login; the fifth in a window locks the address."""
+        """Count a failed login; the fifth in a window locks the address.
+
+        :param ip: the client address.
+        """
         now = self._clock()
         with self._lock:
             self._global += 1
@@ -230,7 +245,10 @@ class RateLimiter:
                 self._failures[ip] = []
 
     def record_success(self, ip: str) -> None:
-        """A good login clears the address (not the global count)."""
+        """A good login clears the address (not the global count).
+
+        :param ip: the client address.
+        """
         with self._lock:
             self._failures.pop(ip, None)
 
@@ -242,7 +260,10 @@ class RateLimiter:
             self._global = 0
 
     def allow_api(self, key: str) -> bool:
-        """Token bucket: ``api_rate`` requests per second per session."""
+        """Token bucket: ``api_rate`` requests per second per session.
+
+        :param key: the session the request belongs to.
+        """
         now = self._clock()
         with self._lock:
             tokens, last = self._buckets.get(key, (self._rate, now))

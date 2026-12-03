@@ -244,7 +244,10 @@ class CropGeometry:
 
     @classmethod
     def from_json(cls, text: Any) -> "CropGeometry":
-        """The geometry a ``geometry`` column value names (JSON text, a mapping or a geometry)."""
+        """The geometry a ``geometry`` column value names (JSON text, a mapping or a geometry).
+
+        :param text: a ``geometry`` column value.
+        """
         if isinstance(text, CropGeometry):
             return text
         data = json.loads(text) if isinstance(text, (str, bytes)) else dict(text)
@@ -3306,12 +3309,19 @@ def _set_rows(project: Any, where: str = "", params: Sequence[Any] = ()) -> List
 
 
 def crop_set_names(project: Any) -> List[str]:
-    """The names of the crop sets a project holds, sorted."""
+    """The names of the crop sets a project holds, sorted.
+
+    :param project: the project folder.
+    """
     return sorted({str(r["set_name"]) for r in _set_rows(project)})
 
 
 def read_crop_set(project: Any, name: str) -> List[Dict[str, Any]]:
-    """The rows of one crop set, ready for :func:`read_crops` (cut on read, or from the set's own pools)."""
+    """The rows of one crop set, ready for :func:`read_crops` (cut on read, or from the set's own pools).
+
+    :param project: the project folder.
+    :param name: the crop set name.
+    """
     return _set_rows(project, "set_name = ?", [str(name)])
 
 

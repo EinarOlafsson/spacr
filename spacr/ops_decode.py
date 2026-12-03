@@ -1991,6 +1991,10 @@ def vote_field_guides(objects, targets, distances, quality, rule, *, gaps=None, 
     only count: no per-call dict is built.
 
     :param objects: as :func:`vote_field`; the other parameters too.
+    :param targets: the matched barcode of each read.
+    :param distances: each read's distance from its target.
+    :param quality: each read's quality.
+    :param rule: the decode rule, as in :func:`vote_field`.
     :returns: ``(objects, guides)`` of the calls, in ascending object order.
     """
     vote, keep, _short = _array_vote(objects, targets, distances, quality, rule, gaps=gaps,

@@ -317,6 +317,10 @@ def crop_objects(array: np.ndarray, mask: np.ndarray, labels: Sequence[int], *,
     :func:`crop_object` for every label of ``labels``, in that order, with the
     same checks; an object that is not there gives None. The cut is
     :func:`spacr.crop_store.cut_array` (item 1076), seen as float32.
+    :param array: the merged field, channels last.
+    :param mask: the label image the objects are read from.
+    :param labels: the label values to cut, in output order.
+    :param channels: the channels of ``array`` each crop keeps.
     """
     if shape not in CROP_SHAPES:
         raise CropSourceError(

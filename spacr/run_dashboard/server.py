@@ -113,7 +113,10 @@ class DashboardContext:
     # -------------------------------------------------- allowed names ---
 
     def allow_host(self, host: str) -> None:
-        """Accept requests addressed to ``host``."""
+        """Accept requests addressed to ``host``.
+
+        :param host: a Host header value to accept.
+        """
         self.hosts.add(host.lower().strip("[]"))
 
     def origins(self) -> Set[str]:
@@ -160,7 +163,11 @@ class DashboardContext:
         return True
 
     def log(self, request: web.Request, status: int) -> None:
-        """One JSON line in ``access.log``: no cookies, no query, no body."""
+        """One JSON line in ``access.log``: no cookies, no query, no body.
+
+        :param request: the request answered.
+        :param status: the HTTP status sent.
+        """
         line = json.dumps({
             "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.clock())),
             "ip": _client_ip(request, self), "method": request.method,

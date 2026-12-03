@@ -48,7 +48,10 @@ class EventHub:
         return seq
 
     def since(self, seq: int) -> List[Dict[str, Any]]:
-        """Every kept event newer than ``seq``, oldest first."""
+        """Every kept event newer than ``seq``, oldest first.
+
+        :param seq: the last sequence number the client has.
+        """
         with self._lock:
             return [{"seq": s, "kind": k, "data": d} for s, k, d in self._events if s > seq]
 

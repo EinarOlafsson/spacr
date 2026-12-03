@@ -348,6 +348,9 @@ def set_provenance(writer: Any, set_name: str, well: str,
     other weights is the guard's business, not the store's.
 
     :param writer: a :class:`spacr.image_store.PlateWriter`.
+    :param set_name: the label set, such as ``final``.
+    :param well: the well the masks belong to.
+    :param provenance: the provenance dict to store.
     """
     from .image_store import _ledger_lock
 
@@ -366,6 +369,7 @@ def read_provenance(store: str, set_name: str = SET_FINAL,
     """The provenance :func:`set_provenance` stored, ``{well: provenance}``.
 
     :param well: one well, or every well of the set when None.
+    :param store: the plate store path.
     """
     node = ((_root_attrs(store).get("label_sets") or {}).get(set_name) or {}).get("wells") or {}
     return {str(w): dict(v["provenance"]) for w, v in node.items()

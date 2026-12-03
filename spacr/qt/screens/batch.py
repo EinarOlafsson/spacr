@@ -150,7 +150,10 @@ class DragHandle(QWidget):
         self.setToolTip(tr("Drag to move this job."))
 
     def paintEvent(self, _event) -> None:  # noqa: N802 - Qt name
-        """Paint the bars, dimmed while the handle is disabled."""
+        """Paint the bars, dimmed while the handle is disabled.
+
+        :param _event: the Qt paint event (unused).
+        """
         painter = QPainter(self)
         colour = QColor("#FFFFFF")
         colour.setAlphaF(1.0 if self.isEnabled() else 0.4)
@@ -160,14 +163,20 @@ class DragHandle(QWidget):
             painter.drawRect(2, n * 5, 10, 2)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt name
-        """Remember where the press began."""
+        """Remember where the press began.
+
+        :param event: the Qt mouse event.
+        """
         if event.button() == Qt.LeftButton and self.isEnabled():
             self._press = event.position().toPoint()
             self.setCursor(Qt.ClosedHandCursor)
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802 - Qt name
-        """Start a drag once the pointer has moved far enough."""
+        """Start a drag once the pointer has moved far enough.
+
+        :param event: the Qt mouse event.
+        """
         from PySide6.QtWidgets import QApplication
 
         if (self._press is None or not (event.buttons() & Qt.LeftButton)
@@ -178,7 +187,10 @@ class DragHandle(QWidget):
         self.start_drag()
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt name
-        """End a press that never became a drag."""
+        """End a press that never became a drag.
+
+        :param event: the Qt mouse event.
+        """
         self._press = None
         self.setCursor(Qt.OpenHandCursor)
         super().mouseReleaseEvent(event)
@@ -329,7 +341,12 @@ class JobRow(QFrame):
             else tr("No changes"))
 
     def status_text(self, job: bt.Job, running: bool, waiting: bool) -> str:
-        """The words in the status label for ``job``."""
+        """The words in the status label for ``job``.
+
+        :param job: the job the row shows.
+        :param running: whether this job is the one running.
+        :param waiting: whether the queue is waiting to start it.
+        """
         if running:
             return tr("Running") + " " + bt.fmt_duration(job.elapsed_s)
         if waiting:
@@ -359,14 +376,20 @@ class JobRow(QFrame):
         self.style().polish(self)
 
     def tick(self, job: bt.Job) -> None:
-        """Update the elapsed time of a running job, and only that label."""
+        """Update the elapsed time of a running job, and only that label.
+
+        :param job: the running job.
+        """
         if self._controller.running_id() == job.id:
             self.status_label.setText(self.status_text(job, True, False))
 
     # --------------------------------------------------------------- actions
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt name
-        """Select this row."""
+        """Select this row.
+
+        :param event: the Qt mouse event.
+        """
         self.clicked.emit(self.job_id)
         super().mousePressEvent(event)
 
@@ -496,21 +519,30 @@ class JobList(QScrollArea):
     # ----------------------------------------------------------- dragging
 
     def dragEnterEvent(self, event) -> None:  # noqa: N802 - Qt name
-        """Accept a job being moved; ignore everything else."""
+        """Accept a job being moved; ignore everything else.
+
+        :param event: the Qt drag event.
+        """
         if event.mimeData().hasFormat(JOB_MIME):
             event.acceptProposedAction()
         else:
             event.ignore()
 
     def dragMoveEvent(self, event) -> None:  # noqa: N802 - Qt name
-        """Follow a job being moved; ignore everything else."""
+        """Follow a job being moved; ignore everything else.
+
+        :param event: the Qt drag event.
+        """
         if event.mimeData().hasFormat(JOB_MIME):
             event.acceptProposedAction()
         else:
             event.ignore()
 
     def dragLeaveEvent(self, event) -> None:  # noqa: N802 - Qt name
-        """Forget the drop marker."""
+        """Forget the drop marker.
+
+        :param event: the Qt drag event.
+        """
         self._drop_index = -1
         super().dragLeaveEvent(event)
 
@@ -530,7 +562,10 @@ class JobList(QScrollArea):
         return index
 
     def dropEvent(self, event) -> None:  # noqa: N802 - Qt name
-        """Move the dragged job; anything but a job is ignored."""
+        """Move the dragged job; anything but a job is ignored.
+
+        :param event: the Qt drop event.
+        """
         mime = event.mimeData()
         if not mime.hasFormat(JOB_MIME):
             event.ignore()
@@ -656,6 +691,8 @@ class JobSettingsTableDialog(QDialog):
     def edit(self, key: str, text: str) -> bool:
         """Type ``text`` into the value cell of ``key``, as a person would.
 
+        :param key: the setting to edit.
+        :param text: the text typed into its cell.
         :returns: True when the value was accepted (it is saved by :meth:`apply`).
         """
         row = self.row_of(key)
@@ -818,6 +855,8 @@ class JobQueueScreen(QWidget):
 
         Every message of the queue (refusals, problems, job output) goes to the
         console, so it must not start folded away.
+
+        :param event: the Qt show event.
         """
         super().showEvent(event)
         if not getattr(self, "_console_opened", False):
@@ -830,6 +869,8 @@ class JobQueueScreen(QWidget):
         Its worker thread belongs to the controller, a child of this screen;
         deleting the screen while that thread runs would destroy a running
         ``QThread``. A queue handed in by the window is left running.
+
+        :param event: the Qt close event.
         """
         if self._owns_controller:
             self._controller.shutdown()

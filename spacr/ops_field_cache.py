@@ -57,23 +57,35 @@ def _stored(path: str) -> bool:
 
 
 def field_cache_exists(path: Optional[str]) -> bool:
-    """Whether a field cache is in the store or a legacy ``.npz``."""
+    """Whether a field cache is in the store or a legacy ``.npz``.
+
+    :param path: the legacy ``.npz`` path of the field cache, or None.
+    """
     return bool(path) and (_stored(str(path)) or os.path.isfile(str(path)))
 
 
 def cache_folder_exists(folder: str) -> bool:
-    """Whether a cache folder holds a store group or a legacy folder."""
+    """Whether a cache folder holds a store group or a legacy folder.
+
+    :param folder: the cache folder.
+    """
     return os.path.isdir(_group_dir(folder)) or os.path.isdir(folder)
 
 
 def cache_source(folder: str) -> str:
-    """The location a cache folder is read from: the store group when it exists, else the folder."""
+    """The location a cache folder is read from: the store group when it exists, else the folder.
+
+    :param folder: the cache folder.
+    """
     group = _group_dir(folder)
     return group if os.path.isdir(group) else os.path.abspath(folder)
 
 
 def field_cache_sites(folder: str) -> List[int]:
-    """The sites a cache folder holds, in order (store and legacy ``.npz``)."""
+    """The sites a cache folder holds, in order (store and legacy ``.npz``).
+
+    :param folder: the cache folder.
+    """
     sites = set()
     group = _group_dir(folder)
     if os.path.isdir(group):
@@ -88,7 +100,10 @@ def field_cache_sites(folder: str) -> List[int]:
 
 
 class FieldCache(Mapping):
-    """One stored field's arrays, read lazily; ``.files`` and ``with`` as an ``NpzFile``."""
+    """One stored field's arrays, read lazily; ``.files`` and ``with`` as an ``NpzFile``.
+
+    :param path: the legacy cache path of the field; its store directory is read.
+    """
 
     def __init__(self, path: str):
         """Open the stored field cache of ``path`` read only."""

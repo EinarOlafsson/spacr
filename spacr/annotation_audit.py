@@ -636,6 +636,7 @@ def audit_project(root: str, *, merged: Optional[str] = None,
                   ) -> Dict[str, Any]:
     """Audit every set found under ``root``.
 
+    :param root: the folder searched for annotation and training sets.
     :returns: ``{"root", "sets": [...]}``; ``sets`` is empty when none exist.
     """
     sets = [audit_set(e, merged=merged, options=options)
@@ -646,7 +647,10 @@ def audit_project(root: str, *, merged: Optional[str] = None,
 # ------------------------------------------------------------------ the CLI
 
 def render_text(result: Mapping[str, Any], limit: int = 10) -> str:
-    """A human-readable report."""
+    """A human-readable report.
+
+    :param result: what :func:`audit_project` returned.
+    """
     lines = [f"audit of {result['root']}"]
     if not result["sets"]:
         lines.append("  no annotation or training sets found")
