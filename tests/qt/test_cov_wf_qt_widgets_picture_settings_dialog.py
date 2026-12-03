@@ -134,7 +134,9 @@ class TestTheCropSourceWiringSurvivesAnUnexpectedControl:
             return real(key, source=source, frame=frame)
 
         monkeypatch.setattr(ps, "offered_values", no_modes)
-        typed = _dialog(qtbot)
+        # The shipped crop_source default is ome-zarr since 649ebb8aca, so
+        # the PNG window this checks is opened on a PNG source explicitly.
+        typed = _dialog(qtbot, values={"crop_source": ps.LOAD_IMAGES})
         monkeypatch.setattr(ps, "offered_values", real)
         chosen = _dialog(qtbot)
 
