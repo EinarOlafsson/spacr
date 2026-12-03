@@ -746,6 +746,7 @@ class GraphCanvas(LinkedView, QWidget):
         self._plot_scroll = QScrollArea(self)
         self._plot_scroll.setWidgetResizable(True)
         self._plot_scroll.setFrameShape(QFrame.NoFrame)
+        self._plot_scroll.viewport().setAutoFillBackground(False)
         self._plot_scroll.setWidget(self._canvas)
         outer.addWidget(self._plot_scroll, 1)
 
