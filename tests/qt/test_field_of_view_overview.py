@@ -1261,7 +1261,9 @@ def test_measurements_report_real_unsupported_pixels_and_shape_mismatch(tmp_path
         tifffile.imwrite(tmp_path / "plate1_A01_F1_C1.tif", np.arange(20, dtype=np.uint16).reshape(4, 5))
         tifffile.imwrite(tmp_path / "plate1_A01_F1_C2.tif", np.arange(12, dtype=np.uint16).reshape(3, 4))
         channels = (1, 2)
-        expected_error = "Selected channels must have matching image sizes."
+        # 420c3d0615 added the recovery step to the overview errors.
+        expected_error = ("Selected channels must have matching image sizes.\n\n"
+                          "Select channels with matching pixel dimensions, then refresh the preview.")
     field, = browser._overview_index(tmp_path)
     record = browser._overview_measurement(field, channels)
     assert record["status"] == "error" and record["error"] == browser.tr(expected_error)
@@ -1313,7 +1315,8 @@ def test_invalid_editable_display_choices_reach_field_and_export_guards(plate_im
         dialog.normalise.setChecked(True)
         dialog.low.setValue(90)
         dialog.high.setValue(10)
-        expected = browser.tr("The lower percentile must be below the upper percentile.")
+        expected = browser.tr("The lower percentile must be below the upper percentile.\n\n"
+                              "Enter a lower percentile below the upper percentile, then refresh the preview.")
     try:
         item = dialog.fields.item(0)
         qtbot.mouseClick(dialog.fields.viewport(), browser.Qt.LeftButton,
