@@ -498,7 +498,7 @@ def annotation_sets(project: str) -> List[AnnotationSet]:
         names = []
     if os.path.isfile(database):
         try:
-            with contextlib.closing(sqlite3.connect(f"file:{database}?mode=ro", uri=True)) as probe:
+            with contextlib.closing(sqlite3.connect(f"file:{database}?mode=ro", uri=True, timeout=30)) as probe:
                 names = sorted(set(names) | {r[0] for r in probe.execute(
                     "select name from sqlite_master where type = 'table'")
                     if _TABLE_SUFFIX.match(str(r[0]))})

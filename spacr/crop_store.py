@@ -3355,7 +3355,7 @@ def legacy_database_problem(project: Any) -> Optional[str]:
     if legacy is None:
         return None
     try:
-        with contextlib.closing(sqlite3.connect(f"file:{legacy}?mode=ro", uri=True)) as probe:
+        with contextlib.closing(sqlite3.connect(f"file:{legacy}?mode=ro", uri=True, timeout=30)) as probe:
             held = probe.execute("select count(*) from sqlite_master where type = 'table'").fetchone()[0]
     except sqlite3.Error:
         return None

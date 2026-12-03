@@ -148,7 +148,7 @@ def _table_counts(db: Path) -> Dict[str, int]:
     from .measure import _measure_store_tables
 
     counts: Dict[str, int] = {}
-    with contextlib.closing(sqlite3.connect(str(db))) as con:
+    with contextlib.closing(sqlite3.connect(str(db), timeout=30)) as con:
         for name in _measure_store_tables(str(db)):
             quoted = '"' + name.replace('"', '""') + '"'
             columns = [row[1] for row in con.execute(f"PRAGMA table_info({quoted})")]

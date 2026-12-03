@@ -7005,7 +7005,7 @@ def migrate_sqlite(db, *, settings: Optional[Mapping[str, Any]] = None
     import contextlib
     import sqlite3
 
-    with contextlib.closing(sqlite3.connect(found)) as con:
+    with contextlib.closing(sqlite3.connect(found, timeout=30)) as con:
         for name in names:
             quoted = '"' + name.replace('"', '""') + '"'
             columns = [row[1] for row in con.execute(f"PRAGMA table_info({quoted})")]
