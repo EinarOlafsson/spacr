@@ -1211,9 +1211,12 @@ def _scn_recompute_from_merged_sequential(tmp_path, panel_calls, monkeypatch, ca
     _obs.append(_seen((seen[0][5]), (seen[0][5] == PATHOGEN_CHAN)))
     assert "adjusted_infected" in out.columns
     _obs.append(_seen(("adjusted_infected" in out.columns), ("adjusted_infected" in out.columns)))
-    # DB was created from scratch
-    with sqlite3.connect(src / "measurements" / "measurements.db") as con:
-        stored = pd.read_sql_query(f"SELECT * FROM {TABLE}", con)
+    # The project's measurements were created from scratch; since S4
+    # (79dae56f9d) a fresh project holds them in its spaCR store, so they are
+    # read through measurement_store.
+    from spacr import measurement_store
+
+    stored = measurement_store.read(src / "measurements" / "measurements.db", TABLE)
     assert len(stored) == 15 * 2 * 2 * 4       # cells x classes x wells x frames
     _obs.append(_seen((len(stored)), (len(stored) == 15 * 2 * 2 * 4)))
     return _obs
@@ -1292,8 +1295,12 @@ def _scn_db_reuse_with_missing_table_recomputes(tmp_path, panel_calls, monkeypat
     out = tl.automated_motility_assay(settings)
 
     txt = capsys.readouterr().out
-    assert "Failed to reuse existing measurements" in txt
-    _obs.append(_seen(("Failed to reuse existing measurements" in txt), ("Failed to reuse existing measurements" in txt)))
+    # Reading a table the project does not hold gives an empty table since
+    # the store readers (S4, 79dae56f9d) rather than an SQL error, so the
+    # run says it is recomputing for that reason; either way it recomputes.
+    reused_nothing = "recomputing from merged .npy files" in txt
+    assert reused_nothing
+    _obs.append(_seen(reused_nothing, reused_nothing))
     assert not out.empty
     _obs.append(_seen((not out.empty), (not out.empty)))
     return _obs
