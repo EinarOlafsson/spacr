@@ -1457,6 +1457,10 @@ def _conformed_part(path: str, reference, table: str) -> None:
                     continue
                 column = data.column(field.name)
                 if column.type != field.type:
+                    if (pa.types.is_integer(field.type)
+                            and pa.types.is_floating(column.type)):
+                        column = pc.if_else(pc.is_nan(column), pa.scalar(
+                            None, column.type), column)
                     try:
                         column = pc.cast(column, field.type, safe=True)
                     except (pa.ArrowInvalid,
@@ -1495,43 +1499,235 @@ def _columns_rows(table: str, schema, version) -> List[tuple]:
     return rows
 
 
-def _reconcile(conn, project: str, manifests: List[tuple]) -> Dict[str, Any]:
-    """Make every new Parquet part of a table have the table's one schema.
+#: The columns the store adds to a key table; they are not the main table's.
+_KEY_EXTRA = ("_part", "_row_group", "_group_row")
 
-    The reference is the first registered part of the table that this
-    batch does not replace, or else the first new part. A new part with
-    another schema is rewritten to it when that is lossless and refused
-    otherwise. Each entry gets its ``schema_digest``; the reference schema
-    of every table touched is returned.
+
+def _identifier_column(name: str, key_columns) -> bool:
+    """Whether ``name`` names an object, so it stays integer (item 1132b).
+
+    The table's key columns, the crop pointer and ``id`` / ``*_id`` columns
+    are identifiers; every other numeric column is a measurement.
+    """
+    return (name in set(key_columns) or name in _POINTER or name == "id"
+            or name.endswith("_id"))
+
+
+def _promoted_type(declared, found, identifier: bool):
+    """The one type a column takes when two parts hold it as ``declared`` and ``found``.
+
+    Item 1132b: the type follows the column, never the data of one part.
+    Two numeric types meet at the narrowest type that holds both exactly
+    (an int64 and a float64 measurement are float64, a nullable numeric); an
+    identifier stays integer, a float part's values are cast to it (NaN
+    becomes null, a fractional value refuses). A null-typed (all-null)
+    column takes the other type. Any other difference keeps ``declared``,
+    and the exact cast in :func:`_conformed_part` decides.
+    """
+    pa = _require("pyarrow")
+    if declared == found:
+        return declared
+    if pa.types.is_null(declared):
+        return found
+    if pa.types.is_null(found):
+        return declared
+
+    def numeric(kind):
+        return pa.types.is_integer(kind) or pa.types.is_floating(kind)
+
+    if not (numeric(declared) and numeric(found)):
+        return declared
+    dtypes = [np.dtype(t.to_pandas_dtype()) for t in (declared, found)]
+    integers = [d for d in dtypes if d.kind in "iu"]
+    if identifier and integers:
+        out = (integers[0] if len(integers) == 1
+               else np.promote_types(*integers))
+        if out.kind not in "iu":
+            out = np.dtype("int64")
+    else:
+        out = np.promote_types(*dtypes)
+    return pa.from_numpy_dtype(out)
+
+
+def _declared_schema(first, schemas, key_columns):
+    """``first`` with each column promoted to hold every schema's type of it."""
+    pa = _require("pyarrow")
+    fields = {f.name: f for f in first}
+    for schema in schemas:
+        for field in schema:
+            held = fields.get(field.name)
+            if held is None:
+                continue
+            kind = _promoted_type(held.type, field.type, _identifier_column(
+                field.name, key_columns))
+            if kind != held.type:
+                fields[field.name] = held.with_type(kind)
+    return pa.schema([fields[n] for n in first.names])
+
+
+def _rebuilt_keys(project: str, path: str, main_path: str, names, main_schema,
+                  reference) -> None:
+    """Write one new part's key table again with ``names``, read from its main part.
+
+    The key table's columns are the table's first-seen key columns, in
+    their declared types, whatever the part's own dtypes made of them
+    (item 1132b). ``_part``, ``_row_group`` and ``_group_row`` are kept.
+    """
+    pa = _require("pyarrow")
+    pq = _require("pyarrow.parquet")
+    old = pq.read_table(path)
+    from_main = [n for n in names if n in main_schema.names]
+    main = (pq.read_table(main_path, columns=from_main) if from_main
+            else None)
+    arrays, fields = [], []
+    for name in names:
+        if name in from_main:
+            column = main.column(name)
+        elif name in old.column_names:
+            column = old.column(name)
+        else:
+            column = pa.nulls(old.num_rows, reference.field(name).type)
+        arrays.append(column)
+        fields.append(pa.field(name, column.type))
+    for name in _KEY_EXTRA:
+        arrays.append(old.column(name))
+        fields.append(old.schema.field(name))
+    keys = pa.Table.from_arrays(arrays, schema=pa.schema(fields))
+    temporary = f"{path}.tmp-{uuid.uuid4().hex}"
+    pq.write_table(keys, temporary, compression="zstd",
+                   row_group_size=_KEYS_GROUP_ROWS, write_statistics=True)
+    _fsync(temporary)
+    os.replace(temporary, path)
+
+
+def _widen_registered(conn, project: str, rel: str, declared, table: str,
+                      widened: List[tuple]) -> None:
+    """Rewrite one registered part to the table's declared schema (item 1132b).
+
+    Only a lossless widening reaches a registered part (an int column of a
+    measurement that a later part holds as float, an int8 that a later part
+    needs as int16). The old file is kept beside it until the catalog
+    commits; ``widened`` collects ``(path, backup)`` so a failed commit puts
+    it back. Its catalog row gets the new fingerprint and schema digest.
+    """
+    import shutil
+
+    full = os.path.join(project, rel)
+    backup = f"{full}.tmp-widen-{uuid.uuid4().hex}"
+    try:
+        os.link(full, backup)
+    except OSError:
+        shutil.copy2(full, backup)
+    widened.append((full, backup))
+    _conformed_part(full, declared, table)
+    found = _fingerprint(full)
+    conn.execute(
+        "UPDATE spacr_files SET sha256 = ?, bytes = ?, mtime_ns = ?, "
+        "content_digest = ?, schema_digest = ? WHERE path = ?",
+        [found["sha256"], int(found["bytes"]), int(found["mtime_ns"]),
+         found["sha256"], _schema_digest(declared), rel])
+
+
+def _reconcile(conn, project: str, manifests: List[tuple],
+               widened: Optional[List[tuple]] = None) -> Dict[str, Any]:
+    """Make every Parquet part of a table have the table's one schema.
+
+    Item 1132b: a column's table and type follow its NAME and the table's
+    declared schema, never the dtype one part's data happened to give it.
+    The declared schema starts from the first registered part of the table
+    that this batch does not replace (or else the first new part) and each
+    column is promoted to hold every part's type of it
+    (:func:`_promoted_type`: measurements widen, identifiers stay integer).
+    New parts are cast to it exactly (a value that does not fit refuses);
+    registered parts that are narrower are widened losslessly
+    (:func:`_widen_registered`). A key table keeps the table's first-seen
+    key columns, so a column that is int in one part and float in another
+    no longer moves between the key table and the float columns; a new
+    part whose types changed gets its row-major copy written again. Each
+    entry gets its ``schema_digest``; the declared schema of every table
+    touched is returned.
     """
     pq = _require("pyarrow.parquet")
+    widened = [] if widened is None else widened
     replaced = set()
     for _path, manifest in manifests:
         for name in (manifest["table"], _keys_name(manifest["table"]),
                      _rows_name(manifest["table"])):
             replaced.add((name, manifest["plate"], manifest["well"]))
-    reference: Dict[str, Any] = {}
+    groups: Dict[str, List[tuple]] = {}
     for _path, manifest in manifests:
         for entry in manifest["files"]:
-            if entry["kind"] != "parquet":
-                continue
-            name = entry.get("table", manifest["table"])
-            full = os.path.join(project, entry["path"])
-            schema = pq.read_schema(full).remove_metadata()
-            if name not in reference:
-                other = [r[0] for r in conn.execute(
-                    "SELECT path, plate, well FROM spacr_files WHERE "
-                    "table_name = ? AND kind = 'parquet' ORDER BY plate, "
-                    "well, path", [name]).fetchall()
-                    if (name, r[1], r[2]) not in replaced]
-                reference[name] = (
-                    pq.read_schema(os.path.join(project, other[0]))
-                    .remove_metadata() if other else schema)
-            if not _same_columns(schema, reference[name]):
-                _conformed_part(full, reference[name], name)
+            if entry["kind"] == "parquet":
+                groups.setdefault(entry.get("table", manifest["table"]),
+                                  []).append((manifest, entry))
+    order = ([n for n in groups if not n.endswith(_KEYS)]
+             + [n for n in groups if n.endswith(_KEYS)])
+    reference: Dict[str, Any] = {}
+    changed: set = set()
+    for name in order:
+        entries = groups[name]
+        held = [r[0] for r in conn.execute(
+            "SELECT path, plate, well FROM spacr_files WHERE "
+            "table_name = ? AND kind = 'parquet' ORDER BY plate, "
+            "well, path", [name]).fetchall()
+            if (name, r[1], r[2]) not in replaced]
+        first_path = (os.path.join(project, held[0]) if held
+                      else os.path.join(project, entries[0][1]["path"]))
+        first = pq.read_schema(first_path).remove_metadata()
+        if name.endswith(_KEYS):
+            main = name[:-len(_KEYS)]
+            names = [n for n in first.names if n not in _KEY_EXTRA]
+            for manifest, entry in entries:
+                full = os.path.join(project, entry["path"])
+                own = pq.read_schema(full).remove_metadata()
+                mine = [n for n in own.names if n not in _KEY_EXTRA]
+                main_entry = next((e for e in manifest["files"]
+                                   if e["kind"] == "parquet"
+                                   and e.get("table", manifest["table"])
+                                   == main), None)
+                if main_entry is None or main not in reference or (
+                        mine == names and id(manifest) not in changed):
+                    continue
+                _rebuilt_keys(project, full,
+                              os.path.join(project, main_entry["path"]),
+                              names, reference[main], first)
                 entry.update(_fingerprint(full))
-                schema = reference[name]
-            entry["schema_digest"] = _schema_digest(schema)
+        key_columns = sorted({c for m, _e in entries
+                              for c in (m.get("key_columns") or ())})
+        schemas = [pq.read_schema(os.path.join(project, e["path"]))
+                   .remove_metadata() for _m, e in entries]
+        held_schemas = [pq.read_schema(os.path.join(project, rel))
+                        .remove_metadata() for rel in held]
+        declared = _declared_schema(first, held_schemas + schemas,
+                                    key_columns)
+        for (manifest, entry), schema in zip(entries, schemas):
+            if not _same_columns(schema, declared):
+                full = os.path.join(project, entry["path"])
+                _conformed_part(full, declared, name)
+                entry.update(_fingerprint(full))
+                changed.add(id(manifest))
+            entry["schema_digest"] = _schema_digest(declared)
+        for rel, schema in zip(held, held_schemas):
+            if not _same_columns(schema, declared):
+                _widen_registered(conn, project, rel, declared, name, widened)
+        reference[name] = declared
+    for _path, manifest in manifests:
+        if id(manifest) not in changed:
+            continue
+        main_entry = next((e for e in manifest["files"]
+                           if e["kind"] == "parquet"
+                           and e.get("table", manifest["table"])
+                           == manifest["table"]), None)
+        for index, entry in enumerate(manifest["files"]):
+            if (main_entry is None or entry["kind"] != "zarr"
+                    or entry.get("table") != _rows_name(manifest["table"])):
+                continue
+            _remove(os.path.join(project, entry["path"]))
+            manifest["files"][index] = _write_row_copy(
+                project, manifest["table"], pq.ParquetFile(
+                    os.path.join(project, main_entry["path"])),
+                main_entry["path"], manifest.get("key_columns") or (),
+                uuid.uuid4().hex)
     return reference
 
 
@@ -1649,6 +1845,7 @@ def _commit_manifests(project: str, run, manifests, tables) -> Dict[str, Any]:
     pa = _require("pyarrow")
     conn = _connect(os.path.join(project, CATALOG))
     superseded: List[str] = []
+    widened: List[tuple] = []
     try:
         conn.execute("BEGIN TRANSACTION")
         for ddl in _REGISTRY_DDL:
@@ -1664,7 +1861,7 @@ def _commit_manifests(project: str, run, manifests, tables) -> Dict[str, Any]:
                 [str(run.get("run_id")), str(run.get("started_at") or _now()),
                  str(version), json.dumps(run.get("settings") or {},
                                           default=str, sort_keys=True)])
-        reference = _reconcile(conn, project, manifests)
+        reference = _reconcile(conn, project, manifests, widened)
         keep, dropped = _stage(manifests)
         superseded.extend(dropped)
         rows = []
@@ -1736,9 +1933,13 @@ def _commit_manifests(project: str, run, manifests, tables) -> Dict[str, Any]:
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")
+        for full, backup in reversed(widened):
+            os.replace(backup, full)
         raise
     finally:
         conn.close()
+    for _full, backup in widened:
+        _remove(backup)
     _write_version(project)
     still = _registered_paths(project)
     for rel in superseded:
@@ -2724,6 +2925,7 @@ class Store:
         groups = keyed.column("_row_group").to_numpy().astype(np.int64)
         rows = keyed.column("_group_row").to_numpy().astype(np.int64)
         float_columns: Dict[str, Any] = {}
+        covered: Dict[str, Any] = {}
         types: Dict[str, Any] = {}
         for rel in sorted(set(parts)):
             mine = np.flatnonzero(parts == rel)
@@ -2749,10 +2951,22 @@ class Store:
                 column = float_columns.setdefault(
                     name, np.full(len(parts), np.nan, dtype=matrix.dtype))
                 column[mine] = matrix[:, position]
+                covered.setdefault(name, np.zeros(len(parts), dtype=bool))[
+                    mine] = True
         present = {name: i for i, name in enumerate(keyed.column_names)}
         arrays = []
         for name in columns:
-            if name in float_columns:
+            if name in float_columns and name in present and not bool(
+                    covered[name].all()):
+                # Item 1132b: a part written while the column was an
+                # integer holds it in its key table, not in its copy.
+                values = float_columns[name].astype(np.float64)
+                gaps = ~covered[name]
+                values[gaps] = keyed.column(present[name]).to_numpy(
+                    zero_copy_only=False).astype(np.float64)[gaps]
+                arrays.append(pa.array(values, from_pandas=True
+                                       ).cast(types[name]))
+            elif name in float_columns:
                 arrays.append(pa.array(float_columns[name], from_pandas=True
                                        ).cast(types[name]))
             elif name in present:
