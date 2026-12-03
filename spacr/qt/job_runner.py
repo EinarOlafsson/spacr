@@ -108,6 +108,30 @@ def shutdown_all(timeout_ms: int = SHUTDOWN_BUDGET_MS) -> int:
     return asked
 
 
+def _final_exception(text: str) -> str:
+    """Return a traceback's final exception on one line; other text unchanged.
+
+    An error message with a recovery step is two paragraphs (the problem,
+    then what to do, since 420c3d0615). Reporting only a traceback's last
+    line showed the recovery step and dropped the problem itself, so the
+    whole final exception is joined onto one line instead.
+
+    :param text: a worker's error output, usually ``traceback.format_exc()``.
+    :returns: ``"Type: problem recovery"`` for a traceback; ``text`` itself
+        when it holds no ``File`` frame.
+    """
+    lines = str(text).rstrip().splitlines()
+    frames = [i for i, line in enumerate(lines) if line.startswith("  File ")]
+    if not frames:
+        return text
+    tail = lines[frames[-1] + 1:]
+    start = 0
+    while start < len(tail) and (not tail[start].strip() or tail[start][:1].isspace()):
+        start += 1
+    block = [line.strip() for line in tail[start:] if line.strip()]
+    return " ".join(block) if block else text
+
+
 def _forget_deliveries(runner_ref) -> None:
     """Drop a destroyed runner's pending deliveries and its busy flag.
 
@@ -320,11 +344,13 @@ class JobRunner(QObject):
     def _on_worker_error_text(self, text: str, event_id: str = "") -> None:
         """Report a worker failure given as raw text.
 
-        :param text: the worker's error output. The last non-blank line is what
-            is shown -- for a traceback that is the exception itself -- and an
-            entirely blank one still reports something rather than nothing.
+        :param text: the worker's error output. For a traceback the whole final
+            exception is shown on one line (see :func:`_final_exception`);
+            otherwise the last non-blank line, and an entirely blank one still
+            reports something rather than nothing.
         """
         self._spacr_error_occurrence = event_id
+        text = _final_exception(text)
         lines = str(text).strip().splitlines()
         self.job_failed.emit(lines[-1].strip() if lines else "unknown error")
 
