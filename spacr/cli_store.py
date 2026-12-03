@@ -98,8 +98,15 @@ def build_parser() -> argparse.ArgumentParser:
     reown.add_argument("--centroid", default=None,
                        choices=("nucleus_linked", "linked", "linked_970", "per_copy"),
                        help="ops_cross_field_owner_centroid; today's default by default")
+    reown.add_argument("--settings", default=None,
+                       help="the run's OPS settings as a JSON file (channels, flat field, "
+                            "measurement options) for the seam rescue (item 1139)")
+    reown.add_argument("--phenotype-source", default=None,
+                       help="the phenotype tile folder the rescue measures rescued cells from; "
+                            "the settings file's phenotype_source by default")
     reown.add_argument("--dry-run", action="store_true",
-                       help="count the owners that would change per well; write nothing")
+                       help="count the owners that would change per well and the seam cells "
+                            "that would be rescued (from the stored masks only); write nothing")
     reown.add_argument("--json", action="store_true",
                        help="print one machine-readable JSON document")
     return parser
@@ -157,8 +164,15 @@ def _run_other(args) -> int:
             elif command == "reown-fields":
                 from .ops_engine import reown_cross_field
 
-                chosen = ({"ops_cross_field_owner_centroid": args.centroid}
-                          if args.centroid else None)
+                chosen = {}
+                if args.settings:
+                    with open(args.settings, encoding="utf-8") as handle:
+                        chosen.update(json.load(handle))
+                if args.centroid:
+                    chosen["ops_cross_field_owner_centroid"] = args.centroid
+                if args.phenotype_source:
+                    chosen["phenotype_source"] = args.phenotype_source
+                chosen = chosen or None
                 result = reown_cross_field(args.run_folder, wells=args.well,
                                            db=args.db, settings=chosen,
                                            dry_run=args.dry_run)

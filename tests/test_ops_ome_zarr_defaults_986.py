@@ -73,7 +73,9 @@ def test_new_ops_defaults_match_old_saved_outputs_and_resume(tmp_path, models, m
     for site in old_masks:
         old = ops_engine._ph_read_masks(old_masks[site])
         new = ops_engine._ph_read_masks(new_masks[site])
-        assert set(old) == set(new) == {"nuclei", "cells"}
+        # Item 1139 (schema 1005): both runs keep the raw masks too.
+        assert set(old) == set(new) == {"nuclei", "cells", "nuclei_raw",
+                                        "cells_raw"}
         for role in old:
             assert old[role].dtype == new[role].dtype
             np.testing.assert_array_equal(old[role], new[role])

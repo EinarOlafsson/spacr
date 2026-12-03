@@ -282,6 +282,11 @@ default after a higher-numbered item takes the next free number:
   centre, so registration error between copies could pick a farther field)
   and reproduce their owners. Numbers 966 to 969 belong to other items.
 
+- 1005 (item 1139, the seam rescue): ``ops_store_raw_masks`` is on, so a
+  new run keeps ``nuclei_raw`` and ``cells_raw`` and a cell missed by its
+  nearest field can be moved in and paired with the raw nucleus the pairing
+  dropped there. Files stamped before 1005 keep the raw masks off.
+
 - 1004 (items 1137 and 1137b, seam owner by the nucleus centre):
   ``ops_cross_field_owner_centroid`` is ``'nucleus_linked'``, the field whose
   centre is nearest the mean of the cell's uncut nucleus copies (all copies

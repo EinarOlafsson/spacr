@@ -195,6 +195,9 @@ def test_the_phase_flags_the_seam_cell(tmp_path, raw):
     normal = table[table.owner_status == "owned"]
     assert normal["nearest_missed_reason"].isna().all()
     assert int(normal["is_owner"].sum()) == 3
+    # Stage B: no phenotype images reachable, so no rescue, with a reason.
+    assert report["still_missed_reasons"] == {"no_images": 1}
+    assert missed["rescue_failed"].tolist() == ["no_images"]
 
 
 def test_a_paired_nucleus_without_a_link_is_not_cellless(tmp_path):
@@ -222,12 +225,16 @@ def test_reown_dry_run_reports_the_counts_and_writes_nothing(tmp_path,
     out = capsys.readouterr()
     result = json.loads(out.out)
     well = result["wells"][0]
-    assert result["dry_run"] and well["owners_changed"] == 0
+    # Stage B: the phase had no images, so the cell stayed missed; the dry
+    # run, from the masks alone, would rescue it (owner moves to field 1).
+    assert result["dry_run"] and well["owners_changed"] == 1
     assert (well["cells_owned"], well["cells_cut_single"],
-            well["cells_cut_everywhere"], well["cells_nearest_missed"]) == (
-        3, 0, 0, 1)
+            well["cells_cut_everywhere"], well["cells_nearest_missed"],
+            well["cells_rescued"]) == (3, 0, 0, 0, 1)
     assert well["nearest_missed_cellless_nucleus"] == 1
-    assert "nearest_missed 1 (cut 0, no_copy 0, cellless_nucleus 1)" in (
+    assert (well["nearest_missed_before"], well["rescued"],
+            well["still_missed"]) == (1, 1, 0)
+    assert "nearest_missed 0 (cut 0, no_copy 0, cellless_nucleus 1)" in (
         well["summary"])
     assert out.err.strip().splitlines() == [well["summary"]]
     assert open(path, "rb").read() == before[1]

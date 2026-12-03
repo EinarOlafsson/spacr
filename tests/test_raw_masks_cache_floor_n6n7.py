@@ -37,7 +37,9 @@ def test_the_schema_row_keeps_old_files_at_the_old_behaviour():
     assert SETTINGS_SCHEMA_VERSION >= 972
     assert DEFAULT_CHANGES[972] == {"ops_store_raw_masks": False,
                                     "ops_read_cache_floor": 100.0}
-    assert ops_settings.OPS_DEFAULTS["ops_store_raw_masks"] is False
+    # Item 1139 (row 1005): on for new runs; stamps below 1005 replay False.
+    assert DEFAULT_CHANGES[1005] == {"ops_store_raw_masks": False}
+    assert ops_settings.OPS_DEFAULTS["ops_store_raw_masks"] is True
     assert ops_settings.OPS_DEFAULTS["ops_read_cache_floor"] == 100.0
     assert ops_decode._CACHE_FLOOR == 100.0
 
@@ -63,7 +65,7 @@ def phenotype(tmp_path, monkeypatch):
     tiles = cover._write_fields(tmp_path / "pheno")
     index = ops_engine._index_tiles(str(tiles), "uncycled")
     runs = {}
-    for name, store in (("off", None), ("on", True)):
+    for name, store in (("off", False), ("on", True)):
         root = tmp_path / name
         (root / "A1").mkdir(parents=True)
         db = str(root / "measurements.db")

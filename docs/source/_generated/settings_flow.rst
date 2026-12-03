@@ -5711,26 +5711,32 @@ centroid
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         ``_ph_cross_field_ownership`` **-- reads it**
+|             ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership`` **-- reads it**
+|                 ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
 |         ``_ph_cross_field_ownership`` **-- reads it**
+|             ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership`` **-- reads it**
+|                 ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
 |         ``_ph_cross_field_ownership`` **-- reads it**
+|             ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership`` **-- reads it**
+|                 ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_cross_field_ownership``, ``reown_cross_field``.
+Read by ``_ph_cross_field_ownership``, ``_ph_flag_cellless_nearest``, ``reown_cross_field``.
 
 .. _setting-flow-change_plate:
 
@@ -12401,19 +12407,38 @@ cytoskeleton_channels
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
-| :py:func:`~spacr.ops_engine.measure_task` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_measure_core``
@@ -12421,9 +12446,19 @@ cytoskeleton_channels
 |         ``_intensity_measurements`` **-- reads it**
 | ``_run_voyager3_phase``
 |     ``run_ops``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_plan_gains``
@@ -12434,7 +12469,7 @@ cytoskeleton_channels
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``_intensity_measurements``, ``_ph_fields``, ``measure_task``, ``get_measure_crop_settings``.
+Read by ``_intensity_measurements``, ``_ph_fields``, ``_ph_measure_task``, ``get_measure_crop_settings``.
 
 .. _setting-flow-cytoskeleton_object_support:
 
@@ -17596,30 +17631,59 @@ Read by ``train_cellpose``.
 funk_features
 -------------
 
-| :py:func:`~spacr.ops_engine.measure_task` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_fields``, ``measure_task``.
+Read by ``_ph_fields``, ``_ph_measure_task``.
 
 .. _setting-flow-funk_object_features:
 
@@ -19350,30 +19414,59 @@ Read by ``_cross_validate_model``, ``_fit_one``, ``train_test_model``, ``_fold_g
 granularity_subsample
 ---------------------
 
-| :py:func:`~spacr.ops_engine.measure_task` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_fields``, ``measure_task``.
+Read by ``_ph_fields``, ``_ph_measure_task``.
 
 .. _setting-flow-graph_name:
 
@@ -25640,19 +25733,38 @@ measure_gpu
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
-| :py:func:`~spacr.ops_engine.measure_task` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_measure_core``
@@ -25663,9 +25775,19 @@ measure_gpu
 |             ``_measurement_device`` **-- reads it**
 | ``_run_voyager3_phase``
 |     ``run_ops``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_plan_gains``
@@ -25676,7 +25798,7 @@ measure_gpu
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``_gpu_check_before_run``, ``_measure_crop_core``, ``_measure_pool_context``, ``_measurement_device``, ``measure_crop``, ``_ph_fields``, ``measure_task``, ``get_measure_crop_settings``.
+Read by ``_gpu_check_before_run``, ``_measure_crop_core``, ``_measure_pool_context``, ``_measurement_device``, ``measure_crop``, ``_ph_fields``, ``_ph_measure_task``, ``get_measure_crop_settings``.
 
 .. _setting-flow-measure_gpu_check:
 
@@ -50793,12 +50915,21 @@ Correct the uneven illumination of the phenotype fields. 'none' measures the pix
 |             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate``
 |             ``_ph_flatfield_mode`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_flatfield_mode`` **-- reads it**
 |         ``_ph_fields``
 |             ``_ph_flatfield_mode`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
 |         ``_ph_masks``
 |             ``_ph_flatfield_mode`` **-- reads it**
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_flatfield_mode`` **-- reads it**
 |         ``_ph_tables``
 |             ``_ph_stream_well``
 |                 ``_ph_well_mitotic``
@@ -50830,12 +50961,21 @@ Correct the uneven illumination of the phenotype fields. 'none' measures the pix
 |             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate``
 |             ``_ph_flatfield_mode`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_flatfield_mode`` **-- reads it**
 |         ``_ph_fields``
 |             ``_ph_flatfield_mode`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
 |         ``_ph_masks``
 |             ``_ph_flatfield_mode`` **-- reads it**
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_flatfield_mode`` **-- reads it**
 |         ``_ph_tables``
 |             ``_ph_stream_well``
 |                 ``_ph_well_mitotic``
@@ -50867,12 +51007,21 @@ Correct the uneven illumination of the phenotype fields. 'none' measures the pix
 |             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate``
 |             ``_ph_flatfield_mode`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_flatfield_mode`` **-- reads it**
 |         ``_ph_fields``
 |             ``_ph_flatfield_mode`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
 |         ``_ph_masks``
 |             ``_ph_flatfield_mode`` **-- reads it**
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_flatfield_mode`` **-- reads it**
 |         ``_ph_tables``
 |             ``_ph_stream_well``
 |                 ``_ph_well_mitotic``
@@ -52445,6 +52594,10 @@ The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_
 |             ``_ph_flat_folder`` **-- reads it**
 |         ``_ph_crops``
 |             ``_ph_flat_folder`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_flat_folder`` **-- reads it**
 |         ``_ph_fields``
 |             ``_ph_flat_folder`` **-- reads it**
 |             ``_ph_segment_flat``
@@ -52461,6 +52614,11 @@ The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_
 |         ``_ph_merged``
 |             ``_ph_flat_folder`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_flat_folder`` **-- reads it**
 |         ``_ph_segment_flat_pending``
 |             ``_ph_flat_folder`` **-- reads it**
 |         ``_ph_tables``
@@ -52499,6 +52657,10 @@ The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_
 |             ``_ph_flat_folder`` **-- reads it**
 |         ``_ph_crops``
 |             ``_ph_flat_folder`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_flat_folder`` **-- reads it**
 |         ``_ph_fields``
 |             ``_ph_flat_folder`` **-- reads it**
 |             ``_ph_segment_flat``
@@ -52515,6 +52677,11 @@ The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_
 |         ``_ph_merged``
 |             ``_ph_flat_folder`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_flat_folder`` **-- reads it**
 |         ``_ph_segment_flat_pending``
 |             ``_ph_flat_folder`` **-- reads it**
 |         ``_ph_tables``
@@ -52554,6 +52721,10 @@ The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_
 |             ``_ph_flat_folder`` **-- reads it**
 |         ``_ph_crops``
 |             ``_ph_flat_folder`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_flat_folder`` **-- reads it**
 |         ``_ph_fields``
 |             ``_ph_flat_folder`` **-- reads it**
 |             ``_ph_segment_flat``
@@ -52570,6 +52741,11 @@ The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_
 |         ``_ph_merged``
 |             ``_ph_flat_folder`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_flat_folder`` **-- reads it**
 |         ``_ph_segment_flat_pending``
 |             ``_ph_flat_folder`` **-- reads it**
 |         ``_ph_tables``
@@ -62164,6 +62340,12 @@ For a plate whose phenotype channels sit in more than one acquisition folder, ea
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_rescue_files``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                         ``_ph_use_acquisition`` **-- reads it**
 |         ``_ph_use_acquisition`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -62184,6 +62366,12 @@ For a plate whose phenotype channels sit in more than one acquisition folder, ea
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_rescue_files``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                         ``_ph_use_acquisition`` **-- reads it**
 |         ``_ph_use_acquisition`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -62204,6 +62392,12 @@ For a plate whose phenotype channels sit in more than one acquisition folder, ea
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_rescue_files``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                         ``_ph_use_acquisition`` **-- reads it**
 |         ``_ph_use_acquisition`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -62720,6 +62914,10 @@ The phenotype channels in the order the cell table names them, separated by comm
 |         ``_ph_channels`` **-- reads it**
 |         ``_ph_crops``
 |             ``_ph_channels`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_channels`` **-- reads it**
 |         ``_ph_fields``
 |             ``_ph_channels`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -62731,6 +62929,11 @@ The phenotype channels in the order the cell table names them, separated by comm
 |         ``_ph_merged``
 |             ``_ph_channels`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_channels`` **-- reads it**
 |         ``_ph_tables``
 |             ``_ph_stream_well``
 |                 ``_ph_channels`` **-- reads it**
@@ -62771,6 +62974,10 @@ The phenotype channels in the order the cell table names them, separated by comm
 |         ``_ph_channels`` **-- reads it**
 |         ``_ph_crops``
 |             ``_ph_channels`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_channels`` **-- reads it**
 |         ``_ph_fields``
 |             ``_ph_channels`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -62782,6 +62989,11 @@ The phenotype channels in the order the cell table names them, separated by comm
 |         ``_ph_merged``
 |             ``_ph_channels`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_channels`` **-- reads it**
 |         ``_ph_tables``
 |             ``_ph_stream_well``
 |                 ``_ph_channels`` **-- reads it**
@@ -62822,6 +63034,10 @@ The phenotype channels in the order the cell table names them, separated by comm
 |         ``_ph_channels`` **-- reads it**
 |         ``_ph_crops``
 |             ``_ph_channels`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_channels`` **-- reads it**
 |         ``_ph_fields``
 |             ``_ph_channels`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -62833,6 +63049,11 @@ The phenotype channels in the order the cell table names them, separated by comm
 |         ``_ph_merged``
 |             ``_ph_channels`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_channels`` **-- reads it**
 |         ``_ph_tables``
 |             ``_ph_stream_well``
 |                 ``_ph_channels`` **-- reads it**
@@ -62873,9 +63094,19 @@ Image channel indices or names from ops_ph_channels for the cell-only cytoskelet
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_fields`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_measure_options`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_options`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -62894,9 +63125,19 @@ Image channel indices or names from ops_ph_channels for the cell-only cytoskelet
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_fields`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_measure_options`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_options`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -62915,13 +63156,23 @@ Image channel indices or names from ops_ph_channels for the cell-only cytoskelet
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_fields`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_measure_options`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_options`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_fields``, ``ops_defaults``.
+Read by ``_ph_measure_options``, ``ops_defaults``.
 
 .. _setting-flow-ops_ph_downsample:
 
@@ -63086,9 +63337,19 @@ Also measure Funk et al. 2022's features: the mass displacement of every channel
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_fields`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_measure_options`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_options`` **-- reads it**
 |         ``_run_cpg``
 |             :py:func:`~spacr.cpg_measure.run_cpg_measure`
 |                 :py:func:`~spacr.cpg_measure.measure_settings` **-- reads it**
@@ -63110,9 +63371,19 @@ Also measure Funk et al. 2022's features: the mass displacement of every channel
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_fields`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_measure_options`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_options`` **-- reads it**
 |         ``_run_cpg``
 |             ``run_cpg_measure``
 |                 ``measure_settings`` **-- reads it**
@@ -63135,16 +63406,26 @@ Also measure Funk et al. 2022's features: the mass displacement of every channel
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_fields`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_measure_options`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_options`` **-- reads it**
 |         ``_run_cpg``
 |             ``run_cpg_measure``
 |                 ``measure_settings`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``measure_settings``, ``_ph_fields``, ``_run_objects``, ``ops_defaults``.
+Read by ``measure_settings``, ``_ph_measure_options``, ``_run_objects``, ``ops_defaults``.
 
 .. _setting-flow-ops_ph_granularity_subsample:
 
@@ -63173,8 +63454,14 @@ Sieve the field scaled by this factor for the granularity family, as CellProfile
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_granularity_subsample`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_granularity_subsample`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_granularity_subsample`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
 |         ``_run_cpg``
@@ -63199,8 +63486,14 @@ Sieve the field scaled by this factor for the granularity family, as CellProfile
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_granularity_subsample`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_granularity_subsample`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_granularity_subsample`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
 |         ``_run_cpg``
@@ -63225,8 +63518,14 @@ Sieve the field scaled by this factor for the granularity family, as CellProfile
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_granularity_subsample`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_granularity_subsample`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_granularity_subsample`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
 |         ``_run_cpg``
@@ -63506,9 +63805,19 @@ Measure the intensity and texture features on the CUDA card. It is faster; the v
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_fields`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_measure_options`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_options`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -63527,9 +63836,19 @@ Measure the intensity and texture features on the CUDA card. It is faster; the v
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_fields`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_measure_options`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_options`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_objects`` **-- reads it**
@@ -63549,13 +63868,23 @@ Measure the intensity and texture features on the CUDA card. It is faster; the v
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_fields`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_measure_options`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_options`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_fields``, ``_run_objects``, ``ops_defaults``.
+Read by ``_ph_measure_options``, ``_run_objects``, ``ops_defaults``.
 
 .. _setting-flow-ops_ph_measure_gpu_check:
 
@@ -66632,12 +66961,18 @@ Add the same per-object measurements as Measure to the nucleus, cell and cytopla
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_profile_features`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_granularity_subsample``
+|             ``_ph_measure_options``
+|                 ``_ph_granularity_subsample``
+|                     ``_ph_profile_features`` **-- reads it**
+|                 ``_ph_outside_rule_option``
+|                     ``_ph_profile_features`` **-- reads it**
 |                 ``_ph_profile_features`` **-- reads it**
-|             ``_ph_outside_rule_option``
-|                 ``_ph_profile_features`` **-- reads it**
-|             ``_ph_profile_features`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
 |         ``_run_cpg``
@@ -66664,12 +66999,18 @@ Add the same per-object measurements as Measure to the nucleus, cell and cytopla
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_profile_features`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_granularity_subsample``
+|             ``_ph_measure_options``
+|                 ``_ph_granularity_subsample``
+|                     ``_ph_profile_features`` **-- reads it**
+|                 ``_ph_outside_rule_option``
+|                     ``_ph_profile_features`` **-- reads it**
 |                 ``_ph_profile_features`` **-- reads it**
-|             ``_ph_outside_rule_option``
-|                 ``_ph_profile_features`` **-- reads it**
-|             ``_ph_profile_features`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
 |         ``_run_cpg``
@@ -66696,12 +67037,18 @@ Add the same per-object measurements as Measure to the nucleus, cell and cytopla
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_profile_features`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_granularity_subsample``
+|             ``_ph_measure_options``
+|                 ``_ph_granularity_subsample``
+|                     ``_ph_profile_features`` **-- reads it**
+|                 ``_ph_outside_rule_option``
+|                     ``_ph_profile_features`` **-- reads it**
 |                 ``_ph_profile_features`` **-- reads it**
-|             ``_ph_outside_rule_option``
-|                 ``_ph_profile_features`` **-- reads it**
-|             ``_ph_profile_features`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
 |         ``_run_cpg``
@@ -66742,12 +67089,18 @@ The slow families that 'profiling' in ops_ph_profile_features also measures, as 
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_profile_features`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_granularity_subsample``
+|             ``_ph_measure_options``
+|                 ``_ph_granularity_subsample``
+|                     ``_ph_profile_features`` **-- reads it**
+|                 ``_ph_outside_rule_option``
+|                     ``_ph_profile_features`` **-- reads it**
 |                 ``_ph_profile_features`` **-- reads it**
-|             ``_ph_outside_rule_option``
-|                 ``_ph_profile_features`` **-- reads it**
-|             ``_ph_profile_features`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
 |         ``_run_cpg``
@@ -66774,12 +67127,18 @@ The slow families that 'profiling' in ops_ph_profile_features also measures, as 
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_profile_features`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_granularity_subsample``
+|             ``_ph_measure_options``
+|                 ``_ph_granularity_subsample``
+|                     ``_ph_profile_features`` **-- reads it**
+|                 ``_ph_outside_rule_option``
+|                     ``_ph_profile_features`` **-- reads it**
 |                 ``_ph_profile_features`` **-- reads it**
-|             ``_ph_outside_rule_option``
-|                 ``_ph_profile_features`` **-- reads it**
-|             ``_ph_profile_features`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
 |         ``_run_cpg``
@@ -66806,12 +67165,18 @@ The slow families that 'profiling' in ops_ph_profile_features also measures, as 
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_profile_features`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_granularity_subsample``
+|             ``_ph_measure_options``
+|                 ``_ph_granularity_subsample``
+|                     ``_ph_profile_features`` **-- reads it**
+|                 ``_ph_outside_rule_option``
+|                     ``_ph_profile_features`` **-- reads it**
 |                 ``_ph_profile_features`` **-- reads it**
-|             ``_ph_outside_rule_option``
-|                 ``_ph_profile_features`` **-- reads it**
-|             ``_ph_profile_features`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
 |         ``_run_cpg``
@@ -66852,8 +67217,14 @@ Which pixels the ring of the outside profiling family keeps. 'object': the cell 
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_outside_rule_option`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_outside_rule_option`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_outside_rule_option`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
@@ -66874,8 +67245,14 @@ Which pixels the ring of the outside profiling family keeps. 'object': the cell 
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_outside_rule_option`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_outside_rule_option`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_outside_rule_option`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
@@ -66896,8 +67273,14 @@ Which pixels the ring of the outside profiling family keeps. 'object': the cell 
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_outside_rule_option`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_outside_rule_option`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_outside_rule_option`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
@@ -66936,8 +67319,14 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |         ``_ph_crops``
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_secondary`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_secondary`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -66975,8 +67364,14 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |         ``_ph_crops``
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_secondary`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_secondary`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -67014,8 +67409,14 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |         ``_ph_crops``
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_secondary`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_secondary`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -67066,8 +67467,14 @@ What replaces a field's shift that lies more than 12 px from the median of the w
 |         ``_ph_crops``
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_secondary`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_secondary`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -67101,8 +67508,14 @@ What replaces a field's shift that lies more than 12 px from the median of the w
 |         ``_ph_crops``
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_secondary`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_secondary`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -67136,8 +67549,14 @@ What replaces a field's shift that lies more than 12 px from the median of the w
 |         ``_ph_crops``
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_secondary`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_secondary`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -67185,8 +67604,14 @@ How the second acquisition is put on the first: 'phase_correlation' measures a w
 |         ``_ph_crops``
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_secondary`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_secondary`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -67220,8 +67645,14 @@ How the second acquisition is put on the first: 'phase_correlation' measures a w
 |         ``_ph_crops``
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_secondary`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_secondary`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -67255,8 +67686,14 @@ How the second acquisition is put on the first: 'phase_correlation' measures a w
 |         ``_ph_crops``
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_secondary`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_secondary`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -67304,8 +67741,14 @@ Side in pixels of the centre square the registration shift is measured on. Large
 |         ``_ph_crops``
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_secondary`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_secondary`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -67339,8 +67782,14 @@ Side in pixels of the centre square the registration shift is measured on. Large
 |         ``_ph_crops``
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_secondary`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_secondary`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -67374,8 +67823,14 @@ Side in pixels of the centre square the registration shift is measured on. Large
 |         ``_ph_crops``
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options``
+|                         ``_ph_secondary`` **-- reads it**
 |         ``_ph_fields``
-|             ``_ph_secondary`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary_by_site``
 |                 ``_ph_secondary`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -68368,7 +68823,6 @@ Add the GLCM homogeneity texture block to every channel of every compartment. It
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| :py:func:`~spacr.ops_engine.measure_task` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -68385,9 +68839,19 @@ Add the GLCM homogeneity texture block to every channel of every compartment. It
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_fields`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``_run_cpg``
 |             :py:func:`~spacr.cpg_measure.run_cpg_measure`
 |                 :py:func:`~spacr.cpg_measure.measure_settings` **-- reads it**
@@ -68409,9 +68873,19 @@ Add the GLCM homogeneity texture block to every channel of every compartment. It
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_fields`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``_run_cpg``
 |             ``run_cpg_measure``
 |                 ``measure_settings`` **-- reads it**
@@ -68434,16 +68908,26 @@ Add the GLCM homogeneity texture block to every channel of every compartment. It
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_fields`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``_run_cpg``
 |             ``run_cpg_measure``
 |                 ``measure_settings`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``measure_settings``, ``_ph_fields``, ``measure_task``, ``_run_objects``, ``ops_defaults``.
+Read by ``measure_settings``, ``_ph_measure_task``, ``_run_objects``, ``ops_defaults``.
 
 .. _setting-flow-ops_ph_tile_batch:
 
@@ -68540,6 +69024,11 @@ For a phenotype_source that holds more than one acquisition carrying the same ch
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_rescue_files``
+|                         ``_ph_use_acquisition`` **-- reads it**
 |         ``_ph_use_acquisition`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -68559,6 +69048,11 @@ For a phenotype_source that holds more than one acquisition carrying the same ch
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_rescue_files``
+|                         ``_ph_use_acquisition`` **-- reads it**
 |         ``_ph_use_acquisition`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -68578,6 +69072,11 @@ For a phenotype_source that holds more than one acquisition carrying the same ch
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_rescue_files``
+|                         ``_ph_use_acquisition`` **-- reads it**
 |         ``_ph_use_acquisition`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -68611,9 +69110,19 @@ Also measure the Zernike moments of degree 8 of the cell and the nucleus (zernik
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_fields`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_measure_options`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_options`` **-- reads it**
 |         ``_run_cpg``
 |             :py:func:`~spacr.cpg_measure.run_cpg_measure`
 |                 :py:func:`~spacr.cpg_measure.measure_settings` **-- reads it**
@@ -68635,9 +69144,19 @@ Also measure the Zernike moments of degree 8 of the cell and the nucleus (zernik
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_fields`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_measure_options`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_options`` **-- reads it**
 |         ``_run_cpg``
 |             ``run_cpg_measure``
 |                 ``measure_settings`` **-- reads it**
@@ -68660,16 +69179,26 @@ Also measure the Zernike moments of degree 8 of the cell and the nucleus (zernik
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_fields`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_options`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_measure_options`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_options`` **-- reads it**
 |         ``_run_cpg``
 |             ``run_cpg_measure``
 |                 ``measure_settings`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``measure_settings``, ``_ph_fields``, ``_run_objects``, ``ops_defaults``.
+Read by ``measure_settings``, ``_ph_measure_options``, ``_run_objects``, ``ops_defaults``.
 
 .. _setting-flow-ops_phase_null:
 
@@ -83120,7 +83649,7 @@ Read by ``decode_rule``, ``_dataset_mode_settings``, ``prefix_rule``, ``run_pref
 ops_store_raw_masks
 -------------------
 
-(bool) - Keep the nucleus and cell masks as segmentation made them, before nuclei and cells are paired, so the pairing and the object numbering can be redone later without segmenting again. Phenotype fields gain nuclei_raw and cells_raw labels in phenotype_masks; each sequencing window is kept in sbs_masks/<plate>.ome.zarr beside measurements.db. Adds about 3 GB per well on the Funk plates (2.3 MB per phenotype field, 0.4 MB per sequencing window). Default False.
+(bool) - Keep the nucleus and cell masks as segmentation made them, before nuclei and cells are paired, so the pairing and the object numbering can be redone later without segmenting again. Phenotype fields gain nuclei_raw and cells_raw labels in phenotype_masks; each sequencing window is kept in sbs_masks/<plate>.ome.zarr beside measurements.db. Adds about 3 GB per well on the Funk plates (2.3 MB per phenotype field, 0.4 MB per sequencing window). Default True since settings schema 1005 (item 1139: the seam rescue pairs a moved cell with the raw nucleus the pairing dropped); files stamped before keep False.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -87873,30 +88402,59 @@ Read by ``_set_analyze_invasion_defaults``, ``analyze_invasion``.
 outside_rule
 ------------
 
-| :py:func:`~spacr.ops_engine.measure_task` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_fields``, ``measure_task``.
+Read by ``_ph_fields``, ``_ph_measure_task``.
 
 .. _setting-flow-outside_threshold:
 
@@ -89858,6 +90416,15 @@ The folder holding the high-magnification phenotype acquisition of the same well
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_ops_admitted_run``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_rescue_files`` **-- reads it**
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_rescue_files`` **-- reads it**
 |         ``_run_cpg``
 |             :py:func:`~spacr.cpg_full.run_cpg_full`
 |                 ``dict(...)  [UNRESOLVED]``
@@ -89880,6 +90447,15 @@ The folder holding the high-magnification phenotype acquisition of the same well
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_ops_admitted_run``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_rescue_files`` **-- reads it**
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_rescue_files`` **-- reads it**
 |         ``_run_cpg``
 |             ``run_cpg_full``
 |                 ``dict(...)  [UNRESOLVED]``
@@ -89903,6 +90479,15 @@ The folder holding the high-magnification phenotype acquisition of the same well
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_ops_admitted_run``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_rescue_files`` **-- reads it**
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_rescue_files`` **-- reads it**
 |         ``_run_cpg``
 |             ``run_cpg_full``
 |                 ``dict(...)  [UNRESOLVED]``
@@ -89911,7 +90496,7 @@ The folder holding the high-magnification phenotype acquisition of the same well
 | ``_easy_specialized_inputs`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 
-Read by ``run_ops``, ``_ph_index``, ``_run_align``, ``_test_settings``, ``ops_defaults``, ``_easy_specialized_inputs``.
+Read by ``_ph_rescue_files``, ``run_ops``, ``_ph_index``, ``_run_align``, ``_test_settings``, ``ops_defaults``, ``_easy_specialized_inputs``.
 
 .. _setting-flow-photometric:
 
@@ -91609,19 +92194,38 @@ profile_features
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
-| :py:func:`~spacr.ops_engine.measure_task` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_measure_core``
@@ -91630,9 +92234,19 @@ profile_features
 |         ``_morphological_measurements`` **-- reads it**
 | ``_run_voyager3_phase``
 |     ``run_ops``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_plan_gains``
@@ -91643,7 +92257,7 @@ profile_features
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``_intensity_measurements``, ``_morphological_measurements``, ``_ph_fields``, ``measure_task``, ``get_measure_crop_settings``.
+Read by ``_intensity_measurements``, ``_morphological_measurements``, ``_ph_fields``, ``_ph_measure_task``, ``get_measure_crop_settings``.
 
 .. _setting-flow-profile_granularity_subsample:
 
@@ -92902,29 +93516,36 @@ Read by ``_intensity_measurements``, ``get_measure_crop_settings``.
 radius
 ------
 
+| :py:func:`~spacr.ops_engine.reown_cross_field` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         ``_ph_cross_field_ownership`` **-- reads it**
+|             ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership`` **-- reads it**
+|                 ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
 |         ``_ph_cross_field_ownership`` **-- reads it**
+|             ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership`` **-- reads it**
+|                 ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
 |         ``_ph_cross_field_ownership`` **-- reads it**
+|             ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership`` **-- reads it**
+|                 ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_cross_field_ownership``.
+Read by ``_ph_cross_field_ownership``, ``_ph_flag_cellless_nearest``, ``reown_cross_field``.
 
 .. _setting-flow-ram_guard:
 
@@ -105728,28 +106349,57 @@ zernike
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
-| :py:func:`~spacr.ops_engine.measure_task` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_measure_core``
 |     ``_measure_field_objects`` **-- reads it**
 | ``_run_voyager3_phase``
 |     ``run_ops``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest``
+|                     ``_ph_measure_task`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
+|             ``_ph_measure_task`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``ph_store_layout(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest``
+|                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_plan_gains``
@@ -105760,7 +106410,7 @@ zernike
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``_measure_field_objects``, ``measure_crop``, ``_ph_fields``, ``measure_task``, ``get_measure_crop_settings``.
+Read by ``_measure_field_objects``, ``measure_crop``, ``_ph_fields``, ``_ph_measure_task``, ``get_measure_crop_settings``.
 
 .. _setting-flow-zero_outside:
 
