@@ -1477,7 +1477,7 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
     if "skipped_reason" not in S:
         S["skipped_reason"] = np.nan
     ok = S[S["skipped_reason"].isna() & S["largest_share"].notna()] if "largest_share" in S else S.iloc[0:0]
-    if base_set not in set(ok["set"]):
+    if "set" not in ok or base_set not in set(ok["set"]):
         raise RuntimeError("the default set could not be scored; the search has no base to compare with")
     base_row = ok[ok["set"] == base_set].iloc[0]
     S = combine(S, base_row)
