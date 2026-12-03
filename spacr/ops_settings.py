@@ -200,6 +200,8 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_cellless_grow_min_nucleus_px": 200.0,
     "ops_ph_extra_nuclei": "drop",
     "ops_ph_merge_small_nuclei_px": 0.0,
+    "ops_ph_shared_cell_split": "off",
+    "ops_ph_shared_cell_split_min_nucleus_px": 200.0,
     "ops_drop_failed_fields": False,
     "ops_drop_nonfinite_rows": False,
     "ops_profile_normalisation": "robust_z",
@@ -899,6 +901,8 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ph_cellless_grow_min_nucleus_px": (float, int),
     "ops_ph_extra_nuclei": str,
     "ops_ph_merge_small_nuclei_px": (float, int),
+    "ops_ph_shared_cell_split": str,
+    "ops_ph_shared_cell_split_min_nucleus_px": (float, int),
     "ops_drop_failed_fields": bool,
     "ops_drop_nonfinite_rows": bool,
     "ops_profile_normalisation": str,
@@ -1594,6 +1598,8 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_ph_cellless_grow_min_nucleus_px",
         "ops_ph_extra_nuclei",
         "ops_ph_merge_small_nuclei_px",
+        "ops_ph_shared_cell_split",
+        "ops_ph_shared_cell_split_min_nucleus_px",
         "ops_store_raw_masks",
     ],
     "Phenotype acquisitions": [
@@ -2516,6 +2522,10 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "ops_ph_cellless_nuclei is 'nearest_cell'. Default 5.0. Alpha.",
     "ops_ph_cellless_grow_min_nucleus_px":
         "(float) - Smaller nuclei are left without a cell: the fewest pixels a nucleus outside every cell may have for ops_ph_cellless_nuclei 'grow' to draw a cell around it. Smaller ones are probably debris and are listed in the pairing record as too_small. Pixels are counted as for ops_ph_merge_small_nuclei_px. Only read when ops_ph_cellless_nuclei is 'grow'. Default 200. Alpha.",
+    "ops_ph_shared_cell_split":
+        "(str) - 'watershed' splits a cell that holds two or more nuclei of at least ops_ph_shared_cell_split_min_nucleus_px pixels between them, by a watershed seeded by those nuclei inside the cell outline, so each nucleus gets a cell of its own instead of the pairing keeping only the largest and dropping the others. Other cells are not changed. Smaller nuclei get no cell of their own and are listed in the pairing record (shared_cell_split, dropped) with a reason. Changes cell counts. Default 'off'. Alpha.",
+    "ops_ph_shared_cell_split_min_nucleus_px":
+        "(float) - Smaller nuclei stay in the cell without a part of their own: the fewest pixels a nucleus needs for ops_ph_shared_cell_split to give it its own cell. Smaller ones are probably fragments and are listed in the pairing record as below_min_nucleus_px. Only read when ops_ph_shared_cell_split is 'watershed'. Default 200. Alpha.",
     "ops_ph_extra_nuclei":
         "(str) - 'keep_all' keeps every nucleus of a cell that holds "
         "several (a binucleate cell) instead of only the largest: the "

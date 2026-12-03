@@ -381,6 +381,9 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_ph_extra_nuclei", "ops_ph_merge_small_nuclei_px",
     # Item 1130b (alpha): smallest nucleus 'grow' rescues; off with 'grow'.
     "cellless_grow_min_nucleus_px", "ops_ph_cellless_grow_min_nucleus_px",
+    # Item 1107 (alpha): split a cell between its nuclei; off by default.
+    "shared_cell_split", "shared_cell_split_min_nucleus_px",
+    "ops_ph_shared_cell_split", "ops_ph_shared_cell_split_min_nucleus_px",
     # Item 1031, schema 971: the tile origin of every well-tile conversion.
     "ops_tile_origin",
     # Item 1025 (alpha, schema 969): SBS cell segmentation (OPS SBS cells α).

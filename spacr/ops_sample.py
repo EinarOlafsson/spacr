@@ -385,6 +385,9 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
             record = {"fragments": [], "second_nuclei": [], "nucleus_only": []}
             if "grown" in early:
                 record.update(_grow_audit(early, None, None))
+            if "shared_cell_split" in early:
+                record["shared_cell_split"] = _split_audit(
+                    early["shared_cell_split"], None)
         return (np.zeros(nuclei.shape, np.int32),
                 np.zeros(cells.shape, np.int32), counts, record)
     best_n, best_c, best_o = _best_parent(pair_n, pair_c, overlap)
@@ -439,7 +442,33 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
             "nucleus_only": [int(v) for v in n_lut[alone]]}
         if "grown" in grown_record:
             record.update(_grow_audit(grown_record, n_lut, c_lut))
+        if "shared_cell_split" in grown_record:
+            record["shared_cell_split"] = _split_audit(
+                grown_record["shared_cell_split"], c_lut)
     return new_nuclei, new_cells, counts, record
+
+
+def _split_audit(split_record, c_lut):
+    """The ``shared_cell_split`` audit of the per-field pairing record (item 1107).
+
+    :param split_record: ``record['shared_cell_split']`` of
+        :func:`spacr.measure._assign_nuclei_to_cells`: ``split`` (``{raw
+        cell: {nucleus: part label}}``) and ``dropped`` (``{nucleus:
+        reason}``).
+    :param c_lut: the cell input-to-output key table, or None.
+    :returns: ``split``: ``{raw cell label: {raw nucleus label: output cell
+        key}}`` (0 when the part was not kept), and ``dropped``: ``{raw
+        nucleus label: reason}`` of every nucleus of a several-nucleus cell
+        that got no part of its own (``'below_min_nucleus_px'`` or
+        ``'no_pixels_in_cell'``).
+    """
+    def key(v):
+        return int(c_lut[v]) if c_lut is not None and v < c_lut.size else 0
+
+    return {"split": {int(cell): {int(n): key(int(v)) for n, v in parts.items()}
+                      for cell, parts in split_record["split"].items()},
+            "dropped": {int(n): str(r)
+                        for n, r in split_record["dropped"].items()}}
 
 
 def _grow_audit(grown_record, n_lut, c_lut):
@@ -500,6 +529,8 @@ def _pairing_counts(record, nucleus_only, second_nuclei):
               "nucleus_only": int(nucleus_only)}
     if "grown" in record:
         counts["grown_cells"] = int(record["grown_cells"])
+    if "shared_cell_split" in record:
+        counts["split_cells"] = len(record["shared_cell_split"]["split"])
     if "small_fragments" in record:
         counts["small_fragments_merged"] = int(record["small_fragments"]["n_merged"])
     return counts

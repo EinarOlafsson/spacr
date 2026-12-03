@@ -1998,6 +1998,8 @@ _NUCLEUS_PAIRING_DEFAULTS = {
     'cellless_grow_min_nucleus_px': 200.0,
     'extra_nuclei': 'drop',
     'merge_small_nuclei_px': 0.0,
+    'shared_cell_split': 'off',
+    'shared_cell_split_min_nucleus_px': 200.0,
 }
 
 #: Pairing options that are not settings of their own and carry no
@@ -2017,6 +2019,13 @@ _CELLLESS_NUCLEI_MODES = ('drop', 'nearest_cell', 'nucleus_only', 'grow')
 #: nuclei as its own object linked to that cell, where the default OPS
 #: pairing keeps only the largest.
 _EXTRA_NUCLEI_MODES = ('drop', 'keep_all')
+
+#: Item 1107 (alpha): the values of ``shared_cell_split``, the first the
+#: default. ``'watershed'`` splits a cell holding two or more nuclei of at
+#: least ``shared_cell_split_min_nucleus_px`` between them
+#: (:func:`_split_shared_cells`), where the default keeps the cell whole and
+#: the OPS pairing keeps only its largest nucleus.
+_SHARED_CELL_SPLIT_MODES = ('off', 'watershed')
 
 
 #: The numeric pairing options a test can be switched off on by an explicit
@@ -2067,7 +2076,8 @@ def _nucleus_pairing_options(settings=None, prefix=''):
         options[name] = _pairing_number(settings.get(name), default)
     for name, modes in (('nucleus_fragment_merge', _NUCLEUS_FRAGMENT_MERGE_MODES),
                         ('cellless_nuclei', _CELLLESS_NUCLEI_MODES),
-                        ('extra_nuclei', _EXTRA_NUCLEI_MODES)):
+                        ('extra_nuclei', _EXTRA_NUCLEI_MODES),
+                        ('shared_cell_split', _SHARED_CELL_SPLIT_MODES)):
         if options[name] not in modes:
             from .qt.i18n import tr
 
@@ -2085,6 +2095,7 @@ def _nucleus_pairing_active(options):
         options.get('nucleus_fragment_merge', 'off') != 'off'
         or options.get('cellless_nuclei', 'drop') != 'drop'
         or options.get('extra_nuclei', 'drop') != 'drop'
+        or options.get('shared_cell_split', 'off') != 'off'
         or float(options.get('merge_small_nuclei_px') or 0) > 0
         or float(options.get('nucleus_small_piece_frac') or 0) > 0)
 
@@ -2817,6 +2828,12 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
        merged pair by pair under their lowest label
        (:func:`_merge_nucleus_fragments`). Pieces that fail stay apart and
        their cell is recorded as binucleate.
+    5. Item 1107, alpha, only with ``shared_cell_split`` ``'watershed'``:
+       a cell that still holds two or more nuclei of at least
+       ``shared_cell_split_min_nucleus_px`` is split between them by a
+       watershed seeded by those nuclei (:func:`_split_shared_cells`); the
+       record gets ``shared_cell_split`` (``split`` and ``dropped``). Other
+       cells are not touched.
 
     With ``cell_mask`` None (cells still to be grown from the nuclei),
     steps 1 to 3 are skipped; step 0 runs, and step 4 merges pieces within
@@ -2926,6 +2943,19 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
         if options['nucleus_fragment_merge'] == 'rule':
             fragments, binucleate = _merge_nucleus_fragments(
                 nucleus_mask, cell_mask, dna, options)
+        if options['shared_cell_split'] != 'off':
+            split, split_dropped = _split_shared_cells(
+                nucleus_mask, cell_mask,
+                options['shared_cell_split_min_nucleus_px'])
+            record['shared_cell_split'] = {'split': split,
+                                           'dropped': split_dropped}
+            if options['nucleus_fragment_merge'] == 'rule' and split:
+                parts = {v for m in split.values() for v in m.values()}
+                binucleate = [c for c in binucleate if c not in split]
+                binucleate = sorted(set(binucleate) | {
+                    c for c, n in _nuclei_per_cell(nucleus_mask,
+                                                   cell_mask).items()
+                    if n > 1 and c in parts})
         if options['cellless_nuclei'] not in ('nearest_cell', 'grow'):
             labels = np.unique(nucleus_mask[nucleus_mask > 0]).astype(np.int64)
             kids = _label_overlaps(nucleus_mask, cell_mask)[0]
@@ -2947,6 +2977,82 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
         if options['extra_nuclei'] == 'keep_all':
             record['nucleus_ids'] = _nucleus_ids_per_cell(nucleus_mask, cell_mask)
     return nucleus_mask, cell_mask, shared_nuclei, shared_cells, merged
+
+
+def _split_shared_cells(nucleus_mask, cell_mask, min_nucleus_px=200.0):
+    """Split each cell that holds several substantial nuclei between them (item 1107).
+
+    A nucleus belongs to the cell it overlaps most (:func:`_best_parent`).
+    A cell owning two or more nuclei of at least ``min_nucleus_px`` pixels
+    is cut by a watershed seeded by those nuclei (their pixels in the cell)
+    on the distance to the nearest seed, inside the cell footprint only, so
+    every part is connected to its own nucleus and the parts tile the old
+    footprint exactly. The part of the largest nucleus keeps the cell label;
+    the others take new labels after the largest label of the field, in the
+    order of their nucleus labels. Pixels of other cells are never read or
+    written. A smaller nucleus seeds no part: it stays in whichever part
+    covers it (the OPS pairing then drops it as a further nucleus) and is
+    listed with the reason ``'below_min_nucleus_px'``.
+
+    :param nucleus_mask: nucleus labels (not changed).
+    :param cell_mask: cell labels, changed in place.
+    :param min_nucleus_px: the fewest pixels a nucleus needs to get a cell
+        of its own.
+    :returns: ``(split, dropped)``: ``split`` is ``{cell: {nucleus: cell
+        label of its part}}`` of every split cell, ``dropped`` is
+        ``{nucleus: reason}`` of every nucleus of a cell with several nuclei
+        that did not get a part of its own.
+    """
+    from skimage.segmentation import watershed
+
+    split, dropped = {}, {}
+    kids, parents, overlap = _label_overlaps(nucleus_mask, cell_mask)
+    if not kids.size:
+        return split, dropped
+    owned, owners, _ = _best_parent(kids, parents, overlap)
+    if owners.size < 2:
+        return split, dropped
+    labels, counts = np.unique(nucleus_mask[nucleus_mask > 0], return_counts=True)
+    area = dict(zip(labels.tolist(), counts.tolist()))
+    groups = {}
+    for nucleus, cell in zip(owned.tolist(), owners.tolist()):
+        groups.setdefault(int(cell), []).append(int(nucleus))
+    next_label = int(cell_mask.max()) + 1
+    boxes = find_objects(cell_mask)
+    for cell in sorted(groups):
+        members = groups[cell]
+        if len(members) < 2:
+            continue
+        big = sorted((n for n in members if area[n] >= min_nucleus_px),
+                     key=lambda n: (-area[n], n))
+        for n in members:
+            if n not in big:
+                dropped[n] = 'below_min_nucleus_px'
+        if len(big) < 2:
+            continue
+        box = boxes[cell - 1]
+        footprint = cell_mask[box] == cell
+        nuclei = nucleus_mask[box]
+        markers = np.zeros(footprint.shape, np.int32)
+        for k, n in enumerate(big, start=1):
+            markers[(nuclei == n) & footprint] = k
+        if np.unique(markers[markers > 0]).size < len(big):
+            for n in big:
+                dropped[n] = 'no_pixels_in_cell'
+            continue
+        distance = distance_transform_edt(markers == 0)
+        parts = watershed(distance, markers, mask=footprint)
+        new = {big[0]: cell}
+        for n in sorted(big[1:]):
+            new[n] = next_label
+            next_label += 1
+        part_labels = np.zeros(len(big) + 1, cell_mask.dtype)
+        for k, n in enumerate(big, start=1):
+            part_labels[k] = new[n]
+        view = cell_mask[box]
+        view[footprint] = part_labels[parts[footprint]]
+        split[cell] = {n: int(new[n]) for n in big}
+    return split, dropped
 
 
 def _nucleus_ids_per_cell(nucleus_mask, cell_mask):
