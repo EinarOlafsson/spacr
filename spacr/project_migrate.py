@@ -38,7 +38,6 @@ import json
 import os
 import re
 import shutil
-import sqlite3
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional
 
@@ -145,10 +144,11 @@ def _db_path(project: Path) -> Optional[Path]:
 
 def _table_counts(db: Path) -> Dict[str, int]:
     """Row counts of the per-object tables the store takes, by ``SELECT COUNT(*)``."""
+    from .database_concurrency import connect
     from .measure import _measure_store_tables
 
     counts: Dict[str, int] = {}
-    with contextlib.closing(sqlite3.connect(str(db), timeout=30)) as con:
+    with contextlib.closing(connect(str(db), readonly=True)) as con:
         for name in _measure_store_tables(str(db)):
             quoted = '"' + name.replace('"', '""') + '"'
             columns = [row[1] for row in con.execute(f"PRAGMA table_info({quoted})")]

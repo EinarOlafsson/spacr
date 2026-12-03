@@ -68,9 +68,10 @@ def _tables_of(db_path: str) -> List[str]:
     import re
 
     pattern = re.compile(r"^png_list(?:_(\d+))?$")
-    uri = "file:" + os.path.abspath(db_path) + "?mode=ro"
+    from .database_concurrency import connect
+
     try:
-        con = sqlite3.connect(uri, uri=True, timeout=30)
+        con = connect(os.path.abspath(db_path), readonly=True)
     except sqlite3.Error:
         return []
     try:
@@ -355,8 +356,9 @@ def audit_set(entry: Mapping[str, Any], *, merged: Optional[str] = None,
 
 def _annotation_rows(entry: Mapping[str, Any]) -> List[Dict[str, Any]]:
     """The table rows, with their stored crop path resolved on disk."""
-    uri = "file:" + os.path.abspath(entry["db"]) + "?mode=ro"
-    con = sqlite3.connect(uri, uri=True, timeout=30)
+    from .database_concurrency import connect
+
+    con = connect(os.path.abspath(entry["db"]), readonly=True)
     con.row_factory = sqlite3.Row
     try:
         raw = [dict(r) for r in con.execute(
