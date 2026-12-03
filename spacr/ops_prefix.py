@@ -2259,9 +2259,14 @@ def _flag_decoy_cells(cells: pd.DataFrame, nearmiss: bool = False) -> pd.DataFra
             else np.zeros(len(cells), bool))
     cells["decoy"] = decoy | near
     if nearmiss:
-        cells["decoy_class"] = np.where(decoy, "far", np.where(near, "nearmiss", None))
+        cells["decoy_class"] = pd.Series(
+            np.where(decoy, "far", np.where(near, "nearmiss", None)),
+            index=cells.index, dtype=object)
     decoy = decoy | near
     if decoy.any():
+        for column in ("guide", "gene", "level"):
+            if column in cells:
+                cells[column] = cells[column].astype(object)
         cells.loc[decoy, ["guide", "gene", "level"]] = None
     return cells
 

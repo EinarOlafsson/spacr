@@ -125,10 +125,15 @@ def test_a_cell_cut_by_the_nearer_field_is_owned_by_the_field_that_holds_it_whol
 def test_a_cell_cut_by_every_field_that_holds_it_has_no_owner():
     offsets = {1: (0, 0)}
     copies, truth = _plant(offsets, [(50, 97)], radius=5.0)
-    owned = _own(offsets, copies)
+    owned = _own(offsets, copies, centroid="linked_970")
     assert truth == {0: None} and not owned.is_owner.any()
     assert owned.owner_field.isna().all()
     assert FO._owner_counts(owned) == (1, 0, 1)
+    # Item 1137 (schema 1004): under 'linked' every cell has one owner; a
+    # cell cut in every field is owned by its nearest copy, flagged.
+    owned = _own(offsets, copies)
+    assert owned.is_owner.sum() == 1 and owned.owner_fallback.all()
+    assert FO._owner_counts(owned) == (1, 1, 0)
 
 
 @pytest.mark.parametrize("jitter", [0.0, 3.0])
@@ -140,7 +145,13 @@ def test_a_three_by_three_neighbourhood_gives_every_whole_cell_one_owner(jitter)
                      for x in range(4, span - 4, 26)], float)
     grid += rng.uniform(-2, 2, grid.shape)
     copies, truth = _plant(offsets, grid, jitter=jitter, seed=1)
-    owned = _own(offsets, copies)
+    owned = _own(offsets, copies, centroid="linked_970")
+    linked = _own(offsets, copies)
+    # Item 1137 (schema 1004): under 'linked' every cell has exactly one
+    # owner, a cell cut in every field by its nearest copy (flagged).
+    assert (linked.groupby("cell")["is_owner"].sum() == 1).all()
+    fallback = linked[linked.is_owner & linked.owner_fallback]["cell"]
+    assert {c for c, s in truth.items() if s is None} <= set(fallback)
     owners = _owners(owned)
     for cell, site in truth.items():
         if site is None:

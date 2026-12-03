@@ -68,7 +68,10 @@ GLOBAL_RC = re.compile(r"(?:plt|mpl|matplotlib)\.rcParams\s*(?:\.update\(|\[)")
 # exemplar and object-cluster PCA now create their own axes, each inside
 # ``figure_style(theme_target())`` (the PCA used pyplot's implicit figure);
 # the unstyled ceiling remains zero.
-CEILING = 149
+# 149 -> 150 for ``ops_decode.plot_dataset_candidates`` (item 1033c,
+# 991834e186). The bar panels are created inside ``figure_style("print")``
+# and written through ``save_figure``; the unstyled ceiling remains zero.
+CEILING = 150
 
 #: The ceiling on figure creations that are NOT inside the house style.
 #:

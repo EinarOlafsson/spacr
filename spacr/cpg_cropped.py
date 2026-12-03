@@ -782,8 +782,9 @@ def _store_cpg_tables(destination: str, index: pd.DataFrame, missing: pd.DataFra
     through the OPS store writer; no ``cpg_index.csv`` or ``cpg_missing.csv``.
     """
     from .ops_store import _write_well
+    from .ports import run_db_path
 
-    db = os.path.join(destination, "measurements.db")
+    db = run_db_path(destination)
     for table, frame in (("ops_cpg_index", index), ("ops_cpg_missing", missing)):
         if table == "ops_cpg_missing" and not len(frame):
             continue
@@ -820,6 +821,7 @@ def _write_sites_to_store(destination: str, index: pd.DataFrame, pinned: Mapping
             todo.append((plate, row.well, row.well_id, int(row.site)))
 
     def load(task):
+        """Read one site's phenotype channels; returns the task with what was loaded."""
         plate, well, well_id, site = task
         loaded = load_cpg_site(index, plate, well, site, phenotype_channels=channels,
                                parts=("phenotype",))

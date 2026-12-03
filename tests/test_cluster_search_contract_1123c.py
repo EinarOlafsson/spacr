@@ -242,7 +242,9 @@ def test_search_uses_parascape_baseline_and_seeds_every_leader(full):
 
 def test_figure_comes_from_the_module(full, tmp_path):
     pytest.importorskip("matplotlib")
-    fig = cs.figure_hyperparameter_search(full["grid"], full["coords"], full["partition"],
+    from spacr.ops_cluster_search import figure_hyperparameter_search
+
+    fig = figure_hyperparameter_search(full["grid"], full["coords"], full["partition"],
                                           str(tmp_path / "fig.png"))
     assert len(fig.axes) == 5 and os.path.exists(tmp_path / "fig.png") and os.path.exists(tmp_path / "fig.pdf")
 

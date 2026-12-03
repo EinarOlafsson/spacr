@@ -319,8 +319,14 @@ def test_no_module_imports_umap_directly():
 
     root = Path(spacr.__file__).parent
     pat = re.compile(r"^\s*(?:import\s+umap|from\s+umap(\.|\s))")
+    # cluster_search.py is standalone (item 1123, ParaScape vendors it) and
+    # cannot import spacr.utils; spacr.ops_cluster_search loads the
+    # TensorFlow-free umap through spacr.utils before it calls the search.
+    standalone = {"cluster_search.py"}
     offenders = []
     for py in root.rglob("*.py"):
+        if str(py.relative_to(root)) in standalone:
+            continue
         for i, line in enumerate(py.read_text(errors="ignore", encoding="utf-8").splitlines(), 1):
             if pat.match(line):
                 offenders.append(f"{py.relative_to(root)}:{i}: {line.strip()}")

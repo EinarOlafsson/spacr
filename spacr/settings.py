@@ -2473,6 +2473,16 @@ RETIRED_OBJECT_BOUNDS = {
 }
 
 SEMANTIC_FOLD_MEANINGS.update({
+    "ops_prefix_fdr_scale": (
+        "its value is kept as the prefix decode's replay scale "
+        "(_meta_prefix_fdr_scale) for a file written before schema 1003; "
+        "ops_fdr_scale is not set from it"),
+    "ops_auto_fdr_scale": (
+        "its value is kept and read by the barcode decode of a file written "
+        "before schema 1003; ops_fdr_scale is not set from it"),
+})
+
+SEMANTIC_FOLD_MEANINGS.update({
     key: (
         f"a non-zero value becomes the "
         f"{'minimum' if bound.startswith('min') else 'maximum'} of the "
@@ -2492,6 +2502,12 @@ SEMANTIC_FOLD_MEANINGS.update({
 #: `{'gradient_accumulation_steps': False}` today -- the exact bug, already
 #: shipped in one consumer, and the reason the run's table stays separate.
 SEMANTIC_FOLDS = frozenset(SEMANTIC_FOLD_MEANINGS)
+
+#: A record-only replay key in :data:`DEFAULT_CHANGES` and the live setting
+#: of the pipeline that reads it. :func:`_fold_older_defaults` fills the
+#: record only for a pipeline that has that setting, so a Mask or Measure
+#: file is not given an OPS decode record (row 1003, item 1129).
+_RECORD_ONLY_OWNERS = {'_meta_prefix_fdr_scale': 'ops_fdr_scale'}
 
 #: The two spellings the retired Toxoplasma switch was saved under, the
 #: current one first. When a file carries both, the first one found wins,
@@ -2672,7 +2688,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1003
+SETTINGS_SCHEMA_VERSION = 1004
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2763,6 +2779,10 @@ DEFAULT_CHANGES = {
     1001: {'ops_ph_store_layout': 'split', 'ops_ph_merged_export': True},
     1002: {'ops_max_failed_field_share': 1.0},
     1003: {'ops_fdr_scale': 1.268, '_meta_prefix_fdr_scale': 1.0},
+    # Item 1137 (row 1004): 'linked' seam ownership gives every physical cell exactly one owner, ties
+    # (to 1e-6 px) to the lowest field, and flags owner_fallback; files stamped below read 'linked' as
+    # 'linked_970' (VALUE_MEANING_CHANGES), and files below 970 keep 'per_copy' from row 970.
+    1004: {'ops_cross_field_owner_centroid': 'linked'},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -2777,6 +2797,7 @@ _DEFAULT_CHANGE_EARLIER = {
 #: ``'background'`` the block kept the ``'object'`` rings).
 VALUE_MEANING_CHANGES = {
     979: {'profile_outside_rule': {'background': 'legacy'}},
+    1004: {'ops_cross_field_owner_centroid': {'linked': 'linked_970'}},
 }
 
 #: The record-only key that carries the keys a user set themselves, so a
@@ -3141,6 +3162,15 @@ def _fold_older_defaults(settings, version, known=None):
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
 
+    Version 1004 is item 1137's seam owner: under
+    ``ops_cross_field_owner_centroid`` ``'linked'`` every physical cell has
+    exactly one owner (a cell cut by the edge of every field that holds it
+    is owned by its copy in the field nearest its centroid), distances equal
+    to within 1e-6 px go to the lowest field id, and ``owner_fallback`` is
+    written. Files stamped before read ``'linked'`` as ``'linked_970'``
+    and reproduce their owners; files stamped before 970 keep
+    ``'per_copy'``.
+
     Version 971 is item 1031: ``ops_tile_origin`` is now ``'paste'``, so
     the decode moves the nuclei into each sequencing tile, and its reads
     back into the well, by the whole pixel the composite pasted the tile
@@ -3379,6 +3409,9 @@ def _fold_older_defaults(settings, version, known=None):
                 continue
             if (changed == 955 and key == 'randomize'
                     and (known is None or 'ops_ph_tile_batch' not in known)):
+                continue
+            owner = _RECORD_ONLY_OWNERS.get(key)
+            if owner is not None and known is not None and owner not in known:
                 continue
             if key == 'image_source' and settings.get('crop_source'):
                 settings[key] = _canonical_image_source(settings['crop_source'])

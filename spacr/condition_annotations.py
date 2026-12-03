@@ -1040,10 +1040,25 @@ def _sql_value(value):
 
 
 def _same_label(stored, wanted):
-    """Whether a stored ``png_list`` value already holds the wanted label."""
-    if stored is None or wanted is None:
-        return stored is None and wanted is None
+    """Whether a stored ``png_list`` value already holds the wanted label.
+
+    None, NaN and ``pd.NA`` are all "no label": pandas 3 gives a missing
+    wanted label as NaN where pandas 2 gave None, and SQLite NULL reads as None.
+    """
+    stored_missing, wanted_missing = _missing_label(stored), _missing_label(wanted)
+    if stored_missing or wanted_missing:
+        return stored_missing and wanted_missing
     return str(stored) == str(wanted)
+
+
+def _missing_label(value) -> bool:
+    """Whether one scalar label is absent (None, NaN, NaT or ``pd.NA``)."""
+    if value is None:
+        return True
+    try:
+        return bool(pd.isna(value))
+    except (TypeError, ValueError):
+        return False
 
 
 def _owned_png_list_columns(rows):

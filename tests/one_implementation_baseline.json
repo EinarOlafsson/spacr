@@ -48,7 +48,9 @@
   "cytoplasm_derivation": {
    "spacr/qt/mask_engine.py": 1
   },
-  "duckdb_connect": {},
+  "duckdb_connect": {
+   "spacr/ops_engine.py": 1
+  },
   "fdr_adjust": {},
   "feature_standardise": {
    "spacr/active_learning.py": 1,
@@ -103,7 +105,7 @@
    "spacr/object.py": 3,
    "spacr/ome_zarr_convert.py": 10,
    "spacr/ops_cell_cycle.py": 2,
-   "spacr/ops_engine.py": 4,
+   "spacr/ops_engine.py": 2,
    "spacr/ops_live.py": 3,
    "spacr/plot.py": 3,
    "spacr/qt/dnd_handlers.py": 11,
@@ -171,7 +173,9 @@
    "spacr/timelapse.py": 2,
    "spacr/utils.py": 1
   },
-  "phate_leiden": {},
+  "phate_leiden": {
+   "spacr/cluster_search.py": 5
+  },
   "process_pool": {
    "spacr/crop_store.py": 1,
    "spacr/embeddings.py": 1,
@@ -270,6 +274,7 @@
   "texture_haralick": {},
   "thread_caps": {
    "spacr/active_learning.py": 1,
+   "spacr/cluster_search.py": 1,
    "spacr/embeddings.py": 1,
    "spacr/measure.py": 3,
    "spacr/ops_merge.py": 1,
@@ -291,6 +296,7 @@
    "spacr/plot.py": 1
   },
   "umap_tsne": {
+   "spacr/cluster_search.py": 1,
    "spacr/embedding_profiles.py": 1,
    "spacr/embeddings.py": 1,
    "spacr/hyperparam.py": 1,
@@ -318,28 +324,28 @@
   "classical_threshold": 13,
   "column_standardise": 33,
   "cytoplasm_derivation": 1,
-  "duckdb_connect": 0,
+  "duckdb_connect": 1,
   "fdr_adjust": 0,
   "feature_standardise": 22,
   "gpu_memory_cap": 2,
   "label_pair_contingency": 0,
   "label_relabel_sequential": 1,
-  "measurements_db_path": 168,
+  "measurements_db_path": 166,
   "nucleus_cell_ownership": 0,
   "object_regionprops_table": 44,
   "parquet_write": 8,
   "pca": 12,
-  "phate_leiden": 0,
+  "phate_leiden": 5,
   "process_pool": 5,
   "raster_decode": 115,
   "robust_scale_constant": 23,
   "small_object_removal": 0,
   "sqlite_connect": 28,
   "texture_haralick": 0,
-  "thread_caps": 14,
+  "thread_caps": 15,
   "tiff_write": 4,
   "translation_registration": 4,
-  "umap_tsne": 11,
+  "umap_tsne": 12,
   "watershed_split": 10,
   "zarr_store_open": 0,
   "zernike_moments": 0

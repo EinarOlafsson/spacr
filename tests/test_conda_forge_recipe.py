@@ -44,7 +44,12 @@ CONDA_APPLICATION_DEPENDENCIES = {
 OMITTED_MARKED_SPLITS = {"numba", "llvmlite"}
 
 #: Every platform and Python the package claims, for deciding whether a
-#: marker split covers all of them.
+#: marker split covers all of them. 3.9 stays in this list after the 1.6.0.0
+#: floor raise on purpose: setup.py still gates its duckdb/zarr/jax/... block
+#: with ``python_version >= "3.10"`` and the noarch recipe has never carried
+#: that block. Dropping 3.9 here would turn every one of those markers into
+#: "core" and demand ~35 new recipe entries; widening the recipe is its own
+#: decision, not a side effect of the floor.
 _ENVIRONMENTS = [
     {"sys_platform": platform, "platform_system": system, "platform_machine": machine,
      "python_version": python, "python_full_version": python + ".0",

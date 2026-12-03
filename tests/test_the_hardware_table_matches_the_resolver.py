@@ -212,7 +212,7 @@ def _every_readme_has_current_hardware_table_and_sourced_cpu_context_case(genera
                     "\n\n" + tool.readable_page(details, language))
     assert "generated-hardware-2" not in output.pages
     for term in ("444.5 s", "3.2 s", "256×256", "Core i5-10500", "Radeon Pro 5300",
-                 "torch 2.2.2", "Python 3.12.11", "macOS 26.5.2", "Python 3.9",
+                 "torch 2.2.2", "Python 3.12.11", "macOS 26.5.2",
                  "2.28", "Vulkan", "Direct3D 12", "OpenGL", "Metal", "wgpu"):
         assert term in page
     target = "features/feature_list/319_use_non_nvidia_accelerators_where_they_exist.txt"

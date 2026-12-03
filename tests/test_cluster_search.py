@@ -62,8 +62,17 @@ SMALL = {"inputs": ["whitened"], "methods": ["leiden", "leiden_cpm", "louvain"],
          "base": {"input": "whitened", "method": "leiden_cpm", "knn": 15, "param": 0.2}}
 
 
+def _needs(method: str = "leiden_cpm") -> None:
+    """Skip when ``method`` cannot run: leiden and leiden_cpm (the search's
+    base set) need igraph + leidenalg, the ``clustering`` extra, which the
+    coverage shards do not install (same rule as tests/test_ops_cluster_options_1123.py)."""
+    if not cs.available()[method]:
+        pytest.skip(cs.unavailable([method])[method])
+
+
 @pytest.fixture(scope="module")
 def run(fx, tmp_path_factory):
+    _needs()
     d = tmp_path_factory.mktemp("search")
     out = cs.run_search({"whitened": fx["X"]}, fx["kb"], SMALL, str(d), workers=1, budget_minutes=60, seed=0,
                         log=lambda *a: None, names=fx["names"])
@@ -101,6 +110,7 @@ def _cluster_all_rule(runs):
 
 
 def test_consensus_follows_the_cluster_all_rule(fx):
+    _needs("leiden")
     A = cs.knn_graph(fx["X"], 10)
     runs = [cs.partition(A, "leiden", 1.0, 97 * b) for b in range(5)]
     labels, conf, coh = cs.consensus(runs)
@@ -179,6 +189,7 @@ def _recovery_f1_reference(c_full, y, train, val):
 
 
 def test_membership_f1_equals_single_label_reference(fx):
+    _needs("leiden")
     A = cs.knn_graph(fx["X"], 10)
     p = cs.partition(A, "leiden", 0.5, 0)               # coarse enough to leave some groups poorly recovered
     y = np.array([None if t < 0 else int(t) for t in fx["truth"]], object)
@@ -316,6 +327,7 @@ def test_resume_reads_files_and_recomputes_nothing(run, fx, monkeypatch):
 
 
 def test_budget_drops_are_recorded(fx, tmp_path):
+    _needs()
     out = cs.run_search({"whitened": fx["X"]}, fx["kb"], SMALL, str(tmp_path), workers=1, budget_minutes=1e-9,
                         log=lambda *a: None, names=fx["names"])
     G = out["grid"]
@@ -327,6 +339,7 @@ def test_budget_drops_are_recorded(fx, tmp_path):
 
 
 def test_missing_optional_map_is_a_skipped_row(fx, tmp_path, monkeypatch):
+    _needs()
     monkeypatch.setitem(sys.modules, "pacmap", None)
     grid = {**SMALL, "maps": ["umap", "pacmap"], "knn": [15], "methods": ["leiden_cpm"]}
     out = cs.run_search({"whitened": fx["X"]}, fx["kb"], grid, str(tmp_path), workers=1, log=lambda *a: None,
@@ -352,6 +365,7 @@ def test_sample_plan_keeps_known_genes(fx):
 
 
 def test_a_sampled_search_reruns_the_chosen_set_on_all_genes(fx, tmp_path):
+    _needs()
     grid = {**SMALL, "knn": [15], "methods": ["leiden_cpm"], "maps": ["umap"], "control": False}
     out = cs.run_search({"whitened": fx["X"]}, fx["kb"], grid, str(tmp_path), workers=1, max_genes=450,
                         log=lambda *a: None, names=fx["names"])
@@ -362,10 +376,23 @@ def test_a_sampled_search_reruns_the_chosen_set_on_all_genes(fx, tmp_path):
 
 
 def test_figure_has_five_panels_and_writes_png(run, tmp_path):
+    from spacr.ops_cluster_search import figure_hyperparameter_search
+
     out, _d = run
-    fig = cs.figure_hyperparameter_search(out["grid"], out["coords"], out["partition"], str(tmp_path / "f.png"))
+    fig = figure_hyperparameter_search(out["grid"], out["coords"], out["partition"], str(tmp_path / "f.png"))
     assert len(fig.axes) == 5
     assert (tmp_path / "f.png").stat().st_size > 1000 and (tmp_path / "f.pdf").exists()
+
+
+def test_figure_panels_are_plain_tables_and_draw_nothing(run):
+    """The standalone module selects the figure's rows; spaCR draws them (item 1123, figure rules)."""
+    out, _d = run
+    panels = cs.figure_panels(out["grid"])
+    assert {"A", "A_chosen", "B", "C", "D", "methods", "max_largest"} <= panels.keys()
+    assert all(isinstance(panels[k], pd.DataFrame) for k in ("A", "A_chosen", "B", "C", "D"))
+    assert len(panels["A_chosen"]) == 1 and set(panels["B"]["pick"]) >= {"chosen"}
+    assert set(panels["B"]["metric"]) == {"pairs", "sets", "F1"}
+    assert not hasattr(cs, "figure_hyperparameter_search")
 
 
 # ---------------------------------------------------------------------------------------------- 19-21

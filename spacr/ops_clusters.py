@@ -432,6 +432,7 @@ def search_resolution_to_target(cluster_fn, counts: Mapping[float, int], target:
     steps = 0
 
     def probe(r: float) -> int:
+        """Cluster at resolution ``r``, remember the labels and return the cluster count."""
         nonlocal steps
         steps += 1
         labels, count = cluster_fn(r)
@@ -554,6 +555,7 @@ def benchmark_clusters(table: pd.DataFrame, features: Sequence[str], *,
     counts = {r: int(len(np.unique(real[r][targeting]))) for r in resolutions}
 
     def _cluster_one(r):
+        """PHATE+Leiden labels at resolution ``r`` and their count among targeting genes."""
         labels = phate_leiden(components, [r], seed=seed, n_jobs=n_jobs)[r]
         return labels, len(np.unique(labels[targeting]))
 

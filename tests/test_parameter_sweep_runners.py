@@ -279,7 +279,9 @@ def test_run_sweep_contained_takes_each_childs_row(subtests, monkeypatch,
                 assert skipped["error"] == "same failure as trial 1"
                 assert skipped["seconds"] == 0.0
                 assert skipped["fraction_threshold"] == 0.3
-                assert skipped["folder"] is None
+                # Missing either way: None under pandas 2, NaN in the pandas 3
+                # string column.
+                assert skipped["folder"] is None or pd.isna(skipped["folder"])
             elif index == 2:
                 assert calls == []
                 assert results["status"].tolist() == ["skipped"]

@@ -112,11 +112,16 @@ def test_a_copy_cut_by_its_field_edge_still_never_owns():
     for centroid in FO._FIELD_OWNER_CENTROIDS:
         owned = FO._assign_field_owners(cells, edges, centres=centres,
                                         centroid=centroid)
-        assert owned.loc[owned.is_owner, ["site", "label"]].values.tolist() \
-            == [[2, 1]]
-        assert not owned.loc[~owned.whole.astype(bool), "is_owner"].any()
+        first = owned[owned.label == 1]
+        assert first.loc[first.is_owner, "site"].tolist() == [2]
         cut_everywhere = owned[owned.label == 2]
-        assert cut_everywhere.owner_field.isna().all()
+        if centroid == "linked":
+            # Item 1137 (schema 1004): every cell has exactly one owner.
+            assert int(cut_everywhere.is_owner.sum()) == 1
+            assert cut_everywhere.owner_fallback.all()
+        else:
+            assert not owned.loc[~owned.whole.astype(bool), "is_owner"].any()
+            assert cut_everywhere.owner_field.isna().all()
     linked = FO._assign_field_owners(cells, edges, centres=centres)
     first = linked[linked.label == 1]
     assert (first.nearest_field == 1).all() and (first.owner_field == 2).all()
@@ -205,7 +210,8 @@ def test_per_copy_is_byte_identical_to_the_old_owner(seed):
         return buffer.getvalue()
 
     assert parquet(new) == parquet(old)
-    linked = FO._assign_field_owners(cells, edges, centres=centres)
+    linked = FO._assign_field_owners(cells, edges, centres=centres,
+                                     centroid="linked_970")
     assert int(linked.is_owner.sum()) == int(old.is_owner.sum())
     assert (linked.owner_field.isna() == old.owner_field.isna()).all()
 
@@ -223,12 +229,13 @@ def test_settings_files_before_970_replay_the_per_copy_rule():
     for version in (0, 963, 965, 969):
         old = _in_its_own_era({S.SETTINGS_VERSION_KEY: version}, known)
         assert old["ops_cross_field_owner_centroid"] == "per_copy"
+    # Files stamped 970 to 1003 replay 'linked' as it ran then (item 1137).
     new = _in_its_own_era({S.SETTINGS_VERSION_KEY: 970}, known)
-    assert "ops_cross_field_owner_centroid" not in new
+    assert new["ops_cross_field_owner_centroid"] == "linked_970"
     chosen = _in_its_own_era({S.SETTINGS_VERSION_KEY: 965,
                               "ops_cross_field_owner_centroid": "linked"},
                              known)
-    assert chosen["ops_cross_field_owner_centroid"] == "linked"
+    assert chosen["ops_cross_field_owner_centroid"] == "linked_970"
 
 
 def test_the_setting_is_documented_and_categorised():

@@ -3866,14 +3866,15 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "reproduces runs made before settings schema 963. Default "
         "'nearest_centre'. Alpha.",
     "ops_cross_field_owner_centroid":
-        "(str) - Decides which field owns a cell seen in two or more "
-        "fields, for 'nearest_centre'. 'linked': one centroid per cell, the "
-        "mean of its whole copies, and the owner is the field whose centre "
-        "is nearest it; if that field has no whole copy, the nearest field "
-        "that has one owns the cell. 'per_copy': each copy's centroid is "
-        "compared with its own field centre, so a few pixels of "
-        "registration error can pick a farther field; it reproduces runs "
-        "made before settings schema 970. Default 'linked'. Alpha.",
+        "(str) - Which field owns a cell seen in two or more fields, for "
+        "'nearest_centre'. 'linked': the field whose centre is nearest the "
+        "mean of the cell's whole copies (else the nearest field with a "
+        "whole copy; ties to the lowest field), and every cell has one "
+        "owner, a cell cut in every field by its nearest copy. "
+        "'linked_970' reproduces runs of settings schema 970 to 1003; "
+        "'per_copy' (each copy's centroid against its own field centre, so "
+        "registration error can pick a farther field) runs before 970. "
+        "Default 'linked'. Alpha.",
     "ops_owner_link_inherit":
         "(str) - Which sequencing nucleus the owner copy of a cell gets. "
         "'inherit_nn': the nucleus any copy of the cell seen in two or "
@@ -5294,8 +5295,8 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "control rows before the PCA, then whitened), 'top50' (the "
         "first 50 whitened PCs), 'pca99' (the Brieflow rule: PCs keeping "
         "99 % of the variance, not whitened) and 'raw' (the profile "
-        "columns centred and scaled on the control rows, no PCA). A name "
-        "that is not built is skipped and recorded. Default ['whitened', 'pca99', "
+        "columns centred and scaled on the control rows, no PCA). An "
+        "unbuilt name is skipped and recorded. Default ['whitened', 'pca99', "
         "'rescaled_whitened', 'top50'] (ParaScape searches both the whitened and the unwhitened "
         "99 % PCA). Alpha.",
     "ops_cluster_search_methods":

@@ -26,6 +26,13 @@ def fx():
     return planted()
 
 
+def _needs_the_base_method():
+    """The search's default set is Leiden CPM; without igraph + leidenalg (the
+    ``clustering`` extra, absent from the coverage shards) there is no base."""
+    if not cs.available()["leiden_cpm"]:
+        pytest.skip(cs.unavailable(["leiden_cpm"])["leiden_cpm"])
+
+
 def _ari(a, b):
     from sklearn.metrics import adjusted_rand_score
     m = np.asarray(a) >= 0
@@ -64,7 +71,11 @@ def test_unavailable_names_the_missing_package(monkeypatch):
     notes = cs.unavailable()
     assert notes["mde"].startswith("pymde") and notes["sbm"] == "graph-tool not installed"
     assert {"infomap", "pacmap", "trimap"} <= set(notes)
-    assert cs.unavailable(["leiden", "nonsense"]) == {"nonsense": "unknown method or map"}
+    expected = {"nonsense": "unknown method or map"}
+    if not cs.available()["leiden"]:
+        expected["leiden"] = cs.unavailable(["leiden"])["leiden"]
+        assert "not installed" in expected["leiden"]
+    assert cs.unavailable(["leiden", "nonsense"]) == expected
 
 
 # ------------------------------------------------------------------------------------------ the grid table
@@ -79,6 +90,7 @@ GRID = {"inputs": ["whitened", "pca99", "not_built"],
 
 @pytest.fixture(scope="module")
 def run(fx, tmp_path_factory):
+    _needs_the_base_method()
     mp = pytest.MonkeyPatch()
     for mod in OPTIONAL:                                       # the skip path, whatever this env has installed
         mp.setitem(sys.modules, mod, None)
@@ -143,6 +155,7 @@ def test_positive_control_ranks_planted_structure_above_shuffled_null(run, fx):
 
 
 def test_no_map_package_leaves_the_clustering_standing(fx, tmp_path, monkeypatch):
+    _needs_the_base_method()
     monkeypatch.setitem(sys.modules, "pymde", None)
     grid = {**GRID, "inputs": ["whitened"], "methods": ["leiden_cpm"], "maps": ["mde"]}
     out = cs.run_search({"whitened": fx["X"]}, fx["kb"], grid, str(tmp_path), workers=1, log=lambda *a: None,
@@ -150,7 +163,7 @@ def test_no_map_package_leaves_the_clustering_standing(fx, tmp_path, monkeypatch
     assert out["chosen_map"] is None and out["coords"] is None and out["info"]["chosen_map"] is None
     assert out["info"]["notes"] and not os.path.exists(tmp_path / "map_chosen.csv")
     assert _ari(fx["truth"], out["partition"]) > 0.8
-    fig = cs.figure_hyperparameter_search(out["grid"], None, None, str(tmp_path / "fig.png"))
+    fig = ocs.figure_hyperparameter_search(out["grid"], None, None, str(tmp_path / "fig.png"))
     assert len(fig.axes) == 5 and os.path.getsize(tmp_path / "fig.png") > 0
 
 
@@ -158,13 +171,14 @@ def test_figure_draws_to_a_file(run, tmp_path):
     out, _d = run
     path = tmp_path / "supp" / "cluster_search.png"
     path.parent.mkdir()
-    fig = cs.figure_hyperparameter_search(out["grid"], out["coords"], out["partition"], str(path))
+    fig = ocs.figure_hyperparameter_search(out["grid"], out["coords"], out["partition"], str(path))
     assert len(fig.axes) == 5
     assert os.path.getsize(path) > 10000 and os.path.getsize(path.with_suffix(".pdf")) > 0
 
 
 # ------------------------------------------------------------------------------------------ the OPS phase
 def test_ops_phase_searches_pca99_and_raw_inputs(fx, tmp_path, monkeypatch):
+    _needs_the_base_method()
     monkeypatch.setitem(sys.modules, "pacmap", None)
     genes, guides = _tables(fx)
     folder = _references(tmp_path / "refs", fx)

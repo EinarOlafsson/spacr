@@ -1143,6 +1143,21 @@ def _write_pool_array(zarr: Any, parent: Path, name: str, array: np.ndarray,
     os.replace(tmp, parent / name)
 
 
+def _attach_untracked(shared_memory, block_name: str):
+    """Attach to a block the main process owns, without this process's tracker.
+
+    ``track=False`` exists from Python 3.13. Before that a writer process
+    shares the main process's resource tracker (multiprocessing passes it to
+    every child), so attaching re-registers a name already registered and the
+    main process's ``unlink`` still clears it; no unregister is needed.
+    """
+    import sys
+
+    if sys.version_info >= (3, 13):
+        return shared_memory.SharedMemory(name=block_name, track=False)
+    return shared_memory.SharedMemory(name=block_name)
+
+
 def _write_shared_shard(class_path: str, name: str, specs) -> None:
     """A writer process: compress and write one shard's arrays from shared memory (item 0ap).
 
@@ -1156,7 +1171,7 @@ def _write_shared_shard(class_path: str, name: str, specs) -> None:
 
     zarr = require_zarr()
     for kind, block_name, shape, dtype, chunks, shards in specs:
-        block = shared_memory.SharedMemory(name=block_name, track=False)
+        block = _attach_untracked(shared_memory, block_name)
         try:
             array = np.ndarray(tuple(shape), np.dtype(dtype), buffer=block.buf)
             _write_pool_array(zarr, Path(class_path) / kind, name, array,

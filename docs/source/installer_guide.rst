@@ -575,7 +575,7 @@ on Linux x86_64; Windows is untested and macOS retains its older Qt requirement.
 PyPI installation and extras
 ----------------------------
 
-The package metadata declares Python 3.9 through 3.15, excluding Python
+The package metadata declares Python 3.10 through 3.15, excluding Python
 3.14.1. On Python 3.15, use the Linux recipe above.
 Choose either a Python virtual environment or a Conda environment for the
 PyPI release. In both cases, pip installs spaCR; the conda-forge route above
@@ -677,9 +677,6 @@ is unavailable), then OpenGL, then the CPU.
        use Python 3.12)
      - Installed, ``wgpu<0.33``
      - Vulkan, Metal or Direct3D 12 (Auto), else OpenGL, else CPU
-   * - Python 3.9
-     - Not installed
-     - OpenGL, else CPU
    * - Other processors (for example 32-bit x86, ppc64le, s390x)
      - Not installed
      - OpenGL, else CPU

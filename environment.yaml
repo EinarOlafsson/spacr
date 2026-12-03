@@ -27,11 +27,10 @@
 # supplies the interpreter and pip; pip installs spaCR from setup.py. The two
 # cannot drift apart, because there is only one list.
 #
-# The Python floor is >=3.10 rather than the >=3.9 that `requires-python`
-# still permits: 3.10 is what CI runs and what all three packaging scripts
-# declare (`packaging/build_debian.sh:59`, `build_macos.sh:10`,
-# `build_windows.ps1:4`). Pip still enforces the real range at install time,
-# so this narrows the conda path without contradicting the package.
+# The Python floor is >=3.10, the same as `requires-python` since spaCR
+# 1.6.0.0, and what all three packaging scripts declare
+# (`packaging/build_debian.sh:59`, `build_macos.sh:10`, `build_windows.ps1:4`).
+# Pip enforces the real range at install time.
 #
 # tests/test_packaging_metadata.py::test_environment_yaml_does_not_contradict_setup_py
 # reads this file, so a hand-written dependency list reappearing here fails

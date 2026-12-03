@@ -477,6 +477,7 @@ def _split_audit(split_record, c_lut):
         label: reason}``, e.g. ``'inside_cell'``, of the others).
     """
     def key(v):
+        """The cell a raw label maps to through the cell lookup table, 0 when none."""
         return int(c_lut[v]) if c_lut is not None and v < c_lut.size else 0
 
     audit = {"split": {int(cell): {int(n): key(int(v)) for n, v in parts.items()}

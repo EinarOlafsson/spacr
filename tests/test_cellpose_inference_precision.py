@@ -7,6 +7,7 @@ import torch
 
 from spacr import accelerator as acc
 from tests.test_cellpose_api_contract import contract_cellpose
+from tests.test_one_cellpose_model_builder import fake_cpsam
 
 
 @pytest.mark.parametrize('device', ['cpu', 'cuda:0'])
@@ -66,7 +67,7 @@ def test_explicit_gpu_does_not_inherit_cpu_only_precision(monkeypatch, contract_
 
 
 @pytest.mark.parametrize('gpu', [False, True])
-def test_ops_cpu_precision_and_default_weights_are_explicit(monkeypatch, contract_cellpose, gpu):
+def test_ops_cpu_precision_and_default_weights_are_explicit(monkeypatch, contract_cellpose, fake_cpsam, gpu):
     from spacr.ops_engine import _cellpose_model
 
     monkeypatch.setattr(acc, '_CACHED', acc.Accelerator(kind='cuda', device='cuda:0', label='GPU'))

@@ -15,6 +15,7 @@ import json
 import math
 import os
 import random
+import re
 
 import numpy as np
 
@@ -1030,10 +1031,12 @@ def _batch_paths(masks_dir, listing):
         ``stack_<n>_norm.npz`` path per plan batch (the files do not exist).
     """
     masks_dir = os.fspath(masks_dir)
-    archives = ([os.path.join(masks_dir, name) for name in listing(masks_dir)
-                 if name.endswith('.npz')] if os.path.isdir(masks_dir) else [])
-    if archives:
-        return archives
+    names = ([name for name in listing(masks_dir) if name.endswith('.npz')]
+             if os.path.isdir(masks_dir) else [])
+    if names:
+        names.sort(key=lambda name: [int(part) if part.isdigit() else part
+                                     for part in re.split(r'(\d+)', name)])
+        return [os.path.join(masks_dir, name) for name in names]
     plan = _read_plan(masks_dir)
     if plan is None:
         return []

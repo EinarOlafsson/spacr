@@ -1550,6 +1550,7 @@ def _promoted_type(declared, found, identifier: bool):
         return declared
 
     def numeric(kind):
+        """Whether an Arrow type is an integer or floating type."""
         return pa.types.is_integer(kind) or pa.types.is_floating(kind)
 
     if not (numeric(declared) and numeric(found)):
@@ -3152,8 +3153,6 @@ class Store:
         for name in columns:
             if name in float_columns and name in present and not bool(
                     covered[name].all()):
-                # Item 1132b: a part written while the column was an
-                # integer holds it in its key table, not in its copy.
                 values = float_columns[name].astype(np.float64)
                 gaps = ~covered[name]
                 values[gaps] = keyed.column(present[name]).to_numpy(
