@@ -3781,7 +3781,9 @@ def categorical_slot_defaults(ax, kind, *, conditions, colours=None, point_area=
         elif isinstance(artist, LineCollection) and kind == "bar":
             segments = []
             for original in artist.get_segments():
-                segment = original.copy()
+                # An error bar of a one-point group has no segment; Matplotlib
+                # hands it back as shape (0,), which set_segments refuses.
+                segment = np.asarray(original, dtype=float).reshape(-1, 2).copy()
                 if len(segment):
                     centre = float(np.mean(segment[:,0]))
                     segment[:,0] += round(centre) - centre
