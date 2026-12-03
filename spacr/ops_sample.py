@@ -385,6 +385,9 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
             record = {"fragments": [], "second_nuclei": [], "nucleus_only": []}
             if "grown" in early:
                 record.update(_grow_audit(early, None, None))
+            if "shared_cell_split" in early:
+                record["shared_cell_split"] = _split_audit(
+                    early["shared_cell_split"], None)
         return (np.zeros(nuclei.shape, np.int32),
                 np.zeros(cells.shape, np.int32), counts, record)
     best_n, best_c, best_o = _best_parent(pair_n, pair_c, overlap)
@@ -439,7 +442,33 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
             "nucleus_only": [int(v) for v in n_lut[alone]]}
         if "grown" in grown_record:
             record.update(_grow_audit(grown_record, n_lut, c_lut))
+        if "shared_cell_split" in grown_record:
+            record["shared_cell_split"] = _split_audit(
+                grown_record["shared_cell_split"], c_lut)
     return new_nuclei, new_cells, counts, record
+
+
+def _split_audit(split_record, c_lut):
+    """The ``shared_cell_split`` audit of the per-field pairing record (item 1107).
+
+    :param split_record: ``record['shared_cell_split']`` of
+        :func:`spacr.measure._assign_nuclei_to_cells`: ``split`` (``{raw
+        cell: {nucleus: part label}}``) and ``dropped`` (``{nucleus:
+        reason}``).
+    :param c_lut: the cell input-to-output key table, or None.
+    :returns: ``split``: ``{raw cell label: {raw nucleus label: output cell
+        key}}`` (0 when the part was not kept), and ``dropped``: ``{raw
+        nucleus label: reason}`` of every nucleus of a several-nucleus cell
+        that got no part of its own (``'below_min_nucleus_px'`` or
+        ``'no_pixels_in_cell'``).
+    """
+    def key(v):
+        return int(c_lut[v]) if c_lut is not None and v < c_lut.size else 0
+
+    return {"split": {int(cell): {int(n): key(int(v)) for n, v in parts.items()}
+                      for cell, parts in split_record["split"].items()},
+            "dropped": {int(n): str(r)
+                        for n, r in split_record["dropped"].items()}}
 
 
 def _grow_audit(grown_record, n_lut, c_lut):
@@ -455,16 +484,26 @@ def _grow_audit(grown_record, n_lut, c_lut):
         ``grow_threshold``, ``grow_median_area_px``, ``grow_cap_px``;
         ``grown``: ``{nucleus label: new cell label}`` in the labels of the
         masks as they came in; ``grown_keys``: ``{nucleus key: cell key}``
-        in the output keys (equal, nucleus k in cell k); and
+        in the output keys (equal, nucleus k in cell k);
         ``cellless_left``: ``{nucleus label: reason}`` (``'too_small'``,
         ``'no_foreground'``, ``'capped_out'``, ``'no_cells'`` or
-        ``'no_image'``) of every nucleus still without a cell.
+        ``'no_image'``) of every nucleus still without a cell; and
+        ``grown_dropped`` (item 1130c): ``{nucleus label: reason}`` of every
+        grown nucleus missing from ``grown_keys`` (``'nucleus_not_kept'``,
+        its output key is 0; ``'cell_not_kept'``, its grown cell has no
+        output key), so every grown nucleus is either keyed or listed.
     """
     grown = {int(k): int(v) for k, v in grown_record["grown"].items()}
-    keys = {}
-    if n_lut is not None:
-        keys = {int(n_lut[k]): int(c_lut[v]) for k, v in grown.items()
-                if k < n_lut.size and n_lut[k] and v < c_lut.size and c_lut[v]}
+    keys, dropped = {}, {}
+    for k, v in grown.items():
+        n_key = int(n_lut[k]) if n_lut is not None and k < n_lut.size else 0
+        c_key = int(c_lut[v]) if c_lut is not None and v < c_lut.size else 0
+        if not n_key:
+            dropped[k] = "nucleus_not_kept"
+        elif not c_key:
+            dropped[k] = "cell_not_kept"
+        else:
+            keys[n_key] = c_key
     reasons = grown_record.get("cellless_reasons") or {}
     return {"grown_cells": int(grown_record["grown_cells"]),
             "grow_foreground": grown_record["grow_foreground"],
@@ -472,7 +511,7 @@ def _grow_audit(grown_record, n_lut, c_lut):
             "grow_threshold": grown_record.get("grow_threshold"),
             "grow_median_area_px": float(grown_record.get("grow_median_area_px", 0.0)),
             "grow_cap_px": float(grown_record.get("grow_cap_px", 0.0)),
-            "grown": grown, "grown_keys": keys,
+            "grown": grown, "grown_keys": keys, "grown_dropped": dropped,
             "cellless_left": {int(v): str(reasons.get(int(v), "no_cell"))
                               for v in grown_record["cellless"]}}
 
@@ -490,6 +529,8 @@ def _pairing_counts(record, nucleus_only, second_nuclei):
               "nucleus_only": int(nucleus_only)}
     if "grown" in record:
         counts["grown_cells"] = int(record["grown_cells"])
+    if "shared_cell_split" in record:
+        counts["split_cells"] = len(record["shared_cell_split"]["split"])
     if "small_fragments" in record:
         counts["small_fragments_merged"] = int(record["small_fragments"]["n_merged"])
     return counts
