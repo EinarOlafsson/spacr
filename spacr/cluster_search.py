@@ -374,7 +374,7 @@ def embed_map(X, method: str, params: dict | None = None, seed: int = 0):
                         t=params.get("t", "auto"), gamma=params.get("gamma", 1), knn_dist="cosine",
                         random_state=int(seed), n_jobs=1, verbose=0).fit_transform(X)
     elif method in ("umap", "densmap"):
-        from .utils import umap
+        import umap
         Y = umap.UMAP(n_neighbors=params.get("n_neighbors", 15), min_dist=params.get("min_dist", 0.1),
                       metric="cosine", densmap=method == "densmap", random_state=int(seed),
                       n_jobs=1).fit_transform(X)

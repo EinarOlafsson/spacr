@@ -2362,6 +2362,7 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
         return {}, [], info
 
     def _left(reason):
+        """Leave every cell-less nucleus without a cell, recording ``reason`` for each."""
         info['reasons'] = {int(v): reason for v in cellless}
         return {}, [int(v) for v in cellless], info
 

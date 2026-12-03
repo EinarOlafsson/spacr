@@ -3916,7 +3916,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "bleach_correction",
-    "line": 18593,
+    "line": 18594,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -3925,7 +3925,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "bleach_correction",
-    "line": 19391,
+    "line": 19392,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_run_bleach_correction_step"
@@ -4306,7 +4306,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "calculate_correlation",
-    "line": 3565,
+    "line": 3566,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
@@ -4943,7 +4943,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_channel",
-    "line": 17434,
+    "line": 17435,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_pairing_cell_image"
@@ -5116,7 +5116,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_cycle",
-    "line": 18587,
+    "line": 18588,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -5345,7 +5345,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_cycle_epochs",
-    "line": 12103,
+    "line": 12104,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_phases_by_torch"
@@ -5365,7 +5365,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_cycle_field_centre",
-    "line": 12491,
+    "line": 12492,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_cell_cycle"
@@ -5385,7 +5385,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "cell_cycle_field_min_cells",
-    "line": 12494,
+    "line": 12495,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_cell_cycle"
@@ -5394,7 +5394,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_cycle_field_min_cells",
-    "line": 12498,
+    "line": 12499,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_cell_cycle"
@@ -5423,7 +5423,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_cycle_fit_group",
-    "line": 12489,
+    "line": 12490,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_cell_cycle"
@@ -5443,7 +5443,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_cycle_fucci_channels",
-    "line": 12479,
+    "line": 12480,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_cell_cycle"
@@ -5463,7 +5463,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_cycle_gates",
-    "line": 12495,
+    "line": 12496,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_cell_cycle"
@@ -5483,7 +5483,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_cycle_labels",
-    "line": 12530,
+    "line": 12531,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_cell_cycle"
@@ -5503,7 +5503,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_cycle_method",
-    "line": 12485,
+    "line": 12486,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_cell_cycle"
@@ -5532,7 +5532,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_cycle_mitotic_column",
-    "line": 12493,
+    "line": 12494,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_cell_cycle"
@@ -5552,7 +5552,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_cycle_mitotic_ratio",
-    "line": 12488,
+    "line": 12489,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_cell_cycle"
@@ -5572,7 +5572,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_cycle_model",
-    "line": 12049,
+    "line": 12050,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_phases_by_torch"
@@ -5592,7 +5592,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_cycle_s_g2_gate",
-    "line": 12501,
+    "line": 12502,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_cell_cycle"
@@ -6179,7 +6179,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 3670,
+    "line": 3671,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
@@ -6188,22 +6188,13 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 3694,
+    "line": 3695,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
    },
    {
     "form": "get",
-    "function_depth": 1,
-    "key": "cell_mask_dim",
-    "line": 4620,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_field_tables_for_check"
-   },
-   {
-    "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "cell_mask_dim",
     "line": 4621,
@@ -6212,10 +6203,19 @@
     "qualname": "_field_tables_for_check"
    },
    {
+    "form": "subscript-dynamic",
+    "function_depth": 1,
+    "key": "cell_mask_dim",
+    "line": 4622,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_field_tables_for_check"
+   },
+   {
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 4623,
+    "line": 4624,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_field_tables_for_check"
@@ -6224,7 +6224,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 8435,
+    "line": 8436,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_intensity_distance"
@@ -6233,7 +6233,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 9580,
+    "line": 9581,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_resolve_confluency_source"
@@ -6242,7 +6242,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 9731,
+    "line": 9732,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_field_confluency"
@@ -6251,7 +6251,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 13673,
+    "line": 13674,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_wound_settings_check"
@@ -6260,7 +6260,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 13705,
+    "line": 13706,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_wound_plane"
@@ -6269,7 +6269,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 15462,
+    "line": 15463,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_export_vvvv_measured_field"
@@ -6278,7 +6278,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 15466,
+    "line": 15467,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_export_vvvv_measured_field"
@@ -6287,7 +6287,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 15520,
+    "line": 15521,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_record_measured_masks"
@@ -6296,7 +6296,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 15526,
+    "line": 15527,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_record_measured_masks"
@@ -6305,7 +6305,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 15588,
+    "line": 15589,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_vacuole_planes"
@@ -6314,22 +6314,13 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 15592,
+    "line": 15593,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_vacuole_planes"
    },
    {
     "form": "get-dynamic",
-    "function_depth": 1,
-    "key": "cell_mask_dim",
-    "line": 15959,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_field_objects"
-   },
-   {
-    "form": "get",
     "function_depth": 1,
     "key": "cell_mask_dim",
     "line": 15960,
@@ -6338,10 +6329,19 @@
     "qualname": "_measure_field_objects"
    },
    {
+    "form": "get",
+    "function_depth": 1,
+    "key": "cell_mask_dim",
+    "line": 15961,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_field_objects"
+   },
+   {
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 16067,
+    "line": 16068,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_record_ragged_crops"
@@ -6350,7 +6350,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 16240,
+    "line": 16241,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -6359,7 +6359,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 16242,
+    "line": 16243,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -6368,7 +6368,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 16247,
+    "line": 16248,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -6377,16 +6377,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 16249,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_crop_core"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "cell_mask_dim",
-    "line": 16251,
+    "line": 16250,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -6404,7 +6395,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 16275,
+    "line": 16253,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -6413,7 +6404,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 16309,
+    "line": 16276,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -6422,7 +6413,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 16311,
+    "line": 16310,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -6431,7 +6422,16 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 16321,
+    "line": 16312,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_crop_core"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "cell_mask_dim",
+    "line": 16322,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -6440,7 +6440,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 16341,
+    "line": 16342,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -6449,7 +6449,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 16358,
+    "line": 16359,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -6458,7 +6458,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 16363,
+    "line": 16364,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -6467,16 +6467,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 16418,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_crop_core"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "cell_mask_dim",
-    "line": 16428,
+    "line": 16419,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -6491,19 +6482,10 @@
     "qualname": "_measure_crop_core"
    },
    {
-    "form": "get-dynamic",
-    "function_depth": 1,
-    "key": "cell_mask_dim",
-    "line": 16435,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_crop_core"
-   },
-   {
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 16473,
+    "line": 16430,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -6512,7 +6494,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 16477,
+    "line": 16436,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -6521,7 +6503,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 16518,
+    "line": 16474,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -6530,7 +6512,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 16522,
+    "line": 16478,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -6539,7 +6521,25 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 18212,
+    "line": 16519,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_crop_core"
+   },
+   {
+    "form": "get-dynamic",
+    "function_depth": 1,
+    "key": "cell_mask_dim",
+    "line": 16523,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_crop_core"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "cell_mask_dim",
+    "line": 18213,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -6548,7 +6548,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 18216,
+    "line": 18217,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -6557,7 +6557,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 18218,
+    "line": 18219,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -6566,7 +6566,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 18230,
+    "line": 18231,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -6575,7 +6575,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 18615,
+    "line": 18616,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -6584,7 +6584,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 19069,
+    "line": 19070,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_cellprofiler_roles"
@@ -6593,7 +6593,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 21491,
+    "line": 21492,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "field_table_settings"
@@ -6712,7 +6712,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cell_max_size",
-    "line": 15566,
+    "line": 15567,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_warn_when_a_size_filter_removes_most"
@@ -6721,7 +6721,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cell_max_size",
-    "line": 16254,
+    "line": 16255,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -6750,19 +6750,10 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cell_min_size",
-    "line": 15565,
+    "line": 15566,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_warn_when_a_size_filter_removes_most"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "cell_min_size",
-    "line": 16255,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_crop_core"
    },
    {
     "form": "subscript",
@@ -6777,7 +6768,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_min_size",
-    "line": 16259,
+    "line": 16257,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -6786,7 +6777,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_min_size",
-    "line": 16266,
+    "line": 16260,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -6795,16 +6786,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_min_size",
-    "line": 16367,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_crop_core"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "cell_min_size",
-    "line": 16367,
+    "line": 16267,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -6819,10 +6801,28 @@
     "qualname": "_measure_crop_core"
    },
    {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "cell_min_size",
+    "line": 16368,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_crop_core"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "cell_min_size",
+    "line": 16369,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_crop_core"
+   },
+   {
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cell_min_size",
-    "line": 16380,
+    "line": 16381,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -7513,7 +7513,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cellless_grow_min_nucleus_px",
-    "line": 2999,
+    "line": 3000,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_assign_nuclei_to_cells"
@@ -7522,7 +7522,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cellless_grow_min_nucleus_px",
-    "line": 3022,
+    "line": 3023,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_assign_nuclei_to_cells"
@@ -7551,7 +7551,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cellless_nuclei",
-    "line": 2996,
+    "line": 2997,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_assign_nuclei_to_cells"
@@ -7560,7 +7560,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cellless_nuclei",
-    "line": 3000,
+    "line": 3001,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_assign_nuclei_to_cells"
@@ -7569,7 +7569,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cellless_nuclei",
-    "line": 3018,
+    "line": 3019,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_assign_nuclei_to_cells"
@@ -7578,7 +7578,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cellless_nuclei",
-    "line": 3034,
+    "line": 3035,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_assign_nuclei_to_cells"
@@ -7587,7 +7587,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cellless_nuclei",
-    "line": 17432,
+    "line": 17433,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_pairing_cell_image"
@@ -7607,7 +7607,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cellless_nucleus_max_distance_px",
-    "line": 3003,
+    "line": 3004,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_assign_nuclei_to_cells"
@@ -8275,7 +8275,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cellprofiler_pipeline",
-    "line": 18603,
+    "line": 18604,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -8284,7 +8284,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cellprofiler_pipeline",
-    "line": 19343,
+    "line": 19344,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_run_cellprofiler_step"
@@ -8658,7 +8658,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "channel_names",
-    "line": 3734,
+    "line": 3735,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
@@ -8667,7 +8667,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "channel_names",
-    "line": 3736,
+    "line": 3737,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
@@ -8676,7 +8676,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "channel_names",
-    "line": 4531,
+    "line": 4532,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measurement_channel_names"
@@ -8685,7 +8685,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "channel_names",
-    "line": 18737,
+    "line": 18738,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_compact_measure_store"
@@ -9220,7 +9220,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "channels",
-    "line": 4536,
+    "line": 4537,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measurement_channel_names"
@@ -9229,7 +9229,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "channels",
-    "line": 4625,
+    "line": 4626,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_field_tables_for_check"
@@ -9238,7 +9238,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "channels",
-    "line": 9600,
+    "line": 9601,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_confluency_channel"
@@ -9247,7 +9247,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "channels",
-    "line": 9715,
+    "line": 9716,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_field_confluency"
@@ -9256,7 +9256,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "channels",
-    "line": 11008,
+    "line": 11009,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_cell_cycle_channel"
@@ -9265,7 +9265,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "channels",
-    "line": 11024,
+    "line": 11025,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measured_channel_column"
@@ -9274,7 +9274,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "channels",
-    "line": 13709,
+    "line": 13710,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_wound_plane"
@@ -9283,7 +9283,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "channels",
-    "line": 15255,
+    "line": 15256,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_viability"
@@ -9292,7 +9292,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "channels",
-    "line": 16062,
+    "line": 16063,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_record_ragged_crops"
@@ -9301,7 +9301,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "channels",
-    "line": 16183,
+    "line": 16184,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -9310,7 +9310,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "channels",
-    "line": 16195,
+    "line": 16196,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -9319,22 +9319,13 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "channels",
-    "line": 16197,
+    "line": 16198,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
    },
    {
     "form": "subscript",
-    "function_depth": 1,
-    "key": "channels",
-    "line": 16209,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_crop_core"
-   },
-   {
-    "form": "keyword",
     "function_depth": 1,
     "key": "channels",
     "line": 16210,
@@ -9343,10 +9334,19 @@
     "qualname": "_measure_crop_core"
    },
    {
+    "form": "keyword",
+    "function_depth": 1,
+    "key": "channels",
+    "line": 16211,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_crop_core"
+   },
+   {
     "form": "subscript",
     "function_depth": 1,
     "key": "channels",
-    "line": 16212,
+    "line": 16213,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -9355,7 +9355,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "channels",
-    "line": 16224,
+    "line": 16225,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -9364,7 +9364,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "channels",
-    "line": 16226,
+    "line": 16227,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -9373,7 +9373,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "channels",
-    "line": 16448,
+    "line": 16449,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -9382,7 +9382,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "channels",
-    "line": 18266,
+    "line": 18267,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -9391,7 +9391,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "channels",
-    "line": 18270,
+    "line": 18271,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -9400,7 +9400,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "channels",
-    "line": 21488,
+    "line": 21489,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "field_table_settings"
@@ -12345,7 +12345,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "confluency",
-    "line": 16248,
+    "line": 16249,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -12354,7 +12354,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "confluency",
-    "line": 16534,
+    "line": 16535,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -12363,7 +12363,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "confluency",
-    "line": 18148,
+    "line": 18149,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -12372,7 +12372,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "confluency",
-    "line": 18578,
+    "line": 18579,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -12509,7 +12509,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "confluency_channel",
-    "line": 9598,
+    "line": 9599,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_confluency_channel"
@@ -12610,7 +12610,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "confluency_qc_threshold",
-    "line": 9760,
+    "line": 9761,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_confluency_values"
@@ -12619,7 +12619,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "confluency_qc_threshold",
-    "line": 18580,
+    "line": 18581,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -12648,7 +12648,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "confluency_source",
-    "line": 9575,
+    "line": 9576,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_resolve_confluency_source"
@@ -12668,7 +12668,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "confluency_window",
-    "line": 9736,
+    "line": 9737,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_field_confluency"
@@ -13840,7 +13840,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "crop_dtype",
-    "line": 16703,
+    "line": 16704,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -13851,7 +13851,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "crop_image_format",
-    "line": 15824,
+    "line": 15825,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_crop_image_format"
@@ -13900,7 +13900,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "crop_margin_px",
-    "line": 16073,
+    "line": 16074,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_record_ragged_crops"
@@ -13956,7 +13956,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "crop_mode",
-    "line": 16551,
+    "line": 16552,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -13965,34 +13965,16 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "crop_mode",
-    "line": 16569,
+    "line": 16570,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "crop_mode",
-    "line": 18280,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "measure_crop"
    },
    {
     "form": "subscript",
     "function_depth": 1,
     "key": "crop_mode",
     "line": 18281,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "measure_crop"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "crop_mode",
-    "line": 18282,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -14034,10 +14016,28 @@
     "qualname": "measure_crop"
    },
    {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "crop_mode",
+    "line": 18284,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "measure_crop"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "crop_mode",
+    "line": 18285,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "measure_crop"
+   },
+   {
     "form": "get",
     "function_depth": 1,
     "key": "crop_mode",
-    "line": 21502,
+    "line": 21503,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "field_table_settings"
@@ -14046,7 +14046,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "crop_mode",
-    "line": 21506,
+    "line": 21507,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "field_table_settings"
@@ -14438,7 +14438,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "crop_zero_outside",
-    "line": 16074,
+    "line": 16075,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_record_ragged_crops"
@@ -14476,7 +14476,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "crops_per_shard",
-    "line": 15839,
+    "line": 15840,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_crops_per_shard"
@@ -15308,7 +15308,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "cv_group_by",
-    "line": 12072,
+    "line": 12073,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_phases_by_torch"
@@ -15317,7 +15317,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cv_group_by",
-    "line": 12074,
+    "line": 12075,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_phases_by_torch"
@@ -15326,7 +15326,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "cv_group_by",
-    "line": 12538,
+    "line": 12539,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_cell_cycle"
@@ -15335,7 +15335,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cv_group_by",
-    "line": 12539,
+    "line": 12540,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_cell_cycle"
@@ -15447,7 +15447,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cytoplasm",
-    "line": 4620,
+    "line": 4621,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_field_tables_for_check"
@@ -15456,7 +15456,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cytoplasm",
-    "line": 15465,
+    "line": 15466,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_export_vvvv_measured_field"
@@ -15465,7 +15465,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cytoplasm",
-    "line": 15963,
+    "line": 15964,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_field_objects"
@@ -15474,7 +15474,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cytoplasm",
-    "line": 16068,
+    "line": 16069,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_record_ragged_crops"
@@ -15483,7 +15483,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cytoplasm",
-    "line": 16269,
+    "line": 16270,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -15492,16 +15492,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cytoplasm",
-    "line": 16357,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_crop_core"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "cytoplasm",
-    "line": 16442,
+    "line": 16358,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -15519,7 +15510,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cytoplasm",
-    "line": 16476,
+    "line": 16444,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -15528,7 +15519,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cytoplasm",
-    "line": 16524,
+    "line": 16477,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -15537,7 +15528,16 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cytoplasm",
-    "line": 18217,
+    "line": 16525,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_crop_core"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "cytoplasm",
+    "line": 18218,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -15546,7 +15546,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cytoplasm",
-    "line": 18219,
+    "line": 18220,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -15555,7 +15555,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cytoplasm",
-    "line": 18221,
+    "line": 18222,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -15564,7 +15564,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cytoplasm",
-    "line": 21500,
+    "line": 21501,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "field_table_settings"
@@ -15602,7 +15602,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cytoplasm_min_size",
-    "line": 15565,
+    "line": 15566,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_warn_when_a_size_filter_removes_most"
@@ -15611,16 +15611,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cytoplasm_min_size",
-    "line": 16376,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_crop_core"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "cytoplasm_min_size",
-    "line": 16376,
+    "line": 16377,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -15635,10 +15626,19 @@
     "qualname": "_measure_crop_core"
    },
    {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "cytoplasm_min_size",
+    "line": 16378,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_crop_core"
+   },
+   {
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cytoplasm_min_size",
-    "line": 16380,
+    "line": 16381,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -15667,7 +15667,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cytoskeleton_channels",
-    "line": 3735,
+    "line": 3736,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
@@ -16632,7 +16632,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "dialate_png_ratios",
-    "line": 16587,
+    "line": 16588,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -16679,7 +16679,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "dialate_pngs",
-    "line": 16584,
+    "line": 16585,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -16937,7 +16937,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "distance_gaussian_sigma",
-    "line": 3668,
+    "line": 3669,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
@@ -16946,7 +16946,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "distance_gaussian_sigma",
-    "line": 3669,
+    "line": 3670,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
@@ -16955,7 +16955,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "distance_gaussian_sigma",
-    "line": 8419,
+    "line": 8420,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_intensity_distance"
@@ -17203,7 +17203,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "dry_run",
-    "line": 17754,
+    "line": 17755,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measurement_run_archive_plan"
@@ -17212,7 +17212,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "dry_run",
-    "line": 17798,
+    "line": 17799,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measurement_store_archive_plan"
@@ -17221,7 +17221,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "dry_run",
-    "line": 18069,
+    "line": 18070,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -17230,7 +17230,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "dry_run",
-    "line": 18289,
+    "line": 18290,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -17239,7 +17239,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "dry_run",
-    "line": 18703,
+    "line": 18704,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_archive_measure_store"
@@ -19344,7 +19344,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "experiment",
-    "line": 16487,
+    "line": 16488,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -19353,7 +19353,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "experiment",
-    "line": 16499,
+    "line": 16500,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -19418,7 +19418,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "export_vvvv",
-    "line": 16505,
+    "line": 16506,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -19483,7 +19483,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "extra_nuclei",
-    "line": 3055,
+    "line": 3056,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_assign_nuclei_to_cells"
@@ -19862,7 +19862,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "feature_qc_drop",
-    "line": 20217,
+    "line": 20218,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_emit_feature_qc"
@@ -19871,7 +19871,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "feature_qc_drop",
-    "line": 20262,
+    "line": 20263,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_emit_per_cell_export"
@@ -21913,7 +21913,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "funk_object_features",
-    "line": 3754,
+    "line": 3755,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
@@ -21922,7 +21922,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "funk_object_features",
-    "line": 3756,
+    "line": 3757,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
@@ -24245,7 +24245,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "homogeneity",
-    "line": 3567,
+    "line": 3568,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
@@ -24265,7 +24265,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "homogeneity_distances",
-    "line": 3568,
+    "line": 3569,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
@@ -24314,7 +24314,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "host_min_size",
-    "line": 15565,
+    "line": 15566,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_warn_when_a_size_filter_removes_most"
@@ -24323,7 +24323,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "host_min_size",
-    "line": 16380,
+    "line": 16381,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -24769,7 +24769,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "illumination_correction",
-    "line": 16203,
+    "line": 16204,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -25243,7 +25243,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "illumination_model",
-    "line": 8508,
+    "line": 8509,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_crop_marker_extra"
@@ -28344,7 +28344,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "intensity_calibration",
-    "line": 8890,
+    "line": 8891,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_prepare_measurement_calibration"
@@ -28996,7 +28996,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "label_import",
-    "line": 18070,
+    "line": 18071,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -29005,7 +29005,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "label_import",
-    "line": 18101,
+    "line": 18102,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -30632,7 +30632,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "mask_image_format",
-    "line": 15731,
+    "line": 15732,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_native_source"
@@ -30641,7 +30641,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "mask_image_format",
-    "line": 15816,
+    "line": 15817,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_plan_loader"
@@ -31321,7 +31321,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "measure_gpu",
-    "line": 4441,
+    "line": 4442,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measurement_device"
@@ -31330,7 +31330,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "measure_gpu",
-    "line": 4691,
+    "line": 4692,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_gpu_check_before_run"
@@ -31339,7 +31339,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "measure_gpu",
-    "line": 16468,
+    "line": 16469,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -31348,7 +31348,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "measure_gpu",
-    "line": 18276,
+    "line": 18277,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -31413,7 +31413,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "measure_gpu_check",
-    "line": 4692,
+    "line": 4693,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_gpu_check_before_run"
@@ -31433,7 +31433,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "measure_gpu_check_rtol",
-    "line": 4658,
+    "line": 4659,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "check_gpu_measurement"
@@ -31442,7 +31442,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "measure_gpu_check_rtol",
-    "line": 4703,
+    "line": 4704,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_gpu_check_before_run"
@@ -31451,7 +31451,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "measure_gpu_check_rtol",
-    "line": 4711,
+    "line": 4712,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_gpu_check_before_run"
@@ -31491,7 +31491,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "measurement_backend",
-    "line": 17817,
+    "line": 17818,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_archive_measurement_run"
@@ -31500,7 +31500,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "measurement_backend",
-    "line": 18757,
+    "line": 18758,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measurement_export_backend"
@@ -31509,7 +31509,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "measurement_backend",
-    "line": 18826,
+    "line": 18827,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_copy_to_measurement_backend"
@@ -31565,7 +31565,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "measurement_backend_target",
-    "line": 18774,
+    "line": 18775,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measurement_backend_target"
@@ -31585,7 +31585,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "merge_edge_pathogen_cells",
-    "line": 16320,
+    "line": 16321,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -31643,22 +31643,13 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "merge_small_nuclei_px",
-    "line": 2955,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_assign_nuclei_to_cells"
-   },
-   {
-    "form": "keyword",
-    "function_depth": 1,
-    "key": "merge_small_nuclei_px",
     "line": 2956,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_assign_nuclei_to_cells"
    },
    {
-    "form": "subscript",
+    "form": "keyword",
     "function_depth": 1,
     "key": "merge_small_nuclei_px",
     "line": 2957,
@@ -31670,16 +31661,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "merge_small_nuclei_px",
-    "line": 2976,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_assign_nuclei_to_cells"
-   },
-   {
-    "form": "keyword",
-    "function_depth": 1,
-    "key": "merge_small_nuclei_px",
-    "line": 2977,
+    "line": 2958,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_assign_nuclei_to_cells"
@@ -31688,7 +31670,25 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "merge_small_nuclei_px",
+    "line": 2977,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_assign_nuclei_to_cells"
+   },
+   {
+    "form": "keyword",
+    "function_depth": 1,
+    "key": "merge_small_nuclei_px",
     "line": 2978,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_assign_nuclei_to_cells"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "merge_small_nuclei_px",
+    "line": 2979,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_assign_nuclei_to_cells"
@@ -36454,7 +36454,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "n_jobs",
-    "line": 12543,
+    "line": 12544,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_cell_cycle"
@@ -36463,7 +36463,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "n_jobs",
-    "line": 18223,
+    "line": 18224,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -36472,7 +36472,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "n_jobs",
-    "line": 18223,
+    "line": 18224,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -36481,7 +36481,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "n_jobs",
-    "line": 18337,
+    "line": 18338,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -37857,15 +37857,6 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "normalize",
-    "line": 16670,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_crop_core"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "normalize",
     "line": 16671,
     "module": "spacr.measure",
     "nested": false,
@@ -37875,7 +37866,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "normalize",
-    "line": 16671,
+    "line": 16672,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -37884,7 +37875,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "normalize",
-    "line": 16676,
+    "line": 16672,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -37893,7 +37884,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "normalize",
-    "line": 16678,
+    "line": 16677,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -37902,7 +37893,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "normalize",
-    "line": 16678,
+    "line": 16679,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -37911,7 +37902,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "normalize",
-    "line": 16681,
+    "line": 16679,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -37920,7 +37911,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "normalize",
-    "line": 16681,
+    "line": 16682,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -37929,7 +37920,16 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "normalize",
-    "line": 18240,
+    "line": 16682,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_crop_core"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "normalize",
+    "line": 18241,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -37938,7 +37938,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "normalize",
-    "line": 18240,
+    "line": 18241,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -37947,7 +37947,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "normalize",
-    "line": 18248,
+    "line": 18249,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -37956,7 +37956,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "normalize",
-    "line": 18248,
+    "line": 18249,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -37965,7 +37965,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "normalize",
-    "line": 18248,
+    "line": 18249,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -38264,7 +38264,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "normalize_by",
-    "line": 16669,
+    "line": 16670,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -38273,7 +38273,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "normalize_by",
-    "line": 16677,
+    "line": 16678,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -38282,7 +38282,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "normalize_by",
-    "line": 16680,
+    "line": 16681,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -38291,7 +38291,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "normalize_by",
-    "line": 18249,
+    "line": 18250,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -38300,7 +38300,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "normalize_by",
-    "line": 18253,
+    "line": 18254,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -39119,7 +39119,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "nucleus_channel",
-    "line": 15253,
+    "line": 15254,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_viability"
@@ -39128,7 +39128,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "nucleus_channel",
-    "line": 17416,
+    "line": 17417,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_pairing_stain"
@@ -39611,7 +39611,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "nucleus_fragment_max_area_rel",
-    "line": 2519,
+    "line": 2520,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_fragment_pair_test"
@@ -39620,7 +39620,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "nucleus_fragment_max_area_rel",
-    "line": 2643,
+    "line": 2644,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_merge_nucleus_fragments"
@@ -39640,7 +39640,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "nucleus_fragment_max_dip",
-    "line": 2524,
+    "line": 2525,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_fragment_pair_test"
@@ -39660,7 +39660,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_fragment_max_gap_px",
-    "line": 2504,
+    "line": 2505,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_fragment_pair_test"
@@ -39669,7 +39669,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_fragment_max_gap_px",
-    "line": 2633,
+    "line": 2634,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_merge_nucleus_fragments"
@@ -39689,7 +39689,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "nucleus_fragment_max_valley_dip",
-    "line": 2523,
+    "line": 2524,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_fragment_pair_test"
@@ -39698,7 +39698,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "nucleus_fragment_max_valley_dip",
-    "line": 2638,
+    "line": 2639,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_merge_nucleus_fragments"
@@ -39736,7 +39736,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_fragment_merge",
-    "line": 2959,
+    "line": 2960,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_assign_nuclei_to_cells"
@@ -39745,7 +39745,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_fragment_merge",
-    "line": 3005,
+    "line": 3006,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_assign_nuclei_to_cells"
@@ -39754,7 +39754,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_fragment_merge",
-    "line": 3027,
+    "line": 3028,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_assign_nuclei_to_cells"
@@ -39763,7 +39763,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_fragment_merge",
-    "line": 3039,
+    "line": 3040,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_assign_nuclei_to_cells"
@@ -39783,7 +39783,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "nucleus_fragment_min_contact_px",
-    "line": 2511,
+    "line": 2512,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_fragment_pair_test"
@@ -39803,7 +39803,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_fragment_min_solidity",
-    "line": 2509,
+    "line": 2510,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_fragment_pair_test"
@@ -39975,7 +39975,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 3671,
+    "line": 3672,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
@@ -39984,7 +39984,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 4621,
+    "line": 4622,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_field_tables_for_check"
@@ -39993,7 +39993,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 4623,
+    "line": 4624,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_field_tables_for_check"
@@ -40002,7 +40002,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 8435,
+    "line": 8436,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_intensity_distance"
@@ -40011,7 +40011,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 11952,
+    "line": 11953,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_write_nucleus_crops"
@@ -40020,7 +40020,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 15463,
+    "line": 15464,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_export_vvvv_measured_field"
@@ -40029,7 +40029,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 15466,
+    "line": 15467,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_export_vvvv_measured_field"
@@ -40038,7 +40038,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 15520,
+    "line": 15521,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_record_measured_masks"
@@ -40047,7 +40047,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 15959,
+    "line": 15960,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_field_objects"
@@ -40056,7 +40056,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 15961,
+    "line": 15962,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_field_objects"
@@ -40065,7 +40065,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 16067,
+    "line": 16068,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_record_ragged_crops"
@@ -40074,7 +40074,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 16240,
+    "line": 16241,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -40083,16 +40083,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 16242,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_crop_core"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "nucleus_mask_dim",
-    "line": 16273,
+    "line": 16243,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -40110,7 +40101,16 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 16312,
+    "line": 16275,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_crop_core"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "nucleus_mask_dim",
+    "line": 16313,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -40119,7 +40119,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 16341,
+    "line": 16342,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -40128,7 +40128,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 16360,
+    "line": 16361,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -40137,7 +40137,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 16363,
+    "line": 16364,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -40146,16 +40146,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 16418,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_crop_core"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "nucleus_mask_dim",
-    "line": 16430,
+    "line": 16419,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -40170,19 +40161,10 @@
     "qualname": "_measure_crop_core"
    },
    {
-    "form": "get-dynamic",
-    "function_depth": 1,
-    "key": "nucleus_mask_dim",
-    "line": 16435,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_crop_core"
-   },
-   {
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 16474,
+    "line": 16432,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -40191,7 +40173,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 16477,
+    "line": 16436,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -40200,7 +40182,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 16519,
+    "line": 16475,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -40209,7 +40191,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 16522,
+    "line": 16478,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -40218,7 +40200,25 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 18615,
+    "line": 16520,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_crop_core"
+   },
+   {
+    "form": "get-dynamic",
+    "function_depth": 1,
+    "key": "nucleus_mask_dim",
+    "line": 16523,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_crop_core"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "nucleus_mask_dim",
+    "line": 18616,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -40227,7 +40227,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 19069,
+    "line": 19070,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_cellprofiler_roles"
@@ -40236,7 +40236,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 21491,
+    "line": 21492,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "field_table_settings"
@@ -40328,7 +40328,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "nucleus_max_size",
-    "line": 15566,
+    "line": 15567,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_warn_when_a_size_filter_removes_most"
@@ -40337,7 +40337,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "nucleus_max_size",
-    "line": 16295,
+    "line": 16296,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -40366,19 +40366,10 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "nucleus_min_size",
-    "line": 15565,
+    "line": 15566,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_warn_when_a_size_filter_removes_most"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "nucleus_min_size",
-    "line": 16296,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_crop_core"
    },
    {
     "form": "subscript",
@@ -40393,7 +40384,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_min_size",
-    "line": 16300,
+    "line": 16298,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -40402,7 +40393,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_min_size",
-    "line": 16307,
+    "line": 16301,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -40411,16 +40402,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_min_size",
-    "line": 16370,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_crop_core"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "nucleus_min_size",
-    "line": 16370,
+    "line": 16308,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -40435,10 +40417,10 @@
     "qualname": "_measure_crop_core"
    },
    {
-    "form": "get-dynamic",
+    "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_min_size",
-    "line": 16380,
+    "line": 16371,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -40447,7 +40429,25 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_min_size",
-    "line": 18218,
+    "line": 16372,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_crop_core"
+   },
+   {
+    "form": "get-dynamic",
+    "function_depth": 1,
+    "key": "nucleus_min_size",
+    "line": 16381,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_crop_core"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "nucleus_min_size",
+    "line": 18219,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -51925,7 +51925,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "ops_ph_organelle_min_area",
-    "line": 16344,
+    "line": 16345,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -52439,7 +52439,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "ops_ph_pathogen_min_area",
-    "line": 16344,
+    "line": 16345,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -59654,7 +59654,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organelle_mask_dim",
-    "line": 4621,
+    "line": 4622,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_field_tables_for_check"
@@ -59663,7 +59663,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelle_mask_dim",
-    "line": 4623,
+    "line": 4624,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_field_tables_for_check"
@@ -59672,7 +59672,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organelle_mask_dim",
-    "line": 8435,
+    "line": 8436,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_intensity_distance"
@@ -59681,7 +59681,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelle_mask_dim",
-    "line": 15466,
+    "line": 15467,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_export_vvvv_measured_field"
@@ -59690,7 +59690,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelle_mask_dim",
-    "line": 15520,
+    "line": 15521,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_record_measured_masks"
@@ -59699,7 +59699,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelle_mask_dim",
-    "line": 15959,
+    "line": 15960,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_field_objects"
@@ -59708,7 +59708,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelle_mask_dim",
-    "line": 16067,
+    "line": 16068,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_record_ragged_crops"
@@ -59717,7 +59717,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelle_mask_dim",
-    "line": 16242,
+    "line": 16243,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -59726,7 +59726,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelle_mask_dim",
-    "line": 16341,
+    "line": 16342,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -59735,7 +59735,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelle_mask_dim",
-    "line": 16363,
+    "line": 16364,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -59744,7 +59744,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelle_mask_dim",
-    "line": 16435,
+    "line": 16436,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -59753,7 +59753,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelle_mask_dim",
-    "line": 16477,
+    "line": 16478,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -59762,7 +59762,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelle_mask_dim",
-    "line": 16522,
+    "line": 16523,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -59771,7 +59771,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelle_mask_dim",
-    "line": 19069,
+    "line": 19070,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_cellprofiler_roles"
@@ -59780,7 +59780,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organelle_mask_dim",
-    "line": 21491,
+    "line": 21492,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "field_table_settings"
@@ -60078,7 +60078,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelle_min_area",
-    "line": 16344,
+    "line": 16345,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -61632,7 +61632,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organelleb_mask_dim",
-    "line": 4621,
+    "line": 4622,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_field_tables_for_check"
@@ -61641,7 +61641,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelleb_mask_dim",
-    "line": 4623,
+    "line": 4624,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_field_tables_for_check"
@@ -61650,7 +61650,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organelleb_mask_dim",
-    "line": 8435,
+    "line": 8436,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_intensity_distance"
@@ -61659,7 +61659,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelleb_mask_dim",
-    "line": 15466,
+    "line": 15467,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_export_vvvv_measured_field"
@@ -61668,7 +61668,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelleb_mask_dim",
-    "line": 15520,
+    "line": 15521,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_record_measured_masks"
@@ -61677,7 +61677,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelleb_mask_dim",
-    "line": 15959,
+    "line": 15960,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_field_objects"
@@ -61686,7 +61686,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelleb_mask_dim",
-    "line": 16067,
+    "line": 16068,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_record_ragged_crops"
@@ -61695,7 +61695,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelleb_mask_dim",
-    "line": 16242,
+    "line": 16243,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -61704,7 +61704,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelleb_mask_dim",
-    "line": 16341,
+    "line": 16342,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -61713,7 +61713,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelleb_mask_dim",
-    "line": 16363,
+    "line": 16364,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -61722,7 +61722,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelleb_mask_dim",
-    "line": 16435,
+    "line": 16436,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -61731,7 +61731,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelleb_mask_dim",
-    "line": 16477,
+    "line": 16478,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -61740,7 +61740,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelleb_mask_dim",
-    "line": 16522,
+    "line": 16523,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -61749,7 +61749,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelleb_mask_dim",
-    "line": 19069,
+    "line": 19070,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_cellprofiler_roles"
@@ -61758,7 +61758,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organelleb_mask_dim",
-    "line": 21491,
+    "line": 21492,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "field_table_settings"
@@ -61865,7 +61865,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelleb_min_area",
-    "line": 16344,
+    "line": 16345,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -62680,7 +62680,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organellec_mask_dim",
-    "line": 4621,
+    "line": 4622,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_field_tables_for_check"
@@ -62689,7 +62689,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organellec_mask_dim",
-    "line": 4623,
+    "line": 4624,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_field_tables_for_check"
@@ -62698,7 +62698,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organellec_mask_dim",
-    "line": 8435,
+    "line": 8436,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_intensity_distance"
@@ -62707,7 +62707,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organellec_mask_dim",
-    "line": 15466,
+    "line": 15467,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_export_vvvv_measured_field"
@@ -62716,7 +62716,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organellec_mask_dim",
-    "line": 15520,
+    "line": 15521,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_record_measured_masks"
@@ -62725,7 +62725,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organellec_mask_dim",
-    "line": 15959,
+    "line": 15960,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_field_objects"
@@ -62734,7 +62734,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organellec_mask_dim",
-    "line": 16067,
+    "line": 16068,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_record_ragged_crops"
@@ -62743,7 +62743,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organellec_mask_dim",
-    "line": 16242,
+    "line": 16243,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -62752,7 +62752,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organellec_mask_dim",
-    "line": 16341,
+    "line": 16342,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -62761,7 +62761,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organellec_mask_dim",
-    "line": 16363,
+    "line": 16364,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -62770,7 +62770,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organellec_mask_dim",
-    "line": 16435,
+    "line": 16436,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -62779,7 +62779,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organellec_mask_dim",
-    "line": 16477,
+    "line": 16478,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -62788,7 +62788,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organellec_mask_dim",
-    "line": 16522,
+    "line": 16523,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -62797,7 +62797,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organellec_mask_dim",
-    "line": 19069,
+    "line": 19070,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_cellprofiler_roles"
@@ -62806,7 +62806,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organellec_mask_dim",
-    "line": 21491,
+    "line": 21492,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "field_table_settings"
@@ -62913,7 +62913,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organellec_min_area",
-    "line": 16344,
+    "line": 16345,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -63728,7 +63728,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organelled_mask_dim",
-    "line": 4621,
+    "line": 4622,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_field_tables_for_check"
@@ -63737,7 +63737,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelled_mask_dim",
-    "line": 4623,
+    "line": 4624,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_field_tables_for_check"
@@ -63746,7 +63746,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organelled_mask_dim",
-    "line": 8435,
+    "line": 8436,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_intensity_distance"
@@ -63755,7 +63755,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelled_mask_dim",
-    "line": 15466,
+    "line": 15467,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_export_vvvv_measured_field"
@@ -63764,7 +63764,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelled_mask_dim",
-    "line": 15520,
+    "line": 15521,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_record_measured_masks"
@@ -63773,7 +63773,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelled_mask_dim",
-    "line": 15959,
+    "line": 15960,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_field_objects"
@@ -63782,7 +63782,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelled_mask_dim",
-    "line": 16067,
+    "line": 16068,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_record_ragged_crops"
@@ -63791,7 +63791,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelled_mask_dim",
-    "line": 16242,
+    "line": 16243,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -63800,7 +63800,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelled_mask_dim",
-    "line": 16341,
+    "line": 16342,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -63809,7 +63809,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelled_mask_dim",
-    "line": 16363,
+    "line": 16364,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -63818,7 +63818,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelled_mask_dim",
-    "line": 16435,
+    "line": 16436,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -63827,7 +63827,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelled_mask_dim",
-    "line": 16477,
+    "line": 16478,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -63836,7 +63836,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelled_mask_dim",
-    "line": 16522,
+    "line": 16523,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -63845,7 +63845,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelled_mask_dim",
-    "line": 19069,
+    "line": 19070,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_cellprofiler_roles"
@@ -63854,7 +63854,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organelled_mask_dim",
-    "line": 21491,
+    "line": 21492,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "field_table_settings"
@@ -63961,7 +63961,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelled_min_area",
-    "line": 16344,
+    "line": 16345,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -64990,7 +64990,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "overview_embedding_backbone",
-    "line": 23503,
+    "line": 23504,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_image_advanced_options"
@@ -65010,7 +65010,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "overview_embedding_input_size",
-    "line": 23538,
+    "line": 23539,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_image_embedding_transform"
@@ -65030,7 +65030,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "overview_embedding_mean",
-    "line": 23532,
+    "line": 23533,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_image_embedding_transform"
@@ -65050,7 +65050,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "overview_embedding_size",
-    "line": 23504,
+    "line": 23505,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_image_advanced_options"
@@ -65070,7 +65070,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "overview_embedding_std",
-    "line": 23533,
+    "line": 23534,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_image_embedding_transform"
@@ -65090,7 +65090,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "overview_embedding_threads",
-    "line": 23517,
+    "line": 23518,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_image_embedding_threads"
@@ -65110,7 +65110,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "overview_embedding_transform",
-    "line": 23528,
+    "line": 23529,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_image_embedding_transform"
@@ -65482,7 +65482,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "overview_measure_export_format",
-    "line": 23981,
+    "line": 23982,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_image_measurement_export_formats"
@@ -65763,7 +65763,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "overview_objects_min_area",
-    "line": 16344,
+    "line": 16345,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -65772,7 +65772,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "overview_objects_min_area",
-    "line": 24168,
+    "line": 24169,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_image_object_options"
@@ -65839,7 +65839,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "overview_objects_path",
-    "line": 24167,
+    "line": 24168,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_image_object_options"
@@ -65870,7 +65870,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "overview_objects_unit",
-    "line": 24164,
+    "line": 24165,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_image_object_options"
@@ -68045,7 +68045,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 3671,
+    "line": 3672,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
@@ -68054,7 +68054,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 3710,
+    "line": 3711,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
@@ -68063,7 +68063,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 4621,
+    "line": 4622,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_field_tables_for_check"
@@ -68072,7 +68072,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 4623,
+    "line": 4624,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_field_tables_for_check"
@@ -68081,7 +68081,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 8435,
+    "line": 8436,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_intensity_distance"
@@ -68090,7 +68090,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 15464,
+    "line": 15465,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_export_vvvv_measured_field"
@@ -68099,7 +68099,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 15466,
+    "line": 15467,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_export_vvvv_measured_field"
@@ -68108,7 +68108,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 15520,
+    "line": 15521,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_record_measured_masks"
@@ -68117,7 +68117,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 15589,
+    "line": 15590,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_vacuole_planes"
@@ -68126,7 +68126,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 15593,
+    "line": 15594,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_vacuole_planes"
@@ -68135,7 +68135,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 15959,
+    "line": 15960,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_field_objects"
@@ -68144,7 +68144,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 15962,
+    "line": 15963,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_field_objects"
@@ -68153,7 +68153,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 16067,
+    "line": 16068,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_record_ragged_crops"
@@ -68162,7 +68162,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 16241,
+    "line": 16242,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -68171,16 +68171,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 16242,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_crop_core"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "pathogen_mask_dim",
-    "line": 16318,
+    "line": 16243,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -68195,19 +68186,10 @@
     "qualname": "_measure_crop_core"
    },
    {
-    "form": "get-dynamic",
-    "function_depth": 1,
-    "key": "pathogen_mask_dim",
-    "line": 16341,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_crop_core"
-   },
-   {
     "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 16361,
+    "line": 16320,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -68216,7 +68198,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 16363,
+    "line": 16342,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -68225,7 +68207,16 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 16418,
+    "line": 16362,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_crop_core"
+   },
+   {
+    "form": "get-dynamic",
+    "function_depth": 1,
+    "key": "pathogen_mask_dim",
+    "line": 16364,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -68234,7 +68225,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 16432,
+    "line": 16419,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -68249,19 +68240,10 @@
     "qualname": "_measure_crop_core"
    },
    {
-    "form": "get-dynamic",
-    "function_depth": 1,
-    "key": "pathogen_mask_dim",
-    "line": 16435,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_crop_core"
-   },
-   {
     "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 16475,
+    "line": 16434,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -68270,7 +68252,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 16477,
+    "line": 16436,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -68279,7 +68261,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 16520,
+    "line": 16476,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -68288,7 +68270,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 16522,
+    "line": 16478,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -68297,7 +68279,25 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 18214,
+    "line": 16521,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_crop_core"
+   },
+   {
+    "form": "get-dynamic",
+    "function_depth": 1,
+    "key": "pathogen_mask_dim",
+    "line": 16523,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_crop_core"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "pathogen_mask_dim",
+    "line": 18215,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -68306,7 +68306,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 18615,
+    "line": 18616,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -68315,7 +68315,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 19069,
+    "line": 19070,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_cellprofiler_roles"
@@ -68324,7 +68324,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 21491,
+    "line": 21492,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "field_table_settings"
@@ -68434,7 +68434,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "pathogen_max_size",
-    "line": 15566,
+    "line": 15567,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_warn_when_a_size_filter_removes_most"
@@ -68443,7 +68443,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "pathogen_max_size",
-    "line": 16323,
+    "line": 16324,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -68472,19 +68472,10 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "pathogen_min_size",
-    "line": 15565,
+    "line": 15566,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_warn_when_a_size_filter_removes_most"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "pathogen_min_size",
-    "line": 16324,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_crop_core"
    },
    {
     "form": "subscript",
@@ -68499,7 +68490,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_min_size",
-    "line": 16328,
+    "line": 16326,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -68508,7 +68499,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_min_size",
-    "line": 16335,
+    "line": 16329,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -68517,16 +68508,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_min_size",
-    "line": 16373,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_crop_core"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "pathogen_min_size",
-    "line": 16373,
+    "line": 16336,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -68541,10 +68523,10 @@
     "qualname": "_measure_crop_core"
    },
    {
-    "form": "get-dynamic",
+    "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_min_size",
-    "line": 16380,
+    "line": 16374,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -68553,7 +68535,25 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_min_size",
-    "line": 18216,
+    "line": 16375,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_crop_core"
+   },
+   {
+    "form": "get-dynamic",
+    "function_depth": 1,
+    "key": "pathogen_min_size",
+    "line": 16381,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_crop_core"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "pathogen_min_size",
+    "line": 18217,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -69396,7 +69396,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "per_cell_export",
-    "line": 18623,
+    "line": 18624,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -69416,7 +69416,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "per_cell_nucleus",
-    "line": 20261,
+    "line": 20262,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_emit_per_cell_export"
@@ -70718,7 +70718,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "plate_barcode_column",
-    "line": 19024,
+    "line": 19025,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_run_plate_barcode_step"
@@ -70738,7 +70738,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "plate_barcode_source",
-    "line": 18575,
+    "line": 18576,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -70747,7 +70747,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "plate_barcode_source",
-    "line": 19022,
+    "line": 19023,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_run_plate_barcode_step"
@@ -70756,7 +70756,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "plate_barcode_source",
-    "line": 19038,
+    "line": 19039,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_run_plate_barcode_step"
@@ -70776,7 +70776,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "plate_barcode_token_env",
-    "line": 19021,
+    "line": 19022,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_run_plate_barcode_step"
@@ -70785,7 +70785,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "plate_barcode_token_env",
-    "line": 19026,
+    "line": 19027,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_run_plate_barcode_step"
@@ -70805,7 +70805,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "plate_barcodes",
-    "line": 19021,
+    "line": 19022,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_run_plate_barcode_step"
@@ -70814,7 +70814,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "plate_barcodes",
-    "line": 19023,
+    "line": 19024,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_run_plate_barcode_step"
@@ -71126,7 +71126,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "plot",
-    "line": 12583,
+    "line": 12584,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_cell_cycle"
@@ -71135,7 +71135,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "plot",
-    "line": 14062,
+    "line": 14063,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_run_wound_closure"
@@ -71144,7 +71144,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "plot",
-    "line": 15350,
+    "line": 15351,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_viability"
@@ -71153,7 +71153,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "plot",
-    "line": 16171,
+    "line": 16172,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -71162,7 +71162,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "plot",
-    "line": 16174,
+    "line": 16175,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -71171,7 +71171,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "plot",
-    "line": 16451,
+    "line": 16452,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -71180,7 +71180,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "plot",
-    "line": 16543,
+    "line": 16544,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -71189,7 +71189,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "plot",
-    "line": 16558,
+    "line": 16559,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -71198,7 +71198,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "plot",
-    "line": 16567,
+    "line": 16568,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -71207,7 +71207,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "plot",
-    "line": 16687,
+    "line": 16688,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -71216,7 +71216,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "plot",
-    "line": 16725,
+    "line": 16726,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -71907,7 +71907,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "png_channel_mapping",
-    "line": 21494,
+    "line": 21495,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "field_table_settings"
@@ -71916,7 +71916,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "png_channel_mapping",
-    "line": 21496,
+    "line": 21497,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "field_table_settings"
@@ -71981,15 +71981,6 @@
     "form": "get",
     "function_depth": 1,
     "key": "png_dims",
-    "line": 21492,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "field_table_settings"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "png_dims",
     "line": 21493,
     "module": "spacr.measure",
     "nested": false,
@@ -71999,7 +71990,16 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "png_dims",
-    "line": 21497,
+    "line": 21494,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "field_table_settings"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "png_dims",
+    "line": 21498,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "field_table_settings"
@@ -72073,7 +72073,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "png_size",
-    "line": 16574,
+    "line": 16575,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -73040,7 +73040,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "profile_features",
-    "line": 3561,
+    "line": 3562,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
@@ -73078,7 +73078,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "profile_granularity_subsample",
-    "line": 3747,
+    "line": 3748,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
@@ -73098,7 +73098,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "profile_optional_families",
-    "line": 3562,
+    "line": 3563,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
@@ -73118,7 +73118,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "profile_outside_rule",
-    "line": 3643,
+    "line": 3644,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
@@ -73127,7 +73127,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "profile_outside_rule",
-    "line": 3750,
+    "line": 3751,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
@@ -73147,7 +73147,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "profiling",
-    "line": 18625,
+    "line": 18626,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -73236,7 +73236,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "profiling_metadata",
-    "line": 19043,
+    "line": 19044,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_run_plate_barcode_step"
@@ -73245,7 +73245,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "profiling_metadata",
-    "line": 19044,
+    "line": 19045,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_run_plate_barcode_step"
@@ -73595,7 +73595,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "psf_measurement_source",
-    "line": 16218,
+    "line": 16219,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -73936,7 +73936,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "radial_dist",
-    "line": 3564,
+    "line": 3565,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_intensity_measurements"
@@ -73956,7 +73956,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ram_guard",
-    "line": 17007,
+    "line": 17008,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_clamp_workers_to_ram"
@@ -73965,7 +73965,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ram_guard",
-    "line": 17100,
+    "line": 17101,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_calibrated_wave"
@@ -74311,7 +74311,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "random_seed",
-    "line": 12071,
+    "line": 12072,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_phases_by_torch"
@@ -78447,7 +78447,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "save_arrays",
-    "line": 16558,
+    "line": 16559,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -78456,7 +78456,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "save_arrays",
-    "line": 16567,
+    "line": 16568,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -78465,7 +78465,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "save_arrays",
-    "line": 16695,
+    "line": 16696,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -78554,16 +78554,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "save_measurements",
-    "line": 16457,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_crop_core"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "save_measurements",
-    "line": 16511,
+    "line": 16458,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -78581,7 +78572,16 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "save_measurements",
-    "line": 16531,
+    "line": 16513,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_crop_core"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "save_measurements",
+    "line": 16532,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -78590,7 +78590,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "save_measurements",
-    "line": 17755,
+    "line": 17756,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measurement_run_archive_plan"
@@ -78599,7 +78599,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "save_measurements",
-    "line": 17799,
+    "line": 17800,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measurement_store_archive_plan"
@@ -78608,7 +78608,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "save_measurements",
-    "line": 18708,
+    "line": 18709,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_archive_measure_store"
@@ -78704,7 +78704,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "save_png",
-    "line": 16204,
+    "line": 16205,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -78713,7 +78713,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "save_png",
-    "line": 16548,
+    "line": 16549,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -78722,7 +78722,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "save_png",
-    "line": 16558,
+    "line": 16559,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -78731,7 +78731,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "save_png",
-    "line": 16567,
+    "line": 16568,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -78740,7 +78740,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "save_png",
-    "line": 16592,
+    "line": 16593,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -78749,7 +78749,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "save_png",
-    "line": 16600,
+    "line": 16601,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -78758,7 +78758,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "save_png",
-    "line": 16659,
+    "line": 16660,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -78767,7 +78767,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "save_png",
-    "line": 17755,
+    "line": 17756,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measurement_run_archive_plan"
@@ -78776,7 +78776,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "save_png",
-    "line": 17799,
+    "line": 17800,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measurement_store_archive_plan"
@@ -78785,7 +78785,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "save_png",
-    "line": 18088,
+    "line": 18089,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -78794,7 +78794,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "save_png",
-    "line": 18709,
+    "line": 18710,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_archive_measure_store"
@@ -80045,7 +80045,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "shared_cell_split",
-    "line": 3008,
+    "line": 3009,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_assign_nuclei_to_cells"
@@ -80054,7 +80054,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "shared_cell_split",
-    "line": 3009,
+    "line": 3010,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_assign_nuclei_to_cells"
@@ -80074,7 +80074,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "shared_cell_split_min_nucleus_px",
-    "line": 3012,
+    "line": 3013,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_assign_nuclei_to_cells"
@@ -80463,7 +80463,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "spanning_merge",
-    "line": 16280,
+    "line": 16281,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -80472,7 +80472,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spanning_merge",
-    "line": 16288,
+    "line": 16289,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -82408,7 +82408,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 4696,
+    "line": 4697,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_gpu_check_before_run"
@@ -82417,7 +82417,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 8838,
+    "line": 8839,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_calibration_reference_hashes"
@@ -82426,7 +82426,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 8849,
+    "line": 8850,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_calibration_reference_hashes"
@@ -82435,7 +82435,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 8893,
+    "line": 8894,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_prepare_measurement_calibration"
@@ -82444,7 +82444,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 8899,
+    "line": 8900,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_prepare_measurement_calibration"
@@ -82453,7 +82453,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 9032,
+    "line": 9033,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_write_intensity_rescale_record"
@@ -82462,7 +82462,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "src",
-    "line": 14619,
+    "line": 14620,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measured_fields"
@@ -82471,19 +82471,10 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 15491,
+    "line": 15492,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_export_vvvv_measured_field"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "src",
-    "line": 15814,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_measure_plan_loader"
    },
    {
     "form": "subscript",
@@ -82495,10 +82486,19 @@
     "qualname": "_measure_plan_loader"
    },
    {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "src",
+    "line": 15816,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_measure_plan_loader"
+   },
+   {
     "form": "get",
     "function_depth": 1,
     "key": "src",
-    "line": 16042,
+    "line": 16043,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_streams_crops_from_store"
@@ -82507,7 +82507,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 16118,
+    "line": 16119,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -82516,7 +82516,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 16121,
+    "line": 16122,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -82525,7 +82525,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 16313,
+    "line": 16314,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -82534,7 +82534,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 16439,
+    "line": 16440,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -82543,7 +82543,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 17283,
+    "line": 17284,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_check_measure_field_names"
@@ -82552,7 +82552,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "src",
-    "line": 17757,
+    "line": 17758,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measurement_run_archive_plan"
@@ -82561,7 +82561,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 17801,
+    "line": 17802,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measurement_store_archive_plan"
@@ -82570,7 +82570,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 17944,
+    "line": 17945,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_prepare_measurement_crop_output"
@@ -82579,7 +82579,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18090,
+    "line": 18091,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82588,7 +82588,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18094,
+    "line": 18095,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82597,16 +82597,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18094,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "measure_crop"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "src",
-    "line": 18105,
+    "line": 18095,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82624,7 +82615,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18106,
+    "line": 18107,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82633,7 +82624,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18108,
+    "line": 18107,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82651,7 +82642,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18136,
+    "line": 18110,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82660,7 +82651,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18138,
+    "line": 18137,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82678,7 +82669,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18155,
+    "line": 18140,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82687,7 +82678,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18157,
+    "line": 18156,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82696,13 +82687,13 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18159,
+    "line": 18158,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
    },
    {
-    "form": "keyword",
+    "form": "subscript",
     "function_depth": 1,
     "key": "src",
     "line": 18160,
@@ -82711,7 +82702,7 @@
     "qualname": "measure_crop"
    },
    {
-    "form": "subscript",
+    "form": "keyword",
     "function_depth": 1,
     "key": "src",
     "line": 18161,
@@ -82720,19 +82711,19 @@
     "qualname": "measure_crop"
    },
    {
-    "form": "keyword",
+    "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18163,
+    "line": 18162,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
    },
    {
-    "form": "subscript",
+    "form": "keyword",
     "function_depth": 1,
     "key": "src",
-    "line": 18165,
+    "line": 18164,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82750,7 +82741,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18171,
+    "line": 18167,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82768,7 +82759,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18175,
+    "line": 18173,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82777,7 +82768,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18177,
+    "line": 18176,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82786,7 +82777,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18226,
+    "line": 18178,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82795,7 +82786,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18226,
+    "line": 18227,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82804,7 +82795,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18299,
+    "line": 18227,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82813,7 +82804,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18335,
+    "line": 18300,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82822,7 +82813,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18430,
+    "line": 18336,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82831,7 +82822,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18434,
+    "line": 18431,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82840,7 +82831,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18559,
+    "line": 18435,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82849,7 +82840,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18563,
+    "line": 18560,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82858,7 +82849,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18567,
+    "line": 18564,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82867,7 +82858,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18590,
+    "line": 18568,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82876,7 +82867,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18614,
+    "line": 18591,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -82885,7 +82876,16 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 18705,
+    "line": 18615,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "measure_crop"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "src",
+    "line": 18706,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_archive_measure_store"
@@ -82894,7 +82894,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 19022,
+    "line": 19023,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_run_plate_barcode_step"
@@ -82903,7 +82903,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 19032,
+    "line": 19033,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_run_plate_barcode_step"
@@ -82912,7 +82912,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 19344,
+    "line": 19345,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_run_cellprofiler_step"
@@ -82921,7 +82921,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 20331,
+    "line": 20332,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "process_measure_crop_results"
@@ -82930,7 +82930,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 21487,
+    "line": 21488,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "field_table_settings"
@@ -85680,7 +85680,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "summarize_organelles_by",
-    "line": 15867,
+    "line": 15868,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_requested_summary_parents"
@@ -88141,7 +88141,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "time_to_event",
-    "line": 18597,
+    "line": 18598,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -88161,7 +88161,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "time_to_event_column",
-    "line": 19488,
+    "line": 19489,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_tte_settings"
@@ -88170,7 +88170,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_column",
-    "line": 19569,
+    "line": 19570,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_read_time_to_event_inputs"
@@ -88179,7 +88179,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_column",
-    "line": 19696,
+    "line": 19697,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event_objects"
@@ -88199,7 +88199,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "time_to_event_conditions",
-    "line": 19516,
+    "line": 19517,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_tte_settings"
@@ -88208,7 +88208,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_conditions",
-    "line": 19563,
+    "line": 19564,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_read_time_to_event_inputs"
@@ -88217,7 +88217,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_conditions",
-    "line": 19699,
+    "line": 19700,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event_objects"
@@ -88226,7 +88226,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_conditions",
-    "line": 19798,
+    "line": 19799,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event_groups"
@@ -88235,7 +88235,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_conditions",
-    "line": 19805,
+    "line": 19806,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event_groups"
@@ -88244,7 +88244,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_conditions",
-    "line": 19834,
+    "line": 19835,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event_groups"
@@ -88264,7 +88264,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "time_to_event_covariates",
-    "line": 19520,
+    "line": 19521,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_tte_settings"
@@ -88273,7 +88273,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_covariates",
-    "line": 19562,
+    "line": 19563,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_read_time_to_event_inputs"
@@ -88282,7 +88282,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_covariates",
-    "line": 19698,
+    "line": 19699,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event_objects"
@@ -88291,7 +88291,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_covariates",
-    "line": 19924,
+    "line": 19925,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event_statistics"
@@ -88300,7 +88300,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_covariates",
-    "line": 19929,
+    "line": 19930,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event_statistics"
@@ -88320,19 +88320,10 @@
     "form": "get",
     "function_depth": 1,
     "key": "time_to_event_group",
-    "line": 19513,
+    "line": 19514,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_tte_settings"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "time_to_event_group",
-    "line": 19563,
-    "module": "spacr.measure",
-    "nested": false,
-    "qualname": "_read_time_to_event_inputs"
    },
    {
     "form": "subscript",
@@ -88347,10 +88338,10 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_group",
-    "line": 19699,
+    "line": 19565,
     "module": "spacr.measure",
     "nested": false,
-    "qualname": "_time_to_event_objects"
+    "qualname": "_read_time_to_event_inputs"
    },
    {
     "form": "subscript",
@@ -88365,7 +88356,16 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_group",
-    "line": 19797,
+    "line": 19701,
+    "module": "spacr.measure",
+    "nested": false,
+    "qualname": "_time_to_event_objects"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "time_to_event_group",
+    "line": 19798,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event_groups"
@@ -88385,7 +88385,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "time_to_event_hours_per_frame",
-    "line": 19497,
+    "line": 19498,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_tte_settings"
@@ -88394,7 +88394,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_hours_per_frame",
-    "line": 19757,
+    "line": 19758,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event_objects"
@@ -88414,7 +88414,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "time_to_event_min_frames",
-    "line": 19511,
+    "line": 19512,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_tte_settings"
@@ -88423,7 +88423,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_min_frames",
-    "line": 19710,
+    "line": 19711,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event_objects"
@@ -88443,7 +88443,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "time_to_event_mode",
-    "line": 19480,
+    "line": 19481,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_tte_settings"
@@ -88452,7 +88452,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_mode",
-    "line": 19695,
+    "line": 19696,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event_objects"
@@ -88461,7 +88461,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_mode",
-    "line": 20125,
+    "line": 20126,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event"
@@ -88481,7 +88481,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "time_to_event_object",
-    "line": 19503,
+    "line": 19504,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_tte_settings"
@@ -88490,7 +88490,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_object",
-    "line": 19546,
+    "line": 19547,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_read_time_to_event_inputs"
@@ -88499,7 +88499,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_object",
-    "line": 20102,
+    "line": 20103,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event"
@@ -88508,7 +88508,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_object",
-    "line": 20125,
+    "line": 20126,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event"
@@ -88528,7 +88528,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "time_to_event_origin",
-    "line": 19481,
+    "line": 19482,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_tte_settings"
@@ -88537,7 +88537,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_origin",
-    "line": 19713,
+    "line": 19714,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event_objects"
@@ -88546,7 +88546,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_origin",
-    "line": 19716,
+    "line": 19717,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event_objects"
@@ -88566,7 +88566,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "time_to_event_persist",
-    "line": 19508,
+    "line": 19509,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_tte_settings"
@@ -88575,7 +88575,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_persist",
-    "line": 19733,
+    "line": 19734,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event_objects"
@@ -88595,7 +88595,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "time_to_event_reference",
-    "line": 19517,
+    "line": 19518,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_tte_settings"
@@ -88604,7 +88604,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_reference",
-    "line": 19838,
+    "line": 19839,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event_groups"
@@ -88613,7 +88613,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_reference",
-    "line": 20129,
+    "line": 20130,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event"
@@ -88633,7 +88633,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "time_to_event_threshold",
-    "line": 19489,
+    "line": 19490,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_tte_settings"
@@ -88642,7 +88642,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "time_to_event_threshold",
-    "line": 19697,
+    "line": 19698,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_time_to_event_objects"
@@ -89015,7 +89015,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 8847,
+    "line": 8848,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_calibration_reference_hashes"
@@ -89024,7 +89024,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 9027,
+    "line": 9028,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_write_intensity_rescale_record"
@@ -89033,7 +89033,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 9791,
+    "line": 9792,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_write_confluency_record"
@@ -89042,7 +89042,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 10010,
+    "line": 10011,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_write_image_record"
@@ -89051,7 +89051,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 14628,
+    "line": 14629,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measured_fields"
@@ -89060,7 +89060,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 15730,
+    "line": 15731,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_native_source"
@@ -89069,7 +89069,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 16488,
+    "line": 16489,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -89078,7 +89078,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 16500,
+    "line": 16501,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -89087,7 +89087,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 16640,
+    "line": 16641,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -89096,7 +89096,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 16645,
+    "line": 16646,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -89105,7 +89105,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 17270,
+    "line": 17271,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_check_measure_field_names"
@@ -89114,7 +89114,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 18087,
+    "line": 18088,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -89123,7 +89123,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 18447,
+    "line": 18448,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -89132,7 +89132,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 18592,
+    "line": 18593,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -89141,7 +89141,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 18607,
+    "line": 18608,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -89150,7 +89150,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 18612,
+    "line": 18613,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -89159,7 +89159,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 19028,
+    "line": 19029,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_run_plate_barcode_step"
@@ -89168,7 +89168,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 19260,
+    "line": 19261,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_cellprofiler_tables"
@@ -90347,7 +90347,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "timelapse_lineage",
-    "line": 18607,
+    "line": 18608,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -90745,7 +90745,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "timelapse_objects",
-    "line": 16308,
+    "line": 16309,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -90754,7 +90754,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "timelapse_objects",
-    "line": 18229,
+    "line": 18230,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -90763,7 +90763,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "timelapse_objects",
-    "line": 18231,
+    "line": 18232,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -90772,7 +90772,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "timelapse_objects",
-    "line": 18613,
+    "line": 18614,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -93828,7 +93828,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "uninfected",
-    "line": 16270,
+    "line": 16271,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -93837,7 +93837,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "uninfected",
-    "line": 16419,
+    "line": 16420,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -93846,7 +93846,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "uninfected",
-    "line": 16419,
+    "line": 16420,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -93855,7 +93855,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "uninfected",
-    "line": 18213,
+    "line": 18214,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -93864,7 +93864,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "uninfected",
-    "line": 18215,
+    "line": 18216,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -94361,7 +94361,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "use_bounding_box",
-    "line": 8505,
+    "line": 8506,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_crop_marker_extra"
@@ -94370,7 +94370,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "use_bounding_box",
-    "line": 16637,
+    "line": 16638,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -94500,7 +94500,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "vacuole_from_parasites",
-    "line": 15587,
+    "line": 15588,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_vacuole_planes"
@@ -94556,7 +94556,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "vacuole_gap_px",
-    "line": 15671,
+    "line": 15672,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_with_vacuole_counts"
@@ -94753,7 +94753,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "vacuole_min_size",
-    "line": 15565,
+    "line": 15566,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_warn_when_a_size_filter_removes_most"
@@ -94762,7 +94762,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "vacuole_min_size",
-    "line": 16380,
+    "line": 16381,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -94908,7 +94908,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "vacuole_signal_channel",
-    "line": 15591,
+    "line": 15592,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_vacuole_planes"
@@ -95465,7 +95465,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "verbose",
-    "line": 16146,
+    "line": 16147,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -95474,7 +95474,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "verbose",
-    "line": 16401,
+    "line": 16402,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -95483,7 +95483,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "verbose",
-    "line": 16540,
+    "line": 16541,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_crop_core"
@@ -96304,7 +96304,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "viability",
-    "line": 18600,
+    "line": 18601,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -96441,7 +96441,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "viability_dead_channel",
-    "line": 15246,
+    "line": 15247,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_viability"
@@ -96659,7 +96659,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "viability_live_channel",
-    "line": 15247,
+    "line": 15248,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_viability"
@@ -96760,7 +96760,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "viability_negative_wells",
-    "line": 14469,
+    "line": 14470,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_well_roles"
@@ -96780,7 +96780,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "viability_plate_map",
-    "line": 15332,
+    "line": 15333,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_viability"
@@ -96789,7 +96789,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "viability_plate_map",
-    "line": 19046,
+    "line": 19047,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_run_plate_barcode_step"
@@ -96798,7 +96798,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "viability_plate_map",
-    "line": 19049,
+    "line": 19050,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_run_plate_barcode_step"
@@ -96818,7 +96818,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "viability_positive_wells",
-    "line": 14470,
+    "line": 14471,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_well_roles"
@@ -96838,7 +96838,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "viability_thresholds",
-    "line": 15245,
+    "line": 15246,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_classify_viability"
@@ -96867,7 +96867,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "voxel_size_xy_um",
-    "line": 13739,
+    "line": 13740,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_field_wound"
@@ -96876,7 +96876,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "voxel_size_xy_um",
-    "line": 13742,
+    "line": 13743,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_field_wound"
@@ -96885,7 +96885,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "voxel_size_xy_um",
-    "line": 14015,
+    "line": 14016,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_wound_closure_tables"
@@ -96894,7 +96894,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "voxel_size_xy_um",
-    "line": 14017,
+    "line": 14018,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_wound_closure_tables"
@@ -96903,7 +96903,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "voxel_size_xy_um",
-    "line": 15487,
+    "line": 15488,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_export_vvvv_measured_field"
@@ -97928,7 +97928,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "wound_channel",
-    "line": 13707,
+    "line": 13708,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_wound_plane"
@@ -98101,7 +98101,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "wound_closure",
-    "line": 18150,
+    "line": 18151,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -98110,7 +98110,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "wound_closure",
-    "line": 18589,
+    "line": 18590,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
@@ -98130,7 +98130,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "wound_conditions",
-    "line": 13691,
+    "line": 13692,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_wound_settings_check"
@@ -98139,7 +98139,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "wound_conditions",
-    "line": 14069,
+    "line": 14070,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_run_wound_closure"
@@ -98159,7 +98159,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "wound_hours_per_frame",
-    "line": 13984,
+    "line": 13985,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_wound_closure_tables"
@@ -98179,7 +98179,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "wound_source",
-    "line": 13668,
+    "line": 13669,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_wound_settings_check"
@@ -98271,7 +98271,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "wound_threshold",
-    "line": 13678,
+    "line": 13679,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_wound_settings_check"
@@ -98280,7 +98280,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "wound_threshold",
-    "line": 13739,
+    "line": 13740,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_field_wound"
@@ -98289,7 +98289,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "wound_threshold",
-    "line": 13743,
+    "line": 13744,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_field_wound"
@@ -98298,7 +98298,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "wound_threshold",
-    "line": 14015,
+    "line": 14016,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_wound_closure_tables"
@@ -98307,7 +98307,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "wound_threshold",
-    "line": 14019,
+    "line": 14020,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_wound_closure_tables"
@@ -98399,7 +98399,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "wound_window",
-    "line": 13741,
+    "line": 13742,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_field_wound"
@@ -98408,7 +98408,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "wound_window",
-    "line": 13983,
+    "line": 13984,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_wound_closure_tables"
@@ -98941,7 +98941,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "zernike",
-    "line": 15935,
+    "line": 15936,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_field_objects"
@@ -98950,7 +98950,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "zernike",
-    "line": 15938,
+    "line": 15939,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "_measure_field_objects"
@@ -98959,7 +98959,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "zernike",
-    "line": 18275,
+    "line": 18276,
     "module": "spacr.measure",
     "nested": false,
     "qualname": "measure_crop"
