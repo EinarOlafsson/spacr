@@ -54,11 +54,12 @@ def test_plot_lorenz_curves_smoke_synthetic_csvs(tmp_path):
     assert labels[0].startswith("plate 1 (Gini: ")
     assert labels[1].startswith("plate 2 (Gini: ")
     assert labels[2].startswith("Combined (Gini: ")
-    # The house style uses coloured in-panel text instead of a framed
-    # Matplotlib legend.  Verify the visible labels without requiring the
-    # legacy legend object that the plot intentionally no longer creates.
+    # The house style keeps no framed Matplotlib legend and, since the shared
+    # graph style (9510143823, G1), no text over the data either: each curve
+    # label is kept as a colour-key entry of the figure legend.
     assert ax.get_legend() is None
-    assert [text.get_text() for text in ax.texts] == labels
+    assert not ax.texts
+    assert [entry["label"] for entry in ax._spacr_legend_entries] == labels
 
     areas, ginis = [], []
     for line, label in zip(ax.lines, labels):

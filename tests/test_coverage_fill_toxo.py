@@ -173,9 +173,11 @@ def test_go_term_enrichment_by_column(tmp_path):
     # WHAT IS LOST IS NAMED RATHER THAN DROPPED: the text legend states both
     # counts, so a reader is told how many terms are not labelled instead of
     # having to notice.
+    # The counts are colour-key entries of the figure legend since the shared
+    # graph style (9510143823, G1), which keeps statistics off the data.
     drawn = {text.get_text() for text in per_ax.texts}
     named_terms = drawn & set(expected)
-    counts = drawn - set(expected)
+    counts = {entry["label"] for entry in getattr(per_ax, "_spacr_legend_entries", ())}
 
     # The term that cleared the cut is named where it sits.
     assert named_terms, "no GO term is named on the panel at all"
