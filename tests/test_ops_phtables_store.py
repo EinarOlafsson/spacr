@@ -228,8 +228,11 @@ def test_the_streamed_tables_hold_the_whole_well_rows_in_their_dtypes(built):
             catalog = opened._tables[compartment]
             assert catalog["sort_by"] == ["object_key", "timeID"]
             assert catalog["key_columns"][:len(ops_engine._PH_TABLE_KEYS)] == list(ops_engine._PH_TABLE_KEYS)
-    raw = pq.read_table(os.path.join(folder, "tables", "cell", f"plate={PLATE}",
-                                     "well=A1", "part-0.parquet"))
+    with store.open(folder) as opened:
+        cell_parts = [f["path"] for f in opened._files
+                      if f["table_name"] == "cell" and "well=A1" in f["path"]]
+    assert len(cell_parts) == 1
+    raw = pq.read_table(os.path.join(folder, cell_parts[0]))
     keys_in_order = raw.column("object_key").to_numpy()
     assert np.all(np.diff(keys_in_order) > 0)
 
