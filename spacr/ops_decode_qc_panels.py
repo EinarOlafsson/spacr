@@ -1004,7 +1004,6 @@ def load_bleed_model(path: str) -> Dict[str, Any]:
     :raises FileNotFoundError: naming the path when it does not exist.
     :raises ValueError: naming the forms read when the file is none of them.
     """
-    import pandas as pd
 
     path = str(path)
     if not os.path.isfile(path):
@@ -1027,7 +1026,9 @@ def load_bleed_model(path: str) -> Dict[str, Any]:
                                     f"{source} (sisters excluded, separable)")
         frame = None
     else:
-        frame = pd.read_csv(path) if path.endswith(".csv") else pd.read_parquet(path)
+        from .tabular import read_table
+
+        frame = read_table(path, canonicalise=False, report=None, repair_plate_ids=False)
     if frame is not None and {"gbin", "pbin", "match"} <= set(frame.columns):
         return _model_from_pairs(frame, source)
     if frame is not None and {"group", "dimension", "bin", "bleed_pct"} <= set(frame.columns):

@@ -99,7 +99,11 @@ RAW_CALL = re.compile(r"pd\.read_csv\(|pd\.read_sql\w*\(|\.to_csv\(|\.to_sql\(")
 #: `pandas.read_sql`.
 #: 230 -> 225 on 2026-11-24: `anndata_export`, `cell_montage`, `lineage` and
 #: `notebook_export` read through `spacr.store` (unified store S7b).
-CEILING = 225
+#: 225 -> 223 on 2026-12-02 (release 1.6.0.0 CI): items 1096, 1123 and the
+#: 1042/1043 QC panels and OPS live read and write through spacr.tabular;
+#: spacr.cluster_search is a home (above); timelapse lost three calls;
+#: ops_decode's grid CSV (+1) stays.
+CEILING = 223
 
 #: Files allowed to hold raw calls without argument, and why.
 EXPECTED_HOMES = {
@@ -111,6 +115,10 @@ EXPECTED_HOMES = {
     # tabular and the store share one reader of measurements.db. Moved, not
     # added: the calls left tabular.py in the same commit.
     "store.py",
+    # STANDALONE BY DESIGN (item 1123): spacr.cluster_search imports nothing
+    # from spaCR, so it cannot reach the funnel; its three writes are its own
+    # result CSVs.
+    "cluster_search.py",
 }
 
 

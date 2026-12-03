@@ -1974,7 +1974,9 @@ def _run_voyager3(ctx: _Context, cancelled=None) -> Dict[str, Any]:
     table = pd.DataFrame({"gene": list(clustered["genes"]),
                           "cluster": [int(c) for c in labels]})
     source = folder / "live_clusters.csv"
-    table.to_csv(source, index=False)
+    from .tabular import write_table
+
+    write_table(table, source, canonicalise=False)
     sizes = table.groupby("cluster")["gene"].nunique().sort_values(ascending=False, kind="stable")
     sizes = sizes[sizes >= 2]
     if sizes.empty:

@@ -216,7 +216,9 @@ def _closest_sweep_resolution(folder: str, target: int) -> Optional[float]:
     path = os.path.join(folder, "results", "ops_clusters", "sweep_summary.csv")
     if not os.path.isfile(path):
         return None
-    table = pd.read_csv(path)
+    from .tabular import read_table
+
+    table = read_table(path, canonicalise=False, report=None, repair_plate_ids=False)
     real = table[(table["control"] == "real") & (table["graph"] == "phate")]
     if real.empty:
         return None

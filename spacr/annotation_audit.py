@@ -381,11 +381,13 @@ def _annotation_rows(entry: Mapping[str, Any]) -> List[Dict[str, Any]]:
 def _training_rows(entry: Mapping[str, Any], object_array: str
                    ) -> List[Dict[str, Any]]:
     """Selection rows of a streamed training folder with their crop paths."""
-    import pandas as pd
     from .stream_dataset import _stem_of, crop_name
 
-    frame = pd.read_csv(os.path.join(entry["folder"], "stream_selection.csv"),
-                        dtype=str, keep_default_na=False)
+    from .tabular import read_table
+
+    frame = read_table(os.path.join(entry["folder"], "stream_selection.csv"),
+                       canonicalise=False, report=None, repair_plate_ids=False,
+                       dtype=str, keep_default_na=False)
     out = []
     for n, (_, s) in enumerate(frame.iterrows(), 1):
         row = {k: s.get(k, "") for k in ("plateID", "rowID", "columnID", "fieldID")}
