@@ -59,7 +59,7 @@ def _as_bool(raw: Any, default: bool) -> bool:
 def _store() -> Any:
     """The preferences store, or None when Qt is not available."""
     try:
-        from ..qt.preferences import _settings  # the store Preferences writes
+        from ..qt.preferences import _settings
 
         return _settings()
     except Exception:  # noqa: BLE001 - no Qt means defaults

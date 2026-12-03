@@ -475,7 +475,7 @@ def ensure_verdict_column(db_path: str, annotation_column: str, *,
     if not annotation_column:
         return False
     if _crop_set_of(png_table) is not None:
-        return True                       # a crop set gains the column on its first verdict write (item 1099)
+        return True
     from . import store
 
     verdict = verdict_column(annotation_column)

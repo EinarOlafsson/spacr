@@ -128,7 +128,6 @@ class JobQueueController(QObject):
         self._timer.start()
         self.load()
 
-    # ------------------------------------------------------------ paths ---
 
     def path(self) -> str:
         """The queue file."""
@@ -153,7 +152,6 @@ class JobQueueController(QObject):
         """
         self._runner = runner
 
-    # ------------------------------------------------------- persistence ---
 
     def queue(self) -> bt.Queue:
         """The live queue."""
@@ -193,7 +191,6 @@ class JobQueueController(QObject):
             self._say("Could not save the job queue: {error}", problem=True,
                       error=str(exc))
 
-    # --------------------------------------------------------- messages ---
 
     def _say(self, source: str, *, problem: bool = False, **values: Any) -> None:
         """Tell the console one translatable sentence."""
@@ -203,7 +200,6 @@ class JobQueueController(QObject):
             self.notices.append(source)
         (self.problem if problem else self.notice).emit(source, dict(values))
 
-    # ------------------------------------------------------------ state ---
 
     def running_id(self) -> str:
         """The id of the running job, ``""`` when idle."""
@@ -234,7 +230,6 @@ class JobQueueController(QObject):
         return (job is not None and not self.is_locked(job_id)
                 and job.status in EDITABLE_STATUSES)
 
-    # -------------------------------------------------------- adding jobs ---
 
     def _append(self, job: bt.Job) -> bt.Job:
         """Add ``job`` without a validity check; that happens at Run."""
@@ -449,7 +444,6 @@ class JobQueueController(QObject):
         self._changed()
         return True
 
-    # --------------------------------------------------------- reordering ---
 
     def _closure(self, job_id: str, forward: bool) -> List[str]:
         """The jobs ``job_id`` waits for (or that wait for it), transitively."""
@@ -501,7 +495,6 @@ class JobQueueController(QObject):
         self._changed()
         return True
 
-    # ----------------------------------------------------------- editing ---
 
     def set_module(self, job_id: str, key: str) -> bool:
         """Change the module of a job that has not run, keeping its source.
@@ -648,7 +641,6 @@ class JobQueueController(QObject):
         editor.show_on(screen)
         return screen
 
-    # ----------------------------------------------------------- running ---
 
     def _validate(self, job: bt.Job) -> List[bt.Problem]:
         """Check a job now; the full problem list goes to the console."""

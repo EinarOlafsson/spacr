@@ -2387,9 +2387,6 @@ def prefix_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
         "ops_fdr_scale_derivation": _prefix_fdr_resolution(settings),
         "ops_prefix_min_read_quality": float(ops_setting(settings, "ops_prefix_min_read_quality")
                                              or 0.0),
-        # Item 1108 keeps these two fallbacks: a direct caller that passes a partial
-        # mapping (the tests of items 944, 966, 967) gets the pre-944 behaviour; a
-        # run through the CLI is filled with OPS_DEFAULTS first.
         "ops_prefix_threshold_tuning": str(settings.get("ops_prefix_threshold_tuning")
                                            or PREFIX_TUNING_MODES[0]),
         "ops_prefix_fdr_target_pct": float(ops_setting(settings, "ops_prefix_fdr_target_pct")),
@@ -3606,8 +3603,6 @@ def run_prefix_decode(settings: Mapping[str, Any],
     out = {"folder": folder, "library": library.summary, "sites": int(len(summary)),
            "totals": totals, "cells": int(len(cells)), "called_cells": int(len(called)),
            "seconds": round(time.perf_counter() - started, 1)}
-    # item 1108: the rule the shared field stage and vote ran under, and why the ring owner
-    # is not part of it (additive keys of the report)
     out["rule"] = {**prefix_rule(settings, bases=pinned["cpg_sbs_bases"],
                                  read_mode="raw" if read_mode == "auto" else read_mode),
                    "read_mode": read_mode}
