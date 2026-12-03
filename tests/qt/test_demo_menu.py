@@ -189,6 +189,12 @@ def test_demo_settings_survive_the_widget_round_trip(qtbot, qt_theme_applied,
     from spacr.qt.screens.settings_model import _APP_HIDDEN_KEYS
 
     never_shown = _APP_HIDDEN_KEYS.get(target_app, set())
+    # The version stamp every settings writer adds since dc8766b715 (item
+    # 931) is read on import to pick the defaults of its era; it is file
+    # metadata, never a control on the form.
+    from spacr.settings import SETTINGS_VERSION_KEY
+
+    written.pop(SETTINGS_VERSION_KEY, None)
     missing = sorted(k for k in written
                      if k not in collected and k not in never_shown)
     assert not missing, (
