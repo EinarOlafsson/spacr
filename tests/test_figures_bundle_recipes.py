@@ -321,8 +321,10 @@ def test_draw_training_curves(subtests):
                 "training_curves": recipe})
             marks = [line for line in ax.lines
                      if line.get_label().startswith("_")]
-            assert [(float(m.get_xdata()[0]), float(m.get_ydata()[0]))
-                    for m in marks] == pytest.approx(best)
+            # Flattened: newer pytest refuses approx() on nested tuples.
+            assert [value for m in marks
+                    for value in (float(m.get_xdata()[0]), float(m.get_ydata()[0]))] \
+                == pytest.approx([value for pair in best for value in pair])
             assert len([c for c in ax.collections
                         if isinstance(c, PolyCollection)]) == bands
             assert [line.get_label() for line in _named(ax)] == curves

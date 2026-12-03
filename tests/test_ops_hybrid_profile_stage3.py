@@ -153,7 +153,11 @@ def test_trimmed_means_follow_scipy_in_cell_order():
     cells["gene"] = rng.choice(["a", "b", "c"], 50)
     out = T._trimmed_means(cells.groupby("gene"), cells, ["PC_0", "PC_1", "PC_2"])
     for name in "abc":
-        want = trim_mean(cells.loc[cells.gene == name, ["PC_0", "PC_1", "PC_2"]].to_numpy(), 0.1, axis=0)
+        # Row-major, as the cells are in table order: under pandas 3 a frame
+        # slice's to_numpy() is column-major, which changes numpy's
+        # summation order in the last float32 bit.
+        want = trim_mean(np.ascontiguousarray(
+            cells.loc[cells.gene == name, ["PC_0", "PC_1", "PC_2"]].to_numpy()), 0.1, axis=0)
         assert np.array_equal(out.loc[name].to_numpy(), want)
     assert out.dtypes.tolist() == [np.float32] * 3
 

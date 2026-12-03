@@ -10150,8 +10150,11 @@ def annotation_sample(df, n, seed=0, strata=None) -> pd.DataFrame:
                      else pd.Series('all', index=df.index))
     first = keys[0] if keys else df['stratum']
     per = int(math.ceil(n / max(1, df['stratum'].nunique())))
-    sample = df.groupby('stratum', group_keys=False).apply(
-        lambda g: g.sample(min(len(g), per), random_state=seed))
+    # One frame per stratum, concatenated: groupby.apply drops the grouping
+    # column under pandas 3, and the sample must keep 'stratum'.
+    parts = [g.sample(min(len(g), per), random_state=seed)
+             for _, g in df.groupby('stratum', sort=True)]
+    sample = pd.concat(parts) if parts else df.iloc[:0]
     if len(sample) < n:
         rest = df.drop(sample.index)
         share = int(math.ceil((n - len(sample)) / max(1, first.nunique())))
