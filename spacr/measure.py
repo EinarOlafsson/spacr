@@ -2298,7 +2298,7 @@ def _grow_cut_at_level(region, seed, smooth, level):
 
 def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
                                     cell_foreground=None,
-                                    min_nucleus_px=200.0):
+                                    min_nucleus_px=200.0, candidates=None):
     """Item 1130/1130b: give each nucleus outside every cell a cell grown from it.
 
     THE one implementation of ``cellless_nuclei`` ``'grow'``; Measure and
@@ -2330,6 +2330,15 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
         cellprob map above its threshold); preferred over ``cell_image``.
     :param min_nucleus_px: a nucleus smaller than this many pixels is not
         grown (probably debris).
+    :param candidates: None grows every nucleus outside every cell. Item
+        1107d: the nucleus labels to grow instead, which may lie partly in
+        a cell (the second nucleus of a cell that ``shared_cell_split``
+        ``'evidence'`` kept whole). Only the pixels of such a nucleus that
+        lie in no cell seed it and only pixels of no cell are taken, so its
+        cell loses no pixel; a nucleus with no pixel outside every cell
+        is left with the reason ``'inside_cell'``, one with no more pixels
+        outside its cell than inside with ``'mostly_inside_cell'`` (it
+        would not own the grown cell).
     :returns: ``(grown, cellless, info)``: ``{nucleus: new cell}``, the
         nuclei still without a cell, and ``{'grown_cells', 'radius_px',
         'foreground', 'threshold', 'median_area_px', 'cap_px',
@@ -2340,9 +2349,12 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
         'capped_out' | 'no_cells' | 'no_image'}`` for every nucleus left
         without a cell.
     """
-    labels = np.unique(nucleus_mask[nucleus_mask > 0]).astype(np.int64)
-    kids, _parents, _ = _label_overlaps(nucleus_mask, cell_mask)
-    cellless = labels[~np.isin(labels, kids)]
+    if candidates is None:
+        labels = np.unique(nucleus_mask[nucleus_mask > 0]).astype(np.int64)
+        kids, _parents, _ = _label_overlaps(nucleus_mask, cell_mask)
+        cellless = labels[~np.isin(labels, kids)]
+    else:
+        cellless = np.asarray(sorted({int(v) for v in candidates}), np.int64)
     info = {'grown_cells': 0, 'radius_px': 0.0, 'foreground': 'none',
             'threshold': None, 'median_area_px': 0.0, 'cap_px': 0.0,
             'border_level': None, 'reasons': {}}
@@ -2373,7 +2385,20 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
     big = [int(v) for v in cellless
            if nucleus_area[v] >= float(min_nucleus_px)]
     reasons = {int(v): 'too_small' for v in cellless if int(v) not in big}
-    seeds = np.where(np.isin(nucleus_mask, big), nucleus_mask, 0)
+    if candidates is not None:
+        # item 1107d: a candidate seeds only with its pixels in no cell and
+        # must keep more pixels outside its cell than inside, so the grown
+        # cell owns it; a nucleus of a cellless field passes unchanged.
+        outside = np.bincount(nucleus_mask[(cell_mask == 0)
+                                           & (nucleus_mask > 0)].ravel(),
+                              minlength=int(nucleus_mask.max()) + 1)
+        for v in list(big):
+            out = int(outside[v])
+            if out == 0 or out <= nucleus_area[v] - out:
+                big.remove(v)
+                reasons[v] = 'inside_cell' if out == 0 else 'mostly_inside_cell'
+    seeds = np.where(np.isin(nucleus_mask, big) & (cell_mask == 0),
+                     nucleus_mask, 0)
     levels, border_level = {}, None
     if cell_foreground is None:
         smooth, info['threshold'], levels = _grow_levels(
@@ -2868,6 +2893,13 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
        between nuclei that are distinct by the nucleus stain ``dna`` (and,
        when ``cellprob`` is given, with a cellprob dip along the cut);
        otherwise the cell stays whole (:func:`_split_evidence`).
+    6. Item 1107d, only with ``'evidence'`` and ``cellless_nuclei``
+       ``'grow'``: the second nucleus of a cell kept whole
+       (``binucleate_or_lobed_kept``) is offered to the same grow
+       (:func:`_grow_kept_nuclei`), after step 5 so every cell of steps 3
+       and 5 is unchanged. It is grown only into pixels of no cell, and
+       only when most of it lies outside its cell; otherwise it stays in
+       its cell as a second nucleus and the record says why.
 
     With ``cell_mask`` None (cells still to be grown from the nuclei),
     steps 1 to 3 are skipped; step 0 runs, and step 4 merges pieces within
@@ -2990,6 +3022,15 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
                                            'dropped': split_dropped}
             if evidence is not None:
                 record['shared_cell_split'].update(evidence)
+            if evidence is not None and options['cellless_nuclei'] == 'grow':
+                kept_grown = _grow_kept_nuclei(
+                    nucleus_mask, cell_mask, split_dropped,
+                    record['shared_cell_split'], cell_image, cell_foreground,
+                    options['cellless_grow_min_nucleus_px'])
+                if kept_grown:
+                    grown.update(kept_grown)
+                    if grow_info is not None:
+                        grow_info['grown_cells'] = len(grown)
             if options['nucleus_fragment_merge'] == 'rule' and split:
                 parts = {v for m in split.values() for v in m.values()}
                 binucleate = [c for c in binucleate if c not in split]
@@ -3004,6 +3045,8 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
         per_cell = _nuclei_per_cell(nucleus_mask, cell_mask)
         if options['nucleus_fragment_merge'] != 'rule':
             binucleate = sorted(c for c, n in per_cell.items() if n > 1)
+        elif record.get('shared_cell_split', {}).get('kept_grown'):
+            binucleate = [c for c in binucleate if per_cell.get(c, 0) > 1]
         record.update(fragments=fragments, binucleate=binucleate,
                       nuclei_per_cell=per_cell, attached=attached,
                       bridged=bridged, cellless=cellless)
@@ -3019,6 +3062,62 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
         if options['extra_nuclei'] == 'keep_all':
             record['nucleus_ids'] = _nucleus_ids_per_cell(nucleus_mask, cell_mask)
     return nucleus_mask, cell_mask, shared_nuclei, shared_cells, merged
+
+
+def _grow_kept_nuclei(nucleus_mask, cell_mask, dropped, split_record,
+                      cell_image=None, cell_foreground=None,
+                      min_nucleus_px=200.0):
+    """Item 1107d: offer each nucleus 'evidence' kept in its cell to ``'grow'``.
+
+    A cell that ``shared_cell_split`` ``'evidence'`` keeps whole leaves its
+    further substantial nuclei without a cell of their own
+    (``binucleate_or_lobed_kept``). Step 3 (``'grow'``) ran before the
+    split and did not see them, because they overlap a cell. This second
+    pass treats them as cell-less and grows them with THE one grow
+    implementation (:func:`_grow_cells_for_cellless_nuclei` with
+    ``candidates``), after the split, so every cell made by steps 3 and 5
+    keeps every pixel and label.
+
+    Behaviour: the kept nucleus usually lies wholly inside its cell (a
+    lobed nucleus, or two nuclei of one binucleate cell); it then stays
+    paired to that cell as a further nucleus (reason ``'inside_cell'``), as
+    a cell may not lose pixels to it. Only a nucleus with more of its pixels
+    outside the cell than inside grows, into unlabelled foreground only;
+    its pixels in the old cell are then removed from it, as step 2 does
+    for a nucleus over several cells, so it belongs to the grown cell
+    alone. The old cell keeps every pixel.
+
+    :param nucleus_mask: nucleus labels, changed in place (only the pixels
+        of a grown nucleus in its old cell).
+    :param cell_mask: cell labels, changed in place (only pixels of no
+        cell, which take new labels).
+    :param dropped: the ``dropped`` dict of :func:`_split_shared_cells`;
+        a grown nucleus is removed from it.
+    :param split_record: the record's ``shared_cell_split``; gets
+        ``kept_grown`` (``{nucleus: new cell}``) and ``kept_grow_reasons``
+        (``{nucleus: reason}`` of every kept nucleus not grown, the reasons
+        of :func:`_grow_cells_for_cellless_nuclei`).
+    :returns: ``{nucleus: new cell}`` of the grown nuclei.
+    """
+    kept = sorted(int(n) for n, r in dropped.items()
+                  if r == 'binucleate_or_lobed_kept')
+    split_record.update(kept_grown={}, kept_grow_reasons={})
+    if not kept:
+        return {}
+    old = {}
+    for n in kept:
+        owners = cell_mask[(nucleus_mask == n) & (cell_mask > 0)]
+        old[n] = int(np.bincount(owners).argmax()) if owners.size else 0
+    grown, _still, info = _grow_cells_for_cellless_nuclei(
+        nucleus_mask, cell_mask, cell_image, cell_foreground, min_nucleus_px,
+        candidates=kept)
+    for n, cell in grown.items():
+        nucleus_mask[(nucleus_mask == n) & (cell_mask == old[n])] = 0
+        dropped.pop(n, None)
+    split_record['kept_grown'] = {int(n): int(c) for n, c in grown.items()}
+    split_record['kept_grow_reasons'] = {int(n): str(r)
+                                         for n, r in info['reasons'].items()}
+    return grown
 
 
 def _split_shared_cells(nucleus_mask, cell_mask, min_nucleus_px=200.0,

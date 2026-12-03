@@ -262,7 +262,7 @@ class _DeferredTracer:
             self._streams[key] = torch.cuda.Stream(device=device)
         return self._streams[key]
 
-    def eval(self, model, image, network, **keywords):
+    def eval(self, model, image, network, flows_out=None, **keywords):
         """Run the network now and trace its mask later.
 
         :param model: the Cellpose model ``network`` evaluates.
@@ -271,6 +271,9 @@ class _DeferredTracer:
             of ``image``; it is called with ``compute_masks=False`` for a
             deferred call and with no options for a combined one (the caller
             wraps the governor and tile batch around it).
+        :param flows_out: a dict, or None. Given, it receives ``flows``, the
+            public eval flows of ``image`` (item 1107d: the cellprob map is
+            ``flows[2]``), on both the deferred and the combined path.
         :param keywords: the public eval options ``network`` passes, used
             to check the contract and to trace.
         :returns: a future of the mask.
@@ -279,9 +282,14 @@ class _DeferredTracer:
 
         if not _can_defer(model, image, keywords):
             done = Future()
-            done.set_result(network()[0])
+            result = network()
+            if flows_out is not None:
+                flows_out['flows'] = result[1]
+            done.set_result(result[0])
             return done
         _empty, flow, _style = network(compute_masks=False)
+        if flows_out is not None:
+            flows_out['flows'] = flow
         if self._executor is None:
             self._executor = ThreadPoolExecutor(1, thread_name_prefix='spacr-trace')
         device = getattr(model, 'device', None)

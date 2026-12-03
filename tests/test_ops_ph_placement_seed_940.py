@@ -129,7 +129,7 @@ def test_the_default_is_off_and_needs_no_default_change_row():
 
 
 def _settings(root: Path, dst: Path):
-    """The core tier's shipped settings with absolute paths."""
+    """The core tier's shipped settings, replayed as stamped, absolute paths."""
     from spacr.cli import load_settings_file
 
     settings = dict(load_settings_file(str(root / "settings" /
@@ -138,6 +138,9 @@ def _settings(root: Path, dst: Path):
                 "ops_flatfield_maps"):
         settings[key] = str(root / settings[key])
     settings["dst_root"] = str(dst)
+    # The shipped file is stamped 931 and its references were pinned against
+    # that era, so replay it explicitly rather than restamping it.
+    settings["ops_replay_old_settings"] = True
     return settings
 
 

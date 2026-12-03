@@ -401,6 +401,81 @@ def closest_resolution(counts: Mapping[float, int], target: int) -> float:
     return min(counts, key=lambda r: abs(counts[r] - target))
 
 
+def search_resolution_to_target(cluster_fn, counts: Mapping[float, int], target: int, *,
+                                max_steps: int = 16, factor: float = 2.0, refine: int = 6
+                                ) -> Tuple[Dict[float, np.ndarray], Dict[str, Any]]:
+    """Extend a resolution list until it brackets a target cluster count (item 1135).
+
+    A target inside the counts already known changes nothing. A target
+    outside them used to take the edge resolution without a word; here the
+    resolution is multiplied (target above the counts) or divided (below) by
+    ``factor`` until the count passes the target, then bisected on a log scale
+    inside the bracket, ``refine`` times at most, stopping at exactly
+    ``target``. The total number of new clusterings is capped by
+    ``max_steps``.
+
+    :param cluster_fn: ``resolution -> (labels, count)``.
+    :param counts: ``{resolution: cluster count}`` already known.
+    :param target: the wanted cluster count.
+    :param max_steps: the most new clusterings.
+    :param factor: the geometric step of the extension.
+    :param refine: the most bisection steps once bracketed.
+    :returns: ``(new, info)``: ``{resolution: (labels, count)}`` of every new
+        clustering, and ``info`` with ``resolution_bracketed``,
+        ``reached_resolution``, ``reached_count``, ``target`` and ``steps``.
+        A warning is raised when the target is still not bracketed.
+    """
+    import warnings
+
+    known = {float(r): int(c) for r, c in counts.items()}
+    new: Dict[float, Any] = {}
+    steps = 0
+
+    def probe(r: float) -> int:
+        nonlocal steps
+        steps += 1
+        labels, count = cluster_fn(r)
+        new[r] = (labels, int(count))
+        known[r] = int(count)
+        return int(count)
+
+    target = int(target)
+    bracketed = min(known.values()) <= target <= max(known.values())
+    if not bracketed and known:
+        up = max(known.values()) < target
+        r = (max(known) if up else min(known))
+        while steps < int(max_steps):
+            r = r * factor if up else r / factor
+            count = probe(r)
+            if (count >= target) if up else (count <= target):
+                bracketed = True
+                break
+        if bracketed:
+            ordered = sorted(known)
+            pair = [(x, y) for x, y in zip(ordered, ordered[1:])
+                    if (known[x] - target) * (known[y] - target) <= 0]
+            lo, hi = (pair[-1] if up else pair[0]) if pair else (ordered[0], ordered[-1])
+            for _ in range(int(refine)):
+                if steps >= int(max_steps) or target in (known[lo], known[hi]):
+                    break
+                mid = float(np.sqrt(lo * hi))
+                if mid in known:
+                    break
+                count = probe(mid)
+                if (count - target) * (known[lo] - target) > 0:
+                    lo = mid
+                else:
+                    hi = mid
+    best = closest_resolution(known, target) if known else None
+    info = {"resolution_bracketed": bool(bracketed), "target": target, "steps": steps,
+            "reached_resolution": best, "reached_count": known[best] if known else None}
+    if not bracketed:
+        warnings.warn(f"the Leiden resolution search did not reach {target} clusters: "
+                      f"the closest count is {info['reached_count']} at resolution "
+                      f"{best:g} after {steps} extension steps", RuntimeWarning, stacklevel=2)
+    return new, info
+
+
 def adjusted_rand_vs(reference: pd.DataFrame, genes: Sequence[str], clusters: np.ndarray, *,
                      null_draws: int = 200, seed: Any = 0) -> Dict[str, float]:
     """Adjusted Rand index of a clustering against a reference clustering.
@@ -477,6 +552,23 @@ def benchmark_clusters(table: pd.DataFrame, features: Sequence[str], *,
         rows.append(dict(score_clusters(f"{label} shuffled PCs (control)", names, control[r],
                                         **kwargs), resolution=r, method="PHATE+Leiden"))
     counts = {r: int(len(np.unique(real[r][targeting]))) for r in resolutions}
+
+    def _cluster_one(r):
+        labels = phate_leiden(components, [r], seed=seed, n_jobs=n_jobs)[r]
+        return labels, len(np.unique(labels[targeting]))
+
+    extra, search = search_resolution_to_target(_cluster_one, counts, target)
+    if extra:
+        resolutions = list(resolutions) + sorted(extra)
+        for r in sorted(extra):
+            real[r] = extra[r][0]
+            counts[r] = extra[r][1]
+        control.update(phate_leiden(shuffled, sorted(extra), seed=seed, n_jobs=n_jobs))
+        for r in sorted(extra):
+            rows.append(dict(score_clusters(label, names, real[r], **kwargs), resolution=r,
+                             method="PHATE+Leiden"))
+            rows.append(dict(score_clusters(f"{label} shuffled PCs (control)", names, control[r],
+                                            **kwargs), resolution=r, method="PHATE+Leiden"))
     best = closest_resolution(counts, target)
     for k in sorted(k for k in {counts[best], *baselines} if 1 < k < len(table)):
         km = KMeans(k, n_init=4, random_state=0).fit_predict(components)
@@ -488,7 +580,9 @@ def benchmark_clusters(table: pd.DataFrame, features: Sequence[str], *,
     summary: Dict[str, Any] = {"rows_clustered": int(len(table)), "genes": int(targeting.sum()),
                                "pcs": n_components, "features_used": n_features,
                                "cluster_counts": counts, "headline_resolution": best,
-                               "seed": seed}
+                               "seed": seed, "resolution_bracketed": search["resolution_bracketed"],
+                               "reached_count": counts[best],
+                               "resolutions_added": sorted(extra)}
     if reference is not None:
         ref = reference[reference["gene"].isin(set(names))]
         rows.append(dict(score_clusters("reference clusters (same genes)",

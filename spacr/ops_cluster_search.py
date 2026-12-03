@@ -219,18 +219,42 @@ def build_known_biology(names: Sequence[str], settings: Mapping[str, Any]):
     return kb
 
 
-def _closest_sweep_resolution(folder: str, target: int) -> Optional[float]:
-    """The ``cluster_sweep`` PHATE resolution whose mean cluster count is nearest ``target``, when that sweep ran."""
+def _sweep_resolution_record(folder: str, target: int) -> Tuple[Optional[float], Optional[Dict[str, Any]]]:
+    """The ``cluster_sweep`` PHATE resolution whose mean cluster count is nearest ``target``, with a record (item 1135).
+
+    The sweep is a finished CSV with no clustering function to extend it, so a target outside its counts
+    raises a ``RuntimeWarning`` and the record says ``resolution_bracketed: False`` with the reached count
+    and resolution, rather than silently taking the edge. (A live search extends with
+    :func:`spacr.ops_clusters.search_resolution_to_target`.)
+
+    :returns: ``(resolution, record)``; ``(None, None)`` when the sweep did not run.
+    """
     path = os.path.join(folder, "results", "ops_clusters", "sweep_summary.csv")
     if not os.path.isfile(path):
-        return None
+        return None, None
     table = pd.read_csv(path)
     real = table[(table["control"] == "real") & (table["graph"] == "phate")]
     if real.empty:
-        return None
+        return None, None
     from .ops_clusters import closest_resolution
 
-    return float(closest_resolution(dict(zip(real["resolution"], real["clusters mean"])), target))
+    counts = dict(zip(real["resolution"], real["clusters mean"]))
+    best = float(closest_resolution(counts, target))
+    reached = float(counts[best])
+    bracketed = min(counts.values()) <= target <= max(counts.values())
+    record = {"resolution_bracketed": bool(bracketed), "target": int(target),
+              "reached_resolution": best, "reached_count": reached}
+    if not bracketed:
+        import warnings
+
+        warnings.warn(f"the sweep does not reach {target} clusters: the closest mean count is "
+                      f"{reached:g} at resolution {best:g}", RuntimeWarning, stacklevel=2)
+    return best, record
+
+
+def _closest_sweep_resolution(folder: str, target: int) -> Optional[float]:
+    """The sweep resolution nearest ``target`` clusters (see :func:`_sweep_resolution_record`)."""
+    return _sweep_resolution_record(folder, target)[0]
 
 
 def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFrame],
@@ -275,7 +299,7 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
         "inputs": info_inputs, "settings": {k: v for k, v in settings.items() if str(k).startswith("ops_cluster_search_")}}
     run = str(settings.get("ops_profile_run") or settings.get("plate") or "A")
     out_dir = os.path.join(str(dst_root), "results", "ops_clusters", "search", run)
-    options["grid"]["brieflow_extra_param"] = _closest_sweep_resolution(
+    options["grid"]["brieflow_extra_param"], sweep_record = _sweep_resolution_record(
         str(dst_root), int(settings["ops_cluster_target_clusters"]))
     say(f"cluster search: {len(names)} genes, {info_inputs['control_rows']} control rows "
         f"(whitening on {info_inputs['whiten_reference']}), {kb.coverage()['dev_pairs_total']} development pairs, "
@@ -300,6 +324,8 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
                                            "skipped", "notes")}
     info["folder"] = out_dir
     info["inputs"] = info_inputs
+    if sweep_record is not None:
+        info["sweep_resolution"] = sweep_record
     with open(os.path.join(out_dir, "chosen.json"), encoding="utf-8") as handle:
         stored = json.load(handle)
     stored["inputs"] = info_inputs

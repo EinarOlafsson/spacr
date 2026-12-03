@@ -6720,7 +6720,7 @@ def _ph_segmentation_inputs(stack, channels, settings, flat=None):
 
 def _ph_pair_raw(nuclei: np.ndarray, cells: np.ndarray,
                  settings: Optional[Mapping[str, Any]] = None, *, dna=None,
-                 pairing_record=None, cell_image=None):
+                 pairing_record=None, cell_image=None, cellprob=None):
     """THE pairing step of the phenotype path, from the raw pre-pairing masks (item N6).
 
     The live segmentation (:func:`_ph_segment_field`) and the rerun from
@@ -6741,6 +6741,10 @@ def _ph_pair_raw(nuclei: np.ndarray, cells: np.ndarray,
         ``ops_ph_cellless_nuclei`` ``'grow'`` (item 1130; without it nothing
         is grown, as when a field is paired again from stored masks), or
         None.
+    :param cellprob: the cell model's cellprob map of the field at field
+        size (:func:`_ph_split_cellprob`, item 1107d), the independent
+        boundary signal of ``ops_ph_shared_cell_split`` ``'evidence'``, or
+        None (always None when paired again from stored masks).
     :param pairing_record: a dict, or None. With a pairing option on, it is
         filled with the ``fragments``, ``second_nuclei`` and
         ``nucleus_only`` keys of
@@ -6755,7 +6759,8 @@ def _ph_pair_raw(nuclei: np.ndarray, cells: np.ndarray,
     nuclei, cells, counts, record = _pair_nuclei_with_cells(
         nuclei, cells, pairing, dna=dna if pairing is not None else None,
         spanning=settings.get("ops_ph_spanning_merge"),
-        cell_image=cell_image if pairing is not None else None)
+        cell_image=cell_image if pairing is not None else None,
+        cellprob=cellprob if pairing is not None else None)
     if pairing_record is not None and record is not None:
         pairing_record.update(record)
     return nuclei, cells, counts
@@ -6894,7 +6899,7 @@ def _ph_segment_field(stack: np.ndarray, channels: Sequence[str], models,
     shape = stack.shape[:2]
     stain = _ph_pairing_stain(stack, channels, settings)
 
-    def evaluate(model, image, **options):
+    def evaluate(model, image, flows_out=None, **options):
         """One network-and-trace call: the mask now, or its future with ``tracer``."""
         def network(**split):
             """The governed public eval of this image."""
@@ -6902,11 +6907,18 @@ def _ph_segment_field(stack: np.ndarray, channels: Sequence[str], models,
                                   field_count=field_count, **options, **split)
 
         if tracer is None:
-            return network()[0]
-        return tracer.eval(model, image, network, **options)
+            result = network()
+            if flows_out is not None:
+                flows_out['flows'] = result[1]
+            return result[0]
+        if flows_out is None:
+            return tracer.eval(model, image, network, **options)
+        return tracer.eval(model, image, network, flows_out=flows_out, **options)
 
+    cell_flows = {} if _ph_wants_split_cellprob(settings) else None
     nuclei = evaluate(nucleus_model, dna, **extra["nucleus"])
-    cells = evaluate(cell_model, body, channel_axis=-1, **extra["cell"])
+    cells = evaluate(cell_model, body, flows_out=cell_flows, channel_axis=-1,
+                     **extra["cell"])
 
     def finish():
         """Upscale and pair the two masks of the field."""
@@ -6916,12 +6928,65 @@ def _ph_segment_field(stack: np.ndarray, channels: Sequence[str], models,
         paired_cells = _ph_upscale(found[1], factors["cell"], shape)
         if raw is not None:
             raw.update(nuclei=paired_nuclei, cells=paired_cells)
+        cellprob = None
+        if cell_flows and cell_flows.get('flows') is not None:
+            cellprob = _ph_split_cellprob(cell_flows['flows'], body.shape[:2],
+                                          factors["cell"], shape)
         return _ph_pair_raw(paired_nuclei, paired_cells, settings, dna=stain,
                             pairing_record=pairing_record,
                             cell_image=_ph_grow_cell_image(stack, channels,
-                                                           settings, flat))
+                                                           settings, flat),
+                            cellprob=cellprob)
 
     return finish if deferred else finish()
+
+
+def _ph_wants_split_cellprob(settings: Mapping[str, Any]) -> bool:
+    """Whether a field keeps its cell cellprob map for the split (item 1107d).
+
+    True only with ``ops_ph_shared_cell_split_cellprob`` on and
+    ``ops_ph_shared_cell_split`` ``'evidence'``, the one reader of the map;
+    otherwise nothing is kept and the run is unchanged.
+    """
+    mode = str(settings.get("ops_ph_shared_cell_split") or "").strip().lower()
+    return bool(settings.get("ops_ph_shared_cell_split_cellprob")) and mode == "evidence"
+
+
+def _ph_split_cellprob(flows, input_shape, factor: int, shape) -> Optional[np.ndarray]:
+    """The cell model's cellprob map of one field at field size (item 1107d).
+
+    In memory only, for the same field's pairing: nothing is written. The
+    map is ``flows[2]`` of the public Cellpose eval of the cell input. A map
+    at another size than the cell input (a deferred call with a diameter
+    set returns it at the network scale) is resized to the input bilinearly
+    and then repeated up by the cell factor, as :func:`_ph_upscale` repeats
+    the labels.
+
+    :param flows: the public eval flows of the cell input.
+    :param input_shape: the height and width of the cell input.
+    :param factor: the cell downsampling factor.
+    :param shape: the field height and width.
+    :returns: a float32 ``shape`` array, or None when the flows hold no
+        2-D cellprob map.
+    """
+    try:
+        prob = np.asarray(flows[2], np.float32)
+    except (IndexError, TypeError, KeyError):
+        return None
+    prob = np.squeeze(prob)
+    if prob.ndim != 2:
+        return None
+    if tuple(prob.shape) != tuple(input_shape[:2]):
+        from skimage.transform import resize
+
+        prob = resize(prob, tuple(input_shape[:2]), order=1,
+                      preserve_range=True, anti_aliasing=False).astype(np.float32)
+    if factor > 1:
+        prob = prob.repeat(factor, axis=0).repeat(factor, axis=1)
+    out = np.full(tuple(shape[:2]), np.float32(prob.min()), np.float32)
+    rows, cols = min(shape[0], prob.shape[0]), min(shape[1], prob.shape[1])
+    out[:rows, :cols] = prob[:rows, :cols]
+    return out
 
 
 def _ph_pairing_options(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:

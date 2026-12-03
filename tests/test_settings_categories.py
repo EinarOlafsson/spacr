@@ -384,6 +384,9 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # Item 1107 (alpha): split a cell between its nuclei; off by default.
     "shared_cell_split", "shared_cell_split_min_nucleus_px",
     "ops_ph_shared_cell_split", "ops_ph_shared_cell_split_min_nucleus_px",
+    # Item 1107d (alpha): the cell model cellprob map as the 'evidence' split
+    # boundary signal, in memory only; off by default.
+    "ops_ph_shared_cell_split_cellprob",
     # Item 1031, schema 971: the tile origin of every well-tile conversion.
     "ops_tile_origin",
     # Item 1025 (alpha, schema 969): SBS cell segmentation (OPS SBS cells α).
