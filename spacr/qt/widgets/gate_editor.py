@@ -950,12 +950,31 @@ class GateCanvas(GraphCanvas):
             return self._draw_binned(ax, x[finite], y[finite])
         values = self._colour_values(x, y, rows)
         if values is None:
-            return ax.scatter(x, y, s=self._sizes(rows),
-                              color=self._series_colour(0),
-                              linewidths=0.0, alpha=self.POINT_ALPHA)
-        return ax.scatter(x, y, s=self._sizes(rows), c=values,
-                          cmap=self.point_colormap(),
-                          linewidths=0.0, alpha=self.POINT_ALPHA)
+            points = ax.scatter(x, y, s=self._sizes(rows),
+                                color=self._series_colour(0),
+                                linewidths=0.0, alpha=self.POINT_ALPHA)
+        else:
+            points = ax.scatter(x, y, s=self._sizes(rows), c=values,
+                                cmap=self.point_colormap(),
+                                linewidths=0.0, alpha=self.POINT_ALPHA)
+        points._spacr_point_opacity = True
+        return points
+
+    def _register_presentation(self, ax, rows, kind) -> None:
+        """Apply the shared presentation, then the user's point opacity.
+
+        The shared defaults set every data artist to the house opacity; the
+        gate settings' point opacity is the user's own choice, so it is
+        applied after them, as stored manual choices are.
+
+        :param ax: the panel axes.
+        :param rows: the plotted rows.
+        :param kind: the drawn graph kind.
+        """
+        super()._register_presentation(ax, rows, kind)
+        for collection in ax.collections:
+            if getattr(collection, "_spacr_point_opacity", False):
+                collection.set_alpha(self.POINT_ALPHA)
 
     def _colour_values(self, x, y, rows):
         """The per-point value the colour map is applied to, or None for flat.
