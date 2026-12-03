@@ -136,8 +136,12 @@ def test_the_module_entry_point_exits_with_the_cli_status(tmp_path,
 
     monkeypatch.setattr(sys, "argv", ["synthetic", "mask", str(tmp_path)])
 
-    with pytest.raises(SystemExit) as exited:
-        runpy.run_path(synthetic.__file__, run_name="__main__")
+    # run_module, as ``python -m`` does: the settings writer imports
+    # ``..settings`` relatively since the version stamp (item 931), which a
+    # bare file path (run_path) has no package for.
+    with pytest.warns(RuntimeWarning, match="found in sys.modules"), \
+            pytest.raises(SystemExit) as exited:
+        runpy.run_module("spacr.qt.synthetic", run_name="__main__")
 
     assert exited.value.code == 0
     assert any(tmp_path.iterdir())
