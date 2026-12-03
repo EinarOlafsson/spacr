@@ -34,6 +34,9 @@ def write_umap_annotations(
     per file.  The original ``png_path`` value from the database is the update
     key; corrected/display paths are deliberately not used.
 
+    A record whose database cannot take edits (a file that does not exist,
+    even beside another project's measurements) is skipped, not written.
+
     :returns: ``(rows_updated, records_skipped)``.
     :raises ValueError: when records and values differ in length or ``column``
         is not a valid SQLite identifier.
@@ -65,6 +68,11 @@ def write_umap_annotations(
     name = quoted[1:-1].replace('""', '"')
     updated = 0
     for db_path, pairs in grouped.items():
+        try:
+            store._edit_target(db_path)
+        except store.StoreError:
+            skipped += len(pairs)
+            continue
         changed = store.edit(
             db_path, [{"key": path, "value": value} for value, path in pairs],
             kind="umap_lasso", source="umap", table="png_list", column=name,
