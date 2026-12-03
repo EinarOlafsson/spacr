@@ -241,8 +241,9 @@ def test_cancelled_or_resized_anchor_gesture_cannot_commit_stale_geometry(screen
         # sizes it to its viewport, so the resize comes from the graph widget
         # around it, as a window or splitter resize would.
         before = canvas._canvas.width()
-        canvas.resize(canvas.width() + 30, canvas.height())
-        QApplication.processEvents()
+        screen.resize(screen.width() + 60, screen.height())
+        for _ in range(3):
+            QApplication.processEvents()
         assert canvas._canvas.width() != before, "the canvas did not resize"
     else:
         canvas._edit_axis = 'z'
