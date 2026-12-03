@@ -96,6 +96,13 @@ class _Owner(QWidget):
     def add_item(self, module, settings):
         self.calls.append(("add_item", module, settings))
 
+    def controller(self):
+        """The Job queue the batch handler adds to (item 1116, f874720f05)."""
+        if getattr(self, "_queue", None) is None:
+            from spacr.qt.job_queue import JobQueueController
+            self._queue = JobQueueController(self, threaded=False)
+        return self._queue
+
 
 def _zone(qtbot, key):
     owner = _Owner()
@@ -107,7 +114,8 @@ def _zone(qtbot, key):
 
 
 def test_requested_tool_modules_receive_real_drop_events(
-        tmp_path, qtbot, qt_theme_applied):
+        tmp_path, qtbot, qt_theme_applied, monkeypatch):
+    monkeypatch.setenv("SPACR_HOME", str(tmp_path / "home"))
     images = tmp_path / "images"
     images.mkdir()
     (images / "tile.tif").write_bytes(b"II*\x00")
@@ -146,8 +154,10 @@ def test_requested_tool_modules_receive_real_drop_events(
     batch = _zone(qtbot, "batch")
     event = _drop(batch, [settings_csv])
     assert event.isAccepted()
-    assert len(batch.calls) == 1
-    assert batch.calls[0][:2] == ("add_job", "mask")
+    # The Job queue (item 1116) makes the mask job from the dropped file.
+    jobs = batch.controller().queue().jobs
+    assert [job.module for job in jobs] == ["mask"]
+    batch.controller().shutdown()
 
 
 def test_plate_queue_drop_adds_multiple_plates_with_settings_at_once(

@@ -124,10 +124,12 @@ def test_home_preferences_and_quit_come_first(window):
     # They are the SAME two QActions the Window submenu holds, added to a
     # second menu rather than rebuilt. The Borderless window switch joined
     # them above Quit with the startup sequence (item 695, 2026-10-12), and
-    # "Reset this module's layout" with the collapsed-heading fix (60172283ca).
-    assert texts[:7] == ["Home", "Preferences…", "Minimise", "Maximise",
+    # "Reset this module's layout" with the collapsed-heading fix (60172283ca),
+    # and "Add job" and "Job queue" below it with the Job queue (item 1116,
+    # 8bddc4aa3d; test_job_queue_1116.test_menu_order_and_help).
+    assert texts[:9] == ["Home", "Preferences…", "Minimise", "Maximise",
                          "Borderless window", "Reset this module's layout",
-                         "Quit"], texts[:8]
+                         "Add job", "Job queue", "Quit"], texts[:10]
     assert "All apps" not in texts, (
         "the drawer toggle is back in the menu; it was removed because the "
         "name does not say what it does")
