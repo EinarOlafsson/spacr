@@ -85,6 +85,23 @@ def build_parser() -> argparse.ArgumentParser:
                           help="the run's OPS database; <run folder>/measurements.db by default")
     backfill.add_argument("--json", action="store_true",
                           help="print one machine-readable JSON document")
+    reown = commands.add_parser(
+        "reown-fields",
+        help="name the cross-field owners of a finished OPS run again from "
+             "its stored copies (no merge is rerun)")
+    reown.add_argument("run_folder", help="the OPS run folder holding "
+                                          "ops_cross_field_<well>.parquet")
+    reown.add_argument("--well", action="append", default=None,
+                       help="rebuild only this well (repeatable); every well by default")
+    reown.add_argument("--db", default=None,
+                       help="the run's OPS database; <run folder>/measurements.db by default")
+    reown.add_argument("--centroid", default=None,
+                       choices=("linked", "linked_970", "per_copy"),
+                       help="ops_cross_field_owner_centroid; today's default by default")
+    reown.add_argument("--dry-run", action="store_true",
+                       help="count the owners that would change per well; write nothing")
+    reown.add_argument("--json", action="store_true",
+                       help="print one machine-readable JSON document")
     return parser
 
 
@@ -137,6 +154,14 @@ def _run_other(args) -> int:
 
                 result = backfill_mitotic(args.project, dry_run=args.dry_run,
                                           destination=args.run_folder, db=args.db)
+            elif command == "reown-fields":
+                from .ops_engine import reown_cross_field
+
+                chosen = ({"ops_cross_field_owner_centroid": args.centroid}
+                          if args.centroid else None)
+                result = reown_cross_field(args.run_folder, wells=args.well,
+                                           db=args.db, settings=chosen,
+                                           dry_run=args.dry_run)
             else:
                 path = os.path.join(store.locate(args.project), store.CATALOG)
                 if not os.path.isfile(path):
@@ -161,10 +186,23 @@ def _run_other(args) -> int:
     if command == "backfill-mitotic":
         verb = "would fill" if result["dry_run"] else "filled"
         lines = [f"{p['table']} {p['plate']}/{p['well']}: {verb} {p['filled']} of "
-                 f"{p['null_before']} null rows; {p['disagree']} called rows disagree"
+                 f"{p['null_before']} null rows of {p['rows']}; {p['disagree']} called rows "
+                 f"disagree; mitotic fraction "
+                 f"{'n/a' if p['fraction_after'] is None else format(p['fraction_after'], '.4f')}"
                  for p in result["parts"]]
         lines.append(f"{verb} {result['filled']} rows; {result['still_null']} "
                      f"still null; nothing else changed")
+        return _emit(args, result, lines)
+    if command == "reown-fields":
+        verb = "would change" if result["dry_run"] else "changed"
+        lines = [f"{p['plate']}/{p['well']}: {verb} {p['owners_changed']} of "
+                 f"{p['physical_cells']} owners; {p['cells_without_owner']} "
+                 f"cells without an owner"
+                 for p in result["wells"]]
+        lines.append(f"{verb} {result['owners_changed']} owners "
+                     f"(rule {result['rule']}, centroid "
+                     f"{result['owner_centroid']})"
+                     + ("; nothing written" if result["dry_run"] else ""))
         return _emit(args, result, lines)
     if command == "ui":
         text = " ".join(result["command"])

@@ -14817,6 +14817,179 @@ def _ph_cross_field_fields(fields: Mapping[int, Mapping[str, Any]], *,
     return owned, edges, len(pairs)
 
 
+def _ph_cross_field_table(cells, plate: str, well: str, rule: str):
+    """The ``ops_cross_field_<well>.parquet`` table from owned copies.
+
+    The one layout of the ownership table, written by the ``ph_ownership``
+    phase (:func:`_ph_cross_field_ownership`) and by the re-own command
+    (:func:`reown_cross_field`).
+
+    :param cells: :func:`spacr.ops_merge._assign_field_owners` output with
+        ``area`` and ``touches_field_edge``; its ``attrs`` are kept.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param rule: the owner rule, written as ``owner_rule``.
+    :returns: the table, in its column order.
+    """
+    attrs = dict(cells.attrs)
+    cells = cells.copy()
+    for column in ("well_y", "well_x", "centre_distance_px"):
+        if column not in cells:
+            cells[column] = np.nan
+    cells["owner_rule"] = rule
+    columns = ["site", "label", "area", "touches_field_edge", "component",
+               "n_copies", "owner_field", "owner_label", "is_owner",
+               "owned_area_share", "well_y", "well_x", "centre_distance_px",
+               "owner_rule"]
+    columns += [c for c in ("nearest_field", "owner_fallback") if c in cells]
+    cells = cells[columns]
+    cells.insert(0, "well", well)
+    cells.insert(0, "plate", plate)
+    cells.attrs.update(attrs)
+    return cells
+
+
+def _ph_cross_field_counts(cells) -> Dict[str, Any]:
+    """The counts a cross-field ownership report gives for one table.
+
+    :param cells: a table of :func:`_ph_cross_field_table`.
+    :returns: copies, physical cells, owned cells and the ways a cell was
+        owned.
+    """
+    from .ops_merge import _owner_counts
+
+    physical, owned, unowned = _owner_counts(cells)
+    owners = cells.loc[cells["is_owner"]]
+    return {
+        "cells": int(len(cells)), "physical_cells": physical,
+        "owned_cells": owned, "cells_without_owner": unowned,
+        "cells_with_copies": int((cells["n_copies"] > 1).sum()),
+        "non_owner_copies": int((~cells["is_owner"]).sum()),
+        "cells_owned_by_a_farther_field": (int((
+            owners["owner_field"] != owners["nearest_field"]).sum())
+            if "nearest_field" in cells else None),
+        "cells_owned_by_fallback": (int(owners["owner_fallback"].sum())
+                                    if "owner_fallback" in cells else None),
+        "cells_owned_by_a_cut_copy": int(_ph_touches_edge(
+            owners["touches_field_edge"]).sum()),
+        "edges_refused_two_copies_in_one_field": int(
+            cells.attrs.get("refused_edges", 0)),
+        "components_with_two_copies_in_one_field": int(cells.loc[
+            cells.duplicated(["component", "site"]), "component"].nunique())}
+
+
+def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
+                      = None, db: Optional[str] = None,
+                      settings: Optional[Mapping[str, Any]] = None,
+                      dry_run: bool = False) -> Dict[str, Any]:
+    """Name the owners of a finished run again; ``spacr store reown-fields``.
+
+    Rebuilds ``ops_cross_field_<well>.parquet`` from what the run stored,
+    without segmenting, measuring or merging again (item 1137): the copies
+    (``site``, ``label``, ``area``, ``touches_field_edge`` and the stitched
+    centroid ``well_y``, ``well_x``) from that table, the copy edges from
+    ``ops_cross_field_edges_<well>.parquet`` (from the stored ``component``
+    when that file is missing) and the field centres from the
+    ``ops_phenotype`` placements (:func:`_ph_field_record_transform`,
+    :func:`spacr.ops_merge._field_centre`). The owners are named by
+    :func:`spacr.ops_merge._assign_field_owners`, the one implementation
+    the ``ph_ownership`` phase uses, so the table equals what a fresh run
+    of that phase would write with ``settings``. Nothing else is read or
+    written; the edges file is never rewritten.
+
+    :param destination: the run folder holding the ownership tables.
+    :param wells: the wells to rebuild; every ``ops_cross_field_*`` table
+        in ``destination`` when None.
+    :param db: the run's OPS database; ``<destination>/measurements.db``
+        when None.
+    :param settings: OPS settings read for ``ops_cross_field_rule`` and
+        ``ops_cross_field_owner_centroid``; today's defaults when None.
+    :param dry_run: count the owners that would change; write nothing.
+    :returns: ``{"destination", "dry_run", "rule", "owner_centroid",
+        "wells": [{"well", "physical_cells", "owners_changed", ...}],
+        "owners_changed"}``; ``owners_changed`` counts the physical cells
+        whose owner copy differs from the stored table (a cell that had no
+        owner and gets one counts).
+    """
+    import glob
+
+    import pandas as pd
+
+    from .ops_merge import _assign_field_owners, _field_centre
+    from .tabular import write_table
+
+    destination = os.path.abspath(destination)
+    db = db or os.path.join(destination, "measurements.db")
+    options = _ph_cross_field_options(ops_defaults(dict(settings or {})))
+    if wells is None:
+        prefix = os.path.join(destination, "ops_cross_field_")
+        wells = sorted(
+            os.path.basename(p)[len("ops_cross_field_"):-len(".parquet")]
+            for p in glob.glob(prefix + "*.parquet")
+            if not os.path.basename(p).startswith("ops_cross_field_edges_"))
+    if not wells:
+        raise ValueError(f"no ops_cross_field_<well>.parquet in {destination}")
+    parts = []
+    for well in wells:
+        path = _ph_cross_field_path(destination, well)
+        if not os.path.isfile(path):
+            raise ValueError(f"no ownership table for well {well} at {path}")
+        stored = pd.read_parquet(path)
+        plates = stored["plate"].dropna().unique()
+        if len(plates) != 1:
+            raise ValueError(f"{path} holds {len(plates)} plates; expected 1")
+        plate = str(plates[0])
+        copies = stored[["site", "label", "area", "well_y", "well_x",
+                         "touches_field_edge"]].copy()
+        copies["whole"] = ~_ph_touches_edge(copies["touches_field_edge"])
+        edges_path = _ph_cross_field_edges_path(destination, well)
+        if os.path.isfile(edges_path):
+            edges = pd.read_parquet(edges_path)
+        else:
+            first = stored.groupby("component")[["site", "label"]].transform(
+                "first")
+            linked = (first["site"] != stored["site"]) | (
+                first["label"] != stored["label"])
+            edges = pd.DataFrame({
+                "site_a": first.loc[linked, "site"].to_numpy(np.int64),
+                "label_a": first.loc[linked, "label"].to_numpy(np.int64),
+                "site_b": stored.loc[linked, "site"].to_numpy(np.int64),
+                "label_b": stored.loc[linked, "label"].to_numpy(np.int64),
+                "distance": 0.0})
+        placed = _well_rows(db, "ops_phenotype", plate, well)
+        if placed is None or placed.empty:
+            raise ValueError(f"well {well} has no ops_phenotype rows in {db}")
+        sites = set(copies["site"].astype(int))
+        centres = {int(r["site"]): _field_centre(
+            _ph_field_record_transform(r),
+            (int(r["field_height"]), int(r["field_width"])))
+            for r in placed.to_dict("records") if int(r["site"]) in sites}
+        missing = sites - set(centres)
+        if missing:
+            raise ValueError(f"well {well}: fields {sorted(missing)[:5]} have "
+                             f"no placement in {db}")
+        owned = _assign_field_owners(copies, edges, rule=options["rule"],
+                                     centres=centres,
+                                     centroid=options["centroid"])
+        owned["touches_field_edge"] = copies["touches_field_edge"].to_numpy()
+        table = _ph_cross_field_table(owned.drop(columns="whole"), plate,
+                                      well, options["rule"])
+        pair = ["owner_field", "owner_label"]
+        moved = (stored[pair].astype(float).fillna(-1).to_numpy()
+                 != table[pair].astype(float).fillna(-1).to_numpy()).any(
+                     axis=1)
+        changed = int(table.loc[moved, "component"].nunique())
+        if not dry_run:
+            write_table(table, path, canonicalise=False)
+        parts.append({"well": well, "plate": plate,
+                      "owners_changed": changed,
+                      **_ph_cross_field_counts(table), "table": path})
+    return {"destination": destination, "dry_run": bool(dry_run),
+            "rule": options["rule"], "owner_centroid": options["centroid"],
+            "wells": parts,
+            "owners_changed": int(sum(p["owners_changed"] for p in parts))}
+
+
 def _ph_cross_field_options(settings: Mapping[str, Any]) -> Dict[str, Any]:
     """The checked ``ops_cross_field_*`` settings of a ph_ownership pass.
 
@@ -14892,13 +15065,12 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
     ``component``, ``n_copies``, ``owner_field``, ``owner_label``,
     ``is_owner``, ``owned_area_share``, ``well_y``, ``well_x``,
     ``centre_distance_px``, ``owner_rule``, and with the ``'linked'``
-    centroid ``nearest_field``) and
+    centroid ``nearest_field`` and ``owner_fallback``, item 1137) and
     ``ops_cross_field_edges_<well>.parquet``. Only sites with mask-pass
     rows and a placement take part, and with a mask metric a label image.
     """
     import pandas as pd
 
-    from .ops_merge import _owner_counts
     from .qt.i18n import tr
     from .tabular import write_table
 
@@ -14989,42 +15161,18 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
     edge = passed.set_index(["site", "label"])["touches_field_edge"]
     cells["touches_field_edge"] = _ph_touches_edge(edge.reindex(
         pd.MultiIndex.from_arrays([cells["site"], cells["label"]])))
-    for column in ("well_y", "well_x", "centre_distance_px"):
-        if column not in cells:
-            cells[column] = np.nan
-    cells["owner_rule"] = options["rule"]
-    refused = int(cells.attrs.get("refused_edges", 0))
-    columns = ["site", "label", "area", "touches_field_edge", "component",
-               "n_copies", "owner_field", "owner_label", "is_owner",
-               "owned_area_share", "well_y", "well_x", "centre_distance_px",
-               "owner_rule"]
-    if "nearest_field" in cells:
-        columns.append("nearest_field")
-    cells = cells[columns]
-    cells.insert(0, "well", well)
-    cells.insert(0, "plate", plate)
+    cells = _ph_cross_field_table(cells, plate, well, options["rule"])
     write_table(cells, _ph_cross_field_path(destination, well),
                 canonicalise=False)
     write_table(edges, _ph_cross_field_edges_path(destination, well),
                 canonicalise=False)
-    physical, owned, unowned = _owner_counts(cells)
     report = {
         "metric": options["metric"], "rule": options["rule"],
         "owner_centroid": options["centroid"],
         "min_overlap": options["min_overlap"], "radius_px": options["radius"],
         "policy": options["policy"],
         "fields": len(fields), "field_pairs": pairs, "edges": int(len(edges)),
-        "cells": int(len(cells)), "physical_cells": physical,
-        "owned_cells": owned, "cells_without_owner": unowned,
-        "cells_with_copies": int((cells["n_copies"] > 1).sum()),
-        "non_owner_copies": int((~cells["is_owner"]).sum()),
-        "cells_owned_by_a_farther_field": (int(cells.loc[
-            cells["is_owner"]
-            & (cells["owner_field"] != cells["nearest_field"])].shape[0])
-            if "nearest_field" in cells else None),
-        "edges_refused_two_copies_in_one_field": refused,
-        "components_with_two_copies_in_one_field": int(cells.loc[
-            cells.duplicated(["component", "site"]), "component"].nunique()),
+        **_ph_cross_field_counts(cells),
         "table": _ph_cross_field_path(destination, well),
         "seconds": round(time.perf_counter() - started, 1)}
     _say(tr("{well} ph_ownership: {cells} copies are {physical} cells",

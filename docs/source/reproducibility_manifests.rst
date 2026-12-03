@@ -282,6 +282,16 @@ default after a higher-numbered item takes the next free number:
   centre, so registration error between copies could pick a farther field)
   and reproduce their owners. Numbers 966 to 969 belong to other items.
 
+- 1004 (item 1137, one seam owner per cell): under
+  ``ops_cross_field_owner_centroid`` ``'linked'`` every physical cell has
+  exactly one owner. A cell cut by the edge of every field that holds it is
+  owned by its copy in the field nearest its linked centroid, distances equal
+  to within 1e-6 px go to the lowest field id, and ``owner_fallback`` marks an
+  owner that is not a whole copy in the nearest field. Files stamped before
+  1004 read ``'linked'`` as ``'linked_970'`` and reproduce their owners.
+  ``spacr store reown-fields <run folder> [--dry-run]`` rebuilds the
+  ownership tables of a finished run from its stored copies.
+
 - 971 (item 1031, the tile origin): ``ops_tile_origin`` is now ``'paste'``.
   The composite pastes each sequencing tile at a whole pixel, so the nuclei
   found on it, and the tile-affine transforms fitted to them, are in that

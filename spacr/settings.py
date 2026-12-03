@@ -2688,7 +2688,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1003
+SETTINGS_SCHEMA_VERSION = 1004
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2779,6 +2779,10 @@ DEFAULT_CHANGES = {
     1001: {'ops_ph_store_layout': 'split', 'ops_ph_merged_export': True},
     1002: {'ops_max_failed_field_share': 1.0},
     1003: {'ops_fdr_scale': 1.268, '_meta_prefix_fdr_scale': 1.0},
+    # Item 1137 (row 1004): 'linked' seam ownership gives every physical cell exactly one owner, ties
+    # (to 1e-6 px) to the lowest field, and flags owner_fallback; files stamped below read 'linked' as
+    # 'linked_970' (VALUE_MEANING_CHANGES), and files below 970 keep 'per_copy' from row 970.
+    1004: {'ops_cross_field_owner_centroid': 'linked'},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -2793,6 +2797,7 @@ _DEFAULT_CHANGE_EARLIER = {
 #: ``'background'`` the block kept the ``'object'`` rings).
 VALUE_MEANING_CHANGES = {
     979: {'profile_outside_rule': {'background': 'legacy'}},
+    1004: {'ops_cross_field_owner_centroid': {'linked': 'linked_970'}},
 }
 
 #: The record-only key that carries the keys a user set themselves, so a
@@ -3156,6 +3161,15 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1004 is item 1137's seam owner: under
+    ``ops_cross_field_owner_centroid`` ``'linked'`` every physical cell has
+    exactly one owner (a cell cut by the edge of every field that holds it
+    is owned by its copy in the field nearest its centroid), distances equal
+    to within 1e-6 px go to the lowest field id, and ``owner_fallback`` is
+    written. Files stamped before read ``'linked'`` as ``'linked_970'``
+    and reproduce their owners; files stamped before 970 keep
+    ``'per_copy'``.
 
     Version 971 is item 1031: ``ops_tile_origin`` is now ``'paste'``, so
     the decode moves the nuclei into each sequencing tile, and its reads

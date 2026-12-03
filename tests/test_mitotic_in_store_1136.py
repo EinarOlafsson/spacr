@@ -275,3 +275,23 @@ def test_the_cli_runs_the_backfill(old_store, capsys):
     assert cli_store.main(["backfill-mitotic", folder]) == 0
     assert "filled" in capsys.readouterr().out
     assert _keys(folder, "cell")["mitotic"].notna().all()
+
+
+def test_dry_run_reports_per_well_fractions(old_store, capsys):
+    """The dry run reports rows, fill counts and the mitotic fraction per well and table."""
+    folder, now = old_store
+    first = _hashes(folder)
+    report = ops_engine.backfill_mitotic(folder, dry_run=True)
+    assert _hashes(folder) == first
+    assert report["parts"]
+    for part in report["parts"]:
+        planted = now[part["table"]]["mitotic"].to_numpy(float)
+        planted = planted[~np.isnan(planted)]
+        assert part["rows"] == part["filled"] == part["null_before"]
+        assert part["true_after"] == int((planted == 1).sum())
+        assert part["fraction_after"] == pytest.approx(
+            (planted == 1).sum() / len(planted))
+    assert cli_store.main(["backfill-mitotic", folder, "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "mitotic fraction" in out
+    assert _hashes(folder) == first
