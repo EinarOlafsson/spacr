@@ -44,6 +44,28 @@ def _graphstyle_lexical_nodes(source, qualified):
     return tuple(found)
 
 
+def _dump(node):
+    """``ast.dump`` as Python 3.13 writes it, on every Python.
+
+    3.13 leaves out empty lists and absent optional fields (``keywords=[]``);
+    the pinned records were written that way, and 3.12's dump differs only there.
+    """
+    if sys.version_info >= (3, 13):
+        return ast.dump(node)
+    if isinstance(node, ast.AST):
+        parts = []
+        for name in node._fields:
+            value = getattr(node, name, None)
+            required_none = isinstance(node, (ast.Constant, ast.MatchSingleton)) and name == "value"
+            if (value is None and not required_none) or (isinstance(value, list) and not value):
+                continue
+            parts.append(f"{name}={_dump(value)}")
+        return f"{type(node).__name__}({', '.join(parts)})"
+    if isinstance(node, list):
+        return "[" + ", ".join(_dump(item) for item in node) + "]"
+    return repr(node)
+
+
 def _graphstyle_source_signature(node):
     """Bind parameter kinds, defaults, annotations, class fields and constructor declarations."""
     from tools import build_documentation_i18n as documentation
@@ -57,7 +79,7 @@ def _graphstyle_source_signature(node):
         constructors = [item for item in children if isinstance(item,(ast.FunctionDef,ast.AsyncFunctionDef)) and item.name in ('__init__','__new__')]
         return dict(kind='ClassDef',bases=[ast.unparse(item) for item in node.bases],
             decorators=[ast.unparse(item) for item in node.decorator_list],
-            fields=[ast.dump(item) for item in children if isinstance(item,(ast.Assign,ast.AnnAssign))],
+            fields=[_dump(item) for item in children if isinstance(item,(ast.Assign,ast.AnnAssign))],
             constructors=[dict(name=item.name,signature=_graphstyle_source_signature(item)) for item in constructors])
     return dict(kind='Module')
 
