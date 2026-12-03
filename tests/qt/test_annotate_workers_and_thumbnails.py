@@ -445,12 +445,14 @@ def test_the_page_total_comes_from_the_queue_the_filter_or_the_whole_table(
             s.image_type = "nucleus"
             calls = []
             rows = [("a.png", None), ("b.png", None), ("c.png", 1)]
+            # The filter names its table since 8b610156a2 (1076 S3de crop sets).
             m.setattr(annotate_mod, "fetch_filtered_paths",
-                      lambda *a: calls.append(a) or rows)
+                      lambda *a, **k: calls.append((a, k)) or rows)
             assert annotate_mod._compute_total(s, filter_active=True) == {
                 "filtered_rows": rows, "total": 3, "queue_summary": "",
                 "note": ""}
-            assert calls == [(s.db_path, "annotate", *expected, "nucleus")]
+            assert calls == [((s.db_path, "annotate", *expected, "nucleus"),
+                              {"table": s.png_table})]
 
 
 # ---------------------------------------------------------------------------
