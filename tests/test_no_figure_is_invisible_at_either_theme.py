@@ -64,9 +64,6 @@ ALLOWED = {
                                   "figure page (graphstyle G1)"),
     "qt/annotate_engine.py": (1, "drawn onto the annotated microscopy image itself, not onto the page"),
     "qt/widgets/motility_preview.py": (1, "an overlay drawn onto a video frame, not onto a figure"),
-    "cluster_search.py": (1, "the standalone search (item 1123) imports nothing "
-                             "from spaCR, so it cannot resolve the theme; its "
-                             "report figure is a file on a fixed white page"),
 }
 
 CEILING = sum(count for count, _why in ALLOWED.values())

@@ -2,7 +2,7 @@
 
 This file is STANDALONE on purpose: it imports nothing from spaCR, only numpy,
 pandas, scipy and scikit-learn at the top, and every other package lazily inside the function that needs it
-(igraph, leidenalg, networkx, infomap, phate, umap, pacmap, trimap, pymde/torch, graph_tool, matplotlib,
+(igraph, leidenalg, networkx, infomap, phate, umap, pacmap, trimap, pymde/torch, graph_tool,
 threadpoolctl, joblib). That lets ParaScape vendor the file byte for byte (a sync test keeps the two copies equal).
 Torch is never imported at the top (item 1119 rule).
 
@@ -26,7 +26,7 @@ the highest trustworthiness at k 30). ParaScape's method names ``nsbm`` and ``le
 Public API: ``METHODS``, ``MAPS``, ``available``, ``knn_graph``, ``phate_operator``, ``partition``, ``consensus``,
 ``consensus_partition``, ``embed_map``, ``unavailable``, ``KnownBiology``, ``score_partition``, ``score_map``,
 ``map_rank_scores``, ``choose_map``, ``combine``, ``guard``, ``select``, ``sample_plan``, ``run_search``,
-``figure_hyperparameter_search``.
+``figure_panels`` (the figure's tables; spaCR draws the figure in ``spacr.ops_cluster_search``).
 """
 from __future__ import annotations
 
@@ -1767,55 +1767,36 @@ def _g(x):
         return "n/a"
 
 
-def figure_hyperparameter_search(grid: pd.DataFrame, coords=None, labels=None, path=None):
-    """Supplementary figure of the search (A4 width, 8 pt): A combined development score against the largest
-    cluster with the guard line; B held-out pairs/sets/F1 of chosen, default, Brieflow recipe and unconstrained top;
-    C best eligible combined score per method; D held-out pair AUROC of the best map per method (by map score;
-    chosen map dark, trustworthiness at k 30 as diamonds); E the chosen map coloured by the chosen clusters. Returns the matplotlib Figure; with ``path`` writes .png and .pdf.
+def figure_panels(grid: pd.DataFrame) -> dict:
+    """The tables the supplementary figure of the search draws, one per panel; no plotting here.
 
-    :param grid: the hyperparameter_grid table.
-    """
-    import matplotlib
-    from matplotlib.figure import Figure
-    rc = {"font.size": 8, "axes.titlesize": 8, "axes.labelsize": 8, "xtick.labelsize": 8, "ytick.labelsize": 8,
-          "legend.fontsize": 8, "axes.spines.top": False, "axes.spines.right": False, "pdf.fonttype": 42}
-    with matplotlib.rc_context(rc):
-        return _draw_figure(Figure, matplotlib, grid, coords, labels, path)
+    The figure itself is drawn by spaCR (``spacr.ops_cluster_search.figure_hyperparameter_search``) in the house
+    style; this module stays standalone (item 1123), so it only selects the rows. Panels: ``A`` every screened
+    clustering with a largest-cluster share (``method``, ``largest_share``, ``combined_dev``, ``mark``: ``default``,
+    ``brieflow`` or ""), ``A_chosen`` the chosen consensus set; ``B`` the held-out pairs/sets/F1 of the chosen,
+    default, Brieflow-recipe and unconstrained-top sets in long form (``pick``, ``metric``, ``value``, ``sd``);
+    ``C`` the best eligible combined score per method (``method``, ``combined_dev``); ``D`` the held-out pair AUROC
+    of the best map per method (``method``, ``pair_auc_heldout``, ``trustworthiness_30``, ``chosen``). ``methods`` is
+    the method order, ``max_largest`` the guard line.
 
-
-def _draw_figure(Figure, matplotlib, grid, coords, labels, path):
-    """Draw the hyperparameter search figure (screen, consensus and map panels) and save it to ``path``.
-
-    It writes with ``Figure.savefig`` rather than ``spacr.plot.save_figure``:
-    this module is standalone (item 1123) and may not import spaCR.
+    :param grid: the hyperparameter_grid table of :func:`run_search`.
+    :returns: dict of the panel tables.
     """
     G = grid
     clus = G[(G["kind"] == "clustering")]
     screen = clus[(clus["stage"] == "screen") & clus["largest_share"].notna()]
     cons = clus[clus["stage"].isin(["consensus", "final"])]
-    palette = ["#4c78a8", "#f58518", "#54a24b", "#b279a2", "#e45756", "#72b7b2", "#9d755d", "#bab0ac"]
     methods = [m for m in METHODS if m in set(screen["method"])] or sorted(set(screen["method"]))
-    col = {m: palette[i % len(palette)] for i, m in enumerate(methods)}
-    fig = Figure(figsize=(8.27, 9.2))
-    gs = fig.add_gridspec(3, 2, height_ratios=[1, 1, 1.25], hspace=0.55, wspace=0.35, left=0.09, right=0.98,
-                          top=0.96, bottom=0.06)
-    ax = fig.add_subplot(gs[0, 0])
-    ax.set_title("A  combined development score against the largest cluster", loc="left")
-    for m in methods:
-        s = screen[screen["method"] == m]
-        ax.scatter(s["largest_share"], s["combined_dev"], s=10, alpha=0.6, color=col[m], label=m, linewidths=0)
-    for flag, color in (("is_current_default", "0.35"), ("is_brieflow_recipe", "0.6")):
-        s = screen[screen[flag].eq(True)] if flag in screen else screen.iloc[0:0]
-        ax.scatter(s["largest_share"], s["combined_dev"], s=34, facecolors="none", edgecolors=color, linewidths=1.2)
-    ch = cons[cons["chosen"].eq(True)]
-    ax.scatter(ch["largest_share"], ch["combined_dev"] if "combined_dev" in ch else [], s=70, facecolors="none",
-               edgecolors="black", linewidths=1.4)
-    ax.axvline(MAX_LARGEST, color="0.4", lw=0.8, ls="--")
-    ax.set_xlabel("largest cluster (share of genes)")
-    ax.set_ylabel("combined score (default = 1)")
-    ax.legend(frameon=False, ncol=2, loc="upper right", handletextpad=0.2, columnspacing=0.8)
-    ax = fig.add_subplot(gs[0, 1])
-    ax.set_title("B  held-out scores", loc="left")
+    mark = pd.Series("", index=screen.index, dtype=object)
+    for flag, name in (("is_brieflow_recipe", "brieflow"), ("is_current_default", "default")):
+        if flag in screen:
+            mark[screen[flag].eq(True)] = name
+    A = pd.DataFrame({"method": screen["method"], "largest_share": screen["largest_share"],
+                      "combined_dev": screen["combined_dev"], "mark": mark}).reset_index(drop=True)
+    ch = cons[cons["chosen"].eq(True)] if "chosen" in cons else cons.iloc[0:0]
+    A_chosen = pd.DataFrame({"largest_share": ch["largest_share"],
+                             "combined_dev": ch["combined_dev"] if "combined_dev" in ch else np.nan}
+                            ).reset_index(drop=True)
     picks = []
     unc = screen.sort_values("combined_dev", ascending=False).head(1)
     for label, rows in (("chosen", ch), ("default", cons[cons["is_current_default"].eq(True)]),
@@ -1823,52 +1804,21 @@ def _draw_figure(Figure, matplotlib, grid, coords, labels, path):
         if len(rows):
             picks.append((label, rows.iloc[0]))
     metrics = [("pairs_heldout", "pairs"), ("sets_heldout", "sets"), ("f1_heldout", "F1")]
-    w = 0.8 / max(len(picks), 1)
-    shades = ["black", "0.5", "0.7", "#e45756"]
-    for i, (label, r) in enumerate(picks):
-        vals = [r.get(f"{c}_mean", r.get(c, np.nan)) for c, _ in metrics]
-        sds = [r.get(f"{c}_sd", np.nan) for c, _ in metrics]
-        ax.bar(np.arange(len(metrics)) + i * w, vals, w * 0.9, yerr=[0 if not np.isfinite(s) else s for s in sds],
-               color=shades[i % len(shades)], alpha=0.6, label=label, error_kw={"lw": 0.8})
-    ax.set_xticks(np.arange(len(metrics)) + w * (len(picks) - 1) / 2)
-    ax.set_xticklabels([m[1] for m in metrics])
-    ax.set_ylabel("held-out score")
-    ax.legend(frameon=False)
-    ax = fig.add_subplot(gs[1, 0])
-    ax.set_title("C  best eligible set per method", loc="left")
+    B = pd.DataFrame([{"pick": label, "metric": name, "value": r.get(f"{c}_mean", r.get(c, np.nan)),
+                       "sd": r.get(f"{c}_sd", np.nan)} for label, r in picks for c, name in metrics],
+                     columns=["pick", "metric", "value", "sd"])
     el = screen[screen["eligible"].eq(True)]
     best = el.sort_values("combined_dev").groupby("method").tail(1).sort_values("combined_dev")
-    ax.barh(best["method"], best["combined_dev"], color=[col.get(m, "0.5") for m in best["method"]], alpha=0.6)
-    ax.set_xlabel("combined development score")
-    ax = fig.add_subplot(gs[1, 1])
-    ax.set_title("D  held-out pair AUROC of the best map per method", loc="left")
-    maps = G[(G["kind"] == "map") & G["pair_auc_dev"].notna()]
-    if len(maps):
-        if "best_of_method" in maps and maps["best_of_method"].eq(True).any():
-            bm = maps[maps["best_of_method"].eq(True)].sort_values("pair_auc_heldout")
-        else:
-            bm = maps.sort_values("pair_auc_dev").groupby("method").tail(1).sort_values("pair_auc_heldout")
-        chosen = bm["chosen"].eq(True).to_numpy() if "chosen" in bm else np.zeros(len(bm), bool)
-        ax.barh(bm["method"], bm["pair_auc_heldout"], color=["black" if c else "#4c78a8" for c in chosen],
-                alpha=0.6)
-        if "trustworthiness_30" in bm:
-            ax.scatter(bm["trustworthiness_30"], bm["method"], marker="D", s=14, color="black",
-                       label="trustworthiness (k 30)")
-            ax.legend(frameon=False, loc="lower right")
-        ax.axvline(0.5, color="0.4", lw=0.8, ls="--")
-    ax.set_xlabel("AUROC of known partners")
-    ax = fig.add_subplot(gs[2, :])
-    ax.set_title("E  chosen map coloured by the chosen clusters", loc="left")
-    if coords is not None:
-        c = np.asarray(coords)
-        lab = np.zeros(len(c), int) if labels is None else np.asarray(labels)
-        cmap = matplotlib.colormaps["tab20"]
-        ax.scatter(c[:, 0], c[:, 1], s=3, c=[cmap(int(x) % 20) if x >= 0 else (0.8, 0.8, 0.8, 1) for x in lab],
-                   linewidths=0, alpha=0.8)
-    ax.set_xticks([])
-    ax.set_yticks([])
-    if path:
-        base = os.path.splitext(path)[0]
-        fig.savefig(base + ".png", dpi=200)
-        fig.savefig(base + ".pdf")
-    return fig
+    C = pd.DataFrame({"method": best["method"], "combined_dev": best["combined_dev"]}).reset_index(drop=True)
+    maps = G[(G["kind"] == "map") & G["pair_auc_dev"].notna()] if "pair_auc_dev" in G else G.iloc[0:0]
+    if len(maps) and "best_of_method" in maps and maps["best_of_method"].eq(True).any():
+        bm = maps[maps["best_of_method"].eq(True)].sort_values("pair_auc_heldout")
+    elif len(maps):
+        bm = maps.sort_values("pair_auc_dev").groupby("method").tail(1).sort_values("pair_auc_heldout")
+    else:
+        bm = maps
+    D = pd.DataFrame({"method": bm["method"] if len(bm) else [],
+                      "pair_auc_heldout": bm["pair_auc_heldout"] if len(bm) else [],
+                      "trustworthiness_30": bm["trustworthiness_30"] if "trustworthiness_30" in bm else np.nan,
+                      "chosen": bm["chosen"].eq(True) if "chosen" in bm else False}).reset_index(drop=True)
+    return {"A": A, "A_chosen": A_chosen, "B": B, "C": C, "D": D, "methods": methods, "max_largest": MAX_LARGEST}

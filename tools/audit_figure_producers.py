@@ -81,11 +81,6 @@ EXEMPT = {
     ("qt/widgets/picture_export.py", "save_picture"):
         "a scratch figure wrapping an already rendered picture so the "
         "figure-integrity check can read it, never shown",
-    ("cluster_search.py", "_draw_figure"):
-        "the hyperparameter-search report figure of the standalone search "
-        "(item 1123), which ParaScape vendors byte for byte and which "
-        "imports nothing from spaCR, so it cannot reach the registry; it is "
-        "written to the run folder, never shown as a graph",
 }
 
 #: Helpers that write a figure through ``save_figure`` but whose names do not

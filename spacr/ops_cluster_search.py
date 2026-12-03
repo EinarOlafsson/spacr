@@ -343,8 +343,8 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
                "cluster_search_partition": os.path.join(out_dir, "partition_chosen.csv"),
                "cluster_search_map": os.path.join(out_dir, "map_chosen.csv")}
     try:
-        cs.figure_hyperparameter_search(result["grid"], result["coords"], result["partition"],
-                                        os.path.join(out_dir, "figure_cluster_search.png"))
+        figure_hyperparameter_search(result["grid"], result["coords"], result["partition"],
+                                     os.path.join(out_dir, "figure_cluster_search.png"))
         outputs["cluster_search_figure"] = os.path.join(out_dir, "figure_cluster_search.png")
         outputs["cluster_search_figure_pdf"] = os.path.join(out_dir, "figure_cluster_search.pdf")
     except ImportError:
@@ -364,6 +364,105 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
     with open(os.path.join(out_dir, "chosen.json"), "w", encoding="utf-8") as handle:
         json.dump(stored, handle, indent=1, default=str)
     return {"outputs": outputs, "info": info}
+
+
+def figure_hyperparameter_search(grid: pd.DataFrame, coords=None, labels=None, path: Optional[str] = None):
+    """Supplementary figure of the cluster search (A4 width, 8 pt), drawn in the house print style.
+
+    A combined development score against the largest cluster with the guard line; B held-out pairs/sets/F1 of the
+    chosen, default, Brieflow recipe and unconstrained top sets; C best eligible combined score per method; D
+    held-out pair AUROC of the best map per method (chosen map in ink, trustworthiness at k 30 as diamonds); E the
+    chosen map coloured by the chosen clusters. The rows come from :func:`spacr.cluster_search.figure_panels`, which
+    stays standalone (item 1123); the drawing lives here so it goes through the shared style, registers its data
+    and is written by the checked figure writer.
+
+    :param grid: the hyperparameter_grid table of :func:`spacr.cluster_search.run_search`.
+    :param coords: the chosen map, ``(n, 2)``, or None.
+    :param labels: the chosen cluster of each map row (negative = unassigned), or None.
+    :param path: with a path, writes ``<stem>.png`` and ``<stem>.pdf``.
+    :returns: the matplotlib Figure.
+    """
+    import matplotlib
+    from matplotlib.figure import Figure
+
+    from . import cluster_search as cs
+    from .figures.bundle import _register_figure_data
+    from .figures.style import Palette, condition_colours, embedding_colours, figure_style, reference_line, resolve_ink
+    from .plot import _checked_savefig
+
+    panels = cs.figure_panels(grid)
+    A, A_chosen, B, C, D = (panels[k] for k in ("A", "A_chosen", "B", "C", "D"))
+    methods = panels["methods"]
+    with figure_style("print"), matplotlib.rc_context({"pdf.fonttype": 42}):
+        ink = resolve_ink("print")
+        col = dict(zip(methods, condition_colours(len(methods)), strict=True))
+        fig = Figure(figsize=(8.27, 9.2))
+        gs = fig.add_gridspec(3, 2, height_ratios=[1, 1, 1.25], hspace=0.55, wspace=0.35, left=0.09, right=0.98,
+                              top=0.96, bottom=0.06)
+        ax = fig.add_subplot(gs[0, 0])
+        ax.set_title("A  combined development score against the largest cluster", loc="left")
+        for m in methods:
+            part = A[A["method"] == m]
+            ax.scatter(part["largest_share"], part["combined_dev"], s=10, alpha=0.6, color=col[m], label=m,
+                       linewidths=0)
+        for mark, colour in (("default", ink), ("brieflow", Palette.CONTROL)):
+            part = A[A["mark"] == mark]
+            ax.scatter(part["largest_share"], part["combined_dev"], s=34, facecolors="none", edgecolors=colour,
+                       linewidths=1.2)
+        ax.scatter(A_chosen["largest_share"], A_chosen["combined_dev"], s=70, facecolors="none", edgecolors=ink,
+                   linewidths=1.4)
+        reference_line(ax, x=panels["max_largest"])
+        ax.set_xlabel("largest cluster (share of genes)")
+        ax.set_ylabel("combined score (default = 1)")
+        ax.legend(frameon=False, ncol=2, loc="upper right", handletextpad=0.2, columnspacing=0.8)
+        ax = fig.add_subplot(gs[0, 1])
+        ax.set_title("B  held-out scores", loc="left")
+        picks = list(dict.fromkeys(B["pick"]))
+        metric_names = list(dict.fromkeys(B["metric"])) or ["pairs", "sets", "F1"]
+        w = 0.8 / max(len(picks), 1)
+        shades = condition_colours(len(picks), control=[i for i, p in enumerate(picks) if p in ("default", "Brieflow")])
+        for i, pick in enumerate(picks):
+            rows = B[B["pick"] == pick].set_index("metric").reindex(metric_names)
+            sds = [0 if not np.isfinite(v) else v for v in rows["sd"].astype(float)]
+            ax.bar(np.arange(len(metric_names)) + i * w, rows["value"].astype(float), w * 0.9, yerr=sds,
+                   color=shades[i], alpha=0.6, label=pick, error_kw={"lw": 0.8, "ecolor": ink})
+        ax.set_xticks(np.arange(len(metric_names)) + w * (len(picks) - 1) / 2)
+        ax.set_xticklabels(metric_names)
+        ax.set_ylabel("held-out score")
+        ax.legend(frameon=False)
+        ax = fig.add_subplot(gs[1, 0])
+        ax.set_title("C  best eligible set per method", loc="left")
+        ax.barh(C["method"], C["combined_dev"], color=[col.get(m, Palette.CONTROL) for m in C["method"]], alpha=0.6)
+        ax.set_xlabel("combined development score")
+        ax = fig.add_subplot(gs[1, 1])
+        ax.set_title("D  held-out pair AUROC of the best map per method", loc="left")
+        if len(D):
+            ax.barh(D["method"], D["pair_auc_heldout"],
+                    color=[ink if c else condition_colours(1)[0] for c in D["chosen"]], alpha=0.6)
+            if D["trustworthiness_30"].notna().any():
+                ax.scatter(D["trustworthiness_30"], D["method"], marker="D", s=14, color=ink,
+                           label="trustworthiness (k 30)")
+                ax.legend(frameon=False, loc="lower right")
+            reference_line(ax, x=0.5)
+        ax.set_xlabel("AUROC of known partners")
+        ax = fig.add_subplot(gs[2, :])
+        ax.set_title("E  chosen map coloured by the chosen clusters", loc="left")
+        if coords is not None:
+            c = np.asarray(coords)
+            lab = np.zeros(len(c), int) if labels is None else np.asarray(labels)
+            colours = embedding_colours(np.where(lab >= 0, lab, -1), noise_label=-1)
+            ax.scatter(c[:, 0], c[:, 1], s=3, c=[colours[int(x) if x >= 0 else -1] for x in lab],
+                       linewidths=0, alpha=0.8)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        _register_figure_data(
+            fig, lambda: A.assign(panel="A"), x="largest_share", y="combined_dev", hue="method", kind="scatter",
+            title="Cluster search: combined development score against the largest cluster")
+        if path:
+            base = os.path.splitext(path)[0]
+            _checked_savefig(fig, base + ".png", dpi=200)
+            _checked_savefig(fig, base + ".pdf")
+    return fig
 
 
 def _has(name: str, folder: Any) -> bool:

@@ -55,9 +55,6 @@ ALLOWED = {
            "page a moment after it appeared"),
     "qt/screens/app_screen.py": (1, "a BytesIO thumbnail; never a file"),
     "qt/screens/hyperparam.py": (1, "a BytesIO thumbnail; never a file"),
-    "cluster_search.py": (2, "standalone module (item 1123, 34c9fe615c): it "
-                             "may not import spaCR, so it cannot reach "
-                             "save_figure; its PNG and PDF are a fixed pair"),
 }
 
 #: Files with no entry above are allowed none.
