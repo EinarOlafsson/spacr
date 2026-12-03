@@ -1901,7 +1901,7 @@ def _merge_spanning_children_safe(mask1, mask2):
     """The fixed spanning rule, ``'merge_safe'`` (item 1037, alpha).
 
     :func:`_merge_spanning_children` fused cells that each hold their own
-    nucleus. This rule follows the maintainer decision of 2026-11-25:
+    nucleus. This rule follows the decision of 2026-11-25:
 
     1. Cells that each hold the majority of a different nucleus are never
        merged. A cell holds the majority of a nucleus when it is the cell
@@ -2804,8 +2804,7 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
        nucleus split between several cells with under 90 % in each merges
        those cells into one; with 90 % or more in one cell, its pixels in
        the others are removed. The default ``'best_parent'`` skips this
-       step: it merged cells that each hold their own nucleus (maintainer
-       decision 2026-11-25, a bug), so it is kept only to replay older runs.
+       step: it merged cells that each hold their own nucleus (decision 2026-11-25, a bug), so it is kept only to replay older runs.
        ``'merge_safe'`` (item 1037, alpha) runs the fixed step,
        :func:`_merge_spanning_children_safe`: cells that each hold the
        majority of a nucleus are never merged, only nucleus-less pieces

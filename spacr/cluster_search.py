@@ -1,6 +1,6 @@
 """Automatic search for the best gene clustering and 2-D map, scored on known biology (item 1123, alpha).
 
-This file is STANDALONE on purpose: it imports nothing from spaCR (or any other app of the maintainer), only numpy,
+This file is STANDALONE on purpose: it imports nothing from spaCR, only numpy,
 pandas, scipy and scikit-learn at the top, and every other package lazily inside the function that needs it
 (igraph, leidenalg, networkx, infomap, phate, umap, pacmap, trimap, pymde/torch, graph_tool, matplotlib,
 threadpoolctl, joblib). That lets ParaScape vendor the file byte for byte (a sync test keeps the two copies equal).

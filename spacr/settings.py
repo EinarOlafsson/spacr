@@ -3192,7 +3192,7 @@ def _fold_older_defaults(settings, version, known=None):
     (OPS) and ``spanning_merge`` (Measure, External Masks): a nucleus over
     several cells goes to the cell it overlaps most and no cell is merged
     (:func:`spacr.measure._assign_nuclei_to_cells`). The old merge joined
-    cells that each hold their own nucleus (maintainer decision 2026-11-25,
+    cells that each hold their own nucleus (decision 2026-11-25,
     a bug); ``'merge'`` stays for replay. Files stamped before 976 replay
     what they ran: Measure always merged, so ``spanning_merge`` is
     ``'merge'``. OPS pairing merged only from settings version 959 (commit
@@ -3204,7 +3204,7 @@ def _fold_older_defaults(settings, version, known=None):
     row's. Versions 966 to 975 belong to other items.
 
     Version 978 is item 1039: OPS phenotype nuclei and cells are segmented
-    at full resolution with no resizing (maintainer decision 2026-11-25).
+    at full resolution with no resizing (decision 2026-11-25).
     ``ops_ph_downsample`` is now the cell factor, 1 (was 2 for both), and
     the new ``ops_ph_nucleus_downsample`` the nucleus factor; ``'same'``,
     its default, follows ``ops_ph_downsample``, so the nuclei are at 1
@@ -3217,7 +3217,7 @@ def _fold_older_defaults(settings, version, known=None):
     masks. 977 is reserved for another item.
 
     Version 980 takes item 1036 back: ``ops_sbs_cellpose_diameter`` is
-    ``None`` again by default (maintainer decision 2026-11-25: on a whole
+    ``None`` again by default (decision 2026-11-25: on a whole
     well the diameter added 0.2 % objects, mostly bright specks, 9, 11 and
     13 pixels were the same, and nothing is resized). Files stamped 973 to
     979 get 11.0 and reproduce what they ran; files stamped below 973 keep
@@ -3257,7 +3257,7 @@ def _fold_older_defaults(settings, version, known=None):
     from the pixel fallback at the item-1023 rule and 10.1 in cell-mask
     mode. Files stamped before 981 get ``'nearest_nucleus'`` and decode
     byte for byte as before. The pixels are assigned at
-    ``ops_pixel_footprint``, 5 px (item 1044b, maintainer decision
+    ``ops_pixel_footprint``, 5 px (item 1044b, decision
     2026-11-25: the strict gate at the 3 px read footprint refused too
     many true calls), while the reads keep ``ops_footprint``. Files
     stamped before 981 get ``ops_pixel_footprint`` None, which

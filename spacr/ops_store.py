@@ -1,6 +1,6 @@
 """Storage of an OPS run's tables, and the check that its objects exist.
 
-THE OPS TABLES LIVE IN THE SPACR STORE (item 0an). Every OPS table --
+THE OPS TABLES LIVE IN THE spaCR STORE (item 0an). Every OPS table --
 ``ops_geometry``, ``ops_phenotype``, ``ops_objects``, ``ops_reads``,
 ``ops_barcodes``, ``ops_merge``, ``ops_cell_cycle`` and
 ``ops_cell_cycle_checks`` -- is written through the store's one writer
