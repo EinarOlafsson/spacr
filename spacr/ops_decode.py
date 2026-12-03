@@ -5796,7 +5796,7 @@ def plot_dataset_candidates(result: Mapping[str, Any], path: str) -> str:
     errors, each on its own axis with the same bars in the same order. The
     chosen point is orange with a black outline, the manual point and the
     Brieflow reference are grey, the others are blue (60 percent opacity).
-    When ``brieflow_fair_fdr`` is given, a black tick on the errors panel
+    When ``brieflow_fair_fdr`` is given, a tick in the reference colour on the errors panel
     marks the errors the fair FDR would allow at the same cells.
 
     :param result: from :func:`tune_dataset_thresholds` with the knee rule.
@@ -5832,7 +5832,10 @@ def plot_dataset_candidates(result: Mapping[str, Any], path: str) -> str:
                 reference.get("n_ref")),
                ("errors", "estimated errors (tuning half)", [float(r["errors"]) for r in rows],
                 reference.get("errors_ref"))]
-    from .figures.style import figure_style
+    import pandas as pd
+
+    from .figures.bundle import _register_figure_data
+    from .figures.style import ROLES, figure_style
 
     with figure_style("print"):
         fig, axes = plt.subplots(1, 2, figsize=(max(4.0, 0.45 * len(labels) * 2 + 1.5), 3.2))
@@ -5847,12 +5850,21 @@ def plot_dataset_candidates(result: Mapping[str, Any], path: str) -> str:
             if key == "errors" and fair:
                 ticks = [float(r["n"]) * float(fair) / 100.0 for r in rows]
                 ax.plot(position[:len(rows)], ticks, linestyle="none", marker="_", ms=9,
-                        mew=1.2, color="black", label=f"errors allowed at Brieflow fair FDR ({float(fair):.3g} %)")
+                        mew=1.2, color=ROLES["reference"], label=f"errors allowed at Brieflow fair FDR ({float(fair):.3g} %)")
                 ax.legend(frameon=False, fontsize=7)
             ax.set_xticks(position)
             ax.set_xticklabels(labels, rotation=60, ha="right", fontsize=7)
             ax.set_xlabel("read threshold / single-read quality")
             ax.set_ylabel(title)
+        _register_figure_data(
+            fig, lambda: pd.DataFrame([
+                {"candidate": label, "metric": key, "value": value}
+                for key, _title, values, ref_value in metrics
+                for label, value in zip(labels, list(values) + (
+                    [float(ref_value) if ref_value is not None else 0.0]
+                    if reference.get("used") else []))]),
+            x="candidate", y="value", hue="metric", kind="bar",
+            title="Dataset tuner candidates: genotyped cells and estimated errors")
         fig.tight_layout()
         from .plot import save_figure
 
