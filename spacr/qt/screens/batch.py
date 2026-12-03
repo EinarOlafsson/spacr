@@ -88,8 +88,6 @@ def _job_row_qss(palette, opacity=None) -> str:
     :returns: the QSS.
     """
     lo, hi = palette["accent_lo"], palette["accent_hi"]
-    # The ink of the band in every theme, not the dark theme's ``fg`` (which
-    # happens to be the same hex): named so no theme sweep mistakes it for one.
     white = "white"
     return f"""
     QFrame#JobQueueRow {{
@@ -288,7 +286,6 @@ class JobRow(QFrame):
         layout.addWidget(self.run_button)
         self.refresh(job)
 
-    # --------------------------------------------------------------- drawing
 
     def refresh(self, job: bt.Job, selected: Optional[bool] = None) -> None:
         """Draw the current state of ``job``.
@@ -383,7 +380,6 @@ class JobRow(QFrame):
         if self._controller.running_id() == job.id:
             self.status_label.setText(self.status_text(job, True, False))
 
-    # --------------------------------------------------------------- actions
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt name
         """Select this row.
@@ -516,7 +512,6 @@ class JobList(QScrollArea):
         """Tell the screen which row was clicked."""
         self.row_clicked.emit(job_id)
 
-    # ----------------------------------------------------------- dragging
 
     def dragEnterEvent(self, event) -> None:  # noqa: N802 - Qt name
         """Accept a job being moved; ignore everything else.
@@ -881,10 +876,9 @@ class JobQueueScreen(QWidget):
         try:
             if self._body.is_collapsed("Console"):
                 self._body.set_collapsed("Console", False, by_user=False)
-        except RuntimeError:  # the screen was closed meanwhile
+        except RuntimeError:
             pass
 
-    # ------------------------------------------------------------ layout ---
 
     def _build_ui(self) -> None:
         """Lay out the header, the job list, the console and the job log."""
@@ -947,7 +941,6 @@ class JobQueueScreen(QWidget):
         ctl.topic.connect(self._on_topic)
         ctl.running_changed.connect(self._on_running_changed)
 
-    # ----------------------------------------------------------- queue API ---
 
     def controller(self) -> JobQueueController:
         """The Job queue this screen draws."""
@@ -986,7 +979,6 @@ class JobQueueScreen(QWidget):
         """The job with ``job_id``, or None."""
         return self._controller.queue().find(job_id) if job_id else None
 
-    # ------------------------------------------------------------ updates ---
 
     def _refresh(self) -> None:
         """Redraw the rows after the list changed."""
@@ -1052,7 +1044,6 @@ class JobQueueScreen(QWidget):
         """Everything the console shows (test/introspection helper)."""
         return self.console.as_text()
 
-    # ---------------------------------------------------------------- log ---
 
     def _load_log(self, job: Optional[bt.Job]) -> None:
         """Show this job's own log file - never a queue-wide interleaved one."""
@@ -1081,7 +1072,6 @@ class JobQueueScreen(QWidget):
         """The job log pane (test/introspection helper)."""
         return self._log_view.toPlainText()
 
-    # ------------------------------------------------------------- popups ---
 
     def _keep(self, dialog: QDialog) -> QDialog:
         """Show a popup without blocking, and keep it alive until it closes."""
@@ -1089,7 +1079,7 @@ class JobQueueScreen(QWidget):
         dialog.setAttribute(Qt.WA_DeleteOnClose, True)
         dialog.finished.connect(lambda *_a, d=dialog: self._popups.remove(d)
                                 if d in self._popups else None)
-        dialog.setWindowModality(Qt.NonModal)   # open() would block the window
+        dialog.setWindowModality(Qt.NonModal)
         dialog.show()
         return dialog
 

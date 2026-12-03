@@ -579,7 +579,7 @@ def _as_read(frame, table: str):
     casts = {}
     for name, dtype in frame.dtypes.items():
         if not isinstance(dtype, np.dtype):
-            continue    # extension dtypes (pandas 3 strings, nullable) stay
+            continue
         if dtype == bool or (np.issubdtype(dtype, np.integer)
                              and dtype != np.int64):
             casts[name] = np.int64

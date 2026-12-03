@@ -457,9 +457,6 @@ class MeasureInputsScreen(QDialog):
                 table, answers, dst=destination, progress=emit)
             if isinstance(result, dict):
                 result = dict(result)
-                # Since the unified store (S4) a run writes the spaCR store
-                # in the measurements folder; ``db_path`` is its locator and
-                # names a measurements.db only for a legacy project.
                 from ...measurement_store import store_native
 
                 located = str(result.get('db_path', ''))

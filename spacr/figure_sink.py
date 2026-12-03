@@ -133,8 +133,6 @@ def publish(fig, path=None, *, fmt=None, dpi=None, close=False, **kwargs):
 
             finalize_figure(fig)
         except Exception:                                      # noqa: BLE001
-            # The house-style pass is cosmetic; a figure it cannot touch is
-            # still the run's answer and is delivered as it is.
             LOG.debug("the house style could not finalise a figure", exc_info=True)
         try:
             _sink(fig, written)

@@ -388,7 +388,6 @@ def generate_annotation_dataset(settings: Mapping[str, Any]) -> Dict[str, Any]:
         try:
             dims = dict(mask_dims or {})
             if object_type not in dims:
-                # the selection took the last plane (stream_dataset._mask_plane); so does the cut
                 dims[object_type] = int(np.load(path, mmap_mode="r").shape[2]) - 1
             field = open_merged_field(path, mask_dims=dims)
             labels = field.mask_plane(object_type)

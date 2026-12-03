@@ -281,8 +281,6 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
         f"{kb.coverage()['dev_groups_total']} development groups")
     from .resource_log import _guard_workers
 
-    # spacr.cluster_search stays free of spaCR imports, so its pool is
-    # clamped here: each worker loads the inputs as float64.
     workers = max(1, int(_guard_workers(
         "cluster_search", options["workers"],
         sum(int(np.asarray(a).size) * 8 for a in inputs.values()))))
@@ -298,7 +296,7 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
                                         os.path.join(out_dir, "figure_cluster_search.png"))
         outputs["cluster_search_figure"] = os.path.join(out_dir, "figure_cluster_search.png")
         outputs["cluster_search_figure_pdf"] = os.path.join(out_dir, "figure_cluster_search.pdf")
-    except ImportError:                                            # matplotlib is optional; the tables stand
+    except ImportError:
         say("cluster search: matplotlib is not installed, the figure was skipped")
     info = {k: result["info"][k] for k in ("chosen", "chosen_map", "base", "brieflow", "guard", "budget", "sample")}
     info["folder"] = out_dir
@@ -306,7 +304,7 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
     with open(os.path.join(out_dir, "chosen.json"), encoding="utf-8") as handle:
         stored = json.load(handle)
     stored["inputs"] = info_inputs
-    stored["apply_requested"] = options["apply"]          # downstream use of the chosen set is a later step
+    stored["apply_requested"] = options["apply"]
     with open(os.path.join(out_dir, "chosen.json"), "w", encoding="utf-8") as handle:
         json.dump(stored, handle, indent=1, default=str)
     return {"outputs": outputs, "info": info}

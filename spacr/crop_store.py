@@ -168,9 +168,6 @@ def _cut_box(image: np.ndarray, own_labels: np.ndarray, label: int,
     return out
 
 
-# --------------------------------------------------------------------------
-# Item 1076: THE crop cutter. One geometry, one cut, every caller.
-# --------------------------------------------------------------------------
 
 #: ``mask='flags'`` bits of a crop's uint8 mask (item 1076).
 FLAG_OWN, FLAG_NUCLEUS, FLAG_OTHER_CELL, FLAG_OFF_FIELD = 1, 2, 4, 8
@@ -556,7 +553,7 @@ def cut_objects(field: Any, labels: Any, geometry: Any, *, objects: Optional[Seq
             out_pixels = cut["pixels"]
         else:
             pixels = source.pixels(wanted_channels, y0, y1, x0, x1)
-            if label in boxes:          # the object lies inside its box: read that, not the whole window
+            if label in boxes:
                 by0, by1, bx0, bx1 = boxes[label]
                 own_box = np.zeros((y1 - y0, x1 - x0), dtype=bool)
                 oy0, oy1, ox0, ox1 = max(y0, by0), min(y1, by1), max(x0, bx0), min(x1, bx1)
@@ -2037,7 +2034,6 @@ def read_crops(project: Any, rows: Iterable[Mapping[str, Any]], *, context: bool
                 boxes = np.array([[int(_row_field(rows[i], k)) for k in
                                    ("bbox_y0", "bbox_y1", "bbox_x0", "bbox_x1")] for i in members])
                 height, width = (int(v) for v in windows.entry["shape"][:2])
-                # a padded box may leave the field; only the part inside is read
                 windows.prefetch(max(0, boxes[:, 0].min()), min(height, boxes[:, 1].max()),
                                  max(0, boxes[:, 2].min()), min(width, boxes[:, 3].max()))
         try:
@@ -2630,7 +2626,6 @@ def _write_crop_index(db_path: Any, frame: Any, *, project: Any = None) -> None:
     store.register(str(folder))
     from .measurement_store import store_native
     if store_native(db_path):
-        # one index: ``ssCell_Crops`` is a view of ``crop_index`` in the store (item 1084)
         return
     write_database(frame, os.fspath(db_path), "ssCell_Crops",
                    if_exists="replace", canonicalise=False)
@@ -3258,9 +3253,6 @@ def legacy_png_view(project: Any, row: Mapping[str, Any], png_size: Sequence[int
     return out
 
 
-# --------------------------------------------------------------------------
-# Item 1076: crop sets. One store table, ``crop_sets``, replaces png_list_N.
-# --------------------------------------------------------------------------
 
 #: The store table of every crop set (Annotate sets and training sets) of a project.
 CROP_SETS_TABLE = "crop_sets"
@@ -3435,7 +3427,7 @@ def annotate_crop_set(project: Any, name: str, annotations: Mapping[str, Any], c
     """
     rows = _set_rows(project)
     if column != "annotate" and not any(column in r for r in rows):
-        for row in rows:                                   # a new column: every well gets it, so the table stays one shape
+        for row in rows:
             row[column] = None
         wells = {(str(r["plate"]), str(r["well"])) for r in rows}
     else:

@@ -64,7 +64,6 @@ class Operation:
     mutating: bool = False
 
 
-# ------------------------------------------------------------- helpers ---
 
 def _job_id(args: Mapping[str, Any]) -> str:
     """The checked ``id`` argument."""
@@ -161,7 +160,6 @@ def _problems(problems: List[Any]) -> List[Dict[str, Any]]:
              "fix": p.fix, "setting": p.setting} for p in problems]
 
 
-# ----------------------------------------------------------- operations ---
 
 def _v_none(args: Mapping[str, Any]) -> Dict[str, Any]:
     """No arguments."""

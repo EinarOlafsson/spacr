@@ -7249,7 +7249,6 @@ def _read_db(db_loc, tables):
     from .tabular import _backend_of, read_database
 
     if isinstance(db_loc, bytes):
-        # A bytes path is a file path like any other (os.fsencode of one).
         db_loc = os.fsdecode(db_loc)
     backend = _backend_of(db_loc)
     if backend != 'postgres' and isinstance(db_loc, (str, os.PathLike)):
@@ -7297,9 +7296,6 @@ def _read_db(db_loc, tables):
     frames = read_database(db_loc, tables, canonicalise=False, report=None,
                            migrate=False, chunksize=100_000)
     frames = [correct_metadata(frame) for frame in frames]
-    # Release the chunk copies, as the reader did before the shared-store
-    # move (ae416b1026). spacr._gc defers the sweep to the GUI timer when
-    # this runs on a pipeline worker (test_pipeline_gc_requests).
     gc.collect()
     return frames
 

@@ -58,7 +58,6 @@ LEGACY_DIR = "legacy_npy"
 _LEGACY_FOLDERS = ("stack", "channel_stack", "norm_channel_stack")
 
 
-# ----------------------------------------------------------------- scanning
 def _fingerprint(path) -> List[int]:
     """Size and modification time of a file; a moved file keeps both."""
     stat = os.stat(path)
@@ -298,7 +297,6 @@ def format_report(report: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
-# ------------------------------------------------------------------ running
 def _narrow(image: np.ndarray):
     """The narrowest unsigned integer dtype holding every value exactly, else the array dtype."""
     if image.dtype.kind in "iuf" and image.size and image.min() >= 0 \

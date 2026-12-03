@@ -1238,8 +1238,6 @@ class _QtGraph(QWidget):
         """
         import html
 
-        # U+00B7 middle dots, in Open Sans; the box-drawing dotted line
-        # U+2508 was in no font spaCR ships.
         mark = "\u00b7\u00b7\u00b7" if line else "\u25a0"
         self._key_entries.append(f'<span style="color:{colour}">{mark}</span>&nbsp;'
                                  f'{html.escape(name)}')

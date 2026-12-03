@@ -383,7 +383,6 @@ def crop_at(array: np.ndarray, row: float, column: float, *,
     side = _positive_size(size)
     geometry = CropGeometry(box="window", size=(side, side), centre="coordinates", edge="pad",
                             channels=tuple(planes))
-    # No outline is needed: a zero-cost all-background plane stands in for the labels.
     nothing = np.broadcast_to(np.zeros(1, np.uint8), array.shape[:2])
     (record,) = cut_array(array, nothing, geometry, centres=[(row, column)], channels_last=True)
     if record["off_field"]:

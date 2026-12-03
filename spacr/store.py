@@ -2112,7 +2112,6 @@ class Store:
                 except Exception as error:
                     if _gone_path(error) is not None:
                         raise
-                    # A footer DuckDB cannot read: name the file that changed.
                     _check_files(self.project, held, full=False)
                     raise
         self._crop_alias()

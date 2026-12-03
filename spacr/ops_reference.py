@@ -906,7 +906,6 @@ def specificity_metrics(names: Sequence[Any], pcs, cells_per_guide: Mapping[str,
     return pd.DataFrame(rows)
 
 
-# ------------------------------------------------------------------------------------------ the reference pack
 #: Item 1123. A pinned pack of human reference tables (STRING, BioGRID, optionally CORUM) hosted once in the
 #: maintainer's Hugging Face account and cached here, so the cluster search has known biology offline. The pack
 #: is NOT published yet: ``REFERENCE_PACK_REPO`` and ``REFERENCE_PACK_MANIFEST_SHA256`` stay ``None`` until the

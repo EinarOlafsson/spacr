@@ -110,7 +110,6 @@ class DashboardContext:
         except OSError:
             self._stamp = 0
 
-    # -------------------------------------------------- allowed names ---
 
     def allow_host(self, host: str) -> None:
         """Accept requests addressed to ``host``.
@@ -223,7 +222,6 @@ def _session_cookie(response: web.Response, sid: str, deadline: float, now: floa
                         path="/", max_age=max(1, int(deadline - now)))
 
 
-# ----------------------------------------------------------- middlewares ---
 
 def _middlewares(ctx: DashboardContext):
     """The middleware chain, outermost first."""
@@ -314,7 +312,6 @@ def _origin_ok(request: web.Request, ctx: DashboardContext) -> bool:
     return bool(given) and _origin_of(given) in ctx.origins()
 
 
-# --------------------------------------------------------------- app ---
 
 def build_app(ctx: DashboardContext) -> web.Application:
     """Make the aiohttp application for ``ctx``.
@@ -377,7 +374,6 @@ def build_app(ctx: DashboardContext) -> web.Application:
                             charset="utf-8" if "charset" in ctype else None,
                             headers=headers or {})
 
-    # ---- public shell ---------------------------------------------------
 
     @routes.get("/")
     async def index(request):
@@ -424,7 +420,6 @@ def build_app(ctx: DashboardContext) -> web.Application:
         """The session nonce, so a tunnel can be checked end to end."""
         return web.json_response({"nonce": ctx.session.nonce})
 
-    # ---- login / logout -------------------------------------------------
 
     @routes.post("/api/login")
     async def login(request):
@@ -487,7 +482,6 @@ def build_app(ctx: DashboardContext) -> web.Application:
             "csrf": entry["csrf"], "machine": s.machine, "mode": ctx.mode,
             "public_url": s.public_url, "expires": s.expires, "version": ctx.version})
 
-    # ---- reading ----------------------------------------------------------
 
     @routes.get("/api/state")
     @guard
@@ -606,7 +600,6 @@ def build_app(ctx: DashboardContext) -> web.Application:
             headers["Content-Security-Policy"] = "sandbox"
         return web.FileResponse(path, headers={**headers, "Content-Type": ctype})
 
-    # ---- changing ---------------------------------------------------------
 
     def post(path: str, op: str, *, with_body: bool = False, method: str = "POST",
              fixed: Optional[Dict[str, Any]] = None):
@@ -638,7 +631,7 @@ def build_app(ctx: DashboardContext) -> web.Application:
     post("/api/queue/pause", "pause")
     post("/api/queue/resume", "resume")
 
-    if ctx.screenshot_nonce:  # evidence only; absent unless SPACR_DASHBOARD_SCREENSHOT=1
+    if ctx.screenshot_nonce:
         @routes.get("/api/test-login")
         async def test_login(request):
             """Give the screenshot browser a session (127.0.0.1 and a nonce only)."""
@@ -669,7 +662,6 @@ def _sse(seq: int, kind: str, data: Any) -> bytes:
     return f"id: {seq}\nevent: {kind}\ndata: {json.dumps(data)}\n\n".encode("utf-8")
 
 
-# ----------------------------------------------------------- the thread ---
 
 class DashboardServer:
     """The aiohttp app on one daemon thread with its own event loop.

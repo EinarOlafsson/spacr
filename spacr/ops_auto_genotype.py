@@ -537,8 +537,6 @@ def run_auto_genotype(paths: Sequence[str], rule: Mapping[str, Any], library: An
         if count > 1:
             from .resource_log import _guard_workers
 
-            # A forked worker shares the stored caches; each copy-on-write
-            # shard costs about its share of the caches' bytes.
             workers_now = max(1, int(_guard_workers(
                 "ops_auto_genotype", count, _state_bytes(state) // max(1, len(bounds)))))
         if workers_now > 1:

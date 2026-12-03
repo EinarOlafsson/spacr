@@ -2373,8 +2373,6 @@ _APP_CATEGORY_PARENTS["ops"] = {
         "Field alignment", "Cell ownership", "Yield report")},
     **{title: "OPS aggregate" for title in (
         "Pooling & normalisation", "Gene tests & hits",
-        # The shared "Cell Cycle α" holds cell_cycle_s_g2_gate, an OPS
-        # default since item 995; unparented it was drawn above OPS input.
         "Cell cycle & mitosis", "Cell Cycle α", "Cell-cycle stages", "Penetrance, escapers & neighbours",
         "Profile weighting & shrinkage", "Profile run", "Energy-distance test",
         "Power simulation")},
@@ -2814,8 +2812,6 @@ def _categories_for_app_uncached(app_key, categories, plugin_app):
             result = reordered
     if (app_key == "ops" and "Cell Cycle α" in result
             and "Cell cycle & mitosis" in result):
-        # The shared heading sits with OPS cell cycle, not in the shared
-        # categories' own order, which drew its umbrella above OPS input.
         shared = result.pop("Cell Cycle α")
         reordered = {}
         for name, keys in result.items():

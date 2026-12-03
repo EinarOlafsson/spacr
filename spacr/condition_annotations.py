@@ -679,7 +679,6 @@ def _save_annotated_store(path, name, frame, definition, source, merge_definitio
     columns = [str(c) for c in frame.columns]
     rows = [dict(zip(columns, (scalar(v) for v in row)))
             for row in frame.itertuples(index=False, name=None)]
-    # What the store will hold, read back the way the store returns it.
     materialized = pa.Table.from_pylist(rows, schema=pa.schema([
         (c, pa.int64() if pd.api.types.is_integer_dtype(t) or pd.api.types.is_bool_dtype(t)
          else pa.float64() if pd.api.types.is_float_dtype(t) else pa.string())

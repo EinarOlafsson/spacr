@@ -61,7 +61,6 @@ SOURCE_MISSING = "source_missing"
 CROP_MISSING = "crop_missing"
 
 
-# ---------------------------------------------------------------- discovery
 
 def _tables_of(db_path: str) -> List[str]:
     """Annotation tables (``png_list``, ``png_list_N``) in a database, read-only."""
@@ -120,15 +119,12 @@ def find_sets(root: str, max_depth: int = 4) -> List[Dict[str, Any]]:
         if "stream_selection.csv" in files:
             found.append({"kind": "training", "name": os.path.basename(here),
                           "folder": here, "project": os.path.dirname(here)})
-    # an annotation set's own folder also holds a stream_selection.csv: it is
-    # audited through its table, not a second time as a training set
     owned = {os.path.join(e["project"], "data" + e["table"][len("png_list"):])
              for e in found if e["kind"] == "annotation"}
     return [e for e in found
             if e["kind"] == "annotation" or e["folder"] not in owned]
 
 
-# ------------------------------------------------------------------ helpers
 
 def _digest(array: np.ndarray) -> bytes:
     """A 16-byte fingerprint of an array's shape, dtype and values."""
@@ -244,7 +240,7 @@ def _field_stem(row: Mapping[str, Any]) -> str:
     parts = [str(row.get(k, "") or "") for k in
              ("plateID", "rowID", "columnID", "fieldID")]
     if parts[3][:1] == "f" and parts[3][1:].isdigit():
-        parts[3] = parts[3][1:]                  # "f17" is field 17
+        parts[3] = parts[3][1:]
     return "_".join(p for p in parts if p)
 
 
@@ -272,7 +268,6 @@ def _object_name(row: Mapping[str, Any]) -> str:
                f"{_field_stem(row)}_{row.get('cell_id', row.get('objectID', ''))}")
 
 
-# ----------------------------------------------------------------- the audit
 
 def _scan_for(wanted: Dict[bytes, List[str]], merged: str, cutter: _Cutter,
               bounding_box: bool, first: Sequence[str]) -> None:
@@ -489,9 +484,6 @@ def _audit_rows(entry: Mapping[str, Any], rows: List[Dict[str, Any]],
             except Exception:                                # noqa: BLE001
                 pass
 
-    # file_name is the reliable side: it was made from the crop actually
-    # written, while the identity columns came from the selection. Re-cut the
-    # object the file name says and confirm it.
     truth: Dict[int, str] = {}
     by_file: Dict[str, List[Tuple[int, int]]] = {}
     for i, (st, _why) in status.items():
@@ -522,7 +514,6 @@ def _audit_rows(entry: Mapping[str, Any], rows: List[Dict[str, Any]],
     if wanted:
         _scan_for(wanted, merged, cutter, bounding_box, sorted(set(fields_used)))
 
-    # who is named by which row (to express a shift as a row offset)
     position = {(r.get("_found"), r["_label"]): n for n, r in enumerate(rows)}
     out_rows: List[Dict[str, Any]] = []
     counts = {MATCH: 0, MISMATCH: 0, SOURCE_MISSING: 0, CROP_MISSING: 0}
@@ -550,7 +541,6 @@ def _audit_rows(entry: Mapping[str, Any], rows: List[Dict[str, Any]],
                     item["candidates"] = owners
                 if owners:
                     first = owners[0]
-                    # an owner named by a row of this table gives a row offset
                     stem_o, _, lab_o = first.rpartition("_o")
                     pos = position.get((stem_o, int(lab_o)))
                     item["shift"] = (pos - i) if pos is not None and len(owners) == 1 \
@@ -577,7 +567,6 @@ def _audit_rows(entry: Mapping[str, Any], rows: List[Dict[str, Any]],
             "the geometry flags.")
     runs = _runs(out_rows)
     for run in runs:
-        # the named object at the start of a forward shift has no crop at all
         h = named_hash.get(run["first"] - 1)
         run["named_object_has_a_crop"] = bool(h in stored_set) if h else None
     report = {
@@ -588,7 +577,6 @@ def _audit_rows(entry: Mapping[str, Any], rows: List[Dict[str, Any]],
         "crop_missing": counts[CROP_MISSING],
         "geometry": g.describe(), "shift_runs": runs,
         "repair_mapping": repair,
-        # a later repair writes ONLY into this copy; the audit writes nothing
         "repair_plan": {"copy_name": f"{entry['name']}_fixed_1095",
                         "originals_touched": False,
                         "rows_to_correct": len(repair),
@@ -648,7 +636,6 @@ def audit_project(root: str, *, merged: Optional[str] = None,
     return {"root": os.path.abspath(str(root)), "sets": sets}
 
 
-# ------------------------------------------------------------------ the CLI
 
 def render_text(result: Mapping[str, Any], limit: int = 10) -> str:
     """A human-readable report.

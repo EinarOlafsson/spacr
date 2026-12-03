@@ -52,7 +52,6 @@ class QueueBridge(QObject):
         controller.notice.connect(lambda s, v: self._on_notice(s, v, False))
         controller.problem.connect(lambda s, v: self._on_notice(s, v, True))
 
-    # ----------------------------------------------------- web -> Qt ---
 
     def call(self, op: str, ctx: Optional[service.ServiceContext] = None,
              **args: Any) -> "concurrent.futures.Future":
@@ -92,7 +91,6 @@ class QueueBridge(QObject):
         """Refuse further calls."""
         self._closed = True
 
-    # ----------------------------------------------------- Qt -> web ---
 
     def _mark_dirty(self, *_args: Any) -> None:
         """Something changed; send one state event soon, not one per change."""

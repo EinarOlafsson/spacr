@@ -4651,9 +4651,6 @@ def _microscope_events(field_dir, settings):
     from .image_store import _field_header, _is_merged_store, _list_fields
     from .tabular import database_tables, read_table
 
-    # The field's tables are a spaCR store since S4 and its merged stacks
-    # are in fov.ome.zarr since item 0aj; older fields hold a
-    # measurements.db and merged/*.npy, which read the same way.
     db = os.path.join(field_dir, 'measurements', 'measurements.db')
     if not (os.path.exists(db) or measurement_store.store_native(db)):
         raise ValueError('microscope_feedback needs measurements: set '

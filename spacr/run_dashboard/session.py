@@ -65,14 +65,12 @@ class DashboardSession:
     tunnel: Optional[Dict[str, Any]] = None
     root: str = field(default="", repr=False)
 
-    # ---------------------------------------------------------- paths ---
 
     @property
     def directory(self) -> Path:
         """The session folder."""
         return Path(self.root) / self.session_id
 
-    # -------------------------------------------------------- expiry ---
 
     def mark_run_ended(self, now: Optional[datetime] = None) -> None:
         """The queue went idle: the 24 h clock starts (hard cap: 7 days)."""
@@ -104,7 +102,6 @@ class DashboardSession:
         deadline = parse_iso(self.expires) or self.hard_deadline()
         return min(deadline, now + timedelta(hours=EXPIRY_HOURS), self.hard_deadline())
 
-    # ------------------------------------------------------ storage ---
 
     def save(self) -> None:
         """Write ``session.json`` (0600) inside the 0700 session folder."""

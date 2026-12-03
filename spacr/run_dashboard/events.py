@@ -43,7 +43,7 @@ class EventHub:
         for loop, flag in waiters:
             try:
                 loop.call_soon_threadsafe(flag.set)
-            except RuntimeError:  # loop closed
+            except RuntimeError:
                 pass
         return seq
 

@@ -203,8 +203,6 @@ class Prepared:
         chosen.update({
             "cpg_wells": [self.folders[well]],
             "cpg_sites": list(self.sites[well]),
-            # item 1087: the run folder, read through ops_field_store (default ome-zarr
-            # masks never have a site-<n>.npz; the plate layout has no well folder)
             "ops_prefix_masks": STORE_TEMPLATE + destination,
             "ops_prefix_masks_frame": "painting"})
         return run_prefix_decode(chosen, report=report)

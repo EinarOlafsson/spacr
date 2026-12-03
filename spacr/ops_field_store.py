@@ -134,7 +134,7 @@ def _ledger(store: str) -> Dict[str, Dict[str, Any]]:
             if line.strip():
                 try:
                     record = json.loads(line)
-                except ValueError:  # a line still being written
+                except ValueError:
                     continue
                 entries[str(record["key"])] = record
     if len(_LEDGER_CACHE) > 8:
@@ -277,7 +277,7 @@ def read_ph_masks(path: str, set_name: str = SET_FINAL,
     entry = (_ledger(store).get(key) or {}).get("label_sets")
     if entry:
         stored = [str(n) for n in (entry.get(set_name) or {}).get("labels", ())]
-    else:  # a store with no label sets: the old layout
+    else:
         stored = sorted(n for n in os.listdir(labels)
                         if os.path.isfile(os.path.join(labels, n, "zarr.json")))
     out = {}

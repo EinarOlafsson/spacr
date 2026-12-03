@@ -199,12 +199,6 @@ from ...logging_util import _legacy_text_encoding
 LOG = logging.getLogger(__name__)
 
 
-# ---- Item 1076 (3d): a crop set is an Annotate source beside the png_list tables. ----
-#
-# `png_table` names either a legacy ``png_list`` table (the engine, as before) or
-# ``crop_sets:<set name>`` (an index-only set of the project ``crop_sets`` table, cut
-# on read with the store view). The engine's functions are wrapped, not replaced:
-# every other table goes to them unchanged.
 
 #: Kept in step with :data:`spacr.annotation_dataset.CROP_SET_PREFIX`; this module must not import
 #: pandas at launch, which annotation_dataset does.
@@ -410,7 +404,7 @@ class SaveWorker(_EngineSaveWorker):
                 if pending:
                     annotate_crop_set(project, name, {str(k): (None if v is None else int(v))
                                                       for k, v in pending.items()})
-                for column, batch in others.items():      # judgements (item 1099)
+                for column, batch in others.items():
                     annotate_crop_set(project, name, {str(k): (None if v is None else int(v))
                                                       for k, v in batch.items()}, column)
             except BaseException as exc:                      # noqa: BLE001
@@ -4058,7 +4052,6 @@ def _load_thumb_image_worker(row, src, settings, should_stop=None):
         try:
             roles = getattr(s, "channel_roles", None)
             if getattr(src, "keeps_aspect", False):
-                # a crop set: the store view, already stretched; the aspect is kept (item 1076)
                 from PIL import ImageOps
 
                 shown = Image.fromarray(src.get(row)).convert("RGB")
@@ -7339,7 +7332,7 @@ class AnnotateScreen(QWidget):
         except CropError:
             source = None
         if is_crop_set(table):
-            pass                                    # a crop set stays what it is (item 1076)
+            pass
         elif source is not None and source.kind == "ome-zarr":
             table = "ssCell_Crops"
         try:
@@ -9257,9 +9250,6 @@ class AnnotateScreen(QWidget):
                 ("probability_low",
                  tr("By suggestion probability, lowest first"))):
             combo.addItem(text, key)
-        # Sized to a short entry, not the longest: the NAVIGATE group never
-        # wraps, and at the longest entry's width it alone overflowed a 900 px
-        # window at 150 % text. The open list still shows every entry in full.
         combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         combo.setMinimumContentsLength(18)
         tip = tr(
@@ -10525,7 +10515,7 @@ class AnnotateScreen(QWidget):
         """
         db_path = self._settings.db_path
         if is_crop_set(self._settings.png_table):
-            return True                       # a crop set's verdict column is made on first write (item 1099)
+            return True
         key = (str(db_path), str(self._settings.annotation_column),
                str(self._settings.png_table))
         if self._verdict_ready == key:

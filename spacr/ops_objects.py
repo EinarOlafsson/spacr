@@ -47,8 +47,6 @@ import numpy as np
 
 from .ops_compose import ComposeError, Window
 
-# ``slots=True`` needs Python 3.10; the 3.9 floor keeps the plain dataclass
-# (same fields and behaviour, only the per-object memory saving is lost).
 _SLOTS = {"slots": True} if sys.version_info >= (3, 10) else {}
 
 __all__ = [

@@ -2356,9 +2356,6 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
             cell_image, cell_mask, nucleus_mask, seeds)
         foreground = (smooth > min(levels.values())) if levels else np.zeros(
             seeds.shape, bool)
-    # item 1130c: the pixels of every other nucleus stay out of a grown
-    # cell, so a nucleus that lies mostly outside its cell is never taken
-    # from it (an existing cell must not lose its nucleus).
     others = (nucleus_mask > 0) & (seeds == 0)
     free = (cell_mask == 0) & (foreground | (seeds > 0)) & ~others
     grown, still = {}, [int(v) for v in cellless if int(v) not in big]
@@ -10493,7 +10490,6 @@ def _fit_dna_content(content, *, gates=None, max_iter=300, tol=1e-7, diagnostics
     if gates is None:
         first, second, fit.crossing_missing = _dna_gates_detail(fit)
         if gate_method == 'local_g2':
-            # No resolved G2 peak, no G2 label: the cut goes to the top of the range.
             second = max(first, fit.local['gate'] if fit.local is not None
                          and fit.local['resolved'] else float(_dna_fine_edges(fit.g1)[-1]))
         fit.gates = (first, second)
@@ -10626,7 +10622,6 @@ def _dna_fit_sanity(fit, *, reference=None, draws=_DNA_SANITY_BOOT_DRAWS,
         out['g2_range'] = float(np.percentile(g_draws, 97.5) - np.percentile(g_draws, 2.5))
         if out['s_range'] > boot_limit:
             note = 'S share bootstrap range %.1f points' % out['s_range']
-            # With no G2 peak the redraws only move a count of noise: a warning, not a failure.
             (reasons if resolved else warnings_).append(note)
     out['reasons'] = reasons
     if reasons:

@@ -455,8 +455,6 @@ def discover(roots: Iterable[Any], *, depth: int = DEFAULT_DEPTH,
         try:
             project = looks_like_project(path)
         except OSError as exc:
-            # A folder that cannot be read (a stale mount, no permission)
-            # stops traversal; probing its fov.ome.zarr raises.
             LOG.debug("cannot read %s: %s", path, exc)
             return
         if project:

@@ -74,7 +74,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Mapping, 
 
 import numpy as np
 
-if TYPE_CHECKING:  # pandas is imported lazily inside each figure builder
+if TYPE_CHECKING:
     import pandas as pd
 
 LOG = logging.getLogger(__name__)
