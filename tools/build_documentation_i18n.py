@@ -97,7 +97,9 @@ _REVIEW_INPUTS_VERIFIED_BY_PARENT = False
 
 # Set SPACR_I18N_ALLOW_STALE=1 while translations are dropped (maintainer 2026-11-23): stale reviewed API
 # records are skipped (the English source is used) instead of stopping the build. Unset = the strict check.
-_ALLOW_STALE_REVIEWS = os.environ.get("SPACR_I18N_ALLOW_STALE") == "1"
+_ALLOW_STALE_REVIEWS = (os.environ.get("SPACR_I18N_ALLOW_STALE") == "1"
+                        # the central hold switch (tools/TRANSLATIONS_ON_HOLD) does the same
+                        or (Path(__file__).resolve().parent / "TRANSLATIONS_ON_HOLD").is_file())
 
 def _ensure_review_inputs(directory):
     if _REVIEW_INPUTS_VERIFIED_BY_PARENT:

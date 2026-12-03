@@ -1,0 +1,9 @@
+translations/tutorials on hold until the maintainer resumes them (2026-11-24)
+
+This file is the one switch for that hold. While it exists:
+- tests/conftest.py skips the translation and tutorial tests listed in
+  _ON_HOLD_TESTS there, with the reason on the first line above;
+- tools/build_documentation_i18n.py, tools/build_i18n_catalogs.py and
+  tools/i18n_caption_arrivals.py treat stale reviewed translations as
+  translation debt (English is used), exactly as SPACR_I18N_ALLOW_STALE=1 does.
+Delete this file when translations and tutorials resume; every check is then strict again.
