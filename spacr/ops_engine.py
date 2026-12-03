@@ -2710,7 +2710,14 @@ def _check_objects_weights(settings: Mapping[str, Any], db: str, plate: str,
             else _cellpose_provenance(settings, key).get("md5"))
         values = _mask_settings_values(settings, role)
         digest = _digest_of(values)
-        if record is None or not (record.get("md5") or role == "sbs_cells") \
+        # A record whose maker could not hash the weights (md5 None, the
+        # weights are not on this machine) matches a run that cannot hash
+        # them either: both resolve the same unverified name, and the
+        # settings digest below still decides. Masks recording no md5 while
+        # this run resolves one stay unprovenanced.
+        unhashed = (record is not None and not record.get("md5")
+                    and wanted is None and bool(record.get("settings_digest")))
+        if record is None or not (record.get("md5") or role == "sbs_cells" or unhashed) \
                 or not record.get("settings_digest"):
             if bool(ops_setting(settings, "ops_reuse_unprovenanced_objects")):
                 _say(f"{well}: the {role} masks record no weights or mask settings; "
