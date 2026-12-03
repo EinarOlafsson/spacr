@@ -1267,7 +1267,8 @@ def robust_z_to_controls(cells: pd.DataFrame, features: Sequence[str], *,
 
 def mitotic_calls(cells: pd.DataFrame, *, dna: str, area: str,
                   group: str = "well", dna_z: float = 3.0,
-                  area_z: float = 0.0) -> pd.Series:
+                  area_z: float = 0.0,
+                  reference: Optional[pd.Series] = None) -> pd.Series:
     """Mitotic cells, called from nuclear DNA intensity and nuclear area.
 
     :param cells: one row per cell.
@@ -1276,6 +1277,12 @@ def mitotic_calls(cells: pd.DataFrame, *, dna: str, area: str,
     :param group: normalise within this column's groups.
     :param dna_z: the robust z above which the DNA mean must sit.
     :param area_z: the robust z the nuclear area must not exceed.
+    :param reference: an optional boolean mask over ``cells``: the cells
+        whose median and spread set each group's scale. None is every cell.
+        A cell outside the reference is still called, against the
+        reference's scale; the reference cells get the calls they would get
+        were they the only cells (item 1136: the store's tables call every
+        owned cell against the aggregate's genotyped population).
     :returns: a boolean Series over ``cells``.
 
     A mitotic nucleus is condensed chromatin: its DNA is packed into a
@@ -1287,7 +1294,8 @@ def mitotic_calls(cells: pd.DataFrame, *, dna: str, area: str,
     this does not reproduce, and a cell in early prophase or in telophase
     is missed.
     """
-    every = pd.Series(True, index=cells.index)
+    every = (pd.Series(True, index=cells.index) if reference is None else
+             pd.Series(np.asarray(reference, dtype=bool), index=cells.index))
     z = robust_z_to_controls(cells, [dna, area], control=every, group=group)
     return (z[dna] > float(dna_z)) & (z[area] <= float(area_z))
 

@@ -10643,6 +10643,137 @@ class _PhFunnel:
                              for well, counts in self.counts.items()])
 
 
+def _ph_mitotic_z(settings: Mapping[str, Any]) -> float:
+    """``ops_mitotic_dna_z``, the robust z of the DNA rule (3 when unset)."""
+    return float(_setting_number(settings.get("ops_mitotic_dna_z"),
+                                 "ops_mitotic_dna_z", 3.0))
+
+
+def _ph_mitotic_inputs(columns: Sequence[str], settings: Mapping[str, Any]):
+    """The columns the mitotic call reads from the phenotype cell tables (item 1136).
+
+    :param columns: the cell tables' columns.
+    :param settings: read for ``ops_ph_channels`` and ``ops_mitotic_model``.
+    :returns: ``(dna_column, inputs, model)``: the nuclear mean DNA column
+        (the first channel's, else the first ``nucleus_*mean_intensity``;
+        ``""`` when there is none), every column to read beside ``well``,
+        ``site`` and ``label``, and the loaded classifier or None.
+    :raises ValueError: when the classifier needs columns the tables lack.
+    """
+    from .qt.i18n import tr
+
+    features = _ph_feature_columns(list(columns))
+    channels = [c.lower() for c in _ph_channels(settings)]
+    dna_column = f"nucleus_{channels[0]}_mean_intensity" if channels else ""
+    if dna_column not in columns or "nucleus_area" not in columns:
+        dna_column = next((c for c in features if c.startswith("nucleus_")
+                           and c.endswith("mean_intensity")), "")
+    inputs = [c for c in (dna_column, "nucleus_area") if c and c in columns]
+    model = None
+    if settings.get("ops_mitotic_model"):
+        from .ops_mitotic import load_mitotic_classifier
+        model = load_mitotic_classifier(str(settings["ops_mitotic_model"]))
+        needed = [*model["features"], model.get("normalise_by")]
+        absent_model = [c for c in needed if c and c not in columns]
+        if absent_model:
+            raise ValueError(tr(
+                "ops_mitotic_model needs columns {absent} that the cell tables "
+                "do not have", absent=absent_model))
+        extra = [c for c in needed
+                 if c and c not in ("well", "site", "label")]
+        inputs = list(dict.fromkeys([*inputs, *extra]))
+    return dna_column, inputs, model
+
+
+def _ph_mitotic(cells, settings: Mapping[str, Any], *, db: str, plate: str,
+                wells: Sequence[str], dna_column: str, model=None,
+                flat_offsets: Optional[Mapping[str, float]] = None,
+                gain_columns: Sequence[str] = (), read_inputs=None,
+                reference=None) -> Optional[np.ndarray]:
+    """The mitotic call of every row of ``cells``: the one place OPS calls it (item 1136).
+
+    The aggregate phase and the store's tables (``ph_tables``) both call
+    this, so a cell's ``mitotic`` is the same in both. By
+    ``ops_mitotic_source``: ``cell_cycle`` reads the stage the
+    ``ph_cell_cycle`` phase gave the cell; else a trained classifier
+    (``ops_mitotic_model``, :func:`spacr.ops_mitotic.predict_mitotic`);
+    else the DNA rule
+    :func:`spacr.gene_measurement_compare.mitotic_calls`
+    (``ops_mitotic_dna_z``). With the analytic flat field the DNA (or the
+    classifier's features) is corrected first.
+
+    :param cells: one row per cell: ``well``, ``site``, ``label``, the
+        :func:`_ph_mitotic_inputs` columns and, with the analytic flat
+        field, ``gain_columns``. Not changed.
+    :param settings: the OPS settings.
+    :param db: the run's OPS database (for ``ops_cell_cycle``).
+    :param plate: the plate name.
+    :param wells: the wells ``cells`` covers.
+    :param dna_column: :func:`_ph_mitotic_inputs`'s DNA column.
+    :param model: the loaded classifier, or None.
+    :param flat_offsets: the analytic flat field's channel offsets.
+    :param gain_columns: the flat-field gain columns in ``cells``.
+    :param read_inputs: ``columns -> frame`` row-aligned with ``cells``, for
+        classifier correction inputs ``cells`` lacks.
+    :param reference: a boolean mask over ``cells``: the population that
+        sets the scale (the aggregate's genotyped cells); None is every row.
+    :returns: a boolean array over ``cells``, or None when no call can be
+        made (no cell-cycle source, no classifier and no DNA or area column).
+    """
+    import pandas as pd
+
+    from .gene_measurement_compare import mitotic_calls
+    from .qt.i18n import tr
+
+    if str(ops_setting(settings, "ops_mitotic_source")).strip().lower() == "cell_cycle":
+        from .ops_cell_cycle import MITOTIC_STAGES
+
+        staged = _rows_for_wells(db, "ops_cell_cycle", plate, list(wells))
+        if staged is None:
+            raise ValueError(tr(
+                "ops_mitotic_source cell_cycle needs the ops_cell_cycle table; "
+                "set ops_cell_cycle or run the ph_cell_cycle phase first"))
+        staged = staged[["well", "site", "label", "cell_cycle_stage"]]
+        staged["well"] = staged["well"].astype(str)
+        joined = cells[["well", "site", "label"]].astype({"well": str}).merge(
+            staged, on=["well", "site", "label"], how="left")
+        return joined["cell_cycle_stage"].isin(
+            (*MITOTIC_STAGES, "mitotic")).to_numpy()
+    if model is not None:
+        from .ops_mitotic import predict_mitotic
+        model_cells = cells
+        if gain_columns:
+            from .ops_flatfield import correct_features, correction_inputs
+            model_features = list(model["features"])
+            needed = [c for c in correction_inputs(model_features,
+                                                   list(flat_offsets or {}))
+                      if c not in cells]
+            model_cells = cells.reset_index(drop=True)
+            if needed:
+                model_cells = pd.concat([model_cells, read_inputs(needed)],
+                                        axis=1)
+            corrected = correct_features(model_cells, model_cells,
+                                         model_features, flat_offsets)
+            model_cells = model_cells.copy()
+            model_cells[model_features] = corrected.to_numpy()
+        if reference is None:
+            return predict_mitotic(model, model_cells).to_numpy()
+        return predict_mitotic(model, model_cells, reference_cells=model_cells[
+            np.asarray(reference, bool)]).to_numpy()
+    if not dna_column or dna_column not in cells or "nucleus_area" not in cells:
+        return None
+    rule = cells[["well", dna_column, "nucleus_area"]]
+    if gain_columns:
+        from .ops_flatfield import correct_features
+
+        rule = rule.copy()
+        rule[dna_column] = correct_features(
+            cells, cells, [dna_column], flat_offsets)[dna_column].to_numpy()
+    return mitotic_calls(rule, dna=dna_column, area="nucleus_area",
+                         dna_z=_ph_mitotic_z(settings),
+                         reference=reference).to_numpy()
+
+
 def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
                   settings: Mapping[str, Any], destination: str,
                   keep_cells: bool = False) -> Dict[str, Any]:
@@ -10749,7 +10880,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
     from .gene_measurement_compare import (AGGREGATE_LEVELS, NT_ROW_MODES,
                                            aggregate_genes, aggregate_guides,
                                            bootstrap_gene_pvalues,
-                                           mitotic_calls, nt_row_names,
+                                           nt_row_names,
                                            robust_z_to_controls)
     from .qt.i18n import tr
     from .tabular import write_table
@@ -10808,25 +10939,8 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
                  if name in schema.names)
     anchor = [] if single else ["_ph_float64_anchor"]
     channels = [c.lower() for c in _ph_channels(settings)]
-    dna_column = f"nucleus_{channels[0]}_mean_intensity" if channels else ""
-    if dna_column not in columns or "nucleus_area" not in columns:
-        dna_column = next((c for c in features if c.startswith("nucleus_")
-                           and c.endswith("mean_intensity")), "")
-    mitotic_inputs = [c for c in (dna_column, "nucleus_area")
-                      if c and c in columns]
-    mitotic_model = None
-    if settings.get("ops_mitotic_model"):
-        from .ops_mitotic import load_mitotic_classifier
-        mitotic_model = load_mitotic_classifier(str(settings["ops_mitotic_model"]))
-        needed = [*mitotic_model["features"], mitotic_model.get("normalise_by")]
-        absent_model = [c for c in needed if c and c not in columns]
-        if absent_model:
-            raise ValueError(tr(
-                "ops_mitotic_model needs columns {absent} that the cell tables "
-                "do not have", absent=absent_model))
-        extra = [c for c in needed
-                 if c and c not in ("well", "site", "label")]
-        mitotic_inputs = list(dict.fromkeys([*mitotic_inputs, *extra]))
+    dna_column, mitotic_inputs, mitotic_model = _ph_mitotic_inputs(
+        columns, settings)
     cells = _ph_read_columns(sources, ["well", "site", "label",
                                        *mitotic_inputs])
     cells["_row"] = np.arange(len(cells))
@@ -10949,51 +11063,15 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
             cells["sgRNA"], cells["gene"], rows=nt_rows,
             control_prefix=control_prefix,
             pseudo_prefix=f"{control_prefix}_pseudo_")
-    mitotic_z = float(_setting_number(settings.get("ops_mitotic_dna_z"),
-                                      "ops_mitotic_dna_z", 3.0))
-    if gain_columns and dna_column:
-        from .ops_flatfield import correct_features
-
-        cells[dna_column] = correct_features(
-            cells, cells, [dna_column], flat_offsets)[dna_column].to_numpy()
-    if str(ops_setting(settings, "ops_mitotic_source")).strip().lower() == "cell_cycle":
-        from .ops_cell_cycle import MITOTIC_STAGES
-
-        staged = _rows_for_wells(db, "ops_cell_cycle", plate, pooled)
-        if staged is None:
-            raise ValueError(tr(
-                "ops_mitotic_source cell_cycle needs the ops_cell_cycle table; "
-                "set ops_cell_cycle or run the ph_cell_cycle phase first"))
-        staged = staged[["well", "site", "label", "cell_cycle_stage"]]
-        staged["well"] = staged["well"].astype(str)
-        joined = cells[["well", "site", "label"]].astype({"well": str}).merge(
-            staged, on=["well", "site", "label"], how="left")
-        cells["mitotic"] = joined["cell_cycle_stage"].isin(
-            (*MITOTIC_STAGES, "mitotic")).to_numpy()
-    elif mitotic_model is not None:
-        from .ops_mitotic import predict_mitotic
-        model_cells = cells
-        if gain_columns:
-            from .ops_flatfield import correct_features, correction_inputs
-            model_features = list(mitotic_model["features"])
-            needed = [c for c in correction_inputs(model_features,
-                                                   list(flat_offsets))
-                      if c not in cells]
-            model_cells = cells.reset_index(drop=True)
-            if needed:
-                extra_inputs = _ph_read_columns(sources, needed).iloc[
-                    cells["_row"].to_numpy()].reset_index(drop=True)
-                model_cells = pd.concat([model_cells, extra_inputs], axis=1)
-            corrected = correct_features(model_cells, model_cells,
-                                         model_features, flat_offsets)
-            model_cells = model_cells.copy()
-            model_cells[model_features] = corrected.to_numpy()
-        cells["mitotic"] = predict_mitotic(mitotic_model, model_cells).to_numpy()
-    elif dna_column and "nucleus_area" in cells:
-        cells["mitotic"] = mitotic_calls(cells, dna=dna_column,
-                                         area="nucleus_area", dna_z=mitotic_z)
-    else:
-        cells["mitotic"] = False
+    mitotic_z = _ph_mitotic_z(settings)
+    called_mitotic = _ph_mitotic(
+        cells, settings, db=db, plate=plate, wells=pooled,
+        dna_column=dna_column, model=mitotic_model, flat_offsets=flat_offsets,
+        gain_columns=gain_columns,
+        read_inputs=lambda needed: _ph_read_columns(sources, needed).iloc[
+            cells["_row"].to_numpy()].reset_index(drop=True))
+    cells["mitotic"] = (called_mitotic if called_mitotic is not None
+                        else False)
     funnel.calls(cells, control)
     interphase = bool(settings.get("ops_pool_interphase", False))
     keep = (~cells["mitotic"].astype(bool)).to_numpy() if interphase else \
@@ -12079,7 +12157,8 @@ def _ph_owned_cells(destination: str, well: str, cells, settings,
 
 
 def _ph_table_frames(plate: str, well: str, cells, links, genotype,
-                     owned, rule: str, integer_keys: bool = False):
+                     owned, rule: str, integer_keys: bool = False,
+                     mitotic=None):
     """The key columns and compartment features of one well's owned cells.
 
     :param plate: the plate name.
@@ -12092,6 +12171,9 @@ def _ph_table_frames(plate: str, well: str, cells, links, genotype,
     :param rule: :func:`_ph_genotype_rule`.
     :param integer_keys: also key each cell by ``cell_key``, the integer
         :func:`spacr.ops_run_infra.integer_cell_key` (item 872, B17).
+    :param mitotic: the mitotic call of every row of ``cells``
+        (:func:`_ph_well_mitotic`, NaN where none), or None to take it from
+        ``genotype`` as before item 1136.
     :returns: ``(keys, {compartment: features})``, row-aligned.
     """
     links = _ph_one_link_per_cell(links)
@@ -12140,7 +12222,8 @@ def _ph_table_frames(plate: str, well: str, cells, links, genotype,
     keys["sgRNA"] = lookup["sgRNA"].to_numpy()
     keys["gene"] = lookup["gene"].to_numpy()
     keys["genotype_rule"] = rule
-    keys["mitotic"] = lookup["mitotic"].to_numpy()
+    keys["mitotic"] = (lookup["mitotic"].to_numpy() if mitotic is None else
+                       np.asarray(mitotic, dtype=float)[np.asarray(owned, bool)])
     keys["owned"] = 1
     keys["call_source"] = lookup["call_source"].to_numpy()
     features = {}
@@ -12305,12 +12388,108 @@ def _ph_by_site(frame, well: str):
         frame["site"].astype(np.int64), sort=False)}
 
 
+#: Key columns of the phenotype tables that are null in every row by design:
+#: ``timeID`` (an OPS screen is not a time course). Any other key column
+#: null in every row of a well is warned about and reported (item 1136).
+_PH_NULLABLE_KEYS = ("timeID",)
+
+
+def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
+                     destination: str, settings: Mapping[str, Any], genotype,
+                     cell_path: str, sites, labels, owned):
+    """The mitotic call of every row of one well's cell table (item 1136).
+
+    :func:`_ph_mitotic`, the aggregate phase's own call, on the well table's
+    rows. The scale is set by the well's genotyped cells -- the rows of
+    ``genotype``, which after the aggregate phase are exactly the cells it
+    called, so the calls equal its calls -- or, when the well has none, by
+    its owned cells. Every row is called against that scale.
+
+    :param db: the run's OPS database, or None.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param destination: the run folder.
+    :param settings: the OPS settings.
+    :param genotype: ``well, site, label, ...`` per genotyped cell, or None.
+    :param cell_path: the well's phenotype cell table.
+    :param sites: its ``site`` column.
+    :param labels: its ``label`` column.
+    :param owned: :func:`_ph_owned_cells` of its rows.
+    :returns: ``(calls, note)``: a float array over the table's rows (1.0,
+        0.0, or NaN when no call could be made) and a dict saying how it
+        was called, or why not.
+    """
+    import pandas as pd
+    import pyarrow.parquet as pq
+
+    count = len(sites)
+    none = np.full(count, np.nan)
+    try:
+        names = pq.ParquetFile(cell_path).schema_arrow.names
+        dna_column, inputs, model = _ph_mitotic_inputs(names, settings)
+        flat_offsets: Dict[str, float] = {}
+        gain_columns: List[str] = []
+        if _ph_flatfield_mode(settings) == "analytic":
+            from .ops_flatfield import load_flat_maps
+
+            _maps, flat_offsets, _info = load_flat_maps(
+                _ph_flat_folder(settings, destination), _ph_channels(settings))
+            gain_columns = [f"{comp}_{ch}_g" for comp in
+                            ("cell", "nucleus", "cytoplasm")
+                            for ch in flat_offsets] + [
+                f"{comp}_px" for comp in ("cell", "nucleus", "cytoplasm")]
+        read = [c for c in inputs if c in names and c not in ("site", "label")]
+        cells = (pd.read_parquet(cell_path, columns=read) if read
+                 else pd.DataFrame(index=pd.RangeIndex(count)))
+        cells["well"] = str(well)
+        cells["site"] = np.asarray(sites, np.int64)
+        cells["label"] = np.asarray(labels, np.int64)
+        if gain_columns:
+            gains = pd.read_parquet(_ph_maskpass_path(destination, well),
+                                    columns=["site", "label", *gain_columns])
+            cells = cells.merge(gains.astype({"site": np.int64,
+                                              "label": np.int64}),
+                                on=["site", "label"], how="left",
+                                validate="many_to_one")
+        reference = None
+        source = "owned cells"
+        if genotype is not None and len(genotype):
+            mine = genotype
+            if "well" in mine:
+                mine = mine[mine["well"].astype(str) == str(well)]
+            here = pd.MultiIndex.from_arrays([cells["site"], cells["label"]])
+            typed = pd.MultiIndex.from_arrays([
+                mine["site"].astype(np.int64), mine["label"].astype(np.int64)])
+            reference = np.asarray(here.isin(typed), bool)
+            source = "genotyped cells"
+            if not reference.any():
+                reference = None
+        if reference is None:
+            reference = np.asarray(owned, bool)
+            source = "owned cells"
+        calls = _ph_mitotic(
+            cells, settings, db=db, plate=plate, wells=[well],
+            dna_column=dna_column, model=model, flat_offsets=flat_offsets,
+            gain_columns=gain_columns,
+            read_inputs=lambda needed: pd.read_parquet(
+                cell_path, columns=needed).reset_index(drop=True),
+            reference=reference)
+    except (ValueError, KeyError, OSError) as error:
+        return none, {"called": False, "reason": f"{type(error).__name__}: {error}"}
+    if calls is None:
+        return none, {"called": False, "reason": "no nuclear DNA and area columns"}
+    calls = np.asarray(calls, bool).astype(float)
+    return calls, {"called": True, "scale": source,
+                   "reference_cells": int(np.asarray(reference, bool).sum()),
+                   "mitotic_owned": int(calls[np.asarray(owned, bool)].sum())}
+
+
 def _ph_stream_well(plate: str, well: str, destination: str,
                     settings: Mapping[str, Any], links, genotype, rule: str,
                     integer_keys: bool, project: str, run_id: str,
                     layouts: Mapping[str, Sequence[str]],
-                    options: Optional[Mapping[str, Mapping[str, Any]]] = None
-                    ) -> Dict[str, Any]:
+                    options: Optional[Mapping[str, Mapping[str, Any]]] = None,
+                    db: Optional[str] = None) -> Dict[str, Any]:
     """Stream one well's owned, whole cells into the store, through :func:`spacr.store.writer`.
 
     The cells are read a field at a time (:func:`_ph_cell_chunks`), each
@@ -12334,6 +12513,12 @@ def _ph_stream_well(plate: str, well: str, destination: str,
         ``parent_cell_key``, the cell's ``object_key``.
     :param options: ``table -> extra`` :func:`spacr.store.writer` arguments
         (crops, row copy).
+    :param db: the run's OPS database, for the mitotic call's
+        ``ops_cell_cycle`` source.
+
+    ``mitotic`` is called here (:func:`_ph_well_mitotic`, item 1136), for
+    every owned cell, so the tables carry it whether or not the aggregate
+    phase ran.
 
     The shared writer (:class:`spacr.store.WellWriter`) chooses the stored
     dtypes from the recorded map, guarded by the well table's column
@@ -12342,7 +12527,9 @@ def _ph_stream_well(plate: str, well: str, destination: str,
     well.
     :returns: a dict with ``rows``, ``owned``, ``copies_owned_elsewhere``
         and ``cut_at_field_edge`` (:func:`_ph_owned_cells`), ``source``
-        (``"fields"`` or ``"well_table"``), ``dtypes`` and ``promoted``.
+        (``"fields"`` or ``"well_table"``), ``dtypes``, ``promoted``,
+        ``mitotic`` (how it was called) and ``all_null_keys``
+        (``table -> key columns null in every row``).
     """
     links = _ph_one_link_per_cell(links)
     import pyarrow as pa
@@ -12362,6 +12549,9 @@ def _ph_stream_well(plate: str, well: str, destination: str,
     left_out: Dict[str, int] = {}
     owned = _ph_owned_cells(destination, well, pd.DataFrame(
         {"site": sites, "label": labels}), settings, counts=left_out)
+    mitotic_all, mitotic_note = _ph_well_mitotic(
+        db, plate, well, destination, settings, genotype, cell_path,
+        sites, labels, owned)
     ranges = store._file_ranges(cell_path)
     key_fields = _ph_key_fields(integer_keys)
     by_compartment = {}
@@ -12402,9 +12592,10 @@ def _ph_stream_well(plate: str, well: str, destination: str,
             chunk_links = pd.concat(pieces) if pieces else None
             pieces = [genotype_of[s] for s in here if s in genotype_of]
             chunk_genotype = pd.concat(pieces) if pieces else None
-            keys, features = _ph_table_frames(plate, well, cells, chunk_links,
-                                              chunk_genotype, mine, rule,
-                                              integer_keys=integer_keys)
+            keys, features = _ph_table_frames(
+                plate, well, cells, chunk_links, chunk_genotype, mine, rule,
+                integer_keys=integer_keys,
+                mitotic=mitotic_all[offset:offset + len(cells)])
             del cells
             from .ops_run_infra import integer_cell_key
 
@@ -12446,9 +12637,13 @@ def _ph_stream_well(plate: str, well: str, destination: str,
         promoted += [p for p in part.promoted if p not in promoted]
     counts = Counter(stored[f.name] for c in _PH_TABLE_COMPARTMENTS
                      for f in by_compartment[c] if f.name in stored)
+    all_null = {table: [c for c in part.all_null_keys
+                        if c not in _PH_NULLABLE_KEYS]
+                for table, part in opened.items()}
     return {"rows": rows, "owned": int(owned.sum()), **left_out,
             "source": source, "dtypes": dict(sorted(counts.items())),
-            "promoted": promoted}
+            "promoted": promoted, "mitotic": mitotic_note,
+            "all_null_keys": {t: c for t, c in all_null.items() if c}}
 
 
 def _ph_tables(db: str, plate: str, wells: Sequence[str],
@@ -12522,15 +12717,8 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
     started = time.perf_counter()
     folder = os.path.join(destination, "measurements")
     os.makedirs(folder, exist_ok=True)
-    path = genotype_path or _ph_output_table("cells", plate)
-    genotype = _ph_genotype_frame(db, plate, genotype_path, (
-        "well", "site", "label", "sgRNA", "gene", "mitotic", "call_source"))
-    links = _ph_merge_links(db, plate, wells, destination, settings)
-    genotype_source = path if genotype is not None else None
-    if genotype is None and links is not None and len(links):
-        genotype = _ph_link_genotypes(db, plate, wells, links, settings)
-        genotype_source = "ops_merge+ops_barcodes+ops_design" if (
-            genotype is not None) else None
+    genotype, links, genotype_source = _ph_tables_genotype(
+        db, plate, wells, destination, settings, genotype_path)
     rule = _ph_genotype_rule(settings)
     integer_keys = bool(settings.get("ops_tables_integer_keys", False))
     layout = str(settings.get("ops_tables_layout") or "compartments").strip(
@@ -12556,6 +12744,7 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
                                 only=[*_PH_TABLE_COMPARTMENTS, "cell_wide", "image"])
     counts: Dict[str, int] = {}
     wells_report: Dict[str, Any] = {}
+    null_keys: Dict[str, Dict[str, List[str]]] = {}
     total = copies = 0
     from .measure import _IMAGE_KEY_COLUMNS, _image_sql_value, _image_table_keys
 
@@ -12563,13 +12752,16 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
     for well in chosen:
         streamed = _ph_stream_well(plate, well, destination, settings,
                                    links, genotype, rule, integer_keys,
-                                   folder, run_id, layouts)
+                                   folder, run_id, layouts, db=db)
         for table in layouts:
             counts[table] = counts.get(table, 0) + streamed["rows"]
         total += streamed["owned"]
         wells_report[well] = {k: streamed[k] for k in (
             "rows", "copies_owned_elsewhere", "cut_at_field_edge", "source",
-            "dtypes", "promoted")}
+            "dtypes", "promoted", "mitotic")}
+        for table, names in streamed["all_null_keys"].items():
+            null_keys.setdefault(table, {})[well] = names
+            _ph_warn_null_keys(plate, well, table, names)
         copies += streamed["copies_owned_elsewhere"]
         image_rows = []
         stored_rows = _ph_read_image_rows(db, plate, well)
@@ -12611,11 +12803,144 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
               "genotype_table": genotype_source,
               "genotype_rule": rule,
               "integer_keys": integer_keys, "layout": layout,
+              "all_null_key_columns": null_keys,
               "registered": registered,
               "seconds": round(time.perf_counter() - started, 1)}
     _say(tr("{plate} ph_tables: {rows} cells written to {db}", plate=plate,
             rows=counts.get("cell", 0), db=folder))
     return report
+
+
+def _ph_tables_genotype(db: str, plate: str, wells: Sequence[str],
+                        destination: str, settings: Mapping[str, Any],
+                        genotype_path: Optional[str] = None):
+    """The genotype and links ``ph_tables`` joins: ``(genotype, links, source)``.
+
+    The aggregate phase's per-cell table when there is one, else the
+    run's own links, guide calls and design (:func:`_ph_link_genotypes`);
+    ``source`` names which, or is None without a genotype.
+    """
+    path = genotype_path or _ph_output_table("cells", plate)
+    genotype = _ph_genotype_frame(db, plate, genotype_path, (
+        "well", "site", "label", "sgRNA", "gene", "mitotic", "call_source"))
+    links = _ph_merge_links(db, plate, wells, destination, settings)
+    source = path if genotype is not None else None
+    if genotype is None and links is not None and len(links):
+        genotype = _ph_link_genotypes(db, plate, wells, links, settings)
+        source = "ops_merge+ops_barcodes+ops_design" if (
+            genotype is not None) else None
+    return genotype, links, source
+
+
+#: The store tables of the phenotype phase that carry ``mitotic``.
+_PH_MITOTIC_TABLES = ("cell", "nucleus", "cytoplasm", "cell_wide")
+
+
+def backfill_mitotic(project: str, *, dry_run: bool = False,
+                     destination: Optional[str] = None,
+                     db: Optional[str] = None,
+                     settings: Optional[Mapping[str, Any]] = None
+                     ) -> Dict[str, Any]:
+    """Fill ``mitotic`` into an OPS store written before item 1136; ``spacr store backfill-mitotic``.
+
+    A plate run without the aggregate phase left ``mitotic`` null in every
+    row of ``cell``, ``nucleus``, ``cytoplasm`` (and ``cell_wide``). Each
+    well's calls are made again exactly as ``ph_tables`` now makes them
+    (:func:`_ph_well_mitotic`, the aggregate's own call) from the run
+    folder's phenotype cell tables, and only the null rows are filled
+    (:func:`spacr.store.fill_key_column`): every other column, and every
+    row already called, stays as it was, checked column by column before
+    anything is registered; a failure leaves the store as it was.
+
+    :param project: the store project (``<run>/measurements``) or the run folder.
+    :param dry_run: count what would be filled; write nothing.
+    :param destination: the run folder; the project's parent when None.
+    :param db: the run's OPS database; ``<destination>/measurements.db`` when None.
+    :param settings: the run's OPS settings; when None, each part's run's
+        settings as the catalog recorded them.
+    :returns: :func:`spacr.store.fill_key_column`'s report, plus
+        ``project`` and ``dry_run``.
+    """
+    import duckdb
+    import pandas as pd
+
+    from . import store
+
+    project = store.locate(project)
+    destination = os.path.abspath(destination or os.path.dirname(project))
+    db = db or os.path.join(destination, "measurements.db")
+    runs: Dict[str, Dict[str, Any]] = {}
+    if settings is None:
+        conn = duckdb.connect(os.path.join(project, store.CATALOG),
+                              read_only=True)
+        try:
+            runs = {str(r): json.loads(t or "{}") for r, t in conn.execute(
+                "SELECT run_id, settings FROM spacr_runs").fetchall()}
+        finally:
+            conn.close()
+    calls: Dict[tuple, Any] = {}
+
+    def values_of(part, keys):
+        """The well's mitotic calls in the order of ``keys``."""
+        chosen = dict(settings) if settings is not None else runs.get(
+            str(part["run_id"]))
+        if chosen is None:
+            raise store.StoreError(
+                f"{part['table']} {part['plate']}/{part['well']}: run "
+                f"{part['run_id']} has no recorded settings; pass settings")
+        plate, well = str(part["plate"]), str(part["well"])
+        if (plate, well) not in calls:
+            cell_path = _ph_cells_path(destination, well)
+            if not os.path.isfile(cell_path):
+                raise store.StoreError(f"no phenotype cell table at {cell_path}")
+            index = pd.read_parquet(cell_path, columns=["site", "label"])
+            sites = index["site"].to_numpy(np.int64)
+            labels = index["label"].to_numpy(np.int64)
+            owned = _ph_owned_cells(destination, well, index, chosen)
+            genotype, _links, _source = _ph_tables_genotype(
+                db, plate, [well], destination, chosen)
+            values, note = _ph_well_mitotic(db, plate, well, destination,
+                                            chosen, genotype, cell_path,
+                                            sites, labels, owned)
+            if not note.get("called"):
+                raise store.StoreError(
+                    f"{plate}/{well}: no mitotic call: {note.get('reason')}")
+            calls[(plate, well)] = (pd.MultiIndex.from_arrays([sites, labels]),
+                                    values)
+        index, values = calls[(plate, well)]
+        site = np.asarray([int(str(f).lstrip("fF")) for f in keys["fieldID"]],
+                          np.int64)
+        where = index.get_indexer(pd.MultiIndex.from_arrays([
+            site, keys["object_label"].to_numpy(np.int64)]))
+        if (where < 0).any():
+            raise store.StoreError(
+                f"{part['table']} {plate}/{well}: {int((where < 0).sum())} "
+                f"rows are not in the phenotype cell table")
+        return values[where]
+
+    report = store.fill_key_column(project, "mitotic", values_of,
+                                   tables=_PH_MITOTIC_TABLES, dry_run=dry_run)
+    return {"project": project, "dry_run": bool(dry_run), **report}
+
+
+def _ph_warn_null_keys(plate: str, well: str, table: str,
+                       names: Sequence[str]) -> None:
+    """Warn that a store table was written with key columns null in every row (item 1136).
+
+    Such a column (``mitotic`` before item 1136, in every well of a plate
+    run without the aggregate phase) silently defeats every filter on it,
+    so it is said, warned and listed under ``all_null_key_columns`` in the
+    ``ph_tables`` report (``ops_ph_tables_<plate>.json``).
+    """
+    import warnings
+
+    from .qt.i18n import tr
+
+    message = tr("{plate} {well}: table {table} was written with key columns "
+                 "{names} null in every row", plate=plate, well=well,
+                 table=table, names=", ".join(names))
+    _say(message)
+    warnings.warn(message, UserWarning, stacklevel=3)
 
 
 def _ph_tables_run_id(settings: Mapping[str, Any], plate: str,
@@ -14202,7 +14527,7 @@ def _ops_store_wells(db: str, plate: str, wells: Sequence[str],
                     plate, well, destination, settings, links, genotype,
                     rule, integer_keys, project, run_id, {"cell": ("cell",)},
                     {"cell": {"crops": crops, "crop_rows": crop_rows,
-                              "masks": masks, "row_copy": row_copy}})
+                              "masks": masks, "row_copy": row_copy}}, db=db)
                 counts["cell"] = int(streamed["rows"])
             counts["crops"] = 0 if crop_rows is None else int(len(crop_rows))
         from .ops_store import _store_project, _stored

@@ -711,6 +711,7 @@ class WellWriter:
         self.run_id = run_id
         self.row_copy = row_copy
         self.rows = 0
+        self._key_nulls: Dict[str, int] = {}
         self.manifest: Optional[Dict[str, Any]] = None
         self.promoted: List[Dict[str, Any]] = []
         self._ordered = bool(self.sort_by)
@@ -860,6 +861,10 @@ class WellWriter:
                 raise
             raise StoreError(f"field {field}: {error}") from error
         count = data.num_rows
+        for name in self.key_columns:
+            if name in data.column_names:
+                self._key_nulls[name] = (self._key_nulls.get(name, 0)
+                                         + data.column(name).null_count)
         if self._ordered and count and not self._sorted_here:
             self._check_order(data)
         if crops is not None:
@@ -914,6 +919,18 @@ class WellWriter:
         if self._held >= self._group_rows:
             self._flush(final=False)
         return self.rows
+
+    @property
+    def all_null_keys(self) -> List[str]:
+        """The key columns null in every row written so far (item 1136).
+
+        Empty while no row is written. A caller that knows which keys must
+        hold values (the OPS tables' ``mitotic``, ``gene``) warns on these.
+        """
+        if not self.rows:
+            return []
+        return [name for name in self.key_columns
+                if name in self._key_nulls and self._key_nulls[name] == self.rows]
 
     def _check_order(self, data) -> None:
         """Keep :attr:`sort_by` only while its first column never decreases."""
@@ -1949,6 +1966,174 @@ def _commit_manifests(project: str, run, manifests, tables) -> Dict[str, Any]:
         _remove(path)
     return {"registered": len(manifests), "superseded": len(superseded),
             "tables": tables}
+
+
+def fill_key_column(project, column: str, values_of, *,
+                    tables: Sequence[str], dry_run: bool = False
+                    ) -> Dict[str, Any]:
+    """Fill the null rows of one key column of registered parts; nothing else changes (item 1136).
+
+    For each registered part of ``tables`` holding ``column``,
+    ``values_of(part, keys)`` gives the column's value for every row; the
+    rows where the column is null take it, every other row keeps its
+    value. A part with nothing to fill is left alone. A changed part is
+    written again by :class:`WellWriter` with the part's own stored schema,
+    key columns, order, run and row copy, so its key table is rebuilt from
+    it, and both are checked against the old ones column by column: every
+    column but ``column`` (and the key table's ``_part`` locator) must be
+    equal in type and value, or nothing is registered. The new parts are
+    then registered in one :func:`register` transaction, which replaces the
+    old ones. On any failure the new, unregistered parts are rolled back,
+    so the store is left as it was.
+
+    :param project: the store project folder.
+    :param column: the key column to fill.
+    :param values_of: ``(part, keys) -> values``: ``part`` is a dict with
+        ``table``, ``plate``, ``well``, ``run_id`` and ``path``; ``keys`` a
+        DataFrame of the part's non-float columns in row order; ``values``
+        an array over those rows, NaN where unknown.
+    :param tables: the tables to fill.
+    :param dry_run: count only; write nothing.
+    :returns: ``{"parts": [...], "filled", "still_null", "disagree",
+        "registered"}``; each part entry has ``table``, ``plate``,
+        ``well``, ``rows``, ``null_before``, ``filled``, ``null_after``
+        and ``disagree`` (non-null rows whose stored value differs from
+        ``values_of``'s; they are kept).
+    :raises StoreError: for a part with crops, or a part that would change
+        beyond ``column``.
+    """
+    pa = _require("pyarrow")
+    pc = _require("pyarrow.compute")
+    pq = _require("pyarrow.parquet")
+    project = os.path.abspath(os.fspath(project))
+    catalog = os.path.join(project, CATALOG)
+    if not os.path.isfile(catalog):
+        raise StoreError(f"{project} holds no {CATALOG}")
+    conn = _connect(catalog, read_only=True)
+    try:
+        names = [str(t) for t in tables]
+        marks = ", ".join("?" for _ in names) or "NULL"
+        files = conn.execute(
+            "SELECT path, table_name, plate, well, run_id, kind, promoted, "
+            "dtype_map_version FROM spacr_files WHERE table_name IN "
+            f"({marks}) OR table_name IN ({marks}) OR table_name IN ({marks}) "
+            "ORDER BY table_name, plate, well, path",
+            names + [_keys_name(t) for t in names]
+            + [_rows_name(t) for t in names]).fetchall()
+        layout = {row[0]: (json.loads(row[1] or "[]"), json.loads(row[2] or "[]"))
+                  for row in conn.execute(
+                      "SELECT name, sort_by, key_columns FROM spacr_tables"
+                  ).fetchall()}
+    finally:
+        conn.close()
+    parts = [f for f in files if f[1] in names and f[5] == "parquet"]
+    others = {(f[1], f[2], f[3]): f[0] for f in files if f[1] not in names}
+    report: Dict[str, Any] = {"parts": [], "filled": 0, "still_null": 0,
+                              "disagree": 0, "registered": None}
+    written: List[tuple] = []
+    open_writer = None
+    try:
+        for path, table, plate, well, run_id, _kind, promoted, version in parts:
+            full = os.path.join(project, path)
+            old = pq.read_table(full)
+            if column not in old.column_names:
+                continue
+            if any(c in old.column_names for c in _POINTER):
+                raise StoreError(f"{table} {plate}/{well}: the part holds "
+                                 f"crops; filling {column} would rewrite them")
+            field = old.schema.field(column)
+            narrow = [f.name for f in old.schema
+                      if not pa.types.is_floating(f.type)]
+            values = np.asarray(values_of(
+                {"table": table, "plate": plate, "well": well,
+                 "run_id": run_id, "path": path},
+                old.select(narrow).to_pandas()), dtype=float)
+            if len(values) != old.num_rows:
+                raise StoreError(f"{table} {plate}/{well}: {len(values)} "
+                                 f"values for {old.num_rows} rows")
+            stored = old.column(column).to_pandas().to_numpy(dtype=float,
+                                                             na_value=np.nan)
+            missing = np.isnan(stored)
+            known = ~np.isnan(values)
+            fill = missing & known
+            merged = np.where(fill, values, stored)
+            entry = {"table": table, "plate": plate, "well": well,
+                     "rows": int(old.num_rows),
+                     "null_before": int(missing.sum()),
+                     "filled": int(fill.sum()),
+                     "null_after": int(np.isnan(merged).sum()),
+                     "disagree": int((~missing & known
+                                      & (stored != values)).sum())}
+            report["parts"].append(entry)
+            report["filled"] += entry["filled"]
+            report["still_null"] += entry["null_after"]
+            report["disagree"] += entry["disagree"]
+            if dry_run or not entry["filled"]:
+                continue
+            gaps = np.isnan(merged)
+            if pa.types.is_integer(field.type):
+                filled = np.where(gaps, 0, merged).astype(
+                    field.type.to_pandas_dtype())
+            else:
+                filled = merged
+            new_column = pa.array(filled, type=field.type, mask=gaps)
+            new = old.set_column(old.schema.get_field_index(column), field,
+                                 new_column)
+            schema = pa.schema([f for f in old.schema
+                                if f.name not in _PARTITION])
+            sort_by, key_columns = layout.get(table, ([], []))
+            open_writer = WellWriter(
+                project, table, plate=plate, well=well, schema=schema,
+                key_columns=key_columns, sort_by=sort_by, run_id=run_id,
+                row_copy=(_rows_name(table), plate, well) in others)
+            open_writer.promoted = json.loads(promoted) if promoted else []
+            open_writer.dtype_map_version = version
+            open_writer.append(new)
+            manifest = open_writer.finish()
+            written.append((os.path.join(project, _PENDING,
+                                         f"{open_writer.uid}.json"), manifest))
+            open_writer = None
+            _check_filled(project, column, old, manifest,
+                          others.get((_keys_name(table), plate, well)))
+        if not dry_run and written:
+            report["registered"] = register(project)
+    except BaseException:
+        if open_writer is not None:
+            open_writer.abort()
+        if written and report["registered"] is None:
+            with _register_lock(project):
+                _rollback_pending(project, written, f"filling {column} failed")
+        raise
+    return report
+
+
+def _check_filled(project: str, column: str, old, manifest,
+                  old_keys: Optional[str]) -> None:
+    """Raise unless a refilled part and its key table equal the old ones beyond ``column``."""
+    pq = _require("pyarrow.parquet")
+    entries = manifest["files"]
+    new = pq.read_table(os.path.join(project, entries[0]["path"]))
+    _same_beyond(old, new, {column}, f"{manifest['table']} part")
+    if old_keys is not None:
+        keys = next((e for e in entries
+                     if e.get("table") == _keys_name(manifest["table"])), None)
+        if keys is None:
+            raise StoreError(f"{manifest['table']}: no key table was written")
+        _same_beyond(pq.read_table(os.path.join(project, old_keys)),
+                     pq.read_table(os.path.join(project, keys["path"])),
+                     {column, "_part"}, f"{manifest['table']} key table")
+
+
+def _same_beyond(old, new, skip, what: str) -> None:
+    """Raise :class:`StoreError` unless ``old`` and ``new`` agree on every column not in ``skip``."""
+    if old.column_names != new.column_names or old.num_rows != new.num_rows:
+        raise StoreError(f"{what}: the columns or rows changed")
+    for name in old.column_names:
+        if name in skip:
+            continue
+        before, after = old.column(name), new.column(name)
+        if before.type != after.type or not before.equals(after):
+            raise StoreError(f"{what}: column {name} would change")
 
 
 def _registered_paths(project: str) -> set:

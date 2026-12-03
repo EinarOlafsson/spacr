@@ -73,6 +73,18 @@ def build_parser() -> argparse.ArgumentParser:
     migrate.add_argument("db", help=tr("the measurements.db, or the folder holding it"))
     migrate.add_argument("--json", action="store_true",
                          help=tr("print one machine-readable JSON document"))
+    backfill = commands.add_parser(
+        "backfill-mitotic",
+        help="fill the null mitotic column of an OPS store's phenotype tables")
+    backfill.add_argument("project", help="the store project or its run folder")
+    backfill.add_argument("--dry-run", action="store_true",
+                          help="count the rows that would be filled; write nothing")
+    backfill.add_argument("--run-folder", default=None,
+                          help="the run folder; the project's parent by default")
+    backfill.add_argument("--db", default=None,
+                          help="the run's OPS database; <run folder>/measurements.db by default")
+    backfill.add_argument("--json", action="store_true",
+                          help="print one machine-readable JSON document")
     return parser
 
 
@@ -120,6 +132,11 @@ def _run_other(args) -> int:
                                               and fmt != "sqlite" else args.table))
             elif command == "migrate":
                 result = store.migrate_sqlite(args.db)
+            elif command == "backfill-mitotic":
+                from .ops_engine import backfill_mitotic
+
+                result = backfill_mitotic(args.project, dry_run=args.dry_run,
+                                          destination=args.run_folder, db=args.db)
             else:
                 path = os.path.join(store.locate(args.project), store.CATALOG)
                 if not os.path.isfile(path):
@@ -141,6 +158,14 @@ def _run_other(args) -> int:
         lines += [f"  {t}: {c['source']} -> {c['store']} rows"
                   for t, c in result["tables"].items()]
         return _emit(args, result, lines + [tr("OK: every row count matches.")])
+    if command == "backfill-mitotic":
+        verb = "would fill" if result["dry_run"] else "filled"
+        lines = [f"{p['table']} {p['plate']}/{p['well']}: {verb} {p['filled']} of "
+                 f"{p['null_before']} null rows; {p['disagree']} called rows disagree"
+                 for p in result["parts"]]
+        lines.append(f"{verb} {result['filled']} rows; {result['still_null']} "
+                     f"still null; nothing else changed")
+        return _emit(args, result, lines)
     if command == "ui":
         text = " ".join(result["command"])
         if args.show or shutil.which("duckdb") is None:
