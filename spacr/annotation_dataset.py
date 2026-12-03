@@ -41,6 +41,7 @@ import numpy as np
 import pandas as pd
 
 from .database_concurrency import connect as connect_database
+from .ports import measurements_db_path
 from .tabular import read_database
 
 LOG = logging.getLogger("spacr.annotation_dataset")
@@ -338,7 +339,7 @@ def generate_annotation_dataset(settings: Mapping[str, Any]) -> Dict[str, Any]:
     src = str(settings.get("src") or "")
     merged = str(settings.get("merged_folder") or os.path.join(src, "merged"))
     database = str(settings.get("database")
-                   or os.path.join(src, "measurements", "measurements.db"))
+                   or measurements_db_path(src))
     object_type = str(settings.get("object_array") or "cell")
     mask_dims = settings.get("mask_dims")
     failed = {"written": 0, "missing": 0, "fields": 0, "folders": [],
@@ -489,7 +490,7 @@ def annotation_sets(project: str) -> List[AnnotationSet]:
 
     found = [AnnotationSet(n, "crop_set", CROP_SET_PREFIX + n, len(read_crop_set(project, n)))
              for n in crop_set_names(project)]
-    database = os.path.join(str(project), "measurements", "measurements.db")
+    database = measurements_db_path(project)
     try:
         from .measurement_store import tables as measurement_tables
 
@@ -571,7 +572,7 @@ class AnnotationSetModel:
         """
         table = entry.table if isinstance(entry, AnnotationSet) else str(entry)
         self.project, self.table, self.column = str(project), table, column
-        self.database = os.path.join(self.project, "measurements", "measurements.db")
+        self.database = measurements_db_path(self.project)
         self.crop_set = is_crop_set(table)
         self.name = table[len(CROP_SET_PREFIX):] if self.crop_set else table
         self.source = CropSetSource(self.project, self.name) if self.crop_set else None

@@ -17463,8 +17463,9 @@ def _measurement_run_archive_plan(settings):
     plans, seen = [], set()
     for source in sources:
         merged, _ = _resolve_measure_src(os.fspath(source))
-        path = os.path.realpath(os.path.join(os.path.dirname(merged),
-                                           'measurements', 'measurements.db'))
+        from .ports import measurements_db_path
+
+        path = os.path.realpath(measurements_db_path(os.path.dirname(merged)))
         if path in seen or not os.path.isfile(path):
             continue
         seen.add(path)

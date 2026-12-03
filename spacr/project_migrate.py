@@ -138,7 +138,9 @@ def _keys_by_name(by_key) -> Dict[str, List[Any]]:
 
 def _db_path(project: Path) -> Optional[Path]:
     """``measurements/measurements.db`` when it exists."""
-    path = project / "measurements" / "measurements.db"
+    from .ports import measurements_db_path
+
+    path = Path(measurements_db_path(project))
     return path if path.is_file() else None
 
 

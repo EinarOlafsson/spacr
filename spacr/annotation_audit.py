@@ -103,13 +103,15 @@ def find_sets(root: str, max_depth: int = 4) -> List[Dict[str, Any]]:
                           "table": table, "project": project})
         return found
     base_depth = root.rstrip(os.sep).count(os.sep)
+    from .ports import run_db_path
+
     for here, dirs, files in os.walk(root):
         depth = here.count(os.sep) - base_depth
         dirs[:] = sorted(d for d in dirs
                          if not d.startswith(".") and d not in ("merged",)
                          and depth < max_depth)
-        if "measurements.db" in files:
-            db = os.path.join(here, "measurements.db")
+        db = run_db_path(here)
+        if os.path.basename(db) in files:
             project = os.path.dirname(here) \
                 if os.path.basename(here) == "measurements" else here
             for table in _tables_of(db):
@@ -697,7 +699,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Read-only audit: does every annotation/training crop "
                     "show the object its table row names? (item 1096)")
     p.add_argument("path", help="a project folder, a set folder, or a "
-                                "measurements.db")
+                                "measurement database")
     p.add_argument("--json", action="store_true", help="print JSON")
     p.add_argument("--merged", help="merged-field folder (default "
                                     "<project>/merged)")

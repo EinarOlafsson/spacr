@@ -52,8 +52,9 @@ _CROP_TABLE = "crop_index"
 def _project(dst: str) -> str:
     """The store project of output folder ``dst``."""
     from .ops_store import _store_project
+    from .ports import run_db_path
 
-    return _store_project(os.path.join(os.fspath(dst), "measurements.db"))
+    return _store_project(run_db_path(dst))
 
 
 def _kind_of_table(name: str) -> Optional[str]:

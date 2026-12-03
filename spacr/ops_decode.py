@@ -8040,7 +8040,9 @@ def run_compare_masks(settings: Mapping[str, Any], report: Optional[Any] = None)
         from .ops_store import _read_rows
 
         name = f"ops_cells_{plate}"
-        stored = _read_rows(os.path.join(root, "measurements.db"), name)
+        from .ports import run_db_path
+
+        stored = _read_rows(run_db_path(root), name)
         spacr_calls = (_spacr_cell_calls(name, plate, stored)
                        if stored is not None else None)
     fields = _compare_fields(settings, ref_calls)

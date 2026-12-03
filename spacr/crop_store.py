@@ -3364,7 +3364,7 @@ def legacy_database_problem(project: Any) -> Optional[str]:
 
     from .measurement_store import legacy_database
 
-    legacy = legacy_database(Path(project) / "measurements" / "measurements.db")
+    legacy = legacy_database(Path(measurements_db_path(project)))
     if legacy is None:
         return None
     try:

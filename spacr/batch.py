@@ -2649,7 +2649,9 @@ def suggested_module(folder: Any) -> str:
         return 'mask'
     if os.path.isdir(os.path.join(root, 'merged')):
         return 'measure'
-    if os.path.isfile(os.path.join(root, 'measurements', 'measurements.db')):
+    from .ports import measurements_db_path
+
+    if os.path.isfile(measurements_db_path(root)):
         return 'classify'
     return 'mask'
 
