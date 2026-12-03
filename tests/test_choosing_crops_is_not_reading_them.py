@@ -550,15 +550,19 @@ def test_the_database_is_opened_where_nothing_can_write_to_it(tmp_path):
     refusing it outright would mean inventing a worse one. So the engine is
     what refuses a write, not a pattern.
     """
+    from spacr import store
     from spacr.crop_loader import _connect
 
+    # Since d45107be7c the loader reads through the shared store reader,
+    # store.read_frame, which opens an older measurements.db read-only.
     db = _plate(tmp_path)
-    conn = _connect(db)
-    try:
-        with pytest.raises(sqlite3.Error):
-            conn.execute("CREATE TABLE trouble (a INTEGER)")
-    finally:
-        conn.close()
+    opened = _connect(db)
+    with pytest.raises(Exception, match="readonly"):
+        store.read_frame(opened, "CREATE TABLE trouble (a INTEGER)")
+    with sqlite3.connect(db) as conn:
+        tables = {row[0] for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "trouble" not in tables
 
 
 def test_a_database_with_no_crop_table_says_what_to_do(tmp_path):
