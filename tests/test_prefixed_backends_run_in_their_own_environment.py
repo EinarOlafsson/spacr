@@ -333,7 +333,9 @@ def test_mask_generation_sends_the_object_through_the_sam_call(
     assert seen["object_type"] == "cell"
     [call] = calls
     assert call["normalize"] is False and call["channel_axis"] == -1
-    assert call["batch_size"] == 2
+    # The tile batch is mask_eval_batch_size, 'auto_vram' by default since
+    # dca15fa045: off a CUDA card, at most 8 tiles, as for Cellpose-SAM.
+    assert call["batch_size"] == 8
     masks, rows = _artifacts(src)
     assert sorted(masks) == ["plate1_A01_1.npy", "plate1_A01_2.npy"]
     for name in masks:
