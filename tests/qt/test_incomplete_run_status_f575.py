@@ -79,7 +79,8 @@ def test_later_clean_stage_and_explicit_success_cannot_hide_failure(private_runs
 def test_cli_exit_status_tracks_finalized_ledger(monkeypatch, private_runs, tmp_path, failed):
     settings = tmp_path / "settings.json"
     settings.write_text("{}", encoding="utf-8")
-    monkeypatch.setattr(cli, "resolve_settings", lambda *args: {})
+    # resolve_settings takes strict= since 9c5889bced (item 1002).
+    monkeypatch.setattr(cli, "resolve_settings", lambda *args, **kwargs: {})
     monkeypatch.setattr(cli, "import_entry", lambda module: lambda settings: _ledger(failed))
     code = cli.main(["measure", "--settings", str(settings), "--no-preflight"])
     assert code == (cli.EXIT_RUNTIME if failed else cli.EXIT_OK)
@@ -110,7 +111,7 @@ def test_real_snakemake_does_not_touch_done_after_partial_run(private_runs, tmp_
         "    ledger.record_success('good')\n"
         "    ledger.record_failure('bad', exc='unreadable field')\n"
         "    ledger.finalize()\n"
-        "cli.resolve_settings = lambda *args: {}\n"
+        "cli.resolve_settings = lambda *args, **kwargs: {}\n"
         "cli.import_entry = lambda module: pipeline\n"
         "raise SystemExit(cli.main(sys.argv[1:] + ['--no-preflight']))\n"
     , encoding="utf-8")
