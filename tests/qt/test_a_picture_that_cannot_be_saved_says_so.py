@@ -222,7 +222,10 @@ def test_a_save_that_fails_warns_and_returns_nothing(
     monkeypatch.setattr(QMessageBox, "warning", staticmethod(
         lambda parent, title, text: warned.append((title, text))))
     assert picture_export.save_as(None, a_picture(), "x", ".png") == ""
-    assert warned == [("Not saved", "field.png could not be written.")]
+    # The recovery step joined the message with 28c921436a.
+    assert warned == [("Not saved", "field.png could not be written. Choose an "
+                       "existing folder you can write to and check free disk "
+                       "space, then save the picture again.")]
 
 
 def test_a_guard_that_raises_does_not_take_the_menu_away(
