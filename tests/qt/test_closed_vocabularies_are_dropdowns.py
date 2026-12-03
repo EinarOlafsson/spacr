@@ -27,7 +27,9 @@ CONVERTED = {
     ("mask", "z_projection"): (["max", "mean", "sum", "best_focus", None], "max"),
     ("mask", "t_track_backend"): (["iou", "centroid", "trackpy", "btrack", "trackastra", "ultrack"], "iou"),
     ("mask", "pipeline_style"): (["v1", "v2"], "v1"),
-    ("illumination", "illumination_estimator"): (["polynomial", "smooth"], "polynomial"),
+    # nuclear_median: item 933 (18241ba4ea), an alpha entry the screen hides
+    # while alpha features are off; the panel's combo holds it either way.
+    ("illumination", "illumination_estimator"): (["polynomial", "smooth", "nuclear_median"], "polynomial"),
     ("illumination", "illumination_on_missing"): (["error", "skip"], "error"),
     ("invasion", "outside_threshold_method"): (["otsu", "triangle", "li", "yen", "mean"], "otsu"),
     ("invasion", "extracellular_class"): (["attached", "exclude", "classify"], "attached"),
