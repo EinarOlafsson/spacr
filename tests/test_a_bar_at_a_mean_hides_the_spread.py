@@ -73,14 +73,13 @@ def test_the_reason_is_written_where_the_default_is():
     """A default nobody can find a reason for gets changed back."""
     import spacr.plot as plot
 
-    doc = inspect.getdoc(plot.create_grouped_plot) or ""
-    assert "statistical choice, not a" in doc
-    assert "presentation preference" in doc
-    assert "same mean" in doc
-    # The jitter is kept, and the docstring says why: the box summarises and
-    # the points are the evidence.
-    assert "the jitter stays" in doc
-    assert "points are the evidence" in doc
+    doc = " ".join((inspect.getdoc(plot.create_grouped_plot) or "").split())
+    # Since the shared graph style (9510143823, G1) the automatic view is
+    # chosen by sample count, and the docstring states that rule and why it
+    # is safe: the statistics do not depend on the display.
+    assert "mean bar with observations through twenty values" in doc
+    assert "a box with observations above twenty" in doc
+    assert "Statistical comparisons and exported results do not depend on this display choice" in doc
 
 
 #: The settings functions that hand `create_grouped_plot` its graph type.
