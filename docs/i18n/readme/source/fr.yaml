@@ -275,6 +275,8 @@ blocks:
     spacr-download measure annotate            # fetch example sets by name
     spacr-make-masks --folder DIR              # curate masks as a resumable queue
     spacr-make-masks --folder DIR --order easy --limit 50
+    spacr-migrate PROJECT --dry-run            # what moving an old project to the store would do
+    spacr-store verify PROJECT                 # check the image store against its checksums
   lang: bash
 - p: '``spacr-run --list`` répertorie les modules dotés de points d’entrée en ligne
     de commande pour une exécution sans interface graphique. Les modules d’annotation,
