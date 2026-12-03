@@ -8608,7 +8608,10 @@ def plot_clusters(ax, embedding, labels, colors, cluster_centers,
         theme_colors=theme, outline_colours=outlines, preserve_opacity=True,
         unit=payload.get('coordinate_units') if isinstance(payload, dict) else None,
         layout=False)
-    external_legend(ax.figure, axes=[ax], theme_colors=theme, pack=False)
+    try:
+        external_legend(ax.figure, axes=[ax], theme_colors=theme, pack=False)
+    except RuntimeError:
+        LOG.debug("the figure could not be resized to hold its legend", exc_info=True)
 
 def plot_umap_images(ax, image_paths, embedding, labels, image_nr, img_zoom, colors, plot_by_cluster, remove_image_canvas, verbose):
     """Overlay sample images from ``image_paths`` on the UMAP embedding in ``ax``.

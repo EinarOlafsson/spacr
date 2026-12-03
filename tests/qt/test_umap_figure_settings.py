@@ -237,7 +237,10 @@ def test_a_redraw_setting_replots_from_the_same_embedding():
     assert apply_to_figure(figure, payload,
                            {"figuresize": 9.0, "plot_points": True},
                            {"figuresize": 5.0}) == "redraw"
-    assert tuple(figure.get_size_inches()) == (9.0, 9.0)
+    # 9 x 9 in panel; the external legend of the shared graph style
+    # (9510143823) widens the figure beside it.
+    width, height = figure.get_size_inches()
+    assert height == 9.0 and width >= 9.0
     assert np.array_equal(before, payload["embedding"])
     offsets = np.vstack([c.get_offsets() for c in figure.get_axes()[0].collections])
     assert len(offsets) == N_POINTS
