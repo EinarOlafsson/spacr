@@ -466,7 +466,11 @@ def _split_audit(split_record, c_lut):
         refused cut), ``candidates`` (one row per cut with the value of each
         criterion, raw labels and field coordinates, see
         :func:`spacr.measure._split_evidence`), ``median_diameter_px`` and
-        ``boundary_signal``.
+        ``boundary_signal``. With ``'evidence'`` and ``cellless_nuclei``
+        ``'grow'`` (item 1107d) also ``kept_grown`` (``{raw nucleus label:
+        output cell key}`` of every kept nucleus given a grown cell, 0 when
+        that cell was not kept) and ``kept_grow_reasons`` (``{raw nucleus
+        label: reason}``, e.g. ``'inside_cell'``, of the others).
     """
     def key(v):
         return int(c_lut[v]) if c_lut is not None and v < c_lut.size else 0
@@ -482,6 +486,12 @@ def _split_audit(split_record, c_lut):
             candidates=[dict(row) for row in split_record["candidates"]],
             median_diameter_px=split_record.get("median_diameter_px"),
             boundary_signal=split_record.get("boundary_signal"))
+    if "kept_grown" in split_record:
+        audit.update(
+            kept_grown={int(n): key(int(v))
+                        for n, v in split_record["kept_grown"].items()},
+            kept_grow_reasons={int(n): str(r) for n, r in
+                               split_record["kept_grow_reasons"].items()})
     return audit
 
 
