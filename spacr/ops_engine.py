@@ -15090,9 +15090,15 @@ def _ph_owner_status_line(well: str, counts: Mapping[str, Any]) -> str:
             f"{counts.get('nearest_missed_no_copy', 0)}, cellless_nucleus "
             f"{counts.get('nearest_missed_cellless_nucleus', 0)}); "
             f"rescue: before {counts.get('nearest_missed_before', 0)}, "
+            f"relinked {counts.get('relinked', 0)}, split_in_source "
+            f"{counts.get('split_in_source', 0)}, merged excluded "
+            f"{counts.get('merged_excluded', 0)} (kept "
+            f"{counts.get('merged_kept', 0)}), "
             f"rescued {counts.get('rescued', 0)}, still_missed "
             f"{counts.get('still_missed', 0)} "
-            f"{counts.get('still_missed_reasons') or {}}; "
+            f"{counts.get('still_missed_reasons') or {}}; outcomes "
+            f"{counts.get('nearest_missed_outcomes') or {}}, no_copy truly "
+            f"unsegmented {counts.get('no_copy_truly_unsegmented', 0)}; "
             f"cellless check read {seen.get('nuclei_raw', 0)} fields with "
             f"nuclei_raw, {seen.get('paired_masks', 0)} with paired masks "
             f"only, {seen.get('none', 0)} without masks; "
@@ -15144,6 +15150,56 @@ def _ph_transfer_mask(source: np.ndarray, source_transform, target_transform,
     return out, inside
 
 
+#: Item 1139 stage C: the smallest intersection over union of a moved
+#: cell and the one nearest-field cell it lands on for the two to be one
+#: cell segmented twice and never linked. Chosen from the WS f243 A1
+#: overlaps: the unlinked same-cell pairs had 0.76 to 0.89, every other
+#: case 0.51 or less (merged cells, or a cell covered only in part).
+_RELINK_MIN_IOU = 0.6
+
+#: A nearest-field cell that covers at least this share of each of two or
+#: more source-field cells is one segmentation of several cells (merged).
+_MERGED_MIN_SHARE = 0.3
+
+
+def _ph_overlap_kind(moved: np.ndarray, there: np.ndarray, here: np.ndarray,
+                     target_transform, source_transform) -> Tuple[str, int]:
+    """Why a moved cell lands on a cell of the nearest field (item 1139 C).
+
+    :param moved: the moved cell's bool mask in the nearest field.
+    :param there: the nearest field's cell labels, other cells of the same
+        physical cell already removed.
+    :param here: the source field's cell labels.
+    :param target_transform: the nearest field's transform.
+    :param source_transform: the source field's transform.
+    :returns: ``(kind, label)``, ``label`` the nearest-field cell covering
+        most of the moved mask and ``kind`` ``'merged'`` when that cell,
+        moved back, covers :data:`_MERGED_MIN_SHARE` or more of each of two
+        or more source-field cells; ``'relink'`` when it and the moved cell
+        overlap with an IoU of :data:`_RELINK_MIN_IOU` or more (one cell,
+        segmented twice and not linked); else ``'overlap'``.
+    """
+    under = there[moved]
+    under = under[under > 0]
+    if not under.size:
+        return "overlap", 0
+    labels, counts = np.unique(under, return_counts=True)
+    label = int(labels[counts.argmax()])
+    other = there == label
+    back, _inside = _ph_transfer_mask(other, target_transform,
+                                      source_transform, here.shape)
+    seen = here[back]
+    seen = seen[seen > 0]
+    spans = 0
+    for value, count in zip(*np.unique(seen, return_counts=True)):
+        if count >= _MERGED_MIN_SHARE * float((here == value).sum()):
+            spans += 1
+    if spans >= 2:
+        return "merged", label
+    iou = float((moved & other).sum()) / float((moved | other).sum())
+    return ("relink" if iou >= _RELINK_MIN_IOU else "overlap"), label
+
+
 def _ph_rescue_path(destination: str, well: str, site: int) -> str:
     """Where one field's rescued seam cells are kept (item 1139): an NPZ of
     ``cells`` and ``nuclei`` holding only the rescued labels."""
@@ -15185,7 +15241,7 @@ _RESCUE_FAILURES = ("outside_nearest_field", "no_masks", "no_nucleus",
 def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                        settings: Mapping[str, Any],
                        transforms: Mapping[int, Any], radius: float, *,
-                       dry_run: bool = False):
+                       dry_run: bool = False, relink: bool = False):
     """Give every nearest-missed cell to its nearest field (item 1139, stage B).
 
     For each physical cell with ``owner_status`` ``'nearest_missed'``
@@ -15224,6 +15280,14 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     :param radius: the nucleus search radius, in field pixels.
     :param dry_run: decide which cells would be rescued from the masks
         alone; no image is read and nothing is written.
+    :param relink: return the links of item 1139 stage C instead of
+        refusing them: when the moved mask mostly lands on one cell of the
+        nearest field (:func:`_ph_overlap_kind` ``'relink'``) the pair is
+        listed in ``counts["relink_edges"]`` for :func:`_ph_rescue_and_check`.
+        Either way a cell of the nearest field that spans two or more cells
+        of the source field (``'merged'``) is handled by
+        :func:`_ph_split_merged`: it never owns while a constituent has a
+        copy of its own.
     :returns: ``(cells, counts)``: the table with the rescued copies added
         and ``rescue_failed`` (the reason a still-missed cell was not
         rescued), and ``nearest_missed_before``, ``rescued`` and
@@ -15232,7 +15296,10 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     import pandas as pd
 
     counts: Dict[str, Any] = {"nearest_missed_before": 0, "rescued": 0,
-                              "still_missed": 0, "still_missed_reasons": {}}
+                              "still_missed": 0, "still_missed_reasons": {},
+                              "split_in_source": 0, "merged_excluded": 0,
+                              "merged_kept": 0, "relink_edges": [],
+                              "no_copy_truly_unsegmented": 0}
     if "owner_status" not in cells:
         return cells, counts
     cells = cells.reset_index(drop=True)
@@ -15263,6 +15330,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     linked = _linked_centroids(cells, cells["component"].to_numpy(np.int64))
     failed: Dict[int, str] = {}
     plans: Dict[int, list] = {}
+    merged: list = []
+    unsegmented: set = set()
     missed = missed.sort_values(["owner_field", "owner_label"],
                                 kind="mergesort")
     for row in missed.itertuples(index=False):
@@ -15301,8 +15370,26 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                             & (cells["site"] == target), "label"].astype(int))
         taken = (there["cells"] > 0) & ~np.isin(there["cells"], list(own))
         if float(taken[cell].mean()) > 0.5:
-            failed[component] = "overlaps_cell"
+            # Item 1139 stage C: the nearest field segmented something here.
+            kind, other = _ph_overlap_kind(
+                cell, np.where(taken, there["cells"], 0), here["cells"],
+                transforms[target], transforms[source])
+            if kind == "merged":
+                merged.append((component, target, other))
+            elif kind == "relink" and relink:
+                counts["relink_edges"].append((source, label, target, other))
+            else:
+                failed[component] = "overlaps_cell"
             continue
+        if (row.nearest_missed_reason == "no_copy" and "nuclei_raw" in there
+                and not taken[cell].any()):
+            # Item 1139: neither a cell, a raw nucleus nor anything else of
+            # the nearest field is there: a nucleus-segmentation miss.
+            point = _ph_to_field(linked[component][None, :],
+                                 transforms[target])[0]
+            if not _ph_nucleus_near(there["nuclei_raw"], point, radius) and \
+                    not there["nuclei_raw"][cell].any():
+                unsegmented.add(component)
         plans.setdefault(target, []).append(
             (component, source, label, cell & ~taken, nucleus & ~taken))
 
@@ -15371,6 +15458,9 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
 
     for component, reason in failed.items():
         cells.loc[cells["component"] == component, "rescue_failed"] = reason
+    if merged:
+        cells, split = _ph_split_merged(cells, merged)
+        counts.update(split)
     if new_rows:
         added = pd.DataFrame(new_rows)
         rows = []
@@ -15404,6 +15494,9 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
             cells["owned_area_share"] = cells["area"] / cells[
                 "component"].map(area)
         counts["rescued"] = int(len(added))
+    counts["no_copy_truly_unsegmented"] = int(len(unsegmented & set(
+        cells.loc[cells["owner_status"].eq("rescued"), "component"]
+        .astype(int))))
     still = cells[cells["owner_status"].eq("nearest_missed")].drop_duplicates(
         "component")
     counts["still_missed"] = int(len(still))
@@ -15412,6 +15505,76 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
             "unrecorded").value_counts().sort_index().items()}
     if not dry_run:
         _ph_write_rescued_rows(destination, plate, well, measured, new_rows)
+    return cells, counts
+
+
+def _ph_split_merged(cells, merged):
+    """One owner per physical cell where the nearest field merged cells
+    (item 1139 stage C).
+
+    A nearest-field cell that covers :data:`_MERGED_MIN_SHARE` or more of
+    each of two or more source-field cells (:func:`_ph_overlap_kind`) is
+    one segmentation of several cells, so it must not own as well as them.
+    Every constituent keeps the owner its own well-segmented copy gives it,
+    ``owner_status`` ``'split_in_source'``. The merged copy leaves its
+    component and owns nothing (``'merged'``, excluded); the copies it was
+    linked with, when there are any, are owned again by their nearest
+    whole copy (:data:`spacr.ops_merge._OWNER_TIE_PX` ties to the lower
+    field, then label) and are ``'split_in_source'`` too, or, with no whole
+    copy, the edge-exclusion status. A merged copy that is its component's
+    only copy keeps owning, flagged ``'merged'``.
+
+    :param cells: the owner table.
+    :param merged: ``(constituent component, field, merged label)``.
+    :returns: ``(cells, counts)``: ``split_in_source`` (physical cells),
+        ``merged_excluded`` and ``merged_kept`` (merged copies).
+    """
+    counts = {"split_in_source": 0, "merged_excluded": 0, "merged_kept": 0}
+    split = {int(c) for c, _s, _l in merged}
+    next_id = int(cells["component"].max()) + 1
+    for site, label in sorted({(int(s), int(l)) for _c, s, l in merged}):
+        row = (cells["site"] == site) & (cells["label"] == label)
+        if not row.any():
+            continue
+        component = int(cells.loc[row, "component"].iloc[0])
+        rest = (cells["component"] == component) & ~row
+        if not rest.any():
+            cells.loc[row, "owner_status"] = "merged"
+            counts["merged_kept"] += 1
+            continue
+        cells.loc[row, ["component", "n_copies"]] = [next_id, 1]
+        cells.loc[row, ["owner_field", "owner_label"]] = np.nan
+        cells.loc[row, "owner_status"] = "merged"
+        cells.loc[row, "owner_fallback"] = False
+        next_id += 1
+        counts["merged_excluded"] += 1
+        cells.loc[rest, "n_copies"] = int(rest.sum())
+        whole = cells[rest & cells["whole"].astype(bool)]
+        if whole.empty:
+            cells.loc[rest, ["owner_field", "owner_label"]] = np.nan
+            cells.loc[rest, "owner_status"] = ("cut_single" if rest.sum() == 1
+                                               else "cut_everywhere")
+            continue
+        key = np.round(whole["centre_distance_px"].to_numpy(float), 6)
+        best = whole.assign(_key=np.where(np.isfinite(key), key, np.inf)
+                            ).sort_values(["_key", "site", "label"],
+                                          kind="mergesort").iloc[0]
+        cells.loc[rest, "owner_field"] = best["site"]
+        cells.loc[rest, "owner_label"] = best["label"]
+        cells.loc[rest, "owner_fallback"] = False
+        split.add(component)
+    for component in sorted(split):
+        mine = cells["component"] == component
+        if cells.loc[mine, "owner_field"].notna().any():
+            cells.loc[mine, "owner_status"] = "split_in_source"
+            counts["split_in_source"] += 1
+    cells["is_owner"] = ((cells["site"] == cells["owner_field"])
+                         & (cells["label"] == cells["owner_label"]))
+    if "owned_area_share" in cells:
+        area = cells.loc[cells["is_owner"]].drop_duplicates(
+            "component").set_index("component")["area"]
+        cells["owned_area_share"] = cells["area"] / cells["component"].map(
+            area)
     return cells, counts
 
 
@@ -15474,10 +15637,79 @@ def _ph_write_rescued_rows(destination: str, plate: str, well: str,
         write_table(table, path, canonicalise=False)
 
 
+def _ph_apply_relinks(cells, links, reassign):
+    """Link the copies item 1139 stage C found and name the owners again.
+
+    :param cells: the owner table.
+    :param links: ``(site_a, label_a, site_b, label_b)``: a copy and the
+        nearest-field cell it is.
+    :param reassign: see :func:`_ph_rescue_and_check`.
+    :returns: ``(cells, relinked)``: the new table, where a linked cell owned
+        by the field its link went to has ``owner_status`` ``'relinked'``,
+        and how many physical cells that is.
+    """
+    import pandas as pd
+
+    extra = pd.DataFrame(sorted(set(links)), columns=["site_a", "label_a",
+                                                      "site_b", "label_b"])
+    was = cells.set_index(["site", "label"])["nearest_missed_reason"]
+    cells = reassign(extra)
+    index = pd.Series(cells["component"].to_numpy(), index=pd.MultiIndex
+                      .from_arrays([cells["site"].astype(np.int64),
+                                    cells["label"].astype(np.int64)]))
+    done = set()
+    for a, la, b, lb in sorted(set(links)):
+        first, second = index.get((a, la)), index.get((b, lb))
+        if first is None or first != second:
+            continue  # the link was refused
+        mine = cells["component"] == first
+        if (cells.loc[mine, "owner_field"] == b).all():
+            done.add(int(first))
+            # The reason it was missed, kept for the outcome table.
+            cells.loc[mine, "nearest_missed_reason"] = was.get((a, la))
+    if done:
+        mine = cells["component"].isin(sorted(done))
+        cells.loc[mine, "owner_status"] = "relinked"
+    return cells, len(done)
+
+
+def _ph_reassigner(base, edges, centres, options, destination: str,
+                   plate: str, well: str, transforms, settings):
+    """``reassign(extra_edges)`` for :func:`_ph_rescue_and_check`.
+
+    The owners of ``base`` named again by
+    :func:`spacr.ops_merge._assign_field_owners` with ``edges`` and the
+    extra edges (ranked first), then the cellless check of stage A
+    (:func:`_ph_flag_cellless_nearest`); the one way the phase and the
+    re-own command name owners, so both relink alike.
+    """
+    import pandas as pd
+
+    from .ops_merge import _assign_field_owners
+
+    def reassign(extra):
+        """The owner table with ``extra`` copy edges added."""
+        extra = extra.copy()
+        if "distance" in edges or "score" not in edges:
+            extra["distance"] = 0.0
+        else:
+            extra["score"] = np.inf
+        both = pd.concat([edges, extra], ignore_index=True) if len(edges) \
+            else extra
+        owned = _assign_field_owners(base, both, rule=options["rule"],
+                                     centres=centres,
+                                     centroid=options["centroid"])
+        _ph_flag_cellless_nearest(owned, destination, plate, well, options,
+                                  transforms, settings)
+        return owned
+
+    return reassign
+
+
 def _ph_rescue_and_check(cells, destination: str, plate: str, well: str,
                          settings: Mapping[str, Any],
                          transforms: Mapping[int, Any], radius: float, *,
-                         dry_run: bool = False):
+                         dry_run: bool = False, reassign=None):
     """The seam rescue and its guard, for the phase and the re-own command.
 
     Runs :func:`_ph_rescue_nearest` and records its counts in ``attrs["nearest_missed_rescue"]``
@@ -15487,13 +15719,42 @@ def _ph_rescue_and_check(cells, destination: str, plate: str, well: str,
     without raises, so a well never passes with a seam cell silently owned
     by a farther field.
 
+    With ``reassign`` (item 1139 stage C) a first pass lists the moved
+    cells that land on one unlinked cell of the nearest field
+    (:func:`_ph_overlap_kind`); those copies are linked, the owners named
+    again by ``reassign`` and the linked cells owned by the nearest field
+    get ``owner_status`` ``'relinked'`` (:func:`_ph_apply_relinks`);
+    ``relinked`` counts them. A link :func:`spacr.ops_merge._copy_components`
+    refuses (two copies in one field) leaves the cell to the rescue, which
+    then refuses it with ``'overlaps_cell'``.
+
+    :param reassign: ``reassign(extra_edges)``, the owner table named again
+        with more copy edges (:func:`_ph_reassigner`), or None for no
+        relinking.
     :returns: the table with the rescued copies.
     :raises RuntimeError: when a still-missed cell has no recorded reason.
     """
     attrs = dict(cells.attrs)
+    relinked = 0
+    before = None
+    if reassign is not None:
+        # Item 1139 stage C: first find the cells the nearest field
+        # segmented but never linked, link them and name the owners again.
+        _found, first = _ph_rescue_nearest(cells, destination, plate, well,
+                                           settings, transforms, radius,
+                                           dry_run=True, relink=True)
+        before = first.get("nearest_missed_before", 0)
+        if first.get("relink_edges"):
+            cells, relinked = _ph_apply_relinks(cells, first.get("relink_edges"),
+                                                reassign)
+            attrs.update(cells.attrs)
     cells, counts = _ph_rescue_nearest(cells, destination, plate, well,
                                        settings, transforms, radius,
                                        dry_run=dry_run)
+    counts.pop("relink_edges", None)
+    if before is not None:
+        counts["nearest_missed_before"] = before
+    counts["relinked"] = relinked
     cells.attrs.update(attrs)
     cells.attrs["nearest_missed_rescue"] = counts
     if counts["still_missed_reasons"].get("unrecorded"):
@@ -15502,6 +15763,32 @@ def _ph_rescue_and_check(cells, destination: str, plate: str, well: str,
             "cells are owned by a farther field than the nearest with no "
             "recorded reason (item 1139 guard)")
     return cells
+
+
+def _ph_missed_outcomes(cells) -> Dict[str, Dict[str, int]]:
+    """The nearest-missed cells of a well, original reason by outcome (item 1139).
+
+    :param cells: a table of :func:`_ph_cross_field_table`.
+    :returns: ``{reason: {outcome: physical cells}}`` for the reasons
+        ``'cellless_nucleus'``, ``'no_copy'`` and ``'cut'``; the outcome is
+        the final ``owner_status`` (``'rescued'``, ``'relinked'``,
+        ``'split_in_source'``, ``'merged'``), or ``'still_missed_<reason>'``
+        from ``rescue_failed`` for a cell left ``'nearest_missed'``.
+    """
+    import pandas as pd
+
+    first = cells.drop_duplicates("component")
+    first = first[first["nearest_missed_reason"].notna()]
+    failed = (first["rescue_failed"] if "rescue_failed" in first
+              else pd.Series(None, index=first.index, dtype=object))
+    outcome = np.where(first["owner_status"].eq("nearest_missed"),
+                       "still_missed_" + failed.fillna("unrecorded").astype(str),
+                       first["owner_status"].astype(str))
+    table: Dict[str, Dict[str, int]] = {}
+    for reason, result in sorted(zip(first["nearest_missed_reason"], outcome)):
+        row = table.setdefault(str(reason), {})
+        row[str(result)] = row.get(str(result), 0) + 1
+    return table
 
 
 def _ph_cross_field_counts(cells) -> Dict[str, Any]:
@@ -15528,7 +15815,8 @@ def _ph_cross_field_counts(cells) -> Dict[str, Any]:
         **({f"cells_{status}": int(cells.drop_duplicates("component")[
             "owner_status"].eq(status).sum())
             for status in ("owned", "cut_single", "cut_everywhere",
-                           "nearest_missed")}
+                           "nearest_missed", "relinked",
+                           "split_in_source", "merged")}
            if "owner_status" in cells else {}),
         **({f"nearest_missed_{reason}": int(cells.drop_duplicates(
             "component")["nearest_missed_reason"].eq(reason).sum())
@@ -15541,6 +15829,8 @@ def _ph_cross_field_counts(cells) -> Dict[str, Any]:
             "owner_status"].eq("rescued").sum())}
            if "owner_status" in cells else {}),
         **dict(cells.attrs.get("nearest_missed_rescue") or {}),
+        **({"nearest_missed_outcomes": _ph_missed_outcomes(cells)}
+           if "nearest_missed_reason" in cells else {}),
         "edges_refused_two_copies_in_one_field": int(
             cells.attrs.get("refused_edges", 0)),
         "components_with_two_copies_in_one_field": int(cells.loc[
@@ -15682,9 +15972,11 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
         if "nucleus_whole" in owned:
             owned["nucleus_touches_field_edge"] = ~owned[
                 "nucleus_whole"].astype(bool)
-        owned = _ph_rescue_and_check(owned, destination, plate, well,
-                                     run_settings, transforms,
-                                     options["radius"], dry_run=dry_run)
+        owned = _ph_rescue_and_check(
+            owned, destination, plate, well, run_settings, transforms,
+            options["radius"], dry_run=dry_run, reassign=_ph_reassigner(
+                owned, edges, centres, options, destination, plate, well,
+                transforms, run_settings))
         table = _ph_cross_field_table(
             owned.drop(columns=[c for c in ("whole", "nucleus_whole")
                                 if c in owned]), plate, well, options["rule"])
@@ -15897,8 +16189,15 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
     if "nucleus_whole" in cells:
         cells["nucleus_touches_field_edge"] = ~cells["nucleus_whole"].astype(
             bool)
-    cells = _ph_rescue_and_check(cells, destination, plate, well, settings,
-                                 transforms, options["radius"])
+    from .ops_merge import _field_centre
+
+    centres = {s: _field_centre(f["transform"], f["shape"])
+               for s, f in fields.items()}
+    cells = _ph_rescue_and_check(
+        cells, destination, plate, well, settings, transforms,
+        options["radius"], reassign=_ph_reassigner(
+            cells, edges, centres, options, destination, plate, well,
+            transforms, settings))
     cells = _ph_cross_field_table(cells, plate, well, options["rule"])
     write_table(cells, _ph_cross_field_path(destination, well),
                 canonicalise=False)

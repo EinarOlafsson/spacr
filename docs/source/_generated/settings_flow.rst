@@ -5707,36 +5707,49 @@ Read by ``_recut``.
 centroid
 --------
 
+| :py:func:`~spacr.ops_engine.reassign` **-- reads it**
 | :py:func:`~spacr.ops_engine.reown_cross_field` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         ``_ph_cross_field_ownership`` **-- reads it**
 |             ``_ph_flag_cellless_nearest`` **-- reads it**
+|             ``_ph_reassigner`` **-- reads it**
+|                 ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership`` **-- reads it**
 |                 ``_ph_flag_cellless_nearest`` **-- reads it**
+|                 ``_ph_reassigner`` **-- reads it**
+|                     ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
 |         ``_ph_cross_field_ownership`` **-- reads it**
 |             ``_ph_flag_cellless_nearest`` **-- reads it**
+|             ``_ph_reassigner`` **-- reads it**
+|                 ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership`` **-- reads it**
 |                 ``_ph_flag_cellless_nearest`` **-- reads it**
+|                 ``_ph_reassigner`` **-- reads it**
+|                     ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
 |         ``_ph_cross_field_ownership`` **-- reads it**
 |             ``_ph_flag_cellless_nearest`` **-- reads it**
+|             ``_ph_reassigner`` **-- reads it**
+|                 ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership`` **-- reads it**
 |                 ``_ph_flag_cellless_nearest`` **-- reads it**
+|                 ``_ph_reassigner`` **-- reads it**
+|                     ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_cross_field_ownership``, ``_ph_flag_cellless_nearest``, ``reown_cross_field``.
+Read by ``_ph_cross_field_ownership``, ``_ph_flag_cellless_nearest``, ``_ph_reassigner``, ``reassign``, ``reown_cross_field``.
 
 .. _setting-flow-change_plate:
 
@@ -93521,27 +93534,39 @@ radius
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         ``_ph_cross_field_ownership`` **-- reads it**
 |             ``_ph_flag_cellless_nearest`` **-- reads it**
+|             ``_ph_reassigner``
+|                 ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership`` **-- reads it**
 |                 ``_ph_flag_cellless_nearest`` **-- reads it**
+|                 ``_ph_reassigner``
+|                     ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
 |         ``_ph_cross_field_ownership`` **-- reads it**
 |             ``_ph_flag_cellless_nearest`` **-- reads it**
+|             ``_ph_reassigner``
+|                 ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership`` **-- reads it**
 |                 ``_ph_flag_cellless_nearest`` **-- reads it**
+|                 ``_ph_reassigner``
+|                     ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
 |         ``_ph_cross_field_ownership`` **-- reads it**
 |             ``_ph_flag_cellless_nearest`` **-- reads it**
+|             ``_ph_reassigner``
+|                 ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership`` **-- reads it**
 |                 ``_ph_flag_cellless_nearest`` **-- reads it**
+|                 ``_ph_reassigner``
+|                     ``_ph_flag_cellless_nearest`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
@@ -95364,14 +95389,17 @@ rule
 ----
 
 | ``_dataset_choice`` **-- reads it**
+| :py:func:`~spacr.ops_engine.reassign` **-- reads it**
 | :py:func:`~spacr.ops_engine.reown_cross_field` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         ``_dataset_thresholds``
 |             :py:func:`~spacr.ops_decode.tune_dataset_thresholds` **-- reads it**
 |         ``_ph_cross_field_ownership`` **-- reads it**
+|             ``_ph_reassigner`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership`` **-- reads it**
+|                 ``_ph_reassigner`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -95379,8 +95407,10 @@ rule
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds`` **-- reads it**
 |         ``_ph_cross_field_ownership`` **-- reads it**
+|             ``_ph_reassigner`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership`` **-- reads it**
+|                 ``_ph_reassigner`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_spots`` **-- reads it**
@@ -95389,12 +95419,14 @@ rule
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds`` **-- reads it**
 |         ``_ph_cross_field_ownership`` **-- reads it**
+|             ``_ph_reassigner`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership`` **-- reads it**
+|                 ``_ph_reassigner`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_dataset_choice``, ``tune_dataset_thresholds``, ``_ph_cross_field_ownership``, ``reown_cross_field``, ``_run_spots``.
+Read by ``_dataset_choice``, ``tune_dataset_thresholds``, ``_ph_cross_field_ownership``, ``_ph_reassigner``, ``reassign``, ``reown_cross_field``, ``_run_spots``.
 
 .. _setting-flow-sample:
 
