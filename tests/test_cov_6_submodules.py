@@ -192,9 +192,11 @@ def test_a_bar_with_no_recorded_denominator_is_left_unannotated():
         {"verbose": False}, parasites, "condition", "prc", "well", "viridis",
         "Invasion", denominators={"dmso": 10})
 
-    annotated = [text.get_text() for text in fig.axes[0].texts
-                 if text.get_text().startswith("n=")]
-    assert annotated == ["n=10"], "only the group with a denominator is named"
+    # The denominators are figure-legend notes ("<group>: n=<count>") since
+    # the shared QC-view styling (a18cc405b6), not text above the bars.
+    notes = [entry["label"] for entry in getattr(fig.axes[0], "_spacr_legend_entries", ())]
+    annotated = [note for note in notes if ": n=" in note]
+    assert annotated == ["dmso: n=10"], "only the group with a denominator is named"
     assert results is not None and pairwise is not None
 
 
@@ -219,6 +221,8 @@ def test_a_well_listed_twice_is_panelled_from_its_first_row():
     fig = _invasion_threshold_panels(parasites, wells)
     axis = fig.axes[0]
     assert "plate1_r1_c1" in axis.get_title()
+    # The applied cut is the dashed black line since the shared QC-view
+    # styling (a18cc405b6); the reference cut is dotted.
     applied = [line.get_xdata()[0] for line in axis.lines
-               if line.get_label().startswith("threshold")]
+               if line.get_linestyle() == "--"]
     assert applied == [105.0], "the second row's threshold was drawn instead"
