@@ -133,7 +133,7 @@ def test_ci_exercises_minimum_and_newest_dependency_profiles():
     assert 'python-version: "3.12"' in workflow
     compat = COMPAT_WORKFLOW.read_text(encoding="utf-8")
     assert (
-        'python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]'
+        'python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]'
         in compat
     )
     assert 'label: "Linux x86-64 / py3.14"' in compat
