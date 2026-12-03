@@ -21,6 +21,7 @@ import functools
 import glob
 import hashlib
 import json
+import logging
 import math
 import os
 import re
@@ -218,6 +219,44 @@ def _stat(path: str) -> Optional[Dict[str, int]]:
         newest = max(newest, int(stat.st_mtime_ns))
     return {"bytes": total, "mtime_ns": newest}
 
+
+
+_log = logging.getLogger(__name__)
+
+
+def _fsync_dir(path: str) -> None:
+    """Flush a directory entry to disk; skipped where a platform cannot."""
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def _seal(project: str, files: List[Dict[str, Any]]) -> None:
+    """Make every listed file final and make its entry equal the disk.
+
+    Each file (or every file of a Zarr folder) is fsynced, as is its
+    folder; an entry whose size or mtime then differs from the disk is
+    fingerprinted again. Called last, so a manifest never records a state
+    older than the file it names.
+    """
+    for entry in files:
+        full = os.path.join(project, entry["path"])
+        names = ([""] if os.path.isfile(full)
+                 else _folder_files(full))
+        for name in names:
+            target = os.path.join(full, name) if name else full
+            _fsync(target)
+            _fsync_dir(os.path.dirname(target))
+        if _stat(full) != {"bytes": entry["bytes"],
+                           "mtime_ns": entry["mtime_ns"]}:
+            entry.update(_fingerprint(full))
 
 
 def _fsync(path: str) -> None:
@@ -983,6 +1022,7 @@ class WellWriter:
                     "schema_version": SCHEMA_VERSION, "written_at": _now(),
                     "run_id": self.run_id, "promoted": self.promoted,
                     "dtype_map_version": self.dtype_map_version}
+        _seal(self.project, files)
         pending = os.path.join(self.project, _PENDING)
         os.makedirs(pending, exist_ok=True)
         path = os.path.join(pending, f"{self.uid}.json")
@@ -990,6 +1030,7 @@ class WellWriter:
 
         _atomic_json(path, manifest, indent=1, sort_keys=False,
                      normalize=False, ensure_ascii=True, newline=False)
+        _fsync_dir(pending)
         self.manifest = manifest
         return manifest
 
@@ -1526,7 +1567,10 @@ def register(project, *, run: Optional[Mapping[str, Any]] = None,
     :param accept_changes: rehash files whose size or mtime changed after
         the manifest was written and register their new hash.
     :returns: ``{"registered", "superseded", "tables"}``.
-    :raises StoreError: when a manifest's file is missing or changed.
+    A manifest whose file is missing or changed (a crashed writer, or a part
+    rewritten after its entry) is rolled back with its unregistered parts and
+    logged, so a rerun needs no manual step; a failed commit rolls back the
+    same way and re-raises.
     """
     project = os.path.abspath(os.fspath(project))
     os.makedirs(project, exist_ok=True)
@@ -1542,25 +1586,67 @@ def _register_locked(project: str, run, accept_changes: bool) -> Dict[str, Any]:
                      key=os.path.getmtime)
     manifests = []
     for path in pending:
-        with builtins.open(path, encoding="utf-8") as handle:
-            manifest = json.load(handle)
-        for entry in manifest["files"]:
+        try:
+            with builtins.open(path, encoding="utf-8") as handle:
+                manifest = json.load(handle)
+            entries = manifest["files"]
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            _rollback_pending(project, [(path, None)],
+                              f"unreadable ({error})")
+            continue
+        bad = None
+        for entry in entries:
             found = _stat(os.path.join(project, entry["path"]))
             if found is None:
-                raise StoreError(f"{entry['path']} of manifest {path} is "
-                                 f"missing; write the well again")
+                bad = f"{entry['path']} is missing"
+                break
             if (found["bytes"], found["mtime_ns"]) != (entry["bytes"],
                                                        entry["mtime_ns"]):
                 if not accept_changes:
-                    raise StoreError(
-                        f"{entry['path']} changed after it was written; "
-                        f"write the well again, or register with "
-                        f"accept_changes=True to adopt the new bytes")
+                    bad = f"{entry['path']} changed after it was recorded"
+                    break
                 entry.update(_fingerprint(os.path.join(project,
                                                        entry["path"])))
+        if bad:
+            _rollback_pending(project, [(path, manifest)], bad)
+            continue
         manifests.append((path, manifest))
     tables = sorted({e.get("table", m["table"]) for _p, m in manifests
                      for e in m["files"]} | {m["table"] for _p, m in manifests})
+    try:
+        return _commit_manifests(project, run, manifests, tables)
+    except BaseException:
+        _rollback_pending(project, manifests, "register failed")
+        raise
+
+
+def _rollback_pending(project: str, manifests, why: str) -> None:
+    """Drop manifests and the parts they list that are not registered.
+
+    Leaves the store as it was before the manifests' parts were written;
+    registered files are never touched. Runs under the register lock.
+    """
+    try:
+        held = _registered_paths(project)
+    except Exception:
+        held = None
+    for path, manifest in manifests:
+        removed = []
+        if held is not None:
+            for entry in (manifest or {}).get("files", []):
+                if entry["path"] not in held:
+                    _remove(os.path.join(project, entry["path"]))
+                    removed.append(entry["path"])
+        if held is not None or manifest is None:
+            _remove(path)
+        _log.warning("store %s: rolled back pending manifest %s (%s); "
+                     "removed %s", project, os.path.basename(path), why,
+                     removed)
+
+
+def _commit_manifests(project: str, run, manifests, tables) -> Dict[str, Any]:
+    """The catalog transaction of :func:`register`."""
+    pa = _require("pyarrow")
     conn = _connect(os.path.join(project, CATALOG))
     superseded: List[str] = []
     try:

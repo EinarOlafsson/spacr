@@ -6648,6 +6648,33 @@ def _ph_downsample_factors(settings: Mapping[str, Any]) -> Dict[str, int]:
     return {role: _ph_downsample_factor(settings, role) for role in ("nucleus", "cell")}
 
 
+def _ph_corrected_stack(stack, channels, settings, flat=None):
+    """THE flat-field correction of the segmentation inputs (item 1035).
+
+    :param stack: the ``(H, W, C)`` field.
+    :param channels: channel names in the stack.
+    :param settings: read for ``ops_ph_cell_channel``.
+    :param flat: ``(planes, offsets)`` (:func:`_ph_segment_flat`), or None.
+    :returns: ``(stack, channels)``: with ``flat`` the nuclear and cell
+        channels corrected pixel by pixel
+        (:func:`spacr.ops_flatfield.correct_field`) and their names; else
+        the arguments unchanged. Segmentation
+        (:func:`_ph_segmentation_inputs`) and the cell growth of
+        ``ops_ph_cellless_nuclei`` ``'grow'`` (:func:`_ph_grow_cell_image`,
+        item 1130b) both read the field through this one function.
+    """
+    if flat is None:
+        return stack, channels
+    from .ops_flatfield import correct_field
+
+    cell_channel = str(settings.get("ops_ph_cell_channel") or "AF750")
+    planes, offsets = flat
+    picked = list(dict.fromkeys((_NUCLEAR, cell_channel)))
+    corrected = correct_field(stack[..., [list(channels).index(c) for c in picked]],
+                              planes, offsets, picked)
+    return corrected, picked
+
+
 def _ph_segmentation_inputs(stack, channels, settings, flat=None):
     """Prepare the same nucleus and cell inputs for probes and segmentation.
 
@@ -6678,14 +6705,7 @@ def _ph_segmentation_inputs(stack, channels, settings, flat=None):
             "ops_ph_channels {channels} must name {nuclear} and the cell "
             "channel {cell}", channels=list(channels), nuclear=_NUCLEAR,
             cell=cell_channel))
-    if flat is not None:
-        from .ops_flatfield import correct_field
-
-        planes, offsets = flat
-        picked = list(dict.fromkeys((_NUCLEAR, cell_channel)))
-        stack = correct_field(stack[..., [list(channels).index(c) for c in picked]],
-                              planes, offsets, picked)
-        channels = picked
+    stack, channels = _ph_corrected_stack(stack, channels, settings, flat)
     plane = stack[..., channels.index(_NUCLEAR)]
     dna = _ph_downscale(plane, factors["nucleus"])
     second = (dna if factors["cell"] == factors["nucleus"]
@@ -6756,13 +6776,20 @@ def _ph_pairing_stain(stack: np.ndarray, channels: Sequence[str],
     return np.asarray(stack[..., list(channels).index(_NUCLEAR)], np.float32)
 
 
-def _ph_grow_cell_image(stack, channels, settings):
-    """The cell channel of one field for ``ops_ph_cellless_nuclei`` ``'grow'``, else None."""
+def _ph_grow_cell_image(stack, channels, settings, flat=None):
+    """The cell channel of one field for ``ops_ph_cellless_nuclei`` ``'grow'``, else None.
+
+    :param flat: the ``flat`` of :func:`_ph_segment_field`. Given, the image
+        is the flat-field corrected cell channel segmentation used (item
+        1130b, the array :func:`_ph_corrected_stack` makes), not the raw
+        pixels.
+    """
     if str(settings.get("ops_ph_cellless_nuclei") or "").strip().lower() != "grow":
         return None
     cell_channel = str(settings.get("ops_ph_cell_channel") or "AF750")
     if cell_channel not in channels:
         return None
+    stack, channels = _ph_corrected_stack(stack, channels, settings, flat)
     return np.asarray(stack[..., list(channels).index(cell_channel)], np.float32)
 
 
@@ -6892,7 +6919,7 @@ def _ph_segment_field(stack: np.ndarray, channels: Sequence[str], models,
         return _ph_pair_raw(paired_nuclei, paired_cells, settings, dna=stain,
                             pairing_record=pairing_record,
                             cell_image=_ph_grow_cell_image(stack, channels,
-                                                           settings))
+                                                           settings, flat))
 
     return finish if deferred else finish()
 
@@ -6926,6 +6953,7 @@ _PH_PAIRING_KEYS = ("ops_ph_nucleus_fragment_merge",
                     "ops_ph_nucleus_fragment_max_area_rel",
                     "ops_ph_cellless_nuclei",
                     "ops_ph_cellless_nucleus_max_distance_px",
+                    "ops_ph_cellless_grow_min_nucleus_px",
                     "ops_ph_extra_nuclei",
                     "ops_ph_merge_small_nuclei_px")
 
@@ -9689,6 +9717,25 @@ def _write_merge_report(destination: str, row: Mapping[str, Any]) -> str:
     return path
 
 
+#: Refinement columns written as float64 whether or not every site was refined (item 1132).
+_PH_REFINED_FLOAT_COLUMNS = ("refined", "refined_inliers", "align_tile_groups")
+
+
+def _ph_refinement_frame(keep: pd.DataFrame, refinements: pd.DataFrame) -> pd.DataFrame:
+    """The phenotype rows with their site refinement, one schema whatever the data (item 1132).
+
+    A site without a refinement row turns the integer refinement columns into
+    float64 (NaN); when every site is refined they stayed int64 and the store
+    routed them to another table (StoreError). They are always float64, as in
+    the wells with an unrefined site.
+    """
+    merged = keep.merge(refinements, on="site", how="left")
+    for name in _PH_REFINED_FLOAT_COLUMNS:
+        if name in merged.columns:
+            merged[name] = merged[name].astype("float64")
+    return merged
+
+
 def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
               destination: str, gpu: bool,
               stage_files=None) -> Dict[str, Any]:
@@ -10024,8 +10071,7 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
                                     and (c in refinements.columns
                                          or str(c).startswith("align_"))])
         _replace_well_rows(db, "ops_phenotype",
-                           keep.merge(refinements, on="site", how="left"),
-                           plate, well)
+                           _ph_refinement_frame(keep, refinements), plate, well)
     report = {
         "cells": int(len(cells)), "merged": int(len(frame)),
         "match_rate": round(len(frame) / max(1, len(cells)), 4),
