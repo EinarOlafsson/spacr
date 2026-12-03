@@ -206,7 +206,10 @@ def test_the_legend_has_two_entries_not_twenty_six():
     name = localisation.present(frame)[0]
     figure, _panel = build_panel("volcano", frame, compartment=name)
     try:
-        texts = [t.get_text() for t in figure.axes[0].texts]
+        # Since the G1 style checkpoint (9510143823) the key entries are kept
+        # for the figure legend (_spacr_legend_entries), not drawn as text.
+        texts = [entry["label"] for entry in
+                 getattr(figure.axes[0], "_spacr_legend_entries", ())]
         coloured = [t for t in texts if name in t or "elsewhere" in t]
         assert len(coloured) == 2, texts
     finally:
