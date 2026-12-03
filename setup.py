@@ -18,7 +18,8 @@ suite against whatever pip picks that day.
 WHAT A USER IS PROMISED is the floor. A lower bound is for an environment
 pinned by something else, and it is worthless unless something installs it,
 so the ``Minimum dependencies`` job in the same workflow installs
-.github/constraints/minimum-py39.txt on CPython 3.9 and runs the same suite
+.github/constraints/minimum-py39.txt on the floor interpreter (CPython 3.10
+from 1.6.0.0; the file keeps its historical name) and runs the same suite
 there. A lower bound is therefore the oldest version CI actually installs
 and tests, never a guess. An upper bound is a major version spaCR has not
 seen, raised deliberately after testing.

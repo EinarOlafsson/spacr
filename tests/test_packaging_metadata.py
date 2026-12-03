@@ -55,7 +55,7 @@ WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 
 # ---------------------------------------------------------------------------
 # Readers. No dependency on spacr, and no hard dependency on a TOML parser:
-# tomllib is stdlib only from 3.11; spaCR also supports Python 3.9/3.10.
+# tomllib is stdlib only from 3.11; spaCR also supports Python 3.10.
 # ---------------------------------------------------------------------------
 
 def _toml_loads(text: str):
@@ -178,12 +178,14 @@ def test_pyproject_declares_requires_python():
     assert spec.strip(), "requires-python is empty"
 
 
-def test_requires_python_admits_39_through_315_except_3141():
+def test_requires_python_admits_310_through_315_except_3141():
     """The supported range is evidence-bounded, in both directions.
 
-    Floor 3.9: this is a supported interpreter in real use. Its resolver
-    selects torch 2.8 and the last compatible PySide6, numba, llvmlite,
-    pingouin and IPython lines; a blocking CI cell exercises that branch.
+    Floor 3.10 from spaCR 1.6.0.0 (maintainer decision, 2026-12-03). Python
+    3.9 reached end of life in October 2025, and spacr.store (duckdb) and the
+    OME-Zarr paths (zarr) are declared only for 3.10+, so 3.9 moved to the
+    ``unsupported`` list. Until then it was a supported floor with its own
+    blocking CI cell.
 
     Ceiling <3.16: Python 3.15 has a dedicated installed-environment CI
     cell and an interpreter-scoped Qt requirement. Older interpreters keep
@@ -206,8 +208,8 @@ def test_requires_python_admits_39_through_315_except_3141():
     from packaging.version import Version
 
     spec = SpecifierSet(_requires_python())
-    supported = ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
-    unsupported = ["3.7", "3.8", "3.14.1", "3.16"]
+    supported = ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
+    unsupported = ["3.7", "3.8", "3.9", "3.14.1", "3.16"]
 
     for v in supported:
         version = Version(v if v.count(".") == 2 else v + ".0")

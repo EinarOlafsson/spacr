@@ -16,12 +16,12 @@ build:
 
 requirements:
   host:
-    - python >=3.9,<3.15,!=3.14.1
+    - python >=3.10,<3.15,!=3.14.1
     - pip
     - setuptools >=64
     - wheel
   run:
-    - python >=3.9,<3.15,!=3.14.1
+    - python >=3.10,<3.15,!=3.14.1
     - packaging >=21.3
     - numpy >=1.26.4,<3.0
     - pandas >=2.2.1,<3.0
@@ -105,7 +105,7 @@ requirements:
     # (Python 3.10+, x86_64/AMD64/aarch64/arm64). This recipe is
     # `noarch: python` and cannot carry a marker -- the reasoning applied to
     # numba and win10toast above -- and a hard run dependency would make
-    # spaCR uninstallable on Python 3.9 and on platforms without a wgpu-py
+    # spaCR uninstallable on platforms without a wgpu-py
     # build. So it is bounded here, not required: `conda install -c
     # conda-forge wgpu-py` adds it, and without it the view draws with
     # OpenGL (VisPy) or the CPU.

@@ -53,7 +53,7 @@ Use a 64-bit OS and Python environment. The desktop installers target Windows
 10/11 x86-64, Linux x86-64 and Intel/Apple-silicon macOS; their advertised OS
 floor does not guarantee that a newer GPU framework supports that same OS.
 Python 3.12 is the practical starting point for the broadest spaCR extras.
-spaCR's declared Python range is 3.9–3.15, excluding 3.14.1, but optional
+spaCR's declared Python range is 3.10–3.15, excluding 3.14.1, but optional
 packages and individual hardware backends narrow that range. The minimum macOS
 version for MPS is set by the PyTorch build you install; check its
 requirements. `Apple's PyTorch requirements
@@ -78,8 +78,8 @@ who gets it and how to install without it.
      - Vulkan, Direct3D 12 (wgpu), OpenGL, CPU
    * - macOS (Intel, Apple silicon)
      - Metal, Vulkan when available (wgpu), OpenGL, CPU
-   * - Without wgpu: Python 3.9, other processors, Linux glibc older than
-       2.28, or an install made without wgpu
+   * - Without wgpu: other processors, Linux glibc older than 2.28, or an
+       install made without wgpu
      - OpenGL, CPU
 
 GPU support by chip and framework
@@ -237,7 +237,7 @@ Which spaCR operations use these backends?
      - Explicit opt-in; CPU fallback when unavailable or when deterministic behavior requires it
    * - Make Masks True 3D view
      - wgpu (Vulkan, Metal or Direct3D 12) where installed, then OpenGL through VisPy
-     - CPU drawing when neither is available; Python 3.9 and installs without wgpu start at OpenGL
+     - CPU drawing when neither is available; installs without wgpu start at OpenGL
    * - Measurement tables, image I/O and many classical statistics
      - Predominantly CPU, RAM and disk throughput
      - Adding VRAM does not replace host RAM or speed up every module

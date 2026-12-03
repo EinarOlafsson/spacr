@@ -22,11 +22,11 @@ name = "spacr"
 # as "spaCR is broken". numpy 1.26.4 was the only release satisfying the old
 # `numpy>=1.26.4,<2.0`, and its wheels stop at cp312.
 #
-# The floor is 3.9. spaCR is used successfully on that interpreter, and the
-# dependency graph still has compatible published lines: pip selects torch
-# 2.8, the final Python-3.9-compatible releases of PySide6/numba/llvmlite,
-# and IPython 8.18. Supporting an older interpreter means accepting those
-# resolver branches, so 3.9 has its own blocking CI cell rather than being a
+# The floor is 3.10 from spaCR 1.6.0.0 (maintainer decision, 2026-12-03).
+# Python 3.9 reached end of life in October 2025, and spacr.store (duckdb)
+# and the OME-Zarr paths (zarr) are declared only for 3.10+, so a 3.9
+# install could no longer open the measurement format. 3.10 keeps its own
+# blocking CI cell (the minimum-dependencies job) rather than being a
 # README-only claim. The three native packaging scripts carry the same floor.
 #
 # The prior blocking ceiling was 3.14; every blocker that held it there was closed
@@ -60,7 +60,7 @@ name = "spacr"
 # on Linux/Windows; earlier interpreters retain the binding crash exclusion,
 # and macOS retains its independent accessibility guard. The blocking Linux
 # install cell and focused native/scientific checks qualify the new interpreter.
-requires-python = ">=3.9,<3.16,!=3.14.1"
+requires-python = ">=3.10,<3.16,!=3.14.1"
 
 authors = [
     { name = "Einar Birnir Olafsson", email = "olafsson@med.umich.com" },
@@ -101,7 +101,6 @@ classifiers = [
     "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -147,7 +146,7 @@ Source = "https://github.com/EinarOlafsson/spacr"
 Issues = "https://github.com/EinarOlafsson/spacr/issues"
 
 [tool.ruff]
-target-version = "py39"
+target-version = "py310"
 line-length = 100
 
 [tool.ruff.lint]
@@ -157,7 +156,7 @@ line-length = 100
 select = ["E4", "E7", "E9", "F", "I", "B"]
 
 [tool.mypy]
-python_version = "3.9"
+python_version = "3.10"
 check_untyped_defs = true
 follow_imports = "skip"
 ignore_missing_imports = true
