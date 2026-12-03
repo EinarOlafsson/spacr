@@ -511,9 +511,14 @@ def test_the_panel_draws_a_scores_plot_with_arrows(qtbot, link):
     assert panel.canvas.spec.x == "PC1" and panel.canvas.spec.y == "PC2"
     assert panel.canvas.plane() == (0, 1)
     assert panel.canvas.arrow_scale > 0
-    # One arrow and one label per drawn feature, on the single panel.
+    # One arrow per drawn feature on the single panel; each feature's label
+    # is a legend entry, not floating text over the scores (9510143823).
     ax = panel.canvas.axes_at(0, 0)
-    assert len(ax.texts) >= 2 * min(len(result.features), 8) - 1
+    drawn = min(len(result.features), 8)
+    assert len(ax.texts) >= drawn
+    identities = [entry for entry in getattr(ax, "_spacr_legend_entries", ())
+                  if entry["kind"] == "identity"]
+    assert len(identities) >= drawn - 1
     assert panel.report.text().startswith("PCA of ")
 
 
