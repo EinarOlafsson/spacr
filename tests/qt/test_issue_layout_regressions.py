@@ -72,10 +72,18 @@ def test_annotate_actions_wrap_without_clipping(
     blind = screen.findChild(QPushButton, 'AnnotateBlindToggle')
     assert blind.isHidden() is not alpha
     buttons = [button for button in buttons if button.isVisibleTo(toolbar)]
+    scroll = screen._toolbar_scroll
     for button in buttons:
         place = QRect(button.mapTo(toolbar, QPoint(0, 0)), button.size())
         assert button.width() >= button.sizeHint().width(), button.text()
         assert toolbar.rect().contains(place), button.text()
+        # Nothing may be cut off at the sides (there is no horizontal scroll
+        # bar); lines below a short window are scrolled to by design
+        # (_ToolbarScroll, 72429a9e49), so each command is brought into view
+        # first and must then be shown whole.
+        assert place.right() < scroll.viewport().width(), button.text()
+        scroll.ensureWidgetVisible(button, 0, 0)
+        qtbot.wait(1)
         assert button.visibleRegion().contains(button.rect()), button.text()
     assert len({button.mapTo(toolbar, QPoint(0, 0)).y()
                 for button in buttons}) > 1

@@ -5819,6 +5819,27 @@ class _ToolbarScroll(QScrollArea):
         return QSize(toolbar.minimumSizeHint().width(), tallest)
 
 
+class _SimilarityGrid(QGridLayout):
+    """A grid that takes ``addWidget(widget)`` in reading order, two per row.
+
+    Lets the similarity options keep their one-call-per-control build while
+    sitting in three short rows instead of one long one.
+    """
+
+    COLUMNS = 2
+
+    def addWidget(self, widget, *args, **kwargs):   # noqa: N802 (Qt override)
+        """Place ``widget`` in the next free cell, or where the arguments say.
+
+        :param widget: the control to add.
+        """
+        if args or kwargs:
+            return super().addWidget(widget, *args, **kwargs)
+        index = sum(1 for i in range(self.count()) if self.itemAt(i).widget() is not None)
+        row, column = divmod(index, self.COLUMNS)
+        return super().addWidget(widget, row, column)
+
+
 class _ToolbarGroup(QWidget):
     """One labelled group of the Annotate toolbar: a caption, then one fixed row.
 
@@ -7492,13 +7513,21 @@ class AnnotateScreen(QWidget):
         return button
 
     def _build_similar_options(self) -> QWidget:
-        """Expose neighbour count and unanswered-only filtering beside Like this."""
+        """Expose neighbour count and unanswered-only filtering beside Like this.
+
+        The seven controls sit in a grid of three rows, not one row: the
+        LABEL toolbar group never wraps its members (item 1020), and in one
+        row these controls alone made the group wider than a 900 px window,
+        so Annotate page and Auto-annotate were clipped off the toolbar.
+        """
         from ..preferences import _apply_alpha_widgets
 
         panel = QWidget(self)
         panel.setObjectName("AnnotateSimilarityOptions")
-        layout = QHBoxLayout(panel)
+        layout = _SimilarityGrid(panel)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setHorizontalSpacing(SPACING["xs"])
+        layout.setVerticalSpacing(2)
         label = QLabel(tr("Similar crops"), panel)
         self._similar_k = QSpinBox(panel)
         self._similar_k.setObjectName("AnnotateSimilarCount")
@@ -9228,6 +9257,11 @@ class AnnotateScreen(QWidget):
                 ("probability_low",
                  tr("By suggestion probability, lowest first"))):
             combo.addItem(text, key)
+        # Sized to a short entry, not the longest: the NAVIGATE group never
+        # wraps, and at the longest entry's width it alone overflowed a 900 px
+        # window at 150 % text. The open list still shows every entry in full.
+        combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        combo.setMinimumContentsLength(18)
         tip = tr(
             "Order the pages by annotation: by class label, with unlabelled "
             "crops last or first and each class's suggestions after its "
