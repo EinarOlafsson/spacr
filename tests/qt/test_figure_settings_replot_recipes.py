@@ -140,7 +140,8 @@ def test_which_types_fit_names_drawable_types_and_carries_reasons(monkeypatch, s
         frame = pd.DataFrame({"group": ["a"] * 5 + ["b"] * 5, "value": list(range(10))})
         assert fs._which_types_fit({"df": frame, "grouping_column": "group",
                                     "data_column": "value"}) == (
-            ("bar", "bar_jitter", "box_jitter", "jitter", "box", "violin",
+            # "auto" (the shared sample-count rule) leads since 9510143823.
+            ("auto", "bar", "bar_jitter", "box_jitter", "jitter", "box", "violin",
              "jitter_bar", "jitter_box"),
             {"line": "a line through unordered categories is a row of markers "
                      "joined for no reason",

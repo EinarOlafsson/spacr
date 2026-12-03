@@ -1960,6 +1960,12 @@ def _retype(figure, kind: str, on_change=None) -> bool:
     if spec.get("panels"):
         spec["panels"] = [{key: value for key, value in panel.items()
                            if key not in view_keys} for panel in spec["panels"]]
+    appearance = spec.get("appearance")
+    if isinstance(appearance, dict) and appearance.get("axes"):
+        frozen_view = view_keys + ("x_autoscale", "y_autoscale")
+        spec["appearance"] = dict(appearance, axes=[
+            {key: value for key, value in panel.items() if key not in frozen_view}
+            for panel in appearance["axes"]])
     previous_drawn = getattr(figure, "_spacr_drawn_data", None)
     try:
         _draw(figure, frame, spec)
