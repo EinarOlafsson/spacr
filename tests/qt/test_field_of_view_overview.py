@@ -725,6 +725,13 @@ def test_missing_channel_clears_previous_well_and_field_images(plate_images, qtb
     assert cell.icon().isNull()
     assert (dialog.plates.currentData(), "A01") not in dialog._installed_thumbnails
     assert dialog.view._item is None
+    # Other wells' thumbnail batches may still be running or waiting to be
+    # installed; their follow-on batch is not a re-request of this well.
+    qtbot.waitUntil(lambda: not dialog._thumbnail_jobs.is_busy()
+                    and not dialog._thumbnail_installs)
+    dialog._update_visuals()
+    qtbot.waitUntil(lambda: not dialog._thumbnail_jobs.is_busy()
+                    and not dialog._thumbnail_installs)
     before = dialog._thumbnail_jobs._next_id
     dialog._update_visuals()
     assert dialog._thumbnail_jobs._next_id == before
