@@ -2023,7 +2023,8 @@ def _legend_appearance(legend) -> dict:
                 title=_text_appearance(legend.get_title()),
                 handles=[None if item is None else _artist_appearance(item)
                          for item in legend.legend_handles],
-                anchor=list(legend.get_bbox_to_anchor().transformed(figure.transFigure.inverted()).bounds),
+                anchor=[round(float(value), 12) for value in
+                        legend.get_bbox_to_anchor().transformed(figure.transFigure.inverted()).bounds],
                 loc=_appearance_value(legend._loc), ncols=legend._ncols, mode=legend._mode,
                 alignment=legend.get_alignment(), fontsize=legend._fontsize,
                 scatteryoffsets=legend._scatteryoffsets.tolist(),
