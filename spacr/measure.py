@@ -17480,6 +17480,37 @@ def _measurement_run_archive_plan(settings):
     return plans
 
 
+def _measurement_store_archive_plan(settings):
+    """Read-only preview of an earlier population a store project will archive.
+
+    :func:`_measurement_run_archive_plan` sees only a legacy
+    ``measurements.db`` file. A store project (S4, 095c41ca06) keeps its
+    earlier population in the store, which :func:`_archive_measure_store`
+    moves under ``archive/``; without this preview a fresh run treated the
+    project as empty, so it wrote its crops over the earlier run's PNGs (which
+    the archived ``png_list`` still names) and checked its settings against
+    the history it was about to archive.
+
+    :param settings: the run settings, with ``src`` the merged folder.
+    :returns: ``[{'db_path': ..., 'tables': {}}]`` when the store holds an
+        earlier Measure table, else ``[]``.
+    """
+    from .measurement_store import FIELDS_TABLE, legacy_database, tables
+    from .resume import MEASURE_OWNED_TABLES, resume_enabled
+
+    if (resume_enabled(settings) or settings.get('dry_run')
+            or not (settings.get('save_measurements', True) or settings.get('save_png'))):
+        return []
+    db_path = os.path.realpath(os.path.join(os.path.dirname(settings['src']),
+                                            'measurements', 'measurements.db'))
+    if legacy_database(db_path) is not None:
+        return []
+    owned = set(MEASURE_OWNED_TABLES) | {FIELDS_TABLE, 'ssCell_Crops'}
+    if not owned.intersection(tables(db_path)):
+        return []
+    return [{'db_path': db_path, 'tables': {}}]
+
+
 def _archive_measurement_run(settings):
     """Atomically rename the previous population before the first new field write."""
     from .cancellation import checkpoint
@@ -17850,7 +17881,8 @@ def measure_crop(settings):
                     print(tr("Measure reads {native} committed OME-Zarr fields and {legacy} legacy merged fields.",
                              native=native_fields, legacy=len(files) - native_fields))
                 _full_rescale_plan, calibration = _prepare_measurement_calibration(settings, files)
-                _fresh_archive = _measurement_run_archive_plan(settings)
+                _fresh_archive = (_measurement_run_archive_plan(settings)
+                                  or _measurement_store_archive_plan(settings))
                 _prepare_measurement_crop_output(settings, _fresh_archive)
                 if not _fresh_archive:
                     _validate_measurement_calibration_history(

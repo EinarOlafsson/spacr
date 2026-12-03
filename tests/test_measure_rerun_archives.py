@@ -4,6 +4,7 @@ import sqlite3
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from spacr import measure
@@ -32,6 +33,27 @@ def _seed(database, tables=('cell', 'nucleus', 'png_list')):
         for index, table in enumerate(tables):
             connection.execute(f'CREATE TABLE {_quote(table)} (object_label INTEGER, value INTEGER)')
             connection.execute(f'INSERT INTO {_quote(table)} VALUES (1, ?)', (index + 10,))
+
+
+def _assert_archived(stamp, table, rows, columns):
+    """``archive/<stamp>/`` holds ``table`` with exactly ``rows`` (as read live).
+
+    ``columns`` are the live table's columns; the archived parts may also hold
+    the store's partition columns, which its reader leaves out.
+    """
+    parts = sorted((stamp / 'tables' / table).rglob('*.parquet'))
+    assert parts, table
+    frame = pd.concat([pd.read_parquet(part) for part in parts], ignore_index=True)
+    frame = frame.astype({column: object for column in frame.columns
+                          if isinstance(frame[column].dtype, pd.CategoricalDtype)})
+    frame = frame[list(columns)]
+    expected = pd.DataFrame(rows, columns=frame.columns)
+    frame = frame.astype({c: 'float32' for c in frame.columns if frame[c].dtype == 'float16'})
+    order = [c for c in frame.columns if frame[c].dtype.kind in 'iuOUb']
+    pd.testing.assert_frame_equal(
+        frame.sort_values(order, ignore_index=True),
+        expected.sort_values(order, ignore_index=True),
+        check_dtype=False, check_exact=False, rtol=1e-6)
 
 
 def _snapshot(database):
@@ -65,13 +87,22 @@ def test_real_three_measure_runs_archive_populations_and_keep_png_and_organelle_
     png_names = [Path(row[0]).name for row in first_pngs]
     saved_pngs = {Path(row[0]): Path(row[0]).read_bytes() for row in first_pngs}
     previous = first
+    archive = database.parent / 'archive'
     for suffix in (1, 2):
         measure.measure_crop(dict(settings))
         _schema, current = _snapshot(database)
+        # Since S4 (095c41ca06) a fresh run keeps the earlier population as
+        # Parquet under measurements/archive/<stamp>/tables/ instead of
+        # renaming it to <table>_<n> (measurement_store.archive_tables).
+        stamps = sorted(path for path in archive.iterdir() if path.is_dir())
+        assert len(stamps) == suffix
         for table, count in expected.items():
             assert len(current[table]) == count
-            assert current[f'{table}_{suffix}'] == previous[table]
-            assert current[f'{table}_1'] == first[table]
+            with store_sql.connect(database) as connection:
+                columns = [entry[0] for entry in connection.execute(
+                    f'SELECT * FROM {_quote(table)} LIMIT 0').description]
+            _assert_archived(stamps[-1], table, previous[table], columns)
+            _assert_archived(stamps[0], table, first[table], columns)
         with store_sql.connect(database) as connection:
             labels = connection.execute(
                 'SELECT object_label,COUNT(*) FROM cell GROUP BY object_label').fetchall()
