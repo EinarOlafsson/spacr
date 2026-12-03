@@ -441,7 +441,7 @@
       "guidance": "Run the chosen pipeline across plates. Outputs are those of each queued module; retain each plate and its settings separately."
     },
     "batch": {
-      "name": "Batch Runner",
+      "name": "Job queue",
       "home": null,
       "parent": null,
       "api_module": "spacr.batch",
