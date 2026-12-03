@@ -626,6 +626,10 @@ def _carried_file_path(root: Path, copied: Any) -> Optional[Path]:
     try:
         root = root.resolve()
         candidate = (root / copied).resolve()
+        if candidate.is_symlink():
+            # Only a link loop survives resolve(): Python 3.13 returns it
+            # instead of raising RuntimeError as 3.12 did.
+            return None
         return candidate if candidate.is_relative_to(root / FILES_DIR) else None
     except (OSError, RuntimeError, ValueError):
         return None
