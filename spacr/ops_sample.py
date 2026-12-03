@@ -459,16 +459,30 @@ def _split_audit(split_record, c_lut):
     :returns: ``split``: ``{raw cell label: {raw nucleus label: output cell
         key}}`` (0 when the part was not kept), and ``dropped``: ``{raw
         nucleus label: reason}`` of every nucleus of a several-nucleus cell
-        that got no part of its own (``'below_min_nucleus_px'`` or
-        ``'no_pixels_in_cell'``).
+        that got no part of its own (``'below_min_nucleus_px'``,
+        ``'no_pixels_in_cell'``, and with ``'evidence'`` (item 1107c)
+        ``'binucleate_or_lobed_kept'``). With ``'evidence'`` also
+        ``kept_whole`` (``{raw cell label: reason}`` of every cell with a
+        refused cut), ``candidates`` (one row per cut with the value of each
+        criterion, raw labels and field coordinates, see
+        :func:`spacr.measure._split_evidence`), ``median_diameter_px`` and
+        ``boundary_signal``.
     """
     def key(v):
         return int(c_lut[v]) if c_lut is not None and v < c_lut.size else 0
 
-    return {"split": {int(cell): {int(n): key(int(v)) for n, v in parts.items()}
-                      for cell, parts in split_record["split"].items()},
-            "dropped": {int(n): str(r)
-                        for n, r in split_record["dropped"].items()}}
+    audit = {"split": {int(cell): {int(n): key(int(v)) for n, v in parts.items()}
+                       for cell, parts in split_record["split"].items()},
+             "dropped": {int(n): str(r)
+                         for n, r in split_record["dropped"].items()}}
+    if "candidates" in split_record:
+        audit.update(
+            kept_whole={int(c): str(r)
+                        for c, r in split_record["kept_whole"].items()},
+            candidates=[dict(row) for row in split_record["candidates"]],
+            median_diameter_px=split_record.get("median_diameter_px"),
+            boundary_signal=split_record.get("boundary_signal"))
+    return audit
 
 
 def _grow_audit(grown_record, n_lut, c_lut):

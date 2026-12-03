@@ -2024,8 +2024,25 @@ _EXTRA_NUCLEI_MODES = ('drop', 'keep_all')
 #: default. ``'watershed'`` splits a cell holding two or more nuclei of at
 #: least ``shared_cell_split_min_nucleus_px`` between them
 #: (:func:`_split_shared_cells`), where the default keeps the cell whole and
-#: the OPS pairing keeps only its largest nucleus.
-_SHARED_CELL_SPLIT_MODES = ('off', 'watershed')
+#: the OPS pairing keeps only its largest nucleus. ``'evidence'`` (item
+#: 1107c) makes the same cut but keeps it only between nuclei the nucleus
+#: stain shows to be distinct (:func:`_split_evidence`).
+_SHARED_CELL_SPLIT_MODES = ('off', 'watershed', 'evidence')
+
+#: Item 1107c: the shallowest DAPI valley between two nuclei that counts as
+#: a gap: ``(reference - valley) / (reference - cytoplasm)`` along the line
+#: joining their centroids, where the reference is the dimmer of the two
+#: nucleus medians and the cytoplasm level the median outside nuclei in the
+#: cell. 1 is a gap down to the cytoplasm, 0 no dip at all.
+_SPLIT_MIN_VALLEY_DEPTH = 0.5
+
+#: Item 1107c: the least centroid distance, in field median nuclear
+#: diameters, between two nuclei a cell may be split between.
+_SPLIT_MIN_DISTANCE_RATIO = 1.0
+
+#: Item 1107c: with a cellprob map, the least drop of the mean cellprob on
+#: the cut below the median cellprob of the cell (Cellpose logit units).
+_SPLIT_MIN_CELLPROB_DIP = 1.0
 
 
 #: The numeric pairing options a test can be switched off on by an explicit
@@ -2793,7 +2810,8 @@ def _spanning_mode(value):
 
 def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
                             record=None, spanning='best_parent',
-                            cell_image=None, cell_foreground=None):
+                            cell_image=None, cell_foreground=None,
+                            cellprob=None):
     """THE nucleus and cell ownership of every spaCR module, in one call.
 
     Measure, External Masks (through Measure), OPS
@@ -2846,7 +2864,10 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
        ``shared_cell_split_min_nucleus_px`` is split between them by a
        watershed seeded by those nuclei (:func:`_split_shared_cells`); the
        record gets ``shared_cell_split`` (``split`` and ``dropped``). Other
-       cells are not touched.
+       cells are not touched. ``'evidence'`` (item 1107c) keeps a cut only
+       between nuclei that are distinct by the nucleus stain ``dna`` (and,
+       when ``cellprob`` is given, with a cellprob dip along the cut);
+       otherwise the cell stays whole (:func:`_split_evidence`).
 
     With ``cell_mask`` None (cells still to be grown from the nuclei),
     steps 1 to 3 are skipped; step 0 runs, and step 4 merges pieces within
@@ -2874,6 +2895,9 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
     :param cell_foreground: a boolean cell foreground (cellprob above its
         threshold) that ``'grow'`` prefers over ``cell_image``. Without
         either, ``'grow'`` grows nothing and the record says so.
+    :param cellprob: the Cellpose cell probability map of the field, read
+        only by ``shared_cell_split`` ``'evidence'`` (item 1107c) as an
+        independent boundary signal along a cut; None skips that signal.
     :param spanning: ``'best_parent'`` (default) runs step 2 only, so every
         nucleus goes to its largest-overlap cell and cells are never merged
         -- the OPS pairing of the frozen A1 run (before settings schema
@@ -2957,11 +2981,15 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
             fragments, binucleate = _merge_nucleus_fragments(
                 nucleus_mask, cell_mask, dna, options)
         if options['shared_cell_split'] != 'off':
+            evidence = {} if options['shared_cell_split'] == 'evidence' else None
             split, split_dropped = _split_shared_cells(
                 nucleus_mask, cell_mask,
-                options['shared_cell_split_min_nucleus_px'])
+                options['shared_cell_split_min_nucleus_px'],
+                evidence=evidence, dna=dna, cellprob=cellprob)
             record['shared_cell_split'] = {'split': split,
                                            'dropped': split_dropped}
+            if evidence is not None:
+                record['shared_cell_split'].update(evidence)
             if options['nucleus_fragment_merge'] == 'rule' and split:
                 parts = {v for m in split.values() for v in m.values()}
                 binucleate = [c for c in binucleate if c not in split]
@@ -2993,7 +3021,8 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
     return nucleus_mask, cell_mask, shared_nuclei, shared_cells, merged
 
 
-def _split_shared_cells(nucleus_mask, cell_mask, min_nucleus_px=200.0):
+def _split_shared_cells(nucleus_mask, cell_mask, min_nucleus_px=200.0,
+                        evidence=None, dna=None, cellprob=None):
     """Split each cell that holds several substantial nuclei between them (item 1107).
 
     A nucleus belongs to the cell it overlaps most (:func:`_best_parent`).
@@ -3012,6 +3041,18 @@ def _split_shared_cells(nucleus_mask, cell_mask, min_nucleus_px=200.0):
     :param cell_mask: cell labels, changed in place.
     :param min_nucleus_px: the fewest pixels a nucleus needs to get a cell
         of its own.
+    :param evidence: None for ``'watershed'``. A dict for ``'evidence'``
+        (item 1107c): every cut between two parts is then judged by
+        :func:`_split_evidence` and parts joined by a failing cut are put
+        back together; a cell left whole keeps its label and every pixel,
+        its further substantial nuclei get no cell (``dropped`` reason
+        ``'binucleate_or_lobed_kept'``). The dict is filled with
+        ``kept_whole`` (``{cell: reason}`` of every cell with a refused
+        cut), ``candidates`` (one audit row
+        per cut, see :func:`_split_evidence`), ``median_diameter_px`` and
+        ``boundary_signal`` (``'cellprob'`` or ``'none'``).
+    :param dna: the nucleus stain, read only with ``evidence``.
+    :param cellprob: the cell probability map, read only with ``evidence``.
     :returns: ``(split, dropped)``: ``split`` is ``{cell: {nucleus: cell
         label of its part}}`` of every split cell, ``dropped`` is
         ``{nucleus: reason}`` of every nucleus of a cell with several nuclei
@@ -3020,6 +3061,10 @@ def _split_shared_cells(nucleus_mask, cell_mask, min_nucleus_px=200.0):
     from skimage.segmentation import watershed
 
     split, dropped = {}, {}
+    if evidence is not None:
+        evidence.update(kept_whole={}, candidates=[], median_diameter_px=None,
+                        boundary_signal='cellprob' if cellprob is not None
+                        else 'none')
     kids, parents, overlap = _label_overlaps(nucleus_mask, cell_mask)
     if not kids.size:
         return split, dropped
@@ -3028,6 +3073,13 @@ def _split_shared_cells(nucleus_mask, cell_mask, min_nucleus_px=200.0):
         return split, dropped
     labels, counts = np.unique(nucleus_mask[nucleus_mask > 0], return_counts=True)
     area = dict(zip(labels.tolist(), counts.tolist()))
+    if evidence is not None:
+        sizes = counts[counts >= min_nucleus_px]
+        sizes = sizes if sizes.size else counts
+        evidence['median_diameter_px'] = float(
+            np.median(2.0 * np.sqrt(sizes / np.pi)))
+        if dna is not None:
+            dna = gaussian_filter(np.asarray(dna, np.float32), 1.0)
     groups = {}
     for nucleus, cell in zip(owned.tolist(), owners.tolist()):
         groups.setdefault(int(cell), []).append(int(nucleus))
@@ -3056,6 +3108,16 @@ def _split_shared_cells(nucleus_mask, cell_mask, min_nucleus_px=200.0):
             continue
         distance = distance_transform_edt(markers == 0)
         parts = watershed(distance, markers, mask=footprint)
+        if evidence is not None:
+            parts, big, kept = _split_evidence(
+                cell, box, footprint, parts, big, nuclei, area, evidence,
+                dna, cellprob)
+            for n in kept:
+                dropped[n] = 'binucleate_or_lobed_kept'
+            if kept:
+                evidence['kept_whole'][cell] = 'binucleate_or_lobed_kept'
+            if len(big) < 2:
+                continue
         new = {big[0]: cell}
         for n in sorted(big[1:]):
             new[n] = next_label
@@ -3067,6 +3129,136 @@ def _split_shared_cells(nucleus_mask, cell_mask, min_nucleus_px=200.0):
         view[footprint] = part_labels[parts[footprint]]
         split[cell] = {n: int(new[n]) for n in big}
     return split, dropped
+
+
+def _split_evidence(cell, box, footprint, parts, big, nuclei, area, evidence,
+                    dna=None, cellprob=None):
+    """Keep only the cuts of one cell that split clearly distinct nuclei (item 1107c).
+
+    Paper's audit of 97 random ``'watershed'`` splits found most false (one
+    round cell cut in two, or one nucleus over-segmented into lobes, cuts
+    sometimes across a nucleus) and the cell stain unable to judge them, so
+    a cut between two watershed parts is kept only when ALL of:
+
+    * ``valley``: the nucleus stain (``dna``, Gaussian sigma 1) dips along
+      the line joining the two nucleus centroids to a depth of at least
+      :data:`_SPLIT_MIN_VALLEY_DEPTH`: ``(ref - min) / (ref - cytoplasm)``,
+      ``ref`` the dimmer of the two nucleus medians, ``cytoplasm`` the
+      median of the cell outside every nucleus. Without ``dna`` the depth
+      is None and the cut fails;
+    * ``distance``: the centroid distance is at least
+      :data:`_SPLIT_MIN_DISTANCE_RATIO` field median nuclear diameters
+      (``evidence['median_diameter_px']``);
+    * both nuclei have at least ``min_nucleus_px`` pixels: only such nuclei
+      seed a part, so this holds for every cut (``sizes_px`` in the audit);
+    * ``crosses_nucleus``: no pixel of the cut (the part pixels touching
+      the other part) lies on any nucleus;
+    * ``boundary``, only with ``cellprob``: the mean cellprob on the cut is
+      at least :data:`_SPLIT_MIN_CELLPROB_DIP` below the median cellprob of
+      the cell.
+
+    Parts joined by a failing cut are merged back. In each merged group the
+    largest nucleus (first in ``big``) keeps the part; the others are
+    returned in ``kept`` and get no cell.
+
+    :param cell: the cell label (audit only).
+    :param box: the cell bounding box in the field.
+    :param footprint: the cell pixels in ``box``.
+    :param parts: the watershed parts in ``box``, part ``k`` seeded by
+        ``big[k - 1]``.
+    :param big: the substantial nuclei, largest first.
+    :param nuclei: the nucleus labels in ``box``.
+    :param area: ``{nucleus: pixels}``.
+    :param evidence: the audit dict of :func:`_split_shared_cells`; one row
+        per cut is appended to ``evidence['candidates']``: ``cell``,
+        ``nuclei``, ``centroids`` (field ``(y, x)``), ``sizes_px``,
+        ``distance_px``, ``median_diameter_px``, ``distance_ratio``,
+        ``valley_depth``, ``crosses_nucleus``, ``boundary_signal``,
+        ``cellprob_dip``, ``failed`` (the criteria that failed) and
+        ``split``.
+    :param dna: the smoothed field nucleus stain, or None.
+    :param cellprob: the field cellprob map, or None.
+    :returns: ``(parts, big, kept)``: the parts renumbered to the merged
+        groups, the nucleus of each group in the same order, and the
+        nuclei left without a cell.
+    """
+    from scipy.ndimage import map_coordinates
+
+    count = len(big)
+    oy, ox = box[0].start, box[1].start
+    any_nucleus = nuclei > 0
+    centroid = {n: np.argwhere((nuclei == n) & footprint).mean(axis=0)
+                for n in big}
+    median_d = evidence['median_diameter_px'] or 0.0
+    dna_box = None if dna is None else dna[box]
+    cyto = None
+    if dna_box is not None:
+        outside = footprint & ~any_nucleus
+        cyto = float(np.median(dna_box[outside])) if outside.any() else 0.0
+    cp_box = None if cellprob is None else np.asarray(cellprob, np.float32)[box]
+    pairs = set()
+    for a, b in ((parts[:, 1:], parts[:, :-1]), (parts[1:, :], parts[:-1, :])):
+        touch = (a > 0) & (b > 0) & (a != b)
+        pairs.update(zip(np.minimum(a[touch], b[touch]).tolist(),
+                         np.maximum(a[touch], b[touch]).tolist()))
+    root = list(range(count + 1))
+
+    def find(i):
+        while root[i] != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+
+    for u, v in sorted(pairs):
+        na, nb = big[u - 1], big[v - 1]
+        pu, pv = parts == u, parts == v
+        cut = ((pu & binary_dilation(pv)) | (pv & binary_dilation(pu)))
+        crosses = bool(any_nucleus[cut].any())
+        ca, cb = centroid[na], centroid[nb]
+        dist = float(np.hypot(*(ca - cb)))
+        ratio = dist / median_d if median_d > 0 else None
+        depth = None
+        if dna_box is not None:
+            steps = max(int(np.ceil(dist)) * 2, 2) + 1
+            line = np.linspace(ca, cb, steps).T
+            profile = map_coordinates(dna_box, line, order=1, mode='nearest')
+            ref = min(float(np.median(dna_box[(nuclei == n) & footprint]))
+                      for n in (na, nb))
+            span = ref - cyto
+            depth = (float(np.clip((ref - float(profile.min())) / span, 0, 1))
+                     if span > 0 else 0.0)
+        dip = None
+        if cp_box is not None:
+            dip = float(np.median(cp_box[footprint]) - cp_box[cut].mean())
+        sizes = [int(area[na]), int(area[nb])]
+        failed = []
+        if depth is None or depth < _SPLIT_MIN_VALLEY_DEPTH:
+            failed.append('valley')
+        if ratio is None or ratio < _SPLIT_MIN_DISTANCE_RATIO:
+            failed.append('distance')
+        if crosses:
+            failed.append('crosses_nucleus')
+        if dip is not None and dip < _SPLIT_MIN_CELLPROB_DIP:
+            failed.append('boundary')
+        evidence['candidates'].append({
+            'cell': int(cell), 'nuclei': [int(na), int(nb)],
+            'centroids': [[float(ca[0] + oy), float(ca[1] + ox)],
+                          [float(cb[0] + oy), float(cb[1] + ox)]],
+            'sizes_px': sizes, 'distance_px': dist,
+            'median_diameter_px': float(median_d), 'distance_ratio': ratio,
+            'valley_depth': depth, 'crosses_nucleus': crosses,
+            'boundary_signal': 'cellprob' if dip is not None else 'none',
+            'cellprob_dip': dip, 'failed': failed, 'split': not failed})
+        if failed:
+            ru, rv = find(u), find(v)
+            root[max(ru, rv)] = min(ru, rv)
+    groups = [find(k) for k in range(1, count + 1)]
+    heads = sorted(set(groups))
+    renumber = np.zeros(count + 1, parts.dtype)
+    for k, g in enumerate(groups, start=1):
+        renumber[k] = heads.index(g) + 1
+    kept = [big[k - 1] for k in range(1, count + 1) if find(k) != k]
+    return renumber[parts], [big[g - 1] for g in heads], kept
 
 
 def _nucleus_ids_per_cell(nucleus_mask, cell_mask):
