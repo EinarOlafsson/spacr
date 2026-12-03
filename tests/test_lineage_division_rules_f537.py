@@ -8,6 +8,7 @@ tracks of that movie against hand-checked labels.
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -275,9 +276,15 @@ def test_cil_movie_bud_guard_keeps_only_real_divisions():
 
 
 def test_cil_movie_bud_signal_is_high_in_a_budding_mother():
-    excerpt = np.load(DATA / "bud_excerpt.npz")
-    table = _lineage_bud_signal(excerpt["labels"], excerpt["imc1"])
-    first = int(excerpt["first_frame"])
+    # Item 1111: the excerpt is an OME-Zarr 0.6 field (t, y, x) with its
+    # parasite labels, read through the spaCR readers.
+    from spacr.image_store import read_image, read_labels
+
+    store = DATA / "fov.ome.zarr"
+    imc1 = read_image(store, key=("A01", 1))
+    labels = read_labels(store, "parasite", key=("A01", 1))
+    table = _lineage_bud_signal(labels, imc1)
+    first = int(json.loads((store / "zarr.json").read_text())["attributes"]["spacr"]["first_frame"])
     mother = table[table["track_id"] == 8]
     assert mother["bud_signal"].max() >= 2.6
     assert int(mother.loc[mother["bud_signal"].idxmax(), "frame"]) + first < 10

@@ -1,0 +1,12 @@
+{
+  "attributes": {
+    "ome": {
+      "version": "0.6",
+      "labels": [
+        "parasite"
+      ]
+    }
+  },
+  "zarr_format": 3,
+  "node_type": "group"
+}

@@ -1,0 +1,16 @@
+{
+  "attributes": {
+    "ome": {
+      "version": "0.6",
+      "well": {
+        "images": [
+          {
+            "path": "1"
+          }
+        ]
+      }
+    }
+  },
+  "zarr_format": 3,
+  "node_type": "group"
+}

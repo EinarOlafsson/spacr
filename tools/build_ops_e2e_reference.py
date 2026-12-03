@@ -31,7 +31,8 @@ references go to ``<out>/reference/regions/block_<tiles>/`` in the layout
 of the full tier's ``reference/``.
 
 With ``--l6 <full tier root>`` the tool builds the L6 references
-(``tests/data/ops_e2e_l6/``) instead: the SBS nuclei (``stitch``, ``objects``),
+(``tests/data/ops_e2e_l6/``, a spaCR store since item 1111: tables
+``ops_objects``, ``ops_barcodes``, ``ops_phenotype_cells``) instead: the SBS nuclei (``stitch``, ``objects``),
 the calls (the reference nuclei decoded on the full tier with the test's pins)
 and the phenotype cells, all under today's defaults, on the CPU. They are the
 references of the default-settings run of ``tests/test_ops_e2e_testdata.py``;
@@ -237,6 +238,21 @@ def _build_regions(args) -> int:
     return 0
 
 
+def _write_l6_table(out: Path, table: str, frame) -> None:
+    """Write one L6 reference table into the spaCR store ``out`` (item 1111).
+
+    The rows keep their order and dtypes (no sorting, no narrowing); a table
+    written again supersedes the earlier part of the well when it is registered.
+    """
+    from spacr import store
+
+    store.write_table(str(out), table, frame, plate=PLATE, well=WELL, sort_by=())
+    store.register(str(out))
+    pending = out / "_pending"
+    if pending.is_dir() and not any(pending.iterdir()):
+        pending.rmdir()
+
+
 def _build_l6(args) -> int:
     """Build the L6 references: nuclei, calls and phenotype cells under today's defaults.
 
@@ -262,8 +278,8 @@ def _build_l6(args) -> int:
         objects_run.mkdir(parents=True)
         db = Path(_run(_settings(args.root, objects_run, MODELS["tile_affine"]),
                        ["stitch", "objects"])["db"])
-        _table(db, "ops_objects").sort_values("object_id").reset_index(
-            drop=True).to_parquet(args.out / "ops_objects.parquet", index=False)
+        _write_l6_table(args.out, "ops_objects", _table(db, "ops_objects").sort_values(
+            "object_id").reset_index(drop=True))
         timing["objects_s"] = round(time.perf_counter() - tick, 1)
 
     tick = time.perf_counter()
@@ -278,8 +294,8 @@ def _build_l6(args) -> int:
         _replace_well_rows(str(db), "ops_objects", pd.read_parquet(
             args.l6 / "reference" / "objects" / "ops_objects.parquet"), PLATE, WELL)
         _run(settings, ["decode"])
-        _table(db, "ops_barcodes").sort_values("object_id").reset_index(
-            drop=True).to_parquet(args.out / "ops_barcodes.parquet", index=False)
+        _write_l6_table(args.out, "ops_barcodes", _table(db, "ops_barcodes").sort_values(
+            "object_id").reset_index(drop=True))
         timing["decode_s"] = round(time.perf_counter() - tick, 1)
 
     tick = time.perf_counter()
@@ -295,17 +311,19 @@ def _build_l6(args) -> int:
         report = _run(settings, ["phenotype", "ph_flatfield", "ph_segment",
                                  "ph_measure"])["wells"][WELL]
         assert report["phenotype"]["placement"] == "seeded"
-        shutil.copy(next(cells_run.rglob(f"ops_phenotype_cells_{WELL}.parquet")),
-                    args.out)
+        _write_l6_table(args.out, "ops_phenotype_cells", pd.read_parquet(
+            next(cells_run.rglob(f"ops_phenotype_cells_{WELL}.parquet"))))
         timing["phenotype_s"] = round(time.perf_counter() - tick, 1)
 
     commit = subprocess.run(["git", "rev-parse", "--short=10", "HEAD"],
                             capture_output=True, text=True,
                             cwd=Path(__file__).resolve().parents[1]).stdout.strip()
-    counts = {"objects": int(len(pd.read_parquet(args.out / "ops_objects.parquet"))),
-              "barcodes": int(len(pd.read_parquet(args.out / "ops_barcodes.parquet"))),
-              "phenotype_cells": int(len(pd.read_parquet(
-                  args.out / f"ops_phenotype_cells_{WELL}.parquet")))}
+    from spacr import store
+
+    with store.open(str(args.out), verify="full") as opened:
+        counts = {"objects": opened.count("ops_objects"),
+                  "barcodes": opened.count("ops_barcodes"),
+                  "phenotype_cells": opened.count("ops_phenotype_cells")}
     record = args.out / "PROVENANCE_l6.json"
     built = {}
     if record.is_file():

@@ -28,6 +28,27 @@ BUILT (steps 1-8 of the design):
   ops_reference.fetch_reference_pack + `spacr-download references`: pinned-sha256 loader; the pack is NOT yet
                               uploaded (REFERENCE_PACK_REPO and REFERENCE_PACK_MANIFEST_SHA256 are None).
 
+EXTENDED 2026-12-02 (branch ws-1123): clustering inputs also 'pca99' (Brieflow rule, PCA 99 %, unwhitened) and 'raw'
+(profile columns centred and scaled on the controls, no PCA); cluster_search.unavailable() names the missing
+package per method/map; a map whose package is missing is never started and its grid rows say so; unknown
+inputs, methods and maps become skipped rows instead of being dropped silently; no runnable map no longer
+stops the search (the clustering stands, chosen_map None, note in chosen.json); chosen.json and the runtime
+info carry "skipped" and "notes". Tests: tests/test_ops_cluster_options_1123.py.
+
+1123c 2026-12-02 (branch ws-1123c): the scoring contract is ParaScape's (parascape/cluster_search.py), so the
+numbers of the two searches compare; each reproducing function names its ParaScape source in its docstring.
+Combined scores and the guard are relative to ParaScape's BASELINE (whitened Leiden k 10 resolution 4; the E24
+default Leiden CPM 0.005 k 15 always runs, flagged is_e24_default); guard applied before choosing; chosen = best
+seed-0 combined development score among eligible sets; leaders = top 6 unconstrained + top 6 eligible + baseline +
+Brieflow recipe (cosine PHATE Leiden k 10 r 12), every leader 5-seed consensus with 2 extra seed bases; ParaScape
+resolution grid (Leiden 0.5-16 incl. 3/6/12, PHATE kNN 5/10/30, nested SBM at k 10/15/30); names nsbm and
+leiden_phate accepted; grid column parascape_set. Maps: map_rank_scores + choose_map (near-ties within 0.02
+held-out pair AUROC go to the highest trustworthiness_30). Added precision/recall of the F1 and tiny_clusters
+(< 5 genes) beside every recall. pca99 is now a default input. Differs from the request: ParaScape's pair AUROC
+uses random index pairs as decoys, not degree-matched ones (degree-matched decoys live only in the E12 script);
+the ParaScape definition was kept. Tests: tests/test_cluster_search_contract_1123c.py (toy-matrix formulas, the
+densMAP/MDE worked example, resume after a killed stage).
+
 NOT DONE: step 9 (a real run on WS through sched, stage times and peak RSS), the Hugging Face pack upload,
 ParaScape switch-over (separate item), the downstream use of chosen.json behind ops_cluster_search_apply (the
 setting exists and does nothing yet), the HTML/GUI report panel, translations and tutorials (on hold).

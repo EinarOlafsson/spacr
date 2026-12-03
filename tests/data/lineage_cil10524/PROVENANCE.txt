@@ -10,7 +10,7 @@ Licence: public domain (Creative Commons public-domain mark on the record).
 Please cite the DOI and credit Murray and Hu.
 
 Derived files (spaCR's own processing, BSD-3-Clause; no pixels of the movie
-except bud_excerpt.npz):
+except fov.ome.zarr):
 
 tracks.csv
     Parasites segmented with Cellpose cyto3 (CPU, diameter 22) on IMC1 +
@@ -29,10 +29,13 @@ division_labels.csv
     segmented on its own, or an object entering at the field edge),
     U unclear.
 
-bud_excerpt.npz
-    Registered IMC1 intensities (imc1, uint16) and the matching parasite
-    labels (labels, labelled with track ids) of a 48 x 48 px crop around
-    the budding mother of track 8, frames 2-9 (first_frame = 2).
+fov.ome.zarr (was bud_excerpt.npz until item 1111)
+    Registered IMC1 intensities (field A01/1, uint16, axes t, y, x) and the
+    matching parasite labels (labels/parasite, int32, labelled with track
+    ids) of a 48 x 48 px crop around the budding mother of track 8, frames
+    2-9 (spacr attribute first_frame = 2). OME-Zarr 0.6, written by
+    spacr.image_store.PlateWriter through tools/convert_test_fixtures_1111.py,
+    which also proves it equal to the npz (verify).
 
 Scripts: /mnt/firecuda2/Claude/scratch/unblock/F537/work and work2
 (run.py, prep.py, run.py, crops2.py, score.py).
