@@ -62,3 +62,29 @@ def test_unattainable_target_warns_and_records(graph):
     assert info["reached_count"] == max(
         [c for c, _ in [(v[1], 0) for v in new.values()]] + list(counts.values()))
     assert info["reached_resolution"] is not None
+
+
+def _sweep(tmp_path, counts):
+    import pandas as pd
+    d = tmp_path / "results" / "ops_clusters"
+    d.mkdir(parents=True)
+    pd.DataFrame({"control": "real", "graph": "phate", "resolution": list(counts),
+                  "clusters mean": list(counts.values())}).to_csv(d / "sweep_summary.csv", index=False)
+
+
+def test_sweep_inside_range_no_warning(tmp_path):
+    from spacr import ops_cluster_search as ocs
+    _sweep(tmp_path, {5: 100, 10: 200, 20: 300})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        res, rec = ocs._sweep_resolution_record(str(tmp_path), 210)
+    assert res == 10 and rec["resolution_bracketed"] is True
+
+
+def test_sweep_outside_range_warns_and_records(tmp_path):
+    from spacr import ops_cluster_search as ocs
+    _sweep(tmp_path, {5: 100, 10: 200, 20: 300})
+    with pytest.warns(RuntimeWarning, match="does not reach"):
+        res, rec = ocs._sweep_resolution_record(str(tmp_path), 900)
+    assert res == 20 and rec == {"resolution_bracketed": False, "target": 900,
+                                 "reached_resolution": 20.0, "reached_count": 300.0}
