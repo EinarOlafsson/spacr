@@ -185,3 +185,23 @@ def test_search_stays_off_by_default():
     from spacr import ops_settings as OS
     assert OS.OPS_DEFAULTS["ops_cluster_search_enabled"] is False
     assert OS.OPS_DEFAULTS["ops_cluster_search_apply"] is False
+
+
+# ------------------------------------------------------------------------------------------ installed extras are scored
+# spacr[cluster]: when the optional package imports, its rows are run and scored, not skipped (skips in envs without it)
+@pytest.mark.parametrize("name,kind,modules", [("mde", "map", ("pymde", "torch")), ("pacmap", "map", ("pacmap",)),
+                                               ("trimap", "map", ("trimap",)),
+                                               ("infomap", "clustering", ("infomap",))])
+def test_an_installed_optional_package_is_scored_not_skipped(fx, tmp_path, name, kind, modules):
+    for mod in modules:
+        pytest.importorskip(mod)
+    grid = {**GRID, "inputs": ["whitened"], "methods": ["leiden_cpm"] + (["infomap"] if kind == "clustering" else []),
+            "maps": ["umap"] + ([name] if kind == "map" else [])}
+    out = cs.run_search({"whitened": fx["X"]}, fx["kb"], grid, str(tmp_path), workers=1, seed=0,
+                        log=lambda *a: None, names=fx["names"])
+    G = out["grid"]
+    rows = G[(G["method"] == name) & (G["kind"] == kind)]
+    assert len(rows) >= 1 and rows["skipped_reason"].isna().all(), rows["skipped_reason"].tolist()
+    score = "pair_auc_dev" if kind == "map" else "combined_dev"
+    assert rows[score].notna().all()
+    assert name not in out["info"]["skipped"]
