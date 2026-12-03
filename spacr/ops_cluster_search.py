@@ -272,7 +272,14 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
     say(f"cluster search: {len(names)} genes, {info_inputs['control_rows']} control rows "
         f"(whitening on {info_inputs['whiten_reference']}), {kb.coverage()['dev_pairs_total']} development pairs, "
         f"{kb.coverage()['dev_groups_total']} development groups")
-    result = cs.run_search(inputs, kb, options["grid"], out_dir, workers=options["workers"],
+    from .resource_log import _guard_workers
+
+    # spacr.cluster_search stays free of spaCR imports, so its pool is
+    # clamped here: each worker loads the inputs as float64.
+    workers = max(1, int(_guard_workers(
+        "cluster_search", options["workers"],
+        sum(int(np.asarray(a).size) * 8 for a in inputs.values()))))
+    result = cs.run_search(inputs, kb, options["grid"], out_dir, workers=workers,
                            budget_minutes=options["budget_minutes"], max_genes=options["max_genes"],
                            seed=options["seed"], log=say, map_inputs=map_inputs, names=names, record=record)
     outputs = {"cluster_search_grid": os.path.join(out_dir, "hyperparameter_grid.csv"),

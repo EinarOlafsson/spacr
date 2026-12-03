@@ -392,6 +392,19 @@ def _flag(settings: Mapping[str, Any], key: str) -> bool:
 _STATE: Dict[str, Any] = {}
 
 
+def _state_bytes(state: Mapping[str, Any]) -> int:
+    """On-disk bytes of the stored caches a sweep reads, the RAM guard's unit."""
+    import os
+
+    total = 0
+    for path in state.get("paths") or ():
+        try:
+            total += os.path.getsize(path)
+        except (OSError, TypeError):
+            continue
+    return total
+
+
 def _shard(job):
     """Revote one shard of the fields over some axes; the tallies of its fields.
 
@@ -510,10 +523,18 @@ def run_auto_genotype(paths: Sequence[str], rule: Mapping[str, Any], library: An
         global _STATE
         _STATE = state
         jobs = [(i, moved) for i in range(len(bounds))]
+        workers_now = count
         if count > 1:
+            from .resource_log import _guard_workers
+
+            # A forked worker shares the stored caches; each copy-on-write
+            # shard costs about its share of the caches' bytes.
+            workers_now = max(1, int(_guard_workers(
+                "ops_auto_genotype", count, _state_bytes(state) // max(1, len(bounds)))))
+        if workers_now > 1:
             from multiprocessing import get_context
 
-            with get_context("fork").Pool(count) as pool:
+            with get_context("fork").Pool(workers_now) as pool:
                 parts = pool.map(_shard, jobs, chunksize=1)
         else:
             parts = [_shard(job) for job in jobs]

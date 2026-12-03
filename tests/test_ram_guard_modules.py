@@ -149,6 +149,10 @@ GUARDED = [
     ('spacr.power_ops', 'scan_ops_designs', '"ops_power_sim"'),
     ('spacr.image_store', 'run_fields', '"image_store"'),
     ('spacr.crop_store', '_writer_pool', "'crop_writer'"),
+    # spacr.cluster_search is standalone (no spaCR imports, item 1123); its
+    # pool is clamped by the spaCR phase that calls it.
+    ('spacr.ops_cluster_search', 'cluster_search_phase', '"cluster_search"'),
+    ('spacr.ops_auto_genotype', 'run_auto_genotype', '"ops_auto_genotype"'),
 ]
 
 
@@ -186,7 +190,8 @@ def test_every_pool_site_is_listed():
                 isinstance(call.func, ast.Attribute) and call.func.attr == 'Pool')
     }
     assert factories == {'Pool', '_parallel_pool', '_parallel_process_executor'}
-    assert sites <= listed | {'example_archives', '_mask_workers', 'resource_log'}
+    assert sites <= listed | {'example_archives', '_mask_workers', 'resource_log',
+                              'cluster_search'}
 
 
 def test_classical_segmentation_starts_only_the_safe_count(monkeypatch):
