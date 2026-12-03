@@ -452,10 +452,10 @@ def test_concatenate_channel_batches_fields_into_channel_stack(
                 np.save(src / name, np.full(shape, fill, np.uint16))
         return build
 
-    def reverse(seq):
-        seq.sort(key=os.path.basename, reverse=True)
-
     six = {f"plate1_A01_{i}.npy": ((4, 5, 3), 10 + i) for i in range(6)}
+    from spacr._mask_batches import _field_order
+    seeded = _field_order(sorted(six), {"randomize": True})
+    assert seeded != sorted(six)
     cases = [
         # id, files, kwargs, shuffle double, {npz: (shape, names, first px)}
         ("batches of two", {f"plate1_A01_{i}.npy": ((3, 3, 2), i)
@@ -468,11 +468,14 @@ def test_concatenate_channel_batches_fields_into_channel_stack(
                                      "tall.npy": ((14, 8, 3), 9)},
          {"channels": [0, 2], "batch_size": 100}, None,
          {"stack_0.npz": ((2, 14, 12, 2), None, None)}),
+        # Since 762e1d8255 the order is the shared seeded field shuffle
+        # (_mask_batches._field_order, mask_batch_seed 42), not the global
+        # random.shuffle, so the expected order is that function's.
         ("randomize shuffles, rows stay paired", six,
          {"channels": [0, 1, None], "batch_size": 100, "randomize": True},
-         reverse,
-         {"stack_0.npz": ((6, 4, 5, 2), sorted(six, reverse=True),
-                          [15, 14, 13, 12, 11, 10])}),
+         None,
+         {"stack_0.npz": ((6, 4, 5, 2), seeded,
+                          [10 + int(name[-5]) for name in seeded])}),
         ("timelapse writes one npz per field",
          {"plate1_A01_1_2.npy": ((8, 9, 3), 20),
           "plate1_A01_1_1.npy": ((8, 9, 3), 10)},
