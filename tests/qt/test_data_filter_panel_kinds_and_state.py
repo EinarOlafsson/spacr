@@ -37,6 +37,11 @@ class _FrameThatCannotBeWeakReferenced:
     def shape(self):
         return self._frame.shape
 
+    @property
+    def iloc(self):
+        # Columns are read by position since 2d64af60e0 (a repeated name is skipped).
+        return self._frame.iloc
+
     def __getitem__(self, name):
         return self._frame[name]
 
