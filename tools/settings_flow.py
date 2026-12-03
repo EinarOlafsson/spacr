@@ -1001,11 +1001,20 @@ def rst_for(data: dict, keys: Optional[List[str]] = None) -> str:
             if text.endswith("[UNRESOLVED]"):
                 lines.append(f"| {pad}``{text}``")
                 continue
+            # ONE LINK PER FUNCTION PER SECTION, in the tree too. Paths from
+            # different entry points share their trunk (spacr.ops_live ->
+            # spacr.ops_engine.run_ops -> ... for every OPS setting), and
+            # linking each repeat took the page from 12,560 cross-references
+            # to 31,506 on 2026-12-02 (item 1131), more than twice the
+            # docs-job ratchet. A repeat names the function in plain text;
+            # its first appearance in the same section is the link.
+            node = (f"``{text.rsplit('.', 1)[-1]}``" if text in linked
+                    else _link(text))
             linked.add(text)
             if reader:
-                lines.append(f"| {pad}{_link(text)} **-- reads it**")
+                lines.append(f"| {pad}{node} **-- reads it**")
             else:
-                lines.append(f"| {pad}{_link(text)}")
+                lines.append(f"| {pad}{node}")
         lines.append("")
         readers = sorted({h["function"] for h in reads[key]
                           if not _supplies_the_default(h["function"])})
