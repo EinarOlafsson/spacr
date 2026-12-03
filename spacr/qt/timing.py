@@ -282,6 +282,12 @@ def _the_spacr_frame(path: str) -> str:
         return path[len(_SPACR_ROOT):].replace(os.sep, "/")
     if "/spacr/" not in path:
         return ""
+    # The package's siblings in its own source tree (tests/, tools/) are not
+    # the package: a checkout at .../spacr/spacr/ otherwise named every test
+    # frame as spaCR's through the segment test below.
+    tree = os.path.dirname(_SPACR_ROOT.rstrip(os.sep)) + os.sep if _SPACR_ROOT else ""
+    if tree and tree != os.sep and path.startswith(tree):
+        return ""
     if _LIBRARY_DIRS and path.startswith(_LIBRARY_DIRS):
         return ""
     return path.split("/spacr/")[-1]
