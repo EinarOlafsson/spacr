@@ -155,6 +155,7 @@ def built_site(fixture_source):
 def _build_site(fixture_source, enabled, label, *, inventory_root=None):
     pytest.importorskip("sphinx")
     pytest.importorskip("autoapi")
+    pytest.importorskip("sphinx_design", reason="the fixture site loads the sphinx_design extension")
     source = fixture_source / f"docs-{label}"
     source.mkdir()
     templates = source / "templates"
