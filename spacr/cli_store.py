@@ -161,7 +161,9 @@ def _run_other(args) -> int:
     if command == "backfill-mitotic":
         verb = "would fill" if result["dry_run"] else "filled"
         lines = [f"{p['table']} {p['plate']}/{p['well']}: {verb} {p['filled']} of "
-                 f"{p['null_before']} null rows; {p['disagree']} called rows disagree"
+                 f"{p['null_before']} null rows of {p['rows']}; {p['disagree']} called rows "
+                 f"disagree; mitotic fraction "
+                 f"{'n/a' if p['fraction_after'] is None else format(p['fraction_after'], '.4f')}"
                  for p in result["parts"]]
         lines.append(f"{verb} {result['filled']} rows; {result['still_null']} "
                      f"still null; nothing else changed")

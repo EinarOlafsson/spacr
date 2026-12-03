@@ -1997,7 +1997,11 @@ def fill_key_column(project, column: str, values_of, *,
     :returns: ``{"parts": [...], "filled", "still_null", "disagree",
         "registered"}``; each part entry has ``table``, ``plate``,
         ``well``, ``rows``, ``null_before``, ``filled``, ``null_after``
-        and ``disagree`` (non-null rows whose stored value differs from
+        ``true_after`` (rows equal to 1 after the fill) and
+        ``fraction_after`` (``true_after`` over the non-null rows after the
+        fill, None when there are none; worked out from the values already
+        computed, so nothing more is held in memory), and ``disagree``
+        (non-null rows whose stored value differs from
         ``values_of``'s; they are kept).
     :raises StoreError: for a part with crops, or a part that would change
         beyond ``column``.
@@ -2057,8 +2061,13 @@ def fill_key_column(project, column: str, values_of, *,
             known = ~np.isnan(values)
             fill = missing & known
             merged = np.where(fill, values, stored)
+            called = ~np.isnan(merged)
+            true_after = int((merged[called] == 1).sum())
             entry = {"table": table, "plate": plate, "well": well,
                      "rows": int(old.num_rows),
+                     "true_after": true_after,
+                     "fraction_after": (true_after / int(called.sum())
+                                        if called.any() else None),
                      "null_before": int(missing.sum()),
                      "filled": int(fill.sum()),
                      "null_after": int(np.isnan(merged).sum()),
