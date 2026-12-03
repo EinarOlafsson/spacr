@@ -276,6 +276,12 @@ def convert_settings_dict_for_gui(settings):
         'ops_registration_precision': ('combo', ['float32', 'float64'], 'float32'),
         'ops_registration_backend': ('combo', ['gpu', 'cpu'], 'gpu'),
         'ops_decode_threshold_mode': ('combo', ['manual', 'auto', 'dataset'], 'auto'),
+        # Closed vocabularies with an alpha entry are dropdowns, so the alpha
+        # gate can hide that entry (items 1037 merge_safe, 1052 nucleus_first);
+        # a free-text box offered it to everyone.
+        'spanning_merge': ('combo', ['best_parent', 'merge', 'merge_safe'], 'best_parent'),
+        'ops_ph_spanning_merge': ('combo', ['best_parent', 'merge', 'merge_safe'], 'best_parent'),
+        'ops_read_assignment': ('combo', ['nucleus_reach', 'cell_mask', 'nucleus_first'], 'nucleus_reach'),
         'ops_decode_dataset_rule': ('combo', ['beat_reference', 'knee', 'target_gain'], 'beat_reference'),
         'ops_decode_auto_objective': ('combo', ['recall_at_fdr', 'f_score'], 'recall_at_fdr'),
         'ops_decode_auto_unreachable': ('combo', ['lowest_fdr', 'strictest'], 'lowest_fdr'),
