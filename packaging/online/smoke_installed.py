@@ -9,7 +9,21 @@ from pathlib import Path
 
 
 def _read_measure_result(database: Path) -> tuple[tuple[object, ...] | None, int]:
-    """Return the terminal run status and cell count, then release the DB."""
+    """Return the terminal run status and cell count, then release the DB.
+
+    Since S4 (095c41ca06) Measure writes a spaCR store, not measurements.db;
+    a project holding a legacy measurements.db is still read from it.
+    """
+    from spacr import measurement_store
+
+    if measurement_store.store_native(database):
+        from spacr.errors import read_run_status
+
+        runs = read_run_status(database)
+        last = runs[-1] if runs else None
+        status = ((last["status"], last["n_succeeded"], last["n_failed"])
+                  if last else None)
+        return status, len(measurement_store.read(database, "cell"))
     # sqlite3.Connection's context manager commits or rolls back but does not
     # close the handle.  Keeping it open is harmless when unlinking on POSIX,
     # but Windows refuses to remove measurements.db during temp-dir cleanup.
@@ -76,8 +90,10 @@ def main() -> int:
         )
         measure_crop(settings)
         database = layout.src / "measurements" / "measurements.db"
-        if not database.is_file():
-            raise RuntimeError("measure smoke run produced no measurements.db")
+        from spacr import measurement_store
+
+        if not (database.is_file() or measurement_store.store_native(database)):
+            raise RuntimeError("measure smoke run produced no measurements")
         status, cells = _read_measure_result(database)
         if status != ("complete", 1, 0) or cells < 1:
             raise RuntimeError(
