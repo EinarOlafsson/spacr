@@ -112,13 +112,16 @@ def test_a_float_that_a_spin_box_cannot_hold_exactly_is_not_a_change(panel):
 
 
 def test_a_stored_setting_comes_back_into_the_control(qtbot):
+    # Per-graph marker sizes left GRAPH_DEFAULTS with the shared graph style
+    # (9510143823: one marker size for every kind); label_top_n is still a
+    # volcano-only setting the panel offers.
     widget = FigureStylePreferences({"palette": "muted"},
-                                    {"volcano": {"marker_size": 40.0}})
+                                    {"volcano": {"label_top_n": 7}})
     qtbot.addWidget(widget)
     general, per_graph = widget.values()
 
     assert general["palette"] == "muted"
-    assert per_graph["volcano"]["marker_size"] == 40.0
+    assert per_graph["volcano"]["label_top_n"] == 7
 
 
 def test_reset_puts_every_control_back(qtbot):
@@ -160,13 +163,16 @@ def test_a_stored_value_the_package_no_longer_offers_is_kept(qtbot):
 def test_a_volcano_point_size_does_not_alter_the_plate_heatmaps(panel):
     """The instruction's own "HOW TO KNOW IT IS DONE", driven end to end
     through `resolve`."""
-    panel._kind_controls["volcano"]["marker_size"][1](44.0)
+    # Marker size is general-only since the shared graph style (9510143823),
+    # so the per-graph setting driven here is the volcano's threshold width.
+    panel._kind_controls["volcano"]["threshold_width"][1](2.5)
     general, per_graph = panel.values()
 
     volcano = resolve("volcano", general, per_graph)
     heatmap = resolve("plate_heatmap", general, per_graph)
 
-    assert volcano["marker_size"] == 44.0
+    assert volcano["threshold_width"] == 2.5
+    assert "threshold_width" not in heatmap
     assert heatmap["marker_size"] == GENERAL_DEFAULTS["marker_size"]
 
 
@@ -181,14 +187,15 @@ def test_changing_the_general_palette_reaches_every_graph_kind(panel):
 
 
 def test_a_per_graph_setting_beats_the_general_one(panel):
+    # The panel offers marker size only as a general setting since the shared
+    # graph style (9510143823); a stored per-graph value still wins in resolve.
     panel._general_controls["marker_size"][1](30.0)
     panel._kind_controls["histogram"]["log_y"][1](True)
-    panel._kind_controls["scatter"]["marker_size"][1](5.0)
     general, per_graph = panel.values()
+    per_graph = {**per_graph, "scatter": {"marker_size": 5.0}}
 
     assert resolve("scatter", general, per_graph)["marker_size"] == 5.0
-    assert resolve("residuals", general, per_graph)["marker_size"] == \
-        GRAPH_DEFAULTS["residuals"]["marker_size"]
+    assert resolve("residuals", general, per_graph)["marker_size"] == 30.0
     assert resolve("histogram", general, per_graph)["log_y"] is True
 
 
@@ -242,14 +249,14 @@ def test_saving_the_dialog_writes_the_style_through(qtbot, monkeypatch,
     qtbot.addWidget(dialog)
     panel = dialog.findChildren(FigureStylePreferences)[0]
     panel._general_controls["palette"][1]("muted")
-    panel._kind_controls["volcano"]["marker_size"][1](44.0)
+    panel._kind_controls["volcano"]["label_top_n"][1](12)
 
     box = dialog.findChildren(QDialogButtonBox)[0]
     box.button(QDialogButtonBox.Save).click()
 
     assert preferences_module.get_figure_style()["palette"] == "muted"
     assert preferences_module.get_figure_style_per_graph()["volcano"][
-        "marker_size"] == 44.0
+        "label_top_n"] == 12
 
 
 # --------------------------------------------------------------------------- #
@@ -377,14 +384,15 @@ def test_a_stored_transparent_comes_back_ticked(qtbot):
 
 
 def test_reset_untickss_transparent(qtbot):
-    widget = FigureStylePreferences({"background": "#FFFFFF"})
+    # The shipped ground is opaque white since the shared graph style
+    # (9510143823, GENERAL_DEFAULTS["background"] == "#FFFFFF"), so the box is
+    # seeded transparent and reset must untick it: a reset from the default to
+    # the default proves nothing.
+    widget = FigureStylePreferences({"background": "none"})
     qtbot.addWidget(widget)
-    assert not _transparent_box(widget).isChecked()
-    widget.reset()
-    # Reset goes back to the shipped default, which IS transparent, so the
-    # box comes back TICKED. It was seeded white here for that reason: a
-    # reset from the default to the default proves nothing.
     assert _transparent_box(widget).isChecked()
+    widget.reset()
+    assert not _transparent_box(widget).isChecked()
     assert widget.values() == ({}, {})
 
 

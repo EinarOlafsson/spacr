@@ -207,9 +207,11 @@ def test_a_loaded_style_reaches_the_house_style_too(prefs, tmp_path):
 def test_the_panel_takes_a_loaded_style(qtbot):
     panel = FigureStylePreferences()
     qtbot.addWidget(panel)
-    panel.apply_values({"font_size": 17.0}, {"volcano": {"marker_size": 44.0}})
+    # Per-graph marker sizes left the panel with the shared graph style
+    # (9510143823); label_top_n is a per-graph setting it still offers.
+    panel.apply_values({"font_size": 17.0}, {"volcano": {"label_top_n": 4}})
     assert panel.values() == ({"font_size": 17.0},
-                              {"volcano": {"marker_size": 44.0}})
+                              {"volcano": {"label_top_n": 4}})
 
 
 def test_a_setting_the_file_omits_goes_back_to_the_default(qtbot):

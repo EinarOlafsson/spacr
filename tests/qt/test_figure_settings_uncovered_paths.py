@@ -1169,7 +1169,10 @@ def test_an_explicit_background_unticks_transparent_and_shows_the_colour(
     row = _row(panel, fs.style_setting_label("background"))
     box = row.findChild(QCheckBox)
     button = row.findChild(QPushButton)
-    assert box.isChecked(), "the package default ground is transparent"
+    panel.apply_values({"background": "none"}, {})
+    # The package default ground is opaque white since the shared graph style
+    # (9510143823), so transparency is seeded here before it is unticked.
+    assert box.isChecked(), "a transparent ground ticks the box"
     assert not button.isEnabled()
 
     panel.apply_values({"background": "#204060"}, {})
@@ -1187,7 +1190,8 @@ def test_an_explicit_background_unticks_transparent_and_shows_the_colour(
     assert panel.values()[0]["background"] == "wisteria"
 
     panel.apply_values({}, {})
-    assert box.isChecked(), "the default puts the transparent ground back"
+    assert not box.isChecked(), "the default puts the opaque house ground back"
+    assert button.isEnabled()
 
 
 def test_a_choice_the_package_does_not_offer_leaves_the_control_alone(panel):
