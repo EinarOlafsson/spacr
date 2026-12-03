@@ -7002,6 +7002,18 @@ def _readme_picker_links_to_index(readme: str) -> bool:
         def unknown_decl(self, data):
             self.valid = False
 
+        # Newer html.parser releases (the 2025 security fixes) parse ``<![...]>`` as a bogus comment
+        # rather than an unknown declaration, so a comment, a declaration or
+        # a processing instruction inside the picker is refused as well.
+        def handle_comment(self, data):
+            self.valid = False
+
+        def handle_decl(self, decl):
+            self.valid = False
+
+        def handle_pi(self, data):
+            self.valid = False
+
     picker = Picker()
     try:
         picker.feed(raw.group("html"))
