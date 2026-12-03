@@ -13,7 +13,7 @@ import tifffile
 
 from spacr import core, io
 from spacr.zstack import UnknownAnisotropyError
-from tests.conftest import MISSING_CHANNEL_AXIS, check_cellpose_eval_call
+from tests.conftest import MISSING_CHANNEL_AXIS, check_cellpose_eval_call, merged_field_arrays
 from tests.test_cov_object_masks_sam import fake_model
 from tests.test_watch_folder_and_analyse import MASK
 from tests.test_watch_timelapse_series_f548 import _converted_series
@@ -725,15 +725,19 @@ def test_real_mask_pipeline_receives_each_native_volume_with_z_axis(
         return labels, None, None
 
     monkeypatch.setattr(model_class, 'eval', volume_eval)
+    # Read the first planes before the run: since item 0aj Mask Generation
+    # files the originals away and writes merged fields to fov.ome.zarr.
+    raw_planes = {time: tifffile.imread(source / next(
+        row['target'] for row in rows if int(row['t']) == time
+        and int(row['z']) == 1 and int(row['channel']) == 1)) for time in (1, 2)}
     core.preprocess_generate_masks(_settings(source, cell_channel=None))
     assert len(seen) == 2
+    fields = merged_field_arrays(source)
     for time, converted in enumerate(seen, start=1):
-        raw_first = tifffile.imread(source / next(
-            row['target'] for row in rows if int(row['t']) == time
-            and int(row['z']) == 1 and int(row['channel']) == 1))
+        raw_first = raw_planes[time]
         assert np.array_equal(converted[0, :, :, 0] > converted[0, :, :, 0].min(),
                               raw_first > raw_first.min())
-        merged = np.load(source / f'merged/plate1_A01_1_{time}.npy')
+        merged = fields[f'plate1_A01_1_{time}.npy']
         assert merged.shape == (2, 64, 64, 3)
         np.testing.assert_array_equal(merged[0, :, :, 0], raw_first)
         assert np.count_nonzero(merged[..., -1]) > 0
