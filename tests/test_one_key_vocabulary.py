@@ -347,7 +347,9 @@ def test_the_sql_column_list_is_canonical_too(tmp_path):
 #: `spacr.store` (unified store S7).
 #: 73 -> 68 on 2026-11-24: `anndata_export`, `cell_montage`, `lineage` and
 #: `notebook_export` read through `spacr.store` (unified store S7b).
-DIRECT_READER_CEILING = 68
+#: 68 -> 67 on 2026-12-02: the reads of annotation_audit, ops_cluster_search and
+#: ops_decode_qc_panels, new since, go through spacr.tabular.read_table.
+DIRECT_READER_CEILING = 67
 
 _DIRECT_READER = re.compile(r"pd\.read_csv\(|pd\.read_sql")
 
