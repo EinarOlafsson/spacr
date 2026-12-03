@@ -17,6 +17,7 @@ from spacr import _mask_tracing as tracing
 from spacr import ops_engine
 from spacr.ops_run_infra import FieldStager
 from tests.test_ops_phenotype_run_v2 import PLATE, SETTINGS, _placed, _write_tiles
+from tests.conftest import MISSING_CHANNEL_AXIS, check_cellpose_eval_call
 
 pytest.importorskip('pyarrow')
 

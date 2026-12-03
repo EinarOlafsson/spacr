@@ -39,7 +39,9 @@ def test_05_store_validates_with_ome_zarr_models(tmp_path):
 
     store = tmp_path / "a.ome.zarr"
     _write(store, "0.5")
-    Image.from_zarr(zarr.open_group(str(store), mode="r"))
+    image = Image.from_zarr(zarr.open_group(str(store), mode="r"))
+    axes = [axis.name for axis in image.attributes.ome.multiscales[0].axes]
+    assert axes == ["c", "y", "x"]
 
 
 def test_old_05_store_without_dimension_names_still_reads(tmp_path):
