@@ -122,9 +122,14 @@ def _nested(name):
 # ===========================================================================
 
 def test_radar_plot_helper_draws_a_closed_polar_loop():
-    """``create_extended_radar_plot`` builds a filled polar axes whose ticks
-    are the labels it was handed. Both call sites are commented out, so the
-    helper is rebuilt from its code object."""
+    """``create_extended_radar_plot`` draws the values it was handed, one per
+    label. Both call sites are commented out, so the helper is rebuilt from
+    its code object.
+
+    Since the shared QC-view styling (a18cc405b6) the legacy radar is drawn
+    as categorical scalar estimates -- one bar per label at its value -- with
+    the title kept as the figure caption, instead of a filled polar loop.
+    """
     radar = _nested("create_extended_radar_plot")
 
     values = [0.4, 0.3, 0.2]
@@ -133,18 +138,11 @@ def test_radar_plot_helper_draws_a_closed_polar_loop():
     axes = [ax for num in plt.get_fignums() for ax in plt.figure(num).axes]
     assert len(axes) == 1
     ax = axes[0]
-    assert ax.name == "polar"
-    assert ax.get_title() == "SHAP by compartment"
     assert [t.get_text() for t in ax.get_xticklabels()] == \
         ["cell", "nucleus", "pathogen"]
-    # the loop is closed: 4 points for 3 labels, first == last
-    (line,) = ax.lines
-    xs, ys = line.get_xydata().T
-    assert len(ys) == 4
-    assert ys[0] == pytest.approx(ys[-1] if len(set(values)) > 1 else values[0])
-    assert list(ys[:3]) == pytest.approx(values)
-    assert xs[0] == pytest.approx(0.0)
-    assert len(ax.patches) == 1, "the area under the curve is filled"
+    assert [patch.get_height() for patch in ax.patches] == pytest.approx(values)
+    notes = [entry["label"] for entry in getattr(ax, "_spacr_legend_entries", ())]
+    assert "SHAP by compartment" in notes
 
 
 def test_comparison_columns_default_to_the_four_spacr_compartments():
