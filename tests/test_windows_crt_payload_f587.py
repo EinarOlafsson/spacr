@@ -89,7 +89,11 @@ def staged(crt, tmp_path, monkeypatch):
     runtime.mkdir(mode=0o700)
     (runtime / 'pyvenv.cfg').write_text('include-system-site-packages = false\n', encoding='utf-8')
     destination = runtime / 'Lib/site-packages/torch/lib'
-    destination.mkdir(parents=True, mode=0o700)
+    # Every level private: mkdir(parents=True) gives the parents the umask's
+    # mode, which a group-writable umask (002) makes non-private.
+    for level in ('Lib', 'Lib/site-packages', 'Lib/site-packages/torch',
+                  'Lib/site-packages/torch/lib'):
+        (runtime / level).mkdir(mode=0o700)
     return payload, destination
 
 
