@@ -53,6 +53,19 @@ def _scores_csv(path, n=60, well=True, column="pred"):
     return str(path)
 
 
+def _assert_reading(got, expected):
+    """Compare a reading key by key: numbers approximately, lists exactly.
+
+    pytest 9.2 refuses approx() on a mapping holding a list (``trouble``).
+    """
+    assert set(got) == set(expected)
+    for key, want in expected.items():
+        if isinstance(want, (int, float)) and not isinstance(want, bool):
+            assert got[key] == pytest.approx(want), key
+        else:
+            assert got[key] == want, key
+
+
 def test_read_the_counts_measures_the_design_or_says_why_not(
         tmp_path, monkeypatch, subtests):
     """Plates, wells, guides, genes and fractions, or the sentence explaining their absence."""
@@ -125,7 +138,7 @@ def test_read_the_counts_measures_the_design_or_says_why_not(
                     mp.setattr(cell_montage, "fractions_from_counts",
                                fractions_double)
                 got = read_the_counts(paths())
-            assert got == pytest.approx(expected)
+            _assert_reading(got, expected)
 
     with subtests.test(msg="a table that will not parse names the reason"):
         got = read_the_counts([str(junk)])
@@ -235,7 +248,7 @@ def test_read_the_response_measures_the_response_or_says_why_not(
                     got = read_the_response([six_wells])
             else:
                 got = call()
-            assert got == pytest.approx(expected)
+            _assert_reading(got, expected)
 
 
 def _qc_file(folder, payload, nested=True):
