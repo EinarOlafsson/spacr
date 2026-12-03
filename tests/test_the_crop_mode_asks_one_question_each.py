@@ -1,4 +1,4 @@
-"""Three crop modes, and each asks only what its own route needs.
+"""Four crop modes (three until the OME-Zarr store), and each asks only what its own route needs.
 
 The Cells tab cuts pictures three ways: from crops already written to
 disk, from a merged array located by a labelled plane, or from a merged
@@ -14,7 +14,7 @@ from __future__ import annotations
 import pytest
 
 from spacr import picture_settings as ps
-from spacr.crops import LOAD_IMAGES, STREAM_FROM_DB, STREAM_IMAGES
+from spacr.crops import LOAD_IMAGES, OME_ZARR_IMAGES, STREAM_FROM_DB, STREAM_IMAGES
 
 
 def _values(offered):
@@ -29,8 +29,10 @@ def test_all_three_modes_are_offered():
     no amount of filling in the database settings could reach a mode the
     user could not pick.
     """
+    # 649ebb8aca added the OME-Zarr crop store as a fourth mode, first as
+    # the default.
     assert _values(ps.offered_values("crop_source")) == [
-        LOAD_IMAGES, STREAM_IMAGES, STREAM_FROM_DB]
+        OME_ZARR_IMAGES, LOAD_IMAGES, STREAM_IMAGES, STREAM_FROM_DB]
 
 
 @pytest.mark.parametrize("mode, live", [
