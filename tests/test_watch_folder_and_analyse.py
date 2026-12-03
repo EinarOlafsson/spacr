@@ -338,8 +338,11 @@ def _rows(db, table):
     with store_sql.connect(db) as connection:
         columns = [row[1] for row in connection.execute(
             f'PRAGMA table_info("{table}")')]
-        kept = [column for column in columns
-                if column not in ("file_name", "path_name", "png_path")]
+        # By name: a spaCR store table keeps its columns in the order its
+        # writers added them (a watch run adds the classifier columns before
+        # the partition ones), and the order is not what is compared.
+        kept = sorted(column for column in columns
+                      if column not in ("file_name", "path_name", "png_path"))
         listed = ", ".join(f'"{column}"' for column in kept)
         rows = connection.execute(f'SELECT {listed} FROM "{table}"').fetchall()
     return kept, sorted(rows, key=repr)
@@ -358,9 +361,9 @@ def test_batch_watch_row_comparison_keeps_pathogen_measurements(tmp_path):
                                ("plate1", f"location{index}.npy", str(path),
                                 f"crop{index}.png", 1.25, 2.5))
     columns, rows = _rows(databases[0], "cell")
-    assert columns == ["plateID", "cell_centre_to_pathogen_surface",
-                       "cell_channel_0_distance_to_pathogen"]
-    assert rows == [("plate1", 1.25, 2.5)]
+    assert columns == ["cell_centre_to_pathogen_surface",
+                       "cell_channel_0_distance_to_pathogen", "plateID"]
+    assert rows == [(1.25, 2.5, "plate1")]
     assert _rows(databases[0], "cell") == _rows(databases[1], "cell")
     with store_sql.connect(databases[1]) as connection:
         connection.execute("UPDATE cell SET cell_channel_0_distance_to_pathogen = 7.5")
