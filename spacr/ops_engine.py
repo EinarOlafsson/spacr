@@ -16778,6 +16778,11 @@ def run_ops(settings: Mapping[str, Any], *,
                    and p not in ("decode_qc", "compare_calls")]
     only_qc = set(phases) <= {"decode_qc", "compare_calls"}
     well_list = [] if only_qc else list(chosen)
+    if not well_phases and phenotype_index and not sequencing:
+        # Item 1134: plate-level phases only (flat-field maps ...) do no work
+        # on a well without tiles; it gets no folder and no report, so a later
+        # redo of that well is not blocked by an empty one.
+        well_list = [w for w in well_list if w in phenotype_index]
     for well_number, well in enumerate(well_list, start=1):
         folder = os.path.join(destination, well)
         report_path = os.path.join(folder, "ops_report.json")
