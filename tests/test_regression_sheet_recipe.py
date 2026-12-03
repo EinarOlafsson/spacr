@@ -72,6 +72,13 @@ def test_standalone_sheet_preserves_numeric_panels_and_complete_source(
             assert after.get_position().bounds == pytest.approx(before.get_position().bounds)
             assert len(after.patches) == len(before.patches)
             for original, recreated in zip(before.patches, after.patches):
+                assert type(recreated) is type(original)
+                if not hasattr(original, "get_x"):
+                    # Since the shared graph style (9510143823) some panels
+                    # draw path patches; their outline is the geometry.
+                    np.testing.assert_allclose(recreated.get_path().vertices,
+                                               original.get_path().vertices)
+                    continue
                 assert recreated.get_x() == pytest.approx(original.get_x())
                 assert recreated.get_height() == pytest.approx(original.get_height())
                 assert recreated.get_width() == pytest.approx(original.get_width())
