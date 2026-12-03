@@ -7248,6 +7248,9 @@ def _read_db(db_loc, tables):
 
     from .tabular import _backend_of, read_database
 
+    if isinstance(db_loc, bytes):
+        # A bytes path is a file path like any other (os.fsencode of one).
+        db_loc = os.fsdecode(db_loc)
     backend = _backend_of(db_loc)
     if backend != 'postgres' and isinstance(db_loc, (str, os.PathLike)):
         db_loc = os.path.abspath(
