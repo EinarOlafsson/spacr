@@ -61,21 +61,28 @@ def test_a_mask_whose_header_cannot_be_read_again_is_generated_again(
                                    resume=True)
     assert names == [] and len(kept) == 0
 
+    # Validation reads the header through spacr.resume; the shape check that
+    # follows reads it again through spacr.image_store._mask_header (the one
+    # mask reader since 0aj P2, 1ea7d44f4d). The file vanishes in between.
+    import spacr.image_store as image_store
     real = resume.read_npy_header
     reads = []
 
-    def vanishes_after_validation(path):
-        reads.append(path)
-        if len(reads) > 1:
-            raise OSError(f"{path} was replaced while it was read")
+    def validated(path):
+        reads.append(("validate", path))
         return real(path)
 
-    monkeypatch.setattr(resume, "read_npy_header", vanishes_after_validation)
+    def vanished(path):
+        reads.append(("shape", path))
+        raise OSError(f"{path} was replaced while it was read")
+
+    monkeypatch.setattr(resume, "read_npy_header", validated)
+    monkeypatch.setattr(image_store, "_mask_header", vanished)
     kept, names = sio._check_masks(batch, ["a.npy"], str(tmp_path),
                                    resume=True)
     assert names == ["a.npy"]
     assert len(kept) == 1
-    assert len(reads) == 2
+    assert [kind for kind, _ in reads] == ["validate", "shape"]
 
 
 def _dm4_reader(body: bytes) -> sio._DMReader:

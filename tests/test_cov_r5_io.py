@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import types
 
 import numpy as np
 import pandas as pd
@@ -263,7 +264,9 @@ def test_without_a_file_metadata_filter_every_crop_is_selected(tmp_path):
     checked against the same table.
     """
     db = _png_list_db(tmp_path / "m.db", _crop_rows())
-    source = object()          # only stored on the refs, never called here
+    # Only its kind is read (OME-Zarr sources take another branch since
+    # 649ebb8aca); it is stored on the refs and never called here.
+    source = types.SimpleNamespace(kind='merged')
 
     every = IO._dataset_crop_refs(db, source, {}, 'cell', verbose=False)
     assert [ref.name for ref in every] == ['plate1_A01_1_o1.png',
@@ -283,7 +286,7 @@ def test_a_source_with_no_database_contributes_no_crops(tmp_path):
     that was never measured. It has to contribute nothing and let the others
     through, rather than taking the whole dataset build down.
     """
-    source = object()
+    source = types.SimpleNamespace(kind='merged')
     assert IO._dataset_crop_refs(str(tmp_path / "absent.db"), source, {},
                                  'cell', verbose=False) == []
 
