@@ -49,6 +49,12 @@ def _assert_archived(stamp, table, rows, columns):
     frame = frame[list(columns)]
     expected = pd.DataFrame(rows, columns=frame.columns)
     frame = frame.astype({c: 'float32' for c in frame.columns if frame[c].dtype == 'float16'})
+    # pandas 3 reads text and all-null columns as its str dtype with NaN where
+    # pandas 2 gave object with None; compare both as object with None
+    for side in (frame, expected):
+        for column in side.columns:
+            if pd.api.types.is_string_dtype(side[column].dtype) and side[column].dtype != object:
+                side[column] = side[column].astype(object).where(side[column].notna(), None)
     order = [c for c in frame.columns if frame[c].dtype.kind in 'iuOUb']
     pd.testing.assert_frame_equal(
         frame.sort_values(order, ignore_index=True),
