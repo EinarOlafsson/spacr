@@ -13,7 +13,6 @@ Everything here is CPU-only, offline and uses Agg-backed matplotlib.
 from __future__ import annotations
 
 import os
-import sqlite3
 
 import numpy as np
 import pandas as pd
@@ -644,14 +643,26 @@ def test_velocities_and_well_summary_report_per_track_and_per_well_motility(
 # _save_measurements_and_well_summary
 # ---------------------------------------------------------------------------
 
-def _tables(con):
-    return {
-        r[0]
-        for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
-    }
+def _tables(db_path):
+    """The project's tables, read the way spaCR reads them.
+
+    Since S4 (79dae56f9d) a fresh project writes these tables into its spaCR
+    store, so they are read through :mod:`spacr.measurement_store`, which
+    answers for a store project and for a legacy ``measurements.db`` alike.
+    """
+    from spacr import measurement_store
+
+    return set(measurement_store.tables(db_path))
+
+
+def _read(db_path, table):
+    from spacr import measurement_store
+
+    return measurement_store.read(db_path, table)
 
 
 def _save_with_well_summary(src):
+    from spacr import measurement_store
     from spacr.timelapse import _save_measurements_and_well_summary
 
     all_df = pd.DataFrame(
@@ -666,39 +677,32 @@ def _save_with_well_summary(src):
     assert meas_dir == os.path.join(str(src), "measurements")
     assert os.path.isdir(meas_dir)
     assert db_path == os.path.join(meas_dir, "measurements.db")
-    assert os.path.isfile(db_path)
-    con = sqlite3.connect(db_path)
-    try:
-        assert {"motility", "motility_well_motility"} <= _tables(con)
-        assert pd.read_sql("SELECT * FROM motility", con)["value"].tolist() == [1.5, 2.5]
-        got_well = pd.read_sql("SELECT * FROM motility_well_motility", con)
-        assert got_well["n_tracks"].tolist() == [3]
-        assert got_well["velocity_unit"].tolist() == ["px/frame"]
-        observed = (os.path.basename(meas_dir), os.path.basename(db_path),
-                    sorted(_tables(con)), pd.read_sql("SELECT * FROM motility", con)["value"].tolist(),
-                    got_well["n_tracks"].tolist(), got_well["velocity_unit"].tolist())
-    finally:
-        con.close()
-    return observed
+    assert measurement_store.exists(db_path)
+    tables = _tables(db_path)
+    assert {"motility", "motility_well_motility"} <= tables
+    assert _read(db_path, "motility")["value"].tolist() == [1.5, 2.5]
+    got_well = _read(db_path, "motility_well_motility")
+    assert got_well["n_tracks"].tolist() == [3]
+    assert got_well["velocity_unit"].tolist() == ["px/frame"]
+    return (os.path.basename(meas_dir), os.path.basename(db_path),
+            sorted(tables), _read(db_path, "motility")["value"].tolist(),
+            got_well["n_tracks"].tolist(), got_well["velocity_unit"].tolist())
 
 
 def _save_without_well_summary(src):
+    from spacr import measurement_store
     from spacr.timelapse import _save_measurements_and_well_summary
 
     (src / "measurements").mkdir(parents=True)   # already-existing dir is fine
     meas_dir, db_path = _save_measurements_and_well_summary(
         pd.DataFrame({"a": [1, 2, 3]}), pd.DataFrame(), str(src), "tracks"
     )
-    assert os.path.isfile(db_path)
-    con = sqlite3.connect(db_path)
-    try:
-        tables = _tables(con)
-        assert "tracks" in tables
-        assert "tracks_well_motility" not in tables
-        assert pd.read_sql("SELECT * FROM tracks", con)["a"].tolist() == [1, 2, 3]
-        observed = (sorted(tables), pd.read_sql("SELECT * FROM tracks", con)["a"].tolist())
-    finally:
-        con.close()
+    assert measurement_store.exists(db_path)
+    tables = _tables(db_path)
+    assert "tracks" in tables
+    assert "tracks_well_motility" not in tables
+    assert _read(db_path, "tracks")["a"].tolist() == [1, 2, 3]
+    observed = (sorted(tables), _read(db_path, "tracks")["a"].tolist())
     assert meas_dir.endswith("measurements")
     return observed + (os.path.basename(meas_dir),)
 
@@ -712,17 +716,13 @@ def _save_replaces_existing_table(src):
     _, db_path = _save_measurements_and_well_summary(
         pd.DataFrame({"a": [9]}), pd.DataFrame(), str(src), "tracks"
     )
-    con = sqlite3.connect(db_path)
-    try:
-        got = pd.read_sql("SELECT * FROM tracks", con)
-    finally:
-        con.close()
+    got = _read(db_path, "tracks")
     assert got["a"].tolist() == [9]
     return got["a"].tolist()
 
 
 def _save_roundtrips_velocity_output(src):
-    """The two helpers compose: velocities -> sqlite tables."""
+    """The two helpers compose: velocities -> project tables."""
     from spacr.timelapse import (
         _compute_velocities_and_well_summary,
         _save_measurements_and_well_summary,
@@ -740,11 +740,7 @@ def _save_roundtrips_velocity_output(src):
     _meas_dir, db_path = _save_measurements_and_well_summary(
         df, well_df, str(src), "motility"
     )
-    con = sqlite3.connect(db_path)
-    try:
-        got = pd.read_sql("SELECT * FROM motility_well_motility", con)
-    finally:
-        con.close()
+    got = _read(db_path, "motility_well_motility")
     assert sorted(got["wellID"].tolist()) == ["A01", "A02"]
     assert set(got["velocity_unit"]) == {unit}
     assert got.set_index("wellID").loc["A02", "mean_velocity_all"] == pytest.approx(6.0)
