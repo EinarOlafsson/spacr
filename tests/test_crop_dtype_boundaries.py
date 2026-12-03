@@ -83,6 +83,9 @@ def _measure_settings(merged_dir, **over):
         "experiment": "exp", "n_jobs": 1, "test_mode": False,
         "cytoplasm": True, "cell_min_size": 1, "nucleus_min_size": 1,
         "pathogen_min_size": 1, "cytoplasm_min_size": 1,
+        # These checks are about the PNG crops; since 649ebb8aca (schema 949)
+        # crops default to the OME-Zarr store, so PNG is asked for by name.
+        "crop_image_format": "png",
     })
     s.update(over)
     return s
