@@ -901,7 +901,16 @@ _DEPRECATED_FIELD_OWNER_RULES = ("largest",)
 #: copy's own centroid measured to its own field's centre, so registration
 #: error between copies can name a field that is not the nearest; it
 #: reproduces runs made before settings schema 970.
-_FIELD_OWNER_CENTROIDS = ("linked", "per_copy")
+#: ``'linked_970'`` (deprecated) is ``'linked'`` as settings schema 970 to
+#: 1003 ran it: distances that differ only by float rounding were not ties,
+#: and the nearest field was chosen among the two nearest centres only.
+#: Since schema 1004 (item 1137) ``'linked'`` ranks distances rounded to
+#: :data:`_OWNER_TIE_PX`, so a cell equidistant from several fields goes to
+#: the lowest field id, and writes ``owner_fallback``.
+_FIELD_OWNER_CENTROIDS = ("linked", "linked_970", "per_copy")
+
+#: Distances, in well pixels, closer than this are a tie (item 1137).
+_OWNER_TIE_PX = 1e-6
 
 
 def _field_owner_rule(value) -> str:
@@ -962,7 +971,11 @@ def _nearest_centre_keys(cells, component, centres: Mapping[int,
         cut by the field edge, or it has no copy: a missed nucleus or a
         link that failed), the cell is still owned, by the nearest field
         that holds it whole, as before item 1026; ``nearest`` then differs
-        from the owner. With ``'per_copy'`` (before settings schema 970)
+        from the owner. Since schema 1004 (item 1137) centres within
+        :data:`_OWNER_TIE_PX` of the nearest are a tie, to the lowest
+        field id among all of them, and a cell without a finite centroid
+        has ``nearest`` -1; ``'linked_970'`` keeps the rule of schema
+        970 to 1003. With ``'per_copy'`` (before settings schema 970)
         ``key`` is each copy's own centroid to its own field's centre and
         ``nearest`` is None.
     """
@@ -999,14 +1012,25 @@ def _nearest_centre_keys(cells, component, centres: Mapping[int,
     if field_ids.size and count:
         field_xy = np.array([centres[int(s)] for s in field_ids],
                             float).reshape(-1, 2)
-        k = min(2, len(field_ids))
-        gap, index = cKDTree(field_xy).query(linked, k=k)
-        gap, index = gap.reshape(count, k), index.reshape(count, k)
-        best = index[:, 0]
-        if k == 2:
-            tie = (gap[:, 1] <= gap[:, 0]) & (index[:, 1] < index[:, 0])
-            best = np.where(tie, index[:, 1], best)
+        if centroid == "linked_970":
+            k = min(2, len(field_ids))
+            gap, index = cKDTree(field_xy).query(linked, k=k)
+            gap, index = gap.reshape(count, k), index.reshape(count, k)
+            best = index[:, 0]
+            if k == 2:
+                tie = (gap[:, 1] <= gap[:, 0]) & (index[:, 1] < index[:, 0])
+                best = np.where(tie, index[:, 1], best)
+        else:
+            k = min(8, len(field_ids))
+            gap, index = cKDTree(field_xy).query(linked, k=k)
+            gap, index = gap.reshape(count, k), index.reshape(count, k)
+            finite = np.isfinite(gap[:, 0])
+            tied = gap <= gap[:, :1] + _OWNER_TIE_PX
+            best = np.where(tied, index, len(field_ids)).min(axis=1)
+            best[~finite] = 0
         nearest = field_ids[best]
+        if centroid == "linked":
+            nearest[~np.isfinite(linked[:, 0])] = -1
     return key, nearest[component]
 
 
@@ -1225,6 +1249,15 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
         copy is ranked by) and, with the ``'linked'`` centroid,
         ``nearest_field`` (the field whose centre is nearest the cell, which
         is not the owner when that field holds no whole copy).
+        With the ``'linked'`` centroid (settings schema 1004, item 1137)
+        every physical cell has exactly one owner: distances equal to
+        within :data:`_OWNER_TIE_PX` go to the lowest field, then the
+        lowest label; a cell cut by the edge of every field that holds it
+        is owned by its copy in the field nearest its centroid; and
+        ``owner_fallback`` is True when the owner is not a whole copy in
+        ``nearest_field`` (that field holds no whole copy, or no copy is
+        whole). ``'linked_970'`` and ``'per_copy'`` reproduce earlier runs,
+        where a cell with no whole copy has no owner.
     """
     import pandas as pd
 
@@ -1266,8 +1299,19 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
         cells["centre_distance_px"] = distance
         if nearest is not None:
             cells["nearest_field"] = nearest
-        rank["key"] = distance
         eligible = np.asarray(cells["whole"], bool)
+        if centroid == "linked":
+            # Item 1137: equal distances up to float rounding are a tie, to
+            # the lowest field; a NaN distance ranks last, never first.
+            distance = np.round(np.asarray(distance, float), 6)
+            distance = np.where(np.isfinite(distance), distance, np.inf)
+            # Every physical cell has exactly one owner: a cell cut by the
+            # edge of every field that holds it is owned by its copy in the
+            # field nearest its centroid (flagged ``owner_fallback``).
+            has_whole = np.bincount(component[eligible],
+                                    minlength=count + 1)[component] > 0
+            eligible = eligible | ~has_whole
+        rank["key"] = distance
     else:
         rank["key"] = -cells["area"].to_numpy(float)
     order = rank[eligible].sort_values(["component", "key", "site", "label"],
@@ -1278,6 +1322,14 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
     cells = cells.merge(owners, on="component", how="left")
     cells["is_owner"] = ((cells["site"] == cells["owner_field"])
                          & (cells["label"] == cells["owner_label"]))
+    if rule == "nearest_centre" and centroid == "linked":
+        owner_whole = cells.loc[cells["is_owner"]].set_index("component")[
+            "whole"].astype(bool)
+        cut_owner = ~cells["component"].map(owner_whole).astype(
+            "boolean").fillna(False).to_numpy(bool)
+        cells["owner_fallback"] = (
+            (cells["owner_field"].to_numpy(float)
+             != cells["nearest_field"].to_numpy(float)) | cut_owner)
     if "area" in cells:
         owner_area = cells.loc[cells["is_owner"]].set_index("component")[
             "area"]
