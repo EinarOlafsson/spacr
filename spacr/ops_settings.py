@@ -202,6 +202,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_merge_small_nuclei_px": 0.0,
     "ops_ph_shared_cell_split": "off",
     "ops_ph_shared_cell_split_min_nucleus_px": 200.0,
+    "ops_ph_shared_cell_split_cellprob": False,
     "ops_drop_failed_fields": False,
     "ops_drop_nonfinite_rows": False,
     "ops_profile_normalisation": "robust_z",
@@ -668,7 +669,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_recomb_min_quality": None,
     "ops_insitu_preset": None,
     "ops_cluster_search_enabled": False,
-    "ops_cluster_search_inputs": ["whitened", "rescaled_whitened", "top50"],
+    "ops_cluster_search_inputs": ["whitened", "pca99", "rescaled_whitened", "top50"],
     "ops_cluster_search_methods": ["leiden", "leiden_cpm", "louvain", "infomap", "hdbscan", "brieflow_phate"],
     "ops_cluster_search_knn": [10, 15, 30],
     "ops_cluster_search_resolutions": None,
@@ -903,6 +904,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ph_merge_small_nuclei_px": (float, int),
     "ops_ph_shared_cell_split": str,
     "ops_ph_shared_cell_split_min_nucleus_px": (float, int),
+    "ops_ph_shared_cell_split_cellprob": bool,
     "ops_drop_failed_fields": bool,
     "ops_drop_nonfinite_rows": bool,
     "ops_profile_normalisation": str,
@@ -1598,6 +1600,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_ph_merge_small_nuclei_px",
         "ops_ph_shared_cell_split",
         "ops_ph_shared_cell_split_min_nucleus_px",
+        "ops_ph_shared_cell_split_cellprob",
         "ops_store_raw_masks",
     ],
     "Phenotype acquisitions": [
@@ -2521,9 +2524,11 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_ph_cellless_grow_min_nucleus_px":
         "(float) - Smaller nuclei are left without a cell: the fewest pixels a nucleus outside every cell may have for ops_ph_cellless_nuclei 'grow' to draw a cell around it. Smaller ones are probably debris and are listed in the pairing record as too_small. Pixels are counted as for ops_ph_merge_small_nuclei_px. Only read when ops_ph_cellless_nuclei is 'grow'. Default 200. Alpha.",
     "ops_ph_shared_cell_split":
-        "(str) - 'watershed' splits a cell that holds two or more nuclei of at least ops_ph_shared_cell_split_min_nucleus_px pixels between them, by a watershed seeded by those nuclei inside the cell outline, so each nucleus gets a cell of its own instead of the pairing keeping only the largest and dropping the others. Other cells are not changed. Smaller nuclei get no cell of their own and are listed in the pairing record (shared_cell_split, dropped) with a reason. Changes cell counts. Default 'off'. Alpha.",
+        "(str) - 'watershed' splits a cell holding two or more nuclei of at least ops_ph_shared_cell_split_min_nucleus_px pixels between them (a watershed seeded by those nuclei), so each gets its own cell. 'evidence' keeps a cut only between distinct nuclei: a nucleus-stain valley between them, centroids at least the field median nuclear diameter apart, and a cut crossing no nucleus; otherwise the cell stays whole (binucleate_or_lobed_kept) and the pairing record lists each cut's values. Other cells are not changed. Default 'off'. Alpha.",
+    "ops_ph_shared_cell_split_cellprob":
+        "(bool) - Also ask the cell model: with ops_ph_shared_cell_split 'evidence', keep the cell model's cell probability map of each field in memory and keep a cut only where that probability dips at least 1 logit below the cell's median along the cut, besides the nucleus-stain tests. Nothing is written to disk. A field paired again from stored masks has no map and uses the nucleus stain only. Only read when ops_ph_shared_cell_split is 'evidence'. Default False. Alpha.",
     "ops_ph_shared_cell_split_min_nucleus_px":
-        "(float) - Smaller nuclei stay in the cell without a part of their own: the fewest pixels a nucleus needs for ops_ph_shared_cell_split to give it its own cell. Smaller ones are probably fragments and are listed in the pairing record as below_min_nucleus_px. Only read when ops_ph_shared_cell_split is 'watershed'. Default 200. Alpha.",
+        "(float) - Smaller nuclei stay in the cell without a part of their own: the fewest pixels a nucleus needs for ops_ph_shared_cell_split to give it its own cell. Smaller ones are probably fragments and are listed in the pairing record as below_min_nucleus_px. Only read when ops_ph_shared_cell_split is 'watershed' or 'evidence'. Default 200. Alpha.",
     "ops_ph_extra_nuclei":
         "(str) - 'keep_all' keeps every nucleus of a cell that holds "
         "several (a binucleate cell) instead of only the largest: the "
@@ -5286,9 +5291,13 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(list) - The profile versions that are clustered: 'whitened' "
         "(the PCs whitened on the control rows, Brieflow's recipe), "
         "'rescaled_whitened' (every feature centred and scaled on the "
-        "control rows before the PCA, then whitened) and 'top50' (the "
-        "first 50 whitened PCs). Default ['whitened', 'rescaled_whitened', "
-        "'top50']. Alpha.",
+        "control rows before the PCA, then whitened), 'top50' (the "
+        "first 50 whitened PCs), 'pca99' (the Brieflow rule: PCs keeping "
+        "99 % of the variance, not whitened) and 'raw' (the profile "
+        "columns centred and scaled on the control rows, no PCA). A name "
+        "that is not built is skipped and recorded. Default ['whitened', 'pca99', "
+        "'rescaled_whitened', 'top50'] (ParaScape searches both the whitened and the unwhitened "
+        "99 % PCA). Alpha.",
     "ops_cluster_search_methods":
         "(list) - The clustering methods tried: leiden, leiden_cpm, "
         "louvain, infomap, hdbscan, brieflow_phate (Leiden on the PHATE "

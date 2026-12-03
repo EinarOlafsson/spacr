@@ -68,7 +68,8 @@ def test_whitened_input_has_identity_control_covariance(fx):
     inputs, map_inputs, target, info = ocs.build_inputs(rows, FEATURES, OS.ops_defaults({}))
     assert target.sum() == 600 and info["whiten_reference"] == "controls" and info["control_rows"] == 60
     assert info["reference_covariance_error"] < 0.05
-    assert set(inputs) == {"whitened", "rescaled_whitened", "top50"} and set(map_inputs) == {"pca99", "pca99_top50"}
+    assert set(inputs) == {"whitened", "rescaled_whitened", "top50", "pca99", "raw"}
+    assert set(map_inputs) == {"pca99", "pca99_top50"}
     assert inputs["top50"].shape[1] == min(50, inputs["whitened"].shape[1])
     assert all(len(v) == 600 for v in {**inputs, **map_inputs}.values())
 

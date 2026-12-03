@@ -1389,7 +1389,9 @@ def test_all_extra_is_exactly_the_union_of_what_it_aggregates():
     benchmark.
 
     ``cluster_search`` joined it with item 1123: infomap, pacmap, trimap and
-    pymde, the optional methods and maps of the OPS cluster search.
+    pymde, the optional methods and maps of the OPS cluster search;
+    ``cluster`` is its short name and must list the same packages
+    (``test_cluster_extra_is_the_cluster_search_extra``).
 
     ``attribution`` is deliberately NOT aggregated, and that is the
     interesting entry. torchcam declares ``numpy<2.0.0``; no numpy satisfying
@@ -1403,7 +1405,7 @@ def test_all_extra_is_exactly_the_union_of_what_it_aggregates():
     assert "all" in extras, "the `all` extra disappeared"
     aggregated = ("qt", "fractal", "tutorial", "trackastra", "ultrack",
                   "boosting", "plaque", "czi", "nd2", "lif", "zernike",
-                  "btrack", "anndata", "tem", "clustering", "cluster_search")
+                  "btrack", "anndata", "tem", "clustering", "cluster_search", "cluster")
     expected = set()
     for name in aggregated:
         assert name in extras, f"`all` claims to aggregate {name!r}, which is gone"
@@ -1413,6 +1415,15 @@ def test_all_extra_is_exactly_the_union_of_what_it_aggregates():
         f"{aggregated}.\n  only in all: {sorted(set(extras['all']) - expected)}"
         f"\n  missing from all: {sorted(expected - set(extras['all']))}"
     )
+
+
+def test_cluster_extra_is_the_cluster_search_extra():
+    """spacr[cluster] and spacr[cluster_search] install the same optional methods and maps (item 1123)."""
+    extras = _extras()
+    assert sorted(extras["cluster"]) == sorted(extras["cluster_search"])
+    names = {re.split(r"[<>=!;\[ ]", r, maxsplit=1)[0].lower() for r in extras["cluster"]}
+    assert {"pymde", "pacmap", "trimap", "infomap"} <= names
+    assert not names & {"torch", "graph-tool"}
 
 
 def test_format_reader_extras_exist():

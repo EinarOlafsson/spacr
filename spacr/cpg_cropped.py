@@ -756,6 +756,92 @@ def _merge_site(task: Mapping[str, Any]) -> Dict[str, Any]:
             "dtype": str(stack.dtype), "md5": meta["md5"]}
 
 
+def _plate_layout(settings: Mapping[str, Any]) -> bool:
+    """Whether ``ops_ph_store_layout`` asks for the plate store (item 1075); default False."""
+    from .ops_field_store import PLATE, ph_store_layout
+
+    return ph_store_layout(settings) == PLATE
+
+
+def _cpg_plate_store(destination: str, plate: str, plates: Sequence[str]) -> str:
+    """``<dst>/fov.ome.zarr`` for a one-plate run, else ``<dst>/<plate>/fov.ome.zarr``.
+
+    One plate store holds one plate, so a run over several plates keeps one per plate.
+    """
+    from .ops_field_store import plate_store_path
+
+    return plate_store_path(destination if len(plates) <= 1
+                            else os.path.join(destination, str(plate)))
+
+
+def _store_cpg_tables(destination: str, index: pd.DataFrame, missing: pd.DataFrame) -> None:
+    """Write the index and the missing-file list to the run's store (item 1075).
+
+    The tables ``ops_cpg_index`` and ``ops_cpg_missing`` go in the run's
+    spaCR store (``<dst_root>/measurements``), one part per plate and well,
+    through the OPS store writer; no ``cpg_index.csv`` or ``cpg_missing.csv``.
+    """
+    from .ops_store import _write_well
+
+    db = os.path.join(destination, "measurements.db")
+    for table, frame in (("ops_cpg_index", index), ("ops_cpg_missing", missing)):
+        if table == "ops_cpg_missing" and not len(frame):
+            continue
+        frame = frame.reset_index(drop=True)
+        for (plate, well), part in frame.groupby(["plate", "well"], sort=True):
+            _write_well(db, table, part.reset_index(drop=True), str(plate), str(well))
+
+
+def _write_sites_to_store(destination: str, index: pd.DataFrame, pinned: Mapping[str, Any],
+                          workers: int, version: str) -> Dict[str, Any]:
+    """Write each complete site's painting stack to ``fov.ome.zarr`` (item 1075).
+
+    The sites go through :class:`spacr.image_store.PlateWriter`, the only
+    writer of the plate store; a committed field is not redone. Planes are
+    read on ``workers`` threads and committed here, one at a time.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    from .image_store import PlateWriter
+
+    channels = list(pinned["cpg_phenotype_channels"])
+    sites = index[["plate", "well", "well_id", "site"]].drop_duplicates()
+    plates = sorted({str(p) for p in sites["plate"]})
+    writers: Dict[str, Any] = {}
+    todo = []
+    for row in sites.itertuples(index=False):
+        plate = str(row.plate)
+        if plate not in writers:
+            writers[plate] = PlateWriter(
+                destination, plate, channel_names=channels, shards=True,
+                store_path=_cpg_plate_store(destination, plate, plates),
+                attributes={"layout": "cpg_cropped"})
+        if not writers[plate].committed(row.well_id, int(row.site)):
+            todo.append((plate, row.well, row.well_id, int(row.site)))
+
+    def load(task):
+        plate, well, well_id, site = task
+        loaded = load_cpg_site(index, plate, well, site, phenotype_channels=channels,
+                               parts=("phenotype",))
+        return task, loaded
+
+    written = []
+    with ThreadPoolExecutor(max(1, workers)) as pool:
+        for (plate, well, well_id, site), loaded in pool.map(load, todo):
+            stack = loaded["phenotype"]
+            md5 = {name: array_md5(stack[..., k]) for k, name in enumerate(channels)}
+            writers[plate].write_field(
+                well_id, site, np.moveaxis(stack, -1, 0),
+                record={"layout": "cpg_cropped", "plate": plate, "well": well,
+                        "channels": channels, "md5": md5, "paths": loaded["paths"],
+                        "spacr_version": version})
+            written.append({"site": site, "shape": list(stack.shape),
+                            "dtype": str(stack.dtype), "md5": md5})
+    return {"written": len(written), "resumed": int(len(sites) - len(todo)),
+            "sites": written,
+            "stores": [str(writers[p].path) for p in sorted(writers)]}
+
+
 def run_cpg_phases(settings: Mapping[str, Any], phases: Sequence[str] = CPG_PHASES,
                    report: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
     """Index a cropped-site tree and write its sites to ``merged/`` (item 919).
@@ -770,6 +856,13 @@ def run_cpg_phases(settings: Mapping[str, Any], phases: Sequence[str] = CPG_PHAS
     as ``(C, Y, X)`` and a JSON ``meta`` with each plane's md5); masks are
     added by the segmentation items. A site whose file exists is not redone.
     The sequencing stack is not copied: the decode reads it from the index.
+
+    With ``ops_ph_store_layout='plate'`` (item 1075; the default stays the
+    files above) the sites are written through
+    :class:`spacr.image_store.PlateWriter` to ``<dst_root>/fov.ome.zarr`` (one
+    store per plate under ``<dst_root>/<plate>/`` when the run has several)
+    and the index and missing-file list go to the run's store as the tables
+    ``ops_cpg_index`` and ``ops_cpg_missing``; ``result["index"]`` is then None.
 
     :param settings: the OPS settings: ``dst_root`` (required), the
         ``cpg_*`` reader settings (:func:`cpg_settings`) and ``n_workers``.
@@ -804,11 +897,18 @@ def run_cpg_phases(settings: Mapping[str, Any], phases: Sequence[str] = CPG_PHAS
         "sites": int(index[["plate", "well", "site"]].drop_duplicates().shape[0]),
         "skipped": [list(s) for s in built["skipped"]],
         "skipped_wells": list(built["skipped_wells"])}
+    plate_layout = _plate_layout(settings)
     if "cpg_index" in phases:
-        write_table(index, result["index"], canonicalise=False)
-        if len(built["missing"]):
-            write_table(built["missing"], os.path.join(destination, "cpg_missing.csv"),
-                        canonicalise=False)
+        if plate_layout:
+            _store_cpg_tables(destination, index, built["missing"])
+            result["index"] = None
+            result["index_tables"] = ["ops_cpg_index"] + (
+                ["ops_cpg_missing"] if len(built["missing"]) else [])
+        else:
+            write_table(index, result["index"], canonicalise=False)
+            if len(built["missing"]):
+                write_table(built["missing"], os.path.join(destination, "cpg_missing.csv"),
+                            canonicalise=False)
         _write_json(result["channels_record"], {
             "layout": "cpg_cropped", "phenotype_channels": pinned["cpg_phenotype_channels"],
             "sbs_cycles": pinned["cpg_sbs_cycles"], "sbs_bases": pinned["cpg_sbs_bases"],
@@ -820,7 +920,12 @@ def run_cpg_phases(settings: Mapping[str, Any], phases: Sequence[str] = CPG_PHAS
             "skipped_wells": built["skipped_wells"],
             "spacr_version": __version__})
         say(f"cpg_index: {result['files']} files, {result['sites']} sites")
-    if "cpg_merged" in phases:
+    if "cpg_merged" in phases and plate_layout:
+        workers = max(1, min(int(settings.get("n_workers") or 1), 4))
+        result["merged"] = _write_sites_to_store(destination, index, pinned, workers,
+                                                 __version__)
+        say(f"cpg_merged: {result['merged']['written']} sites written to the plate store")
+    elif "cpg_merged" in phases:
         sites = index[["plate", "well", "well_id", "site"]].drop_duplicates()
         tasks = []
         for row in sites.itertuples(index=False):

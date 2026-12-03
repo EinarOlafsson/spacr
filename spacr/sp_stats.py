@@ -4112,6 +4112,108 @@ def fitness_matched_retrieval(sims, positive_matrix, bins, *, controls=None,
             "excess_over_random": float(aps.mean() - expected.mean()) if len(aps) else np.nan}
 
 
+#: Decoys drawn per known pair by :func:`degree_matched_decoys` (AUROC chance 0.5, precision floor 1/6).
+DECOYS = 5
+
+
+def degree_matched_decoys(P, known, n_genes, rng, per_positive=DECOYS):
+    """Decoy pairs that keep the first gene and swap the second for one of the same degree bin.
+
+    Matches ParaScape ``evidence_combinations.degree_matched_decoys``. The degree of a gene is the number of
+    known pairs it is in (over ALL known pairs); bins are ``digitize(degree, [1, 2, 4, 8, 16, 32, 64])`` so bin 0
+    is degree 0. A decoy is never a known pair or a self pair; after 20 failed tries a decoy is dropped (no
+    random fallback, no padding), so fewer than ``per_positive * len(P)`` rows come back when that happens.
+
+    :param P: ``m x 2`` int positions of the positive pairs.
+    :param known: set of every known pair as ``(min, max)`` tuples.
+    :param n_genes: number of genes.
+    :param rng: a ``numpy.random.Generator``.
+    :param per_positive: decoys per positive.
+    :returns: int array ``k x 2``.
+    """
+    degree = np.zeros(n_genes, int)
+    for a, b in known:
+        degree[a] += 1
+        degree[b] += 1
+    bins = np.digitize(degree, [1, 2, 4, 8, 16, 32, 64])
+    allg = np.arange(n_genes)
+    by_bin = {k: allg[bins == k] for k in np.unique(bins)}
+    out = []
+    for a, b in np.asarray(P, int):
+        pool = by_bin.get(bins[b], allg)
+        for _ in range(per_positive):
+            for _try in range(20):
+                c = int(pool[rng.integers(len(pool))])
+                if c != a and (min(a, c), max(a, c)) not in known:
+                    out.append((a, c))
+                    break
+    return np.array(out, int).reshape(-1, 2)
+
+
+def heldout_pair_mask(P, dev_genes) -> np.ndarray:
+    """Pairs held out by gene: a pair is held out only if it touches no development gene.
+
+    :param P: ``m x 2`` int positions of pairs.
+    :param dev_genes: boolean mask over genes, True for development genes.
+    :returns: boolean mask over the pairs.
+    """
+    P = np.asarray(P, int).reshape(-1, 2)
+    dev = np.asarray(dev_genes, bool)
+    return ~(dev[P[:, 0]] | dev[P[:, 1]])
+
+
+def degree_matched_pair_test(sims, positive_matrix, *, controls=None, dev_genes=None,
+                             per_positive: int = DECOYS, seed: int = 0) -> Dict[str, Any]:
+    """Recovery of known gene pairs against degree-matched decoy pairs.
+
+    Every known pair of non-control genes is a positive; each gets ``per_positive`` decoys
+    (:func:`degree_matched_decoys`). The score is the similarity of the pair: AUROC (chance 0.5) and precision
+    among the ``n_positive`` best-scoring pairs (floor ``1 / (1 + per_positive)`` = 1/6 at 5 decoys). With
+    ``dev_genes`` the same is reported for the pairs held out by gene (touching no development gene; their decoys
+    are limited the same way).
+
+    :param sims: the ``n x n`` similarity matrix.
+    :param positive_matrix: the ``n x n`` boolean partner matrix.
+    :param controls: a boolean mask of control rows (never scored).
+    :param dev_genes: boolean mask of development genes over the rows; None skips the held-out figures.
+    :param per_positive: decoys per positive.
+    :param seed: the generator seed.
+    :returns: ``pairs``, ``decoys``, ``AUROC``, ``precision``, ``chance_auroc``, ``precision_floor`` and, with
+        ``dev_genes``, ``heldout_pairs``, ``heldout_decoys``, ``heldout_AUROC``, ``heldout_precision``.
+    """
+    from sklearn.metrics import roc_auc_score
+
+    sims = np.asarray(sims)
+    n = sims.shape[0]
+    ok = np.ones(n, bool) if controls is None else ~np.asarray(controls, bool)
+    idx = np.flatnonzero(ok)
+    pos = np.asarray(positive_matrix, bool)[np.ix_(idx, idx)]
+    P = np.argwhere(np.triu(pos, 1))
+    known = {(int(a), int(b)) for a, b in P}
+    rng = np.random.default_rng(seed)
+    D = degree_matched_decoys(P, known, len(idx), rng, per_positive)
+    S = np.nan_to_num(sims[np.ix_(idx, idx)].astype(float), nan=0.0, posinf=1e9, neginf=-1e9)
+
+    def score(Pp, Dd):
+        if not len(Pp) or not len(Dd):
+            return np.nan, np.nan
+        y = np.r_[np.ones(len(Pp)), np.zeros(len(Dd))]
+        s = np.r_[S[Pp[:, 0], Pp[:, 1]], S[Dd[:, 0], Dd[:, 1]]]
+        top = np.argsort(-s, kind="stable")[:len(Pp)]
+        return float(roc_auc_score(y, s)), float(y[top].mean())
+
+    auc, prec = score(P, D)
+    out = {"pairs": int(len(P)), "decoys": int(len(D)), "AUROC": auc, "precision": prec,
+           "chance_auroc": 0.5, "precision_floor": 1.0 / (1 + per_positive)}
+    if dev_genes is not None:
+        dev = np.asarray(dev_genes, bool)[idx]
+        Ph, Dh = P[heldout_pair_mask(P, dev)], D[heldout_pair_mask(D, dev)]
+        a, p = score(Ph, Dh)
+        out.update({"heldout_pairs": int(len(Ph)), "heldout_decoys": int(len(Dh)),
+                    "heldout_AUROC": a, "heldout_precision": p})
+    return out
+
+
 def pair_auprc(sims, positive_matrix, *, controls=None, universe=None,
                n_boot: int = 0, seed: int = 0) -> Dict[str, Any]:
     """Area under the precision-recall curve of all gene pairs.

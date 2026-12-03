@@ -287,7 +287,7 @@ def pair_nuclei_with_cells(nuclei: np.ndarray, cells: np.ndarray
 
 def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
                             spanning="best_parent", cell_image=None,
-                            cell_foreground=None):
+                            cell_foreground=None, cellprob=None):
     """:func:`pair_nuclei_with_cells` with the item-1024 alpha options and
     the spanning-nucleus rule chosen.
 
@@ -304,6 +304,9 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
         ``cellless_nuclei`` ``'grow'`` (item 1130), or None.
     :param cell_foreground: a boolean cell foreground that ``'grow'`` prefers
         over ``cell_image``, or None.
+    :param cellprob: the cell model's cellprob map of the field, the
+        boundary signal of ``shared_cell_split`` ``'evidence'`` (items
+        1107c/1107d), or None.
     :param spanning: ``ops_ph_spanning_merge``, passed to
         :func:`spacr.measure._assign_nuclei_to_cells`. ``'best_parent'``
         (the default, and what :func:`pair_nuclei_with_cells` uses): every
@@ -361,7 +364,8 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
     record = {} if active else None
     before = int(np.unique(cells[cells > 0]).size)
     options = ({"options": pairing, "dna": dna, "record": record,
-                "cell_image": cell_image, "cell_foreground": cell_foreground}
+                "cell_image": cell_image, "cell_foreground": cell_foreground,
+                "cellprob": cellprob}
                if active else {})
     nuclei, cells, _shared_n, shared_c, merged = _assign_nuclei_to_cells(
         nuclei.copy(), cells.copy(), spanning=spanning, **options)
@@ -459,16 +463,40 @@ def _split_audit(split_record, c_lut):
     :returns: ``split``: ``{raw cell label: {raw nucleus label: output cell
         key}}`` (0 when the part was not kept), and ``dropped``: ``{raw
         nucleus label: reason}`` of every nucleus of a several-nucleus cell
-        that got no part of its own (``'below_min_nucleus_px'`` or
-        ``'no_pixels_in_cell'``).
+        that got no part of its own (``'below_min_nucleus_px'``,
+        ``'no_pixels_in_cell'``, and with ``'evidence'`` (item 1107c)
+        ``'binucleate_or_lobed_kept'``). With ``'evidence'`` also
+        ``kept_whole`` (``{raw cell label: reason}`` of every cell with a
+        refused cut), ``candidates`` (one row per cut with the value of each
+        criterion, raw labels and field coordinates, see
+        :func:`spacr.measure._split_evidence`), ``median_diameter_px`` and
+        ``boundary_signal``. With ``'evidence'`` and ``cellless_nuclei``
+        ``'grow'`` (item 1107d) also ``kept_grown`` (``{raw nucleus label:
+        output cell key}`` of every kept nucleus given a grown cell, 0 when
+        that cell was not kept) and ``kept_grow_reasons`` (``{raw nucleus
+        label: reason}``, e.g. ``'inside_cell'``, of the others).
     """
     def key(v):
         return int(c_lut[v]) if c_lut is not None and v < c_lut.size else 0
 
-    return {"split": {int(cell): {int(n): key(int(v)) for n, v in parts.items()}
-                      for cell, parts in split_record["split"].items()},
-            "dropped": {int(n): str(r)
-                        for n, r in split_record["dropped"].items()}}
+    audit = {"split": {int(cell): {int(n): key(int(v)) for n, v in parts.items()}
+                       for cell, parts in split_record["split"].items()},
+             "dropped": {int(n): str(r)
+                         for n, r in split_record["dropped"].items()}}
+    if "candidates" in split_record:
+        audit.update(
+            kept_whole={int(c): str(r)
+                        for c, r in split_record["kept_whole"].items()},
+            candidates=[dict(row) for row in split_record["candidates"]],
+            median_diameter_px=split_record.get("median_diameter_px"),
+            boundary_signal=split_record.get("boundary_signal"))
+    if "kept_grown" in split_record:
+        audit.update(
+            kept_grown={int(n): key(int(v))
+                        for n, v in split_record["kept_grown"].items()},
+            kept_grow_reasons={int(n): str(r) for n, r in
+                               split_record["kept_grow_reasons"].items()})
+    return audit
 
 
 def _grow_audit(grown_record, n_lut, c_lut):
@@ -481,7 +509,9 @@ def _grow_audit(grown_record, n_lut, c_lut):
         nucleus was paired.
     :param c_lut: the cell input-to-output key table, or None.
     :returns: ``grown_cells``, ``grow_foreground``, ``grow_radius_px``,
-        ``grow_threshold``, ``grow_median_area_px``, ``grow_cap_px``;
+        ``grow_threshold``, ``grow_median_area_px``, ``grow_cap_px``,
+        ``grow_border_level`` (item 1130d, the stain level a grown cell over
+        the cap is cut at, from the field's own cell outlines);
         ``grown``: ``{nucleus label: new cell label}`` in the labels of the
         masks as they came in; ``grown_keys``: ``{nucleus key: cell key}``
         in the output keys (equal, nucleus k in cell k);
@@ -511,6 +541,7 @@ def _grow_audit(grown_record, n_lut, c_lut):
             "grow_threshold": grown_record.get("grow_threshold"),
             "grow_median_area_px": float(grown_record.get("grow_median_area_px", 0.0)),
             "grow_cap_px": float(grown_record.get("grow_cap_px", 0.0)),
+            "grow_border_level": grown_record.get("grow_border_level"),
             "grown": grown, "grown_keys": keys, "grown_dropped": dropped,
             "cellless_left": {int(v): str(reasons.get(int(v), "no_cell"))
                               for v in grown_record["cellless"]}}

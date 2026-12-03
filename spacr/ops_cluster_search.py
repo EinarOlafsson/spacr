@@ -63,15 +63,20 @@ def _filled(values: np.ndarray) -> np.ndarray:
     return np.where(np.isnan(x), np.nanmedian(x, axis=0), x)
 
 
-def _rescaled_components(values: np.ndarray, reference: np.ndarray, variance: float, seed: int) -> np.ndarray:
-    """Brieflow ``centerscale_on_controls``: centre and scale every feature on the reference rows, then PCA."""
-    from sklearn.decomposition import PCA
-
+def _centre_scaled(values: np.ndarray, reference: np.ndarray) -> np.ndarray:
+    """Brieflow ``centerscale_on_controls``: centre and scale every feature on the reference rows."""
     x = _filled(values)
     mean = x[reference].mean(axis=0)
     sd = x[reference].std(axis=0, ddof=1)
     ok = np.isfinite(sd) & (sd > 0)
-    x = (x[:, ok] - mean[ok]) / sd[ok]
+    return (x[:, ok] - mean[ok]) / sd[ok]
+
+
+def _rescaled_components(values: np.ndarray, reference: np.ndarray, variance: float, seed: int) -> np.ndarray:
+    """:func:`_centre_scaled`, then PCA keeping ``variance``."""
+    from sklearn.decomposition import PCA
+
+    x = _centre_scaled(values, reference)
     return PCA(n_components=variance, random_state=seed).fit(x).transform(x)
 
 
@@ -83,8 +88,10 @@ def build_inputs(rows: pd.DataFrame, features: Sequence[str], settings: Mapping[
     :param features: the profile columns.
     :param settings: read for ``ops_cluster_search_whiten_epsilon``, ``ops_cluster_search_seed`` and
         ``ops_control_prefix``.
-    :returns: ``(inputs, map_inputs, targeting mask, info)``. Inputs: ``whitened``, ``rescaled_whitened``,
-        ``top50``; map inputs: ``pca99`` and ``pca99_top50``. Control rows are used only to fit the whitening.
+    :returns: ``(inputs, map_inputs, targeting mask, info)``. Inputs (``ops_cluster_search_inputs`` picks among
+        them): ``whitened``, ``rescaled_whitened``, ``top50``, ``pca99`` (the Brieflow rule: PCA keeping 99 % of the
+        variance, not whitened) and ``raw`` (the profile columns centred and scaled on the reference rows, no PCA);
+        map inputs: ``pca99`` and ``pca99_top50``. Control rows are used only to fit the whitening and the scaling.
     """
     from . import ops_reference
     from .ops_clusters import embed_profiles
@@ -108,7 +115,8 @@ def build_inputs(rows: pd.DataFrame, features: Sequence[str], settings: Mapping[
     whitened = whiten(pca)
     values = rows[list(features)].to_numpy(float)
     rescaled = whiten(_rescaled_components(values, reference, 0.99, seed))
-    inputs = {"whitened": whitened[target], "rescaled_whitened": rescaled[target], "top50": whitened[target][:, :50]}
+    inputs = {"whitened": whitened[target], "rescaled_whitened": rescaled[target], "top50": whitened[target][:, :50],
+              "pca99": pca[target], "raw": _centre_scaled(values, reference)[target]}
     map_inputs = {"pca99": pca[target], "pca99_top50": pca[target][:, :50]}
     cov = np.atleast_2d(np.cov(whitened[reference], rowvar=False))
     info = {"whiten_reference": label, "control_rows": int(nt.sum()), "genes": int(target.sum()),
@@ -216,20 +224,44 @@ def build_known_biology(names: Sequence[str], settings: Mapping[str, Any]):
     return kb
 
 
-def _closest_sweep_resolution(folder: str, target: int) -> Optional[float]:
-    """The ``cluster_sweep`` PHATE resolution whose mean cluster count is nearest ``target``, when that sweep ran."""
+def _sweep_resolution_record(folder: str, target: int) -> Tuple[Optional[float], Optional[Dict[str, Any]]]:
+    """The ``cluster_sweep`` PHATE resolution whose mean cluster count is nearest ``target``, with a record (item 1135).
+
+    The sweep is a finished CSV with no clustering function to extend it, so a target outside its counts
+    raises a ``RuntimeWarning`` and the record says ``resolution_bracketed: False`` with the reached count
+    and resolution, rather than silently taking the edge. (A live search extends with
+    :func:`spacr.ops_clusters.search_resolution_to_target`.)
+
+    :returns: ``(resolution, record)``; ``(None, None)`` when the sweep did not run.
+    """
     path = os.path.join(folder, "results", "ops_clusters", "sweep_summary.csv")
     if not os.path.isfile(path):
-        return None
+        return None, None
     from .tabular import read_table
 
     table = read_table(path, canonicalise=False, report=None, repair_plate_ids=False)
     real = table[(table["control"] == "real") & (table["graph"] == "phate")]
     if real.empty:
-        return None
+        return None, None
     from .ops_clusters import closest_resolution
 
-    return float(closest_resolution(dict(zip(real["resolution"], real["clusters mean"])), target))
+    counts = dict(zip(real["resolution"], real["clusters mean"]))
+    best = float(closest_resolution(counts, target))
+    reached = float(counts[best])
+    bracketed = min(counts.values()) <= target <= max(counts.values())
+    record = {"resolution_bracketed": bool(bracketed), "target": int(target),
+              "reached_resolution": best, "reached_count": reached}
+    if not bracketed:
+        import warnings
+
+        warnings.warn(f"the sweep does not reach {target} clusters: the closest mean count is "
+                      f"{reached:g} at resolution {best:g}", RuntimeWarning, stacklevel=2)
+    return best, record
+
+
+def _closest_sweep_resolution(folder: str, target: int) -> Optional[float]:
+    """The sweep resolution nearest ``target`` clusters (see :func:`_sweep_resolution_record`)."""
+    return _sweep_resolution_record(folder, target)[0]
 
 
 def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFrame],
@@ -274,7 +306,7 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
         "inputs": info_inputs, "settings": {k: v for k, v in settings.items() if str(k).startswith("ops_cluster_search_")}}
     run = str(settings.get("ops_profile_run") or settings.get("plate") or "A")
     out_dir = os.path.join(str(dst_root), "results", "ops_clusters", "search", run)
-    options["grid"]["brieflow_param"] = _closest_sweep_resolution(
+    options["grid"]["brieflow_extra_param"], sweep_record = _sweep_resolution_record(
         str(dst_root), int(settings["ops_cluster_target_clusters"]))
     say(f"cluster search: {len(names)} genes, {info_inputs['control_rows']} control rows "
         f"(whitening on {info_inputs['whiten_reference']}), {kb.coverage()['dev_pairs_total']} development pairs, "
@@ -298,9 +330,14 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
         outputs["cluster_search_figure_pdf"] = os.path.join(out_dir, "figure_cluster_search.pdf")
     except ImportError:
         say("cluster search: matplotlib is not installed, the figure was skipped")
-    info = {k: result["info"][k] for k in ("chosen", "chosen_map", "base", "brieflow", "guard", "budget", "sample")}
+    if result["coords"] is None:
+        outputs.pop("cluster_search_map")
+    info = {k: result["info"][k] for k in ("chosen", "chosen_map", "base", "default", "brieflow", "guard", "budget", "sample",
+                                           "skipped", "notes")}
     info["folder"] = out_dir
     info["inputs"] = info_inputs
+    if sweep_record is not None:
+        info["sweep_resolution"] = sweep_record
     with open(os.path.join(out_dir, "chosen.json"), encoding="utf-8") as handle:
         stored = json.load(handle)
     stored["inputs"] = info_inputs

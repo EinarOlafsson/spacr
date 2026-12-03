@@ -2024,8 +2024,25 @@ _EXTRA_NUCLEI_MODES = ('drop', 'keep_all')
 #: default. ``'watershed'`` splits a cell holding two or more nuclei of at
 #: least ``shared_cell_split_min_nucleus_px`` between them
 #: (:func:`_split_shared_cells`), where the default keeps the cell whole and
-#: the OPS pairing keeps only its largest nucleus.
-_SHARED_CELL_SPLIT_MODES = ('off', 'watershed')
+#: the OPS pairing keeps only its largest nucleus. ``'evidence'`` (item
+#: 1107c) makes the same cut but keeps it only between nuclei the nucleus
+#: stain shows to be distinct (:func:`_split_evidence`).
+_SHARED_CELL_SPLIT_MODES = ('off', 'watershed', 'evidence')
+
+#: Item 1107c: the shallowest DAPI valley between two nuclei that counts as
+#: a gap: ``(reference - valley) / (reference - cytoplasm)`` along the line
+#: joining their centroids, where the reference is the dimmer of the two
+#: nucleus medians and the cytoplasm level the median outside nuclei in the
+#: cell. 1 is a gap down to the cytoplasm, 0 no dip at all.
+_SPLIT_MIN_VALLEY_DEPTH = 0.5
+
+#: Item 1107c: the least centroid distance, in field median nuclear
+#: diameters, between two nuclei a cell may be split between.
+_SPLIT_MIN_DISTANCE_RATIO = 1.0
+
+#: Item 1107c: with a cellprob map, the least drop of the mean cellprob on
+#: the cut below the median cellprob of the cell (Cellpose logit units).
+_SPLIT_MIN_CELLPROB_DIP = 1.0
 
 
 #: The numeric pairing options a test can be switched off on by an explicit
@@ -2232,53 +2249,56 @@ def _grow_levels(cell_image, cell_mask, nucleus_mask, seeds):
     return smooth, level, levels
 
 
-def _grow_signal_boundary(region, seed, smooth, cap, steps=40):
-    """Cut an over-sized grown region at a cell-signal contour (item 1130c).
+#: Item 1130d: the percentile of the smoothed cell stain on the outline of
+#: the field's existing cells (their pixels next to background) that a
+#: grown cell over the cap is cut at (:func:`_grow_border_level`). The
+#: median puts the cut on the outline of a cell of the same stain profile.
+_GROW_BORDER_PERCENTILE = 50.0
 
-    The region is thresholded at rising levels of the smoothed cell stain
-    (quantiles of its own pixels); of the seed-connected regions at or
-    under ``cap`` pixels, the one whose outline runs along the strongest
-    stain edge (highest mean Sobel magnitude on its boundary pixels) is
-    kept, so the cell ends at an edge of its own stain rather than at a
-    fixed size. When no level gives such a region (a flat stain), the
-    region comes back unchanged and the caller falls back to the pixels
-    nearest the nucleus.
 
-    :param region: boolean region of one seed, larger than ``cap``.
-    :param seed: boolean nucleus pixels of the seed.
-    :param smooth: the smoothed cell-channel image.
-    :param cap: the largest cell size, in pixels.
-    :param steps: how many levels to try.
-    :returns: the boolean region kept.
+def _grow_border_level(smooth, cell_mask, nucleus_mask,
+                       percentile=_GROW_BORDER_PERCENTILE):
+    """The cell-stain level at which the field's own cells end (item 1130d).
+
+    The outline pixels of the existing cells are their pixels with a
+    4-neighbour in the background (no cell, no nucleus), so a border
+    between two touching cells does not count. The level is the
+    ``percentile`` of the smoothed stain on them: a grown cell cut at it
+    ends where a normal cell of this field ends, whatever the shape of the
+    stain inside the cell.
+
+    :param smooth: the smoothed cell-channel image (:func:`_grow_levels`).
+    :param cell_mask: cell labels.
+    :param nucleus_mask: nucleus labels.
+    :param percentile: the percentile taken.
+    :returns: the level, or None when no cell touches background.
     """
-    values = smooth[region & ~seed]
+    inside = cell_mask > 0
+    background = ~inside & (nucleus_mask == 0)
+    near = np.zeros_like(background)
+    near[1:, :] |= background[:-1, :]
+    near[:-1, :] |= background[1:, :]
+    near[:, 1:] |= background[:, :-1]
+    near[:, :-1] |= background[:, 1:]
+    outline = inside & near
+    values = smooth[outline]
+    values = values[np.isfinite(values)]
     if not values.size:
-        return region
-    from scipy.ndimage import binary_erosion
+        return None
+    return float(np.percentile(values, percentile))
 
-    n_seed = int(seed.sum())
-    edges = filters.sobel(np.asarray(smooth, np.float64))
-    best, best_score = region, -np.inf
-    for level in np.unique(np.quantile(values, np.linspace(0, 1, steps + 1)[1:-1])):
-        inner = (region & (smooth > level)) | seed
-        components, _n = ndimage_label(inner)
-        keep = np.unique(components[seed])
-        inner = np.isin(components, keep[keep > 0])
-        size = int(inner.sum())
-        if size <= n_seed:
-            break
-        if size > cap:
-            continue
-        outline = inner & ~binary_erosion(inner)
-        score = float(edges[outline].mean())
-        if score > best_score:
-            best, best_score = inner, score
-    return best
+
+def _grow_cut_at_level(region, seed, smooth, level):
+    """The seed-connected part of ``region`` with stain at or above ``level`` (item 1130d)."""
+    inner = (region & (smooth >= level)) | seed
+    components, _n = ndimage_label(inner)
+    keep = np.unique(components[seed])
+    return np.isin(components, keep[keep > 0])
 
 
 def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
                                     cell_foreground=None,
-                                    min_nucleus_px=200.0):
+                                    min_nucleus_px=200.0, candidates=None):
     """Item 1130/1130b: give each nucleus outside every cell a cell grown from it.
 
     THE one implementation of ``cellless_nuclei`` ``'grow'``; Measure and
@@ -2292,11 +2312,13 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
     cells never overlap. The cap comes from the field cell-size
     distribution, not from the nucleus: a cell may not exceed the 90th
     percentile of the field cell areas. A cell that would is first cut at
-    a contour of its own stain under the cap
-    (:func:`_grow_signal_boundary`, item 1130c), so growth stops at the
-    cell signal and is not pushed up to the cap; only when the stain has no
-    such contour are the pixels nearest the nucleus kept (a compact cell of
-    the cap size).
+    the stain level where the field's own cells end
+    (:func:`_grow_border_level`, item 1130d; it replaced the strongest-edge
+    cut of item 1130c, which stopped at the steepest contour inside the
+    cell and left grown cells about half the normal size), so growth stops
+    at the cell signal; the cap is only an upper limit: a cell still over
+    it keeps the pixels nearest the nucleus (a compact cell of the cap
+    size).
 
     :param nucleus_mask: nucleus labels.
     :param cell_mask: cell labels, changed in place; a grown cell takes the
@@ -2308,20 +2330,34 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
         cellprob map above its threshold); preferred over ``cell_image``.
     :param min_nucleus_px: a nucleus smaller than this many pixels is not
         grown (probably debris).
+    :param candidates: None grows every nucleus outside every cell. Item
+        1107d: the nucleus labels to grow instead, which may lie partly in
+        a cell (the second nucleus of a cell that ``shared_cell_split``
+        ``'evidence'`` kept whole). Only the pixels of such a nucleus that
+        lie in no cell seed it and only pixels of no cell are taken, so its
+        cell loses no pixel; a nucleus with no pixel outside every cell
+        is left with the reason ``'inside_cell'``, one with no more pixels
+        outside its cell than inside with ``'mostly_inside_cell'`` (it
+        would not own the grown cell).
     :returns: ``(grown, cellless, info)``: ``{nucleus: new cell}``, the
         nuclei still without a cell, and ``{'grown_cells', 'radius_px',
         'foreground', 'threshold', 'median_area_px', 'cap_px',
-        'reasons'}``; ``foreground`` is ``'cellprob'``, ``'otsu'`` or
-        ``'none'``, ``reasons`` is ``{nucleus: 'too_small' | 'no_foreground'
-        | 'capped_out' | 'no_cells' | 'no_image'}`` for every nucleus left
+        'border_level', 'reasons'}``; ``border_level`` is the cut level of
+        :func:`_grow_border_level` (None without an image or cell outline);
+        ``foreground`` is ``'cellprob'``, ``'otsu'`` or ``'none'``,
+        ``reasons`` is ``{nucleus: 'too_small' | 'no_foreground' |
+        'capped_out' | 'no_cells' | 'no_image'}`` for every nucleus left
         without a cell.
     """
-    labels = np.unique(nucleus_mask[nucleus_mask > 0]).astype(np.int64)
-    kids, _parents, _ = _label_overlaps(nucleus_mask, cell_mask)
-    cellless = labels[~np.isin(labels, kids)]
+    if candidates is None:
+        labels = np.unique(nucleus_mask[nucleus_mask > 0]).astype(np.int64)
+        kids, _parents, _ = _label_overlaps(nucleus_mask, cell_mask)
+        cellless = labels[~np.isin(labels, kids)]
+    else:
+        cellless = np.asarray(sorted({int(v) for v in candidates}), np.int64)
     info = {'grown_cells': 0, 'radius_px': 0.0, 'foreground': 'none',
             'threshold': None, 'median_area_px': 0.0, 'cap_px': 0.0,
-            'reasons': {}}
+            'border_level': None, 'reasons': {}}
     if not cellless.size:
         return {}, [], info
 
@@ -2349,13 +2385,26 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
     big = [int(v) for v in cellless
            if nucleus_area[v] >= float(min_nucleus_px)]
     reasons = {int(v): 'too_small' for v in cellless if int(v) not in big}
-    seeds = np.where(np.isin(nucleus_mask, big), nucleus_mask, 0)
-    levels = {}
+    if candidates is not None:
+        outside = np.bincount(nucleus_mask[(cell_mask == 0)
+                                           & (nucleus_mask > 0)].ravel(),
+                              minlength=int(nucleus_mask.max()) + 1)
+        for v in list(big):
+            out = int(outside[v])
+            if out == 0 or out <= nucleus_area[v] - out:
+                big.remove(v)
+                reasons[v] = 'inside_cell' if out == 0 else 'mostly_inside_cell'
+    seeds = np.where(np.isin(nucleus_mask, big) & (cell_mask == 0),
+                     nucleus_mask, 0)
+    levels, border_level = {}, None
     if cell_foreground is None:
         smooth, info['threshold'], levels = _grow_levels(
             cell_image, cell_mask, nucleus_mask, seeds)
         foreground = (smooth > min(levels.values())) if levels else np.zeros(
             seeds.shape, bool)
+        if levels:
+            border_level = _grow_border_level(smooth, cell_mask, nucleus_mask)
+            info['border_level'] = border_level
     others = (nucleus_mask > 0) & (seeds == 0)
     free = (cell_mask == 0) & (foreground | (seeds > 0)) & ~others
     grown, still = {}, [int(v) for v in cellless if int(v) not in big]
@@ -2382,8 +2431,11 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
                 still.append(label_value)
                 reasons[label_value] = 'capped_out'
                 continue
-            if int(region.sum()) > cap and label_value in levels:
-                region = _grow_signal_boundary(region, seed, smooth, cap)
+            if (int(region.sum()) > cap and label_value in levels
+                    and border_level is not None):
+                cut = _grow_cut_at_level(region, seed, smooth, border_level)
+                if int(cut.sum()) > n_seed:
+                    region = cut
             if int(region.sum()) > cap:
                 near = distance_transform_edt(~seed)
                 order = np.argsort(near[region], kind='stable')
@@ -2777,7 +2829,8 @@ def _spanning_mode(value):
 
 def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
                             record=None, spanning='best_parent',
-                            cell_image=None, cell_foreground=None):
+                            cell_image=None, cell_foreground=None,
+                            cellprob=None):
     """THE nucleus and cell ownership of every spaCR module, in one call.
 
     Measure, External Masks (through Measure), OPS
@@ -2829,7 +2882,17 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
        ``shared_cell_split_min_nucleus_px`` is split between them by a
        watershed seeded by those nuclei (:func:`_split_shared_cells`); the
        record gets ``shared_cell_split`` (``split`` and ``dropped``). Other
-       cells are not touched.
+       cells are not touched. ``'evidence'`` (item 1107c) keeps a cut only
+       between nuclei that are distinct by the nucleus stain ``dna`` (and,
+       when ``cellprob`` is given, with a cellprob dip along the cut);
+       otherwise the cell stays whole (:func:`_split_evidence`).
+    6. Item 1107d, only with ``'evidence'`` and ``cellless_nuclei``
+       ``'grow'``: the second nucleus of a cell kept whole
+       (``binucleate_or_lobed_kept``) is offered to the same grow
+       (:func:`_grow_kept_nuclei`), after step 5 so every cell of steps 3
+       and 5 is unchanged. It is grown only into pixels of no cell, and
+       only when most of it lies outside its cell; otherwise it stays in
+       its cell as a second nucleus and the record says why.
 
     With ``cell_mask`` None (cells still to be grown from the nuclei),
     steps 1 to 3 are skipped; step 0 runs, and step 4 merges pieces within
@@ -2857,6 +2920,9 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
     :param cell_foreground: a boolean cell foreground (cellprob above its
         threshold) that ``'grow'`` prefers over ``cell_image``. Without
         either, ``'grow'`` grows nothing and the record says so.
+    :param cellprob: the Cellpose cell probability map of the field, read
+        only by ``shared_cell_split`` ``'evidence'`` (item 1107c) as an
+        independent boundary signal along a cut; None skips that signal.
     :param spanning: ``'best_parent'`` (default) runs step 2 only, so every
         nucleus goes to its largest-overlap cell and cells are never merged
         -- the OPS pairing of the frozen A1 run (before settings schema
@@ -2940,11 +3006,24 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
             fragments, binucleate = _merge_nucleus_fragments(
                 nucleus_mask, cell_mask, dna, options)
         if options['shared_cell_split'] != 'off':
+            evidence = {} if options['shared_cell_split'] == 'evidence' else None
             split, split_dropped = _split_shared_cells(
                 nucleus_mask, cell_mask,
-                options['shared_cell_split_min_nucleus_px'])
+                options['shared_cell_split_min_nucleus_px'],
+                evidence=evidence, dna=dna, cellprob=cellprob)
             record['shared_cell_split'] = {'split': split,
                                            'dropped': split_dropped}
+            if evidence is not None:
+                record['shared_cell_split'].update(evidence)
+            if evidence is not None and options['cellless_nuclei'] == 'grow':
+                kept_grown = _grow_kept_nuclei(
+                    nucleus_mask, cell_mask, split_dropped,
+                    record['shared_cell_split'], cell_image, cell_foreground,
+                    options['cellless_grow_min_nucleus_px'])
+                if kept_grown:
+                    grown.update(kept_grown)
+                    if grow_info is not None:
+                        grow_info['grown_cells'] = len(grown)
             if options['nucleus_fragment_merge'] == 'rule' and split:
                 parts = {v for m in split.values() for v in m.values()}
                 binucleate = [c for c in binucleate if c not in split]
@@ -2959,6 +3038,8 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
         per_cell = _nuclei_per_cell(nucleus_mask, cell_mask)
         if options['nucleus_fragment_merge'] != 'rule':
             binucleate = sorted(c for c, n in per_cell.items() if n > 1)
+        elif record.get('shared_cell_split', {}).get('kept_grown'):
+            binucleate = [c for c in binucleate if per_cell.get(c, 0) > 1]
         record.update(fragments=fragments, binucleate=binucleate,
                       nuclei_per_cell=per_cell, attached=attached,
                       bridged=bridged, cellless=cellless)
@@ -2969,13 +3050,71 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
                           grow_threshold=grow_info['threshold'],
                           grow_median_area_px=grow_info['median_area_px'],
                           grow_cap_px=grow_info['cap_px'],
+                          grow_border_level=grow_info['border_level'],
                           cellless_reasons=grow_info['reasons'])
         if options['extra_nuclei'] == 'keep_all':
             record['nucleus_ids'] = _nucleus_ids_per_cell(nucleus_mask, cell_mask)
     return nucleus_mask, cell_mask, shared_nuclei, shared_cells, merged
 
 
-def _split_shared_cells(nucleus_mask, cell_mask, min_nucleus_px=200.0):
+def _grow_kept_nuclei(nucleus_mask, cell_mask, dropped, split_record,
+                      cell_image=None, cell_foreground=None,
+                      min_nucleus_px=200.0):
+    """Item 1107d: offer each nucleus 'evidence' kept in its cell to ``'grow'``.
+
+    A cell that ``shared_cell_split`` ``'evidence'`` keeps whole leaves its
+    further substantial nuclei without a cell of their own
+    (``binucleate_or_lobed_kept``). Step 3 (``'grow'``) ran before the
+    split and did not see them, because they overlap a cell. This second
+    pass treats them as cell-less and grows them with THE one grow
+    implementation (:func:`_grow_cells_for_cellless_nuclei` with
+    ``candidates``), after the split, so every cell made by steps 3 and 5
+    keeps every pixel and label.
+
+    Behaviour: the kept nucleus usually lies wholly inside its cell (a
+    lobed nucleus, or two nuclei of one binucleate cell); it then stays
+    paired to that cell as a further nucleus (reason ``'inside_cell'``), as
+    a cell may not lose pixels to it. Only a nucleus with more of its pixels
+    outside the cell than inside grows, into unlabelled foreground only;
+    its pixels in the old cell are then removed from it, as step 2 does
+    for a nucleus over several cells, so it belongs to the grown cell
+    alone. The old cell keeps every pixel.
+
+    :param nucleus_mask: nucleus labels, changed in place (only the pixels
+        of a grown nucleus in its old cell).
+    :param cell_mask: cell labels, changed in place (only pixels of no
+        cell, which take new labels).
+    :param dropped: the ``dropped`` dict of :func:`_split_shared_cells`;
+        a grown nucleus is removed from it.
+    :param split_record: the record's ``shared_cell_split``; gets
+        ``kept_grown`` (``{nucleus: new cell}``) and ``kept_grow_reasons``
+        (``{nucleus: reason}`` of every kept nucleus not grown, the reasons
+        of :func:`_grow_cells_for_cellless_nuclei`).
+    :returns: ``{nucleus: new cell}`` of the grown nuclei.
+    """
+    kept = sorted(int(n) for n, r in dropped.items()
+                  if r == 'binucleate_or_lobed_kept')
+    split_record.update(kept_grown={}, kept_grow_reasons={})
+    if not kept:
+        return {}
+    old = {}
+    for n in kept:
+        owners = cell_mask[(nucleus_mask == n) & (cell_mask > 0)]
+        old[n] = int(np.bincount(owners).argmax()) if owners.size else 0
+    grown, _still, info = _grow_cells_for_cellless_nuclei(
+        nucleus_mask, cell_mask, cell_image, cell_foreground, min_nucleus_px,
+        candidates=kept)
+    for n, cell in grown.items():
+        nucleus_mask[(nucleus_mask == n) & (cell_mask == old[n])] = 0
+        dropped.pop(n, None)
+    split_record['kept_grown'] = {int(n): int(c) for n, c in grown.items()}
+    split_record['kept_grow_reasons'] = {int(n): str(r)
+                                         for n, r in info['reasons'].items()}
+    return grown
+
+
+def _split_shared_cells(nucleus_mask, cell_mask, min_nucleus_px=200.0,
+                        evidence=None, dna=None, cellprob=None):
     """Split each cell that holds several substantial nuclei between them (item 1107).
 
     A nucleus belongs to the cell it overlaps most (:func:`_best_parent`).
@@ -2994,6 +3133,18 @@ def _split_shared_cells(nucleus_mask, cell_mask, min_nucleus_px=200.0):
     :param cell_mask: cell labels, changed in place.
     :param min_nucleus_px: the fewest pixels a nucleus needs to get a cell
         of its own.
+    :param evidence: None for ``'watershed'``. A dict for ``'evidence'``
+        (item 1107c): every cut between two parts is then judged by
+        :func:`_split_evidence` and parts joined by a failing cut are put
+        back together; a cell left whole keeps its label and every pixel,
+        its further substantial nuclei get no cell (``dropped`` reason
+        ``'binucleate_or_lobed_kept'``). The dict is filled with
+        ``kept_whole`` (``{cell: reason}`` of every cell with a refused
+        cut), ``candidates`` (one audit row
+        per cut, see :func:`_split_evidence`), ``median_diameter_px`` and
+        ``boundary_signal`` (``'cellprob'`` or ``'none'``).
+    :param dna: the nucleus stain, read only with ``evidence``.
+    :param cellprob: the cell probability map, read only with ``evidence``.
     :returns: ``(split, dropped)``: ``split`` is ``{cell: {nucleus: cell
         label of its part}}`` of every split cell, ``dropped`` is
         ``{nucleus: reason}`` of every nucleus of a cell with several nuclei
@@ -3002,6 +3153,10 @@ def _split_shared_cells(nucleus_mask, cell_mask, min_nucleus_px=200.0):
     from skimage.segmentation import watershed
 
     split, dropped = {}, {}
+    if evidence is not None:
+        evidence.update(kept_whole={}, candidates=[], median_diameter_px=None,
+                        boundary_signal='cellprob' if cellprob is not None
+                        else 'none')
     kids, parents, overlap = _label_overlaps(nucleus_mask, cell_mask)
     if not kids.size:
         return split, dropped
@@ -3010,6 +3165,13 @@ def _split_shared_cells(nucleus_mask, cell_mask, min_nucleus_px=200.0):
         return split, dropped
     labels, counts = np.unique(nucleus_mask[nucleus_mask > 0], return_counts=True)
     area = dict(zip(labels.tolist(), counts.tolist()))
+    if evidence is not None:
+        sizes = counts[counts >= min_nucleus_px]
+        sizes = sizes if sizes.size else counts
+        evidence['median_diameter_px'] = float(
+            np.median(2.0 * np.sqrt(sizes / np.pi)))
+        if dna is not None:
+            dna = gaussian_filter(np.asarray(dna, np.float32), 1.0)
     groups = {}
     for nucleus, cell in zip(owned.tolist(), owners.tolist()):
         groups.setdefault(int(cell), []).append(int(nucleus))
@@ -3038,6 +3200,16 @@ def _split_shared_cells(nucleus_mask, cell_mask, min_nucleus_px=200.0):
             continue
         distance = distance_transform_edt(markers == 0)
         parts = watershed(distance, markers, mask=footprint)
+        if evidence is not None:
+            parts, big, kept = _split_evidence(
+                cell, box, footprint, parts, big, nuclei, area, evidence,
+                dna, cellprob)
+            for n in kept:
+                dropped[n] = 'binucleate_or_lobed_kept'
+            if kept:
+                evidence['kept_whole'][cell] = 'binucleate_or_lobed_kept'
+            if len(big) < 2:
+                continue
         new = {big[0]: cell}
         for n in sorted(big[1:]):
             new[n] = next_label
@@ -3049,6 +3221,136 @@ def _split_shared_cells(nucleus_mask, cell_mask, min_nucleus_px=200.0):
         view[footprint] = part_labels[parts[footprint]]
         split[cell] = {n: int(new[n]) for n in big}
     return split, dropped
+
+
+def _split_evidence(cell, box, footprint, parts, big, nuclei, area, evidence,
+                    dna=None, cellprob=None):
+    """Keep only the cuts of one cell that split clearly distinct nuclei (item 1107c).
+
+    Paper's audit of 97 random ``'watershed'`` splits found most false (one
+    round cell cut in two, or one nucleus over-segmented into lobes, cuts
+    sometimes across a nucleus) and the cell stain unable to judge them, so
+    a cut between two watershed parts is kept only when ALL of:
+
+    * ``valley``: the nucleus stain (``dna``, Gaussian sigma 1) dips along
+      the line joining the two nucleus centroids to a depth of at least
+      :data:`_SPLIT_MIN_VALLEY_DEPTH`: ``(ref - min) / (ref - cytoplasm)``,
+      ``ref`` the dimmer of the two nucleus medians, ``cytoplasm`` the
+      median of the cell outside every nucleus. Without ``dna`` the depth
+      is None and the cut fails;
+    * ``distance``: the centroid distance is at least
+      :data:`_SPLIT_MIN_DISTANCE_RATIO` field median nuclear diameters
+      (``evidence['median_diameter_px']``);
+    * both nuclei have at least ``min_nucleus_px`` pixels: only such nuclei
+      seed a part, so this holds for every cut (``sizes_px`` in the audit);
+    * ``crosses_nucleus``: no pixel of the cut (the part pixels touching
+      the other part) lies on any nucleus;
+    * ``boundary``, only with ``cellprob``: the mean cellprob on the cut is
+      at least :data:`_SPLIT_MIN_CELLPROB_DIP` below the median cellprob of
+      the cell.
+
+    Parts joined by a failing cut are merged back. In each merged group the
+    largest nucleus (first in ``big``) keeps the part; the others are
+    returned in ``kept`` and get no cell.
+
+    :param cell: the cell label (audit only).
+    :param box: the cell bounding box in the field.
+    :param footprint: the cell pixels in ``box``.
+    :param parts: the watershed parts in ``box``, part ``k`` seeded by
+        ``big[k - 1]``.
+    :param big: the substantial nuclei, largest first.
+    :param nuclei: the nucleus labels in ``box``.
+    :param area: ``{nucleus: pixels}``.
+    :param evidence: the audit dict of :func:`_split_shared_cells`; one row
+        per cut is appended to ``evidence['candidates']``: ``cell``,
+        ``nuclei``, ``centroids`` (field ``(y, x)``), ``sizes_px``,
+        ``distance_px``, ``median_diameter_px``, ``distance_ratio``,
+        ``valley_depth``, ``crosses_nucleus``, ``boundary_signal``,
+        ``cellprob_dip``, ``failed`` (the criteria that failed) and
+        ``split``.
+    :param dna: the smoothed field nucleus stain, or None.
+    :param cellprob: the field cellprob map, or None.
+    :returns: ``(parts, big, kept)``: the parts renumbered to the merged
+        groups, the nucleus of each group in the same order, and the
+        nuclei left without a cell.
+    """
+    from scipy.ndimage import map_coordinates
+
+    count = len(big)
+    oy, ox = box[0].start, box[1].start
+    any_nucleus = nuclei > 0
+    centroid = {n: np.argwhere((nuclei == n) & footprint).mean(axis=0)
+                for n in big}
+    median_d = evidence['median_diameter_px'] or 0.0
+    dna_box = None if dna is None else dna[box]
+    cyto = None
+    if dna_box is not None:
+        outside = footprint & ~any_nucleus
+        cyto = float(np.median(dna_box[outside])) if outside.any() else 0.0
+    cp_box = None if cellprob is None else np.asarray(cellprob, np.float32)[box]
+    pairs = set()
+    for a, b in ((parts[:, 1:], parts[:, :-1]), (parts[1:, :], parts[:-1, :])):
+        touch = (a > 0) & (b > 0) & (a != b)
+        pairs.update(zip(np.minimum(a[touch], b[touch]).tolist(),
+                         np.maximum(a[touch], b[touch]).tolist()))
+    root = list(range(count + 1))
+
+    def find(i):
+        while root[i] != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+
+    for u, v in sorted(pairs):
+        na, nb = big[u - 1], big[v - 1]
+        pu, pv = parts == u, parts == v
+        cut = ((pu & binary_dilation(pv)) | (pv & binary_dilation(pu)))
+        crosses = bool(any_nucleus[cut].any())
+        ca, cb = centroid[na], centroid[nb]
+        dist = float(np.hypot(*(ca - cb)))
+        ratio = dist / median_d if median_d > 0 else None
+        depth = None
+        if dna_box is not None:
+            steps = max(int(np.ceil(dist)) * 2, 2) + 1
+            line = np.linspace(ca, cb, steps).T
+            profile = map_coordinates(dna_box, line, order=1, mode='nearest')
+            ref = min(float(np.median(dna_box[(nuclei == n) & footprint]))
+                      for n in (na, nb))
+            span = ref - cyto
+            depth = (float(np.clip((ref - float(profile.min())) / span, 0, 1))
+                     if span > 0 else 0.0)
+        dip = None
+        if cp_box is not None:
+            dip = float(np.median(cp_box[footprint]) - cp_box[cut].mean())
+        sizes = [int(area[na]), int(area[nb])]
+        failed = []
+        if depth is None or depth < _SPLIT_MIN_VALLEY_DEPTH:
+            failed.append('valley')
+        if ratio is None or ratio < _SPLIT_MIN_DISTANCE_RATIO:
+            failed.append('distance')
+        if crosses:
+            failed.append('crosses_nucleus')
+        if dip is not None and dip < _SPLIT_MIN_CELLPROB_DIP:
+            failed.append('boundary')
+        evidence['candidates'].append({
+            'cell': int(cell), 'nuclei': [int(na), int(nb)],
+            'centroids': [[float(ca[0] + oy), float(ca[1] + ox)],
+                          [float(cb[0] + oy), float(cb[1] + ox)]],
+            'sizes_px': sizes, 'distance_px': dist,
+            'median_diameter_px': float(median_d), 'distance_ratio': ratio,
+            'valley_depth': depth, 'crosses_nucleus': crosses,
+            'boundary_signal': 'cellprob' if dip is not None else 'none',
+            'cellprob_dip': dip, 'failed': failed, 'split': not failed})
+        if failed:
+            ru, rv = find(u), find(v)
+            root[max(ru, rv)] = min(ru, rv)
+    groups = [find(k) for k in range(1, count + 1)]
+    heads = sorted(set(groups))
+    renumber = np.zeros(count + 1, parts.dtype)
+    for k, g in enumerate(groups, start=1):
+        renumber[k] = heads.index(g) + 1
+    kept = [big[k - 1] for k in range(1, count + 1) if find(k) != k]
+    return renumber[parts], [big[g - 1] for g in heads], kept
 
 
 def _nucleus_ids_per_cell(nucleus_mask, cell_mask):
