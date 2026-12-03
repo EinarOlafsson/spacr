@@ -3297,6 +3297,11 @@ def _split_evidence(cell, box, footprint, parts, big, nuclei, area, evidence,
     root = list(range(count + 1))
 
     def find(i):
+        """Return the representative label of part ``i`` (union-find with path halving).
+
+        :param i: Part label.
+        :returns: The label that stands for every part merged with ``i``.
+        """
         while root[i] != i:
             root[i] = root[root[i]]
             i = root[i]
