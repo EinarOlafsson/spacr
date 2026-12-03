@@ -785,7 +785,8 @@ def test_the_stack_builder_runs_whatever_extension_was_sniffed(tmp_path,
 
     def _organise(s, regex, batch_size, metadata_type, img_format,
                   timelapse=False, save_original_images=True,
-                  metadata_well_map=None, source_plate=None):
+                  metadata_well_map=None, source_plate=None,
+                  defer_originals=False, store_fields=False):
         seen.append({"img_format": img_format,
                      "stack_existed": os.path.isdir(os.path.join(s, "stack")),
                      "metadata_well_map": metadata_well_map,
