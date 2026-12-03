@@ -73,8 +73,12 @@ def _threshold(evidence):
 
 def _rule(ownership, **extra):
     """The item-1023 rule (footprint 3, top share 0.9, reach 10) with the pixel fallback."""
+    # ops_ring_owner False: item 1044 is the core-footprint rule; the ring
+    # owner (on by default since 1061f, cde143aeaf) needs SBS cell labels
+    # these synthetic fields do not carry.
     settings = {"ops_decode_pixel_fallback": True, "ops_assign_by_cell_territory": True,
-                "ops_footprint": 3.0, "ops_pixel_ownership": ownership, **extra}
+                "ops_footprint": 3.0, "ops_pixel_ownership": ownership,
+                "ops_ring_owner": False, **extra}
     return ops_decode.decode_rule(ops_decode.resolve_settings(settings))
 
 
@@ -193,7 +197,7 @@ def test_pixels_follow_the_pixel_footprint_not_the_pixel_radius():
     wide = ops_decode.decode_rule(ops_decode.resolve_settings({
         "ops_decode_pixel_fallback": True, "ops_assign_by_cell_territory": True,
         "ops_pixel_ownership": "read_reach", "ops_footprint": 10.0,
-        "ops_pixel_footprint": None}))
+        "ops_pixel_footprint": None, "ops_ring_owner": False}))
     matcher, decoys = ops_decode.matcher_for(LIBRARY, ())
     out = ops_decode.field_calls(evidence, wide, LIBRARY, matcher, decoys,
                                  threshold=threshold, footprint=10.0, max_distance=0,
