@@ -1417,6 +1417,9 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "dst_root", "genotype_source", "phenotype_source", "ops_library",
         "ops_layout", "ops_phases", "ops_require_versions",
         "ops_replay_old_settings",
+        # Field failure policy (1117 put the share in OPS performance, the
+        # 21st and 22nd rows there; item 969 caps a category at twenty).
+        "ops_retry_missing", "ops_max_failed_field_share",
     ],
     "Plate Layout & Controls": [
         "ops_design", "ops_control_prefix", "ops_genotype_table",
@@ -1436,7 +1439,6 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_gpu_min_process_mib", "ops_gpu_vram_cap_gb",
         "ops_gpu_ignore_process_patterns", "ops_stress_report",
         "ops_feature_screen_device", "ops_ph_granularity_subsample",
-        "ops_retry_missing", "ops_max_failed_field_share",
     ],
     "Archive": [
         "ops_archive_root", "ops_archive_verify", "ops_archive_delete_local",
@@ -1570,8 +1572,6 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Phenotype segmentation": [
         "ops_ph_channels", "ops_ph_image_format", "ops_ph_store_layout",
         "ops_ph_merged_export", "ome_zarr_ngff_version",
-        "ome_zarr_store_registration",
-        "ome_zarr_upgrade_link",
         "ops_ph_cell_channel", "ops_ph_nucleus_model",
         "ops_ph_cell_model", "ops_ph_nucleus_diameter",
         "ops_ph_cell_diameter", "ops_ph_downsample",
@@ -1648,6 +1648,9 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_merged_save_sbs",
         "ops_tables_integer_keys", "ops_tables_layout", "ops_storage",
         "ops_store_row_copy",
+        # Store format rows, moved from Phenotype segmentation, which the
+        # five shared mask rows took to 22 (item 969 caps a category at 20).
+        "ome_zarr_store_registration", "ome_zarr_upgrade_link",
     ],
     "Single-cell crops": [
         "ops_crop_per_guide", "ops_crop_size", "ops_crop_image_format", "ops_crop_channels",
