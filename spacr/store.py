@@ -2245,6 +2245,7 @@ class _PartGone(StoreError):
     """A registered file a read touched is missing (item 1101)."""
 
     def __init__(self, message: str, path: str = ""):
+        """The error, with the missing ``path``."""
         super().__init__(message)
         self.path = path
 
@@ -2317,6 +2318,7 @@ def _tolerant(method):
 
     @functools.wraps(method)
     def read(self, *args, **kwargs):
+        """The wrapped read, run again on the current catalog when a part is gone."""
         if self.legacy is not None:
             return method(self, *args, **kwargs)
         if self._depth:
@@ -2349,6 +2351,7 @@ def _tolerant_iter(method):
 
     @functools.wraps(method)
     def read(self, *args, **kwargs):
+        """The wrapped generator read, run again on the current catalog when a part is gone."""
         if self.legacy is not None:
             yield from method(self, *args, **kwargs)
             return
@@ -2495,7 +2498,6 @@ class Store:
                 except Exception as error:
                     if _gone_path(error) is not None:
                         raise
-                    # A footer DuckDB cannot read: name the file that changed.
                     _check_files(self.project, held, full=False)
                     raise
         self._crop_alias()
@@ -7404,7 +7406,7 @@ def migrate_sqlite(db, *, settings: Optional[Mapping[str, Any]] = None
     import contextlib
     import sqlite3
 
-    with contextlib.closing(sqlite3.connect(found)) as con:
+    with contextlib.closing(sqlite3.connect(found, timeout=30)) as con:
         for name in names:
             quoted = '"' + name.replace('"', '""') + '"'
             columns = [row[1] for row in con.execute(f"PRAGMA table_info({quoted})")]
@@ -7438,6 +7440,10 @@ def well_outputs(dst, plate, well, kind=None, *, store=None):
     Public; see :func:`spacr.well_outputs.well_outputs` for the kinds and
     whether each location is a path or a store table name. Same answer on the
     split layout and on the one-store layout of item 1077.
+
+    :param dst: the run output folder.
+    :param plate: the plate.
+    :param well: the well.
     """
     from .well_outputs import well_outputs as _impl
 
@@ -7450,6 +7456,11 @@ def drop_well_outputs(dst, plate, well, kind, only=None):
     Public; takes the register lock for store tables and the ledger lock for
     plate-store labels, so it is safe while another process writes other
     wells. See :func:`spacr.well_outputs.drop_well_outputs`.
+
+    :param dst: the run output folder.
+    :param plate: the plate.
+    :param well: the well.
+    :param kind: the output kind, as in :func:`well_outputs`.
     """
     from .well_outputs import drop_well_outputs as _impl
 

@@ -2753,22 +2753,15 @@ DEFAULT_CHANGES = {
     986: {'ops_decode_target_fdr': 0.1},
     987: {'ops_decode_dataset_rule': 'target_gain'},
     988: {'ops_decode_dataset_rule': 'knee'},
-    # 990: files stamped 960 to 989 get '0.6' and files stamped below 960 get '0.5' (_DEFAULT_CHANGE_EARLIER), because the default became 0.6 during version 959 without a row.
     990: {'ome_zarr_ngff_version': '0.6'},
     993: {'ops_storage': 'current'},
     995: {'crop_store': 'h5_shards'},
     996: {'ops_decoy_library_k': 0},
     997: {'cell_cycle_s_g2_gate': 'crossing'},
     998: {'ops_ring_owner': False},
-    1000: {},  # item 1082: volumetric staging moves to fov.ome.zarr; settings_replay.VOLUME_STORE_VERSION replays older files to npy
-    # 989 is reserved for item 1061f, 990 is item 1007. Item 1077 S7 (row 1001, renumbered from provisional 999 at landing): files stamped 1000 or
-    # earlier replay the split layout (a store per well and a merged/
-    # export). OPS_DEFAULTS still has 'split', so split stays the default
-    # and 'plate' is opt-in (set ops_ph_store_layout to 'plate').
+    1000: {},
     1001: {'ops_ph_store_layout': 'split', 'ops_ph_merged_export': True},
-    1002: {'ops_max_failed_field_share': 1.0},  # item 1117 (renumbered from provisional 1001 at landing; 1001 is item 1077): unreadable fields may be skipped without limit before this
-    # Item 1129 (row 1003): ONE FDR scale. ops_fdr_scale is 'auto' (1.0: FDR = decoys / (k x real)). Files stamped below replay the scale of their path: the
-    # barcode decode 1.268; the prefix decode 1.0, carried as the record-only '_meta_prefix_fdr_scale' (the retired ops_prefix_fdr_scale) that the prefix decode reads.
+    1002: {'ops_max_failed_field_share': 1.0},
     1003: {'ops_fdr_scale': 1.268, '_meta_prefix_fdr_scale': 1.0},
 }
 _DEFAULT_CHANGE_EARLIER = {
@@ -3192,7 +3185,7 @@ def _fold_older_defaults(settings, version, known=None):
     (OPS) and ``spanning_merge`` (Measure, External Masks): a nucleus over
     several cells goes to the cell it overlaps most and no cell is merged
     (:func:`spacr.measure._assign_nuclei_to_cells`). The old merge joined
-    cells that each hold their own nucleus (maintainer decision 2026-11-25,
+    cells that each hold their own nucleus (decision 2026-11-25,
     a bug); ``'merge'`` stays for replay. Files stamped before 976 replay
     what they ran: Measure always merged, so ``spanning_merge`` is
     ``'merge'``. OPS pairing merged only from settings version 959 (commit
@@ -3204,7 +3197,7 @@ def _fold_older_defaults(settings, version, known=None):
     row's. Versions 966 to 975 belong to other items.
 
     Version 978 is item 1039: OPS phenotype nuclei and cells are segmented
-    at full resolution with no resizing (maintainer decision 2026-11-25).
+    at full resolution with no resizing (decision 2026-11-25).
     ``ops_ph_downsample`` is now the cell factor, 1 (was 2 for both), and
     the new ``ops_ph_nucleus_downsample`` the nucleus factor; ``'same'``,
     its default, follows ``ops_ph_downsample``, so the nuclei are at 1
@@ -3217,7 +3210,7 @@ def _fold_older_defaults(settings, version, known=None):
     masks. 977 is reserved for another item.
 
     Version 980 takes item 1036 back: ``ops_sbs_cellpose_diameter`` is
-    ``None`` again by default (maintainer decision 2026-11-25: on a whole
+    ``None`` again by default (decision 2026-11-25: on a whole
     well the diameter added 0.2 % objects, mostly bright specks, 9, 11 and
     13 pixels were the same, and nothing is resized). Files stamped 973 to
     979 get 11.0 and reproduce what they ran; files stamped below 973 keep
@@ -3257,7 +3250,7 @@ def _fold_older_defaults(settings, version, known=None):
     from the pixel fallback at the item-1023 rule and 10.1 in cell-mask
     mode. Files stamped before 981 get ``'nearest_nucleus'`` and decode
     byte for byte as before. The pixels are assigned at
-    ``ops_pixel_footprint``, 5 px (item 1044b, maintainer decision
+    ``ops_pixel_footprint``, 5 px (item 1044b, decision
     2026-11-25: the strict gate at the 3 px read footprint refused too
     many true calls), while the reads keep ``ops_footprint``. Files
     stamped before 981 get ``ops_pixel_footprint`` None, which
@@ -3374,7 +3367,6 @@ def _fold_older_defaults(settings, version, known=None):
     """
     applied = {}
     if 'ops_prefix_fdr_scale' in settings:
-        # item 1129: the retired prefix scale is read by the prefix decode as the record-only key.
         legacy = settings.pop('ops_prefix_fdr_scale')
         settings.setdefault('_meta_prefix_fdr_scale', legacy)
     for changed in sorted(DEFAULT_CHANGES):
@@ -6645,7 +6637,7 @@ tooltips = {
     "nucleus_fragment_min_contact_px": "(float) - Higher refuses two pieces that touch only at a corner, as two neighbouring nuclei do, while a cut nucleus touches along the cut: the least number of pixels of the smaller piece touching the other (4-connected) for nucleus_fragment_merge to join them (AUC 0.80 on hand labels). 0 turns the test off. Only read when nucleus_fragment_merge is 'rule'. Default 0 (off). Alpha.",
     "nucleus_fragment_max_valley_dip": "(float or None) - Set, it refuses two pieces with a darker band between them, less noisy than the raw dip: the nucleus stain is smoothed by a 3 x 3 mean and sampled once per pixel along the line joining the piece centres; valley = lowest sample / mean of the first 3 and last 3, and 1 - valley must be at most this value for nucleus_fragment_merge to join them (AUC 0.74). Only read when nucleus_fragment_merge is 'rule'. Default 0.30 (the paper evaluation value; None turns it off). Alpha.",
     "nucleus_fragment_max_area_rel": "(float or None) - Set, it refuses to merge two pieces whose union is too large for one nucleus: the most the combined area may be, as a multiple of the median nucleus area of the field, for nucleus_fragment_merge to join them. 2.5 is the tuned value, but it added nothing on the hand-labelled sample. Only read when nucleus_fragment_merge is 'rule'. Default None (off). Alpha.",
-    "cellless_nuclei": "(str) - 'nearest_cell' gives a nucleus outside every cell to the nearest cell within cellless_nucleus_max_distance_px: the cell grows over the nucleus and over the shortest line between them, so it stays one connected object, and the two are measured together. 'nucleus_only' keeps it as a nucleus without a cell and adds has_cell to the nucleus table. 'grow' draws a new cell around a nucleus that has none, out into the bright cell stain that no other cell holds, at most as far as the median cell radius of the field (needs cell_channel); it never takes pixels of another cell. 'drop' pairs as before; Measure then keeps such a nucleus in the nucleus table with an empty cell_id. Default 'drop'. Alpha.",
+    "cellless_nuclei": "(str) - What happens to a nucleus outside every cell. 'nearest_cell' gives it to the nearest cell within cellless_nucleus_max_distance_px, growing the cell over the nucleus and the shortest line between them so it stays one object. 'nucleus_only' keeps it as a nucleus without a cell and adds has_cell to the nucleus table. 'grow' draws a new cell around it into bright cell stain no other cell holds, at most the median cell radius away (needs cell_channel). 'drop' pairs as before; the nucleus stays in the nucleus table with an empty cell_id. Default 'drop'. Alpha.",
     "cellless_nucleus_max_distance_px": "(float) - Farther gives more nuclei a cell but can give one to the wrong cell: the farthest, in pixels, a nucleus outside every cell may lie from a cell for cellless_nuclei 'nearest_cell' to give it to that cell; 1 is touching. Nuclei farther away stay without a cell. Only read when cellless_nuclei is 'nearest_cell'. Default 5.0. Alpha.",
     "cellless_grow_min_nucleus_px": "(float) - Smaller nuclei are left without a cell: the fewest pixels a nucleus outside every cell may have for cellless_nuclei 'grow' to draw a cell around it. Smaller ones are probably debris and are listed in the pairing record as too_small. Pixels are counted as for merge_small_nuclei_px. Only read when cellless_nuclei is 'grow'. Default 200. Alpha.",
     "extra_nuclei": "(str) - 'keep_all' keeps every nucleus of a cell that holds several, each as its own nucleus row linked to that cell, and the cell row gets nucleus_count, binucleate and nucleus_ids (its nucleus labels joined by ';'), so the cell table stays one row per physical cell. Measure already keeps every nucleus in the nucleus table; 'drop' adds no columns. The same option in OPS keeps the second nucleus the OPS pairing otherwise drops. Default 'drop'. Alpha.",
@@ -6891,7 +6883,7 @@ tooltips = {
     "save_measurements": "(bool) - Master switch for the measurement half of measure_crop: compute morphology and intensity features for every cell, nucleus, pathogen, organelle and cytoplasm object and write them to the plate's SQLite database. Set it False when you only want cropped PNGs or filtered masks -- segmentation and cropping still run, but no measurement tables are written. Default True.",
     "mask_image_format": "(str) - Where Mask Generation keeps the fields Measure reads. 'ome-zarr' stores each field in fov.ome.zarr in the project folder: the acquired channels in their own dtype (no stack/ folder) and the masks of every stage as label images (no masks/ folder); no merged/*.npy is written. 'npy' writes stack/*.npy and merged/*.npy as before; 'tiff' adds merged_tiff/<field>.tif and <field>_<object>_mask.tif. Timelapse frames go on a t axis, z slices on a z axis (projected when read). Older layouts (stack/, masks/, merged/*.npy, images/<plate>.ome.zarr) still read. Default 'ome-zarr'. Alpha.",
     "crop_image_format": "(str) - The format Measure writes object crops in. 'ome-zarr' keeps each object's bounding box plus crop_margin_px at full bit depth, with every channel, every object class's labels cut to the same box and the object's ID: in crop.ome.zarr when save_png is on, streamed from fov.ome.zarr when it is off. The crop index is the spacr store table crop_index (mirrored to measurements.db table ssCell_Crops for Annotate). Intensities are not stretched. 'png' writes the legacy PNG folders. Default 'ome-zarr'; older saved settings keep their recorded format. Alpha.",
-    "crops_per_shard": "(int) - How many crops go into one stored shard when crop_image_format is 'ome-zarr'. Larger shards mean fewer files; each shard is held in RAM before it is written. Lowered automatically, with a log line, when free RAM is short. Default 4096. Alpha.",
+    "crops_per_shard": "(int) - How many crops go into one stored shard when crop_image_format is 'ome-zarr'. Larger values mean fewer files; each shard is held in RAM before it is written. Lowered automatically, with a log line, when free RAM is short. Default 4096. Alpha.",
     "crop_margin_px": "(int or None) - Pixels kept around each object's bounding box in OME-Zarr crops, clipped at the image edge. Default 0. In OPS, a number cuts each ph_crops crop the same way, the cell's bounding box plus this margin, and ops_crop_size is then not used; empty (the OPS default) keeps the fixed ops_crop_size square centred on the cell. Alpha.",
     "crop_zero_outside": "(bool) - Store OME-Zarr crops with every pixel outside the object set to 0. Off by default: the pixels around the object are kept, and a reader can still hide them with the stored mask. In OPS it applies to the bounding-box crops that crop_margin_px selects; the fixed ops_crop_size square always has 0 outside the cell. Alpha.",
     "export_vvvv": "(bool) - Also write every processed 2-D field for vvvv gamma, one folder per field and object type: <stem>_labels.png (16-bit labels, 0 is background), <stem>_outlines.png, <stem>_image.png, <stem>_objects.csv (label, centroid, area, bounding box and mean intensity per channel in pixel coordinates; Measure appends its own per-object measurements), manifest.json, README.txt and <stem>.vl, a vvvv gamma project that shows them. Mask Generation writes to <src>/vvvv/mask/<object>, Measure to vvvv/measure/<object> beside merged/. Images and masks are only read. Default False.",

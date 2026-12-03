@@ -91,6 +91,8 @@ def _settings(merged, **over):
         "cell_mask_dim": 4, "nucleus_mask_dim": 5, "pathogen_mask_dim": 6,
         "png_dims": [0, 1, 2], "png_size": [16, 16],
         "save_measurements": False, "save_png": True, "save_arrays": False,
+        # PNG crops by name: OME-Zarr is the crop default since 649ebb8aca (schema 949).
+        "crop_image_format": "png",
         "plot": False, "verbose": False, "timelapse": False,
         "crop_mode": ["cell"], "normalize": [1, 99], "normalize_by": "png",
         "experiment": "exp", "n_jobs": 1, "test_mode": False,

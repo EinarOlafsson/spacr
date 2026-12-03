@@ -56,6 +56,7 @@ def search_options(settings: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 def _filled(values: np.ndarray) -> np.ndarray:
+    """The finite feature columns (under 5 % missing), each gap filled with its column median."""
     x = np.where(np.isfinite(values), values, np.nan)
     keep = np.isnan(x).mean(axis=0) < 0.05
     x = x[:, keep]
@@ -107,6 +108,7 @@ def build_inputs(rows: pd.DataFrame, features: Sequence[str], settings: Mapping[
     keep = min(int(n_pc), int(reference.sum()) - 1)
 
     def whiten(components):
+        """The components whitened on the control rows."""
         out, _info = tvn_on_controls(np.asarray(components, float), reference, None, components=keep,
                                      whiten_epsilon=eps, rotation="eigh")
         return out
@@ -124,6 +126,7 @@ def build_inputs(rows: pd.DataFrame, features: Sequence[str], settings: Mapping[
 
 
 def _rows_of(symbols: Sequence[str]) -> Dict[str, List[int]]:
+    """The row positions of each gene symbol."""
     index: Dict[str, List[int]] = {}
     for i, s in enumerate(symbols):
         index.setdefault(s, []).append(i)
@@ -131,6 +134,7 @@ def _rows_of(symbols: Sequence[str]) -> Dict[str, List[int]]:
 
 
 def _compartment_groups(source: Any) -> Dict[str, List[str]]:
+    """Genes per compartment from a table with a gene column and one compartment column."""
     from .tabular import read_table
 
     table = source if isinstance(source, pd.DataFrame) else read_table(str(source), canonicalise=False, report=None)
@@ -170,6 +174,7 @@ def build_known_biology(names: Sequence[str], settings: Mapping[str, Any]):
     missing: List[str] = []
 
     def rows_of(pair_a, pair_b):
+        """Every row pair of two different rows holding genes ``pair_a`` and ``pair_b``."""
         return [(i, j) for i in index.get(pair_a, ()) for j in index.get(pair_b, ()) if i != j]
     pairs: Dict[str, Tuple[np.ndarray, np.ndarray]] = {}
     groups: Dict[str, List[Tuple[np.ndarray, bool]]] = {}
@@ -232,7 +237,9 @@ def _sweep_resolution_record(folder: str, target: int) -> Tuple[Optional[float],
     path = os.path.join(folder, "results", "ops_clusters", "sweep_summary.csv")
     if not os.path.isfile(path):
         return None, None
-    table = pd.read_csv(path)
+    from .tabular import read_table
+
+    table = read_table(path, canonicalise=False, report=None, repair_plate_ids=False)
     real = table[(table["control"] == "real") & (table["graph"] == "phate")]
     if real.empty:
         return None, None
@@ -304,7 +311,12 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
     say(f"cluster search: {len(names)} genes, {info_inputs['control_rows']} control rows "
         f"(whitening on {info_inputs['whiten_reference']}), {kb.coverage()['dev_pairs_total']} development pairs, "
         f"{kb.coverage()['dev_groups_total']} development groups")
-    result = cs.run_search(inputs, kb, options["grid"], out_dir, workers=options["workers"],
+    from .resource_log import _guard_workers
+
+    workers = max(1, int(_guard_workers(
+        "cluster_search", options["workers"],
+        sum(int(np.asarray(a).size) * 8 for a in inputs.values()))))
+    result = cs.run_search(inputs, kb, options["grid"], out_dir, workers=workers,
                            budget_minutes=options["budget_minutes"], max_genes=options["max_genes"],
                            seed=options["seed"], log=say, map_inputs=map_inputs, names=names, record=record)
     outputs = {"cluster_search_grid": os.path.join(out_dir, "hyperparameter_grid.csv"),
@@ -316,9 +328,9 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
                                         os.path.join(out_dir, "figure_cluster_search.png"))
         outputs["cluster_search_figure"] = os.path.join(out_dir, "figure_cluster_search.png")
         outputs["cluster_search_figure_pdf"] = os.path.join(out_dir, "figure_cluster_search.pdf")
-    except ImportError:                                            # matplotlib is optional; the tables stand
+    except ImportError:
         say("cluster search: matplotlib is not installed, the figure was skipped")
-    if result["coords"] is None:                                   # no map package ran; the clustering stands
+    if result["coords"] is None:
         outputs.pop("cluster_search_map")
     info = {k: result["info"][k] for k in ("chosen", "chosen_map", "base", "default", "brieflow", "guard", "budget", "sample",
                                            "skipped", "notes")}
@@ -329,13 +341,14 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
     with open(os.path.join(out_dir, "chosen.json"), encoding="utf-8") as handle:
         stored = json.load(handle)
     stored["inputs"] = info_inputs
-    stored["apply_requested"] = options["apply"]          # downstream use of the chosen set is a later step
+    stored["apply_requested"] = options["apply"]
     with open(os.path.join(out_dir, "chosen.json"), "w", encoding="utf-8") as handle:
         json.dump(stored, handle, indent=1, default=str)
     return {"outputs": outputs, "info": info}
 
 
 def _has(name: str, folder: Any) -> bool:
+    """Whether reference file ``name`` is available in ``folder``."""
     from . import ops_reference
 
     try:

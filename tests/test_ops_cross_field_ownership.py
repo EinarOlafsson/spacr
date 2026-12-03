@@ -20,9 +20,13 @@ from spacr.ops_store import read_table, write_table
 PLATE = "P1"
 
 #: The settings of item 874 before schema 963: mask overlap, largest copy.
+# The masks below are painted by hand, so they carry no Cellpose weights or
+# mask settings; since items 975/1054 (2db8d45eb8) the engine refuses such
+# objects unless ops_reuse_unprovenanced_objects says to reuse them.
+REUSE = {"ops_reuse_unprovenanced_objects": True}
 OLD = {"ops_cross_field_ownership": True,
        "ops_cross_field_metric": "overlap_fraction",
-       "ops_cross_field_rule": "largest"}
+       "ops_cross_field_rule": "largest", **REUSE}
 
 
 def _disk(shape, centre, radius, label, out):
@@ -166,7 +170,7 @@ def test_the_phase_writes_the_table_and_leaves_ops_phenotype_alone(tmp_path):
     db = _run_folder(tmp_path)
     before = read_table(db, "ops_phenotype")
     settings = {"dst_root": str(tmp_path), "plate": PLATE}
-    out = ops_engine.run_ops({**settings, "ops_cross_field_ownership": False},
+    out = ops_engine.run_ops({**settings, **REUSE, "ops_cross_field_ownership": False},
                              phases=("ph_ownership",))
     assert out["wells"]["A1"]["ph_ownership"] == {
         "skipped": "ops_cross_field_ownership is off"}

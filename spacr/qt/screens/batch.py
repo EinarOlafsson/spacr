@@ -88,7 +88,7 @@ def _job_row_qss(palette, opacity=None) -> str:
     :returns: the QSS.
     """
     lo, hi = palette["accent_lo"], palette["accent_hi"]
-    white = "#FFFFFF"
+    white = "white"
     return f"""
     QFrame#JobQueueRow {{
         background: {lo};
@@ -148,7 +148,10 @@ class DragHandle(QWidget):
         self.setToolTip(tr("Drag to move this job."))
 
     def paintEvent(self, _event) -> None:  # noqa: N802 - Qt name
-        """Paint the bars, dimmed while the handle is disabled."""
+        """Paint the bars, dimmed while the handle is disabled.
+
+        :param _event: the Qt paint event (unused).
+        """
         painter = QPainter(self)
         colour = QColor("#FFFFFF")
         colour.setAlphaF(1.0 if self.isEnabled() else 0.4)
@@ -158,14 +161,20 @@ class DragHandle(QWidget):
             painter.drawRect(2, n * 5, 10, 2)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt name
-        """Remember where the press began."""
+        """Remember where the press began.
+
+        :param event: the Qt mouse event.
+        """
         if event.button() == Qt.LeftButton and self.isEnabled():
             self._press = event.position().toPoint()
             self.setCursor(Qt.ClosedHandCursor)
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802 - Qt name
-        """Start a drag once the pointer has moved far enough."""
+        """Start a drag once the pointer has moved far enough.
+
+        :param event: the Qt mouse event.
+        """
         from PySide6.QtWidgets import QApplication
 
         if (self._press is None or not (event.buttons() & Qt.LeftButton)
@@ -176,7 +185,10 @@ class DragHandle(QWidget):
         self.start_drag()
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt name
-        """End a press that never became a drag."""
+        """End a press that never became a drag.
+
+        :param event: the Qt mouse event.
+        """
         self._press = None
         self.setCursor(Qt.OpenHandCursor)
         super().mouseReleaseEvent(event)
@@ -274,7 +286,6 @@ class JobRow(QFrame):
         layout.addWidget(self.run_button)
         self.refresh(job)
 
-    # --------------------------------------------------------------- drawing
 
     def refresh(self, job: bt.Job, selected: Optional[bool] = None) -> None:
         """Draw the current state of ``job``.
@@ -327,7 +338,12 @@ class JobRow(QFrame):
             else tr("No changes"))
 
     def status_text(self, job: bt.Job, running: bool, waiting: bool) -> str:
-        """The words in the status label for ``job``."""
+        """The words in the status label for ``job``.
+
+        :param job: the job the row shows.
+        :param running: whether this job is the one running.
+        :param waiting: whether the queue is waiting to start it.
+        """
         if running:
             return tr("Running") + " " + bt.fmt_duration(job.elapsed_s)
         if waiting:
@@ -357,14 +373,19 @@ class JobRow(QFrame):
         self.style().polish(self)
 
     def tick(self, job: bt.Job) -> None:
-        """Update the elapsed time of a running job, and only that label."""
+        """Update the elapsed time of a running job, and only that label.
+
+        :param job: the running job.
+        """
         if self._controller.running_id() == job.id:
             self.status_label.setText(self.status_text(job, True, False))
 
-    # --------------------------------------------------------------- actions
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt name
-        """Select this row."""
+        """Select this row.
+
+        :param event: the Qt mouse event.
+        """
         self.clicked.emit(self.job_id)
         super().mousePressEvent(event)
 
@@ -471,8 +492,10 @@ class JobList(QScrollArea):
             row = self._rows.pop(job_id)
             row.hide()
             row.deleteLater()
+        from ..widgets.flow import _take_item
+
         while self._layout.count() > 1:
-            self._layout.takeAt(0)
+            _take_item(self._layout, 0)
         for position, job in enumerate(jobs):
             row = self._rows.get(job.id)
             if row is None:
@@ -489,24 +512,32 @@ class JobList(QScrollArea):
         """Tell the screen which row was clicked."""
         self.row_clicked.emit(job_id)
 
-    # ----------------------------------------------------------- dragging
 
     def dragEnterEvent(self, event) -> None:  # noqa: N802 - Qt name
-        """Accept a job being moved; ignore everything else."""
+        """Accept a job being moved; ignore everything else.
+
+        :param event: the Qt drag event.
+        """
         if event.mimeData().hasFormat(JOB_MIME):
             event.acceptProposedAction()
         else:
             event.ignore()
 
     def dragMoveEvent(self, event) -> None:  # noqa: N802 - Qt name
-        """Follow a job being moved; ignore everything else."""
+        """Follow a job being moved; ignore everything else.
+
+        :param event: the Qt drag event.
+        """
         if event.mimeData().hasFormat(JOB_MIME):
             event.acceptProposedAction()
         else:
             event.ignore()
 
     def dragLeaveEvent(self, event) -> None:  # noqa: N802 - Qt name
-        """Forget the drop marker."""
+        """Forget the drop marker.
+
+        :param event: the Qt drag event.
+        """
         self._drop_index = -1
         super().dragLeaveEvent(event)
 
@@ -526,7 +557,10 @@ class JobList(QScrollArea):
         return index
 
     def dropEvent(self, event) -> None:  # noqa: N802 - Qt name
-        """Move the dragged job; anything but a job is ignored."""
+        """Move the dragged job; anything but a job is ignored.
+
+        :param event: the Qt drop event.
+        """
         mime = event.mimeData()
         if not mime.hasFormat(JOB_MIME):
             event.ignore()
@@ -652,6 +686,8 @@ class JobSettingsTableDialog(QDialog):
     def edit(self, key: str, text: str) -> bool:
         """Type ``text`` into the value cell of ``key``, as a person would.
 
+        :param key: the setting to edit.
+        :param text: the text typed into its cell.
         :returns: True when the value was accepted (it is saved by :meth:`apply`).
         """
         row = self.row_of(key)
@@ -790,6 +826,9 @@ class JobQueueScreen(QWidget):
         super().__init__(parent)
         self.setObjectName("JobQueueScreen")
         self.app_key = "batch"
+        #: a screen that made its own queue stops it when it closes; the
+        #: window's queue outlives the screen and keeps running
+        self._owns_controller = controller is None
         self._controller = controller or JobQueueController(
             self, threaded=threaded, runner=runner)
         self._selected = ""
@@ -811,21 +850,35 @@ class JobQueueScreen(QWidget):
 
         Every message of the queue (refusals, problems, job output) goes to the
         console, so it must not start folded away.
+
+        :param event: the Qt show event.
         """
         super().showEvent(event)
         if not getattr(self, "_console_opened", False):
             self._console_opened = True
             QTimer.singleShot(0, self._open_console)
 
+    def closeEvent(self, event) -> None:  # noqa: N802 - Qt name
+        """Drain the run of a queue this screen made itself.
+
+        Its worker thread belongs to the controller, a child of this screen;
+        deleting the screen while that thread runs would destroy a running
+        ``QThread``. A queue handed in by the window is left running.
+
+        :param event: the Qt close event.
+        """
+        if self._owns_controller:
+            self._controller.shutdown()
+        super().closeEvent(event)
+
     def _open_console(self) -> None:
         """Unfold the console pane without remembering it as the user's choice."""
         try:
             if self._body.is_collapsed("Console"):
                 self._body.set_collapsed("Console", False, by_user=False)
-        except RuntimeError:  # the screen was closed meanwhile
+        except RuntimeError:
             pass
 
-    # ------------------------------------------------------------ layout ---
 
     def _build_ui(self) -> None:
         """Lay out the header, the job list, the console and the job log."""
@@ -888,7 +941,6 @@ class JobQueueScreen(QWidget):
         ctl.topic.connect(self._on_topic)
         ctl.running_changed.connect(self._on_running_changed)
 
-    # ----------------------------------------------------------- queue API ---
 
     def controller(self) -> JobQueueController:
         """The Job queue this screen draws."""
@@ -927,7 +979,6 @@ class JobQueueScreen(QWidget):
         """The job with ``job_id``, or None."""
         return self._controller.queue().find(job_id) if job_id else None
 
-    # ------------------------------------------------------------ updates ---
 
     def _refresh(self) -> None:
         """Redraw the rows after the list changed."""
@@ -993,7 +1044,6 @@ class JobQueueScreen(QWidget):
         """Everything the console shows (test/introspection helper)."""
         return self.console.as_text()
 
-    # ---------------------------------------------------------------- log ---
 
     def _load_log(self, job: Optional[bt.Job]) -> None:
         """Show this job's own log file - never a queue-wide interleaved one."""
@@ -1022,7 +1072,6 @@ class JobQueueScreen(QWidget):
         """The job log pane (test/introspection helper)."""
         return self._log_view.toPlainText()
 
-    # ------------------------------------------------------------- popups ---
 
     def _keep(self, dialog: QDialog) -> QDialog:
         """Show a popup without blocking, and keep it alive until it closes."""
@@ -1030,7 +1079,7 @@ class JobQueueScreen(QWidget):
         dialog.setAttribute(Qt.WA_DeleteOnClose, True)
         dialog.finished.connect(lambda *_a, d=dialog: self._popups.remove(d)
                                 if d in self._popups else None)
-        dialog.setWindowModality(Qt.NonModal)   # open() would block the window
+        dialog.setWindowModality(Qt.NonModal)
         dialog.show()
         return dialog
 

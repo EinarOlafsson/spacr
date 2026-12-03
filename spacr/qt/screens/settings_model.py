@@ -2373,7 +2373,7 @@ _APP_CATEGORY_PARENTS["ops"] = {
         "Field alignment", "Cell ownership", "Yield report")},
     **{title: "OPS aggregate" for title in (
         "Pooling & normalisation", "Gene tests & hits",
-        "Cell cycle & mitosis", "Cell-cycle stages", "Penetrance, escapers & neighbours",
+        "Cell cycle & mitosis", "Cell Cycle α", "Cell-cycle stages", "Penetrance, escapers & neighbours",
         "Profile weighting & shrinkage", "Profile run", "Energy-distance test",
         "Power simulation")},
     **{title: "OPS cluster" for title in (
@@ -2810,6 +2810,15 @@ def _categories_for_app_uncached(app_key, categories, plugin_app):
                 if name == "OPS performance":
                     reordered["GPU Memory α"] = gpu
             result = reordered
+    if (app_key == "ops" and "Cell Cycle α" in result
+            and "Cell cycle & mitosis" in result):
+        shared = result.pop("Cell Cycle α")
+        reordered = {}
+        for name, keys in result.items():
+            reordered[name] = keys
+            if name == "Cell cycle & mitosis":
+                reordered["Cell Cycle α"] = shared
+        result = reordered
     if app_key == "ops" and "Single-cell crops" in result:
         shared_crop_keys = ("save_png", "crop_margin_px", "crop_zero_outside")
         for keys in result.values():

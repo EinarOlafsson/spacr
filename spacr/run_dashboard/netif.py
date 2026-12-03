@@ -65,7 +65,7 @@ def lan_addresses() -> List[str]:
             add(info[4][0])
     except OSError:
         pass
-    try:  # the address the default route would use; sends nothing
+    try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
             probe.connect(("10.255.255.255", 1))
             add(probe.getsockname()[0])

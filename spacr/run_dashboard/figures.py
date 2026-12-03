@@ -48,6 +48,8 @@ class FigureRegistry:
     def resolve(self, job_id: str, fid: str) -> Optional[Tuple[str, str]]:
         """The path and content type for an id, re-checked now.
 
+        :param job_id: the job the figure belongs to.
+        :param fid: the opaque figure id handed to the client.
         :returns: None when the id is unknown or the file is no longer a plain
             file inside its root (moved, replaced by a symlink, too big).
         """

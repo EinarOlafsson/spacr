@@ -1901,7 +1901,7 @@ def _merge_spanning_children_safe(mask1, mask2):
     """The fixed spanning rule, ``'merge_safe'`` (item 1037, alpha).
 
     :func:`_merge_spanning_children` fused cells that each hold their own
-    nucleus. This rule follows the maintainer decision of 2026-11-25:
+    nucleus. This rule follows the decision of 2026-11-25:
 
     1. Cells that each hold the majority of a different nucleus are never
        merged. A cell holds the majority of a nucleus when it is the cell
@@ -2362,6 +2362,7 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
         return {}, [], info
 
     def _left(reason):
+        """Leave every cell-less nucleus without a cell, recording ``reason`` for each."""
         info['reasons'] = {int(v): reason for v in cellless}
         return {}, [int(v) for v in cellless], info
 
@@ -2386,9 +2387,6 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
            if nucleus_area[v] >= float(min_nucleus_px)]
     reasons = {int(v): 'too_small' for v in cellless if int(v) not in big}
     if candidates is not None:
-        # item 1107d: a candidate seeds only with its pixels in no cell and
-        # must keep more pixels outside its cell than inside, so the grown
-        # cell owns it; a nucleus of a cellless field passes unchanged.
         outside = np.bincount(nucleus_mask[(cell_mask == 0)
                                            & (nucleus_mask > 0)].ravel(),
                               minlength=int(nucleus_mask.max()) + 1)
@@ -2408,9 +2406,6 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
         if levels:
             border_level = _grow_border_level(smooth, cell_mask, nucleus_mask)
             info['border_level'] = border_level
-    # item 1130c: the pixels of every other nucleus stay out of a grown
-    # cell, so a nucleus that lies mostly outside its cell is never taken
-    # from it (an existing cell must not lose its nucleus).
     others = (nucleus_mask > 0) & (seeds == 0)
     free = (cell_mask == 0) & (foreground | (seeds > 0)) & ~others
     grown, still = {}, [int(v) for v in cellless if int(v) not in big]
@@ -2860,8 +2855,7 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
        nucleus split between several cells with under 90 % in each merges
        those cells into one; with 90 % or more in one cell, its pixels in
        the others are removed. The default ``'best_parent'`` skips this
-       step: it merged cells that each hold their own nucleus (maintainer
-       decision 2026-11-25, a bug), so it is kept only to replay older runs.
+       step: it merged cells that each hold their own nucleus (decision 2026-11-25, a bug), so it is kept only to replay older runs.
        ``'merge_safe'`` (item 1037, alpha) runs the fixed step,
        :func:`_merge_spanning_children_safe`: cells that each hold the
        majority of a nucleus are never merged, only nucleus-less pieces
@@ -10799,7 +10793,6 @@ def _fit_dna_content(content, *, gates=None, max_iter=300, tol=1e-7, diagnostics
     if gates is None:
         first, second, fit.crossing_missing = _dna_gates_detail(fit)
         if gate_method == 'local_g2':
-            # No resolved G2 peak, no G2 label: the cut goes to the top of the range.
             second = max(first, fit.local['gate'] if fit.local is not None
                          and fit.local['resolved'] else float(_dna_fine_edges(fit.g1)[-1]))
         fit.gates = (first, second)
@@ -10932,7 +10925,6 @@ def _dna_fit_sanity(fit, *, reference=None, draws=_DNA_SANITY_BOOT_DRAWS,
         out['g2_range'] = float(np.percentile(g_draws, 97.5) - np.percentile(g_draws, 2.5))
         if out['s_range'] > boot_limit:
             note = 'S share bootstrap range %.1f points' % out['s_range']
-            # With no G2 peak the redraws only move a count of noise: a warning, not a failure.
             (reasons if resolved else warnings_).append(note)
     out['reasons'] = reasons
     if reasons:
@@ -17769,8 +17761,9 @@ def _measurement_run_archive_plan(settings):
     plans, seen = [], set()
     for source in sources:
         merged, _ = _resolve_measure_src(os.fspath(source))
-        path = os.path.realpath(os.path.join(os.path.dirname(merged),
-                                           'measurements', 'measurements.db'))
+        from .ports import measurements_db_path
+
+        path = os.path.realpath(measurements_db_path(os.path.dirname(merged)))
         if path in seen or not os.path.isfile(path):
             continue
         seen.add(path)
@@ -17783,6 +17776,37 @@ def _measurement_run_archive_plan(settings):
         if tables:
             plans.append({'db_path': path, 'tables': tables})
     return plans
+
+
+def _measurement_store_archive_plan(settings):
+    """Read-only preview of an earlier population a store project will archive.
+
+    :func:`_measurement_run_archive_plan` sees only a legacy
+    ``measurements.db`` file. A store project (S4, 095c41ca06) keeps its
+    earlier population in the store, which :func:`_archive_measure_store`
+    moves under ``archive/``; without this preview a fresh run treated the
+    project as empty, so it wrote its crops over the earlier run's PNGs (which
+    the archived ``png_list`` still names) and checked its settings against
+    the history it was about to archive.
+
+    :param settings: the run settings, with ``src`` the merged folder.
+    :returns: ``[{'db_path': ..., 'tables': {}}]`` when the store holds an
+        earlier Measure table, else ``[]``.
+    """
+    from .measurement_store import FIELDS_TABLE, legacy_database, tables
+    from .resume import MEASURE_OWNED_TABLES, resume_enabled
+
+    if (resume_enabled(settings) or settings.get('dry_run')
+            or not (settings.get('save_measurements', True) or settings.get('save_png'))):
+        return []
+    db_path = os.path.realpath(os.path.join(os.path.dirname(settings['src']),
+                                            'measurements', 'measurements.db'))
+    if legacy_database(db_path) is not None:
+        return []
+    owned = set(MEASURE_OWNED_TABLES) | {FIELDS_TABLE, 'ssCell_Crops'}
+    if not owned.intersection(tables(db_path)):
+        return []
+    return [{'db_path': db_path, 'tables': {}}]
 
 
 def _archive_measurement_run(settings):
@@ -18155,7 +18179,8 @@ def measure_crop(settings):
                     print(tr("Measure reads {native} committed OME-Zarr fields and {legacy} legacy merged fields.",
                              native=native_fields, legacy=len(files) - native_fields))
                 _full_rescale_plan, calibration = _prepare_measurement_calibration(settings, files)
-                _fresh_archive = _measurement_run_archive_plan(settings)
+                _fresh_archive = (_measurement_run_archive_plan(settings)
+                                  or _measurement_store_archive_plan(settings))
                 _prepare_measurement_crop_output(settings, _fresh_archive)
                 if not _fresh_archive:
                     _validate_measurement_calibration_history(

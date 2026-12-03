@@ -182,7 +182,14 @@ class TestItSavesTheWholeFolder:
 
     def test_all_four_files_and_the_settings(self, grouped, tmp_path):
         out = grouped.export_bundle(str(tmp_path))
-        assert sorted(os.listdir(out)) == [
+        # The shared graph style (9510143823) ships the Open Sans faces and
+        # their OFL licence with every bundle, so the replay draws the same
+        # text on a machine without them.
+        names = sorted(os.listdir(out))
+        fonts = [name for name in names if name.startswith("OpenSans-")]
+        assert "OpenSans-OFL.txt" in fonts and "OpenSans-Regular.ttf" in fonts
+        assert all(name.endswith((".ttf", ".txt")) for name in fonts)
+        assert [name for name in names if name not in fonts] == [
             "Area.pdf", "Area.png", "data.csv", "settings.json",
             "statistics.csv"]
 

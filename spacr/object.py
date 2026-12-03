@@ -498,8 +498,10 @@ def _cellpose_dino_masks(model, images, settings, object_type, *, min_size,
     :param default_diameter: the object's magnification diameter, which a
         blank diameter segments at -- on this route as on V1's Cellpose-SAM
         call (item 696).
-    :param batch_size: taken for the same reason; V1 and v2 send
-        Cellpose-SAM one batch of all the images, and so does this.
+    :param batch_size: taken for the same reason and not used: the tile
+        batch is V1's, :func:`_eval_tile_batch` of ``mask_eval_batch_size``
+        (``'auto_vram'`` by default since dca15fa045, at most 8 off a CUDA
+        card), so V1 and v2 make the same call.
     :param probabilities: also return each image's cell probability, for
         the Live preview's cell probability view.
     :returns: ``(masks, flows)``, or ``(masks, flows, cell probabilities)``
@@ -514,7 +516,7 @@ def _cellpose_dino_masks(model, images, settings, object_type, *, min_size,
     output = _diameter_eval(
         model, shaped, site='mask_cellpose_dino', settings=settings,
         object_type=object_type, field_ids=field_ids,
-        batch_size=len(shaped),
+        batch_size=_eval_tile_batch(settings, len(shaped)),
         normalize=False,
         channel_axis=-1,
         min_size=min_size,

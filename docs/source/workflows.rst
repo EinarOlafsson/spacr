@@ -624,8 +624,8 @@ Inputs and outputs below include conditional alternatives. The guidance and hand
 
 .. _workflow-module-batch:
 
-Batch Runner
-~~~~~~~~~~~~
+Job queue
+~~~~~~~~~
 
 Validate and execute module jobs in dependency order. Each job writes its own module outputs and log.
 

@@ -1,6 +1,6 @@
 # Item 1025: spaCR makes its own SBS cells
 
-Status: requested by Einar 2026-11-25 ("SpaCR should make its own SBS cells"), relayed by the Home spacr master. To be built on the WS lane after L5, at P2, as an alpha feature that is off by default. It does not block L5, the A1 rerun or plate A. Item 1023 stays the default unless this beats it.
+Status: requested by Einar 2026-11-25 ("spaCR should make its own SBS cells"), relayed by the Home spacr master. To be built on the WS lane after L5, at P2, as an alpha feature that is off by default. It does not block L5, the A1 rerun or plate A. Item 1023 stays the default unless this beats it.
 
 ## Why
 

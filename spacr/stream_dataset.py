@@ -793,8 +793,6 @@ def stream_dataset(settings: Mapping[str, Any], dst: str, *,
         write=(lambda path, array: None) if store is not None else None)
     report["selection"] = path
     if store is not None and report["crop_rows"]:
-        # a store project: the set is one pooled crop set in the project
-        # store, not a folder of .npy files
         from .crop_store import write_crop_set
 
         name = str(settings.get("set_name")

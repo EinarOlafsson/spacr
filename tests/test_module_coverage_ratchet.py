@@ -622,6 +622,41 @@ def test_current_packaging_denominator_is_645_not_asset_generators():
         # 726 -> 727 on 2026-11-24, +1/-0, unified store step S6: the Database
         # Browser's store handle (spacr/store_browse.py).
         'spacr/store_browse.py',
+        # 727 -> 758 on 2026-12-02, +31/-0, release 1.6.0.0 CI: the modules
+        # items 1042/1043, 1047, 1058, 1060a, 1073, 1077, 1079, 1094, 1096,
+        # 1109, 1116, 1118 (Job queue, run dashboard, spacr run), 1119 and 1123
+        # added without moving the count.
+        'spacr/annotation_audit.py',
+        'spacr/cli_migrate.py',
+        'spacr/cli_run.py',
+        'spacr/cluster_search.py',
+        'spacr/cpg_full.py',
+        'spacr/gpu_determinism.py',
+        'spacr/ops_auto_genotype.py',
+        'spacr/ops_cluster_search.py',
+        'spacr/ops_decode_qc_panels.py',
+        'spacr/ops_field_cache.py',
+        'spacr/ops_field_store.py',
+        'spacr/point_ownership.py',
+        'spacr/progress_parse.py',
+        'spacr/project_migrate.py',
+        'spacr/qt/job_queue.py',
+        'spacr/queue_lock.py',
+        'spacr/run_dashboard/__init__.py',
+        'spacr/run_dashboard/auth.py',
+        'spacr/run_dashboard/config.py',
+        'spacr/run_dashboard/events.py',
+        'spacr/run_dashboard/figures.py',
+        'spacr/run_dashboard/manager.py',
+        'spacr/run_dashboard/netif.py',
+        'spacr/run_dashboard/qt_bridge.py',
+        'spacr/run_dashboard/server.py',
+        'spacr/run_dashboard/service.py',
+        'spacr/run_dashboard/session.py',
+        'spacr/run_dashboard/tls.py',
+        'spacr/run_dashboard/tunnel.py',
+        'spacr/settings_replay.py',
+        'spacr/well_outputs.py',
     }
     assert added_since_608 <= shipped
     # 664 -> 662 on 2026-10-12, +0/-2: spacr-tutorial opens the online
@@ -646,7 +681,7 @@ def test_current_packaging_denominator_is_645_not_asset_generators():
     assert metal_transport_arrivals <= shipped
     assert not metal_transport_arrivals & (added_since_608 | retired_since_608)
     assert (len(shipped - metal_transport_arrivals) == 608 + len(added_since_608)
-            - len(retired_since_608) == 724)
+            - len(retired_since_608) == 755)
     # 717 -> 718 on 2026-11-20: spacr/cpg_measure.py (item 998).
     # 718 -> 719 on 2026-11-21: spacr/ops_maxproj.py (item 992).
     # 719 -> 720 on 2026-11-21: spacr/ops_cell_cycle.py (item 990).
@@ -1234,8 +1269,10 @@ def test_coverage_workflow_is_sharded_artifact_safe_and_required():
     # workflow's --expected-file-count moves to 726 at landing.
     # 726 -> 727 on 2026-11-24 (store step S6): spacr/store_browse.py; the
     # workflow's --expected-file-count moves to 727 at landing.
-    assert len(ratchet.discover_shipped_python_files(ROOT)) == 727
-    assert "--expected-file-count 727" in combine_script
+    # 727 -> 758 on 2026-12-02 (release 1.6.0.0 CI): the 31 modules listed in
+    # added_since_608 above; the workflow's --expected-file-count moves to 758.
+    assert len(ratchet.discover_shipped_python_files(ROOT)) == 758
+    assert "--expected-file-count 758" in combine_script
     assert "--baseline tools/coverage_baseline.json" in combine_script
     assert "module-coverage-ratchet.json" in combine_script
     assert "module-coverage-ratchet.txt" in combine_script

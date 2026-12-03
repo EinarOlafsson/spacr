@@ -6649,7 +6649,7 @@ def _set_run_notifications(values: dict, secrets=None) -> None:
     for key in _NOTIFY_DEFAULTS:
         if key in values:
             store.setValue(_KEY_NOTIFY_PREFIX + key, values[key])
-    for key, name in _DASHBOARD_KEYS.items():  # item 1118: the Run dashboard (alpha)
+    for key, name in _DASHBOARD_KEYS.items():
         if key in values:
             store.setValue(name, bool(values[key]))
     saved = set(_saved_notification_secrets())
@@ -9212,7 +9212,7 @@ _PREFERENCES_RECHECK_MS = 10000
 #: records every key a build reads and fails when one falls outside these.
 _PREFERENCES_STORE_GROUPS = frozenset({
     "ai", "figures", "montage", "notify", "plugins", "prefs", "privacy",
-    "rim", "runs", "sound", "spaceout", "storage", "updates",
+    "rim", "runs", "sound", "spaceout", "storage", "updates", "dashboard",
 })
 
 #: Keys in those groups that do not change what a kept dialog shows. The

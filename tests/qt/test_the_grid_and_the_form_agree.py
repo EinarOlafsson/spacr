@@ -65,10 +65,16 @@ class ReseedingPanel(FakePanel):
 
 @pytest.fixture
 def mask_settings():
-    """Mask's own defaults, not a fixture written to suit."""
+    """Mask's own defaults, not a fixture written to suit, with channels set.
+
+    2026-11-24 (f1fe249e59, items 592 and 0ah): a column is drawn only for an
+    object whose channel names a plane, cell included, and the defaults name
+    none -- so the defaults alone give an empty table.
+    """
     from spacr.settings import get_timelapse_settings
 
-    return get_timelapse_settings()
+    return dict(get_timelapse_settings(), cell_channel=0, nucleus_channel=1,
+                pathogen_channel=2)
 
 
 @pytest.fixture

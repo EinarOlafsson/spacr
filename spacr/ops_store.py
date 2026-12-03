@@ -1,6 +1,6 @@
 """Storage of an OPS run's tables, and the check that its objects exist.
 
-THE OPS TABLES LIVE IN THE SPACR STORE (item 0an). Every OPS table --
+THE OPS TABLES LIVE IN THE spaCR STORE (item 0an). Every OPS table --
 ``ops_geometry``, ``ops_phenotype``, ``ops_objects``, ``ops_reads``,
 ``ops_barcodes``, ``ops_merge``, ``ops_cell_cycle`` and
 ``ops_cell_cycle_checks`` -- is written through the store's one writer
@@ -579,7 +579,7 @@ def _as_read(frame, table: str):
     casts = {}
     for name, dtype in frame.dtypes.items():
         if not isinstance(dtype, np.dtype):
-            continue    # extension dtypes (pandas 3 strings, nullable) stay
+            continue
         if dtype == bool or (np.issubdtype(dtype, np.integer)
                              and dtype != np.int64):
             casts[name] = np.int64

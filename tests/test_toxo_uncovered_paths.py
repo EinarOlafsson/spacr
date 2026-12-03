@@ -105,11 +105,15 @@ def test_a_volcano_with_called_points_labels_them_and_indexes_the_directions():
     hits = T.custom_volcano_plot(data, metadata, figsize=4, threshold=0)
 
     assert hits == ['220000_1', '220001_1']
-    written = [text.get_text() for text in plt.gcf().axes[0].texts]
+    axis = plt.gcf().axes[0]
+    written = [text.get_text() for text in axis.texts]
     assert '220000_1' in written
     assert '220001_1' in written
-    assert any('called, positive (1)' in text for text in written)
-    assert any('called, negative (1)' in text for text in written)
+    # The direction counts are colour-key entries of the figure legend since
+    # the shared graph style (9510143823, G1), not text over the data.
+    legend = [entry["label"] for entry in getattr(axis, "_spacr_legend_entries", ())]
+    assert any('called, positive (1)' in text for text in legend)
+    assert any('called, negative (1)' in text for text in legend)
 
 
 # ---------------------------------------------------------------------------

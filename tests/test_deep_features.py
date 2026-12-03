@@ -161,10 +161,12 @@ class TestNotebookExport:
             "".join(c["source"])
             for c in nb["cells"] if c["cell_type"] == "code"
         )
-        # The measure entrypoint should be imported and a sqlite call
-        # should be scaffolded — that's the point of the export.
+        # The measure entrypoint should be imported and a read of the cell
+        # table scaffolded -- that's the point of the export. Since
+        # d45107be7c the cell reads through store.read_frame, which reads a
+        # spaCR store and an older measurements.db alike.
         assert "measure_crop" in code
-        assert "sqlite3" in code
+        assert "store.read_frame" in code
 
     def test_export_run_unknown_app_still_produces_notebook(self, tmp_path):
         """A run whose app_key is not in _ENTRYPOINTS should still

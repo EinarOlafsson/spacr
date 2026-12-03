@@ -67,7 +67,8 @@ def test_a_field_whose_steps_leave_nothing_is_reported(tmp_path, monkeypatch):
 
     monkeypatch.setattr(measure, "measure_crop", lambda settings: None)
     monkeypatch.setattr(core, "measure_crop", lambda settings: None, raising=False)
-    with pytest.raises(RuntimeError, match="no measurements.db"):
+    # The message names no file since S4 (dbb2ac68a8): measurements are a store.
+    with pytest.raises(RuntimeError, match="wrote no measurements"):
         core._watch_analyse_field(str(tmp_path),
                                   {"watch_pipeline": "mask_measure"})
 

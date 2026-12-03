@@ -108,7 +108,9 @@ def test_it_stays_transparent_when_the_figure_is_reused():
 
 
 def test_auto_figure_colours_are_transparent_not_black(monkeypatch):
-    """The actual cause of the reported black box."""
+    """The actual cause of the reported black box: "auto" must never resolve
+    to a black ground. Since the shared graph style (9510143823, G1) it is the
+    opaque white house page with black ink on every theme, dark included."""
     pytest.importorskip("PySide6")
     from spacr.qt import preferences
 
@@ -118,9 +120,9 @@ def test_auto_figure_colours_are_transparent_not_black(monkeypatch):
                         lambda: _Store({"prefs/figure_bg": "auto",
                                         "prefs/figure_fg": "auto"}))
     bg, fg = preferences.get_figure_colors()
-    assert preferences.figure_bg_is_transparent(bg), bg
+    assert bg.lower() == "#ffffff", bg
     assert bg != "#000000"
-    assert fg == "#ffffff"
+    assert fg == "#000000"
 
 
 def test_an_explicit_background_is_still_honoured(monkeypatch):

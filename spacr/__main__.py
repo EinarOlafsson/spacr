@@ -67,13 +67,11 @@ def main(argv: list[str] | None = None) -> int:
 
     arguments = list(sys.argv[1:] if argv is None else argv)
     if arguments[:1] == ["audit-annotations"]:
-        # read-only audit (item 1096): takes its own arguments, no window
         from .annotation_audit import main as audit_main
 
         return int(audit_main(arguments[1:]))
 
     if arguments[:1] == ["run"]:
-        # the Job queue from the command line (item 1118): its own arguments, no window
         from .cli_run import main as run_main
 
         return int(run_main(arguments[1:]))

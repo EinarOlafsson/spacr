@@ -2340,7 +2340,7 @@ def _numpy_hugepages_off() -> bool:
         return False
     try:
         from numpy._core.multiarray import _set_madvise_hugepage
-    except ImportError:  # numpy < 2
+    except ImportError:
         try:
             from numpy.core.multiarray import _set_madvise_hugepage
         except ImportError:

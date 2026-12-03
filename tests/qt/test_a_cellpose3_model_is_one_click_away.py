@@ -205,6 +205,9 @@ def test_clicking_the_model_cell_and_pressing_use_writes_cyto3(
 
     settings = get_timelapse_settings()
     settings[NUMBER_OF_ORGANELLES] = 1
+    # The cell column is drawn only once the cell channel names a plane
+    # (2026-11-24, f1fe249e59, items 592 and 0ah).
+    settings["cell_channel"] = 0
     grid = ObjectSettingsGrid()
     qtbot.addWidget(grid)
     grid.set_settings(settings)

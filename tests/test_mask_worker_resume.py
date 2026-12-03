@@ -180,7 +180,9 @@ def test_an_excluded_field_needs_no_fake_mask(tmp_path):
 def test_missing_or_truncated_outputs_never_get_a_completion_receipt(tmp_path):
     records = _setup(tmp_path)
     ledger = _ledger(tmp_path, records)
-    with pytest.raises(FileNotFoundError):
+    # Since 0aj P2 (1ea7d44f4d) a mask is either a file or a committed
+    # fov.ome.zarr label, so a missing one is an incomplete output.
+    with pytest.raises(ValueError, match='Incomplete mask output .*missing'):
         ledger.mark(records[0]['path'])
     _save(ledger, records[0])
     (ledger.output_root / records[0]['fields'][0]).write_bytes(b'partial')

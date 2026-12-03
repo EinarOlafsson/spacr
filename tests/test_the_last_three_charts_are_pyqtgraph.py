@@ -375,14 +375,21 @@ def test_a_named_subject_greys_every_other_group(qapp):
 
 def test_with_no_subject_the_groups_are_told_apart(qapp):
     """A figure that has not been told what it is about has no subject to
-    single out, and greying every group would leave no ink on the page."""
+    single out, and greying every group would leave no ink on the page.
+
+    Since the shared graph style (9510143823, G1) every group then takes the
+    one primary accent -- the groups are told apart by their axis position,
+    not by a rainbow -- and none of them is the data grey.
+    """
     from PySide6.QtGui import QColor
 
+    from spacr.figures.style import ROLES
     from spacr.qt.widgets.grouped_plot import GroupedPlot
 
     inks = {QColor(GroupedPlot._ink_for(name, i, "")).name()
             for i, name in enumerate(["nc", "pc", "GRA14"])}
-    assert len(inks) == 3
+    assert inks == {QColor(ROLES["primary"]).name()}
+    assert QColor(ROLES["data"]).name() not in inks
 
 
 def test_the_background_group_is_grey_either_way(qapp):
@@ -393,7 +400,8 @@ def test_the_background_group_is_grey_either_way(qapp):
     from spacr.figures.style import ROLES
     from spacr.qt.widgets.grouped_plot import GroupedPlot
 
-    grey = QColor(ROLES["data"]).name()
+    # The control grey since the shared graph style (9510143823, G1).
+    grey = QColor(ROLES["control"]).name()
     assert QColor(GroupedPlot._ink_for("the rest", 0, "",
                                        "the rest")).name() == grey
     assert QColor(GroupedPlot._ink_for("the rest", 0, "GRA14",

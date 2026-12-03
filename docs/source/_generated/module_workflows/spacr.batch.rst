@@ -1,8 +1,8 @@
 Workflow inputs and outputs
 ---------------------------
 
-Batch Runner
-~~~~~~~~~~~~
+Job queue
+~~~~~~~~~
 
 Validate and execute module jobs in dependency order. Each job writes its own module outputs and log.
 

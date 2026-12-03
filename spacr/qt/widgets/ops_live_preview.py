@@ -1238,7 +1238,7 @@ class _QtGraph(QWidget):
         """
         import html
 
-        mark = "\u2508\u2508" if line else "\u25a0"
+        mark = "\u00b7\u00b7\u00b7" if line else "\u25a0"
         self._key_entries.append(f'<span style="color:{colour}">{mark}</span>&nbsp;'
                                  f'{html.escape(name)}')
         self.key.setText("&nbsp;&nbsp;&nbsp;".join(self._key_entries))

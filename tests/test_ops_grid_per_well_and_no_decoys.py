@@ -57,6 +57,11 @@ def test_applying_a_partial_grid_keeps_the_values_it_fixes_out_of_the_tuner(meth
                 "ops_read_threshold": 80, "ops_prefix_min_read_quality": 0,
                 "ops_prefix_max_distance": 1, "ops_read_mode": "log",
                 "ops_prefix_crosstalk": "none", "ops_quality_min_reads": 2}
+    if method == "weighted_majority":
+        # The minority floor (default 3) and the weighted majority are
+        # alternatives since prefix_settings reads OPS_DEFAULTS (1108 step 4,
+        # 810869ddff).
+        settings["ops_prefix_minority_min_reads"] = 0
     point = {key: settings[key] for key in grid._GRID_KEYS if key in settings}
     point.update(ops_read_threshold=40, ops_prefix_min_read_quality="per well", point=2)
     result = {"table": pd.DataFrame([point]), "run_id": "threshold-grid",

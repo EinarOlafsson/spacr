@@ -207,7 +207,6 @@ def load_cell_embeddings(embeddings: Any, cells: Any = None, *, method: str = 'p
             blocks.append(values)
             tables.append(c[['plate', 'well', 'compound', 'concentration', 'moa']].reset_index(drop=True))
     else:
-        # Read-only fallback: an older folder of <plate>.npy and <plate>.cells.parquet.
         files = sorted(emb.glob('*.npy'))
         for f in files:
             c = _read(cdir / f"{f.stem}.cells.parquet")[['plate', 'well', 'compound', 'concentration', 'moa']]

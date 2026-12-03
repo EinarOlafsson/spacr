@@ -135,7 +135,11 @@ def test_v2_pipeline_dispatch(tmp_path, monkeypatch):
         src, pipeline_style="v2", illumination_correction=True,
         illumination_qc=False)
     preprocess_generate_masks(given)
-    assert calls["run"]["illumination_settings"] is given
+    # Each source runs on its own copy of the settings since 7f54d67415 (a
+    # run records its resolved parameters in them), so the copy is checked.
+    handed = calls["run"]["illumination_settings"]
+    assert handed["src"] == str(src) and handed["illumination_correction"] is True
+    assert handed["pipeline_style"] == "v2"
 
 
 def test_metadata_auto_calls_converter(tmp_path, monkeypatch):

@@ -129,6 +129,9 @@ def test_pathogen_model_is_no_longer_offered_but_is_still_read():
     import inspect
 
     from spacr import object as spacr_object
-    source = inspect.getsource(spacr_object.generate_cellpose_masks_sam)
+    # The model choice lives in _mask_model_setup since 762e1d8255.
+    assert "_mask_model_setup(" in inspect.getsource(
+        spacr_object.generate_cellpose_masks_sam)
+    source = inspect.getsource(spacr_object._mask_model_setup)
     assert "settings['pathogen_model']" in source, (
         "the legacy value must still be honoured for old settings files")

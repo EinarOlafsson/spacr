@@ -423,11 +423,13 @@ def case_process_scores_never_returns_a_prcfo_column_to_drop():
     _seen.append(bool(
         {"prc", "pred", "cell_count"}.issubset(set(aggregated.columns))))
 
-    # the one input that puts 'prcfo' back on the aggregate -- and cannot finish
-    with pytest.raises(KeyError, match="prcfo") as _exc1:
+    # the one input that would put 'prcfo' back on the aggregate cannot
+    # finish; since 7fd06933f4 it is refused up front because the key column
+    # holds no numeric value to regress on, naming the column.
+    with pytest.raises(ValueError, match="prcfo") as _exc1:
         ml.process_scores(_prcfo_scores(), "prcfo", plate=None,
                           min_cells_per_well=1, agg_type=None)
-    _seen.append(('KeyError' if isinstance(_exc1.value, KeyError) else type(_exc1.value).__name__))
+    _seen.append(('ValueError' if isinstance(_exc1.value, ValueError) else type(_exc1.value).__name__))
     return _seen
 
 
@@ -654,7 +656,7 @@ from tests.observed_case import keep, observe  # noqa: E402
     pytest.param(case_two_shifted_plates_report_a_nonzero_batch_correction, ['across 2 batch(es)', 'pred moved by 0.125 on average', ("absent", 'It changed nothing'), True], id="two_shifted_plates_report_a_nonzero_batch_correction"),
     pytest.param(case_a_scores_file_with_no_well_identity_falls_through_and_names_it, ['KeyError', True], id="a_scores_file_with_no_well_identity_falls_through_and_names_it"),
     pytest.param(case_process_reads_rebuilds_gene_from_grna_even_when_gene_is_supplied, [['prc', 'grna', 'fraction', 'gene'], ['GENEA', 'GENEB'], ("absent", 'NOT_THE_GENE'), ['GENEA_g1', 'GENEB_g1']], id="process_reads_rebuilds_gene_from_grna_even_when_gene_is_supplied"),
-    pytest.param(case_process_scores_never_returns_a_prcfo_column_to_drop, [("absent", 'prcfo'), True, 'KeyError'], id="process_scores_never_returns_a_prcfo_column_to_drop"),
+    pytest.param(case_process_scores_never_returns_a_prcfo_column_to_drop, [("absent", 'prcfo'), True, 'ValueError'], id="process_scores_never_returns_a_prcfo_column_to_drop"),
     pytest.param(case_cross_validation_is_never_handed_a_single_group, ['ValueError', 'well-grouped held-out split is impossible', ("absent", 'independent groups'), 'accuracy', True], id="cross_validation_is_never_handed_a_single_group"),
     pytest.param(case_the_qc_manifest_survives_the_level_annotation, [True, True, True, True, True], id="the_qc_manifest_survives_the_level_annotation"),
     pytest.param(case_an_absolute_paths_parent_is_never_empty, ['nested/deeper/summary.txt', True, 'OLS Regression Results'], id="an_absolute_paths_parent_is_never_empty"),

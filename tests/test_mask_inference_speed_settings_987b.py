@@ -8,7 +8,8 @@ from spacr.settings import set_default_settings_preprocess_generate_masks
 def test_defaults_keep_the_old_behaviour():
     """A fresh settings dict asks for the old tile batch and the accelerator's number format."""
     settings = set_default_settings_preprocess_generate_masks({'src': '/x'})
-    assert settings['mask_eval_batch_size'] == 0
+    # 'auto_vram' since dca15fa045 (item 1011): the VRAM-calibrated tile batch.
+    assert settings['mask_eval_batch_size'] == 'auto_vram'
     assert settings['mask_inference_precision'] == 'auto'
 
 

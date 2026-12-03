@@ -62,7 +62,10 @@ def test_an_unparseable_value_is_reported_and_treated_as_blank(capsys):
 #: ``_cellpose3_eval_settings``. A new route fails here until it is listed,
 #: and a listed one fails if any of its reads skips the coercion.
 _DIAMETER_ROUTES = {
-    "generate_cellpose_masks_sam": 3,
+    # 762e1d8255 moved one of the three SAM reads into _mask_eval_options,
+    # the evaluation options the calibration probe and the masks share.
+    "generate_cellpose_masks_sam": 2,
+    "_mask_eval_options": 1,
     "_cellpose_dino_masks": 1,
     "_cellpose3_eval_settings": 1,
 }

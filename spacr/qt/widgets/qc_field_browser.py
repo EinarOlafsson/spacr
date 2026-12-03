@@ -4278,7 +4278,7 @@ def _overview_export(fields, folder, channels, percentiles, seed=0, cancelled=No
         heights = []
         for row in range(rows):
             lines = max(caption.count("\n") + 1 for caption in captions[row * columns:(row + 1) * columns])
-            heights.extend((.18 * lines + .12, panel_width + .25))
+            heights.extend((10. * 1.25 * 1.45 / 72. * lines + .12, panel_width + .25))
         figure_height = sum(heights) + header_height + .6
         figure = Figure(figsize=(12, figure_height))
         grid = figure.add_gridspec(rows * 2, columns, height_ratios=heights,

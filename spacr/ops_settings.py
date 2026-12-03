@@ -1419,6 +1419,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "dst_root", "genotype_source", "phenotype_source", "ops_library",
         "ops_layout", "ops_phases", "ops_require_versions",
         "ops_replay_old_settings",
+        "ops_retry_missing", "ops_max_failed_field_share",
     ],
     "Plate Layout & Controls": [
         "ops_design", "ops_control_prefix", "ops_genotype_table",
@@ -1438,7 +1439,6 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_gpu_min_process_mib", "ops_gpu_vram_cap_gb",
         "ops_gpu_ignore_process_patterns", "ops_stress_report",
         "ops_feature_screen_device", "ops_ph_granularity_subsample",
-        "ops_retry_missing", "ops_max_failed_field_share",
     ],
     "Archive": [
         "ops_archive_root", "ops_archive_verify", "ops_archive_delete_local",
@@ -1572,8 +1572,6 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Phenotype segmentation": [
         "ops_ph_channels", "ops_ph_image_format", "ops_ph_store_layout",
         "ops_ph_merged_export", "ome_zarr_ngff_version",
-        "ome_zarr_store_registration",
-        "ome_zarr_upgrade_link",
         "ops_ph_cell_channel", "ops_ph_nucleus_model",
         "ops_ph_cell_model", "ops_ph_nucleus_diameter",
         "ops_ph_cell_diameter", "ops_ph_downsample",
@@ -1651,6 +1649,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_merged_save_sbs",
         "ops_tables_integer_keys", "ops_tables_layout", "ops_storage",
         "ops_store_row_copy",
+        "ome_zarr_store_registration", "ome_zarr_upgrade_link",
     ],
     "Single-cell crops": [
         "ops_crop_per_guide", "ops_crop_size", "ops_crop_image_format", "ops_crop_channels",
@@ -1877,16 +1876,15 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "found, and so which nuclei the reads are attributed to. Settings "
         "files that name cellpose_model still load into it. Default 'cpsam'.",
     "ops_cellpose_model":
-        "(str) - Which stock Cellpose-SAM weights segment OPS phenotype "
-        "nuclei and cells and sequencing nuclei when their model is 'cpsam'. "
-        "'cpsam_v2' loads the cpsam_v2 file by its full path; 'cpsam_v1' "
-        "loads the installed Cellpose default (cpsam, July 2025). Each file "
-        "is checked by md5 first; a missing or different file stops the run "
-        "rather than loading other weights. Settings files saved before "
-        "schema 975 get 'replay', which the run start turns into the weights "
-        "the Cellpose version recorded in the destination loaded by default "
-        "(4.0 and 4.1 'cpsam_v1', 4.2 and later 'cpsam_v2') and refuses when "
-        "no version was recorded. Default 'cpsam_v2'.",
+        "(str) - Which stock Cellpose-SAM weights segment OPS phenotype nuclei "
+        "and cells and sequencing nuclei when their model is 'cpsam'. "
+        "'cpsam_v2' loads the cpsam_v2 file by its full path; 'cpsam_v1' loads "
+        "the installed Cellpose default (cpsam, July 2025). Each file is "
+        "checked by md5 first, and a missing or different file stops the run. "
+        "Settings saved before schema 975 get 'replay': the weights the "
+        "Cellpose version recorded in the destination loaded by default (4.0 "
+        "and 4.1 'cpsam_v1', 4.2 on 'cpsam_v2'); a run with no recorded version"
+        " is refused. Default 'cpsam_v2'.",
     "ops_replay_old_settings":
         "(bool) - Run settings stamped with an older settings schema than the "
         "current one. Off, such a file is refused with the keys whose defaults "
@@ -3746,7 +3744,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(str or None) - Folder the ph_merged phase writes merged/ (one "
         "compressed array file per phenotype field: channels, nucleus, cell "
         "and cytoplasm masks, ownership flags) and the ph_crops phase "
-        "writes its crop shards to. Point it at network storage to keep the "
+        "writes its crops to. Point it at network storage to keep the "
         "working database on local disk. Empty uses dst_root. Default None. "
         "Alpha.",
     "ops_merged_flatfield":
@@ -3768,7 +3766,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_crop_image_format":
         "(str) - Format for phenotype cell crops. ome-zarr keeps native "
         "pixels and optional cell/nucleus masks in committed per-well "
-        "pools; tiff-tar keeps the legacy TIFF shards. Saved settings from "
+        "pools; tiff-tar keeps the legacy TIFF tar archives. Saved settings from "
         "before schema 949 retain tiff-tar. Default ome-zarr. Alpha.",
     "ops_crop_size":
         "(int) - Side of each crop in phenotype pixels, centred on the cell "
@@ -4095,15 +4093,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "ops_read_assignment 'nucleus_first'. Default 1. Alpha.",
     "ops_ring_owner":
         "(bool) - Call more nuclei: an owned nucleus with no read in its core "
-        "may take up to ops_ring_max_reads exact reads from the ring around "
-        "it (beyond ops_ring_min_px, up to ops_ring_max_px) when the next "
-        "nucleus is at least ops_ring_margin_px farther and the SBS cell "
-        "label at the read is that nucleus. Admitted reads vote as reads at "
-        "the footprint edge. Only under ops_read_assignment 'nucleus_reach' and "
-        "with the SBS cells (ops_sbs_cell_method), unless "
+        "may take up to ops_ring_max_reads exact reads from the ring around it "
+        "(ops_ring_min_px to ops_ring_max_px) when the next nucleus is at least"
+        " ops_ring_margin_px farther and the SBS cell label at the read is that"
+        " nucleus. Admitted reads vote as reads at the footprint edge. Needs "
+        "ops_read_assignment 'nucleus_reach' and the SBS cells unless "
         "ops_ring_require_cell_label is False; otherwise the run decodes "
-        "without it and says so. Settings saved before schema 998 keep it "
-        "off. Default True. Alpha.",
+        "without it and says so. Settings saved before schema 998 keep it off. "
+        "Default True. Alpha.",
     "ops_ring_margin_px":
         "(float) - Higher admits fewer ring reads: how much farther, in "
         "pixels, the next-nearest nucleus must be than the nucleus a ring "
@@ -4128,16 +4125,15 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(bool) - Also refuse a ring read whose guide is the read call of "
         "the next-nearest nucleus, a likely bleed read. Default False. Alpha.",
     "ops_genotype_auto":
-        "(bool) - Capped auto-genotyping (item 1109). After the decode, vote the "
-        "stored field caches again over the read quality floor, the top-share "
-        "gate and the ring margin (on the spacer-prefix path the fewest reads of "
-        "a minority barcode), measure the decoy FDR, the split-read disagreement "
-        "and the silver k0 error of every setting, and report the setting with "
-        "the most single-gene yield whose every error is at or below the smaller "
-        "of its error at its knee and at the defaults. Nothing is applied: the "
-        "choice, the per-setting table and the figure are written to "
-        "results/ops_auto_genotype, and the defaults stay. Turns on "
-        "ops_store_field_cache. Default False. Alpha.",
+        "(bool) - Capped auto-genotyping (item 1109). After the decode, vote "
+        "the stored field caches again over the read quality floor, the top-"
+        "share gate and the ring margin (the minority read floor on the prefix "
+        "path), measure the decoy FDR, split-read disagreement and silver k0 "
+        "error of each setting, and report the setting with the most single-"
+        "gene yield whose every error is at or below the smaller of its knee "
+        "and default errors. Nothing is applied: the choice, table and figure "
+        "go to results/ops_auto_genotype. Turns on ops_store_field_cache. "
+        "Default False. Alpha.",
     "ops_err_decoy":
         "(bool) - Auto-genotyping measures and caps the decoy FDR "
         "(100 x ops_fdr_scale / k x decoy / real calls). Default True. Alpha.",
@@ -4150,10 +4146,13 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "the choice only when its 95 % interval lies beyond the interval of the "
         "setting the other caps choose. Default True. Alpha.",
     "ops_auto_reps":
-        "(int) - Bootstrap replicates of the 95 % intervals of auto-genotyping, "
-        "resampling fields. Default 2000. Alpha.",
+        "(int) - Bootstrap replicates behind the 95 % intervals of auto-"
+        "genotyping, resampling fields. More replicates give steadier intervals"
+        " and a longer run. Default 2000. Alpha.",
     "ops_auto_seed":
-        "(int) - Seed of the auto-genotyping bootstrap. Default 1. Alpha.",
+        "(int) - Seed of the auto-genotyping bootstrap. The same seed gives the"
+        " same intervals and the same choice on a re-run; another seed shows "
+        "how much they move. Default 1. Alpha.",
     "ops_auto_min_silver":
         "(int) - The fewest silver cells auto-genotyping needs to measure the silver "
         "k0 error; below it the error is skipped and the report says so. "
@@ -4183,18 +4182,15 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(float) - How far beyond a nucleus boundary, in pixels, a fallback "
         "pixel may lie and still vote for that nucleus. Default 10.",
     "ops_pixel_ownership":
-        "(str) - Which nucleus a fallback pixel votes for. 'read_rule': the "
-        "one a read at that place would go to, at ops_pixel_footprint (the tie and "
-        "territory rule, the cell under a cell mask), with the read "
-        "neighbour discount, and no pixel call when the guide is the read "
-        "guide of a neighbour within ops_read_neighbour_reach, a read-less "
-        "neighbour holds as many pixels of it, or the pixels within "
+        "(str) - Which nucleus a fallback pixel votes for. 'read_rule': the one"
+        " a read there would go to, at ops_pixel_footprint with the read "
+        "neighbour discount, and no pixel call when a neighbour within "
+        "ops_read_neighbour_reach has that guide as its read guide, a read-less"
+        " neighbour holds as many of its pixels, or pixels within "
         "ops_pixel_radius name another guide, so one amplicon cluster never "
-        "genotypes two cells. 'read_reach': the same without "
-        "that gate. 'nearest_nucleus': the nearest nucleus within "
-        "ops_pixel_radius, as settings files saved before schema 981 keep; "
-        "under the other two, ops_pixel_radius only caps ops_footprint. "
-        "Default 'read_rule'.",
+        "genotypes two cells. 'read_reach': the same without that gate. "
+        "'nearest_nucleus': the nearest nucleus within ops_pixel_radius "
+        "(settings saved before schema 981). Default 'read_rule'.",
     "ops_pixel_footprint":
         "(float or None) - Under ops_pixel_ownership 'read_rule' or "
         "'read_reach', how far beyond a nucleus boundary, in pixels, a "
@@ -4290,34 +4286,24 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "settings saved before item 942 do. Either way the report says "
         "auto_met False. Default 'lowest_fdr'. Alpha.",
     "ops_decode_target_fdr":
-        "(float) - An optional hard cap, in decoy-estimated false calls per "
-        "100 real calls, for the dataset tuner (ops_decode_threshold_mode "
-        "'dataset', item 1033: every well decodes at the entered thresholds, "
-        "then one threshold set is chosen for the whole plate from the stored "
-        "field caches). With ops_decode_dataset_rule 'knee' a setting over the "
-        "cap is left off the frontier and the choice is used only if its "
-        "held-out FDR estimate is at or below the cap; empty means no cap. "
-        "With 'target_gain' it is the target, and empty takes "
-        "ops_brieflow_fair_fdr under ops_decode_target_fdr_reference "
-        "'brieflow', otherwise 0.06. Default empty. Alpha.",
+        "(float) - Optional hard cap, in decoy-estimated false calls per 100 "
+        "real calls, for the dataset tuner (ops_decode_threshold_mode "
+        "'dataset', item 1033). Under ops_decode_dataset_rule 'knee' a setting "
+        "over the cap leaves the frontier, and the choice is used only if its "
+        "held-out FDR is at or below the cap; empty means no cap. Under "
+        "'target_gain' it is the target, and empty takes ops_brieflow_fair_fdr "
+        "under ops_decode_target_fdr_reference 'brieflow', otherwise 0.06. "
+        "Default empty. Alpha.",
     "ops_decode_dataset_rule":
-        "(str) - How the dataset tuner chooses. 'beat_reference' (item "
-        "1033d) takes, among the settings not beaten on both cells and "
-        "errors, the one with the most genotyped cells that beats the "
-        "Brieflow reference on both: genotyped fraction at or above "
-        "ops_brieflow_yield, decoy FDR at or below ops_brieflow_fair_fdr "
-        "and, when given, split-read disagreement at or below "
-        "ops_brieflow_split_read. A setting whose split-read disagreement "
-        "rises over the entered thresholds beyond ops_decode_split_guard is "
-        "left out. It is used only if it still beats the "
-        "reference on the held-out half. With no reference, or no setting "
-        "that beats it, the 'knee' rule decides: walk up from the strictest "
-        "setting and stop before the first step whose added calls carry a "
-        "significantly higher error rate than the calls so far (item "
-        "1033c; settings saved before schema 988). 'target_gain' is the rule "
-        "of settings saved before schema 987: the most cells under "
-        "ops_decode_target_fdr, used only when its held-out gain over the "
-        "entered thresholds is above 0. Default 'beat_reference'. Alpha.",
+        "(str) - How the dataset tuner chooses. 'beat_reference': among "
+        "settings not beaten on both cells and errors, the one with the most "
+        "genotyped cells that beats the Brieflow reference (the ops_brieflow_* "
+        "yield, FDR and split-read limits), leaving out any whose split-read "
+        "disagreement rises beyond ops_decode_split_guard, if it still wins on "
+        "the held-out half; else 'knee' decides. 'knee': stop before the first "
+        "step whose added calls carry a significantly higher error rate. "
+        "'target_gain' (settings before schema 987): the most cells under "
+        "ops_decode_target_fdr. Default 'beat_reference'. Alpha.",
     "ops_brieflow_yield":
         "(float) - The reference yield of the Brieflow call rule on the same "
         "reads: the share of the nuclei with a cell that it genotypes with "
@@ -4428,28 +4414,22 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "bootstrap intervals. The held-out field draw keeps the study's "
         "seed 7. Default 0. Alpha.",
     "ops_decode_qc_bleed_panel":
-        "(bool) - After the decode, write the bleed panel of the stored field"
-        " cache: of the reads of a cell that are not its top guide, the share"
-        " whose guide is the top guide of the second-nearest nucleus, against"
-        " a null that gives the same reads the top guide of a random nucleus "
-        "more than 30 px away (500 draws, ops_decode_qc_seed), by the "
-        "distance of the read from that neighbour and by its position in its "
-        "own cell, for all pairs, without sister pairs (found by geometry: "
-        "centres under 1.5 mean diameters apart, areas within 20 percent; the"
-        " decode stores no mitotic labels) and for sisters alone. Writes "
-        "bleed_panel_<well>.parquet, bleed_pairs_<well>.parquet and "
-        "bleed_panel_<well>.png to results/ops_decode_qc. Turns on "
+        "(bool) - After the decode, write the bleed panel of the stored field "
+        "cache: among the reads of a cell that are not its top guide, the share"
+        " carrying the top guide of the second-nearest nucleus, against a null "
+        "of random nuclei over 30 px away (500 draws, ops_decode_qc_seed), by "
+        "distance from that neighbour and position in the cell, for all pairs, "
+        "without sisters (found by geometry) and for sisters alone. Writes the "
+        "tables and a figure per well to results/ops_decode_qc. Turns on "
         "ops_store_field_cache. Reads no images. Default False. Alpha.",
     "ops_decode_qc_depth_curve":
         "(bool) - After the decode, write the depth-recovery curve of the "
-        "stored field cache: cells with at least 5 reads of one guide within "
-        "3 px and no read of any other keep 0 to 4 of those reads (5 draws "
-        "each, ops_decode_qc_seed), the field is voted again under the rule of "
-        "the run, and the share recovered, the share called as another guide and"
-        " the share not called are reported per number of reads kept, with "
-        "the silver guides permuted between cells as the null. Writes "
-        "depth_curve_<well>.parquet, depth_curve_cells_<well>.parquet, "
-        "silver_cells_<well>.parquet and depth_curve_<well>.png to "
+        "stored field cache: cells with at least 5 reads of one guide within 3 "
+        "px and none of another keep 0 to 4 of them (5 draws each, "
+        "ops_decode_qc_seed) and are voted again under the rule of the run; the"
+        " shares recovered, called as another guide and not called are reported"
+        " per number of reads kept, against silver guides permuted between "
+        "cells. Writes the tables and a figure per well to "
         "results/ops_decode_qc. Turns on ops_store_field_cache. Reads no "
         "images. Default False. Alpha.",
     "ops_decode_qc_max_calls":
@@ -5377,10 +5357,13 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "are dropped in that order and recorded as budget in the grid. "
         "Default 60. Alpha.",
     "ops_cluster_search_workers":
-        "(int) - Processes used, each limited to one BLAS thread. Default "
-        "4. Alpha.",
+        "(int) - Processes the cluster search runs in parallel, each limited to"
+        " one BLAS thread. More workers finish sooner and use more memory. "
+        "Default 4. Alpha.",
     "ops_cluster_search_seed":
-        "(int) - The seed every search seed derives from. Default 0. Alpha.",
+        "(int) - The seed every search seed derives from. The same seed repeats"
+        " the same partitions, maps and choice; another seed shows how stable "
+        "the choice is. Default 0. Alpha.",
     "ops_cluster_search_apply":
         "(bool) - Let the later cluster phases use the chosen method, graph "
         "size and resolution instead of their PHATE + Leiden default. Off "

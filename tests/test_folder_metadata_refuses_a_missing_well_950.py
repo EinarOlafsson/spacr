@@ -110,7 +110,11 @@ def test_the_console_shows_the_refusal_and_opens_no_table(tmp_path):
         def __init__(self):
             self._console = Console()
 
-    _touch(tmp_path / "A01" / "F01" / "img.tif")
+    # Three wells, as in the scan test above: with only A01 and C01 the
+    # scanner reads that level as channels (C01 is a channel name too), so
+    # there is no well level to refuse and this test never passed as written.
+    for well in ("A01", "A02", "B01"):
+        _touch(tmp_path / well / "F01" / "img.tif")
     stray = _touch(tmp_path / "C01" / "F01" / "img.tif")
     screen = Screen()
     dh._render_folder_structure(tmp_path, screen,

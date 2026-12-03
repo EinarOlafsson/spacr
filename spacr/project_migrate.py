@@ -38,7 +38,6 @@ import json
 import os
 import re
 import shutil
-import sqlite3
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional
 
@@ -59,7 +58,6 @@ LEGACY_DIR = "legacy_npy"
 _LEGACY_FOLDERS = ("stack", "channel_stack", "norm_channel_stack")
 
 
-# ----------------------------------------------------------------- scanning
 def _fingerprint(path) -> List[int]:
     """Size and modification time of a file; a moved file keeps both."""
     stat = os.stat(path)
@@ -139,16 +137,19 @@ def _keys_by_name(by_key) -> Dict[str, List[Any]]:
 
 def _db_path(project: Path) -> Optional[Path]:
     """``measurements/measurements.db`` when it exists."""
-    path = project / "measurements" / "measurements.db"
+    from .ports import measurements_db_path
+
+    path = Path(measurements_db_path(project))
     return path if path.is_file() else None
 
 
 def _table_counts(db: Path) -> Dict[str, int]:
     """Row counts of the per-object tables the store takes, by ``SELECT COUNT(*)``."""
+    from .database_concurrency import connect
     from .measure import _measure_store_tables
 
     counts: Dict[str, int] = {}
-    with contextlib.closing(sqlite3.connect(str(db))) as con:
+    with contextlib.closing(connect(str(db), readonly=True)) as con:
         for name in _measure_store_tables(str(db)):
             quoted = '"' + name.replace('"', '""') + '"'
             columns = [row[1] for row in con.execute(f"PRAGMA table_info({quoted})")]
@@ -158,6 +159,7 @@ def _table_counts(db: Path) -> Dict[str, int]:
 
 
 def _settings_of(project: Path, settings: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
+    """The given settings, or the mask settings recorded in ``project``."""
     return dict(settings) if settings is not None else image_store._mask_settings_of(project)
 
 
@@ -295,7 +297,6 @@ def format_report(report: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
-# ------------------------------------------------------------------ running
 def _narrow(image: np.ndarray):
     """The narrowest unsigned integer dtype holding every value exactly, else the array dtype."""
     if image.dtype.kind in "iuf" and image.size and image.min() >= 0 \
@@ -307,6 +308,7 @@ def _narrow(image: np.ndarray):
 
 
 def _read_ledger(project: Path) -> Dict[str, Any]:
+    """The migration ledger of ``project``; a fresh one when none was written."""
     path = project / LEDGER_DIR / LEDGER_NAME
     if path.is_file():
         return json.loads(path.read_text(encoding="utf-8"))
@@ -314,11 +316,13 @@ def _read_ledger(project: Path) -> Dict[str, Any]:
 
 
 def _save_ledger(project: Path, ledger: Mapping[str, Any]) -> None:
+    """Write the migration ledger of ``project``."""
     (project / LEDGER_DIR).mkdir(exist_ok=True)
     _atomic_json(project / LEDGER_DIR / LEDGER_NAME, dict(ledger))
 
 
 def _stack_channels(settings: Mapping[str, Any], count: int) -> List[str]:
+    """Channel names of a stack with ``count`` channels: the settings ones when they match, else indices."""
     chans = settings.get("channels")
     if isinstance(chans, (list, tuple)) and len(chans) == count:
         return [str(c) for c in chans]
@@ -390,6 +394,7 @@ def _move_legacy(project: Path, printer) -> List[str]:
     moved: List[str] = []
 
     def move(source: Path, relative: str) -> None:
+        """Move ``source`` to ``relative`` under the target, refusing to overwrite."""
         destination = target / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         if destination.exists():
@@ -460,6 +465,7 @@ def migrate_project(project, *, dry_run: bool = False, images: bool = True, tabl
 
 def _run_images(project, report, ledger, settings, ngff_version, delete_originals, delete_legacy,
                 printer):
+    """Migrate every planned field into the image store, recording each in the ledger."""
     rows = report["fields"]
     by_key, _ = _original_keys(project, settings)
     keys_by_name = _keys_by_name(by_key)

@@ -38,6 +38,8 @@ WORKER_MODULES = (
     "spacr/qt/widgets/primary_mask_selector.py",
     "spacr/qt/widgets/channel_sort_dialog.py",
     "spacr/qt/install_consent.py",
+    "spacr/qt/widgets/ops_live_preview.py",
+    "spacr/qt/widgets/ops_grid_search_panel.py",
 )
 
 #: Calls that reach the worker's own C++ half and so can raise once it is

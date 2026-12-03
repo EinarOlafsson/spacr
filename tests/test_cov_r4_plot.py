@@ -489,21 +489,31 @@ def _case_a_wide_panel_stops_growing_with_the_number_of_groups():
     """The plot area is one 0.22-inch slot per group (spacr-graphs rules,
     2026-11-19): a two-group figure is narrow and a 24-group one grows by
     exactly 22 slots, so graphs with the same number of groups are the
-    same width."""
+    same width.
+
+    Since the shared graph style (9510143823) the margins around the plot
+    area are fitted per figure, so the slot rule is measured on the plot
+    area itself rather than on the whole figure.
+    """
     from spacr.plot import spacrGraph
 
     few = spacrGraph(_frame([("a", 0.0), ("b", 3.0)], n=6), "grp", "val",
                      graph_type="bar")
     few.create_plot()
-    few_size = tuple(few.fig.axes[0].figure.get_size_inches())
+
+    def plot_area(axis):
+        width, height = axis.figure.get_size_inches()
+        box = axis.get_position()
+        return (round(float(box.width * width), 4), round(float(box.height * height), 4))
+
+    few_area = plot_area(few.fig.axes[0])
 
     many_names = [(f"g{i:02d}", float(i)) for i in range(24)]
     many = spacrGraph(_frame(many_names, n=6), "grp", "val", graph_type="bar")
     many.create_plot()
-    side = many.fig.axes[0].figure.get_size_inches()[0]
+    many_area = plot_area(many.fig.axes[0])
 
-    return (tuple(round(float(v), 4) for v in few_size), round(float(side), 4),
-            many.fig.axes[0].get_xlim())
+    return (few_area, many_area[0], many.fig.axes[0].get_xlim())
 
 
 def _case_a_results_table_with_no_pairwise_row_names_no_pair():
@@ -986,7 +996,7 @@ _TICK = ["a", "b"]
         (0, 1, True), id="graph-outlier-removal-only-trims-real-outliers"),
     pytest.param(
         _case_a_wide_panel_stops_growing_with_the_number_of_groups,
-        ((1.44, 2.9), 6.28, (-0.5, 23.5)),
+        ((0.44, 1.5748), 5.28, (-0.5, 23.5)),
         id="graph-figure-side-floor-then-growth"),
     pytest.param(
         _case_a_results_table_with_no_pairwise_row_names_no_pair,

@@ -43,6 +43,10 @@ def tiny_screen(qtbot, source):
     }
     model._controls_arriving = 0
     model._collect_hooks = []
+    # The touched-key record (5e79489daf, item 1051) is kept by every model.
+    model._touched = set()
+    model._loaded_record = None
+    model._programmatic_depth = 0
     model._widgets = _ControlsBuiltWhenAskedFor(model)
     model._widgets["src"] = QLineEdit(str(source), parent)
     model._widgets["n_jobs"] = QLineEdit("2", parent)
@@ -57,6 +61,8 @@ def tiny_screen(qtbot, source):
         _settings_model=model,
         app_key="measure",
         _console=SimpleNamespace(append_error=errors.append),
+        # The job queue reads the window for its job editor (1116).
+        window=lambda: parent,
     )
     screen.observe = lambda key=None: AppScreen._observe_settings_commit(screen, key)
     model._enable_commit_observation(screen.observe)

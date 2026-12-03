@@ -199,12 +199,6 @@ from ...logging_util import _legacy_text_encoding
 LOG = logging.getLogger(__name__)
 
 
-# ---- Item 1076 (3d): a crop set is an Annotate source beside the png_list tables. ----
-#
-# `png_table` names either a legacy ``png_list`` table (the engine, as before) or
-# ``crop_sets:<set name>`` (an index-only set of the project ``crop_sets`` table, cut
-# on read with the store view). The engine's functions are wrapped, not replaced:
-# every other table goes to them unchanged.
 
 #: Kept in step with :data:`spacr.annotation_dataset.CROP_SET_PREFIX`; this module must not import
 #: pandas at launch, which annotation_dataset does.
@@ -410,7 +404,7 @@ class SaveWorker(_EngineSaveWorker):
                 if pending:
                     annotate_crop_set(project, name, {str(k): (None if v is None else int(v))
                                                       for k, v in pending.items()})
-                for column, batch in others.items():      # judgements (item 1099)
+                for column, batch in others.items():
                     annotate_crop_set(project, name, {str(k): (None if v is None else int(v))
                                                       for k, v in batch.items()}, column)
             except BaseException as exc:                      # noqa: BLE001
@@ -4058,7 +4052,6 @@ def _load_thumb_image_worker(row, src, settings, should_stop=None):
         try:
             roles = getattr(s, "channel_roles", None)
             if getattr(src, "keeps_aspect", False):
-                # a crop set: the store view, already stretched; the aspect is kept (item 1076)
                 from PIL import ImageOps
 
                 shown = Image.fromarray(src.get(row)).convert("RGB")
@@ -5819,6 +5812,27 @@ class _ToolbarScroll(QScrollArea):
         return QSize(toolbar.minimumSizeHint().width(), tallest)
 
 
+class _SimilarityGrid(QGridLayout):
+    """A grid that takes ``addWidget(widget)`` in reading order, two per row.
+
+    Lets the similarity options keep their one-call-per-control build while
+    sitting in three short rows instead of one long one.
+    """
+
+    COLUMNS = 2
+
+    def addWidget(self, widget, *args, **kwargs):   # noqa: N802 (Qt override)
+        """Place ``widget`` in the next free cell, or where the arguments say.
+
+        :param widget: the control to add.
+        """
+        if args or kwargs:
+            return super().addWidget(widget, *args, **kwargs)
+        index = sum(1 for i in range(self.count()) if self.itemAt(i).widget() is not None)
+        row, column = divmod(index, self.COLUMNS)
+        return super().addWidget(widget, row, column)
+
+
 class _ToolbarGroup(QWidget):
     """One labelled group of the Annotate toolbar: a caption, then one fixed row.
 
@@ -7318,7 +7332,7 @@ class AnnotateScreen(QWidget):
         except CropError:
             source = None
         if is_crop_set(table):
-            pass                                    # a crop set stays what it is (item 1076)
+            pass
         elif source is not None and source.kind == "ome-zarr":
             table = "ssCell_Crops"
         try:
@@ -7492,13 +7506,21 @@ class AnnotateScreen(QWidget):
         return button
 
     def _build_similar_options(self) -> QWidget:
-        """Expose neighbour count and unanswered-only filtering beside Like this."""
+        """Expose neighbour count and unanswered-only filtering beside Like this.
+
+        The seven controls sit in a grid of three rows, not one row: the
+        LABEL toolbar group never wraps its members (item 1020), and in one
+        row these controls alone made the group wider than a 900 px window,
+        so Annotate page and Auto-annotate were clipped off the toolbar.
+        """
         from ..preferences import _apply_alpha_widgets
 
         panel = QWidget(self)
         panel.setObjectName("AnnotateSimilarityOptions")
-        layout = QHBoxLayout(panel)
+        layout = _SimilarityGrid(panel)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setHorizontalSpacing(SPACING["xs"])
+        layout.setVerticalSpacing(2)
         label = QLabel(tr("Similar crops"), panel)
         self._similar_k = QSpinBox(panel)
         self._similar_k.setObjectName("AnnotateSimilarCount")
@@ -9228,6 +9250,8 @@ class AnnotateScreen(QWidget):
                 ("probability_low",
                  tr("By suggestion probability, lowest first"))):
             combo.addItem(text, key)
+        combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        combo.setMinimumContentsLength(18)
         tip = tr(
             "Order the pages by annotation: by class label, with unlabelled "
             "crops last or first and each class's suggestions after its "
@@ -10491,7 +10515,7 @@ class AnnotateScreen(QWidget):
         """
         db_path = self._settings.db_path
         if is_crop_set(self._settings.png_table):
-            return True                       # a crop set's verdict column is made on first write (item 1099)
+            return True
         key = (str(db_path), str(self._settings.annotation_column),
                str(self._settings.png_table))
         if self._verdict_ready == key:

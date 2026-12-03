@@ -521,8 +521,9 @@ def test_actual_mask_grid_selection_exports_its_verified_pin(
     grid = screen._object_grid
     assert grid is not None
     key = f'{obj}_model_name'
-    if obj != 'cell':
-        assert model.set_value_for_key(f'{obj}_channel', 1)
+    # Every object, cell included, has a column only once its channel is set
+    # (2026-11-24, f1fe249e59, items 592 and 0ah).
+    assert model.set_value_for_key(f'{obj}_channel', 1)
     assert obj in grid.objects()
     real_dialog = picker_module.ModelZooPicker
     dialogs = []

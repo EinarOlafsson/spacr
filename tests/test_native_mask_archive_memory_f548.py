@@ -264,9 +264,9 @@ def test_native_generator_keeps_batches_full_masks_rows_and_eval_contracts(
         source_bytes = (src / 'batch1.npz').read_bytes()
         borrowed_owners = []
         @contextmanager
-        def loader(path, *, native, workspace=None, mode=mode, borrowed_owners=borrowed_owners):
+        def loader(path, *, native, workspace=None, settings=None, mode=mode, borrowed_owners=borrowed_owners):
             assert native
-            with original(path, native=mode == 'mapped', workspace=workspace) as arrays:
+            with original(path, native=mode == 'mapped', workspace=workspace, settings=settings) as arrays:
                 if arrays[2] is not None:
                     borrowed_owners.append(weakref.ref(arrays[2]))
                 yield arrays
@@ -315,8 +315,8 @@ def test_generator_failure_closes_owner_and_never_marks_archive_complete(
     owners = []
     original = O._mask_archive_arrays
     @contextmanager
-    def loader(path, *, native, workspace=None):
-        with original(path, native=native, workspace=workspace) as arrays:
+    def loader(path, *, native, workspace=None, settings=None):
+        with original(path, native=native, workspace=workspace, settings=settings) as arrays:
             owners.append(weakref.ref(arrays[2]))
             try:
                 yield arrays
@@ -456,8 +456,8 @@ def test_archive_collection_runs_after_eager_or_mapped_source_references_die(
     collections = []
     original = O._mask_archive_arrays
     @contextmanager
-    def loader(path, *, native, workspace=None):
-        with original(path, native=mapped, workspace=workspace) as arrays:
+    def loader(path, *, native, workspace=None, settings=None):
+        with original(path, native=mapped, workspace=workspace, settings=settings) as arrays:
             source_refs.append(weakref.ref(arrays[0]))
             active.append(True)
             try:

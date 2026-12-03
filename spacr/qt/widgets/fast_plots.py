@@ -2989,7 +2989,12 @@ class FastPlot(QWidget):
         pen = pg.mkPen(QColor(colour))
         from PySide6.QtGui import QFont
 
-        axes = [self.plot.getAxis(name) for name in ("bottom", "left")]
+        axes = []
+        for name in ("bottom", "left"):
+            try:
+                axes.append(self.plot.getAxis(name))
+            except Exception:
+                continue
         scalar_key = getattr(self, "_spacr_scalar_key", None)
         if scalar_key is not None:
             axes.append(scalar_key.getAxis("right"))

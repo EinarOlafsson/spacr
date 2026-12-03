@@ -150,7 +150,9 @@ def test_scale_location_quotes_brown_forsythe_only_over_two_real_groups(subtests
                     assert stats[key] == pytest.approx(value, rel=1e-9), key
                 else:
                     assert stats[key] == value, key
-            text = "\n".join(t.get_text() for t in ax.texts)
+            # Notes are kept for the figure legend since 9510143823 (G1).
+            text = "\n".join([t.get_text() for t in ax.texts]
+                             + [e["label"] for e in getattr(ax, "_spacr_legend_entries", ())])
             assert expected["verdict"] in text
             assert "Brown-Forsythe p = " in text
 

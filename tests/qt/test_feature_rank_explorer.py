@@ -201,10 +201,13 @@ def test_the_explorer_draws_only_features_that_have_finite_values(
             assert len(axes) == len(strips)
             for ax, (bars, title) in zip(axes, strips):
                 assert bool(ax.patches) is bars
+                # The feature names its strip on the x-axis since the shared
+                # graph style (9510143823); the title row carries no name.
                 if title is None:
                     assert ax.get_title(loc="left") == ""
+                    assert ax.get_xlabel() == ""
                 else:
-                    assert title in ax.get_title(loc="left")
+                    assert title in ax.get_xlabel()
 
     with subtests.test(msg="a table whose only feature has no finite value"):
         panel = make_panel()

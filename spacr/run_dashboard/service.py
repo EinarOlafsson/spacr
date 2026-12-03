@@ -24,7 +24,10 @@ FORBIDDEN_KEYS = frozenset({"overrides", "settings", "depends_on", "runner",
 
 
 class ServiceError(Exception):
-    """A refused request: ``status`` is the HTTP status, ``message`` for the person."""
+    """A refused request: ``status`` is the HTTP status, ``message`` for the person.
+
+    :param message: the reason, shown to the person.
+    """
 
     def __init__(self, message: str, status: int = 400, problems: Optional[list] = None):
         """Remember the status and the problem list."""
@@ -48,7 +51,12 @@ class ServiceContext:
 
 @dataclass(frozen=True)
 class Operation:
-    """One whitelisted operation."""
+    """One whitelisted operation.
+
+    :param name: the operation name the client sends.
+    :param validate: checks and normalises the arguments, raising :class:`ServiceError`.
+    :param run: performs it on the controller with the validated arguments and context.
+    """
 
     name: str
     validate: Callable[[Mapping[str, Any]], Dict[str, Any]]
@@ -56,7 +64,6 @@ class Operation:
     mutating: bool = False
 
 
-# ------------------------------------------------------------- helpers ---
 
 def _job_id(args: Mapping[str, Any]) -> str:
     """The checked ``id`` argument."""
@@ -153,7 +160,6 @@ def _problems(problems: List[Any]) -> List[Dict[str, Any]]:
              "fix": p.fix, "setting": p.setting} for p in problems]
 
 
-# ----------------------------------------------------------- operations ---
 
 def _v_none(args: Mapping[str, Any]) -> Dict[str, Any]:
     """No arguments."""

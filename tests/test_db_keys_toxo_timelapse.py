@@ -597,14 +597,11 @@ def test_save_measurements_with_no_well_summary_skips_the_companion(tmp_path):
     _save_measurements_and_well_summary(all_df, pd.DataFrame(), str(src),
                                         "motility_measurements")
 
+    # Since S4 (79dae56f9d) a new project keeps its tables in the spaCR
+    # store, so the table list comes from the store, not sqlite_master.
+    from spacr import measurement_store
     db = os.path.join(str(src), "measurements", "measurements.db")
-    con = sqlite3.connect(db)
-    try:
-        tables = {row[0] for row in
-                  con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    finally:
-        con.close()
-    assert tables == {"motility_measurements"}
+    assert set(measurement_store.tables(db)) == {"motility_measurements"}
 
 
 def test_automated_motility_assay_refuses_a_reserved_table_up_front(tmp_path):

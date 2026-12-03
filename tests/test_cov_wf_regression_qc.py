@@ -99,8 +99,10 @@ def test_residuals_with_no_spread_get_no_kde_and_claim_none():
     flat_stats = rq._panel_residual_distribution(flat, flat_ax)
     spread_stats = rq._panel_residual_distribution(spread, spread_ax)
 
-    flat_labels = [t.get_text() for t in flat_ax.texts]
-    spread_labels = [t.get_text() for t in spread_ax.texts]
+    # Since the shared graph style (9510143823, G1) a panel's notes are kept
+    # for the figure legend (ax._spacr_legend_entries), not drawn over the data.
+    flat_labels = [t.get_text() for t in flat_ax.texts] + [e["label"] for e in getattr(flat_ax, "_spacr_legend_entries", ())]
+    spread_labels = [t.get_text() for t in spread_ax.texts] + [e["label"] for e in getattr(spread_ax, "_spacr_legend_entries", ())]
 
     assert np.ptp(flat.resid) == 0.0
     assert len(flat_ax.lines) == 1                  # the normal reference only

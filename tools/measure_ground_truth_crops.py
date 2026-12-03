@@ -47,6 +47,9 @@ SETTINGS = {
     "calculate_correlation": False,
     "homogeneity": False,
     "save_png": True,
+    # The tool hands out PNG files and their png_list rows; OME-Zarr is the
+    # crop default since 649ebb8aca (schema 949), so PNG is asked for by name.
+    "crop_image_format": "png",
     "png_channel_mapping": {"r": 2, "g": 1, "b": 0},
     "normalize": [1, 99],
     "normalize_by": "png",

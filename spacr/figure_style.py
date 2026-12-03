@@ -444,8 +444,9 @@ CHROME_CONTRAST_FLOOR = 2.0
 
 #: Contrast ratio below which unchanged data colours are reported to the user.
 #: The threshold is below the lightest colours in spaCR's default figure style
-#: so standard palettes do not produce routine warnings.
-DATA_CONTRAST_FLOOR = 1.8
+#: so standard palettes do not produce routine warnings: the reference-paper
+#: background grey #C8C8C8 (ROLES["data"]) is 1.67 on white.
+DATA_CONTRAST_FLOOR = 1.6
 
 _NAMED_COLOURS = {
     "white": (1.0, 1.0, 1.0), "black": (0.0, 0.0, 0.0),

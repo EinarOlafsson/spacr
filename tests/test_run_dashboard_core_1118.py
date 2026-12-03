@@ -130,14 +130,14 @@ def test_session_files_are_private_and_expire(tmp_path):
 def test_event_hub_since_and_wait():
     hub = events.EventHub(size=3)
     for i in range(5):
-        hub.publish("k", i)
+        hub.post("k", i)
     assert [e["data"] for e in hub.since(0)] == [2, 3, 4]
     assert [e["seq"] for e in hub.since(4)] == [5]
 
     async def go():
         waiter = asyncio.create_task(hub.wait(5, 5))
         await asyncio.sleep(0.05)
-        threading.Thread(target=hub.publish, args=("k", "late")).start()
+        threading.Thread(target=hub.post, args=("k", "late")).start()
         return await waiter
 
     assert asyncio.run(go())[0]["data"] == "late"

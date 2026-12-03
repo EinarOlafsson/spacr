@@ -233,6 +233,10 @@ def test_the_mask_generator_still_builds_cellpose_sam_in_process():
     import spacr.object as object_module
 
     text = inspect.getsource(object_module.generate_cellpose_masks_sam)
-    assert "if segmentation_backend == 'cellpose':" in text
-    assert "cp_models.CellposeModel(" in text
+    assert "_mask_model_setup(" in text
     assert "normalize=False" in text
+    # The model is built in _mask_model_setup since 762e1d8255 (shared with
+    # the calibration probe), by the shared builder of 93f55bef16.
+    setup = inspect.getsource(object_module._mask_model_setup)
+    assert "if segmentation_backend == 'cellpose':" in setup
+    assert "factory=cp_models.CellposeModel" in setup

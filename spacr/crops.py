@@ -331,7 +331,7 @@ def _measured_store_record(merged_path: str):
         return None
     record = _measured_group_record(next(iter(folders.values())))
     if record is None or not all(name in folders for name in record.get("names", ())):
-        return None  # a record half written: treated as no record
+        return None
     return record, folders
 
 
@@ -411,8 +411,6 @@ def _write_measured_masks(merged_path: str, planes: Mapping[int, np.ndarray],
             os.remove(path)
         return None
     if found is not None:
-        # Item 1074: the measured masks are NGFF labels of the field in
-        # fov.ome.zarr, not an .npz beside it. A legacy record is superseded.
         digest = _label_planes_digest(on_disk, dims)
         del on_disk
         key = _write_measured_labels(merged_path, found, planes, changed,
@@ -1575,7 +1573,7 @@ def _crop_from_field(fld: MergedField, spec: CropSpec) -> np.ndarray:
     """
     try:
         from .crop_store import CropGeometry, cut_objects
-    except ImportError:         # this file loaded on its own: the installed package holds the cutter
+    except ImportError:
         from spacr.crop_store import CropGeometry, cut_objects
 
     if spec.label == 0:
@@ -1973,10 +1971,6 @@ def _stretched_view(arr: np.ndarray) -> np.ndarray:
 
 
 
-# --------------------------------------------------------------------------
-# Item 1076: crop views. The cutter returns raw pixels; every consumer's
-# stretch, narrowing, cast, RGB assembly and resize is one of these.
-# --------------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class CropView:
@@ -2042,6 +2036,8 @@ def field_percentiles(field: "MergedField", channels: Sequence[int], percentiles
 
     The ``percentile_list`` of ``CropView(stretch_by='field')``; the values
     :func:`extract_crop` takes from the whole field with ``normalize_by='fov'``.
+    :param field: the merged field read channel by channel.
+    :param channels: the channels whose percentiles are returned.
     """
     height, width = field.shape[:2]
     out: List[List[float]] = []

@@ -211,6 +211,13 @@ EXCLUDED_DIRS = ("_generators",)
 #: because every entry is a hole in this file's guarantee.
 STRING_LITERAL_ONLY = {"umap", "omero"}
 
+#: Imports of a package published on conda-forge only, so setup.py cannot
+#: declare it (see the comment on the ``cluster_search`` extra there). Each
+#: maps to the one file allowed to import it, function-local, where a missing
+#: package skips that method's rows. graph-tool runs the nested SBM of the
+#: item 1123 cluster search.
+CONDA_FORGE_ONLY = {"graph_tool": {"spacr/cluster_search.py"}}
+
 # SpotNet requires an older Python/TensorFlow stack and runs exclusively in
 # its own environment. Its pinned installer manifest is the declaration;
 # adding it to setup.py would offer an incompatible host-environment extra.
@@ -395,6 +402,8 @@ def test_every_third_party_import_is_a_declared_dependency():
         dist = _norm(IMPORT_TO_DIST.get(mod, mod))
         if mod in ISOLATED_WORKER_IMPORTS:
             assert _isolated_declaration(mod, files) == dist
+            continue
+        if mod in CONDA_FORGE_ONLY and set(files) <= CONDA_FORGE_ONLY[mod]:
             continue
         if dist not in declared:
             undeclared[mod] = (dist, sorted(files)[:4])

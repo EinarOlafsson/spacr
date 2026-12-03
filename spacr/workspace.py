@@ -626,6 +626,8 @@ def _carried_file_path(root: Path, copied: Any) -> Optional[Path]:
     try:
         root = root.resolve()
         candidate = (root / copied).resolve()
+        if candidate.is_symlink():
+            return None
         return candidate if candidate.is_relative_to(root / FILES_DIR) else None
     except (OSError, RuntimeError, ValueError):
         return None

@@ -199,7 +199,7 @@ def test_import_remove_and_the_elapsed_tick(screen, queue, tmp_path, said,
         assert len(queue) == 0
         assert sizes == []
         assert [s[:2] for s in said] == [("warning", "Queue import")]
-        assert said[0][2].startswith(f"Couldn't import {missing}:\n")
+        assert said[0][2].startswith(f"Could not import {missing}:\n")  # 28c921436a
         said.clear()
 
     with subtests.test(msg="a csv adds every plate in it"):

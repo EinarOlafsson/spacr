@@ -607,12 +607,17 @@ def test_the_menu_entry_shows_the_scale_that_is_in_force(volcano):
 def test_the_grid_entry_turns_the_grid_off_and_on(volcano):
     from spacr.qt.widgets.fast_plots import menu_entries
 
-    assert volcano.grid_shown()
-    grid = next(a for a in menu_entries(volcano.build_style_menu())
-                if a.text() == "Grid")
-
-    grid.trigger()
-
+    # The grid starts off since the shared graph style (9510143823).
     assert not volcano.grid_shown()
-    assert not next(a for a in menu_entries(volcano.build_style_menu())
-                    if a.text() == "Grid").isChecked()
+
+    def grid():
+        return next(a for a in menu_entries(volcano.build_style_menu())
+                    if a.text() == "Grid")
+
+    grid().trigger()
+    assert volcano.grid_shown()
+    assert grid().isChecked()
+
+    grid().trigger()
+    assert not volcano.grid_shown()
+    assert not grid().isChecked()

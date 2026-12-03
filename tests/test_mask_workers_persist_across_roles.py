@@ -210,6 +210,10 @@ def test_overlapped_roles_are_signed_with_the_settings_of_a_serial_run(tmp_path,
     masks = _plate(tmp_path / 'plate1')
     settings = _settings(mask_workers_per_gpu=2, src=str(tmp_path / 'plate1'))
     serial_settings = dict(settings)
+    # A serial run records its resolved parameters in the settings it is
+    # given before the first role (7f54d67415), as the parallel run does.
+    from spacr.run_journal import _resolved_parameters
+    _resolved_parameters(serial_settings)
     mw._generate_roles_in_parallel(str(masks), settings, list(ROLES),
                                    _shared_plan(settings), pool=_Pool())
     expected = mw._settings_after_role(serial_settings, str(masks))

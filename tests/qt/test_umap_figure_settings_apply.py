@@ -156,7 +156,10 @@ def test_a_redraw_keeps_every_point_where_it_was(monkeypatch, tmp_path,
                            for c in fig.get_axes()[0].collections])
         np.testing.assert_allclose(np.sort(drawn, axis=0),
                                    np.sort(payload["embedding"], axis=0))
-        assert tuple(fig.get_size_inches()) == (6.0, 6.0)
+        # The panel is 6 x 6 in; the shared graph style (9510143823) places
+        # the legend outside it and widens the figure to make room.
+        width, height = fig.get_size_inches()
+        assert height == 6.0 and width >= 6.0
         assert fig._spacr_umap_payload is payload
 
     with subtests.test(msg="the plot labels win over the raw labels"):

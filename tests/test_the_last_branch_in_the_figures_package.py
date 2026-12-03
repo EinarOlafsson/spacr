@@ -43,7 +43,8 @@ def test_the_skew_before_a_log_is_omitted_when_too_few_wells_survive():
     fig, ax = plt.subplots()
     try:
         panel = response(ax, frame, column="log_value", well="prc")
-        text = " ".join(t.get_text() for t in ax.texts)
+        # Notes are kept for the figure legend since 9510143823 (G1).
+        text = " ".join([t.get_text() for t in ax.texts] + [e["label"] for e in getattr(ax, "_spacr_legend_entries", ())])
         assert "skew before log" not in text
         assert panel.drawn
     finally:
@@ -64,7 +65,7 @@ def test_the_skew_before_a_log_is_reported_when_enough_wells_survive():
     fig, ax = plt.subplots()
     try:
         response(ax, frame, column="log_value", well="prc")
-        text = " ".join(t.get_text() for t in ax.texts)
+        text = " ".join([t.get_text() for t in ax.texts] + [e["label"] for e in getattr(ax, "_spacr_legend_entries", ())])
         assert "skew before log" in text
     finally:
         plt.close(fig)

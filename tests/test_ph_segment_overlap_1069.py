@@ -17,6 +17,7 @@ from spacr import _mask_tracing as tracing
 from spacr import ops_engine
 from spacr.ops_run_infra import FieldStager
 from tests.test_ops_phenotype_run_v2 import PLATE, SETTINGS, _placed, _write_tiles
+from tests.conftest import MISSING_CHANNEL_AXIS, check_cellpose_eval_call
 
 pytest.importorskip('pyarrow')
 
@@ -225,7 +226,13 @@ class _SplitModel:
         labels, _n = ndimage.label(plane > plane.max() / 2.0)
         return expand_labels(labels, self.grow) if self.grow else labels
 
-    def eval(self, image, compute_masks=True, channel_axis=None, batch_size=8, **_options):
+    def eval(self, image, batch_size=8, resample=True, channels=None,
+             channel_axis=None, z_axis=None, normalize=True,
+             rescale=None, diameter=None, flow_threshold=0.4,
+             cellprob_threshold=0.0, do_3D=False, anisotropy=None,
+             flow3D_smooth=0, stitch_threshold=0.0, min_size=15,
+             max_size_fraction=0.4, niter=None, augment=False,
+             tile_overlap=0.1, bsize=None, compute_masks=True, progress=None):
         plane = np.asarray(image, float)
         if plane.ndim == 3:
             plane = plane[..., -1]

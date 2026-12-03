@@ -39,12 +39,15 @@ from __future__ import annotations
 
 import logging
 import math
+import sys
 from dataclasses import dataclass
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
 
 from .ops_compose import ComposeError, Window
+
+_SLOTS = {"slots": True} if sys.version_info >= (3, 10) else {}
 
 __all__ = [
     "ObjectsError",
@@ -86,7 +89,7 @@ class ObjectsError(ValueError):
     """
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, **_SLOTS)
 class WindowObject:
     """One segmented object as one window saw it, in well-frame coordinates.
 
@@ -117,7 +120,7 @@ class WindowObject:
     clipped: bool = False
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, **_SLOTS)
 class PlateObject:
     """One nucleus, numbered for the whole well. The join key for sampling.
 

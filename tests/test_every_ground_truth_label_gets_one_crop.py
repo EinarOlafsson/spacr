@@ -25,6 +25,8 @@ import pytest
 
 tifffile = pytest.importorskip("tifffile")
 
+from spacr import measurement_store  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -143,9 +145,11 @@ def test_every_label_gets_one_crop_that_names_its_field_and_label(project):
                 "nucleus": {("A01", "8", 5), ("A01", "8", 12), ("A01", "8", 30)}}
     for kind, labels in expected.items():
         folder = project / kind / "CSAscreen-plate1"
-        with sqlite3.connect(folder / "measurements" / "measurements.db") as db:
-            rows = db.execute(
-                f"SELECT png_path, file_name, {kind}_id FROM png_list").fetchall()
+        # png_list lives in the spaCR store since S4 (095c41ca06).
+        frame = measurement_store.read(
+            folder / "measurements" / "measurements.db", "png_list")
+        rows = list(frame[["png_path", "file_name", f"{kind}_id"]]
+                    .itertuples(index=False, name=None))
         found = set()
         for path, name, object_id in rows:
             assert Path(path).is_file()
@@ -205,7 +209,12 @@ def test_sample_fingerprints_new_crops_without_inheriting_parent_judgements(tmp_
 
     monkeypatch.setattr(sampler.sqlite3, 'connect', tracked_connect)
     assert sampler.main(['--root', str(root), '--per-type', '1']) == 0
-    assert len(source_connections) == 3
+    # Each parent is opened, and only read-only. Since S4 (095c41ca06) the
+    # source goes through the measurement store, which may open a legacy
+    # .db more than once (to identify it, then to read it).
+    opened = {Path(path.split('?', 1)[0].removeprefix('file:')).resolve()
+              for path, _ in source_connections}
+    assert opened == {parent.resolve() for parent in parents}
     assert all(path.endswith('?mode=ro') and uri is True for path, uri in source_connections)
     for kind, crop in zip(sampler.TYPES, crops):
         with connect(root / 'annotation_sample' / kind / 'measurements/measurements.db') as db:

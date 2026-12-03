@@ -85,7 +85,14 @@ def test_ops_shows_its_test_data_section_at_both_levels_with_alpha_features_alon
         qtbot.waitUntil(lambda: section.isVisibleTo(page) and button.isVisibleTo(page),
                         timeout=5000)
     sections = [s for s in _sections_below(page) if isinstance(s, Section)]
-    assert sections and all(s.isVisibleTo(page) for s in sections)
+    # Since item 969 (8fefc8a1ea) the subcategories nest under OPS umbrella
+    # headings that open folded, so a nested section is out of sight until
+    # its umbrella is opened. The 2026-10-25 fault was a section HIDDEN by
+    # the maturity gate; no section may be, and every top-level one shows.
+    assert sections and not [s for s in sections if s.isHidden()]
+    top = [s for s in sections
+           if not any(o.isAncestorOf(s) for o in sections if o is not s)]
+    assert top and all(s.isVisibleTo(page) for s in top)
 
 
 @pytest.mark.parametrize("maturity", [False, True])

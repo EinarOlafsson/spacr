@@ -575,7 +575,7 @@ def _summarise(rows: Sequence[Mapping[str, Any]], *, k: int, scale: float) -> Di
     cells = max(out["cells_in_labels"], 1)
     out["mapping_pct"] = 100.0 * out["mapped_reads"] / max(out["reads"], 1)
     out["assignment_pct"] = 100.0 * out["cells_real"] / cells
-    weighted_decoys = sum(max(float(r.get('fdr_scale', scale)), 1.0) * float(r['cells_decoy'])
+    weighted_decoys = sum(max(float(r.get('fdr_scale', scale)), 1.0) * float(r.get('cells_decoy', 0) or 0)
                            for r in rows)
     out["decoy_fdr_pct"] = fdr(out["cells_real"], weighted_decoys, k, 1.0) if k > 0 \
         else float("nan")

@@ -457,8 +457,11 @@ class MeasureInputsScreen(QDialog):
                 table, answers, dst=destination, progress=emit)
             if isinstance(result, dict):
                 result = dict(result)
-                result['db_exists'] = os.path.isfile(
-                    str(result.get('db_path', '')))
+                from ...measurement_store import store_native
+
+                located = str(result.get('db_path', ''))
+                result['db_exists'] = bool(located) and (
+                    os.path.isfile(located) or store_native(located))
             return result
 
         return self._runner.submit(work, self._on_done)

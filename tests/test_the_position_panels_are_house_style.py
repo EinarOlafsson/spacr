@@ -54,6 +54,19 @@ def _role(name):
     return ROLES[name].lower()
 
 
+def _words(ax):
+    """Every word a panel carries, with its colour.
+
+    Since the shared graph style (9510143823, G1) the statistics notes and
+    colour keys are kept for the figure legend (``ax._spacr_legend_entries``)
+    instead of being drawn over the data, so a panel's words are its axes
+    text plus those entries.
+    """
+    return ([(text.get_text(), _hex(text.get_color())) for text in ax.texts]
+            + [(entry["label"], _hex(entry["colour"]))
+               for entry in getattr(ax, "_spacr_legend_entries", ())])
+
+
 # --------------------------------------------------------------------------- #
 #  Fixtures: a plate whose answer is known
 # --------------------------------------------------------------------------- #
@@ -141,14 +154,17 @@ def test_every_word_on_the_panel_is_the_report_s_own_ink(panel):
     allowed = {_hex(INK_PRINT)} | {value.lower() for value in ROLES.values()}
     for ground in ("white", "#2b2b2b"):
         ax, _ = _draw(panel, ctx, ground=ground)
-        drawn = {_hex(text.get_color()) for text in ax.texts
-                 if text.get_text().strip()}
+        drawn = {colour for text, colour in _words(ax) if text.strip()}
         assert drawn, "the panel drew no text at all"
         assert _hex(INK_PRINT) in drawn, f"no {_hex(INK_PRINT)} ink in {drawn}"
         assert drawn <= allowed, f"off-palette text colours: {drawn - allowed}"
-        assert _hex(INK_SCREEN) not in drawn, (
-            "screen ink would be invisible on the white page the report "
-            "driver actually writes")
+        # The shared graph style (9510143823) gives every figure the opaque
+        # white page with black ink, so screen and print ink are one colour;
+        # only a distinct screen ink could vanish on the printed page.
+        if _hex(INK_SCREEN) != _hex(INK_PRINT):
+            assert _hex(INK_SCREEN) not in drawn, (
+                "screen ink would be invisible on the white page the report "
+                "driver actually writes")
 
 
 # --------------------------------------------------------------------------- #
@@ -208,8 +224,7 @@ def test_the_named_group_is_the_only_coloured_one_when_the_test_rejects():
     assert stats["kruskal_p"] < 1e-6
     assert stats["highlighted_groups"] == [stats["worst_group"]]
     assert _role("highlight") in _mark_colours(ax)
-    named = [text.get_text() for text in ax.texts
-             if _hex(text.get_color()) == _role("highlight")]
+    named = [text for text, colour in _words(ax) if colour == _role("highlight")]
     assert named and stats["worst_group"] in named[0], named
 
 
@@ -255,10 +270,13 @@ def test_the_statistics_block_is_not_drawn_in_a_box():
     colour the panel does not own."""
     ctx = _fit()
     ax, _ = _draw("row_effects", ctx)
-    notes = [text for text in ax.texts if "Kruskal-Wallis" in text.get_text()]
-    assert len(notes) == 1, [t.get_text() for t in ax.texts]
-    assert notes[0].get_bbox_patch() is None
-    assert notes[0].get_fontsize() == TYPE_SCALE["annotation"]
+    # The note is a figure-legend entry since the shared graph style
+    # (9510143823): it is not drawn over the data at all, so nothing on the
+    # axes may carry a box.
+    notes = [text for text, _ in _words(ax) if "Kruskal-Wallis" in text]
+    assert len(notes) == 1, _words(ax)
+    assert not [text.get_text() for text in ax.texts
+                if text.get_bbox_patch() is not None]
 
 
 def test_the_zero_line_is_a_thin_dashed_grey_reference():
@@ -269,7 +287,10 @@ def test_the_zero_line_is_a_thin_dashed_grey_reference():
     zero = [line for line in ax.lines
             if list(line.get_ydata()) == [0.0, 0.0] and line.get_linestyle() != "-"]
     assert len(zero) == 1, "expected exactly one dashed line at y = 0"
-    assert _hex(zero[0].get_color()) == _role("reference")
+    # Black reference ink at sixty percent opacity since the shared graph
+    # style (9510143823, G1).
+    assert _hex(zero[0].get_color()) == "#000000"
+    assert zero[0].get_alpha() is not None and zero[0].get_alpha() < 1
     assert zero[0].get_linewidth() <= 0.7
 
 
@@ -330,8 +351,8 @@ def test_the_signpost_keeps_the_run_s_own_path_inside_the_panel():
     ax, stats = _draw("volcano_reference", ctx)
 
     assert stats["state"] == "referenced"
-    body = [t.get_text() for t in ax.texts if "volcano_plot.pdf" in t.get_text()]
-    assert body, [t.get_text() for t in ax.texts]
+    body = [text for text, _ in _words(ax) if "volcano_plot.pdf" in text]
+    assert body, _words(ax)
     assert max(len(line) for line in body[0].splitlines()) <= 56, body[0]
 
 

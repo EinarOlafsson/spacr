@@ -38,8 +38,12 @@ class TestTheViolinProfile:
             "the outline no longer closes at both ends, so it stops "
             "mid-air at the first and last bin's width")
 
-    def test_a_flat_column_has_no_profile(self):
-        assert self._profile([3.0, 3.0, 3.0]) == (None, None)
+    def test_a_flat_column_is_a_zero_height_outline(self):
+        # Since the shared graph style (9510143823) identical values draw a
+        # flat outline across the mark width instead of no profile at all.
+        centres, density = self._profile([3.0, 3.0, 3.0])
+        assert list(centres) == [3.0, 3.0]
+        assert len(density) == 2 and density[0] == density[1] > 0
 
     def test_a_column_of_nothing_finite_has_no_profile(self):
         assert self._profile([np.nan, np.inf, -np.inf]) == (None, None)

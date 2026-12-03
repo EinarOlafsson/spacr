@@ -7254,7 +7254,9 @@ class spacrGraph:
     :param data_column: Metric column (or list of columns) to summarise.
     :param graph_type: Plot type. Default ``'jitter_box'`` -- a box with the
         points over it. See :func:`create_grouped_plot` for why that default
-        is a statistical choice rather than a style preference.
+        is a statistical choice rather than a style preference. ``'auto'``,
+        the automatic graph type of :mod:`spacr.graph_types`, draws the
+        automatic condition view, the same as ``'jitter_bar'``.
     :param summary_func: Aggregator for well/plate level. Default ``'mean'``.
     :param order: Explicit ordering of groups.
     :param colors: Optional colour palette.
@@ -7295,7 +7297,7 @@ class spacrGraph:
         
         self.data_column = data_column if isinstance(data_column, list) else [data_column]
         
-        self.graph_type = graph_type
+        self.graph_type = 'jitter_bar' if graph_type == 'auto' else graph_type
         self.summary_func = summary_func
         self.colors = colors
         self.output_dir = output_dir

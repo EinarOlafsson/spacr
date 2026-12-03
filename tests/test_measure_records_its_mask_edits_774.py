@@ -58,6 +58,10 @@ def _settings(merged_dir, **over):
         "pathogen_min_size": 0, "cytoplasm_min_size": 0,
         "radial_dist": False, "calculate_correlation": False,
         "homogeneity": False,
+        # The field's shared nucleus is what makes Measure edit the mask
+        # (cell 2 folds into cell 1). Since schema 976 the default
+        # 'best_parent' keeps both cells, so the merge is asked for by name.
+        "spanning_merge": "merge",
     })
     settings.update(over)
     return settings

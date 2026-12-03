@@ -38,6 +38,17 @@ from spacr import regression_qc as rq
 # ---------------------------------------------------------------------------
 
 
+def _panel_words(ax):
+    """Every note a panel carries: text on the axes and its figure-legend entries.
+
+    Since the shared graph style (9510143823, G1) a panel's statistics notes
+    are kept for the figure legend (``ax._spacr_legend_entries``) instead of
+    being drawn over the data; they are still the panel's own words.
+    """
+    return [t.get_text() for t in ax.texts] + [
+        entry["label"] for entry in getattr(ax, "_spacr_legend_entries", ())]
+
+
 def _axes():
     """A bare Axes on a pyplot-free Figure, so nothing leaks into pyplot.
 
@@ -146,7 +157,7 @@ def test_residual_panel_draws_exactly_one_point_per_well():
     # ...and the panel says so on its own face, so the figure is readable
     # alone. The n used to be bolted onto a two-line sentence title; the house
     # style has no sentence titles, so it moved into the panel's own note.
-    assert "n = 97 wells" in " ".join(t.get_text() for t in ax.texts)
+    assert "n = 97 wells" in " ".join(_panel_words(ax))
     assert ax.get_xlabel() and ax.get_ylabel()
 
     offsets = np.asarray(scatters[0].get_offsets())
@@ -167,7 +178,7 @@ def test_observed_vs_predicted_reports_the_r_squared_it_draws():
     # statsmodels agrees, which is the real cross-check.
     assert stats["r2"] == pytest.approx(ctx.model.rsquared, rel=1e-9)
 
-    annotations = " ".join(t.get_text() for t in ax.texts)
+    annotations = " ".join(_panel_words(ax))
     assert f"R² (response scale) = {stats['r2']:.3f}" in annotations
     assert "RMSE" in annotations
 
@@ -275,7 +286,7 @@ def test_qq_reports_the_exact_dagostino_shape_statistics():
     assert stats["skew"] == pytest.approx(sps.skew(ctx.resid))
     assert stats["excess_kurtosis"] == pytest.approx(
         sps.kurtosis(ctx.resid))
-    annotation = " ".join(text.get_text() for text in ax.texts)
+    annotation = " ".join(_panel_words(ax))
     assert "D'Agostino K²" in annotation
     assert "skew" in annotation and "excess kurtosis" in annotation
 
@@ -494,7 +505,7 @@ def test_condition_number_panel_states_a_verdict():
     ctx = rq.build_context(sm.OLS(y, X).fit(), X, y)
     fig, ax = _axes()
     stats = rq.draw_panel("condition_number", ctx, ax)
-    text = " ".join(t.get_text() for t in ax.texts)
+    text = " ".join(_panel_words(ax))
     assert stats["condition_number"] > 30
     assert "collinear" in stats["verdict"]
     assert "scaled condition number" in text
@@ -692,7 +703,7 @@ def test_p_value_panel_prints_the_diagnosis_on_the_figure():
                            regression_type="ols")
     fig, ax = _axes()
     stats = rq.draw_panel("p_value_histogram", ctx, ax)
-    drawn = " ".join(t.get_text() for t in ax.texts)
+    drawn = " ".join(_panel_words(ax))
 
     assert stats["verdict"] == "excess-large"
     assert stats["source"] == "coefficient table"
@@ -2085,7 +2096,7 @@ def test_wide_predictor_report_discloses_and_draws_its_actual_top_forty():
     assert stats["n_predictors"] == 40
     assert set(stats["max_pair"]) == {"predictor_41", "predictor_42"}
     assert stats["max_abs_offdiagonal"] == pytest.approx(1.0)
-    assert any("top 40 of 43 predictors by spread" in text.get_text() for text in axes.texts)
+    assert any("top 40 of 43 predictors by spread" in text for text in _panel_words(axes))
     assert axes.get_xticks().size == axes.get_yticks().size == 0
     FigureCanvasAgg(figure).draw()
     pd.testing.assert_frame_equal(X, before)

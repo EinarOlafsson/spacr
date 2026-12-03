@@ -247,16 +247,6 @@ def _parascape(qtbot, monkeypatch, tmp_path):
     return dialog, dialog.progress, ("step 2 of 3", "33%")
 
 
-def _batch(qtbot, monkeypatch, tmp_path):
-    from spacr.qt.screens.batch import BatchScreen
-
-    screen = BatchScreen()
-    window = host(qtbot, screen)
-    screen._progress.setRange(0, 12)
-    screen._progress.setValue(5)
-    return window, screen._progress, ("5 / 12 jobs", "41%")
-
-
 def _convert(qtbot, monkeypatch, tmp_path):
     from spacr.qt.screens.convert import ConvertScreen
 
@@ -284,7 +274,8 @@ SITES = {
     "make_masks_download": _make_masks_download,
     "make_masks_magnifier": _magnifier,
     "parascape_install": _parascape,
-    "batch": _batch,
+    # "batch": the Job queue of item 1116 (f874720f05) has no progress line;
+    # its progress is the Jobs window row (job_queue._report_to_jobs_window).
     "convert": _convert,
     "foreign": _foreign,
 }

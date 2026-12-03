@@ -63,8 +63,13 @@ def _distinct_mark_colours(ax):
 
 
 def _is_reference_line(line):
-    """True when ``line`` is drawn the way the house style draws a reference."""
-    return (_hex(line.get_color()) == _hex(ROLES["reference"])
+    """True when ``line`` is drawn the way the house style draws a reference.
+
+    The shared reference helper draws black reference ink since the shared
+    graph style (9510143823, G1); lines styled by hand with the reference role
+    (the QQ diagonal, which G1 has not routed yet) keep the reference grey.
+    """
+    return (_hex(line.get_color()) in ("#000000", _hex(ROLES["reference"]))
             and line.get_linewidth() == pytest.approx(WEIGHTS["reference"])
             and line.get_linestyle() not in ("-", "solid", "None"))
 
@@ -175,7 +180,7 @@ def test_the_prediction_histogram_uses_one_fill_and_one_reference(rcparams_guard
         assert len(ax.lines) == 1
         assert _is_reference_line(ax.lines[0])
         assert _distinct_mark_colours(ax) == {_hex(ROLES["fill"]),
-                                              _hex(ROLES["reference"])}
+                                              _hex(ax.lines[0].get_color())}
 
 
 def test_the_mean_still_reads_its_own_value(rcparams_guard):
@@ -326,7 +331,11 @@ def test_the_lorenz_legend_is_coloured_text_with_no_box(rcparams_guard,
 
     ax = _figures()[0].axes[0]
     assert ax.get_legend() is None
+    # Curve labels are figure-legend entries in their curve colour since the
+    # shared graph style (9510143823, G1); nothing is drawn over the data.
     texts = {t.get_text(): _hex(t.get_color()) for t in ax.texts}
+    texts.update({e["label"]: _hex(e["colour"])
+                  for e in getattr(ax, "_spacr_legend_entries", ())})
     plate = [t for t in texts if t.startswith("plate 1 (Gini:")]
     combined = [t for t in texts if t.startswith("Combined (Gini:")]
     assert plate and combined
@@ -709,11 +718,16 @@ def test_only_the_overlap_of_a_venn_is_coloured(rcparams_guard, tmp_path,
     capsys.readouterr()
 
     ax = _figures()[0].axes[0]
-    faces = [_hex(p.get_facecolor()) for p in ax.patches]
-    assert faces.count(_hex(ROLES["highlight"])) == 1
-    assert set(faces) == {_hex(ROLES["data"]), _hex(Palette.GREY_DARK),
-                          _hex(ROLES["highlight"])}
-    assert all(p.get_alpha() in (None, 1.0) for p in ax.patches)
+    # Since the shared graph style (9510143823, G1) the two sets and their
+    # overlap take the first three series colours at the house data opacity,
+    # each region drawn once (reports/graphstyle/g1 venn-after_v2).
+    faces = {p.get_gid(): _hex(p.get_facecolor()[:3]) for p in ax.patches
+             if p.get_gid()}
+    assert faces == {"spacr-venn-10": _hex(Palette.ACCENT),
+                     "spacr-venn-01": _hex(Palette.TEAL),
+                     "spacr-venn-11": _hex(Palette.NAVY_DARK)}
+    assert all(p.get_alpha() == pytest.approx(0.6) for p in ax.patches
+               if p.get_gid())
     # ...and the sets themselves are untouched.
     assert sorted(result["overlap"]) == ["b", "c"]
     assert result["unique_to_file1"] == ["a"]
@@ -1014,6 +1028,8 @@ def test_the_grouped_plot_on_screen_is_the_one_on_disk(rcparams_guard,
         graph_type="bar", save=False)
     shown_title = shown.axes[0].get_title()
     shown_rotation = shown.axes[0].get_xticklabels()[0].get_rotation()
+    shown_tests = [e["label"] for e in getattr(shown.axes[0], "_spacr_legend_entries", ())
+                   if e["kind"] == "statistical"]
     plt.close("all")
 
     saved, _results = P.create_grouped_plot(
@@ -1021,8 +1037,15 @@ def test_the_grouped_plot_on_screen_is_the_one_on_disk(rcparams_guard,
         graph_type="bar", save=True, output_dir=str(tmp_path))
     capsys.readouterr()
 
-    assert shown_title == saved.axes[0].get_title() != ""
-    assert shown_rotation == pytest.approx(45.0)
+    # Since the shared graph style (9510143823, G1) the test is named in the
+    # figure legend, not in a title; the two pictures still have to agree.
+    assert shown_title == saved.axes[0].get_title()
+    assert shown_tests == [e["label"] for e in getattr(saved.axes[0], "_spacr_legend_entries", ())
+                           if e["kind"] == "statistical"]
+    assert shown_tests
+    # Condition labels stand upright (90 degrees) in the shared graph style.
+    assert shown_rotation == pytest.approx(
+        saved.axes[0].get_xticklabels()[0].get_rotation()) == pytest.approx(90.0)
 
 
 def test_a_single_measurement_graph_is_one_accent(rcparams_guard):
@@ -1043,8 +1066,12 @@ def test_a_single_measurement_graph_is_one_accent(rcparams_guard):
 
 
 def test_several_measurements_keep_a_categorical_palette(rcparams_guard):
-    """Two measurements overlaid on one axis: here the colour is the only
-    thing saying which measurement a mark belongs to, so it stays."""
+    """Two measurements on one axis stay told apart.
+
+    Since the shared graph style (9510143823, G1) each measurement has its own
+    labelled slot ("a - v1", "a - v2"), so the axis names the measurement and
+    the bars share the one accent; before, the colour was the only label.
+    """
     from spacr.plot import spacrGraph
 
     graph = spacrGraph(_grouped_frame(), "grp", ["v1", "v2"],
@@ -1052,7 +1079,11 @@ def test_several_measurements_keep_a_categorical_palette(rcparams_guard):
     graph.create_plot()
     ax = graph.get_figure().axes[0]
 
-    assert len({_hex(p.get_facecolor()) for p in ax.patches}) > 1
+    from spacr.figures.style import Palette
+
+    labels = [t.get_text() for t in ax.get_xticklabels()]
+    assert labels == ["a - v1", "a - v2", "b - v1", "b - v2", "c - v1", "c - v2"]
+    assert {_hex(p.get_facecolor()[:3]) for p in ax.patches} == {_hex(Palette.ACCENT)}
 
 
 def test_the_colors_parameter_is_no_longer_dead(rcparams_guard):

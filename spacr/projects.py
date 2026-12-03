@@ -452,7 +452,12 @@ def discover(roots: Iterable[Any], *, depth: int = DEFAULT_DEPTH,
         if real in seen:
             return
         seen.add(real)
-        if looks_like_project(path):
+        try:
+            project = looks_like_project(path)
+        except OSError as exc:
+            LOG.debug("cannot read %s: %s", path, exc)
+            return
+        if project:
             found.append(os.path.abspath(path))
             return
         if level >= depth:

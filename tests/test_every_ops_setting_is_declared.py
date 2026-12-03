@@ -221,5 +221,15 @@ def test_the_engine_reads_every_setting_the_panel_offers(declared):
                                ops_cell_cycle, ops_maxproj, ops_cluster_search,
                                ops_auto_genotype))
     source += inspect.getsource(ome_zarr_convert.upgrade_ngff)
+    # 1077: the phenotype phases hand the store layout to ops_field_store,
+    # which reads ops_ph_store_layout there.
+    from spacr import ops_field_store
+    source += inspect.getsource(ops_field_store)
+    # 1053: run_ops checks the settings stamp with settings.check_settings_stamp,
+    # which reads ops_replay_old_settings through REPLAY_OLD_SETTINGS_KEY.
+    from spacr import settings as spacr_settings
+    assert "check_settings_stamp(" in inspect.getsource(ops_engine)
+    assert "REPLAY_OLD_SETTINGS_KEY" in inspect.getsource(spacr_settings.check_settings_stamp)
+    source += f'"{spacr_settings.REPLAY_OLD_SETTINGS_KEY}"'
     unread = sorted(key for key in keys if f'"{key}"' not in source)
     assert not unread, f"in the OPS panel and never read by the engine: {unread}"

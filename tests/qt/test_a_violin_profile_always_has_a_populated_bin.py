@@ -42,9 +42,20 @@ def test_a_finite_spread_always_produces_a_profile(values):
 
 @pytest.mark.parametrize("values", [
     [1.0, 1.0, 1.0],            # no spread at all
+    [0.0],                      # one value
+])
+def test_no_spread_is_a_flat_outline_not_an_empty_histogram(values):
+    """Identical values never reach the histogram either: since the shared
+    graph style (9510143823) they draw a zero-height outline at their value
+    across the mark width."""
+    centres, density = _violin_profile(np.array(values, dtype=float), 1.0)
+    assert list(centres) == [values[0], values[0]]
+    assert list(density) == [1.0, 1.0]
+
+
+@pytest.mark.parametrize("values", [
     [float("nan"), 1.0],        # np.min propagates the NaN
     [float("inf"), 1.0],
-    [0.0],                      # one value
 ])
 def test_anything_without_a_usable_spread_is_declined_earlier(values):
     """Declined by the FINITE check, not by the deleted one.

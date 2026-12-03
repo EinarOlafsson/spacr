@@ -244,7 +244,10 @@ def test_a_marker_is_sized_in_pixels_not_in_points():
     fig = Figure(figsize=(4.0, 3.0), dpi=144)
     ax = fig.subplots()
     ax.scatter([0, 1], [0, 1], s=36.0)     # 6 pt across
-    widget, report = scene.build_scene(fig)
+    # The scene's resolution is explicit since the shared graph style
+    # (9510143823): it defaults to the shared 300 dpi file resolution rather
+    # than the figure's own dpi, so the 144 dpi this test reasons in is passed.
+    widget, report = scene.build_scene(fig, dpi=144)
     try:
         assert report.complete, report.reason()
         plot = [item for item in widget.ci.items

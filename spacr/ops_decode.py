@@ -470,6 +470,7 @@ def _nucleus_first_rule(settings: Mapping[str, Any], active: bool) -> Dict[str, 
                          "'rule_a_s2'")
 
     def value(key):
+        """The setting ``key``, or its nucleus-first default when it is unset."""
         got = settings.get(key)
         return NUCLEUS_FIRST_DEFAULTS[key] if got in (None, "") else got
 
@@ -1990,6 +1991,10 @@ def vote_field_guides(objects, targets, distances, quality, rule, *, gaps=None, 
     only count: no per-call dict is built.
 
     :param objects: as :func:`vote_field`; the other parameters too.
+    :param targets: the matched barcode of each read.
+    :param distances: each read's distance from its target.
+    :param quality: each read's quality.
+    :param rule: the decode rule, as in :func:`vote_field`.
     :returns: ``(objects, guides)`` of the calls, in ascending object order.
     """
     vote, keep, _short = _array_vote(objects, targets, distances, quality, rule, gaps=gaps,
@@ -5122,15 +5127,18 @@ def _dataset_choice_target_gain(arrays: Mapping[str, np.ndarray], nuclei: np.nda
     nuclei = np.asarray(nuclei, np.int64)
 
     def summed(idx, draws=None):
+        """The dataset sums over fields ``idx``, or over bootstrap ``draws`` of them."""
         return _dataset_summed(arrays, idx, draws)
 
     def half(idx):
+        """The point terms of fields ``idx`` and their bootstrap terms."""
         point = _dataset_terms(summed(idx), weights, k, scale)
         draws = _bootstrap_rows(len(idx), int(reps), int(seed))
         boot = _dataset_terms(summed(idx, draws), weights, k, scale)
         return point, boot
 
     def numbers(idx, point, boot, pos, fdr_part):
+        """The reported numbers of fields ``idx`` at grid position ``pos``."""
         sums = summed(idx)
         total = int(nuclei[np.asarray(idx, np.int64)].sum())
         real = int(sums["real"][pos])
@@ -5227,6 +5235,7 @@ def _dataset_choice_target_gain(arrays: Mapping[str, np.ndarray], nuclei: np.nda
             reason = (f"the held-out gain in f, {gain['f']:.1f} (95 % CI {gain['ci95'][0]:.1f} "
                       f"to {gain['ci95'][1]:.1f}), lies above 0")
     def as_values(pos):
+        """A grid position as ``{setting: value}``."""
         return {name: float(values[pos[a]]) for a, (name, values) in enumerate(axes)}
 
     return {"adopted": adopted, "auto_met": met, "reason": reason,
@@ -5357,6 +5366,7 @@ def _dataset_choice(arrays: Mapping[str, np.ndarray], nuclei: np.ndarray,
     nuclei = np.asarray(nuclei, np.int64)
 
     def counted(idx, draws=None):
+        """Genotyped nuclei, expected errors and per-term errors of fields ``idx`` at every grid point."""
         sums = _dataset_summed(arrays, idx, draws)
         point = _dataset_terms(sums, weights, k, scale)
         n = sums["real"].astype(float)
@@ -5366,6 +5376,7 @@ def _dataset_choice(arrays: Mapping[str, np.ndarray], nuclei: np.ndarray,
         return out, point
 
     def row_numbers(idx, pos, draws_):
+        """The reported numbers of fields ``idx`` at grid position ``pos``, with bootstrap intervals."""
         tally, point = counted(idx)
         boot, boot_point = counted(idx, draws_)
         total = int(nuclei[np.asarray(idx, np.int64)].sum())
@@ -5386,6 +5397,7 @@ def _dataset_choice(arrays: Mapping[str, np.ndarray], nuclei: np.ndarray,
                 "split_floor_pct": _float(point["split_ref_pct"][pos])}
 
     def front_steps(idx, front_pos, draws_):
+        """The marginal steps along the front positions, with bootstrap intervals."""
         point, _ = counted(idx)
         boot, _ = counted(idx, draws_)
         pick = lambda tally: np.array([tally[pos] for pos in front_pos], float)
@@ -5394,6 +5406,7 @@ def _dataset_choice(arrays: Mapping[str, np.ndarray], nuclei: np.ndarray,
                                stack(boot["e"]))
 
     def as_values(pos):
+        """A grid position as ``{setting: value}``."""
         return {name: float(values[pos[a]]) for a, (name, values) in enumerate(axes)}
 
     positions = list(np.ndindex(*shape))
@@ -5440,6 +5453,7 @@ def _dataset_choice(arrays: Mapping[str, np.ndarray], nuclei: np.ndarray,
                               "n_ref": n_ref, "errors_ref": e_ref})
 
         def beats(n_part, fdr_part, split_pct, total):
+            """Whether a point matches or beats the reference yield, FDR and split share."""
             yield_fraction = n_part / total
             split_ok = True if ref_split is None else bool(
                 np.isfinite(split_pct) and split_pct / 100.0 <= ref_split)
@@ -5502,6 +5516,7 @@ def _dataset_choice(arrays: Mapping[str, np.ndarray], nuclei: np.ndarray,
             rows[index[chosen]]["knee"] = True
 
             def side(listing):
+                """The steps into and out of the chosen front position."""
                 return {"into": listing[position - 1] if position > 0 else None,
                         "out_of": listing[position] if position < len(listing) else None}
 
@@ -5528,6 +5543,7 @@ def _dataset_choice(arrays: Mapping[str, np.ndarray], nuclei: np.ndarray,
         into = knee["report"]["into"]
 
         def shown(step):
+            """One marginal step as text, for the reason line."""
             return "no step into it" if step is None else (
                 f"m - a {step['diff']:.5f} (95 % CI {step['ci95'][0]:.5f} to {step['ci95'][1]:.5f})")
 
@@ -8024,7 +8040,9 @@ def run_compare_masks(settings: Mapping[str, Any], report: Optional[Any] = None)
         from .ops_store import _read_rows
 
         name = f"ops_cells_{plate}"
-        stored = _read_rows(os.path.join(root, "measurements.db"), name)
+        from .ports import run_db_path
+
+        stored = _read_rows(run_db_path(root), name)
         spacr_calls = (_spacr_cell_calls(name, plate, stored)
                        if stored is not None else None)
     fields = _compare_fields(settings, ref_calls)

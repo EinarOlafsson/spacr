@@ -146,6 +146,7 @@ def _settings(root: Path, dst: Path):
 
 @pytest.mark.network
 @pytest.mark.integration
+@pytest.mark.usefixtures("replay_old_settings")  # stamped 931; item 1053
 def test_the_core_tier_without_a_seed_still_needs_anchors(ops_e2e_core, tmp_path):
     from spacr.ops_engine import run_ops
 
@@ -156,6 +157,7 @@ def test_the_core_tier_without_a_seed_still_needs_anchors(ops_e2e_core, tmp_path
 
 @pytest.mark.network
 @pytest.mark.integration
+@pytest.mark.usefixtures("replay_old_settings")  # stamped 931; item 1053
 def test_a_seeded_core_tier_gives_the_production_field_transforms(ops_e2e_core,
                                                                    tmp_path):
     """1255 and 1264 land on production's field_transform within 1e-6 px."""
@@ -199,6 +201,7 @@ def test_a_seeded_core_tier_gives_the_production_field_transforms(ops_e2e_core,
 
 @pytest.mark.network
 @pytest.mark.integration
+@pytest.mark.usefixtures("replay_old_settings")  # stamped 931; item 1053
 def test_a_seed_with_another_field_size_is_refused(ops_e2e_core, tmp_path):
     from spacr.ops_engine import run_ops
 

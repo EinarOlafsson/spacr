@@ -84,14 +84,25 @@ def test_the_preloader_poll_timer_is_released_from_the_event_loop(qtbot):
         gc.enable()
 
 
-def test_closing_the_batch_screen_drains_its_run(qtbot, qt_theme_applied, tmp_path):
-    from spacr.qt.screens.batch import BatchScreen
+def test_closing_the_batch_screen_drains_its_run(qtbot, qt_theme_applied, tmp_path,
+                                                monkeypatch):
+    """A Job queue screen that made its own queue drains that run on close.
 
+    Moved to the job-queue surface of item 1116 (f874720f05): the run lives
+    on the screen's :class:`JobQueueController`, not on the screen.
+    """
+    import numpy as np
+    import tifffile
+
+    from spacr import batch as bt
+    from spacr.qt.screens.batch import JobQueueScreen
+
+    monkeypatch.setenv("SPACR_HOME", str(tmp_path / "home"))
     src = tmp_path / "plate1"
     src.mkdir()
-    (src / "plate1_A01_T0001F001L01A01Z01C01.tif").write_bytes(b"")
-    settings = tmp_path / "mask.csv"
-    settings.write_text(f"Key,Value\nsrc,{src}\ncell_channel,0\n", encoding="utf-8")
+    for channel in (1, 2):
+        tifffile.imwrite(src / f"W0001F0001T0001Z000C{channel}.tif",
+                         np.zeros((16, 16), np.uint16))
     started = threading.Event()
     release = threading.Event()
 
@@ -100,19 +111,20 @@ def test_closing_the_batch_screen_drains_its_run(qtbot, qt_theme_applied, tmp_pa
         release.wait(0.5)
         return 0
 
-    widget = BatchScreen(threaded=True)
-    widget.set_runner(runner)
-    widget.add_job("mask", str(settings), label="slow")
-    assert widget.run() is True
+    widget = JobQueueScreen(threaded=True, runner=runner)
+    ctl = widget.controller()
+    job = ctl.add_folder(src, "mask")
+    bt._save_job_settings(job, {"nucleus_channel": 0, "metadata_type": "cq1"})
+    assert ctl.request_run(job.id) is True
     assert started.wait(180)
-    thread, worker = widget._jobs[0]
+    thread, worker = ctl._jobs[0]
     import weakref
     tref, wref = weakref.ref(thread), weakref.ref(worker)
     gc.disable()
     try:
         widget.close()
-        assert widget._jobs == []
-        assert widget._stop_requested is True
+        assert ctl._jobs == []
+        assert ctl._closing is True
         del thread, worker
         release.set()
 
@@ -122,7 +134,7 @@ def test_closing_the_batch_screen_drains_its_run(qtbot, qt_theme_applied, tmp_pa
 
         qtbot.waitUntil(stopped, timeout=30000)
         from spacr.qt.bridge import _PARKED_THREADS
-        assert widget._thread is None and widget._worker is None
+        assert ctl._thread is None and ctl._worker is None
         _ = wref, _PARKED_THREADS
     finally:
         gc.enable()

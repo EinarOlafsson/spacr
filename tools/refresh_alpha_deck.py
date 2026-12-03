@@ -49,7 +49,7 @@ GROUPS = (
          (493, 801, 803, 1011)),
         ("Use Make Masks settings in Mask Generation", (508,)),
         ("Large cropped FOVs: Gallery reader, tiled masks, RAM/VRAM caps, splits/merges",
-         (919, 921, 945, 956, 965)),
+         (919, 921, 945, 956, 965, 1037)),
     )),
     ("Image preprocessing", (
         ("Spectral unmixing, photobleaching correction, intensity calibration",
@@ -114,10 +114,11 @@ GROUPS = (
     ("OPS genotyping", (
         ("OPS spacer-prefix decode with quality classes",
          (920,)),
-        ("False calls, calibrated confidence, matching to other pipelines",
-         (876, 877, 878, 922)),
+        ("False calls, calibrated confidence, decode QC panels, matching to other pipelines",
+         (876, 877, 878, 922, 1042, 1043)),
         ("Detection, read mode and cell calls tuned together, prefix decoy FDR",
-         (942, 952, 949, 955, 967, 960, 988, 982, 961, 1014, 1013, 1025)),
+         (942, 952, 949, 955, 967, 960, 988, 982, 961, 1014, 1013, 1025, 1026, 1033, 1052,
+          1061, 1063, 1109)),
     )),
     ("OPS gene profiles", (
         ("Profiles over all cells with NT rows, re-run from stored tables", (883, 879)),
@@ -136,8 +137,8 @@ GROUPS = (
         ("copairs and EFAAR scores, per-gene E-test and power", (913, 917, 968)),
     )),
     ("OPS genes and\nclusters", (
-        ("Clusters: Leiden sweep, consensus, test, atlas, max projection",
-         (916, 953, 959, 928, 948, 929, 888, 992)),
+        ("Clusters: Leiden sweep, consensus, test, atlas, max projection, auto search",
+         (916, 953, 959, 928, 948, 929, 888, 992, 1123)),
         ("Gene map: profile clusters, labels, medoid crops", (918,)),
         ("Gene graph, protein knowledge, fusion hypotheses, gene-class training",
          (884, 885, 886, 889)),
@@ -152,7 +153,7 @@ GROUPS = (
         ("Screen plates from one settings file, aggregation, crop shards, UMAP",
          (893, 937, 896)),
         ("Exports: Nextflow / Snakemake, R / Parquet, masks for vvvv", (575, 581, 685)),
-        ("Run-finished notifications (email, Slack, ntfy)", (577,)),
+        ("Run notifications (email, Slack, ntfy) and a browser run dashboard", (577, 1118)),
         ("Plugin and recipe catalogue", (582,)),
         ("Test data on seven more modules", (633,)),
     )),

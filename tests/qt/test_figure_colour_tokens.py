@@ -21,6 +21,14 @@ instruction 152:
 3. THE PIXELS. A light theme with nothing chosen renders dark ink. Sampled
    off a real PNG rather than read off the Figure object, because "the
    artists have the right colour set" is what was true all along.
+
+Since the shared graph style (commit 9510143823, G1 checkpoint) "auto" no
+longer resolves per GUI theme: it resolves to the house presentation ground,
+an opaque white page with black ink, in EVERY theme, because black confidence
+intervals need a light plot surface (see ``preferences.auto_figure_colors``).
+The token half of instruction 152 is unchanged and still asserted here: the
+store keeps "auto", OK with nothing touched is a no-op, frozen stores are
+migrated back to "auto", and an explicit colour is honoured on every theme.
 """
 from __future__ import annotations
 
@@ -73,19 +81,18 @@ def test_a_fresh_store_holds_the_token_not_a_colour(prefs, monkeypatch):
     _theme(monkeypatch, prefs, "dark")
     assert prefs.get_figure_color_tokens() == ("auto", "auto")
     # …and resolving is a separate call, so nothing can confuse the two.
-    assert prefs.get_figure_colors() == ("none", "#ffffff")
+    assert prefs.get_figure_colors() == HOUSE
 
 
-def test_auto_follows_the_theme_in_both_directions(prefs, monkeypatch):
-    _theme(monkeypatch, prefs, "dark")
-    assert prefs.get_figure_colors()[1] == "#ffffff"
-    _theme(monkeypatch, prefs, "light")
-    assert prefs.get_figure_colors()[1] == "#000000"
-    # Space is a DARK theme, and a `== "dark"` test would have handed it
-    # white figures. Kept here so the resolver's one subtlety is asserted
-    # beside the tokens rather than only in the theme suite.
-    _theme(monkeypatch, prefs, "space")
-    assert prefs.get_figure_colors()[1] == "#ffffff"
+#: What "auto" resolves to on every theme since 9510143823.
+HOUSE = ("#FFFFFF", "#000000")
+
+
+def test_auto_resolves_to_the_house_ground_on_every_theme(prefs, monkeypatch):
+    # Space is a DARK theme too; none of them changes the figure ground now.
+    for theme in ("dark", "light", "space"):
+        _theme(monkeypatch, prefs, theme)
+        assert prefs.get_figure_colors() == HOUSE
 
 
 def test_an_explicit_colour_is_honoured_on_every_theme(prefs, monkeypatch):
@@ -127,7 +134,7 @@ def test_the_maintainers_frozen_store_is_migrated_back_to_auto(
     _freeze(prefs, "none", "#ffffff")
     _theme(monkeypatch, prefs, "light")
     with caplog.at_level(logging.INFO, logger="spacr.qt.preferences"):
-        assert prefs.get_figure_colors() == ("none", "#000000")
+        assert prefs.get_figure_colors() == HOUSE
     assert prefs.get_figure_color_tokens() == ("auto", "auto")
     assert _raw(prefs, prefs._KEY_FIG_FG) == "auto"
     said = " ".join(record.getMessage() for record in caplog.records)
@@ -176,7 +183,7 @@ def test_the_background_is_unfrozen_with_the_text(prefs, monkeypatch):
     _freeze(prefs, "#ffffff", "#000000")
     _theme(monkeypatch, prefs, "dark")
     assert prefs.get_figure_color_tokens() == ("auto", "auto")
-    assert prefs.get_figure_colors() == ("none", "#ffffff")
+    assert prefs.get_figure_colors() == HOUSE
 
 
 # ---------------------------------------------------------------------------
@@ -213,7 +220,7 @@ def test_ok_without_touching_anything_leaves_auto_alone(
     assert prefs.get_figure_color_tokens() == ("auto", "auto"), (
         "pressing OK persisted the RESOLVED default")
     _theme(monkeypatch, prefs, "light")
-    assert prefs.get_figure_colors() == ("none", "#000000")
+    assert prefs.get_figure_colors() == HOUSE
 
 
 def test_the_button_says_when_a_colour_is_automatic(prefs, monkeypatch,
@@ -224,8 +231,8 @@ def test_the_button_says_when_a_colour_is_automatic(prefs, monkeypatch,
     """
     _theme(monkeypatch, prefs, "dark")
     dialog = _dialog(qtbot)
-    assert dialog._fg_btn.text() == "Automatic (#ffffff)"
-    assert dialog._bg_btn.text() == "Automatic (transparent)"
+    assert dialog._fg_btn.text() == "Automatic (#000000)"
+    assert dialog._bg_btn.text() == "Automatic (#FFFFFF)"
     _theme(monkeypatch, prefs, "light")
     dialog._paint_colour_buttons()
     assert dialog._fg_btn.text() == "Automatic (#000000)"
@@ -262,7 +269,7 @@ def test_follow_the_theme_is_the_way_back(prefs, monkeypatch, qtbot):
     assert (dialog._bg, dialog._fg) == ("auto", "auto")
     dialog._apply_and_accept()
     _theme(monkeypatch, prefs, "light")
-    assert prefs.get_figure_colors() == ("none", "#000000")
+    assert prefs.get_figure_colors() == HOUSE
 
 
 # ---------------------------------------------------------------------------
@@ -270,20 +277,24 @@ def test_follow_the_theme_is_the_way_back(prefs, monkeypatch, qtbot):
 # ---------------------------------------------------------------------------
 
 def _ink_luminance(png_path):
-    """Median luminance of the OPAQUE pixels of a rendered figure.
+    """Median luminance of the ink of a rendered figure.
 
-    "auto" resolves the background to transparent, so everything with alpha
-    is ink: spines, ticks, tick labels, the title, the data line. That is
-    exactly the set of marks the report is about, and it needs no knowledge
-    of where on the page any of them landed.
+    "auto" resolves the page to opaque white (9510143823), so the page itself
+    is checked to be light and everything that is not page-white is ink:
+    spines, ticks, tick labels, the title, the data line. White ink on the
+    white page would leave no ink at all, which the count below catches.
     """
     image = plt.imread(str(png_path))
-    assert image.shape[2] == 4, "expected RGBA — the page should be transparent"
-    ink = image[image[:, :, 3] > 0.9]
-    assert len(ink) > 200, f"only {len(ink)} opaque pixels; nothing was drawn"
-    return float(np.median(0.299 * ink[:, 0]
-                           + 0.587 * ink[:, 1]
-                           + 0.114 * ink[:, 2]))
+    rgb = image[:, :, :3]
+    luminance = 0.299 * rgb[:, :, 0] + 0.587 * rgb[:, :, 1] + 0.114 * rgb[:, :, 2]
+    assert float(luminance[0, 0]) > 0.95, "expected the light house page"
+    ink = rgb[luminance < 0.9]
+    assert len(ink) > 200, f"only {len(ink)} ink pixels; nothing was drawn"
+    # The darkest tenth: anti-aliased edges and the coloured data line sit
+    # above it, the black text and spines are what fills it.
+    return float(np.percentile(0.299 * ink[:, 0]
+                               + 0.587 * ink[:, 1]
+                               + 0.114 * ink[:, 2], 10))
 
 
 def _render(prefs, tmp_path, name):
@@ -305,9 +316,10 @@ def test_a_light_theme_renders_dark_ink(prefs, monkeypatch, tmp_path):
     assert _render(prefs, tmp_path, "light.png") < 0.25
 
 
-def test_a_dark_theme_renders_light_ink(prefs, monkeypatch, tmp_path):
+def test_a_dark_theme_renders_dark_ink_on_the_house_page(prefs, monkeypatch,
+                                                         tmp_path):
     _theme(monkeypatch, prefs, "dark")
-    assert _render(prefs, tmp_path, "dark.png") > 0.75
+    assert _render(prefs, tmp_path, "dark.png") < 0.25
 
 
 def test_pressing_ok_then_going_light_still_renders_dark_ink(

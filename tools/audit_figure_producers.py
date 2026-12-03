@@ -69,9 +69,6 @@ EXEMPT = {
         "a scratch figure each panel is test-drawn on and closed, never shown",
     ("qt/widgets/motility_preview.py", "render_motility_figure"):
         "rasterised to an RGB array for a preview label, never a figure",
-    ("qt/widgets/ops_live_preview.py", "_figure"):
-        "the OPS Live tabs' three panels, rasterised to an RGB array for a "
-        "preview label, never a figure (item 971)",
     ("qt/widgets/regression_results.py", "judge_homogeneity"):
         "a scratch figure the scale-location statistics are read from",
     ("report.py", "write_pdf"):
@@ -84,6 +81,14 @@ EXEMPT = {
     ("qt/widgets/picture_export.py", "save_picture"):
         "a scratch figure wrapping an already rendered picture so the "
         "figure-integrity check can read it, never shown",
+}
+
+#: Helpers that write a figure through ``save_figure`` but whose names do not
+#: say "save" or "write", which is how wrappers are otherwise recognised.
+#: Named one by one, with the reason.
+_NAMED_WRITERS = {
+    "_png_data": "spacr/ops_cell_cycle.py: writes the report figure through "
+                 "save_figure into an inline data: URI for the HTML report",
 }
 
 _FACTORY_NAMES = ("Figure", "_figure_axes", "setup_plot",
@@ -250,7 +255,7 @@ def scan(root: pathlib.Path = ROOT) -> list:
             if not isinstance(record.node, ast.ClassDef):
                 functions[record.name].append(record)
 
-    saving = {"save_figure"}
+    saving = {"save_figure"} | set(_NAMED_WRITERS)
     for _round in range(2):
         for name, records in functions.items():
             if (name in _GENERIC or name in saving

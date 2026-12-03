@@ -35,10 +35,12 @@ TYPES = ("pathogen", "cell", "nucleus")
 
 
 def plate_databases(root: Path, kind: str):
-    """``(plate, measurements.db)`` for every plate of one object type."""
+    """``(plate, measurements.db path)`` for every measured plate of one object type."""
     for plate in sorted(os.listdir(root / kind)):
         database = root / kind / plate / "measurements" / "measurements.db"
-        if database.is_file():
+        # A store project need not hold a measurements.db file at all; the
+        # measurements folder is what a Measure run leaves either way.
+        if database.is_file() or database.parent.is_dir():
             yield plate, database
 
 
@@ -50,13 +52,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser.parse_args(argv)
     import random
 
+    from spacr import measurement_store
+
     for kind in TYPES:
         rows = []
         for plate, database in plate_databases(args.root, kind):
-            with sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True) as source:
-                columns = [c[1] for c in source.execute("PRAGMA table_info(png_list)")]
-                for record in source.execute("SELECT * FROM png_list"):
-                    rows.append((plate, dict(zip(columns, record))))
+            # Through the measurement store's reader: since S4 (095c41ca06)
+            # Measure writes png_list to the spaCR store beside an empty
+            # measurements.db, and older plates still hold it in the .db.
+            frame = measurement_store.read(database, "png_list")
+            for record in frame.astype(object).where(frame.notna(), None).to_dict("records"):
+                rows.append((plate, record))
         rng = random.Random(int(hashlib.sha256(
             f"{args.seed}/{kind}".encode()).hexdigest()[:16], 16))
         picked = sorted(rng.sample(rows, min(args.per_type, len(rows))),

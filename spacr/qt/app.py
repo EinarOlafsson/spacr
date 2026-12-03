@@ -10541,7 +10541,7 @@ class MainWindow(QMainWindow):
             from .job_queue import JobQueueController
 
             queue = self._job_queue = JobQueueController(self)
-            try:  # item 1118: the Run dashboard (alpha, off unless switched on)
+            try:
                 from .. import run_dashboard
 
                 self._run_dashboard = run_dashboard.attach(queue)

@@ -222,6 +222,8 @@ blocks:
     spacr-download measure annotate            # fetch example sets by name
     spacr-make-masks --folder DIR              # curate masks as a resumable queue
     spacr-make-masks --folder DIR --order easy --limit 50
+    spacr-migrate PROJECT --dry-run            # what moving an old project to the store would do
+    spacr-store verify PROJECT                 # check the image store against its checksums
   lang: bash
 - p: '``spacr-run --list`` 会列出具有无界面命令行入口的模块。仅在 GUI 中提供的标注、数据整理、比较和探索模块不会列出。'
 - h3: 核心工作流程

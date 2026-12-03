@@ -198,8 +198,10 @@ def test_all_rows_rejected_by_infection_qc_preserve_original_mask_labels_and_raw
     np.testing.assert_array_equal(actual['infected'], mask_truth)
     np.testing.assert_array_equal(actual['adjusted_infected'], mask_truth.astype(int))
     assert actual['infection_prob'].isna().all()
-    with sqlite3.connect(tmp_path / 'measurements' / 'measurements.db') as connection:
-        raw = pd.read_sql_query('SELECT * FROM timelapse_object_measurements', connection)
+    # Since S4 (79dae56f9d) the measurements go into the spaCR store.
+    from spacr import measurement_store
+    raw = measurement_store.read(tmp_path / 'measurements' / 'measurements.db',
+                                 'timelapse_object_measurements')
     pd.testing.assert_frame_equal(raw[original.columns].sort_values(keys).reset_index(drop=True),
                                   expected, check_dtype=False)
     assert snapshot(tmp_path / 'merged') == before

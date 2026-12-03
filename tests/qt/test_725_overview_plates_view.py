@@ -1144,7 +1144,10 @@ def test_real_matched_invalid_well_is_refused_before_browser_fields_are_accepted
     view._scan()
     qtbot.waitUntil(lambda: failures.count() == 1 and not view._index_jobs.is_busy(), timeout=15000)
     _settle_plate_auxiliary_jobs(view, qtbot)
-    message = 'The filename regex must include a valid wellID for every image.'
+    # A worker failure shows its whole final exception on one line: the problem and
+    # the recovery step 420c3d0615 added (JobRunner._final_exception).
+    message = ('The filename regex must include a valid wellID for every image. '
+               'Correct the filename regex so every image maps to a well, then reload the source.')
     assert failures.at(0)[0].endswith(message)
     assert view.status.text().endswith(message)
     assert not view._all_fields and not view._fields
@@ -1394,7 +1397,10 @@ def test_adding_a_mixed_folder_with_an_invalid_well_refuses_before_workspace_mut
     qtbot.waitUntil(lambda: failed.count() + finished.count() > 0
                     and not view._index_jobs.is_busy(), timeout=15000)
     _settle_plate_auxiliary_jobs(view, qtbot)
-    message = 'The filename regex must include a valid wellID for every image.'
+    # A worker failure shows its whole final exception on one line: the problem and
+    # the recovery step 420c3d0615 added (JobRunner._final_exception).
+    message = ('The filename regex must include a valid wellID for every image. '
+               'Correct the filename regex so every image maps to a well, then reload the source.')
     assert failed.count() == 1 and finished.count() == 1
     assert finished.at(0) == [False]
     assert failed.at(0)[0].endswith(message) and view.status.text().endswith(message)

@@ -177,21 +177,21 @@ def test_the_threshold_panels_colour_the_applied_cut_and_grey_the_reference():
     figure = S._invasion_threshold_panels(parasites, wells)
     axis = figure.axes[0]
 
+    # Since the shared graph styling of the QC views (a18cc405b6) both cuts
+    # are black reference ink told apart by dash: the applied cut dashed,
+    # the reference dotted, each named in the figure key.
     drawn = [line for line in axis.lines
              if len(line.get_xdata()) and np.isfinite(line.get_xdata()[0])]
-    applied = [line for line in drawn
-               if to_hex(line.get_color()) == to_hex(ROLES["highlight"])]
-    reference = [line for line in drawn
-                 if to_hex(line.get_color()) == to_hex(ROLES["reference"])]
+    applied = [line for line in drawn if line.get_linestyle() == "--"]
+    reference = [line for line in drawn if line.get_linestyle() == ":"]
+    assert all(to_hex(line.get_color()) == "#000000" for line in drawn)
     assert len(applied) == 1
     assert float(applied[0].get_xdata()[0]) == pytest.approx(55.0)
-    assert applied[0].get_linestyle() == "-"
 
     assert reference, "the reference threshold did not draw"
     on_axes = [line for line in reference if len(line.get_xdata()) == 2
                and float(line.get_xdata()[0]) == pytest.approx(5.0)]
     assert on_axes, "the reference is not at the reference threshold"
-    assert on_axes[0].get_linestyle() != "-"
     assert on_axes[0].get_linewidth() <= 1.0
 
     for gone in OLD_INVASION_HUES:
@@ -199,13 +199,18 @@ def test_the_threshold_panels_colour_the_applied_cut_and_grey_the_reference():
 
 
 def test_the_threshold_histogram_takes_the_styles_fill():
-    """It was the middle of viridis: a saturated green, louder than the claim."""
+    """It was the middle of viridis: a saturated green, louder than the claim.
+
+    The shared native histograms (a18cc405b6) fill with the series accent at
+    the house data opacity.
+    """
     parasites, wells = _invasion_frames()
     figure = S._invasion_threshold_panels(parasites, wells)
     axis = figure.axes[0]
     assert axis.patches, "the histogram did not draw"
     fill = to_rgba(axis.patches[0].get_facecolor())
-    assert fill[:3] == pytest.approx(to_rgba(ROLES["fill"])[:3])
+    assert fill[:3] == pytest.approx(to_rgba(Palette.ACCENT)[:3])
+    assert axis.patches[0].get_alpha() == pytest.approx(0.6)
     assert fill[:3] != pytest.approx(to_rgba(plt.get_cmap("viridis")(0.5))[:3])
 
 
@@ -230,7 +235,7 @@ def test_an_unusable_colormap_name_falls_back_to_the_house_fill():
     parasites, wells = _invasion_frames()
     figure = S._invasion_threshold_panels(parasites, wells, cmap="not-a-cmap")
     fill = to_rgba(figure.axes[0].patches[0].get_facecolor())
-    assert fill[:3] == pytest.approx(to_rgba(ROLES["fill"])[:3])
+    assert fill[:3] == pytest.approx(to_rgba(Palette.ACCENT)[:3])
 
 
 # --------------------------------------------------------------------------- #
@@ -250,12 +255,14 @@ def test_the_effect_size_bars_are_grey_with_the_anchors_highlighted(tmp_path):
     S.post_regression_analysis(str(csv), anchors, ["g1", "g2", "g3", "g4"],
                                save=False)
 
+    # Since a18cc405b6 the supplied anchors are teal and the propagated
+    # scores the series accent, each named in the figure key.
     bars = plt.figure(plt.get_fignums()[-1]).axes[0]
     faces = [to_hex(patch.get_facecolor()) for patch in bars.patches]
     assert len(faces) == 4
-    assert faces.count(to_hex(ROLES["highlight"])) == 2, "one per anchor"
-    assert faces.count(to_hex(ROLES["data"])) == 2
-    assert set(faces) == {to_hex(ROLES["highlight"]), to_hex(ROLES["data"])}
+    assert faces.count(to_hex(Palette.TEAL)) == 2, "one per anchor"
+    assert faces.count(to_hex(Palette.ACCENT)) == 2
+    assert faces[:2] == [to_hex(Palette.TEAL)] * 2
 
 
 def test_the_effect_sizes_themselves_did_not_move(tmp_path):
@@ -282,11 +289,13 @@ def test_the_correlation_heatmap_is_centred_on_zero(tmp_path):
     S.post_regression_analysis(str(csv), {"g1": 1.0}, ["g1", "g2", "g3", "g4"],
                                save=False)
 
+    # Since a18cc405b6 the heatmap is the shared image heatmap on the shared
+    # centred diverging map, not seaborn on coolwarm.
+    from spacr.figures.style import diverging_cmap
+
     heatmap = plt.figure(plt.get_fignums()[0]).axes[0]
-    image = heatmap.collections[0]
-    # seaborn rebuilds the map under its own name, so the map is identified by
-    # the colours it produces rather than by ``cmap.name``.
-    diverging = plt.get_cmap("coolwarm")
+    image = heatmap.images[0]
+    diverging = diverging_cmap()
     assert image.cmap(0.0) == pytest.approx(diverging(0.0)), "a correlation IS signed"
     assert image.cmap(1.0) == pytest.approx(diverging(1.0))
     assert (image.norm.vmin, image.norm.vmax) == (-1.0, 1.0)
@@ -299,7 +308,7 @@ def test_the_correlation_matrix_is_the_matrix_it_always_was(tmp_path):
     S.post_regression_analysis(str(csv), {"g1": 1.0}, ["g1", "g2", "g3", "g4"],
                                save=False)
 
-    drawn = plt.figure(plt.get_fignums()[0]).axes[0].collections[0].get_array()
+    drawn = plt.figure(plt.get_fignums()[0]).axes[0].images[0].get_array()
     assert sorted(set(np.round(np.asarray(drawn).ravel(), 6))) == [-1.0, 1.0]
 
 
@@ -346,5 +355,9 @@ def test_the_series_colours_are_the_published_palette():
                  and value.startswith("#")}
     assert set(S.SERIES_COLOURS) <= published
     # Fixed order, so a series cannot change colour between two panels.
-    assert S.SERIES_COLOURS[0] == Palette.BLUE
+    # The shared series order since a18cc405b6, starting at the accent.
+    from spacr.figures.style import SERIES
+
+    assert tuple(S.SERIES_COLOURS) == tuple(SERIES)
+    assert S.SERIES_COLOURS[0] == Palette.ACCENT
     assert len(set(S.SERIES_COLOURS)) == len(S.SERIES_COLOURS)

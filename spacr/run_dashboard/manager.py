@@ -88,7 +88,6 @@ class DashboardManager(QObject):
         controller.running_changed.connect(self._on_running)
         atexit.register(self.stop)
 
-    # ----------------------------------------------------------- output ---
 
     def _say(self, text: str, problem: bool = False) -> None:
         """One console line (and one stderr line when headless)."""
@@ -96,7 +95,6 @@ class DashboardManager(QObject):
         if self._echo is not None:
             self._echo(text)
 
-    # ------------------------------------------------------------ start ---
 
     def _on_running(self, job_id: str) -> None:
         """A job started or the queue went idle."""
@@ -199,7 +197,6 @@ class DashboardManager(QObject):
         except Exception as exc:  # noqa: BLE001 - a broken channel must not stop the run
             self._say(f"The dashboard notification was not sent: {type(exc).__name__}", True)
 
-    # ----------------------------------------------------------- tunnel ---
 
     def _start_tunnel(self, port: int) -> None:
         """Open the tunnel on a thread; the answer comes back on the GUI thread."""
@@ -244,7 +241,6 @@ class DashboardManager(QObject):
                   f"{until}. Name: {self.session.username}  Password: {self.password}", True)
         self._send_notification(url)
 
-    # ---------------------------------------------------------- the end ---
 
     def _check_expiry(self) -> None:
         """Every ten minutes: has the run been over for 24 hours?"""

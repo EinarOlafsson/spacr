@@ -68,7 +68,7 @@ class QueueLock:
         if self._fd is None:
             return
         try:
-            os.close(self._fd)  # closing drops the flock
+            os.close(self._fd)
         except OSError:
             pass
         self._fd = None

@@ -25,7 +25,10 @@ def now_iso(now: Optional[datetime] = None) -> str:
 
 
 def parse_iso(text: Any) -> Optional[datetime]:
-    """Read an ISO time (naive means UTC); None when blank or unreadable."""
+    """Read an ISO time (naive means UTC); None when blank or unreadable.
+
+    :param text: the time text.
+    """
     if not text:
         return None
     try:
@@ -40,6 +43,10 @@ class DashboardSession:
     """One run dashboard: who can log in, where it listens, when it dies.
 
     The password itself is never stored, only its scrypt hash.
+
+    :param session_id: the random id of this dashboard.
+    :param machine: the name of the machine it runs on.
+    :param created: when it was made, as ISO time.
     """
 
     session_id: str
@@ -58,14 +65,12 @@ class DashboardSession:
     tunnel: Optional[Dict[str, Any]] = None
     root: str = field(default="", repr=False)
 
-    # ---------------------------------------------------------- paths ---
 
     @property
     def directory(self) -> Path:
         """The session folder."""
         return Path(self.root) / self.session_id
 
-    # -------------------------------------------------------- expiry ---
 
     def mark_run_ended(self, now: Optional[datetime] = None) -> None:
         """The queue went idle: the 24 h clock starts (hard cap: 7 days)."""
@@ -97,7 +102,6 @@ class DashboardSession:
         deadline = parse_iso(self.expires) or self.hard_deadline()
         return min(deadline, now + timedelta(hours=EXPIRY_HOURS), self.hard_deadline())
 
-    # ------------------------------------------------------ storage ---
 
     def save(self) -> None:
         """Write ``session.json`` (0600) inside the 0700 session folder."""
@@ -115,7 +119,10 @@ class DashboardSession:
 
     @classmethod
     def load(cls, folder: Path) -> Optional["DashboardSession"]:
-        """Read a session folder; None when it holds no readable record."""
+        """Read a session folder; None when it holds no readable record.
+
+        :param folder: the session folder.
+        """
         try:
             data = json.loads((Path(folder) / "session.json").read_text("utf-8"))
             known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}

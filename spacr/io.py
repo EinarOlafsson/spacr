@@ -7248,6 +7248,8 @@ def _read_db(db_loc, tables):
 
     from .tabular import _backend_of, read_database
 
+    if isinstance(db_loc, bytes):
+        db_loc = os.fsdecode(db_loc)
     backend = _backend_of(db_loc)
     if backend != 'postgres' and isinstance(db_loc, (str, os.PathLike)):
         db_loc = os.path.abspath(
@@ -7293,7 +7295,9 @@ def _read_db(db_loc, tables):
 
     frames = read_database(db_loc, tables, canonicalise=False, report=None,
                            migrate=False, chunksize=100_000)
-    return [correct_metadata(frame) for frame in frames]
+    frames = [correct_metadata(frame) for frame in frames]
+    gc.collect()
+    return frames
 
 def _read_and_merge_data(
         locs, tables, verbose=False, nuclei_limit=10, pathogen_limit=10,

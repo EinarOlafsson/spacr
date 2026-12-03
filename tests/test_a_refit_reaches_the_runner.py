@@ -17,6 +17,21 @@ pytest.importorskip("PySide6")
 pytestmark = pytest.mark.qt
 
 
+@pytest.fixture(autouse=True)
+def _regression_inputs_pass(monkeypatch):
+    """Run checks the regression tables before it starts (52bb83cf69).
+
+    These tests are about which settings reach the runner, and their table
+    paths are placeholders, so the table checks (tested in
+    test_issue_189_score_column_preflight) pass here instead of stopping Run on a modal warning.
+    """
+    from spacr import validate
+
+    monkeypatch.setattr(validate, "_check_regression_inputs", lambda settings: [])
+    monkeypatch.setattr(validate, "_check_regression_score_columns",
+                        lambda settings, **kwargs: [])
+
+
 def _settings(**over):
     settings = {
         "count_data": ["/data/screen/counts.csv"],

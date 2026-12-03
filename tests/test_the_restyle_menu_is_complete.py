@@ -436,14 +436,21 @@ def test_a_theme_switch_does_not_undo_a_chosen_font_colour(volcano):
     assert volcano.plot.getAxis("bottom").textPen().color().name() == "#ff00ff"
 
 
-def test_an_unlabelled_axis_is_left_alone_by_the_font_controls(controls):
-    """The control panel's x-axis is deliberately unlabelled -- its ticks
-    already name the groups. `setLabel` calls `showLabel`, so restyling the
-    empty string would grow a blank strip under the plot."""
-    axis = controls.plot.getAxis("bottom")
+def test_an_unlabelled_axis_is_left_alone_by_the_font_controls(qtbot):
+    """An unlabelled axis stays unlabelled. `setLabel` calls `showLabel`, so
+    restyling the empty string would grow a blank strip under the plot.
+
+    The drawn control panel names its x-axis "Control group" since the shared
+    graph style (9510143823), so the unlabelled axis is a control panel that
+    has not drawn yet."""
+    from spacr.qt.widgets.fast_plots import ControlSeparation
+
+    fresh = ControlSeparation()
+    qtbot.addWidget(fresh)
+    axis = fresh.plot.getAxis("bottom")
     assert not axis.labelText
 
-    controls.set_font_size(18)
+    fresh.set_font_size(18)
 
     assert not axis.label.isVisible(), (
         "changing the font gave the unlabelled axis a blank label")
@@ -499,6 +506,15 @@ def test_the_line_control_also_reaches_the_axes_and_their_ticks(volcano):
 def test_a_line_colour_can_be_taken_back_off(volcano):
     """"Follow the theme" is the way back, and it has to put every line back
     to the colour it was DRAWN with rather than to a colour it invents."""
+    from PySide6.QtGui import QColor, QPen
+
+    # The shared graph style (9510143823) draws every volcano reference line
+    # in black, so one line is given a second drawn colour here; the restore
+    # must still tell the two apart.
+    first = volcano.line_items()[0]
+    pen = QPen(volcano._pen_of(first))
+    pen.setColor(QColor("#c44e52"))
+    first.setPen(pen)
     before = [volcano._pen_of(item).color().name()
               for item in volcano.line_items()]
     assert len(set(before)) > 1, "the fixture must carry two line colours"
@@ -561,7 +577,11 @@ def test_the_summary_line_across_a_group_is_a_line_this_control_reaches(
         controls):
     """The maintainer said "line color and width" without qualification. A
     control that reached the volcano's thresholds and not the control panel's
-    median lines would be a control the user cannot predict."""
+    median lines would be a control the user cannot predict.
+
+    The default "auto" mark (9510143823) draws boxes for these 40- and
+    35-point groups, so the median-line mark is chosen explicitly."""
+    controls.set_mark("jitter")
     assert len(controls.line_items()) == 2
 
     assert controls.set_line_style("#123456", 3.0) == 2
@@ -677,7 +697,10 @@ def test_a_row_with_no_value_is_grey_and_counted_rather_than_drawn_dark(
     volcano.colour_by_column("well_count")
 
     said = volcano._status.text()
-    assert "7 points have no well_count and are grey" in said, said
+    # Wording from the shared figure styling (b2ac70552c); the colour is
+    # MISSING_COLOUR, the neutral grey kept for absent values.
+    assert ("Rows without well_count: 7; their points use the missing-value "
+            "colour.") in said, said
 
 
 def test_the_colour_key_survives_a_click_on_a_point(volcano):

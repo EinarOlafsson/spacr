@@ -1,4 +1,10 @@
-"""The Gate Editor graph has one rounded opaque surface in 2D and 3D."""
+"""The Gate Editor graph has one rounded opaque surface in 2D and 3D.
+
+Since the shared graph style (9510143823) every graph canvas draws on the
+opaque house ground (``GENERAL_DEFAULTS["background"]``), so in 2D that
+surface is the figure itself; the 3D view keeps its transparent figure over
+the rounded panel. Either way the window behind never shows through.
+"""
 
 from __future__ import annotations
 
@@ -7,10 +13,11 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QPoint, QRect, QSettings
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
+from spacr.figures.style import GENERAL_DEFAULTS
 from spacr.qt import preferences, theme
 from spacr.qt.widgets.gate_editor import GateCanvas
 from spacr.qt.widgets import gate_editor
@@ -88,8 +95,15 @@ def test_gate_graph_hides_backdrop_but_keeps_rounded_corners_in_2d_and_3d(
             qt_theme_applied.processEvents()
             assert canvas._axes[(0, 0)].name == (
                 "3d" if mode == "3D" else "rectilinear")
-            assert canvas._figure.patch.get_alpha() == 0.0
-            figure = canvas._canvas.geometry()
+            if mode == "3D":
+                assert canvas._figure.patch.get_alpha() == 0.0
+            else:
+                assert canvas._figure.patch.get_alpha() == 1.0
+            # The canvas sits in the plot scroll area since 9510143823, so its
+            # rectangle is mapped into the gate canvas rather than read off
+            # its own parent.
+            figure = QRect(canvas._canvas.mapTo(canvas, QPoint(0, 0)),
+                           canvas._canvas.size())
             assert figure.left() >= 8 and figure.top() >= 8
             assert figure.right() <= width - 9
 
@@ -103,8 +117,10 @@ def test_gate_graph_hides_backdrop_but_keeps_rounded_corners_in_2d_and_3d(
                          (width - 22, height - 22)):
                 assert first.pixelColor(x, y) == second.pixelColor(x, y), (
                     appearance, mode, width, height, x, y)
-            assert second.pixelColor(22, 22) == QColor(
-                theme.active_palette()["surface_alt"])
+            surface = (theme.active_palette()["surface_alt"] if mode == "3D"
+                       else GENERAL_DEFAULTS["background"])
+            assert second.pixelColor(22, 22) == QColor(surface), (
+                appearance, mode)
     finally:
         qt_theme_applied.setPalette(original_palette)
         qt_theme_applied.setStyleSheet(original_sheet)

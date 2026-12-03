@@ -55,6 +55,11 @@ GUARDED = (
     # the frames it is handed come from callers that already imported
     # pandas, so the guard costs nothing at run time.
     ("spacr.qt.linked_selection", "pandas"),
+    # spacr.plaque_papers, guarded 2026-12-02 (release 1.6.0.0 lint, ruff
+    # F821). Every figure builder imports pandas itself when it runs; the
+    # guard only names `pd.DataFrame` in their return annotations, so
+    # importing the module for its paper registry does not load pandas.
+    ("spacr.plaque_papers", "pandas"),
 )
 DEFERRED_WITHOUT_GUARD = (
     ("spacr.classify_classes", "pandas"),

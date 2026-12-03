@@ -2012,6 +2012,10 @@ def vote_matched_arrays(objects: Sequence[int], targets: Sequence[str],
     :param groups: from :func:`group_matched_reads` of the same reads, to vote
         many times (weights, discounts) without grouping again; ``objects``,
         ``targets``, ``distances`` and ``raw`` are then only read for length.
+    :param objects: one object id per read.
+    :param targets: the matched barcode of each read.
+    :param distances: the read's distance from its target; 0 is exact.
+    :param quality: one quality per read.
     :returns: an :class:`ArrayVote`.
     :raises ValueError: as :func:`vote_matched_reads`.
     """

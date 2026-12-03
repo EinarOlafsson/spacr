@@ -52,7 +52,6 @@ class QueueBridge(QObject):
         controller.notice.connect(lambda s, v: self._on_notice(s, v, False))
         controller.problem.connect(lambda s, v: self._on_notice(s, v, True))
 
-    # ----------------------------------------------------- web -> Qt ---
 
     def call(self, op: str, ctx: Optional[service.ServiceContext] = None,
              **args: Any) -> "concurrent.futures.Future":
@@ -92,7 +91,6 @@ class QueueBridge(QObject):
         """Refuse further calls."""
         self._closed = True
 
-    # ----------------------------------------------------- Qt -> web ---
 
     def _mark_dirty(self, *_args: Any) -> None:
         """Something changed; send one state event soon, not one per change."""
@@ -106,7 +104,7 @@ class QueueBridge(QObject):
             return
         self._dirty = False
         data: Dict[str, Any] = service._jsonable(self._ctl.snapshot())
-        data["seq"] = self._hub.publish("state", data)
+        data["seq"] = self._hub.post("state", data)
 
     def publish_now(self) -> None:
         """Publish the state without waiting for the timer."""
@@ -118,7 +116,7 @@ class QueueBridge(QObject):
         if self._closed or not text:
             return
         for start in range(0, len(text), _MAX_CONSOLE_CHUNK):
-            self._hub.publish("console", {"job": job_id, "error": bool(is_error),
+            self._hub.post("console", {"job": job_id, "error": bool(is_error),
                                           "text": text[start:start + _MAX_CONSOLE_CHUNK]})
 
     def _on_notice(self, source: str, values: Any, problem: bool) -> None:
@@ -129,4 +127,4 @@ class QueueBridge(QObject):
             text = source.format(**(values or {}))
         except (KeyError, IndexError, ValueError):
             text = source
-        self._hub.publish("notice", {"text": text, "problem": problem})
+        self._hub.post("notice", {"text": text, "problem": problem})

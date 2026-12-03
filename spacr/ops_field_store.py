@@ -109,6 +109,7 @@ def label_roles(store: Optional[str] = None) -> Dict[str, str]:
 
 
 def _root_attrs(store: str) -> Dict[str, Any]:
+    """The spaCR attributes of ``store``; empty when it has none or cannot be read."""
     try:
         with open(os.path.join(store, "zarr.json"), encoding="utf-8") as handle:
             return dict((json.load(handle).get("attributes") or {}).get("spacr") or {})
@@ -133,7 +134,7 @@ def _ledger(store: str) -> Dict[str, Dict[str, Any]]:
             if line.strip():
                 try:
                     record = json.loads(line)
-                except ValueError:  # a line still being written
+                except ValueError:
                     continue
                 entries[str(record["key"])] = record
     if len(_LEDGER_CACHE) > 8:
@@ -276,7 +277,7 @@ def read_ph_masks(path: str, set_name: str = SET_FINAL,
     entry = (_ledger(store).get(key) or {}).get("label_sets")
     if entry:
         stored = [str(n) for n in (entry.get(set_name) or {}).get("labels", ())]
-    else:  # a store with no label sets: the old layout
+    else:
         stored = sorted(n for n in os.listdir(labels)
                         if os.path.isfile(os.path.join(labels, n, "zarr.json")))
     out = {}
@@ -347,6 +348,9 @@ def set_provenance(writer: Any, set_name: str, well: str,
     other weights is the guard's business, not the store's.
 
     :param writer: a :class:`spacr.image_store.PlateWriter`.
+    :param set_name: the label set, such as ``final``.
+    :param well: the well the masks belong to.
+    :param provenance: the provenance dict to store.
     """
     from .image_store import _ledger_lock
 
@@ -365,6 +369,7 @@ def read_provenance(store: str, set_name: str = SET_FINAL,
     """The provenance :func:`set_provenance` stored, ``{well: provenance}``.
 
     :param well: one well, or every well of the set when None.
+    :param store: the plate store path.
     """
     node = ((_root_attrs(store).get("label_sets") or {}).get(set_name) or {}).get("wells") or {}
     return {str(w): dict(v["provenance"]) for w, v in node.items()

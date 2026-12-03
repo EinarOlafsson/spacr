@@ -318,7 +318,12 @@ def test_tabular_and_palette_helpers_render_without_exposing_private_parents(tmp
     }
     definitions = helpers.inventory(ROOT, ignore_patterns=builder.AUTOAPI_IGNORE)
     entries = helpers.entries(definitions, modules=modules)
-    assert {entry.qualified_key for entry in entries} == set(expected)
+    # write_table_from_parts (8a3f1ef4cf, the bounded well-table writer) is
+    # public, so its two documented helpers sit under a visible parent and
+    # are not part of this private-parent check.
+    public_parent = {"spacr.tabular.write_table_from_parts.joined",
+                     "spacr.tabular.write_table_from_parts.write"}
+    assert {entry.qualified_key for entry in entries} == set(expected) | public_parent
     root = tmp_path / "real-helper-source"
     package = root / "spacr"
     package.mkdir(parents=True)

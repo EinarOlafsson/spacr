@@ -258,13 +258,19 @@ def test_bars_without_a_denominator_carry_no_n_annotation():
     _results, _pairwise, bare = sm._invasion_stacked_bars(
         settings, parasites, "condition", "prc", "object", "viridis",
         "no counts", denominators=None)
-    assert [text.get_text() for text in bare.axes[0].texts] == []
+    # The denominators are figure-legend notes since the shared QC-view
+    # styling (a18cc405b6), not text above the bars.
+    def counts(figure):
+        return sorted(entry["label"] for entry in
+                      getattr(figure.axes[0], "_spacr_legend_entries", ())
+                      if ": n=" in entry["label"])
+
+    assert counts(bare) == []
 
     _results, _pairwise, annotated = sm._invasion_stacked_bars(
         settings, parasites, "condition", "prc", "object", "viridis",
         "with counts", denominators={"dmso": 20, "drug": 20})
-    assert sorted(text.get_text()
-                  for text in annotated.axes[0].texts) == ["n=20", "n=20"]
+    assert counts(annotated) == ["dmso: n=20", "drug: n=20"]
 
 
 # ---------------------------------------------------------------------------

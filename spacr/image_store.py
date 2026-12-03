@@ -230,13 +230,9 @@ class PlateWriter:
                 "Stored registration requires OME-Zarr 0.6 and pixel coordinates; "
                 "use ngff_version='0.6' and spacing=None, or disable registration."))
         self.path.mkdir(parents=True, exist_ok=True)
-        # Item 1072: the root, its attributes and the ledger read under the ledger lock.
         with _ledger_lock(self.path):
             root_json = self.path / "zarr.json"
             if not root_json.is_file():
-                # mode "a", never "w": "w" clears the folder, which deletes the
-                # held ``.spacr_commits.jsonl.lock``, so a second process would
-                # take a lock on a new file and both would write at once (1088).
                 self.zarr.open_group(str(self.path), mode="a", zarr_format=3)
             else:
                 stored_attrs = (json.loads(root_json.read_text(encoding="utf-8"))
@@ -256,9 +252,6 @@ class PlateWriter:
                         path=self.path, stored=stored, wanted=self.ngff_version))
             if attributes:
                 attributes = dict(attributes)
-                # Item 1104: per-role provenance merges (a role rewritten with
-                # other weights replaces its entry and records the change);
-                # every other attribute still refuses a change.
                 roles = attributes.pop("cellpose_models", None)
                 if attributes:
                     self._set_spacr_attrs(attributes)
@@ -489,8 +482,6 @@ class PlateWriter:
                                  zarr_format=3).attrs.update(
                 {"ome": {"version": self.ngff_version, "labels": names}})
         with _ledger_lock(self.path):
-            # Item 1077: the entry is read again under the lock, so labels
-            # and label sets another process committed meanwhile survive.
             self._refresh_committed()
             entry = self._committed.get(key) or entry
             extra = [n for n in _set_label_names(entry) if n not in names]

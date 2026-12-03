@@ -132,6 +132,9 @@ def publish(fig, path=None, *, fmt=None, dpi=None, close=False, **kwargs):
             from .figures.style import finalize_figure
 
             finalize_figure(fig)
+        except Exception:                                      # noqa: BLE001
+            LOG.debug("the house style could not finalise a figure", exc_info=True)
+        try:
             _sink(fig, written)
         except Exception:                                      # noqa: BLE001
             LOG.debug("a figure sink refused a figure", exc_info=True)

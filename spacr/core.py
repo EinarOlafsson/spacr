@@ -4647,20 +4647,22 @@ def _microscope_events(field_dir, settings):
     """
     import re
 
+    from . import measurement_store
+    from .image_store import _field_header, _is_merged_store, _list_fields
     from .tabular import database_tables, read_table
 
     db = os.path.join(field_dir, 'measurements', 'measurements.db')
-    if not os.path.exists(db):
+    if not (os.path.exists(db) or measurement_store.store_native(db)):
         raise ValueError('microscope_feedback needs measurements: set '
                          "watch_pipeline to 'mask_measure'.")
     table = str(settings.get('microscope_event_table') or 'cell')
-    merged = os.path.join(field_dir, 'merged')
-    stacks = sorted(name for name in os.listdir(merged)
-                    if name.endswith('.npy')) if os.path.isdir(merged) else []
+    merged = os.path.join(field_dir, 'fov.ome.zarr')
+    if not _is_merged_store(merged):
+        merged = os.path.join(field_dir, 'merged')
+    stacks = sorted(_list_fields(merged)) if os.path.isdir(merged) else []
     if not stacks:
         raise ValueError('The field has no merged stack to size events by.')
-    shape = tuple(np.load(os.path.join(merged, stacks[0]),
-                          mmap_mode='r').shape[:2])
+    shape = tuple(_field_header(os.path.join(merged, stacks[0]))[0][:2])
     if table not in database_tables(db):
         return [], shape
     frame = read_table(db, table=table)

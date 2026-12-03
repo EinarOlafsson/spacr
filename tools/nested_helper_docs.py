@@ -131,7 +131,6 @@ ENABLED_MODULES: frozenset[str] = frozenset({
     "spacr.qt.screens.align",
     "spacr.qt.screens.annotate",
     "spacr.qt.screens.app_screen",
-    "spacr.qt.screens.batch",
     "spacr.qt.screens.classifier_evaluation",
     "spacr.qt.screens.control_chart",
     "spacr.qt.screens.convert",

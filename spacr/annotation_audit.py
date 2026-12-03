@@ -61,16 +61,16 @@ SOURCE_MISSING = "source_missing"
 CROP_MISSING = "crop_missing"
 
 
-# ---------------------------------------------------------------- discovery
 
 def _tables_of(db_path: str) -> List[str]:
     """Annotation tables (``png_list``, ``png_list_N``) in a database, read-only."""
     import re
 
     pattern = re.compile(r"^png_list(?:_(\d+))?$")
-    uri = "file:" + os.path.abspath(db_path) + "?mode=ro"
+    from .database_concurrency import connect
+
     try:
-        con = sqlite3.connect(uri, uri=True)
+        con = connect(os.path.abspath(db_path), readonly=True)
     except sqlite3.Error:
         return []
     try:
@@ -89,7 +89,7 @@ def find_sets(root: str, max_depth: int = 4) -> List[Dict[str, Any]]:
 
     :param root: a project folder, a ``data_N`` set folder, or a database file.
     :returns: dicts with ``kind`` (``annotation`` / ``training``), ``name``,
-        ``project`` and either ``db``+``table`` or ``folder``.
+        ``project`` and either ``db`` and ``table``, or ``folder``.
     """
     root = os.path.abspath(str(root))
     found: List[Dict[str, Any]] = []
@@ -102,13 +102,15 @@ def find_sets(root: str, max_depth: int = 4) -> List[Dict[str, Any]]:
                           "table": table, "project": project})
         return found
     base_depth = root.rstrip(os.sep).count(os.sep)
+    from .ports import run_db_path
+
     for here, dirs, files in os.walk(root):
         depth = here.count(os.sep) - base_depth
         dirs[:] = sorted(d for d in dirs
                          if not d.startswith(".") and d not in ("merged",)
                          and depth < max_depth)
-        if "measurements.db" in files:
-            db = os.path.join(here, "measurements.db")
+        db = run_db_path(here)
+        if os.path.basename(db) in files:
             project = os.path.dirname(here) \
                 if os.path.basename(here) == "measurements" else here
             for table in _tables_of(db):
@@ -117,15 +119,12 @@ def find_sets(root: str, max_depth: int = 4) -> List[Dict[str, Any]]:
         if "stream_selection.csv" in files:
             found.append({"kind": "training", "name": os.path.basename(here),
                           "folder": here, "project": os.path.dirname(here)})
-    # an annotation set's own folder also holds a stream_selection.csv: it is
-    # audited through its table, not a second time as a training set
     owned = {os.path.join(e["project"], "data" + e["table"][len("png_list"):])
              for e in found if e["kind"] == "annotation"}
     return [e for e in found
             if e["kind"] == "annotation" or e["folder"] not in owned]
 
 
-# ------------------------------------------------------------------ helpers
 
 def _digest(array: np.ndarray) -> bytes:
     """A 16-byte fingerprint of an array's shape, dtype and values."""
@@ -155,6 +154,7 @@ class _Geometry:
     def __init__(self, channels: Sequence[int], png_size: Sequence[int],
                  bounding_box: Optional[bool], mask_dims: Optional[Mapping[str, int]],
                  object_array: str):
+        """Hold the crop geometry a set was cut with: channels, PNG size, box mode, mask sizes and object array."""
         self.channels = [int(c) for c in channels]
         self.png_size = [int(s) for s in png_size]
         self.bounding_box = bounding_box
@@ -182,6 +182,7 @@ class _Cutter:
     """Re-cuts objects of one field the way the set was made; one field at a time."""
 
     def __init__(self, geometry: _Geometry, workdir: str):
+        """Start with no field open; ``workdir`` holds what a re-cut writes."""
         self.g = geometry
         self.workdir = workdir
         self.field = None
@@ -239,7 +240,7 @@ def _field_stem(row: Mapping[str, Any]) -> str:
     parts = [str(row.get(k, "") or "") for k in
              ("plateID", "rowID", "columnID", "fieldID")]
     if parts[3][:1] == "f" and parts[3][1:].isdigit():
-        parts[3] = parts[3][1:]                  # "f17" is field 17
+        parts[3] = parts[3][1:]
     return "_".join(p for p in parts if p)
 
 
@@ -267,7 +268,6 @@ def _object_name(row: Mapping[str, Any]) -> str:
                f"{_field_stem(row)}_{row.get('cell_id', row.get('objectID', ''))}")
 
 
-# ----------------------------------------------------------------- the audit
 
 def _scan_for(wanted: Dict[bytes, List[str]], merged: str, cutter: _Cutter,
               bounding_box: bool, first: Sequence[str]) -> None:
@@ -353,8 +353,9 @@ def audit_set(entry: Mapping[str, Any], *, merged: Optional[str] = None,
 
 def _annotation_rows(entry: Mapping[str, Any]) -> List[Dict[str, Any]]:
     """The table rows, with their stored crop path resolved on disk."""
-    uri = "file:" + os.path.abspath(entry["db"]) + "?mode=ro"
-    con = sqlite3.connect(uri, uri=True)
+    from .database_concurrency import connect
+
+    con = connect(os.path.abspath(entry["db"]), readonly=True)
     con.row_factory = sqlite3.Row
     try:
         raw = [dict(r) for r in con.execute(
@@ -381,11 +382,13 @@ def _annotation_rows(entry: Mapping[str, Any]) -> List[Dict[str, Any]]:
 def _training_rows(entry: Mapping[str, Any], object_array: str
                    ) -> List[Dict[str, Any]]:
     """Selection rows of a streamed training folder with their crop paths."""
-    import pandas as pd
     from .stream_dataset import _stem_of, crop_name
 
-    frame = pd.read_csv(os.path.join(entry["folder"], "stream_selection.csv"),
-                        dtype=str, keep_default_na=False)
+    from .tabular import read_table
+
+    frame = read_table(os.path.join(entry["folder"], "stream_selection.csv"),
+                       canonicalise=False, report=None, repair_plate_ids=False,
+                       dtype=str, keep_default_na=False)
     out = []
     for n, (_, s) in enumerate(frame.iterrows(), 1):
         row = {k: s.get(k, "") for k in ("plateID", "rowID", "columnID", "fieldID")}
@@ -481,9 +484,6 @@ def _audit_rows(entry: Mapping[str, Any], rows: List[Dict[str, Any]],
             except Exception:                                # noqa: BLE001
                 pass
 
-    # file_name is the reliable side: it was made from the crop actually
-    # written, while the identity columns came from the selection. Re-cut the
-    # object the file name says and confirm it.
     truth: Dict[int, str] = {}
     by_file: Dict[str, List[Tuple[int, int]]] = {}
     for i, (st, _why) in status.items():
@@ -514,7 +514,6 @@ def _audit_rows(entry: Mapping[str, Any], rows: List[Dict[str, Any]],
     if wanted:
         _scan_for(wanted, merged, cutter, bounding_box, sorted(set(fields_used)))
 
-    # who is named by which row (to express a shift as a row offset)
     position = {(r.get("_found"), r["_label"]): n for n, r in enumerate(rows)}
     out_rows: List[Dict[str, Any]] = []
     counts = {MATCH: 0, MISMATCH: 0, SOURCE_MISSING: 0, CROP_MISSING: 0}
@@ -542,7 +541,6 @@ def _audit_rows(entry: Mapping[str, Any], rows: List[Dict[str, Any]],
                     item["candidates"] = owners
                 if owners:
                     first = owners[0]
-                    # an owner named by a row of this table gives a row offset
                     stem_o, _, lab_o = first.rpartition("_o")
                     pos = position.get((stem_o, int(lab_o)))
                     item["shift"] = (pos - i) if pos is not None and len(owners) == 1 \
@@ -569,7 +567,6 @@ def _audit_rows(entry: Mapping[str, Any], rows: List[Dict[str, Any]],
             "the geometry flags.")
     runs = _runs(out_rows)
     for run in runs:
-        # the named object at the start of a forward shift has no crop at all
         h = named_hash.get(run["first"] - 1)
         run["named_object_has_a_crop"] = bool(h in stored_set) if h else None
     report = {
@@ -580,7 +577,6 @@ def _audit_rows(entry: Mapping[str, Any], rows: List[Dict[str, Any]],
         "crop_missing": counts[CROP_MISSING],
         "geometry": g.describe(), "shift_runs": runs,
         "repair_mapping": repair,
-        # a later repair writes ONLY into this copy; the audit writes nothing
         "repair_plan": {"copy_name": f"{entry['name']}_fixed_1095",
                         "originals_touched": False,
                         "rows_to_correct": len(repair),
@@ -632,6 +628,7 @@ def audit_project(root: str, *, merged: Optional[str] = None,
                   ) -> Dict[str, Any]:
     """Audit every set found under ``root``.
 
+    :param root: the folder searched for annotation and training sets.
     :returns: ``{"root", "sets": [...]}``; ``sets`` is empty when none exist.
     """
     sets = [audit_set(e, merged=merged, options=options)
@@ -639,10 +636,12 @@ def audit_project(root: str, *, merged: Optional[str] = None,
     return {"root": os.path.abspath(str(root)), "sets": sets}
 
 
-# ------------------------------------------------------------------ the CLI
 
 def render_text(result: Mapping[str, Any], limit: int = 10) -> str:
-    """A human-readable report."""
+    """A human-readable report.
+
+    :param result: what :func:`audit_project` returned.
+    """
     lines = [f"audit of {result['root']}"]
     if not result["sets"]:
         lines.append("  no annotation or training sets found")
@@ -687,7 +686,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Read-only audit: does every annotation/training crop "
                     "show the object its table row names? (item 1096)")
     p.add_argument("path", help="a project folder, a set folder, or a "
-                                "measurements.db")
+                                "measurement database")
     p.add_argument("--json", action="store_true", help="print JSON")
     p.add_argument("--merged", help="merged-field folder (default "
                                     "<project>/merged)")

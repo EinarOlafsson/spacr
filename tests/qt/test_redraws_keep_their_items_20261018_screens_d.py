@@ -315,27 +315,34 @@ def test_train_compare_runs_and_diff_reuse_items(qtbot, qt_theme_applied,
 
 
 def test_batch_table_rewrites_cells_in_place(qtbot, qt_theme_applied,
-                                             tmp_path, accessible):
+                                             tmp_path, accessible, monkeypatch):
+    """The Job queue keeps the row of every job that survives a redraw.
+
+    Item 1116 (f874720f05) replaced the batch table with one row widget per
+    job; a redraw reuses the rows of jobs still queued and retires only the
+    rest, with accessibility on.
+    """
     from spacr import batch as bt
-    from spacr.qt.screens.batch import BatchScreen
-    screen = BatchScreen()
+    from spacr.qt.screens.batch import JobQueueScreen
+    monkeypatch.setenv("SPACR_HOME", str(tmp_path / "home"))
+    screen = JobQueueScreen(threaded=False)
     qtbot.addWidget(screen)
-    seen = []
+    queue = screen.queue()
+    before = {}
     for n in (3, 1, 4, 0, 2):
-        screen._queue.jobs[:] = []
+        queue.jobs[:] = []
         for i in range(n):
-            screen._queue.add(bt.Job(module="mask", id=f"j{i}",
-                                     settings={"src": str(tmp_path)}),
-                              validate=False)
-        screen._refresh_table()
-        _walk(screen._table)
-        seen.extend(_cells(screen._table))
-        _alive(seen)
-        assert screen._table.rowCount() == n
-        for i in range(n):
-            assert screen._table.item(i, 1).text() == f"j{i}"
-            assert screen._table.item(i, 0).data(Qt.UserRole) == f"j{i}"
-    keep = _cells(screen._table)
-    screen._refresh_table()
-    assert _cells(screen._table) == keep
-    _alive(seen)
+            queue.add(bt.Job(module="mask", id=f"j{i}",
+                             settings={"src": str(tmp_path)}), validate=False)
+        screen._refresh()
+        _walk(screen.job_list)
+        rows = screen.job_list.rows()
+        assert [row.job_id for row in rows] == [f"j{i}" for i in range(n)]
+        for row in rows:
+            assert shiboken6.isValid(row)
+            if row.job_id in before:
+                assert row is before[row.job_id], "a surviving job kept its row"
+        before = {row.job_id: row for row in rows}
+    keep = screen.job_list.rows()
+    screen._refresh()
+    assert screen.job_list.rows() == keep

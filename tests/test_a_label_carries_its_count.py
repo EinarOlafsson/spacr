@@ -81,29 +81,41 @@ def test_the_counts_are_the_real_ones(qtbot):
 
 
 # --------------------------------------------------------------------------- #
-#  The grouped plot's axis
+#  The grouped plot
 # --------------------------------------------------------------------------- #
+#
+# Since the shared graph style (commit 9510143823) no text sits on the plot:
+# the category axis names the group only, and each group's n is carried by
+# the status note beneath it and by the style spec's sample counts, which
+# the figure legend is built from. The count still accompanies every label.
+
+def _note(plot):
+    return plot._status.text()
+
 
 def test_the_group_labels_carry_their_n(qtbot):
-    """It was in the note BELOW the panel and the axis said only "pc", so a
-    reader had to carry three numbers from one line to another."""
+    """Every group the axis names has its n in the note beneath it."""
     panel = _panel(qtbot, _frame())
 
     labels = _tick_labels(panel.controls)
     assert labels, "the control panel drew no groups"
+    note = _note(panel.controls)
     for label in labels:
-        assert "n=" in label, labels
+        assert f"{label} n=" in note, (label, note)
 
 
 def test_the_axis_agrees_with_the_note_beneath_it(qtbot):
     """Both are taken from the same `group_sizes`, so they cannot disagree --
-    and a test that only checked the axis would not notice if they did."""
+    and a test that only checked one would not notice if they did."""
     panel = _panel(qtbot, _frame())
 
     sizes = panel.controls.group_sizes()
     labels = _tick_labels(panel.controls)
+    note = _note(panel.controls)
     for label, size in zip(labels, sizes):
-        assert f"n={size}" in label, (label, size)
+        assert f"{label} n={size} " in note, (label, size, note)
+    assert tuple(panel.controls._spacr_style_spec.sample_counts) == \
+        tuple(sizes)
 
 
 def test_a_three_point_group_says_three(qtbot):
@@ -113,13 +125,17 @@ def test_a_three_point_group_says_three(qtbot):
 
     smallest = min(panel.controls.group_sizes())
     assert smallest < 10, "fixture no longer has a tiny group"
-    assert any(f"n={smallest}" in label
-               for label in _tick_labels(panel.controls))
+    assert f"n={smallest} " in _note(panel.controls)
 
 
 # --------------------------------------------------------------------------- #
 #  The saved figure says the same thing
 # --------------------------------------------------------------------------- #
+
+def _legend_text(figure):
+    return " ".join(entry["label"] for entry in
+                    getattr(figure.axes[0], "_spacr_legend_entries", ()))
+
 
 def test_the_saved_panel_carries_the_counts_too():
     import matplotlib.pyplot as plt
@@ -130,23 +146,22 @@ def test_the_saved_panel_carries_the_counts_too():
     try:
         labels = [t.get_text() for t in figure.axes[0].get_xticklabels()]
         assert labels
+        legend = _legend_text(figure)
         for label in labels:
-            assert "n=" in label, labels
+            assert f"{label}: n = " in legend, (label, legend)
     finally:
         plt.close(figure)
 
 
 def test_the_saved_panel_keeps_the_median_in_its_annotation():
     """The axis cannot carry the median, and the median is the number the
-    panel is actually comparing -- so moving n to the axis must not lose
-    it."""
+    panel is actually comparing -- so it stays in the figure legend."""
     import matplotlib.pyplot as plt
 
     from spacr.figures import build_panel
 
     figure, _panel = build_panel("controls", _frame())
     try:
-        texts = " ".join(t.get_text() for t in figure.axes[0].texts)
-        assert "median" in texts, texts
+        assert "median" in _legend_text(figure)
     finally:
         plt.close(figure)

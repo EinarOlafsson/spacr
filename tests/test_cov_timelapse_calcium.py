@@ -653,9 +653,12 @@ def _case_analyze_calcium_oscillations_missing_measurement_column(tmp_path):
 def _case_analyze_calcium_oscillations_missing_db_raises(tmp_path):
     from spacr.timelapse import analyze_calcium_oscillations
 
-    # sqlite3.connect happily creates an empty file; the cell table read fails.
-    with pytest.raises(pd.errors.DatabaseError) as err:
+    # Since S4 (095c41ca06) the reader opens the database read-only, so a
+    # missing file is refused when it is opened instead of being created
+    # empty and failing on the cell table read; no file is left behind.
+    with pytest.raises(sqlite3.OperationalError) as err:
         analyze_calcium_oscillations(str(tmp_path / "nope.db"))
+    assert not (tmp_path / "nope.db").exists()
     return type(err.value).__name__
 
 
@@ -775,7 +778,7 @@ _analyze_calcium_oscillations_refuses_unusable_input_CASES = [
     pytest.param(_case_analyze_calcium_oscillations_no_suitable_cells_returns_none, (None, True, True, False), id="analyze-calcium-oscillations-no-suitable-cells-returns-none"),
     pytest.param(_case_analyze_calcium_oscillations_everything_transient_returns_none, (None, True), id="analyze-calcium-oscillations-everything-transient-returns-none"),
     pytest.param(_case_analyze_calcium_oscillations_missing_measurement_column, ("KeyError", "not_a_column"), id="analyze-calcium-oscillations-missing-measurement-column"),
-    pytest.param(_case_analyze_calcium_oscillations_missing_db_raises, "DatabaseError", id="analyze-calcium-oscillations-missing-db-raises"),
+    pytest.param(_case_analyze_calcium_oscillations_missing_db_raises, "OperationalError", id="analyze-calcium-oscillations-missing-db-raises"),
     pytest.param(_case_a_cytoplasm_row_written_twice_is_caught_not_absorbed, ("MergeError", 1), id="a-cytoplasm-row-written-twice-is-caught-not-absorbed"),
 ]
 

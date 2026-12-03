@@ -653,7 +653,10 @@ def _case_plot_images_on_grid_plot_flag_controls_show(tmp_path, show_calls, plot
     fig = _plot_images_on_grid([str(p), str(p)], channel_indices=[0, 1, 2],
                                um_per_pixel=0.1, plot=plot)
 
-    assert fig.get_facecolor()[:3] == (0.0, 0.0, 0.0)
+    # The grid is drawn inside figure_style(theme_target()), whose page is
+    # the opaque white house ground on every theme since the shared graph
+    # style (9510143823, G1).
+    assert fig.get_facecolor()[:3] == (1.0, 1.0, 1.0)
     return len(show_calls)
 
 

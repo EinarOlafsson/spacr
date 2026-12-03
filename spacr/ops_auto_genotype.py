@@ -103,6 +103,7 @@ def knee(points: Sequence[Tuple[float, float, float]]) -> Tuple[float, List[floa
     i1 = max(range(len(pts)), key=lambda i: (nx[i], ny[i]))
 
     def chord(x: float) -> float:
+        """The height of the chord from the first to the last point at ``x``."""
         return ny[i0] + (ny[i1] - ny[i0]) * (x - nx[i0]) / max(nx[i1] - nx[i0], 1e-12)
 
     distance = [chord(nx[i]) - ny[i] for i in range(len(pts))]
@@ -204,6 +205,7 @@ def choose(arms: Mapping[Tuple[float, ...], Mapping[str, Any]], default: Tuple[f
                            "with_silver": with_all, "without_silver": without}
     if picked is None:
         def excess(s):
+            """How far setting ``s`` is over each capped error, as a fraction of its cap."""
             return {e: arms[s][e]["v"] / max(limits[e], 1e-12) - 1 for e in capped}
 
         nearest = min(arms, key=lambda s: (max(excess(s).values()) if capped else 0.0,
@@ -225,6 +227,7 @@ class _Arms:
     COLUMNS = ("real", "decoy", "nuclei", "agree", "reference", "silver_wrong", "silver_n")
 
     def __init__(self, sites: int):
+        """Empty tallies for ``sites`` fields."""
         self.sites = int(sites)
         self.data: Dict[Tuple[float, ...], np.ndarray] = {}
         self.split_calls: Dict[Tuple[float, ...], List[np.ndarray]] = {}
@@ -232,6 +235,7 @@ class _Arms:
         self.seen: set = set()
 
     def array(self, setting: Tuple[float, ...]) -> np.ndarray:
+        """The per-field tally of one setting, created at zero on first use."""
         if setting not in self.data:
             self.data[setting] = np.zeros((self.sites, len(self.COLUMNS)), np.float64)
         return self.data[setting]
@@ -259,6 +263,7 @@ class _Collector:
     def __init__(self, arms: _Arms, paths: Sequence[str], rule: Mapping[str, Any],
                  library: Sequence[str], decoys: Sequence[str], crosstalk: str, keys,
                  *, split: bool, silver: bool, seed: int, offset: int = 0):
+        """Hold what each revote needs: the rule, library, decoys, crosstalk and the arms it adds to."""
         from .ops_decode import matcher_for
         from .ops_decode_qc_panels import universe_index
 
@@ -294,6 +299,7 @@ class _Collector:
         self._silver_cells = sets[sets.silver] if len(sets) else sets
 
     def __call__(self, i: int, index, point, found, evidence) -> None:
+        """Add the revote of field ``i`` at one setting to that setting's tally, once."""
         setting = _setting_of(point, self.keys)
         mark = (setting, i)
         if mark in self.arms.seen:
@@ -358,6 +364,7 @@ def _intervals(arms: _Arms, settings_list: Sequence[Tuple[float, ...]], *, k: in
     out: Dict[Tuple[float, ...], Dict[str, Any]] = {}
 
     def block(total: np.ndarray, boot: np.ndarray, value: float) -> Dict[str, float]:
+        """A value with its bootstrap 95 % interval."""
         return {"v": float(value), "lo": float(np.nanpercentile(boot, 2.5)),
                 "hi": float(np.nanpercentile(boot, 97.5))}
 
@@ -383,6 +390,7 @@ def _intervals(arms: _Arms, settings_list: Sequence[Tuple[float, ...]], *, k: in
 
 
 def _flag(settings: Mapping[str, Any], key: str) -> bool:
+    """Whether the OPS setting ``key`` is switched on."""
     from .ops_settings import ops_setting
 
     return str(ops_setting(settings, key)).strip().lower() in ("true", "1", "yes", "on")
@@ -390,6 +398,19 @@ def _flag(settings: Mapping[str, Any], key: str) -> bool:
 
 #: What a forked shard worker reads (:func:`_shard`); set by :func:`run_auto_genotype`.
 _STATE: Dict[str, Any] = {}
+
+
+def _state_bytes(state: Mapping[str, Any]) -> int:
+    """On-disk bytes of the stored caches a sweep reads, the RAM guard's unit."""
+    import os
+
+    total = 0
+    for path in state.get("paths") or ():
+        try:
+            total += os.path.getsize(path)
+        except (OSError, TypeError):
+            continue
+    return total
 
 
 def _shard(job):
@@ -461,6 +482,7 @@ def run_auto_genotype(paths: Sequence[str], rule: Mapping[str, Any], library: An
             why[position] = reason
 
     def value_of(position: str) -> float:
+        """The rule's current value at axis ``position``."""
         key = keys[position]
         if key == "ring.margin":
             return float(rule["ring"]["margin"])
@@ -505,15 +527,22 @@ def run_auto_genotype(paths: Sequence[str], rule: Mapping[str, Any], library: An
     state["bounds"] = bounds
 
     def sweep_axes(axes: Mapping[str, Sequence[float]], label: str) -> None:
+        """Revote every field at each value of ``axes`` and add the results to the tallies."""
         moved = {_name(p, prefix): [v for v in axes[p]] for p in axes if keys[p]}
         log(f"auto genotyping: {label}: {', '.join(f'{a} x{len(v)}' for a, v in moved.items())}")
         global _STATE
         _STATE = state
         jobs = [(i, moved) for i in range(len(bounds))]
+        workers_now = count
         if count > 1:
+            from .resource_log import _guard_workers
+
+            workers_now = max(1, int(_guard_workers(
+                "ops_auto_genotype", count, _state_bytes(state) // max(1, len(bounds)))))
+        if workers_now > 1:
             from multiprocessing import get_context
 
-            with get_context("fork").Pool(count) as pool:
+            with get_context("fork").Pool(workers_now) as pool:
                 parts = pool.map(_shard, jobs, chunksize=1)
         else:
             parts = [_shard(job) for job in jobs]
@@ -641,16 +670,19 @@ def auto_figure(result: Mapping[str, Any], path: str, title: str = "") -> str:
     import matplotlib
 
     matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    import pandas as pd
+    from matplotlib.figure import Figure
 
-    from .figures.style import figure_style
+    from .figures.bundle import _register_figure_data
+    from .figures.style import figure_style, reference_line
+    from .plot import _checked_savefig
 
     errors = result["errors"]["measured"]
     arms, default = result["arms"], result["default"]
     chosen = result["choice"]["chosen"]
     with figure_style("print"):
-        fig, axes = plt.subplots(1, max(len(errors), 1), figsize=(2.6 * max(len(errors), 1) + 0.6, 2.6),
-                                 squeeze=False)
+        fig = Figure(figsize=(2.6 * max(len(errors), 1) + 0.6, 2.6))
+        axes = fig.subplots(1, max(len(errors), 1), squeeze=False)
         for ax, error in zip(axes[0], errors):
             i = {"decoy": 0, "split": 1, "silver": 2}[error]
             xs = np.array([a["yield"]["v"] for a in arms.values()])
@@ -663,7 +695,7 @@ def auto_figure(result: Mapping[str, Any], path: str, title: str = "") -> str:
                           key=lambda s: s[i])
             ax.plot([arms[s]["yield"]["v"] for s in line], [arms[s][error]["v"] for s in line],
                     "-", color="#2a6f97", lw=1, alpha=0.6)
-            ax.axhline(arms[default][error]["v"], ls="--", color="black", lw=0.6)
+            reference_line(ax, y=arms[default][error]["v"])
             knee_row = result["knees"].get(error)
             if knee_row is not None:
                 point = tuple(knee_row["value"] if j == i else default[j] for j in range(3))
@@ -678,10 +710,16 @@ def auto_figure(result: Mapping[str, Any], path: str, title: str = "") -> str:
                 ax.spines[side].set_visible(False)
         if title:
             fig.suptitle(title, fontsize=8)
+        _register_figure_data(
+            fig, lambda: pd.DataFrame([
+                {"error": error, "arm": str(arm), "yield": arms[arm]["yield"]["v"],
+                 "value": arms[arm][error]["v"]}
+                for error in errors for arm in arms]),
+            x="yield", y="value", hue="error", kind="scatter",
+            title="Error against single-gene yield per arm")
         fig.tight_layout()
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        fig.savefig(path, dpi=200)
-        plt.close(fig)
+        _checked_savefig(fig, path, dpi=200)
     return path
 
 
@@ -702,6 +740,7 @@ def write_report(result: Mapping[str, Any], folder: str, name: str) -> Dict[str,
     labels = result["names"]
 
     def setting_dict(s):
+        """A setting as ``{name: value}`` over the axes that were searched."""
         return {labels[i]: s[i] for i in range(3) if result["axes"][("Q", "T", "M")[i]]}
 
     record = {
@@ -720,7 +759,7 @@ def write_report(result: Mapping[str, Any], folder: str, name: str) -> Dict[str,
     paths = {"choice": os.path.join(folder, f"auto_genotype_{name}.json"),
              "arms": os.path.join(folder, f"auto_genotype_arms_{name}.parquet"),
              "figure": os.path.join(folder, f"auto_genotype_{name}.png")}
-    with open(paths["choice"], "w") as handle:
+    with open(paths["choice"], "w", encoding="utf-8") as handle:
         json.dump(record, handle, indent=1, default=float)
     write_table(pd.DataFrame(result["table"]), paths["arms"], canonicalise=False)
     auto_figure(result, paths["figure"], name)

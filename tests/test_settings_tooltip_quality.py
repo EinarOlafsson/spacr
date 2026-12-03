@@ -1602,6 +1602,23 @@ if app_key == "mask":
     for app, key in outside_965:
         assert resolve_default_settings(app)[key] == "object"
     recognized_arrivals |= outside_965
+    # Items 1024 and 1037 (2026-11-25 to 2026-12-01): the nucleus-pairing
+    # settings of Measure and External Masks (nucleus fragments, extra and
+    # cell-less nuclei, small-nucleus merge, spanning merge), and item 1047's
+    # gpu_deterministic in Mask. 25 new claims, each the resolved default
+    # (none is in `variants`), so the census of everything else stays 1005.
+    pairing_keys = ("cellless_nuclei", "cellless_nucleus_max_distance_px", "extra_nuclei",
+                    "merge_small_nuclei_px", "nucleus_fragment_max_area_rel",
+                    "nucleus_fragment_max_dip", "nucleus_fragment_max_gap_px",
+                    "nucleus_fragment_max_valley_dip", "nucleus_fragment_merge",
+                    "nucleus_fragment_min_contact_px", "nucleus_fragment_min_solidity",
+                    "spanning_merge")
+    pairing_1024 = {(app, key) for app in ("measure", "external_masks") for key in pairing_keys}
+    pairing_1024.add(("mask", "gpu_deterministic"))
+    assert pairing_1024 <= compared_pairs
+    assert not pairing_1024 & recognized_arrivals
+    assert not pairing_1024 & set(variants)
+    recognized_arrivals |= pairing_1024
     assert comparisons - len(recognized_arrivals) == 1005
     census_508 = json.loads((Path(__file__).parent / 'data' / 'release_contracts' /
                              '508_default_claim_census_2026-09-25.json').read_text(encoding="utf-8"))

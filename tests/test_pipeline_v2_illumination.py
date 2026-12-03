@@ -921,7 +921,12 @@ def test_calibrated_v2_uses_each_physical_plates_controls_and_signed_target(
     monkeypatch.setattr(_CaptureModel, "eval", predict_interior_cells)
     roots = []
     for plate in sample["plates"]:
-        result = PV.run_v2(plate["source"], **sample["kwargs"])
+        # Each plate is its own run with its own settings: since 7f54d67415 a
+        # run records the normalization it resolved in its settings, and a
+        # second plate's field 000000 would otherwise meet the first's record.
+        kwargs = dict(sample["kwargs"],
+                      postprocess_settings=dict(sample["kwargs"]["postprocess_settings"]))
+        result = PV.run_v2(plate["source"], **kwargs)
         root = result["output_root"]
         roots.append(root)
         record = json.loads((root / "psf/segmentation_application.json").read_text())

@@ -112,7 +112,11 @@ def test_the_format_is_resolved_before_the_preference(tmp_path):
     from spacr.qt import annotate_engine
 
     source = inspect.getsource(annotate_engine.load_crop_image)
-    assert source.index("read_crop_png(") < source.index("apply_display_order(")
+    # The crop is read through the one crop entry point (preferring the
+    # run's spaCR store) since item 976 (8d966163cf), which resolves the
+    # stored format before anything is reordered for display.
+    assert (source.index("_read_crop_preferring_store(")
+            < source.index("apply_display_order("))
 
 
 def test_display_order_makes_no_claim_about_the_file(tmp_path):

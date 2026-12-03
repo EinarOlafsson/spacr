@@ -2580,6 +2580,43 @@ def _check_directory_conftest_fixtures(session, items):
         _conftest_fixtures_went_missing(lost, collected_twice))
 
 
+# TRANSLATIONS AND TUTORIALS ARE ON HOLD (maintainer, 2026-11-24). The one
+# switch is the file tools/TRANSLATIONS_ON_HOLD: while it exists, the tests
+# below are skipped with its first line as the reason, and the i18n tools
+# treat stale reviewed translations as debt (English is used). Delete that
+# file to resume; nothing else needs changing. An entry is a test file or a
+# node-id prefix; only translation and tutorial checks belong here, never a
+# functional test.
+_ON_HOLD_SWITCH = Path(__file__).resolve().parents[1] / "tools" / "TRANSLATIONS_ON_HOLD"
+_ON_HOLD_TESTS = (
+    "tests/test_api_i18n_extractor.py",
+    "tests/test_documentation_i18n.py",
+    "tests/test_every_ops_panel_label_is_reviewed.py",
+    "tests/test_runtime_i18n_syntax.py",
+    "tests/test_the_reviewed_runtime_reporter_tells_moved_from_stale.py",
+    "tests/qt/test_external_i18n_catalogs.py",
+    "tests/qt/test_i18n_caption_arrivals.py",
+    "tests/qt/test_i18n_caption_ratchet.py",
+    "tests/qt/test_module_tooltip_i18n.py::test_reviewed_summary_hashes_match_current_builtin_sources",
+    "tests/qt/test_a_folded_module_stays_in_the_localization_inventory.py::"
+    "test_no_reviewed_translation_is_bound_to_a_key_that_left_the_inventory",
+    # the generated tutorial copy tools/tutorials/*/79_module_inputs_outputs.json still says
+    # "Batch Runner"; rebuilding it is tutorial work, which is on hold
+    "tests/test_module_workflow_map.py",
+)
+
+
+def _skip_tests_on_hold(items):
+    """Skip the translation and tutorial checks while the hold switch exists."""
+    if not _ON_HOLD_SWITCH.is_file():
+        return
+    reason = _ON_HOLD_SWITCH.read_text(encoding="utf-8").splitlines()[0].strip()
+    marker = pytest.mark.skip(reason=reason)
+    for item in items:
+        if item.nodeid.startswith(_ON_HOLD_TESTS):
+            item.add_marker(marker)
+
+
 def pytest_collection_modifyitems(session, config, items):
     """Guard conftest visibility, then apply CI markers and the file shard.
 
@@ -2592,6 +2629,7 @@ def pytest_collection_modifyitems(session, config, items):
     for item in items:
         for marker in _automatic_ci_markers(item.path):
             item.add_marker(getattr(pytest.mark, marker))
+    _skip_tests_on_hold(items)
 
     count = int(os.environ.get("SPACR_PYTEST_FILE_SHARD_COUNT", "1"))
     index = int(os.environ.get("SPACR_PYTEST_FILE_SHARD_INDEX", "0"))

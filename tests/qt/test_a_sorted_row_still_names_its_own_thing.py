@@ -19,34 +19,40 @@ pytestmark = pytest.mark.qt
 
 
 def test_the_batch_queue_finds_the_selected_job_after_a_sort(qtbot, qapp,
-                                                             tmp_path):
-    from spacr import batch as bt
-    from spacr.qt.screens.batch import BatchScreen
+                                                             tmp_path, monkeypatch):
+    """The selected job stays selected when the rows change order.
 
-    screen = BatchScreen()
+    The Job queue of item 1116 (f874720f05) has rows instead of a sortable
+    table; dragging a row is how their order changes, so a reorder takes the
+    place of the sort. The selection is the job, not the row number.
+    """
+    from spacr.qt.screens.batch import JobQueueScreen
+
+    monkeypatch.setenv("SPACR_HOME", str(tmp_path / "home"))
+    screen = JobQueueScreen(threaded=False)
     qtbot.addWidget(screen)
+    ctl = screen.controller()
+    jobs = []
     for label in ("zeta", "alpha", "mu"):
-        screen.queue().add(bt.Job(module="mask",
-                                  settings={"src": str(tmp_path / label)},
-                                  label=label), validate=False)
-    screen._refresh_table()
+        folder = tmp_path / label
+        folder.mkdir()
+        jobs.append(ctl.add_folder(folder, "mask"))
     qapp.processEvents()
+    assert [row.job_id for row in screen.job_list.rows()] == [j.id for j in jobs]
 
-    table = screen._table
-    assert table.rowCount() == 3
-    label_column = 3                      # "Label"
-    screen._table.selectRow(0)
-    chosen = table.item(0, label_column).text()
-    assert screen.selected_job().label == chosen
+    chosen = jobs[0]
+    assert screen.select_job(chosen.id)
+    assert screen.selected_job() is chosen
 
-    # Sort by label; the same row number now holds a different job.
-    table.sortItems(label_column, Qt.AscendingOrder)
+    # Move it to the end; the first row now holds a different job.
+    assert ctl.move(chosen.id, 2)
     qapp.processEvents()
-    row = table.currentRow()
-    assert table.item(row, label_column).text() == chosen
-    assert screen.selected_job() is not None
-    assert screen.selected_job().label == chosen
-
+    rows = screen.job_list.rows()
+    assert rows[0].job_id != chosen.id and rows[-1].job_id == chosen.id
+    assert screen.selected_job() is chosen
+    flags = {row.job_id: bool(row.property("selected")) for row in rows}
+    assert flags == {j.id: j is chosen for j in jobs}
+    assert rows[-1].source_label.toolTip() == chosen.source
 
 def test_the_model_zoo_returns_the_model_the_row_shows(qtbot, qapp):
     from spacr.qt.screens import model_zoo as zoo_screen

@@ -28,7 +28,7 @@ class EventHub:
         with self._lock:
             return self._seq
 
-    def publish(self, kind: str, data: Any) -> int:
+    def post(self, kind: str, data: Any) -> int:
         """Add an event and wake every waiting reader.
 
         :param kind: the event name (``jobs``, ``job``, ``console``, ...).
@@ -43,12 +43,15 @@ class EventHub:
         for loop, flag in waiters:
             try:
                 loop.call_soon_threadsafe(flag.set)
-            except RuntimeError:  # loop closed
+            except RuntimeError:
                 pass
         return seq
 
     def since(self, seq: int) -> List[Dict[str, Any]]:
-        """Every kept event newer than ``seq``, oldest first."""
+        """Every kept event newer than ``seq``, oldest first.
+
+        :param seq: the last sequence number the client has.
+        """
         with self._lock:
             return [{"seq": s, "kind": k, "data": d} for s, k, d in self._events if s > seq]
 

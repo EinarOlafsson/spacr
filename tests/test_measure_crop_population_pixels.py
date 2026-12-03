@@ -35,6 +35,15 @@ def _paths(database, table='png_list'):
         return [Path(row[0]) for row in db.execute(f'SELECT png_path FROM "{table}"')]
 
 
+def _archived_paths(stamp):
+    import pandas as pd
+
+    parts = sorted((stamp / 'tables' / 'png_list').rglob('*.parquet'))
+    assert parts, stamp
+    frame = pd.concat([pd.read_parquet(part) for part in parts], ignore_index=True)
+    return sorted(Path(str(path)) for path in frame['png_path'])
+
+
 def test_three_actual_runs_preserve_every_prior_png_and_array_and_resume_reuses_folder(
         tmp_path, synth_masks_multi, rng):
     merged, name = _write_stack(tmp_path, _build_merged_stack(synth_masks_multi, rng))
@@ -67,8 +76,13 @@ def test_three_actual_runs_preserve_every_prior_png_and_array_and_resume_reuses_
         assert len(arrays) == 4
         for path in arrays:
             preserved.setdefault(path, path.read_bytes())
-    assert _paths(database, 'png_list_1') == populations[0]
-    assert _paths(database, 'png_list_2') == populations[1]
+    # Since S4 (095c41ca06) a fresh run keeps the earlier population under
+    # measurements/archive/<stamp>/tables/ instead of renaming it to
+    # png_list_<n> (see test_measure_rerun_archives, 9db5488b75).
+    stamps = sorted(path for path in (database.parent / 'archive').iterdir() if path.is_dir())
+    assert len(stamps) == 2
+    assert _archived_paths(stamps[0]) == sorted(populations[0])
+    assert _archived_paths(stamps[1]) == sorted(populations[1])
     assert populations[0][0].read_bytes() != populations[1][0].read_bytes()
     with store_sql.connect(database) as db:
         before_tables = db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").fetchall()

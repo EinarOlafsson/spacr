@@ -113,8 +113,11 @@ def test_a_feature_whose_correlation_is_not_a_number_gets_no_arrow(qtbot,
     qtbot.addWidget(canvas)
     canvas.set_result(result, scores)
     canvas.set_spec(GraphSpec(x="PC1", y="PC2", kind=SCATTER))
+    # Since the shared graph style (9510143823, b2ac70552c) each arrow is one
+    # unlabelled annotation and the feature names live in the legend entries,
+    # so no text covers the scores.
     whole = len(canvas.axes_at(0, 0).texts)
-    assert whole == 2 * len(result.features)
+    assert whole == len(result.features)
 
     broken = np.array(result.correlations, dtype=float)
     broken[1, :] = np.nan
@@ -122,9 +125,12 @@ def test_a_feature_whose_correlation_is_not_a_number_gets_no_arrow(qtbot,
     canvas.set_spec(GraphSpec(x="PC1", y="PC2", kind=SCATTER))
 
     assert canvas.arrow_scale > 0.0                 # the ruler still stands
-    assert len(canvas.axes_at(0, 0).texts) == whole - 2
-    assert result.features[1] not in [
-        text.get_text() for text in canvas.axes_at(0, 0).texts]
+    assert len(canvas.axes_at(0, 0).texts) == whole - 1
+    named = [entry["label"] for entry in
+             getattr(canvas.axes_at(0, 0), "_spacr_legend_entries", ())
+             if entry.get("kind") == "identity"]
+    assert len(named) == whole - 1
+    assert not any(label.startswith(f"{result.features[1]}:") for label in named)
 
 
 def test_a_result_the_arrows_cannot_be_read_from_still_draws_the_points(

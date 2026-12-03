@@ -34,10 +34,14 @@ def test_temperature_fold_warning_names_the_fold_as_a_plain_integer():
 
 def test_round_features_reads_the_database_without_writing_to_stdout(
         tmp_path, capsys):
-    from tests import test_cov_288_active_learning_20261019 as helper
-    db, _ = helper._project(tmp_path)
+    # The project builder moved to test_cov_active_learning_rounds when the
+    # active-learning tests were consolidated (84adcecd02).
+    import spacr.active_learning as al
+    from tests.test_cov_active_learning_rounds import _make_project
+    db = _make_project(tmp_path)["db"]
     capsys.readouterr()
-    helper.al.round_features(db, tables=["cell", "nucleus"])
+    features = al.round_features(db)
+    assert len(features)
     assert capsys.readouterr().out == ""
 
 

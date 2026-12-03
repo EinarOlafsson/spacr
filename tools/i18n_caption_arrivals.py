@@ -27,7 +27,9 @@ LANGUAGES = ('sv','de','es','zh_CN','pt','hi','ko','is','fr')
 
 # Set SPACR_I18N_ALLOW_STALE=1 while translations are dropped (maintainer 2026-11-23): a caption arrival without a
 # reviewed record is written with no proofs (translation debt) instead of stopping the refresh. Unset = the strict check.
-_ALLOW_STALE_REVIEWS = os.environ.get("SPACR_I18N_ALLOW_STALE") == "1"
+_ALLOW_STALE_REVIEWS = (os.environ.get("SPACR_I18N_ALLOW_STALE") == "1"
+                        # the central hold switch (tools/TRANSLATIONS_ON_HOLD) does the same
+                        or (Path(__file__).resolve().parent / "TRANSLATIONS_ON_HOLD").is_file())
 
 def _sha(value: object) -> str:
     return hashlib.sha256(str(value).encode('utf-8')).hexdigest()
