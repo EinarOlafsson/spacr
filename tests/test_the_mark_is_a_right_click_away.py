@@ -124,7 +124,9 @@ def test_the_menu_ticks_the_mark_that_is_actually_drawn(controls):
 def test_picking_a_mark_off_the_menu_redraws_the_plot(controls):
     """Driving the action proves the menu is wired, not merely populated."""
     controls.set_groups(_groups())
-    assert controls.mark() == "jitter"
+    # The control panel defaults to the shared sample-count rule since the
+    # shared graph style (9510143823).
+    assert controls.mark() == "auto"
 
     from spacr.qt.widgets.fast_plots import menu_entries
 
@@ -296,6 +298,9 @@ def test_a_bar_says_that_nothing_on_it_can_be_clicked(controls):
     ability goes -- and the panel says where it went."""
     groups = _groups()
     controls.set_groups(groups, keys=_keys(groups))
+    # The default "auto" mark (9510143823) is not a points mark, so the
+    # clickable starting point is chosen explicitly.
+    controls.set_mark("jitter")
     assert "Click a point for its coefficient" in controls._status.text()
 
     controls.set_mark("bar")
@@ -359,8 +364,11 @@ def test_going_back_to_points_restores_clicking(controls):
 def test_the_default_mark_is_what_these_panels_already_drew(controls,
                                                             agreement):
     """A default that changed the picture on upgrade would be this feature
-    breaking the two plots it was added to."""
-    assert controls.mark() == "jitter"
+    breaking the two plots it was added to.
+
+    The control panel's default became the shared sample-count rule ("auto")
+    with the shared graph style (9510143823), on purpose."""
+    assert controls.mark() == "auto"
     assert agreement.mark() == "jitter"
 
 
