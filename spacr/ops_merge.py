@@ -922,6 +922,13 @@ _FIELD_OWNER_CENTROIDS = ("nucleus_linked", "linked", "linked_970",
 #: and rank distances with :data:`_OWNER_TIE_PX` ties.
 _STATUS_CENTROIDS = ("nucleus_linked", "linked")
 
+#: The columns :func:`_assign_field_owners` derives; any already in its
+#: input are dropped first and computed again (item 1137b).
+_DERIVED_OWNER_COLUMNS = ("component", "n_copies", "owner_field",
+                          "owner_label", "is_owner", "owned_area_share",
+                          "centre_distance_px", "nearest_field",
+                          "owner_fallback", "owner_status")
+
 #: Distances, in well pixels, closer than this are a tie (item 1137).
 _OWNER_TIE_PX = 1e-6
 
@@ -1284,7 +1291,11 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
 
     rule = _field_owner_rule(rule)
     centroid = _field_owner_centroid(centroid)
-    cells = cells.reset_index(drop=True).copy()
+    # Item 1137b: every column this function derives is computed here from
+    # the copies, never carried over from a table given back to it (the
+    # re-own command reads an ownership table that already holds them).
+    cells = cells.reset_index(drop=True).drop(
+        columns=[c for c in _DERIVED_OWNER_COLUMNS if c in cells])
     index = pd.Series(np.arange(len(cells)), index=pd.MultiIndex.from_arrays(
         [cells["site"].astype(np.int64), cells["label"].astype(np.int64)]))
     if len(edges):

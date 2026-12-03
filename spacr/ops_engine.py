@@ -14946,6 +14946,9 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
         if len(plates) != 1:
             raise ValueError(f"{path} holds {len(plates)} plates; expected 1")
         plate = str(plates[0])
+        # Only the measured copies are read back; every derived column
+        # (centre_distance_px, nearest_field, the owners) is recomputed by
+        # _assign_field_owners from the chosen centroid (item 1137b).
         copies = stored[["site", "label", "area", "well_y", "well_x",
                          "touches_field_edge"]].copy()
         copies["whole"] = ~_ph_touches_edge(copies["touches_field_edge"])

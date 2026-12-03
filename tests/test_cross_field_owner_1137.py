@@ -402,3 +402,32 @@ def test_reown_reads_nucleus_flags_from_the_mask_pass_of_an_older_table(
     ops_engine.reown_cross_field(str(tmp_path))
     pd.testing.assert_frame_equal(pd.read_parquet(path), fresh,
                                   check_exact=True)
+
+
+def test_reown_recomputes_wrong_stored_distances_and_nearest_fields(tmp_path):
+    """1137b: stored derived columns never pass through re-own."""
+    db = _run(tmp_path, seed=5)
+    path = ops_engine._ph_cross_field_path(str(tmp_path), "A1")
+    _own(db, tmp_path)
+    fresh = pd.read_parquet(path)
+    wrong = fresh.copy()
+    wrong["centre_distance_px"] = 1.0e6
+    wrong["nearest_field"] = 99
+    wrong["owner_field"] = wrong["site"].astype(float)  # every copy "owns"
+    wrong["owner_label"] = wrong["label"].astype(float)
+    wrong["is_owner"] = True
+    wrong.to_parquet(path)
+    ops_engine.reown_cross_field(str(tmp_path))
+    pd.testing.assert_frame_equal(pd.read_parquet(path), fresh,
+                                  check_exact=True)
+    # The same through the function itself.
+    copies = wrong[["site", "label", "area", "well_y", "well_x",
+                    "centre_distance_px", "nearest_field", "owner_field",
+                    "is_owner"]].assign(whole=~wrong["touches_field_edge"])
+    centres = {s: FO._field_centre(_transform((0.0, 120.0 * s)), (SIDE, SIDE))
+               for s in (0, 1)}
+    owned = FO._assign_field_owners(copies, pd.DataFrame(), centres=centres)
+    assert (owned["centre_distance_px"] < 1.0e3).all()
+    assert set(owned["nearest_field"]) <= {0, 1}
+    assert int(owned["is_owner"].sum()) <= len(owned)
+    assert "owner_field_x" not in owned
