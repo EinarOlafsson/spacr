@@ -59,8 +59,14 @@ def test_the_measure_row_follows_the_switch(qtbot, prefs):
         screen._open_the_heading_of(KEY)
         screen._refresh_alpha_visibility()
         assert not screen.setting_row_is_visible(KEY)
+        # Since the unified store (S4, 095c41ca06) the backend offers only
+        # spacr_store; a retired value such as duckdb loads as spacr_store.
+        # The hidden value that must survive is the export target.
         assert screen._settings_model.set_value_for_key(KEY, "duckdb")
-        assert screen._settings_model.collect()[KEY] == "duckdb"
+        assert screen._settings_model.collect()[KEY] == "spacr_store"
+        target = "/data/copy.duckdb"
+        assert screen._settings_model.set_value_for_key(KEYS[1], target)
+        assert screen._settings_model.collect()[KEYS[1]] == target
 
         prefs._set_show_alpha_features(True)
         screen._refresh_alpha_visibility()
@@ -69,7 +75,7 @@ def test_the_measure_row_follows_the_switch(qtbot, prefs):
         prefs._set_show_alpha_features(False)
         screen._refresh_alpha_visibility()
         assert not screen.setting_row_is_visible(KEY)
-        assert screen._settings_model.collect()[KEY] == "duckdb"
+        assert screen._settings_model.collect()[KEYS[1]] == target
     finally:
         retire_pyqtgraph_menus(screen)
         screen.close()
