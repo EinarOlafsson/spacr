@@ -108,6 +108,18 @@ def _gene_table(n=30, seed=0):
     })
 
 
+def _words(axis):
+    """Axes text plus figure-legend entries, as (text, hex colour) pairs.
+
+    The shared graph style (9510143823, G1) keeps colour keys and notes for
+    the figure legend (``axis._spacr_legend_entries``) instead of drawing them
+    over the data.
+    """
+    return ([(t.get_text(), to_hex(t.get_color())) for t in axis.texts]
+            + [(e["label"], to_hex(e["colour"]))
+               for e in getattr(axis, "_spacr_legend_entries", ())])
+
+
 def _facecolours(axis):
     """Every point's face colour on ``axis``, as hex, one entry per mark."""
     out = []
@@ -216,11 +228,11 @@ def test_the_volcanos_legend_is_two_lines_of_text_not_twenty_seven_swatches():
     assert axis.get_legend() is None, (
         "the framed swatch legend is back; it is what squeezed the data into "
         "a strip beside it")
-    legend_texts = [t.get_text() for t in axis.texts if "called" in t.get_text()]
+    legend_texts = [text for text, _ in _words(axis) if "called" in text]
     assert sorted(legend_texts) == ["called, negative (3)",
                                     "called, positive (2)"]
     # ...and it is coloured to match the marks it indexes.
-    by_text = {t.get_text(): to_hex(t.get_color()) for t in axis.texts}
+    by_text = dict(_words(axis))
     assert by_text["called, positive (2)"] == to_hex(ROLES["up"])
     assert by_text["called, negative (3)"] == to_hex(ROLES["down"])
 
@@ -236,7 +248,7 @@ def test_a_compartment_can_still_be_asked_for_one_at_a_time():
     blue = to_hex(ROLES["highlight"])
     assert colours.count(blue) == 10, "one point per rhoptries-1 gene"
     assert len(set(colours)) <= 4
-    assert any(t.get_text() == "rhoptries 1" for t in axis.texts)
+    assert any(text == "rhoptries 1" for text, _ in _words(axis))
 
 
 def test_asking_for_no_compartment_colours_none_of_them():
@@ -256,7 +268,9 @@ def test_the_volcanos_threshold_lines_are_thin_dashed_and_grey():
     T.custom_volcano_plot(data, metadata, figsize=6, threshold=0.2)
     axis = plt.gcf().axes[0]
 
-    reference = to_hex(ROLES["reference"])
+    # Black reference ink, thin and dashed, since the shared graph style
+    # (9510143823, G1).
+    reference = "#000000"
     assert axis.lines, "the thresholds did not draw"
     for line in axis.lines:
         assert to_hex(line.get_color()) == reference
