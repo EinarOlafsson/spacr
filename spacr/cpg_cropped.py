@@ -782,8 +782,9 @@ def _store_cpg_tables(destination: str, index: pd.DataFrame, missing: pd.DataFra
     through the OPS store writer; no ``cpg_index.csv`` or ``cpg_missing.csv``.
     """
     from .ops_store import _write_well
+    from .ports import run_db_path
 
-    db = os.path.join(destination, "measurements.db")
+    db = run_db_path(destination)
     for table, frame in (("ops_cpg_index", index), ("ops_cpg_missing", missing)):
         if table == "ops_cpg_missing" and not len(frame):
             continue

@@ -12863,10 +12863,11 @@ def backfill_mitotic(project: str, *, dry_run: bool = False,
     import pandas as pd
 
     from . import store
+    from .ports import run_db_path
 
     project = store.locate(project)
     destination = os.path.abspath(destination or os.path.dirname(project))
-    db = db or os.path.join(destination, "measurements.db")
+    db = db or run_db_path(destination)
     runs: Dict[str, Dict[str, Any]] = {}
     if settings is None:
         conn = duckdb.connect(os.path.join(project, store.CATALOG),
@@ -17080,7 +17081,9 @@ def run_ops(settings: Mapping[str, Any], *,
             "the phenotype phases need dst_root, the folder holding the "
             "run's spaCR store (measurements/)"))
     os.makedirs(destination, exist_ok=True)
-    db = os.path.join(destination, "measurements.db")
+    from .ports import run_db_path
+
+    db = run_db_path(destination)
     plate = str(settings.get("plate")
                 or (os.path.basename(os.path.normpath(root)) if root else ""))
     gpu = bool(settings.get("ops_gpu", True))
@@ -17778,7 +17781,9 @@ def _ops_admitted_run(settings: Mapping[str, Any], *, wells, phases,
     waited["waits"] = admission.waits[-20:]
     if not waited["admitted"]:
         _say(f"GPU admission: not started ({waited})")
-        return {"db": os.path.join(destination, "measurements.db"),
+        from .ports import run_db_path
+
+        return {"db": run_db_path(destination),
                 "plate": plate, "wells": {}, "gpu_admission": waited}
     admission.start()
     token = _OPS_ADMITTED.set(True)
