@@ -127,8 +127,8 @@ Site web: `einarolafsson.github.io/projects/spacr <https://einarolafsson.github.
 
 .. code-block:: bash
 
-   docker run --rm ghcr.io/einarolafsson/spacr:1.5.1.8 spacr-run --list
-   docker run --rm --gpus all ghcr.io/einarolafsson/spacr:1.5.1.8-cuda12.4 spacr-run --list
+   docker run --rm ghcr.io/einarolafsson/spacr:1.6.0.0 spacr-run --list
+   docker run --rm --gpus all ghcr.io/einarolafsson/spacr:1.6.0.0-cuda12.4 spacr-run --list
 
 .. raw:: html
 
@@ -144,13 +144,13 @@ Site web: `einarolafsson.github.io/projects/spacr <https://einarolafsson.github.
 
 .. |InstallerWindows| raw:: html
 
-   <a href="https://github.com/EinarOlafsson/spacr/releases/download/v1.5.1.8/spaCR-1.5.1.8-Windows-Online-Setup.exe"><img src="../../readme_assets/cells/platforms/windows.png" width="14.14%" align="middle" alt="Windows 10/11 : télécharger spaCR 1.5.1.8"></a>
+   <a href="https://github.com/EinarOlafsson/spacr/releases/download/v1.6.0.0/spaCR-1.6.0.0-Windows-Online-Setup.exe"><img src="../../readme_assets/cells/platforms/windows.png" width="14.14%" align="middle" alt="Windows 10/11 : télécharger spaCR 1.6.0.0"></a>
 .. |InstallerMacOS| raw:: html
 
-   <a href="https://github.com/EinarOlafsson/spacr/releases/download/v1.5.1.8/spaCR-1.5.1.8-macOS-Universal-Online.pkg"><img src="../../readme_assets/cells/platforms/macos.png" width="14.14%" align="middle" alt="macOS 11+ (Intel et Apple Silicon) : télécharger spaCR 1.5.1.8"></a>
+   <a href="https://github.com/EinarOlafsson/spacr/releases/download/v1.6.0.0/spaCR-1.6.0.0-macOS-Universal-Online.pkg"><img src="../../readme_assets/cells/platforms/macos.png" width="14.14%" align="middle" alt="macOS 11+ (Intel et Apple Silicon) : télécharger spaCR 1.6.0.0"></a>
 .. |InstallerLinux| raw:: html
 
-   <a href="https://github.com/EinarOlafsson/spacr/releases/download/v1.5.1.8/spaCR-1.5.1.8-Linux-x86_64-Online.run"><img src="../../readme_assets/cells/platforms/linux.png" width="14.14%" align="middle" alt="Linux 64 bits : télécharger spaCR 1.5.1.8"></a>
+   <a href="https://github.com/EinarOlafsson/spacr/releases/download/v1.6.0.0/spaCR-1.6.0.0-Linux-x86_64-Online.run"><img src="../../readme_assets/cells/platforms/linux.png" width="14.14%" align="middle" alt="Linux 64 bits : télécharger spaCR 1.6.0.0"></a>
 .. |InstallerSpaCR| raw:: html
 
    <a href="https://github.com/EinarOlafsson/spacr/blob/nightly/docs/source/installers.rst"><img src="../../readme_assets/cells/app_icon.png" width="14.14%" align="middle" alt="Tous les installateurs spaCR"></a>
