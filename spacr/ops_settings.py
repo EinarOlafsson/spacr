@@ -668,7 +668,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_recomb_min_quality": None,
     "ops_insitu_preset": None,
     "ops_cluster_search_enabled": False,
-    "ops_cluster_search_inputs": ["whitened", "rescaled_whitened", "top50"],
+    "ops_cluster_search_inputs": ["whitened", "pca99", "rescaled_whitened", "top50"],
     "ops_cluster_search_methods": ["leiden", "leiden_cpm", "louvain", "infomap", "hdbscan", "brieflow_phate"],
     "ops_cluster_search_knn": [10, 15, 30],
     "ops_cluster_search_resolutions": None,
@@ -5310,8 +5310,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "first 50 whitened PCs), 'pca99' (the Brieflow rule: PCs keeping "
         "99 % of the variance, not whitened) and 'raw' (the profile "
         "columns centred and scaled on the control rows, no PCA). A name "
-        "that is not built is skipped and recorded. Default ['whitened', 'rescaled_whitened', "
-        "'top50']. Alpha.",
+        "that is not built is skipped and recorded. Default ['whitened', 'pca99', "
+        "'rescaled_whitened', 'top50'] (ParaScape searches both the whitened and the unwhitened "
+        "99 % PCA). Alpha.",
     "ops_cluster_search_methods":
         "(list) - The clustering methods tried: leiden, leiden_cpm, "
         "louvain, infomap, hdbscan, brieflow_phate (Leiden on the PHATE "

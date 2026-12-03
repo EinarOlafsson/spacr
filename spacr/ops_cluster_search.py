@@ -275,7 +275,7 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
         "inputs": info_inputs, "settings": {k: v for k, v in settings.items() if str(k).startswith("ops_cluster_search_")}}
     run = str(settings.get("ops_profile_run") or settings.get("plate") or "A")
     out_dir = os.path.join(str(dst_root), "results", "ops_clusters", "search", run)
-    options["grid"]["brieflow_param"] = _closest_sweep_resolution(
+    options["grid"]["brieflow_extra_param"] = _closest_sweep_resolution(
         str(dst_root), int(settings["ops_cluster_target_clusters"]))
     say(f"cluster search: {len(names)} genes, {info_inputs['control_rows']} control rows "
         f"(whitening on {info_inputs['whiten_reference']}), {kb.coverage()['dev_pairs_total']} development pairs, "
@@ -296,7 +296,7 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
         say("cluster search: matplotlib is not installed, the figure was skipped")
     if result["coords"] is None:                                   # no map package ran; the clustering stands
         outputs.pop("cluster_search_map")
-    info = {k: result["info"][k] for k in ("chosen", "chosen_map", "base", "brieflow", "guard", "budget", "sample",
+    info = {k: result["info"][k] for k in ("chosen", "chosen_map", "base", "default", "brieflow", "guard", "budget", "sample",
                                            "skipped", "notes")}
     info["folder"] = out_dir
     info["inputs"] = info_inputs
