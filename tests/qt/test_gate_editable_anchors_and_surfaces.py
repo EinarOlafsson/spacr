@@ -237,7 +237,13 @@ def test_cancelled_or_resized_anchor_gesture_cannot_commit_stale_geometry(screen
     elif cancel == 'load':
         screen.gates.set_gates(GateSet([_box()]))
     elif cancel == 'resize':
-        canvas._canvas.resize(canvas._canvas.width() + 30, canvas._canvas.height())
+        # The plot canvas fills the plot scroll area since 9510143823, which
+        # sizes it to its viewport, so the resize comes from the graph widget
+        # around it, as a window or splitter resize would.
+        before = canvas._canvas.width()
+        canvas.resize(canvas.width() + 30, canvas.height())
+        QApplication.processEvents()
+        assert canvas._canvas.width() != before, "the canvas did not resize"
     else:
         canvas._edit_axis = 'z'
     canvas._on_release(_event(canvas, pixel + [20, 10]))
