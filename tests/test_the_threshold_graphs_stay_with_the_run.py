@@ -92,10 +92,13 @@ class _ShowRecorder:
 
     def __init__(self):
         self.calls = []
+        self.axis_labels = []
 
     def __call__(self, *_args, **_kwargs):
         self.calls.append([_title(plt.figure(num))
                            for num in plt.get_fignums()])
+        self.axis_labels.append([_axis_labels(plt.figure(num))
+                                 for num in plt.get_fignums()])
 
     @property
     def newest(self):
@@ -105,6 +108,11 @@ class _ShowRecorder:
 def _title(figure):
     axes = figure.get_axes()
     return axes[0].get_title() if axes else ""
+
+
+def _axis_labels(figure):
+    axes = figure.get_axes()
+    return (axes[0].get_xlabel(), axes[0].get_ylabel()) if axes else ("", "")
 
 
 # --------------------------------------------------------------------------- #
@@ -138,8 +146,11 @@ def test_the_sweep_graph_is_open_at_plt_show(tmp_path, monkeypatch):
 
     graph_sequencing_stats(dict(settings))
 
-    titles = " ".join(title for call in recorder.calls for title in call)
-    assert "unique_count vs fraction_threshold" in titles
+    # The sweep graph has no title since the shared QC-view styling
+    # (a18cc405b6): its caption is in the figure legend, so it is found by
+    # its axes.
+    labels = [pair for call in recorder.axis_labels for pair in call]
+    assert ("Read fraction threshold", "Mean unique gRNAs per well") in labels
     plt.close("all")
 
 
