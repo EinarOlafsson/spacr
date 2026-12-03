@@ -5294,8 +5294,8 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "control rows before the PCA, then whitened), 'top50' (the "
         "first 50 whitened PCs), 'pca99' (the Brieflow rule: PCs keeping "
         "99 % of the variance, not whitened) and 'raw' (the profile "
-        "columns centred and scaled on the control rows, no PCA). A name "
-        "that is not built is skipped and recorded. Default ['whitened', 'pca99', "
+        "columns centred and scaled on the control rows, no PCA). An "
+        "unbuilt name is skipped and recorded. Default ['whitened', 'pca99', "
         "'rescaled_whitened', 'top50'] (ParaScape searches both the whitened and the unwhitened "
         "99 % PCA). Alpha.",
     "ops_cluster_search_methods":

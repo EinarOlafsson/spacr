@@ -35793,6 +35793,7 @@ ops_cellpose_model
 | ``_ph_probe_input``
 |     ``_ph_model_pair``
 |         ``_cellpose_model`` **-- reads it**
+| ``_sbs_cell_model`` **-- reads it**
 | :py:func:`~spacr.ops_engine.run_spatial_masks`
 |     ``_ops_array_batches``
 |         ``_ops_calibration_context``
@@ -36013,7 +36014,7 @@ ops_cellpose_model
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_cellpose_model``, ``_cellpose_provenance``, ``_resolve_replay_weights``, ``ops_defaults``.
+Read by ``_cellpose_model``, ``_cellpose_provenance``, ``_resolve_replay_weights``, ``_sbs_cell_model``, ``ops_defaults``.
 
 .. _setting-flow-ops_channel_registration:
 
@@ -37323,7 +37324,7 @@ Read by ``search_options``, ``ops_defaults``.
 ops_cluster_search_inputs
 -------------------------
 
-(list) - The profile versions that are clustered: 'whitened' (the PCs whitened on the control rows, Brieflow's recipe), 'rescaled_whitened' (every feature centred and scaled on the control rows before the PCA, then whitened), 'top50' (the first 50 whitened PCs), 'pca99' (the Brieflow rule: PCs keeping 99 % of the variance, not whitened) and 'raw' (the profile columns centred and scaled on the control rows, no PCA). A name that is not built is skipped and recorded. Default ['whitened', 'pca99', 'rescaled_whitened', 'top50'] (ParaScape searches both the whitened and the unwhitened 99 % PCA). Alpha.
+(list) - The profile versions that are clustered: 'whitened' (the PCs whitened on the control rows, Brieflow's recipe), 'rescaled_whitened' (every feature centred and scaled on the control rows before the PCA, then whitened), 'top50' (the first 50 whitened PCs), 'pca99' (the Brieflow rule: PCs keeping 99 % of the variance, not whitened) and 'raw' (the profile columns centred and scaled on the control rows, no PCA). An unbuilt name is skipped and recorded. Default ['whitened', 'pca99', 'rescaled_whitened', 'top50'] (ParaScape searches both the whitened and the unwhitened 99 % PCA). Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -46671,8 +46672,9 @@ The guide design table, with sgRNA and gene_symbol columns. The aggregate phase 
 |             ``_ph_called_guides`` **-- reads it**
 |         ``_ph_crops`` **-- reads it**
 |         ``_ph_tables``
-|             ``_ph_link_genotypes`` **-- reads it**
-|                 ``_ph_called_guides`` **-- reads it**
+|             ``_ph_tables_genotype``
+|                 ``_ph_link_genotypes`` **-- reads it**
+|                     ``_ph_called_guides`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -46698,8 +46700,9 @@ The guide design table, with sgRNA and gene_symbol columns. The aggregate phase 
 |             ``_ph_called_guides`` **-- reads it**
 |         ``_ph_crops`` **-- reads it**
 |         ``_ph_tables``
-|             ``_ph_link_genotypes`` **-- reads it**
-|                 ``_ph_called_guides`` **-- reads it**
+|             ``_ph_tables_genotype``
+|                 ``_ph_link_genotypes`` **-- reads it**
+|                     ``_ph_called_guides`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -46726,8 +46729,9 @@ The guide design table, with sgRNA and gene_symbol columns. The aggregate phase 
 |             ``_ph_called_guides`` **-- reads it**
 |         ``_ph_crops`` **-- reads it**
 |         ``_ph_tables``
-|             ``_ph_link_genotypes`` **-- reads it**
-|                 ``_ph_called_guides`` **-- reads it**
+|             ``_ph_tables_genotype``
+|                 ``_ph_link_genotypes`` **-- reads it**
+|                     ``_ph_called_guides`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -50780,6 +50784,12 @@ Correct the uneven illumination of the phenotype fields. 'none' measures the pix
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ops_store_write``
+|             ``_ops_store_wells``
+|                 ``_ph_stream_well``
+|                     ``_ph_well_mitotic``
+|                         ``_ph_flatfield_mode`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate``
 |             ``_ph_flatfield_mode`` **-- reads it**
 |         ``_ph_fields``
@@ -50788,6 +50798,11 @@ Correct the uneven illumination of the phenotype fields. 'none' measures the pix
 |             ``ph_store_layout(...)  [UNRESOLVED]``
 |         ``_ph_masks``
 |             ``_ph_flatfield_mode`` **-- reads it**
+|         ``_ph_tables``
+|             ``_ph_stream_well``
+|                 ``_ph_well_mitotic``
+|                     ``_ph_flatfield_mode`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -50806,6 +50821,12 @@ Correct the uneven illumination of the phenotype fields. 'none' measures the pix
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ops_store_write``
+|             ``_ops_store_wells``
+|                 ``_ph_stream_well``
+|                     ``_ph_well_mitotic``
+|                         ``_ph_flatfield_mode`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate``
 |             ``_ph_flatfield_mode`` **-- reads it**
 |         ``_ph_fields``
@@ -50814,6 +50835,11 @@ Correct the uneven illumination of the phenotype fields. 'none' measures the pix
 |             ``ph_store_layout(...)  [UNRESOLVED]``
 |         ``_ph_masks``
 |             ``_ph_flatfield_mode`` **-- reads it**
+|         ``_ph_tables``
+|             ``_ph_stream_well``
+|                 ``_ph_well_mitotic``
+|                     ``_ph_flatfield_mode`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -50832,6 +50858,12 @@ Correct the uneven illumination of the phenotype fields. 'none' measures the pix
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ops_store_write``
+|             ``_ops_store_wells``
+|                 ``_ph_stream_well``
+|                     ``_ph_well_mitotic``
+|                         ``_ph_flatfield_mode`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate``
 |             ``_ph_flatfield_mode`` **-- reads it**
 |         ``_ph_fields``
@@ -50840,6 +50872,11 @@ Correct the uneven illumination of the phenotype fields. 'none' measures the pix
 |             ``ph_store_layout(...)  [UNRESOLVED]``
 |         ``_ph_masks``
 |             ``_ph_flatfield_mode`` **-- reads it**
+|         ``_ph_tables``
+|             ``_ph_stream_well``
+|                 ``_ph_well_mitotic``
+|                     ``_ph_flatfield_mode`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
@@ -52397,6 +52434,12 @@ The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ops_store_write``
+|             ``_ops_store_wells``
+|                 ``_ph_stream_well``
+|                     ``_ph_well_mitotic``
+|                         ``_ph_flat_folder`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate``
 |             ``_ph_flat_folder`` **-- reads it**
 |         ``_ph_crops``
@@ -52419,6 +52462,11 @@ The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_
 |             ``detect_layout(...)  [UNRESOLVED]``
 |         ``_ph_segment_flat_pending``
 |             ``_ph_flat_folder`` **-- reads it**
+|         ``_ph_tables``
+|             ``_ph_stream_well``
+|                 ``_ph_well_mitotic``
+|                     ``_ph_flat_folder`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.ops_flatfield.run_flat_phases` **-- reads it**
 |             ``_plate_offset`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -52440,6 +52488,12 @@ The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ops_store_write``
+|             ``_ops_store_wells``
+|                 ``_ph_stream_well``
+|                     ``_ph_well_mitotic``
+|                         ``_ph_flat_folder`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate``
 |             ``_ph_flat_folder`` **-- reads it**
 |         ``_ph_crops``
@@ -52462,6 +52516,11 @@ The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_
 |             ``detect_layout(...)  [UNRESOLVED]``
 |         ``_ph_segment_flat_pending``
 |             ``_ph_flat_folder`` **-- reads it**
+|         ``_ph_tables``
+|             ``_ph_stream_well``
+|                 ``_ph_well_mitotic``
+|                     ``_ph_flat_folder`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``run_flat_phases`` **-- reads it**
 |             ``_plate_offset`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -52484,6 +52543,12 @@ The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ops_store_write``
+|             ``_ops_store_wells``
+|                 ``_ph_stream_well``
+|                     ``_ph_well_mitotic``
+|                         ``_ph_flat_folder`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate``
 |             ``_ph_flat_folder`` **-- reads it**
 |         ``_ph_crops``
@@ -52506,6 +52571,11 @@ The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_
 |             ``detect_layout(...)  [UNRESOLVED]``
 |         ``_ph_segment_flat_pending``
 |             ``_ph_flat_folder`` **-- reads it**
+|         ``_ph_tables``
+|             ``_ph_stream_well``
+|                 ``_ph_well_mitotic``
+|                     ``_ph_flat_folder`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``run_flat_phases`` **-- reads it**
 |             ``_plate_offset`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -53623,8 +53693,9 @@ A table of guide calls that replaces the decode phase's calls, such as the calls
 |         ``_ph_report`` **-- reads it**
 |         ``_ph_tables``
 |             ``_ph_genotype_rule`` **-- reads it**
-|             ``_ph_link_genotypes``
-|                 ``_ph_called_guides`` **-- reads it**
+|             ``_ph_tables_genotype``
+|                 ``_ph_link_genotypes``
+|                     ``_ph_called_guides`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -53654,8 +53725,9 @@ A table of guide calls that replaces the decode phase's calls, such as the calls
 |         ``_ph_report`` **-- reads it**
 |         ``_ph_tables``
 |             ``_ph_genotype_rule`` **-- reads it**
-|             ``_ph_link_genotypes``
-|                 ``_ph_called_guides`` **-- reads it**
+|             ``_ph_tables_genotype``
+|                 ``_ph_link_genotypes``
+|                     ``_ph_called_guides`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -53685,8 +53757,9 @@ A table of guide calls that replaces the decode phase's calls, such as the calls
 |         ``_ph_report`` **-- reads it**
 |         ``_ph_tables``
 |             ``_ph_genotype_rule`` **-- reads it**
-|             ``_ph_link_genotypes``
-|                 ``_ph_called_guides`` **-- reads it**
+|             ``_ph_tables_genotype``
+|                 ``_ph_link_genotypes``
+|                     ``_ph_called_guides`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -59159,7 +59232,16 @@ A cell is called mitotic when its nuclear mean DAPI intensity is this many robus
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_aggregate`` **-- reads it**
+|         ``_ph_aggregate``
+|             ``_ph_mitotic``
+|                 ``_ph_mitotic_z`` **-- reads it**
+|             ``_ph_mitotic_z`` **-- reads it**
+|         ``_ph_tables``
+|             ``_ph_stream_well``
+|                 ``_ph_well_mitotic``
+|                     ``_ph_mitotic``
+|                         ``_ph_mitotic_z`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -59178,7 +59260,16 @@ A cell is called mitotic when its nuclear mean DAPI intensity is this many robus
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_aggregate`` **-- reads it**
+|         ``_ph_aggregate``
+|             ``_ph_mitotic``
+|                 ``_ph_mitotic_z`` **-- reads it**
+|             ``_ph_mitotic_z`` **-- reads it**
+|         ``_ph_tables``
+|             ``_ph_stream_well``
+|                 ``_ph_well_mitotic``
+|                     ``_ph_mitotic``
+|                         ``_ph_mitotic_z`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -59197,11 +59288,20 @@ A cell is called mitotic when its nuclear mean DAPI intensity is this many robus
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_aggregate`` **-- reads it**
+|         ``_ph_aggregate``
+|             ``_ph_mitotic``
+|                 ``_ph_mitotic_z`` **-- reads it**
+|             ``_ph_mitotic_z`` **-- reads it**
+|         ``_ph_tables``
+|             ``_ph_stream_well``
+|                 ``_ph_well_mitotic``
+|                     ``_ph_mitotic``
+|                         ``_ph_mitotic_z`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_aggregate``, ``ops_defaults``.
+Read by ``_ph_mitotic_z``, ``ops_defaults``.
 
 .. _setting-flow-ops_mitotic_index_min_cells:
 
@@ -59467,8 +59567,20 @@ A mitotic-cell classifier trained on labelled cells with spacr.ops_mitotic.train
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ops_store_write``
+|             ``_ops_store_wells``
+|                 ``_ph_stream_well``
+|                     ``_ph_well_mitotic``
+|                         ``_ph_mitotic_inputs`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate`` **-- reads it**
+|             ``_ph_mitotic_inputs`` **-- reads it**
 |             ``_ph_profile_options`` **-- reads it**
+|         ``_ph_tables``
+|             ``_ph_stream_well``
+|                 ``_ph_well_mitotic``
+|                     ``_ph_mitotic_inputs`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.ops_tvn.run_profile_phases` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``run_phase(...)  [UNRESOLVED]``
@@ -59490,8 +59602,20 @@ A mitotic-cell classifier trained on labelled cells with spacr.ops_mitotic.train
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ops_store_write``
+|             ``_ops_store_wells``
+|                 ``_ph_stream_well``
+|                     ``_ph_well_mitotic``
+|                         ``_ph_mitotic_inputs`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate`` **-- reads it**
+|             ``_ph_mitotic_inputs`` **-- reads it**
 |             ``_ph_profile_options`` **-- reads it**
+|         ``_ph_tables``
+|             ``_ph_stream_well``
+|                 ``_ph_well_mitotic``
+|                     ``_ph_mitotic_inputs`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``run_profile_phases`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``run_phase(...)  [UNRESOLVED]``
@@ -59513,15 +59637,27 @@ A mitotic-cell classifier trained on labelled cells with spacr.ops_mitotic.train
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ops_store_write``
+|             ``_ops_store_wells``
+|                 ``_ph_stream_well``
+|                     ``_ph_well_mitotic``
+|                         ``_ph_mitotic_inputs`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate`` **-- reads it**
+|             ``_ph_mitotic_inputs`` **-- reads it**
 |             ``_ph_profile_options`` **-- reads it**
+|         ``_ph_tables``
+|             ``_ph_stream_well``
+|                 ``_ph_well_mitotic``
+|                     ``_ph_mitotic_inputs`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``run_profile_phases`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_aggregate``, ``_ph_profile_options``, ``ops_defaults``, ``run_profile_phases``.
+Read by ``_ph_aggregate``, ``_ph_mitotic_inputs``, ``_ph_profile_options``, ``ops_defaults``, ``run_profile_phases``.
 
 .. _setting-flow-ops_mitotic_source:
 
@@ -59550,8 +59686,20 @@ Where the M phase of cell-cycle profiles comes from: 'rule' (the DNA rule of ops
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_aggregate`` **-- reads it**
+|         ``_ops_store_write``
+|             ``_ops_store_wells``
+|                 ``_ph_stream_well``
+|                     ``_ph_well_mitotic``
+|                         ``_ph_mitotic`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
+|         ``_ph_aggregate``
+|             ``_ph_mitotic`` **-- reads it**
 |             ``_ph_profile_options`` **-- reads it**
+|         ``_ph_tables``
+|             ``_ph_stream_well``
+|                 ``_ph_well_mitotic``
+|                     ``_ph_mitotic`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -59570,8 +59718,20 @@ Where the M phase of cell-cycle profiles comes from: 'rule' (the DNA rule of ops
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_aggregate`` **-- reads it**
+|         ``_ops_store_write``
+|             ``_ops_store_wells``
+|                 ``_ph_stream_well``
+|                     ``_ph_well_mitotic``
+|                         ``_ph_mitotic`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
+|         ``_ph_aggregate``
+|             ``_ph_mitotic`` **-- reads it**
 |             ``_ph_profile_options`` **-- reads it**
+|         ``_ph_tables``
+|             ``_ph_stream_well``
+|                 ``_ph_well_mitotic``
+|                     ``_ph_mitotic`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -59590,12 +59750,24 @@ Where the M phase of cell-cycle profiles comes from: 'rule' (the DNA rule of ops
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_aggregate`` **-- reads it**
+|         ``_ops_store_write``
+|             ``_ops_store_wells``
+|                 ``_ph_stream_well``
+|                     ``_ph_well_mitotic``
+|                         ``_ph_mitotic`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
+|         ``_ph_aggregate``
+|             ``_ph_mitotic`` **-- reads it**
 |             ``_ph_profile_options`` **-- reads it**
+|         ``_ph_tables``
+|             ``_ph_stream_well``
+|                 ``_ph_well_mitotic``
+|                     ``_ph_mitotic`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_aggregate``, ``_ph_profile_options``, ``ops_defaults``.
+Read by ``_ph_mitotic``, ``_ph_profile_options``, ``ops_defaults``.
 
 .. _setting-flow-ops_modules_driver_profiles:
 
@@ -61491,12 +61663,6 @@ ops_owner_link_inherit
 |             ``_ph_pair_one_link_per_nucleus``
 |                 ``_ph_owner_link_inherit``
 |                     ``_ph_owner_link_mode`` **-- reads it**
-|         ``_ph_tables``
-|             ``_ph_merge_links``
-|                 ``_ph_inherited_well_links``
-|                     ``_ph_owner_link_inherit``
-|                         ``_ph_owner_link_mode`` **-- reads it**
-|             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -61538,12 +61704,6 @@ ops_owner_link_inherit
 |             ``_ph_pair_one_link_per_nucleus``
 |                 ``_ph_owner_link_inherit``
 |                     ``_ph_owner_link_mode`` **-- reads it**
-|         ``_ph_tables``
-|             ``_ph_merge_links``
-|                 ``_ph_inherited_well_links``
-|                     ``_ph_owner_link_inherit``
-|                         ``_ph_owner_link_mode`` **-- reads it**
-|             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -61585,12 +61745,6 @@ ops_owner_link_inherit
 |             ``_ph_pair_one_link_per_nucleus``
 |                 ``_ph_owner_link_inherit``
 |                     ``_ph_owner_link_mode`` **-- reads it**
-|         ``_ph_tables``
-|             ``_ph_merge_links``
-|                 ``_ph_inherited_well_links``
-|                     ``_ph_owner_link_inherit``
-|                         ``_ph_owner_link_mode`` **-- reads it**
-|             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
@@ -62555,9 +62709,13 @@ The phenotype channels in the order the cell table names them, separated by comm
 |             ``_ops_store_wells``
 |                 ``_ph_stream_well``
 |                     ``_ph_channels`` **-- reads it**
+|                     ``_ph_well_mitotic``
+|                         ``_ph_channels`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate``
 |             ``_ph_channels`` **-- reads it**
+|             ``_ph_mitotic_inputs``
+|                 ``_ph_channels`` **-- reads it**
 |         ``_ph_channels`` **-- reads it**
 |         ``_ph_crops``
 |             ``_ph_channels`` **-- reads it**
@@ -62575,6 +62733,10 @@ The phenotype channels in the order the cell table names them, separated by comm
 |         ``_ph_tables``
 |             ``_ph_stream_well``
 |                 ``_ph_channels`` **-- reads it**
+|                 ``_ph_well_mitotic``
+|                     ``_ph_channels`` **-- reads it**
+|                     ``_ph_mitotic_inputs``
+|                         ``_ph_channels`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -62598,9 +62760,13 @@ The phenotype channels in the order the cell table names them, separated by comm
 |             ``_ops_store_wells``
 |                 ``_ph_stream_well``
 |                     ``_ph_channels`` **-- reads it**
+|                     ``_ph_well_mitotic``
+|                         ``_ph_channels`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate``
 |             ``_ph_channels`` **-- reads it**
+|             ``_ph_mitotic_inputs``
+|                 ``_ph_channels`` **-- reads it**
 |         ``_ph_channels`` **-- reads it**
 |         ``_ph_crops``
 |             ``_ph_channels`` **-- reads it**
@@ -62618,6 +62784,10 @@ The phenotype channels in the order the cell table names them, separated by comm
 |         ``_ph_tables``
 |             ``_ph_stream_well``
 |                 ``_ph_channels`` **-- reads it**
+|                 ``_ph_well_mitotic``
+|                     ``_ph_channels`` **-- reads it**
+|                     ``_ph_mitotic_inputs``
+|                         ``_ph_channels`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -62641,9 +62811,13 @@ The phenotype channels in the order the cell table names them, separated by comm
 |             ``_ops_store_wells``
 |                 ``_ph_stream_well``
 |                     ``_ph_channels`` **-- reads it**
+|                     ``_ph_well_mitotic``
+|                         ``_ph_channels`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate``
 |             ``_ph_channels`` **-- reads it**
+|             ``_ph_mitotic_inputs``
+|                 ``_ph_channels`` **-- reads it**
 |         ``_ph_channels`` **-- reads it**
 |         ``_ph_crops``
 |             ``_ph_channels`` **-- reads it**
@@ -62661,6 +62835,10 @@ The phenotype channels in the order the cell table names them, separated by comm
 |         ``_ph_tables``
 |             ``_ph_stream_well``
 |                 ``_ph_channels`` **-- reads it**
+|                 ``_ph_well_mitotic``
+|                     ``_ph_channels`` **-- reads it**
+|                     ``_ph_mitotic_inputs``
+|                         ``_ph_channels`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``

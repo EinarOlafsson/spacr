@@ -74,7 +74,9 @@ def test_structure_labels_follow_theme_and_preserve_explicit_ink(
     }))
     figure = Figure()
     _draw_hit_structures(figure, chemistry)
-    wanted = '#000000' if theme == 'light' else '#ffffff'
+    # since 9510143823 'auto' figure colours are the shared readable ground in
+    # both interface themes (black ink on a light plot), not the theme's ink
+    wanted = preferences.auto_figure_colors()[1]
     assert to_rgba(figure.axes[0].title.get_color()) == to_rgba(wanted)
     assert to_rgba(figure.axes[0].xaxis.label.get_color()) == to_rgba(wanted)
     _draw_hit_structures(figure, chemistry, target='print')
