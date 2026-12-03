@@ -1937,7 +1937,7 @@ def decode_cached_prefix_well(cache_folder: str, settings: Mapping[str, Any], *,
             class_names=class_names, labelled="cell_labels" in evidence,
             n_labelled=int(len(evidence["owned_ids"])) if "cell_labels" in evidence else None,
             decoy_k=chosen["ops_prefix_decoy_k"], nearmiss_k=chosen["ops_prefix_nearmiss_decoy_k"],
-            scale=chosen["ops_prefix_fdr_scale"], shuffled=None)
+            scale=chosen["ops_fdr_scale"], shuffled=None)
         reads_all.append(reads)
         cells_all.append(cells)
         rows.append(row)
@@ -2303,6 +2303,17 @@ def read_fractions(reads: pd.DataFrame) -> Dict[str, Any]:
     return out
 
 
+def _prefix_fdr_resolution(settings: Mapping[str, Any]) -> Dict[str, Any]:
+    """The one FDR scale of the prefix decode (item 1129, :func:`spacr.ops_decode.fdr_scale_resolution`).
+
+    :param settings: the OPS settings.
+    :returns: the scale and how it was derived, for decoy k ``ops_prefix_decoy_k``.
+    """
+    from .ops_decode import fdr_scale_resolution
+
+    return fdr_scale_resolution(settings, "prefix", ops_setting(settings, "ops_prefix_decoy_k"))
+
+
 def prefix_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
     """The item-920 settings, checked and with defaults filled in.
 
@@ -2315,7 +2326,7 @@ def prefix_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
         ``ops_random_barcode_control``, ``ops_control_seed``,
         ``ops_prefix_masks``, ``ops_read_threshold`` and the item-942 decoy
         and tuning settings (``ops_prefix_decoy_k``,
-        ``ops_prefix_decoy_seed``, ``ops_prefix_fdr_scale``,
+        ``ops_prefix_decoy_seed``, ``ops_fdr_scale``,
         ``ops_prefix_min_read_quality``, ``ops_prefix_threshold_tuning``,
         ``ops_prefix_fdr_target_pct``, ``ops_prefix_tuning_grid``) and the
         item-949 ``ops_prefix_nearmiss_decoy_k`` and
@@ -2372,7 +2383,8 @@ def prefix_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
         "ops_read_threshold": float(ops_setting(settings, "ops_read_threshold")),
         "ops_prefix_decoy_k": int(ops_setting(settings, "ops_prefix_decoy_k")),
         "ops_prefix_decoy_seed": int(ops_setting(settings, "ops_prefix_decoy_seed")),
-        "ops_prefix_fdr_scale": float(ops_setting(settings, "ops_prefix_fdr_scale") or 1.0),
+        "ops_fdr_scale": _prefix_fdr_resolution(settings)["scale"],
+        "ops_fdr_scale_derivation": _prefix_fdr_resolution(settings),
         "ops_prefix_min_read_quality": float(ops_setting(settings, "ops_prefix_min_read_quality")
                                              or 0.0),
         # Item 1108 keeps these two fallbacks: a direct caller that passes a partial
@@ -2506,7 +2518,8 @@ def prefix_rule(settings: Mapping[str, Any], *, bases: Sequence[str] = ("G", "T"
         "max_distance": int(chosen["ops_prefix_max_distance"]),
         "read_quality_floor": float(chosen["ops_prefix_min_read_quality"]),
         "decoy_k": int(chosen["ops_prefix_decoy_k"]),
-        "fdr_scale": float(chosen["ops_prefix_fdr_scale"]),
+        "fdr_scale": float(chosen["ops_fdr_scale"]),
+        "fdr_scale_derivation": chosen["ops_fdr_scale_derivation"],
         "store_cache": bool(ops_setting(settings, "ops_store_field_cache")),
         "cache_floor": float(ops_setting(settings, "ops_read_cache_floor")),
         "prefix_calls": {"bases": tuple(bases), "crosstalk": chosen["ops_prefix_crosstalk"],
@@ -3254,7 +3267,7 @@ def run_prefix_decode(settings: Mapping[str, Any],
         well_multi: Dict[str, int] = {}
         multi_rows: List[pd.DataFrame] = []
         multi_cells = 0
-        scale = chosen["ops_prefix_fdr_scale"]
+        scale = chosen["ops_fdr_scale"]
         choice: Dict[str, Any] = {}
         if tuning:
             modes = ["raw", "log"] if read_mode == "auto" else [read_mode]
@@ -3351,7 +3364,7 @@ def run_prefix_decode(settings: Mapping[str, Any],
                 say(f"prefix_decode {plate} {well_id} site {site}: {len(peaks)} spot "
                     f"candidates scored over {int(np.prod(shape))} settings")
             tune_args = dict(
-                k=decoy_k, scale=chosen["ops_prefix_fdr_scale"],
+                k=decoy_k, scale=chosen["ops_fdr_scale"],
                 fdr_max=chosen["ops_prefix_fdr_target_pct"],
                 tune_fraction=float(settings.get("ops_decode_auto_tune_fraction") or 0.5),
                 seed=int(settings.get("ops_decode_auto_seed") or 0), **options)
@@ -3532,11 +3545,12 @@ def run_prefix_decode(settings: Mapping[str, Any],
                                   for r in here])
             well_fdr[f"{plate}_{well_id}"] = fdr_report(
                 stats, plate=plate, well=well_id, k=decoy_k, scale=scale,
-                calibration=choice["calibration"] if calibration else None)
+                calibration=choice["calibration"] if calibration else None,
+                derivation=chosen["ops_fdr_scale_derivation"])
             if item_949:
                 well_fdr[f"{plate}_{well_id}"].update(_well_report_949(
                     here, decoy_k=decoy_k, scale=scale, nearmiss_k=nearmiss_k,
-                    entered_scale=chosen["ops_prefix_fdr_scale"],
+                    entered_scale=chosen["ops_fdr_scale"],
                     choice=choice if calibration else None))
                 if calibration:
                     calibrated[f"{plate}_{well_id}"] = {
@@ -3890,7 +3904,7 @@ def _calibrate_fixed(rows: Sequence[Mapping[str, Any]], chosen: Mapping[str, Any
         never = _never_payload(never, never_context)
     return calibrate_fdr_scale(
         counts, shuffled, [r["cells_in_labels"] for r in rows], [r["site"] for r in rows],
-        axes, k=decoy_k, scale=chosen["ops_prefix_fdr_scale"],
+        axes, k=decoy_k, scale=chosen["ops_fdr_scale"],
         fdr_max=chosen["ops_prefix_fdr_target_pct"],
         tune_fraction=float(settings.get("ops_decode_auto_tune_fraction") or 0.5),
         seed=int(settings.get("ops_decode_auto_seed") or 0),
@@ -3906,7 +3920,7 @@ def _well_report_949(rows: Sequence[Mapping[str, Any]], *, decoy_k: int, scale: 
     :param decoy_k: far decoys per prefix.
     :param scale: the FDR scale used.
     :param nearmiss_k: near-miss decoys per prefix (0 for none).
-    :param entered_scale: ``ops_prefix_fdr_scale``.
+    :param entered_scale: ``ops_fdr_scale``.
     :param choice: the calibration's result, or None without one.
     :returns: ``fdr_ci95`` (site bootstrap, :data:`spacr.ops_decode._AUTO_REPS`
         resamples, seed 1); with near-miss decoys ``assigned_decoy_nearmiss``,
@@ -3956,7 +3970,8 @@ def _well_report_949(rows: Sequence[Mapping[str, Any]], *, decoy_k: int, scale: 
 #: The item-942 keys of :func:`prefix_settings`, left out of
 #: ``quality_classes.json`` while every one is off, so such a run writes
 #: what it wrote before.
-_ITEM_942_KEYS = ("ops_prefix_decoy_k", "ops_prefix_decoy_seed", "ops_prefix_fdr_scale",
+_ITEM_942_KEYS = ("ops_prefix_decoy_k", "ops_prefix_decoy_seed", "ops_fdr_scale",
+                  "ops_fdr_scale_derivation",
                   "ops_prefix_min_read_quality", "ops_prefix_threshold_tuning",
                   "ops_prefix_fdr_target_pct", "ops_prefix_tuning_grid")
 
