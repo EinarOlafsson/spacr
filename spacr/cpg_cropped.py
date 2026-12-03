@@ -820,6 +820,7 @@ def _write_sites_to_store(destination: str, index: pd.DataFrame, pinned: Mapping
             todo.append((plate, row.well, row.well_id, int(row.site)))
 
     def load(task):
+        """Read one site's phenotype channels; returns the task with what was loaded."""
         plate, well, well_id, site = task
         loaded = load_cpg_site(index, plate, well, site, phenotype_channels=channels,
                                parts=("phenotype",))

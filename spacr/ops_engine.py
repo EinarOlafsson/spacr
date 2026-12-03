@@ -37,7 +37,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, 
 
 import numpy as np
 
-if TYPE_CHECKING:  # pandas stays a lazy import at run time
+if TYPE_CHECKING:
     import pandas as pd
 
 try:
@@ -15234,7 +15234,6 @@ def _ph_listed_owners(owners, wells, sites, labels):
         np.asarray(sites).astype(np.int64),
         np.asarray(labels).astype(np.int64)]))
     unlisted = found.isna().to_numpy()
-    # A copy: under pandas copy-on-write (pandas 3) to_numpy is a read-only view.
     values = found.to_numpy(dtype=object, copy=True)
     values[unlisted] = False
     return values.astype(bool), unlisted

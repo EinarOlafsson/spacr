@@ -1034,7 +1034,6 @@ def _batch_paths(masks_dir, listing):
     names = ([name for name in listing(masks_dir) if name.endswith('.npz')]
              if os.path.isdir(masks_dir) else [])
     if names:
-        # Batch order, not the file system's listing order (stack_2 before stack_10).
         names.sort(key=lambda name: [int(part) if part.isdigit() else part
                                      for part in re.split(r'(\d+)', name)])
         return [os.path.join(masks_dir, name) for name in names]

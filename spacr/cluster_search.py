@@ -681,6 +681,7 @@ def score_partition(p, kb: KnownBiology) -> dict:
     fx = {(m, part): [] for m in ("f1", "precision", "recall") for part in ("dev", "heldout")}
 
     def nanmean3(vals):
+        """The mean of each of the three score columns (F1, precision, recall), ignoring NaN."""
         A = np.asarray(vals, float).reshape(-1, 3)
         return tuple(float(np.nanmean(A[:, j])) if np.isfinite(A[:, j]).any() else np.nan for j in range(3))
     for src, items in kb.f1_labels.items():
@@ -1779,7 +1780,11 @@ def figure_hyperparameter_search(grid: pd.DataFrame, coords=None, labels=None, p
 
 
 def _draw_figure(Figure, matplotlib, grid, coords, labels, path):
-    """Draw the hyperparameter search figure (screen, consensus and map panels) and save it to ``path``."""
+    """Draw the hyperparameter search figure (screen, consensus and map panels) and save it to ``path``.
+
+    It writes with ``Figure.savefig`` rather than ``spacr.plot.save_figure``:
+    this module is standalone (item 1123) and may not import spaCR.
+    """
     G = grid
     clus = G[(G["kind"] == "clustering")]
     screen = clus[(clus["stage"] == "screen") & clus["largest_share"].notna()]

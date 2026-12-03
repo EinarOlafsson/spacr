@@ -2262,8 +2262,6 @@ def _flag_decoy_cells(cells: pd.DataFrame, nearmiss: bool = False) -> pd.DataFra
         cells["decoy_class"] = np.where(decoy, "far", np.where(near, "nearmiss", None))
     decoy = decoy | near
     if decoy.any():
-        # Object columns, so the emptied calls stay None under pandas 3 too,
-        # whose str dtype would store them as NaN.
         for column in ("guide", "gene", "level"):
             if column in cells:
                 cells[column] = cells[column].astype(object)

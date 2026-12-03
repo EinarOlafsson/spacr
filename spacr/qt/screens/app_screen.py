@@ -13591,10 +13591,6 @@ class AppScreen(QWidget):
             filled = len(filled_keys)
             self._landed_setting_keys = None
             applied = self.apply_settings_dict(loaded)
-            # Count only the file's own keys that landed: era-filled defaults
-            # are reported by the version warning, and a filled key that no
-            # control takes (a _meta_ record) must not cancel one of the
-            # file's own settings. Own keys renamed on the way in still count.
             landed = getattr(self, "_landed_setting_keys", None)
             count = (len(set(landed) - filled_keys) if landed is not None
                      else max(0, applied - filled))
