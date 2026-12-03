@@ -2676,7 +2676,10 @@ def _check_objects_weights(settings: Mapping[str, Any], db: str, plate: str,
     the weights md5 of each role and the digest of its mask-relevant
     settings (:func:`_mask_settings_digest`) equal what the masks were made
     with, as ``ops_report.json`` records them. A role whose own phase is in
-    the run is made again and is not checked.
+    the run is made again and is not checked. A record whose maker could not
+    hash the weights (md5 None: they were not on that machine) matches a run
+    that cannot hash them either, and the settings digest still decides;
+    masks recording no md5 while this run resolves one stay unprovenanced.
 
     :param settings: read for the model and mask settings and
         ``ops_reuse_unprovenanced_objects``, which lets masks that record
@@ -2710,11 +2713,6 @@ def _check_objects_weights(settings: Mapping[str, Any], db: str, plate: str,
             else _cellpose_provenance(settings, key).get("md5"))
         values = _mask_settings_values(settings, role)
         digest = _digest_of(values)
-        # A record whose maker could not hash the weights (md5 None, the
-        # weights are not on this machine) matches a run that cannot hash
-        # them either: both resolve the same unverified name, and the
-        # settings digest below still decides. Masks recording no md5 while
-        # this run resolves one stay unprovenanced.
         unhashed = (record is not None and not record.get("md5")
                     and wanted is None and bool(record.get("settings_digest")))
         if record is None or not (record.get("md5") or role == "sbs_cells" or unhashed) \
@@ -4075,14 +4073,15 @@ def _sbs_seed_labels(centroids, areas, shape) -> np.ndarray:
 def _sbs_cell_model(options: Mapping[str, Any], gpu: bool):
     """The Cellpose model of the SBS cells, loaded once per process.
 
+    Cached on the weights md5 and the pin together: without the weights on
+    disk both pins resolve md5 None and would otherwise share one model.
+
     :param options: from :func:`_sbs_cell_options`.
     :param gpu: put it on the card.
     :returns: the model :func:`_cellpose_model` builds from
         ``ops_sbs_cell_model``.
     """
     settings = options["mask_settings"]
-    # The pin is part of the key too: without the weights on disk both pins
-    # resolve md5 None and would share one model.
     key = (str(settings.get("ops_sbs_cell_model") or "cpsam"),
            str(ops_setting(settings, "ops_cellpose_model")),
            _resolved_weights_md5(settings, "ops_sbs_cell_model"), bool(gpu))
