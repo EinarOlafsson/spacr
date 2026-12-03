@@ -271,6 +271,10 @@ def test_measure_runs_each_pasted_plate_into_its_own_folder(
     settings = _settings_for(plates[0] / "merged", n_jobs=1, save_png=False)
     settings["src"] = pasted
     measure_crop(dict(settings))
+    from spacr import measurement_store
     for plate in plates:
-        assert (plate / "measurements" / "measurements.db").is_file()
+        # Each plate holds its own spaCR store (S4, 095c41ca06), not a .db.
+        assert measurement_store.store_native(plate / "measurements" / "measurements.db")
+        assert not measurement_store.read(
+            plate / "measurements" / "measurements.db", "cell").empty
     assert "src names 2 plate folders" in capsys.readouterr().out
