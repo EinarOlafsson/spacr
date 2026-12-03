@@ -7293,7 +7293,12 @@ def _read_db(db_loc, tables):
 
     frames = read_database(db_loc, tables, canonicalise=False, report=None,
                            migrate=False, chunksize=100_000)
-    return [correct_metadata(frame) for frame in frames]
+    frames = [correct_metadata(frame) for frame in frames]
+    # Release the chunk copies, as the reader did before the shared-store
+    # move (ae416b1026). spacr._gc defers the sweep to the GUI timer when
+    # this runs on a pipeline worker (test_pipeline_gc_requests).
+    gc.collect()
+    return frames
 
 def _read_and_merge_data(
         locs, tables, verbose=False, nuclei_limit=10, pathogen_limit=10,
