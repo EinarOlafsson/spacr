@@ -202,7 +202,10 @@ def test_restore_keeps_nonblocking_database_presence_validation(view, monkeypatc
     probes = []
     monkeypatch.setattr(path_probe, "exists", lambda path: (probes.append(path), False)[1])
     assert view.apply_workspace_state({"coefficient": "gene_fraction:gene[GRA14]"})
-    assert probes and set(probes) == {"/not-probed/measurements.db"}
+    # Since S4 (f4a7f77adf) a plate's measurements.db also counts as present
+    # through the spaCR store beside it, so both are probed -- still off the GUI thread.
+    assert probes and set(probes) == {"/not-probed/measurements.db",
+                                      "/not-probed/spacr.duckdb"}
     assert not view._show.isEnabled()
     assert "No measurement database" in view.status_text()
 
