@@ -264,6 +264,23 @@ def _closest_sweep_resolution(folder: str, target: int) -> Optional[float]:
     return _sweep_resolution_record(folder, target)[0]
 
 
+def _umap_without_tensorflow() -> None:
+    """Load umap through :data:`spacr.utils.umap` before the search runs.
+
+    :mod:`spacr.cluster_search` is standalone (ParaScape vendors it), so it
+    imports umap by name. Loading it here first, with the TensorFlow-backed
+    roots blocked, puts the TensorFlow-free module in :data:`sys.modules`,
+    which that import then finds. A missing umap is left to the search,
+    which reports the map as unavailable.
+    """
+    try:
+        from .utils import umap
+
+        getattr(umap, "UMAP", None)
+    except Exception:                                   # noqa: BLE001
+        return
+
+
 def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFrame],
                          guides: Optional[pd.DataFrame], dst_root: str, report=None) -> Dict[str, Any]:
     """The ``cluster_search`` phase: pick the best clustering and map on the gene profiles, scored on known biology.
@@ -281,6 +298,8 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
     """
     from . import cluster_search as cs
     from . import ops_reference
+
+    _umap_without_tensorflow()
     from .ops_clusters import benchmark_rows
 
     from .ops_settings import ops_defaults
