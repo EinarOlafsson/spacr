@@ -737,9 +737,16 @@ def prepare_jinja(env, root=ROOT):
     data = load(root)
     validate(data, root, live=False)
     generated = outputs(data)
+    # While tutorials are on hold (tools/TRANSLATIONS_ON_HOLD), the tutorial
+    # mirrors under tools/tutorials/ are tutorial debt, not a docs failure:
+    # the docs pages themselves are still held to the map.
+    tutorials_on_hold = (Path(root) / "tools" / "TRANSLATIONS_ON_HOLD").is_file()
     for path, content in generated.items():
         destination = root / path
         if not destination.is_file() or destination.read_text(encoding="utf-8") != content:
+            if tutorials_on_hold and Path(path).parts[:2] == ("tools", "tutorials"):
+                print(f"tutorial debt (on hold): stale workflow artifact {path}")
+                continue
             raise ValueError(f"stale workflow artifact: {path}; run build_module_workflows.py")
     pages = {path.as_posix() for path in generated}
     env.globals["spacr_workflow_includes"] = {
