@@ -6955,7 +6955,9 @@ _PH_PAIRING_KEYS = ("ops_ph_nucleus_fragment_merge",
                     "ops_ph_cellless_nucleus_max_distance_px",
                     "ops_ph_cellless_grow_min_nucleus_px",
                     "ops_ph_extra_nuclei",
-                    "ops_ph_merge_small_nuclei_px")
+                    "ops_ph_merge_small_nuclei_px",
+                    "ops_ph_shared_cell_split",
+                    "ops_ph_shared_cell_split_min_nucleus_px")
 
 #: The columns of the item-1024 field and well tables.
 _PH_FRAGMENT_COLUMNS = ["well", "site", "label", "kept_label", "merged_label",

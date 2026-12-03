@@ -1,0 +1,79 @@
+{
+  "attributes": {
+    "ome": {
+      "version": "0.6",
+      "multiscales": [
+        {
+          "name": "parasite",
+          "coordinateSystems": [
+            {
+              "name": "physical",
+              "axes": [
+                {
+                  "name": "t",
+                  "type": "time",
+                  "unit": "second"
+                },
+                {
+                  "name": "y",
+                  "type": "space"
+                },
+                {
+                  "name": "x",
+                  "type": "space"
+                }
+              ]
+            }
+          ],
+          "datasets": [
+            {
+              "path": "0",
+              "coordinateTransformations": [
+                {
+                  "type": "sequence",
+                  "input": {
+                    "path": "0"
+                  },
+                  "output": {
+                    "name": "physical"
+                  },
+                  "transformations": [
+                    {
+                      "type": "scale",
+                      "scale": [
+                        1.0,
+                        1.0,
+                        1.0
+                      ]
+                    },
+                    {
+                      "type": "translation",
+                      "translation": [
+                        0.0,
+                        0.0,
+                        0.0
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "type": "nearest (stride)",
+          "metadata": {
+            "method": "spacr.ome_zarr.write_ome_zarr",
+            "version": "1.6.0.0",
+            "description": "2x striding (nearest); label-safe, aliases intensity",
+            "downsample_axes": [
+              "y",
+              "x"
+            ]
+          }
+        }
+      ],
+      "image-label": {}
+    }
+  },
+  "zarr_format": 3,
+  "node_type": "group"
+}
