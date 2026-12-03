@@ -455,16 +455,26 @@ def _grow_audit(grown_record, n_lut, c_lut):
         ``grow_threshold``, ``grow_median_area_px``, ``grow_cap_px``;
         ``grown``: ``{nucleus label: new cell label}`` in the labels of the
         masks as they came in; ``grown_keys``: ``{nucleus key: cell key}``
-        in the output keys (equal, nucleus k in cell k); and
+        in the output keys (equal, nucleus k in cell k);
         ``cellless_left``: ``{nucleus label: reason}`` (``'too_small'``,
         ``'no_foreground'``, ``'capped_out'``, ``'no_cells'`` or
-        ``'no_image'``) of every nucleus still without a cell.
+        ``'no_image'``) of every nucleus still without a cell; and
+        ``grown_dropped`` (item 1130c): ``{nucleus label: reason}`` of every
+        grown nucleus missing from ``grown_keys`` (``'nucleus_not_kept'``,
+        its output key is 0; ``'cell_not_kept'``, its grown cell has no
+        output key), so every grown nucleus is either keyed or listed.
     """
     grown = {int(k): int(v) for k, v in grown_record["grown"].items()}
-    keys = {}
-    if n_lut is not None:
-        keys = {int(n_lut[k]): int(c_lut[v]) for k, v in grown.items()
-                if k < n_lut.size and n_lut[k] and v < c_lut.size and c_lut[v]}
+    keys, dropped = {}, {}
+    for k, v in grown.items():
+        n_key = int(n_lut[k]) if n_lut is not None and k < n_lut.size else 0
+        c_key = int(c_lut[v]) if c_lut is not None and v < c_lut.size else 0
+        if not n_key:
+            dropped[k] = "nucleus_not_kept"
+        elif not c_key:
+            dropped[k] = "cell_not_kept"
+        else:
+            keys[n_key] = c_key
     reasons = grown_record.get("cellless_reasons") or {}
     return {"grown_cells": int(grown_record["grown_cells"]),
             "grow_foreground": grown_record["grow_foreground"],
@@ -472,7 +482,7 @@ def _grow_audit(grown_record, n_lut, c_lut):
             "grow_threshold": grown_record.get("grow_threshold"),
             "grow_median_area_px": float(grown_record.get("grow_median_area_px", 0.0)),
             "grow_cap_px": float(grown_record.get("grow_cap_px", 0.0)),
-            "grown": grown, "grown_keys": keys,
+            "grown": grown, "grown_keys": keys, "grown_dropped": dropped,
             "cellless_left": {int(v): str(reasons.get(int(v), "no_cell"))
                               for v in grown_record["cellless"]}}
 

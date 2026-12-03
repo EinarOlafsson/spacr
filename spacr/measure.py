@@ -2221,6 +2221,50 @@ def _grow_levels(cell_image, cell_mask, nucleus_mask, seeds):
     return smooth, level, levels
 
 
+def _grow_signal_boundary(region, seed, smooth, cap, steps=40):
+    """Cut an over-sized grown region at a cell-signal contour (item 1130c).
+
+    The region is thresholded at rising levels of the smoothed cell stain
+    (quantiles of its own pixels); of the seed-connected regions at or
+    under ``cap`` pixels, the one whose outline runs along the strongest
+    stain edge (highest mean Sobel magnitude on its boundary pixels) is
+    kept, so the cell ends at an edge of its own stain rather than at a
+    fixed size. When no level gives such a region (a flat stain), the
+    region comes back unchanged and the caller falls back to the pixels
+    nearest the nucleus.
+
+    :param region: boolean region of one seed, larger than ``cap``.
+    :param seed: boolean nucleus pixels of the seed.
+    :param smooth: the smoothed cell-channel image.
+    :param cap: the largest cell size, in pixels.
+    :param steps: how many levels to try.
+    :returns: the boolean region kept.
+    """
+    values = smooth[region & ~seed]
+    if not values.size:
+        return region
+    from scipy.ndimage import binary_erosion
+
+    n_seed = int(seed.sum())
+    edges = filters.sobel(np.asarray(smooth, np.float64))
+    best, best_score = region, -np.inf
+    for level in np.unique(np.quantile(values, np.linspace(0, 1, steps + 1)[1:-1])):
+        inner = (region & (smooth > level)) | seed
+        components, _n = ndimage_label(inner)
+        keep = np.unique(components[seed])
+        inner = np.isin(components, keep[keep > 0])
+        size = int(inner.sum())
+        if size <= n_seed:
+            break
+        if size > cap:
+            continue
+        outline = inner & ~binary_erosion(inner)
+        score = float(edges[outline].mean())
+        if score > best_score:
+            best, best_score = inner, score
+    return best
+
+
 def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
                                     cell_foreground=None,
                                     min_nucleus_px=200.0):
@@ -2232,10 +2276,16 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
     The nuclei without a cell seed a watershed on the inverted, smoothed
     cell-channel intensity (a bright cell is a basin), over the pixels that
     belong to no cell and lie in the foreground. Each nucleus is also held to its own local level (:func:`_grow_levels`). Pixels of existing cells
-    are never taken, and two grown cells never overlap. The cap comes from
-    the field cell-size distribution, not from the nucleus: a cell may not
-    exceed the 90th percentile of the field cell areas, and when it would,
-    the pixels nearest the nucleus are kept (a compact cell of that size).
+    and of every other nucleus are never taken (item 1130c: a nucleus
+    lying mostly outside its cell stays with that cell), and two grown
+    cells never overlap. The cap comes from the field cell-size
+    distribution, not from the nucleus: a cell may not exceed the 90th
+    percentile of the field cell areas. A cell that would is first cut at
+    a contour of its own stain under the cap
+    (:func:`_grow_signal_boundary`, item 1130c), so growth stops at the
+    cell signal and is not pushed up to the cap; only when the stain has no
+    such contour are the pixels nearest the nucleus kept (a compact cell of
+    the cap size).
 
     :param nucleus_mask: nucleus labels.
     :param cell_mask: cell labels, changed in place; a grown cell takes the
@@ -2295,7 +2345,11 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
             cell_image, cell_mask, nucleus_mask, seeds)
         foreground = (smooth > min(levels.values())) if levels else np.zeros(
             seeds.shape, bool)
-    free = (cell_mask == 0) & (foreground | (seeds > 0))
+    # item 1130c: the pixels of every other nucleus stay out of a grown
+    # cell, so a nucleus that lies mostly outside its cell is never taken
+    # from it (an existing cell must not lose its nucleus).
+    others = (nucleus_mask > 0) & (seeds == 0)
+    free = (cell_mask == 0) & (foreground | (seeds > 0)) & ~others
     grown, still = {}, [int(v) for v in cellless if int(v) not in big]
     if big:
         if cell_foreground is None:
@@ -2320,6 +2374,8 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
                 still.append(label_value)
                 reasons[label_value] = 'capped_out'
                 continue
+            if int(region.sum()) > cap and label_value in levels:
+                region = _grow_signal_boundary(region, seed, smooth, cap)
             if int(region.sum()) > cap:
                 near = distance_transform_edt(~seed)
                 order = np.argsort(near[region], kind='stable')
