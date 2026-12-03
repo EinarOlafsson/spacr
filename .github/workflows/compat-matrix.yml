@@ -360,7 +360,9 @@ jobs:
 
   current-python-installs:
     name: ${{ matrix.python-version }} installs, from wheels only
-    runs-on: ubuntu-latest
+    # ubuntu-24.04, not ubuntu-latest: actions/setup-python has no 3.9 build
+    # for Ubuntu 26.04, so the 3.9 cell failed before it could check spaCR.
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -1076,7 +1078,8 @@ jobs:
             libgl1 libglib2.0-0t64 libnss3 libxcomposite1 libxcursor1 \
             libxdamage1 libxi6 libxtst6 libasound2t64 \
             libsm6 libxext6 libxrender1 libopencc1.1 libopencc-data ffmpeg \
-            fonts-noto-core fonts-noto-cjk python3-numpy
+            fonts-noto-core fonts-noto-cjk python3-numpy \
+            libx11-dev
       - uses: conda-incubator/setup-miniconda@v4
         with:
           miniforge-version: latest
