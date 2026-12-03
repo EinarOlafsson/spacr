@@ -511,6 +511,24 @@ def _following_release(version: tuple) -> tuple:
     return (major,) + tuple(int(digit) for digit in digits)
 
 
+def _next_releases(version: tuple) -> set:
+    """Every release that may come straight after ``version``: the carried
+    count (1.5.1.7 -> 1.5.1.8) or a deliberate jump of a higher place with
+    the places below reset (1.5.1.7 -> 1.6.0.0, the formats-change release)."""
+    following = {_following_release(version)}
+    for place in range(len(version) - 1):
+        following.add(version[:place] + (version[place] + 1,)
+                      + (0,) * (len(version) - place - 1))
+    return following
+
+
+def test_a_jump_to_the_next_minor_release_is_one_release():
+    assert (1, 6, 0, 0) in _next_releases((1, 5, 1, 7))
+    assert (1, 5, 1, 8) in _next_releases((1, 5, 1, 7))
+    assert (1, 6, 0, 1) not in _next_releases((1, 5, 1, 7))
+    assert (1, 5, 1, 9) not in _next_releases((1, 5, 1, 7))
+
+
 def test_following_release_counts_like_the_tags():
     assert _following_release((1, 5, 1, 0)) == (1, 5, 1, 1)
     assert _following_release((1, 5, 0, 9)) == (1, 5, 1, 0)
@@ -539,7 +557,7 @@ def test_the_bundle_is_current_through_the_running_version(news):
     running = tuple(int(part) for part in __version__.split(".")
                     if part.isdigit())
     running = running + (0,) * (4 - len(running))
-    assert newest >= running or _following_release(newest) == running, (
+    assert newest >= running or running in _next_releases(newest), (
         f"the bundle stops at {releases[0]['tag']} on a {__version__} "
         f"build; run tools/build_release_notes.py")
 
