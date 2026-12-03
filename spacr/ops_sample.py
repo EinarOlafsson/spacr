@@ -381,7 +381,10 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
                   "extra_nuclei_in_cell": 0, "merged_cells": merged}
         if record is not None:
             counts.update(_pairing_counts(record, 0, 0))
+            early = record
             record = {"fragments": [], "second_nuclei": [], "nucleus_only": []}
+            if "grown" in early:
+                record.update(_grow_audit(early, None, None))
         return (np.zeros(nuclei.shape, np.int32),
                 np.zeros(cells.shape, np.int32), counts, record)
     best_n, best_c, best_o = _best_parent(pair_n, pair_c, overlap)
@@ -435,10 +438,43 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
                               for label, home in zip(second_n, homes)],
             "nucleus_only": [int(v) for v in n_lut[alone]]}
         if "grown" in grown_record:
-            record["grown_cells"] = int(grown_record["grown_cells"])
-            record["grow_foreground"] = grown_record["grow_foreground"]
-            record["grow_radius_px"] = float(grown_record["grow_radius_px"])
+            record.update(_grow_audit(grown_record, n_lut, c_lut))
     return new_nuclei, new_cells, counts, record
+
+
+def _grow_audit(grown_record, n_lut, c_lut):
+    """The ``'grow'`` audit keys of the per-field pairing record (item 1130b).
+
+    :param grown_record: the record of
+        :func:`spacr.measure._assign_nuclei_to_cells`, with ``grown``,
+        ``cellless`` and ``cellless_reasons``.
+    :param n_lut: the nucleus input-to-output key table, or None when no
+        nucleus was paired.
+    :param c_lut: the cell input-to-output key table, or None.
+    :returns: ``grown_cells``, ``grow_foreground``, ``grow_radius_px``,
+        ``grow_threshold``, ``grow_median_area_px``, ``grow_cap_px``;
+        ``grown``: ``{nucleus label: new cell label}`` in the labels of the
+        masks as they came in; ``grown_keys``: ``{nucleus key: cell key}``
+        in the output keys (equal, nucleus k in cell k); and
+        ``cellless_left``: ``{nucleus label: reason}`` (``'too_small'``,
+        ``'no_foreground'``, ``'capped_out'``, ``'no_cells'`` or
+        ``'no_image'``) of every nucleus still without a cell.
+    """
+    grown = {int(k): int(v) for k, v in grown_record["grown"].items()}
+    keys = {}
+    if n_lut is not None:
+        keys = {int(n_lut[k]): int(c_lut[v]) for k, v in grown.items()
+                if k < n_lut.size and n_lut[k] and v < c_lut.size and c_lut[v]}
+    reasons = grown_record.get("cellless_reasons") or {}
+    return {"grown_cells": int(grown_record["grown_cells"]),
+            "grow_foreground": grown_record["grow_foreground"],
+            "grow_radius_px": float(grown_record["grow_radius_px"]),
+            "grow_threshold": grown_record.get("grow_threshold"),
+            "grow_median_area_px": float(grown_record.get("grow_median_area_px", 0.0)),
+            "grow_cap_px": float(grown_record.get("grow_cap_px", 0.0)),
+            "grown": grown, "grown_keys": keys,
+            "cellless_left": {int(v): str(reasons.get(int(v), "no_cell"))
+                              for v in grown_record["cellless"]}}
 
 
 def _pairing_counts(record, nucleus_only, second_nuclei):

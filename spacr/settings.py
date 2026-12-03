@@ -2198,6 +2198,7 @@ def get_measure_crop_settings(settings=None):
     settings.setdefault('nucleus_fragment_max_area_rel', None)
     settings.setdefault('cellless_nuclei', 'drop')
     settings.setdefault('cellless_nucleus_max_distance_px', 5.0)
+    settings.setdefault('cellless_grow_min_nucleus_px', 200.0)
     settings.setdefault('extra_nuclei', 'drop')
     settings.setdefault('merge_small_nuclei_px', 0.0)
     settings.setdefault('funk_object_features', False)
@@ -2669,7 +2670,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1002
+SETTINGS_SCHEMA_VERSION = 1003
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2764,6 +2765,9 @@ DEFAULT_CHANGES = {
     # and 'plate' is opt-in (set ops_ph_store_layout to 'plate').
     1001: {'ops_ph_store_layout': 'split', 'ops_ph_merged_export': True},
     1002: {'ops_max_failed_field_share': 1.0},  # item 1117 (renumbered from provisional 1001 at landing; 1001 is item 1077): unreadable fields may be skipped without limit before this
+    # Item 1129 (row 1003): ONE FDR scale. ops_fdr_scale is 'auto' (1.0: FDR = decoys / (k x real)). Files stamped below replay the scale of their path: the
+    # barcode decode 1.268; the prefix decode 1.0, carried as the record-only '_meta_prefix_fdr_scale' (the retired ops_prefix_fdr_scale) that the prefix decode reads.
+    1003: {'ops_fdr_scale': 1.268, '_meta_prefix_fdr_scale': 1.0},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3367,13 +3371,17 @@ def _fold_older_defaults(settings, version, known=None):
         default is inserted, preserving the requested source mode.
     """
     applied = {}
+    if 'ops_prefix_fdr_scale' in settings:
+        # item 1129: the retired prefix scale is read by the prefix decode as the record-only key.
+        legacy = settings.pop('ops_prefix_fdr_scale')
+        settings.setdefault('_meta_prefix_fdr_scale', legacy)
     for changed in sorted(DEFAULT_CHANGES):
         if changed <= int(version):
             continue
         for key, old in DEFAULT_CHANGES[changed].items():
             if key in settings or key in applied:
                 continue
-            if known is not None and key not in known:
+            if known is not None and key not in known and not key.startswith(RECORD_ONLY_PREFIXES):
                 continue
             if (changed == 955 and key == 'randomize'
                     and (known is None or 'ops_ph_tile_batch' not in known)):
@@ -5286,6 +5294,7 @@ expected_types = {
     "nucleus_fragment_max_area_rel": (float, int, type(None)),
     "cellless_nuclei": str,
     "cellless_nucleus_max_distance_px": (float, int),
+    "cellless_grow_min_nucleus_px": (float, int),
     "extra_nuclei": str,
     "merge_small_nuclei_px": (float, int),
     "funk_object_features": bool,
@@ -6634,6 +6643,7 @@ tooltips = {
     "nucleus_fragment_max_area_rel": "(float or None) - Set, it refuses to merge two pieces whose union is too large for one nucleus: the most the combined area may be, as a multiple of the median nucleus area of the field, for nucleus_fragment_merge to join them. 2.5 is the tuned value, but it added nothing on the hand-labelled sample. Only read when nucleus_fragment_merge is 'rule'. Default None (off). Alpha.",
     "cellless_nuclei": "(str) - 'nearest_cell' gives a nucleus outside every cell to the nearest cell within cellless_nucleus_max_distance_px: the cell grows over the nucleus and over the shortest line between them, so it stays one connected object, and the two are measured together. 'nucleus_only' keeps it as a nucleus without a cell and adds has_cell to the nucleus table. 'grow' draws a new cell around a nucleus that has none, out into the bright cell stain that no other cell holds, at most as far as the median cell radius of the field (needs cell_channel); it never takes pixels of another cell. 'drop' pairs as before; Measure then keeps such a nucleus in the nucleus table with an empty cell_id. Default 'drop'. Alpha.",
     "cellless_nucleus_max_distance_px": "(float) - Farther gives more nuclei a cell but can give one to the wrong cell: the farthest, in pixels, a nucleus outside every cell may lie from a cell for cellless_nuclei 'nearest_cell' to give it to that cell; 1 is touching. Nuclei farther away stay without a cell. Only read when cellless_nuclei is 'nearest_cell'. Default 5.0. Alpha.",
+    "cellless_grow_min_nucleus_px": "(float) - Smaller nuclei are left without a cell: the fewest pixels a nucleus outside every cell may have for cellless_nuclei 'grow' to draw a cell around it. Smaller ones are probably debris and are listed in the pairing record as too_small. Pixels are counted as for merge_small_nuclei_px. Only read when cellless_nuclei is 'grow'. Default 200. Alpha.",
     "extra_nuclei": "(str) - 'keep_all' keeps every nucleus of a cell that holds several, each as its own nucleus row linked to that cell, and the cell row gets nucleus_count, binucleate and nucleus_ids (its nucleus labels joined by ';'), so the cell table stays one row per physical cell. Measure already keeps every nucleus in the nucleus table; 'drop' adds no columns. The same option in OPS keeps the second nucleus the OPS pairing otherwise drops. Default 'drop'. Alpha.",
     "merge_small_nuclei_px": "(float) - Larger merges bigger pieces: a nucleus smaller than this many pixels is merged into the touching nucleus of the same cell (the one it shares the longest border with), so a cut-off fragment is measured with its nucleus instead of as a nucleus of its own. A piece that touches no nucleus of its cell is kept. The same merge runs in OPS and the large-site preset. 300 recovers most fragments seen at full resolution. Default 0 (off). Alpha.",
     "profile_granularity_subsample": "(float) - Sieve each field scaled by this factor for the granularity profiling family, as CellProfiler's image sample size. 0.25, CellProfiler's default, is about 16 times faster than 1.0, which sieves every pixel. Only read when granularity is among profile_features. Default 1.0.",
@@ -7531,7 +7541,7 @@ categories = {
 
     "Timelapse": timelapse_settings,
 
-    "Measurements": ["save_measurements", "calculate_correlation", "profile_features", "cytoskeleton_channels", "profile_optional_families", "profile_granularity_subsample", "profile_outside_rule", "nucleus_fragment_merge", "nucleus_fragment_max_gap_px", "nucleus_fragment_min_solidity", "nucleus_fragment_max_dip", "nucleus_fragment_min_contact_px", "nucleus_fragment_max_valley_dip", "nucleus_fragment_max_area_rel", "cellless_nuclei", "cellless_nucleus_max_distance_px", "extra_nuclei", "merge_small_nuclei_px", "funk_object_features", "zernike", "channel_names", "spatial_measurements", "spatial_neighbor_radius", "bystander_measurements", "bystander_reach_in_diameters", "homogeneity", "homogeneity_distances", "radial_dist", "distance_gaussian_sigma", "tables", "parasite_table", "compartment", "channel_of_interest", "measurement", "filter_by", "exclude", "cell_min_size", "cytoplasm_min_size", "nucleus_min_size", "pathogen_min_size", "cell_max_size", "nucleus_max_size", "pathogen_max_size", "object_distances", "object_distance_maxima", "object_distance_intensity", "merge_edge_pathogen_cells", "spanning_merge", "cell_size_range", "cell_intensity_range", "nucleus_size_range", "nucleus_intensity_range", "pathogen_size_range", "pathogen_intensity_range", "cells_per_well", "target_intensity_min", "field_qc", "field_qc_mad", "field_qc_min_cells", "field_qc_min_objects", "max_vacuoles_per_cell", "control_color_by", "background_mask_channel", "merged_dir", "min_solidity", "background_filters", "exclude_edge_objects", "confounder_filter", "report", "report_tiles_per_condition", "report_tile_size", "report_tile_seed", "report_tile_channels", "report_max_conditions_per_row", "report_layout", "well_qc", "well_qc_mad", "well_qc_measures", "object_qc", "object_qc_mad", "object_qc_measures", "qc_group", "outlier_points", "outlier_points_method", "representative_crops", "representative_crops_n", "x_axis_style", "condition_factors", "factor_order", "bracket_pairs", "max_area_quantile", "bin_labels", "field_qc_max_pathogens_per_cell", "field_qc_columns", "confounder_covariates", "adjust_covariates", "adjust_log_outcome", "nuclei_limit", "pathogen_limit", "remove_highly_correlated", "remove_highly_correlated_features", "remove_low_variance_features"],
+    "Measurements": ["save_measurements", "calculate_correlation", "profile_features", "cytoskeleton_channels", "profile_optional_families", "profile_granularity_subsample", "profile_outside_rule", "nucleus_fragment_merge", "nucleus_fragment_max_gap_px", "nucleus_fragment_min_solidity", "nucleus_fragment_max_dip", "nucleus_fragment_min_contact_px", "nucleus_fragment_max_valley_dip", "nucleus_fragment_max_area_rel", "cellless_nuclei", "cellless_nucleus_max_distance_px", "cellless_grow_min_nucleus_px", "extra_nuclei", "merge_small_nuclei_px", "funk_object_features", "zernike", "channel_names", "spatial_measurements", "spatial_neighbor_radius", "bystander_measurements", "bystander_reach_in_diameters", "homogeneity", "homogeneity_distances", "radial_dist", "distance_gaussian_sigma", "tables", "parasite_table", "compartment", "channel_of_interest", "measurement", "filter_by", "exclude", "cell_min_size", "cytoplasm_min_size", "nucleus_min_size", "pathogen_min_size", "cell_max_size", "nucleus_max_size", "pathogen_max_size", "object_distances", "object_distance_maxima", "object_distance_intensity", "merge_edge_pathogen_cells", "spanning_merge", "cell_size_range", "cell_intensity_range", "nucleus_size_range", "nucleus_intensity_range", "pathogen_size_range", "pathogen_intensity_range", "cells_per_well", "target_intensity_min", "field_qc", "field_qc_mad", "field_qc_min_cells", "field_qc_min_objects", "max_vacuoles_per_cell", "control_color_by", "background_mask_channel", "merged_dir", "min_solidity", "background_filters", "exclude_edge_objects", "confounder_filter", "report", "report_tiles_per_condition", "report_tile_size", "report_tile_seed", "report_tile_channels", "report_max_conditions_per_row", "report_layout", "well_qc", "well_qc_mad", "well_qc_measures", "object_qc", "object_qc_mad", "object_qc_measures", "qc_group", "outlier_points", "outlier_points_method", "representative_crops", "representative_crops_n", "x_axis_style", "condition_factors", "factor_order", "bracket_pairs", "max_area_quantile", "bin_labels", "field_qc_max_pathogens_per_cell", "field_qc_columns", "confounder_covariates", "adjust_covariates", "adjust_log_outcome", "nuclei_limit", "pathogen_limit", "remove_highly_correlated", "remove_highly_correlated_features", "remove_low_variance_features"],
 
     "Illumination Correction": ["illumination_correction", "illumination_model", "illumination_estimator", "illumination_degree", "illumination_dark", "illumination_per_plate", "illumination_max_fields", "illumination_qc", "illumination_on_missing", "illumination_vendor_profile", "illumination_vendor_channel_map", "illumination_nuclear_channel", "illumination_nuclei", "illumination_dark_per_plate", "illumination_block_px", "illumination_fit", "illumination_sigma_px", "illumination_ridge", "illumination_floor", "illumination_centre_cells", "illumination_lookup", "illumination_map_grid", "illumination_centre_offset", "illumination_holdout_n", "illumination_seed", "illumination_validate"],
 
@@ -9572,7 +9582,7 @@ ALPHA_KINDS = ('settings', 'choices', 'widgets', 'apps', 'models',
 ALPHA_FEATURES = {
     1109: {
         'settings': ('ops_genotype_auto', 'ops_err_decoy', 'ops_err_split', 'ops_err_silver',
-                     'ops_auto_reps', 'ops_auto_seed', 'ops_auto_fdr_scale', 'ops_auto_min_silver'),
+                     'ops_auto_reps', 'ops_auto_seed', 'ops_auto_min_silver'),
     },
     1123: {
         'settings': ('ops_cluster_search_enabled', 'ops_cluster_search_inputs', 'ops_cluster_search_methods', 'ops_cluster_search_knn', 'ops_cluster_search_resolutions', 'ops_cluster_search_consensus', 'ops_cluster_search_leaders', 'ops_cluster_search_maps', 'ops_cluster_search_references', 'ops_cluster_search_compartments', 'ops_cluster_search_max_largest', 'ops_cluster_search_f1_keep', 'ops_cluster_search_whiten_epsilon', 'ops_cluster_search_max_genes', 'ops_cluster_search_budget_minutes', 'ops_cluster_search_workers', 'ops_cluster_search_seed', 'ops_cluster_search_apply',),
@@ -10716,7 +10726,7 @@ ALPHA_FEATURES = {
         'settings': ('ops_decode_auto_spot_grid', 'ops_decode_auto_objective',
                      'ops_decode_auto_f_beta', 'ops_decode_auto_unreachable',
                      'ops_prefix_decoy_k', 'ops_prefix_decoy_seed',
-                     'ops_prefix_fdr_scale', 'ops_prefix_min_read_quality',
+                     'ops_prefix_min_read_quality',
                      'ops_prefix_threshold_tuning', 'ops_prefix_fdr_target_pct',
                      'ops_prefix_tuning_grid'),
     },

@@ -85,7 +85,7 @@ _ID_KEYS = ("ops_library", "ops_library_sequence_col", "ops_library_gene_col",
             "ops_quality_min_reads", "ops_prefix_quality_method",
             "ops_random_barcode_control", "ops_control_seed", "ops_prefix_masks",
             "ops_read_threshold", "ops_prefix_decoy_k", "ops_prefix_decoy_seed",
-            "ops_prefix_fdr_scale", "ops_prefix_min_read_quality",
+            "ops_fdr_scale", "ops_prefix_min_read_quality",
             "ops_prefix_threshold_tuning", "ops_prefix_fdr_target_pct",
             "ops_prefix_tuning_grid", "ops_prefix_nearmiss_decoy_k",
             "ops_prefix_fdr_calibration", "ops_never_barcode_k", "ops_never_barcode_seed",
@@ -533,7 +533,7 @@ def _score_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
             class_names=class_names, labelled=labelled,
             n_labelled=n_labelled_of[point["ops_read_compartment"]],
             decoy_k=chosen["ops_prefix_decoy_k"], nearmiss_k=chosen["ops_prefix_nearmiss_decoy_k"],
-            scale=chosen["ops_prefix_fdr_scale"],
+            scale=chosen["ops_fdr_scale"],
             shuffled=shuffled if chosen["ops_prefix_fdr_calibration"] != "none" else None,
             sort=None if point["ops_call_sort"] == "none" else point["ops_call_sort"],
             weighting=weighting)
@@ -737,7 +737,7 @@ def _run_grid_search(settings: Mapping[str, Any], *, settings_path: Optional[str
                                  initargs=(libraries,),
                                  mp_context=multiprocessing.get_context("spawn")) as pool:
             scored = list(pool.map(_score_tile, tasks))
-    k, scale = chosen["ops_prefix_decoy_k"], chosen["ops_prefix_fdr_scale"]
+    k, scale = chosen["ops_prefix_decoy_k"], chosen["ops_fdr_scale"]
     n_points = 1 + sum(1 for p in _grid_points(grid) if p)
     grid_keys = list(_GRID_KEYS)
     lines, timing, pooled = [], [], []
