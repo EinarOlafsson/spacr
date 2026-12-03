@@ -343,7 +343,8 @@ def rule_a_run(tmp_path_factory, request):
     raw = root / "raw"
     raw.mkdir()
     nuclei, codes, centre, tops = base._plate(raw)
-    settings = {"genotype_source": str(raw), "dst_root": str(root / "out"),
+    settings = {"ops_max_failed_field_share": 1.0,  # 1117: the plate cuts 1 of 5 fields on purpose
+                "genotype_source": str(raw), "dst_root": str(root / "out"),
                 "plate": "synthetic", "ops_gpu": False, "n_workers": 1,
                 "ops_decode_threshold_mode": "manual", "ops_decode_preset": "none"}
     library = sorted(set(codes)) + ["TTTT", "GGGG"]

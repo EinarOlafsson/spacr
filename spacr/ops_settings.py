@@ -291,6 +291,13 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ring_require_cell_label": True,
     "ops_ring_core_empty": True,
     "ops_ring_bleed_gate": False,
+    "ops_genotype_auto": False,
+    "ops_err_decoy": True,
+    "ops_err_split": True,
+    "ops_err_silver": True,
+    "ops_auto_reps": 2000,
+    "ops_auto_seed": 1,
+    "ops_auto_min_silver": 100,
     "ops_decode_pixel_fallback": False,
     "ops_pixel_read_gate": True,
     "ops_pixel_percentile": 97.0,
@@ -301,7 +308,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_pixel_min_fraction": 0.6,
     "ops_pixel_quality": 0.2,
     "ops_decoy_library_k": 4,
-    "ops_fdr_scale": 1.268,
+    "ops_fdr_scale": "auto",
     "ops_decode_threshold_mode": "auto",
     "ops_decode_fdr_max": 0.1,
     "ops_decode_auto_grid": None,
@@ -617,7 +624,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_control_seed": 0,
     "ops_prefix_decoy_k": 4,
     "ops_prefix_decoy_seed": 1,
-    "ops_prefix_fdr_scale": 1.0,
     "ops_prefix_min_read_quality": 0.0,
     "ops_prefix_threshold_tuning": "per_well_decoy",
     "ops_prefix_fdr_target_pct": 1.0,
@@ -981,6 +987,13 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ring_require_cell_label": bool,
     "ops_ring_core_empty": bool,
     "ops_ring_bleed_gate": bool,
+    "ops_genotype_auto": bool,
+    "ops_err_decoy": bool,
+    "ops_err_split": bool,
+    "ops_err_silver": bool,
+    "ops_auto_reps": int,
+    "ops_auto_seed": int,
+    "ops_auto_min_silver": int,
     "ops_decode_pixel_fallback": bool,
     "ops_pixel_read_gate": bool,
     "ops_pixel_percentile": (float, int),
@@ -991,7 +1004,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_pixel_min_fraction": (float, int),
     "ops_pixel_quality": (float, int),
     "ops_decoy_library_k": int,
-    "ops_fdr_scale": (float, int),
+    "ops_fdr_scale": (str, float, int),
     "ops_decode_threshold_mode": str,
     "ops_decode_fdr_max": (float, int),
     "ops_decode_auto_grid": (dict, str, type(None)),
@@ -1307,7 +1320,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_control_seed": int,
     "ops_prefix_decoy_k": int,
     "ops_prefix_decoy_seed": int,
-    "ops_prefix_fdr_scale": (float, int),
     "ops_prefix_min_read_quality": (float, int),
     "ops_prefix_threshold_tuning": str,
     "ops_prefix_fdr_target_pct": (float, int),
@@ -1478,6 +1490,10 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_ring_max_reads", "ops_ring_require_cell_label", "ops_ring_core_empty",
         "ops_ring_bleed_gate",
     ],
+    "Auto genotyping α": [
+        "ops_genotype_auto", "ops_err_decoy", "ops_err_split", "ops_err_silver",
+        "ops_auto_reps", "ops_auto_seed", "ops_auto_min_silver",
+    ],
     "Pixel fallback": [
         "ops_decode_pixel_fallback", "ops_pixel_read_gate",
         "ops_pixel_percentile", "ops_pixel_radius", "ops_pixel_ownership",
@@ -1518,7 +1534,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     ],
     "Spacer-prefix FDR & tuning": [
         "ops_random_barcode_control", "ops_control_seed",
-        "ops_prefix_decoy_k", "ops_prefix_decoy_seed", "ops_prefix_fdr_scale",
+        "ops_prefix_decoy_k", "ops_prefix_decoy_seed",
         "ops_prefix_min_read_quality", "ops_prefix_threshold_tuning",
         "ops_prefix_fdr_target_pct", "ops_prefix_tuning_grid",
         "ops_prefix_nearmiss_decoy_k", "ops_prefix_fdr_calibration",
@@ -4096,6 +4112,37 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_ring_bleed_gate":
         "(bool) - Also refuse a ring read whose guide is the read call of "
         "the next-nearest nucleus, a likely bleed read. Default False. Alpha.",
+    "ops_genotype_auto":
+        "(bool) - Capped auto-genotyping (item 1109). After the decode, vote the "
+        "stored field caches again over the read quality floor, the top-share "
+        "gate and the ring margin (on the spacer-prefix path the fewest reads of "
+        "a minority barcode), measure the decoy FDR, the split-read disagreement "
+        "and the silver k0 error of every setting, and report the setting with "
+        "the most single-gene yield whose every error is at or below the smaller "
+        "of its error at its knee and at the defaults. Nothing is applied: the "
+        "choice, the per-setting table and the figure are written to "
+        "results/ops_auto_genotype, and the defaults stay. Turns on "
+        "ops_store_field_cache. Default False. Alpha.",
+    "ops_err_decoy":
+        "(bool) - Auto-genotyping measures and caps the decoy FDR "
+        "(100 x ops_fdr_scale / k x decoy / real calls). Default True. Alpha.",
+    "ops_err_split":
+        "(bool) - Auto-genotyping measures and caps the split-read disagreement "
+        "(needs tile overlaps; absent on the spacer-prefix path). Default True. Alpha.",
+    "ops_err_silver":
+        "(bool) - Auto-genotyping measures the silver k0 error, the share of silver "
+        "cells called as another guide once their own reads are taken away; it caps "
+        "the choice only when its 95 % interval lies beyond the interval of the "
+        "setting the other caps choose. Default True. Alpha.",
+    "ops_auto_reps":
+        "(int) - Bootstrap replicates of the 95 % intervals of auto-genotyping, "
+        "resampling fields. Default 2000. Alpha.",
+    "ops_auto_seed":
+        "(int) - Seed of the auto-genotyping bootstrap. Default 1. Alpha.",
+    "ops_auto_min_silver":
+        "(int) - The fewest silver cells auto-genotyping needs to measure the silver "
+        "k0 error; below it the error is skipped and the report says so. "
+        "Default 100. Alpha.",
     "ops_prefix_bleed_in_recipe":
         "(bool) - Under ops_prefix_quality_method 'recipe_simple', ignore a "
         "minority barcode that has the most reads in a touching cell when "
@@ -4162,7 +4209,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "Automatic and dataset thresholds need 1 or more. The decoys are "
         "shuffled with seed 1. Default 4 (0 before schema 996).",
     "ops_fdr_scale":
-        "(float) - Entered multiplier for the decoy FDR after accounting for decoys per guide. This is the starting scale and fallback when calibration has too little evidence; 'none' keeps it fixed. Values below 1 count as 1. The Funk library reference value is 1.268. Default 1.268.",
+        "(str or float) - The one multiplier of the decoy FDR for both decode paths (item 1129). 'auto' (default) is 1.0: FDR = 100 x decoy calls / (k x real calls), k being the decoys per guide of the run's own decoy library, with no empirical constant. A number overrides it (a wrong real match is then scaled by it). It is the starting scale and fallback when calibration has too little evidence; 'none' calibration keeps it fixed. Values below 1 count as 1. Before schema 1003 the barcode decode used 1.268 and the prefix decode 1.0; older files replay those. Default auto.",
     "ops_decode_threshold_mode":
         "(str) - How the rule (a) decode's thresholds are set. 'manual' "
         "uses the values you enter. 'auto' tunes them well by well from "
@@ -4994,8 +5041,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_prefix_decoy_seed":
         "(int) - Seed of the decoy prefixes (ops_prefix_decoy_k); the same "
         "seed draws the same decoys. Default 1. Alpha.",
-    "ops_prefix_fdr_scale":
-        "(float) - Entered multiplier for the decoy FDR after accounting for decoys per prefix. This is the starting scale and fallback when calibration has too little evidence; 'none' keeps it fixed. Values below 1 count as 1. Default 1. Alpha.",
     "ops_prefix_min_read_quality":
         "(float) - The weakest read the spacer-prefix decode calls cells "
         "from, as its worst cycle's margin between the two brightest bases. "

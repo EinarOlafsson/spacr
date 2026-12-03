@@ -9717,6 +9717,25 @@ def _write_merge_report(destination: str, row: Mapping[str, Any]) -> str:
     return path
 
 
+#: Refinement columns written as float64 whether or not every site was refined (item 1132).
+_PH_REFINED_FLOAT_COLUMNS = ("refined", "refined_inliers", "align_tile_groups")
+
+
+def _ph_refinement_frame(keep: pd.DataFrame, refinements: pd.DataFrame) -> pd.DataFrame:
+    """The phenotype rows with their site refinement, one schema whatever the data (item 1132).
+
+    A site without a refinement row turns the integer refinement columns into
+    float64 (NaN); when every site is refined they stayed int64 and the store
+    routed them to another table (StoreError). They are always float64, as in
+    the wells with an unrefined site.
+    """
+    merged = keep.merge(refinements, on="site", how="left")
+    for name in _PH_REFINED_FLOAT_COLUMNS:
+        if name in merged.columns:
+            merged[name] = merged[name].astype("float64")
+    return merged
+
+
 def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
               destination: str, gpu: bool,
               stage_files=None) -> Dict[str, Any]:
@@ -10052,8 +10071,7 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
                                     and (c in refinements.columns
                                          or str(c).startswith("align_"))])
         _replace_well_rows(db, "ops_phenotype",
-                           keep.merge(refinements, on="site", how="left"),
-                           plate, well)
+                           _ph_refinement_frame(keep, refinements), plate, well)
     report = {
         "cells": int(len(cells)), "merged": int(len(frame)),
         "match_rate": round(len(frame) / max(1, len(cells)), 4),
@@ -17313,7 +17331,8 @@ def _wants_decode_qc(settings: Mapping[str, Any], phases: Sequence[str]) -> bool
     return "decode" in phases and (_flag_or(settings, "ops_decode_qc")
                                    or _flag_or(settings, "ops_genotype_confidence")
                                    or _flag_or(settings, "ops_decode_qc_bleed_panel")
-                                   or _flag_or(settings, "ops_decode_qc_depth_curve"))
+                                   or _flag_or(settings, "ops_decode_qc_depth_curve")
+                                   or _flag_or(settings, "ops_genotype_auto"))
 
 
 def _decoded_wells(db: str, plate: str, wells) -> List[str]:

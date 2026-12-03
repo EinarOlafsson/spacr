@@ -2670,7 +2670,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1002
+SETTINGS_SCHEMA_VERSION = 1003
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2765,6 +2765,9 @@ DEFAULT_CHANGES = {
     # and 'plate' is opt-in (set ops_ph_store_layout to 'plate').
     1001: {'ops_ph_store_layout': 'split', 'ops_ph_merged_export': True},
     1002: {'ops_max_failed_field_share': 1.0},  # item 1117 (renumbered from provisional 1001 at landing; 1001 is item 1077): unreadable fields may be skipped without limit before this
+    # Item 1129 (row 1003): ONE FDR scale. ops_fdr_scale is 'auto' (1.0: FDR = decoys / (k x real)). Files stamped below replay the scale of their path: the
+    # barcode decode 1.268; the prefix decode 1.0, carried as the record-only '_meta_prefix_fdr_scale' (the retired ops_prefix_fdr_scale) that the prefix decode reads.
+    1003: {'ops_fdr_scale': 1.268, '_meta_prefix_fdr_scale': 1.0},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3368,13 +3371,17 @@ def _fold_older_defaults(settings, version, known=None):
         default is inserted, preserving the requested source mode.
     """
     applied = {}
+    if 'ops_prefix_fdr_scale' in settings:
+        # item 1129: the retired prefix scale is read by the prefix decode as the record-only key.
+        legacy = settings.pop('ops_prefix_fdr_scale')
+        settings.setdefault('_meta_prefix_fdr_scale', legacy)
     for changed in sorted(DEFAULT_CHANGES):
         if changed <= int(version):
             continue
         for key, old in DEFAULT_CHANGES[changed].items():
             if key in settings or key in applied:
                 continue
-            if known is not None and key not in known:
+            if known is not None and key not in known and not key.startswith(RECORD_ONLY_PREFIXES):
                 continue
             if (changed == 955 and key == 'randomize'
                     and (known is None or 'ops_ph_tile_batch' not in known)):
@@ -9573,6 +9580,10 @@ ALPHA_KINDS = ('settings', 'choices', 'widgets', 'apps', 'models',
 
 
 ALPHA_FEATURES = {
+    1109: {
+        'settings': ('ops_genotype_auto', 'ops_err_decoy', 'ops_err_split', 'ops_err_silver',
+                     'ops_auto_reps', 'ops_auto_seed', 'ops_auto_min_silver'),
+    },
     1123: {
         'settings': ('ops_cluster_search_enabled', 'ops_cluster_search_inputs', 'ops_cluster_search_methods', 'ops_cluster_search_knn', 'ops_cluster_search_resolutions', 'ops_cluster_search_consensus', 'ops_cluster_search_leaders', 'ops_cluster_search_maps', 'ops_cluster_search_references', 'ops_cluster_search_compartments', 'ops_cluster_search_max_largest', 'ops_cluster_search_f1_keep', 'ops_cluster_search_whiten_epsilon', 'ops_cluster_search_max_genes', 'ops_cluster_search_budget_minutes', 'ops_cluster_search_workers', 'ops_cluster_search_seed', 'ops_cluster_search_apply',),
     },
@@ -10715,7 +10726,7 @@ ALPHA_FEATURES = {
         'settings': ('ops_decode_auto_spot_grid', 'ops_decode_auto_objective',
                      'ops_decode_auto_f_beta', 'ops_decode_auto_unreachable',
                      'ops_prefix_decoy_k', 'ops_prefix_decoy_seed',
-                     'ops_prefix_fdr_scale', 'ops_prefix_min_read_quality',
+                     'ops_prefix_min_read_quality',
                      'ops_prefix_threshold_tuning', 'ops_prefix_fdr_target_pct',
                      'ops_prefix_tuning_grid'),
     },

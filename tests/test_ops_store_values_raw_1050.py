@@ -65,7 +65,8 @@ def runs(tmp_path_factory, request):
     raw.mkdir()
     _nuclei, codes, _centre, _tops = base._plate(raw)
     library = sorted(set(codes)) + ["TTTT", "GGGG"]
-    common = {"genotype_source": str(raw), "plate": "synthetic", "ops_gpu": False,
+    common = {"ops_max_failed_field_share": 1.0,  # 1117: the plate cuts 1 of 5 fields on purpose
+              "genotype_source": str(raw), "plate": "synthetic", "ops_gpu": False,
               "n_workers": 1, "ops_decode_preset": "rule_a_s2",
               "ops_decode_threshold_mode": "manual", "ops_store_field_cache": True}
     outs = {}
