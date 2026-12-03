@@ -2603,8 +2603,6 @@ def _recorded_mask_provenance(db: str, plate: str, destination: str, well: str,
                 return record, store
     from .image_store import _merged_store_path, _store_spacr_attrs
 
-    # Item 1104: the stores record the provenance of every role they hold, so
-    # it is provable without ops_report.json.
     if role.startswith("sbs"):
         stores = [os.path.join(_objects_raw_folder(db), f"{plate}.ome.zarr")]
         if role == "sbs_cells":
@@ -2661,7 +2659,6 @@ def _stored_masks_exist(db: str, plate: str, destination: str, well: str,
         return False
     from .ops_field_store import plate_store_path
 
-    # Item 1077: a plate-layout phenotype store keeps the masks outside the well folder.
     return (os.path.isdir(plate_store_path(destination))
             and bool(_ph_mask_paths(destination, plate, well, settings)))
 
@@ -3331,7 +3328,7 @@ def _objects_window_stored(writer, well: str, index: int, window, canvas,
     try:
         labels = np.asarray(read_labels(writer.path, "nuclei_raw", key=fkey), np.int32)
         gain, area = float(entry["gain"]), int(entry["area"])
-    except Exception:  # an unreadable stored window is segmented again
+    except Exception:
         return None
     if labels.shape != (window.height, window.width):
         return None
@@ -3605,8 +3602,6 @@ def _objects(db: str, plate: str, well: str, cycle_files, reference: int,
          "software": _software_versions(),
          "gpu_deterministic": gpu_deterministic_on(settings)})
                   if ops_setting(settings, "ops_store_raw_masks") else None)
-    # Item 1077: the resume windows are ledger fields of the raw mask store
-    # when it is on, otherwise of a scratch store beside the well folder.
     scratch = (_objects_window_writer(folder, well)
                if folder and raw_writer is None else None)
     window_writer = raw_writer if raw_writer is not None else scratch
@@ -4347,8 +4342,6 @@ def _sbs_store_cells(db: str, plate: str, well: str, options: Mapping[str, Any],
     frame = pd.DataFrame(rows, columns=["plate", "well", "site", "label", "has_cell",
                                         "cell_area_px", "owned"])
     if not rows:
-        # Item 1064: no nuclei in any field gives the empty table with the
-        # dtypes a filled one has (an all-object empty column cannot mask rows).
         frame = frame.astype({"site": np.int64, "label": np.int64, "has_cell": bool,
                               "cell_area_px": np.int64, "owned": bool})
     _replace_well_rows(db, _SBS_CELLS_TABLE, frame, plate, well)
@@ -7359,7 +7352,6 @@ def _ph_store_layout(settings: Mapping[str, Any]) -> str:
     from . import ops_field_store
 
     layout = ops_field_store.ph_store_layout(settings)
-    # ``ops_ph_merged_export`` only acts with the plate layout; read here so a bad value is seen early.
     bool(settings.get("ops_ph_merged_export", False))
     return layout
 
@@ -8272,7 +8264,6 @@ def _ph_measure_table(task: Mapping[str, Any]):
 
     unreadable: list = []
     if task.get("store_field"):
-        # Item 1077: the planes and the masks come from fov.ome.zarr, only the labels asked for.
         found = _ph_stored_field(task["store_field"], task["channels"],
                                  task.get("secondary"), unreadable)
         stack = None if found is None else found[0]
@@ -8679,8 +8670,6 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     label_set = field_store.FOLDER_SET.get(mask_folder, field_store.SET_FINAL)
     plate_store = field_store.plate_store_path(destination)
     if plate_layout:
-        # Item 1077: one fov.ome.zarr per plate; the masks of this well are a
-        # label set of it, and the acquired planes are ingested on first read.
         from .image_store import PlateWriter
 
         mask_writer = PlateWriter(destination, plate, store_path=plate_store, shards=True,
@@ -8820,7 +8809,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     pipelined = bool(segment and measure and settings.get("ops_ph_pipeline"))
     stage_dir = settings.get("ops_ph_stage_dir") or None
     if plate_layout or _ph_in_plate_store(stored_masks.values(), plate_store):
-        stage_dir = None  # the planes are read from fov.ome.zarr, once each
+        stage_dir = None
     streamed = pipelined or bool(stage_dir)
     todo: List[int] = []
     found: Dict[int, str] = {}
@@ -11039,7 +11028,6 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
     for name, table in (("guides", guides), ("genes", genes)):
         outputs[f"{name}_table"] = _ph_output_table(name, plate, tag)
         store_table(db, outputs[f"{name}_table"], table)
-        # The CSV stays as the export people open; nothing reads it back.
         target = os.path.join(destination, f"ops_{name}_{plate}{tag}.csv")
         write_table(table, target, canonicalise=False)
         outputs[f"{name}_csv"] = target
@@ -11595,7 +11583,7 @@ def _ph_merged_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     owned[_ph_edge_labels(cells)] = 2
     image = _ph_image_row(stored, task["channels"], nuclei, cells)
     meta = dict(task["meta"], image=image)
-    if task.get("rows_only"):  # plate layout without the merged/ export (item 1077)
+    if task.get("rows_only"):
         return {"site": task["site"], "cells": int(present.size),
                 "unreadable": unreadable, "image": image}
     if task.get("image_format") == "ome-zarr":
@@ -12483,10 +12471,8 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
     if layout == "wide":
         layouts["cell_wide"] = _PH_TABLE_COMPARTMENTS
     run_id = _ph_tables_run_id(settings, plate, chosen)
-    store._rebuild(folder, [], plate=plate, wells=[])  # the older measurements.db only
+    store._rebuild(folder, [], plate=plate, wells=[])
     for _well in dict.fromkeys(str(w) for w in wells):
-        # Item 1125: only this phase's own tables; the aggregate tables (cells_*,
-        # guides_*, genes_*, funnel_*) hold the genotypes this phase joins.
         store.drop_well_outputs(destination, plate, _well, "ph_tables",
                                 only=[*_PH_TABLE_COMPARTMENTS, "cell_wide", "image"])
     counts: Dict[str, int] = {}
@@ -12508,7 +12494,7 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
         copies += streamed["copies_owned_elsewhere"]
         image_rows = []
         stored_rows = _ph_read_image_rows(db, plate, well)
-        if stored_rows is not None:  # the plate layout (item 1077)
+        if stored_rows is not None:
             metas = [{"site": site, "image": row}
                      for site, row in sorted(stored_rows.items(),
                                              key=lambda item: f"{item[0]}.npz")]
@@ -16419,7 +16405,7 @@ def _revote_cache_index(destination: str, wells) -> Dict[str, Any]:
 
         names = set(os.listdir(destination)) if os.path.isdir(destination) else set()
         store = os.path.join(destination, "decode_cache.zarr")
-        if os.path.isdir(store):  # item 1079: caches in the store
+        if os.path.isdir(store):
             names |= {n for n in os.listdir(store) if os.path.isdir(os.path.join(store, n))}
         chosen = sorted(n for n in names
                         if cache_folder_exists(os.path.join(destination, n, "decode_cache")))
@@ -16431,7 +16417,7 @@ def _revote_cache_index(destination: str, wells) -> Dict[str, Any]:
         folder = os.path.join(destination, well, "decode_cache")
         from .ops_field_cache import field_cache_sites
 
-        sites = field_cache_sites(folder)  # store groups and legacy site*.npz (item 1079)
+        sites = field_cache_sites(folder)
         if not sites:
             raise FileNotFoundError(
                 f"well {well}: ops_decode_revote reads the field caches in {folder}, "
@@ -16782,9 +16768,6 @@ def run_ops(settings: Mapping[str, Any], *,
     if out_acquisitions is not None:
         out["ph_acquisitions"] = out_acquisitions
     if "ph_flatfield" in phases:
-        # Item 1100: two lanes of one plate share the maps folder; the build
-        # (or the reuse check) runs under the folder's lock, so the second
-        # lane reuses what the first wrote instead of failing on it.
         with _report_lock(_ph_flat_folder(settings, destination) + ".lock"):
             out["ph_flatfield"] = _ph_flatfield(plate, chosen, phenotype_index,
                                                 settings, destination, db)
@@ -16950,7 +16933,6 @@ def run_ops(settings: Mapping[str, Any], *,
                 db, plate, well, phenotype_index.get(well) or {}, settings,
                 destination)
         if "ph_flatfield" in out:
-            # Only the wells of this run (``chosen``) get the record.
             report["ph_flatfield"] = _flat_record(out["ph_flatfield"])
         report["provenance"] = _well_provenance(settings, phases, report)
         report["seconds"] = round(time.perf_counter() - started, 1)
@@ -17144,9 +17126,6 @@ def _well_provenance(settings: Mapping[str, Any], phases: Sequence[str],
     ran = _run_provenance(settings, made)
     stamp = (report.get("decode") or {}).get("revote")
     if stamp:
-        # Item 1103: a revote calls the fields again and makes no masks, so
-        # every role an earlier run recorded stays as it was; only the stamp
-        # is added.
         block["revote"] = stamp
     elif ("decode" in phases or "sbs_cells" in phases) and not cells:
         models.pop("sbs_cells", None)
