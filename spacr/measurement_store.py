@@ -1116,7 +1116,14 @@ def exists(db_path: Any) -> bool:
     """
     from . import store
 
-    if _file(db_path) is not None or legacy_database(db_path) is not None:
+    if _file(db_path) is not None:
+        return True
+    path = os.path.abspath(os.path.expanduser(os.fspath(db_path)))
+    if path.endswith('.db') and os.path.basename(path) != LEGACY_NAME:
+        # A database file of another name names only itself: an absent one
+        # is not the measurements.db or store that happens to sit beside it.
+        return False
+    if legacy_database(db_path) is not None:
         return True
     return os.path.isfile(os.path.join(project_of(db_path), store.CATALOG))
 
