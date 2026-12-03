@@ -38,9 +38,31 @@ def _choose(monkeypatch, value):
     monkeypatch.setattr(preferences, "get_default_graph_type",
                         lambda shape: value, raising=False)
 
-#: What `spacrGraph` will actually draw, from its own error message.
+#: What `spacrGraph` will actually draw, from its own error message, plus
+#: ``auto`` -- the automatic graph type the shared graph style (9510143823)
+#: added to ``graph_types``, which spacrGraph draws as its automatic
+#: condition view.
 DRAWABLE = {"bar", "violin", "jitter", "box", "jitter_box", "jitter_bar",
-            "line"}
+            "line", "auto"}
+
+
+def test_the_automatic_type_is_one_spacrgraph_draws():
+    """A user whose default graph type is "Automatic" gets a QC figure, not
+    ``Unknown graph type: auto`` from the regression run."""
+    import numpy as np
+    import pandas as pd
+    import matplotlib.pyplot as plt
+
+    from spacr.plot import spacrGraph
+
+    frame = pd.DataFrame({"plateID": ["p1"] * 5 + ["p2"] * 5,
+                          "cell_count": np.arange(10, dtype=float)})
+    graph = spacrGraph(frame, "plateID", "cell_count", graph_type="auto")
+    graph.create_plot()
+    try:
+        assert graph.get_figure().axes[0].patches, "the automatic view drew nothing"
+    finally:
+        plt.close("all")
 
 
 def test_a_user_who_chose_nothing_sees_what_they_saw_before(monkeypatch):
