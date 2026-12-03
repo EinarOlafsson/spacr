@@ -37324,7 +37324,7 @@ Read by ``search_options``, ``ops_defaults``.
 ops_cluster_search_inputs
 -------------------------
 
-(list) - The profile versions that are clustered: 'whitened' (the PCs whitened on the control rows, Brieflow's recipe), 'rescaled_whitened' (every feature centred and scaled on the control rows before the PCA, then whitened), 'top50' (the first 50 whitened PCs), 'pca99' (the Brieflow rule: PCs keeping 99 % of the variance, not whitened) and 'raw' (the profile columns centred and scaled on the control rows, no PCA). A name that is not built is skipped and recorded. Default ['whitened', 'pca99', 'rescaled_whitened', 'top50'] (ParaScape searches both the whitened and the unwhitened 99 % PCA). Alpha.
+(list) - The profile versions that are clustered: 'whitened' (the PCs whitened on the control rows, Brieflow's recipe), 'rescaled_whitened' (every feature centred and scaled on the control rows before the PCA, then whitened), 'top50' (the first 50 whitened PCs), 'pca99' (the Brieflow rule: PCs keeping 99 % of the variance, not whitened) and 'raw' (the profile columns centred and scaled on the control rows, no PCA). An unbuilt name is skipped and recorded. Default ['whitened', 'pca99', 'rescaled_whitened', 'top50'] (ParaScape searches both the whitened and the unwhitened 99 % PCA). Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
