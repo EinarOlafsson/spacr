@@ -1619,6 +1619,20 @@ if app_key == "mask":
     assert not pairing_1024 & recognized_arrivals
     assert not pairing_1024 & set(variants)
     recognized_arrivals |= pairing_1024
+    # Items 1107 (0224728a45: shared_cell_split, shared_cell_split_min_nucleus_px)
+    # and 1130b (e96becf4eb: cellless_grow_min_nucleus_px), resolved by Measure
+    # and External Masks: six new claims, each the resolved default (none is in
+    # `variants`); diffed against the census at 609f49c63c, nothing left the
+    # set, so the census of everything else stays 1005.
+    split_defaults = {"shared_cell_split": "off", "shared_cell_split_min_nucleus_px": 200,
+                      "cellless_grow_min_nucleus_px": 200}
+    split_1107 = {(app, key) for app in ("measure", "external_masks") for key in split_defaults}
+    assert split_1107 <= compared_pairs
+    assert not split_1107 & recognized_arrivals
+    assert not split_1107 & set(variants)
+    for app, key in split_1107:
+        assert resolve_default_settings(app)[key] == split_defaults[key]
+    recognized_arrivals |= split_1107
     assert comparisons - len(recognized_arrivals) == 1005
     census_508 = json.loads((Path(__file__).parent / 'data' / 'release_contracts' /
                              '508_default_claim_census_2026-09-25.json').read_text(encoding="utf-8"))
