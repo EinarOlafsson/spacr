@@ -927,7 +927,8 @@ _STATUS_CENTROIDS = ("nucleus_linked", "linked")
 _DERIVED_OWNER_COLUMNS = ("component", "n_copies", "owner_field",
                           "owner_label", "is_owner", "owned_area_share",
                           "centre_distance_px", "nearest_field",
-                          "owner_fallback", "owner_status")
+                          "owner_fallback", "owner_status",
+                          "nearest_missed_reason")
 
 #: Distances, in well pixels, closer than this are a tie (item 1137).
 _OWNER_TIE_PX = 1e-6
@@ -965,6 +966,48 @@ def _field_owner_centroid(value) -> str:
             "ops_cross_field_owner_centroid must be one of {rules}; got "
             "{value}", rules=list(_FIELD_OWNER_CENTROIDS), value=centroid))
     return centroid
+
+
+def _linked_centroids(cells, component, centroid: str = "nucleus_linked"):
+    """One stitched centroid per physical cell, the point the owner rule measures.
+
+    The one implementation of the linked centroid (items 1026, 1137b),
+    shared by :func:`_nearest_centre_keys` and the nearest-missed check
+    (:func:`_mark_cellless_nucleus`, item 1139).
+
+    :param cells: one row per copy with ``well_y``, ``well_x`` and
+        ``whole``; ``nucleus_whole`` for ``'nucleus_linked'``, every nucleus
+        counting as uncut without it.
+    :param component: the physical cell of every copy, numbered from 0.
+    :param centroid: ``'nucleus_linked'`` (the mean of the copies whose
+        nucleus is not cut by its field edge) or any other rule of
+        :data:`_FIELD_OWNER_CENTROIDS` (the mean of the whole copies).
+    :returns: a ``(cells, 2)`` array indexed by component; a cell with no
+        chosen copy gets the mean of all its copies, NaN when it has none.
+    """
+    points = cells[["well_y", "well_x"]].to_numpy(float).reshape(-1, 2)
+    component = np.asarray(component, np.int64)
+    whole = np.asarray(cells["whole"], bool)
+    count = int(component.max()) + 1 if component.size else 0
+
+    def mean_of(chosen):
+        """The mean point of the chosen copies of every cell (NaN for none)."""
+        sums = np.zeros((count, 2))
+        np.add.at(sums, component[chosen], points[chosen])
+        size = np.bincount(component[chosen], minlength=count)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            return sums / size[:, None]
+
+    if centroid == "nucleus_linked":
+        uncut = (np.asarray(cells["nucleus_whole"], bool)
+                 if "nucleus_whole" in cells else np.ones(len(whole), bool))
+        linked = mean_of(uncut)
+    else:
+        linked = mean_of(whole)
+    none_whole = ~np.isfinite(linked[:, 0])
+    if none_whole.any():
+        linked[none_whole] = mean_of(np.ones(len(whole), bool))[none_whole]
+    return linked
 
 
 def _nearest_centre_keys(cells, component, centres: Mapping[int,
@@ -1012,26 +1055,8 @@ def _nearest_centre_keys(cells, component, centres: Mapping[int,
     from scipy.spatial import cKDTree
 
     component = np.asarray(component, np.int64)
-    whole = np.asarray(cells["whole"], bool)
     count = int(component.max()) + 1 if component.size else 0
-
-    def mean_of(chosen):
-        """The mean point of the chosen copies of every cell (NaN for none)."""
-        sums = np.zeros((count, 2))
-        np.add.at(sums, component[chosen], points[chosen])
-        size = np.bincount(component[chosen], minlength=count)
-        with np.errstate(invalid="ignore", divide="ignore"):
-            return sums / size[:, None]
-
-    if centroid == "nucleus_linked":
-        uncut = (np.asarray(cells["nucleus_whole"], bool)
-                 if "nucleus_whole" in cells else np.ones(len(whole), bool))
-        linked = mean_of(uncut)
-    else:
-        linked = mean_of(whole)
-    none_whole = ~np.isfinite(linked[:, 0])
-    if none_whole.any():
-        linked[none_whole] = mean_of(np.ones(len(whole), bool))[none_whole]
+    linked = _linked_centroids(cells, component, centroid)
     mine = linked[component]
     key = np.hypot(mine[:, 0] - centre[:, 0], mine[:, 1] - centre[:, 1])
     field_ids = np.array(sorted(int(s) for s in centres), np.int64)
@@ -1284,8 +1309,16 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
         physical cell exactly one status: ``'owned'``, or, for an edge
         exclusion whose copies are all cut by their field edge and which
         no copy owns, ``'cut_single'`` (one copy) or ``'cut_everywhere'``
-        (two or more). ``'linked_970'`` and ``'per_copy'`` reproduce
-        earlier runs and write neither column.
+        (two or more). Since item 1139 an owned cell whose owner is not
+        ``nearest_field`` (``owner_fallback``, with a ``nearest_field``)
+        has ``owner_status`` ``'nearest_missed'``, its owner unchanged, and
+        ``nearest_missed_reason`` (None for every other cell) says why:
+        ``'cut'`` when the nearest field holds a copy cut by its field
+        edge, ``'no_copy'`` when it holds none; the run and the re-own
+        command refine ``'no_copy'`` to ``'cellless_nucleus'`` from the
+        stored masks (:func:`_mark_cellless_nucleus`).
+        ``'linked_970'`` and ``'per_copy'`` reproduce earlier runs and
+        write none of these columns.
     """
     import pandas as pd
 
@@ -1354,14 +1387,79 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
             cells["owner_field"].to_numpy(float)
             != cells["nearest_field"].to_numpy(float))
         single = cells["n_copies"].to_numpy() == 1
-        cells["owner_status"] = np.where(
+        status = np.where(
             owned, "owned", np.where(single, "cut_single", "cut_everywhere"))
+        # Item 1139 (stage A, catch only): an owned cell whose owner is not
+        # the field nearest its linked centroid is flagged, owner unchanged.
+        nearest = cells["nearest_field"].to_numpy(np.int64)
+        missed = cells["owner_fallback"].to_numpy(bool) & (nearest >= 0)
+        held = pd.MultiIndex.from_arrays(
+            [cells["component"].to_numpy(np.int64), nearest]).isin(
+            pd.MultiIndex.from_arrays(
+                [cells["component"].to_numpy(np.int64),
+                 cells["site"].to_numpy(np.int64)]))
+        cells["owner_status"] = np.where(missed, "nearest_missed", status)
+        cells["nearest_missed_reason"] = pd.Series(
+            np.where(missed, np.where(held, "cut", "no_copy"), None),
+            dtype=object)
     if "area" in cells:
         owner_area = cells.loc[cells["is_owner"]].set_index("component")[
             "area"]
         cells["owned_area_share"] = cells["area"] / cells["component"].map(
             owner_area)
     cells.attrs["refused_edges"] = int(refused)
+    return cells
+
+
+#: The reasons an owned cell's owner is not the field nearest it (item
+#: 1139): that field holds a copy cut by its field edge, holds no copy, or
+#: holds the cell's nucleus with no cell paired to it (its cell was not
+#: segmented there, and the pairing left the nucleus out).
+_NEAREST_MISSED_REASONS = ("cut", "no_copy", "cellless_nucleus")
+
+
+def _mark_cellless_nucleus(cells, probe, centroid: str = "nucleus_linked"):
+    """Refine ``'no_copy'`` to ``'cellless_nucleus'`` where the nearest field
+    holds the cell's nucleus without a cell (item 1139, stage A).
+
+    :param cells: a table of :func:`_assign_field_owners` with ``whole``
+        (and ``nucleus_whole`` for ``'nucleus_linked'``) still in it.
+    :param probe: ``probe(site, points)``: for well ``(y, x)`` points in one
+        field, one value per point: True (that field holds a nucleus there
+        that the pairing left without a cell), False (it does not), None
+        (its stored data cannot tell); or None for every point. Undecided
+        cells stay ``'no_copy'``.
+    :param centroid: the centroid rule the owners were named with
+        (:func:`_linked_centroids`).
+    :returns: ``cells``, changed in place; ``attrs["nearest_missed_probe"]``
+        counts the cells ``checked`` and those ``undecided`` (no evidence).
+    """
+    checked = undecided = 0
+    if "nearest_missed_reason" in cells:
+        reason = cells["nearest_missed_reason"]
+        rows = np.flatnonzero(reason.eq("no_copy").to_numpy())
+        if rows.size:
+            component = cells["component"].to_numpy(np.int64)
+            linked = _linked_centroids(cells, component, centroid)
+            first = cells.iloc[rows].drop_duplicates("component")
+            for site, group in first.groupby("nearest_field"):
+                ids = group["component"].to_numpy(np.int64)
+                found = probe(int(site), linked[ids])
+                checked += int(ids.size)
+                if found is None:
+                    undecided += int(ids.size)
+                    continue
+                found = np.asarray(found, object).reshape(-1)
+                undecided += int(sum(v is None for v in found))
+                hit = ids[np.array([v is not None and bool(v)
+                                    for v in found], bool)]
+                if hit.size:
+                    mark = np.isin(component, hit) & reason.eq(
+                        "no_copy").to_numpy()
+                    cells.loc[mark, "nearest_missed_reason"] = (
+                        "cellless_nucleus")
+    cells.attrs["nearest_missed_probe"] = {"checked": checked,
+                                           "undecided": undecided}
     return cells
 
 

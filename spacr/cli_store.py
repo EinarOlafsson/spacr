@@ -195,14 +195,21 @@ def _run_other(args) -> int:
         return _emit(args, result, lines)
     if command == "reown-fields":
         verb = "would change" if result["dry_run"] else "changed"
-        lines = [f"{p['plate']}/{p['well']}: {verb} {p['owners_changed']} of "
-                 f"{p['physical_cells']} owners; {p['cells_without_owner']} "
-                 f"cells without an owner"
-                 for p in result["wells"]]
+        lines = []
+        for p in result["wells"]:
+            lines.append(f"{p['plate']}/{p['well']}: {verb} {p['owners_changed']} of "
+                         f"{p['physical_cells']} owners; {p['cells_without_owner']} "
+                         f"cells without an owner")
+            lines.append(p["summary"])
         lines.append(f"{verb} {result['owners_changed']} owners "
                      f"(rule {result['rule']}, centroid "
                      f"{result['owner_centroid']})"
                      + ("; nothing written" if result["dry_run"] else ""))
+        if args.json:
+            # Item 1139: the per-well status line also reaches a JSON run,
+            # on stderr so stdout stays one JSON document.
+            for p in result["wells"]:
+                print(p["summary"], file=sys.stderr)
         return _emit(args, result, lines)
     if command == "ui":
         text = " ".join(result["command"])

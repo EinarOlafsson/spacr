@@ -14846,12 +14846,152 @@ def _ph_cross_field_table(cells, plate: str, well: str, rule: str):
                "owned_area_share", "well_y", "well_x", "centre_distance_px",
                "owner_rule"]
     columns += [c for c in ("nearest_field", "owner_fallback", "owner_status",
+                            "nearest_missed_reason",
                             "nucleus_touches_field_edge") if c in cells]
     cells = cells[columns]
     cells.insert(0, "well", well)
     cells.insert(0, "plate", plate)
     cells.attrs.update(attrs)
     return cells
+
+
+def _ph_cellless_probe(destination: str, plate: str, well: str,
+                       settings: Mapping[str, Any], transforms: Mapping[int, Any],
+                       radius: float):
+    """A ``probe`` for :func:`spacr.ops_merge._mark_cellless_nucleus` from the
+    stored phenotype masks of one well (item 1139, stage A).
+
+    Only the masks of the fields asked about are read, never segmented
+    again. In a field, the nucleus nearest each point within ``radius``
+    field pixels is taken from ``nuclei_raw`` (the masks before pairing,
+    kept with ``ops_store_raw_masks``) or, without it, from the paired
+    ``nuclei`` (which hold a nucleus without a cell only with
+    ``ops_ph_cellless_nuclei`` ``'nucleus_only'``); it is a cellless
+    nucleus when the paired ``cells`` cover under half its pixels. With
+    the default ``'drop'`` and no raw masks the dropped nucleus is stored
+    nowhere, so from paired masks alone a point without a nucleus is
+    undecided (None), not False.
+
+    :param destination: the run folder.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param settings: read for the mask layout (:func:`_ph_mask_paths`).
+    :param transforms: ``{site: field-to-well transform}``.
+    :param radius: the search radius, in field pixels.
+    :returns: ``(probe, evidence)``; ``probe(site, points)`` gives True,
+        False or None per point; ``evidence`` counts the fields read by
+        what they held: ``nuclei_raw``, ``paired_masks`` (no raw masks) and
+        ``none`` (no masks).
+    """
+    from .ops_field_store import read_ph_masks
+
+    try:
+        paths = _ph_mask_paths(destination, plate, well, settings)
+    except (OSError, ValueError, KeyError):
+        paths = {}
+    evidence = {"nuclei_raw": 0, "paired_masks": 0, "none": 0}
+
+    def probe(site: int, points):
+        """Per well point: True where field ``site`` holds a nucleus without
+        a cell; with raw masks False where it holds none or a paired one;
+        None where its stored masks cannot tell (paired masks only)."""
+        path = paths.get(int(site))
+        masks = (read_ph_masks(path, names=["nuclei_raw", "nuclei", "cells"])
+                 if path is not None and int(site) in transforms else {})
+        nuclei = masks.get("nuclei_raw", masks.get("nuclei"))
+        cells = masks.get("cells")
+        if nuclei is None or cells is None:
+            evidence["none"] += 1
+            return None
+        raw = "nuclei_raw" in masks
+        evidence["nuclei_raw" if raw else "paired_masks"] += 1
+        local = _ph_to_field(np.asarray(points, float).reshape(-1, 2),
+                             transforms[int(site)])
+        reach = int(np.ceil(radius))
+        # Without raw masks a dropped nucleus leaves no trace: undecided.
+        found = np.full(len(local), False if raw else None, object)
+        for index, (row, col) in enumerate(local):
+            if not (np.isfinite(row) and np.isfinite(col)):
+                found[index] = None
+                continue
+            r, c = int(round(row)), int(round(col))
+            top, left = max(r - reach, 0), max(c - reach, 0)
+            window = nuclei[top:r + reach + 1, left:c + reach + 1]
+            yy, xx = np.nonzero(window)
+            if not yy.size:
+                continue
+            gap = np.hypot(yy + top - row, xx + left - col)
+            if gap.min() > radius:
+                continue
+            label = window[yy[gap.argmin()], xx[gap.argmin()]]
+            body = nuclei == label
+            alone = float((cells[body] > 0).mean()) < 0.5
+            # From paired masks a paired nucleus near the point may be a
+            # neighbour's while this cell's was dropped: only True decides.
+            found[index] = True if alone else (False if raw else None)
+        return found
+
+    return probe, evidence
+
+
+def _ph_flag_cellless_nearest(cells, destination: str, plate: str, well: str,
+                              options: Mapping[str, Any],
+                              transforms: Mapping[int, Any],
+                              settings: Mapping[str, Any]) -> None:
+    """Refine the ``'no_copy'`` nearest-missed cells of one well to
+    ``'cellless_nucleus'`` from its stored masks (item 1139, stage A).
+
+    The one step the ``ph_ownership`` phase and the re-own command share:
+    :func:`spacr.ops_merge._mark_cellless_nucleus` with
+    :func:`_ph_cellless_probe`. Writes ``attrs["nearest_missed_evidence"]``
+    (``nuclei_raw``, ``paired_masks``, ``none``: the fields read, by what
+    they held; ``checked`` and ``undecided``: the cells probed and those
+    the stored data could not decide, which stay ``'no_copy'``).
+
+    :param cells: :func:`spacr.ops_merge._assign_field_owners` output with
+        ``whole`` still in it; changed in place.
+    :param destination: the run folder.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param options: :func:`_ph_cross_field_options` (``centroid``,
+        ``radius``).
+    :param transforms: ``{site: field-to-well transform}`` of every placed
+        field.
+    :param settings: the OPS settings, read for the mask layout.
+    """
+    from .ops_merge import _mark_cellless_nucleus
+
+    if "nearest_missed_reason" not in cells:
+        return
+    probe, evidence = _ph_cellless_probe(destination, plate, well, settings,
+                                         transforms, options["radius"])
+    _mark_cellless_nucleus(cells, probe, options["centroid"])
+    cells.attrs["nearest_missed_evidence"] = {
+        **evidence, **cells.attrs.pop("nearest_missed_probe", {})}
+
+
+def _ph_owner_status_line(well: str, counts: Mapping[str, Any]) -> str:
+    """One summary line of a well's owner statuses (item 1139).
+
+    :param well: the well (or ``plate/well``) name.
+    :param counts: :func:`_ph_cross_field_counts` of the well.
+    :returns: the physical cells by ``owner_status`` and the nearest-missed
+        cells by reason, with what the cellless check could read.
+    """
+    if "cells_owned" not in counts:
+        return f"{well}: no owner statuses (centroid rule without them)"
+    seen = counts.get("nearest_missed_evidence") or {}
+    return (f"{well}: {counts['physical_cells']} cells; owned "
+            f"{counts['cells_owned']}, cut_single {counts['cells_cut_single']}"
+            f", cut_everywhere {counts['cells_cut_everywhere']}, "
+            f"nearest_missed {counts['cells_nearest_missed']} (cut "
+            f"{counts.get('nearest_missed_cut', 0)}, no_copy "
+            f"{counts.get('nearest_missed_no_copy', 0)}, cellless_nucleus "
+            f"{counts.get('nearest_missed_cellless_nucleus', 0)}); "
+            f"cellless check read {seen.get('nuclei_raw', 0)} fields with "
+            f"nuclei_raw, {seen.get('paired_masks', 0)} with paired masks "
+            f"only, {seen.get('none', 0)} without masks; "
+            f"{seen.get('undecided', 0)} cells undecided")
 
 
 def _ph_cross_field_counts(cells) -> Dict[str, Any]:
@@ -14861,7 +15001,7 @@ def _ph_cross_field_counts(cells) -> Dict[str, Any]:
     :returns: copies, physical cells, owned cells and the ways a cell was
         owned.
     """
-    from .ops_merge import _owner_counts
+    from .ops_merge import _NEAREST_MISSED_REASONS, _owner_counts
 
     physical, owned, unowned = _owner_counts(cells)
     owners = cells.loc[cells["is_owner"]]
@@ -14877,8 +15017,16 @@ def _ph_cross_field_counts(cells) -> Dict[str, Any]:
                                     if "owner_fallback" in cells else None),
         **({f"cells_{status}": int(cells.drop_duplicates("component")[
             "owner_status"].eq(status).sum())
-            for status in ("cut_single", "cut_everywhere")}
+            for status in ("owned", "cut_single", "cut_everywhere",
+                           "nearest_missed")}
            if "owner_status" in cells else {}),
+        **({f"nearest_missed_{reason}": int(cells.drop_duplicates(
+            "component")["nearest_missed_reason"].eq(reason).sum())
+            for reason in _NEAREST_MISSED_REASONS}
+           if "nearest_missed_reason" in cells else {}),
+        **({"nearest_missed_evidence": cells.attrs[
+            "nearest_missed_evidence"]}
+           if "nearest_missed_evidence" in cells.attrs else {}),
         "edges_refused_two_copies_in_one_field": int(
             cells.attrs.get("refused_edges", 0)),
         "components_with_two_copies_in_one_field": int(cells.loc[
@@ -14927,7 +15075,8 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
 
     destination = os.path.abspath(destination)
     db = db or os.path.join(destination, "measurements.db")
-    options = _ph_cross_field_options(ops_defaults(dict(settings or {})))
+    run_settings = ops_defaults(dict(settings or {}))
+    options = _ph_cross_field_options(run_settings)
     if wells is None:
         prefix = os.path.join(destination, "ops_cross_field_")
         wells = sorted(
@@ -14991,6 +15140,10 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
             _ph_field_record_transform(r),
             (int(r["field_height"]), int(r["field_width"])))
             for r in placed.to_dict("records") if int(r["site"]) in sites}
+        # Item 1139: the nearest field may hold no copy, so every placed
+        # field's transform is kept for the cellless-nucleus probe.
+        transforms = {int(r["site"]): _ph_field_record_transform(r)
+                      for r in placed.to_dict("records")}
         missing = sites - set(centres)
         if missing:
             raise ValueError(f"well {well}: fields {sorted(missing)[:5]} have "
@@ -14998,6 +15151,8 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
         owned = _assign_field_owners(copies, edges, rule=options["rule"],
                                      centres=centres,
                                      centroid=options["centroid"])
+        _ph_flag_cellless_nearest(owned, destination, plate, well,
+                                  options, transforms, run_settings)
         owned["touches_field_edge"] = copies["touches_field_edge"].to_numpy()
         if "nucleus_whole" in owned:
             owned["nucleus_touches_field_edge"] = ~owned[
@@ -15012,9 +15167,12 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
         changed = int(table.loc[moved, "component"].nunique())
         if not dry_run:
             write_table(table, path, canonicalise=False)
+        counts = _ph_cross_field_counts(table)
         parts.append({"well": well, "plate": plate,
-                      "owners_changed": changed,
-                      **_ph_cross_field_counts(table), "table": path})
+                      "owners_changed": changed, **counts,
+                      "summary": _ph_owner_status_line(f"{plate}/{well}",
+                                                       counts),
+                      "table": path})
     return {"destination": destination, "dry_run": bool(dry_run),
             "rule": options["rule"], "owner_centroid": options["centroid"],
             "wells": parts,
@@ -15193,6 +15351,10 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
         fields, metric=options["metric"], min_overlap=options["min_overlap"],
         rule=options["rule"], radius=options["radius"], load=load, log=log,
         centroid=options["centroid"])
+    _ph_flag_cellless_nearest(
+        cells, destination, plate, well, options,
+        {int(r["site"]): _ph_field_record_transform(r)
+         for r in placed.to_dict("records")}, settings)
     edge = passed.set_index(["site", "label"])["touches_field_edge"]
     cells["touches_field_edge"] = _ph_touches_edge(edge.reindex(
         pd.MultiIndex.from_arrays([cells["site"], cells["label"]])))
@@ -15216,6 +15378,7 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
     _say(tr("{well} ph_ownership: {cells} copies are {physical} cells",
             well=well, cells=report["cells"],
             physical=report["physical_cells"]))
+    _say(_ph_owner_status_line(well, report))
     return report
 
 

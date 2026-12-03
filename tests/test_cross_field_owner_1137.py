@@ -74,9 +74,11 @@ def _one_owner_per_component(owned):
     per = owned.groupby("component").agg(
         owners=("is_owner", "sum"), status=("owner_status", "nunique"),
         first=("owner_status", "first"))
+    # Item 1139: 'nearest_missed' is owned too (owner unchanged, flagged).
+    has_owner = per["first"].isin(["owned", "nearest_missed"])
     return bool(((per.status == 1)
-                 & (per.owners == (per["first"] == "owned").astype(int))
-                 & per["first"].isin(["owned", "cut_single",
+                 & (per.owners == has_owner.astype(int))
+                 & per["first"].isin(["owned", "nearest_missed", "cut_single",
                                       "cut_everywhere"])).all())
 
 
@@ -140,6 +142,9 @@ def test_a_nearest_field_without_a_copy_is_a_flagged_fallback():
     assert owned["owner_fallback"].all()
     assert set(owned["owner_field"].astype(int)) == {1}  # tie to the lower
     assert _one_owner_per_component(owned)
+    # Item 1139: caught, owner unchanged, field 3 holds no copy.
+    assert set(owned["owner_status"]) == {"nearest_missed"}
+    assert set(owned["nearest_missed_reason"]) == {"no_copy"}
 
 
 def test_cut_cells_are_edge_exclusions_with_a_status():

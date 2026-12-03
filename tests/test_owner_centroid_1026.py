@@ -120,7 +120,10 @@ def test_a_copy_cut_by_its_field_edge_still_never_owns():
         if centroid in FO._STATUS_CENTROIDS:
             # Item 1137b: an edge exclusion, counted by its status.
             assert (cut_everywhere.owner_status == "cut_everywhere").all()
-            assert (first.owner_status == "owned").all()
+            # Item 1139: owned, but not by the nearest field, whose copy
+            # is cut by its field edge.
+            assert (first.owner_status == "nearest_missed").all()
+            assert (first.nearest_missed_reason == "cut").all()
             assert first.owner_fallback.all()
     linked = FO._assign_field_owners(cells, edges, centres=centres)
     first = linked[linked.label == 1]
