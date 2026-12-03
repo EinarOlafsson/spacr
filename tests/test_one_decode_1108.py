@@ -84,10 +84,16 @@ def test_prefix_settings_read_ops_defaults_1108():
 
     chosen = P.prefix_settings({"ops_library": "Barcodes.csv"})
     for key, value in chosen.items():
-        if key in ("ops_library", "ops_prefix_threshold_tuning", "ops_prefix_fdr_calibration"):
+        if key in ("ops_library", "ops_prefix_threshold_tuning", "ops_prefix_fdr_calibration",
+                   "ops_fdr_scale", "ops_fdr_scale_derivation"):
             continue
         declared = OPS_DEFAULTS[key]
         assert value == declared or (value in (None, "", []) and declared in (None, "", [])), key
+    # item 1129 (815d8e4b5b): the FDR scale is resolved, 'auto' giving its number and derivation
+    from spacr.ops_decode import fdr_scale_resolution
+    resolved = fdr_scale_resolution({"ops_fdr_scale": OPS_DEFAULTS["ops_fdr_scale"]}, "prefix")
+    assert chosen["ops_fdr_scale"] == resolved["scale"]
+    assert chosen["ops_fdr_scale_derivation"]["mode"] == resolved["mode"]
     # the two settings whose partial-mapping fallback the tests of items 944 to 967 pin
     assert chosen["ops_prefix_threshold_tuning"] == "none"
     assert chosen["ops_prefix_fdr_calibration"] == "none"
