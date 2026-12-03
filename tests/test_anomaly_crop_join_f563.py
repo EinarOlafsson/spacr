@@ -69,8 +69,11 @@ def test_full_identity_order_indices_and_read_only_database(tmp_path, monkeypatc
     pd.testing.assert_frame_equal(frame, original)
     assert result.attrs == original.attrs
     assert hashlib.sha256(db.read_bytes()).hexdigest() == before
-    assert len(calls) == 1
-    assert calls[0][0][0].endswith('?mode=ro') and calls[0][1]['uri'] is True
+    # Every connection is read-only. Since d45107be7c the join reads through
+    # store.read_frame, which may open a legacy .db more than once.
+    assert calls
+    assert all(args[0].endswith('?mode=ro') and kwargs['uri'] is True
+               for args, kwargs in calls)
 
 
 def test_duplicates_same_path_collapse_conflicts_do_not_choose(tmp_path, caplog):
