@@ -249,7 +249,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_cross_field_min_overlap": 0.5,
     "ops_cross_field_policy": 'owner_only',
     "ops_cross_field_rule": 'nearest_centre',
-    "ops_cross_field_owner_centroid": 'linked',
+    "ops_cross_field_owner_centroid": 'nucleus_linked',
     "ops_owner_link_inherit": 'inherit_nn',
     "ops_cross_field_radius_px": 24.0,
     "ops_reference_counts": None,
@@ -3867,14 +3867,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "'nearest_centre'. Alpha.",
     "ops_cross_field_owner_centroid":
         "(str) - Which field owns a cell seen in two or more fields, for "
-        "'nearest_centre'. 'linked': the field whose centre is nearest the "
-        "mean of the cell's whole copies (else the nearest field with a "
-        "whole copy; ties to the lowest field); a cell cut in every field "
-        "is an unowned edge exclusion. "
-        "'linked_970' reproduces runs of settings schema 970 to 1003; "
-        "'per_copy' (each copy's centroid against its own field centre, so "
-        "registration error can pick a farther field) runs before 970. "
-        "Default 'linked'. Alpha.",
+        "'nearest_centre'. 'nucleus_linked': the field whose centre is "
+        "nearest the mean of the cell's nucleus copies not cut by their "
+        "field edge (all copies when every nucleus is cut); else the nearest "
+        "field with a whole copy; ties to the lowest field; a cell cut in "
+        "every field is an unowned edge exclusion. 'linked' averages the "
+        "whole-cell copies; 'linked_970' reproduces schema 970 to 1003; "
+        "'per_copy' (each copy against its own field centre) runs before "
+        "970. Default 'nucleus_linked'. Alpha.",
     "ops_owner_link_inherit":
         "(str) - Which sequencing nucleus the owner copy of a cell gets. "
         "'inherit_nn': the nucleus any copy of the cell seen in two or "

@@ -96,7 +96,7 @@ def build_parser() -> argparse.ArgumentParser:
     reown.add_argument("--db", default=None,
                        help="the run's OPS database; <run folder>/measurements.db by default")
     reown.add_argument("--centroid", default=None,
-                       choices=("linked", "linked_970", "per_copy"),
+                       choices=("nucleus_linked", "linked", "linked_970", "per_copy"),
                        help="ops_cross_field_owner_centroid; today's default by default")
     reown.add_argument("--dry-run", action="store_true",
                        help="count the owners that would change per well; write nothing")

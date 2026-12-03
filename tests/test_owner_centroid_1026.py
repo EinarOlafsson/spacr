@@ -92,7 +92,7 @@ def test_the_phase_uses_the_linked_centroid_by_default():
     assert new.loc[new.is_owner, "site"].tolist() == [2]
     assert old.loc[old.is_owner, "site"].tolist() == [1]
     options = ops_engine._ph_cross_field_options(ops_engine.ops_defaults({}))
-    assert options["centroid"] == "linked"
+    assert options["centroid"] == "nucleus_linked"  # item 1137b
     with pytest.raises(ValueError, match="ops_cross_field_owner_centroid"):
         ops_engine._ph_cross_field_options(
             {"ops_cross_field_owner_centroid": "median"})
@@ -117,7 +117,7 @@ def test_a_copy_cut_by_its_field_edge_still_never_owns():
         cut_everywhere = owned[owned.label == 2]
         assert not owned.loc[~owned.whole.astype(bool), "is_owner"].any()
         assert cut_everywhere.owner_field.isna().all()
-        if centroid == "linked":
+        if centroid in FO._STATUS_CENTROIDS:
             # Item 1137b: an edge exclusion, counted by its status.
             assert (cut_everywhere.owner_status == "cut_everywhere").all()
             assert (first.owner_status == "owned").all()
@@ -222,9 +222,9 @@ def test_settings_files_before_970_replay_the_per_copy_rule():
     assert S.SETTINGS_SCHEMA_VERSION >= 970
     assert S.DEFAULT_CHANGES[970] == {
         "ops_cross_field_owner_centroid": "per_copy"}
-    assert OPS_DEFAULTS["ops_cross_field_owner_centroid"] == "linked"
+    assert OPS_DEFAULTS["ops_cross_field_owner_centroid"] == "nucleus_linked"
     assert ops_engine.ops_defaults({})[
-        "ops_cross_field_owner_centroid"] == "linked"
+        "ops_cross_field_owner_centroid"] == "nucleus_linked"
     known = set(OPS_DEFAULTS)
     for version in (0, 963, 965, 969):
         old = _in_its_own_era({S.SETTINGS_VERSION_KEY: version}, known)
@@ -241,6 +241,6 @@ def test_settings_files_before_970_replay_the_per_copy_rule():
 def test_the_setting_is_documented_and_categorised():
     text = OPS_TOOLTIPS["ops_cross_field_owner_centroid"]
     assert len(text) <= 600
-    assert text.endswith("Default 'linked'. Alpha.")
+    assert text.endswith("Default 'nucleus_linked'. Alpha.")
     owners = OPS_CATEGORIES["Cell ownership"]
     assert "ops_cross_field_owner_centroid" in owners and len(owners) <= 20

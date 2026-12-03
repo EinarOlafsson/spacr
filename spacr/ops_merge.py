@@ -908,7 +908,19 @@ _DEPRECATED_FIELD_OWNER_RULES = ("largest",)
 #: :data:`_OWNER_TIE_PX`, so a cell equidistant from several fields goes to
 #: the lowest field id, and writes ``owner_fallback`` and ``owner_status``.
 #: A cell whose copies are all cut by their field edge is never owned.
-_FIELD_OWNER_CENTROIDS = ("linked", "linked_970", "per_copy")
+#: ``'nucleus_linked'`` (the default since item 1137b, schema 1004) is
+#: ``'linked'`` with the centroid the maintainer chose: the mean of the
+#: cell's NUCLEUS copies in stitched coordinates whose nucleus is not cut by
+#: its field edge (``nucleus_whole``), of all its copies when every nucleus
+#: copy is cut. ``'linked'`` averages the copies whose CELL is whole, so a
+#: cell with one whole copy got that copy's own centroid back, the per-copy
+#: distance (the Home A1 component 224685 case).
+_FIELD_OWNER_CENTROIDS = ("nucleus_linked", "linked", "linked_970",
+                          "per_copy")
+
+#: The centroid rules that write ``owner_fallback`` and ``owner_status``
+#: and rank distances with :data:`_OWNER_TIE_PX` ties.
+_STATUS_CENTROIDS = ("nucleus_linked", "linked")
 
 #: Distances, in well pixels, closer than this are a tie (item 1137).
 _OWNER_TIE_PX = 1e-6
@@ -949,7 +961,7 @@ def _field_owner_centroid(value) -> str:
 
 
 def _nearest_centre_keys(cells, component, centres: Mapping[int,
-                         Sequence[float]], centroid: str = "linked"):
+                         Sequence[float]], centroid: str = "nucleus_linked"):
     """The distance each copy is ranked by under the ``'nearest_centre'`` rule.
 
     The one implementation of "the field whose centre is nearest the cell"
@@ -957,7 +969,9 @@ def _nearest_centre_keys(cells, component, centres: Mapping[int,
     with the smallest key, ties to the lower field, then the lower label.
 
     :param cells: one row per copy with ``site``, ``well_y``, ``well_x``
-        (the nucleus centroid in stitched coordinates) and ``whole``.
+        (the nucleus centroid in stitched coordinates) and ``whole``;
+        ``nucleus_whole`` (the nucleus is not cut by the field edge) for
+        ``'nucleus_linked'``, every nucleus counting as uncut without it.
     :param component: the physical cell of every copy
         (:func:`_copy_components`).
     :param centres: ``{site: (y, x)}``, the well centre of every field
@@ -1002,7 +1016,12 @@ def _nearest_centre_keys(cells, component, centres: Mapping[int,
         with np.errstate(invalid="ignore", divide="ignore"):
             return sums / size[:, None]
 
-    linked = mean_of(whole)
+    if centroid == "nucleus_linked":
+        uncut = (np.asarray(cells["nucleus_whole"], bool)
+                 if "nucleus_whole" in cells else np.ones(len(whole), bool))
+        linked = mean_of(uncut)
+    else:
+        linked = mean_of(whole)
     none_whole = ~np.isfinite(linked[:, 0])
     if none_whole.any():
         linked[none_whole] = mean_of(np.ones(len(whole), bool))[none_whole]
@@ -1030,7 +1049,7 @@ def _nearest_centre_keys(cells, component, centres: Mapping[int,
             best = np.where(tied, index, len(field_ids)).min(axis=1)
             best[~finite] = 0
         nearest = field_ids[best]
-        if centroid == "linked":
+        if centroid in _STATUS_CENTROIDS:
             nearest[~np.isfinite(linked[:, 0])] = -1
     return key, nearest[component]
 
@@ -1226,7 +1245,7 @@ def _match_copies_by_centroid(cells, neighbours: Mapping[int, Sequence[int]],
 
 def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
                         centres: Mapping[int, Sequence[float]] = None,
-                        centroid: str = "linked"):
+                        centroid: str = "nucleus_linked"):
     """Physical cells and the one field that owns each.
 
     :param cells: one row per copy: ``site``, ``label``; ``area`` for
@@ -1302,7 +1321,7 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
         if nearest is not None:
             cells["nearest_field"] = nearest
         eligible = np.asarray(cells["whole"], bool)
-        if centroid == "linked":
+        if centroid in _STATUS_CENTROIDS:
             # Item 1137: equal distances up to float rounding are a tie, to
             # the lowest field; a NaN distance ranks last, never first.
             distance = np.round(np.asarray(distance, float), 6)
@@ -1318,7 +1337,7 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
     cells = cells.merge(owners, on="component", how="left")
     cells["is_owner"] = ((cells["site"] == cells["owner_field"])
                          & (cells["label"] == cells["owner_label"]))
-    if rule == "nearest_centre" and centroid == "linked":
+    if rule == "nearest_centre" and centroid in _STATUS_CENTROIDS:
         owned = cells["owner_field"].notna().to_numpy()
         cells["owner_fallback"] = owned & (
             cells["owner_field"].to_numpy(float)

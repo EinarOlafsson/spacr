@@ -5707,6 +5707,7 @@ Read by ``_recut``.
 centroid
 --------
 
+| :py:func:`~spacr.ops_engine.reown_cross_field` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         ``_ph_cross_field_ownership`` **-- reads it**
@@ -5729,7 +5730,7 @@ centroid
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_cross_field_ownership``.
+Read by ``_ph_cross_field_ownership``, ``reown_cross_field``.
 
 .. _setting-flow-change_plate:
 
@@ -43002,7 +43003,7 @@ Read by ``_ph_cross_field_options``, ``ops_defaults``.
 ops_cross_field_owner_centroid
 ------------------------------
 
-(str) - Decides which field owns a cell seen in two or more fields, for 'nearest_centre'. 'linked': one centroid per cell, the mean of its whole copies, and the owner is the field whose centre is nearest it; if that field has no whole copy, the nearest field that has one owns the cell. 'per_copy': each copy's centroid is compared with its own field centre, so a few pixels of registration error can pick a farther field; it reproduces runs made before settings schema 970. Default 'linked'. Alpha.
+(str) - Which field owns a cell seen in two or more fields, for 'nearest_centre'. 'nucleus_linked': the field whose centre is nearest the mean of the cell's nucleus copies not cut by their field edge (all copies when every nucleus is cut); else the nearest field with a whole copy; ties to the lowest field; a cell cut in every field is an unowned edge exclusion. 'linked' averages the whole-cell copies; 'linked_970' reproduces schema 970 to 1003; 'per_copy' (each copy against its own field centre) runs before 970. Default 'nucleus_linked'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -94742,6 +94743,7 @@ rule
 ----
 
 | ``_dataset_choice`` **-- reads it**
+| :py:func:`~spacr.ops_engine.reown_cross_field` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         ``_dataset_thresholds``
@@ -94771,7 +94773,7 @@ rule
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_dataset_choice``, ``tune_dataset_thresholds``, ``_ph_cross_field_ownership``, ``_run_spots``.
+Read by ``_dataset_choice``, ``tune_dataset_thresholds``, ``_ph_cross_field_ownership``, ``reown_cross_field``, ``_run_spots``.
 
 .. _setting-flow-sample:
 

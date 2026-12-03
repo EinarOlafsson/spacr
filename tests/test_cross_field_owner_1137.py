@@ -211,11 +211,15 @@ def _run(tmp_path, seed=3):
                           "label": labels[site],
                           "centroid_row": y + dy, "centroid_col": local + dx,
                           "touches_field_edge": bool(min(local, SIDE - local)
-                                                     < 6)})
+                                                     < 6),
+                          "nucleus_touches_field_edge": bool(
+                              min(local, SIDE - local) < 3)})
     frame = pd.DataFrame(cells)
-    frame.drop(columns="touches_field_edge").to_parquet(
+    frame.drop(columns=["touches_field_edge",
+                        "nucleus_touches_field_edge"]).to_parquet(
         ops_engine._ph_cells_path(str(tmp_path), "A1"))
-    frame[["plate", "well", "site", "label", "touches_field_edge"]].assign(
+    frame[["plate", "well", "site", "label", "touches_field_edge",
+           "nucleus_touches_field_edge"]].assign(
         cell_px=80).to_parquet(ops_engine._ph_maskpass_path(str(tmp_path),
                                                             "A1"))
     return db
@@ -292,3 +296,109 @@ def test_settings_stamped_before_1004_replay_the_old_rule():
     options = ops_engine._ph_cross_field_options(
         ops_engine.ops_defaults(dict(old)))
     assert options["centroid"] == "linked_970"
+
+
+# --- item 1137b: the owner goes by the linked NUCLEUS centroid ---------------
+
+def _nucleus_case(c_nucleus_cut=False, c_x=150.0):
+    """Fields A (1), B (2) and C (3); the bisector of A and B is x = 160.
+
+    A's and B's copies are whole, their nuclei at x 158 and 166 (8 px of
+    registration error), so the per-copy rule (A 58 px, B 54 px) and the
+    whole-cell mean (x 162) pick B. C's copy is cut by its field edge but
+    its nucleus is whole, at x ``c_x``: the mean of the uncut nuclei is
+    (158 + 166 + 150) / 3 = 158, nearer A.
+    """
+    centres = {1: np.array([100.0, 100.0]), 2: np.array([100.0, 220.0]),
+               3: np.array([100.0, 40.0])}
+    cells = pd.DataFrame({
+        "site": [1, 2, 3], "label": [1, 1, 1], "area": 80.0,
+        "whole": [True, True, False],
+        "nucleus_whole": [True, True, not c_nucleus_cut],
+        "well_y": 100.0, "well_x": [158.0, 166.0, c_x]})
+    edges = pd.DataFrame({"site_a": [1, 1], "label_a": [1, 1],
+                          "site_b": [2, 3], "label_b": [1, 1],
+                          "distance": [8.0, 8.0]})
+    return cells, edges, centres
+
+
+def test_the_nucleus_centroid_picks_the_field_the_per_copy_rule_misses():
+    cells, edges, centres = _nucleus_case()
+    per_copy = FO._assign_field_owners(cells, edges, centres=centres,
+                                       centroid="per_copy")
+    linked = FO._assign_field_owners(cells, edges, centres=centres,
+                                     centroid="linked")
+    nucleus = FO._assign_field_owners(cells, edges, centres=centres)
+    assert set(per_copy["owner_field"]) == {2}
+    assert set(linked["owner_field"]) == {2}
+    assert set(nucleus["owner_field"]) == {1}
+    assert set(nucleus["nearest_field"]) == {1}
+    assert (nucleus["owner_status"] == "owned").all()
+    assert np.allclose(nucleus["centre_distance_px"], [58.0, 62.0, 118.0])
+
+
+def test_recorded_distances_change_when_copy_centroids_differ():
+    """1137b (a): Home A1 component 224685 kept its per-copy distances.
+
+    ``'linked'`` averaged only the copies whose CELL is whole; with one
+    whole copy that is the copy's own centroid, so its distance equals the
+    per-copy one. The nucleus centroid averages every uncut nucleus copy.
+    """
+    cells, edges, centres = _nucleus_case()
+    cells.loc[1, "whole"] = False  # only A's cell is whole
+    cells.loc[2, "well_x"] = 147.0  # the nucleus mean, x 157, is no copy's
+    per_copy = FO._assign_field_owners(cells, edges, centres=centres,
+                                       centroid="per_copy")
+    linked = FO._assign_field_owners(cells, edges, centres=centres,
+                                     centroid="linked")
+    nucleus = FO._assign_field_owners(cells, edges, centres=centres)
+    assert linked["centre_distance_px"][0] == per_copy[
+        "centre_distance_px"][0]
+    assert (nucleus["centre_distance_px"].to_numpy()
+            != per_copy["centre_distance_px"].to_numpy()).all()
+
+
+def test_uncut_nucleus_copies_are_preferred_over_cut_ones():
+    """A's and B's nuclei both at x 158 (uncut mean 158: A); C's nucleus is
+    cut and pulled to x 190, which counted would move the mean to 168.7
+    and the owner to B."""
+    cells, edges, centres = _nucleus_case(c_nucleus_cut=True, c_x=190.0)
+    cells.loc[1, "well_x"] = 158.0
+    owned = FO._assign_field_owners(cells, edges, centres=centres)
+    assert set(owned["owner_field"]) == {1}
+    assert set(owned["nearest_field"]) == {1}
+    assert np.isclose(owned["centre_distance_px"][0], 58.0)
+    every = FO._assign_field_owners(cells.assign(nucleus_whole=True), edges,
+                                    centres=centres)
+    assert set(every["owner_field"]) == {2}
+    # Every nucleus cut: the mean of all copies.
+    owned = FO._assign_field_owners(cells.assign(nucleus_whole=False), edges,
+                                    centres=centres)
+    assert np.isclose(owned["centre_distance_px"][0],
+                      (158.0 + 158.0 + 190.0) / 3 - 100.0)
+
+
+def test_reown_records_the_nucleus_distances(tmp_path):
+    db = _run(tmp_path, seed=5)
+    path = ops_engine._ph_cross_field_path(str(tmp_path), "A1")
+    _own(db, tmp_path, ops_cross_field_owner_centroid="per_copy")
+    old = pd.read_parquet(path)
+    ops_engine.reown_cross_field(str(tmp_path))
+    new = pd.read_parquet(path)
+    multi = (new["n_copies"] > 1).to_numpy()
+    assert multi.any()
+    assert (old["centre_distance_px"].to_numpy()[multi]
+            != new["centre_distance_px"].to_numpy()[multi]).mean() > 0.5
+    assert "nucleus_touches_field_edge" in new
+
+
+def test_reown_reads_nucleus_flags_from_the_mask_pass_of_an_older_table(
+        tmp_path):
+    db = _run(tmp_path, seed=5)
+    path = ops_engine._ph_cross_field_path(str(tmp_path), "A1")
+    _own(db, tmp_path)
+    fresh = pd.read_parquet(path)
+    fresh.drop(columns="nucleus_touches_field_edge").to_parquet(path)
+    ops_engine.reown_cross_field(str(tmp_path))
+    pd.testing.assert_frame_equal(pd.read_parquet(path), fresh,
+                                  check_exact=True)

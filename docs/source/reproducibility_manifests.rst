@@ -282,8 +282,10 @@ default after a higher-numbered item takes the next free number:
   centre, so registration error between copies could pick a farther field)
   and reproduce their owners. Numbers 966 to 969 belong to other items.
 
-- 1004 (items 1137 and 1137b, seam owner status): under
-  ``ops_cross_field_owner_centroid`` ``'linked'`` distances equal to within
+- 1004 (items 1137 and 1137b, seam owner by the nucleus centre):
+  ``ops_cross_field_owner_centroid`` is ``'nucleus_linked'``, the field whose
+  centre is nearest the mean of the cell's uncut nucleus copies (all copies
+  when every nucleus is cut) owns the cell. Distances equal to within
   1e-6 px go to the lowest field id, ``owner_fallback`` marks an owner that is
   a whole copy outside the nearest field, and ``owner_status`` gives every
   physical cell one status: ``'owned'``, or an edge exclusion whose copies are

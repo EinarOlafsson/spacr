@@ -14709,7 +14709,7 @@ def _ph_cross_field_fields(fields: Mapping[int, Mapping[str, Any]], *,
                            metric: str, min_overlap: float = 0.5,
                            rule: str = "nearest_centre",
                            radius: float = 24.0, load=None, log=None,
-                           centroid: str = "linked"):
+                           centroid: str = "nucleus_linked"):
     """Cross-field ownership over a set of fields.
 
     :param fields: ``{site: record}``; each record holds ``"transform"``,
@@ -14766,6 +14766,10 @@ def _ph_cross_field_fields(fields: Mapping[int, Mapping[str, Any]], *,
         if fields[s].get("whole") is not None:
             frame["whole"] = [bool(fields[s]["whole"].get(int(v), False))
                               for v in labels]
+        if fields[s].get("nucleus_whole") is not None:
+            frame["nucleus_whole"] = [
+                bool(fields[s]["nucleus_whole"].get(int(v), False))
+                for v in labels]
         frames.append(frame)
     cells = (pd.concat(frames, ignore_index=True) if frames else
              pd.DataFrame(columns=["site", "label", "area", "well_y",
@@ -14841,8 +14845,8 @@ def _ph_cross_field_table(cells, plate: str, well: str, rule: str):
                "n_copies", "owner_field", "owner_label", "is_owner",
                "owned_area_share", "well_y", "well_x", "centre_distance_px",
                "owner_rule"]
-    columns += [c for c in ("nearest_field", "owner_fallback", "owner_status")
-                if c in cells]
+    columns += [c for c in ("nearest_field", "owner_fallback", "owner_status",
+                            "nucleus_touches_field_edge") if c in cells]
     cells = cells[columns]
     cells.insert(0, "well", well)
     cells.insert(0, "plate", plate)
@@ -14945,6 +14949,23 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
         copies = stored[["site", "label", "area", "well_y", "well_x",
                          "touches_field_edge"]].copy()
         copies["whole"] = ~_ph_touches_edge(copies["touches_field_edge"])
+        nucleus = None
+        if "nucleus_touches_field_edge" in stored:
+            nucleus = stored["nucleus_touches_field_edge"]
+        else:
+            maskpass = _ph_maskpass_path(destination, well)
+            if os.path.isfile(maskpass):
+                import pyarrow.parquet as pq
+
+                if "nucleus_touches_field_edge" in pq.ParquetFile(
+                        maskpass).schema_arrow.names:
+                    flags = pd.read_parquet(maskpass, columns=[
+                        "site", "label", "nucleus_touches_field_edge"])
+                    nucleus = flags.set_index(["site", "label"])[
+                        "nucleus_touches_field_edge"].reindex(
+                        pd.MultiIndex.from_frame(stored[["site", "label"]]))
+        if nucleus is not None:
+            copies["nucleus_whole"] = ~_ph_touches_edge(nucleus)
         edges_path = _ph_cross_field_edges_path(destination, well)
         if os.path.isfile(edges_path):
             edges = pd.read_parquet(edges_path)
@@ -14975,8 +14996,12 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
                                      centres=centres,
                                      centroid=options["centroid"])
         owned["touches_field_edge"] = copies["touches_field_edge"].to_numpy()
-        table = _ph_cross_field_table(owned.drop(columns="whole"), plate,
-                                      well, options["rule"])
+        if "nucleus_whole" in owned:
+            owned["nucleus_touches_field_edge"] = ~owned[
+                "nucleus_whole"].astype(bool)
+        table = _ph_cross_field_table(
+            owned.drop(columns=[c for c in ("whole", "nucleus_whole")
+                                if c in owned]), plate, well, options["rule"])
         pair = ["owner_field", "owner_label"]
         moved = (stored[pair].astype(float).fillna(-1).to_numpy()
                  != table[pair].astype(float).fillna(-1).to_numpy()).any(
@@ -15091,8 +15116,8 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
 
     names = set(pq.ParquetFile(maskpass).schema_arrow.names)
     passed = pd.read_parquet(maskpass, columns=[
-        c for c in ("site", "label", "cell_px", "touches_field_edge")
-        if c in names])
+        c for c in ("site", "label", "cell_px", "touches_field_edge",
+                    "nucleus_touches_field_edge") if c in names])
     if "cell_px" in passed:
         passed = passed[passed["cell_px"] > 0].reset_index(drop=True)
     if "cell_px" not in passed:
@@ -15146,6 +15171,9 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
             "areas": pd.Series(table["cell_px"].to_numpy(), index=labels),
             "whole": pd.Series(~_ph_touches_edge(table["touches_field_edge"]),
                                index=labels, dtype=bool),
+            "nucleus_whole": (pd.Series(~_ph_touches_edge(
+                table["nucleus_touches_field_edge"]), index=labels, dtype=bool)
+                if "nucleus_touches_field_edge" in table else None),
             "centroids": centroids[site] if centroids is not None else None,
             "cells": None}
 
@@ -15165,6 +15193,9 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
     edge = passed.set_index(["site", "label"])["touches_field_edge"]
     cells["touches_field_edge"] = _ph_touches_edge(edge.reindex(
         pd.MultiIndex.from_arrays([cells["site"], cells["label"]])))
+    if "nucleus_whole" in cells:
+        cells["nucleus_touches_field_edge"] = ~cells["nucleus_whole"].astype(
+            bool)
     cells = _ph_cross_field_table(cells, plate, well, options["rule"])
     write_table(cells, _ph_cross_field_path(destination, well),
                 canonicalise=False)
