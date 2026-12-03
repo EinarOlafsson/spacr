@@ -237,6 +237,9 @@ def test_resume_entry_rebuilds_after_a_chain_change(tmp_path):
     assert not _resume_normalized_archives(settings, str(tmp_path), [0, 1])
 
 
+# The comparison is of the normalised archives, which item 987b (56930b14be)
+# keeps in memory for ordinary runs; the fixture writes them to disk.
+@pytest.mark.usefixtures('mask_archives_on_disk')
 def test_chain_off_is_bit_identical_and_writes_no_record(tmp_path):
     first, second = tmp_path / 'a', tmp_path / 'b'
     plain = _configuration(_input(first, ((15, 17),)), 'none')
