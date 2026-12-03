@@ -750,7 +750,7 @@ def write_report(result: Mapping[str, Any], folder: str, name: str) -> Dict[str,
     paths = {"choice": os.path.join(folder, f"auto_genotype_{name}.json"),
              "arms": os.path.join(folder, f"auto_genotype_arms_{name}.parquet"),
              "figure": os.path.join(folder, f"auto_genotype_{name}.png")}
-    with open(paths["choice"], "w") as handle:
+    with open(paths["choice"], "w", encoding="utf-8") as handle:
         json.dump(record, handle, indent=1, default=float)
     write_table(pd.DataFrame(result["table"]), paths["arms"], canonicalise=False)
     auto_figure(result, paths["figure"], name)

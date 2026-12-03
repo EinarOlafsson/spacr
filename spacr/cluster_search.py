@@ -304,7 +304,7 @@ def embed_map(X, method: str, params: dict | None = None, seed: int = 0):
                         t=params.get("t", "auto"), gamma=params.get("gamma", 1), knn_dist="cosine",
                         random_state=int(seed), n_jobs=1, verbose=0).fit_transform(X)
     elif method in ("umap", "densmap"):
-        import umap
+        from .utils import umap
         Y = umap.UMAP(n_neighbors=params.get("n_neighbors", 15), min_dist=params.get("min_dist", 0.1),
                       metric="cosine", densmap=method == "densmap", random_state=int(seed),
                       n_jobs=1).fit_transform(X)
@@ -928,13 +928,13 @@ def _context(d):
 
 
 def _jload(path):
-    with open(path) as fh:
+    with open(path, encoding="utf-8") as fh:
         return json.load(fh)
 
 
 def _jsave(path, obj):
     tmp = path + ".tmp"
-    with open(tmp, "w") as fh:
+    with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(obj, fh, default=lambda o: o.item() if hasattr(o, "item") else str(o))
     os.replace(tmp, path)
 
@@ -1120,7 +1120,7 @@ def _stage_done(d, name):
 
 
 def _mark(d, name):
-    with open(os.path.join(d, name + ".DONE"), "w") as fh:
+    with open(os.path.join(d, name + ".DONE"), "w", encoding="utf-8") as fh:
         fh.write(time.strftime("%Y-%m-%d %H:%M:%S\n"))
 
 
