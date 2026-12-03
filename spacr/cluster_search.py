@@ -89,7 +89,11 @@ SECONDARY = ("trustworthiness_10", "trustworthiness_30", "continuity_10", "conti
 
 
 def canonical_method(name) -> str:
-    """The method name used here for ``name`` (ParaScape's ``nsbm`` -> ``sbm``, ``leiden_phate`` -> ``brieflow_phate``)."""
+    """The method name used here for ``name`` (ParaScape's ``nsbm`` -> ``sbm``, ``leiden_phate`` -> ``brieflow_phate``).
+
+    :param name: a method name, in either spelling and any case.
+    :returns: the lower-case name this module uses.
+    """
     name = str(name).lower()
     return METHOD_ALIASES.get(name, name)
 
