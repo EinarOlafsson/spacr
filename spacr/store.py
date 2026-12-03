@@ -1776,15 +1776,16 @@ def register(project, *, run: Optional[Mapping[str, Any]] = None,
     the registry, the views are rebuilt and, after the commit, the replaced
     files and the manifests are deleted.
 
+    A manifest whose file is missing or changed (a crashed writer, or a part
+    rewritten after its entry) is rolled back with its unregistered parts and
+    logged, so a rerun needs no manual step; a failed commit rolls back the
+    same way and re-raises.
+
     :param project: the project folder.
     :param run: a ``spacr_runs`` row (``run_id``, ``settings``), or None.
     :param accept_changes: rehash files whose size or mtime changed after
         the manifest was written and register their new hash.
     :returns: ``{"registered", "superseded", "tables"}``.
-    A manifest whose file is missing or changed (a crashed writer, or a part
-    rewritten after its entry) is rolled back with its unregistered parts and
-    logged, so a rerun needs no manual step; a failed commit rolls back the
-    same way and re-raises.
     """
     project = os.path.abspath(os.fspath(project))
     os.makedirs(project, exist_ok=True)
