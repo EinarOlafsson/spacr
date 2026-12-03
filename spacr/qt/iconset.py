@@ -944,7 +944,7 @@ _APP_COMMAND_ICONS = {
     "Statistics": "graph_builder", "Logs": "project_browser",
     "Cache": "data_manager", "Models": "model_zoo",
     "Docker": "distributed_jobs", "Nightly build": "download",
-    "Running": "queue",
+    "Running": "queue", "Add job": "batch",
     "About": "agreement", "About spaCR": "agreement",
     "Homepage": "home", "GitHub": "methods_export",
     "README": "report", "Preferences": "settings",

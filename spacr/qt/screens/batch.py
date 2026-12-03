@@ -88,7 +88,9 @@ def _job_row_qss(palette, opacity=None) -> str:
     :returns: the QSS.
     """
     lo, hi = palette["accent_lo"], palette["accent_hi"]
-    white = "#FFFFFF"
+    # The ink of the band in every theme, not the dark theme's ``fg`` (which
+    # happens to be the same hex): named so no theme sweep mistakes it for one.
+    white = "white"
     return f"""
     QFrame#JobQueueRow {{
         background: {lo};

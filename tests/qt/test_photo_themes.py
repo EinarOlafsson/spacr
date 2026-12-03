@@ -1084,6 +1084,11 @@ class TestStylesheet:
                 # gradient behind the only two words on it.
                 theme.menu_bar_background(name),
             }
+            # The Job queue row (item 1116, a0455bb5a7) is a solid accent
+            # band; its buttons are white tints over that band, the same in
+            # every theme (spacr.qt.screens.batch._job_row_qss).
+            allowed |= {f"rgba(255, 255, 255, {a})"
+                        for a in (14, 36, 50, 70, 110, 140)}
             for hue in theme.STAGE_HOVER.values():
                 allowed.add(theme.css_color(hue, 0.22))
                 allowed.add(theme.css_color(hue, 0.40))

@@ -9212,7 +9212,7 @@ _PREFERENCES_RECHECK_MS = 10000
 #: records every key a build reads and fails when one falls outside these.
 _PREFERENCES_STORE_GROUPS = frozenset({
     "ai", "figures", "montage", "notify", "plugins", "prefs", "privacy",
-    "rim", "runs", "sound", "spaceout", "storage", "updates",
+    "rim", "runs", "sound", "spaceout", "storage", "updates", "dashboard",
 })
 
 #: Keys in those groups that do not change what a kept dialog shows. The
