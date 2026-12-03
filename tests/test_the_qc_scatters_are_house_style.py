@@ -194,10 +194,12 @@ def test_reference_lines_are_thin_dashed_and_grey(ctx, name):
     try:
         guides = _guides(ax)
         for line in guides:
-            assert to_hex(line.get_color()) == to_hex(ROLES["reference"]), (
+            # The shared graph style (9510143823, G1) draws every reference
+            # in black reference ink at sixty percent opacity, thin and dashed.
+            assert to_hex(line.get_color()) == "#000000", (
                 f"{name}: a guide at "
                 f"{line.get_xdata()[0]},{line.get_ydata()[0]} is "
-                f"{to_hex(line.get_color())}, not the reference grey")
+                f"{to_hex(line.get_color())}, not the black reference ink")
             assert line.get_linewidth() <= WEIGHTS["reference"] + 1e-9, (
                 f"{name}: a guide is {line.get_linewidth()} wide; the "
                 f"reference weight is {WEIGHTS['reference']}")
@@ -278,7 +280,10 @@ def test_the_n_did_not_disappear_with_the_title(ctx, name):
     does not say how many wells it drew cannot be read on its own."""
     figure, ax, _ = _draw(ctx, name)
     try:
-        text = " ".join(t.get_text() for t in ax.texts)
+        # The n is kept for the figure legend since the shared graph style
+        # (9510143823, G1) moved notes off the data.
+        text = " ".join([t.get_text() for t in ax.texts] + [
+            e["label"] for e in getattr(ax, "_spacr_legend_entries", ())])
         assert "n = " in text and "wells" in text, (
             f"{name} no longer states its n anywhere: {text!r}")
     finally:
