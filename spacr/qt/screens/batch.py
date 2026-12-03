@@ -471,8 +471,10 @@ class JobList(QScrollArea):
             row = self._rows.pop(job_id)
             row.hide()
             row.deleteLater()
+        from ..widgets.flow import _take_item
+
         while self._layout.count() > 1:
-            self._layout.takeAt(0)
+            _take_item(self._layout, 0)
         for position, job in enumerate(jobs):
             row = self._rows.get(job.id)
             if row is None:
@@ -790,6 +792,9 @@ class JobQueueScreen(QWidget):
         super().__init__(parent)
         self.setObjectName("JobQueueScreen")
         self.app_key = "batch"
+        #: a screen that made its own queue stops it when it closes; the
+        #: window's queue outlives the screen and keeps running
+        self._owns_controller = controller is None
         self._controller = controller or JobQueueController(
             self, threaded=threaded, runner=runner)
         self._selected = ""
@@ -816,6 +821,17 @@ class JobQueueScreen(QWidget):
         if not getattr(self, "_console_opened", False):
             self._console_opened = True
             QTimer.singleShot(0, self._open_console)
+
+    def closeEvent(self, event) -> None:  # noqa: N802 - Qt name
+        """Drain the run of a queue this screen made itself.
+
+        Its worker thread belongs to the controller, a child of this screen;
+        deleting the screen while that thread runs would destroy a running
+        ``QThread``. A queue handed in by the window is left running.
+        """
+        if self._owns_controller:
+            self._controller.shutdown()
+        super().closeEvent(event)
 
     def _open_console(self) -> None:
         """Unfold the console pane without remembering it as the user's choice."""
