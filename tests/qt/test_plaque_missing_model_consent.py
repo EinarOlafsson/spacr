@@ -73,7 +73,9 @@ def test_cancelled_batch_consent_stops_before_project_claim_or_launch(qtbot, mon
     parent = QWidget()
     qtbot.addWidget(parent)
     parent.app_key = 'analyze_plaques'
-    parent._settings_model = SimpleNamespace(collect=lambda: {})
+    # with_explicit_record: Run carries the touched-key record (1051gui, 5e79489daf).
+    parent._settings_model = SimpleNamespace(collect=lambda: {},
+                                             with_explicit_record=lambda settings: settings)
     parent._wait_for_the_entry_import = lambda override: False
     parent._annotation_labels_named = lambda settings: True
     parent._confirm_plaque_model_download = lambda settings: AppScreen._confirm_plaque_model_download(parent, settings)

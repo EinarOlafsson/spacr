@@ -101,8 +101,10 @@ def test_the_maintainers_button_layout(qtbot, qt_theme_applied, monkeypatch,
                 if w.parentWidget() is group]
 
     curate = [screen._btn_keep, screen._btn_skip, screen._btn_discard]
+    # Point mode (alpha, item 957) joined the IO group after ROIs; alpha
+    # features are on in this test.
     io = [screen._btn_open, screen._btn_organize, screen._btn_test_data,
-          screen._btn_rois]
+          screen._btn_rois, screen._btn_point_mode]
     steps = [screen._btn_prev, screen._btn_next]
     assert widgets(screen._annotation_group) == curate
     assert widgets(screen._io_group) == io

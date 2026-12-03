@@ -308,6 +308,14 @@ def test_the_registry_never_touches_the_filesystem(monkeypatch, window,
     screen = _screen(window, qtbot, "cellpose_masks")
     screen._registry_preview.toggle.setChecked(True)
     qtbot.wait(20)
+    # Building the screen with the AI switch on asks whether the Codex CLI is
+    # installed, which lists the two VS Code extension folders (ea8d561f44;
+    # the test home has none). That is the AI provider check, not a plate.
+    from spacr.qt.ai.providers import _codex_home
+    home = _codex_home()
+    codex_roots = {os.path.join(home, ".vscode", "extensions"),
+                   os.path.join(home, ".vscode-server", "extensions")}
+    calls = [c for c in calls if not (c[1] and str(c[1][0]) in codex_roots)]
     assert not calls, f"the preview walked the filesystem: {calls[:3]}"
 
 

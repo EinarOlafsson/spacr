@@ -283,7 +283,10 @@ def test_bad_settings_are_reported_the_same_after_the_wait(
     assert len(shown) == 1
     qtbot.waitUntil(lambda: len(shown) == 2, timeout=5000)
     assert shown[0] == shown[1]
-    assert shown[1][1:] == ("Bad settings", "diameter must be a number")
+    # The dialog adds the recovery step of 28c921436a after the error.
+    assert shown[1][1:] == (
+        "Bad settings", "diameter must be a number\n\nCorrect the setting named "
+        "above in this module, then press Run again.")
     assert screen._btn_run.isEnabled()
     assert not screen._progress.isVisibleTo(screen)
 
