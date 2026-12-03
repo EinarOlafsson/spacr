@@ -12,7 +12,6 @@ The model these widgets edit is tested Qt-free in
 from __future__ import annotations
 
 import os
-import sqlite3
 
 import numpy as np
 import pytest
@@ -286,18 +285,21 @@ def test_pressing_measure_writes_a_measure_project(qtbot, drawn, tmp_path):
     result = screen.result()
     assert result is not None
     assert result["stems"] == ["drawn_A01_1", "drawn_A01_2"]
+    # Since the unified store (S4, 095c41ca06) Measure writes the spaCR store
+    # in the measurements folder; db_path is its locator, not a SQLite file.
+    from spacr import measurement_store
+
     db_path = result["db_path"]
-    assert os.path.isfile(db_path)
+    assert result["db_exists"] is True
+    assert measurement_store.store_native(db_path)
     assert os.path.isdir(destination / "merged")
     assert os.path.isdir(destination / "masks" / "cell_mask_stack")
 
-    with sqlite3.connect(db_path) as connection:
-        tables = {row[0] for row in connection.execute(
-            "select name from sqlite_master where type='table'")}
-        assert {"cell", "nucleus", "cytoplasm"} <= tables
-        assert connection.execute(
-            "select count(*) from cell").fetchone()[0] == 2
-    assert "Database:" in screen._log.toPlainText()
+    assert {"cell", "nucleus", "cytoplasm"} <= set(measurement_store.tables(db_path))
+    assert len(measurement_store.read(db_path, "cell")) == 2
+    log = screen._log.toPlainText()
+    assert "Database:" in log
+    assert "not where it was expected" not in log
 
 
 def test_make_masks_no_longer_has_a_features_button(qtbot):
