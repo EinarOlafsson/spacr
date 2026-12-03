@@ -4195,6 +4195,12 @@ def degree_matched_pair_test(sims, positive_matrix, *, controls=None, dev_genes=
     S = np.nan_to_num(sims[np.ix_(idx, idx)].astype(float), nan=0.0, posinf=1e9, neginf=-1e9)
 
     def score(Pp, Dd):
+        """Return AUROC and precision at the number of positives for known vs decoy pairs.
+
+        :param Pp: Known pairs as an (n, 2) index array.
+        :param Dd: Degree-matched decoy pairs as an (m, 2) index array.
+        :returns: ``(auroc, precision)``, or two NaN when either set is empty.
+        """
         if not len(Pp) or not len(Dd):
             return np.nan, np.nan
         y = np.r_[np.ones(len(Pp)), np.zeros(len(Dd))]
