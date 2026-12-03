@@ -15234,7 +15234,8 @@ def _ph_listed_owners(owners, wells, sites, labels):
         np.asarray(sites).astype(np.int64),
         np.asarray(labels).astype(np.int64)]))
     unlisted = found.isna().to_numpy()
-    values = found.to_numpy(dtype=object)
+    # A copy: under pandas copy-on-write (pandas 3) to_numpy is a read-only view.
+    values = found.to_numpy(dtype=object, copy=True)
     values[unlisted] = False
     return values.astype(bool), unlisted
 
