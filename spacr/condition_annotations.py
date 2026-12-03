@@ -786,6 +786,7 @@ def save_annotated_table(path, name, frame, definition, source, *, merge_definit
                                       base, output_columns, "SQLite")
         db.execute(f'INSERT INTO {_quote(PROVENANCE_TABLE)} VALUES (?, ?)',
                    (name, json.dumps(payload)))
+    store._recheck_shared(path)
     return name
 
 
