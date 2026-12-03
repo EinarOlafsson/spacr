@@ -353,14 +353,16 @@ def _as_groups(items):
 class KnownBiology:
     """Known pairs and known groups, over the scored genes (indices 0..n-1).
 
-    pairs      {name: (P int[m, 2], dev bool[m])}          known partners; dev = development pair
-    groups     {name: [(members int[], dev)]}              complexes / pathways / compartments of one source;
-                                                           dev True = SELECT half, False = REPORT (held-out) half,
-                                                           None = split by ``gene_dev`` (single-label benchmarks)
-    f1_labels  {name: [(members, dev)]}                    what the F1 is computed on (default: ``groups``)
-    train, evaluate  bool[n]                               gene split of the F1 (train: enrichment is learned;
-                                                           evaluate: F1 is read)
-    folds      [(train, evaluate)]                         inner folds of the development F1 for dev=None groups
+    Attributes::
+
+        pairs      {name: (P int[m, 2], dev bool[m])}          known partners; dev = development pair
+        groups     {name: [(members int[], dev)]}              complexes / pathways / compartments of one source;
+                                                               dev True = SELECT half, False = REPORT (held-out) half,
+                                                               None = split by ``gene_dev`` (single-label benchmarks)
+        f1_labels  {name: [(members, dev)]}                    what the F1 is computed on (default: ``groups``)
+        train, evaluate  bool[n]                               gene split of the F1 (train: enrichment is learned;
+                                                               evaluate: F1 is read)
+        folds      [(train, evaluate)]                         inner folds of the development F1 for dev=None groups
 
     :param pairs: {name: (P int[m, 2], dev bool[m])} known partners.
     :param groups: {name: [(members, dev)]} known groups per source.

@@ -89,7 +89,7 @@ def find_sets(root: str, max_depth: int = 4) -> List[Dict[str, Any]]:
 
     :param root: a project folder, a ``data_N`` set folder, or a database file.
     :returns: dicts with ``kind`` (``annotation`` / ``training``), ``name``,
-        ``project`` and either ``db``+``table`` or ``folder``.
+        ``project`` and either ``db`` and ``table``, or ``folder``.
     """
     root = os.path.abspath(str(root))
     found: List[Dict[str, Any]] = []
