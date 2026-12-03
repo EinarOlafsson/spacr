@@ -14,8 +14,8 @@ guard against giant clusters, then runs a grid of 2-D maps (PHATE, UMAP, densMAP
 one that puts known partners closest. Held-out columns are reported, never used to choose.
 
 Public API: ``METHODS``, ``MAPS``, ``available``, ``knn_graph``, ``phate_operator``, ``partition``, ``consensus``,
-``consensus_partition``, ``embed_map``, ``KnownBiology``, ``score_partition``, ``score_map``, ``combine``,
-``guard``, ``select``, ``sample_plan``, ``run_search``, ``figure_hyperparameter_search``.
+``consensus_partition``, ``embed_map``, ``unavailable``, ``KnownBiology``, ``score_partition``, ``score_map``,
+``combine``, ``guard``, ``select``, ``sample_plan``, ``run_search``, ``figure_hyperparameter_search``.
 """
 from __future__ import annotations
 
@@ -74,6 +74,22 @@ def available() -> dict:
 def _missing(name: str) -> str:
     gone = [m for m in _IMPORTS.get(name, ()) if not _have(m)]
     return f"{', '.join(_DIST.get(m, m) for m in gone)} not installed" if gone else ""
+
+
+def unavailable(names=None) -> dict:
+    """{method or map: note} for each one that cannot run here, e.g. ``{"mde": "pymde, torch not installed"}``;
+    a name that is neither a method nor a map gets ``"unknown method or map"``. The search skips these and writes
+    the note in the grid table (``skipped_reason``); it never raises for them.
+
+    :param names: the methods and maps to check (default: all of ``METHODS`` and ``MAPS``).
+    """
+    names = list(_IMPORTS) if names is None else [str(n).lower() for n in names]
+    out = {}
+    for name in names:
+        note = _missing(name) if name in _IMPORTS else "unknown method or map"
+        if note:
+            out[name] = note
+    return out
 
 
 def _limit(threads: int = 1):
@@ -779,7 +795,11 @@ def _config(grid, inputs) -> dict:
            "brieflow_param": None, "hdbscan_input": "top50", "brieflow_input": "whitened", "extra_seeds": 2,
            "top_extra": 3, "control": True}
     cfg.update({k: v for k, v in (grid or {}).items() if v is not None or k in ("resolutions", "brieflow_param")})
+    cfg["missing_inputs"] = [i for i in cfg["inputs"] if i not in inputs]
     cfg["inputs"] = [i for i in cfg["inputs"] if i in inputs]
+    cfg["unknown_methods"] = [m for m in cfg["methods"] if m not in METHODS]
+    cfg["maps"] = [str(m).lower() for m in cfg["maps"]]
+    cfg["unknown_maps"] = [m for m in cfg["maps"] if m not in MAPS]
     if not cfg["inputs"]:
         raise ValueError("none of the requested clustering inputs is available: " + str(list(inputs)))
     b = dict(cfg["base"])
@@ -1188,6 +1208,12 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
             skip_rows.append({**s, "skipped_reason": why})
         else:
             runnable.append(s)
+    for inp in cfg["missing_inputs"]:
+        skip_rows.append({"set": f"{inp}__*", "input": inp, "skipped_reason":
+                          f"input {inp!r} not built (built: {', '.join(sorted(inputs))})"})
+    for m in cfg["unknown_methods"]:
+        skip_rows.append({"set": f"*__{m}", "method": m, "skipped_reason":
+                          f"unknown clustering method; choose from {', '.join(METHODS)}"})
     protect = {base_set, brief_set}
     clusters_workers = max(1, int(workers))
 
@@ -1375,19 +1401,25 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
                 map_specs.append({"name": nm, "input": inp, "method": m, "params": p, "seed": seed, "sample": 5000})
     for sp in map_specs:
         map_meta[sp["name"]] = sp
+    # a map whose package is missing is never started: its rows carry the note (e.g. "pymde, torch not installed")
+    map_skip = {sp["name"]: _missing(sp["method"]) for sp in map_specs if _missing(sp["method"])}
+    map_run = [sp for sp in map_specs if sp["name"] not in map_skip]
     if not _stage_done(d, "maps"):
-        _pmap(_t_map, d, map_specs, clusters_workers)
+        _pmap(_t_map, d, map_run, clusters_workers)
         _mark(d, "maps")
     if not _stage_done(d, "map_scores"):
-        _pmap(_t_map_score, d, map_specs, clusters_workers)
+        _pmap(_t_map_score, d, map_run, clusters_workers)
         _mark(d, "map_scores")
-    map_rows = []
+    map_rows = [{"kind": "map", "map": f"*__{m}", "method": m, "stage": "map",
+                 "skipped_reason": f"unknown map; choose from {', '.join(MAPS)}"} for m in cfg["unknown_maps"]]
     for sp in map_specs:
         nm = sp["name"]
         row = {"kind": "map", "map": nm, "input": sp["input"], "method": sp["method"], "stage": "map",
                **{f"param_{k}": v for k, v in sp["params"].items()}}
         f, fail = (os.path.join(d, "map_scores", nm + ".json"), os.path.join(d, "map_scores", nm + ".fail.json"))
-        if os.path.exists(f):
+        if nm in map_skip and not os.path.exists(f):
+            row["skipped_reason"] = map_skip[nm]
+        elif os.path.exists(f):
             row.update({k: v for k, v in _jload(f).items() if k != "map"})
         elif os.path.exists(fail):
             row["skipped_reason"] = _jload(fail)["skipped_reason"]
@@ -1398,19 +1430,20 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
             row["seconds"] = _jload(secs)["seconds"]
         map_rows.append(row)
     M = pd.DataFrame(map_rows)
-    if M.empty or "pair_auc_dev" not in M:
-        raise RuntimeError("no map could be computed (is any of phate, umap, pacmap, trimap, pymde installed?)")
-    if "error" not in M:
-        M["error"] = np.nan
-    okm = M[M["skipped_reason"].isna() & M["error"].isna() & M["pair_auc_dev"].notna()] if "skipped_reason" in M \
-        else M[M["pair_auc_dev"].notna()]
-    if okm.empty:
-        raise RuntimeError("no map produced a score")
-    tcol = "trustworthiness_10" if "trustworthiness_10" in okm else "pair_auc_dev"
-    best_map = okm.sort_values(["pair_auc_dev", tcol], ascending=[False, False], kind="stable").iloc[0]
-    chosen_map = str(best_map["map"])
+    for col in ("error", "skipped_reason", "pair_auc_dev"):
+        if col not in M:
+            M[col] = np.nan
+    okm = M[M["skipped_reason"].isna() & M["error"].isna() & M["pair_auc_dev"].notna()]
+    chosen_map = None
+    if okm.empty:                                  # no map package or no map score: the clustering still stands
+        notes.append("no map could be computed (none of phate, umap, pacmap, trimap, pymde ran)")
+        log("cluster search: " + notes[-1])
+    else:
+        tcol = "trustworthiness_10" if "trustworthiness_10" in okm else "pair_auc_dev"
+        best_map = okm.sort_values(["pair_auc_dev", tcol], ascending=[False, False], kind="stable").iloc[0]
+        chosen_map = str(best_map["map"])
     M["chosen"] = M["map"] == chosen_map
-    best_per = okm.sort_values("pair_auc_dev").groupby("method").tail(1)["map"]
+    best_per = okm.sort_values("pair_auc_dev").groupby("method").tail(1)["map"] if len(okm) else []
     M["best_of_method"] = M["map"].isin(set(best_per))
 
     # ---- stage 4: negative control ------------------------------------------------------------------------------------
@@ -1445,13 +1478,13 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
         conf_chosen = np.load(os.path.join(d, "final_confidence.npy"))
         final_row = {**chosen_item, **{k: v for k, v in _jload(fs).items()}, "stage": "final", "seed_base": seed,
                      "sampled": False, "kind": "clustering"}
-        if not os.path.exists(fm):
+        if chosen_map is not None and not os.path.exists(fm):
             sp = map_meta[chosen_map]
             src = inputs if sp["input"] in inputs else map_inputs
             _asave(fm, embed_map(src[sp["input"]], sp["method"], sp["params"], seed))
-        Y_chosen = np.load(fm)
+        Y_chosen = np.load(fm) if chosen_map is not None else None
     else:
-        Y_chosen = np.load(os.path.join(d, "maps", chosen_map + ".npy"))
+        Y_chosen = np.load(os.path.join(d, "maps", chosen_map + ".npy")) if chosen_map is not None else None
         cf = os.path.join(d, "chosen_confidence.npy")
         if not os.path.exists(cf):
             _l, conf, _c = consensus(_consensus_runs(sinputs[chosen_item["input"]], chosen_item, seed, runs)) \
@@ -1470,8 +1503,8 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
     if final_row:
         pieces.append(pd.DataFrame([final_row]))
     if skip_rows or budget_rows:
-        pieces.append(pd.DataFrame([{**r, "kind": r.get("kind", "clustering"), "stage": "screen"}
-                                    for r in skip_rows + budget_rows]))
+        pieces.append(pd.DataFrame([{**r, "kind": "map" if r.get("kind") == "map" else "clustering",
+                                     "stage": "screen"} for r in skip_rows + budget_rows]))
     G = pd.concat(pieces, ignore_index=True, sort=False)
     G["is_current_default"] = G["set"] == base_set
     G["is_brieflow_recipe"] = G["set"] == brief_set if brief_set else False
@@ -1505,9 +1538,9 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
         "chosen": {"set": chosen_set, "input": chosen_item["input"], "method": chosen_item["method"],
                    "knn": chosen_item["knn"], "parameter": chosen_item["param"], "reason": chosen_reason,
                    "row": row_dict(G, set=chosen_set, chosen=True)},
-        "chosen_map": {"map": chosen_map, "input": map_meta[chosen_map]["input"],
-                       "method": map_meta[chosen_map]["method"], "params": map_meta[chosen_map]["params"],
-                       "row": row_dict(G, kind="map", map=chosen_map)},
+        "chosen_map": ({"map": chosen_map, "input": map_meta[chosen_map]["input"],
+                        "method": map_meta[chosen_map]["method"], "params": map_meta[chosen_map]["params"],
+                        "row": row_dict(G, kind="map", map=chosen_map)} if chosen_map is not None else None),
         "base": {"set": base_set, "row": row_dict(G, set=base_set, stage="consensus", seed_base=seed)},
         "brieflow": ({"set": brief_set, "row": row_dict(G, set=brief_set, stage="consensus", seed_base=seed)}
                      if brief_set else None),
@@ -1516,6 +1549,9 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
         "sample": {"genes": int(n_all), "searched_on": int(n), "sampled": bool(sampled)},
         "seed": seed, "versions": _versions(), "available": avail,
         "coverage": kb.coverage(), "elapsed_seconds": round(time.time() - t_start, 1),
+        "skipped": {**unavailable(list(cfg["methods"]) + list(cfg["maps"])),
+                    **{f"input {i}": "not built" for i in cfg["missing_inputs"]}},
+        "notes": notes,
     }
     if record:
         info["record"] = record
@@ -1524,13 +1560,14 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
     pd.DataFrame({"gene": names, "cluster": labels_out,
                   "confidence": conf_chosen if conf_chosen is not None and len(conf_chosen) == len(labels_out)
                   else np.nan}).to_csv(os.path.join(d, "partition_chosen.csv"), index=False)
-    pd.DataFrame({"gene": names, "x": Y_chosen[:, 0], "y": Y_chosen[:, 1], "cluster": labels_out}).to_csv(
-        os.path.join(d, "map_chosen.csv"), index=False)
+    if Y_chosen is not None:
+        pd.DataFrame({"gene": names, "x": Y_chosen[:, 0], "y": Y_chosen[:, 1], "cluster": labels_out}).to_csv(
+            os.path.join(d, "map_chosen.csv"), index=False)
     _mark(d, "search")
     log(f"cluster search: chose {chosen_set} (combined {_g(best_row.get('combined_dev_mean', best_row.get('combined_dev')))}"
         f" vs default 1; largest cluster {_g(best_row.get('largest_share'))}); map {chosen_map}")
     return {"grid": G, "info": info, "chosen_set": chosen_set, "chosen_map": chosen_map, "partition": labels_out,
-            "coords": np.asarray(Y_chosen), "out_dir": d}
+            "coords": None if Y_chosen is None else np.asarray(Y_chosen), "out_dir": d}
 
 
 def _g(x):

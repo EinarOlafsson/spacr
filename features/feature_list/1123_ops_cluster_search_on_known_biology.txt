@@ -28,6 +28,13 @@ BUILT (steps 1-8 of the design):
   ops_reference.fetch_reference_pack + `spacr-download references`: pinned-sha256 loader; the pack is NOT yet
                               uploaded (REFERENCE_PACK_REPO and REFERENCE_PACK_MANIFEST_SHA256 are None).
 
+EXTENDED 2026-12-02 (branch ws-1123): clustering inputs also 'pca99' (Brieflow rule, PCA 99 %, unwhitened) and 'raw'
+(profile columns centred and scaled on the controls, no PCA); cluster_search.unavailable() names the missing
+package per method/map; a map whose package is missing is never started and its grid rows say so; unknown
+inputs, methods and maps become skipped rows instead of being dropped silently; no runnable map no longer
+stops the search (the clustering stands, chosen_map None, note in chosen.json); chosen.json and the runtime
+info carry "skipped" and "notes". Tests: tests/test_ops_cluster_options_1123.py.
+
 NOT DONE: step 9 (a real run on WS through sched, stage times and peak RSS), the Hugging Face pack upload,
 ParaScape switch-over (separate item), the downstream use of chosen.json behind ops_cluster_search_apply (the
 setting exists and does nothing yet), the HTML/GUI report panel, translations and tutorials (on hold).

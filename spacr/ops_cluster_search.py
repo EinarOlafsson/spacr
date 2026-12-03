@@ -62,15 +62,20 @@ def _filled(values: np.ndarray) -> np.ndarray:
     return np.where(np.isnan(x), np.nanmedian(x, axis=0), x)
 
 
-def _rescaled_components(values: np.ndarray, reference: np.ndarray, variance: float, seed: int) -> np.ndarray:
-    """Brieflow ``centerscale_on_controls``: centre and scale every feature on the reference rows, then PCA."""
-    from sklearn.decomposition import PCA
-
+def _centre_scaled(values: np.ndarray, reference: np.ndarray) -> np.ndarray:
+    """Brieflow ``centerscale_on_controls``: centre and scale every feature on the reference rows."""
     x = _filled(values)
     mean = x[reference].mean(axis=0)
     sd = x[reference].std(axis=0, ddof=1)
     ok = np.isfinite(sd) & (sd > 0)
-    x = (x[:, ok] - mean[ok]) / sd[ok]
+    return (x[:, ok] - mean[ok]) / sd[ok]
+
+
+def _rescaled_components(values: np.ndarray, reference: np.ndarray, variance: float, seed: int) -> np.ndarray:
+    """:func:`_centre_scaled`, then PCA keeping ``variance``."""
+    from sklearn.decomposition import PCA
+
+    x = _centre_scaled(values, reference)
     return PCA(n_components=variance, random_state=seed).fit(x).transform(x)
 
 
@@ -82,8 +87,10 @@ def build_inputs(rows: pd.DataFrame, features: Sequence[str], settings: Mapping[
     :param features: the profile columns.
     :param settings: read for ``ops_cluster_search_whiten_epsilon``, ``ops_cluster_search_seed`` and
         ``ops_control_prefix``.
-    :returns: ``(inputs, map_inputs, targeting mask, info)``. Inputs: ``whitened``, ``rescaled_whitened``,
-        ``top50``; map inputs: ``pca99`` and ``pca99_top50``. Control rows are used only to fit the whitening.
+    :returns: ``(inputs, map_inputs, targeting mask, info)``. Inputs (``ops_cluster_search_inputs`` picks among
+        them): ``whitened``, ``rescaled_whitened``, ``top50``, ``pca99`` (the Brieflow rule: PCA keeping 99 % of the
+        variance, not whitened) and ``raw`` (the profile columns centred and scaled on the reference rows, no PCA);
+        map inputs: ``pca99`` and ``pca99_top50``. Control rows are used only to fit the whitening and the scaling.
     """
     from . import ops_reference
     from .ops_clusters import embed_profiles
@@ -106,7 +113,8 @@ def build_inputs(rows: pd.DataFrame, features: Sequence[str], settings: Mapping[
     whitened = whiten(pca)
     values = rows[list(features)].to_numpy(float)
     rescaled = whiten(_rescaled_components(values, reference, 0.99, seed))
-    inputs = {"whitened": whitened[target], "rescaled_whitened": rescaled[target], "top50": whitened[target][:, :50]}
+    inputs = {"whitened": whitened[target], "rescaled_whitened": rescaled[target], "top50": whitened[target][:, :50],
+              "pca99": pca[target], "raw": _centre_scaled(values, reference)[target]}
     map_inputs = {"pca99": pca[target], "pca99_top50": pca[target][:, :50]}
     cov = np.atleast_2d(np.cov(whitened[reference], rowvar=False))
     info = {"whiten_reference": label, "control_rows": int(nt.sum()), "genes": int(target.sum()),
@@ -286,7 +294,10 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
         outputs["cluster_search_figure_pdf"] = os.path.join(out_dir, "figure_cluster_search.pdf")
     except ImportError:                                            # matplotlib is optional; the tables stand
         say("cluster search: matplotlib is not installed, the figure was skipped")
-    info = {k: result["info"][k] for k in ("chosen", "chosen_map", "base", "brieflow", "guard", "budget", "sample")}
+    if result["coords"] is None:                                   # no map package ran; the clustering stands
+        outputs.pop("cluster_search_map")
+    info = {k: result["info"][k] for k in ("chosen", "chosen_map", "base", "brieflow", "guard", "budget", "sample",
+                                           "skipped", "notes")}
     info["folder"] = out_dir
     info["inputs"] = info_inputs
     with open(os.path.join(out_dir, "chosen.json"), encoding="utf-8") as handle:

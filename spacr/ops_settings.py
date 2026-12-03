@@ -5306,8 +5306,11 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(list) - The profile versions that are clustered: 'whitened' "
         "(the PCs whitened on the control rows, Brieflow's recipe), "
         "'rescaled_whitened' (every feature centred and scaled on the "
-        "control rows before the PCA, then whitened) and 'top50' (the "
-        "first 50 whitened PCs). Default ['whitened', 'rescaled_whitened', "
+        "control rows before the PCA, then whitened), 'top50' (the "
+        "first 50 whitened PCs), 'pca99' (the Brieflow rule: PCs keeping "
+        "99 % of the variance, not whitened) and 'raw' (the profile "
+        "columns centred and scaled on the control rows, no PCA). A name "
+        "that is not built is skipped and recorded. Default ['whitened', 'rescaled_whitened', "
         "'top50']. Alpha.",
     "ops_cluster_search_methods":
         "(list) - The clustering methods tried: leiden, leiden_cpm, "
