@@ -8,6 +8,7 @@ import pytest
 import tifffile
 
 from spacr import convert, core
+from tests.conftest import merged_field_arrays
 from tests.test_watch_folder_and_analyse import (
     MASK, MEASURE, Recorder, _channels, _rows, real_pipeline,
 )
@@ -106,12 +107,13 @@ def test_projected_z_watch_matches_batch_mask_and_measure(tmp_path, real_pipelin
         watch_measure_settings=str(recipe)))
     assert len(result['done']) == 2 and not result['failed'] and not result['incomplete']
     combined = watched / 'spacr_watch'
-    batch_names = sorted(path.name for path in (batch / 'merged').glob('*.npy'))
-    watch_names = sorted(path.name for path in (combined / 'merged').glob('*.npy'))
-    assert watch_names == batch_names and len(batch_names) == 2
-    for name in batch_names:
-        np.testing.assert_array_equal(np.load(batch / 'merged' / name),
-                                      np.load(combined / 'merged' / name))
+    # Merged fields are fov.ome.zarr since item 0aj, read through the shared
+    # reader (older merged/*.npy folders read the same way).
+    batch_fields = merged_field_arrays(batch)
+    watch_fields = merged_field_arrays(combined)
+    assert sorted(watch_fields) == sorted(batch_fields) and len(batch_fields) == 2
+    for name, array in batch_fields.items():
+        np.testing.assert_array_equal(array, watch_fields[name])
     for table in ('cell', 'nucleus'):
         assert _rows(batch / 'measurements/measurements.db', table) == _rows(
             combined / 'measurements/measurements.db', table)
