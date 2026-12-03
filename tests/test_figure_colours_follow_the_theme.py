@@ -11,6 +11,12 @@ dark theme, so it painted black ink faithfully. A one-shot migration exists
 to undo exactly that freeze, but it writes a marker and never looks again, so
 a store frozen after it ran stays frozen for good. Measured on the
 maintainer's machine, which is where the report came from.
+
+Since the shared graph style (9510143823, G1) "auto" resolves to the house
+presentation ground on EVERY theme: an opaque white page with black ink
+(``preferences.auto_figure_colors``). A pinned pair fights that ground when it
+is an old per-theme resolution such as transparent with white ink, and that
+pair is still handed back to "auto".
 """
 import pytest
 
@@ -39,7 +45,7 @@ def _pin(store, bg, fg):
 
 def test_a_pair_that_fights_the_theme_goes_back_to_auto(store, monkeypatch):
     monkeypatch.setattr(store, "resolve_effective_theme", lambda: "dark")
-    _pin(store, "#ffffff", "#000000")          # black ink on a dark theme
+    _pin(store, "none", "#ffffff")             # white ink on the white page
 
     bg, fg = store.get_figure_color_tokens()
 
@@ -88,30 +94,36 @@ def test_a_half_that_is_already_auto_is_not_disturbed(store, monkeypatch):
 
 
 @pytest.mark.parametrize("theme, expected", [
-    pytest.param("dark", "#ffffff", id="test_the_dark_theme_gets_light_ink"),
+    pytest.param("dark", "#000000", id="test_the_dark_theme_gets_light_ink"),
     pytest.param("light", "#000000", id="test_the_light_theme_gets_dark_ink"),
 ])
 def test_the_theme_gets_contrasting_ink(store, monkeypatch, theme, expected):
-    """Each theme receives its original foreground color in a fresh store."""
+    """Each theme gets ink that contrasts with the figure page: black on the
+    house white page, which every theme uses since 9510143823."""
     monkeypatch.setattr(store, "resolve_effective_theme", lambda: theme)
     _bg, fg = store.auto_figure_colors()
     assert fg == expected
 
 
 def test_the_background_is_transparent_on_both(store, monkeypatch):
-    """A figure is not a window (INVARIANTS 2). An opaque slab behind every
-    plot is where "the black rectangle" came from."""
+    """The figure ground is the same on both themes.
+
+    It was transparent ("the black rectangle" was an opaque slab behind every
+    plot); since the shared graph style (9510143823) it is the opaque white
+    house page on every theme, because black confidence intervals need a
+    light plot surface. A dark slab can therefore not come back.
+    """
     for theme in ("dark", "light"):
         monkeypatch.setattr(store, "resolve_effective_theme", lambda: theme)
         bg, _fg = store.auto_figure_colors()
-        assert bg == store.TRANSPARENT_FIGURE_BG
+        assert bg.lower() == "#ffffff"
 
 
 def test_an_unreadable_store_cannot_survive_a_theme_switch(store, monkeypatch):
     """The whole point: the same store, read on either theme, gives ink that
     can be seen against it."""
-    _pin(store, "#ffffff", "#000000")
-    for theme, expected in (("dark", "#ffffff"), ("light", "#000000")):
+    _pin(store, "none", "#ffffff")
+    for theme, expected in (("dark", "#000000"), ("light", "#000000")):
         monkeypatch.setattr(store, "resolve_effective_theme", lambda: theme)
         _bg, fg = store.get_figure_colors()
         assert fg == expected, theme
