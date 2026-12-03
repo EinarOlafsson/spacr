@@ -64,7 +64,33 @@ class _Recorder:
 
 
 @pytest.fixture
-def recorder(monkeypatch):
+def fake_cpsam(monkeypatch, tmp_path):
+    """Pinned stand-ins for the two Cellpose-SAM weight files.
+
+    These tests check how a model is built, not the weights; CI runners carry
+    no ~/.cellpose/models, so the real 1.2 GB pins cannot be required here.
+    """
+    import hashlib
+
+    import cellpose.models as cp_models
+    from spacr import utils
+
+    folder = tmp_path / "cellpose_models"
+    folder.mkdir()
+    pins = {}
+    for choice, name, body in (("cpsam_v1", "cpsam", b"v1 weights"),
+                               ("cpsam_v2", "cpsam_v2", b"v2 weights!")):
+        (folder / name).write_bytes(body)
+        pins[choice] = {"file": name, "size": len(body),
+                        "md5": hashlib.md5(body).hexdigest()}
+    monkeypatch.setattr(utils, "CPSAM_WEIGHTS", pins)
+    monkeypatch.setattr(cp_models, "MODEL_DIR", folder)
+    monkeypatch.setattr(utils, "_CPSAM_MD5_SEEN", {})
+    return folder
+
+
+@pytest.fixture
+def recorder(monkeypatch, fake_cpsam):
     import cellpose.models as cp_models
     from spacr import utils
 

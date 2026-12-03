@@ -85,7 +85,11 @@ def test_prefix_settings_read_ops_defaults_1108():
     chosen = P.prefix_settings({"ops_library": "Barcodes.csv"})
     for key, value in chosen.items():
         if key in ("ops_library", "ops_prefix_threshold_tuning", "ops_prefix_fdr_calibration",
-                   "ops_fdr_scale", "ops_fdr_scale_derivation"):
+                   "ops_fdr_scale_derivation"):
+            continue
+        if key == "ops_fdr_scale":
+            # resolved since 1129 (815d8e4b5b): the default 'auto' is carried as its number
+            assert OPS_DEFAULTS[key] == "auto" and value == chosen["ops_fdr_scale_derivation"]["scale"]
             continue
         declared = OPS_DEFAULTS[key]
         assert value == declared or (value in (None, "", []) and declared in (None, "", [])), key
@@ -197,8 +201,24 @@ def test_prefix_calls_come_from_the_shared_vote_1108(name, config):
         for column in ("weight_top", "weight_total", "d_weight_top"):
             np.testing.assert_allclose(cells[column], frozen[column], rtol=1e-12, atol=0)
             cells[column], frozen[column] = 0.0, 0.0
-    pd.testing.assert_frame_equal(cells, frozen, check_exact=True)
+    pd.testing.assert_frame_equal(_plain_strings(cells), _plain_strings(frozen), check_exact=True)
     pd.testing.assert_series_equal(pd.Series(row), _frozen(f"row_{name}.pkl"), check_exact=True)
+
+
+def _plain_strings(frame):
+    """The frame with text labels and text columns as object, as pandas 2 pickled them.
+
+    pandas 3 infers its str dtype (NaN for a missing value) for the same
+    columns, which is a dtype difference, not a different call.
+    """
+    import pandas as pd
+
+    out = frame.copy()
+    out.columns = pd.Index(list(out.columns), dtype=object)
+    for column in out.columns:
+        if pd.api.types.is_string_dtype(out[column].dtype) and out[column].dtype != object:
+            out[column] = out[column].astype(object).where(out[column].notna(), None)
+    return out
 
 
 # --- the prefix field cache, its replay and the revote grid (step 7) ---

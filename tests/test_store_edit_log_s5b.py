@@ -1067,6 +1067,14 @@ def test_a_transaction_error_rolls_back_every_write(tmp_path):
 # 3. a store project shows the same results
 
 
+def _rows(frame):
+    """A frame's rows with SQL NULL as None, as sqlite3 returns it.
+
+    pandas 3 reads a NULL in a text column as NaN where pandas 2 gave None.
+    """
+    return frame.astype(object).where(frame.notna(), None).values.tolist()
+
+
 def test_hit_promotion_on_a_store_project_reads_like_legacy(tmp_path, frozen):
     project = _project(tmp_path, annotate=[1, None, 2, None, None, None, None,
                                            None])
@@ -1085,13 +1093,12 @@ def test_hit_promotion_on_a_store_project_reads_like_legacy(tmp_path, frozen):
     assert _labels(project, "annotate") == expected
     assert _labels(project, "hit_like") == {p: None for p in PATHS}
     with store.open(project) as reader:
-        assert reader.sql(
+        assert _rows(reader.sql(
             "SELECT prcfo, previous_json, undone_at FROM hit_promotion_audit "
-            "ORDER BY promotion_id, prcfo").values.tolist() == [
-                list(r) for r in audit]
-        assert reader.sql(
+            "ORDER BY promotion_id, prcfo")) == [list(r) for r in audit]
+        assert _rows(reader.sql(
             "SELECT prcfo, undone_at FROM hit_attribution_promotions ORDER BY "
-            "prcfo").values.tolist() == [list(r) for r in promotions]
+            "prcfo")) == [list(r) for r in promotions]
         assert len(reader.sql("SELECT * FROM object_hit_attribution")) == 8
     with pytest.raises(ha.HitAttributionError):
         ha.promote_hit_calls(project, _result(), run_id="r",

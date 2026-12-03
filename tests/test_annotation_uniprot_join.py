@@ -149,4 +149,5 @@ def test_a_matching_join_keeps_the_callers_values(monkeypatch):
         product=["Cellular tumor antigen", "Cellular tumor antigen", None],
         gene_name=["TP53 P53", "TP53 P53", None])
     pd.testing.assert_frame_equal(out.astype(object).where(out.notna(), None),
-                                  expected.astype(object), check_dtype=False)
+                                  expected.astype(object).where(expected.notna(), None),
+                                  check_dtype=False)

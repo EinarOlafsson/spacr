@@ -7772,6 +7772,7 @@ def reference_cell_calls(table, columns: Optional[Mapping[str, str]] = None) -> 
                         "object": table[names["object"]].astype(np.int64).to_numpy(),
                         "barcode": barcode.to_numpy(), "gene": table[names["gene"]].to_numpy(),
                         "quality": quality})
+    out["barcode"] = out["barcode"].astype(object).where(out["barcode"].notna(), None)
     out.loc[out["barcode"].astype(str).str.len().eq(0), "barcode"] = None
     return out
 
@@ -7799,6 +7800,7 @@ def cell_calls_from_reads(reads, *, cell: str = "cell", barcode: str = "barcode"
     second = counts.groupby(keys + [cell])["reads"].transform(lambda r: r.iloc[1] if len(r) > 1 else 0)
     counts = counts.assign(total_reads=total, runner_up=second)
     top = counts.drop_duplicates(keys + [cell]).reset_index(drop=True)
+    top[barcode] = top[barcode].astype(object)
     top.loc[top["reads"] == top["runner_up"], barcode] = None
     return top.drop(columns="runner_up")
 
