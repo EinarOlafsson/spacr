@@ -482,9 +482,13 @@ class FeatureExplorerPanel(QWidget):
             axes = _render_feature_histograms(self._figure, self._frame, result, self._spec.bins,
                 colours=SERIES, alpha=DATA_ALPHA, font_points=TYPE_SCALE["legend"])
             self._figure.patch.set_alpha(1.0)
-            if axes:
+            declared = [ax for ax in axes if getattr(ax, "_spacr_style_spec", None) is not None]
+            for ax in axes:
+                if ax not in declared:
+                    ax.set_axis_off()
+            if declared:
                 _apply_user_style(self._figure, kind="histogram", force=True)
-                pack_axes_geometry(axes, legend_space=True)
+                pack_axes_geometry(declared, legend_space=True)
                 required = tuple(self._figure.get_size_inches())
                 _retain_live_axes_geometry(self._figure, viewport)
                 logical_dpi = self._figure.dpi / self._canvas.device_pixel_ratio
