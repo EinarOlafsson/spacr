@@ -4081,7 +4081,10 @@ def _sbs_cell_model(options: Mapping[str, Any], gpu: bool):
         ``ops_sbs_cell_model``.
     """
     settings = options["mask_settings"]
+    # The pin is part of the key too: without the weights on disk both pins
+    # resolve md5 None and would share one model.
     key = (str(settings.get("ops_sbs_cell_model") or "cpsam"),
+           str(ops_setting(settings, "ops_cellpose_model")),
            _resolved_weights_md5(settings, "ops_sbs_cell_model"), bool(gpu))
     if key not in _SBS_CELL_MODELS:
         _SBS_CELL_MODELS[key] = _cellpose_model(settings, gpu, "ops_sbs_cell_model")
