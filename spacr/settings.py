@@ -2473,6 +2473,16 @@ RETIRED_OBJECT_BOUNDS = {
 }
 
 SEMANTIC_FOLD_MEANINGS.update({
+    "ops_prefix_fdr_scale": (
+        "its value is kept as the prefix decode's replay scale "
+        "(_meta_prefix_fdr_scale) for a file written before schema 1003; "
+        "ops_fdr_scale is not set from it"),
+    "ops_auto_fdr_scale": (
+        "its value is kept and read by the barcode decode of a file written "
+        "before schema 1003; ops_fdr_scale is not set from it"),
+})
+
+SEMANTIC_FOLD_MEANINGS.update({
     key: (
         f"a non-zero value becomes the "
         f"{'minimum' if bound.startswith('min') else 'maximum'} of the "
@@ -2492,6 +2502,12 @@ SEMANTIC_FOLD_MEANINGS.update({
 #: `{'gradient_accumulation_steps': False}` today -- the exact bug, already
 #: shipped in one consumer, and the reason the run's table stays separate.
 SEMANTIC_FOLDS = frozenset(SEMANTIC_FOLD_MEANINGS)
+
+#: A record-only replay key in :data:`DEFAULT_CHANGES` and the live setting
+#: of the pipeline that reads it. :func:`_fold_older_defaults` fills the
+#: record only for a pipeline that has that setting, so a Mask or Measure
+#: file is not given an OPS decode record (row 1003, item 1129).
+_RECORD_ONLY_OWNERS = {'_meta_prefix_fdr_scale': 'ops_fdr_scale'}
 
 #: The two spellings the retired Toxoplasma switch was saved under, the
 #: current one first. When a file carries both, the first one found wins,
@@ -3379,6 +3395,9 @@ def _fold_older_defaults(settings, version, known=None):
                 continue
             if (changed == 955 and key == 'randomize'
                     and (known is None or 'ops_ph_tile_batch' not in known)):
+                continue
+            owner = _RECORD_ONLY_OWNERS.get(key)
+            if owner is not None and known is not None and owner not in known:
                 continue
             if key == 'image_source' and settings.get('crop_source'):
                 settings[key] = _canonical_image_source(settings['crop_source'])
