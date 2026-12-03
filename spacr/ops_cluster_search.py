@@ -56,6 +56,7 @@ def search_options(settings: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 def _filled(values: np.ndarray) -> np.ndarray:
+    """The finite feature columns (under 5 % missing), each gap filled with its column median."""
     x = np.where(np.isfinite(values), values, np.nan)
     keep = np.isnan(x).mean(axis=0) < 0.05
     x = x[:, keep]
@@ -100,6 +101,7 @@ def build_inputs(rows: pd.DataFrame, features: Sequence[str], settings: Mapping[
     keep = min(int(n_pc), int(reference.sum()) - 1)
 
     def whiten(components):
+        """The components whitened on the control rows."""
         out, _info = tvn_on_controls(np.asarray(components, float), reference, None, components=keep,
                                      whiten_epsilon=eps, rotation="eigh")
         return out
@@ -116,6 +118,7 @@ def build_inputs(rows: pd.DataFrame, features: Sequence[str], settings: Mapping[
 
 
 def _rows_of(symbols: Sequence[str]) -> Dict[str, List[int]]:
+    """The row positions of each gene symbol."""
     index: Dict[str, List[int]] = {}
     for i, s in enumerate(symbols):
         index.setdefault(s, []).append(i)
@@ -123,6 +126,7 @@ def _rows_of(symbols: Sequence[str]) -> Dict[str, List[int]]:
 
 
 def _compartment_groups(source: Any) -> Dict[str, List[str]]:
+    """Genes per compartment from a table with a gene column and one compartment column."""
     from .tabular import read_table
 
     table = source if isinstance(source, pd.DataFrame) else read_table(str(source), canonicalise=False, report=None)
@@ -162,6 +166,7 @@ def build_known_biology(names: Sequence[str], settings: Mapping[str, Any]):
     missing: List[str] = []
 
     def rows_of(pair_a, pair_b):
+        """Every row pair of two different rows holding genes ``pair_a`` and ``pair_b``."""
         return [(i, j) for i in index.get(pair_a, ()) for j in index.get(pair_b, ()) if i != j]
     pairs: Dict[str, Tuple[np.ndarray, np.ndarray]] = {}
     groups: Dict[str, List[Tuple[np.ndarray, bool]]] = {}
@@ -308,6 +313,7 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
 
 
 def _has(name: str, folder: Any) -> bool:
+    """Whether reference file ``name`` is available in ``folder``."""
     from . import ops_reference
 
     try:

@@ -183,11 +183,13 @@ FLAT_STORE = "flat_maps.zarr"
 
 
 def _flat_npy_names(folder: str) -> List[str]:
+    """The legacy ``flat_*.npy`` files in ``folder``."""
     return [n for n in (os.listdir(folder) if os.path.isdir(folder) else [])
             if n.startswith("flat_") and n.endswith(".npy")]
 
 
 def _flat_zarr_names(folder: str) -> List[str]:
+    """The flat fields stored in the zarr store of ``folder``."""
     path = os.path.join(folder, FLAT_STORE)
     if not os.path.isdir(path):
         return []

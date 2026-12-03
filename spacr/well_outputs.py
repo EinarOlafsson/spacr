@@ -50,12 +50,14 @@ _CROP_TABLE = "crop_index"
 
 
 def _project(dst: str) -> str:
+    """The store project of output folder ``dst``."""
     from .ops_store import _store_project
 
     return _store_project(os.path.join(os.fspath(dst), "measurements.db"))
 
 
 def _kind_of_table(name: str) -> Optional[str]:
+    """The well output kind a stored table belongs to; None for other tables."""
     if name == "sbs_cells":
         return "sbs_cells"
     if name in _DECODE:
@@ -91,6 +93,7 @@ def _well_tables(project: str, plate: str, well: str) -> Dict[str, str]:
 
 
 def _plate_label_fields(dst: str, well: str) -> Dict[int, str]:
+    """The committed label fields of ``well`` in the plate store."""
     from .ops_field_store import SET_SUFFIX, committed_label_fields, plate_store_path
 
     store = plate_store_path(dst)
@@ -101,6 +104,7 @@ def _plate_label_fields(dst: str, well: str) -> Dict[int, str]:
 
 
 def _mask_locations(dst: str, plate: str, well: str) -> List[str]:
+    """Where the masks of ``well`` are kept."""
     from .ops_engine import _ph_committed_fields
     from .ops_field_store import plate_store_path
 
@@ -118,6 +122,7 @@ def _mask_locations(dst: str, plate: str, well: str) -> List[str]:
 
 
 def _crop_locations(dst: str, plate: str, well: str) -> List[str]:
+    """Where the crops of ``well`` are kept."""
     from .crop_store import _CROP_ROOTS
     from .store import _encoded
 
@@ -127,6 +132,7 @@ def _crop_locations(dst: str, plate: str, well: str) -> List[str]:
 
 
 def _check_kind(kind: str) -> None:
+    """Refuse an unknown well output kind."""
     if kind not in WELL_OUTPUT_KINDS:
         raise ValueError(f"unknown well output kind {kind!r}; "
                          f"use one of {', '.join(WELL_OUTPUT_KINDS)}")

@@ -60,6 +60,7 @@ _DIST = {"umap": "umap-learn", "graph_tool": "graph-tool"}
 
 
 def _have(module: str) -> bool:
+    """Whether ``module`` can be imported, without importing it."""
     try:
         return importlib.util.find_spec(module) is not None
     except (ValueError, ImportError):
@@ -72,11 +73,13 @@ def available() -> dict:
 
 
 def _missing(name: str) -> str:
+    """The packages ``name`` needs that are not installed, as one line; ``""`` when none are missing."""
     gone = [m for m in _IMPORTS.get(name, ()) if not _have(m)]
     return f"{', '.join(_DIST.get(m, m) for m in gone)} not installed" if gone else ""
 
 
 def _limit(threads: int = 1):
+    """Cap the BLAS and OpenMP pools of this process at ``threads``, when threadpoolctl is installed."""
     try:
         import threadpoolctl
         threadpoolctl.threadpool_limits(threads)
@@ -118,6 +121,7 @@ def phate_operator(X, knn: int = 10, decay: int = 40, metric: str = "cosine", se
 
 
 def _igraph(A):
+    """The weighted undirected igraph graph of the symmetric sparse matrix ``A``."""
     import igraph as ig
     U = sparse.triu(A, k=1).tocoo()
     g = ig.Graph(n=A.shape[0], edges=list(zip(U.row.tolist(), U.col.tolist())))
@@ -126,6 +130,7 @@ def _igraph(A):
 
 
 def _louvain(A, resolution, seed):
+    """Louvain communities of ``A`` (networkx) at ``resolution``, as one label per node."""
     import networkx as nx
     g = nx.from_scipy_sparse_array(A)
     out = np.empty(A.shape[0], int)
@@ -135,18 +140,21 @@ def _louvain(A, resolution, seed):
 
 
 def _leiden(A, resolution, seed):
+    """Leiden partition of ``A`` with the modularity (RB configuration) quality at ``resolution``."""
     import leidenalg as la
     return np.asarray(la.find_partition(_igraph(A), la.RBConfigurationVertexPartition, weights="weight",
                                         resolution_parameter=resolution, seed=int(seed)).membership, int)
 
 
 def _leiden_cpm(A, resolution, seed):
+    """Leiden partition of ``A`` with the constant Potts model quality at ``resolution``."""
     import leidenalg as la
     return np.asarray(la.find_partition(_igraph(A), la.CPMVertexPartition, weights="weight",
                                         resolution_parameter=resolution, seed=int(seed)).membership, int)
 
 
 def _infomap(A, markov, seed):
+    """Two-level Infomap modules of ``A`` at Markov time ``markov``, one label per node."""
     from infomap import Infomap
     im = Infomap(silent=True, two_level=True, num_trials=1, seed=int(seed) + 1, markov_time=float(markov))
     U = sparse.triu(A, k=1).tocoo()
@@ -162,6 +170,7 @@ def _infomap(A, markov, seed):
 
 
 def _sbm(A, level, seed):
+    """Nested stochastic block model of ``A`` (graph-tool), read at hierarchy ``level``."""
     import graph_tool.all as gt
     gt.openmp_set_num_threads(1)
     U = sparse.triu(A, k=1).tocoo()
@@ -175,6 +184,7 @@ def _sbm(A, level, seed):
 
 
 def _hdbscan(X, param):
+    """HDBSCAN of the row-normalised ``X``; ``param`` is min_cluster_size or (min_cluster_size, min_samples). Noise is -1."""
     from sklearn.cluster import HDBSCAN
     mcs, ms = (param if isinstance(param, (tuple, list)) else (param, 0))
     X = np.asarray(X, dtype=np.float64)
@@ -263,6 +273,7 @@ def consensus(runs):
 
 
 def _default_knn(method: str) -> int:
+    """The neighbour count ``method`` uses when none is given."""
     return DEFAULT_KNN.get(method, DEFAULT_KNN_OTHER)
 
 
@@ -331,6 +342,7 @@ def embed_map(X, method: str, params: dict | None = None, seed: int = 0):
 
 # ============================================================================================ known biology
 def _bh(p):
+    """Benjamini-Hochberg adjusted q-values of the p-values ``p``, in their input order."""
     p = np.asarray(p, float)
     m = len(p)
     if not m:
@@ -344,6 +356,7 @@ def _bh(p):
 
 
 def _as_groups(items):
+    """``(members, flag)`` items with sorted unique int64 members and the flag as bool or None."""
     out = []
     for members, flag in items:
         out.append((np.unique(np.asarray(members, dtype=np.int64)), None if flag is None else bool(flag)))
@@ -370,6 +383,7 @@ class KnownBiology:
 
     def __init__(self, pairs, groups, f1_labels=None, train=None, evaluate=None, folds=None, *, gene_dev=None,
                  heldout_split=None, pair_sources=None, min_group=5, f1_min_train=3, f1_min_eval=3):
+        """Index the known pairs and groups over the scored genes; see the class for each argument."""
         if train is None or evaluate is None:
             raise ValueError("train and evaluate (bool arrays over the scored genes) are required")
         self.train = np.asarray(train, bool)
@@ -463,6 +477,7 @@ class KnownBiology:
         remap[idx] = np.arange(len(idx))
 
         def grp(d):
+            """The groups of ``d`` with members remapped to the sample and empty groups dropped."""
             out = {}
             for k, items in d.items():
                 new = []
@@ -490,12 +505,14 @@ class KnownBiology:
 
 # ============================================================================================ scores
 def _null(p):
+    """The chance that two random clustered genes share a cluster under partition ``p`` (noise excluded)."""
     c = np.bincount(p[p >= 0]).astype(float) if (p >= 0).any() else np.zeros(1)
     n = len(p)
     return float((c * (c - 1)).sum() / (n * (n - 1))) if n > 1 else 0.0
 
 
 def _same_pairs(p, members):
+    """How many pairs of ``members`` partition ``p`` puts in the same cluster (noise excluded)."""
     q = p[members]
     q = q[q >= 0]
     if not len(q):
@@ -766,14 +783,17 @@ def select(df: pd.DataFrame, base_set: str, score: str = "combined_dev", tol: fl
 
 # ============================================================================================ the grid
 def _fmt(x) -> str:
+    """A parameter value in its shortest form, for set names."""
     return f"{x:g}"
 
 
 def _set_name(inp, method, knn, param) -> str:
+    """The name of one clustering set: input, method, neighbour count and parameter."""
     return f"{inp}__{method}__k{knn}__r{_fmt(param)}"
 
 
 def _config(grid, inputs) -> dict:
+    """The search configuration: the defaults updated with ``grid``, restricted to the ``inputs`` present."""
     cfg = {"inputs": ["whitened", "rescaled_whitened", "top50"], "methods": ["leiden", "leiden_cpm", "louvain",
            "infomap", "hdbscan", "brieflow_phate"], "knn": [10, 15, 30], "resolutions": None, "consensus": CONSENSUS,
            "leaders": 6, "maps": list(MAPS), "max_largest": MAX_LARGEST, "f1_keep": F1_KEEP,
@@ -801,6 +821,7 @@ def _make_grid(cfg: dict, inputs: dict) -> list:
     out, seen = [], set()
 
     def add(inp, method, knn, param, kind="graph"):
+        """Add one set to the plan unless a set of that name is already in it."""
         nm = _set_name(inp, method, knn, param)
         if nm in seen:
             return
@@ -835,6 +856,7 @@ def _make_grid(cfg: dict, inputs: dict) -> list:
 
 
 def _brieflow_recipe(cfg: dict):
+    """The set name of the Brieflow PHATE recipe when the grid asks for it, else None."""
     if "brieflow_phate" in cfg["methods"] and cfg.get("brieflow_param") is not None:
         return _set_name(cfg["brieflow_input"], "brieflow_phate", PHATE_GRAPH_KNN, cfg["brieflow_param"])
     return None
@@ -869,6 +891,7 @@ def _map_grid(kind: str = "primary", reduced: bool = False) -> list:
 
 
 def _map_name(inp, method, params) -> str:
+    """The name of one 2-D map: input, method and its parameters."""
     return f"{inp}__{method}__" + "_".join(f"{k}{v}" for k, v in params.items())
 
 
@@ -901,6 +924,7 @@ CONSENSUS_GB_PER_N2 = 1.75e-8
 
 
 def _project(sets, leaders, maps, n, workers, consensus_runs, calib=1.0, extra_bases=0):
+    """Projected wall time of the search in minutes, from per-step costs scaled to ``n`` genes and ``workers``."""
     s = n / 20000.0
     t = 0.0
     graphs = {(x["input"], x["knn"]) for x in sets if x["kind"] == "graph"}
@@ -919,6 +943,7 @@ _CTX = {}
 
 
 def _context(d):
+    """The inputs and known biology of run folder ``d``, read once per process."""
     key = os.path.abspath(d)
     if key not in _CTX:
         with np.load(os.path.join(d, "inputs.npz")) as z:
@@ -930,11 +955,13 @@ def _context(d):
 
 
 def _jload(path):
+    """Read one JSON file."""
     with open(path, encoding="utf-8") as fh:
         return json.load(fh)
 
 
 def _jsave(path, obj):
+    """Write ``obj`` as JSON through a temporary file, so a reader never sees half a file."""
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(obj, fh, default=lambda o: o.item() if hasattr(o, "item") else str(o))
@@ -942,12 +969,14 @@ def _jsave(path, obj):
 
 
 def _asave(path, a):
+    """Write array ``a`` as ``.npy`` through a temporary file."""
     tmp = path + ".tmp.npy"
     np.save(tmp, a)
     os.replace(tmp, path)
 
 
 def _problem(error) -> str:
+    """A short reason a step failed: the missing package for an ImportError, else the error."""
     if isinstance(error, ImportError):
         pkg = getattr(error, "name", None) or str(error)
         return f"{_DIST.get(pkg, pkg)} not installed"
@@ -955,6 +984,7 @@ def _problem(error) -> str:
 
 
 def _graph_for(X, spec_kind, knn, seed):
+    """The graph a set clusters on: the PHATE operator or the cosine kNN graph."""
     return phate_operator(X, knn, seed=seed) if spec_kind == "phate" else knn_graph(X, knn)
 
 
@@ -989,6 +1019,7 @@ def _t_screen(d, spec):
 
 
 def _consensus_runs(X, item, base, runs):
+    """The ``runs`` partitions of one leader set that its consensus combines."""
     method = item["method"]
     if method == "hdbscan":
         return [partition(None, "hdbscan", (item["param"], item["knn"]), base, X=X)]
@@ -997,6 +1028,7 @@ def _consensus_runs(X, item, base, runs):
 
 
 def _t_consensus(d, spec):
+    """Worker task: the consensus partition of one leader set per seed base, scored and saved."""
     _limit()
     inputs, kb = _context(d)
     item, runs = spec["item"], spec["runs"]
@@ -1047,6 +1079,7 @@ def _t_control(d, spec):
 
 
 def _t_map(d, spec):
+    """Worker task: compute and save one 2-D map, or record why it failed."""
     _limit()
     inputs, kb = _context(d)
     name = spec["name"]
@@ -1065,6 +1098,7 @@ def _t_map(d, spec):
 
 
 def _t_map_score(d, spec):
+    """Worker task: score one saved 2-D map against the known biology."""
     _limit()
     inputs, kb = _context(d)
     name = spec["name"]
@@ -1079,6 +1113,7 @@ def _t_map_score(d, spec):
 
 
 def _pmap(fn, d, specs, workers, log=None):
+    """Run ``fn(d, spec)`` for every spec, in ``workers`` processes, and join the returned rows."""
     if not specs:
         return []
     out = []
@@ -1094,6 +1129,7 @@ def _pmap(fn, d, specs, workers, log=None):
 
 # ============================================================================================ the search
 def _versions() -> dict:
+    """Installed versions of the packages the search can use, for the run record."""
     out = {}
     try:
         from importlib import metadata
@@ -1109,6 +1145,7 @@ def _versions() -> dict:
 
 
 def _rows_from(d, prefix, names=None):
+    """The saved score rows of run folder ``d`` whose file names start with ``prefix``."""
     out = []
     folder = os.path.join(d, "scores")
     for f in sorted(os.listdir(folder)):
@@ -1118,10 +1155,12 @@ def _rows_from(d, prefix, names=None):
 
 
 def _stage_done(d, name):
+    """Whether stage ``name`` of run folder ``d`` has finished."""
     return os.path.exists(os.path.join(d, name + ".DONE"))
 
 
 def _mark(d, name):
+    """Record that stage ``name`` of run folder ``d`` has finished."""
     with open(os.path.join(d, name + ".DONE"), "w", encoding="utf-8") as fh:
         fh.write(time.strftime("%Y-%m-%d %H:%M:%S\n"))
 
@@ -1216,6 +1255,7 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
     inputs_order = list(cfg["inputs"])
 
     def projection():
+        """Projected minutes for what is still runnable."""
         return _project(runnable, cfg["leaders"] + 2, maps_primary + [(m, p) for m, p in _map_grid("secondary")
                         if m in cfg["maps"]] * (1 if map_inputs else 0), n, clusters_workers,
                         cfg["consensus"], calib, extra_bases=extra_bases * 3 / max(cfg["leaders"] + 2, 1))
@@ -1225,6 +1265,7 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
     budget_rows = []
 
     def drop_sets(pred, label):
+        """Skip the unprotected runnable sets ``pred`` selects, recording them as over budget."""
         keep = []
         for s in runnable:
             if pred(s) and s["set"] not in protect:
@@ -1282,6 +1323,7 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
     meta = {s["set"]: s for s in runnable}
 
     def screen_frame():
+        """The screen-stage rows of every runnable set, from their saved scores."""
         rows = []
         for s in runnable:
             f = os.path.join(d, "scores", f"screen__{s['set']}.json")
@@ -1316,6 +1358,7 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
         _mark(d, "consensus")
 
     def cons_frame(bases=None):
+        """The consensus-stage rows of every leader for the given seed bases."""
         rows = []
         for s in leaders:
             for b in (bases or [seed]):
@@ -1499,6 +1542,7 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
     G.to_csv(os.path.join(d, "hyperparameter_grid.csv"), index=False, float_format="%.6g")
 
     def row_dict(df, **q):
+        """The first row of ``df`` matching every ``column=value`` in ``q``, as a dict; None if none matches."""
         m = np.ones(len(df), bool)
         for k, v in q.items():
             m &= (df[k] == v).to_numpy()
@@ -1536,6 +1580,7 @@ def run_search(inputs, kb: KnownBiology, grid=None, out_dir=None, workers: int =
 
 
 def _g(x):
+    """A number to three decimals, or ``n/a``."""
     try:
         return f"{float(x):.3f}"
     except Exception:
@@ -1560,6 +1605,7 @@ def figure_hyperparameter_search(grid: pd.DataFrame, coords=None, labels=None, p
 
 
 def _draw_figure(Figure, matplotlib, grid, coords, labels, path):
+    """Draw the hyperparameter search figure (screen, consensus and map panels) and save it to ``path``."""
     G = grid
     clus = G[(G["kind"] == "clustering")]
     screen = clus[(clus["stage"] == "screen") & clus["largest_share"].notna()]

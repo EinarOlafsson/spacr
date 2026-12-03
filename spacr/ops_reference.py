@@ -931,6 +931,7 @@ def reference_pack_folder(version: Optional[str] = None) -> str:
 
 
 def _sha256(path: str) -> str:
+    """The SHA-256 of the file at ``path``."""
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
         for block in iter(lambda: handle.read(1 << 20), b""):
@@ -990,6 +991,7 @@ def fetch_reference_pack(version: Optional[str] = None, *, cache: Optional[str] 
     base = source or f"https://huggingface.co/datasets/{REFERENCE_PACK_REPO}/resolve/{version}"
 
     def get(name: str, target: str) -> None:
+        """Copy or download reference file ``name`` to ``target``."""
         if os.path.isdir(base):
             import shutil
 

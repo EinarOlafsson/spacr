@@ -41,15 +41,18 @@ def cache_location(folder: str) -> Tuple[str, str]:
 
 
 def _group_dir(folder: str) -> str:
+    """The cache directory for fields of ``folder``."""
     root, group = cache_location(folder)
     return os.path.join(root, group) if group else root
 
 
 def _field_dir(path: str) -> str:
+    """The store directory of the field whose legacy cache file is ``path``."""
     return os.path.join(_group_dir(os.path.dirname(path)), os.path.basename(path)[:-4])
 
 
 def _stored(path: str) -> bool:
+    """Whether the field cache of ``path`` is in the store."""
     return os.path.isfile(os.path.join(_field_dir(path), "zarr.json"))
 
 
@@ -88,29 +91,35 @@ class FieldCache(Mapping):
     """One stored field's arrays, read lazily; ``.files`` and ``with`` as an ``NpzFile``."""
 
     def __init__(self, path: str):
+        """Open the stored field cache of ``path`` read only."""
         import zarr
 
         self._group = zarr.open_group(_field_dir(path), mode="r")
         self.files = sorted(self._group.array_keys())
 
     def __getitem__(self, key: str) -> np.ndarray:
+        """One cached array, read in full."""
         if key not in self.files:
             raise KeyError(key)
         return np.asarray(self._group[key][...])
 
     def __iter__(self) -> Iterator[str]:
+        """The names of the cached arrays."""
         return iter(self.files)
 
     def __len__(self) -> int:
+        """How many arrays are cached."""
         return len(self.files)
 
     def close(self) -> None:
         """Nothing is held open."""
 
     def __enter__(self) -> "FieldCache":
+        """The cache itself, like an opened ``.npz``."""
         return self
 
     def __exit__(self, *exc) -> None:
+        """Nothing to close."""
         return None
 
 

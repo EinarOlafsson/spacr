@@ -1859,6 +1859,7 @@ class _PartGone(StoreError):
     """A registered file a read touched is missing (item 1101)."""
 
     def __init__(self, message: str, path: str = ""):
+        """The error, with the missing ``path``."""
         super().__init__(message)
         self.path = path
 
@@ -1931,6 +1932,7 @@ def _tolerant(method):
 
     @functools.wraps(method)
     def read(self, *args, **kwargs):
+        """The wrapped read, run again on the current catalog when a part is gone."""
         if self.legacy is not None:
             return method(self, *args, **kwargs)
         if self._depth:
@@ -1963,6 +1965,7 @@ def _tolerant_iter(method):
 
     @functools.wraps(method)
     def read(self, *args, **kwargs):
+        """The wrapped generator read, run again on the current catalog when a part is gone."""
         if self.legacy is not None:
             yield from method(self, *args, **kwargs)
             return

@@ -155,6 +155,7 @@ class _Geometry:
     def __init__(self, channels: Sequence[int], png_size: Sequence[int],
                  bounding_box: Optional[bool], mask_dims: Optional[Mapping[str, int]],
                  object_array: str):
+        """Hold the crop geometry a set was cut with: channels, PNG size, box mode, mask sizes and object array."""
         self.channels = [int(c) for c in channels]
         self.png_size = [int(s) for s in png_size]
         self.bounding_box = bounding_box
@@ -182,6 +183,7 @@ class _Cutter:
     """Re-cuts objects of one field the way the set was made; one field at a time."""
 
     def __init__(self, geometry: _Geometry, workdir: str):
+        """Start with no field open; ``workdir`` holds what a re-cut writes."""
         self.g = geometry
         self.workdir = workdir
         self.field = None

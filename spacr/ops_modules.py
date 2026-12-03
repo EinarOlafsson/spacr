@@ -225,6 +225,7 @@ def _read_run(folder: str, k: int) -> Optional[Tuple[np.ndarray, int, int]]:
 
 
 def _write_run(folder: str, k: int, full: np.ndarray, resolution: int, clusters: int) -> None:
+    """Store run ``k`` of the module sweep: its labels, resolution and cluster count."""
     from .ops_clusters import write_cluster_arrays
 
     n = len(full)

@@ -103,6 +103,7 @@ def knee(points: Sequence[Tuple[float, float, float]]) -> Tuple[float, List[floa
     i1 = max(range(len(pts)), key=lambda i: (nx[i], ny[i]))
 
     def chord(x: float) -> float:
+        """The height of the chord from the first to the last point at ``x``."""
         return ny[i0] + (ny[i1] - ny[i0]) * (x - nx[i0]) / max(nx[i1] - nx[i0], 1e-12)
 
     distance = [chord(nx[i]) - ny[i] for i in range(len(pts))]
@@ -204,6 +205,7 @@ def choose(arms: Mapping[Tuple[float, ...], Mapping[str, Any]], default: Tuple[f
                            "with_silver": with_all, "without_silver": without}
     if picked is None:
         def excess(s):
+            """How far setting ``s`` is over each capped error, as a fraction of its cap."""
             return {e: arms[s][e]["v"] / max(limits[e], 1e-12) - 1 for e in capped}
 
         nearest = min(arms, key=lambda s: (max(excess(s).values()) if capped else 0.0,
@@ -225,6 +227,7 @@ class _Arms:
     COLUMNS = ("real", "decoy", "nuclei", "agree", "reference", "silver_wrong", "silver_n")
 
     def __init__(self, sites: int):
+        """Empty tallies for ``sites`` fields."""
         self.sites = int(sites)
         self.data: Dict[Tuple[float, ...], np.ndarray] = {}
         self.split_calls: Dict[Tuple[float, ...], List[np.ndarray]] = {}
@@ -232,6 +235,7 @@ class _Arms:
         self.seen: set = set()
 
     def array(self, setting: Tuple[float, ...]) -> np.ndarray:
+        """The per-field tally of one setting, created at zero on first use."""
         if setting not in self.data:
             self.data[setting] = np.zeros((self.sites, len(self.COLUMNS)), np.float64)
         return self.data[setting]
@@ -259,6 +263,7 @@ class _Collector:
     def __init__(self, arms: _Arms, paths: Sequence[str], rule: Mapping[str, Any],
                  library: Sequence[str], decoys: Sequence[str], crosstalk: str, keys,
                  *, split: bool, silver: bool, seed: int, offset: int = 0):
+        """Hold what each revote needs: the rule, library, decoys, crosstalk and the arms it adds to."""
         from .ops_decode import matcher_for
         from .ops_decode_qc_panels import universe_index
 
@@ -294,6 +299,7 @@ class _Collector:
         self._silver_cells = sets[sets.silver] if len(sets) else sets
 
     def __call__(self, i: int, index, point, found, evidence) -> None:
+        """Add the revote of field ``i`` at one setting to that setting's tally, once."""
         setting = _setting_of(point, self.keys)
         mark = (setting, i)
         if mark in self.arms.seen:
@@ -358,6 +364,7 @@ def _intervals(arms: _Arms, settings_list: Sequence[Tuple[float, ...]], *, k: in
     out: Dict[Tuple[float, ...], Dict[str, Any]] = {}
 
     def block(total: np.ndarray, boot: np.ndarray, value: float) -> Dict[str, float]:
+        """A value with its bootstrap 95 % interval."""
         return {"v": float(value), "lo": float(np.nanpercentile(boot, 2.5)),
                 "hi": float(np.nanpercentile(boot, 97.5))}
 
@@ -383,6 +390,7 @@ def _intervals(arms: _Arms, settings_list: Sequence[Tuple[float, ...]], *, k: in
 
 
 def _flag(settings: Mapping[str, Any], key: str) -> bool:
+    """Whether the OPS setting ``key`` is switched on."""
     from .ops_settings import ops_setting
 
     return str(ops_setting(settings, key)).strip().lower() in ("true", "1", "yes", "on")
@@ -474,6 +482,7 @@ def run_auto_genotype(paths: Sequence[str], rule: Mapping[str, Any], library: An
             why[position] = reason
 
     def value_of(position: str) -> float:
+        """The rule's current value at axis ``position``."""
         key = keys[position]
         if key == "ring.margin":
             return float(rule["ring"]["margin"])
@@ -518,6 +527,7 @@ def run_auto_genotype(paths: Sequence[str], rule: Mapping[str, Any], library: An
     state["bounds"] = bounds
 
     def sweep_axes(axes: Mapping[str, Sequence[float]], label: str) -> None:
+        """Revote every field at each value of ``axes`` and add the results to the tallies."""
         moved = {_name(p, prefix): [v for v in axes[p]] for p in axes if keys[p]}
         log(f"auto genotyping: {label}: {', '.join(f'{a} x{len(v)}' for a, v in moved.items())}")
         global _STATE
@@ -732,6 +742,7 @@ def write_report(result: Mapping[str, Any], folder: str, name: str) -> Dict[str,
     labels = result["names"]
 
     def setting_dict(s):
+        """A setting as ``{name: value}`` over the axes that were searched."""
         return {labels[i]: s[i] for i in range(3) if result["axes"][("Q", "T", "M")[i]]}
 
     record = {

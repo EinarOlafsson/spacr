@@ -249,11 +249,13 @@ def bleed_summary(pairs, null: np.ndarray, tiles: np.ndarray, seed: int):
     match = pairs.match.to_numpy()
 
     def per_tile(mask, values):
+        """Sum ``values`` of the selected pairs per tile."""
         out = np.zeros(count)
         np.add.at(out, tiles[mask], values[mask].astype(float))
         return out
 
     def rate(mask):
+        """Observed match rate of the selected pairs with its tile bootstrap and null."""
         n = per_tile(mask, np.ones(len(pairs)))
         m = per_tile(mask, match)
         observed = m.sum() / max(n.sum(), 1)
@@ -969,6 +971,7 @@ def _separable_model(gap: Mapping[str, Tuple[float, int]],
         rate, a sparse bin (:data:`BLEED_MIN_PAIRS`) taking the overall rate.
     """
     def rate(table, name):
+        """The bin rate ``name`` of ``table``, or the overall rate when it has too few pairs."""
         value, n = table.get(name, (np.nan, 0))
         return float(value) if n >= BLEED_MIN_PAIRS and np.isfinite(value) else overall
 
@@ -1034,6 +1037,7 @@ def load_bleed_model(path: str) -> Dict[str, Any]:
         group = data.get("sisters_excluded")
         if isinstance(group, dict) and "by_read_to_neighbour_gap" in group:
             def bins(part):
+                """The bleed fraction and pair count of each bin."""
                 return {name: (float(v["bleed_pct"]) / 100, int(v["pairs"]))
                         for name, v in part.items()}
 
@@ -1052,6 +1056,7 @@ def load_bleed_model(path: str) -> Dict[str, Any]:
         part = frame[frame["group"].astype(str) == "sisters_excluded"]
 
         def bins(dimension):
+            """The bleed fraction and pair count of each bin of one dimension."""
             rows = part[part["dimension"].astype(str) == dimension]
             return {str(r.bin): (float(r.bleed_pct) / 100, int(r.pairs))
                     for r in rows.itertuples()}

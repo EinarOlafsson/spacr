@@ -276,6 +276,7 @@ class _LazyLabels:
     ndim = 2
 
     def __init__(self, read: Any, shape: Tuple[int, int]):
+        """A plane of ``shape`` whose pixels ``read`` returns window by window."""
         self._read, self.shape = read, tuple(shape)
 
     def __getitem__(self, key):
@@ -298,6 +299,7 @@ class _CutSource:
 
     def __init__(self, field: Any, labels: Any, object_type: str,
                  all_labels: Optional[Mapping[str, Any]], channels_last: bool):
+        """Where crops of ``object_type`` are cut from: the field, its label planes and its channel order."""
         self.field, self.object_type = field, object_type
         self.planes = dict(all_labels or {})
         self.channels_last = bool(channels_last)
@@ -393,6 +395,7 @@ class _Box:
     """``image[:, y0:y1, x0:x1]`` of a :class:`_CutSource`, so :func:`_cut_box` cuts any source."""
 
     def __init__(self, source: _CutSource, channels: Sequence[int]):
+        """The ``channels`` of ``source``, sliced like an array."""
         self.source, self.channels = source, list(channels)
 
     def __getitem__(self, key):

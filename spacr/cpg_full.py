@@ -64,6 +64,7 @@ class Prepared:
     """
 
     def __init__(self, settings: Mapping[str, Any]):
+        """Check the cropped-site index of ``settings`` and keep it with the settings."""
         from .cpg_cropped import cpg_site_index
 
         checked = cpg_site_index(settings)
