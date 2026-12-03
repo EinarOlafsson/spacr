@@ -481,7 +481,9 @@ def _grow_audit(grown_record, n_lut, c_lut):
         nucleus was paired.
     :param c_lut: the cell input-to-output key table, or None.
     :returns: ``grown_cells``, ``grow_foreground``, ``grow_radius_px``,
-        ``grow_threshold``, ``grow_median_area_px``, ``grow_cap_px``;
+        ``grow_threshold``, ``grow_median_area_px``, ``grow_cap_px``,
+        ``grow_border_level`` (item 1130d, the stain level a grown cell over
+        the cap is cut at, from the field's own cell outlines);
         ``grown``: ``{nucleus label: new cell label}`` in the labels of the
         masks as they came in; ``grown_keys``: ``{nucleus key: cell key}``
         in the output keys (equal, nucleus k in cell k);
@@ -511,6 +513,7 @@ def _grow_audit(grown_record, n_lut, c_lut):
             "grow_threshold": grown_record.get("grow_threshold"),
             "grow_median_area_px": float(grown_record.get("grow_median_area_px", 0.0)),
             "grow_cap_px": float(grown_record.get("grow_cap_px", 0.0)),
+            "grow_border_level": grown_record.get("grow_border_level"),
             "grown": grown, "grown_keys": keys, "grown_dropped": dropped,
             "cellless_left": {int(v): str(reasons.get(int(v), "no_cell"))
                               for v in grown_record["cellless"]}}

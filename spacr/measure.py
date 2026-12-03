@@ -2232,48 +2232,51 @@ def _grow_levels(cell_image, cell_mask, nucleus_mask, seeds):
     return smooth, level, levels
 
 
-def _grow_signal_boundary(region, seed, smooth, cap, steps=40):
-    """Cut an over-sized grown region at a cell-signal contour (item 1130c).
+#: Item 1130d: the percentile of the smoothed cell stain on the outline of
+#: the field's existing cells (their pixels next to background) that a
+#: grown cell over the cap is cut at (:func:`_grow_border_level`). The
+#: median puts the cut on the outline of a cell of the same stain profile.
+_GROW_BORDER_PERCENTILE = 50.0
 
-    The region is thresholded at rising levels of the smoothed cell stain
-    (quantiles of its own pixels); of the seed-connected regions at or
-    under ``cap`` pixels, the one whose outline runs along the strongest
-    stain edge (highest mean Sobel magnitude on its boundary pixels) is
-    kept, so the cell ends at an edge of its own stain rather than at a
-    fixed size. When no level gives such a region (a flat stain), the
-    region comes back unchanged and the caller falls back to the pixels
-    nearest the nucleus.
 
-    :param region: boolean region of one seed, larger than ``cap``.
-    :param seed: boolean nucleus pixels of the seed.
-    :param smooth: the smoothed cell-channel image.
-    :param cap: the largest cell size, in pixels.
-    :param steps: how many levels to try.
-    :returns: the boolean region kept.
+def _grow_border_level(smooth, cell_mask, nucleus_mask,
+                       percentile=_GROW_BORDER_PERCENTILE):
+    """The cell-stain level at which the field's own cells end (item 1130d).
+
+    The outline pixels of the existing cells are their pixels with a
+    4-neighbour in the background (no cell, no nucleus), so a border
+    between two touching cells does not count. The level is the
+    ``percentile`` of the smoothed stain on them: a grown cell cut at it
+    ends where a normal cell of this field ends, whatever the shape of the
+    stain inside the cell.
+
+    :param smooth: the smoothed cell-channel image (:func:`_grow_levels`).
+    :param cell_mask: cell labels.
+    :param nucleus_mask: nucleus labels.
+    :param percentile: the percentile taken.
+    :returns: the level, or None when no cell touches background.
     """
-    values = smooth[region & ~seed]
+    inside = cell_mask > 0
+    background = ~inside & (nucleus_mask == 0)
+    near = np.zeros_like(background)
+    near[1:, :] |= background[:-1, :]
+    near[:-1, :] |= background[1:, :]
+    near[:, 1:] |= background[:, :-1]
+    near[:, :-1] |= background[:, 1:]
+    outline = inside & near
+    values = smooth[outline]
+    values = values[np.isfinite(values)]
     if not values.size:
-        return region
-    from scipy.ndimage import binary_erosion
+        return None
+    return float(np.percentile(values, percentile))
 
-    n_seed = int(seed.sum())
-    edges = filters.sobel(np.asarray(smooth, np.float64))
-    best, best_score = region, -np.inf
-    for level in np.unique(np.quantile(values, np.linspace(0, 1, steps + 1)[1:-1])):
-        inner = (region & (smooth > level)) | seed
-        components, _n = ndimage_label(inner)
-        keep = np.unique(components[seed])
-        inner = np.isin(components, keep[keep > 0])
-        size = int(inner.sum())
-        if size <= n_seed:
-            break
-        if size > cap:
-            continue
-        outline = inner & ~binary_erosion(inner)
-        score = float(edges[outline].mean())
-        if score > best_score:
-            best, best_score = inner, score
-    return best
+
+def _grow_cut_at_level(region, seed, smooth, level):
+    """The seed-connected part of ``region`` with stain at or above ``level`` (item 1130d)."""
+    inner = (region & (smooth >= level)) | seed
+    components, _n = ndimage_label(inner)
+    keep = np.unique(components[seed])
+    return np.isin(components, keep[keep > 0])
 
 
 def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
@@ -2292,11 +2295,13 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
     cells never overlap. The cap comes from the field cell-size
     distribution, not from the nucleus: a cell may not exceed the 90th
     percentile of the field cell areas. A cell that would is first cut at
-    a contour of its own stain under the cap
-    (:func:`_grow_signal_boundary`, item 1130c), so growth stops at the
-    cell signal and is not pushed up to the cap; only when the stain has no
-    such contour are the pixels nearest the nucleus kept (a compact cell of
-    the cap size).
+    the stain level where the field's own cells end
+    (:func:`_grow_border_level`, item 1130d; it replaced the strongest-edge
+    cut of item 1130c, which stopped at the steepest contour inside the
+    cell and left grown cells about half the normal size), so growth stops
+    at the cell signal; the cap is only an upper limit: a cell still over
+    it keeps the pixels nearest the nucleus (a compact cell of the cap
+    size).
 
     :param nucleus_mask: nucleus labels.
     :param cell_mask: cell labels, changed in place; a grown cell takes the
@@ -2311,9 +2316,11 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
     :returns: ``(grown, cellless, info)``: ``{nucleus: new cell}``, the
         nuclei still without a cell, and ``{'grown_cells', 'radius_px',
         'foreground', 'threshold', 'median_area_px', 'cap_px',
-        'reasons'}``; ``foreground`` is ``'cellprob'``, ``'otsu'`` or
-        ``'none'``, ``reasons`` is ``{nucleus: 'too_small' | 'no_foreground'
-        | 'capped_out' | 'no_cells' | 'no_image'}`` for every nucleus left
+        'border_level', 'reasons'}``; ``border_level`` is the cut level of
+        :func:`_grow_border_level` (None without an image or cell outline);
+        ``foreground`` is ``'cellprob'``, ``'otsu'`` or ``'none'``,
+        ``reasons`` is ``{nucleus: 'too_small' | 'no_foreground' |
+        'capped_out' | 'no_cells' | 'no_image'}`` for every nucleus left
         without a cell.
     """
     labels = np.unique(nucleus_mask[nucleus_mask > 0]).astype(np.int64)
@@ -2321,7 +2328,7 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
     cellless = labels[~np.isin(labels, kids)]
     info = {'grown_cells': 0, 'radius_px': 0.0, 'foreground': 'none',
             'threshold': None, 'median_area_px': 0.0, 'cap_px': 0.0,
-            'reasons': {}}
+            'border_level': None, 'reasons': {}}
     if not cellless.size:
         return {}, [], info
 
@@ -2350,12 +2357,15 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
            if nucleus_area[v] >= float(min_nucleus_px)]
     reasons = {int(v): 'too_small' for v in cellless if int(v) not in big}
     seeds = np.where(np.isin(nucleus_mask, big), nucleus_mask, 0)
-    levels = {}
+    levels, border_level = {}, None
     if cell_foreground is None:
         smooth, info['threshold'], levels = _grow_levels(
             cell_image, cell_mask, nucleus_mask, seeds)
         foreground = (smooth > min(levels.values())) if levels else np.zeros(
             seeds.shape, bool)
+        if levels:
+            border_level = _grow_border_level(smooth, cell_mask, nucleus_mask)
+            info['border_level'] = border_level
     # item 1130c: the pixels of every other nucleus stay out of a grown
     # cell, so a nucleus that lies mostly outside its cell is never taken
     # from it (an existing cell must not lose its nucleus).
@@ -2385,8 +2395,11 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
                 still.append(label_value)
                 reasons[label_value] = 'capped_out'
                 continue
-            if int(region.sum()) > cap and label_value in levels:
-                region = _grow_signal_boundary(region, seed, smooth, cap)
+            if (int(region.sum()) > cap and label_value in levels
+                    and border_level is not None):
+                cut = _grow_cut_at_level(region, seed, smooth, border_level)
+                if int(cut.sum()) > n_seed:
+                    region = cut
             if int(region.sum()) > cap:
                 near = distance_transform_edt(~seed)
                 order = np.argsort(near[region], kind='stable')
@@ -2973,6 +2986,7 @@ def _assign_nuclei_to_cells(nucleus_mask, cell_mask, options=None, dna=None,
                           grow_threshold=grow_info['threshold'],
                           grow_median_area_px=grow_info['median_area_px'],
                           grow_cap_px=grow_info['cap_px'],
+                          grow_border_level=grow_info['border_level'],
                           cellless_reasons=grow_info['reasons'])
         if options['extra_nuclei'] == 'keep_all':
             record['nucleus_ids'] = _nucleus_ids_per_cell(nucleus_mask, cell_mask)
