@@ -28,7 +28,7 @@ class EventHub:
         with self._lock:
             return self._seq
 
-    def publish(self, kind: str, data: Any) -> int:
+    def post(self, kind: str, data: Any) -> int:
         """Add an event and wake every waiting reader.
 
         :param kind: the event name (``jobs``, ``job``, ``console``, ...).

@@ -435,7 +435,7 @@ def test_bad_json_and_oversize_bodies(dash):
 def test_sse_resumes_from_last_event_id(dash):
     assert dash.login()[0] == 200
     for i in range(3):
-        dash.hub.publish("console", {"job": "j", "text": f"line {i}", "error": False})
+        dash.hub.post("console", {"job": "j", "text": f"line {i}", "error": False})
     last = dash.hub.seq
 
     def read(headers, want):
@@ -469,7 +469,7 @@ def test_sse_resumes_from_last_event_id(dash):
 
 def test_state_polling_fallback(dash):
     assert dash.login()[0] == 200
-    dash.hub.publish("notice", {"text": "hi", "problem": False})
+    dash.hub.post("notice", {"text": "hi", "problem": False})
     status, data = dash.json("GET", "/api/state?since=0")
     assert status == 200 and data["machine"] and any(e["kind"] == "notice" for e in data["events"])
     assert dash.json("GET", "/api/state?since=abc")[0] == 400
