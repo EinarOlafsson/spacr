@@ -5854,9 +5854,12 @@ def plot_dataset_candidates(result: Mapping[str, Any], path: str) -> str:
             ax.set_xlabel("read threshold / single-read quality")
             ax.set_ylabel(title)
         fig.tight_layout()
-        fig.savefig(path, dpi=300)
+        from .plot import save_figure
+
+        fmt = os.path.splitext(path)[1].lstrip(".").lower() or "png"
+        save_figure(fig, path, fmt=fmt, dpi=300, preferences=False)
         if path.lower().endswith(".png"):
-            fig.savefig(path[:-4] + ".svg")
+            save_figure(fig, path[:-4] + ".svg", fmt="svg", preferences=False)
         plt.close(fig)
     return path
 
