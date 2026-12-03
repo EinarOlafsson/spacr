@@ -451,6 +451,12 @@ def stamp_title(folder: Path, version: Optional[str] = None) -> Optional[str]:
     manifest["version"] = version
     manifest_path.write_text(json.dumps(manifest, indent=1, ensure_ascii=False)
                              + "\n", encoding="utf-8")
+    # The viewer carries its own copy of the manifest, so a stamp rewrites it
+    # too; otherwise index.html keeps the previous version (1.6.0.0 bump).
+    (folder / "index.html").write_text(
+        VIEWER.read_text(encoding="utf-8").replace(
+            "__SLIDES__", json.dumps(manifest, ensure_ascii=False)),
+        encoding="utf-8")
     return text
 
 
