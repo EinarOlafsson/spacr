@@ -162,7 +162,7 @@ def test_evaluation_rows_are_the_metrics_called_directly(tmp_path):
     metrics, per_gene = R.evaluate_gene_profiles(names, pcs, cpg, tmp_path, settings, arm="toy",
                                                  null_cache=str(tmp_path / "nulls"))
     assert metrics.metric_set.tolist() == (["retrieval"] * 23 + ["NT control"] + ["pair AUPRC"] * 3
-                                           + ["held-out CORUM"] * 2 + ["time split"] * 2)
+                                           + ["held-out CORUM"] * 2 + ["degree-matched pairs"] * 3 + ["time split"] * 2)
     assert metrics.reference.tolist()[:4] == ["CORUM", "CORUM", "CORUM", "STRING>=0.7"]
     assert (metrics.arm == "toy").all() and (metrics.genes == 88).all()
     corum = per_gene[per_gene.reference == "CORUM"].drop(columns="reference").reset_index(drop=True)

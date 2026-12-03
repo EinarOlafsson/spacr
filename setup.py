@@ -512,6 +512,8 @@ setup(
         # Item 1123 (alpha): the optional methods and maps of the cluster search. graph-tool (nested SBM)
         # is conda-forge only and is never declared; a missing package skips its rows.
         'cluster_search': ['infomap>=2.7,<3', 'pacmap>=0.7,<1', 'trimap>=1.1,<2', 'pymde>=0.1.18,<1'],
+        # spacr[cluster]: the short name of the same set (pacmap brings annoy itself).
+        'cluster': ['infomap>=2.7,<3', 'pacmap>=0.7,<1', 'trimap>=1.1,<2', 'pymde>=0.1.18,<1'],
         'harmony': ['harmonypy>=0.0.10,<3'],
         'anndata': ['anndata>=0.10,<0.14'],
         'databases': ['duckdb>=1.1,<3', 'psycopg[binary]>=3.1,<4'],

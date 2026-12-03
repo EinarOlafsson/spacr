@@ -771,7 +771,9 @@ def evaluate_gene_profiles(names: Sequence[Any], pcs, cells_per_guide: Mapping[s
     targeting gene; the pair AUPRC of Brieflow's STRING pairs (30 gene
     resamples) and of STRING >= 0.7, and the first with shuffled labels
     (seed 8); held-out CORUM members, and the same with the shuffled labels;
-    the time split.
+    the time split. Pair recovery is also scored against five degree-matched decoy pairs per known pair
+    (:func:`spacr.sp_stats.degree_matched_pair_test`; AUROC chance 0.5, precision floor 1/6), for CORUM, STRING >= 0.7
+    and BioGRID, and for the pairs held out by gene (no development gene, the md5 half of the gene symbol).
 
     :param names: the row names; control rows start with ``nontargeting``
         or ``NTpseudo``.
@@ -840,6 +842,12 @@ def evaluate_gene_profiles(names: Sequence[Any], pcs, cells_per_guide: Mapping[s
                      **sp_stats.heldout_complex_members(
                          zeroed, rows_names, bins, groups, controls=controls,
                          folds=options["ops_eval_heldout_folds"], decoys=options["ops_eval_decoys"], seed=seed)})
+    dev_genes = np.array([pair_half(gene_symbol(n), gene_symbol(n)) == 0 for n in names])
+    for reference in CONTROL_REFERENCES:
+        positives = positive_matrix(names, reference_pairs(reference, reference_dir))
+        rows.append({"arm": arm, "metric_set": "degree-matched pairs", "reference": reference, "control": "",
+                     **sp_stats.degree_matched_pair_test(finite, positives, controls=controls,
+                                                         dev_genes=dev_genes, seed=5)})
     if options["ops_eval_time_split"]:
         rows += [dict(arm=arm, **r) for r in _time_split(finite, names, bins, controls, reference_dir)]
     metrics = pd.DataFrame(rows)
