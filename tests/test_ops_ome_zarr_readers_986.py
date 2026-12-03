@@ -173,15 +173,18 @@ def test_flatfield_validation_matches_legacy_with_native_holdout_labels(tmp_path
         _pixels, labels = field_image(site)
         writer = PlateWriter(Path(settings["dst_root"]) / well / "phenotype_masks", "P1")
         writer.write_field(well, site, None, {"nuclei": labels, "cells": labels})
+    # The held-out masks are read through ops_field_store.read_ph_masks since
+    # 1077 S6 (f99a26209e), no longer through ops_engine._ph_read_masks.
+    from spacr import ops_field_store
     seen = []
-    original = ops_engine._ph_read_masks
+    original = ops_field_store.read_ph_masks
 
-    def read_masks(path):
+    def read_masks(path, *args, **kwargs):
         """Inspect the resolved path while retaining the shared mask reader and exact labels."""
         seen.append(str(path))
-        return original(path)
+        return original(path, *args, **kwargs)
 
-    monkeypatch.setattr(ops_engine, "_ph_read_masks", read_masks)
+    monkeypatch.setattr(ops_field_store, "read_ph_masks", read_masks)
     native = ops_flatfield.run_flat_phases({**settings, "ops_ph_image_format": "ome-zarr"}, ("flat_validate",))
     assert len(seen) == 2 and all(".ome.zarr/" in path for path in seen)
     np.testing.assert_equal(native["plates"]["P1"]["validation"],

@@ -288,13 +288,19 @@ def test_a_zero_byte_cycle_file_is_warned_about_and_does_not_end_the_well(
     before = capsys.readouterr().out
     empty = tmp_path / "raw" / "c3" / "10X_c3_A1_A594_Site-0.tif"
     empty.write_bytes(b"")
-    lost = ops_engine.run_ops(settings, phases=("decode",))["wells"]["A1"]["decode"]
+    # Since item 1117 (81d3e02a0a) a field with an unreadable file is listed
+    # in failed_fields and the well fails above ops_max_failed_field_share
+    # (1 %); this well has one field, so the share is lifted to see what the
+    # decode itself does with the file, which is what 372 is about.
+    lost = ops_engine.run_ops({**settings, "ops_max_failed_field_share": 1.0},
+                              phases=("decode",))["wells"]["A1"]["decode"]
     after = capsys.readouterr().out
 
     assert whole["unreadable"] == [] and "WARNING" not in before
     assert whole["objects_assigned"] == 3
     assert [path for path, _reason in lost["unreadable"]] == [str(empty)]
     assert lost["unreadable"][0][1].startswith("TiffFileError: not a TIFF file")
+    assert [r["path"] for r in lost["failed_fields"]] == [str(empty)]
     assert lost["cycles_missing"] == {"0": [3]}
     assert lost["skipped"] == {}
     assert lost["objects_assigned"] == 3

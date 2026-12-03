@@ -44,8 +44,11 @@ READS = {
 #: footprint attributes. This file tests the cell rule (mapped against agree,
 #: min_reads, mismatches), not the call thresholds, so it keeps the old three
 #: values; the item-1023 tests cover the new defaults.
+# ops_decoy_library_k 0: decoys are on by default since item 1098, which
+# routes the well through the field rule; these tests are about the mapped
+# per-nucleus vote that runs without it.
 OLD_CALL_SETTINGS = {"ops_min_top_share": 0.0, "ops_footprint": 10.0,
-                     "ops_read_neighbour_reach": None}
+                     "ops_read_neighbour_reach": None, "ops_decoy_library_k": 0}
 
 
 def _reads():
