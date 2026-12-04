@@ -7576,11 +7576,18 @@ def _require_ph_masks(destination: str, plate: str, well: str,
     :param mask_folder: the well subfolder of the masks.
     :returns: site to the mask file or field group.
     :raises ValueError: naming ``ph_segment`` and how many fields lack masks.
+
+    A field recorded in ``ops_missing_fields_<well>.parquet`` (its raw files
+    are missing or unreadable, :func:`_ph_missing_fields`) has no masks for
+    that reason and is not counted: the phase goes on with the other fields
+    (item 1143). A field without masks for any other reason still refuses.
     """
     from .qt.i18n import tr
 
     found = _ph_mask_paths(destination, plate, well, settings, mask_folder)
-    wanted = sorted(found) if sites is None else [int(s) for s in sites]
+    excused = set(_ph_missing_fields(destination, well))
+    wanted = sorted(found) if sites is None else [
+        int(s) for s in sites if int(s) not in excused or int(s) in found]
     missing = [s for s in wanted if s not in found]
     if missing or not found:
         raise ValueError(tr(
@@ -7614,31 +7621,180 @@ def _ph_missing_path(destination: str, well: str) -> str:
     return os.path.join(destination, f"ops_missing_fields_{well}.parquet")
 
 
-def _ph_missing_fields(destination: str, well: str) -> Dict[int, str]:
-    """``site -> reason`` for the fields a run found missing or unreadable."""
+#: The columns of ``ops_missing_fields_<well>.parquet`` (item 1143). A row
+#: names one missing or unreadable raw file (``path``, ``cycle``, ``channel``)
+#: or, with those empty, a whole field with no file in the source.
+_MISSING_COLUMNS = ("plate", "well", "modality", "phase", "site", "cycle",
+                    "channel", "path", "reason")
+
+
+def _missing_table(destination: str, well: str):
+    """Every row of one well's missing-field ledger, with all of :data:`_MISSING_COLUMNS`.
+
+    A ledger written before item 1143 holds ``plate, well, site, reason``
+    only; its rows are phenotype fields with no file named.
+
+    :param destination: the run folder.
+    :param well: the well.
+    :returns: a DataFrame, empty when the well has no ledger.
+    """
     import pandas as pd
 
     path = _ph_missing_path(destination, well)
     if not os.path.isfile(path):
-        return {}
-    table = pd.read_parquet(path, columns=["site", "reason"])
-    return {int(s): str(r) for s, r in zip(table["site"], table["reason"])}
+        return pd.DataFrame(columns=list(_MISSING_COLUMNS))
+    table = pd.read_parquet(path)
+    for column in _MISSING_COLUMNS:
+        if column not in table.columns:
+            table[column] = "phenotype" if column == "modality" else None
+    table["modality"] = table["modality"].fillna("phenotype")
+    return table[list(_MISSING_COLUMNS)]
+
+
+def _ph_missing_fields(destination: str, well: str) -> Dict[int, str]:
+    """``site -> reason`` for the phenotype fields a run found missing or unreadable.
+
+    The reasons of a field's files are joined with ``"; "``. Sequencing
+    rows are left out: their site numbers are sequencing tiles.
+    """
+    table = _missing_table(destination, well)
+    found: Dict[int, List[str]] = {}
+    for site, reason, modality in zip(table["site"], table["reason"], table["modality"]):
+        if modality != "phenotype" or site is None or site != site:
+            continue
+        reasons = found.setdefault(int(site), [])
+        if str(reason) not in reasons:
+            reasons.append(str(reason))
+    return {site: "; ".join(reasons) for site, reasons in found.items()}
+
+
+def _missing_field_count(destination: str, well: str) -> Dict[str, int]:
+    """How many fields and files one well's ledger names, for ``ops_report.json``.
+
+    :returns: ``{"missing_fields": distinct (modality, site),
+        "missing_files": rows naming a file or channel}``.
+    """
+    table = _missing_table(destination, well)
+    fields = {(m, int(s)) for m, s in zip(table["modality"], table["site"])
+              if s is not None and s == s}
+    named = int((table["path"].notna() | table["channel"].notna()).sum())
+    return {"missing_fields": len(fields), "missing_files": named}
+
+
+def _record_missing_rows(destination: str, well: str,
+                         rows: Sequence[Mapping[str, Any]],
+                         resolved: Sequence[int] = ()) -> None:
+    """Merge ``rows`` into one well's missing-field ledger (item 1143).
+
+    A row is keyed by ``(modality, site, cycle, channel, path)``; a later
+    row replaces an earlier one with the same key. A field row with no file
+    named is dropped once rows name the field's files. Phenotype rows of
+    the ``resolved`` sites (fields that have now been read) are removed.
+
+    :param destination: the run folder.
+    :param well: the well.
+    :param rows: dicts with keys of :data:`_MISSING_COLUMNS`.
+    :param resolved: phenotype sites to clear.
+    """
+    import pandas as pd
+
+    path = _ph_missing_path(destination, well)
+    if not rows and not (resolved and os.path.isfile(path)):
+        return
+    added = pd.DataFrame([{c: row.get(c) for c in _MISSING_COLUMNS} for row in rows],
+                         columns=list(_MISSING_COLUMNS))
+    known = _missing_table(destination, well)
+    table = pd.concat([frame for frame in (known, added) if not frame.empty],
+                      ignore_index=True) if not (known.empty and added.empty) else added
+    table["site"] = pd.to_numeric(table["site"], errors="coerce").astype("Int64")
+    table["cycle"] = pd.to_numeric(table["cycle"], errors="coerce").astype("Int64")
+    for column in ("plate", "well", "modality", "phase", "channel", "path", "reason"):
+        table[column] = table[column].map(lambda v: None if v is None or v != v else str(v))
+    if resolved:
+        gone = {int(s) for s in resolved}
+        table = table[~((table["modality"] == "phenotype")
+                        & table["site"].isin(list(gone)))]
+    named = table["path"].notna() | table["channel"].notna() | table["cycle"].notna()
+    with_files = set(zip(table.loc[named, "modality"], table.loc[named, "site"]))
+    keep = np.array([bool(n) or (m, s) not in with_files
+            for n, m, s in zip(named, table["modality"], table["site"])], dtype=bool)
+    table = table.loc[keep].drop_duplicates(
+        subset=["modality", "site", "cycle", "channel", "path"], keep="last")
+    table = table.sort_values(["modality", "site", "cycle", "channel"],
+                              na_position="first", kind="stable")
+    table.to_parquet(path + ".part", index=False)
+    os.replace(path + ".part", path)
 
 
 def _ph_record_missing(plate: str, well: str, destination: str,
                        found: Mapping[int, str]) -> None:
     """Add ``found`` (``site -> reason``) to the well's missing-field record."""
-    import pandas as pd
+    _record_missing_rows(destination, well, [
+        {"plate": plate, "well": well, "modality": "phenotype",
+         "phase": "ph_segment", "site": int(s), "reason": str(r)}
+        for s, r in found.items()])
 
-    if not found:
-        return
-    known = _ph_missing_fields(destination, well)
-    known.update({int(s): str(r) for s, r in found.items()})
-    table = pd.DataFrame([{"plate": plate, "well": well, "site": s,
-                           "reason": r} for s, r in sorted(known.items())])
-    path = _ph_missing_path(destination, well)
-    table.to_parquet(path + ".part", index=False)
-    os.replace(path + ".part", path)
+
+def _raw_file_map(sbs: Optional[Mapping[str, Any]],
+                  phenotype: Optional[Mapping[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """``path -> {modality, cycle, site, channel}`` for one well's raw tiles.
+
+    :param sbs: the well's sequencing tiles, ``cycle -> site -> channel -> path``.
+    :param phenotype: the well's phenotype tiles, the same shape.
+    """
+    out: Dict[str, Dict[str, Any]] = {}
+    for modality, tiles in (("sbs", sbs), ("phenotype", phenotype)):
+        if not isinstance(tiles, Mapping):
+            continue
+        for cycle, sites in tiles.items():
+            if not isinstance(sites, Mapping):
+                continue
+            for site, files in sites.items():
+                if not isinstance(files, Mapping):
+                    continue
+                for channel, path in files.items():
+                    if isinstance(path, (str, os.PathLike)):
+                        out[str(path)] = {"modality": modality, "cycle": cycle,
+                                          "site": site, "channel": str(channel)}
+    return out
+
+
+def _missing_rows_from_failed(plate: str, well: str,
+                              failed: Sequence[Mapping[str, Any]],
+                              files: Mapping[str, Mapping[str, Any]]
+                              ) -> List[Dict[str, Any]]:
+    """Ledger rows for a well's ``failed_fields`` records, each file with its cycle and channel.
+
+    :param plate: the plate.
+    :param well: the well.
+    :param failed: ``{"phase", "site", "path", "reason"}`` records.
+    :param files: :func:`_raw_file_map` of the well.
+    :returns: one row per record. A record naming a channel the field has
+        no file for ("no GFP plane") gets that channel and no path.
+    """
+    rows = []
+    for record in failed:
+        path = None if record.get("path") is None else str(record["path"])
+        reason = str(record.get("reason") or "")
+        phase = str(record.get("phase") or "")
+        where = files.get(path or "")
+        channel = where["channel"] if where else None
+        if where is None:
+            match = re.match(r"no (\S+) plane", reason)
+            if match:
+                channel = match.group(1)
+            if path and (path.startswith("{") or not os.path.splitext(path)[1]):
+                path = None
+        site = record.get("site")
+        if site is None and where:
+            site = where["site"]
+        rows.append({"plate": plate, "well": well,
+                     "modality": (where["modality"] if where
+                                  else "phenotype" if phase.startswith("ph_") else "sbs"),
+                     "phase": phase or None, "site": site,
+                     "cycle": where["cycle"] if where and where["modality"] == "sbs" else None,
+                     "channel": channel, "path": path, "reason": reason})
+    return rows
 
 
 def _ph_ownership_path(destination: str, well: str) -> str:
@@ -9206,6 +9362,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                 drain(0)
             fresh = sum(1 for s in todo if s in stored_masks)
             _ph_record_missing(plate, well, destination, found)
+            _record_missing_rows(destination, well, [], resolved=[
+                s for s in todo if s in stored_masks])
             if pairing_options:
                 _ph_collect_fragments(mask_dir, destination, well, sites)
             report["ph_segment"] = {
@@ -18772,6 +18930,10 @@ def run_ops(settings: Mapping[str, Any], *,
         report["failed_field_counts"] = failed_counts
         report["raw_read_errors"] = sum(
             1 for r in failed_fields if str(r.get("reason", "")).startswith("raw_read_error"))
+        _record_missing_rows(destination, well, _missing_rows_from_failed(
+            plate, well, failed_fields,
+            _raw_file_map(index.get(well), phenotype_index.get(well))))
+        report.update(_missing_field_count(destination, well))
         if failed_fields:
             _say(f"{well}: {len(failed_fields)} unreadable field file(s) skipped; "
                  "per phase " + ", ".join(

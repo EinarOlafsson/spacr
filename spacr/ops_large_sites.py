@@ -1995,8 +1995,12 @@ def read_cropped_site(well_dir: str, site: Any, channels: Sequence[str]) -> np.n
     :param channels: the channels to read, in order.
     :returns: the stacked site, the files' dtype kept.
     :raises FileNotFoundError: when a channel file is missing.
+    :raises spacr.raw_integrity.RawIntegrityError: when a channel file is
+        truncated or damaged, naming it (item 1143).
     """
     import tifffile
+
+    from .raw_integrity import strict_tiff_read
 
     stacked = os.path.join(well_dir, f"{site}.npy")
     if os.path.isfile(stacked):
@@ -2006,7 +2010,7 @@ def read_cropped_site(well_dir: str, site: Any, channels: Sequence[str]) -> np.n
         found = sorted(glob.glob(os.path.join(well_dir, channel, f"{channel}_Site_{site}.tif*")))
         if not found:
             raise FileNotFoundError(f"no {channel} image for site {site} in {well_dir}")
-        planes.append(tifffile.imread(found[0]))
+        planes.append(strict_tiff_read(found[0], lambda: tifffile.imread(found[0])))
     return np.stack(planes, axis=-1)
 
 

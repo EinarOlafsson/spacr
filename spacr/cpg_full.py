@@ -197,12 +197,12 @@ class Prepared:
         from .ops_engine import _require_ph_masks
         from .ops_prefix import STORE_TEMPLATE, run_prefix_decode
 
-        _require_ph_masks(destination, self.plate, well, settings,
-                          self.sites[well], phase="prefix_decode")
+        masks = _require_ph_masks(destination, self.plate, well, settings,
+                                  self.sites[well], phase="prefix_decode")
         chosen = dict(settings)
         chosen.update({
             "cpg_wells": [self.folders[well]],
-            "cpg_sites": list(self.sites[well]),
+            "cpg_sites": [s for s in self.sites[well] if int(s) in masks],
             "ops_prefix_masks": STORE_TEMPLATE + destination,
             "ops_prefix_masks_frame": "painting"})
         return run_prefix_decode(chosen, report=report)

@@ -3809,7 +3809,8 @@ def _plate_that_cuts_a_tile_on_purpose(request):
         text = Path(path).read_text(encoding="utf-8") if path else ""
     except OSError:
         text = ""
-    if "test_the_ops_engine_runs_a_well_end_to_end" in text:
+    name = "test_the_ops_engine_runs_a_well_end_to_end"
+    if name in text or (path and Path(path).stem == name):
         from spacr import ops_engine
 
         with pytest.MonkeyPatch.context() as patch:

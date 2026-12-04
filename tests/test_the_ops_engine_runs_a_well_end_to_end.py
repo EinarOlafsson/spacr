@@ -234,7 +234,8 @@ def test_every_nucleus_gets_its_barcode_and_the_lost_cycle_is_an_N(engine_run):
     decode = result["wells"]["A1"]["decode"]
     assert decode["fields_decoded"] == 5
     assert decode["cycles_missing"] == {str(centre): [3]}
-    assert any(reason.startswith("ValueError") for _path, reason in decode["unreadable"])
+    assert any(reason.startswith(("ValueError", "raw_read_error"))
+               for _path, reason in decode["unreadable"])
     assert decode["containment"] > 0.95 and not decode["containment_below_gate"]
 
     with ops_connect(result["db"]) as conn:

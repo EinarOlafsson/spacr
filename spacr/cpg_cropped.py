@@ -456,9 +456,11 @@ def load_cpg_site(index: pd.DataFrame, plate: str, well: str, site: int, *,
         raise ValueError(f"{plate} {well} site {site} has no file for "
                          f"{absent[:10]}")
 
+    from .raw_integrity import strict_tiff_read
+
     def read(name: str) -> np.ndarray:
-        """Read one channel's plane as stored."""
-        return tifffile.imread(files[name])
+        """Read one channel's plane as stored; a damaged file raises naming it (item 1143)."""
+        return strict_tiff_read(files[name], lambda: tifffile.imread(files[name]))
 
     out: Dict[str, Any] = {"phenotype": None, "sbs": None, "dapi": None,
                            "channels": list(phenotype_channels),
