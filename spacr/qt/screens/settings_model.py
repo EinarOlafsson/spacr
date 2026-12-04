@@ -13313,9 +13313,9 @@ class SettingsWidgets:
         :param settings: collected settings, edited in place.
         :returns: ``settings``.
         """
-        from ...settings import EXPLICIT_KEYS_KEY
+        from ...settings import EXPLICIT_KEYS_KEY, _reads_a_preset
 
-        if "ops_decode_preset" in settings:
+        if _reads_a_preset(settings):
             settings[EXPLICIT_KEYS_KEY] = self.explicit_record()
         return settings
 
