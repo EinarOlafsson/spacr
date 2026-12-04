@@ -65,7 +65,8 @@ def test_whitened_input_has_identity_control_covariance(fx):
     genes, guides = _tables(fx)
     from spacr.ops_clusters import benchmark_rows
     rows = benchmark_rows(genes, guides, FEATURES, min_cells=10)
-    inputs, map_inputs, target, info = ocs.build_inputs(rows, FEATURES, OS.ops_defaults({}))
+    inputs, map_inputs, target, info = ocs.build_inputs(
+        rows, FEATURES, OS.ops_defaults({"ops_cluster_search_whiten_epsilon": 0.0}))
     assert target.sum() == 600 and info["whiten_reference"] == "controls" and info["control_rows"] == 60
     assert info["reference_covariance_error"] < 0.05
     assert set(inputs) == {"whitened", "rescaled_whitened", "top50", "pca99", "raw"}
