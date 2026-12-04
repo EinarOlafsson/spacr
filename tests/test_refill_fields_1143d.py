@@ -227,3 +227,45 @@ def test_a_refilled_sequencing_field_gives_the_barcodes_of_an_intact_run(sbs_pai
     assert again["rows"]["ops_barcodes"] == {"added": 0, "replaced": 0, "removed": 0}
     complete = ops_refill.refill_fields(cut, "A1", sbs_fields=[centre], dry_run=True)
     assert complete["inspect"]["sbs"][0]["rows_to_replace"] == 0
+
+
+def _without_record(run, tmp_path):
+    """Remove the run record, as a run made before item 1143d has none; return a settings file."""
+    record = ops_engine.read_run_record(str(run))
+    os.remove(os.path.join(run, ops_engine.RUN_RECORD))
+    path = tmp_path / "run_settings.json"
+    settings = {k: v for k, v in record["runs"][-1]["settings"].items()}
+    path.write_text(json.dumps(settings), encoding="utf-8")
+    return path
+
+
+def test_a_folder_without_a_record_names_the_flag_to_pass(phenotype_pair, tmp_path):
+    full, _lost = phenotype_pair
+    _without_record(full, tmp_path)
+    with pytest.raises(ValueError, match="pass --settings"):
+        ops_refill.refill_fields(str(full), "A1", fields=[1], dry_run=True)
+
+
+def test_a_folder_without_a_record_refills_from_settings_and_says_so(phenotype_pair, tmp_path,
+                                                                    capsys):
+    full, lost = phenotype_pair
+    settings = _without_record(full, tmp_path)
+    before = _tree_digest(full)
+    dry = ops_refill.refill_fields(str(full), "A1", fields="0-3", dry_run=True,
+                                   settings_path=str(settings))
+    assert _tree_digest(full) == before
+    assert [f["rows_to_add"] for f in dry["inspect"]["phenotype"]] == [0, 0, 0, 0]
+    assert dry["record"]["reconstructed"] and dry["record"]["settings"].startswith("--settings")
+    assert dry["record"]["code_stamp"] == "A1/ops_report.json provenance.software.spacr"
+    assert not dry["code_mismatch"]
+    settings = _without_record(lost, tmp_path)
+    code = ops_main(["refill-fields", str(lost), "--well", "A1", "--from-missing",
+                     "--settings", str(settings), "--json"])
+    payload = json.loads(capsys.readouterr().out)
+    assert code == 0 and payload["record"]["reconstructed"]
+    pd.testing.assert_frame_equal(_cells(lost), _cells(full))
+    refill = ops_engine.read_run_record(str(lost))["refills"][-1]
+    assert refill["record"]["settings"].startswith("--settings")
+    with pytest.raises(ops_refill.CodeStampMismatch, match="--code-stamp"):
+        ops_refill.refill_fields(str(lost), "A1", fields=[1], dry_run=True,
+                                 settings_path=str(settings), code_stamp="0000000")

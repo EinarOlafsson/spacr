@@ -1188,9 +1188,128 @@ def _made_paths(destination: str, well: str, fields: Sequence[int]) -> List[str]
     return out
 
 
+RUN_RECORD_NAME = "ops_run_record.json"
+
+
+def _stamp_matches(recorded: Optional[Mapping[str, Any]],
+                   installed: Mapping[str, Any]) -> bool:
+    """Whether the installed code is the code a run recorded.
+
+    A full record compares the spaCR version and the commit. A reconstructed
+    one compares what it holds: a commit (``--code-stamp``, the run journal)
+    by its leading characters, a version alone (``ops_report.json``) by
+    equality. A run with no stamp at all never matches.
+    """
+    if not recorded or not any(recorded.values()):
+        return False
+    if recorded.get("git"):
+        mine = str(installed.get("git") or "")
+        theirs = str(recorded["git"])
+        if mine.endswith("+dirty") != theirs.endswith("+dirty"):
+            return False
+        mine, theirs = mine.split("+")[0], theirs.split("+")[0]
+        if not mine or not (mine.startswith(theirs) or theirs.startswith(mine)):
+            return False
+    if recorded.get("spacr") and recorded["spacr"] != installed.get("spacr"):
+        return False
+    return True
+
+
+def _journal_entry(destination: str) -> Optional[Dict[str, Any]]:
+    """The newest run-journal OPS run (``~/.spacr/runs/*__ops``) that wrote to ``destination``.
+
+    :returns: ``{"settings", "code_stamp", "folder"}``, or None.
+    """
+    import json
+
+    from .run_journal import runs_root
+
+    try:
+        folders = sorted((p for p in runs_root().iterdir() if p.name.endswith("__ops")),
+                         reverse=True)
+    except OSError:
+        return None
+    for folder in folders:
+        try:
+            with open(folder / "settings.json", encoding="utf-8") as handle:
+                settings = json.load(handle)
+        except (OSError, ValueError):
+            continue
+        target = settings.get("dst_root") if isinstance(settings, dict) else None
+        if not target or os.path.abspath(str(target)) != destination:
+            continue
+        stamp = None
+        try:
+            with open(folder / "manifest.json", encoding="utf-8") as handle:
+                env = (json.load(handle) or {}).get("env") or {}
+            stamp = {"spacr": env.get("spacr"), "git": env.get("spacr_git")}
+        except (OSError, ValueError, AttributeError):
+            pass
+        return {"settings": settings, "code_stamp": stamp, "folder": str(folder)}
+    return None
+
+
+def reconstruct_run_entry(destination: str, well: str, *, settings_path=None,
+                          code_stamp=None):
+    """The settings, library and code stamp of a run made before ``ops_run_record.json`` (item 1143d).
+
+    Settings come from ``settings_path`` (a JSON settings file, as
+    ``reown-fields --settings`` takes), else from the run journal entry that
+    wrote to the run folder (:func:`_journal_entry`). The library is the
+    settings' ``ops_library``. The code stamp comes from ``code_stamp`` (a
+    commit), else the journal manifest, else the spaCR version the well's
+    ``ops_report.json`` recorded under ``provenance.software``.
+
+    :param destination: the run folder, absolute.
+    :param well: the well whose report is read for the version.
+    :param settings_path: the run's settings as a JSON file, or None.
+    :param code_stamp: the commit the run was made with, or None.
+    :returns: ``(entry, provenance)``; ``provenance`` names the source of
+        each value and says the record was reconstructed.
+    :raises ValueError: naming ``--settings`` when no settings are found.
+    """
+    import json
+
+    journal = None if settings_path else _journal_entry(destination)
+    if settings_path:
+        with open(settings_path, encoding="utf-8") as handle:
+            settings = json.load(handle)
+        if not isinstance(settings, dict):
+            raise ValueError(f"{settings_path} holds no settings object")
+        source = f"--settings {os.path.abspath(str(settings_path))}"
+    elif journal is not None:
+        settings, source = journal["settings"], f"run journal {journal['folder']}"
+    else:
+        raise ValueError(
+            f"{destination} has no {RUN_RECORD_NAME} (the run predates item 1143d) and "
+            "no run-journal entry wrote to it; pass --settings <the run's settings JSON> "
+            "(the file the run was started with), and --code-stamp <commit> if known")
+    if code_stamp:
+        stamp, stamp_source = {"git": str(code_stamp)}, "--code-stamp"
+    elif journal is not None and journal.get("code_stamp"):
+        stamp, stamp_source = journal["code_stamp"], f"run journal {journal['folder']}"
+    else:
+        stamp, stamp_source = None, "none recorded"
+        path = os.path.join(destination, well, "ops_report.json")
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as handle:
+                version = (((json.load(handle) or {}).get("provenance") or {})
+                           .get("software") or {}).get("spacr")
+            if version:
+                stamp = {"spacr": str(version)}
+                stamp_source = f"{well}/ops_report.json provenance.software.spacr"
+    library = settings.get("ops_library")
+    entry = {"settings": settings, "library": library, "code_stamp": stamp}
+    provenance = {"reconstructed": True, "settings": source,
+                  "library": f"ops_library of {source}" if library else "none",
+                  "code_stamp": stamp_source}
+    return entry, provenance
+
+
 def refill_fields(run_folder: str, well: str, *, fields=None, sbs_fields=None,
                   from_missing: bool = False, dry_run: bool = False,
-                  allow_code_mismatch: bool = False) -> Dict[str, Any]:
+                  allow_code_mismatch: bool = False, settings_path=None,
+                  code_stamp=None) -> Dict[str, Any]:
     """Run only some fields of a finished well again, with the run's recorded settings.
 
     Item 1143d. Once the raw files of fields a run left out
@@ -1220,14 +1339,17 @@ def refill_fields(run_folder: str, well: str, *, fields=None, sbs_fields=None,
     :param dry_run: report per field and write nothing.
     :param allow_code_mismatch: run although the installed code is not the
         code the run recorded; the refill record says it was used.
+    :param settings_path: for a run folder without ``ops_run_record.json``:
+        the run's settings as a JSON file (:func:`reconstruct_run_entry`).
+    :param code_stamp: for such a folder: the commit the run was made with.
     :returns: ``{"well", "dry_run", "code_stamp", "run_code_stamp",
         "code_mismatch", "fields", "sbs_fields", "inspect", ...}``; a real
         refill adds ``rows`` (per table: added, replaced, removed),
         ``missing_fields`` (what the ledger lists afterwards) and ``phases``.
     :raises CodeStampMismatch: when the stamps differ and
         ``allow_code_mismatch`` is not set.
-    :raises ValueError: when the run folder has no run record, no field is
-        named, or a sequencing refill is asked under a threshold mode that
+    :raises ValueError: when the run folder has no run record and no
+        settings were given or found, no field is named, or a sequencing refill is asked under a threshold mode that
         tunes on the whole well.
     """
     import json
@@ -1238,10 +1360,6 @@ def refill_fields(run_folder: str, well: str, *, fields=None, sbs_fields=None,
     destination = os.path.abspath(str(run_folder))
     well = str(well).upper()
     record = engine.read_run_record(destination)
-    if not record:
-        raise ValueError(
-            f"{destination} has no {engine.RUN_RECORD}; it was made before item 1143d "
-            "recorded the settings and code of a run, so it cannot be refilled here")
     fields = parse_fields(fields) or []
     sbs_fields = parse_fields(sbs_fields) or []
     if from_missing:
@@ -1256,23 +1374,31 @@ def refill_fields(run_folder: str, well: str, *, fields=None, sbs_fields=None,
                          "--sbs-fields, or use --from-missing on a well with a ledger")
     wanted_phases = (["ph_segment", "ph_measure"] if fields else []) + (
         ["decode"] if sbs_fields else [])
-    entry = _run_entry(record, wanted_phases)
+    if record and record.get("runs"):
+        entry = _run_entry(record, wanted_phases)
+        provenance = {"reconstructed": False, "settings": RUN_RECORD_NAME,
+                      "library": RUN_RECORD_NAME, "code_stamp": RUN_RECORD_NAME}
+    else:
+        entry, provenance = reconstruct_run_entry(
+            destination, well, settings_path=settings_path, code_stamp=code_stamp)
     settings = dict(entry["settings"])
     settings["dst_root"] = destination
     library = entry.get("library")
     run_stamp = entry.get("code_stamp")
     stamp = engine.code_stamp()
-    mismatch = run_stamp != stamp
+    mismatch = not _stamp_matches(run_stamp, stamp)
     out: Dict[str, Any] = {"run_folder": destination, "well": well, "dry_run": bool(dry_run),
                            "fields": fields, "sbs_fields": sbs_fields,
                            "code_stamp": stamp, "run_code_stamp": run_stamp,
                            "code_mismatch": mismatch,
-                           "allow_code_mismatch": bool(allow_code_mismatch)}
+                           "allow_code_mismatch": bool(allow_code_mismatch),
+                           "record": provenance}
     if mismatch and not allow_code_mismatch:
         raise CodeStampMismatch(
-            f"the installed code {stamp} is not the code the run recorded {run_stamp}; "
-            "install that code, or pass --allow-code-mismatch (the refill record will "
-            "say it was used)")
+            f"the installed code {stamp} is not the code the run recorded {run_stamp} "
+            f"(from {provenance['code_stamp']}); install that code, pass --code-stamp "
+            "<sha> when the run's commit is known and installed, or pass "
+            "--allow-code-mismatch (the refill record will say it was used)")
     if sbs_fields:
         mode = str(engine.ops_setting(settings, "ops_decode_threshold_mode")).strip().lower()
         if mode in ("auto", "dataset"):
@@ -1375,7 +1501,7 @@ def _record_refill(destination: str, result: Mapping[str, Any]) -> None:
     entry = {"time": time.strftime("%Y-%m-%dT%H:%M:%S"),
              **{k: result[k] for k in ("well", "fields", "sbs_fields", "code_stamp",
                                        "run_code_stamp", "code_mismatch",
-                                       "allow_code_mismatch", "phases", "rows")}}
+                                       "allow_code_mismatch", "phases", "rows", "record")}}
     entry["allow_code_mismatch_used"] = bool(result["code_mismatch"])
     path = os.path.join(destination, engine.RUN_RECORD)
     record = engine.read_run_record(destination) or {}

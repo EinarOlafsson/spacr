@@ -319,6 +319,11 @@ def build_ops_parser() -> argparse.ArgumentParser:
     refill.add_argument("--allow-code-mismatch", action="store_true",
                         help="run although the installed code is not the code the run "
                              "recorded; the refill record says so")
+    refill.add_argument("--settings", default=None,
+                        help="for a run folder without ops_run_record.json: the run's "
+                             "settings as a JSON file")
+    refill.add_argument("--code-stamp", default=None,
+                        help="for such a folder: the spaCR commit the run was made with")
     refill.add_argument("--json", action="store_true",
                         help="print one machine-readable JSON document")
     return parser
@@ -328,6 +333,9 @@ def _refill_lines(result) -> list:
     """The text report of a field refill or its dry run."""
     out = [f"well {result['well']}: {'dry run, nothing written' if result['dry_run'] else 'refilled'}"
            + (" (code differs from the run's; allowed)" if result["code_mismatch"] else "")]
+    if result["record"]["reconstructed"]:
+        out.append(f"  run record reconstructed: settings from {result['record']['settings']}, "
+                   f"code stamp from {result['record']['code_stamp']}")
     for kind in ("phenotype", "sbs"):
         for field in result["inspect"][kind]:
             raw = ("raw files present and intact" if field["intact"] else
@@ -362,7 +370,8 @@ def ops_main(argv=None) -> int:
             result = refill_fields(
                 args.run_folder, args.well, fields=args.fields,
                 sbs_fields=args.sbs_fields, from_missing=args.from_missing,
-                dry_run=args.dry_run, allow_code_mismatch=args.allow_code_mismatch)
+                dry_run=args.dry_run, allow_code_mismatch=args.allow_code_mismatch,
+                settings_path=args.settings, code_stamp=args.code_stamp)
     except Exception as exc:
         if args.json:
             print(json.dumps({"ok": False, "error": f"{type(exc).__name__}: {exc}"}))
