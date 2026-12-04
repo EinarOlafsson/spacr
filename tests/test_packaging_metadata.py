@@ -866,7 +866,7 @@ def test_ci_installs_core_only_on_every_python_and_runs_the_fractal_extra():
     """
     workflow = (WORKFLOWS / "compat-matrix.yml").read_text(encoding="utf-8")
 
-    assert 'python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]' in workflow
+    assert 'python-version: ["3.11", "3.12", "3.13", "3.14"]' in workflow
     assert "matrix.python-version == '3.15'" not in workflow
     assert "Install the core graph and import spaCR" in workflow
     assert "--extra-index-url https://download.pytorch.org/whl/cpu ." in workflow

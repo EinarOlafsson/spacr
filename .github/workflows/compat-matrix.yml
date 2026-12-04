@@ -3,7 +3,7 @@ name: compat-matrix
 # ---------------------------------------------------------------------------
 # The compatibility grid.
 #
-# The general grid covers Python 3.10-3.14 on Linux, macOS and Windows.
+# The general grid covers Python 3.11-3.14 on Linux, macOS and Windows.
 # Python 3.15 has a separate blocking Linux Conda install/runtime cell.
 # Before this
 # workflow existed, exactly one cell of that grid had ever been executed:
@@ -368,7 +368,7 @@ jobs:
       fail-fast: false
       matrix:
         # THE WHOLE CLAIMED RANGE, not just the top of it. pyproject says
-        # requires-python = ">=3.10,<3.16", and this job is the wheel check
+        # requires-python = ">=3.11,<3.16", and this job is the wheel check
         # that the claim is true -- it asks whether pip accepts spacr and
         # resolves to wheels. Every cell is blocking. Python 3.15 is covered
         # by python315-linux below: some upstream native packages still need
@@ -379,7 +379,7 @@ jobs:
         # A claimed floor nobody exercises is the same defect as the
         # cellpose one: pip resolves it happily and the failure lands on a
         # user instead of on CI.
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
 
     steps:
       - uses: actions/checkout@v7
@@ -684,12 +684,12 @@ jobs:
           # which is exactly what running the suite here is for. Promote to
           # blocking once green, or -- if it is not fixable -- narrow
           # requires-python and the README rather than deleting the cell.
-          - label: "Linux x86-64 / py3.10"
+          - label: "Linux x86-64 / py3.11"
             os: ubuntu-24.04
-            python-version: "3.10"
+            python-version: "3.11"
             extras: "qt,dev,zernike"
             experimental: false
-            why: "the declared floor since 1.6.0.0 (3.9 dropped: end of life October 2025); blocking"
+            why: "the declared floor since 1.6.0.0 (zarr 3, which the store and OME-Zarr images need, installs only on 3.11+); blocking"
 
           # --- Linux x86-64 / 3.13 ------------------------------------------
           # The newest Python spaCR claims, and the reason this workflow was

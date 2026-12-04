@@ -105,8 +105,8 @@ def require(api, clock=None, timeout=600):
 def test_green_exact_source_runs_are_reused_without_dispatch(github):
     require(github)
     assert github.dispatches == []
-    assert len(COMPATIBILITY) == 17
-    assert sum(COMPATIBILITY.values()) == 14
+    assert len(COMPATIBILITY) == 16
+    assert sum(COMPATIBILITY.values()) == 13
     assert COMPATIBILITY["Linux Python 3.15 installed science and native GUI"] is True
 
 
@@ -742,7 +742,7 @@ def test_actual_nightly_compatibility_cells_keep_their_blocking_policies():
         "Fractal extra constructs the default renderer": True,
         "Linux Python 3.15 installed science and native GUI": True,
         "Linux x86-64 / py3.12 (control)": True,
-        "Linux x86-64 / py3.10": True,
+        "Linux x86-64 / py3.11": True,
         "Linux x86-64 / py3.13": True,
         "Linux x86-64 / py3.14": True,
         "Linux ARM64 / py3.11": True,
@@ -751,7 +751,7 @@ def test_actual_nightly_compatibility_cells_keep_their_blocking_policies():
         "Upstream wheel availability (informational)": False,
     }
     expected.update({f"{version} installs, from wheels only": True
-                     for version in ("3.10", "3.11", "3.12", "3.13", "3.14")})
+                     for version in ("3.11", "3.12", "3.13", "3.14")})
     assert COMPATIBILITY == expected
 
 

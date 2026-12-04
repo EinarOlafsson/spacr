@@ -25,7 +25,7 @@ on:
 # available. Tests marked ``gui`` belong to the retired Tk interface and are
 # deliberately outside this workflow.
 #
-# Breadth — Python 3.10 through 3.14, macOS, Windows, ARM64, the
+# Breadth — Python 3.11 through 3.14, macOS, Windows, ARM64, the
 # requires-python guard, and wheel availability — lives in
 # .github/workflows/compat-matrix.yml, which runs a much cheaper install +
 # import + packaging subset. Running the 30,000-test fast partition six times
@@ -859,7 +859,7 @@ jobs:
           if-no-files-found: ignore
 
   minimum-dependencies:
-    name: Minimum dependencies (ubuntu-24.04, py3.10) shard ${{ matrix.shard }} of 3
+    name: Minimum dependencies (ubuntu-24.04, py3.11) shard ${{ matrix.shard }} of 3
     runs-on: ubuntu-24.04
     # 120 -> 180, same finding as `fast` above: killed by its own budget at
     # about 2:01 on two separate dispatches. Also blocking.
@@ -874,17 +874,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # THE FLOOR END. Python 3.10 is the oldest supported interpreter, and
+      # THE FLOOR END. Python 3.11 is the oldest supported interpreter, and
       # this constraints file pins every lower-bounded direct dependency (and
       # every extra installed here) to the version setup.py declares as its
       # floor. A lower bound nothing installs is a promise nothing keeps, so
       # this is the job that turns setup.py's floors into a tested claim
       # rather than a guess. Every other job here and in compat-matrix.yml
       # deliberately carries no constraints and therefore resolves newest.
-      - name: Set up Python 3.10
+      - name: Set up Python 3.11
         uses: actions/setup-python@v7
         with:
-          python-version: "3.10"
+          python-version: "3.11"
           cache: pip
 
       - name: Install system libraries (Qt offscreen + scientific stack)
@@ -910,7 +910,7 @@ jobs:
           # ``+cpu`` suffixes still satisfy the public-version constraints.
           python -m pip install \
             --index-url https://download.pytorch.org/whl/cpu \
-            "torch==2.1.0" "torchvision==0.16.0"
+            "torch==2.4.1" "torchvision==0.19.1"
           python -m pip install \
             -c .github/constraints/minimum-py39.txt \
             -e ".[dev,zernike,attribution,btrack,czi]"
@@ -920,7 +920,7 @@ jobs:
           python -m pip install \
             -c .github/constraints/minimum-py39.txt \
             "pytest-timeout>=2.3,<3"
-          # Offline fixture builds must work with the packaging==21.3 floor.
+          # Offline fixture builds must work with the packaging==22.0 floor.
           # The project above uses its own isolated build-system requirements.
           python -m pip install "setuptools==70.3.0"
           python -m pip check
