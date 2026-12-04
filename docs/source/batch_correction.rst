@@ -92,3 +92,72 @@ Keep ``features`` and ``metadata`` indexed by the same object identifiers. Metad
        batch_control_values="c1",
    )
    print(report.to_dict())
+
+Large plates: OPS profiles out of core
+--------------------------------------
+
+The OPS gene profiles (:func:`spacr.ops_tvn.cells_to_profiles`) apply a
+per-well centre-scale, a PCA fitted on a pooled 100,000-cell sample and a
+TVN fitted on the control cells to every cell of the plate. With the
+features of every cell in memory, a plate of 2.2 million cells and 2,701
+features needs about 55 GB of RAM. The out-of-core path (item 1159, alpha)
+gives bit-identical profiles while keeping only the cell embedding in
+memory:
+
+* Each well is a float32 ``.npy`` file opened as a memory map
+  (``numpy.load(path, mmap_mode="r")``). Inputs are read in blocks of rows
+  and never written.
+* With ``clean=True``, :func:`spacr.ops_tvn.clean_cell_features` cleans all
+  wells together. It keeps the columns with less than 5 % missing values
+  over all cells, fills the remaining gaps with the median of the column
+  and drops constant columns. It works one block of columns at a time and
+  writes the cleaned wells to ``scratch_dir``, which is deleted when the
+  run ends. The in-memory path uses the same function. The default
+  ``clean_rule='s13c'`` reproduces the disk-backed script of the plate A
+  reanalysis: only NaN counts as missing, and a column is kept when the
+  float32 standard deviation of its filled values, taken one column at a
+  time, is above 0.
+  ``clean_rule='finite'`` also treats infinite values as missing and drops
+  a column only when all of its finite values are equal.
+* The clean reads a block of columns of every cell at once. On a row-major
+  file (a ``.npy`` per well) those columns are spread over every page, so
+  the clean reads the whole file ``2 + ceil(columns / width)`` times: once
+  to count the missing values, once per column block and once to write.
+  The default ``clean_column_block='auto'`` therefore picks the widest
+  block that fits in ``clean_memory_gb``, which defaults to half of the
+  available memory less 8 GB. A block uses about all cells × width × 9
+  bytes, so 2.2 million cells × 512 columns needs about 10 GB. The width
+  never changes the result. On a slow disk, give the clean as much memory
+  as you can spare. For example, 1.66 million cells × 2,900 columns on a
+  hard disk takes about 6 minutes per pass.
+* Each block of 50,000 rows is centre-scaled with the statistics of its
+  well and projected into one embedding array. The TVN then runs on that
+  array in place, one block of rows at a time
+  (:func:`spacr.ops_tvn.tvn_on_controls` with ``block``). The trimmed means
+  read the cells of each gene and guide directly from the array.
+
+``info["mode"]`` records which path ran (``'in_memory'`` or
+``'out_of_core'``). A memory-map input selects the out-of-core path
+automatically, and ``out_of_core=True`` selects it for any input. From
+settings, ``ops_profile_out_of_core`` writes every filtered well to a new
+folder under ``ops_profile_scratch_dir`` and profiles the plate out of core.
+
+.. code-block:: python
+
+   import numpy as np
+   from spacr import ops_tvn
+
+   wells = [np.load(f"features_{w}.npy", mmap_mode="r") for w in ("A1", "A2", "A3")]
+   genes, guides, info = ops_tvn.cells_to_profiles(
+       wells, metas,
+       ops_tvn.profile_recipe({"pca": "brieflow", "tvn": "brieflow",
+                               "agg": "gene_trim", "nt": "pseudo"}),
+       whiten_epsilon=0.0, control_guides=control_guides, min_cells=10,
+       clean=True, scratch_dir="/large/local/disk/scratch")
+   assert info["mode"] == "out_of_core"
+
+The scratch folder needs space for the cleaned features (cells × kept
+features × 4 bytes). Only the ``gene_trim`` aggregation reads the embedding
+directly. The median aggregations still build a per-cell table. With
+``whiten_epsilon`` above 0, the TVN works in float64, so the embedding takes
+twice the memory.

@@ -433,6 +433,8 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_profile_nuisance": [],
     "ops_profile_nuisance_fit": "controls",
     "ops_profile_phase_filter": None,
+    "ops_profile_out_of_core": False,
+    "ops_profile_scratch_dir": None,
     "ops_profile_active_filter": None,
     "ops_profile_cell_state": None,
     "ops_profile_gene_universe": None,
@@ -1142,6 +1144,8 @@ OPS_TYPES: Dict[str, object] = {
     "ops_profile_nuisance": (list, str, type(None)),
     "ops_profile_nuisance_fit": str,
     "ops_profile_phase_filter": (str, type(None)),
+    "ops_profile_out_of_core": bool,
+    "ops_profile_scratch_dir": (str, type(None)),
     "ops_profile_active_filter": (dict, type(None)),
     "ops_profile_cell_state": (str, list, type(None)),
     "ops_profile_gene_universe": (str, list, type(None)),
@@ -1757,7 +1761,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_profile_nuisance", "ops_profile_nuisance_fit", "ops_profile_phase_filter",
         "ops_profile_active_filter", "ops_profile_cell_state",
         "ops_profile_gene_universe", "ops_profile_space", "ops_fusion_blocks",
-        "ops_reference_dir",
+        "ops_reference_dir", "ops_profile_out_of_core", "ops_profile_scratch_dir",
     ],
     "Energy-distance test": [
         "ops_etest", "ops_etest_cells", "ops_etest_metric",
@@ -3166,6 +3170,19 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "cell_cycle_stage (for example G1), taken after the cell-cycle phase "
         "has joined its stages to the cell table; a stratified profile, not a "
         "regression. Default None (all cells). Alpha.",
+    "ops_profile_out_of_core":
+        "(bool) - Profile a large plate without holding its features in "
+        "memory: every filtered well is written to a file in "
+        "ops_profile_scratch_dir and read back a block of rows at a time, "
+        "and the PCA, TVN and trimmed means work on one embedding in place. "
+        "The profiles are identical to the in-memory run; the memory needed "
+        "drops to about the embedding (2.2 million cells: under 40 GB "
+        "instead of about 55 GB). Default False. Alpha.",
+    "ops_profile_scratch_dir":
+        "(str or None) - The folder ops_profile_out_of_core writes the "
+        "filtered wells to (a new subfolder, deleted at the end); it needs "
+        "room for cells x features x 4 bytes. Put it on a large local "
+        "disk. None uses the system temporary folder. Default None. Alpha.",
     "ops_profile_nuisance_fit":
         "(str) - Which cells the nuisance slopes are fitted on: 'controls' "
         "(the non-targeting cells, so a gene effect is never removed) or "

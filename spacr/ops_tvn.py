@@ -50,6 +50,9 @@ well-level profiles that pycytominer calls TVN; it is a different step.
 from __future__ import annotations
 
 import os
+import shutil
+import tempfile
+import warnings
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import partial
@@ -342,15 +345,59 @@ def _streamed_batch_statistics(embedding, rows: np.ndarray, batches: np.ndarray,
     return mean, sd, median, mad
 
 
-def _scale_rows(values: np.ndarray, reference: np.ndarray, epsilon: float) -> np.ndarray:
-    """``values`` centred and scaled on ``reference``; ``epsilon`` shrinks weak axes."""
+def _row_scaler(reference: np.ndarray, epsilon: float) -> Callable[[np.ndarray], np.ndarray]:
+    """The centre-and-scale on ``reference`` as a function of the rows it is applied to.
+
+    Fitted once, so the rows can be scaled a block at a time (the
+    out-of-core TVN of item 1159) with the same arithmetic, element for
+    element, as one call on all of them. ``epsilon`` shrinks weak axes.
+    """
     from sklearn.preprocessing import StandardScaler
 
     scaler = StandardScaler(copy=False).fit(reference)
     if epsilon <= 0:
-        return scaler.transform(values)
+        return scaler.transform
     scale = np.sqrt(scaler.var_ + epsilon)
-    return ((values - scaler.mean_) / scale).astype(values.dtype, copy=False)
+    return lambda values: ((values - scaler.mean_) / scale).astype(values.dtype, copy=False)
+
+
+def _scale_rows(values: np.ndarray, reference: np.ndarray, epsilon: float) -> np.ndarray:
+    """``values`` centred and scaled on ``reference``; ``epsilon`` shrinks weak axes."""
+    return _row_scaler(reference, epsilon)(values)
+
+
+def _row_blocks(index: np.ndarray, block: int):
+    """``index`` (row numbers) a ``block`` at a time, as slices where they run without gaps."""
+    for start in range(0, len(index), int(block)):
+        take = index[start:start + int(block)]
+        if len(take) and int(take[-1]) - int(take[0]) == len(take) - 1:
+            yield slice(int(take[0]), int(take[-1]) + 1)
+        else:
+            yield take
+
+
+def _transform_rows(model, x: np.ndarray, block: int) -> np.ndarray:
+    """``model.transform(x)`` a ``block`` of rows at a time, written over ``x`` where it fits.
+
+    Every row's projection is the same matrix product as in one call
+    (a BLAS product gives each row the same value whatever rows are
+    multiplied with it; the 1159 tests check it), so the result is
+    bit-identical to ``model.transform(x)``. When the output is no wider
+    than ``x`` and of its dtype, it is written into ``x``'s own buffer
+    (row ``i`` of the output never lands on a row of ``x`` not yet read),
+    so no second embedding-sized array is held; ``x`` is overwritten.
+    """
+    n, width = x.shape
+    k = int(model.n_components_)
+    reuse = k <= width and x.flags["C_CONTIGUOUS"] and x.flags["WRITEABLE"]
+    out = None
+    for start in range(0, n, int(block)):
+        part = model.transform(x[start:start + int(block)])
+        if out is None:
+            out = (x.reshape(-1)[:n * k].reshape(n, k) if reuse and part.dtype == x.dtype
+                   else np.empty((n, part.shape[1]), part.dtype))
+        out[start:start + len(part)] = part
+    return out if out is not None else np.empty((0, k), x.dtype)
 
 
 #: The nuisance sources ``ops_profile_nuisance`` accepts.
@@ -642,7 +689,8 @@ def regress_nuisance(values: List[np.ndarray], covariates: List[np.ndarray], con
 def tvn_on_controls(embedding: np.ndarray, control: np.ndarray,
                     batches: Optional[np.ndarray] = None, *,
                     components: Components = None, whiten_epsilon: float = 3.0,
-                    coral_ridge: float = 0.5, rotation: str = "eigh") -> Tuple[np.ndarray, Dict[str, Any]]:
+                    coral_ridge: float = 0.5, rotation: str = "eigh",
+                    block: Optional[int] = None) -> Tuple[np.ndarray, Dict[str, Any]]:
     """Whiten an embedding on its control cells and align batches with CORAL.
 
     :param embedding: one row per cell, for example PCA components.
@@ -669,6 +717,15 @@ def tvn_on_controls(embedding: np.ndarray, control: np.ndarray,
         own precision, as Brieflow's ``tvn_on_controls`` does, which with
         ``whiten_epsilon`` 0 and a single-precision embedding reproduces
         Brieflow's TVN value for value.
+    :param block: None (the default) works on whole arrays. A number of rows
+        works a block of rows at a time and IN PLACE: ``embedding`` (a
+        writable, C-ordered float array) is overwritten, the rotation is
+        written into its buffer when it is no wider, and no second
+        embedding-sized array is made. The out-of-core path of
+        :func:`cells_to_profiles` (item 1159) uses it; the result is
+        bit-identical to ``block=None``, because every step is either
+        element by element or a matrix product whose rows do not depend on
+        the other rows multiplied with them.
     :returns: ``(embedding, info)``. ``info`` lists the axes kept and the
         batches CORAL skipped because they had fewer control cells than
         axes or a singular covariance.
@@ -685,23 +742,45 @@ def tvn_on_controls(embedding: np.ndarray, control: np.ndarray,
         raise ValueError("TVN needs control cells; none are marked")
     if rotation not in ("eigh", "brieflow"):
         raise ValueError(f"rotation must be 'eigh' or 'brieflow'; got {rotation!r}")
-    x = _scale_rows(embedding, embedding[control], float(whiten_epsilon))
+    epsilon = float(whiten_epsilon)
+    if block is not None and not (isinstance(embedding, np.ndarray) and embedding.flags["C_CONTIGUOUS"]
+                                  and embedding.flags["WRITEABLE"]):
+        raise ValueError("tvn_on_controls(block=...) works in place: pass a writable C-ordered array")
+    every = np.arange(len(control))
+
+    def apply(x: np.ndarray, rows: np.ndarray, step: Callable[[np.ndarray], np.ndarray]) -> None:
+        """``x[rows] = step(x[rows])``, a block of rows at a time when ``block`` is set."""
+        if block is None:
+            x[rows] = step(x[rows])
+            return
+        for take in _row_blocks(np.flatnonzero(rows) if rows.dtype == bool else rows, block):
+            x[take] = step(x[take])
+
+    if block is None:
+        x = _scale_rows(embedding, embedding[control], epsilon)
+    else:
+        x = embedding
+        apply(x, every, _row_scaler(x[control], epsilon))
     if rotation == "brieflow":
         from sklearn.decomposition import PCA
 
-        x = PCA(n_components=_component_arg(components)).fit(x[control]).transform(x)
+        model = PCA(n_components=_component_arg(components)).fit(x[control])
     else:
-        x = _control_rotation(x[control], components).transform(x)
+        model = _control_rotation(x[control], components)
+    x = model.transform(x) if block is None else _transform_rows(model, x, block)
     info: Dict[str, Any] = {"axes": int(x.shape[1]), "coral_skipped": []}
     if batches is None:
-        return _scale_rows(x, x[control], float(whiten_epsilon)), info
+        if block is None:
+            return _scale_rows(x, x[control], epsilon), info
+        apply(x, every, _row_scaler(x[control], epsilon))
+        return x, info
     batches = np.asarray(batches)
     for batch in pd.unique(batches):
         rows = batches == batch
         reference = rows & control
         if reference.sum() == 0:
             continue
-        x[rows] = _scale_rows(x[rows], x[reference], float(whiten_epsilon))
+        apply(x, rows, _row_scaler(x[reference], epsilon))
     d = x.shape[1]
     ridge = float(coral_ridge) * np.eye(d)
     target = _matrix_power(np.cov(x[control], rowvar=False, ddof=1) + ridge, 0.5)
@@ -715,8 +794,12 @@ def tvn_on_controls(embedding: np.ndarray, control: np.ndarray,
         if not np.all(np.isfinite(source)):
             info["coral_skipped"].append(str(batch))
             continue
-        x[rows] = np.matmul(x[rows], source)
-        x[rows] = np.matmul(x[rows], target)
+        if block is None:
+            x[rows] = np.matmul(x[rows], source)
+            x[rows] = np.matmul(x[rows], target)
+        else:
+            apply(x, rows, lambda part: np.matmul(np.matmul(part, source).astype(part.dtype, copy=False),
+                                                  target))
     return x, info
 
 
@@ -1602,8 +1685,20 @@ def _project_float32(pca, x: np.ndarray, rows: int = 50000) -> np.ndarray:
     return out
 
 
+#: Cells the per-cell PCA of the profile path is fitted on (pooled for ``'brieflow'``, split by
+#: well size for ``'c0'``).
+PROFILE_PCA_SAMPLE = 100000
+
+#: Rows centre-scaled and projected at a time by the out-of-core profile path (item 1159); the
+#: same chunk the in-memory path projects with (:func:`_project_float32`).
+PROFILE_PROJECT_ROWS = 50000
+
+#: Rows the out-of-core path converts to float64 at a time while it centre-scales a block.
+_SCALE_ROWS = 4096
+
+
 def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], recipe: Mapping[str, Any],
-                       well_statistics: str = "two_pass") -> Tuple[np.ndarray, int]:
+                       well_statistics: str = "two_pass", out_of_core: bool = False) -> Tuple[np.ndarray, int]:
     """The per-cell PCA of every well, fitted on a 100,000-cell sample.
 
     ``'c0'`` standardises each well on its own cells and samples each well
@@ -1614,14 +1709,23 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
     ``values`` IN PLACE (no copy of a well is made): the caller must not
     reuse the arrays afterwards.
 
+    With ``out_of_core`` (item 1159) ``values`` are read, never written
+    (memory maps opened read-only are fine): the statistics are the same
+    calls, and each block of :data:`PROFILE_PROJECT_ROWS` rows is
+    centre-scaled into a temporary copy just before it is projected into
+    one preallocated array, so the output is bit-identical and no well,
+    and no second embedding, is held in memory.
+
     :returns: ``(components, n_components)``; single precision.
     """
     from sklearn.decomposition import PCA
 
+    if out_of_core:
+        return _profile_embedding_streamed(values, metas, recipe, well_statistics)
     sizes = [len(m) for m in metas]
     if recipe["pca"] == "brieflow":
         np.random.seed(0)
-        pick = np.sort(np.random.choice(sum(sizes), size=min(100000, sum(sizes)), replace=False))
+        pick = np.sort(np.random.choice(sum(sizes), size=min(PROFILE_PCA_SAMPLE, sum(sizes)), replace=False))
         offsets = np.cumsum([0] + sizes)
         sample, sample_meta = [], []
         for i, x in enumerate(values):
@@ -1636,7 +1740,7 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
                  for x, m in zip(values, metas)]
     else:
         rng = np.random.default_rng(0)
-        take = [min(s, int(round(100000 * s / sum(sizes)))) for s in sizes]
+        take = [min(s, int(round(PROFILE_PCA_SAMPLE * s / sum(sizes)))) for s in sizes]
         scaled = []
         for x in values:
             mu, sd = _column_mean_sd(x, zero_sd="exact", chunk=16384)
@@ -1648,6 +1752,348 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
         parts = [_project_float32(pca, z) for z in scaled]
         del scaled
     return np.vstack(parts), int(pca.n_components_)
+
+
+def _profile_embedding_streamed(values: Sequence[Any], metas: List[pd.DataFrame], recipe: Mapping[str, Any],
+                                well_statistics: str) -> Tuple[np.ndarray, int]:
+    """:func:`_profile_embedding` reading ``values`` (arrays or memory maps) without writing them.
+
+    Every number is computed by the same call on the same values as the
+    in-memory branch: the per-well statistics by :func:`batch_mean_sd`
+    (``'brieflow'``, the call :func:`_centerscale_by_batch` makes) or
+    :func:`_column_mean_sd` (``'c0'``), the centre-scale element by
+    element, the PCA fit on the same sample, the projection in the same
+    blocks of :data:`PROFILE_PROJECT_ROWS` rows.
+    """
+    from sklearn.decomposition import PCA
+
+    if _check_well_statistics(well_statistics) == "legacy":
+        raise ValueError("the out-of-core profile path needs well_statistics 'two_pass'; 'legacy' scales "
+                         "the wells in place with scikit-learn")
+    sizes = [len(m) for m in metas]
+    step = PROFILE_PROJECT_ROWS
+    values = [_paged(v) for v in values]
+    if recipe["pca"] == "brieflow":
+        np.random.seed(0)
+        pick = np.sort(np.random.choice(sum(sizes), size=min(PROFILE_PCA_SAMPLE, sum(sizes)), replace=False))
+        offsets = np.cumsum([0] + sizes)
+        stats = []
+        for x, m in zip(values, metas):
+            batches = m["batch_values"].to_numpy()
+            stats.append((batches, *batch_mean_sd(x, np.arange(len(x)), batches, 16384)))
+
+        def scaled(i: int, rows) -> np.ndarray:
+            """Rows ``rows`` of well ``i``, centred and scaled as ``_centerscale_by_batch`` writes them."""
+            x = np.asarray(values[i][rows])
+            batches, mean, sd = stats[i]
+            here = batches[rows]
+            for batch in pd.unique(here):
+                for take in _row_blocks(np.flatnonzero(here == batch), _SCALE_ROWS):
+                    x[take] = ((x[take].astype(np.float64) - mean[batch]) / sd[batch]).astype(x.dtype, copy=False)
+            return x
+
+        sample, sample_meta = [], []
+        for i in range(len(values)):
+            k = pick[(pick >= offsets[i]) & (pick < offsets[i + 1])] - offsets[i]
+            sample.append(np.asarray(values[i][k]))
+            sample_meta.append(metas[i].iloc[k].reset_index(drop=True))
+        batches = pd.concat(sample_meta, ignore_index=True)["batch_values"].to_numpy()
+        pca = PCA(n_components=0.99).fit(_centerscale_by_batch(np.vstack(sample), batches,
+                                                               method=well_statistics))
+        del sample
+    else:
+        rng = np.random.default_rng(0)
+        take = [min(s, int(round(PROFILE_PCA_SAMPLE * s / sum(sizes)))) for s in sizes]
+        stats = [tuple(v.astype(np.asarray(x[:0]).dtype, copy=False)
+                       for v in _column_mean_sd(x, zero_sd="exact", chunk=16384)) for x in values]
+
+        def scaled(i: int, rows) -> np.ndarray:
+            """Rows ``rows`` of well ``i``, standardised as the in-memory ``'c0'`` branch writes them."""
+            x = np.array(values[i][rows])
+            for take in _row_blocks(np.arange(len(x)), _SCALE_ROWS):
+                x[take] -= stats[i][0]
+                x[take] /= stats[i][1]
+            return x.astype(np.float32, copy=False)
+
+        pca = PCA(n_components=0.99, random_state=0).fit(
+            np.vstack([scaled(i, rng.choice(len(values[i]), k, replace=False)) for i, k in enumerate(take)]))
+    out = np.empty((sum(sizes), pca.n_components_), dtype=np.float32)
+    start = 0
+    for i, n in enumerate(sizes):
+        for a in range(0, n, step):
+            out[start + a:start + min(a + step, n)] = pca.transform(scaled(i, slice(a, min(a + step, n))))
+        start += n
+    return out, int(pca.n_components_)
+
+
+class _PageDropping:
+    """Read-only rows of a memory map that do not stay in the process's resident memory.
+
+    Every read copies the rows and then tells the kernel the mapping's
+    pages are not needed (``MADV_DONTNEED``; the file and the page cache
+    keep them), so reading a whole well on disk does not raise the
+    process's resident size (``ru_maxrss``) by the well's size. Values are
+    unchanged. Used by the out-of-core profile path (item 1159).
+    """
+
+    def __init__(self, array: np.memmap):
+        self.array = array
+        self.shape = array.shape
+        self.dtype = array.dtype
+
+    def __len__(self) -> int:
+        return len(self.array)
+
+    def __getitem__(self, key):
+        out = np.array(self.array[key])
+        _drop_pages(self.array)
+        return out
+
+
+def _drop_pages(array: Any) -> None:
+    """Unmap the resident pages of a memory map (``MADV_DONTNEED``); the file keeps the data.
+
+    Never for a copy-on-write map (mode ``'c'``), whose changes live only in those pages.
+    """
+    handle = getattr(array, "_mmap", None)
+    if handle is not None and hasattr(handle, "madvise") and getattr(array, "mode", "c") != "c":
+        import mmap
+
+        try:
+            handle.madvise(mmap.MADV_DONTNEED)
+        except (OSError, ValueError, AttributeError):
+            pass
+
+
+def _paged(value: Any) -> Any:
+    """``value`` wrapped in :class:`_PageDropping` when it is a memory map."""
+    return _PageDropping(value) if isinstance(value, np.memmap) else value
+
+
+#: The NaN share a feature column may have, over all cells of all wells, and still be kept by
+#: :func:`clean_cell_features` (strictly below it).
+CLEAN_MAX_NAN = 0.05
+
+#: Feature columns :func:`clean_cell_features` holds for every cell at once (its column block):
+#: ``'auto'`` takes as many as :func:`clean_column_width` fits in the memory budget.
+CLEAN_COLUMN_BLOCK = "auto"
+
+#: Bytes of working memory per cell and column of a clean column block: the stacked block
+#: (4 bytes in float32), one well's read of it (at most another 4) and the missing-value mask (1).
+CLEAN_BYTES_PER_VALUE = 9
+
+#: Memory kept free when the clean budget is taken from the available memory (GB), and the
+#: share of the rest it may use.
+CLEAN_MEMORY_MARGIN_GB = 8.0
+CLEAN_MEMORY_SHARE = 0.5
+
+
+def _available_memory_gb() -> float:
+    """``MemAvailable`` of ``/proc/meminfo`` in GB; psutil or 8 GB where it cannot be read."""
+    try:
+        with open("/proc/meminfo", encoding="ascii") as handle:
+            for line in handle:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) / 1024 ** 2
+    except OSError:
+        pass
+    try:
+        import psutil
+
+        return psutil.virtual_memory().available / 1024 ** 3
+    except Exception:  # noqa: BLE001 - any failure falls back to a fixed guess
+        return 8.0
+
+
+def clean_column_width(cells: int, columns: int, memory_gb: Optional[float] = None,
+                       itemsize: int = 4) -> Tuple[int, float]:
+    """The column block :func:`clean_cell_features` uses with ``column_block='auto'``.
+
+    The widest block whose working memory (``cells`` x width x
+    :data:`CLEAN_BYTES_PER_VALUE` bytes, scaled to ``itemsize``) fits in
+    ``memory_gb``, clamped to ``[1, columns]``. Without ``memory_gb`` the
+    budget is :data:`CLEAN_MEMORY_SHARE` of the available memory minus
+    :data:`CLEAN_MEMORY_MARGIN_GB`, at least 0.5 GB. The width changes only
+    the memory and the number of passes, never the result.
+
+    :param cells: rows of all wells together.
+    :param columns: the columns to clean (those that passed the missing screen).
+    :param memory_gb: the budget in GB, or None.
+    :param itemsize: bytes per value of the working dtype.
+    :returns: ``(width, budget_gb)``.
+    """
+    if memory_gb is None:
+        memory_gb = max(0.5, CLEAN_MEMORY_SHARE * (_available_memory_gb() - CLEAN_MEMORY_MARGIN_GB))
+    per_column = max(int(cells), 1) * (CLEAN_BYTES_PER_VALUE - 8 + 2 * int(itemsize))
+    width = int(float(memory_gb) * 1024 ** 3 // per_column)
+    return max(1, min(width, max(int(columns), 1))), float(memory_gb)
+
+#: Rows :func:`clean_cell_features` reads at a time when it reads whole rows.
+CLEAN_ROW_BLOCK = 65536
+
+
+def clean_cell_features(values: Sequence[Any], *, columns: Optional[Sequence[str]] = None,
+                        max_nan: float = CLEAN_MAX_NAN, out_dir: Optional[str] = None,
+                        column_block: Union[int, str] = CLEAN_COLUMN_BLOCK, row_block: int = CLEAN_ROW_BLOCK,
+                        dtype: Any = np.float32, rule: str = "s13c", memory_gb: Optional[float] = None
+                        ) -> Tuple[List[np.ndarray], Dict[str, Any]]:
+    """Screen, impute and drop constant feature columns over the cells of every well together.
+
+    The clean before :func:`cells_to_profiles`, in one implementation for
+    the in-memory and the out-of-core path (item 1159). Over ALL cells of
+    all wells:
+
+    1. a column is kept when its share of missing values is below
+       ``max_nan`` (counted a block of rows at a time; the counts are
+       integers, so the order does not matter);
+    2. a column block at a time (``column_block`` screened columns of
+       every cell of every well stacked, wells in order), the missing
+       values are filled with the column median and constant columns are
+       dropped;
+    3. the kept columns are written well by well, a block of rows at a
+       time, filled, in ``dtype``.
+
+    ``rule`` says what missing and constant mean:
+
+    * ``'s13c'`` (the default) is the disk-backed script of the plate A
+      reanalysis that the 1159 identity reference was made with: missing
+      is NaN only (an infinite value counts as a value), the fill is
+      ``numpy.nanmedian`` of the block, and a column is kept when the
+      standard deviation of its filled column in ``dtype`` is above 0,
+      taken one column at a time exactly as s13c writes it
+      (``B[:, j].std()``; a column holding an infinite value gets a NaN SD
+      and is dropped). A 1-D reduction over one column does not depend on
+      how many columns the block holds, so the kept columns do not depend
+      on ``column_block`` (``block.std(axis=0)`` would: numpy sums the
+      columns of a float32 block in a width-dependent order). The
+      ``numpy.nanmedian`` of a block is also taken column by column.
+    * ``'finite'`` is stricter and has no summation order: missing is NaN
+      or infinite, the fill is the median of the finite values, and a
+      column is dropped when its finite values are all equal (its float64
+      SD is then exactly 0).
+
+    No full well is ever read at once, so the inputs can be on disk.
+
+    :param values: one cells-by-features matrix per well, the same columns
+        in every well: arrays, memory maps (``numpy.load(path,
+        mmap_mode="r")``) or any reader with ``shape`` and 2-D slicing
+        (``reader[rows, columns]`` with slices, as h5py and zarr arrays
+        give). Never written.
+    :param columns: the feature names, for the record.
+    :param max_nan: the missing share a kept column must stay below.
+    :param out_dir: None returns in-memory arrays; a folder writes every
+        cleaned well to ``<out_dir>/clean_<i>.npy`` (``i`` the well's
+        position, zero-padded) and returns them as read-only memory maps.
+        The folder is created; the files are the caller's to delete.
+    :param column_block: columns stacked at a time in step 2, or
+        ``'auto'`` (the default) for the widest block that fits in
+        ``memory_gb`` (:func:`clean_column_width`; all cells x width x
+        about 9 bytes, so 2.2 million cells x 512 columns is about 10 GB).
+        The width never changes the result (both the fill and the SD are
+        taken one column at a time), only the memory and the passes: on a
+        row-major file (a ``.npy`` per well), step 2 makes
+        ``ceil(columns / width)`` passes and EACH ONE REREADS THE WHOLE
+        FILE, because the columns of a block are spread over every page.
+        Together with steps 1 and 3 the file is read ``2 + ceil(columns /
+        width)`` times, so a wide block is what makes a large plate on a
+        slow disk fast (1.66 million cells x 2,900 columns on a hard disk:
+        about 6 minutes a pass).
+    :param memory_gb: the budget of ``'auto'``; None takes half of the
+        available memory less 8 GB (:func:`clean_column_width`).
+    :param row_block: rows read at a time in steps 1 and 3.
+    :param dtype: the precision worked in and written; float32 is the
+        precision the profile path works in.
+    :param rule: ``'s13c'`` or ``'finite'``, as above.
+    :returns: ``(cleaned, record)``: one matrix per well, and ``record``
+        with ``cells``, ``columns_in``, ``columns_kept`` (positions in the
+        input), ``column_names`` (when ``columns`` was given),
+        ``dropped_missing``, ``dropped_constant``, ``max_nan``, ``rule``,
+        ``column_block`` (the width used), ``column_passes`` (the passes of
+        step 2), ``memory_gb`` (the ``'auto'`` budget, else None) and
+        ``paths`` (the files, or None).
+    :raises ValueError: for wells with different column counts, no cells
+        or an unknown ``rule``.
+    """
+    if rule not in ("s13c", "finite"):
+        raise ValueError(f"clean_cell_features rule must be 's13c' or 'finite'; got {rule!r}")
+    gap_of = np.isnan if rule == "s13c" else (lambda x: ~np.isfinite(x))
+    shapes = [tuple(int(n) for n in v.shape) for v in values]
+    if not shapes or len({w for _, w in shapes}) != 1:
+        raise ValueError("clean_cell_features needs one matrix per well with the same columns in every well")
+    width, total = shapes[0][1], sum(n for n, _ in shapes)
+    if not total:
+        raise ValueError("clean_cell_features: the wells have no cells")
+    rows = max(int(row_block), 1)
+    values = [_paged(v) for v in values]
+    missing = np.zeros(width, np.int64)
+    for v, (n, _) in zip(values, shapes):
+        for a in range(0, n, rows):
+            missing += gap_of(np.asarray(v[a:a + rows], dtype=dtype)).sum(0)
+    screened = np.flatnonzero(missing / total < float(max_nan))
+    budget = None
+    if isinstance(column_block, str):
+        if column_block != "auto":
+            raise ValueError(f"column_block must be a number of columns or 'auto'; got {column_block!r}")
+        block, budget = clean_column_width(total, len(screened), memory_gb, np.dtype(dtype).itemsize)
+    else:
+        block = max(int(column_block), 1)
+    fill = np.zeros(len(screened), dtype)
+    flat = np.zeros(len(screened), bool)
+    for s in range(0, len(screened), block):
+        cols = screened[s:s + block]
+        lo, hi = int(cols[0]), int(cols[-1]) + 1
+        stacked = np.vstack([np.asarray(v[:, lo:hi], dtype=dtype)[:, cols - lo] for v in values])
+        if rule == "s13c":
+            with np.errstate(invalid="ignore"), warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)
+                median = np.nanmedian(stacked, axis=0)
+                gap = np.isnan(stacked)
+                stacked[gap] = np.broadcast_to(median, stacked.shape)[gap]
+                spread = np.array([stacked[:, j].std() for j in range(stacked.shape[1])])
+            fill[s:s + len(cols)] = median
+            flat[s:s + len(cols)] = ~(spread > 0)
+        else:
+            for j in range(len(cols)):
+                column = stacked[:, j]
+                finite = column[np.isfinite(column)]
+                if not finite.size:
+                    flat[s + j] = True
+                    continue
+                fill[s + j] = np.median(finite)
+                flat[s + j] = bool(finite.min() == finite.max())
+        del stacked
+    kept, fill = screened[~flat], fill[~flat]
+    paths: Optional[List[str]] = None
+    if out_dir is not None:
+        os.makedirs(out_dir, exist_ok=True)
+        paths = [os.path.join(out_dir, f"clean_{i:04d}.npy") for i in range(len(values))]
+    cleaned = []
+    for i, (v, (n, _)) in enumerate(zip(values, shapes)):
+        if paths is None:
+            out = np.empty((n, len(kept)), dtype)
+        else:
+            out = np.lib.format.open_memmap(paths[i], mode="w+", dtype=dtype, shape=(n, len(kept)))
+        for a in range(0, n, rows):
+            x = np.asarray(v[a:a + rows], dtype=dtype)[:, kept]
+            gap = gap_of(x)
+            if gap.any():
+                x[gap] = np.broadcast_to(fill, x.shape)[gap]
+            out[a:a + len(x)] = x
+            if paths is not None:
+                out.flush()
+                _drop_pages(out)
+        if paths is not None:
+            del out
+            out = np.load(paths[i], mmap_mode="r")
+        cleaned.append(out)
+    record: Dict[str, Any] = {
+        "cells": int(total), "columns_in": int(width), "columns_kept": kept.tolist(),
+        "dropped_missing": int(width - len(screened)), "dropped_constant": int(flat.sum()),
+        "max_nan": float(max_nan), "rule": rule, "column_block": int(block),
+        "column_passes": int(-(-len(screened) // block)), "memory_gb": budget, "paths": paths}
+    if columns is not None:
+        record["column_names"] = [str(columns[j]) for j in kept]
+    return cleaned, record
 
 
 def nt_pseudo_genes(guides: Sequence[str], genes: Sequence[str], control_guides: Sequence[str], *,
@@ -1695,7 +2141,11 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
                       whiten_epsilon: float, control_prefix: str = "nontargeting",
                       control_guides: Sequence[str] = (), min_cells: int = 10, universe: Any = None,
                       keep_cells: bool = False, well_statistics: str = "two_pass",
-                      guide_tvn: Optional[Mapping[str, Any]] = None
+                      guide_tvn: Optional[Mapping[str, Any]] = None, out_of_core: Optional[bool] = None,
+                      scratch_dir: Optional[str] = None, clean: bool = False,
+                      clean_max_nan: float = CLEAN_MAX_NAN, clean_rule: str = "s13c",
+                      clean_column_block: Union[int, str] = CLEAN_COLUMN_BLOCK,
+                      clean_memory_gb: Optional[float] = None
                       ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
     """Gene and guide profiles from filtered per-cell features, one array per well.
 
@@ -1734,30 +2184,102 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
         (a number, or None to choose it from data) and ``known_biology``
         (called with the targeting gene names, returns their
         :class:`spacr.cluster_search.KnownBiology` or None).
+    :param out_of_core: run the large-plate path below. None (the
+        default) runs it when any of ``values`` is not an in-memory array
+        (a memory map or, with ``clean``, a reader).
+    :param scratch_dir: where the out-of-core path writes the cleaned
+        wells (``clean`` only), in a new subfolder deleted at the end; None
+        uses the system temporary folder. Put it on a large local disk.
+    :param clean: first run :func:`clean_cell_features` over all wells
+        together (missing share below ``clean_max_nan``, median fill,
+        constant columns dropped); its record is ``info["clean"]``.
+    :param clean_max_nan: the missing share a kept column stays below.
+    :param clean_rule: :func:`clean_cell_features` ``rule``.
+    :param clean_column_block: :func:`clean_cell_features` ``column_block``
+        (``'auto'``: as wide as ``clean_memory_gb`` allows).
+    :param clean_memory_gb: :func:`clean_cell_features` ``memory_gb``.
     :returns: ``(genes, guides, info)``: ``genes`` has ``gene``,
         ``n_cells`` and ``PC_*``; ``guides`` has ``guide``, ``gene``,
-        ``n_cells`` and ``PC_*``; ``info`` has ``cells``, ``pcs``,
+        ``n_cells`` and ``PC_*``; ``info`` has ``mode``
+        (``'in_memory'`` or ``'out_of_core'``), ``cells``, ``pcs``,
         ``tvn_dims``, ``runtime`` and ``kept_cells`` (``(components,
-        meta)`` or None), and ``guide_tvn`` when that stage ran.
+        meta)`` or None), ``clean`` when it ran and ``guide_tvn`` when
+        that stage ran.
+    :raises TypeError: for a reader that is not an array without ``clean``.
+
+    Large plates (out of core, item 1159)
+    -------------------------------------
+    A whole plate in memory costs the features (cells x columns x 4
+    bytes), the embedding twice and the aggregation table on top: about
+    55 GB for 2.2 million cells and 2,701 features. Pass every well as a
+    float32 memory map instead (``numpy.load(path, mmap_mode="r")``, one
+    ``.npy`` per well) and, when the features are not yet cleaned,
+    ``clean=True``. Then nothing the size of the features is ever in
+    memory and the inputs are never written:
+
+    * :func:`clean_cell_features` screens, fills and drops columns a column
+      block at a time and writes cleaned per-well memory maps to
+      ``scratch_dir``;
+    * the PCA is fitted on the same pooled 100,000-cell sample; every
+      well is centre-scaled by its own statistics in blocks of
+      :data:`PROFILE_PROJECT_ROWS` rows into a temporary copy and
+      projected into one preallocated float32 embedding;
+    * the TVN on the control cells (:func:`tvn_on_controls` with
+      ``block``) works in place on that embedding, a block at a time;
+    * the trimmed means read the embedding directly (no per-cell table).
+
+    The peak is about the embedding (cells x PCs x 4 bytes) plus the cell
+    labels; with ``whiten_epsilon`` above 0 the TVN runs in float64 and the
+    embedding counts twice. The output is bit-identical to the in-memory
+    path given the same values (tests/test_out_of_core_profiles_1159.py
+    checks equal content md5s). Only the ``gene_trim`` aggregation reads
+    the embedding directly; the median aggregations still build the
+    per-cell table.
     """
     import time
 
     from .tabular import read_table
 
     prefix, epsilon = str(control_prefix), float(whiten_epsilon)
+    in_memory = [isinstance(v, np.ndarray) and not isinstance(v, np.memmap) for v in values]
+    streamed = (not all(in_memory)) if out_of_core is None else bool(out_of_core)
+    if not clean and not all(isinstance(v, np.ndarray) for v in values):
+        raise TypeError("cells_to_profiles reads arrays or memory maps; a reader needs clean=True")
     timing: Dict[str, Any] = {}
     started = time.time()
-    embedding, n_components = _profile_embedding(values, metas, recipe, well_statistics)
-    values.clear()
+    clean_record, scratch = None, None
+    try:
+        work = values
+        if clean:
+            if streamed:
+                if scratch_dir:
+                    os.makedirs(scratch_dir, exist_ok=True)
+                scratch = tempfile.mkdtemp(prefix="spacr_profiles_", dir=scratch_dir or None)
+            work, clean_record = clean_cell_features(values, max_nan=clean_max_nan, out_dir=scratch,
+                                                     rule=clean_rule, column_block=clean_column_block,
+                                                     memory_gb=clean_memory_gb)
+            values.clear()
+            timing["clean_s"] = round(time.time() - started, 1)
+            started = time.time()
+        embedding, n_components = _profile_embedding(work, metas, recipe, well_statistics,
+                                                     out_of_core=streamed)
+        values.clear()
+        del work
+    finally:
+        if scratch is not None:
+            shutil.rmtree(scratch, ignore_errors=True)
+    block = PROFILE_PROJECT_ROWS if streamed else None
     meta = pd.concat(metas, ignore_index=True)
     control = meta.gene_symbol_0.str.startswith(prefix).to_numpy()
     batches = meta.batch_values.to_numpy()
     rotation = "brieflow" if recipe.get("tvn") == "brieflow" else "eigh"
     if epsilon > 0:
-        embedding = tvn_on_controls(embedding.astype(np.float64), control, batches, whiten_epsilon=epsilon,
-                                    rotation=rotation)[0]
+        embedding = embedding.astype(np.float64)
+        embedding = tvn_on_controls(embedding, control, batches, whiten_epsilon=epsilon,
+                                    rotation=rotation, block=block)[0]
     else:
-        embedding = tvn_on_controls(embedding, control, batches, whiten_epsilon=0.0, rotation=rotation)[0]
+        embedding = tvn_on_controls(embedding, control, batches, whiten_epsilon=0.0, rotation=rotation,
+                                    block=block)[0]
     timing["pca_tvn_s"] = round(time.time() - started, 1)
     started = time.time()
     pcs = [f"PC_{j}" for j in range(embedding.shape[1])]
@@ -1768,13 +2290,22 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
     else:
         gene = np.where(control, np.char.add(f"{prefix}_", guide), gene)
     kept_cells = None
-    if keep_cells:
-        kept = [c for c in ("gene_symbol_0", "cell_barcode_0", "well") if c in meta]
-        kept_cells = (embedding.astype(np.float32), meta[kept].reset_index(drop=True))
-    cells = pd.DataFrame(embedding.astype(np.float32), columns=pcs)
-    cells["guide"], cells["gene"] = guide, gene
-    cells = cells[cells.gene != "nontargeting_drop"]
-    statistic = _trimmed_means if recipe["agg"] == "gene_trim" else _medians
+    if streamed and recipe["agg"] == "gene_trim":
+        embedding = embedding.astype(np.float32, copy=False)
+        if keep_cells:
+            kept = [c for c in ("gene_symbol_0", "cell_barcode_0", "well") if c in meta]
+            kept_cells = (embedding, meta[kept].reset_index(drop=True))
+        used = gene != "nontargeting_drop"
+        cells = pd.DataFrame({"guide": guide[used], "gene": gene[used]})
+        statistic = partial(_trimmed_means, values=embedding, rows=np.flatnonzero(used))
+    else:
+        if keep_cells:
+            kept = [c for c in ("gene_symbol_0", "cell_barcode_0", "well") if c in meta]
+            kept_cells = (embedding.astype(np.float32), meta[kept].reset_index(drop=True))
+        cells = pd.DataFrame(embedding.astype(np.float32), columns=pcs)
+        cells["guide"], cells["gene"] = guide, gene
+        cells = cells[cells.gene != "nontargeting_drop"]
+        statistic = _trimmed_means if recipe["agg"] == "gene_trim" else _medians
     grouped = cells.groupby(["guide", "gene"])
     guides = statistic(grouped, cells, pcs)
     guides.insert(0, "n_cells", grouped.size())
@@ -1801,8 +2332,10 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
         genes = genes.set_index("gene").loc[order].reset_index()
         guides = guides[guides.gene.isin(set(order))].reset_index(drop=True)
     timing["aggregate_s"] = round(time.time() - started, 1)
-    made = {"cells": int(len(cells)), "pcs": n_components, "tvn_dims": int(embedding.shape[1]),
-            "runtime": timing, "kept_cells": kept_cells}
+    made = {"mode": "out_of_core" if streamed else "in_memory", "cells": int(len(cells)), "pcs": n_components,
+            "tvn_dims": int(embedding.shape[1]), "runtime": timing, "kept_cells": kept_cells}
+    if clean_record is not None:
+        made["clean"] = {**clean_record, "paths": None}
     if guide_record is not None:
         made["guide_tvn"] = guide_record
     return genes, guides, made
@@ -1932,8 +2465,13 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
         ``ops_profile_shrinkage_prior_df``), ``ops_profile_weighting``
         (``'contrastive_wiener'``:
         :func:`spacr.gene_measurement_compare.contrastive_weighting`) and
-        ``ops_control_prefix``, and ``ops_profile_guide_tvn`` with
-        ``ops_profile_guide_tvn_whiten_epsilon`` (:func:`guide_tvn_options`).
+        ``ops_control_prefix``, ``ops_profile_guide_tvn`` with
+        ``ops_profile_guide_tvn_whiten_epsilon`` (:func:`guide_tvn_options`),
+        and ``ops_profile_out_of_core`` with ``ops_profile_scratch_dir``
+        (item 1159: every filtered well is written to a float32 ``.npy``
+        in a new folder under the scratch folder, deleted at the end, and
+        profiled by the out-of-core path of :func:`cells_to_profiles`; the
+        profiles are bit-identical, ``info["mode"]`` says which ran).
         Shrinkage and weighting run on every gene before the active-gene
         filter, as in the aggregate phase.
     :param report: called with progress lines.
@@ -1976,30 +2514,46 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
     features = _ph_feature_columns(table_columns(tables[0][2], canonicalise=False))
     timing: Dict[str, Any] = {"plates": sorted({t[0] for t in tables})}
     started = time.time()
-    metas, values, columns, control_guides = [], [], None, set()
-    for plate, well, path in tables:
-        listed = read_table(path, canonicalise=False, report=None, columns=["sgRNA", "gene"])
-        control_guides |= set(listed.sgRNA[listed.gene.astype(str).str.startswith(prefix)].astype(str))
-        meta, x, cols = _profile_well(path, plate, well, features, recipe, columns, prefix, state, classifier,
-                                      nuisance=kinds, phase=phase)
-        columns = columns or cols
-        metas.append(meta)
-        values.append(x)
-        say(f"profile: {plate} {well}: {len(meta)} {state}{' ' + phase if phase else ''} cells")
-    timing["load_and_filter_s"] = round(time.time() - started, 1)
-    removed = removed_timing = None
-    if kinds:
+    out_of_core = bool(settings.get("ops_profile_out_of_core", False))
+    scratch = None
+    if out_of_core:
+        root = settings.get("ops_profile_scratch_dir") or None
+        if root:
+            os.makedirs(str(root), exist_ok=True)
+        scratch = tempfile.mkdtemp(prefix="spacr_profile_wells_", dir=root)
+    try:
+        metas, values, columns, control_guides = [], [], None, set()
+        for plate, well, path in tables:
+            listed = read_table(path, canonicalise=False, report=None, columns=["sgRNA", "gene"])
+            control_guides |= set(listed.sgRNA[listed.gene.astype(str).str.startswith(prefix)].astype(str))
+            meta, x, cols = _profile_well(path, plate, well, features, recipe, columns, prefix, state,
+                                          classifier, nuisance=kinds, phase=phase)
+            columns = columns or cols
+            metas.append(meta)
+            if scratch is not None:
+                stored = os.path.join(scratch, f"well_{len(values):04d}.npy")
+                np.save(stored, x)
+                del x
+                x = np.load(stored, mmap_mode="r+")
+            values.append(x)
+            say(f"profile: {plate} {well}: {len(meta)} {state}{' ' + phase if phase else ''} cells")
+        timing["load_and_filter_s"] = round(time.time() - started, 1)
+        removed = removed_timing = None
+        if kinds:
+            started = time.time()
+            removed = _regress_profile_cells(values, metas, kinds, str(settings.get("ops_profile_nuisance_fit")
+                                                                      or "controls"), prefix)
+            removed_timing = {"nuisance_s": round(time.time() - started, 1)}
         started = time.time()
-        removed = _regress_profile_cells(values, metas, kinds, str(settings.get("ops_profile_nuisance_fit")
-                                                                  or "controls"), prefix)
-        removed_timing = {"nuisance_s": round(time.time() - started, 1)}
-    started = time.time()
-    genes, guides, made = cells_to_profiles(
-        values, metas, recipe, whiten_epsilon=epsilon, control_prefix=prefix, control_guides=control_guides,
-        min_cells=min_cells, universe=settings.get("ops_profile_gene_universe"),
-        keep_cells=bool(settings.get("ops_etest", False)),
-        well_statistics=_check_well_statistics(settings.get("ops_well_statistics")),
-        guide_tvn=guide_tvn_options(settings))
+        genes, guides, made = cells_to_profiles(
+            values, metas, recipe, whiten_epsilon=epsilon, control_prefix=prefix, control_guides=control_guides,
+            min_cells=min_cells, universe=settings.get("ops_profile_gene_universe"),
+            keep_cells=bool(settings.get("ops_etest", False)),
+            well_statistics=_check_well_statistics(settings.get("ops_well_statistics")),
+            guide_tvn=guide_tvn_options(settings), out_of_core=True if out_of_core else None)
+    finally:
+        if scratch is not None:
+            shutil.rmtree(scratch, ignore_errors=True)
     timing.update(made.pop("runtime"))
     if removed is not None:
         made["nuisance"] = removed
@@ -2067,22 +2621,32 @@ def _medians(grouped, cells: pd.DataFrame, pcs: Sequence[str]) -> pd.DataFrame:
     return grouped[list(pcs)].median()
 
 
-def _trimmed_means(grouped, cells: pd.DataFrame, pcs: Sequence[str]) -> pd.DataFrame:
+def _trimmed_means(grouped, cells: pd.DataFrame, pcs: Sequence[str], *,
+                   values: Optional[np.ndarray] = None, rows: Optional[np.ndarray] = None) -> pd.DataFrame:
     """The 10 % trimmed mean of every group's cells, at the cells' precision.
 
     Each group's cells are taken in table order and reduced with
     ``scipy.stats.trim_mean`` (:data:`PROFILE_TRIM_FRACTION` from each end),
     as the Design D aggregation does, so the result matches it value for
     value.
+
+    :param values: the cells' values when they are not columns of
+        ``cells`` (the out-of-core path of item 1159 keeps the embedding as
+        one C-ordered array, the layout ``cells[pcs].to_numpy()`` has, and
+        groups a table of labels only).
+    :param rows: the row of ``values`` of every row of ``cells`` (None:
+        the same row).
     """
     from scipy.stats import trim_mean
 
-    values = cells[list(pcs)].to_numpy()
+    if values is None:
+        values = cells[list(pcs)].to_numpy()
     index = grouped.size().index
     positions = grouped.indices
     out = np.zeros((len(index), len(pcs)), values.dtype)
     for row, key in enumerate(index):
-        out[row] = trim_mean(values[positions[key]], PROFILE_TRIM_FRACTION, axis=0)
+        take = positions[key] if rows is None else rows[positions[key]]
+        out[row] = trim_mean(values[take], PROFILE_TRIM_FRACTION, axis=0)
     return pd.DataFrame(out, index=index, columns=list(pcs))
 
 
