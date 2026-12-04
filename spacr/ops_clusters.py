@@ -38,7 +38,8 @@ the gene profile with PHATE + Leiden at a matched cluster count and cuts
 their co-clustering matrix into one partition in which every gene has a
 cluster. :func:`paired_replicate_test` (item 929) compares two clusterings
 over paired guide-bootstrap replicates, with a two-level (replicates x
-genes) bootstrap interval and a p-value from the same draws (item 1151; the
+units) bootstrap interval and a p-value from the same draws (item 1151;
+complexes are resampled as complexes, pairs by gene, item 1151b; the
 exact sign-flip p with the genes fixed is kept as a secondary column), after
 the jitter-null
 :func:`calibration_gate` has checked its false-positive rate.
@@ -3010,38 +3011,226 @@ def signflip_exact(d: Sequence[float], one_sided: bool = False) -> float:
     return max(p, 2.0 * 0.5 ** n)
 
 
-def two_level_draws(differences: np.ndarray, kind: str, reference: Mapping[str, Any], *, draws: int = 10000,
-                    seed: int = 0, chunk_cells: int = 4_000_000) -> np.ndarray:
-    """The two-level bootstrap draws of a paired effect.
+#: The resampling units :func:`two_level_draws` accepts.
+DRAW_UNITS = ("gene", "unit", "component")
 
-    Each draw resamples the replicates with replacement and the genes with
-    replacement (a block bootstrap over genes): a pair is weighted by the
-    product of its genes' multiplicities, a complex by the mean
-    multiplicity of its members, a gene (the capped metric) by its own.
+#: The resampling unit of each calibrated metric (item 1151b): complexes are
+#: resampled as whole complexes (a cluster bootstrap over CORUM complexes),
+#: STRING pairs and the per-gene-capped metric by gene. Chosen by the null
+#: calibration of :func:`two_level_draws` on a synthetic null and on
+#: gene-label permutations of the CP186A profiles.
+DEFAULT_DRAW_UNITS: Dict[str, str] = {"cx": "unit", "pr": "gene", "gm": "gene"}
+
+
+def _unit_genes(kind: str, reference: Mapping[str, Any]) -> List[np.ndarray]:
+    """The gene rows each unit of a metric is made of."""
+    if kind == "cx":
+        return [np.asarray(m, dtype=np.int64) for m in reference["cx_members"]]
+    if kind == "pr":
+        return [np.array([i, j], dtype=np.int64) for i, j in zip(reference["pi"], reference["pj"])]
+    return [np.array([g], dtype=np.int64) for g in reference["pgenes"]]
+
+
+def unit_components(kind: str, reference: Mapping[str, Any]) -> np.ndarray:
+    """The connected component of each unit of a metric.
+
+    Two units are in one component when they share a gene, directly or
+    through other units (complexes through shared members, STRING pairs
+    through the pair graph).
+
+    :param kind: ``'cx'``, ``'pr'`` or ``'gm'``.
+    :param reference: from :func:`calibrated_reference`.
+    :returns: one component index per unit, numbered from 0.
+    """
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    members = _unit_genes(kind, reference)
+    n = int(reference["n"])
+    if not members:
+        return np.zeros(0, dtype=np.int64)
+    first = np.concatenate([np.full(len(m) - 1, m[0]) for m in members if len(m)])
+    rest = np.concatenate([m[1:] for m in members if len(m)])
+    graph = coo_matrix((np.ones(len(first)), (first, rest)), shape=(n, n))
+    _, gene_component = connected_components(graph, directed=False)
+    _, labels = np.unique(gene_component[[m[0] for m in members]], return_inverse=True)
+    return labels.astype(np.int64)
+
+
+def cluster_bootstrap_draws(d_rep: np.ndarray, clusters: Optional[Sequence[int]] = None, *, draws: int = 10000,
+                            seed: int = 0, chunk_cells: int = 4_000_000) -> np.ndarray:
+    """The replicate x cluster bootstrap draws of a paired per-unit effect (item 1151b).
+
+    Each draw first resamples the ``R`` replicates with replacement
+    (``rng.integers(0, R, R)``), averages the drawn replicates per unit,
+    then resamples the clusters with replacement (``rng.integers(0, C, C)``)
+    and takes the mean over units weighted by how often each unit's
+    cluster was drawn. With ``clusters`` None every unit is its own cluster:
+    this is the cluster bootstrap over CORUM complexes of
+    :func:`complex_cluster_bootstrap`. The draws equal, for the same seed,
+    the loop::
+
+        for b in range(B):
+            dU = d[rng.integers(0, R, R)].mean(0)
+            w = np.bincount(rng.integers(0, C, C), minlength=C)[clusters]
+            stat[b] = (w * dU).sum() / max(w.sum(), 1e-12)
+
+    computed here for blocks of draws at once.
+
+    :param d_rep: ``replicates x units`` per-replicate, per-unit
+        differences (arm minus comparator, paired by replicate).
+    :param clusters: one cluster index per unit (``0 .. C-1``), such as
+        :func:`corum_pair_clusters`; None makes every unit a cluster.
+    :param draws: the bootstrap draws (B).
+    :param seed: the generator seed.
+    :param chunk_cells: the largest ``draws x units`` block held at once.
+    :returns: one effect per draw, in the units of ``d_rep``.
+    """
+    d = np.atleast_2d(np.asarray(d_rep, float))
+    replicates, units = d.shape
+    cluster = np.arange(units) if clusters is None else np.asarray(clusters, dtype=np.int64)
+    if len(cluster) != units:
+        raise ValueError(f"clusters has {len(cluster)} entries for {units} units")
+    n = int(cluster.max()) + 1 if len(cluster) else 0
+    rng = np.random.default_rng(seed)
+    draws = int(draws)
+    picks = np.empty((draws, replicates), dtype=np.int64)
+    drawn = np.empty((draws, n), dtype=np.int64)
+    for b in range(draws):
+        picks[b] = rng.integers(0, replicates, replicates)
+        drawn[b] = rng.integers(0, n, n)
+    out = np.empty(draws)
+    step = max(1, int(chunk_cells) // max(units * replicates, n, 1))
+    for start in range(0, draws, step):
+        stop = min(draws, start + step)
+        block = stop - start
+        offsets = np.arange(block)[:, None]
+        w = np.bincount((offsets * n + drawn[start:stop]).ravel(), minlength=block * n).reshape(block, n)
+        w = w.astype(float)[:, cluster]
+        mean_units = d[picks[start:stop]].mean(1)
+        out[start:stop] = (w * mean_units).sum(1) / np.maximum(w.sum(1), 1e-12)
+    return out
+
+
+def complex_cluster_bootstrap(d_rep_cx: np.ndarray, B: int = 10000, seed: int = 0
+                              ) -> Tuple[float, float, float, float]:
+    """The complex-cluster bootstrap of complex excess (item 1151b), the one implementation.
+
+    Replicates and CORUM complexes are resampled
+    (:func:`cluster_bootstrap_draws`, every complex a cluster); the interval
+    is the 2.5 and 97.5 percentiles of the draws and the p-value is
+    :func:`two_level_p` of the same draws,
+    ``min(1, 2 min(P(D* <= 0), P(D* >= 0)) + 1/B)``.
+
+    Calibration (the null-check recipe): ``B = 2000`` and seed = the null
+    index ``i``; (1a) ``numpy.random.default_rng(1151000 + i)`` permutes the
+    gene labels across all replicate partitions of both arms, (1b)
+    ``numpy.random.default_rng(1152000 + i)`` splits 20 seed partitions
+    10 / 10. On plate A the complexes p < 0.05 rate was 6.7 % (1a, 95 %
+    interval 3.9 to 10.6 %; resampling genes instead gave 15.4 %) and 4.2 %
+    (1b, 2.0 to 7.5 %). Endpoints of one comparison are Holm-corrected
+    together (:func:`call_effects`).
+
+    :param d_rep_cx: ``R x C`` per-replicate, per-complex excess of arm A
+        minus arm B, paired by replicate (fractions).
+    :param B: the bootstrap draws.
+    :param seed: the generator seed.
+    :returns: ``(effect_pts, ci_low_pts, ci_high_pts, p)``: 100 times the
+        mean of ``d_rep_cx``, 100 times the percentile interval, and p.
+    """
+    d = np.atleast_2d(np.asarray(d_rep_cx, float))
+    stat = cluster_bootstrap_draws(d, None, draws=B, seed=seed)
+    return (100 * float(d.mean()), 100 * float(np.percentile(stat, 2.5)), 100 * float(np.percentile(stat, 97.5)),
+            two_level_p(stat))
+
+
+def corum_pair_clusters(pi: Sequence[int], pj: Sequence[int], cx_members: Sequence[Sequence[int]]) -> np.ndarray:
+    """The cluster of each CORUM pair for :func:`cluster_bootstrap_draws`: its smallest complex.
+
+    A pair belongs to every complex holding both genes; it is clustered
+    with the smallest of them (the first in ``cx_members`` order on a tie).
+    Pairs in no complex get one cluster each, after the complexes.
+
+    :param pi: the first gene row of each pair.
+    :param pj: the second gene row of each pair.
+    :param cx_members: the member rows of each complex.
+    :returns: one cluster index per pair, numbered from 0 without gaps.
+    """
+    order = sorted(range(len(cx_members)), key=lambda c: (len(cx_members[c]), c))
+    best: Dict[Tuple[int, int], int] = {}
+    for c in order:
+        members = sorted(set(int(m) for m in cx_members[c]))
+        for x in range(len(members)):
+            for y in range(x + 1, len(members)):
+                best.setdefault((members[x], members[y]), c)
+    raw = []
+    extra = len(cx_members)
+    for i, j in zip(pi, pj):
+        key = (min(int(i), int(j)), max(int(i), int(j)))
+        if key in best:
+            raw.append(best[key])
+        else:
+            raw.append(extra)
+            extra += 1
+    _, labels = np.unique(np.asarray(raw, dtype=np.int64), return_inverse=True)
+    return labels.astype(np.int64)
+
+
+def two_level_draws(differences: np.ndarray, kind: str, reference: Mapping[str, Any], *, draws: int = 10000,
+                    seed: int = 0, unit: Optional[str] = None, chunk_cells: int = 4_000_000) -> np.ndarray:
+    """The two-level bootstrap draws of a paired effect (items 1151 and 1151b).
+
+    Each draw resamples the replicates with replacement and, with
+    replacement, the resampling unit ``unit``:
+
+    * ``'gene'``: the genes (a block bootstrap over genes); a pair is
+      weighted by the product of its genes' multiplicities, a complex by
+      the mean multiplicity of its members, a gene (the capped metric) by
+      its own;
+    * ``'unit'``: the metric's units themselves
+      (:func:`cluster_bootstrap_draws` with every unit a cluster); for
+      complexes this is the cluster bootstrap over CORUM complexes of
+      :func:`complex_cluster_bootstrap`, for STRING pairs every pair
+      independently;
+    * ``'component'``: the connected components of :func:`unit_components`
+      as the clusters of :func:`cluster_bootstrap_draws`.
+
     The draw is the weighted mean over units of the mean over the drawn
-    replicates. The generator draws the genes and then the replicates of
-    each draw in turn, so the first ``k`` draws do not depend on
-    ``draws``; the weighted means are computed for blocks of draws at once.
+    replicates. With ``'gene'`` the generator draws the genes and then the
+    replicates of each draw in turn (the order of cal_lib's interval); the
+    cluster units draw the replicates first (:func:`cluster_bootstrap_draws`).
+    The first ``k`` draws do not depend on ``draws``. spaCR and the paper
+    tables call this one function.
 
     :param differences: ``replicates x units`` per-unit differences.
     :param kind: ``'cx'``, ``'pr'`` or ``'gm'``.
     :param reference: from :func:`calibrated_reference`.
     :param draws: the bootstrap draws.
     :param seed: the generator seed.
+    :param unit: one of :data:`DRAW_UNITS`; None takes
+        :data:`DEFAULT_DRAW_UNITS` of ``kind``.
     :param chunk_cells: the largest ``draws x units`` block held at once.
     :returns: one effect per draw, as fractions (not points).
+    :raises ValueError: for an unknown ``unit``.
     """
-    rng = np.random.default_rng(seed)
-    n = int(reference["n"])
+    unit = DEFAULT_DRAW_UNITS.get(kind, "gene") if unit is None else str(unit)
+    if unit not in DRAW_UNITS:
+        raise ValueError(f"unit must be one of {list(DRAW_UNITS)}; got {unit!r}")
     differences = np.atleast_2d(np.asarray(differences, float))
+    if unit != "gene":
+        clusters = None if unit == "unit" else unit_components(kind, reference)
+        return cluster_bootstrap_draws(differences, clusters, draws=draws, seed=seed, chunk_cells=chunk_cells)
+    rng = np.random.default_rng(seed)
     replicates, units = differences.shape
+    n = int(reference["n"])
+    cluster = None
     draws = int(draws)
     genes = np.empty((draws, n), dtype=np.int64)
     picks = np.empty((draws, replicates), dtype=np.int64)
     for i in range(draws):
         genes[i] = rng.integers(0, n, n)
         picks[i] = rng.integers(0, replicates, replicates)
-    if kind == "cx":
+    if kind == "cx" and unit == "gene":
         members = [np.asarray(m, dtype=np.int64) for m in reference["cx_members"]]
         flat = np.concatenate(members) if members else np.zeros(0, dtype=np.int64)
         sizes = np.array([len(m) for m in members], dtype=float)
@@ -3054,7 +3243,9 @@ def two_level_draws(differences: np.ndarray, kind: str, reference: Mapping[str, 
         offsets = np.arange(block)[:, None]
         w = np.bincount((offsets * n + genes[start:stop]).ravel(), minlength=block * n).reshape(block, n)
         w = w.astype(float)
-        if kind == "pr":
+        if cluster is not None:
+            weight = w[:, cluster]
+        elif kind == "pr":
             weight = w[:, reference["pi"]] * w[:, reference["pj"]]
         elif kind == "cx":
             weight = np.add.reduceat(w[:, flat], starts, axis=1) / np.maximum(sizes, 1.0) if len(sizes) \
@@ -3070,7 +3261,7 @@ def two_level_draws(differences: np.ndarray, kind: str, reference: Mapping[str, 
 
 
 def two_level_ci(differences: np.ndarray, kind: str, reference: Mapping[str, Any], *, draws: int = 2000,
-                 seed: int = 0, level: float = 0.95) -> Tuple[float, float]:
+                 seed: int = 0, level: float = 0.95, unit: Optional[str] = None) -> Tuple[float, float]:
     """The two-level bootstrap interval of a paired effect.
 
     The percentile interval of :func:`two_level_draws`.
@@ -3081,9 +3272,10 @@ def two_level_ci(differences: np.ndarray, kind: str, reference: Mapping[str, Any
     :param draws: the bootstrap draws.
     :param seed: the generator seed.
     :param level: the interval's coverage.
+    :param unit: the resampling unit (:func:`two_level_draws`).
     :returns: ``(low, high)`` as fractions (not points).
     """
-    out = two_level_draws(differences, kind, reference, draws=draws, seed=seed)
+    out = two_level_draws(differences, kind, reference, draws=draws, seed=seed, unit=unit)
     tail = 100 * (1 - level) / 2
     return float(np.percentile(out, tail)), float(np.percentile(out, 100 - tail))
 
@@ -3122,7 +3314,7 @@ def two_level_p(draws: np.ndarray, one_sided: bool = False) -> float:
 def paired_replicate_test(a: Mapping[str, np.ndarray], b: Mapping[str, np.ndarray],
                           reference: Mapping[str, Any], *, one_sided: bool = False,
                           labels: Optional[Mapping[str, Any]] = None, seed: int = 0,
-                          draws: int = 10000) -> List[Dict[str, Any]]:
+                          draws: int = 10000, draw_units: Optional[Mapping[str, str]] = None) -> List[Dict[str, Any]]:
     """The calibrated paired-replicate test of two clusterings (items 929 and 1151).
 
     The interval and ``p`` come from the same two-level bootstrap draws
@@ -3142,19 +3334,24 @@ def paired_replicate_test(a: Mapping[str, np.ndarray], b: Mapping[str, np.ndarra
     :param labels: extra columns of every row.
     :param seed: the seed of the bootstrap draws.
     :param draws: the number of two-level bootstrap draws (B).
+    :param draw_units: ``{metric key: resampling unit}`` overriding
+        :data:`DEFAULT_DRAW_UNITS` (complexes resampled as complexes, STRING
+        pairs and capped pairs by gene); see :func:`two_level_draws`.
     :returns: one row per metric (complexes, STRING pairs, per-gene-capped
         pairs): ``a_excess_pts`` and ``b_excess_pts`` (mean excess over the
         size-matched null, points), ``diff_pts`` (the mean over replicates
         of the difference), its 95 % two-level interval ``ci_low`` /
         ``ci_high``, ``sd_rep_diff_pts``, ``p`` (:func:`two_level_p` of the
         same draws), ``p_signflip_genes_fixed`` (:func:`signflip_exact`
-        over the replicate differences, secondary) and ``bootstrap_draws``.
+        over the replicate differences, secondary), ``bootstrap_draws`` and
+        ``draw_unit``.
     """
     rows = []
     for kind, name in CALIBRATED_METRICS:
         x, y = np.asarray(a[kind], float), np.asarray(b[kind], float)
         per_replicate = x.mean(1) - y.mean(1)
-        effect = two_level_draws(x - y, kind, reference, draws=draws, seed=seed)
+        unit = dict(DEFAULT_DRAW_UNITS, **dict(draw_units or {}))[kind]
+        effect = two_level_draws(x - y, kind, reference, draws=draws, seed=seed, unit=unit)
         low, high = float(np.percentile(effect, 2.5)), float(np.percentile(effect, 97.5))
         rows.append(dict(unit=name, n_units=x.shape[1], replicates=x.shape[0], a_excess_pts=100 * x.mean(),
                          b_excess_pts=100 * y.mean(), diff_pts=100 * per_replicate.mean(),
@@ -3162,7 +3359,7 @@ def paired_replicate_test(a: Mapping[str, np.ndarray], b: Mapping[str, np.ndarra
                          sd_rep_diff_pts=100 * per_replicate.std(ddof=1),
                          p=two_level_p(effect, one_sided),
                          p_signflip_genes_fixed=signflip_exact(per_replicate, one_sided),
-                         bootstrap_draws=int(draws),
+                         bootstrap_draws=int(draws), draw_unit=unit,
                          sided="one (a > b)" if one_sided else "two", **dict(labels or {})))
     return rows
 
@@ -3187,7 +3384,8 @@ def jitter_rows(rows: np.ndarray, copy: int, size: float = 1.7e-3, seed_base: in
 def calibration_gate(base: Mapping[str, np.ndarray], copies: Sequence[Mapping[str, np.ndarray]],
                      reference: Mapping[str, Any], *, alpha: float = 0.05, limit: float = 0.05,
                      labels: Optional[Mapping[str, Any]] = None,
-                     draws: int = 10000) -> Tuple[pd.DataFrame, Dict[str, float], bool]:
+                     draws: int = 10000,
+                     draw_units: Optional[Mapping[str, str]] = None) -> Tuple[pd.DataFrame, Dict[str, float], bool]:
     """The jitter-null calibration gate of the paired-replicate test.
 
     Each jitter copy's replicates are tested against the base profile's
@@ -3203,6 +3401,7 @@ def calibration_gate(base: Mapping[str, np.ndarray], copies: Sequence[Mapping[st
     :param limit: the largest false-positive share that passes.
     :param labels: extra columns of every row.
     :param draws: the two-level bootstrap draws of each test.
+    :param draw_units: the resampling units (:func:`paired_replicate_test`).
     :returns: ``(table, false_positive_share, passed)``: one row per copy and
         metric, the share of copies with ``p < alpha`` per metric, and
         whether complexes and STRING pairs are both at or under ``limit``.
@@ -3210,7 +3409,7 @@ def calibration_gate(base: Mapping[str, np.ndarray], copies: Sequence[Mapping[st
     rows = []
     for j, units in enumerate(copies):
         rows += paired_replicate_test(units, base, reference, labels=dict(dict(labels or {}), copy=j), seed=j,
-                                      draws=draws)
+                                      draws=draws, draw_units=draw_units)
     table = pd.DataFrame(rows)
     share = table.groupby("unit").p.apply(lambda p: float((p < alpha).mean())).to_dict()
     passed = all(share.get(unit, 1.0) <= limit + 1e-9 for unit in ("complexes", "STRING pairs"))

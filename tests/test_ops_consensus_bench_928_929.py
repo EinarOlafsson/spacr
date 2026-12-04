@@ -28,6 +28,9 @@ from spacr.ops_engine import run_ops
 
 from tests.test_ops_leiden_sweep_916 import _install, _references
 
+#: cal_lib resampled genes for every metric; item 1151b resamples complexes as complexes by default.
+CAL_LIB_UNITS = {"cx": "gene", "pr": "gene", "gm": "gene"}
+
 FIXTURE = json.loads((Path(__file__).resolve().parent / "data" / "ops_stage5_928_929_fixture.json")
                      .read_text(encoding="utf-8"))
 
@@ -76,7 +79,7 @@ def test_the_paired_replicate_test_equals_cal_lib(case, one_sided, seed):
     # cal_lib drew 2000 interval draws and took p from the sign flip; since item 1151 that p is the
     # secondary column p_signflip_genes_fixed and p comes from the same draws as the interval
     rows = oc.paired_replicate_test(_arrays(FIXTURE["A"]), _arrays(FIXTURE["B"]), _reference(),
-                                    one_sided=one_sided, seed=seed, draws=2000)
+                                    one_sided=one_sided, seed=seed, draws=2000, draw_units=CAL_LIB_UNITS)
     expected = FIXTURE[case]
     assert [r["unit"] for r in rows] == [r["unit"] for r in expected]
     for got, want in zip(rows, expected):
@@ -91,7 +94,8 @@ def test_the_paired_replicate_test_equals_cal_lib(case, one_sided, seed):
 def test_the_gate_reproduces_cal_libs_false_positive_count():
     gate = FIXTURE["gate"]
     table, share, passed = oc.calibration_gate(_arrays(gate["base"]), [_arrays(c) for c in gate["copies"]],
-                                               _reference(), labels={"side": "fixture"}, draws=2000)
+                                               _reference(), labels={"side": "fixture"}, draws=2000,
+                                               draw_units=CAL_LIB_UNITS)
     want = pd.DataFrame(gate["table"])
     old = table.assign(p=table["p_signflip_genes_fixed"])
     old_share = old.groupby("unit").p.apply(lambda p: float((p < 0.05).mean())).to_dict()
