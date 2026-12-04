@@ -80,7 +80,27 @@ PEAK RAM:
         bench_results.jsonl there): see the item report / BENCH lines below.
   pilot (3 x 20k cells x 500 features, all cells in the PCA sample): same md5 both paths; in memory maxrss
         0.87 GB / RssAnon 0.77 GB, out of core maxrss 0.75 GB / RssAnon 0.64 GB.
-  3 x 100k and 3 x 200k x 500 (sched job 5915): PENDING when this was written.
+  3 x 100k and 3 x 200k cells x 500 features (sched job 5915, 1 thread, clean=True, column_block 'auto';
+  identical genes/guides md5 between modes at both sizes; RssAnon = anonymous memory sampled every 50 ms):
+        cells   mode         maxrss   peak RssAnon  wall
+        300k    in memory    2.01 GB  1.87 GB       24 s
+        300k    out of core  1.41 GB  1.32 GB       25 s
+        600k    in memory    3.82 GB  3.73 GB       42 s
+        600k    out of core  2.62 GB  2.51 GB       37 s
+  Per extra cell: in memory 6.2 kB, out of core 4.0 kB. The out-of-core slope here is the CLEAN, not the
+  embedding: 'auto' had room for all 498 columns in one block (cells x 498 x 9 B = 4.5 kB/cell), so the
+  clean held the plate once. On a real plate the clean is capped by its budget (memory_gb; default
+  0.5 x (MemAvailable - 8 GB)), and the rest of the path costs about the embedding.
+  Extrapolation to 2,211,265 cells x 2,701 features, 1,213 PCs, epsilon 0, out of core:
+        embedding 2.21 M x 1213 x 4 B = 10.7 GB, held once (rotation written into its buffer)
+        + labels/metadata ~0.3 kB/cell (test slope less the embedding) = ~0.6 GB
+        + projection block, control-row copies, CORAL chunks ~2-3 GB
+        PCA fit on 100k x 2,701 (before the embedding exists) ~4-5 GB
+        => cells_to_profiles after the clean: ~14-16 GB.
+        The clean peaks at its budget: clean_memory_gb=20 gives width ~1,000, 3 column passes, ~20 GB.
+        => total peak = max(clean budget, ~15 GB): under 40 GB with clean_memory_gb <= ~35 (the default
+        budget on WS with ~80 GB available is ~36 GB, so pass clean_memory_gb explicitly on a shared box).
+  In memory for comparison: ~55 GB (REFERENCE.md); the in-memory slope here, scaled, agrees.
 
 --------------------------------------------------------------------------------
 WHY IT MATTERS
