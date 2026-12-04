@@ -41,6 +41,34 @@
  "relinked": 0,
  "rescued": 0,
  "split_in_source": 2,
+ "split_pieces_fixed": [
+  {
+   "component": 2,
+   "nearest_field": 1,
+   "new_owner": [
+    0,
+    3
+   ],
+   "old_owner": [
+    0,
+    3
+   ],
+   "outcome": "overlaps_cell"
+  },
+  {
+   "component": 3,
+   "nearest_field": 1,
+   "new_owner": [
+    0,
+    4
+   ],
+   "old_owner": [
+    0,
+    4
+   ],
+   "outcome": "overlaps_cell"
+  }
+ ],
  "still_missed": 0,
  "still_missed_reasons": {},
  "summary": "P1/A1: 5 cells; owned 2, cut_single 0, cut_everywhere 0, nearest_missed 0 (cut 0, no_copy 2, cellless_nucleus 0); rescue: before 2, relinked 0, split_in_source 2, merged excluded 0 (kept 1), rescued 0, still_missed 0 {}; outcomes {'no_copy': {'split_in_source': 2}}, no_copy truly unsegmented 0; cellless check read 1 fields with nuclei_raw, 0 with paired masks only, 0 without masks; 0 cells undecided",

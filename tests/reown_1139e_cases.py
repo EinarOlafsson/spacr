@@ -4,7 +4,9 @@ Each case writes a stored run (:mod:`tests.seam_well_1139d`, and the
 two-field merged seams of :mod:`tests.test_seam_relink_1139c`) and returns
 the owner table a ``reown-fields --dry-run`` would write. The expected
 tables in ``tests/data/reown_1139e`` were written by the implementation
-before item 1139e (nightly ``c1e8619a9f``) with ``make_golden.py``.
+before item 1139e (nightly ``c1e8619a9f``) with ``make_golden.py``; the two
+merged cases were written again by item 1139f, whose split pieces are
+owned by their nearest field (only those rows changed).
 """
 from __future__ import annotations
 
