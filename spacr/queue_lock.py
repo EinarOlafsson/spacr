@@ -25,7 +25,7 @@ class QueueLock:
     def _lock(self, fd: int) -> bool:
         """Try to take the OS lock on ``fd`` without waiting."""
         try:
-            if os.name == "nt":  # pragma: no cover - Windows
+            if os.name == "nt":
                 import msvcrt
 
                 os.lseek(fd, 0, os.SEEK_SET)

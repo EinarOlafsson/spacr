@@ -324,5 +324,5 @@ def main(argv=None) -> int:
     return 1
 
 
-if __name__ == "__main__":  # pragma: no cover - the console script calls main
+if __name__ == "__main__":
     sys.exit(main())
