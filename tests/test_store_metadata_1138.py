@@ -136,3 +136,33 @@ def test_named_zcyx_takes_the_channel_and_keeps_z(tmp_path):
                                          "channels": ["DAPI", "GFP"], "secondary": None})
     assert result["z"] and result["frame"].shape == (2, 4, 8, 8)
     assert np.array_equal(result["frame"][1], stack[:, 1])
+
+
+def test_plate_b_second_a594_is_not_stored_as_another_channel(tmp_path):
+    """Item 1138e: two A594 files per field (Funk plate B) give ONE A594 channel in fov.ome.zarr.
+
+    ``_ph_acquisition_index`` keeps the later acquisition's A594 under the
+    token ``A594@1`` (the registration reference); ``_ph_field_planes`` reads
+    only the ``ops_ph_channels``, so the stored field holds the primary A594
+    and the ``A594@1`` file is not written (it is read again from its TIFF
+    when the shift is registered).
+    """
+    first = np.stack([np.full((8, 8), v, np.uint16) for v in (1, 2, 3)])
+    second = np.full((8, 8), 99, np.uint16)
+    af750 = np.full((8, 8), 4, np.uint16)
+    paths = {}
+    for name, array, axes in (("p.tif", first, "CYX"), ("a2.tif", second, "YX"),
+                              ("af.tif", af750, "YX")):
+        tifffile.imwrite(tmp_path / name, array, metadata={"axes": axes})
+        paths[name] = str(tmp_path / name)
+    files = {"DAPI-GFP-A594": paths["p.tif"], "AF750": paths["af.tif"],
+             "A594@1": paths["a2.tif"]}
+    channels = ["DAPI", "GFP", "A594", "AF750"]
+    result = ops_engine._ph_field_frame({"site": 0, "files": files, "channels": channels,
+                                         "secondary": None})
+    assert result["frame"].shape == (4, 8, 8)
+    assert result["frame"][2].max() == 3 and 99 not in result["frame"]
+    writer = _stack_writer(tmp_path / "run", "P1")
+    _write_stack_field(writer, "P1_A1_0.npy", np.moveaxis(result["frame"], 0, -1), channels)
+    entry = next(iter(writer._committed.values()))
+    assert entry["source_channels"] == channels
