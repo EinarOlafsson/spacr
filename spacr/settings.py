@@ -2694,8 +2694,8 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1009
-SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1008, 1009})
+SETTINGS_SCHEMA_VERSION = 1153
+SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1008, 1153})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
     932: {'ops_registration_precision': 'float64',
@@ -2844,6 +2844,25 @@ def explicit_setting_keys(settings):
     return None
 
 
+#: The settings that name a preset filled by :func:`fill_preset` or read
+#: through :func:`is_explicit`; a mapping holding one carries the record of
+#: the keys the user set (item 1150).
+_PRESET_SELECTOR_KEYS = ('ops_decode_preset', 'ops_profile_recipe',
+                        'ops_insitu_preset')
+
+
+def _reads_a_preset(keys):
+    """Whether a settings mapping (or a collection of keys) names a preset.
+
+    The one test every entry point (GUI form, CLI, settings file) uses to
+    decide whether to carry the record of the keys the user set.
+
+    :param keys: a settings mapping or any collection of setting keys.
+    :returns: True when one of :data:`_PRESET_SELECTOR_KEYS` is in ``keys``.
+    """
+    return any(key in keys for key in _PRESET_SELECTOR_KEYS)
+
+
 def record_explicit_keys(settings, keys=None):
     """Record which keys of ``settings`` the user set, before defaults fill in.
 
@@ -2883,8 +2902,12 @@ def fill_preset(settings, preset, defaults):
 
     The one rule every preset shares (item 1051). With a record of the
     user's keys (:func:`record_explicit_keys`) a key the user set keeps its
-    value even when it equals the default. Without one, a key that is empty
-    or equals its default counts as unset, as before the record existed.
+    value even when it equals the default. Every entry point records the
+    keys before defaults fill in (item 1150): the GUI form, ``spacr-run``,
+    a settings file and a dict given to a run function. Without a record
+    (a mapping built inside spaCR, or a file stamped before
+    :data:`EXPLICIT_WINS_VERSION`) a key that is empty or equals its default
+    counts as unset.
 
     :param settings: the settings mapping, edited in place.
     :param preset: ``key -> value`` the preset gives.
@@ -3196,7 +3219,7 @@ def _fold_older_defaults(settings, version, known=None):
     and reproduce their owners; files stamped before 970 keep
     ``'per_copy'``.
 
-    Version 1009 is item 1139h, a format change (no default changes):
+    Version 1153 is item 1139h, a format change (no default changes):
     ``spacr store reown-fields`` writes the store's ``cell``, ``nucleus``,
     ``cytoplasm`` (and ``cell_wide``) tables again with the new owners, and
     those tables, the ``merge`` links and the aggregate's ``ops_cells_<plate>``
@@ -3479,7 +3502,7 @@ def _fold_older_defaults(settings, version, known=None):
         settings[key] = old
     _fold_changed_meanings(settings, version, known)
     if (int(version) < EXPLICIT_WINS_VERSION and EXPLICIT_KEYS_KEY not in settings
-            and (known is None or 'ops_decode_preset' in known)):
+            and (known is None or _reads_a_preset(known))):
         settings[EXPLICIT_KEYS_KEY] = LEGACY_EXPLICIT
     if applied:
         era = (f"{SETTINGS_VERSION_KEY} {version}" if version

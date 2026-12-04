@@ -2226,7 +2226,9 @@ def _grow_levels(cell_image, cell_mask, nucleus_mask, seeds):
     finite = smooth[np.isfinite(smooth)]
     if not finite.size or float(finite.max()) <= float(finite.min()):
         return smooth, None, {}
-    level = float(filters.threshold_otsu(finite))
+    from .object import _otsu_threshold
+
+    level = _otsu_threshold(finite)
     inside = cell_mask > 0
     outside = ~(inside | (nucleus_mask > 0))
     background = float(np.median(smooth[outside])) if outside.any() else float(finite.min())
@@ -2415,9 +2417,9 @@ def _grow_cells_for_cellless_nuclei(nucleus_mask, cell_mask, cell_image=None,
         else:
             elevation = -distance_transform_edt(free)
         elevation = np.asarray(elevation, np.float64)
-        from skimage.segmentation import watershed
+        from .object import _seeded_watershed
 
-        flooded = watershed(elevation, markers=seeds, mask=free)
+        flooded = _seeded_watershed(elevation, seeds, mask=free)
         next_label = int(cell_mask.max()) + 1
         for label_value in big:
             seed = seeds == label_value
@@ -3151,7 +3153,7 @@ def _split_shared_cells(nucleus_mask, cell_mask, min_nucleus_px=200.0,
         ``{nucleus: reason}`` of every nucleus of a cell with several nuclei
         that did not get a part of its own.
     """
-    from skimage.segmentation import watershed
+    from .object import _seeded_watershed
 
     split, dropped = {}, {}
     if evidence is not None:
@@ -3200,7 +3202,7 @@ def _split_shared_cells(nucleus_mask, cell_mask, min_nucleus_px=200.0,
                 dropped[n] = 'no_pixels_in_cell'
             continue
         distance = distance_transform_edt(markers == 0)
-        parts = watershed(distance, markers, mask=footprint)
+        parts = _seeded_watershed(distance, markers, mask=footprint)
         if evidence is not None:
             parts, big, kept = _split_evidence(
                 cell, box, footprint, parts, big, nuclei, area, evidence,

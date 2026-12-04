@@ -15795,6 +15795,7 @@ class _PhLabelWindows:
 
     def __init__(self, paths: Mapping[int, str], keep: int = 2,
                  prefetch: int = 0):
+        """Hold nothing yet; fields are read on first use."""
         from collections import OrderedDict
 
         self.paths = dict(paths)
@@ -16992,15 +16993,13 @@ def _ph_reown_store(db: str, plate: str, well: str, destination: str,
         the well (``ph_tables`` has not run; it reads the new ownership
         table when it does).
     """
-    import duckdb
-
     from . import store
 
     folder = os.path.join(destination, "measurements")
     catalog = os.path.join(folder, store.CATALOG)
     if not os.path.isfile(catalog):
         return {"skipped": f"no store at {folder}"}
-    conn = duckdb.connect(catalog, read_only=True)
+    conn = store._connect(catalog, read_only=True)
     try:
         parts = conn.execute(
             "SELECT table_name, run_id, path FROM spacr_files WHERE plate = ? "
@@ -17095,10 +17094,11 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
     import pandas as pd
 
     from .ops_merge import _assign_field_owners, _field_centre
+    from .ports import run_db_path
     from .tabular import write_table
 
     destination = os.path.abspath(destination)
-    db = db or os.path.join(destination, "measurements.db")
+    db = db or run_db_path(destination)
     run_settings = ops_defaults(dict(settings or {}))
     options = _ph_cross_field_options(run_settings)
     if wells is None:

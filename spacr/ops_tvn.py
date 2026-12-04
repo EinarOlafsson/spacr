@@ -1394,7 +1394,10 @@ def resolve_profile_settings(settings: Mapping[str, Any]) -> Tuple[Dict[str, Any
     """The profile recipe of a run and its settings with any preset filled in.
 
     A named ``ops_profile_recipe`` (:data:`PROFILE_PRESETS`) fills the row
-    settings the user did not set (:func:`spacr.settings.fill_preset`); then
+    settings the user did not set (:func:`spacr.settings.fill_preset`); a
+    ``settings`` mapping without a record of the user's keys is the user's
+    as given (:func:`spacr.settings.record_explicit_keys`, item 1150), so a
+    row given at its default keeps it; then
     each row setting of :data:`PROFILE_ROWS` (its default when absent) gives
     its recipe choice; a mapping ``ops_profile_recipe`` (the older form, any
     :data:`PROFILE_RECIPE` keys) overrides the rows it names.
@@ -1404,9 +1407,9 @@ def resolve_profile_settings(settings: Mapping[str, Any]) -> Tuple[Dict[str, Any
     :raises ValueError: for an unknown preset, row value, key or choice.
     """
     from .ops_settings import OPS_DEFAULTS
-    from .settings import fill_preset
+    from .settings import fill_preset, record_explicit_keys
 
-    out = dict(settings or {})
+    out = record_explicit_keys(dict(settings or {}))
     value = out.get("ops_profile_recipe")
     if isinstance(value, str) and value.strip():
         name = value.strip().lower()

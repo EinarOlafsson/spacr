@@ -28,6 +28,9 @@ from spacr.ops_engine import run_ops
 
 from tests.test_ops_leiden_sweep_916 import _install, _references
 
+#: cal_lib resampled genes for every metric; item 1151b resamples complexes as complexes by default.
+CAL_LIB_UNITS = {"cx": "gene", "pr": "gene", "gm": "gene"}
+
 FIXTURE = json.loads((Path(__file__).resolve().parent / "data" / "ops_stage5_928_929_fixture.json")
                      .read_text(encoding="utf-8"))
 
@@ -73,12 +76,15 @@ def _planted(n_blocks=4, size=6, guides=4, dims=8, noise=0.02, seed=0):
 
 @pytest.mark.parametrize("case,one_sided,seed", [("two_sided", False, 3), ("one_sided", True, 5)])
 def test_the_paired_replicate_test_equals_cal_lib(case, one_sided, seed):
+    # cal_lib drew 2000 interval draws and took p from the sign flip; since item 1151 that p is the
+    # secondary column p_signflip_genes_fixed and p comes from the same draws as the interval
     rows = oc.paired_replicate_test(_arrays(FIXTURE["A"]), _arrays(FIXTURE["B"]), _reference(),
-                                    one_sided=one_sided, seed=seed)
+                                    one_sided=one_sided, seed=seed, draws=2000, draw_units=CAL_LIB_UNITS)
     expected = FIXTURE[case]
     assert [r["unit"] for r in rows] == [r["unit"] for r in expected]
     for got, want in zip(rows, expected):
         for key, value in want.items():
+            key = "p_signflip_genes_fixed" if key == "p" else key
             if isinstance(value, float):
                 assert abs(got[key] - value) <= 1e-9, (case, key, got[key], value)
             else:
@@ -88,13 +94,19 @@ def test_the_paired_replicate_test_equals_cal_lib(case, one_sided, seed):
 def test_the_gate_reproduces_cal_libs_false_positive_count():
     gate = FIXTURE["gate"]
     table, share, passed = oc.calibration_gate(_arrays(gate["base"]), [_arrays(c) for c in gate["copies"]],
-                                               _reference(), labels={"side": "fixture"})
-    assert share == pytest.approx(gate["false_positive_share"], abs=0)
-    assert passed is gate["passed"] is False
+                                               _reference(), labels={"side": "fixture"}, draws=2000,
+                                               draw_units=CAL_LIB_UNITS)
     want = pd.DataFrame(gate["table"])
-    assert (table["p"] < 0.05).sum() == (want["p"] < 0.05).sum()
+    old = table.assign(p=table["p_signflip_genes_fixed"])
+    old_share = old.groupby("unit").p.apply(lambda p: float((p < 0.05).mean())).to_dict()
+    assert old_share == pytest.approx(gate["false_positive_share"], abs=0)
+    assert (old["p"] < 0.05).sum() == (want["p"] < 0.05).sum()
     for column in ("p", "diff_pts", "ci_low", "ci_high"):
-        assert np.abs(table[column].to_numpy() - want[column].to_numpy()).max() <= 1e-9
+        assert np.abs(old[column].to_numpy() - want[column].to_numpy()).max() <= 1e-9
+    # since item 1151 the gate counts the two-level p, which rejects exactly when the interval excludes 0
+    assert share == table.groupby("unit").p.apply(lambda p: float((p < 0.05).mean())).to_dict()
+    assert passed is all(share[u] <= 0.05 + 1e-9 for u in ("complexes", "STRING pairs"))
+    assert ((table["p"] < 0.05) == ((table["ci_low"] > 0) | (table["ci_high"] < 0))).all()
 
 
 def test_the_noise_floor_margin_equals_a1_margin():

@@ -1755,7 +1755,6 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_profile_nuisance", "ops_profile_nuisance_fit", "ops_profile_phase_filter",
         "ops_profile_active_filter", "ops_profile_cell_state",
         "ops_profile_gene_universe", "ops_profile_space", "ops_fusion_blocks",
-        "ops_reference_dir",
     ],
     "Energy-distance test": [
         "ops_etest", "ops_etest_cells", "ops_etest_metric",
@@ -1856,7 +1855,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Reference evaluation": [
         "ops_eval_references", "ops_eval_split", "ops_eval_null_size",
         "ops_eval_heldout_folds", "ops_eval_decoys", "ops_eval_time_split",
-        "ops_eval_covariates",
+        "ops_eval_covariates", "ops_reference_dir",
     ],
 }
 
@@ -2202,15 +2201,15 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "beside measurements.db. Default None. Alpha.",
     "ops_store_raw_masks":
         "(bool) - Keep the nucleus and cell masks as segmentation made them, "
-        "before nuclei and cells are paired, so the pairing and the object "
-        "numbering can be redone later without segmenting again. Phenotype "
+        "before nuclei and cells are paired, so pairing and object "
+        "numbering can be redone without segmenting again. Phenotype "
         "fields gain nuclei_raw and cells_raw labels in phenotype_masks; "
         "each sequencing window is kept in sbs_masks/<plate>.ome.zarr beside "
         "measurements.db. Adds about 3 GB per well on the Funk plates "
         "(2.3 MB per phenotype field, 0.4 MB per sequencing window). "
         "Default True since settings schema 1005 (item 1139: the seam "
         "rescue pairs a moved cell with the raw nucleus the pairing "
-        "dropped); files stamped before keep False.",
+        "dropped); older files keep False.",
     "ops_window_overlap":
         "(int) - How far the segmentation windows overlap each other, in "
         "pixels. A nucleus is only numbered once if at least one window saw "

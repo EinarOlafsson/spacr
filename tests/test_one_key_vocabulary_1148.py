@@ -35,6 +35,7 @@ TYPES = {"object_key": "BIGINT", "object_id": "BIGINT", "crop_key": "VARCHAR",
 
 def _types(opened, table):
     """``{column: DuckDB type}`` of one view of an open store."""
+    opened._build([table])  # item 1149: a view is made on first use
     return {r[0]: str(r[1]).upper() for r in opened._conn.execute(
         f'DESCRIBE SELECT * FROM "{table}"').fetchall()}
 

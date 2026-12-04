@@ -811,20 +811,12 @@ _meta_neighbour_discount
 |                     ``_neighbour_discount_context`` **-- reads it**
 |                         ``isinstance(...)  [UNRESOLVED]``
 |                     ``isinstance(...)  [UNRESOLVED]``
-|             ``resolve_settings`` **-- reads it**
-|                 ``_neighbour_discount_context`` **-- reads it**
-|                     ``isinstance(...)  [UNRESOLVED]``
-|                 ``dict(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
 |             ``decode_rule``
 |                 ``_neighbour_discount_state``
 |                     ``_neighbour_discount_context`` **-- reads it**
 |                         ``isinstance(...)  [UNRESOLVED]``
 |                     ``isinstance(...)  [UNRESOLVED]``
-|             ``resolve_settings`` **-- reads it**
-|                 ``_neighbour_discount_context`` **-- reads it**
-|                     ``isinstance(...)  [UNRESOLVED]``
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``_dataset_thresholds``
 |             ``resolve_settings`` **-- reads it**
 |                 ``_neighbour_discount_context`` **-- reads it**
@@ -856,20 +848,12 @@ _meta_neighbour_discount
 |                     ``_neighbour_discount_context`` **-- reads it**
 |                         ``isinstance(...)  [UNRESOLVED]``
 |                     ``isinstance(...)  [UNRESOLVED]``
-|             ``resolve_settings`` **-- reads it**
-|                 ``_neighbour_discount_context`` **-- reads it**
-|                     ``isinstance(...)  [UNRESOLVED]``
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``run_decode_qc``
 |             ``decode_rule``
 |                 ``_neighbour_discount_state``
 |                     ``_neighbour_discount_context`` **-- reads it**
 |                         ``isinstance(...)  [UNRESOLVED]``
 |                     ``isinstance(...)  [UNRESOLVED]``
-|             ``resolve_settings`` **-- reads it**
-|                 ``_neighbour_discount_context`` **-- reads it**
-|                     ``isinstance(...)  [UNRESOLVED]``
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``_dataset_thresholds``
 |             ``resolve_settings`` **-- reads it**
 |                 ``_neighbour_discount_context`` **-- reads it**
@@ -901,20 +885,12 @@ _meta_neighbour_discount
 |                     ``_neighbour_discount_context`` **-- reads it**
 |                         ``isinstance(...)  [UNRESOLVED]``
 |                     ``isinstance(...)  [UNRESOLVED]``
-|             ``resolve_settings`` **-- reads it**
-|                 ``_neighbour_discount_context`` **-- reads it**
-|                     ``isinstance(...)  [UNRESOLVED]``
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``run_decode_qc``
 |             ``decode_rule``
 |                 ``_neighbour_discount_state``
 |                     ``_neighbour_discount_context`` **-- reads it**
 |                         ``isinstance(...)  [UNRESOLVED]``
 |                     ``isinstance(...)  [UNRESOLVED]``
-|             ``resolve_settings`` **-- reads it**
-|                 ``_neighbour_discount_context`` **-- reads it**
-|                     ``isinstance(...)  [UNRESOLVED]``
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``_dataset_thresholds``
 |             ``resolve_settings`` **-- reads it**
 |                 ``_neighbour_discount_context`` **-- reads it**
@@ -45450,9 +45426,6 @@ A named set of decode settings applied to every decode key this settings file le
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
-|         :py:func:`~spacr.ops_decode.run_compare_calls`
-|             ``resolve_settings`` **-- reads it**
-|                 ``dict(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
@@ -45462,8 +45435,6 @@ A named set of decode settings applied to every decode key this settings file le
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|             ``resolve_settings`` **-- reads it**
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``_dataset_thresholds``
 |             ``resolve_settings`` **-- reads it**
 |                 ``dict(...)  [UNRESOLVED]``
@@ -45478,9 +45449,6 @@ A named set of decode settings applied to every decode key this settings file le
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
-|         ``run_compare_calls``
-|             ``resolve_settings`` **-- reads it**
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
@@ -45490,8 +45458,6 @@ A named set of decode settings applied to every decode key this settings file le
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|             ``resolve_settings`` **-- reads it**
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``_dataset_thresholds``
 |             ``resolve_settings`` **-- reads it**
 |                 ``dict(...)  [UNRESOLVED]``
@@ -45506,9 +45472,6 @@ A named set of decode settings applied to every decode key this settings file le
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
-|         ``run_compare_calls``
-|             ``resolve_settings`` **-- reads it**
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
@@ -45518,8 +45481,6 @@ A named set of decode settings applied to every decode key this settings file le
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|             ``resolve_settings`` **-- reads it**
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``_dataset_thresholds``
 |             ``resolve_settings`` **-- reads it**
 |                 ``dict(...)  [UNRESOLVED]``
@@ -75497,14 +75458,6 @@ ops_profile_aggregation
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         :py:func:`~spacr.ops_tvn.run_profile_phases`
-|             ``_profile_state``
-|                 :py:func:`~spacr.ops_tvn.profile_cell_tables`
-|                     :py:func:`~spacr.ops_tvn.resolve_profile_settings` **-- reads it**
-|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
-|                 ``specificity_metrics(...)  [UNRESOLVED]``
-|             ``dict(...)  [UNRESOLVED]``
-|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -75523,14 +75476,6 @@ ops_profile_aggregation
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``run_profile_phases``
-|             ``_profile_state``
-|                 ``profile_cell_tables``
-|                     ``resolve_profile_settings`` **-- reads it**
-|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
-|                 ``specificity_metrics(...)  [UNRESOLVED]``
-|             ``dict(...)  [UNRESOLVED]``
-|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -75549,18 +75494,10 @@ ops_profile_aggregation
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``run_profile_phases``
-|             ``_profile_state``
-|                 ``profile_cell_tables``
-|                     ``resolve_profile_settings`` **-- reads it**
-|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
-|                 ``specificity_metrics(...)  [UNRESOLVED]``
-|             ``dict(...)  [UNRESOLVED]``
-|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``ops_defaults``, ``resolve_profile_settings``.
+Read by ``ops_defaults``.
 
 .. _setting-flow-ops_profile_cell_cycle:
 
@@ -76419,14 +76356,6 @@ ops_profile_impute
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         :py:func:`~spacr.ops_tvn.run_profile_phases`
-|             ``_profile_state``
-|                 :py:func:`~spacr.ops_tvn.profile_cell_tables`
-|                     :py:func:`~spacr.ops_tvn.resolve_profile_settings` **-- reads it**
-|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
-|                 ``specificity_metrics(...)  [UNRESOLVED]``
-|             ``dict(...)  [UNRESOLVED]``
-|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -76445,14 +76374,6 @@ ops_profile_impute
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``run_profile_phases``
-|             ``_profile_state``
-|                 ``profile_cell_tables``
-|                     ``resolve_profile_settings`` **-- reads it**
-|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
-|                 ``specificity_metrics(...)  [UNRESOLVED]``
-|             ``dict(...)  [UNRESOLVED]``
-|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -76471,18 +76392,10 @@ ops_profile_impute
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``run_profile_phases``
-|             ``_profile_state``
-|                 ``profile_cell_tables``
-|                     ``resolve_profile_settings`` **-- reads it**
-|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
-|                 ``specificity_metrics(...)  [UNRESOLVED]``
-|             ``dict(...)  [UNRESOLVED]``
-|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``ops_defaults``, ``resolve_profile_settings``.
+Read by ``ops_defaults``.
 
 .. _setting-flow-ops_profile_min_cells:
 
@@ -76692,14 +76605,6 @@ ops_profile_nt_grouping
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         :py:func:`~spacr.ops_tvn.run_profile_phases`
-|             ``_profile_state``
-|                 :py:func:`~spacr.ops_tvn.profile_cell_tables`
-|                     :py:func:`~spacr.ops_tvn.resolve_profile_settings` **-- reads it**
-|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
-|                 ``specificity_metrics(...)  [UNRESOLVED]``
-|             ``dict(...)  [UNRESOLVED]``
-|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -76718,14 +76623,6 @@ ops_profile_nt_grouping
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``run_profile_phases``
-|             ``_profile_state``
-|                 ``profile_cell_tables``
-|                     ``resolve_profile_settings`` **-- reads it**
-|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
-|                 ``specificity_metrics(...)  [UNRESOLVED]``
-|             ``dict(...)  [UNRESOLVED]``
-|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -76744,18 +76641,10 @@ ops_profile_nt_grouping
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``run_profile_phases``
-|             ``_profile_state``
-|                 ``profile_cell_tables``
-|                     ``resolve_profile_settings`` **-- reads it**
-|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
-|                 ``specificity_metrics(...)  [UNRESOLVED]``
-|             ``dict(...)  [UNRESOLVED]``
-|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``ops_defaults``, ``resolve_profile_settings``.
+Read by ``ops_defaults``.
 
 .. _setting-flow-ops_profile_nuisance:
 
@@ -76962,14 +76851,6 @@ ops_profile_outlier_filter
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         :py:func:`~spacr.ops_tvn.run_profile_phases`
-|             ``_profile_state``
-|                 :py:func:`~spacr.ops_tvn.profile_cell_tables`
-|                     :py:func:`~spacr.ops_tvn.resolve_profile_settings` **-- reads it**
-|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
-|                 ``specificity_metrics(...)  [UNRESOLVED]``
-|             ``dict(...)  [UNRESOLVED]``
-|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -76988,14 +76869,6 @@ ops_profile_outlier_filter
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``run_profile_phases``
-|             ``_profile_state``
-|                 ``profile_cell_tables``
-|                     ``resolve_profile_settings`` **-- reads it**
-|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
-|                 ``specificity_metrics(...)  [UNRESOLVED]``
-|             ``dict(...)  [UNRESOLVED]``
-|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -77014,18 +76887,10 @@ ops_profile_outlier_filter
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``run_profile_phases``
-|             ``_profile_state``
-|                 ``profile_cell_tables``
-|                     ``resolve_profile_settings`` **-- reads it**
-|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
-|                 ``specificity_metrics(...)  [UNRESOLVED]``
-|             ``dict(...)  [UNRESOLVED]``
-|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``ops_defaults``, ``resolve_profile_settings``.
+Read by ``ops_defaults``.
 
 .. _setting-flow-ops_profile_pca_sample:
 
@@ -77054,14 +76919,6 @@ ops_profile_pca_sample
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         :py:func:`~spacr.ops_tvn.run_profile_phases`
-|             ``_profile_state``
-|                 :py:func:`~spacr.ops_tvn.profile_cell_tables`
-|                     :py:func:`~spacr.ops_tvn.resolve_profile_settings` **-- reads it**
-|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
-|                 ``specificity_metrics(...)  [UNRESOLVED]``
-|             ``dict(...)  [UNRESOLVED]``
-|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -77080,14 +76937,6 @@ ops_profile_pca_sample
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``run_profile_phases``
-|             ``_profile_state``
-|                 ``profile_cell_tables``
-|                     ``resolve_profile_settings`` **-- reads it**
-|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
-|                 ``specificity_metrics(...)  [UNRESOLVED]``
-|             ``dict(...)  [UNRESOLVED]``
-|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -77106,18 +76955,10 @@ ops_profile_pca_sample
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``run_profile_phases``
-|             ``_profile_state``
-|                 ``profile_cell_tables``
-|                     ``resolve_profile_settings`` **-- reads it**
-|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
-|                 ``specificity_metrics(...)  [UNRESOLVED]``
-|             ``dict(...)  [UNRESOLVED]``
-|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``ops_defaults``, ``resolve_profile_settings``.
+Read by ``ops_defaults``.
 
 .. _setting-flow-ops_profile_phase_filter:
 
@@ -77235,14 +77076,6 @@ How cells become gene profiles: lof (1 drops the 1% intensity outliers), impute 
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         :py:func:`~spacr.ops_tvn.run_profile_phases`
-|             ``_profile_state``
-|                 :py:func:`~spacr.ops_tvn.profile_cell_tables`
-|                     :py:func:`~spacr.ops_tvn.resolve_profile_settings` **-- reads it**
-|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
-|                 ``specificity_metrics(...)  [UNRESOLVED]``
-|             ``dict(...)  [UNRESOLVED]``
-|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -77261,14 +77094,6 @@ How cells become gene profiles: lof (1 drops the 1% intensity outliers), impute 
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``run_profile_phases``
-|             ``_profile_state``
-|                 ``profile_cell_tables``
-|                     ``resolve_profile_settings`` **-- reads it**
-|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
-|                 ``specificity_metrics(...)  [UNRESOLVED]``
-|             ``dict(...)  [UNRESOLVED]``
-|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -77287,18 +77112,10 @@ How cells become gene profiles: lof (1 drops the 1% intensity outliers), impute 
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``run_profile_phases``
-|             ``_profile_state``
-|                 ``profile_cell_tables``
-|                     ``resolve_profile_settings`` **-- reads it**
-|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
-|                 ``specificity_metrics(...)  [UNRESOLVED]``
-|             ``dict(...)  [UNRESOLVED]``
-|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``ops_defaults``, ``resolve_profile_settings``.
+Read by ``ops_defaults``.
 
 .. _setting-flow-ops_profile_responder_alpha:
 
@@ -79374,8 +79191,6 @@ Weighs down a minority guide when the same guide has the most reads in a neighbo
 |         :py:func:`~spacr.ops_decode.run_compare_calls`
 |             ``decode_rule`` **-- reads it**
 |                 ``_read_weighting`` **-- reads it**
-|             ``resolve_settings`` **-- reads it**
-|                 ``dict(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
@@ -79387,8 +79202,6 @@ Weighs down a minority guide when the same guide has the most reads in a neighbo
 |                     ``dict(...)  [UNRESOLVED]``
 |             ``decode_rule`` **-- reads it**
 |                 ``_read_weighting`` **-- reads it**
-|             ``resolve_settings`` **-- reads it**
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``_dataset_thresholds``
 |             ``resolve_settings`` **-- reads it**
 |                 ``dict(...)  [UNRESOLVED]``
@@ -79408,8 +79221,6 @@ Weighs down a minority guide when the same guide has the most reads in a neighbo
 |         ``run_compare_calls``
 |             ``decode_rule`` **-- reads it**
 |                 ``_read_weighting`` **-- reads it**
-|             ``resolve_settings`` **-- reads it**
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
@@ -79421,8 +79232,6 @@ Weighs down a minority guide when the same guide has the most reads in a neighbo
 |                     ``dict(...)  [UNRESOLVED]``
 |             ``decode_rule`` **-- reads it**
 |                 ``_read_weighting`` **-- reads it**
-|             ``resolve_settings`` **-- reads it**
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``_dataset_thresholds``
 |             ``resolve_settings`` **-- reads it**
 |                 ``dict(...)  [UNRESOLVED]``
@@ -79442,8 +79251,6 @@ Weighs down a minority guide when the same guide has the most reads in a neighbo
 |         ``run_compare_calls``
 |             ``decode_rule`` **-- reads it**
 |                 ``_read_weighting`` **-- reads it**
-|             ``resolve_settings`` **-- reads it**
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
@@ -79455,8 +79262,6 @@ Weighs down a minority guide when the same guide has the most reads in a neighbo
 |                     ``dict(...)  [UNRESOLVED]``
 |             ``decode_rule`` **-- reads it**
 |                 ``_read_weighting`` **-- reads it**
-|             ``resolve_settings`` **-- reads it**
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``_dataset_thresholds``
 |             ``resolve_settings`` **-- reads it**
 |                 ``dict(...)  [UNRESOLVED]``
@@ -84553,7 +84358,7 @@ Read by ``decode_rule``, ``_dataset_mode_settings``, ``prefix_rule``, ``run_pref
 ops_store_raw_masks
 -------------------
 
-(bool) - Keep the nucleus and cell masks as segmentation made them, before nuclei and cells are paired, so the pairing and the object numbering can be redone later without segmenting again. Phenotype fields gain nuclei_raw and cells_raw labels in phenotype_masks; each sequencing window is kept in sbs_masks/<plate>.ome.zarr beside measurements.db. Adds about 3 GB per well on the Funk plates (2.3 MB per phenotype field, 0.4 MB per sequencing window). Default True since settings schema 1005 (item 1139: the seam rescue pairs a moved cell with the raw nucleus the pairing dropped); files stamped before keep False.
+(bool) - Keep the nucleus and cell masks as segmentation made them, before nuclei and cells are paired, so pairing and object numbering can be redone without segmenting again. Phenotype fields gain nuclei_raw and cells_raw labels in phenotype_masks; each sequencing window is kept in sbs_masks/<plate>.ome.zarr beside measurements.db. Adds about 3 GB per well on the Funk plates (2.3 MB per phenotype field, 0.4 MB per sequencing window). Default True since settings schema 1005 (item 1139: the seam rescue pairs a moved cell with the raw nucleus the pairing dropped); older files keep False.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``

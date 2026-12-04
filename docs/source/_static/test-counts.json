@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "label": "tests",
-  "message": "88348/88401, 997 skipped",
+  "message": "87278/88327, 1019 skipped",
   "color": "green",
-  "passed": 88348,
-  "total": 88401,
-  "skipped": 997,
-  "run_id": "47246569079",
-  "source_sha": "61999824cc4ce44ac8fb09d81d1455b4ae0b3472"
+  "passed": 87278,
+  "total": 88327,
+  "skipped": 1019,
+  "run_id": "47349034053",
+  "source_sha": "46972f5c49dc2c6ac56562b29ec48e3520bf31fb"
 }

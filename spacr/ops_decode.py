@@ -7032,7 +7032,9 @@ def run_decode_qc(db: str, plate: str, wells: Sequence[str],
     from .ops_sbs import decoy_library
     from .tabular import read_table
 
-    settings = resolve_settings(settings)
+    from .settings import record_explicit_keys
+
+    settings = resolve_settings(record_explicit_keys(dict(settings or {})))
     rule = decode_rule(settings)
     folder = results_folder(db, "ops_decode_qc")
     report: Dict[str, Any] = {}
@@ -7433,7 +7435,9 @@ def run_compare_calls(db: str, plate: str, wells: Sequence[str],
     from .ops_store import read_table as read_ops_table
     from .tabular import read_table
 
-    settings = resolve_settings(settings)
+    from .settings import record_explicit_keys
+
+    settings = resolve_settings(record_explicit_keys(dict(settings or {})))
     rule = decode_rule(settings)
     origin_rule = tile_origin_rule(ops_setting(settings, "ops_tile_origin"))
     paths = _compare_tables_setting(settings.get("ops_compare_tables"))

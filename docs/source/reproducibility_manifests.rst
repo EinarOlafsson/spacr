@@ -308,7 +308,7 @@ default after a higher-numbered item takes the next free number:
   ``spacr store reown-fields <run folder> [--dry-run]`` rebuilds the
   ownership tables of a finished run from its stored copies.
 
-- 1009 (item 1139h, the re-own writes the store; a format change, no default
+- 1153 (item 1139h, the re-own writes the store; a format change, no default
   changes): ``spacr store reown-fields <run folder>`` (not ``--dry-run``)
   writes each well's store tables ``cell``, ``nucleus``, ``cytoplasm`` (and
   ``cell_wide``) again through the one store writer ``ph_tables`` uses, so
