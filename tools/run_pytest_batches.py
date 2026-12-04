@@ -30,6 +30,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 #: Files per serial collection pass that pre-selects non-Qt-directory files.
 PRESELECT_CHUNK = 64
 
+#: Files per process when ``--collect-selected-files`` collects the whole
+#: suite. One serial pass over all ~5,800 files took 32-33 minutes on a hosted
+#: runner and crossed the 45-minute ``--batch-timeout`` on three nightly runs
+#: (2026-12-03), so each chunk gets its own process and its own timeout.
+COLLECT_CHUNK = 500
+
 
 #: Exit status reported for a batch killed by ``--batch-timeout``
 #: (the same number GNU ``timeout`` uses).
@@ -186,7 +192,32 @@ def pytest_collection_finish(session):
 
 
 def _collect_selected_files(files, marker, *, timeout=0, faulthandler_timeout=0):
-    """Collect once in a separate serial process before forming file batches."""
+    """Collect in separate serial processes of at most ``COLLECT_CHUNK`` files.
+
+    Each process gets the whole ``timeout``, so a slow runner can no longer
+    push one suite-wide collection past it, and a real hang names its chunk.
+
+    :returns: ``(status, selected files in sorted order)``; the first failing
+        chunk's status stops the collection.
+    """
+    selected: list = []
+    chunks = range(0, len(files), COLLECT_CHUNK)
+    for number, start in enumerate(chunks, start=1):
+        chunk = files[start:start + COLLECT_CHUNK]
+        if len(chunks) > 1:
+            print(f"pytest selection: collecting chunk {number}/{len(chunks)} "
+                  f"({len(chunk)} files)", flush=True)
+        status, found = _collect_selected_chunk(
+            chunk, marker, timeout=timeout,
+            faulthandler_timeout=faulthandler_timeout)
+        if status:
+            return status, []
+        selected.extend(found)
+    return 0, sorted(set(selected))
+
+
+def _collect_selected_chunk(files, marker, *, timeout=0, faulthandler_timeout=0):
+    """Collect one chunk in a separate serial process."""
     with tempfile.TemporaryDirectory(prefix="spacr-pytest-selection-") as directory:
         output = Path(directory) / "files.json"
         env = dict(os.environ)
