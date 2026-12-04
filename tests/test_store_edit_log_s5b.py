@@ -1171,8 +1171,9 @@ def test_migrate_legacy_round_trips_the_png_list_labels(tmp_path):
     with store.open(project) as reader:
         frame = reader.query(table="png_list_labeled")
         edits = reader.edits(latest=False)
-    assert dict(zip(frame["png_path"], frame["verdict"].where(
-        frame["verdict"].notna(), None))) == _legacy_labels(legacy, "verdict")
+    # pandas 3 str columns keep NaN under .where(..., None); map missing per value.
+    assert {p: (None if pd.isna(v) else v) for p, v in zip(
+        frame["png_path"], frame["verdict"])} == _legacy_labels(legacy, "verdict")
     assert set(edits["source"]) == {"import"}
     assert set(edits["author"]) == {"importer"}
     assert _sha(legacy) == before

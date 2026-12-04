@@ -119,6 +119,12 @@ def _owners(run, well, cells):
                       index=False)
 
 
+def _plain(column):
+    """Values with every missing one as None: pandas 3 string columns read
+    back missing as NaN where the reference object column holds None."""
+    return [None if pd.isna(v) else v for v in column.tolist()]
+
+
 def _tables(run, **extra):
     """Run the phase on well A1."""
     settings = {**SETTINGS, "dst_root": str(run), **extra}
@@ -199,7 +205,7 @@ def test_the_streamed_tables_hold_the_whole_well_rows_in_their_dtypes(built):
             assert set(found["plate"]) == {PLATE} and set(found["well"]) == {"A1"}
             assert "plateID" not in found.columns
             for name in ("rowID", "columnID", "fieldID", "genotype_rule", "call_source"):
-                assert found[name].tolist() == reference[name].tolist()
+                assert _plain(found[name]) == _plain(reference[name]), name
             assert found["object_label"].tolist() == reference["object_label"].tolist()
             linked = reference["object_id"].notna().to_numpy()
             assert found["object_id"].isna().tolist() == (~linked).tolist()
