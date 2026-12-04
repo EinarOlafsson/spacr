@@ -63978,6 +63978,9 @@ Format for phenotype masks and merged field images. ome-zarr keeps the images an
 | :py:func:`~spacr.ops_field_store.detect_layout`
 |     ``_split_paths``
 |         ``_ph_image_format`` **-- reads it**
+| :py:func:`~spacr.ops_field_store.migrate_masks_to_field`
+|     ``_split_paths``
+|         ``_ph_image_format`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_compare_masks`
