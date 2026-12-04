@@ -156,7 +156,7 @@ def _brieflow_reference(folder, plate="P1", min_cells=10, permute=True):
         metadata["batch_values"] = metadata.plate.astype(str) + "_" + metadata.well.astype(str)
         control = metadata.gene_symbol_0 == "nontargeting"
         metadata.loc[control, "gene_symbol_0"] = "nontargeting_" + metadata.loc[control, "cell_barcode_0"]
-        return metadata.reset_index(drop=True), frame.drop(columns=list(frame.columns[:4])).to_numpy()
+        return metadata.reset_index(drop=True), frame.drop(columns=list(frame.columns[:4])).to_numpy(copy=True)
 
     meta_s, x_s = prepare(data.iloc[sample])
     pca = PCA(n_components=0.99).fit(_bf_centerscale_by_batch(x_s, meta_s, "batch_values"))
@@ -195,9 +195,11 @@ def test_the_preset_sets_the_rows_and_the_defaults_are_unchanged():
     assert T.profile_recipe(" Brieflow_Aggregate ") == recipe
     assert T.profile_recipe() == T.PROFILE_RECIPE
     assert T.resolve_profile_settings(DEFAULT_ROWS)[0] == T.PROFILE_RECIPE
-    got, settings = T.resolve_profile_settings({"ops_profile_recipe": "brieflow_aggregate",
-                                                "ops_tvn_whiten_epsilon": 3.0})
+    got, settings = T.resolve_profile_settings({"ops_profile_recipe": "brieflow_aggregate"})
     assert got == recipe and {k: settings[k] for k in ROWS} == ROWS
+    kept = T.resolve_profile_settings({"ops_profile_recipe": "brieflow_aggregate",
+                                       "ops_tvn_whiten_epsilon": 3.0})[1]
+    assert kept["ops_tvn_whiten_epsilon"] == 3.0
     explicit = {"ops_profile_recipe": "brieflow_aggregate", "ops_profile_aggregation": "guide_then_gene",
                 "_meta_explicit_keys": ["ops_profile_aggregation", "ops_profile_recipe"]}
     assert T.resolve_profile_settings(explicit)[0]["agg"] == "guide"
@@ -217,8 +219,7 @@ def _frames(result):
 def test_the_preset_equals_its_rows_set_one_by_one(tmp_path):
     folder = _write_cells(tmp_path / "cells", seed=3)
     base = {"ops_profile_cells": str(folder), "plate": "P1", "ops_profile_min_cells": 10}
-    a = _frames(T.profile_cell_tables({**base, "ops_tvn_whiten_epsilon": 3.0,
-                                       "ops_profile_recipe": "brieflow_aggregate"}))
+    a = _frames(T.profile_cell_tables({**base, "ops_profile_recipe": "brieflow_aggregate"}))
     b = _frames(T.profile_cell_tables({**base, **ROWS}))
     assert a[0].equals(b[0]) and a[1].equals(b[1]) and a[2:] == b[2:]
 
@@ -245,7 +246,7 @@ def test_brieflow_aggregate_equals_brieflows_code_on_the_same_cells(tmp_path):
     and without that shuffle. In the same row order the filtered cells agree exactly and the per-cell PCA to one ulp.
     """
     folder = _write_cells(tmp_path / "cells")
-    settings = {"ops_profile_cells": str(folder), "plate": "P1", "ops_tvn_whiten_epsilon": 3.0,
+    settings = {"ops_profile_cells": str(folder), "plate": "P1",
                 "ops_profile_min_cells": 10, "ops_profile_recipe": "brieflow_aggregate"}
     genes, _guides, info = T.profile_cell_tables(settings)
     assert info["tvn_whiten_epsilon"] == 0.0 and info["recipe"] == T.profile_recipe("brieflow_aggregate")

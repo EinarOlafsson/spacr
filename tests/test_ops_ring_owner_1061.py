@@ -192,14 +192,19 @@ def test_the_ring_row_turns_it_on_and_older_files_replay_it_off():
     from spacr.ops_settings import OPS_DEFAULTS
     from spacr.settings import DEFAULT_CHANGES, SETTINGS_SCHEMA_VERSION, _fold_older_defaults
 
-    assert OPS_DEFAULTS["ops_ring_owner"] is True and SETTINGS_SCHEMA_VERSION >= RING_ROW
+    # item 1152 turned the owner off again; row 1152 replays it on for 998 to 1151
+    assert OPS_DEFAULTS["ops_ring_owner"] is False and SETTINGS_SCHEMA_VERSION >= RING_ROW
     assert DEFAULT_CHANGES[RING_ROW] == {"ops_ring_owner": False}
+    assert DEFAULT_CHANGES[1152] == {"ops_ring_owner": True}
     old = {}
     _fold_older_defaults(old, RING_ROW - 1)
     assert old["ops_ring_owner"] is False
     new = {}
     _fold_older_defaults(new, RING_ROW)
-    assert "ops_ring_owner" not in new
+    assert new["ops_ring_owner"] is True  # stamped 998 to 1151: the owner it ran with
+    current = {}
+    _fold_older_defaults(current, 1152)
+    assert "ops_ring_owner" not in current
 
 
 def test_the_admission_reads_the_shared_candidates():
@@ -249,6 +254,6 @@ def test_the_defaults_agree_with_the_panel():
     for key, value in ops_decode.RING_OWNER_DEFAULTS.items():
         if key != "ops_ring_owner":
             assert OPS_DEFAULTS[key] == value, key
-    assert ops_decode.RING_OWNER_DEFAULTS["ops_ring_owner"] is True  # item 1115
-    assert OPS_DEFAULTS["ops_ring_owner"] is True
+    assert ops_decode.RING_OWNER_DEFAULTS["ops_ring_owner"] is False  # items 1115, 1152
+    assert OPS_DEFAULTS["ops_ring_owner"] is False
     assert OPS_CATEGORIES["Ring owner α"] == list(ops_decode.RING_OWNER_DEFAULTS)

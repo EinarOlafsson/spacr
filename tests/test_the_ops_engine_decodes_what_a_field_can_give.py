@@ -29,6 +29,16 @@ from spacr import ops_engine
 from spacr.ops_sbs import BASES
 from spacr.ops_store import write_table
 
+
+def _cause(reason):
+    """The tifffile error inside a 1140b read reason, checking the wrapper.
+
+    Since item 1140b a failed raw read is recorded as ``raw_read_error: <path>
+    is truncated or damaged (<Class>: <message>); <re-fetch hint>``.
+    """
+    assert reason.startswith("raw_read_error: ") and " is truncated or damaged (" in reason, reason
+    return reason.split(" is truncated or damaged (", 1)[1]
+
 SIZE = 160
 CENTRES = [(50, 50), (50, 110), (110, 80)]
 CODES = ["GTAC", "CATG", "AAGG"]
@@ -167,7 +177,7 @@ def test_a_field_whose_reference_cycle_cannot_be_read_is_skipped_with_its_reason
     assert "kept" not in result
     assert result["unreadable"]
     assert {path for path, _reason in result["unreadable"]} == {str(stack)}
-    assert all(reason.startswith("ValueError: failed to read")
+    assert all(_cause(reason).startswith("ValueError: failed to read")
                for _path, reason in result["unreadable"])
 
 
@@ -299,10 +309,11 @@ def test_a_zero_byte_cycle_file_is_warned_about_and_does_not_end_the_well(
     assert whole["unreadable"] == [] and "WARNING" not in before
     assert whole["objects_assigned"] == 3
     assert [path for path, _reason in lost["unreadable"]] == [str(empty)]
-    assert lost["unreadable"][0][1].startswith("TiffFileError: not a TIFF file")
+    assert _cause(lost["unreadable"][0][1]).startswith("TiffFileError: not a TIFF file")
     assert [r["path"] for r in lost["failed_fields"]] == [str(empty)]
     assert lost["cycles_missing"] == {"0": [3]}
     assert lost["skipped"] == {}
     assert lost["objects_assigned"] == 3
     assert "OPS: A1 decode: WARNING 1 source file(s) could not be read" in after
-    assert "10X_c3_A1_A594_Site-0.tif (TiffFileError: not a TIFF file" in after
+    assert "10X_c3_A1_A594_Site-0.tif (raw_read_error: " in after
+    assert "is truncated or damaged (TiffFileError: not a TIFF file" in after

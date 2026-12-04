@@ -282,6 +282,12 @@ default after a higher-numbered item takes the next free number:
   centre, so registration error between copies could pick a farther field)
   and reproduce their owners. Numbers 966 to 969 belong to other items.
 
+- 1152 (item 1152, the ring owner): ``ops_ring_owner`` is off, where it was
+  on from 998. The sweep arm without ring ownership won on every error
+  measure (figure D25); every other ring setting is unchanged (the margin
+  stays 2 px). Files stamped 998 to 1151 keep the owner on and reproduce
+  their calls.
+
 - 1006 (item 1141b, the cluster-search whitening):
   ``ops_cluster_search_whiten_epsilon`` is ``'auto'``: the search tries
   whiten_epsilon 0, 0.3, 1, 3 and 10 with four component caps and keeps the

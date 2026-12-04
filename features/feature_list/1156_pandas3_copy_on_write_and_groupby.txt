@@ -1,0 +1,70 @@
+================================================================================
+PANDAS 3 COPY-ON-WRITE AND GROUPBY.APPLY FAILURES ON CI ARE FIXED, PANDAS 2 BEHAVIOUR UNCHANGED
+================================================================================
+
+Lifecycle: new
+Status:    done (built 2026-12-04 on branch ws-1156; not pushed)
+Requested: 2026-12-04 — item 1156 (P2 bug) from the nightly CI triage CI_RED_2026-12-04.md: test_ops_profile_pipeline_879, test_ops_brieflow_aggregate_1141c (x3) and test_ops_cell_cycle_990 (x2) fail only on CI, which resolves pandas 3.
+Owner:     WS "spacr work" (work item 1156)
+
+--------------------------------------------------------------------------------
+WHAT THE STATE IS
+--------------------------------------------------------------------------------
+
+Two pandas 3 behaviours broke code that passed on pandas 2.3.3:
+  1. Copy-on-write: DataFrame.to_numpy() returns a READ-ONLY view, so an in-place write
+     ("assignment destination is read-only") fails. spacr/ops_tvn.py _centerscale_by_batch
+     (documented "in place") received such a view from the per-plate loader and wrote into it.
+  2. groupby.apply no longer passes the grouping column to the function, so a frame built from
+     cells.groupby("stage").apply(...) lost "stage" (KeyError ['stage']).
+
+Fixed (product code, found by grep and by an AST scan for to_numpy()/.values results written by item):
+  spacr/ops_tvn.py          _centerscale_by_batch takes a writable copy when the array is read-only
+                            (np.array(values, copy=True)); a writable array is still scaled in place,
+                            so pandas 2 behaviour and the in-place contract for callers that pass a
+                            writable array are identical.
+                            _profile_embedding (c0 recipe) did x -= mu on the same read-only
+                            wells: it now copies a well only when that well is read-only.
+  spacr/gene_classes.py     p = d[pcols].to_numpy(float) was written to (p[(p < 0) | (p > 1)] = nan):
+                            now an explicit copy.
+  spacr/ml.py               annotation_sample: rest.groupby(series).apply(lambda g: g.sample(...))
+                            replaced by concatenating g.sample(...) over the groups (same order, same
+                            random_state, all columns kept).
+Fixed (test code; the product never relied on the grouping column):
+  tests/test_ops_cell_cycle_990.py   two cells.groupby("stage").apply(sample) became a concat over groups.
+  tests/test_ops_brieflow_aggregate_1141c.py   the Brieflow reference copy wrote into a read-only
+                            to_numpy(): to_numpy(copy=True).
+Checked and left: host_pathogen.py:1337 (apply returns a Series built from other columns, keys come back
+through reset_index), the other groupby(...).apply(np.asarray/list/set/lambda on one column) sites.
+
+--------------------------------------------------------------------------------
+WHY IT MATTERS
+--------------------------------------------------------------------------------
+
+CI (pandas 3) was red on 6 test ids that the maintainer machines (pandas 2.3.3) never saw, and
+item 1141c added new callers of the read-only path, so the Brieflow aggregate would crash for any
+user on pandas 3.
+
+--------------------------------------------------------------------------------
+WHAT TO DO
+--------------------------------------------------------------------------------
+
+Nothing further. Land on nightly with the test files listed in the commit report.
+
+--------------------------------------------------------------------------------
+HOW TO KNOW IT WORKED
+--------------------------------------------------------------------------------
+
+  OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 python -m pytest -n 2 \
+    tests/test_ops_profile_pipeline_879.py tests/test_ops_brieflow_aggregate_1141c.py \
+    tests/test_ops_cell_cycle_990.py
+on a pandas 3 interpreter (pandas 3.1.2) and on the spacr env (pandas 2.3.3): all pass.
+
+--------------------------------------------------------------------------------
+DELIBERATELY NOT DONE
+--------------------------------------------------------------------------------
+
+include_groups=False on groupby.apply: pandas 2.2+ only, removed behaviour differs in 3, and it
+would break the pandas floor; iterating the groups works on every version.
+Copying always in _centerscale_by_batch: would double memory for the large writable arrays the
+streamed path passes in; the copy is taken only when the array is read-only.

@@ -2373,6 +2373,22 @@ def _parallel_process_executor(max_workers=None, mp_context=None,
         **options))
 
 
+#: The BLAS/OpenMP thread variables a process caps before its numerics start.
+BLAS_THREAD_VARIABLES = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
+
+
+def default_blas_threads(threads: int = 1) -> None:
+    """Cap BLAS/OpenMP threads to ``threads`` unless the caller already set them.
+
+    The one place a command-line entry point sets the thread variables
+    (rule 43, ``thread_caps``); a value already in the environment wins.
+
+    :param threads: the default thread count.
+    """
+    for var in BLAS_THREAD_VARIABLES:
+        os.environ.setdefault(var, str(int(threads)))
+
+
 def _guard_workers(module: str, n_jobs: Any, unit_bytes: int, *,
                    settings: Optional[Mapping[str, Any]] = None,
                    multiplier: Optional[float] = None,
