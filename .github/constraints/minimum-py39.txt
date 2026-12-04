@@ -8,7 +8,7 @@
 # first release that installs beside the others: vispy 0.14.1 (every napari
 # needs it), mahotas 1.4.19, joblib 1.4.2 (pyfixest), qtawesome 1.3.1,
 # tables 3.9.0 (blosc2>=2.2), fsspec/gcsfs/s3fs 2023.5.0 (huggingface-hub
-# 0.25), jax 0.4.14 (numpyro 0.13), threadpoolctl 3.1.0 (scikit-learn 1.6),
+# 0.25), jax and jaxlib 0.4.18 (the first jaxlib on PyPI with CPython 3.11 wheels; jax checks that jaxlib is not newer than itself, so the two are pinned as a pair), threadpoolctl 3.1.0 (scikit-learn 1.6),
 # rdkit 2023.3.1 and trackastra 0.5.2 (the first published releases),
 # duckdb 1.3.0 (spacr.store sets
 # parquet_metadata_cache, new in 1.2, and 1.2 returns float16 Parquet columns
@@ -23,7 +23,11 @@
 # 0.5, the Linux 3.11 floor), packaging 22.0 (zarr 3), psycopg 3.1.4 (the
 # first psycopg-binary with CPython 3.11 wheels), aiohttp 3.8.2 and
 # bottleneck 1.3.7 (the first releases with CPython 3.11 wheels; aiohttp
-# 3.8.0 does not build from source on 3.11).
+# 3.8.0 does not build from source on 3.11). Floors raised by item 1157 so the
+# floor profile runs: pytest 9.0 (the built-in `subtests` fixture 545 test
+# files use), lightgbm 4.6.0 (older releases pass sklearn the renamed
+# `force_all_finite`, a FutureWarning the suite turns into an error on
+# scikit-learn 1.6), liffile 2025.2.10 (first release with LifFile.images).
 #
 # This file is what makes setup.py's lower bounds real. A floor nothing
 # installs is a promise nothing keeps, so the "Minimum dependencies" job in
@@ -154,7 +158,7 @@ pyqtgraph==0.13.3
 # against. Pinned at the floor here so the minimum job actually RUNS that
 # check rather than skipping it.
 pingouin==0.5.5
-pytest==8.0.0
+pytest==9.0.0
 pytest-qt==4.4.0
 pytest-xdist==3.6.1
 # The `dev` extra's property-based suite (tests/test_key_parsing_properties.py).
@@ -199,10 +203,11 @@ fsspec==2023.5.0
 gcsfs==2023.5.0
 glum==3.1.2
 gpytorch==1.11
-jax==0.4.14
+jax==0.4.18
+jaxlib==0.4.18
 keyring==23.0
-liffile==2025.1.25
-lightgbm==4.0
+liffile==2025.2.10
+lightgbm==4.6.0
 moderngl==5.12
 mrcfile==1.5
 napari==0.5
