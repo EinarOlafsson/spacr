@@ -561,6 +561,13 @@ def preprocess_generate_masks(settings):
 
     settings['src'] = normalize_src_path(settings['src'])
 
+    if not settings.get('dry_run', False):
+        from .raw_integrity import raw_files_in, require_intact_raw
+        for _folder in (settings['src'] if isinstance(settings['src'], list)
+                        else [settings['src']]):
+            if isinstance(_folder, str) and os.path.isdir(_folder):
+                require_intact_raw(raw_files_in(_folder))
+
     from .ome_zarr import _needs_cloud_run, _run_with_cloud_sources
     if _needs_cloud_run(settings):
         _validate_unmix_plate_scope(settings)

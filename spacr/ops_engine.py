@@ -731,13 +731,50 @@ def _channel_axis(array: np.ndarray, axes: str) -> int:
 
 
 def _load_tiff(path: str) -> Tuple[np.ndarray, str]:
-    """The first series of a TIFF as ``(array, axes)``; raises on a damaged file."""
-    import tifffile
+    """The first series of a TIFF as ``(array, axes)``; raises on a damaged file.
 
-    with tifffile.TiffFile(path) as handle:
-        series = handle.series[0]
-        return (np.asarray(series.asarray()),
-                str(getattr(series, "axes", "") or ""))
+    A ``tifffile`` warning (invalid page offset, invalid metadata) is an
+    error here, naming the file (item 1140): a truncated download must fail
+    its field, never be segmented as a partial image.
+    """
+    import tifffile
+    from .raw_integrity import strict_tiff_read
+
+    def _read():
+        """Open the TIFF and return its first series as ``(array, axes)``."""
+        with tifffile.TiffFile(path) as handle:
+            series = handle.series[0]
+            return (np.asarray(series.asarray()),
+                    str(getattr(series, "axes", "") or ""))
+
+    return strict_tiff_read(path, _read)
+
+
+def _refuse_bad_raw_tiles(index: Mapping[str, Any], wells: Sequence[str],
+                          source: str) -> None:
+    """Refuse a run whose raw tiles include a partial download or a size outlier (item 1140).
+
+    :param index: ``well -> cycle -> site -> channel -> path`` (:func:`_index_tiles`).
+    :param wells: the wells the run will read; the others are not checked.
+    :param source: the setting name, for the message.
+    :raises ValueError: ONE error listing every bad file, with a re-fetch
+        hint (:class:`spacr.raw_integrity.RawIntegrityError`).
+    """
+    from .raw_integrity import check_raw_files, raise_for_problems
+
+    channel_of: Dict[str, str] = {}
+    for well in wells:
+        for sites in (index.get(well) or {}).values():
+            for files in sites.values():
+                for channel, path in files.items():
+                    channel_of[str(path)] = str(channel)
+    problems = check_raw_files(
+        channel_of, group_key=lambda path: channel_of.get(str(path), ""))
+    if problems:
+        try:
+            raise_for_problems(problems)
+        except ValueError as caught:
+            raise type(caught)(f"{source}: {caught}") from None
 
 
 def _guarded_field_read(read, *, path: str, phase: Optional[str] = None,
@@ -18297,6 +18334,8 @@ def run_ops(settings: Mapping[str, Any], *,
         missing = [well for well in chosen if well not in index]
         if missing:
             raise ValueError(f"no tiles for wells {missing}; found {sorted(index)}")
+        if not cropped:
+            _refuse_bad_raw_tiles(index, chosen, "genotype_source")
     elif set(phases) <= {"decode_qc", "compare_calls"}:
         chosen = _decoded_wells(db, plate, wells)
     else:
@@ -18354,6 +18393,7 @@ def run_ops(settings: Mapping[str, Any], *,
         if acquisitions is None:
             _one_acquisition(phenotype_index, "phenotype_source",
                              str(phenotype_root))
+        _refuse_bad_raw_tiles(phenotype_index, chosen, "phenotype_source")
 
     out: Dict[str, Any] = {"db": db, "plate": plate, "wells": {}}
     if out_acquisitions is not None:
