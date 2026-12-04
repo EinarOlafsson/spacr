@@ -58,7 +58,7 @@ def test_python315_uses_the_numpy_wheel_era_without_changing_python314():
 
 
 @pytest.mark.parametrize('group', ['core', 'zarr'])
-@pytest.mark.parametrize('python', ['3.10', '3.14', '3.15'])
+@pytest.mark.parametrize('python', ['3.11', '3.14', '3.15'])
 def test_numcodecs_selection_avoids_system_numpy_discovery_on_python315(group, python):
     values = _core_dependencies() if group == 'core' else _extras()[group]
     codecs = [Requirement(value) for value in values
@@ -69,7 +69,9 @@ def test_numcodecs_selection_avoids_system_numpy_discovery_on_python315(group, p
     assert len(selected) == 1
     assert '0.16.6' in selected[0].specifier
     assert ('0.17.1' in selected[0].specifier) == (python != '3.15')
-    assert ('0.12.0' in selected[0].specifier) == (python != '3.15')
+    # zarr 3 needs numcodecs 0.14 (floor raised with the 3.11 floor, 1.6.0.0)
+    assert ('0.14.0' in selected[0].specifier) == (python != '3.15')
+    assert '0.13.0' not in selected[0].specifier
 
 
 @pytest.mark.parametrize('family', [None, 'ols'])

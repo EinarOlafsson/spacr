@@ -18,9 +18,9 @@ Website: `einarolafsson.github.io/projects/spacr <https://einarolafsson.github.i
    :target: https://pypi.org/project/spacr/
    :alt: PyPI version
 
-.. |Python| image:: https://img.shields.io/badge/Python-3.10%E2%80%933.15-3776AB?logo=python&logoColor=white
+.. |Python| image:: https://img.shields.io/badge/Python-3.11%E2%80%933.15-3776AB?logo=python&logoColor=white
    :target: https://pypi.org/project/spacr/
-   :alt: Python 3.10 through 3.15
+   :alt: Python 3.11 through 3.15
 
 .. |Coverage| image:: https://img.shields.io/codecov/c/github/EinarOlafsson/spacr/main?logo=codecov&logoColor=white
    :target: https://app.codecov.io/github/EinarOlafsson/spacr
@@ -188,7 +188,7 @@ Website: `einarolafsson.github.io/projects/spacr <https://einarolafsson.github.i
 
 .. raw:: html
 
-   <div><a href="docs/readme_text/en/pypi-installation-2.md"><picture><source media="(min-width: 1280px)" srcset="docs/readme_images/en/pypi-installation-2.desktop.svg"><img src="docs/readme_images/en/pypi-installation-2.svg" alt="spaCR supports Python 3.10 through 3.14, except Python 3.14.1, which torchvision excludes. Linux is recommended for the heaviest CUDA and ROCm workflows; macOS and Windows are also supported, and both use their GPUs — macOS through Metal, which covers Apple Silicon and the AMD cards in Intel Macs, and Windows through CUDA or DirectML. The standard installation includes the Qt desktop interface. For a server, cluster or CI runner, run the command-line pipelines without opening it:"></picture></a></div>
+   <div><a href="docs/readme_text/en/pypi-installation-2.md"><picture><source media="(min-width: 1280px)" srcset="docs/readme_images/en/pypi-installation-2.desktop.svg"><img src="docs/readme_images/en/pypi-installation-2.svg" alt="spaCR supports Python 3.11 through 3.14, except Python 3.14.1, which torchvision excludes. Linux is recommended for the heaviest CUDA and ROCm workflows; macOS and Windows are also supported, and both use their GPUs — macOS through Metal, which covers Apple Silicon and the AMD cards in Intel Macs, and Windows through CUDA or DirectML. The standard installation includes the Qt desktop interface. For a server, cluster or CI runner, run the command-line pipelines without opening it:"></picture></a></div>
 
 .. code-block:: bash
 

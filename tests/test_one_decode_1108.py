@@ -202,7 +202,9 @@ def test_prefix_calls_come_from_the_shared_vote_1108(name, config):
             np.testing.assert_allclose(cells[column], frozen[column], rtol=1e-12, atol=0)
             cells[column], frozen[column] = 0.0, 0.0
     pd.testing.assert_frame_equal(_plain_strings(cells), _plain_strings(frozen), check_exact=True)
-    pd.testing.assert_series_equal(pd.Series(row), _frozen(f"row_{name}.pkl"), check_exact=True)
+    got_row = pd.Series(row)
+    got_row.index = pd.Index(list(got_row.index), dtype=object)
+    pd.testing.assert_series_equal(got_row, _frozen(f"row_{name}.pkl"), check_exact=True)
 
 
 def _plain_strings(frame):

@@ -3,7 +3,7 @@
     "reason": "Announces an existing path through a best-effort callback; creates no chart and cannot validate an already written file.",
     "file": "spacr/figure_sink.py",
     "syntax_sha256": [
-      "3d48ff43812ccebf630dfef25d8883fe22330c0c1510616d4979eebd1f7ada6b"
+      "8feb2e26ad87df3fc6e33287dbebf62ecc75292754bb70fd36ad9eb5846a3541"
     ],
     "calls": [
       [
@@ -30,7 +30,7 @@
     "reason": "Updates the rcParam colour cycle from the explicit palette choice; it creates no chart or artist.",
     "file": "spacr/figure_style.py",
     "syntax_sha256": [
-      "586c96ba0b53a48b24ccfd5c6621600f4d04ee247ffb4ed6cfdc6ed5e16b28f2"
+      "41c5238f0f2d61ea15b2551dc7b888bcf978b27ba2e2bb70546ce9ddccacbf05"
     ],
     "calls": [
       [
@@ -96,7 +96,7 @@
     "reason": "Legacy preference entry point updates rcParams and the manual colour cycle; it creates no chart and gives no compliance certificate.",
     "file": "spacr/figure_style.py",
     "syntax_sha256": [
-      "0056e3b5251986497ed104abde5b8c2bbc2e5f2d4243682945856818ef6c1947"
+      "9095d43178512d049926f1dff6bde824d4ee9b8fac8bfa1bd03f25c89c985da0"
     ],
     "calls": [
       [
@@ -539,7 +539,7 @@
     "reason": "Merges existing manual preference dictionaries; the actual chart owner applies and diagnoses the resulting choices.",
     "file": "spacr/figure_style.py",
     "syntax_sha256": [
-      "65651ea836270c823f7e8bef746e7c8876ee83198e2ba47ca0d12e2b46340b3a"
+      "36eb5fbdc745020987b674b049b4bf86cb2be412b5ca221f1354de2da0bdf502"
     ],
     "calls": [
       [
@@ -582,7 +582,7 @@
     "reason": "Returns the existing print/screen/transparent export appearance record; actual writers and finalizers observe its effects.",
     "file": "spacr/figure_style.py",
     "syntax_sha256": [
-      "7f752a1f7647777d1974b1708c6281697c6383edfc4203ed927456fc05687e29"
+      "ebf54c4cea8c1b9164ec2fbaf0cb1c9b62c64e19e95f3bc0b462e66d591db1c2"
     ],
     "calls": [
       [
@@ -686,7 +686,7 @@
     "reason": "Returns an explicit manual group-colour sequence with its existing deterministic ordering; does not create groups or artists.",
     "file": "spacr/figures/style.py",
     "syntax_sha256": [
-      "c68260d527e6adfc6b471a030176a7942d84a18bac2656535b8eb089b350d825"
+      "35a4b3e2263714cebdd19cb9caa196b55e6f4aba3f138d64e53ceb90822de39e"
     ],
     "calls": [
       [
@@ -815,7 +815,7 @@
     "reason": "Returns one colour value per explicit condition and explicit control index; does not infer identities or draw marks.",
     "file": "spacr/figures/style.py",
     "syntax_sha256": [
-      "a8e403383141a12ed91ed6fc306046e1ecbe6f455ede984078ef272f245dffd1"
+      "6abdadbfb639e8c9e7fffd3ba5ea7c27207b51e760faaae8b792ebd7002f8a97"
     ],
     "calls": [
       [
@@ -912,7 +912,7 @@
     "reason": "Returns the shared house-style rcParam dictionary and explicit overrides, registering bundled fonts but creating no figure.",
     "file": "spacr/figures/style.py",
     "syntax_sha256": [
-      "d60ce0bcdfbef452b46c263ab043846dfe2b9e2ec17a36c7f6d6337ffb7fa72a"
+      "29bf8160e275d643a72bf24c288eaf1100d6f29906008d355b24093606984f18"
     ],
     "calls": [
       [
@@ -975,7 +975,7 @@
     "reason": "Returns an explicit or default text-colour value; creates no text or artist.",
     "file": "spacr/figures/style.py",
     "syntax_sha256": [
-      "ab431ff8186a3e6ce185cbbc0160817142e204d1af4533a29286d3ff1daa4689"
+      "3677b7600d6c475479baad2cf4b7c4201a94c56e0bc62d2b130cf6c0d2cef611"
     ],
     "calls": [
       [
@@ -990,7 +990,7 @@
     "reason": "Returns the explicit or target-specific label ground colour; creates no label.",
     "file": "spacr/figures/style.py",
     "syntax_sha256": [
-      "9374e40ad5d56b63018df79524c10db5686e6726342ba1cb62265864baf21e23"
+      "8fb09b1ce85cfe7fb0c9590aea544d93d28f8ee484e4c0158acbb3128157d43a"
     ],
     "calls": [
       []
@@ -1000,7 +1000,7 @@
     "reason": "Returns the independent explicit/default line-colour value; creates no line or artist.",
     "file": "spacr/figures/style.py",
     "syntax_sha256": [
-      "5d539f407013413e72ebc52d4845fefddb5afe2058fb9e2c9a101efb78710548"
+      "c163d54825517871a86a27a36a58f9c09c118b53810cf96227a347f03f48ace6"
     ],
     "calls": [
       [
@@ -1019,7 +1019,7 @@
     "reason": "Returns only explicit preference differences as an rcParam mapping, respecting pipeline isolation; paints no artists.",
     "file": "spacr/figures/style.py",
     "syntax_sha256": [
-      "7c38c0cc77be26368e925c32289eabaecb28e48861a6b8d65f50af8e39c71ecb"
+      "fdf06f27b1e4b5d53d94fc092edf7290f34c591bf768a1914a5f67ecfe320528"
     ],
     "calls": [
       [

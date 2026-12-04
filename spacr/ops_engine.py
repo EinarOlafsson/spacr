@@ -15057,7 +15057,6 @@ def _ph_cellless_probe(destination: str, plate: str, well: str,
         evidence["nuclei_raw" if raw else "paired_masks"] += 1
         local = _ph_to_field(np.asarray(points, float).reshape(-1, 2),
                              transforms[int(site)])
-        # Without raw masks a dropped nucleus leaves no trace: undecided.
         found = np.full(len(local), False if raw else None, object)
         for index, point in enumerate(local):
             if not np.isfinite(point).all():
@@ -15067,8 +15066,6 @@ def _ph_cellless_probe(destination: str, plate: str, well: str,
             if not label:
                 continue
             alone = _ph_nucleus_cellless(nuclei, cells, label)
-            # From paired masks a paired nucleus near the point may be a
-            # neighbour's while this cell's was dropped: only True decides.
             found[index] = True if alone else (False if raw else None)
         return found
 
@@ -15410,7 +15407,6 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                             & (cells["site"] == target), "label"].astype(int))
         taken = (there["cells"] > 0) & ~np.isin(there["cells"], list(own))
         if float(taken[cell].mean()) > 0.5:
-            # Item 1139 stage C: the nearest field segmented something here.
             kind, other = _ph_overlap_kind(
                 cell, np.where(taken, there["cells"], 0), here["cells"],
                 transforms[target], transforms[source])
@@ -15423,8 +15419,6 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
             continue
         if (row.nearest_missed_reason == "no_copy" and "nuclei_raw" in there
                 and not taken[cell].any()):
-            # Item 1139: neither a cell, a raw nucleus nor anything else of
-            # the nearest field is there: a nucleus-segmentation miss.
             point = _ph_to_field(linked[component][None, :],
                                  transforms[target])[0]
             if not _ph_nucleus_near(there["nuclei_raw"], point, radius) and \
@@ -15656,7 +15650,7 @@ def _ph_write_rescued_rows(destination: str, plate: str, well: str,
                    and bool(table["rescue_source_field"].notna().any()))
         parts = [f for f in frame if len(f)]
         if not earlier and not parts:
-            continue  # nothing rescued now or before: leave it untouched
+            continue
         if "rescue_source_field" in table:
             table = table[table["rescue_source_field"].isna()]
         if parts:
@@ -15701,11 +15695,10 @@ def _ph_apply_relinks(cells, links, reassign):
     for a, la, b, lb in sorted(set(links)):
         first, second = index.get((a, la)), index.get((b, lb))
         if first is None or first != second:
-            continue  # the link was refused
+            continue
         mine = cells["component"] == first
         if (cells.loc[mine, "owner_field"] == b).all():
             done.add(int(first))
-            # The reason it was missed, kept for the outcome table.
             cells.loc[mine, "nearest_missed_reason"] = was.get((a, la))
     if done:
         mine = cells["component"].isin(sorted(done))
@@ -15778,8 +15771,6 @@ def _ph_rescue_and_check(cells, destination: str, plate: str, well: str,
     relinked = 0
     before = None
     if reassign is not None:
-        # Item 1139 stage C: first find the cells the nearest field
-        # segmented but never linked, link them and name the owners again.
         _found, first = _ph_rescue_nearest(cells, destination, plate, well,
                                            settings, transforms, radius,
                                            dry_run=True, relink=True)
@@ -15944,11 +15935,7 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
         if len(plates) != 1:
             raise ValueError(f"{path} holds {len(plates)} plates; expected 1")
         plate = str(plates[0])
-        # Only the measured copies are read back; every derived column
-        # (centre_distance_px, nearest_field, the owners) is recomputed by
-        # _assign_field_owners from the chosen centroid (item 1137b).
         if "rescue_source_field" in stored:
-            # Item 1139: a rescued copy is made again by the rescue below.
             stored = stored[~((stored["site"] == stored["owner_field"])
                               & (stored["label"] == stored["owner_label"])
                               & stored["rescue_source_field"].notna())
@@ -15995,8 +15982,6 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
             _ph_field_record_transform(r),
             (int(r["field_height"]), int(r["field_width"])))
             for r in placed.to_dict("records") if int(r["site"]) in sites}
-        # Item 1139: the nearest field may hold no copy, so every placed
-        # field's transform is kept for the cellless-nucleus probe.
         transforms = {int(r["site"]): _ph_field_record_transform(r)
                       for r in placed.to_dict("records")}
         missing = sites - set(centres)
@@ -16144,7 +16129,6 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
                     "nucleus_touches_field_edge", "rescue_source_field")
         if c in names])
     if "rescue_source_field" in passed:
-        # Item 1139: the cells a rescue added are not segmented copies.
         passed = passed[passed["rescue_source_field"].isna()].drop(
             columns="rescue_source_field").reset_index(drop=True)
     if "cell_px" in passed:

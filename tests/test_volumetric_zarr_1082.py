@@ -93,7 +93,7 @@ def test_volume_is_staged_in_the_store_on_a_z_axis(tmp_path):
     assert volume.dtype == np.uint16
     np.testing.assert_array_equal(volume, expected)
     import zarr
-    group = next(store.glob('*/*/*'))
+    group = next(p for p in sorted(store.glob('*/*/*')) if p.is_dir())
     assert zarr.open_array(str(group / '0'), mode='r').shape == (2, *SHAPE)
     ledger = io._read_volume_receipt(store / '.spacr_volume_ingest.json')
     assert ledger['axes'] == 'ZYXC'

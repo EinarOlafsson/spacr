@@ -641,3 +641,24 @@ def test_preselection_needs_the_per_batch_collection(tmp_path):
     (tmp_path / "test_a.py").write_text("", encoding="utf-8")
     with pytest.raises(ValueError, match="requires --precollect-nonqt-batches"):
         runner.main([str(tmp_path), "--marker", "qt", "--preselect-nonqt-files"])
+
+
+def test_suite_selection_collects_in_bounded_chunks(monkeypatch, capsys):
+    """Each chunk is its own process with the whole timeout; a failure stops it."""
+    calls = []
+
+    def chunk(files, marker, *, timeout=0, faulthandler_timeout=0):
+        calls.append((list(files), timeout))
+        if "tests/test_e.py" in files:
+            return 124, []
+        return 0, [path for path in files if path != "tests/test_b.py"]
+
+    monkeypatch.setattr(runner, "COLLECT_CHUNK", 2)
+    monkeypatch.setattr(runner, "_collect_selected_chunk", chunk)
+    files = ["tests/test_d.py", "tests/test_a.py", "tests/test_b.py", "tests/test_c.py"]
+    assert runner._collect_selected_files(files, "slow", timeout=60) == (
+        0, ["tests/test_a.py", "tests/test_c.py", "tests/test_d.py"])
+    assert calls == [(files[:2], 60), (files[2:], 60)]
+    assert "collecting chunk 2/2 (2 files)" in capsys.readouterr().out
+    assert runner._collect_selected_files(files + ["tests/test_e.py"], "slow",
+                                          timeout=60) == (124, [])

@@ -100,7 +100,7 @@ def test_values_and_crops_come_back_identical_in_row_order(tmp_path):
             else:
                 assert np.array_equal(stack[position], want)
         genes = result["gene"].tolist()
-        assert genes == sorted(genes, key=lambda g: (g is None, g or ""))
+        assert genes == sorted(genes, key=lambda g: (pd.isna(g), "" if pd.isna(g) else g))
         (meta, matrix), _ = opened.query("gene = 'g2'", features=["f0", "f1"],
                                          crops=True, as_="numpy")
         assert matrix.dtype == np.float32 and matrix.shape == (len(meta), 2)

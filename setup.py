@@ -247,7 +247,7 @@ with open("README.rst", "r", encoding="utf-8") as fh:
     long_description = long_description_for(fh.read())
 
 dependencies = [
-    'packaging>=21.3',
+    'packaging>=22.0',
     # torch 2.2.2 is the last release with Intel macOS wheels and is built
     # against numpy 1.x: under numpy 2 every torch.from_numpy raises "Numpy is
     # not available". The installer applied this guard only on first install,
@@ -260,7 +260,7 @@ dependencies = [
     'pandas>=2.2.1,<4.0',
     'scipy>=1.12.0,<2.0',
     'cellpose>=4.0.7,<5.0',
-    'scikit-image>=0.22.0,<0.28; python_version < "3.15"',
+    'scikit-image>=0.23.0,<0.28; python_version < "3.15"',
     'scikit-image>=0.27.0rc1,<0.28; python_version >= "3.15"',
     # Measure's texture confluency calls skimage.restoration.estimate_sigma,
     # which imports PyWavelets internally even though spaCR never imports pywt.
@@ -283,33 +283,32 @@ dependencies = [
     'torchvision>=0.15,<1.0; sys_platform != "darwin" or platform_machine != "x86_64" or python_version < "3.13"',
     'captum>=0.7.0,<1.0',
     'seaborn>=0.13.2,<1.0',
-    'matplotlib>=3.8.3,<4.0',
+    'matplotlib>=3.8.4,<4.0',
     'matplotlib_venn>=1.1,<2.0',
     'pypdf>=6.16.1,<7.0',
     'cycler>=0.10,<1',
     'PySide6>=6.6,!=6.12.0,<7; sys_platform != "darwin" and python_version < "3.15"',
     'PySide6>=6.12,<7; sys_platform != "darwin" and python_version >= "3.15"',
     'PySide6>=6.6,<6.11; sys_platform == "darwin"',
-    'qtawesome>=1.3,<2',
+    'qtawesome>=1.3.1,<2',
     'pyqtgraph>=0.13.3,<1',
     'mpmath>=1.3,<2',
-    'vispy>=0.14,<1.0',
+    'vispy>=0.14.1,<1.0',
     # VisPy's OpenGL volume renderer needs PyOpenGL for 3D textures. It is pure
     # Python, so one requirement covers every platform and Python.
     'PyOpenGL>=3.1.7,<4',
     # wgpu draws the True 3D view through Vulkan, Metal or Direct3D 12. Its
     # wheels cover Windows x86/x64/arm64, macOS x86_64/arm64 and manylinux_2_28
-    # x86_64/aarch64; wgpu 0.32 needs Python 3.11, 0.25-0.31.0 Python 3.10,
-    # and Python 3.9 gets none. Without it the view draws with OpenGL (VisPy)
+    # x86_64/aarch64 (wgpu 0.32 needs Python 3.11, the floor since 1.6.0.0).
+    # Without it the view draws with OpenGL (VisPy)
     # or the CPU; `pip uninstall -y wgpu rendercanvas` is the supported way
     # to drop it, and the installers' "Install without wgpu" option does the
     # same. Linux with glibc older than 2.28 cannot install the wheel; the
     # installers detect that and skip it.
-    'wgpu>=0.25,<=0.31.0; python_version == "3.10" and (platform_machine == "x86_64" or platform_machine == "AMD64" or platform_machine == "aarch64" or platform_machine == "arm64" or platform_machine == "ARM64")',
     'wgpu>=0.25,<0.33; python_version >= "3.11" and (platform_machine == "x86_64" or platform_machine == "AMD64" or platform_machine == "aarch64" or platform_machine == "arm64" or platform_machine == "ARM64")',
     'win10toast>=0.9; platform_system == "Windows"',
     'adjustText>=1.2.0,<2.0',
-    'bottleneck>=1.3.6,<2.0',
+    'bottleneck>=1.3.7,<2.0',
     'numexpr>=2.8.4,<3.0',
     'opencv-python-headless>=4.9.0.80,<6.0; sys_platform != "darwin" or platform_machine != "x86_64" or python_version >= "3.13"',
     'opencv-python-headless>=4.9.0.80,<4.12; sys_platform == "darwin" and platform_machine == "x86_64" and python_version < "3.13"',
@@ -327,12 +326,12 @@ dependencies = [
     'psutil>=5.9.8,<8',
     'gputil>=1.4.0,<2.0',
     'nvidia-ml-py>=11.450.51,<14',
-    'tables>=3.8.0,<4.0',
+    'tables>=3.9.0,<4.0',
     'fastremap>=1.14.1',
     'tqdm>=4.65.0',
     'requests>=2.28,<3.0',
     'paramiko>=3.5,<6',
-    'joblib>=1.2,<2.0',
+    'joblib>=1.4.2,<2.0',
     'cloudpickle>=3.1.2,<4',
     'natsort>=8.0,<9.0',
     'IPython>=8.18.1,<10',
@@ -341,21 +340,26 @@ dependencies = [
     'protobuf>=5.28.3',
     # Runtime feature packages are part of normal installs on the qualified
     # Python 3.10+ line; their named extras remain compatible aliases.
-    'pyarrow>=14.0.2,<27; python_version >= "3.10"',
+    # pyarrow 21 is the first release with half-float kernels (cast from
+    # double, is_finite) that spacr.store's float16 columns use; 14.0.2 to 20
+    # raise ArrowNotImplementedError on every store write, and 21 to 24 read
+    # the store's plate/well folders as dictionary partitions that will not
+    # merge with its string key columns (found at the 3.11 floor), so 25.
+    'pyarrow>=25.0.0,<27; python_version >= "3.10"',
     'adlfs>=2023.1; python_version >= "3.10"',
-    'aiohttp<4,>=3.8; python_version >= "3.10"',
+    'aiohttp<4,>=3.8.2; python_version >= "3.10"',
     'anndata<0.14,>=0.10; python_version >= "3.10"',
-    'botocore<2,>=1.29; python_version >= "3.10"',
+    'botocore<2,>=1.29.76; python_version >= "3.10"',
     # Keep the numeric constant on the left: old pip then safely falls back
     # for non-version Linux kernels instead of parsing them as version values.
     # Darwin releases still use the same numeric deployment boundaries.
     'btrack<1.0,>=0.7.0; python_version >= "3.10" and (sys_platform != "darwin" or python_version < "3.14" or "24" <= platform_release)',
     'catboost<2.0,>=1.2; python_version >= "3.10" and python_version < "3.15"',
-    'duckdb<3,>=1.1; python_version >= "3.10"',
+    'duckdb<3,>=1.3.0; python_version >= "3.10"',
     'faiss-cpu<2,>=1.7.4; python_version >= "3.10" and (sys_platform != "darwin" or python_version < "3.14" or "23" <= platform_release)',
-    'fsspec>=2023.1; python_version >= "3.10"',
-    'gcsfs>=2023.1; python_version >= "3.10"',
-    'jax<1.0,>=0.4; python_version >= "3.10"',
+    'fsspec>=2023.5.0; python_version >= "3.10"',
+    'gcsfs>=2023.5.0; python_version >= "3.10"',
+    'jax<1.0,>=0.4.14; python_version >= "3.10"',
     'keyring<27,>=23.0; python_version >= "3.10"',
     'liffile>=2025.1.25; python_version >= "3.10"',
     'lightgbm<5.0,>=4.0; python_version >= "3.10"',
@@ -369,29 +373,29 @@ dependencies = [
     'nd2<1,>=0.10; python_version >= "3.10"',
     # The 0.17 Meson build discovers system NumPy headers through pkg-config;
     # 0.16.6 uses the isolated build's NumPy and builds correctly on 3.15.
-    'numcodecs<1,>=0.12; python_version >= "3.10" and python_version < "3.15"',
+    'numcodecs<1,>=0.14.0; python_version >= "3.10" and python_version < "3.15"',
     'numcodecs>=0.16.6,<0.17; python_version >= "3.15"',
     'numpyro<1.0,>=0.13; python_version >= "3.10"',
     'pdfplumber<1,>=0.11; python_version >= "3.10"',
     'piper-tts<2,>=1.2; python_version < "3.15" and (sys_platform != "darwin" or platform_machine != "x86_64" or python_version < "3.14") and python_version >= "3.10" and (sys_platform != "darwin" or python_version < "3.14" or "23" <= platform_release)',
-    'psycopg[binary]<4,>=3.1; python_version >= "3.10"',
+    'psycopg[binary]<4,>=3.1.4; python_version >= "3.10"',
     'pycromanager<2,>=0.28; python_version >= "3.10"',
     'pylibCZIrw<7.0,>=5.0.0; (python_version < "3.14") and python_version >= "3.10" and (sys_platform != "darwin" or platform_machine != "x86_64")',
     'pymc<7,>=5.10; python_version >= "3.10" and python_version < "3.15"',
-    'rdkit>=2023.3; python_version >= "3.10"',
-    's3fs>=2023.1; python_version >= "3.10"',
+    'rdkit>=2023.3.1; python_version >= "3.10"',
+    's3fs>=2023.5.0; python_version >= "3.10"',
     'samcell<2.0,>=1.2; python_version >= "3.10"',
-    'threadpoolctl<4,>=3.0; python_version >= "3.10"',
+    'threadpoolctl<4,>=3.1.0; python_version >= "3.10"',
     'timm<2.0,>=0.9; python_version >= "3.10"',
     'torchcam<1.0,>=0.5; python_version >= "3.11" and (sys_platform != "darwin" or platform_machine != "x86_64")',
     'torchcam>=0.4,<0.5; sys_platform == "darwin" and platform_machine == "x86_64" and python_version < "3.13"',
-    'trackastra<1.0,>=0.5; (python_version >= "3.10" and (sys_platform != "darwin" or platform_machine != "x86_64" or python_version < "3.13")) and python_version >= "3.10"',
+    'trackastra<1.0,>=0.5.2; (python_version >= "3.10" and (sys_platform != "darwin" or platform_machine != "x86_64" or python_version < "3.13")) and python_version >= "3.10"',
     # Intel macOS is limited to torch 2.2.2; Transformers 5 disables that
     # backend even though pip regards its optional Torch dependency as valid.
     'transformers<6,>=4.40; python_version >= "3.10" and (sys_platform != "darwin" or platform_machine != "x86_64")',
     'transformers>=4.40,<4.58; sys_platform == "darwin" and platform_machine == "x86_64"',
-    'ultrack<1.0,>=0.6; (python_version >= "3.10" and python_version < "3.14" and (sys_platform != "darwin" or platform_machine != "x86_64" or python_version < "3.13")) and python_version >= "3.10" and (sys_platform != "linux" or platform_machine == "x86_64" or platform_machine == "AMD64")',
-    'zarr<4,>=2.16; python_version >= "3.10"',
+    'ultrack<1.0,>=0.8.0; (python_version >= "3.10" and python_version < "3.14" and (sys_platform != "darwin" or platform_machine != "x86_64" or python_version < "3.13")) and python_version >= "3.10" and (sys_platform != "linux" or platform_machine == "x86_64" or platform_machine == "AMD64")',
+    'zarr<4,>=3.0.8; python_version >= "3.10"',
 ]
 
 VERSION = "1.6.0.0"
@@ -458,7 +462,7 @@ setup(
             'pypdfium2>=5.13.0,<6',
             'markdown-it-py>=2.2,<5',
             'readme-renderer>=43,<47',
-            'pyarrow>=14.0.2,<27',
+            'pyarrow>=25.0.0,<27',
             'ruff>=0.9,<1',
             'mypy>=1.11,<3',
             'xenon>=0.9,<1',
@@ -476,12 +480,12 @@ setup(
         ],
         'embeddings': ['timm>=0.9,<2.0', 'safetensors>=0.4,<1', 'h5py>=3.8,<4'],
         'trackastra': [
-            'trackastra>=0.5,<1.0; python_version >= "3.10" and '
+            'trackastra>=0.5.2,<1.0; python_version >= "3.10" and '
             '(sys_platform != "darwin" or platform_machine != "x86_64" '
             'or python_version < "3.13")',
         ],
         'ultrack': [
-            'ultrack>=0.6,<1.0; python_version >= "3.10" and '
+            'ultrack>=0.8.0,<1.0; python_version >= "3.10" and '
             'python_version < "3.14" and (sys_platform != "darwin" or '
             'platform_machine != "x86_64" or python_version < "3.13") and '
             '(sys_platform != "linux" or platform_machine == "x86_64" or '
@@ -519,18 +523,18 @@ setup(
                            'networkx>=3,<4'],
         'harmony': ['harmonypy>=0.0.10,<3'],
         'anndata': ['anndata>=0.10,<0.14'],
-        'databases': ['duckdb>=1.1,<3', 'psycopg[binary]>=3.1,<4'],
+        'databases': ['duckdb>=1.3.0,<3', 'psycopg[binary]>=3.1.4,<4'],
         'dinocell': ['dinocell>=0.74,<1.0'],
         'samcell': ['samcell>=1.2,<2.0'],
         'napari': ['napari>=0.5,<1.0'],
         'tem': ['mrcfile>=1.5,<2'],
         'full': ['opencv-python'],
-        'sweep': ['threadpoolctl>=3.0,<4'],
+        'sweep': ['threadpoolctl>=3.1.0,<4'],
         'qt': [
             'PySide6>=6.6,!=6.12.0,<7; sys_platform != "darwin" and python_version < "3.15"',
             'PySide6>=6.12,<7; sys_platform != "darwin" and python_version >= "3.15"',
             'PySide6>=6.6,<6.11; sys_platform == "darwin"',
-            'qtawesome>=1.3,<2',
+            'qtawesome>=1.3.1,<2',
             'pyqtgraph>=0.13.3,<1',
             'win10toast>=0.9; platform_system == "Windows"',
         ],
@@ -544,12 +548,12 @@ setup(
             'moderngl>=5.12,<5.13; sys_platform == "darwin" and platform_machine == "x86_64"',
             'glcontext>=3.0,<3.1; sys_platform == "darwin" and platform_machine == "x86_64"',
         ],
-        'fractal': ['vispy>=0.14,<1.0'],
+        'fractal': ['vispy>=0.14.1,<1.0'],
         'tutorial': [
             'PySide6>=6.6,!=6.12.0,<7; sys_platform != "darwin" and python_version < "3.15"',
             'PySide6>=6.12,<7; sys_platform != "darwin" and python_version >= "3.15"',
             'PySide6>=6.6,<6.11; sys_platform == "darwin"',
-            'qtawesome>=1.3,<2',
+            'qtawesome>=1.3.1,<2',
             'win10toast>=0.9; platform_system == "Windows"',
             'piper-tts>=1.2,<2; python_version < "3.15" and (sys_platform != "darwin" or '
             'platform_machine != "x86_64" or python_version < "3.14") and '
@@ -563,47 +567,47 @@ setup(
         'lif': ['readlif'],
         'vendor-watch': ['nd2>=0.10,<1; python_version >= "3.10"',
                          'liffile>=2025.1.25; python_version >= "3.12"'],
-        'zernike': ['mahotas>=1.4.13,<2.0'],
+        'zernike': ['mahotas>=1.4.19,<2.0'],
         'btrack': ['btrack>=0.7.0,<1.0; sys_platform != "darwin" or '
                    'python_version < "3.14" or "24" <= platform_release'],
 
-        'numpyro': ['numpyro>=0.13,<1.0', 'jax>=0.4,<1.0'],
+        'numpyro': ['numpyro>=0.13,<1.0', 'jax>=0.4.14,<1.0'],
         'pymc': ['pymc>=5.10,<7'],
         'pyfixest': ['pyfixest>=0.40.1,<1; python_version >= "3.10" and '
                     '(sys_platform != "darwin" or python_version >= "3.11")'],
         'glum': ['glum>=3.1.2,<4; python_version >= "3.10"'],
         'gpytorch': ['gpytorch>=1.11,<2; python_version >= "3.10"'],
 
-        'zarr': ['zarr>=2.16,<4',
-                 'numcodecs>=0.12,<1; python_version < "3.15"',
+        'zarr': ['zarr>=3.0.8,<4',
+                 'numcodecs>=0.14.0,<1; python_version < "3.15"',
                  'numcodecs>=0.16.6,<0.17; python_version >= "3.15"'],
         'omero': ['omero-py>=5.17,<6'],
-        'cloud': ['fsspec>=2023.1', 's3fs>=2023.1', 'gcsfs>=2023.1',
-                  'adlfs>=2023.1', 'aiohttp>=3.8,<4', 'botocore>=1.29,<2'],
+        'cloud': ['fsspec>=2023.5.0', 's3fs>=2023.5.0', 'gcsfs>=2023.5.0',
+                  'adlfs>=2023.1', 'aiohttp>=3.8.2,<4', 'botocore>=1.29.76,<2'],
         'survival': ['lifelines>=0.27,<1'],
         'search': ['faiss-cpu>=1.7.4,<2; sys_platform != "darwin" or '
                    'python_version < "3.14" or "23" <= platform_release'],
         'foundation': ['transformers>=4.40,<6'],
         'notify': ['keyring>=23.0,<27'],
-        'chem': ['rdkit>=2023.3'],
+        'chem': ['rdkit>=2023.3.1'],
         'microscope': ['pycromanager>=0.28,<2'],
 
         'all': [
             'PySide6>=6.6,!=6.12.0,<7; sys_platform != "darwin" and python_version < "3.15"',
             'PySide6>=6.12,<7; sys_platform != "darwin" and python_version >= "3.15"',
             'PySide6>=6.6,<6.11; sys_platform == "darwin"',
-            'qtawesome>=1.3,<2',
+            'qtawesome>=1.3.1,<2',
             'pyqtgraph>=0.13.3,<1',
-            'vispy>=0.14,<1.0',
+            'vispy>=0.14.1,<1.0',
             'win10toast>=0.9; platform_system == "Windows"',
             'piper-tts>=1.2,<2; python_version < "3.15" and (sys_platform != "darwin" or '
             'platform_machine != "x86_64" or python_version < "3.14") and '
             '(sys_platform != "darwin" or python_version < "3.14" or '
             '"23" <= platform_release)',
-            'trackastra>=0.5,<1.0; python_version >= "3.10" and '
+            'trackastra>=0.5.2,<1.0; python_version >= "3.10" and '
             '(sys_platform != "darwin" or platform_machine != "x86_64" '
             'or python_version < "3.13")',
-            'ultrack>=0.6,<1.0; python_version >= "3.10" and '
+            'ultrack>=0.8.0,<1.0; python_version >= "3.10" and '
             'python_version < "3.14" and (sys_platform != "darwin" or '
             'platform_machine != "x86_64" or python_version < "3.13") and '
             '(sys_platform != "linux" or platform_machine == "x86_64" or '
@@ -615,7 +619,7 @@ setup(
             'czifile',
             'nd2reader>=3.3.0,<4.0',
             'readlif',
-            'mahotas>=1.4.13,<2.0',
+            'mahotas>=1.4.19,<2.0',
             'btrack>=0.7.0,<1.0; sys_platform != "darwin" or '
             'python_version < "3.14" or "24" <= platform_release',
             'anndata>=0.10,<0.14',

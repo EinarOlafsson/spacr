@@ -16,7 +16,7 @@
       "spacr.figures.scene._add_image": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "af7636ad6b9c51fc7ef14e230ffbff05dd851cddbc14946ee5bd15c963cab943",
+          "syntax_sha256": "5404138deb241571298f3ddf12a7fbf3d3f4a89ef8777f0adbb7fa591282b2fb",
           "calls": [
             {
               "raw": "artist.get_array",
@@ -178,7 +178,7 @@
       "spacr.figures.scene._translate_axes": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "080b3679a049a9915eb2f407cfdf0b85bde40eba26d3c57428e04a9c38400cb8",
+          "syntax_sha256": "979d6c96dcd0a063f3f4558917c878a820fc43e3e144db34493a122dc877725c",
           "calls": [
             {
               "raw": "getattr",
@@ -307,7 +307,7 @@
       "spacr.figures.scene.build_scene": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "d594febaf66e95fcea073f86e67b6d402dfc59d1ea1f7103e2fa6df26382ea8d",
+          "syntax_sha256": "8002053db8e426fcede73e1243dc3944f4e1a4af9d3c55865d9ee6615c06c504",
           "calls": [
             {
               "raw": "float",
@@ -558,7 +558,7 @@
       "spacr.figures.scene._add_legend": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "8a6568f940a9342a747a6edaaf006720e96a253ef1c9d34b5395244581160960",
+          "syntax_sha256": "5cda618386d768f1522ea83b4b0a01b087e752421fbe95152683c225a42b9f11",
           "calls": [
             {
               "raw": "legend.get_texts",
@@ -644,7 +644,7 @@
       "spacr.figures.scene._translate_axes": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "080b3679a049a9915eb2f407cfdf0b85bde40eba26d3c57428e04a9c38400cb8",
+          "syntax_sha256": "979d6c96dcd0a063f3f4558917c878a820fc43e3e144db34493a122dc877725c",
           "calls": [
             {
               "raw": "getattr",
@@ -773,7 +773,7 @@
       "spacr.figures.scene.build_scene": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "d594febaf66e95fcea073f86e67b6d402dfc59d1ea1f7103e2fa6df26382ea8d",
+          "syntax_sha256": "8002053db8e426fcede73e1243dc3944f4e1a4af9d3c55865d9ee6615c06c504",
           "calls": [
             {
               "raw": "float",
@@ -1024,7 +1024,7 @@
       "spacr.figures.scene._add_line": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "faaeaee747c04ae494550f968ef9c700f049353020bdc23f36d3b7815c9ba493",
+          "syntax_sha256": "6a5b5e5399bcea2b825aec7be50a20223e5715caf9d19ca96514c9745ea512ab",
           "calls": [
             {
               "raw": "_reference_line",
@@ -1234,7 +1234,7 @@
       "spacr.figures.scene._translate_axes": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "080b3679a049a9915eb2f407cfdf0b85bde40eba26d3c57428e04a9c38400cb8",
+          "syntax_sha256": "979d6c96dcd0a063f3f4558917c878a820fc43e3e144db34493a122dc877725c",
           "calls": [
             {
               "raw": "getattr",
@@ -1363,7 +1363,7 @@
       "spacr.figures.scene.build_scene": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "d594febaf66e95fcea073f86e67b6d402dfc59d1ea1f7103e2fa6df26382ea8d",
+          "syntax_sha256": "8002053db8e426fcede73e1243dc3944f4e1a4af9d3c55865d9ee6615c06c504",
           "calls": [
             {
               "raw": "float",
@@ -1614,7 +1614,7 @@
       "spacr.figures.scene._add_line_collection": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "7f0af7e2139ecca3fc3c29ce0c2394437397fc99ac129b8ae6df803e5a6b5f6a",
+          "syntax_sha256": "39bacebdc2e7cca72026b77e06ddedf97971ad147d2fddb3e3bc49d5a1961bb4",
           "calls": [
             {
               "raw": "artist.get_segments",
@@ -1724,7 +1724,7 @@
       "spacr.figures.scene._translate_axes": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "080b3679a049a9915eb2f407cfdf0b85bde40eba26d3c57428e04a9c38400cb8",
+          "syntax_sha256": "979d6c96dcd0a063f3f4558917c878a820fc43e3e144db34493a122dc877725c",
           "calls": [
             {
               "raw": "getattr",
@@ -1853,7 +1853,7 @@
       "spacr.figures.scene.build_scene": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "d594febaf66e95fcea073f86e67b6d402dfc59d1ea1f7103e2fa6df26382ea8d",
+          "syntax_sha256": "8002053db8e426fcede73e1243dc3944f4e1a4af9d3c55865d9ee6615c06c504",
           "calls": [
             {
               "raw": "float",
@@ -2104,7 +2104,7 @@
       "spacr.figures.scene._add_path_collection": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "3adbf051f88d8a1b4bf51e756909092f6476b4704c3eebf1a859561dccac6344",
+          "syntax_sha256": "b8bac1cf0ddb583d73eb150197569d5c3fabf4dfeae3174a3ae32b55c7b22903",
           "calls": [
             {
               "raw": "np.asarray",
@@ -2282,7 +2282,7 @@
       "spacr.figures.scene._translate_axes": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "080b3679a049a9915eb2f407cfdf0b85bde40eba26d3c57428e04a9c38400cb8",
+          "syntax_sha256": "979d6c96dcd0a063f3f4558917c878a820fc43e3e144db34493a122dc877725c",
           "calls": [
             {
               "raw": "getattr",
@@ -2411,7 +2411,7 @@
       "spacr.figures.scene.build_scene": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "d594febaf66e95fcea073f86e67b6d402dfc59d1ea1f7103e2fa6df26382ea8d",
+          "syntax_sha256": "8002053db8e426fcede73e1243dc3944f4e1a4af9d3c55865d9ee6615c06c504",
           "calls": [
             {
               "raw": "float",
@@ -2662,7 +2662,7 @@
       "spacr.figures.scene._add_poly_collection": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "d8fd35e8855b4c73bb85ab6bf4d790763705aa9f5521918354077a38e85f25cb",
+          "syntax_sha256": "c03db44ecd63b63208e49f00d1a190dbd0089203bc6c016a3e38d6a29761012d",
           "calls": [
             {
               "raw": "artist.get_facecolor",
@@ -2779,7 +2779,7 @@
       "spacr.figures.scene._translate_axes": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "080b3679a049a9915eb2f407cfdf0b85bde40eba26d3c57428e04a9c38400cb8",
+          "syntax_sha256": "979d6c96dcd0a063f3f4558917c878a820fc43e3e144db34493a122dc877725c",
           "calls": [
             {
               "raw": "getattr",
@@ -2908,7 +2908,7 @@
       "spacr.figures.scene.build_scene": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "d594febaf66e95fcea073f86e67b6d402dfc59d1ea1f7103e2fa6df26382ea8d",
+          "syntax_sha256": "8002053db8e426fcede73e1243dc3944f4e1a4af9d3c55865d9ee6615c06c504",
           "calls": [
             {
               "raw": "float",
@@ -3159,7 +3159,7 @@
       "spacr.figures.scene._add_rectangles": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "0cb58b02ac83394ad635137433a0506feb42f2edef7612ce3e0c651b70909547",
+          "syntax_sha256": "6877d568216b0ac7bc05811422de4d9b403d9a8b894151bbef10cdc161e150bc",
           "calls": [
             {
               "raw": "float",
@@ -3369,7 +3369,7 @@
       "spacr.figures.scene._translate_axes": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "080b3679a049a9915eb2f407cfdf0b85bde40eba26d3c57428e04a9c38400cb8",
+          "syntax_sha256": "979d6c96dcd0a063f3f4558917c878a820fc43e3e144db34493a122dc877725c",
           "calls": [
             {
               "raw": "getattr",
@@ -3498,7 +3498,7 @@
       "spacr.figures.scene.build_scene": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "d594febaf66e95fcea073f86e67b6d402dfc59d1ea1f7103e2fa6df26382ea8d",
+          "syntax_sha256": "8002053db8e426fcede73e1243dc3944f4e1a4af9d3c55865d9ee6615c06c504",
           "calls": [
             {
               "raw": "float",
@@ -3749,7 +3749,7 @@
       "spacr.figures.scene._add_text": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "1f3de48c27a1803e067b201dec702d42fa4e192767973c9a4f367caaa4f8f216",
+          "syntax_sha256": "03a9a48d4a8d780542de2bdf7b59b4bc7c59066c1a5ab21deffb5f3e29b0ee01",
           "calls": [
             {
               "raw": "_plain_text",
@@ -3910,7 +3910,7 @@
       "spacr.figures.scene._translate_axes": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "080b3679a049a9915eb2f407cfdf0b85bde40eba26d3c57428e04a9c38400cb8",
+          "syntax_sha256": "979d6c96dcd0a063f3f4558917c878a820fc43e3e144db34493a122dc877725c",
           "calls": [
             {
               "raw": "getattr",
@@ -4039,7 +4039,7 @@
       "spacr.figures.scene.build_scene": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "d594febaf66e95fcea073f86e67b6d402dfc59d1ea1f7103e2fa6df26382ea8d",
+          "syntax_sha256": "8002053db8e426fcede73e1243dc3944f4e1a4af9d3c55865d9ee6615c06c504",
           "calls": [
             {
               "raw": "float",
@@ -4291,7 +4291,7 @@
       "spacr.figures.scene._carry_ticks": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "b21a02cde34cecd979f57b58d90f5e7af7b4ca504e9395d3c0b284d62bcd5110",
+          "syntax_sha256": "43ddcf1a3e853a43bae2dd741245d4aa4cebfbda94a8217f20f4d3299fdc1381",
           "calls": [
             {
               "raw": "list",
@@ -4376,7 +4376,7 @@
       "spacr.figures.scene._configure_axes": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "bc48988acbf02455d5b99b71c3fc3ea246926ba24fdda6b30be3b589002e0490",
+          "syntax_sha256": "51f5ae9d9d1199f13fc204d859571eb45e22dd71e705d882a9a1b27a384603d5",
           "calls": [
             {
               "raw": "plot.getAxis",
@@ -4745,7 +4745,7 @@
       "spacr.figures.scene._translate_axes": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "080b3679a049a9915eb2f407cfdf0b85bde40eba26d3c57428e04a9c38400cb8",
+          "syntax_sha256": "979d6c96dcd0a063f3f4558917c878a820fc43e3e144db34493a122dc877725c",
           "calls": [
             {
               "raw": "getattr",
@@ -4874,7 +4874,7 @@
       "spacr.figures.scene.build_scene": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "d594febaf66e95fcea073f86e67b6d402dfc59d1ea1f7103e2fa6df26382ea8d",
+          "syntax_sha256": "8002053db8e426fcede73e1243dc3944f4e1a4af9d3c55865d9ee6615c06c504",
           "calls": [
             {
               "raw": "float",
@@ -5125,7 +5125,7 @@
       "spacr.figures.scene._configure_axes": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "bc48988acbf02455d5b99b71c3fc3ea246926ba24fdda6b30be3b589002e0490",
+          "syntax_sha256": "51f5ae9d9d1199f13fc204d859571eb45e22dd71e705d882a9a1b27a384603d5",
           "calls": [
             {
               "raw": "plot.getAxis",
@@ -5494,7 +5494,7 @@
       "spacr.figures.scene._translate_axes": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "080b3679a049a9915eb2f407cfdf0b85bde40eba26d3c57428e04a9c38400cb8",
+          "syntax_sha256": "979d6c96dcd0a063f3f4558917c878a820fc43e3e144db34493a122dc877725c",
           "calls": [
             {
               "raw": "getattr",
@@ -5623,7 +5623,7 @@
       "spacr.figures.scene.build_scene": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "d594febaf66e95fcea073f86e67b6d402dfc59d1ea1f7103e2fa6df26382ea8d",
+          "syntax_sha256": "8002053db8e426fcede73e1243dc3944f4e1a4af9d3c55865d9ee6615c06c504",
           "calls": [
             {
               "raw": "float",
@@ -5873,7 +5873,7 @@
       "spacr.figures.scene._lay_out": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "fce5100b5b71f1b1fbd9f5b5a0fdc594a4dff7b210b14c8484ef8814eb8046c9",
+          "syntax_sha256": "41b37888b3353b4ee2644b0804c94fb325af9b717ffeb0cdc08a4a1802d48712",
           "calls": [
             {
               "raw": "QApplication.instance",
@@ -5902,7 +5902,7 @@
       "spacr.figures.scene.build_scene": [
         {
           "file": "spacr/figures/scene.py",
-          "syntax_sha256": "d594febaf66e95fcea073f86e67b6d402dfc59d1ea1f7103e2fa6df26382ea8d",
+          "syntax_sha256": "8002053db8e426fcede73e1243dc3944f4e1a4af9d3c55865d9ee6615c06c504",
           "calls": [
             {
               "raw": "float",
@@ -6153,7 +6153,7 @@
       "spacr.plot.spacrGraph._create_bar_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "ad2a01a46b7f30ce3709785844865986c83092cccbff3368a80b44bba166e871",
+          "syntax_sha256": "b0220eb4a52d3d2abd226e1cceb50cf9bddab625c8a2ed5b35028f24becf1467",
           "calls": [
             {
               "raw": "len",
@@ -6315,7 +6315,7 @@
       "spacr.plot.spacrGraph.create_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "dd173ba25de449078f42fdc9ea603abb2b882d2501ca130a7e64556ad3b4a32f",
+          "syntax_sha256": "e6add3175cb7e6ca0fabb8e42bf2333e1e2a85b5c8525ea6ef589f1f3ab5f92e",
           "calls": [
             {
               "raw": "pd.melt",
@@ -6656,7 +6656,7 @@
       "spacr.plot.spacrGraph._create_box_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "cafa00896009dc70b395013737adc6a52e5eb1f98522756fa69fd9192d613e3b",
+          "syntax_sha256": "c14d3b5aaa9dc734856b8c8b8e4adde65fda679e0b7eeff0147a18c051374b3d",
           "calls": [
             {
               "raw": "len",
@@ -6742,7 +6742,7 @@
       "spacr.plot.spacrGraph.create_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "dd173ba25de449078f42fdc9ea603abb2b882d2501ca130a7e64556ad3b4a32f",
+          "syntax_sha256": "e6add3175cb7e6ca0fabb8e42bf2333e1e2a85b5c8525ea6ef589f1f3ab5f92e",
           "calls": [
             {
               "raw": "pd.melt",
@@ -7083,7 +7083,7 @@
       "spacr.plot.spacrGraph._create_jitter_bar_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "7ea23ccbffc68be6bdbe71edc4629ac5e3ef3f8a051aa5823f1e071757a3a187",
+          "syntax_sha256": "6456bf77e9ef2763a764bba0d5ce1948728d194d4f0c32fa626ef466ec2e35b2",
           "calls": [
             {
               "raw": "len",
@@ -7189,7 +7189,7 @@
       "spacr.plot.spacrGraph.create_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "dd173ba25de449078f42fdc9ea603abb2b882d2501ca130a7e64556ad3b4a32f",
+          "syntax_sha256": "e6add3175cb7e6ca0fabb8e42bf2333e1e2a85b5c8525ea6ef589f1f3ab5f92e",
           "calls": [
             {
               "raw": "pd.melt",
@@ -7530,7 +7530,7 @@
       "spacr.plot.spacrGraph._create_jitter_box_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "efb5fe329e2e8a625a3d2be8d2f030894de7224ae3d6bb08a590d76bdc359f4f",
+          "syntax_sha256": "f6977e13ca071d35f97b28debcf7069b4a030d463cac91b15d82ecff1e1e0b32",
           "calls": [
             {
               "raw": "len",
@@ -7636,7 +7636,7 @@
       "spacr.plot.spacrGraph.create_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "dd173ba25de449078f42fdc9ea603abb2b882d2501ca130a7e64556ad3b4a32f",
+          "syntax_sha256": "e6add3175cb7e6ca0fabb8e42bf2333e1e2a85b5c8525ea6ef589f1f3ab5f92e",
           "calls": [
             {
               "raw": "pd.melt",
@@ -7977,7 +7977,7 @@
       "spacr.plot.spacrGraph._create_jitter_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "853075b700c7195fa14f4b14896c5aae8ecbd181c5fc449ab92530e1f35383f6",
+          "syntax_sha256": "0bcc9a6a177e4f0fee312cdcbf6f6c39a292ff46f7308641d1b4af2445e30cde",
           "calls": [
             {
               "raw": "len",
@@ -8071,7 +8071,7 @@
       "spacr.plot.spacrGraph.create_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "dd173ba25de449078f42fdc9ea603abb2b882d2501ca130a7e64556ad3b4a32f",
+          "syntax_sha256": "e6add3175cb7e6ca0fabb8e42bf2333e1e2a85b5c8525ea6ef589f1f3ab5f92e",
           "calls": [
             {
               "raw": "pd.melt",
@@ -8413,7 +8413,7 @@
       "spacr.plot.spacrGraph._create_line_across_groups": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "1fbda604ff92f662108569eb3c947950e7ab2c60a67e345b1bfdd434d5e0531f",
+          "syntax_sha256": "fa6f80289938e21da2c5cc7327443d16ee83bd170595c8aa900153864c530a4a",
           "calls": [
             {
               "raw": "getattr",
@@ -8580,7 +8580,7 @@
       "spacr.plot.spacrGraph.create_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "dd173ba25de449078f42fdc9ea603abb2b882d2501ca130a7e64556ad3b4a32f",
+          "syntax_sha256": "e6add3175cb7e6ca0fabb8e42bf2333e1e2a85b5c8525ea6ef589f1f3ab5f92e",
           "calls": [
             {
               "raw": "pd.melt",
@@ -8974,7 +8974,7 @@
       "spacr.plot.spacrGraph.create_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "dd173ba25de449078f42fdc9ea603abb2b882d2501ca130a7e64556ad3b4a32f",
+          "syntax_sha256": "e6add3175cb7e6ca0fabb8e42bf2333e1e2a85b5c8525ea6ef589f1f3ab5f92e",
           "calls": [
             {
               "raw": "pd.melt",
@@ -9365,7 +9365,7 @@
       "spacr.plot.spacrGraph.create_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "dd173ba25de449078f42fdc9ea603abb2b882d2501ca130a7e64556ad3b4a32f",
+          "syntax_sha256": "e6add3175cb7e6ca0fabb8e42bf2333e1e2a85b5c8525ea6ef589f1f3ab5f92e",
           "calls": [
             {
               "raw": "pd.melt",
@@ -9706,7 +9706,7 @@
       "spacr.plot.spacrGraph._create_violin_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "f21baeca9769560a84b20c43dc91e2a5e429867466f20d4a3161a5361301760a",
+          "syntax_sha256": "c960c05a8a9fe266ecf9754fccf3774627a7a82ed93a9706be9e9e53a2440c92",
           "calls": [
             {
               "raw": "len",
@@ -9796,7 +9796,7 @@
       "spacr.plot.spacrGraph.create_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "dd173ba25de449078f42fdc9ea603abb2b882d2501ca130a7e64556ad3b4a32f",
+          "syntax_sha256": "e6add3175cb7e6ca0fabb8e42bf2333e1e2a85b5c8525ea6ef589f1f3ab5f92e",
           "calls": [
             {
               "raw": "pd.melt",
@@ -10137,7 +10137,7 @@
       "spacr.plot.spacrGraph._draw_comparison_lines": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "5820334ad76bd99ad831f8aa10773d81e6a6fd8f3589d1fd70d7c899c6b6537a",
+          "syntax_sha256": "e7d9c4736446c09a752ddd777b43cf53a471d4c68e844b4ee629e829a5092622",
           "calls": [
             {
               "raw": "self._comparison_pairs",
@@ -10239,7 +10239,7 @@
       "spacr.plot.spacrGraph.create_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "dd173ba25de449078f42fdc9ea603abb2b882d2501ca130a7e64556ad3b4a32f",
+          "syntax_sha256": "e6add3175cb7e6ca0fabb8e42bf2333e1e2a85b5c8525ea6ef589f1f3ab5f92e",
           "calls": [
             {
               "raw": "pd.melt",

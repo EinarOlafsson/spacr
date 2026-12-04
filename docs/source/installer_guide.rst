@@ -575,7 +575,7 @@ on Linux x86_64; Windows is untested and macOS retains its older Qt requirement.
 PyPI installation and extras
 ----------------------------
 
-The package metadata declares Python 3.10 through 3.15, excluding Python
+The package metadata declares Python 3.11 through 3.15, excluding Python
 3.14.1. On Python 3.15, use the Linux recipe above.
 Choose either a Python virtual environment or a Conda environment for the
 PyPI release. In both cases, pip installs spaCR; the conda-forge route above
@@ -669,11 +669,8 @@ is unavailable), then OpenGL, then the CPU.
    * - Installation
      - wgpu
      - True 3D view uses
-   * - Python 3.10 on Windows x86-64, macOS Intel/Apple silicon, or
-       Linux x86-64/aarch64 with glibc 2.28 or newer
-     - Installed, ``wgpu<=0.31.0``
-     - Vulkan, Metal or Direct3D 12 (Auto), else OpenGL, else CPU
-   * - Python 3.11 or newer on the same platforms (the desktop installers
+   * - Windows x86-64, macOS Intel/Apple silicon, or Linux
+       x86-64/aarch64 with glibc 2.28 or newer (the desktop installers
        use Python 3.12)
      - Installed, ``wgpu<0.33``
      - Vulkan, Metal or Direct3D 12 (Auto), else OpenGL, else CPU

@@ -220,8 +220,6 @@ def _run_other(args) -> int:
                      f"{result['owner_centroid']})"
                      + ("; nothing written" if result["dry_run"] else ""))
         if args.json:
-            # Item 1139: the per-well status line also reaches a JSON run,
-            # on stderr so stdout stays one JSON document.
             for p in result["wells"]:
                 print(p["summary"], file=sys.stderr)
         return _emit(args, result, lines)
@@ -340,5 +338,5 @@ def main(argv=None) -> int:
     return 1
 
 
-if __name__ == "__main__":  # pragma: no cover - the console script calls main
+if __name__ == "__main__":
     sys.exit(main())

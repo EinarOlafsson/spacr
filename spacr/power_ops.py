@@ -1210,11 +1210,8 @@ def _run_point(task: tuple) -> Dict[str, Any]:
     started = time.perf_counter()
     from contextlib import nullcontext
 
-    try:
-        from threadpoolctl import threadpool_limits
-    except ImportError:  # pragma: no cover - threadpoolctl ships with scikit-learn
-        threadpool_limits = None
-    limiter = threadpool_limits(int(threads)) if threadpool_limits and threads else nullcontext()
+    from threadpoolctl import threadpool_limits
+    limiter = threadpool_limits(int(threads)) if threads else nullcontext()
     with limiter:
         try:
             screen = simulate_ops_screen(calibration, point, seed)

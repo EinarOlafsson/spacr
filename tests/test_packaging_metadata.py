@@ -178,14 +178,14 @@ def test_pyproject_declares_requires_python():
     assert spec.strip(), "requires-python is empty"
 
 
-def test_requires_python_admits_310_through_315_except_3141():
+def test_requires_python_admits_311_through_315_except_3141():
     """The supported range is evidence-bounded, in both directions.
 
-    Floor 3.10 from spaCR 1.6.0.0 (maintainer decision, 2026-12-03). Python
-    3.9 reached end of life in October 2025, and spacr.store (duckdb) and the
-    OME-Zarr paths (zarr) are declared only for 3.10+, so 3.9 moved to the
-    ``unsupported`` list. Until then it was a supported floor with its own
-    blocking CI cell.
+    Floor 3.11 from spaCR 1.6.0.0 (maintainer decisions, 2026-12-03). Python
+    3.9 reached end of life in October 2025, and spacr.store and the OME-Zarr
+    paths need zarr 3, which installs only on Python 3.11+, so 3.9 and 3.10
+    moved to the ``unsupported`` list. Until then each was a supported floor
+    with its own blocking CI cell.
 
     Ceiling <3.16: Python 3.15 has a dedicated installed-environment CI
     cell and an interpreter-scoped Qt requirement. Older interpreters keep
@@ -208,8 +208,8 @@ def test_requires_python_admits_310_through_315_except_3141():
     from packaging.version import Version
 
     spec = SpecifierSet(_requires_python())
-    supported = ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
-    unsupported = ["3.7", "3.8", "3.9", "3.14.1", "3.16"]
+    supported = ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    unsupported = ["3.7", "3.8", "3.9", "3.10", "3.14.1", "3.16"]
 
     for v in supported:
         version = Version(v if v.count(".") == 2 else v + ".0")
