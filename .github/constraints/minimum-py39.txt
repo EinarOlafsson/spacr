@@ -1,20 +1,27 @@
-# Lowest-supported direct dependency profile for CPython 3.10 on Linux.
+# Lowest-supported direct dependency profile for CPython 3.11 on Linux.
 #
 # The file keeps its py39 name because .github/workflows/tests.yml names it
-# and workflow edits are pushed separately; 3.10 has been the floor since
-# fdb987d730, so every pin below is the floor ON 3.10. Floors raised for that
-# move, each the first release that installs beside the others on 3.10:
-# vispy 0.14.1 (every napari needs it), mahotas 1.4.19 (the 3.10 core floor),
-# joblib 1.4.2 (pyfixest), qtawesome 1.3.1 (ultrack), tables 3.9.0 (ultrack
-# needs blosc2>=2.2, tables 3.8 caps it at 2.0), fsspec/gcsfs/s3fs 2023.5.0
-# (huggingface-hub 0.25), jax 0.4.14 (numpyro 0.13), threadpoolctl 3.1.0
-# (scikit-learn 1.6), rdkit 2023.3.1 and trackastra 0.5.2 (the first
-# published releases), and pyarrow 21.0.0 (the first with the half-float
-# cast and is_finite kernels spacr.store writes float16 columns with),
-# duckdb 1.3.0 (spacr.store sets parquet_metadata_cache, new in 1.2, and
-# 1.2 returns float16 Parquet columns as object arrays), zarr 2.18.0 and
-# numcodecs 0.13.0 (geff, through trackastra), botocore 1.29.76 (the one
-# release aiobotocore 2.5 accepts, through s3fs 2023.5.0).
+# and workflow edits are pushed separately. 3.11 is the floor for 1.6.0.0
+# (maintainer decision 2026-12-03: zarr 3, which spacr.store and the OME-Zarr
+# images are written with, installs only on Python 3.11+), so every pin below
+# is the floor ON 3.11. Floors raised by the 3.10 move (fdb987d730), each the
+# first release that installs beside the others: vispy 0.14.1 (every napari
+# needs it), mahotas 1.4.19, joblib 1.4.2 (pyfixest), qtawesome 1.3.1,
+# tables 3.9.0 (blosc2>=2.2), fsspec/gcsfs/s3fs 2023.5.0 (huggingface-hub
+# 0.25), jax 0.4.14 (numpyro 0.13), threadpoolctl 3.1.0 (scikit-learn 1.6),
+# rdkit 2023.3.1 and trackastra 0.5.2 (the first published releases),
+# pyarrow 21.0.0 (the first with the half-float cast and is_finite kernels
+# spacr.store writes float16 columns with), duckdb 1.3.0 (spacr.store sets
+# parquet_metadata_cache, new in 1.2, and 1.2 returns float16 Parquet columns
+# as object arrays), botocore 1.29.76 (the one release aiobotocore 2.5
+# accepts, through s3fs 2023.5.0). Floors raised by the 3.11 move: zarr
+# 3.0.0 and numcodecs 0.14.0 (zarr 3's own floor; the stores open groups with
+# zarr_format=3), ultrack 0.8.0 (0.6 caps zarr below 3, 0.7 caps pyarrow
+# below 20), scikit-image 0.23.0 (ultrack 0.8), matplotlib 3.8.4 (torchcam
+# 0.5, the Linux 3.11 floor), packaging 22.0 (zarr 3), psycopg 3.1.4 (the
+# first psycopg-binary with CPython 3.11 wheels), aiohttp 3.8.2 and
+# bottleneck 1.3.7 (the first releases with CPython 3.11 wheels; aiohttp
+# 3.8.0 does not build from source on 3.11).
 #
 # This file is what makes setup.py's lower bounds real. A floor nothing
 # installs is a promise nothing keeps, so the "Minimum dependencies" job in
@@ -30,10 +37,10 @@
 #
 # Most exceptions are packages whose floors cannot be installed together, so
 # the profile takes the first mutually installable set instead:
-#   torchvision pins torch to an EXACT release -- 0.16.0 requires
-#     `torch==2.1.0`, and the declared floor 0.15.0 requires
-#     `torch==2.0.0+cu117`, a local version PyPI does not serve -- so the two
-#     are pinned as a matched pair rather than at their separate floors;
+#   torchvision pins torch to an EXACT release, so the two are pinned as a
+#     matched pair rather than at their separate floors: torchcam 0.5.0 (the
+#     Linux 3.11 floor) requires torch 2.4.1 or newer, and torchvision 0.19.1
+#     requires exactly `torch==2.4.1`;
 #   umap-learn 0.5.11 requires scikit-learn 1.6 or newer;
 #   tensorboard 2.21.0 requires protobuf 6.31.1 or newer.
 #
@@ -82,7 +89,7 @@ numpy==1.26.4
 pandas==2.2.1
 scipy==1.12.0
 cellpose==4.0.7
-scikit-image==0.22.0
+scikit-image==0.23.0
 PyWavelets==1.4.0
 scikit-learn==1.6.0
 scikit-posthocs==0.10.0
@@ -93,18 +100,18 @@ patsy==0.5.6
 shap==0.47.0
 numba==0.60.0
 llvmlite==0.43.0
-torch==2.1.0
-torchvision==0.16.0
+torch==2.4.1
+torchvision==0.19.1
 tensorboard==2.21.0
 captum==0.7.0
 seaborn==0.13.2
-matplotlib==3.8.3
+matplotlib==3.8.4
 cycler==0.10.0
 matplotlib-venn==1.1.0
 adjustText==1.2.0
 pypdf==6.16.1
 pypdfium2==5.13.0
-bottleneck==1.3.6
+bottleneck==1.3.7
 numexpr==2.8.4
 opencv-python-headless==4.9.0.80
 pillow==10.2.0
@@ -118,7 +125,7 @@ xgboost==2.0.3
 biopython==1.80
 lxml==5.1.0
 psutil==5.9.8
-packaging==21.3
+packaging==22.0
 gputil==1.4.0
 nvidia-ml-py==11.450.51
 tables==3.9.0
@@ -153,7 +160,6 @@ pytest-xdist==3.6.1
 # resolving whatever hypothesis pip felt like — the one profile whose entire
 # purpose is that nothing floats.
 hypothesis==6.100.0
-tomli==2.0.0
 docutils==0.20.1
 markdown-it-py==2.2
 readme-renderer==43
@@ -176,12 +182,12 @@ sphinx==7.2.6
 coverage==7.10.6
 pytest-cov==7.0.0
 mahotas==1.4.19
-torchcam==0.4.0
+torchcam==0.5.0
 
 # Direct dependencies declared for Python 3.10 and newer, pinned at their
 # floors now that 3.10 is the floor this job runs (fdb987d730).
 adlfs==2023.1
-aiohttp==3.8
+aiohttp==3.8.2
 anndata==0.10
 botocore==1.29.76
 catboost==1.2
@@ -199,11 +205,11 @@ moderngl==5.12
 mrcfile==1.5
 napari==0.5
 nd2==0.10
-numcodecs==0.13.0
+numcodecs==0.14.0
 numpyro==0.13
 pdfplumber==0.11
 piper-tts==1.2
-psycopg==3.1
+psycopg==3.1.4
 pycromanager==0.28
 pyfixest==0.40.1
 pymc==5.10
@@ -214,6 +220,6 @@ threadpoolctl==3.1.0
 timm==0.9
 trackastra==0.5.2
 transformers==4.40
-ultrack==0.6
+ultrack==0.8.0
 wgpu==0.25
-zarr==2.18.0
+zarr==3.0.0

@@ -121,12 +121,10 @@ def _restart(stage, qtbot):
 
 
 def test_setup_py_installs_wgpu_by_default_with_markers_per_python_and_cpu():
-    assert _wgpu_for("3.9", "x86_64") is None
+    # Python 3.10 and older are below the 1.6.0.0 floor (3.11), so no wgpu line names them.
+    assert _wgpu_for("3.9", "x86_64") is None and _wgpu_for("3.10", "x86_64") is None
     for machine, platform in (("x86_64", "linux"), ("aarch64", "linux"), ("AMD64", "win32"),
                               ("ARM64", "win32"), ("arm64", "darwin"), ("x86_64", "darwin")):
-        ten = _wgpu_for("3.10", machine, platform)
-        assert ten is not None and ten.specifier.contains("0.31.0")
-        assert not ten.specifier.contains("0.31.1") and not ten.specifier.contains("0.24.0")
         for python in ("3.11", "3.12", "3.13", "3.14"):
             later = _wgpu_for(python, machine, platform)
             assert later is not None and later.specifier.contains("0.32.0")

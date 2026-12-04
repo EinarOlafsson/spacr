@@ -113,7 +113,7 @@ def _declared() -> dict[str, Requirement]:
     for extra in FLOOR_EXTRAS:
         selected.extend(extras[extra])
     environment = default_environment()
-    environment.update(python_version="3.10", python_full_version="3.10.21",
+    environment.update(python_version="3.11", python_full_version="3.11.9",
                        sys_platform="linux", platform_system="Linux",
                        platform_machine="x86_64")
     declared: dict[str, Requirement] = {}

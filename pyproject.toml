@@ -22,10 +22,11 @@ name = "spacr"
 # as "spaCR is broken". numpy 1.26.4 was the only release satisfying the old
 # `numpy>=1.26.4,<2.0`, and its wheels stop at cp312.
 #
-# The floor is 3.10 from spaCR 1.6.0.0 (maintainer decision, 2026-12-03).
+# The floor is 3.11 from spaCR 1.6.0.0 (maintainer decisions, 2026-12-03).
 # Python 3.9 reached end of life in October 2025, and spacr.store (duckdb)
-# and the OME-Zarr paths (zarr) are declared only for 3.10+, so a 3.9
-# install could no longer open the measurement format. 3.10 keeps its own
+# and the OME-Zarr paths need zarr 3, which installs only on Python 3.11+
+# (on 3.10 pip falls back to zarr 2, and every store write fails), so an
+# older interpreter could no longer open the measurement format. 3.11 keeps its own
 # blocking CI cell (the minimum-dependencies job) rather than being a
 # README-only claim. The three native packaging scripts carry the same floor.
 #
@@ -60,7 +61,7 @@ name = "spacr"
 # on Linux/Windows; earlier interpreters retain the binding crash exclusion,
 # and macOS retains its independent accessibility guard. The blocking Linux
 # install cell and focused native/scientific checks qualify the new interpreter.
-requires-python = ">=3.10,<3.16,!=3.14.1"
+requires-python = ">=3.11,<3.16,!=3.14.1"
 
 authors = [
     { name = "Einar Birnir Olafsson", email = "olafsson@med.umich.com" },
@@ -101,7 +102,6 @@ classifiers = [
     "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -146,7 +146,7 @@ Source = "https://github.com/EinarOlafsson/spacr"
 Issues = "https://github.com/EinarOlafsson/spacr/issues"
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 line-length = 100
 
 [tool.ruff.lint]
@@ -156,7 +156,7 @@ line-length = 100
 select = ["E4", "E7", "E9", "F", "I", "B"]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 check_untyped_defs = true
 follow_imports = "skip"
 ignore_missing_imports = true
