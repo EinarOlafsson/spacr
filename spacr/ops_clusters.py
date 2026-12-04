@@ -55,7 +55,7 @@ import os
 from functools import lru_cache, partial
 from importlib import import_module
 from types import SimpleNamespace
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 import numpy as np
 import pandas as pd
@@ -3150,8 +3150,54 @@ def complex_cluster_bootstrap(d_rep_cx: np.ndarray, B: int = 10000, seed: int = 
             two_level_p(stat))
 
 
-def two_level_draws(differences: np.ndarray, kind: str, reference: Mapping[str, Any], *, draws: int = 10000,
-                    seed: int = 0, unit: Optional[str] = None, chunk_cells: int = 4_000_000) -> np.ndarray:
+def gene_bootstrap_draws(stat_fn: Callable[[np.ndarray], float], n_genes: int, B: int = 10000,
+                         seed: int = 0) -> np.ndarray:
+    """The gene-bootstrap draws of an arbitrary per-gene statistic (item 1155), the one implementation.
+
+    Each draw resamples the ``n_genes`` genes with replacement and evaluates
+    ``stat_fn`` on the per-gene MULTIPLICITY vector ``w`` (length ``n_genes``,
+    float; not indices). With ``rng = numpy.random.default_rng(seed)`` draw
+    ``b`` is ``stat_fn(numpy.bincount(rng.integers(0, n, n), minlength=n).astype(float))``,
+    the generator advancing once per draw. The first ``k`` draws do not
+    depend on ``B``.
+
+    :param stat_fn: maps the multiplicity vector to a float.
+    :param n_genes: the number of genes (``n >= 1``).
+    :param B: the number of draws (``B >= 1``).
+    :param seed: the generator seed.
+    :returns: ``B`` floats.
+    :raises ValueError: for ``B < 1``, ``n_genes < 1`` or a non-callable ``stat_fn``.
+    """
+    if not callable(stat_fn):
+        raise ValueError("stat_fn must be callable")
+    n, B = int(n_genes), int(B)
+    if n < 1:
+        raise ValueError(f"n_genes must be >= 1; got {n_genes!r}")
+    if B < 1:
+        raise ValueError(f"B must be >= 1; got {B!r}")
+    rng = np.random.default_rng(int(seed))
+    return np.array([stat_fn(np.bincount(rng.integers(0, n, n), minlength=n).astype(float))
+                     for _ in range(B)], float)
+
+
+def gene_stat_test(stat_fn: Callable[[np.ndarray], float], n_genes: int, B: int = 10000,
+                   seed: int = 0) -> Tuple[float, float, float]:
+    """The percentile interval and p-value of a per-gene statistic (item 1155).
+
+    :param stat_fn: see :func:`gene_bootstrap_draws`.
+    :param n_genes: the number of genes.
+    :param B: the number of draws.
+    :param seed: the generator seed.
+    :returns: ``(low, high, p)``: the 2.5 and 97.5 percentiles of the draws
+        and :func:`two_level_p` of them.
+    """
+    d = gene_bootstrap_draws(stat_fn, n_genes, B, seed)
+    return float(np.percentile(d, 2.5)), float(np.percentile(d, 97.5)), float(two_level_p(d))
+
+
+def two_level_draws(differences: Optional[np.ndarray], kind: str, reference: Mapping[str, Any], *, draws: int = 10000,
+                    seed: int = 0, unit: Optional[str] = None, chunk_cells: int = 4_000_000,
+                    stat_fn: Optional[Callable[[np.ndarray], float]] = None) -> np.ndarray:
     """The two-level bootstrap draws of a paired effect (items 1151 and 1151b).
 
     Each draw resamples the replicates with replacement and, with
@@ -3177,16 +3223,21 @@ def two_level_draws(differences: np.ndarray, kind: str, reference: Mapping[str, 
     tables call this one function.
 
     :param differences: ``replicates x units`` per-unit differences.
-    :param kind: ``'cx'``, ``'pr'`` or ``'gm'``.
+    :param kind: ``'cx'``, ``'pr'``, ``'gm'`` or ``'stat'`` (item 1155: the
+        draws of ``stat_fn`` over ``reference['n']`` genes,
+        :func:`gene_bootstrap_draws`; ``differences`` is ignored).
     :param reference: from :func:`calibrated_reference`.
     :param draws: the bootstrap draws.
     :param seed: the generator seed.
     :param unit: one of :data:`DRAW_UNITS`; None takes
         :data:`DEFAULT_DRAW_UNITS` of ``kind``.
     :param chunk_cells: the largest ``draws x units`` block held at once.
+    :param stat_fn: the per-gene statistic of ``kind='stat'``.
     :returns: one effect per draw, as fractions (not points).
     :raises ValueError: for an unknown ``unit``.
     """
+    if kind == "stat":
+        return gene_bootstrap_draws(stat_fn, int(reference["n"]), draws, seed)
     unit = DEFAULT_DRAW_UNITS.get(kind, "gene") if unit is None else str(unit)
     if unit not in DRAW_UNITS:
         raise ValueError(f"unit must be one of {list(DRAW_UNITS)}; got {unit!r}")
