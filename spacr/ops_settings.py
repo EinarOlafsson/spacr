@@ -680,7 +680,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_cluster_search_compartments": None,
     "ops_cluster_search_max_largest": 0.10,
     "ops_cluster_search_f1_keep": 0.97,
-    "ops_cluster_search_whiten_epsilon": 0.0,
+    "ops_cluster_search_whiten_epsilon": "auto",
     "ops_cluster_search_max_genes": 20000,
     "ops_cluster_search_budget_minutes": 60,
     "ops_cluster_search_workers": 4,
@@ -1379,7 +1379,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_cluster_search_compartments": (str, type(None)),
     "ops_cluster_search_max_largest": (float, int),
     "ops_cluster_search_f1_keep": (float, int),
-    "ops_cluster_search_whiten_epsilon": (float, int),
+    "ops_cluster_search_whiten_epsilon": (str, float, int),
     "ops_cluster_search_max_genes": int,
     "ops_cluster_search_budget_minutes": (float, int),
     "ops_cluster_search_workers": int,
@@ -5347,9 +5347,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(float) - Guard: a set whose development F1 is below this share of "
         "the default set's cannot be chosen. Default 0.97. Alpha.",
     "ops_cluster_search_whiten_epsilon":
-        "(float) - Added to the control variances when the gene profiles "
-        "are whitened for the search; 0 is Brieflow. Not the cell-level "
-        "ops_tvn_whiten_epsilon. Default 0.0. Alpha.",
+        "(str or float) - Added to the control variances when the gene "
+        "profiles are whitened for the search; 0 is Brieflow. 'auto' tries "
+        "0, 0.3, 1, 3 and 10 with 4 component caps and keeps the least "
+        "regularised one that finds known partners (CORUM, STRING) on the "
+        "development genes as well as the best does; the choice is saved in "
+        "chosen.json and whitening_grid.csv. Not the cell-level "
+        "ops_tvn_whiten_epsilon. Default 'auto' since settings schema 1006 "
+        "(item 1141b); files stamped before keep 0.0. Alpha.",
     "ops_cluster_search_max_genes":
         "(int) - Above this many genes the search runs on a sample (genes "
         "with known partners first) and only the chosen set is re-run on all "
