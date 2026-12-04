@@ -1,0 +1,94 @@
+"""Item 1140: truncated or partially downloaded raw images are refused."""
+import numpy as np
+import pytest
+import tifffile
+
+from spacr.raw_integrity import (RawIntegrityError, check_raw_files,
+                                 raise_for_problems, require_intact_raw,
+                                 strict_tiff_read)
+
+
+def _set(tmp_path, n=6):
+    paths = []
+    for i in range(n):
+        p = tmp_path / f"20X_A1_DAPI_Site-{i}.tif"
+        tifffile.imwrite(p, np.random.default_rng(i).integers(0, 60000, (4, 64, 64), dtype="uint16"))
+        paths.append(str(p))
+    return paths
+
+
+def _truncate(path, keep):
+    data = open(path, "rb").read()
+    open(path, "wb").write(data[:keep])
+
+
+def test_healthy_set_passes(tmp_path):
+    paths = _set(tmp_path)
+    assert check_raw_files(paths) == []
+    assert check_raw_files(paths, deep=True) == []
+    require_intact_raw(paths)
+
+
+def test_partial_marker_refused(tmp_path):
+    paths = _set(tmp_path)
+    (tmp_path / "20X_A1_DAPI_Site-2.tif.lftp-pget-status").write_text("x")
+    problems = check_raw_files(paths)
+    assert [p.kind for p in problems] == ["partial_marker"]
+    assert problems[0].path == paths[2]
+
+
+def test_size_outlier_refused(tmp_path):
+    paths = _set(tmp_path)
+    _truncate(paths[3], 1448)
+    problems = check_raw_files(paths)
+    assert [(p.kind, p.path) for p in problems] == [("size_outlier", paths[3])]
+
+
+def test_small_group_not_size_checked(tmp_path):
+    paths = _set(tmp_path, 4)
+    _truncate(paths[0], 100)
+    assert check_raw_files(paths) == []
+
+
+def test_deep_flags_truncated_file(tmp_path):
+    paths = _set(tmp_path)
+    full = len(open(paths[1], "rb").read())
+    _truncate(paths[1], int(full * 0.85))
+    problems = check_raw_files(paths, deep=True)
+    assert [p.path for p in problems] == [paths[1]]
+
+
+def test_one_error_lists_every_bad_file(tmp_path):
+    paths = _set(tmp_path)
+    _truncate(paths[0], 1448)
+    (tmp_path / "20X_A1_DAPI_Site-4.tif.part").write_text("x")
+    with pytest.raises(RawIntegrityError) as caught:
+        require_intact_raw(paths)
+    text = str(caught.value)
+    assert paths[0] in text and paths[4] in text and "re-fetch" in text
+    with pytest.raises(ValueError):
+        raise_for_problems(check_raw_files(paths))
+
+
+def test_runtime_read_of_truncated_tiff_raises(tmp_path):
+    from spacr.ops_engine import _load_tiff
+
+    paths = _set(tmp_path)
+    full = len(open(paths[1], "rb").read())
+    _truncate(paths[1], int(full * 0.85))
+    with pytest.raises(RawIntegrityError, match="Site-1"):
+        _load_tiff(paths[1])
+    array, _axes = _load_tiff(paths[0])
+    assert array.shape == (4, 64, 64)
+
+
+def test_strict_read_turns_a_logged_warning_into_an_error():
+    import logging
+
+    def read():
+        logging.getLogger("tifffile").warning("invalid page offset")
+        return 1
+
+    with pytest.raises(RawIntegrityError, match="invalid page offset"):
+        strict_tiff_read("x.tif", read)
+    assert strict_tiff_read("x.tif", lambda: 7) == 7

@@ -60,7 +60,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_replay_cellpose_weights": None,
     "ops_replay_old_settings": False,
     "ops_objects_windows_dir": None,
-    "ops_store_raw_masks": False,
+    "ops_store_raw_masks": True,
     "ops_footprint": 3.0,
     "ops_store_reads": False,
     "ops_spot_detector": "native",
@@ -2186,7 +2186,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "each sequencing window is kept in sbs_masks/<plate>.ome.zarr beside "
         "measurements.db. Adds about 3 GB per well on the Funk plates "
         "(2.3 MB per phenotype field, 0.4 MB per sequencing window). "
-        "Default False.",
+        "Default True since settings schema 1005 (item 1139: the seam "
+        "rescue pairs a moved cell with the raw nucleus the pairing "
+        "dropped); files stamped before keep False.",
     "ops_window_overlap":
         "(int) - How far the segmentation windows overlap each other, in "
         "pixels. A nucleus is only numbered once if at least one window saw "

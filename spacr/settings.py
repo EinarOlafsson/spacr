@@ -2688,7 +2688,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1004
+SETTINGS_SCHEMA_VERSION = 1005
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2780,6 +2780,7 @@ DEFAULT_CHANGES = {
     1002: {'ops_max_failed_field_share': 1.0},
     1003: {'ops_fdr_scale': 1.268, '_meta_prefix_fdr_scale': 1.0},
     1004: {'ops_cross_field_owner_centroid': 'linked'},
+    1005: {'ops_store_raw_masks': False},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3158,6 +3159,11 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1005 is item 1139: ``ops_store_raw_masks`` is on, so every new
+    run keeps ``nuclei_raw`` and ``cells_raw`` and the seam rescue can pair
+    a cell moved into its nearest field with the raw nucleus the pairing
+    dropped there. Files stamped before keep it off.
 
     Version 1004 is item 1137's seam owner: under
     ``ops_cross_field_owner_centroid`` is ``'nucleus_linked'`` (item

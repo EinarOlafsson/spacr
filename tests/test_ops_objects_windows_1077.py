@@ -35,14 +35,16 @@ def test_a_killed_well_resumes_from_the_ledger_with_no_npz(
     tables, segmented = reference
     stop = random.Random(1077).randrange(1, segmented)
     with pytest.raises(_Stop):
-        _run(stitched, tmp_path, monkeypatch, model=_CountingModel(stop))
+        _run(stitched, tmp_path, monkeypatch, model=_CountingModel(stop),
+             ops_store_raw_masks=False)  # item 1139: raw masks on by default
     store = tmp_path / "objects_windows" / "A1.ome.zarr"
     entries = _ledger(store / "spacr_commits.jsonl")
     assert len(entries) == stop
     assert all(e["window_key"] and "gain" in e and "area" in e and e["labels"] == ["nuclei_raw"]
                for e in entries)
     assert not _npz(tmp_path)
-    result, model = _run(stitched, tmp_path, monkeypatch)
+    result, model = _run(stitched, tmp_path, monkeypatch,
+                         ops_store_raw_masks=False)
     assert model.calls == segmented - stop
     resumed = result["wells"]["A1"]["objects"]["windows_resumed"]
     assert (resumed["reused"], resumed["computed"]) == (stop, segmented - stop)
@@ -83,7 +85,8 @@ def test_old_npz_windows_still_resume(stitched, reference, tmp_path, monkeypatch
     from spacr.image_store import field_key, read_labels
 
     tables, segmented = reference
-    _run(stitched, tmp_path, monkeypatch, ops_objects_keep_windows=True)
+    _run(stitched, tmp_path, monkeypatch, ops_objects_keep_windows=True,
+         ops_store_raw_masks=False)  # item 1139: raw masks on by default
     folder = tmp_path / "objects_windows" / "A1"
     store = tmp_path / "objects_windows" / "A1.ome.zarr"
     entries = {e["field"]: e for e in _ledger(store / "spacr_commits.jsonl")}
@@ -98,7 +101,8 @@ def test_old_npz_windows_still_resume(stitched, reference, tmp_path, monkeypatch
         (folder / f"w{top}_{left}.done.json").write_text(
             json.dumps({"key": entry["window_key"], "top": top, "left": left}))
     shutil.rmtree(store)
-    result, model = _run(stitched, tmp_path, monkeypatch)
+    result, model = _run(stitched, tmp_path, monkeypatch,
+                         ops_store_raw_masks=False)
     assert model.calls == 0
     assert result["wells"]["A1"]["objects"]["windows_resumed"]["reused"] == segmented
     assert _tables(tmp_path) == tables

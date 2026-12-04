@@ -171,7 +171,9 @@ def test_planted_objects_are_segmented_and_summarised_per_cell(tmp_path,
     assert objects["pathogen"] == sum(PATHOGENS_PER_CELL) + 1
     assert objects["organelle"] == sum(ORGANELLES_PER_CELL)
     saved = _saved_masks(tmp_path, ON)
-    assert set(saved) == {"nuclei", "cells", "pathogen", "organelle"}
+    # Item 1139 (schema 1005): raw masks are kept by default.
+    assert set(saved) == {"nuclei", "cells", "pathogen", "organelle",
+                          "nuclei_raw", "cells_raw"}
     cells = saved["cells"].astype(np.int32)
     table = table.set_index("label")
     for index, centre in enumerate(CENTRES):
@@ -203,7 +205,9 @@ def test_the_default_run_writes_what_it_wrote_before(tmp_path, models):
     report, table, _index = _run(tmp_path, SETTINGS)
     assert not {"pathogen", "organelle"} & set(report["ph_segment"]["objects"])
     assert "objects" not in report["ph_segment"]["seconds"]
-    assert set(_saved_masks(tmp_path, SETTINGS)) == {"nuclei", "cells"}
+    # Item 1139 (schema 1005): raw masks are kept by default.
+    assert set(_saved_masks(tmp_path, SETTINGS)) == {
+        "nuclei", "cells", "nuclei_raw", "cells_raw"}
     mask_options = json.loads((tmp_path / "A1" / "phenotype_masks"
                                / "part_options.json").read_text())
     # Schema 975 (item 1025): the default weights are cpsam_v2, so the
