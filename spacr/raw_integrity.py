@@ -14,6 +14,7 @@ import os
 import re
 import statistics
 import threading
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Iterator, List, Optional, Sequence
@@ -235,3 +236,92 @@ def raw_files_in(folder: str, *, recursive: bool = False) -> List[str]:
         if not recursive:
             break
     return sorted(found)
+
+
+PROGRESS_LOG = logging.getLogger("spacr.raw_integrity.progress")
+
+
+def _file_bytes(paths: Iterable[str]) -> int:
+    """The summed size of ``paths`` in bytes, counting a missing file as 0."""
+    total = 0
+    for path in paths:
+        try:
+            total += os.path.getsize(path)
+        except OSError:
+            continue
+    return total
+
+
+class RawLoadProgress:
+    """One progress line for a loop that reads raw images (item 1145).
+
+    A slow network share can spend hours reading one well without a sign of
+    life; this prints ``label: sites done/total, GB read, MB/s, ETA`` through
+    one logger whenever ``every`` sites or ``interval`` seconds have passed
+    since the last line, whichever comes first. A run that finishes inside
+    the first interval prints nothing at all.
+
+    :param total: sites the loop will read.
+    :param label: what is being read, the start of every line.
+    :param every: sites between lines.
+    :param interval: seconds between lines.
+    :param clock: a monotonic clock in seconds, replaceable for tests.
+    :param emit: a one-argument callable taking the line; the shared logger
+        at INFO level when None.
+    """
+
+    def __init__(self, total: int, label: str = "Loading raw images", *,
+                 every: int = 50, interval: float = 60.0,
+                 clock: Callable[[], float] = time.monotonic,
+                 emit: Optional[Callable[[str], None]] = None) -> None:
+        self.total = int(total)
+        self.label = label
+        self.every = max(1, int(every))
+        self.interval = float(interval)
+        self._clock = clock
+        self._emit = emit or PROGRESS_LOG.info
+        self.done = 0
+        self.bytes = 0
+        self._start = clock()
+        self._last_time = self._start
+        self._last_done = 0
+        self.lines = 0
+
+    def advance(self, nbytes: int = 0, paths: Iterable[str] = (), count: int = 1) -> None:
+        """Record ``count`` sites read and print a line when one is due.
+
+        :param nbytes: bytes read for them.
+        :param paths: files read, whose sizes are added to ``nbytes``.
+        :param count: sites finished.
+        """
+        self.done += int(count)
+        self.bytes += int(nbytes) + _file_bytes(paths)
+        now = self._clock()
+        if (self.done - self._last_done >= self.every
+                or now - self._last_time >= self.interval):
+            self._report(now)
+
+    def _report(self, now: float) -> None:
+        """Print the line for the current counts."""
+        elapsed = max(now - self._start, 1e-9)
+        rate = self.bytes / elapsed / 1e6
+        remaining = max(self.total - self.done, 0)
+        eta = elapsed / self.done * remaining if self.done else 0.0
+        self._emit(
+            f"{self.label}: {self.done}/{self.total} sites, "
+            f"{self.bytes / 1e9:.2f} GB read, {rate:.1f} MB/s, "
+            f"ETA {_clock_text(eta)}")
+        self._last_time = now
+        self._last_done = self.done
+        self.lines += 1
+
+    def finish(self) -> None:
+        """Print the closing line, only when an earlier line was printed."""
+        if self.lines and self.done != self._last_done:
+            self._report(self._clock())
+
+
+def _clock_text(seconds: float) -> str:
+    """``seconds`` as ``H:MM:SS``."""
+    whole = int(round(seconds))
+    return f"{whole // 3600}:{whole % 3600 // 60:02d}:{whole % 60:02d}"

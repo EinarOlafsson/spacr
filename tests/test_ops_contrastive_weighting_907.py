@@ -46,15 +46,19 @@ def test_signal_directions_are_kept_and_noise_directions_weighted_down():
     assert info["nt_guides"] == 40 and info["kbar"] == pytest.approx(4.0)
 
 
-def test_dropping_zero_weights_keeps_every_cosine():
+def test_zero_weight_directions_are_never_returned():
     genes, guides, columns = _screen(seed=1)
-    full, _g, info = contrastive_weighting(genes, guides, columns)
-    kept, _g2, _i = contrastive_weighting(genes, guides, columns, drop_zero=True)
-    a = full.filter(like="w_").to_numpy()
-    b = kept.filter(like="w_").to_numpy()
-    assert b.shape[1] == int((info["weights"] > 0).sum()) < a.shape[1]
-    unit = lambda x: x / np.linalg.norm(x, axis=1, keepdims=True)  # noqa: E731
-    assert np.allclose(unit(a) @ unit(a).T, unit(b) @ unit(b).T, atol=1e-10)
+    rows, _g, info = contrastive_weighting(genes, guides, columns)
+    assert rows.filter(like="w_").shape[1] == int((info["weights"] > 0).sum()) < len(columns)
+
+
+def test_engine_and_tvn_paths_give_identical_weighted_matrices():
+    from spacr import ops_tvn
+    genes, guides, columns = _screen(seed=1)
+    want_genes, want_guides, _i = contrastive_weighting(genes, guides, columns, control_prefix="nontargeting")
+    got_genes, got_guides, _r = ops_tvn._profile_weight(genes, guides, columns, "nontargeting")
+    pd.testing.assert_frame_equal(got_genes, want_genes)
+    pd.testing.assert_frame_equal(got_guides, want_guides)
 
 
 def test_genes_with_few_cells_are_left_out_first():

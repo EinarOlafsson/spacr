@@ -9362,6 +9362,11 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                     reader = FieldStager(None, [s for s in order if s in todo], stage_read,
                                          ahead=overlap_depth + 1, threads=1)
 
+            from .raw_integrity import RawLoadProgress
+
+            load_progress = RawLoadProgress(
+                len(todo), f"ph_segment {plate} {well} raw read")
+
             def load_field(site):
                 """Read one unchanged OPS field once for every segmentation role."""
                 if site not in todo:
@@ -9383,6 +9388,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                     stack = _ph_read_field(files[site], channels, unreadable,
                                            secondary.get(site))
                 seconds["read"] += time.perf_counter() - tick
+                load_progress.advance(paths=files[site].values())
                 failed_fields.extend(_failed_records(
                     "ph_segment", unreadable[before:], site))
                 if stack is None:
@@ -11036,6 +11042,27 @@ def _ph_mitotic_z(settings: Mapping[str, Any]) -> float:
                                  "ops_mitotic_dna_z", 3.0))
 
 
+def _ph_mitotic_rule(settings: Mapping[str, Any]):
+    """``ops_mitotic_rule`` and ``ops_mitotic_term_z`` (item 1146b): ``(rule, terms, thresholds)``."""
+    import json
+
+    from .gene_measurement_compare import mitotic_rule_terms
+    from .qt.i18n import tr
+
+    rule = str(settings.get("ops_mitotic_rule") or "dna_area").strip().lower()
+    terms = mitotic_rule_terms(rule)
+    raw = settings.get("ops_mitotic_term_z")
+    if isinstance(raw, str) and raw.strip():
+        raw = json.loads(raw)
+    thresholds = {str(k): float(v) for k, v in dict(raw or {}).items()}
+    unknown = [k for k in thresholds if k not in terms]
+    if unknown:
+        raise ValueError(tr("ops_mitotic_term_z names {unknown}, which "
+                            "ops_mitotic_rule {rule} does not use",
+                            unknown=unknown, rule=rule))
+    return rule, terms, thresholds
+
+
 def _ph_mitotic_inputs(columns: Sequence[str], settings: Mapping[str, Any]):
     """The columns the mitotic call reads from the phenotype cell tables (item 1136).
 
@@ -11056,6 +11083,11 @@ def _ph_mitotic_inputs(columns: Sequence[str], settings: Mapping[str, Any]):
         dna_column = next((c for c in features if c.startswith("nucleus_")
                            and c.endswith("mean_intensity")), "")
     inputs = [c for c in (dna_column, "nucleus_area") if c and c in columns]
+    _rule, terms, _thresholds = _ph_mitotic_rule(settings)
+    if terms and dna_column:
+        from .gene_measurement_compare import mitotic_term_columns
+        inputs += list(mitotic_term_columns(dna_column, list(columns),
+                                            terms).values())
     model = None
     if settings.get("ops_mitotic_model"):
         from .ops_mitotic import load_mitotic_classifier
@@ -11086,7 +11118,8 @@ def _ph_mitotic(cells, settings: Mapping[str, Any], *, db: str, plate: str,
     (``ops_mitotic_model``, :func:`spacr.ops_mitotic.predict_mitotic`);
     else the DNA rule
     :func:`spacr.gene_measurement_compare.mitotic_calls`
-    (``ops_mitotic_dna_z``). With the analytic flat field the DNA (or the
+    (``ops_mitotic_dna_z``, with the condensation terms of
+    ``ops_mitotic_rule``). With the analytic flat field the DNA (or the
     classifier's features) is corrected first.
 
     :param cells: one row per cell: ``well``, ``site``, ``label``, the
@@ -11149,16 +11182,30 @@ def _ph_mitotic(cells, settings: Mapping[str, Any], *, db: str, plate: str,
             np.asarray(reference, bool)]).to_numpy()
     if not dna_column or dna_column not in cells or "nucleus_area" not in cells:
         return None
-    rule = cells[["well", dna_column, "nucleus_area"]]
-    if gain_columns:
-        from .ops_flatfield import correct_features
+    from .gene_measurement_compare import mitotic_term_columns
 
+    method, terms, thresholds = _ph_mitotic_rule(settings)
+    term_columns = mitotic_term_columns(dna_column, list(cells.columns), terms)
+    read = list(dict.fromkeys([dna_column, *term_columns.values()]))
+    rule = cells[["well", "nucleus_area", *read]]
+    if gain_columns:
+        from .ops_flatfield import correct_features, correction_inputs
+
+        source = cells.reset_index(drop=True)
+        needed = [c for c in correction_inputs(read, list(flat_offsets or {}))
+                  if c not in source]
+        if needed and read_inputs is not None:
+            source = pd.concat([source, read_inputs(needed)], axis=1)
+        corrected = correct_features(source, source, read, flat_offsets)
         rule = rule.copy()
-        rule[dna_column] = correct_features(
-            cells, cells, [dna_column], flat_offsets)[dna_column].to_numpy()
+        for column in read:
+            if column != "nucleus_area":
+                rule[column] = corrected[column].to_numpy()
     return mitotic_calls(rule, dna=dna_column, area="nucleus_area",
                          dna_z=_ph_mitotic_z(settings),
-                         reference=reference).to_numpy()
+                         reference=reference, method=method,
+                         term_z=thresholds,
+                         term_columns=term_columns).to_numpy()
 
 
 def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
