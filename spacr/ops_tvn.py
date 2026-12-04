@@ -211,7 +211,8 @@ def batch_mean_sd(embedding, rows: np.ndarray, batches: np.ndarray, chunk: int =
             if k.any():
                 deviation = (x if k.all() else x[k]) - mean[w]
                 deviation[~np.isfinite(deviation)] = 0.0
-                squares[w] += (deviation ** 2).sum(0)
+                np.square(deviation, out=deviation)
+                squares[w] += deviation.sum(0)
     sd = {}
     for w in names:
         with np.errstate(invalid="ignore", divide="ignore"):
@@ -243,7 +244,7 @@ def _column_mean_sd(values, rows: Optional[np.ndarray] = None, *, zero_sd: str,
 
 
 def _centerscale_by_batch(values: np.ndarray, batches: np.ndarray, *,
-                          method: str = "two_pass", block: int = 65536) -> np.ndarray:
+                          method: str = "two_pass", block: int = 16384) -> np.ndarray:
     """Centre and scale every batch on all of its cells, in place.
 
     :param values: one row per cell; overwritten, in its own dtype.
@@ -257,10 +258,14 @@ def _centerscale_by_batch(values: np.ndarray, batches: np.ndarray, *,
         from sklearn.preprocessing import StandardScaler
 
         for batch in pd.unique(batches):
-            rows = batches == batch
-            values[rows, :] = StandardScaler(copy=False).fit_transform(values[rows, :])
+            index = np.flatnonzero(batches == batch)
+            if len(index) and index[-1] - index[0] + 1 == len(index):
+                view = values[index[0]:index[-1] + 1]
+                StandardScaler(copy=False).fit_transform(view)
+            else:
+                values[index, :] = StandardScaler(copy=False).fit_transform(values[index, :])
         return values
-    mean, sd = batch_mean_sd(values, np.arange(len(values)), batches)
+    mean, sd = batch_mean_sd(values, np.arange(len(values)), batches, int(block))
     for batch in pd.unique(batches):
         index = np.flatnonzero(batches == batch)
         for start in range(0, len(index), int(block)):
@@ -1515,6 +1520,14 @@ def _profile_well(path: str, plate: str, well: str, features: Sequence[str], rec
     return meta, x.to_numpy(), list(x.columns)
 
 
+def _project_float32(pca, x: np.ndarray, rows: int = 50000) -> np.ndarray:
+    """``pca.transform(x)`` in row chunks into a preallocated float32 array."""
+    out = np.empty((len(x), pca.n_components_), dtype=np.float32)
+    for start in range(0, len(x), rows):
+        out[start:start + rows] = pca.transform(x[start:start + rows])
+    return out
+
+
 def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], recipe: Mapping[str, Any],
                        well_statistics: str = "two_pass") -> Tuple[np.ndarray, int]:
     """The per-cell PCA of every well, fitted on a 100,000-cell sample.
@@ -1523,7 +1536,9 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
     in proportion to its size (``default_rng(0)``; every cell when there
     are fewer than 100,000); ``'brieflow'`` samples
     the pooled cells with ``np.random.seed(0)`` and centres and scales by
-    well, as Brieflow's aggregate does. ``'c0'`` scales ``values`` in place.
+    well, as Brieflow's aggregate does. Both recipes centre and scale
+    ``values`` IN PLACE (no copy of a well is made): the caller must not
+    reuse the arrays afterwards.
 
     :returns: ``(components, n_components)``; single precision.
     """
@@ -1541,22 +1556,22 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
             sample_meta.append(metas[i].iloc[k].reset_index(drop=True))
         batches = pd.concat(sample_meta, ignore_index=True)["batch_values"].to_numpy()
         pca = PCA(n_components=0.99).fit(_centerscale_by_batch(
-            np.vstack(sample).copy(), batches, method=well_statistics))
-        parts = [pca.transform(_centerscale_by_batch(
-            x.copy(), m["batch_values"].to_numpy(), method=well_statistics)).astype(np.float32)
+            np.vstack(sample), batches, method=well_statistics))
+        parts = [_project_float32(pca, _centerscale_by_batch(
+            x, m["batch_values"].to_numpy(), method=well_statistics))
                  for x, m in zip(values, metas)]
     else:
         rng = np.random.default_rng(0)
         take = [min(s, int(round(100000 * s / sum(sizes)))) for s in sizes]
         scaled = []
         for x in values:
-            mu, sd = _column_mean_sd(x, zero_sd="exact")
+            mu, sd = _column_mean_sd(x, zero_sd="exact", chunk=16384)
             x -= mu.astype(x.dtype, copy=False)
             x /= sd.astype(x.dtype, copy=False)
             scaled.append(x.astype(np.float32, copy=False))
         pca = PCA(n_components=0.99, random_state=0).fit(
             np.vstack([z[rng.choice(len(z), k, replace=False)] for z, k in zip(scaled, take)]))
-        parts = [pca.transform(z).astype(np.float32) for z in scaled]
+        parts = [_project_float32(pca, z) for z in scaled]
         del scaled
     return np.vstack(parts), int(pca.n_components_)
 
@@ -1620,7 +1635,7 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
 
     :param values: a list of one float array per well, cells by features,
         the same columns in every well. A ``'c0'`` recipe scales them in
-        place, and the list is emptied once the PCA has used them, to free
+        place (both recipes), and the list is emptied once the PCA has used them, to free
         the memory.
     :param metas: one table per well, row for row: ``gene_symbol_0``
         (control genes suffixed ``_<guide>``), ``cell_barcode_0`` and
