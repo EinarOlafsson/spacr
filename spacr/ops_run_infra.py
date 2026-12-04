@@ -1078,6 +1078,7 @@ def inspect_fields(destination: str, well: str, settings: Mapping[str, Any], *,
     :param fields: phenotype fields.
     :param sbs_fields: sequencing fields.
     :returns: ``{"phenotype": [...], "sbs": [...], "seams": [[a, b], ...]}``.
+
     A complete phenotype field (masks, its cell table, and as many rows in
     the well's cell table) has 0 rows to add; a field still to be measured
     has ``rows_to_add`` None, as its cells are not known before it is.
