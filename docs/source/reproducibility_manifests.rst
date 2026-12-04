@@ -319,7 +319,7 @@ default after a higher-numbered item takes the next free number:
   ``ssCell_Crops`` view keeps its old shape. The store view
   ``cell_nucleus`` (``spacr.store.OBJECT_JOIN``) gives every cell with its
   nucleus and cytoplasm features in one row, joined 1:1 on ``plate``,
-  ``field`` and ``object_key``: ``store.open(project).query(table="cell_nucleus")``.
+  ``field`` and ``object_key``: ``store.open(project).cell_nucleus()``.
 
 - 1007 (item 1138, OPS masks inside the image field): the setting
   ``ops_ph_store_layout`` is retired. Every run keeps its phenotype masks as

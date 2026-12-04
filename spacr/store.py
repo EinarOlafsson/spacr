@@ -2564,6 +2564,7 @@ class Store:
             if sql is None:
                 continue
             self._conn.execute(f"CREATE OR REPLACE VIEW {_ident(name)} AS {sql}")
+            self._sources[name] = f"({sql})"
             self._described.pop(name, None)
             self._aliased.add(name)
 
@@ -2581,11 +2582,14 @@ class Store:
         listed; a key held twice in a table is never multiplied, because the
         view keeps the first row of each key there.
         """
-        if not {"cell", "nucleus"} <= set(self._views) or OBJECT_JOIN in self._views:
+        if (not {"cell", "nucleus"} <= set(self._sources)
+                or OBJECT_JOIN in self._views):
             return
+        # The parts are read from their sources, not the views by name, so a
+        # reader that renames or narrows the views (measurement_store) keeps it.
         held = {name: [r[0] for r in self._conn.execute(
-                    f"DESCRIBE SELECT * FROM {_ident(name)}").fetchall()]
-                for name in ("cell", "nucleus", "cytoplasm") if name in self._views}
+                    f"DESCRIBE SELECT * FROM {self._sources[name]}").fetchall()]
+                for name in ("cell", "nucleus", "cytoplasm") if name in self._sources}
         keys = ("plate", "field", "object_key")
         if any(k not in cols for cols in held.values() for k in keys):
             return
@@ -2598,17 +2602,34 @@ class Store:
             extra = [c for c in held[name] if c not in base]
             base |= set(extra)
             sql.extend(f"{alias}.{_ident(c)}" for c in extra)
-            one = (f"(SELECT * FROM {_ident(name)} QUALIFY row_number() OVER "
+            one = (f"(SELECT * FROM {self._sources[name]} QUALIFY row_number() OVER "
                    f"(PARTITION BY {', '.join(_ident(k) for k in keys)}) = 1)")
             joins.append(f"{how} {one} {alias} ON " + " AND ".join(
                 f"c.{_ident(k)} = {alias}.{_ident(k)}" for k in keys))
         self._conn.execute(
             f"CREATE OR REPLACE VIEW {_ident(OBJECT_JOIN)} AS {', '.join(sql)} "
-            f"FROM {_ident('cell')} c {' '.join(joins)}")
+            f"FROM {self._sources['cell']} c {' '.join(joins)}")
+        # A view only: not listed by tables() (it holds no parts of its own),
+        # queried by name like any table.
         self._views = sorted(set(self._views) | {OBJECT_JOIN})
-        self._tables[OBJECT_JOIN] = dict(self._tables.get(
-            "cell", {"sort_by": [], "key_columns": []}))
-        self._alias_tables = self._alias_tables | {OBJECT_JOIN}
+
+    def cell_nucleus(self, where: Optional[str] = None, params=None, *, as_: str = "pandas"):
+        """Every cell with its nucleus (and cytoplasm) features in one row (item 1148).
+
+        The reader of the :data:`OBJECT_JOIN` view: ``cell`` joined 1:1 to
+        ``nucleus`` on ``plate``, ``field`` and ``object_key``, and
+        left-joined to ``cytoplasm`` the same way (:meth:`_object_join`).
+
+        :param where: an optional SQL condition on the joined columns.
+        :param params: its ``?`` parameters.
+        :param as_: ``"pandas"`` or ``"arrow"``.
+        :returns: the joined rows.
+        :raises StoreError: the store holds no cell and nucleus tables.
+        """
+        if OBJECT_JOIN not in self._views:
+            raise StoreError(f"{self.project} holds no cell and nucleus tables to join")
+        return self.sql(f"SELECT * FROM {_ident(OBJECT_JOIN)}"
+                        + (f" WHERE {where}" if where else ""), params, as_=as_)
 
     def _crop_alias(self) -> None:
         """Answer ``ssCell_Crops`` from ``crop_index`` when the store holds no such table (item 1084).
@@ -4413,8 +4434,8 @@ CANONICAL_KEYS = {"object_key": "BIGINT", "object_id": "BIGINT",
 
 #: The view of every cell with its nucleus (and cytoplasm) features in one
 #: row, joined 1:1 on plate, field and ``object_key`` (item 1148;
-#: :meth:`Store._object_join`). Read it like a table:
-#: ``store.open(project).query(table="cell_nucleus")``.
+#: :meth:`Store._object_join`). Read it with :meth:`Store.cell_nucleus`
+#: (``store.open(project).cell_nucleus()``) or in SQL as ``cell_nucleus``.
 OBJECT_JOIN = "cell_nucleus"
 
 #: DuckDB integer types a ``field`` column is read as INTEGER from (item 1148).

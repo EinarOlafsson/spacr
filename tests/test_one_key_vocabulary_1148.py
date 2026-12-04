@@ -85,7 +85,8 @@ def measure_store(tmp_path):
 
 def _check_object_join(opened, cytoplasm):
     """The cell_nucleus view: non-empty, one row per cell, nucleus (and cytoplasm) features beside the cell ones."""
-    joined = opened.query(table=store.OBJECT_JOIN)
+    joined = opened.cell_nucleus()
+    assert store.OBJECT_JOIN not in opened.tables()  # a view, listed nowhere
     cells = opened.query(table="cell")
     assert len(joined) > 0
     keys = ["plate", "field", "object_key"]
