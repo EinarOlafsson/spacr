@@ -1,0 +1,142 @@
+"""Item 1139g: a rescued cell clipped past the measured cut is not a fragment.
+
+A seam rescue (item 1139) keeps only ``cell & ~taken``: the pixels of the
+nearest field no other cell holds. On Home plate A A1 the median rescue
+lost 3.3 % of its area, the worst 49 %, and 28 lost more than 30 %, so
+they were measured as fragments. ``tools/clipped_rescue_bias_1139g.py``
+measured where the clip biases the core features more than measuring the
+same cell in another field does (``_RESCUE_MAX_CLIPPED``). Past it, a
+rescue whose unclipped mask overlaps no owned pixel of the nearest field is
+measured from the unclipped mask (``rescue_unclipped``); otherwise the cell
+stays missed, ``rescue_failed`` ``'clipped_rescue'``. Every rescue records
+``rescue_clipped_fraction``.
+
+Synthetic seam (fields 0 and 1, centres x 100 and 220): a cell M whole in
+field 0 at x 176 (nearer field 1, which missed it), and in field 1 a
+neighbour that covers part of where M lands.
+"""
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+pytest.importorskip("scipy")
+pytest.importorskip("pyarrow")
+
+from spacr import ops_engine
+from tests.test_seam_relink_1139c import NORMAL, _obj, _run
+
+M = _obj((0,), [(100.0, 176.0, 18)], [(100.0, 176.0, 5)])
+
+
+def _dry(tmp_path, objects):
+    """The dry-run owner table and well report of ``objects``."""
+    root = tmp_path / "run"
+    root.mkdir()
+    _run(root, NORMAL + objects)
+    tables = []
+    keep = ops_engine._ph_cross_field_table
+
+    def capture(*args, **kwargs):
+        """Keep the table."""
+        tables.append(keep(*args, **kwargs))
+        return tables[-1]
+
+    ops_engine._ph_cross_field_table = capture
+    try:
+        result = ops_engine.reown_cross_field(str(root), dry_run=True)
+    finally:
+        ops_engine._ph_cross_field_table = keep
+    return tables[-1], result["wells"][0]
+
+
+def _m(table):
+    """The rows of M's physical cell."""
+    copy = table[(table["site"] == 0) & (table["label"] == len(NORMAL) + 1)]
+    return table[table["component"] == copy["component"].iloc[0]]
+
+
+def test_a_slightly_clipped_rescue_is_measured_clipped(tmp_path):
+    owned = _obj((1,), [(100.0, 210.0, 18)], [(100.0, 210.0, 5)])
+    table, well = _dry(tmp_path, [M, owned])
+    mine = _m(table)
+    fraction = float(mine["rescue_clipped_fraction"].iloc[0])
+    assert 0 < fraction < ops_engine._RESCUE_MAX_CLIPPED
+    assert set(mine["owner_status"]) == {"rescued"}
+    assert not mine["rescue_unclipped"].any()
+    owner = mine[mine["is_owner"]]
+    assert owner["site"].tolist() == [1]
+    full = np.sum(np.hypot(*np.mgrid[-18:19, -18:19]) <= 18)
+    assert float(owner["area"].iloc[0]) == pytest.approx(
+        full * (1 - fraction), abs=3)
+
+
+def test_past_the_cut_on_an_owned_cell_the_cell_stays_missed(tmp_path):
+    owned = _obj((1,), [(100.0, 194.0, 18)], [(100.0, 207.0, 5)])
+    table, well = _dry(tmp_path, [M, owned])
+    mine = _m(table)
+    assert float(mine["rescue_clipped_fraction"].iloc[0]) > \
+        ops_engine._RESCUE_MAX_CLIPPED
+    assert set(mine["owner_status"]) == {"nearest_missed"}
+    assert set(mine["rescue_failed"]) == {"clipped_rescue"}
+    assert well["clipped_rescue"] == 1
+    assert well["still_missed_reasons"] == {"clipped_rescue": 1}
+    assert ops_engine._ph_owned_farther(table).empty
+
+
+def test_past_the_cut_on_unowned_pixels_the_unclipped_mask_is_measured(
+        tmp_path):
+    neighbour = _obj((0, 1), {0: [(100.0, 146.0, 6)],
+                              1: [(100.0, 146.0, 27)]},
+                     [(100.0, 146.0, 5)])
+    table, well = _dry(tmp_path, [M, neighbour])
+    there = table[(table["site"] == 1)]
+    big = there[there["well_x"].between(140, 152)]
+    assert not big["is_owner"].any(), "the neighbour is owned in field 0"
+    mine = _m(table)
+    assert float(mine["rescue_clipped_fraction"].iloc[0]) > \
+        ops_engine._RESCUE_MAX_CLIPPED
+    assert set(mine["owner_status"]) == {"rescued"}
+    assert mine["rescue_unclipped"].all()
+    owner = mine[mine["is_owner"]]
+    full = np.pi * 18 ** 2
+    assert float(owner["area"].iloc[0]) == pytest.approx(full, rel=0.05)
+    assert well["rescued_unclipped"] == 1
+
+
+def test_cells_not_rescued_record_no_clip(tmp_path):
+    table, _well = _dry(tmp_path, [])
+    assert table["rescue_clipped_fraction"].isna().all()
+    assert not table["rescue_unclipped"].any()
+
+
+def _tool():
+    """``tools/clipped_rescue_bias_1139g.py`` as a module."""
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location(
+        "bias_1139g", Path(__file__).parents[1] / "tools"
+        / "clipped_rescue_bias_1139g.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_tool_clips_the_asked_share_and_finds_the_crossing():
+    tool = _tool()
+    yy, xx = np.mgrid[:60, :60]
+    disk = np.hypot(yy - 30, xx - 30) <= 20
+    for fraction in (0.1, 0.3, 0.5):
+        kept, _cut = tool.half_plane_clip(disk, fraction, 0.7)
+        assert 1 - kept.sum() / disk.sum() == pytest.approx(fraction, abs=0.02)
+    errors = tool.cell_error([[100.0, 1.0, 5.0]], [[90.0, 1.0, 5.5]])
+    assert errors[0] == pytest.approx(np.median([10 / 95, 0.0, 0.5 / 5.25]))
+    import pandas as pd
+
+    points = pd.DataFrame({"clipped_fraction": [0.05, 0.1, 0.2, 0.3],
+                           "error": [0.02, 0.04, 0.08, 0.12]})
+    rows, cut = tool.find_cut(points, 0.06,
+                              np.array([0.0, 0.075, 0.15, 0.25, 1.0]))
+    assert [r["cells"] for r in rows] == [1, 1, 1, 1]
+    assert cut == pytest.approx(0.15)
