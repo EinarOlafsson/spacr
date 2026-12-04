@@ -238,7 +238,7 @@ def test_the_streamed_tables_hold_the_whole_well_rows_in_their_dtypes(built):
         cell_parts = [f["path"] for f in opened._files
                       if f["table_name"] == "cell" and "well=A1" in f["path"]]
     assert len(cell_parts) == 1
-    raw = pq.read_table(os.path.join(folder, cell_parts[0]))
+    raw = pq.read_table(os.path.join(folder, cell_parts[0]), partitioning=None)
     keys_in_order = raw.column("object_key").to_numpy()
     assert np.all(np.diff(keys_in_order) > 0)
 
@@ -391,7 +391,7 @@ def test_float16_reads_back_identically_through_duckdb_pyarrow_and_pandas(
         f"SELECT x FROM read_parquet('{path}')").fetchnumpy()["x"]
     through_duckdb = np.ma.filled(np.ma.asarray(through_duckdb, np.float32),
                                   np.nan)
-    through_arrow = pq.read_table(path).column("x").to_numpy().astype(np.float32)
+    through_arrow = pq.read_table(path, partitioning=None).column("x").to_numpy().astype(np.float32)
     through_pandas = pd.read_parquet(path)["x"].to_numpy().astype(np.float32)
     for got in (through_duckdb, through_arrow, through_pandas):
         assert np.array_equal(np.asarray(got, np.float32), expected,

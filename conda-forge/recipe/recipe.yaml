@@ -76,16 +76,16 @@ requirements:
     - psutil >=5.9.8,<8
     - gputil >=1.4.0,<2.0
     - nvidia-ml-py >=11.450.51,<14
-    - pytables >=3.8.0,<4.0
+    - pytables >=3.9.0,<4.0
     - fastremap >=1.14.1
     - tqdm >=4.65.0
     - requests >=2.28,<3.0
     - paramiko >=3.5,<5
-    - joblib >=1.2,<2.0
+    - joblib >=1.4.2,<2.0
     - cloudpickle >=3.1.2,<4
     - natsort >=8.0,<9.0
     - mpmath >=1.3,<2
-    - vispy >=0.14,<1.0
+    - vispy >=0.14.1,<1.0
     - pyopengl >=3.1.7,<4
     - ipython >=8.18.1,<10
     - ipywidgets >=8.1.2,<9.0
@@ -94,7 +94,7 @@ requirements:
     # This package exposes spacr-qt, so declare the GUI extra directly instead
     # of relying on a scientific dependency to choose a Qt binding for us.
     - pyside6 >=6.6,<7
-    - qtawesome >=1.3,<2
+    - qtawesome >=1.3.1,<2
     # The interactive plots. spacr/qt/widgets/fast_plots.py is the volcano,
     # the Q-Q, the p-histogram, the control panel and the guide-agreement
     # plot; without this, opening any module raises out of the screen factory.

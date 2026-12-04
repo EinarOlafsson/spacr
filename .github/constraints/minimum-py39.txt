@@ -1,4 +1,20 @@
-# Lowest-supported direct dependency profile for CPython 3.9 on Linux.
+# Lowest-supported direct dependency profile for CPython 3.10 on Linux.
+#
+# The file keeps its py39 name because .github/workflows/tests.yml names it
+# and workflow edits are pushed separately; 3.10 has been the floor since
+# fdb987d730, so every pin below is the floor ON 3.10. Floors raised for that
+# move, each the first release that installs beside the others on 3.10:
+# vispy 0.14.1 (every napari needs it), mahotas 1.4.19 (the 3.10 core floor),
+# joblib 1.4.2 (pyfixest), qtawesome 1.3.1 (ultrack), tables 3.9.0 (ultrack
+# needs blosc2>=2.2, tables 3.8 caps it at 2.0), fsspec/gcsfs/s3fs 2023.5.0
+# (huggingface-hub 0.25), jax 0.4.14 (numpyro 0.13), threadpoolctl 3.1.0
+# (scikit-learn 1.6), rdkit 2023.3.1 and trackastra 0.5.2 (the first
+# published releases), and pyarrow 21.0.0 (the first with the half-float
+# cast and is_finite kernels spacr.store writes float16 columns with),
+# duckdb 1.3.0 (spacr.store sets parquet_metadata_cache, new in 1.2, and
+# 1.2 returns float16 Parquet columns as object arrays), zarr 2.18.0 and
+# numcodecs 0.13.0 (geff, through trackastra), botocore 1.29.76 (the one
+# release aiobotocore 2.5 accepts, through s3fs 2023.5.0).
 #
 # This file is what makes setup.py's lower bounds real. A floor nothing
 # installs is a promise nothing keeps, so the "Minimum dependencies" job in
@@ -105,16 +121,16 @@ psutil==5.9.8
 packaging==21.3
 gputil==1.4.0
 nvidia-ml-py==11.450.51
-tables==3.8.0
+tables==3.9.0
 fastremap==1.14.1
 tqdm==4.65.0
 requests==2.28.0
 paramiko==3.5
-joblib==1.2.0
+joblib==1.4.2
 cloudpickle==3.1.2
 natsort==8.0.0
 mpmath==1.3.0
-vispy==0.14.0
+vispy==0.14.1
 PyOpenGL==3.1.7
 IPython==8.18.1
 ipywidgets==8.1.2
@@ -123,7 +139,7 @@ protobuf==6.31.1
 
 # Extras installed by the minimum CI job.
 PySide6==6.6.0
-qtawesome==1.3.0
+qtawesome==1.3.1
 pyqtgraph==0.13.3
 # A `dev` extra: the outside reference the Welch ANOVA cross-check runs
 # against. Pinned at the floor here so the minimum job actually RUNS that
@@ -141,7 +157,7 @@ tomli==2.0.0
 docutils==0.20.1
 markdown-it-py==2.2
 readme-renderer==43
-pyarrow==14.0.2
+pyarrow==21.0.0
 ruff==0.9.0
 mypy==1.11.0
 xenon==0.9.0
@@ -159,5 +175,45 @@ nbconvert==7.16.5
 sphinx==7.2.6
 coverage==7.10.6
 pytest-cov==7.0.0
-mahotas==1.4.13
+mahotas==1.4.19
 torchcam==0.4.0
+
+# Direct dependencies declared for Python 3.10 and newer, pinned at their
+# floors now that 3.10 is the floor this job runs (fdb987d730).
+adlfs==2023.1
+aiohttp==3.8
+anndata==0.10
+botocore==1.29.76
+catboost==1.2
+duckdb==1.3.0
+faiss-cpu==1.7.4
+fsspec==2023.5.0
+gcsfs==2023.5.0
+glum==3.1.2
+gpytorch==1.11
+jax==0.4.14
+keyring==23.0
+liffile==2025.1.25
+lightgbm==4.0
+moderngl==5.12
+mrcfile==1.5
+napari==0.5
+nd2==0.10
+numcodecs==0.13.0
+numpyro==0.13
+pdfplumber==0.11
+piper-tts==1.2
+psycopg==3.1
+pycromanager==0.28
+pyfixest==0.40.1
+pymc==5.10
+rdkit==2023.3.1
+s3fs==2023.5.0
+samcell==1.2
+threadpoolctl==3.1.0
+timm==0.9
+trackastra==0.5.2
+transformers==4.40
+ultrack==0.6
+wgpu==0.25
+zarr==2.18.0

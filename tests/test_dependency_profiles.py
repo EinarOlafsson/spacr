@@ -76,8 +76,8 @@ def _applies_to_minimum_job(requirement: Requirement) -> bool:
         return True
     environment = default_environment()
     environment.update(
-        python_version="3.9",
-        python_full_version="3.9.25",
+        python_version="3.10",
+        python_full_version="3.10.21",
         platform_system="Linux",
         sys_platform="linux",
     )
