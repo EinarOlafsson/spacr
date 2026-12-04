@@ -18,8 +18,14 @@ PLATE = "P1"
 
 
 def build(root, *, rows=5, cols=8, side=800, step=640, spacing=36.0,
-          drop_every=3, seed=0):
-    """Write the run and own it; returns ``(settings, report)``."""
+          drop_every=3, seed=0, bare_every=0, shift_every=0):
+    """Write the run and own it; returns ``(settings, report, lost)``.
+
+    ``bare_every`` (item 1139e): every such lost cell loses its raw nucleus
+    too in the nearest field (a ``'no_copy'`` cell). ``shift_every``: every
+    such seam cell that is not lost keeps its nearest-field copy, stored
+    40 px off, so the copies are not linked (a relink case).
+    """
     rng = np.random.default_rng(seed)
     root.mkdir(parents=True, exist_ok=True)
     db = str(root / "measurements.db")
@@ -52,6 +58,9 @@ def build(root, *, rows=5, cols=8, side=800, step=640, spacing=36.0,
                  if oy + 14 <= y < oy + side - 14 and ox + 14 <= x < ox + side - 14]
                 for y, x in centres]
     seam = [i for i, fields in enumerate(covering) if len(fields) > 1]
+    bare = set(seam[::drop_every][::bare_every]) if bare_every else set()
+    shifted = ({i: int(nearest[i]) for i in seam[1::drop_every][::shift_every]
+                if int(nearest[i]) in covering[i]} if shift_every else {})
     lost = {i: int(nearest[i]) for i in seam[::drop_every]
             if int(nearest[i]) in covering[i]}
     folder = root / "A1" / "phenotype_masks"
@@ -71,13 +80,15 @@ def build(root, *, rows=5, cols=8, side=800, step=640, spacing=36.0,
             disk = np.hypot(yy - r, xx - c)
             label += 1
             raw_box = raw[top:top + 27, left:left + 27]
-            raw_box[disk <= 5] = label
+            if not (i in bare and lost.get(i) == site):
+                raw_box[disk <= 5] = label
             if lost.get(i) == site:
                 continue
             cells[top:top + 27, left:left + 27][disk <= 12] = label
             nuclei[top:top + 27, left:left + 27][disk <= 5] = label
             table.append({"plate": PLATE, "well": "A1", "site": site,
-                          "label": label, "centroid_row": r,
+                          "label": label, "centroid_row": r + (
+                              40.0 if shifted.get(i) == site else 0.0),
                           "centroid_col": c, "touches_field_edge": False,
                           "nucleus_touches_field_edge": False})
         np.savez_compressed(folder / f"site-{site}.npz", cells=cells,

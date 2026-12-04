@@ -1,0 +1,55 @@
+{
+ "cells": 5552,
+ "cells_cut_everywhere": 0,
+ "cells_cut_single": 0,
+ "cells_merged": 0,
+ "cells_nearest_missed": 9,
+ "cells_owned": 3448,
+ "cells_owned_by_a_farther_field": 9,
+ "cells_owned_by_fallback": 9,
+ "cells_relinked": 269,
+ "cells_rescued": 558,
+ "cells_split_in_source": 0,
+ "cells_with_copies": 2376,
+ "cells_without_owner": 0,
+ "components_with_two_copies_in_one_field": 0,
+ "edges_refused_two_copies_in_one_field": 201,
+ "merged_excluded": 0,
+ "merged_kept": 0,
+ "nearest_missed_before": 704,
+ "nearest_missed_cellless_nucleus": 279,
+ "nearest_missed_cut": 0,
+ "nearest_missed_evidence": {
+  "checked": 567,
+  "none": 0,
+  "nuclei_raw": 12,
+  "paired_masks": 0,
+  "undecided": 0
+ },
+ "nearest_missed_no_copy": 557,
+ "nearest_missed_outcomes": {
+  "cellless_nucleus": {
+   "rescued": 279
+  },
+  "no_copy": {
+   "relinked": 269,
+   "rescued": 279,
+   "still_missed_overlaps_cell": 9
+  }
+ },
+ "no_copy_truly_unsegmented": 279,
+ "non_owner_copies": 1268,
+ "owned_cells": 4284,
+ "owners_changed": 558,
+ "physical_cells": 4284,
+ "plate": "P1",
+ "relinked": 269,
+ "rescued": 558,
+ "split_in_source": 0,
+ "still_missed": 9,
+ "still_missed_reasons": {
+  "overlaps_cell": 9
+ },
+ "summary": "P1/A1: 4284 cells; owned 3448, cut_single 0, cut_everywhere 0, nearest_missed 9 (cut 0, no_copy 557, cellless_nucleus 279); rescue: before 704, relinked 269, split_in_source 0, merged excluded 0 (kept 0), rescued 558, still_missed 9 {'overlaps_cell': 9}; outcomes {'cellless_nucleus': {'rescued': 279}, 'no_copy': {'relinked': 269, 'rescued': 279, 'still_missed_overlaps_cell': 9}}, no_copy truly unsegmented 279; cellless check read 12 fields with nuclei_raw, 0 with paired masks only, 0 without masks; 0 cells undecided",
+ "well": "A1"
+}

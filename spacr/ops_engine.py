@@ -9362,6 +9362,11 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                     reader = FieldStager(None, [s for s in order if s in todo], stage_read,
                                          ahead=overlap_depth + 1, threads=1)
 
+            from .raw_integrity import RawLoadProgress
+
+            load_progress = RawLoadProgress(
+                len(todo), f"ph_segment {plate} {well} raw read")
+
             def load_field(site):
                 """Read one unchanged OPS field once for every segmentation role."""
                 if site not in todo:
@@ -9383,6 +9388,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                     stack = _ph_read_field(files[site], channels, unreadable,
                                            secondary.get(site))
                 seconds["read"] += time.perf_counter() - tick
+                load_progress.advance(paths=files[site].values())
                 failed_fields.extend(_failed_records(
                     "ph_segment", unreadable[before:], site))
                 if stack is None:
@@ -15342,7 +15348,7 @@ def _ph_nucleus_cellless(nuclei: np.ndarray, cells: np.ndarray,
 
 def _ph_cellless_probe(destination: str, plate: str, well: str,
                        settings: Mapping[str, Any], transforms: Mapping[int, Any],
-                       radius: float):
+                       radius: float, labels: Optional["_PhLabelWindows"] = None):
     """A ``probe`` for :func:`spacr.ops_merge._mark_cellless_nucleus` from the
     stored phenotype masks of one well (item 1139, stage A).
 
@@ -15357,58 +15363,87 @@ def _ph_cellless_probe(destination: str, plate: str, well: str,
     nowhere, so from paired masks alone a point without a nucleus is
     undecided (None), not False.
 
+    Item 1139e: the masks come through ``labels`` (:func:`_ph_label_reader`),
+    only the nucleus image used (``nuclei_raw`` when the field has it, else
+    ``nuclei``) and ``cells``, and the answer of each field point is kept
+    in ``labels.probed``: a point asked again (the relink pass names the
+    owners twice) is not read again. A field read here has its highest
+    label taken too (:meth:`_PhLabelWindows.top_label`), so the rescue,
+    which numbers its cells from it, does not read the field whole again.
+
     :param destination: the run folder.
     :param plate: the plate name.
     :param well: the well name.
     :param settings: read for the mask layout (:func:`_ph_mask_paths`).
     :param transforms: ``{site: field-to-well transform}``.
     :param radius: the search radius, in field pixels.
+    :param labels: the well's label reader; a new one when None.
     :returns: ``(probe, evidence)``; ``probe(site, points)`` gives True,
         False or None per point; ``evidence`` counts the fields read by
         what they held: ``nuclei_raw``, ``paired_masks`` (no raw masks) and
-        ``none`` (no masks).
+        ``none`` (no masks). ``probe.plan(sites)`` names the fields about
+        to be asked, so the ones not asked before are read ahead.
     """
-    try:
-        paths = _ph_mask_paths(destination, plate, well, settings)
-    except (OSError, ValueError, KeyError):
-        paths = {}
+    reader = labels if labels is not None else _ph_label_reader(
+        destination, plate, well, settings)
     evidence = {"nuclei_raw": 0, "paired_masks": 0, "none": 0}
 
     def probe(site: int, points):
         """Per well point: True where field ``site`` holds a nucleus without
         a cell; with raw masks False where it holds none or a paired one;
         None where its stored masks cannot tell (paired masks only)."""
-        path = paths.get(int(site))
-        masks = (_ph_read_labels(path, ("nuclei_raw", "nuclei", "cells"))
-                 if path is not None and int(site) in transforms else {})
-        nuclei = masks.get("nuclei_raw", masks.get("nuclei"))
-        cells = masks.get("cells")
-        if nuclei is None or cells is None:
+        site = int(site)
+        names = (reader.names(site) if site in reader.paths
+                 and site in transforms else set())
+        raw = "nuclei_raw" in names
+        kind = "nuclei_raw" if raw else "nuclei"
+        if kind not in names or "cells" not in names:
             evidence["none"] += 1
             return None
-        raw = "nuclei_raw" in masks
         evidence["nuclei_raw" if raw else "paired_masks"] += 1
         local = _ph_to_field(np.asarray(points, float).reshape(-1, 2),
-                             transforms[int(site)])
+                             transforms[site])
+        known = reader.probed.setdefault((site, float(radius)), {})
         found = np.full(len(local), False if raw else None, object)
+        nuclei = cells = None
         for index, point in enumerate(local):
             if not np.isfinite(point).all():
                 found[index] = None
                 continue
-            label = _ph_nucleus_near(nuclei, point, radius)
-            if not label:
-                continue
-            alone = _ph_nucleus_cellless(nuclei, cells, label)
-            found[index] = True if alone else (False if raw else None)
+            key = point.tobytes()
+            if key not in known:
+                if nuclei is None:
+                    nuclei = _ph_plane(reader.whole(site, kind))
+                    cells = _ph_plane(reader.whole(site, "cells"))
+                    reader.top_label(site)
+                label = _ph_nucleus_near(nuclei, point, radius)
+                value = False if raw else None
+                if label:
+                    alone = _ph_nucleus_cellless(nuclei, cells, label)
+                    value = True if alone else (False if raw else None)
+                known[key] = value
+            found[index] = known[key]
         return found
 
+    def plan(sites) -> None:
+        """Read ahead the fields of ``sites`` not asked about before."""
+        reader.plan([int(s) for s in sites
+                     if (int(s), float(radius)) not in reader.probed])
+
+    probe.plan = plan
     return probe, evidence
+
+
+def _ph_plane(array: np.ndarray) -> np.ndarray:
+    """A label image as its 2-D plane (leading axes of length 1 dropped)."""
+    return array.reshape(array.shape[-2:]) if array.ndim > 2 else array
 
 
 def _ph_flag_cellless_nearest(cells, destination: str, plate: str, well: str,
                               options: Mapping[str, Any],
                               transforms: Mapping[int, Any],
-                              settings: Mapping[str, Any]) -> None:
+                              settings: Mapping[str, Any],
+                              labels: Optional["_PhLabelWindows"] = None) -> None:
     """Refine the ``'no_copy'`` nearest-missed cells of one well to
     ``'cellless_nucleus'`` from its stored masks (item 1139, stage A).
 
@@ -15429,13 +15464,18 @@ def _ph_flag_cellless_nearest(cells, destination: str, plate: str, well: str,
     :param transforms: ``{site: field-to-well transform}`` of every placed
         field.
     :param settings: the OPS settings, read for the mask layout.
+    :param labels: the well's label reader (:func:`_ph_label_reader`), shared
+        with the seam rescue; a new one when None.
     """
     from .ops_merge import _mark_cellless_nucleus
 
     if "nearest_missed_reason" not in cells:
         return
     probe, evidence = _ph_cellless_probe(destination, plate, well, settings,
-                                         transforms, options["radius"])
+                                         transforms, options["radius"],
+                                         labels=labels)
+    asked = cells.loc[cells["nearest_missed_reason"].eq("no_copy")]
+    probe.plan(sorted(asked["nearest_field"].dropna().astype(int).unique()))
     _mark_cellless_nucleus(cells, probe, options["centroid"])
     cells.attrs["nearest_missed_evidence"] = {
         **evidence, **cells.attrs.pop("nearest_missed_probe", {})}
@@ -15538,8 +15578,11 @@ def _ph_transfer_mask(source: np.ndarray, source_transform, target_transform,
     return out, inside
 
 
+_PH_LABEL_PREFETCH = 2
+
+
 class _PhLabelWindows:
-    """Bounded reads of a well's phenotype label images (item 1139d).
+    """Bounded reads of a well's phenotype label images (items 1139d, 1139e).
 
     The seam rescue reads label images around one cell at a time. An
     OME-Zarr field (the masks folder or the plate store, item 1138 names
@@ -15548,18 +15591,46 @@ class _PhLabelWindows:
     are held. Memory is bounded by the field size, never the well size:
     before item 1139d every field the rescue touched stayed in memory.
 
+    Item 1139e: one reader serves a whole well, the cellless check and both
+    rescue passes, so a field is read once where it was read up to 14
+    times. Whole label images (:meth:`whole`) go through one
+    :class:`spacr.image_store.LabelCache` holding ``prefetch`` +
+    :attr:`FIELDS_HELD` fields;
+    a window of a held image is cut from it, not read again. The fields
+    named by :meth:`plan` are read ``prefetch`` ahead on as many threads.
+    The highest label of a field (:meth:`top_label`) and the cellless
+    answers (:attr:`probed`) are kept for the well.
+
     :param paths: ``{site: mask path}`` (:func:`_ph_mask_paths`).
     :param keep: NPZ fields held at once.
+    :param prefetch: fields read ahead (``ops_label_prefetch``).
+
+    ``FIELDS_HELD`` is the number of fields of whole label images held
+    besides the ones read ahead.
     """
 
     NAMES = ("cells", "nuclei", "cells_raw", "nuclei_raw")
 
-    def __init__(self, paths: Mapping[int, str], keep: int = 2):
+    FIELDS_HELD = 2
+
+    def __init__(self, paths: Mapping[int, str], keep: int = 2,
+                 prefetch: int = 0):
         from collections import OrderedDict
 
         self.paths = dict(paths)
         self.keep = int(keep)
+        self.prefetch = max(int(prefetch), 0)
         self.held: "OrderedDict[int, Dict[str, Any]]" = OrderedDict()
+        self.cache = None
+        self.tops: Dict[int, int] = {}
+        self.probed: Dict[Any, Dict[bytes, Any]] = {}
+        self.order: list = []
+        self.place: Dict[int, int] = {}
+
+    def close(self) -> None:
+        """Stop the prefetch threads."""
+        if self.cache is not None:
+            self.cache.close()
 
     def _arrays(self, site: int) -> Dict[str, Any]:
         """The field's label arrays: numpy for NPZ, opened zarr otherwise."""
@@ -15593,20 +15664,94 @@ class _PhLabelWindows:
         array = self._arrays(site)["cells"]
         return int(array.shape[-2]), int(array.shape[-1])
 
+    def _load(self, key) -> Optional[np.ndarray]:
+        """One whole label image, read on any thread; None when missing."""
+        site, name = key
+        path = self.paths.get(int(site))
+        if path is None:
+            return None
+        if os.path.isfile(path):
+            return _ph_read_labels(path, (name,)).get(name)
+        array = _ph_open_labels(path, (name,)).get(name)
+        return None if array is None else np.asarray(array)
+
+    def _cache(self, site: int):
+        """The well's label cache, sized on first use to ``prefetch`` +
+        :attr:`FIELDS_HELD` fields of ``site``'s size."""
+        if self.cache is None:
+            from .image_store import LabelCache
+
+            field = sum(int(np.prod(a.shape)) * np.dtype(a.dtype).itemsize
+                        for a in self._arrays(site).values())
+            self.cache = LabelCache(max((self.prefetch + self.FIELDS_HELD)
+                                        * field, 1),
+                                    reader=self._load, workers=self.prefetch)
+        return self.cache
+
+    def plan(self, sites: Sequence[int]) -> None:
+        """The fields about to be read whole, in order: reading one starts
+        reading the next ``prefetch`` (every label image of each)."""
+        self.order = [int(s) for s in sites]
+        self.place = {s: i for i, s in reversed(list(enumerate(self.order)))}
+
+    def whole(self, site: int, name: str) -> Optional[np.ndarray]:
+        """The whole label image ``name`` of the field, read once per well
+        while held (an NPZ field: its held arrays)."""
+        site = int(site)
+        arrays = self._arrays(site)
+        if name not in arrays:
+            return None
+        if isinstance(arrays[name], np.ndarray):
+            return arrays[name]
+        cache = self._cache(site)
+        at = self.place.get(site)
+        if at is not None and self.prefetch:
+            cache.prefetch([(s, n) for s in self.order[at + 1:at + 1
+                                                       + self.prefetch]
+                            for n in self.NAMES])
+        return cache.get((site, name))
+
     def window(self, site: int, name: str, box) -> np.ndarray:
         """``name`` in ``box`` ``(y0, y1, x0, x1)``, clipped to the field."""
-        array = self._arrays(site)[name]
+        site = int(site)
         y0, y1, x0, x1 = (int(v) for v in box)
-        part = np.asarray(array[..., y0:y1, x0:x1])
+        held = None if self.cache is None else self.cache.held((site, name))
+        if held is not None:
+            part = np.array(held[..., y0:y1, x0:x1])
+        else:
+            array = self._arrays(site)[name]
+            part = np.asarray(array[..., y0:y1, x0:x1])
         return part.reshape(part.shape[-2:])
 
     def top_label(self, site: int) -> int:
-        """The highest label of any of the field's label images, read one at a time."""
-        top = 0
-        for name in self.names(site):
-            array = self._arrays(site)[name]
-            top = max(top, int(np.max(np.asarray(array))) if array.size else 0)
-        return top
+        """The highest label of any of the field's label images, read one
+        at a time and kept for the well."""
+        site = int(site)
+        if site not in self.tops:
+            top = 0
+            for name in self.names(site):
+                array = self.whole(site, name)
+                top = max(top, int(np.max(array)) if array.size else 0)
+            self.tops[site] = top
+        return self.tops[site]
+
+
+def _ph_label_reader(destination: str, plate: str, well: str,
+                     settings: Mapping[str, Any]) -> _PhLabelWindows:
+    """The one label reader of a well's cellless check and seam rescue
+    (item 1139e): the masks of :func:`_ph_mask_paths` (none when they cannot
+    be listed) and ``ops_label_prefetch`` fields read ahead, on as many
+    threads (``_PH_LABEL_PREFETCH``, 2, when the setting is not set: kept
+    low so a shared NAS is not flooded)."""
+    try:
+        paths = _ph_mask_paths(destination, plate, well, settings)
+    except (OSError, ValueError, KeyError):
+        paths = {}
+    prefetch = int(_setting_number(settings.get("ops_label_prefetch"),
+                                   "ops_label_prefetch", _PH_LABEL_PREFETCH))
+    if prefetch < 0:
+        raise ValueError(f"ops_label_prefetch must be 0 or more; got {prefetch}")
+    return _PhLabelWindows(paths, prefetch=prefetch)
 
 
 def _ph_open_labels(path: str, names: Sequence[str]) -> Dict[str, Any]:
@@ -15753,7 +15898,10 @@ _RESCUE_FAILURES = ("outside_nearest_field", "no_masks", "no_nucleus",
 def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                        settings: Mapping[str, Any],
                        transforms: Mapping[int, Any], radius: float, *,
-                       dry_run: bool = False, relink: bool = False):
+                       dry_run: bool = False, relink: bool = False,
+                       labels: Optional[_PhLabelWindows] = None,
+                       centres: Optional[Mapping[int, Any]] = None,
+                       centroid: str = "nucleus_linked"):
     """Give every nearest-missed cell to its nearest field (item 1139, stage B).
 
     For each physical cell with ``owner_status`` ``'nearest_missed'``
@@ -15796,6 +15944,15 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
         refusing them: when the moved mask mostly lands on one cell of the
         nearest field (:func:`_ph_overlap_kind` ``'relink'``) the pair is
         listed in ``counts["relink_edges"]`` for :func:`_ph_rescue_and_check`.
+        Such a pass only lists: it returns before planning the rescued
+        labels (item 1139e: nothing it would plan is used).
+    :param labels: the well's label reader (:func:`_ph_label_reader`); a new
+        one when None.
+    :param centres: ``{site: (y, x)}`` well centre of every field, and
+    :param centroid: the centroid rule: with them the pieces of a merged
+        cell are given to their nearest field (:func:`_ph_split_pieces`,
+        item 1139f), a piece without a whole copy there rescued into it as
+        above; ``counts["split_pieces_fixed"]`` lists them.
         Either way a cell of the nearest field that spans two or more cells
         of the source field (``'merged'``) is handled by
         :func:`_ph_split_merged`: it never owns while a constituent has a
@@ -15823,11 +15980,9 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     counts["nearest_missed_before"] = int(missed["component"].nunique())
     if missed.empty:
         return cells, counts
-    try:
-        paths = _ph_mask_paths(destination, plate, well, settings)
-    except (OSError, ValueError, KeyError):
-        paths = {}
-    reader = _PhLabelWindows(paths)
+    reader = labels if labels is not None else _ph_label_reader(
+        destination, plate, well, settings)
+    paths = reader.paths
     margin = int(max(4 * radius, 64))
 
     from .ops_merge import _linked_centroids
@@ -15841,6 +15996,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     unsegmented: set = set()
     missed = missed.sort_values(["nearest_field", "site", "owner_label"],
                                 kind="mergesort")
+    if not relink:
+        reader.plan(pd.unique(missed["nearest_field"].astype(int)))
 
     def source_window(site: int, label: int, point):
         """The source cell's mask and origin: a window grown until the cell
@@ -15861,29 +16018,34 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                 return mask, box
             half *= 2
 
-    for row in missed.itertuples(index=False):
-        component = int(row.component)
-        target, source = int(row.nearest_field), int(row.site)
-        label = int(row.label)
+    def plan(component: int, target: int, source: int, label: int,
+             well_y: float, well_x: float, reason, free=None) -> None:
+        """Plan the rescue of one copy into ``target``, or record why not.
+
+        ``free``: for a split piece (item 1139f), the labels of ``target``
+        whose pixels are not taken (merged copies that own nothing); a cell
+        a piece lands on is never recorded as merged again."""
         if ("cells" not in reader.names(target)
                 or "cells" not in reader.names(source)
                 or target not in transforms or source not in transforms):
             failed[component] = "no_masks"
-            continue
+            return
         shape = reader.shape(target)
-        here_point = _ph_to_field(np.array([[row.well_y, row.well_x]], float),
+        if not relink:
+            reader.top_label(target)
+        here_point = _ph_to_field(np.array([[well_y, well_x]], float),
                                   transforms[source])[0]
         if not np.isfinite(here_point).all():
             here_point = np.array(reader.shape(source), float) / 2
         mask, sbox = source_window(source, label, here_point)
         if not mask.any():
             failed[component] = "no_masks"
-            continue
+            return
         box, moved, inside = _ph_transfer_window(
             mask, sbox[::2], transforms[source], transforms[target], shape)
         if box is None or not inside or not moved.any():
             failed[component] = "outside_nearest_field"
-            continue
+            return
         wbox = (max(box[0] - margin, 0), min(box[1] + margin, shape[0]),
                 max(box[2] - margin, 0), min(box[3] + margin, shape[1]))
         origin = (wbox[0], wbox[2])
@@ -15909,7 +16071,7 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
         point = _ph_to_field(linked[component][None, :],
                              transforms[target])[0] - np.array(origin)
         nucleus = None
-        if row.nearest_missed_reason == "cellless_nucleus" and raw_there:
+        if reason == "cellless_nucleus" and raw_there:
             raw = _ph_nucleus_near(there_raw, point, radius)
             if raw:
                 nucleus = there_raw == raw
@@ -15920,10 +16082,11 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
             nucleus = None if nbox is None else place(nbox, nmoved)
         if nucleus is None or not nucleus.any():
             failed[component] = "no_nucleus"
-            continue
+            return
         cell = cell | nucleus
         own = own_labels.get((component, target), set())
-        taken = (there_cells > 0) & ~np.isin(there_cells, list(own))
+        taken = (there_cells > 0) & ~np.isin(there_cells,
+                                             list(own) + list(free or ()))
         if float(taken[cell].mean()) > 0.5:
 
             def read_here(back_box, site=source):
@@ -15940,14 +16103,14 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                 cell, np.where(taken, there_cells, 0), None,
                 transforms[target], transforms[source], there_origin=origin,
                 read_here=read_here)
-            if kind == "merged":
+            if kind == "merged" and free is None:
                 merged.append((component, target, other))
             elif kind == "relink" and relink:
                 counts["relink_edges"].append((source, label, target, other))
             else:
                 failed[component] = "overlaps_cell"
-            continue
-        if (row.nearest_missed_reason == "no_copy" and raw_there
+            return
+        if (reason == "no_copy" and raw_there
                 and not taken[cell].any()):
             if not _ph_nucleus_near(there_raw, point, radius) and \
                     not there_raw[cell].any():
@@ -15956,13 +16119,39 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
         rows_, cols_ = np.nonzero(keep)
         if not rows_.size:
             failed[component] = "overlaps_cell"
-            continue
+            return
         y0, y1 = int(rows_.min()), int(rows_.max()) + 1
         x0, x1 = int(cols_.min()), int(cols_.max()) + 1
         plans.setdefault(target, []).append(
             (component, source, label,
              (origin[0] + y0, origin[0] + y1, origin[1] + x0, origin[1] + x1),
              keep[y0:y1, x0:x1], (nucleus & ~taken)[y0:y1, x0:x1]))
+
+    for row in missed.itertuples(index=False):
+        plan(int(row.component), int(row.nearest_field), int(row.site),
+             int(row.label), row.well_y, row.well_x,
+             row.nearest_missed_reason)
+
+    if relink:
+        return cells, counts
+    fixed: list = []
+    if merged:
+        cells, split = _ph_split_merged(cells, merged)
+        counts.update(split)
+        cells, pieces, fixed = _ph_split_pieces(cells, centres, centroid)
+        if len(pieces):
+            linked = _linked_centroids(cells,
+                                       cells["component"].to_numpy(np.int64))
+            own_labels = cells.groupby(["component", "site"])["label"].agg(
+                lambda v: set(int(x) for x in v)).to_dict()
+            excluded = cells[cells["owner_status"].eq("merged")
+                             & cells["owner_field"].isna()]
+            free = excluded.groupby("site")["label"].agg(
+                lambda v: sorted(int(x) for x in v)).to_dict()
+            for row in pieces.itertuples(index=False):
+                plan(int(row.component), int(row.nearest_field),
+                     int(row.site), int(row.label), row.well_y, row.well_x,
+                     None, free=free.get(int(row.nearest_field), []))
 
     measured: Dict[int, Any] = {}
     new_rows = []
@@ -16040,9 +16229,6 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
 
     for component, reason in failed.items():
         cells.loc[cells["component"] == component, "rescue_failed"] = reason
-    if merged:
-        cells, split = _ph_split_merged(cells, merged)
-        counts.update(split)
     if new_rows:
         added = pd.DataFrame(new_rows)
         rows = []
@@ -16079,6 +16265,21 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     counts["no_copy_truly_unsegmented"] = int(len(unsegmented & set(
         cells.loc[cells["owner_status"].eq("rescued"), "component"]
         .astype(int))))
+    if merged:
+        first = cells.drop_duplicates("component").set_index("component")
+        for entry in fixed:
+            now = first.loc[entry["component"]]
+            entry["new_owner"] = (None if pd.isna(now["owner_field"]) else
+                                  (int(now["owner_field"]),
+                                   int(now["owner_label"])))
+            if entry["outcome"] == "rescue":
+                entry["outcome"] = ("rescued" if now["owner_status"]
+                                    == "rescued" else
+                                    failed.get(entry["component"],
+                                               "not_rescued"))
+        counts["split_in_source"] = int(first["owner_status"].eq(
+            "split_in_source").sum())
+        counts["split_pieces_fixed"] = fixed
     still = cells[cells["owner_status"].eq("nearest_missed")].drop_duplicates(
         "component")
     counts["still_missed"] = int(len(still))
@@ -16158,6 +16359,79 @@ def _ph_split_merged(cells, merged):
         cells["owned_area_share"] = cells["area"] / cells["component"].map(
             area)
     return cells, counts
+
+
+def _ph_split_pieces(cells, centres=None, centroid: str = "nucleus_linked"):
+    """Give every split piece to the field nearest it (item 1139f).
+
+    A piece of a merged cell (``owner_status`` ``'split_in_source'``,
+    :func:`_ph_split_merged`) is a cell like any other, so the nearest-field
+    rule holds for it: its nearest field is measured again from its own
+    copies (:func:`spacr.ops_merge._nearest_centre_keys` over ``centres``;
+    the merged copy no longer counts), and when its owner is another
+    field, a whole copy in the nearest field owns it; without one, its owner
+    copy is returned to be rescued into the nearest field
+    (:func:`_ph_rescue_nearest`, as the stage B rescues).
+
+    :param cells: the owner table after :func:`_ph_split_merged`; changed.
+    :param centres: ``{site: (y, x)}`` well centre of every field; None
+        keeps the stored ``nearest_field``.
+    :param centroid: the centroid rule the owners were named with.
+    :returns: ``(cells, pieces, fixed)``: the table, the owner copies to
+        rescue (sorted by nearest field, field, label) and one entry per
+        piece whose owner was not its nearest field: ``component``,
+        ``old_owner`` ``(field, label)``, ``nearest_field`` and ``outcome``
+        (``'nearest_copy'`` or ``'rescue'``).
+    """
+    import pandas as pd
+
+    from .ops_merge import _nearest_centre_keys
+
+    mine = cells["owner_status"].eq("split_in_source").to_numpy()
+    if not mine.any():
+        return cells, cells.iloc[:0], []
+    if centres is not None:
+        rows = cells.index[mine]
+        part = cells.loc[rows]
+        number = np.unique(part["component"].to_numpy(np.int64),
+                           return_inverse=True)[1]
+        nearest = _nearest_centre_keys(part, number, centres, centroid)[1]
+        if nearest is not None:
+            cells.loc[rows, "nearest_field"] = np.asarray(nearest, np.int64)
+    part = cells[mine]
+    near = part["nearest_field"].astype(float)
+    wrong = part[part["owner_field"].notna() & (near >= 0)
+                 & (part["owner_field"].astype(float) != near)]
+    fixed, rescue = [], []
+    for component, group in wrong.groupby("component", sort=True):
+        target = int(group["nearest_field"].iloc[0])
+        owner = group[group["is_owner"].astype(bool)].iloc[0]
+        entry = {"component": int(component),
+                 "old_owner": (int(owner["site"]), int(owner["label"])),
+                 "nearest_field": target}
+        there = group[(group["site"] == target)
+                      & group["whole"].astype(bool)].sort_values("label")
+        if len(there):
+            mark = cells["component"] == component
+            cells.loc[mark, "owner_field"] = there["site"].iloc[0]
+            cells.loc[mark, "owner_label"] = there["label"].iloc[0]
+            entry["outcome"] = "nearest_copy"
+        else:
+            rescue.append(owner)
+            entry["outcome"] = "rescue"
+        fixed.append(entry)
+    cells["is_owner"] = ((cells["site"] == cells["owner_field"])
+                         & (cells["label"] == cells["owner_label"]))
+    if "owned_area_share" in cells:
+        area = cells.loc[cells["is_owner"]].drop_duplicates(
+            "component").set_index("component")["area"]
+        cells["owned_area_share"] = cells["area"] / cells["component"].map(
+            area)
+    pieces = pd.DataFrame(rescue, columns=cells.columns)
+    if len(pieces):
+        pieces = pieces.sort_values(["nearest_field", "site", "label"],
+                                    kind="mergesort")
+    return cells, pieces, fixed
 
 
 def _ph_write_rescued_rows(destination: str, plate: str, well: str,
@@ -16255,14 +16529,15 @@ def _ph_apply_relinks(cells, links, reassign):
 
 
 def _ph_reassigner(base, edges, centres, options, destination: str,
-                   plate: str, well: str, transforms, settings):
+                   plate: str, well: str, transforms, settings, labels=None):
     """``reassign(extra_edges)`` for :func:`_ph_rescue_and_check`.
 
     The owners of ``base`` named again by
     :func:`spacr.ops_merge._assign_field_owners` with ``edges`` and the
     extra edges (ranked first), then the cellless check of stage A
     (:func:`_ph_flag_cellless_nearest`); the one way the phase and the
-    re-own command name owners, so both relink alike.
+    re-own command name owners, so both relink alike. ``labels`` is the
+    well's label reader (:func:`_ph_label_reader`), shared with the rescue.
     """
     import pandas as pd
 
@@ -16281,7 +16556,7 @@ def _ph_reassigner(base, edges, centres, options, destination: str,
                                      centres=centres,
                                      centroid=options["centroid"])
         _ph_flag_cellless_nearest(owned, destination, plate, well, options,
-                                  transforms, settings)
+                                  transforms, settings, labels=labels)
         return owned
 
     return reassign
@@ -16290,7 +16565,8 @@ def _ph_reassigner(base, edges, centres, options, destination: str,
 def _ph_rescue_and_check(cells, destination: str, plate: str, well: str,
                          settings: Mapping[str, Any],
                          transforms: Mapping[int, Any], radius: float, *,
-                         dry_run: bool = False, reassign=None):
+                         dry_run: bool = False, reassign=None, labels=None,
+                         centres=None, centroid: str = "nucleus_linked"):
     """The seam rescue and its guard, for the phase and the re-own command.
 
     Runs :func:`_ph_rescue_nearest` and records its counts in ``attrs["nearest_missed_rescue"]``
@@ -16298,7 +16574,8 @@ def _ph_rescue_and_check(cells, destination: str, plate: str, well: str,
     ``still_missed_reasons``). THE GUARD (item 1139): a cell left
     ``'nearest_missed'`` must carry a reason in ``rescue_failed``; one
     without raises, so a well never passes with a seam cell silently owned
-    by a farther field.
+    by a farther field. Since item 1139f the guard covers every owned cell,
+    split pieces included (:func:`_ph_owned_farther`).
 
     With ``reassign`` (item 1139 stage C) a first pass lists the moved
     cells that land on one unlinked cell of the nearest field
@@ -16312,16 +16589,24 @@ def _ph_rescue_and_check(cells, destination: str, plate: str, well: str,
     :param reassign: ``reassign(extra_edges)``, the owner table named again
         with more copy edges (:func:`_ph_reassigner`), or None for no
         relinking.
+    :param labels: the well's label reader (:func:`_ph_label_reader`), shared
+        by both passes; a new one when None.
+    :param centres: the field centres, and
+    :param centroid: the centroid rule, for the split pieces of item 1139f
+        (:func:`_ph_split_pieces`).
     :returns: the table with the rescued copies.
     :raises RuntimeError: when a still-missed cell has no recorded reason.
     """
     attrs = dict(cells.attrs)
     relinked = 0
     before = None
+    if labels is None:
+        labels = _ph_label_reader(destination, plate, well, settings)
     if reassign is not None:
         _found, first = _ph_rescue_nearest(cells, destination, plate, well,
                                            settings, transforms, radius,
-                                           dry_run=True, relink=True)
+                                           dry_run=True, relink=True,
+                                           labels=labels)
         before = first.get("nearest_missed_before", 0)
         if first.get("relink_edges"):
             cells, relinked = _ph_apply_relinks(cells, first.get("relink_edges"),
@@ -16329,7 +16614,8 @@ def _ph_rescue_and_check(cells, destination: str, plate: str, well: str,
             attrs.update(cells.attrs)
     cells, counts = _ph_rescue_nearest(cells, destination, plate, well,
                                        settings, transforms, radius,
-                                       dry_run=dry_run)
+                                       dry_run=dry_run, labels=labels,
+                                       centres=centres, centroid=centroid)
     counts.pop("relink_edges", None)
     if before is not None:
         counts["nearest_missed_before"] = before
@@ -16341,7 +16627,35 @@ def _ph_rescue_and_check(cells, destination: str, plate: str, well: str,
             f"well {well}: {counts['still_missed_reasons']['unrecorded']} "
             "cells are owned by a farther field than the nearest with no "
             "recorded reason (item 1139 guard)")
+    farther = _ph_owned_farther(cells)
+    if len(farther):
+        raise RuntimeError(
+            f"well {well}: {len(farther)} cells are owned by a field other "
+            "than the nearest with no recorded reason (item 1139f guard), "
+            "e.g. " + ", ".join(
+                f"{int(r.site)}/{int(r.label)} {r.owner_status} nearest "
+                f"{int(r.nearest_field)}" for r in farther.head(5).itertuples()))
     return cells
+
+
+def _ph_owned_farther(cells):
+    """Owner copies whose field is not the cell's nearest field with no
+    recorded reason (item 1139f).
+
+    Every owned cell is owned by its nearest field unless ``rescue_failed``
+    says why not (the rescue could not place it there); a cell without a
+    finite centroid (``nearest_field`` -1) has no nearest field.
+
+    :param cells: an owner table with ``nearest_field`` and ``rescue_failed``.
+    :returns: the offending owner rows (empty when the table lacks the
+        columns).
+    """
+    if not {"nearest_field", "rescue_failed", "is_owner"} <= set(cells):
+        return cells.iloc[:0]
+    owners = cells[cells["is_owner"].astype(bool)]
+    near = owners["nearest_field"].astype(float)
+    return owners[(near >= 0) & (owners["owner_field"].astype(float) != near)
+                  & owners["rescue_failed"].isna()]
 
 
 def _ph_missed_outcomes(cells) -> Dict[str, Dict[str, int]]:
@@ -16539,17 +16853,25 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
         owned = _assign_field_owners(copies, edges, rule=options["rule"],
                                      centres=centres,
                                      centroid=options["centroid"])
-        _ph_flag_cellless_nearest(owned, destination, plate, well,
-                                  options, transforms, run_settings)
-        owned["touches_field_edge"] = copies["touches_field_edge"].to_numpy()
-        if "nucleus_whole" in owned:
-            owned["nucleus_touches_field_edge"] = ~owned[
-                "nucleus_whole"].astype(bool)
-        owned = _ph_rescue_and_check(
-            owned, destination, plate, well, run_settings, transforms,
-            options["radius"], dry_run=dry_run, reassign=_ph_reassigner(
-                owned, edges, centres, options, destination, plate, well,
-                transforms, run_settings))
+        labels = _ph_label_reader(destination, plate, well, run_settings)
+        try:
+            _ph_flag_cellless_nearest(owned, destination, plate, well,
+                                      options, transforms, run_settings,
+                                      labels=labels)
+            owned["touches_field_edge"] = copies[
+                "touches_field_edge"].to_numpy()
+            if "nucleus_whole" in owned:
+                owned["nucleus_touches_field_edge"] = ~owned[
+                    "nucleus_whole"].astype(bool)
+            owned = _ph_rescue_and_check(
+                owned, destination, plate, well, run_settings, transforms,
+                options["radius"], dry_run=dry_run, labels=labels,
+                centres=centres, centroid=options["centroid"],
+                reassign=_ph_reassigner(
+                    owned, edges, centres, options, destination, plate, well,
+                    transforms, run_settings, labels=labels))
+        finally:
+            labels.close()
         table = _ph_cross_field_table(
             owned.drop(columns=[c for c in ("whole", "nucleus_whole")
                                 if c in owned]), plate, well, options["rule"])
@@ -16753,23 +17075,28 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
         centroid=options["centroid"])
     transforms = {int(r["site"]): _ph_field_record_transform(r)
                   for r in placed.to_dict("records")}
-    _ph_flag_cellless_nearest(cells, destination, plate, well, options,
-                              transforms, settings)
-    edge = passed.set_index(["site", "label"])["touches_field_edge"]
-    cells["touches_field_edge"] = _ph_touches_edge(edge.reindex(
-        pd.MultiIndex.from_arrays([cells["site"], cells["label"]])))
-    if "nucleus_whole" in cells:
-        cells["nucleus_touches_field_edge"] = ~cells["nucleus_whole"].astype(
-            bool)
     from .ops_merge import _field_centre
 
     centres = {s: _field_centre(f["transform"], f["shape"])
                for s, f in fields.items()}
-    cells = _ph_rescue_and_check(
-        cells, destination, plate, well, settings, transforms,
-        options["radius"], reassign=_ph_reassigner(
-            cells, edges, centres, options, destination, plate, well,
-            transforms, settings))
+    labels = _ph_label_reader(destination, plate, well, settings)
+    try:
+        _ph_flag_cellless_nearest(cells, destination, plate, well, options,
+                                  transforms, settings, labels=labels)
+        edge = passed.set_index(["site", "label"])["touches_field_edge"]
+        cells["touches_field_edge"] = _ph_touches_edge(edge.reindex(
+            pd.MultiIndex.from_arrays([cells["site"], cells["label"]])))
+        if "nucleus_whole" in cells:
+            cells["nucleus_touches_field_edge"] = ~cells[
+                "nucleus_whole"].astype(bool)
+        cells = _ph_rescue_and_check(
+            cells, destination, plate, well, settings, transforms,
+            options["radius"], labels=labels, centres=centres,
+            centroid=options["centroid"], reassign=_ph_reassigner(
+                cells, edges, centres, options, destination, plate, well,
+                transforms, settings, labels=labels))
+    finally:
+        labels.close()
     cells = _ph_cross_field_table(cells, plate, well, options["rule"])
     write_table(cells, _ph_cross_field_path(destination, well),
                 canonicalise=False)

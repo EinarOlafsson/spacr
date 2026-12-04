@@ -1,0 +1,48 @@
+{
+ "cells": 6976,
+ "cells_cut_everywhere": 0,
+ "cells_cut_single": 0,
+ "cells_merged": 0,
+ "cells_nearest_missed": 0,
+ "cells_owned": 4820,
+ "cells_owned_by_a_farther_field": 0,
+ "cells_owned_by_fallback": 0,
+ "cells_relinked": 0,
+ "cells_rescued": 481,
+ "cells_split_in_source": 0,
+ "cells_with_copies": 3116,
+ "cells_without_owner": 0,
+ "components_with_two_copies_in_one_field": 0,
+ "edges_refused_two_copies_in_one_field": 0,
+ "merged_excluded": 0,
+ "merged_kept": 0,
+ "nearest_missed_before": 481,
+ "nearest_missed_cellless_nucleus": 481,
+ "nearest_missed_cut": 0,
+ "nearest_missed_evidence": {
+  "checked": 481,
+  "none": 0,
+  "nuclei_raw": 15,
+  "paired_masks": 0,
+  "undecided": 0
+ },
+ "nearest_missed_no_copy": 0,
+ "nearest_missed_outcomes": {
+  "cellless_nucleus": {
+   "rescued": 481
+  }
+ },
+ "no_copy_truly_unsegmented": 0,
+ "non_owner_copies": 1675,
+ "owned_cells": 5301,
+ "owners_changed": 481,
+ "physical_cells": 5301,
+ "plate": "P1",
+ "relinked": 0,
+ "rescued": 481,
+ "split_in_source": 0,
+ "still_missed": 0,
+ "still_missed_reasons": {},
+ "summary": "P1/A1: 5301 cells; owned 4820, cut_single 0, cut_everywhere 0, nearest_missed 0 (cut 0, no_copy 0, cellless_nucleus 481); rescue: before 481, relinked 0, split_in_source 0, merged excluded 0 (kept 0), rescued 481, still_missed 0 {}; outcomes {'cellless_nucleus': {'rescued': 481}}, no_copy truly unsegmented 0; cellless check read 15 fields with nuclei_raw, 0 with paired masks only, 0 without masks; 0 cells undecided",
+ "well": "A1"
+}

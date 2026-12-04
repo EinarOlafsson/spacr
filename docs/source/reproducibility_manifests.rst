@@ -282,6 +282,14 @@ default after a higher-numbered item takes the next free number:
   centre, so registration error between copies could pick a farther field)
   and reproduce their owners. Numbers 966 to 969 belong to other items.
 
+- 1006 (item 1141b, the cluster-search whitening):
+  ``ops_cluster_search_whiten_epsilon`` is ``'auto'``: the search tries
+  whiten_epsilon 0, 0.3, 1, 3 and 10 with four component caps and keeps the
+  least regularised setting whose known-partner AUROC on the development
+  genes reaches the bootstrap interval of the best. The choice is written to
+  ``chosen.json`` and ``whitening_grid.csv``. Files stamped before 1006 keep
+  0.0.
+
 - 1005 (item 1139, the seam rescue): ``ops_store_raw_masks`` is on, so a
   new run keeps ``nuclei_raw`` and ``cells_raw`` and a cell missed by its
   nearest field can be moved in and paired with the raw nucleus the pairing
