@@ -24,6 +24,20 @@ MIN_DEV_GROUPS = 10
 MIN_CONTROLS = 20
 #: group references whose members are scored as known sets
 GROUP_REFERENCES = ("CORUM", "KEGG")
+#: the whiten_epsilon candidates of the automatic whitening choice (item 1141b); 3 is the cell-level default
+WHITEN_EPSILONS = (0.0, 0.3, 1.0, 3.0, 10.0)
+#: the component caps of the automatic whitening choice, as shares of the reference rows minus one
+WHITEN_CAPS = (1.0, 0.5, 0.2, 0.1)
+#: bootstrap draws of the development pair AUROC (the interval of the best candidate)
+WHITEN_BOOT = 200
+#: shuffles of the development genes averaged in the negative control
+WHITEN_SHUFFLES = 5
+#: development pairs below which the automatic choice cannot be made from data
+WHITEN_MIN_PAIRS = 20
+#: the setting the automatic choice falls back to without enough development pairs: the cell-level default
+WHITEN_FALLBACK = (3.0, 1.0)
+#: pair references the whitening is chosen on (pair partners, not pathways)
+WHITEN_PAIR_SOURCES = ("CORUM", "STRING")
 
 
 def _parity(text: str) -> bool:
@@ -80,7 +94,189 @@ def _rescaled_components(values: np.ndarray, reference: np.ndarray, variance: fl
     return PCA(n_components=variance, random_state=seed).fit(x).transform(x)
 
 
-def build_inputs(rows: pd.DataFrame, features: Sequence[str], settings: Mapping[str, Any]
+def _control_rows(rows: pd.DataFrame, settings: Mapping[str, Any]) -> np.ndarray:
+    """The control rows of :func:`spacr.ops_clusters.benchmark_rows` (``ops_control_prefix`` and the usual prefixes)."""
+    from . import ops_reference
+
+    prefix = str(settings["ops_control_prefix"])
+    names = rows["gene"].astype(str).to_numpy()
+    return np.asarray(ops_reference.is_control(names, (prefix, *ops_reference.CONTROL_PREFIXES)), bool)
+
+
+def whiten_setting(settings: Mapping[str, Any]) -> Optional[float]:
+    """``ops_cluster_search_whiten_epsilon`` as a number, or None for ``'auto'``.
+
+    :param settings: the OPS settings, defaults filled in.
+    :raises ValueError: for a negative number or a text other than ``'auto'``.
+    """
+    value = settings["ops_cluster_search_whiten_epsilon"]
+    if isinstance(value, str):
+        if value.strip().lower() == "auto":
+            return None
+        try:
+            value = float(value)
+        except ValueError:
+            raise ValueError(f"ops_cluster_search_whiten_epsilon must be 'auto' or a number >= 0; got {value!r}"
+                             ) from None
+    value = float(value)
+    if not np.isfinite(value) or value < 0:
+        raise ValueError(f"ops_cluster_search_whiten_epsilon must be 'auto' or a number >= 0; got {value!r}")
+    return value
+
+
+def _whiten(components: np.ndarray, reference: np.ndarray, keep: int, eps: float) -> np.ndarray:
+    """``components`` whitened on the reference rows by :func:`spacr.ops_tvn.tvn_on_controls`."""
+    from .ops_tvn import tvn_on_controls
+
+    out, _info = tvn_on_controls(np.asarray(components, float), reference, None, components=int(keep),
+                                 whiten_epsilon=float(eps), rotation="eigh")
+    return out
+
+
+def _pair_cosine(x: np.ndarray, pairs: np.ndarray) -> np.ndarray:
+    """The cosine similarity of each row pair."""
+    norm = np.linalg.norm(x, axis=1, keepdims=True)
+    unit = x / np.where(norm > 0, norm, 1.0)
+    return np.einsum("ij,ij->i", unit[pairs[:, 0]], unit[pairs[:, 1]])
+
+
+def _local_pairs(pairs: np.ndarray, genes: np.ndarray) -> np.ndarray:
+    """The pairs with both genes in ``genes`` (a mask), renumbered to positions among those genes."""
+    from .sp_stats import heldout_pair_mask
+
+    local = np.full(len(genes), -1, np.int64)
+    local[genes] = np.arange(int(genes.sum()))
+    inside = heldout_pair_mask(pairs, ~genes)
+    out = np.sort(local[pairs[inside]], axis=1)
+    out = out[out[:, 0] != out[:, 1]]
+    return np.unique(out, axis=0) if len(out) else out.reshape(0, 2)
+
+
+def _pair_test(pairs: np.ndarray, genes: np.ndarray, seed: int) -> Optional[Dict[str, np.ndarray]]:
+    """Known pairs among ``genes`` with their degree-matched decoys (:func:`spacr.sp_stats.degree_matched_decoys`)."""
+    from .sp_stats import degree_matched_decoys
+
+    P = _local_pairs(pairs, genes)
+    if len(P) < WHITEN_MIN_PAIRS:
+        return None
+    known = {(int(a), int(b)) for a, b in P}
+    D = degree_matched_decoys(P, known, int(genes.sum()), np.random.default_rng(seed))
+    if not len(D):
+        return None
+    rows = np.flatnonzero(genes)
+    return {"P": rows[P], "D": rows[D], "n": int(genes.sum())}
+
+
+def _test_auroc(x: np.ndarray, test: Mapping[str, np.ndarray]) -> float:
+    """AUROC of the known pairs over their decoys, by cosine similarity in ``x``."""
+    from .sp_stats import _auroc
+
+    value = _auroc(_pair_cosine(x, test["P"]), _pair_cosine(x, test["D"]))
+    return float("nan") if value is None else float(value)
+
+
+def _known_pairs(kb: Any) -> np.ndarray:
+    """Every known pair of the partner references (CORUM, STRING) of ``kb``; every pair source when neither is there."""
+    names = [n for n in kb.pairs if str(n).upper().startswith(WHITEN_PAIR_SOURCES)] or list(kb.pairs)
+    found = [np.asarray(kb.pairs[n][0], np.int64).reshape(-1, 2) for n in names]
+    return np.concatenate(found) if found else np.zeros((0, 2), np.int64)
+
+
+def choose_whitening(components: np.ndarray, reference: np.ndarray, target: np.ndarray, kb: Any, *,
+                     n_pc: int, seed: int = 0, epsilons: Sequence[float] = WHITEN_EPSILONS,
+                     caps: Sequence[float] = WHITEN_CAPS, boot: int = WHITEN_BOOT) -> Dict[str, Any]:
+    """Choose the whitening of the cluster search from data, with controls (item 1141b).
+
+    Every ``whiten_epsilon`` in ``epsilons`` is tried with every component cap in ``caps`` (a share of the
+    reference rows minus one, never above ``n_pc``), through :func:`spacr.ops_tvn.tvn_on_controls`. Each candidate
+    is scored on the DEVELOPMENT genes only (:func:`_parity`, the gene split of the search): the AUROC of their known
+    CORUM and STRING pairs over degree-matched decoy pairs (:func:`spacr.sp_stats.degree_matched_decoys`), by cosine
+    similarity. Held-out genes never take part in the choice; the AUROC of the pairs among them
+    (:func:`spacr.sp_stats.heldout_pair_mask`) is recorded for every candidate as the check.
+
+    Selection rule (the most parsimonious setting that is as good as the best): the best development AUROC and its
+    bootstrap interval (``boot`` resamples of the pairs and of the decoys, the same draws for every candidate) are
+    found; of the candidates whose AUROC reaches the lower end of that interval, the least regularised is taken:
+    the smallest ``whiten_epsilon``, then the most components.
+
+    Controls: the chosen setting is scored again with the development genes shuffled (negative control, the mean of
+    :data:`WHITEN_SHUFFLES` shuffles, about 0.5)
+    and the unwhitened components are scored on the same pairs (positive control: the pairs are recoverable at all).
+
+    :param components: one row per gene and control row, e.g. the PCA components.
+    :param reference: the rows the whitening is fitted on.
+    :param target: the scored (targeting gene) rows; ``kb`` indexes them in order.
+    :param kb: the :class:`spacr.cluster_search.KnownBiology` of the scored genes.
+    :param n_pc: the most components a candidate may keep.
+    :param seed: the decoy, bootstrap and shuffle seed.
+    :param epsilons: the ``whiten_epsilon`` candidates.
+    :param caps: the component caps.
+    :param boot: bootstrap resamples.
+    :returns: ``whiten_epsilon``, ``components``, ``rule``, ``grid`` (one dict per candidate), ``controls`` and
+        ``reason``; without enough development pairs, the :data:`WHITEN_FALLBACK` setting and that reason.
+    """
+    components = np.asarray(components, float)
+    target = np.asarray(target, bool)
+    top = max(1, min(int(n_pc), int(np.asarray(reference, bool).sum()) - 1))
+    dev = np.asarray(kb.train, bool)
+    pairs = _known_pairs(kb)
+    rule = ("least regularised (smallest whiten_epsilon, then most components) whose development pair AUROC "
+            "reaches the lower end of the bootstrap 95 % interval of the best")
+    tests = {"dev": _pair_test(pairs, dev, seed), "heldout": _pair_test(pairs, ~dev, seed + 1)}
+    if tests["dev"] is None:
+        eps, cap = WHITEN_FALLBACK
+        return {"whiten_epsilon": eps, "components": max(1, int(round(cap * top))), "rule": rule, "grid": [],
+                "controls": {}, "reason": (f"fewer than {WHITEN_MIN_PAIRS} development pairs (or no decoys): the "
+                                           f"cell-level default whiten_epsilon {eps:g} was used")}
+    test = tests["dev"]
+    rng = np.random.default_rng(seed)
+    draws = [(rng.integers(0, len(test["P"]), len(test["P"])), rng.integers(0, len(test["D"]), len(test["D"])))
+             for _ in range(int(boot))]
+    keeps = sorted({max(1, min(top, int(round(c * top)))) for c in caps}, reverse=True)
+    grid, scores = [], {}
+    for eps in sorted(float(e) for e in epsilons):
+        for keep in keeps:
+            x = _whiten(components, reference, keep, eps)[target]
+            row = {"whiten_epsilon": eps, "components": int(keep), "dev_auroc": _test_auroc(x, test),
+                   "heldout_auroc": (_test_auroc(x, tests["heldout"]) if tests["heldout"] is not None
+                                     else float("nan"))}
+            scores[(eps, keep)] = (_pair_cosine(x, test["P"]), _pair_cosine(x, test["D"]))
+            grid.append(row)
+    finite = [r for r in grid if np.isfinite(r["dev_auroc"])]
+    best = max(finite, key=lambda r: r["dev_auroc"])
+    from .sp_stats import _auroc
+
+    pos, neg = scores[(best["whiten_epsilon"], best["components"])]
+    boots = np.array([_auroc(pos[i], neg[j]) for i, j in draws] or [best["dev_auroc"]], float)
+    lo, hi = float(np.nanpercentile(boots, 2.5)), float(np.nanpercentile(boots, 97.5))
+    chosen = next(r for r in finite if r["dev_auroc"] >= lo)
+    for r in grid:
+        r["best"] = r is best
+        r["chosen"] = r is chosen
+        r["within_best_interval"] = bool(np.isfinite(r["dev_auroc"]) and r["dev_auroc"] >= lo)
+    x = _whiten(components, reference, chosen["components"], chosen["whiten_epsilon"])[target]
+    rows = np.flatnonzero(dev)
+    shuffle = np.random.default_rng(seed + 2)
+    shuffled = []
+    for _ in range(WHITEN_SHUFFLES):
+        perm = np.arange(len(x))
+        perm[rows] = shuffle.permutation(rows)
+        shuffled.append(_test_auroc(x[perm], test))
+    controls = {"shuffled_genes_auroc": float(np.nanmean(shuffled)),
+                "unwhitened_auroc": _test_auroc(components[target], test),
+                "unregularised_auroc": next(r["dev_auroc"] for r in grid
+                                            if r["whiten_epsilon"] == 0 and r["components"] == keeps[0])
+                if 0.0 in [float(e) for e in epsilons] else float("nan")}
+    return {"whiten_epsilon": float(chosen["whiten_epsilon"]), "components": int(chosen["components"]),
+            "rule": rule, "grid": grid, "controls": controls,
+            "best": {"whiten_epsilon": best["whiten_epsilon"], "components": best["components"],
+                     "dev_auroc": best["dev_auroc"], "interval": [float(lo), float(hi)]},
+            "dev_pairs": int(len(test["P"])), "dev_decoys": int(len(test["D"])),
+            "heldout_pairs": int(len(tests["heldout"]["P"])) if tests["heldout"] is not None else 0,
+            "reason": "chosen by data"}
+
+
+def build_inputs(rows: pd.DataFrame, features: Sequence[str], settings: Mapping[str, Any], kb: Any = None
                  ) -> Tuple[Dict[str, np.ndarray], Dict[str, np.ndarray], np.ndarray, Dict[str, Any]]:
     """The clustering inputs and the map-only inputs of the targeting genes (DESIGN section 5).
 
@@ -88,40 +284,47 @@ def build_inputs(rows: pd.DataFrame, features: Sequence[str], settings: Mapping[
     :param features: the profile columns.
     :param settings: read for ``ops_cluster_search_whiten_epsilon``, ``ops_cluster_search_seed`` and
         ``ops_control_prefix``.
+    :param kb: the :class:`spacr.cluster_search.KnownBiology` of the targeting genes, which ``'auto'`` (the default
+        of ``ops_cluster_search_whiten_epsilon``) chooses the whitening on (:func:`choose_whitening`); without it
+        ``'auto'`` takes the :data:`WHITEN_FALLBACK` setting.
     :returns: ``(inputs, map_inputs, targeting mask, info)``. Inputs (``ops_cluster_search_inputs`` picks among
         them): ``whitened``, ``rescaled_whitened``, ``top50``, ``pca99`` (the Brieflow rule: PCA keeping 99 % of the
         variance, not whitened) and ``raw`` (the profile columns centred and scaled on the reference rows, no PCA);
         map inputs: ``pca99`` and ``pca99_top50``. Control rows are used only to fit the whitening and the scaling.
+        ``info["whitening"]`` records the whitening used and, for ``'auto'``, the candidate grid, the rule and the
+        controls.
     """
-    from . import ops_reference
     from .ops_clusters import embed_profiles
-    from .ops_tvn import tvn_on_controls
 
     seed = int(settings["ops_cluster_search_seed"])
-    eps = float(settings["ops_cluster_search_whiten_epsilon"])
-    prefix = str(settings["ops_control_prefix"])
-    names = rows["gene"].astype(str).to_numpy()
-    nt = ops_reference.is_control(names, (prefix, *ops_reference.CONTROL_PREFIXES))
+    eps = whiten_setting(settings)
+    nt = _control_rows(rows, settings)
     target = ~nt
     reference, label = (nt, "controls") if int(nt.sum()) >= MIN_CONTROLS else (target, "all genes")
     pca, n_pc, _used = embed_profiles(rows, features, variance=0.99, seed=seed)
     keep = min(int(n_pc), int(reference.sum()) - 1)
-
-    def whiten(components):
-        """The components whitened on the control rows."""
-        out, _info = tvn_on_controls(np.asarray(components, float), reference, None, components=keep,
-                                     whiten_epsilon=eps, rotation="eigh")
-        return out
-    whitened = whiten(pca)
+    if eps is not None:
+        whitening = {"mode": "fixed", "whiten_epsilon": eps, "components": int(keep)}
+    elif kb is None:
+        eps, cap = WHITEN_FALLBACK
+        keep = max(1, int(round(cap * keep)))
+        whitening = {"mode": "auto", "whiten_epsilon": eps, "components": int(keep),
+                     "reason": f"no known biology given: the cell-level default whiten_epsilon {eps:g} was used"}
+    else:
+        choice = choose_whitening(pca, reference, target, kb, n_pc=n_pc, seed=seed)
+        eps, keep = choice["whiten_epsilon"], choice["components"]
+        whitening = {"mode": "auto", **choice}
+    whitened = _whiten(pca, reference, keep, eps)
     values = rows[list(features)].to_numpy(float)
-    rescaled = whiten(_rescaled_components(values, reference, 0.99, seed))
+    rescaled = _whiten(_rescaled_components(values, reference, 0.99, seed), reference, keep, eps)
     inputs = {"whitened": whitened[target], "rescaled_whitened": rescaled[target], "top50": whitened[target][:, :50],
               "pca99": pca[target], "raw": _centre_scaled(values, reference)[target]}
     map_inputs = {"pca99": pca[target], "pca99_top50": pca[target][:, :50]}
     cov = np.atleast_2d(np.cov(whitened[reference], rowvar=False))
     info = {"whiten_reference": label, "control_rows": int(nt.sum()), "genes": int(target.sum()),
             "components": int(n_pc), "components_whitened": int(whitened.shape[1]),
-            "reference_covariance_error": float(np.abs(cov - np.eye(len(cov))).max())}
+            "reference_covariance_error": float(np.abs(cov - np.eye(len(cov))).max()),
+            "whitening": whitening}
     return inputs, map_inputs, target, info
 
 
@@ -314,9 +517,9 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
         raise ValueError("cluster_search found no profile columns (PC_* or w_*) in the gene table")
     rows = benchmark_rows(genes, guides, features, min_cells=int(settings["ops_profile_min_cells"]),
                           control_prefix=prefix)
-    inputs, map_inputs, target, info_inputs = build_inputs(rows, features, settings)
-    names = rows["gene"].astype(str).to_numpy()[target]
+    names = rows["gene"].astype(str).to_numpy()[~_control_rows(rows, settings)]
     kb = build_known_biology(names, settings)
+    inputs, map_inputs, target, info_inputs = build_inputs(rows, features, settings, kb=kb)
     options = search_options(settings)
     folder = settings.get("ops_cluster_reference_dir") or settings.get("ops_reference_dir")
     wanted = [str(n) for n in settings["ops_cluster_search_references"]]
@@ -330,6 +533,9 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
     say(f"cluster search: {len(names)} genes, {info_inputs['control_rows']} control rows "
         f"(whitening on {info_inputs['whiten_reference']}), {kb.coverage()['dev_pairs_total']} development pairs, "
         f"{kb.coverage()['dev_groups_total']} development groups")
+    chosen_whitening = info_inputs["whitening"]
+    say(f"cluster search: whitening whiten_epsilon {chosen_whitening['whiten_epsilon']:g}, "
+        f"{chosen_whitening['components']} components ({chosen_whitening['mode']})")
     from .resource_log import _guard_workers
 
     workers = max(1, int(_guard_workers(
@@ -360,6 +566,10 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
     with open(os.path.join(out_dir, "chosen.json"), encoding="utf-8") as handle:
         stored = json.load(handle)
     stored["inputs"] = info_inputs
+    grid_rows = info_inputs["whitening"].get("grid") or []
+    if grid_rows:
+        pd.DataFrame(grid_rows).to_csv(os.path.join(out_dir, "whitening_grid.csv"), index=False)
+        outputs["cluster_search_whitening_grid"] = os.path.join(out_dir, "whitening_grid.csv")
     stored["apply_requested"] = options["apply"]
     with open(os.path.join(out_dir, "chosen.json"), "w", encoding="utf-8") as handle:
         json.dump(stored, handle, indent=1, default=str)
