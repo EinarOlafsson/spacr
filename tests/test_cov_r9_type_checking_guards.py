@@ -60,6 +60,12 @@ GUARDED = (
     # guard only names `pd.DataFrame` in their return annotations, so
     # importing the module for its paper registry does not load pandas.
     ("spacr.plaque_papers", "pandas"),
+    # spacr.ops_engine, guarded 2026-12-03 (2623b229dc, ruff F821 on the
+    # `_ph_refinement_frame` annotations from item 1132, 4ce0fb2311). The
+    # engine imports pandas inside the functions that build tables, so the
+    # GUI can import it for its settings and stage names without loading
+    # pandas; the guard only lets the annotations say `pd.DataFrame`.
+    ("spacr.ops_engine", "pandas"),
 )
 DEFERRED_WITHOUT_GUARD = (
     ("spacr.classify_classes", "pandas"),
