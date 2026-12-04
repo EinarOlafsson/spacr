@@ -107,7 +107,9 @@ def strict_tiff_read(path: str, read: Callable[[], Any]) -> Any:
     :returns: what ``read`` returns, unchanged.
     :raises RawIntegrityError: when the read raised or ``tifffile`` warned
         (invalid page offset, invalid metadata and the like); the message
-        names the file. A memory failure is not a damaged file and passes through.
+        names the file. Resource exhaustion (memory, too many open files,
+        :func:`spacr.runctx._is_overload_failure`) is not a damaged file and
+        passes through unchanged.
     """
     try:
         with _tifffile_warnings() as seen:
@@ -115,6 +117,10 @@ def strict_tiff_read(path: str, read: Callable[[], Any]) -> Any:
     except MemoryError:
         raise
     except Exception as caught:
+        from .runctx import _is_overload_failure
+
+        if _is_overload_failure(caught):
+            raise
         raise RawIntegrityError(
             f"{path} is truncated or damaged ({type(caught).__name__}: {caught}); "
             f"{REFETCH_HINT}") from caught
@@ -126,18 +132,38 @@ def strict_tiff_read(path: str, read: Callable[[], Any]) -> Any:
 
 def _deep_problem(path: str) -> Optional[str]:
     """Why a full page read of ``path`` fails, or None."""
-    import tifffile
-
-    def _read():
-        """Read every page of the TIFF."""
-        with tifffile.TiffFile(path) as handle:
-            for page in handle.pages:
-                page.asarray()
+    from .tiff_io import read_every_page
 
     try:
-        strict_tiff_read(path, _read)
+        strict_tiff_read(path, lambda: read_every_page(path))
     except RawIntegrityError as caught:
         return str(caught)
+    return None
+
+
+def _structure_problem(path: str) -> Optional[str]:
+    """Why ``path`` is not a complete TIFF, or None; reads headers only, no pixels.
+
+    A size outlier is confirmed here before it is refused: a compressed TIFF
+    of an empty field is legitimately far smaller than its neighbours, but
+    every strip or tile it declares lies inside the file. A cut download
+    either fails to open, makes ``tifffile`` warn, or declares data past its
+    end.
+
+    :param path: the file.
+    :returns: a one-line reason, or None when the file is complete.
+    """
+    if not path.lower().endswith(RAW_SUFFIXES):
+        return "not a TIFF, so its size cannot be checked against its layout"
+    from .tiff_io import tiff_data_end
+
+    size = os.path.getsize(path)
+    try:
+        end = strict_tiff_read(path, lambda: tiff_data_end(path))
+    except RawIntegrityError as caught:
+        return str(caught)
+    if end > size:
+        return f"its pages declare {end:,} bytes but the file holds {size:,}"
     return None
 
 
@@ -154,8 +180,10 @@ def check_raw_files(paths: Iterable[str], *,
     :returns: the problems, empty when every file passes. A file is flagged
         when a sibling ``*.lftp-pget-status``, ``*.part``, ``*.crdownload``,
         ``*.aria2`` or ``*.download`` exists, when its size is below 50 % of
-        the median of its group (groups of 5 or more only), or, with
-        ``deep``, when reading it fails.
+        the median of its group (groups of 5 or more only) AND its TIFF
+        layout confirms it is cut short (:func:`_structure_problem`; a small
+        but complete compressed TIFF passes), or, with ``deep``, when
+        reading it fails.
     """
     key = group_key or _default_key
     files = [str(p) for p in paths]
@@ -181,10 +209,14 @@ def check_raw_files(paths: Iterable[str], *,
         median = statistics.median(s for _p, s in members)
         for path, size in members:
             if median > 0 and size < OUTLIER_FRACTION * median and path not in flagged:
+                reason = _structure_problem(path)
+                if reason is None:
+                    continue
                 flagged.add(path)
                 problems.append(Problem(
                     path, "size_outlier",
-                    f"{size:,} bytes where the median of {len(members)} like files is {int(median):,}"))
+                    f"{size:,} bytes where the median of {len(members)} like files is "
+                    f"{int(median):,}"))
     if deep:
         for path in files:
             if path in flagged or not path.lower().endswith(RAW_SUFFIXES):
@@ -274,6 +306,7 @@ class RawLoadProgress:
                  every: int = 50, interval: float = 60.0,
                  clock: Callable[[], float] = time.monotonic,
                  emit: Optional[Callable[[str], None]] = None) -> None:
+        """Start the clock at zero sites and zero bytes read."""
         self.total = int(total)
         self.label = label
         self.every = max(1, int(every))

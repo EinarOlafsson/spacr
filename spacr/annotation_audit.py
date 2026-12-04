@@ -705,8 +705,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """Run the audit; exit 0 when every row matches (or no set), 1 otherwise."""
-    for var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
-        os.environ.setdefault(var, "1")
+    from .resource_log import default_blas_threads
+
+    default_blas_threads(1)
     args = build_parser().parse_args(argv)
     options: Dict[str, Any] = {}
     if args.settings:

@@ -84716,7 +84716,7 @@ Read by ``decode_rule``, ``_dataset_mode_settings``, ``prefix_rule``, ``run_pref
 ops_store_raw_masks
 -------------------
 
-(bool) - Keep the nucleus and cell masks as segmentation made them, before nuclei and cells are paired, so the pairing and the object numbering can be redone later without segmenting again. Phenotype fields gain nuclei_raw and cells_raw labels in phenotype_masks; each sequencing window is kept in sbs_masks/<plate>.ome.zarr beside measurements.db. Adds about 3 GB per well on the Funk plates (2.3 MB per phenotype field, 0.4 MB per sequencing window). Default True since settings schema 1005 (item 1139: the seam rescue pairs a moved cell with the raw nucleus the pairing dropped); files stamped before keep False.
+(bool) - Keep the nucleus and cell masks as segmentation made them, before nuclei and cells are paired, so pairing and object numbering can be redone without segmenting again. Phenotype fields gain nuclei_raw and cells_raw labels in phenotype_masks; each sequencing window is kept in sbs_masks/<plate>.ome.zarr beside measurements.db. Adds about 3 GB per well on the Funk plates (2.3 MB per phenotype field, 0.4 MB per sequencing window). Default True since settings schema 1005 (item 1139: the seam rescue pairs a moved cell with the raw nucleus the pairing dropped); older files keep False.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``

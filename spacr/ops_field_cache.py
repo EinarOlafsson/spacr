@@ -107,9 +107,9 @@ class FieldCache(Mapping):
 
     def __init__(self, path: str):
         """Open the stored field cache of ``path`` read only."""
-        import zarr
+        from .image_store import open_zarr_group
 
-        self._group = zarr.open_group(_field_dir(path), mode="r")
+        self._group = open_zarr_group(_field_dir(path), mode="r")
         self.files = sorted(self._group.array_keys())
 
     def __getitem__(self, key: str) -> np.ndarray:
@@ -164,7 +164,7 @@ def save_field_arrays(folder: str, site: int, arrays: MappingT[str, np.ndarray],
     :param legacy_npz: also write the old ``site<NNNN>.npz`` (off by default).
     :returns: the path naming the field (:func:`load_field_cache` takes it).
     """
-    import zarr
+    from .image_store import open_zarr_group
 
     path = os.path.join(folder, f"site{int(site):04d}.npz")
     final = _field_dir(path)
@@ -173,11 +173,11 @@ def save_field_arrays(folder: str, site: int, arrays: MappingT[str, np.ndarray],
     root = cache_location(folder)[0]
     for level in {root, group_dir}:
         if not os.path.isfile(os.path.join(level, "zarr.json")):
-            zarr.open_group(level, mode="a", zarr_format=3)
+            open_zarr_group(level, mode="a", zarr_format=3)
     tmp = os.path.join(group_dir, f".tmp_{os.path.basename(final)}_{os.getpid()}")
     shutil.rmtree(tmp, ignore_errors=True)
     stored = {key: np.asarray(value) for key, value in arrays.items()}
-    field = zarr.open_group(tmp, mode="w", zarr_format=3)
+    field = open_zarr_group(tmp, mode="w", zarr_format=3)
     for key, value in stored.items():
         array = field.create_array(key, shape=value.shape, dtype=value.dtype,
                                    chunks=tuple(max(1, n) for n in value.shape))

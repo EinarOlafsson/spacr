@@ -75,10 +75,14 @@ class _ThresholdModel:
         return (ndimage.label(np.asarray(image) > 7000)[0],)
 
 
-def _plate(root):
+def _plate(root, cut_short=True):
     """Write the synthetic well and return what was planted.
 
     :param root: the acquisition folder.
+    :param cut_short: truncate the centre site's cycle-3 A594 file to a third
+        (the failed-field path, item 1117). Fixtures that only need a valid
+        plate pass False: a truncated file is refused by the raw preflight
+        (item 1140), correctly.
     :returns: ``(nuclei, codes, owner_of_truncated)`` -- planted centres in
         well pixels relative to the field origin, their barcodes, and the
         site whose cycle-3 A594 file was cut short.
@@ -157,9 +161,10 @@ def _plate(root):
                     cut(canvases[(cycle, k)], top, left,
                         CHANNEL_OFFSET.get((cycle, k), (0, 0))))
     centre = layout.site(*layout.centre)
-    cut_short = root / "c3" / f"10X_c3_A1_A594_Site-{centre}.tif"
-    data = cut_short.read_bytes()
-    cut_short.write_bytes(data[: len(data) // 3])
+    if cut_short:
+        short = root / "c3" / f"10X_c3_A1_A594_Site-{centre}.tif"
+        data = short.read_bytes()
+        short.write_bytes(data[: len(data) // 3])
     return nuclei, codes, centre, tops
 
 
