@@ -136,4 +136,5 @@ def test_python315_installs_required_qt_libraries_before_native_controls():
                   if step.get("name") == "Check installed native imports in both cold-start orders")
     assert index < native
     shared = dict(STEPS)["_pytest-suite.yml:pytest"]
-    assert install["run"] == shared.rstrip("\n") + " python3-numpy\n"
+    # 74293cc01b added libx11-dev: the 3.15 build of glcontext needs the X11 headers.
+    assert install["run"] == shared.rstrip("\n") + " python3-numpy \\\n  libx11-dev\n"

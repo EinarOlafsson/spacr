@@ -108,3 +108,18 @@ def test_migrate_refuses_a_folder_without_a_database(tmp_path):
     with pytest.raises(store.StoreError):
         store.migrate_sqlite(tmp_path)
     assert main(["migrate", str(tmp_path)]) == 1
+
+
+def test_run_as_a_module_exits_with_main_status(monkeypatch, capsys):
+    """``python -m spacr.cli_store`` exits with what main() returned (help exits 0)."""
+    import runpy
+    import sys
+    import warnings
+
+    monkeypatch.setattr(sys, "argv", ["spacr.cli_store", "--help"])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        with pytest.raises(SystemExit) as stopped:
+            runpy.run_module("spacr.cli_store", run_name="__main__")
+    assert stopped.value.code == 0
+    assert "verify" in capsys.readouterr().out

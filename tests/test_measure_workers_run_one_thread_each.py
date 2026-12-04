@@ -57,7 +57,7 @@ def test_the_initializer_still_hands_over_the_writer_endpoint(monkeypatch):
     marker = object()
     measure._initialize_measure_worker(marker)
     assert measure._MEASURE_WRITE_ENDPOINT is marker
-    assert all(os.environ[n] == "1" for n in measure._WORKER_THREAD_VARIABLES)
+    assert all(os.environ[n] == "1" for n in measure._thread_variables())
 
 
 def test_optional_thread_library_refusals_preserve_the_writer_endpoint_and_worker_budget(monkeypatch):
@@ -84,4 +84,48 @@ def test_optional_thread_library_refusals_preserve_the_writer_endpoint_and_worke
     measure._initialize_measure_worker(endpoint)
     assert measure._MEASURE_WRITE_ENDPOINT is endpoint
     assert calls == ['blas', 'torch', 'cv2']
-    assert all(os.environ[name] == '1' for name in measure._WORKER_THREAD_VARIABLES)
+    assert all(os.environ[name] == '1' for name in measure._thread_variables())
+
+
+_NUMBA_AFTER_AN_IN_PROCESS_WORKER = """
+import os
+os.environ.pop("NUMBA_NUM_THREADS", None)
+import numba
+import numpy as np
+from spacr import measure
+
+@numba.njit(parallel=True)
+def total(values):
+    out = 0.0
+    for i in numba.prange(values.size):
+        out += values[i]
+    return out
+
+total(np.ones(8))
+measure._limit_worker_threads()
+with measure._single_threaded_children():
+    pass
+numba.njit(lambda x: x + 1)(1)
+with measure._single_threaded_children():
+    numba.njit(lambda x: x + 2)(1)
+print("ok")
+"""
+
+
+def test_a_worker_run_in_this_process_leaves_numba_compiling():
+    """CI run 47189693566: a Measure worker run in the test process (a thread
+    pool) set NUMBA_NUM_THREADS=1 after numba's pool had started with the
+    core count, and every numba compile after it in that process raised
+    "Cannot set NUMBA_NUM_THREADS to a different value"."""
+    import subprocess
+    import sys
+
+    import pytest
+
+    pytest.importorskip("numba")
+    env = dict(os.environ)
+    env.pop("NUMBA_NUM_THREADS", None)
+    done = subprocess.run([sys.executable, "-c", _NUMBA_AFTER_AN_IN_PROCESS_WORKER],
+                          capture_output=True, text=True, env=env, timeout=300)
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert done.stdout.strip().endswith("ok")

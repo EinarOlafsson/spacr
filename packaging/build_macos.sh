@@ -7,7 +7,7 @@
 #
 # Prerequisites (checked below):
 #   * macOS 11 (Big Sur) or newer
-#   * python3.10+ on PATH
+#   * python3.11+ on PATH
 #   * spacr installed in the current environment
 #   * pyinstaller >= 6.10
 #   * hdiutil (ships with macOS)

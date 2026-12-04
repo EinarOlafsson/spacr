@@ -16741,6 +16741,25 @@ _WORKER_THREAD_VARIABLES = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS",
                             "NUMEXPR_NUM_THREADS", "NUMBA_NUM_THREADS")
 
 
+def _thread_variables():
+    """The thread variables this process may still set.
+
+    numba refuses every later compile once its thread pool has started in
+    this process and ``NUMBA_NUM_THREADS`` then names a different count, so
+    the variable is left alone after that (a worker run in this process,
+    for example through a thread pool, would otherwise break every numba
+    kernel compiled afterwards). For the same reason a pool started while
+    the variable was set keeps it set.
+    """
+    import sys
+
+    parallel = sys.modules.get("numba.np.ufunc.parallel")
+    if parallel is not None and getattr(parallel, "_is_initialized", False):
+        return tuple(name for name in _WORKER_THREAD_VARIABLES
+                     if name != "NUMBA_NUM_THREADS")
+    return _WORKER_THREAD_VARIABLES
+
+
 @contextlib.contextmanager
 def _single_threaded_children():
     """Start the pool's workers with one compute thread each.
@@ -16753,13 +16772,17 @@ def _single_threaded_children():
     life of the pool and inherited by every worker it starts. Results do
     not change: only how many threads compute them.
     """
-    saved = {name: os.environ.get(name) for name in _WORKER_THREAD_VARIABLES}
+    names = _thread_variables()
+    saved = {name: os.environ.get(name) for name in names}
     try:
-        for name in _WORKER_THREAD_VARIABLES:
+        for name in names:
             os.environ[name] = "1"
         yield
     finally:
+        kept = set(_WORKER_THREAD_VARIABLES) - set(_thread_variables())
         for name, value in saved.items():
+            if name in kept:
+                continue
             if value is None:
                 os.environ.pop(name, None)
             else:
@@ -16773,7 +16796,7 @@ def _limit_worker_threads():
     """
     import sys
 
-    for name in _WORKER_THREAD_VARIABLES:
+    for name in _thread_variables():
         os.environ[name] = "1"
     applied = {}
     try:

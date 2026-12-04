@@ -16,6 +16,29 @@ PRIMITIVES = {'Figure', 'subplots', 'subplot', 'add_subplot', 'figure', 'plot', 
               'add_bars', 'PlotWidget', 'PlotDataItem', 'ScatterPlotItem', 'ImageItem', 'BarGraphItem'}
 
 
+def syntax_dump(node):
+    """Spell a syntax tree the same way on every supported Python.
+
+    ``ast.dump`` is not stable across releases: 3.13 stopped printing empty
+    lists and None fields, so a hash pinned on 3.13 never matched on 3.12
+    (the CI floor suite) or 3.15. This keeps node type names and every
+    field that holds something, and drops None and empty lists, which are
+    also what newer grammars add as defaults, plus the false ``is_lazy``
+    flag 3.15 puts on every import (PEP 810).
+    """
+    if isinstance(node, ast.AST):
+        fields = []
+        for name in node._fields:
+            value = getattr(node, name, None)
+            if value is None or value == [] or (name == 'is_lazy' and not value):
+                continue
+            fields.append(name + '=' + syntax_dump(value))
+        return type(node).__name__ + '(' + ', '.join(fields) + ')'
+    if isinstance(node, list):
+        return '[' + ', '.join(syntax_dump(item) for item in node) + ']'
+    return repr(node)
+
+
 def owned_nodes(node):
     """Walk lexical executable statements without attributing nested definitions to their parent."""
     for child in ast.iter_child_nodes(node):
@@ -66,7 +89,7 @@ def parse_file(path, root):
         if not isinstance(node, ast.ClassDef):
             identity = prefix + '.<module>' if isinstance(node, ast.Module) else prefix
             functions.setdefault(identity, []).append({'function': identity, 'file': str(relative),
-                'line': getattr(node, 'lineno', 1), 'syntax_sha256': hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest(),
+                'line': getattr(node, 'lineno', 1), 'syntax_sha256': hashlib.sha256(syntax_dump(node).encode()).hexdigest(),
                 'aliases': aliases, 'class': class_id,
                 '_calls': [child.func for child in owned_nodes(node) if isinstance(child, ast.Call)],
                 'scope': prefix, 'module': module})

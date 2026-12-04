@@ -26,9 +26,9 @@ blocks:
        :target: https://pypi.org/project/spacr/
        :alt: PyPI version
 
-    .. |Python| image:: https://img.shields.io/badge/Python-3.10%E2%80%933.15-3776AB?logo=python&logoColor=white
+    .. |Python| image:: https://img.shields.io/badge/Python-3.11%E2%80%933.15-3776AB?logo=python&logoColor=white
        :target: https://pypi.org/project/spacr/
-       :alt: Python 3.10 through 3.15
+       :alt: Python 3.11 through 3.15
 
     .. |Coverage| image:: https://img.shields.io/codecov/c/github/EinarOlafsson/spacr/main?logo=codecov&logoColor=white
        :target: https://app.codecov.io/github/EinarOlafsson/spacr
@@ -122,7 +122,7 @@ blocks:
     → CPU; Windows: Vulkan → Direct3D 12 → OpenGL → CPU; macOS: Metal → Vulkan → OpenGL →
     CPU. Vulkan, Metal and Direct3D 12 use wgpu. A failed or unavailable GPU backend falls
     back to the next backend; CPU rendering remains available.'
-  - wgpu is installed by default with Python 3.10 or later on Windows (x64, ARM64), macOS
+  - wgpu is installed by default on Windows (x64, ARM64), macOS
     (Intel, Apple silicon) and Linux (x86-64, ARM64, glibc 2.28 or later). Other
     processors, Linux with older glibc and installations made without wgpu use OpenGL, then
     CPU. The purple 3D cells indicate implemented GPU support awaiting real-display acceptance.
@@ -169,7 +169,7 @@ blocks:
     python -m pip install spacr
     spacr
   lang: bash
-- p: spaCR supports Python **3.10 through 3.14**, except Python 3.14.1, which torchvision
+- p: spaCR supports Python **3.11 through 3.14**, except Python 3.14.1, which torchvision
     excludes. Linux is recommended for the heaviest CUDA and ROCm workflows; macOS
     and Windows are also supported, and both use their GPUs — macOS through Metal,
     which covers Apple Silicon and the AMD cards in Intel Macs, and Windows through

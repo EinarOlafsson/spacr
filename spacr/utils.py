@@ -454,7 +454,9 @@ def _load_image(filepath):
     if ext == '.npy':
         return np.load(filepath)
     elif ext in ('.tif', '.tiff'):
-        return tifffile.imread(filepath)
+        from .raw_integrity import strict_tiff_read
+
+        return strict_tiff_read(filepath, lambda: tifffile.imread(filepath))
     return None
 
 

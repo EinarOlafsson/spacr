@@ -13,7 +13,7 @@ import logging
 import os
 import re
 import statistics
-import warnings
+import threading
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Iterator, List, Optional, Sequence
@@ -52,33 +52,50 @@ class RawIntegrityError(ValueError):
 
 
 def _default_key(path: str) -> str:
+    """The group of a file when none is given: its name with the digits stripped."""
     return re.sub(r"\d+", "", os.path.basename(path))
 
 
 def _markers_of(path: str) -> List[str]:
+    """The unfinished-download files that sit beside ``path``."""
     return [path + m for m in PARTIAL_MARKERS if os.path.exists(path + m)]
+
+
+_local = threading.local()
+
+
+class _Collector(logging.Handler):
+    """Keeps the tifffile warnings raised on the thread that is inside a strict read."""
+
+    def emit(self, record):
+        """Keep warnings and errors for this thread's open strict read only."""
+        sink = getattr(_local, "sink", None)
+        if sink is not None and record.levelno >= logging.WARNING:
+            sink.append(record.getMessage())
+
+
+_collector = _Collector()
 
 
 @contextmanager
 def _tifffile_warnings() -> Iterator[List[str]]:
-    seen: List[str] = []
+    """Collect the tifffile warnings of THIS thread's reads.
 
-    class _Collect(logging.Handler):
-        def emit(self, record):
-            """Keep warnings and errors."""
-            if record.levelno >= logging.WARNING:
-                seen.append(record.getMessage())
-
+    One shared handler on the ``tifffile`` logger appends to a thread-local
+    list, so threaded OPS reads cannot see each other's warnings (a
+    ``warnings.catch_warnings`` filter is process-wide and is not safe there).
+    """
     logger = logging.getLogger("tifffile")
-    handler = _Collect()
-    logger.addHandler(handler)
+    if _collector not in logger.handlers:
+        logger.addHandler(_collector)
+    if logger.level == logging.NOTSET or logger.level > logging.WARNING:
+        logger.setLevel(logging.WARNING)
+    outer = getattr(_local, "sink", None)
+    _local.sink = seen = []
     try:
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            yield seen
-        seen.extend(str(w.message) for w in caught)
+        yield seen
     finally:
-        logger.removeHandler(handler)
+        _local.sink = outer
 
 
 def strict_tiff_read(path: str, read: Callable[[], Any]) -> Any:
@@ -107,6 +124,7 @@ def strict_tiff_read(path: str, read: Callable[[], Any]) -> Any:
 
 
 def _deep_problem(path: str) -> Optional[str]:
+    """Why a full page read of ``path`` fails, or None."""
     import tifffile
 
     def _read():

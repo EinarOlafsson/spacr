@@ -173,14 +173,14 @@ def test_inventory_functions_and_new_creators_use_a_shared_route_or_an_explicit_
         deferred.update(current)
     functions, classes = routes.scan_tree(root)
     support_raw = (folder / 'support_contracts_g1.json').read_bytes()
-    assert hashlib.sha256(support_raw).hexdigest() == 'a2df8faa3d8e17a765838b53297920e172c39f9a5e0b8a557c4a60d22ca332d5'
+    assert hashlib.sha256(support_raw).hexdigest() == '87ee49cf4ecbd0655562c09c349d0e358ac8ba78aa984ef26f14110e2a856315'
     contracts = json.loads(support_raw)
     assert contracts.keys() <= plan['maximum_deferred']['1'].keys()
     assert not contracts.keys() & deferred.keys()
     support = routes.reviewed_support_functions(functions, contracts)
     graph = routes.call_graph(functions, classes)
     context_raw = (folder / 'context_contracts_g1.json').read_bytes()
-    assert hashlib.sha256(context_raw).hexdigest() == '5ebb1c188cd97b859321aaaf92de3d4111c2d70a845a8a24291446021aac58ef'
+    assert hashlib.sha256(context_raw).hexdigest() == '05a1471b93e182f4a7b0b82d3d3670fd5efa1b242f46f0baac5a8cd3b89305ee'
     context_contracts = json.loads(context_raw)
     assert context_contracts.keys() <= plan['maximum_deferred']['1'].keys()
     assert not context_contracts.keys() & (deferred.keys() | support)

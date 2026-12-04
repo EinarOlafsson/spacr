@@ -461,10 +461,25 @@ def test_parity_with_copairs():
     joined = ours_ap.merge(theirs, on=["plateID", "wellID"])
     assert np.allclose(joined["average_precision_x"],
                        joined["average_precision_y"])
+    import inspect
+
+    # copairs 0.6.0 (the pinned `scoring` extra) made "permutation" the
+    # default null and seeds each list shape's copied null from
+    # (seed, positives, total) instead of one draw per shape as 0.5.x and
+    # spacr do: same null, different random stream. There the p values
+    # agree to Monte Carlo error and the calls are the same.
+    new_nulls = "null" in inspect.signature(cmap.mean_average_precision).parameters
+    extra = {"null": "copied"} if new_nulls else {}
     mapped = cmap.mean_average_precision(theirs, ["treatment"],
                                          null_size=5000, threshold=0.05,
-                                         seed=0, progress_bar=False)
+                                         seed=0, progress_bar=False, **extra)
     both = ours_map.merge(mapped, on="treatment")
     assert np.allclose(both["mean_average_precision_x"],
                        both["mean_average_precision_y"])
-    assert (both["p_value_x"] == both["p_value_y"]).all()
+    if not new_nulls:
+        assert (both["p_value_x"] == both["p_value_y"]).all()
+    else:
+        p = np.maximum(both["p_value_x"], both["p_value_y"])
+        error = 4 * np.sqrt(p * (1 - p) / 5000) + 2 / 5001
+        assert (np.abs(both["p_value_x"] - both["p_value_y"]) <= error).all()
+        assert (both["below_p_x"] == both["below_p_y"]).all()

@@ -21,7 +21,7 @@ publishes to PyPI. Please never target `main` directly.
 
 ## Setting up
 
-spaCR supports **Python 3.10 through 3.15** (`>=3.10,<3.16,!=3.14.1` — 3.14.1 is
+spaCR supports **Python 3.11 through 3.15** (`>=3.11,<3.16,!=3.14.1` — 3.14.1 is
 excluded for a specific upstream defect).
 
 ```bash
