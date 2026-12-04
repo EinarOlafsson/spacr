@@ -9632,6 +9632,9 @@ ALPHA_FEATURES = {
     1123: {
         'settings': ('ops_cluster_search_enabled', 'ops_cluster_search_inputs', 'ops_cluster_search_methods', 'ops_cluster_search_knn', 'ops_cluster_search_resolutions', 'ops_cluster_search_consensus', 'ops_cluster_search_leaders', 'ops_cluster_search_maps', 'ops_cluster_search_references', 'ops_cluster_search_compartments', 'ops_cluster_search_max_largest', 'ops_cluster_search_f1_keep', 'ops_cluster_search_whiten_epsilon', 'ops_cluster_search_max_genes', 'ops_cluster_search_budget_minutes', 'ops_cluster_search_workers', 'ops_cluster_search_seed', 'ops_cluster_search_apply',),
     },
+    1154: {
+        'settings': ('ops_consensus_resolution',),
+    },
     1033: {
         'settings': ('ops_decode_target_fdr', 'ops_decode_dataset_rule',
                      'ops_brieflow_yield', 'ops_brieflow_split_read',

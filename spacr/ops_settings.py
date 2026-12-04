@@ -530,6 +530,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_consensus_min_cooc": 0.0,
     "ops_consensus_force_genes": True,
     "ops_consensus_min_stability": 0.5,
+    "ops_consensus_resolution": None,
     "ops_consensus_match_count": True,
     "ops_consensus_guides": None,
     "ops_consensus_space": 'hybrid',
@@ -1239,6 +1240,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_consensus_min_cooc": (float, int),
     "ops_consensus_force_genes": bool,
     "ops_consensus_min_stability": (float, int),
+    "ops_consensus_resolution": (float, int, str, type(None)),
     "ops_consensus_match_count": bool,
     "ops_consensus_guides": (str, type(None)),
     "ops_consensus_space": str,
@@ -1793,6 +1795,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_consensus_k", "ops_consensus_k_ratio", "ops_consensus_method",
         "ops_consensus_min_cooc", "ops_consensus_force_genes",
         "ops_consensus_min_stability", "ops_consensus_match_count",
+        "ops_consensus_resolution",
     ],
     "Consensus inputs": [
         "ops_consensus_guides", "ops_consensus_space", "ops_consensus_mode",
@@ -3376,6 +3379,16 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(float) - The stability below which a gene is left unassigned when "
         "ops_consensus_force_genes is off. Every gene's stability is written "
         "to consensus_partition.csv either way. Default 0.5. Alpha.",
+    "ops_consensus_resolution":
+        "(float, 'auto' or None) - A fixed Leiden resolution for every "
+        "consensus bootstrap (profile mode). Empty (default) bisects each "
+        "bootstrap's own resolution to the target count. A number runs Leiden "
+        "at that resolution with the usual seeds and skips the bisection; "
+        "'auto' bisects once on the full, non-resampled profile (seed 42) "
+        "and reuses that resolution for every bootstrap and replicate, as "
+        "design D A1c. The runs table records resolution and "
+        "resolution_mode ('fixed' or 'matched'). Pairs mode ignores it. "
+        "Default None. Alpha.",
     "ops_consensus_match_count":
         "(bool) - Split or merge the consensus partition to exactly the "
         "target count when it is more than 10 % off (largest cluster split "
