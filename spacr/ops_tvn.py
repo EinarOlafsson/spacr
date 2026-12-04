@@ -1955,13 +1955,15 @@ def _profile_weight(genes: pd.DataFrame, guides: pd.DataFrame, pcs: Sequence[str
     :param pcs: the profile columns.
     :param prefix: the control gene prefix.
     :returns: ``(genes, guides, record)``: both tables in the weighted space
-        (``w_*`` columns) and the directions kept, ``kbar`` and the number of
-        control guides.
+        (``w_*`` columns, only the directions with a weight above 0, as the
+        harness keeps them) and the directions kept, ``kbar`` and the
+        number of control guides.
     :raises ValueError: when fewer than two directions rise above the noise.
     """
     from .gene_measurement_compare import contrastive_weighting
 
-    weighted_genes, weighted_guides, info = contrastive_weighting(genes, guides, pcs, control_prefix=prefix)
+    weighted_genes, weighted_guides, info = contrastive_weighting(genes, guides, pcs, control_prefix=prefix,
+                                                                  drop_zero=True)
     record = {"directions_kept": int(info["directions_kept"]), "kbar": float(info["kbar"]),
               "nt_guides": int(info["nt_guides"])}
     return weighted_genes, weighted_guides, record
@@ -2044,8 +2046,9 @@ def run_profile_phases(settings: Mapping[str, Any], phases: Sequence[str] = ("pr
 
     ``profile`` runs :func:`profile_cell_tables` and writes ``genes.parquet``
     and ``guides.parquet``; ``evaluate`` embeds the gene rows with more than
-    ``ops_profile_min_cells`` cells (:func:`spacr.ops_reference.embed_gene_profiles`)
-    and writes ``metrics.csv`` (:func:`spacr.ops_reference.evaluate_gene_profiles`),
+    ``ops_profile_min_cells`` cells (:func:`spacr.ops_reference.gene_space_rows`:
+    :func:`spacr.ops_reference.embed_gene_profiles`, or the weighted ``w_*``
+    rows as they are, the space the clustering phases use) and writes ``metrics.csv`` (:func:`spacr.ops_reference.evaluate_gene_profiles`),
     ``metrics.extra.csv`` (:func:`spacr.ops_reference.specificity_metrics`)
     and ``per_gene.csv.gz``. Everything goes to
     ``<dst_root>/ops_profile/<ops_profile_run>``, with ``runtime.json``
@@ -2303,7 +2306,7 @@ def _profile_state(settings: Mapping[str, Any], phases: Sequence[str], state: st
         genes = genes[genes.n_cells > int(settings["ops_profile_min_cells"])]
         columns = [c for c in genes.columns if c.startswith(("PC_", "w_"))]
         names = genes.gene.to_numpy()
-        pcs = ops_reference.embed_gene_profiles(genes[columns].to_numpy(float))
+        pcs = ops_reference.gene_space_rows(genes[columns].to_numpy(float), columns)
         fitness = _profile_covariates(settings, guides)
         reference_dir = settings.get("ops_reference_dir")
         metrics, per_gene = ops_reference.evaluate_gene_profiles(

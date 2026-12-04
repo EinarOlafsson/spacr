@@ -3298,42 +3298,33 @@ def _guide_inputs(settings: Mapping[str, Any], genes: Optional[pd.DataFrame], gu
 
 
 def _efficacy_inputs(settings: Mapping[str, Any], data: Mapping[str, Any]) -> Dict[str, Any]:
-    """The ``jacks_blend`` options and every row's efficacy-weighted profile from all its guides.
-
-    The rows from all guides are those of
-    :func:`spacr.gene_measurement_compare.guide_efficacy_profiles`: every
-    row with guide rows of its name (control rows too) is fitted.
-    """
-    from .gene_measurement_compare import efficacy_profile_rows
-
-    iters = int(settings.get("ops_guide_efficacy_iters") or 20)
-    emax = float(settings.get("ops_guide_efficacy_emax") or 1.0)
-    members = pd.Series(data["guide_genes"])
-    members = members.groupby(members).indices
-    groups = [members.get(name) for name in data["names"]]
-    m_rows, _values = efficacy_profile_rows(data["rows"], groups, data["guide_rows"], data["guide_cells"],
-                                            iters=iters, emax=emax)
-    return {"iters": iters, "emax": emax, "m_rows": m_rows}
+    """The ``jacks_blend`` options: ``ops_guide_efficacy_iters`` and ``ops_guide_efficacy_emax``."""
+    return {"iters": int(settings.get("ops_guide_efficacy_iters") or 20),
+            "emax": float(settings.get("ops_guide_efficacy_emax") or 1.0)}
 
 
 def _efficacy_draw(data: Mapping[str, Any], seed: Optional[int]) -> np.ndarray:
-    """The ``jacks_blend`` rows of one guide bootstrap (the base rows when ``seed`` is None).
+    """The ``jacks_blend`` rows of one guide bootstrap (all guides, undrawn, when ``seed`` is None).
 
-    The all-cell profile ``Z`` moves as :func:`guide_bootstrap_profiles`
-    moves it; the efficacy-weighted profile ``M`` of every resampled gene is
-    fitted again on its drawn guides, and the rows are ``Z/|Z| + M/|M|``.
+    The all-cell profile ``Z*`` moves as :func:`guide_bootstrap_profiles`
+    moves it; the efficacy-weighted profile ``M`` of every targeting gene is
+    fitted on the same drawn guide indices
+    (:func:`spacr.gene_measurement_compare.efficacy_profile_rows`), control
+    rows and genes without guides keep ``M = Z*``, and the rows are
+    ``Z*/|Z*| + M/|M|``, one to one and not renormalised.
     """
     from .gene_measurement_compare import efficacy_blend, efficacy_profile_rows
 
     options = data["efficacy"]
     if seed is None:
-        return efficacy_blend(data["rows"], options["m_rows"])
-    groups, drawn = _guide_draw(data["names"], data["guide_genes"], int(seed), data["prefix"])
-    z = _guide_shift(data["rows"], groups, drawn, data["guide_rows"], data["guide_cells"])
+        names = np.asarray(data["names"]).astype(str)
+        drawn = _guide_groups(names, data["guide_genes"], _is_control_row(names, data["prefix"]))
+        z = np.asarray(data["rows"], float)
+    else:
+        groups, drawn = _guide_draw(data["names"], data["guide_genes"], int(seed), data["prefix"])
+        z = _guide_shift(data["rows"], groups, drawn, data["guide_rows"], data["guide_cells"])
     m_rows, _values = efficacy_profile_rows(z, drawn, data["guide_rows"], data["guide_cells"],
                                             iters=options["iters"], emax=options["emax"])
-    kept = np.array([len(ix) == 0 for ix in drawn])
-    m_rows[kept] = options["m_rows"][kept]
     return efficacy_blend(z, m_rows)
 
 
