@@ -2481,7 +2481,7 @@ SEMANTIC_FOLD_MEANINGS.update({
         "its value is kept and read by the barcode decode of a file written "
         "before schema 1003; ops_fdr_scale is not set from it"),
     "ops_ph_store_layout": (
-        "it is kept as the record _meta_ph_store_layout (schema 1007, item "
+        "it is kept as the record _meta_ph_store_layout (schema 1153, item "
         "1138); every run now keeps its phenotype masks as labels of the "
         "image field in fov.ome.zarr, and masks a run made in the 'split' or "
         "'plate' layout are still read where they are"),
@@ -2694,8 +2694,8 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1008
-SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1008})
+SETTINGS_SCHEMA_VERSION = 1154
+SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
     932: {'ops_registration_precision': 'float64',
@@ -2788,11 +2788,12 @@ DEFAULT_CHANGES = {
     1004: {'ops_cross_field_owner_centroid': 'linked'},
     1005: {'ops_store_raw_masks': False},
     1006: {'ops_cluster_search_whiten_epsilon': 0.0},
-    # Item 1138 (row 1007): ops_ph_store_layout is retired; every run keeps its phenotype masks as labels
+    1152: {'ops_ring_owner': True},
+    # Item 1138 (row 1153): ops_ph_store_layout is retired; every run keeps its phenotype masks as labels
     # of the image field in fov.ome.zarr, as Make Masks does. Files stamped below record the layout they
     # asked for (the default 'split', which row 1001 used to list) in the record-only _meta_ph_store_layout;
     # the older layouts on disk stay readable, field by field.
-    1007: {'_meta_ph_store_layout': 'split'},
+    1153: {'_meta_ph_store_layout': 'split'},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3195,6 +3196,30 @@ def _fold_older_defaults(settings, version, known=None):
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
 
+    Version 1154 is item 1148, a format change (no default changes): one
+    name, one key and one type in every store table. ``object_key`` (the
+    integer object key) is in ``crop_index`` too, ``object_id`` is the
+    integer OPS sequencing id everywhere (``ops_object_id`` in the crop index
+    before), the text crop key is ``crop_key`` (``object_id`` in the crop
+    index and crop sets before) and every table with ``fieldID`` has the
+    INTEGER ``field``. Stores written before are read under these names by
+    the read alias of :meth:`spacr.store.Store._canonical_keys`.
+
+    Version 1153 is item 1138: ``ops_ph_store_layout`` is retired. Every
+    run keeps its phenotype masks as labels of the image field in
+    ``fov.ome.zarr`` (``labels/nucleus``, ``labels/cell``, ...), written
+    as Make Masks writes its masks. A file stamped before records the
+    layout it asked for (``'split'`` by default, or the value it set) as
+    the record-only ``_meta_ph_store_layout``; masks a run made in the
+    ``'split'`` or ``'plate'`` layout are still found and read where they
+    are, field by field, so such a run resumes and its later phases read
+    the same masks.
+
+    Version 1152 is item 1152: the ring owner rule, ``ops_ring_owner``, is
+    off by default, because the sweep arm without ring ownership won on
+    every error measure (figure D25). Files stamped 998 to 1151 get True,
+    the decode they ran with; ``ops_ring_margin_px`` is unchanged at 2.
+
     Version 1006 is item 1141b: ``ops_cluster_search_whiten_epsilon`` is
     ``'auto'``, so the cluster search chooses the whitening of its gene
     profiles from data (known partners on the development genes, with a
@@ -3218,25 +3243,6 @@ def _fold_older_defaults(settings, version, known=None):
     ``'cut_single'`` or ``'cut_everywhere'``). Files stamped before read ``'linked'`` as ``'linked_970'``
     and reproduce their owners; files stamped before 970 keep
     ``'per_copy'``.
-
-    Version 1008 is item 1148, a format change (no default changes): one
-    name, one key and one type in every store table. ``object_key`` (the
-    integer object key) is in ``crop_index`` too, ``object_id`` is the
-    integer OPS sequencing id everywhere (``ops_object_id`` in the crop index
-    before), the text crop key is ``crop_key`` (``object_id`` in the crop
-    index and crop sets before) and every table with ``fieldID`` has the
-    INTEGER ``field``. Stores written before are read under these names by
-    the read alias of :meth:`spacr.store.Store._canonical_keys`.
-
-    Version 1007 is item 1138: ``ops_ph_store_layout`` is retired. Every
-    run keeps its phenotype masks as labels of the image field in
-    ``fov.ome.zarr`` (``labels/nucleus``, ``labels/cell``, ...), written
-    as Make Masks writes its masks. A file stamped before records the
-    layout it asked for (``'split'`` by default, or the value it set) as
-    the record-only ``_meta_ph_store_layout``; masks a run made in the
-    ``'split'`` or ``'plate'`` layout are still found and read where they
-    are, field by field, so such a run resumes and its later phases read
-    the same masks.
 
     Version 971 is item 1031: ``ops_tile_origin`` is now ``'paste'``, so
     the decode moves the nuclei into each sequencing tile, and its reads

@@ -241,7 +241,7 @@ def screen_table(path: Any) -> Tuple[pd.DataFrame, pd.DataFrame]:
     d = _read(path)
     d["gene"] = d["gene_symbol"].astype(str)
     pcols = [c for c in d.columns if c.endswith("_pvalue")]
-    p = d[pcols].to_numpy(float)
+    p = np.array(d[pcols].to_numpy(float), copy=True)  # pandas 3: to_numpy is read-only
     p[(p < 0) | (p > 1)] = np.nan
     q = np.column_stack([bh(p[:, j]) for j in range(p.shape[1])])
     d["n_sig_features_q01"] = (q < 0.01).sum(1)

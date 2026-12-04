@@ -1331,7 +1331,7 @@ def _integer_of(value: Any) -> Optional[int]:
 def crop_key_of(row: Mapping[str, Any]) -> Optional[str]:
     """The text crop key of a crop row of any age (item 1148).
 
-    ``crop_key`` since schema 1008; before, the crop index (and the
+    ``crop_key`` since schema 1154; before, the crop index (and the
     ``ssCell_Crops`` view, which keeps that shape) held it as a text
     ``object_id``. An integer ``object_id`` is the sequencing id, never the
     crop key.
@@ -1349,7 +1349,7 @@ def crop_key_of(row: Mapping[str, Any]) -> Optional[str]:
 
 
 def _sequencing_id(row: Mapping[str, Any]) -> Optional[int]:
-    """The integer OPS sequencing ``object_id`` of a crop row of any age (``ops_object_id`` before 1008)."""
+    """The integer OPS sequencing ``object_id`` of a crop row of any age (``ops_object_id`` before 1154)."""
     found = _integer_of(row.get("object_id"))
     return found if found is not None else _integer_of(row.get("ops_object_id"))
 
@@ -1376,7 +1376,7 @@ def canonical_crop_row(row: Mapping[str, Any]) -> Dict[str, Any]:
     """A crop row of any age under the item 1148 names: ``crop_key``, integer ``object_id``, ``object_key``.
 
     The one canonicaliser of crop rows, used by the crop-index writer and by
-    every crop-index reader, so rows written before schema 1008 (text
+    every crop-index reader, so rows written before schema 1154 (text
     ``object_id``, ``ops_object_id``) read like new ones.
 
     :param row: a crop row or record.
@@ -2568,7 +2568,7 @@ def read_training_dataset(project: Any, name: str) -> List[Dict[str, Any]]:
 
 
 #: The key columns of every crop-index part, and the order its rows are kept in.
-#: Item 1148 (schema 1008): ``crop_key`` is the text crop key (``object_id``
+#: Item 1148 (schema 1154): ``crop_key`` is the text crop key (``object_id``
 #: before), ``object_id`` the integer sequencing id (``ops_object_id``
 #: before) and ``object_key`` the integer object key every table joins on.
 _INDEX_KEYS = ("crop_key", "object_key", "object_id", "object_type", "field", "object_label")
@@ -2822,7 +2822,7 @@ def crop_rows(project: Any, crop_keys: Sequence[str]) -> Optional[List[Dict[str,
     The lookup goes through spacr.store's key table, which locates the rows
     and reads only their row groups, so one crop or a batch of crops costs
     the same whatever the project's size. An index written before schema
-    1008 (whose key table names the crop key ``object_id``) is read through
+    1154 (whose key table names the crop key ``object_id``) is read through
     the store's read alias instead.
 
     :param project: the project folder.

@@ -21,7 +21,7 @@ Older layouts stay readable, detected per field from what is on disk:
     item 1077's opt-in layout: ``<run>/fov.ome.zarr`` with masks as label
     sets in the ledger (``final``; ``uncorrected`` with the suffix
     ``_uncorrected``). No longer written; the setting
-    ``ops_ph_store_layout`` was retired at schema 1007.
+    ``ops_ph_store_layout`` was retired at schema 1153.
 
 Readers hand OPS names (``nuclei``, ``cells``, ...) whatever the layout
 (:func:`read_ph_masks`), so no phase reader depends on which one holds a field.

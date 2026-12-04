@@ -18,8 +18,8 @@ from tests import test_ops_phenotype_run_v2 as fixture
 
 models = fixture.models
 
-def test_layout_setting_retired_with_row_1007():
-    """Item 1138: ops_ph_store_layout is gone; row 1007 records what older files asked for."""
+def test_layout_setting_retired_with_row_1153():
+    """Item 1138: ops_ph_store_layout is gone; row 1153 records what older files asked for."""
     from spacr.validate import RETIRED_SETTINGS
 
     assert "ops_ph_store_layout" not in OPS_DEFAULTS
@@ -27,9 +27,9 @@ def test_layout_setting_retired_with_row_1007():
     assert RETIRED_SETTINGS["ops_ph_store_layout"] == ""
     assert OPS_DEFAULTS["ops_ph_merged_export"] is False
     assert spacr_settings.DEFAULT_CHANGES[1001] == {"ops_ph_merged_export": True}
-    assert spacr_settings.DEFAULT_CHANGES[1007] == {"_meta_ph_store_layout": "split"}
+    assert spacr_settings.DEFAULT_CHANGES[1153] == {"_meta_ph_store_layout": "split"}
     assert 989 not in spacr_settings.DEFAULT_CHANGES
-    assert spacr_settings.SETTINGS_SCHEMA_VERSION >= 1007
+    assert spacr_settings.SETTINGS_SCHEMA_VERSION >= 1153
     assert "'s " not in OPS_TOOLTIPS["ops_ph_merged_export"]
     assert not hasattr(ops_engine, "_ph_store_layout")
 
@@ -46,9 +46,10 @@ def test_old_stamp_records_its_layout():
     assert filled["_meta_ph_store_layout"] == "split" and "ops_ph_merged_export" not in filled
     filled = {"ops_ph_store_layout": "plate"}
     spacr_settings._fold_older_defaults(filled, 1006)
-    assert filled == {"_meta_ph_store_layout": "plate"}
+    # Rows between 1006 and 1153 (1152, ops_ring_owner) fold in as well.
+    assert filled["_meta_ph_store_layout"] == "plate" and "ops_ph_store_layout" not in filled
     filled = {}
-    spacr_settings._fold_older_defaults(filled, 1007)
+    spacr_settings._fold_older_defaults(filled, 1153)
     assert "_meta_ph_store_layout" not in filled
 
 
