@@ -143,8 +143,70 @@ def test_minority_rule_in_the_core_1108():
     assert plain[1]["guide"] == "AAA" and plain[1]["n_guides"] == 2
 
 
+def _freeze(obj, path):
+    """Write a frozen frame (RangeIndex) or a mixed-type Series as a pickle-free ``.npz``.
+
+    A pickle written under numpy 2 names ``numpy._core`` and cannot be read at
+    the numpy 1.26 floor; plain arrays load the same under both. Frames:
+    ``columns``, then per column ``c<i>`` (numeric or bool dtypes kept as they
+    are) or ``s<i>`` text plus ``m<i>`` missing mask (text columns hold ``str``
+    or ``None``). Series: ``index``, ``tag`` (b, i, f or s per value) and one
+    aligned array per tag.
+    """
+    out = {}
+    if isinstance(obj, pd.DataFrame):
+        assert isinstance(obj.index, pd.RangeIndex) and obj.index.start == 0
+        out["kind"] = np.array("frame")
+        out["columns"] = np.array([str(c) for c in obj.columns], dtype=str)
+        for i, column in enumerate(obj.columns):
+            values = obj[column]
+            if values.dtype == object:
+                missing = values.isna().to_numpy()
+                assert all(v is None for v in values[missing]), "only None is frozen as missing"
+                out[f"s{i}"] = np.array(["" if m else v for v, m in zip(values, missing)], dtype=str)
+                out[f"m{i}"] = missing
+            else:
+                out[f"c{i}"] = values.to_numpy()
+    else:
+        out["kind"] = np.array("series")
+        out["index"] = np.array([str(k) for k in obj.index], dtype=str)
+        tags = []
+        for v in obj.values:
+            tags.append("b" if isinstance(v, (bool, np.bool_)) else
+                        "i" if isinstance(v, (int, np.integer)) else
+                        "f" if isinstance(v, (float, np.floating)) else "s")
+            assert isinstance(v, (str, bool, int, float, np.generic)), type(v)
+        out["tag"] = np.array(tags, dtype=str)
+        out["b"] = np.array([bool(v) if t == "b" else False for v, t in zip(obj.values, tags)])
+        out["i"] = np.array([int(v) if t == "i" else 0 for v, t in zip(obj.values, tags)], np.int64)
+        out["f"] = np.array([float(v) if t == "f" else 0.0 for v, t in zip(obj.values, tags)])
+        out["s"] = np.array([v if t == "s" else "" for v, t in zip(obj.values, tags)], dtype=str)
+    np.savez_compressed(path, **out)
+
+
 def _frozen(name):
-    return pd.read_pickle(os.path.join(DATA, name))
+    """The frozen frame or Series ``name`` (an ``.npz`` written by :func:`_freeze`)."""
+    with np.load(os.path.join(DATA, name), allow_pickle=False) as z:
+        if str(z["kind"]) == "frame":
+            columns = [str(c) for c in z["columns"]]
+            data = {}
+            for i, column in enumerate(columns):
+                if f"s{i}" in z:
+                    data[column] = pd.Series(
+                        [None if m else str(v) for v, m in zip(z[f"s{i}"], z[f"m{i}"])],
+                        dtype=object)
+                else:
+                    data[column] = z[f"c{i}"]
+            frame = pd.DataFrame(data)
+            frame.columns = pd.Index(columns, dtype=object)
+            return frame
+        values = []
+        for j, tag in enumerate(z["tag"]):
+            values.append({"b": lambda: bool(z["b"][j]), "i": lambda: int(z["i"][j]),
+                           "f": lambda: float(z["f"][j]),
+                           "s": lambda: str(z["s"][j])}[str(tag)]())
+        return pd.Series(values, index=pd.Index([str(k) for k in z["index"]], dtype=object),
+                         dtype=object)
 
 
 @pytest.mark.parametrize("name,config", [
@@ -169,7 +231,7 @@ def test_prefix_calls_come_from_the_shared_vote_1108(name, config):
     """The cell table of every quality method equals the pre-1108 table frozen on synthetic reads."""
     import numpy as np
 
-    reads = _frozen("cells_input.pkl")
+    reads = _frozen("cells_input.npz")
     pairs = np.array([[i, i + 1] for i in range(1, 60, 2)]
                      + [[i + 1, i] for i in range(1, 60, 2)], np.int64)
     chosen = dict(P.prefix_settings({"ops_library": "x", "ops_prefix_length": 10,
@@ -195,7 +257,7 @@ def test_prefix_calls_come_from_the_shared_vote_1108(name, config):
                              method=config["method"], class_names=classes, labelled=True,
                              n_labelled=60, decoy_k=3, nearmiss_k=0, scale=1.0, shuffled=None,
                              weighting=weighting, sort=config.get("sort"))
-    frozen = _frozen(f"cells_{name}.pkl")
+    frozen = _frozen(f"cells_{name}.npz")
     if config["method"] == "weighted_majority":
         # the distance term is math.exp on the barcode path and np.exp before 1108: 1 ulp
         for column in ("weight_top", "weight_total", "d_weight_top"):
@@ -204,7 +266,7 @@ def test_prefix_calls_come_from_the_shared_vote_1108(name, config):
     pd.testing.assert_frame_equal(_plain_strings(cells), _plain_strings(frozen), check_exact=True)
     got_row = pd.Series(row)
     got_row.index = pd.Index(list(got_row.index), dtype=object)
-    pd.testing.assert_series_equal(got_row, _frozen(f"row_{name}.pkl"), check_exact=True)
+    pd.testing.assert_series_equal(got_row, _frozen(f"row_{name}.npz"), check_exact=True)
 
 
 def _plain_strings(frame):

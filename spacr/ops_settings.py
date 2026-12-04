@@ -289,7 +289,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_nucleus_first_bleed_curve": "fit",
     "ops_nucleus_first_max_bleed": 0.5,
     "ops_nucleus_first_min_reads": 1.0,
-    "ops_ring_owner": True,
+    "ops_ring_owner": False,
     "ops_ring_margin_px": 2.0,
     "ops_ring_min_px": 3.0,
     "ops_ring_max_px": 7.0,
@@ -530,6 +530,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_consensus_min_cooc": 0.0,
     "ops_consensus_force_genes": True,
     "ops_consensus_min_stability": 0.5,
+    "ops_consensus_resolution": None,
     "ops_consensus_match_count": True,
     "ops_consensus_guides": None,
     "ops_consensus_space": 'hybrid',
@@ -1239,6 +1240,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_consensus_min_cooc": (float, int),
     "ops_consensus_force_genes": bool,
     "ops_consensus_min_stability": (float, int),
+    "ops_consensus_resolution": (float, int, str, type(None)),
     "ops_consensus_match_count": bool,
     "ops_consensus_guides": (str, type(None)),
     "ops_consensus_space": str,
@@ -1757,7 +1759,6 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_profile_nuisance", "ops_profile_nuisance_fit", "ops_profile_phase_filter",
         "ops_profile_active_filter", "ops_profile_cell_state",
         "ops_profile_gene_universe", "ops_profile_space", "ops_fusion_blocks",
-        "ops_reference_dir",
     ],
     "Energy-distance test": [
         "ops_etest", "ops_etest_cells", "ops_etest_metric",
@@ -1793,6 +1794,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_consensus_k", "ops_consensus_k_ratio", "ops_consensus_method",
         "ops_consensus_min_cooc", "ops_consensus_force_genes",
         "ops_consensus_min_stability", "ops_consensus_match_count",
+        "ops_consensus_resolution",
     ],
     "Consensus inputs": [
         "ops_consensus_guides", "ops_consensus_space", "ops_consensus_mode",
@@ -1858,7 +1860,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Reference evaluation": [
         "ops_eval_references", "ops_eval_split", "ops_eval_null_size",
         "ops_eval_heldout_folds", "ops_eval_decoys", "ops_eval_time_split",
-        "ops_eval_covariates",
+        "ops_eval_covariates", "ops_reference_dir",
     ],
 }
 
@@ -2204,15 +2206,15 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "beside measurements.db. Default None. Alpha.",
     "ops_store_raw_masks":
         "(bool) - Keep the nucleus and cell masks as segmentation made them, "
-        "before nuclei and cells are paired, so the pairing and the object "
-        "numbering can be redone later without segmenting again. Phenotype "
+        "before nuclei and cells are paired, so pairing and object "
+        "numbering can be redone without segmenting again. Phenotype "
         "fields gain nuclei_raw and cells_raw labels in phenotype_masks; "
         "each sequencing window is kept in sbs_masks/<plate>.ome.zarr beside "
         "measurements.db. Adds about 3 GB per well on the Funk plates "
         "(2.3 MB per phenotype field, 0.4 MB per sequencing window). "
         "Default True since settings schema 1005 (item 1139: the seam "
         "rescue pairs a moved cell with the raw nucleus the pairing "
-        "dropped); files stamped before keep False.",
+        "dropped); older files keep False.",
     "ops_window_overlap":
         "(int) - How far the segmentation windows overlap each other, in "
         "pixels. A nucleus is only numbered once if at least one window saw "
@@ -3376,6 +3378,16 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(float) - The stability below which a gene is left unassigned when "
         "ops_consensus_force_genes is off. Every gene's stability is written "
         "to consensus_partition.csv either way. Default 0.5. Alpha.",
+    "ops_consensus_resolution":
+        "(float, 'auto' or None) - A fixed Leiden resolution for every "
+        "consensus bootstrap (profile mode). Empty (default) bisects each "
+        "bootstrap's own resolution to the target count. A number runs Leiden "
+        "at that resolution with the usual seeds and skips the bisection; "
+        "'auto' bisects once on the full, non-resampled profile (seed 42) "
+        "and reuses that resolution for every bootstrap and replicate, as "
+        "design D A1c. The runs table records resolution and "
+        "resolution_mode ('fixed' or 'matched'). Pairs mode ignores it. "
+        "Default None. Alpha.",
     "ops_consensus_match_count":
         "(bool) - Split or merge the consensus partition to exactly the "
         "target count when it is more than 10 % off (largest cluster split "
@@ -4181,8 +4193,10 @@ OPS_TOOLTIPS: Dict[str, str] = {
         " nucleus. Admitted reads vote as reads at the footprint edge. Needs "
         "ops_read_assignment 'nucleus_reach' and the SBS cells unless "
         "ops_ring_require_cell_label is False; otherwise the run decodes "
-        "without it and says so. Settings saved before schema 998 keep it off. "
-        "Default True. Alpha.",
+        "without it and says so. Off is the default since 1152: the "
+        "sweep arm without ring ownership won on every error measure. On = "
+        "the earlier behaviour (settings saved before 1152 and from 998 on "
+        "keep it on). Default False. Alpha.",
     "ops_ring_margin_px":
         "(float) - Higher admits fewer ring reads: how much farther, in "
         "pixels, the next-nearest nucleus must be than the nucleus a ring "
