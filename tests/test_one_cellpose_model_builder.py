@@ -196,8 +196,9 @@ def _field():
     return image + rng.normal(0, 8, image.shape).astype(np.float32)
 
 
-@pytest.mark.skipif(not os.path.isfile(os.path.expanduser("~/.cellpose/models/cpsam")),
-                    reason="the cpsam weights are not cached")
+@pytest.mark.skipif(not all(os.path.isfile(os.path.expanduser(f"~/.cellpose/models/{name}"))
+                            for name in ("cpsam", "cpsam_v2")),
+                    reason="the cpsam and cpsam_v2 weights are not both cached")
 def test_masks_equal_the_hand_built_model_on_a_test_field(monkeypatch):
     from cellpose import models as cp_models
     from spacr.ops_engine import _cellpose_model
