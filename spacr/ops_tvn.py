@@ -397,6 +397,7 @@ def _transform_rows(model, x: np.ndarray, block: int) -> np.ndarray:
             out = (x.reshape(-1)[:n * k].reshape(n, k) if reuse and part.dtype == x.dtype
                    else np.empty((n, part.shape[1]), part.dtype))
         out[start:start + len(part)] = part
+        _drop_pages(out)
     return out if out is not None else np.empty((0, k), x.dtype)
 
 
@@ -755,6 +756,7 @@ def tvn_on_controls(embedding: np.ndarray, control: np.ndarray,
             return
         for take in _row_blocks(np.flatnonzero(rows) if rows.dtype == bool else rows, block):
             x[take] = step(x[take])
+            _drop_pages(x)
 
     if block is None:
         x = _scale_rows(embedding, embedding[control], epsilon)
@@ -1698,7 +1700,8 @@ _SCALE_ROWS = 4096
 
 
 def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], recipe: Mapping[str, Any],
-                       well_statistics: str = "two_pass", out_of_core: bool = False) -> Tuple[np.ndarray, int]:
+                       well_statistics: str = "two_pass", out_of_core: bool = False,
+                       embedding_path: Optional[str] = None) -> Tuple[np.ndarray, int]:
     """The per-cell PCA of every well, fitted on a 100,000-cell sample.
 
     ``'c0'`` standardises each well on its own cells and samples each well
@@ -1714,14 +1717,16 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
     calls, and each block of :data:`PROFILE_PROJECT_ROWS` rows is
     centre-scaled into a temporary copy just before it is projected into
     one preallocated array, so the output is bit-identical and no well,
-    and no second embedding, is held in memory.
+    and no second embedding, is held in memory. With ``embedding_path``
+    that array is a float32 ``.npy`` memory map written there, so not even
+    the embedding is.
 
     :returns: ``(components, n_components)``; single precision.
     """
     from sklearn.decomposition import PCA
 
     if out_of_core:
-        return _profile_embedding_streamed(values, metas, recipe, well_statistics)
+        return _profile_embedding_streamed(values, metas, recipe, well_statistics, embedding_path)
     sizes = [len(m) for m in metas]
     if recipe["pca"] == "brieflow":
         np.random.seed(0)
@@ -1755,7 +1760,8 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
 
 
 def _profile_embedding_streamed(values: Sequence[Any], metas: List[pd.DataFrame], recipe: Mapping[str, Any],
-                                well_statistics: str) -> Tuple[np.ndarray, int]:
+                                well_statistics: str, embedding_path: Optional[str] = None
+                                ) -> Tuple[np.ndarray, int]:
     """:func:`_profile_embedding` reading ``values`` (arrays or memory maps) without writing them.
 
     Every number is computed by the same call on the same values as the
@@ -1817,11 +1823,14 @@ def _profile_embedding_streamed(values: Sequence[Any], metas: List[pd.DataFrame]
 
         pca = PCA(n_components=0.99, random_state=0).fit(
             np.vstack([scaled(i, rng.choice(len(values[i]), k, replace=False)) for i, k in enumerate(take)]))
-    out = np.empty((sum(sizes), pca.n_components_), dtype=np.float32)
+    shape = (sum(sizes), int(pca.n_components_))
+    out = (np.empty(shape, dtype=np.float32) if embedding_path is None else
+           np.lib.format.open_memmap(embedding_path, mode="w+", dtype=np.float32, shape=shape))
     start = 0
     for i, n in enumerate(sizes):
         for a in range(0, n, step):
             out[start + a:start + min(a + step, n)] = pca.transform(scaled(i, slice(a, min(a + step, n))))
+            _drop_pages(out)
         start += n
     return out, int(pca.n_components_)
 
@@ -2188,8 +2197,11 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
         default) runs it when any of ``values`` is not an in-memory array
         (a memory map or, with ``clean``, a reader).
     :param scratch_dir: where the out-of-core path writes the cleaned
-        wells (``clean`` only), in a new subfolder deleted at the end; None
-        uses the system temporary folder. Put it on a large local disk.
+        wells (``clean``) and the cells x PCs embedding (a float32 ``.npy``
+        memory map, float64 while the TVN runs with ``whiten_epsilon``
+        above 0), in new subfolders deleted at the end. None keeps the
+        embedding in memory and writes the cleaned wells to the system
+        temporary folder. Put it on a large local disk.
     :param clean: first run :func:`clean_cell_features` over all wells
         together (missing share below ``clean_max_nan``, median fill,
         constant columns dropped); its record is ``info["clean"]``.
@@ -2201,7 +2213,7 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
     :returns: ``(genes, guides, info)``: ``genes`` has ``gene``,
         ``n_cells`` and ``PC_*``; ``guides`` has ``guide``, ``gene``,
         ``n_cells`` and ``PC_*``; ``info`` has ``mode``
-        (``'in_memory'`` or ``'out_of_core'``), ``cells``, ``pcs``,
+        (``'in_memory'`` or ``'out_of_core'``), ``embedding_on_disk``, ``cells``, ``pcs``,
         ``tvn_dims``, ``runtime`` and ``kept_cells`` (``(components,
         meta)`` or None), ``clean`` when it ran and ``guide_tvn`` when
         that stage ran.
@@ -2228,17 +2240,19 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
       ``block``) works in place on that embedding, a block at a time;
     * the trimmed means read the embedding directly (no per-cell table).
 
-    The peak is about the embedding (cells x PCs x 4 bytes) plus the cell
-    labels; with ``whiten_epsilon`` above 0 the TVN runs in float64 and the
-    embedding counts twice. The output is bit-identical to the in-memory
+    Without ``scratch_dir`` the peak is about the embedding (cells x PCs x
+    4 bytes) plus the cell labels; with ``whiten_epsilon`` above 0 the TVN
+    runs in float64 and the embedding counts twice. With ``scratch_dir``
+    the embedding is a memory map in it, written and read a block of rows
+    at a time with its pages released after each block, so the memory left
+    is the PCA fit on the sample, the control rows (the TVN fits on them),
+    the cell labels and one block. The output is bit-identical to the in-memory
     path given the same values (tests/test_out_of_core_profiles_1159.py
     checks equal content md5s). Only the ``gene_trim`` aggregation reads
     the embedding directly; the median aggregations still build the
     per-cell table.
     """
     import time
-
-    from .tabular import read_table
 
     prefix, epsilon = str(control_prefix), float(whiten_epsilon)
     in_memory = [isinstance(v, np.ndarray) and not isinstance(v, np.memmap) for v in values]
@@ -2247,6 +2261,28 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
         raise TypeError("cells_to_profiles reads arrays or memory maps; a reader needs clean=True")
     timing: Dict[str, Any] = {}
     started = time.time()
+    disk = None
+    if streamed and scratch_dir:
+        os.makedirs(scratch_dir, exist_ok=True)
+        disk = tempfile.mkdtemp(prefix="spacr_embedding_", dir=scratch_dir)
+    try:
+        return _cells_to_profiles_body(
+            values, metas, recipe, epsilon, prefix, control_guides, min_cells, universe, keep_cells,
+            well_statistics, guide_tvn, streamed, scratch_dir, clean, clean_max_nan, clean_rule,
+            clean_column_block, clean_memory_gb, disk, timing, started)
+    finally:
+        if disk is not None:
+            shutil.rmtree(disk, ignore_errors=True)
+
+
+def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guides, min_cells, universe,
+                            keep_cells, well_statistics, guide_tvn, streamed, scratch_dir, clean, clean_max_nan,
+                            clean_rule, clean_column_block, clean_memory_gb, disk, timing, started):
+    """:func:`cells_to_profiles` after its checks; ``disk`` holds the memory-mapped embedding (or is None)."""
+    import time
+
+    from .tabular import read_table
+
     clean_record, scratch = None, None
     try:
         work = values
@@ -2261,8 +2297,9 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
             values.clear()
             timing["clean_s"] = round(time.time() - started, 1)
             started = time.time()
-        embedding, n_components = _profile_embedding(work, metas, recipe, well_statistics,
-                                                     out_of_core=streamed)
+        embedding, n_components = _profile_embedding(
+            work, metas, recipe, well_statistics, out_of_core=streamed,
+            embedding_path=None if disk is None else os.path.join(disk, "embedding.npy"))
         values.clear()
         del work
     finally:
@@ -2274,7 +2311,17 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
     batches = meta.batch_values.to_numpy()
     rotation = "brieflow" if recipe.get("tvn") == "brieflow" else "eigh"
     if epsilon > 0:
-        embedding = embedding.astype(np.float64)
+        if disk is None:
+            embedding = embedding.astype(np.float64)
+        else:
+            wide = np.lib.format.open_memmap(os.path.join(disk, "embedding64.npy"), mode="w+",
+                                             dtype=np.float64, shape=embedding.shape)
+            for a in range(0, len(embedding), block):
+                wide[a:a + block] = embedding[a:a + block]
+                _drop_pages(wide)
+            del embedding
+            os.remove(os.path.join(disk, "embedding.npy"))
+            embedding = wide
         embedding = tvn_on_controls(embedding, control, batches, whiten_epsilon=epsilon,
                                     rotation=rotation, block=block)[0]
     else:
@@ -2291,18 +2338,30 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
         gene = np.where(control, np.char.add(f"{prefix}_", guide), gene)
     kept_cells = None
     if streamed and recipe["agg"] == "gene_trim":
-        embedding = embedding.astype(np.float32, copy=False)
+        if embedding.dtype != np.float32:
+            if disk is None:
+                embedding = embedding.astype(np.float32)
+            else:
+                narrow = np.lib.format.open_memmap(os.path.join(disk, "embedding32.npy"), mode="w+",
+                                                   dtype=np.float32, shape=embedding.shape)
+                for a in range(0, len(embedding), block):
+                    narrow[a:a + block] = embedding[a:a + block]
+                    _drop_pages(narrow)
+                embedding = narrow
         if keep_cells:
             kept = [c for c in ("gene_symbol_0", "cell_barcode_0", "well") if c in meta]
-            kept_cells = (embedding, meta[kept].reset_index(drop=True))
+            kept_cells = (np.array(embedding) if isinstance(embedding, np.memmap) else embedding,
+                          meta[kept].reset_index(drop=True))
         used = gene != "nontargeting_drop"
         cells = pd.DataFrame({"guide": guide[used], "gene": gene[used]})
-        statistic = partial(_trimmed_means, values=embedding, rows=np.flatnonzero(used))
+        statistic = partial(_trimmed_means, values=_paged(embedding), rows=np.flatnonzero(used))
     else:
         if keep_cells:
             kept = [c for c in ("gene_symbol_0", "cell_barcode_0", "well") if c in meta]
-            kept_cells = (embedding.astype(np.float32), meta[kept].reset_index(drop=True))
-        cells = pd.DataFrame(embedding.astype(np.float32), columns=pcs)
+            kept_cells = (np.array(embedding, dtype=np.float32) if isinstance(embedding, np.memmap)
+                          else embedding.astype(np.float32), meta[kept].reset_index(drop=True))
+        cells = pd.DataFrame(np.array(embedding, dtype=np.float32) if isinstance(embedding, np.memmap)
+                             else embedding.astype(np.float32), columns=pcs)
         cells["guide"], cells["gene"] = guide, gene
         cells = cells[cells.gene != "nontargeting_drop"]
         statistic = _trimmed_means if recipe["agg"] == "gene_trim" else _medians
@@ -2333,7 +2392,9 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
         guides = guides[guides.gene.isin(set(order))].reset_index(drop=True)
     timing["aggregate_s"] = round(time.time() - started, 1)
     made = {"mode": "out_of_core" if streamed else "in_memory", "cells": int(len(cells)), "pcs": n_components,
-            "tvn_dims": int(embedding.shape[1]), "runtime": timing, "kept_cells": kept_cells}
+            "tvn_dims": int(embedding.shape[1]), "runtime": timing, "kept_cells": kept_cells,
+            "embedding_on_disk": disk is not None}
+    del embedding, cells
     if clean_record is not None:
         made["clean"] = {**clean_record, "paths": None}
     if guide_record is not None:
@@ -2470,8 +2531,9 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
         and ``ops_profile_out_of_core`` with ``ops_profile_scratch_dir``
         (item 1159: every filtered well is written to a float32 ``.npy``
         in a new folder under the scratch folder, deleted at the end, and
-        profiled by the out-of-core path of :func:`cells_to_profiles`; the
-        profiles are bit-identical, ``info["mode"]`` says which ran).
+        profiled by the out-of-core path of :func:`cells_to_profiles`, with
+        its embedding memory-mapped in the same folder; the profiles are
+        bit-identical, ``info["mode"]`` says which ran).
         Shrinkage and weighting run on every gene before the active-gene
         filter, as in the aggregate phase.
     :param report: called with progress lines.
@@ -2550,7 +2612,8 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
             min_cells=min_cells, universe=settings.get("ops_profile_gene_universe"),
             keep_cells=bool(settings.get("ops_etest", False)),
             well_statistics=_check_well_statistics(settings.get("ops_well_statistics")),
-            guide_tvn=guide_tvn_options(settings), out_of_core=True if out_of_core else None)
+            guide_tvn=guide_tvn_options(settings), out_of_core=True if out_of_core else None,
+            scratch_dir=scratch)
     finally:
         if scratch is not None:
             shutil.rmtree(scratch, ignore_errors=True)

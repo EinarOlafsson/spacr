@@ -77103,7 +77103,7 @@ Read by ``ops_defaults``, ``profile_cell_tables``.
 ops_profile_out_of_core
 -----------------------
 
-(bool) - Profile a large plate without holding its features in memory: every filtered well is written to a file in ops_profile_scratch_dir and read back a block of rows at a time, and the PCA, TVN and trimmed means work on one embedding in place. The profiles are identical to the in-memory run; the memory needed drops to about the embedding (2.2 million cells: under 40 GB instead of about 55 GB). Default False. Alpha.
+(bool) - Profile a large plate without holding its features in memory: every filtered well is written to a file in ops_profile_scratch_dir and read back a block of rows at a time, and the PCA, TVN and trimmed means work on one embedding kept as a file in the same folder. The profiles are identical to the in-memory run; the memory needed drops to the PCA fit, the control cells and the cell labels (2.2 million cells: well under 40 GB instead of about 55 GB). Default False. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -77723,7 +77723,7 @@ Read by ``cluster_search_phase``, ``_profile_folder``, ``ops_defaults``, ``run_p
 ops_profile_scratch_dir
 -----------------------
 
-(str or None) - The folder ops_profile_out_of_core writes the filtered wells to (a new subfolder, deleted at the end); it needs room for cells x features x 4 bytes. Put it on a large local disk. None uses the system temporary folder. Default None. Alpha.
+(str or None) - The folder ops_profile_out_of_core writes the filtered wells and the cell embedding to (new subfolders, deleted at the end); it needs room for cells x (features + PCs) x 4 bytes. Put it on a large local disk. None uses the system temporary folder. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``

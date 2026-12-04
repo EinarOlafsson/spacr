@@ -105,7 +105,7 @@ def test_out_of_core_with_clean_is_bit_identical(tmp_path):
     before = [md5_file(p) for p in paths]
     scratch = tmp_path / "scratch"
     o_genes, o_guides, o_info = run(maps, metas, controls, clean=True, scratch_dir=str(scratch))
-    assert o_info["mode"] == "out_of_core"
+    assert o_info["mode"] == "out_of_core" and o_info["embedding_on_disk"]
     assert_identical(genes, o_genes)
     assert_identical(guides, o_guides)
     assert len(genes) > 100 and len(guides) > 400
@@ -144,9 +144,18 @@ def test_other_recipes_are_identical_too(tmp_path, recipe, epsilon):
     values, metas, controls = plate(wells=2, cells=6000, features=80, raw=False)
     genes, guides, _ = run([x.copy() for x in values], metas, controls, recipe=recipe, epsilon=epsilon)
     maps, _ = to_memmaps(values, str(tmp_path))
-    o_genes, o_guides, _ = run(maps, metas, controls, recipe=recipe, epsilon=epsilon)
+    o_genes, o_guides, info = run(list(maps), metas, controls, recipe=recipe, epsilon=epsilon)
+    assert not info["embedding_on_disk"]
     assert_identical(genes, o_genes)
     assert_identical(guides, o_guides)
+    # with a scratch folder the embedding itself is a memory map there, deleted at the end
+    scratch = tmp_path / "scratch"
+    d_genes, d_guides, info = run(list(maps), metas, controls, recipe=recipe, epsilon=epsilon,
+                                  scratch_dir=str(scratch), keep_cells=True)
+    assert info["embedding_on_disk"] and list(scratch.iterdir()) == []
+    assert not isinstance(info["kept_cells"][0], np.memmap)
+    assert_identical(genes, d_genes)
+    assert_identical(guides, d_guides)
 
 
 def test_clean_reads_a_chunked_reader_and_writes_memmaps(tmp_path):

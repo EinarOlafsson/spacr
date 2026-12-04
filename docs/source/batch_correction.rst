@@ -101,8 +101,8 @@ per-well centre-scale, a PCA fitted on a pooled 100,000-cell sample and a
 TVN fitted on the control cells to every cell of the plate. With the
 features of every cell in memory, a plate of 2.2 million cells and 2,701
 features needs about 55 GB of RAM. The out-of-core path (item 1159, alpha)
-gives bit-identical profiles while keeping only the cell embedding in
-memory:
+gives bit-identical profiles. With ``scratch_dir``, neither the features
+nor the cell embedding are held in memory:
 
 * Each well is a float32 ``.npy`` file opened as a memory map
   (``numpy.load(path, mmap_mode="r")``). Inputs are read in blocks of rows
@@ -131,16 +131,22 @@ memory:
   as you can spare. For example, 1.66 million cells × 2,900 columns on a
   hard disk takes about 6 minutes per pass.
 * Each block of 50,000 rows is centre-scaled with the statistics of its
-  well and projected into one embedding array. The TVN then runs on that
-  array in place, one block of rows at a time
-  (:func:`spacr.ops_tvn.tvn_on_controls` with ``block``). The trimmed means
-  read the cells of each gene and guide directly from the array.
+  well and projected into one embedding array. With ``scratch_dir``, this
+  array is a float32 ``.npy`` memory map in a new subfolder of the scratch
+  folder, and its pages are released after each block. The TVN fits on
+  the control rows only and then runs on the array in place, one block of
+  rows at a time (:func:`spacr.ops_tvn.tvn_on_controls` with ``block``).
+  The trimmed means read the cells of each gene and guide directly from
+  the array. The subfolder is deleted at the end. Without
+  ``scratch_dir``, the embedding array is held in memory.
 
 ``info["mode"]`` records which path ran (``'in_memory'`` or
 ``'out_of_core'``). A memory-map input selects the out-of-core path
 automatically, and ``out_of_core=True`` selects it for any input. From
 settings, ``ops_profile_out_of_core`` writes every filtered well to a new
-folder under ``ops_profile_scratch_dir`` and profiles the plate out of core.
+folder under ``ops_profile_scratch_dir`` and profiles the plate out of core,
+with the embedding memory-mapped in that folder. ``info["embedding_on_disk"]``
+records whether the embedding was a memory map.
 
 .. code-block:: python
 
@@ -157,7 +163,9 @@ folder under ``ops_profile_scratch_dir`` and profiles the plate out of core.
    assert info["mode"] == "out_of_core"
 
 The scratch folder needs space for the cleaned features (cells × kept
-features × 4 bytes). Only the ``gene_trim`` aggregation reads the embedding
-directly. The median aggregations still build a per-cell table. With
-``whiten_epsilon`` above 0, the TVN works in float64, so the embedding takes
-twice the memory.
+features × 4 bytes) and the embedding (cells × PCs × 4 bytes, or × 8 while
+the TVN runs with ``whiten_epsilon`` above 0). What remains in memory is
+the PCA fit on the 100,000-cell sample, the control cells' rows of the
+embedding (the TVN fits on them), the cell labels and one block. Only the
+``gene_trim`` aggregation reads the embedding directly. The median
+aggregations still build a per-cell table in memory.

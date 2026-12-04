@@ -102,6 +102,19 @@ PEAK RAM:
         budget on WS with ~80 GB available is ~36 GB, so pass clean_memory_gb explicitly on a shared box).
   In memory for comparison: ~55 GB (REFERENCE.md); the in-memory slope here, scaled, agrees.
 
+EMBEDDING ON DISK (maintainer scope extension, 2026-12-04): with out_of_core and scratch_dir the cells x PCs
+embedding is a float32 .npy memmap in a new scratch subfolder (embedding.npy; embedding64.npy while the TVN
+runs at epsilon > 0, embedding32.npy for the trimmed means), deleted at the end. The streamed projection
+writes it block by block; tvn_on_controls(block=) fits on the control-row copies (x[control], x[reference]:
+the same arrays, so np.cov / StandardScaler / PCA see the same values in the same order -> identical) and
+applies the scaling, rotation (into the memmap's own buffer) and CORAL in place, a row block at a time;
+the gene_trim means gather each group's rows through _PageDropping. Every block write/read is followed by
+MADV_DONTNEED, so neither anonymous memory nor the mapped pages grow with cells x PCs. info
+["embedding_on_disk"]. profile_cell_tables passes its scratch folder, so the setting path does it too.
+Tests: the scratch_dir runs (recipes brieflow/gene_trim eps 0, eps 3, c0/spacr, gene/barcode, keep_cells)
+are bit-identical to in-memory and leave the scratch folder empty.
+MEMMAP_BENCH_PLACEHOLDER
+
 --------------------------------------------------------------------------------
 WHY IT MATTERS
 --------------------------------------------------------------------------------
