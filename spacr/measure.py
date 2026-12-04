@@ -18367,6 +18367,9 @@ def measure_crop(settings):
                 print(f'using {n_jobs} cpu cores')
                 print_progress(files_processed=0, files_to_process=len(files), n_jobs=n_jobs, time_ls=[], operation_type='Measure and Crop')
 
+                from .raw_integrity import RawLoadProgress
+
+                load_progress = RawLoadProgress(len(files), "Measure raw read")
                 ledger = RunLedger('measure_crop')
                 run.adopt(ledger)
                 _record_organelle_caveats(settings, run)
@@ -18415,6 +18418,7 @@ def measure_crop(settings):
                     elif not queued_sqlite:
                         record_verdict(item)
                     process_measure_crop_results([result], settings)
+                    load_progress.advance(paths=[item] if isinstance(item, str) else ())
                     files_processed = len(completed_jobs)
                     files_to_process = len(files)
                     print_progress(files_processed, files_to_process, pool_jobs, time_ls=time_ls, operation_type='Measure and Crop')

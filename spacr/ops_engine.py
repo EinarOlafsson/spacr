@@ -9362,6 +9362,11 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                     reader = FieldStager(None, [s for s in order if s in todo], stage_read,
                                          ahead=overlap_depth + 1, threads=1)
 
+            from .raw_integrity import RawLoadProgress
+
+            load_progress = RawLoadProgress(
+                len(todo), f"ph_segment {plate} {well} raw read")
+
             def load_field(site):
                 """Read one unchanged OPS field once for every segmentation role."""
                 if site not in todo:
@@ -9383,6 +9388,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                     stack = _ph_read_field(files[site], channels, unreadable,
                                            secondary.get(site))
                 seconds["read"] += time.perf_counter() - tick
+                load_progress.advance(paths=files[site].values())
                 failed_fields.extend(_failed_records(
                     "ph_segment", unreadable[before:], site))
                 if stack is None:
