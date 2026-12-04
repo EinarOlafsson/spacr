@@ -2539,7 +2539,16 @@ def _watch_vendor_plane(handles, folder, member, locator):
             handle = _watch_vendor_reader('.lif').LifFile(path)
         handles[member] = handle
     if kind == 'page':
-        return np.asarray(handle.pages[locator[1]].asarray())
+        page = handle.pages[locator[1]]
+        offsets = tuple(getattr(page, 'dataoffsets', ()) or ())
+        counts = tuple(getattr(page, 'databytecounts', ()) or ())
+        size = handle.filehandle.size
+        if (len(offsets) != len(counts) or any(
+                offset + count > size
+                for offset, count in zip(offsets, counts))):
+            raise ValueError(f'{member} page {locator[1]} is truncated: its '
+                             'data runs past the end of the file')
+        return np.asarray(page.asarray())
     if kind == 'nd2':
         plane = np.asarray(handle.read_frame(locator[1]))
         return plane[locator[2]] if plane.ndim == 3 else plane
