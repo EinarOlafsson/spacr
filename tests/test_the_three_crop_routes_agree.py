@@ -91,7 +91,7 @@ def _shown(plate, report):
     from spacr.annotation_dataset import CropSetSource
 
     source = CropSetSource(str(plate), report["set"])
-    return {r["object_id"]: source.get({"object_id": r["object_id"]}).tobytes() for r in source.rows()}
+    return {r["crop_key"]: source.get({"crop_key": r["crop_key"]}).tobytes() for r in source.rows()}
 
 
 @pytest.mark.parametrize("route, folder", [("array", "a"), ("database", "d")])

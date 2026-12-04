@@ -14027,8 +14027,8 @@ def _ph_pool_crop(record: Mapping[str, Any], box: Tuple[int, int, int, int],
     :param has_mask: whether the crop has the cell and nucleus mask.
     """
     top, left, bottom, right = (int(v) for v in box)
-    return {**record, "object_id": record["prcfo"],
-            "ops_object_id": record["object_id"], "ops_crop": True,
+    return {**record, "crop_key": record["prcfo"],
+            "object_id": record["object_id"], "ops_crop": True,
             "object_label": record["label"], "field": record["site"],
             "has_mask": bool(has_mask),
             "bbox_y0": top, "bbox_x0": left, "bbox_y1": bottom, "bbox_x1": right,
@@ -14187,11 +14187,11 @@ _PH_CROP_INDEX_TYPES: Dict[str, str] = {
     **{name: "int32" for name in (
         "bbox_y0", "bbox_x0", "bbox_y1", "bbox_x1", "height", "width", "margin_px",
         "cx", "cy", "label", "object_label", "site", "field", "column", "window_edge")},
-    **{name: "int64" for name in ("pool_index", "offset", "mask_offset", "ops_object_id",
-                                  "timepoint")},
+    **{name: "int64" for name in ("pool_index", "offset", "mask_offset", "object_id",
+                                  "object_key", "timepoint")},
     **{name: "bool" for name in ("clipped_at_edge", "has_mask", "ops_crop", "zero_outside")},
     **{name: "string" for name in (
-        "coordinate_transformations", "pool_store", "crop_array", "object_id",
+        "coordinate_transformations", "pool_store", "crop_array", "crop_key",
         "object_type", "png_path", "prcfo", "reason", "row", "source_field")}}
 
 

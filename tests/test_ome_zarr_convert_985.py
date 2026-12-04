@@ -394,11 +394,11 @@ def test_raw_crop_conversion_preserves_native_pixels_nulls_and_source_database(t
     assert report["status"] == "raw_verified"
     table = _read_crop_table(destination / "measurements" / "measurements.db")
     assert len(table) == len(records)
-    assert table["object_id"].is_unique
+    assert table["crop_key"].is_unique
     assert table["png_path"].isna().all()
     reader = OmeZarrCropSource(str(destination), context=True, size=None)
     for row in table.to_dict(orient="records"):
-        pixels, mask = reader.get_raw({"object_id": row["object_id"]})
+        pixels, mask = reader.get_raw({"crop_key": row["crop_key"]})
         expected_pixels, expected_mask = expected[(int(row["field"]), int(row["object_label"]))]
         assert pixels.dtype == expected_pixels.dtype
         assert pixels.tobytes() == expected_pixels.tobytes()
@@ -613,7 +613,7 @@ def test_exact_png_export_allows_only_verified_crop_files_to_be_deleted(tmp_path
     table = _read_crop_table(destination / "measurements" / "measurements.db")
     reader = OmeZarrCropSource(str(destination), context=True, size=None)
     for row in table.to_dict(orient="records"):
-        pixels, mask = reader.get_raw({"object_id": row["object_id"]})
+        pixels, mask = reader.get_raw({"crop_key": row["crop_key"]})
         expected_pixels, expected_mask = expected[(int(row["field"]), int(row["object_label"]))]
         assert pixels.dtype == np.uint8
         assert np.array_equal(pixels, expected_pixels)
@@ -732,7 +732,7 @@ def test_saved_and_per_row_crop_policies_control_margin_and_outside_pixels(tmp_p
                       and int(record["cell_id"][1:]) == row["object_label"])
         if not per_row or policy["zero_outside"]:
             expected[:, ~expected_mask] = 0
-        pixels, mask = reader.get_raw({"object_id": row["object_id"]})
+        pixels, mask = reader.get_raw({"crop_key": row["crop_key"]})
         assert np.array_equal(pixels, expected)
         assert np.array_equal(mask, expected_mask)
     first = table[(table["field"] == 1) & (table["object_label"] == 7)].iloc[0]
@@ -817,7 +817,7 @@ def test_sparse_uint32_crop_labels_reach_the_shared_cutter_as_binary_masks(tmp_p
     assert len(seen) == 6
     table = _read_crop_table(destination / "measurements" / "measurements.db")
     row = table[table["object_label"] == large_label].iloc[0].to_dict()
-    pixels, mask = crop_store.OmeZarrCropSource(str(destination)).get_raw({"object_id": row["object_id"]})
+    pixels, mask = crop_store.OmeZarrCropSource(str(destination)).get_raw({"crop_key": row["crop_key"]})
     assert pixels.dtype == np.uint32
     assert mask.shape == (3, 4)
     assert mask.all()
@@ -1023,7 +1023,7 @@ def test_public_crop_commit_is_reused_after_an_interrupted_group_return(tmp_path
     assert report["status"] == "raw_verified"
     table = _read_crop_table(destination / "measurements" / "measurements.db")
     assert len(table) == 3
-    assert table["object_id"].is_unique
+    assert table["crop_key"].is_unique
     assert _tree_contents(source) == before
 
 
@@ -1087,7 +1087,7 @@ def test_cytoplasm_crops_use_the_shared_effective_mask_without_new_field_labels(
         y0, x0 = max(0, int(ys.min()) - 2), max(0, int(xs.min()) - 2)
         y1, x1 = min(stack.shape[0], int(ys.max()) + 3), min(stack.shape[1], int(xs.max()) + 3)
         assert (row["bbox_y0"], row["bbox_x0"], row["bbox_y1"], row["bbox_x1"]) == (y0, x0, y1, x1)
-        pixels, mask = reader.get_raw({"object_id": row["object_id"]})
+        pixels, mask = reader.get_raw({"crop_key": row["crop_key"]})
         assert pixels.dtype == np.uint16
         assert np.array_equal(pixels, np.moveaxis(stack[y0:y1, x0:x1, :3], -1, 0))
         assert np.array_equal(mask, labels[y0:y1, x0:x1] == int(row["object_label"]))

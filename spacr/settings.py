@@ -2694,8 +2694,8 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1007
-SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979})
+SETTINGS_SCHEMA_VERSION = 1008
+SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1008})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
     932: {'ops_registration_precision': 'float64',
@@ -3195,6 +3195,15 @@ def _fold_older_defaults(settings, version, known=None):
     ``'cut_single'`` or ``'cut_everywhere'``). Files stamped before read ``'linked'`` as ``'linked_970'``
     and reproduce their owners; files stamped before 970 keep
     ``'per_copy'``.
+
+    Version 1008 is item 1148, a format change (no default changes): one
+    name, one key and one type in every store table. ``object_key`` (the
+    integer object key) is in ``crop_index`` too, ``object_id`` is the
+    integer OPS sequencing id everywhere (``ops_object_id`` in the crop index
+    before), the text crop key is ``crop_key`` (``object_id`` in the crop
+    index and crop sets before) and every table with ``fieldID`` has the
+    INTEGER ``field``. Stores written before are read under these names by
+    the read alias of :meth:`spacr.store.Store._canonical_keys`.
 
     Version 1007 is item 1138: ``ops_ph_store_layout`` is retired. Every
     run keeps its phenotype masks as labels of the image field in

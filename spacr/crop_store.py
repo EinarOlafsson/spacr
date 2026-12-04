@@ -47,9 +47,11 @@ __all__ = ["CROP_COLUMNS", "CropPoolWriter", "CropSink", "cut_crops",
            "read_commit", "discard_uncommitted", "pool_attributes", "committed_rows",
            "class_dir", "read_crops"]
 
-#: The ssCell_Crops columns, in order (item 984).
+#: The crop-index columns, in order (items 984 and 1148: ``crop_key`` is the
+#: text crop key, ``object_id`` the integer sequencing id, ``object_key`` the
+#: integer object key of every table).
 CROP_COLUMNS: Tuple[str, ...] = (
-    "object_id", "object_type", "plate", "row", "column", "well", "field",
+    "crop_key", "object_id", "object_key", "object_type", "plate", "row", "column", "well", "field",
     "timepoint", "object_label",
     "crop_store", "crop_array", "crop_index", "offset", "height", "width",
     "mask_offset",
@@ -1275,15 +1277,17 @@ def _index_row(plate: str, well: str, object_type: str, crop: Mapping[str, Any],
                else crop.get("label_classes"))
     transform = crop.get("coordinate_transformations") or crop_transformations(
         plate, well, crop.get("field"), crop["bbox_y0"], crop["bbox_x0"])
-    return {
+    named = crop_key_of(crop) or (
+        f"{plate}_{well}_{crop.get('field')}_{object_type}_{crop['object_label']}")
+    return canonical_crop_row({
         "coordinate_transformations": transform,
         "object_type": object_type, "plate": plate,
         "row": row_letter, "column": int(column) if column else None,
         "well": well, "field": crop.get("field"),
         "timepoint": crop.get("timepoint"),
         "object_label": crop["object_label"],
-        "object_id": crop.get("object_id") or (
-            f"{plate}_{well}_{crop.get('field')}_{object_type}_{crop['object_label']}"),
+        "crop_key": named, "object_id": _sequencing_id(crop),
+        "object_key": crop.get("object_key"),
         "crop_store": location.get("crop_store"),
         "crop_array": location.get("crop_array"),
         "crop_index": location.get("crop_index"), "offset": location.get("offset"),
@@ -1294,9 +1298,119 @@ def _index_row(plate: str, well: str, object_type: str, crop: Mapping[str, Any],
         **({"label_classes": classes} if classes else {}),
         **{k: v for k, v in crop.items() if k not in (
             "pixels", "mask", "labels", "field", "timepoint", "object_label",
-            "object_id", "bbox_y0", "bbox_x0", "bbox_y1", "bbox_x1",
+            "object_id", "ops_object_id", "crop_key", "object_key",
+            "bbox_y0", "bbox_x0", "bbox_y1", "bbox_x1",
             "margin_px", "clipped_at_edge", "label_classes",
-            "coordinate_transformations")}}
+            "coordinate_transformations")}})
+
+
+def _missing(value: Any) -> bool:
+    """Whether a scalar cell is empty: None, NaN or a pandas NA."""
+    if value is None:
+        return True
+    try:
+        import pandas as pd
+
+        return bool(pd.isna(value)) if np.ndim(value) == 0 else False
+    except (TypeError, ValueError):
+        return False
+
+
+def _integer_of(value: Any) -> Optional[int]:
+    """``value`` as an int when it is an integer (or the text of one), else None (item 1148)."""
+    if _missing(value) or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, np.integer)):
+        return int(value)
+    if isinstance(value, (float, np.floating)):
+        return int(value) if np.isfinite(value) and float(value).is_integer() else None
+    text = str(value).strip()
+    return int(text) if text.lstrip("-").isdigit() else None
+
+
+def crop_key_of(row: Mapping[str, Any]) -> Optional[str]:
+    """The text crop key of a crop row of any age (item 1148).
+
+    ``crop_key`` since schema 1008; before, the crop index (and the
+    ``ssCell_Crops`` view, which keeps that shape) held it as a text
+    ``object_id``. An integer ``object_id`` is the sequencing id, never the
+    crop key.
+
+    :param row: a crop row or record.
+    :returns: the key, or None when the row has none.
+    """
+    key = row.get("crop_key")
+    if not _missing(key):
+        return str(key)
+    old = row.get("object_id")
+    if _missing(old) or _integer_of(old) is not None:
+        return None
+    return str(old)
+
+
+def _sequencing_id(row: Mapping[str, Any]) -> Optional[int]:
+    """The integer OPS sequencing ``object_id`` of a crop row of any age (``ops_object_id`` before 1008)."""
+    found = _integer_of(row.get("object_id"))
+    return found if found is not None else _integer_of(row.get("ops_object_id"))
+
+
+def _object_key_of(row: Mapping[str, Any]) -> Optional[int]:
+    """The integer ``object_key`` of a crop row: stored, or computed from well, field and label."""
+    found = _integer_of(row.get("object_key"))
+    if found is not None:
+        return found
+    from . import schema
+    from .ops_run_infra import integer_cell_key
+
+    field, label = _integer_of(row.get("field")), _integer_of(row.get("object_label"))
+    if field is None or label is None or _missing(row.get("well")):
+        return None
+    try:
+        rid, cid = schema.parse_well(str(row["well"]), strict=True)
+        return int(integer_cell_key(int(rid[1:]), int(cid[1:]), field, label)[()])
+    except (ValueError, TypeError):
+        return None
+
+
+def canonical_crop_row(row: Mapping[str, Any]) -> Dict[str, Any]:
+    """A crop row of any age under the item 1148 names: ``crop_key``, integer ``object_id``, ``object_key``.
+
+    The one canonicaliser of crop rows, used by the crop-index writer and by
+    every crop-index reader, so rows written before schema 1008 (text
+    ``object_id``, ``ops_object_id``) read like new ones.
+
+    :param row: a crop row or record.
+    :returns: a new dict; ``ops_object_id`` is folded into ``object_id``.
+    """
+    out = {k: v for k, v in dict(row).items() if k != "ops_object_id"}
+    out["crop_key"] = crop_key_of(row)
+    out["object_id"] = _sequencing_id(row)
+    out["object_key"] = _object_key_of(row)
+    if out.get("field") is not None and _integer_of(out["field"]) is not None:
+        out["field"] = _integer_of(out["field"])
+    return out
+
+
+def canonical_crop_frame(frame: Any) -> Any:
+    """:func:`canonical_crop_row` over a DataFrame of crop rows; a frame already canonical is returned as is."""
+    import pandas as pd
+
+    if frame is None:
+        return None
+    if ("crop_key" in frame.columns and "ops_object_id" not in frame.columns
+            and "object_key" in frame.columns
+            and ("object_id" not in frame.columns
+                 or pd.api.types.is_integer_dtype(frame["object_id"])
+                 or frame["object_id"].map(lambda v: _missing(v)
+                                           or _integer_of(v) is not None).all())):
+        return frame
+    rows = [canonical_crop_row(r) for r in frame.to_dict("records")]
+    out = pd.DataFrame(rows, columns=list(dict.fromkeys(
+        [c for c in frame.columns if c != "ops_object_id"]
+        + ["crop_key", "object_id", "object_key"])))
+    for column in ("object_id", "object_key"):
+        out[column] = pd.array(out[column].tolist(), dtype="Int64")
+    return out
 
 
 def crop_transformations(plate: str, well: str, field: Any, y0: int, x0: int, *,
@@ -1449,7 +1563,7 @@ def _read_commit_at(base: Path, *, rows: bool = True) -> Optional[Dict[str, Any]
                              f"rows.jsonl holds {held}")
         return record
     lines = (base / "rows.jsonl").read_text(encoding="utf-8").splitlines()
-    found = [json.loads(line) for line in lines if line.strip()]
+    found = [canonical_crop_row(json.loads(line)) for line in lines if line.strip()]
     if len(found) != int(record["n_rows"]):
         raise ValueError(f"{base}: the commit lists {record['n_rows']} rows, "
                          f"rows.jsonl holds {len(found)}")
@@ -2417,7 +2531,7 @@ def write_training_dataset(project: Any, name: str, rows: Sequence[Mapping[str, 
                                         attributes={"dataset": str(name)})
             crop = {k: v for k, v in row.items() if k not in _LAYOUT_COLUMNS + (
                 "label_classes", "source_field", "source_channels", "crop_dtype")}
-            crop.update(pixels=pixels, mask=mask, source_object_id=row.get("object_id"))
+            crop.update(pixels=pixels, mask=mask, source_object_id=crop_key_of(row))
             labels = read_crop_labels(project, row)
             if labels:
                 crop["labels"] = labels
@@ -2454,19 +2568,28 @@ def read_training_dataset(project: Any, name: str) -> List[Dict[str, Any]]:
 
 
 #: The key columns of every crop-index part, and the order its rows are kept in.
-_INDEX_KEYS = ("object_id", "object_type", "field", "object_label")
+#: Item 1148 (schema 1008): ``crop_key`` is the text crop key (``object_id``
+#: before), ``object_id`` the integer sequencing id (``ops_object_id``
+#: before) and ``object_key`` the integer object key every table joins on.
+_INDEX_KEYS = ("crop_key", "object_key", "object_id", "object_type", "field", "object_label")
 _INDEX_ORDER = ("object_type", "field", "object_label")
 
 #: Index columns held as nullable integers.
-_INDEX_INTEGERS = ("field", "pool_index", "offset", "mask_offset", "column", "timepoint")
+_INDEX_INTEGERS = ("pool_index", "offset", "mask_offset", "column", "timepoint",
+                   "object_id", "object_key")
 
 
 def _index_frame(frame: Any) -> Any:
-    """Crop rows as the crop index stores them: pool columns renamed, integers nullable."""
-    index = frame.rename(columns=_INDEX_RENAMES)
+    """Crop rows as the crop index stores them: item 1148 keys, pool columns renamed, integers nullable.
+
+    ``field`` is a nullable int32, as in every table (item 1148).
+    """
+    index = canonical_crop_frame(frame).rename(columns=_INDEX_RENAMES)
     for column in _INDEX_INTEGERS:
         if column in index.columns:
             index[column] = index[column].astype("Int64")
+    if "field" in index.columns:
+        index["field"] = index["field"].astype("Int32")
     return index
 
 
@@ -2606,7 +2729,7 @@ def _index_rows(folder: Any, plate: str, well: str, object_type: str) -> List[Di
             f"SELECT * FROM {CROP_INDEX_TABLE} WHERE plate = ? AND well = ? AND "
             f"object_type = ? ORDER BY {', '.join(_INDEX_ORDER)}",
             [str(plate), str(well), str(object_type)])
-    found = found.rename(columns={v: k for k, v in _INDEX_RENAMES.items()})
+    found = canonical_crop_frame(found.rename(columns={v: k for k, v in _INDEX_RENAMES.items()}))
     return found.astype(object).where(found.notna(), None).to_dict("records")
 
 
@@ -2642,8 +2765,23 @@ def _write_crop_index(db_path: Any, frame: Any, *, project: Any = None) -> None:
     from .measurement_store import store_native
     if store_native(db_path):
         return
-    write_database(frame, os.fspath(db_path), "ssCell_Crops",
+    write_database(legacy_crop_frame(frame), os.fspath(db_path), "ssCell_Crops",
                    if_exists="replace", canonicalise=False)
+
+
+def legacy_crop_frame(frame: Any) -> Any:
+    """Crop rows in the shape the ``ssCell_Crops`` name has always had (item 1148).
+
+    ``object_id`` the text crop key and ``ops_object_id`` the sequencing id,
+    as the store view of that name gives them, so a legacy SQLite mirror and
+    the view agree and every older reader of the name is unchanged.
+
+    :param frame: crop rows under the item 1148 names.
+    :returns: a new frame.
+    """
+    out = canonical_crop_frame(frame)
+    out = out.rename(columns={"object_id": "ops_object_id"})
+    return out.rename(columns={"crop_key": "object_id"})
 
 
 #: Opened spacr stores holding a crop index, by (catalog path, mtime, size).
@@ -2678,15 +2816,17 @@ def _index_store(project: Any):
     return opened
 
 
-def crop_rows(project: Any, object_ids: Sequence[str]) -> Optional[List[Dict[str, Any]]]:
-    """The crop-index rows of some objects, by key (item 0aj): no table scan.
+def crop_rows(project: Any, crop_keys: Sequence[str]) -> Optional[List[Dict[str, Any]]]:
+    """The crop-index rows of some crops, by their text ``crop_key`` (items 0aj, 1148): no table scan.
 
     The lookup goes through spacr.store's key table, which locates the rows
     and reads only their row groups, so one crop or a batch of crops costs
-    the same whatever the project's size.
+    the same whatever the project's size. An index written before schema
+    1008 (whose key table names the crop key ``object_id``) is read through
+    the store's read alias instead.
 
     :param project: the project folder.
-    :param object_ids: the objects' ``object_id`` keys.
+    :param crop_keys: the crops' ``crop_key`` values.
     :returns: the rows in the order asked (missing keys left out), or None
         when the project's index is not in the store (an older project; use
         :func:`_read_crop_index`).
@@ -2696,15 +2836,20 @@ def crop_rows(project: Any, object_ids: Sequence[str]) -> Optional[List[Dict[str
     opened = _index_store(project)
     if opened is None:
         return None
+    wanted = [str(i) for i in crop_keys]
     try:
-        found = opened.query({"object_id": [str(i) for i in object_ids]},
-                             table=CROP_INDEX_TABLE)
+        if CROP_INDEX_TABLE in getattr(opened, "_aliased", ()):
+            marks = ", ".join("?" for _ in wanted) or "NULL"
+            found = opened.sql(f"SELECT * FROM {CROP_INDEX_TABLE} WHERE crop_key IN ({marks})",
+                               wanted)
+        else:
+            found = opened.query({"crop_key": wanted}, table=CROP_INDEX_TABLE)
     except store.StoreError:
         return None
-    found = found.rename(columns={v: k for k, v in _INDEX_RENAMES.items()})
+    found = canonical_crop_frame(found.rename(columns={v: k for k, v in _INDEX_RENAMES.items()}))
     found = found.astype(object).where(found.notna(), None)
-    by_id = {row["object_id"]: row for row in found.to_dict("records")}
-    return [by_id[i] for i in map(str, object_ids) if i in by_id]
+    by_key = {row["crop_key"]: row for row in found.to_dict("records")}
+    return [by_key[i] for i in wanted if i in by_key]
 
 
 def _read_crop_index(project: Any) -> Optional[Any]:
@@ -2729,7 +2874,8 @@ def _read_crop_index(project: Any) -> Optional[Any]:
         try:
             with store.open(str(folder)) as opened:
                 found = opened.query(table=CROP_INDEX_TABLE)
-                found = found.rename(columns={v: k for k, v in _INDEX_RENAMES.items()})
+                found = canonical_crop_frame(
+                    found.rename(columns={v: k for k, v in _INDEX_RENAMES.items()}))
                 return found.astype(object).where(found.notna(), None)
         except store.StoreError:
             pass
@@ -2740,9 +2886,9 @@ def _read_crop_index(project: Any) -> Optional[Any]:
     if "ssCell_Crops" not in _store_tables(str(db)):
         return None
     if not db.is_file():
-        return _store_read(str(db), "ssCell_Crops")
-    return read_database(str(db), "ssCell_Crops", canonicalise=False,
-                         report=None, migrate=False, read_only=True)[0]
+        return canonical_crop_frame(_store_read(str(db), "ssCell_Crops"))
+    return canonical_crop_frame(read_database(str(db), "ssCell_Crops", canonicalise=False,
+                                              report=None, migrate=False, read_only=True)[0])
 
 
 def crop_predictions(project: Any, columns: Sequence[str] = ("pred", "cv_predictions")
@@ -2841,7 +2987,7 @@ def record_measure_field_crops(settings: Mapping[str, Any], file_name: str,
               "zero_outside": bool(settings.get("crop_zero_outside", False))}
     payload = []
     for object_type, crops, channels, dtype in classes:
-        packed = [{**c, **source, "crop_dtype": np.dtype(dtype).str, "object_id":
+        packed = [{**c, **source, "crop_dtype": np.dtype(dtype).str, "crop_key":
                    f"{plate}_{well}_{field}_{object_type}_{c['object_label']}"}
                   for c in crops]
         payload.append({"plate": plate, "well": well, "object_type": object_type,
@@ -2955,15 +3101,16 @@ class OmeZarrCropSource(_lazy_crop_source_base()):
         self._table = None
 
     def _rows_table(self):
-        """The ``ssCell_Crops`` table, read once and indexed by ``object_id``."""
+        """The crop rows, read once and indexed by ``crop_key`` (item 1148)."""
         if self._table is None:
             from .tabular import read_database
 
             table = (_read_crop_index(self.root) if self.root else None)
             if table is None:
-                table = read_database(self.db_path, "ssCell_Crops", canonicalise=False,
-                                      report=None, migrate=False, read_only=True)[0]
-            self._table = table.set_index("object_id", drop=False)
+                table = canonical_crop_frame(read_database(
+                    self.db_path, "ssCell_Crops", canonicalise=False,
+                    report=None, migrate=False, read_only=True)[0])
+            self._table = table.set_index("crop_key", drop=False)
         return self._table
 
     def _crop_row(self, row: Any) -> Mapping[str, Any]:
@@ -2971,8 +3118,9 @@ class OmeZarrCropSource(_lazy_crop_source_base()):
         if all(_row_field(row, k) is not None for k in ("crop_store", "crop_array", "offset")):
             return {k: _row_field(row, k) for k in ("crop_store", "crop_array", "offset",
                                           "height", "width", "mask_offset",
-                                          "object_id", "has_mask")}
-        object_id = _row_field(row, "object_id")
+                                          "crop_key", "object_id", "has_mask")}
+        object_id = (_row_field(row, "crop_key")
+                     or crop_key_of({"object_id": _row_field(row, "object_id")}))
         if object_id is None:
             parts = [_row_field(row, k) for k in ("plate", "well", "field", "object_type",
                                         "object_label")]
@@ -3272,12 +3420,12 @@ def legacy_png_view(project: Any, row: Mapping[str, Any], png_size: Sequence[int
 #: The store table of every crop set (Annotate sets and training sets) of a project.
 CROP_SETS_TABLE = "crop_sets"
 
-_SET_KEYS = ("set_name", "object_id")
+_SET_KEYS = ("set_name", "crop_key")
 _SET_ORDER = ("set_name", "object_type", "field", "object_label")
 _SET_INTEGERS = _INDEX_INTEGERS + ("height", "width", "bbox_y0", "bbox_x0", "bbox_y1", "bbox_x1",
                                    "margin_px", "annotate", "annotate_verdict", "object_label")
 _SET_BOOLEANS = ("clipped_at_edge", "zero_outside", "pooled")
-_SET_COLUMNS = ("set_name", "object_id", "object_type", "plate", "row", "well", "object_label",
+_SET_COLUMNS = ("set_name", "crop_key", "object_id", "object_key", "object_type", "plate", "row", "well", "object_label",
                 "split", "class", "annotate", "pooled", "geometry")
 
 
@@ -3285,9 +3433,11 @@ def _set_frame(rows: Sequence[Mapping[str, Any]]) -> Any:
     """Crop-set rows as the ``crop_sets`` table stores them: fixed column types, pool columns renamed."""
     import pandas as pd
 
-    frame = pd.DataFrame([dict(r) for r in rows]).rename(columns=_INDEX_RENAMES)
+    frame = pd.DataFrame([canonical_crop_row(r) for r in rows]).rename(columns=_INDEX_RENAMES)
     for column in frame.columns:
-        if column in _SET_INTEGERS:
+        if column == "field":
+            frame[column] = pd.to_numeric(frame[column], errors="coerce").astype("Int32")
+        elif column in _SET_INTEGERS:
             frame[column] = pd.to_numeric(frame[column], errors="coerce").astype("Int64")
         elif column in _SET_BOOLEANS:
             frame[column] = frame[column].map(
@@ -3311,7 +3461,7 @@ def _set_rows(project: Any, where: str = "", params: Sequence[Any] = ()) -> List
                                + f" ORDER BY {', '.join(_SET_ORDER)}", list(params))
     except store.StoreError:
         return []
-    found = found.rename(columns={v: k for k, v in _INDEX_RENAMES.items()})
+    found = canonical_crop_frame(found.rename(columns={v: k for k, v in _INDEX_RENAMES.items()}))
     return found.astype(object).where(found.notna(), None).to_dict("records")
 
 
@@ -3398,7 +3548,7 @@ def write_crop_set(project: Any, name: str, rows: Sequence[Mapping[str, Any]], g
 
     :param project: the project folder.
     :param name: the set name.
-    :param rows: crop-index rows with ``object_id``, ``plate``, ``well``,
+    :param rows: crop-index rows with ``crop_key``, ``plate``, ``well``,
         ``field``, ``object_type``, ``object_label`` and the pointer
         columns; ``class``, ``split`` and ``annotate`` are kept.
     :param geometry: the :class:`CropGeometry` the crops are cut with; each
@@ -3413,8 +3563,8 @@ def write_crop_set(project: Any, name: str, rows: Sequence[Mapping[str, Any]], g
         raise ValueError(refused)
     text = CropGeometry.from_json(geometry).to_json()
     rows = [dict(r) for r in rows]
-    if len({str(r.get("object_id")) for r in rows}) != len(rows):
-        raise ValueError(f"crop set {name!r}: object_id is not unique among its rows")
+    if len({crop_key_of(r) for r in rows}) != len(rows):
+        raise ValueError(f"crop set {name!r}: crop_key is not unique among its rows")
     if pooled:
         stored = write_training_dataset(project, name, rows)
         rows = [{**{k: v for k, v in old.items() if k in ("class", "split", "annotate")}, **new}
@@ -3435,7 +3585,7 @@ def annotate_crop_set(project: Any, name: str, annotations: Mapping[str, Any], c
 
     :param project: the project folder.
     :param name: the crop-set name.
-    :param annotations: ``{object_id: value}``.
+    :param annotations: ``{crop_key: value}`` (item 1148; the text crop key).
     :param column: ``annotate`` (the label) or ``annotate_verdict`` (item 1099: the judgement of a suggestion,
         ``+c`` / ``-c``, as in the legacy ``<column>_verdict`` column).
     :returns: how many rows changed.
@@ -3449,8 +3599,8 @@ def annotate_crop_set(project: Any, name: str, annotations: Mapping[str, Any], c
         wells = set()
     changed = 0
     for row in rows:
-        if str(row["set_name"]) == str(name) and str(row["object_id"]) in annotations:
-            row[column] = annotations[str(row["object_id"])]
+        if str(row["set_name"]) == str(name) and str(row["crop_key"]) in annotations:
+            row[column] = annotations[str(row["crop_key"])]
             wells.add((str(row["plate"]), str(row["well"])))
             changed += 1
     if changed:
@@ -3459,11 +3609,11 @@ def annotate_crop_set(project: Any, name: str, annotations: Mapping[str, Any], c
 
 
 def crop_set_column(project: Any, name: str, column: str) -> Dict[str, Any]:
-    """``{object_id: value}`` of the rows of a crop set whose ``column`` is not NULL (empty when no such column).
+    """``{crop_key: value}`` of the rows of a crop set whose ``column`` is not NULL (empty when no such column).
 
     :param project: the project folder.
     :param name: the crop-set name.
     :param column: the ``crop_sets`` column to read.
-    :returns: the non-NULL values by object id.
+    :returns: the non-NULL values by crop key (item 1148).
     """
-    return {str(r["object_id"]): r[column] for r in read_crop_set(project, name) if r.get(column) is not None}
+    return {str(r["crop_key"]): r[column] for r in read_crop_set(project, name) if r.get(column) is not None}

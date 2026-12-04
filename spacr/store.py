@@ -919,6 +919,11 @@ class WellWriter:
             [str(self.plate)] * count, pa.string()))
         data = data.append_column("well", pa.array(
             [str(self.well)] * count, pa.string()))
+        if "fieldID" in data.column_names and "field" not in data.column_names:
+            data = data.append_column("field", _field_numbers(data.column("fieldID")))
+        if ("object_key" not in data.column_names
+                and {"rowID", "columnID", "field", "object_label"} <= set(data.column_names)):
+            data = data.append_column("object_key", _object_key_column(data))
         if self._writer is None:
             self._open(data.schema)
         elif data.schema != self._full:
@@ -2507,25 +2512,103 @@ class Store:
                               if f["kind"] == "parquet"})
         self._described = {}
         self._parts = {}
+        self._alias_tables = set()
+        self._sources: Dict[str, str] = {}
         for name in self._views:
             held = [f for f in self._files
                     if f["table_name"] == name and f["kind"] == "parquet"]
             paths = [os.path.join(self.project, f["path"]) for f in held]
             if paths:
                 same = _uniform([f.get("schema_digest") for f in held])
+                self._sources[name] = _source(paths, uniform=same)
                 try:
                     self._conn.execute(
                         f"CREATE OR REPLACE VIEW {_ident(name)} AS "
-                        f"SELECT * FROM {_source(paths, uniform=same)}")
+                        f"SELECT * FROM {self._sources[name]}")
                 except Exception as error:
                     if _gone_path(error) is not None:
                         raise
                     _check_files(self.project, held, full=False)
                     raise
+        self._canonical_keys()
         self._crop_alias()
+        self._object_join()
         self._edit_state = None
         self._labels()
         return self
+
+    def _canonical_keys(self) -> None:
+        """Read every table under the one key vocabulary of item 1148, whatever wrote it.
+
+        THE READ ALIAS of :data:`CANONICAL_KEYS`. A part written before
+        schema 1008 is answered as a new one would be:
+
+        * a table with ``fieldID`` (``'f3'``) gets ``field`` (``3``,
+          INTEGER) where its parts lack it;
+        * ``crop_index``: the text crop key that was ``object_id`` is
+          ``crop_key``, the integer that was ``ops_object_id`` is
+          ``object_id`` (BIGINT) and the integer object key is computed
+          where the part lacks it, from the well, field and object label
+          as :func:`spacr.ops_run_infra.integer_cell_key` computes it.
+
+        Nothing is rewritten on disk; a store written today is read as it is.
+        The names a view is aliased in are kept in ``self._aliased``.
+        """
+        self._aliased = set()
+        for name in list(self._views):
+            columns = {r[0]: str(r[1]).upper() for r in self._conn.execute(
+                f"DESCRIBE SELECT * FROM {_ident(name)}").fetchall()}
+            if name not in self._sources:
+                continue
+            sql = _canonical_select(name, columns, self._sources[name])
+            if sql is None:
+                continue
+            self._conn.execute(f"CREATE OR REPLACE VIEW {_ident(name)} AS {sql}")
+            self._described.pop(name, None)
+            self._aliased.add(name)
+
+    def _object_join(self) -> None:
+        """Answer :data:`OBJECT_JOIN` (``cell_nucleus``): every cell with its nucleus and cytoplasm features in one row.
+
+        A view, written nowhere: ``cell`` joined 1:1 to ``nucleus`` on
+        ``plate``, ``field`` and ``object_key`` (item 1148: the one integer
+        object key, which holds the row and column), so per-cell analyses get
+        the nucleus features without a hand-made join; ``cytoplasm`` is
+        joined the same way where the store holds it (a cell without a
+        cytoplasm row keeps nulls there). Each joined table adds only the
+        columns ``cell`` does not have (its features carry its prefix), so
+        the keys come once, from ``cell``. A cell with no nucleus row is not
+        listed; a key held twice in a table is never multiplied, because the
+        view keeps the first row of each key there.
+        """
+        if not {"cell", "nucleus"} <= set(self._views) or OBJECT_JOIN in self._views:
+            return
+        held = {name: [r[0] for r in self._conn.execute(
+                    f"DESCRIBE SELECT * FROM {_ident(name)}").fetchall()]
+                for name in ("cell", "nucleus", "cytoplasm") if name in self._views}
+        keys = ("plate", "field", "object_key")
+        if any(k not in cols for cols in held.values() for k in keys):
+            return
+        base = set(held["cell"])
+        sql = [f"SELECT c.*"]
+        joins = []
+        for alias, name, how in (("n", "nucleus", "JOIN"), ("y", "cytoplasm", "LEFT JOIN")):
+            if name not in held:
+                continue
+            extra = [c for c in held[name] if c not in base]
+            base |= set(extra)
+            sql.extend(f"{alias}.{_ident(c)}" for c in extra)
+            one = (f"(SELECT * FROM {_ident(name)} QUALIFY row_number() OVER "
+                   f"(PARTITION BY {', '.join(_ident(k) for k in keys)}) = 1)")
+            joins.append(f"{how} {one} {alias} ON " + " AND ".join(
+                f"c.{_ident(k)} = {alias}.{_ident(k)}" for k in keys))
+        self._conn.execute(
+            f"CREATE OR REPLACE VIEW {_ident(OBJECT_JOIN)} AS {', '.join(sql)} "
+            f"FROM {_ident('cell')} c {' '.join(joins)}")
+        self._views = sorted(set(self._views) | {OBJECT_JOIN})
+        self._tables[OBJECT_JOIN] = dict(self._tables.get(
+            "cell", {"sort_by": [], "key_columns": []}))
+        self._alias_tables = self._alias_tables | {OBJECT_JOIN}
 
     def _crop_alias(self) -> None:
         """Answer ``ssCell_Crops`` from ``crop_index`` when the store holds no such table (item 1084).
@@ -2540,17 +2623,25 @@ class Store:
             return
         held = {r[0] for r in self._conn.execute(
             f"DESCRIBE SELECT * FROM {_ident('crop_index')}").fetchall()}
+        # Item 1148: the legacy name keeps its legacy shape (object_id the
+        # text crop key, ops_object_id the sequencing id), so the readers and
+        # the edit log of ssCell_Crops are unchanged.
+        legacy = {"crop_key", "object_id"} <= held
         renames = ", ".join(f"{_ident(a)} AS {_ident(b)}" for a, b in
                             (("pool_store", "crop_store"),
-                             ("pool_index", "crop_index")) if a in held)
+                             ("pool_index", "crop_index"),
+                             *((("crop_key", "object_id"),) if legacy else ()))
+                            if a in held)
         self._conn.execute(
-            f"CREATE OR REPLACE VIEW {_ident(CROP_ALIAS)} AS SELECT *"
+            f"CREATE OR REPLACE VIEW {_ident(CROP_ALIAS)} AS SELECT "
+            + ("* EXCLUDE (object_id)" if legacy else "*")
             + (f" RENAME ({renames})" if renames else "")
+            + (", object_id AS ops_object_id" if legacy else "")
             + f" FROM {_ident('crop_index')}")
         self._views = sorted(set(self._views) | {CROP_ALIAS})
         self._tables[CROP_ALIAS] = dict(self._tables.get(
             "crop_index", {"sort_by": [], "key_columns": []}))
-        self._alias_tables = {CROP_ALIAS}
+        self._alias_tables = self._alias_tables | {CROP_ALIAS}
 
     def _labels(self) -> Dict[str, str]:
         """Rebuild the edit views when the edit log changed since last time.
@@ -3076,6 +3167,8 @@ class Store:
         on the wide view.
         """
         keys = _keys_name(table)
+        if table in getattr(self, "_aliased", ()):
+            return None  # item 1148: parts written before 1008 are read through the alias
         if (self.legacy or keys not in self._views or table not in self._tables
                 or (isinstance(where, str) and where.lstrip().lower(
                 ).startswith(("select", "with")))):
@@ -4304,6 +4397,138 @@ def _legacy_ident(name: str, table_columns: Sequence[str] = ()) -> str:
 
 #: The name older readers use for the crop index; a view of ``crop_index`` (item 1084).
 CROP_ALIAS = "ssCell_Crops"
+
+#: ONE NAME, ONE KEY, ONE TYPE in every table (item 1148, schema 1008):
+#: ``object_key`` is the integer that names one object (row, column,
+#: field and label, :func:`spacr.ops_run_infra.integer_cell_key`) in every
+#: object table and in ``crop_index`` -- the key tables join on;
+#: ``object_id`` is the integer OPS sequencing object id wherever it occurs
+#: (null when an object has none, as every Measure crop);
+#: ``crop_key`` is the text key of one crop (``crop_index`` and crop sets
+#: only; it was ``object_id`` there before 1008); ``field`` is the field
+#: number, an INTEGER, in every table (``fieldID`` stays the text label
+#: ``'f<n>'`` of the Measure name grammar, not a key).
+CANONICAL_KEYS = {"object_key": "BIGINT", "object_id": "BIGINT",
+                  "crop_key": "VARCHAR", "field": "INTEGER"}
+
+#: The view of every cell with its nucleus (and cytoplasm) features in one
+#: row, joined 1:1 on plate, field and ``object_key`` (item 1148;
+#: :meth:`Store._object_join`). Read it like a table:
+#: ``store.open(project).query(table="cell_nucleus")``.
+OBJECT_JOIN = "cell_nucleus"
+
+#: DuckDB integer types a ``field`` column is read as INTEGER from (item 1148).
+_OTHER_INTEGERS = frozenset({"TINYINT", "SMALLINT", "BIGINT", "HUGEINT", "UTINYINT",
+                             "USMALLINT", "UINTEGER", "UBIGINT"})
+
+
+def _object_key_column(data):
+    """The BIGINT ``object_key`` of each row (item 1148): ``integer_cell_key`` of row, column, field and label.
+
+    Null where a part of the key is missing or out of the key's range, so
+    an object is never given another object's key.
+    """
+    pa = _require("pyarrow")
+    pc = _require("pyarrow.compute")
+
+    def numbers(name):
+        """The integer in each value of one column, null where it has none."""
+        column = data.column(name)
+        if pa.types.is_integer(column.type):
+            return column.to_pandas().to_numpy(dtype=float, na_value=np.nan)
+        found = pc.struct_field(pc.extract_regex(pc.cast(column, pa.string()),
+                                                 r"(?P<n>[0-9]+)"), [0])
+        return pc.cast(found, pa.float64()).to_pandas().to_numpy(dtype=float, na_value=np.nan)
+
+    row, column = numbers("rowID"), numbers("columnID")
+    field, label = numbers("field"), numbers("object_label")
+    ok = (np.isfinite(row) & np.isfinite(column) & np.isfinite(field) & np.isfinite(label)
+          & (row >= 0) & (row < 64) & (column >= 0) & (column < 100)
+          & (field >= 0) & (field < 2 ** 24) & (label >= 0) & (label < 2 ** 20))
+    keys = np.zeros(len(row), dtype=np.int64)
+    if ok.any():
+        r, c = row[ok].astype(np.int64), column[ok].astype(np.int64)
+        keys[ok] = ((r * 100 + c) * 2 ** 24 + field[ok].astype(np.int64)) * 2 ** 20 \
+            + label[ok].astype(np.int64)
+    return pa.array(keys, pa.int64(), mask=~ok)
+
+
+def _field_numbers(field_ids):
+    """The INTEGER ``field`` of a ``fieldID`` column (``'f3'`` -> 3; null when it holds no number), item 1148."""
+    pa = _require("pyarrow")
+    pc = _require("pyarrow.compute")
+    text = pc.cast(field_ids, pa.string())
+    digits = pc.extract_regex(text, r"(?P<n>[0-9]+)")
+    numbers = pc.struct_field(digits, [0])
+    return pc.cast(numbers, pa.int32())
+
+
+def _canonical_select(name: str, columns: Mapping[str, str], source: str) -> Optional[str]:
+    """The SELECT that reads table ``name`` under :data:`CANONICAL_KEYS`, or None when it already does.
+
+    :param name: the table name.
+    :param columns: its columns and their DuckDB types, upper case.
+    :param source: the SQL source of its parts (``read_parquet(...)``).
+    """
+    view = source
+    field_sql = ("TRY_CAST(regexp_extract(CAST(\"fieldID\" AS VARCHAR), '([0-9]+)', 1) "
+                 "AS INTEGER)")
+    replace, extra = [], []
+    number = ("TRY_CAST(regexp_extract(CAST({0} AS VARCHAR), '([0-9]+)', 1) AS BIGINT)")
+    if ("object_label" in columns and {"rowID", "columnID"} <= set(columns)
+            and ("field" in columns or "fieldID" in columns)):
+        field_value = (f"COALESCE(TRY_CAST(\"field\" AS BIGINT), {number.format(chr(34) + 'fieldID' + chr(34))})"
+                       if "field" in columns and "fieldID" in columns
+                       else "TRY_CAST(\"field\" AS BIGINT)" if "field" in columns
+                       else number.format('"fieldID"'))
+        computed = (f"(({number.format(chr(34) + 'rowID' + chr(34))} * 100 + "
+                    f"{number.format(chr(34) + 'columnID' + chr(34))}) * 16777216 + {field_value})"
+                    f" * 1048576 + TRY_CAST(\"object_label\" AS BIGINT)")
+        if "object_key" not in columns:
+            extra.append(f"CAST({computed} AS BIGINT) AS \"object_key\"")
+        elif columns["object_key"] != "BIGINT":
+            replace.append(f"COALESCE(TRY_CAST(\"object_key\" AS BIGINT), {computed}) AS \"object_key\"")
+    if "fieldID" in columns and "field" not in columns:
+        extra.append(f"{field_sql} AS \"field\"")
+    elif "fieldID" in columns and columns["field"] != "INTEGER":
+        replace.append(f"COALESCE(TRY_CAST(\"field\" AS INTEGER), {field_sql}) AS \"field\"")
+    elif "field" in columns and columns["field"] in _OTHER_INTEGERS:
+        replace.append("TRY_CAST(\"field\" AS INTEGER) AS \"field\"")
+    if name in ("crop_index", "crop_sets"):
+        old_id = "object_id" in columns and columns["object_id"] != "BIGINT"
+        if old_id or "ops_object_id" in columns or "crop_key" not in columns:
+            text = ("CASE WHEN TRY_CAST(\"object_id\" AS BIGINT) IS NULL "
+                    "THEN CAST(\"object_id\" AS VARCHAR) END") if "object_id" in columns else "NULL"
+            crop_key = (f"COALESCE(\"crop_key\", {text})" if "crop_key" in columns else text)
+            number = ("TRY_CAST(\"object_id\" AS BIGINT)" if "object_id" in columns else "NULL")
+            if "ops_object_id" in columns:
+                number = f"COALESCE({number}, TRY_CAST(\"ops_object_id\" AS BIGINT))"
+            excluded = [c for c in ("object_id", "ops_object_id", "crop_key") if c in columns]
+            key = None
+            if {"well", "field", "object_label"} <= set(columns):
+                letters = "regexp_extract(\"well\", '^([A-Za-z]+)', 1)"
+                row = (f"(CASE WHEN length({letters}) = 1 THEN ascii(upper({letters})) - 64 "
+                       f"WHEN length({letters}) = 2 THEN (ascii(upper({letters}[1])) - 64) * 26 "
+                       f"+ ascii(upper({letters}[2])) - 64 END)")
+                col = "TRY_CAST(regexp_extract(\"well\", '([0-9]+)$', 1) AS BIGINT)"
+                key = (f"((({row} * 100 + {col}) * 16777216 + TRY_CAST(\"field\" AS BIGINT))"
+                       f" * 1048576 + TRY_CAST(\"object_label\" AS BIGINT))")
+            if "object_key" in columns:
+                excluded.append("object_key")
+                key = f"COALESCE(\"object_key\", {key})" if key else "\"object_key\""
+            select = (f"SELECT * EXCLUDE ({', '.join(_ident(c) for c in excluded)})"
+                      if excluded else "SELECT *")
+            if replace:
+                select += f" REPLACE ({', '.join(replace)})"
+                replace = []
+            cols = [f"{crop_key} AS \"crop_key\"", f"CAST({number} AS BIGINT) AS \"object_id\""]
+            if key is not None:
+                cols.append(f"CAST({key} AS BIGINT) AS \"object_key\"")
+            return f"{select}, {', '.join(cols + extra)} FROM {view}"
+    if not replace and not extra:
+        return None
+    select = "SELECT *" + (f" REPLACE ({', '.join(replace)})" if replace else "")
+    return f"{select}{''.join(', ' + e for e in extra)} FROM {view}"
 
 
 #: The cell of an edit: which row of which table, and which column.

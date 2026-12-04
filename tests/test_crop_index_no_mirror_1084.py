@@ -45,7 +45,7 @@ def test_a_store_project_has_crop_index_and_no_ssCell_Crops_table(store_project)
         stored = {f["table_name"] for f in opened._files}
     assert CROP_INDEX_TABLE in stored and "ssCell_Crops" not in stored
     assert not (project / "measurements" / "measurements.db").exists()
-    assert set(_read_crop_index(project)["object_id"]) == set(rows["object_id"])
+    assert set(_read_crop_index(project)["crop_key"]) == set(rows["crop_key"])
 
 
 def test_old_readers_see_the_index_under_the_old_name(store_project):
@@ -54,7 +54,8 @@ def test_old_readers_see_the_index_under_the_old_name(store_project):
     project, rows = store_project
     with connect(str(project / "measurements" / "measurements.db"), readonly=True) as conn:
         found = pd.read_sql('SELECT * FROM "ssCell_Crops"', conn)
-    assert set(found["object_id"]) == set(rows["object_id"])
+    # Item 1148: the legacy name keeps its legacy shape, object_id the text crop key.
+    assert set(found["object_id"]) == set(rows["crop_key"])
     assert {"crop_store", "crop_index"} <= set(found.columns)
 
 
@@ -64,7 +65,7 @@ def test_annotate_lists_annotates_and_reads_back_from_the_index(store_project):
     project, rows = store_project
     db = str(project / "measurements" / "measurements.db")
     engine.ensure_annotation_column(db, "annotation", table="ssCell_Crops")
-    ids = sorted(rows["object_id"])
+    ids = sorted(rows["crop_key"])
     store.edit(db, [{"key": ids[0], "value": 1}, {"key": ids[1], "value": 2}],
                kind="annotation", source="annotator", table="ssCell_Crops",
                column="annotation")
@@ -85,5 +86,5 @@ def test_a_legacy_sqlite_project_with_ssCell_Crops_still_opens(tmp_path):
         rows.to_sql("ssCell_Crops", conn, index=False)
     frame = read_database(str(db), "ssCell_Crops", canonicalise=False, report=None,
                           migrate=False, read_only=True)[0]
-    assert set(frame["object_id"]) == set(rows["object_id"])
-    assert set(_read_crop_index(tmp_path)["object_id"]) == set(rows["object_id"])
+    assert set(frame["crop_key"]) == set(rows["crop_key"])
+    assert set(_read_crop_index(tmp_path)["crop_key"]) == set(rows["crop_key"])

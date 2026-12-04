@@ -366,7 +366,8 @@ def shard_rows(shard: Any, plate: Optional[str] = None) -> List[Dict[str, Any]]:
 
 _LAYOUT_KEYS = ('object_type', 'row', 'column', 'crop_store', 'crop_array', 'crop_index', 'offset',
                 'height', 'width', 'mask_offset', 'png_path', 'coordinate_transformations',
-                'object_id', 'bbox_y0', 'bbox_y1', 'bbox_x0', 'bbox_x1', 'margin_px',
+                'object_id', 'crop_key', 'object_key', 'bbox_y0', 'bbox_y1', 'bbox_x0',
+                'bbox_x1', 'margin_px',
                 'clipped_at_edge', 'label_classes', 'field', 'timepoint', 'object_label')
 
 

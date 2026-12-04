@@ -308,6 +308,19 @@ default after a higher-numbered item takes the next free number:
   ``spacr store reown-fields <run folder> [--dry-run]`` rebuilds the
   ownership tables of a finished run from its stored copies.
 
+- 1008 (item 1148, one key vocabulary in every store table; a format change,
+  no default changes): ``object_key`` is the integer key of one object in
+  every object table and in ``crop_index``; ``object_id`` is the integer OPS
+  sequencing id wherever it occurs (``ops_object_id`` in the crop index
+  before); the text crop key is ``crop_key`` (``object_id`` in the crop index
+  and crop sets before); every table with ``fieldID`` also holds the INTEGER
+  ``field``. A store written before reads under these names through the
+  store read alias (nothing on disk is rewritten); the legacy
+  ``ssCell_Crops`` view keeps its old shape. The store view
+  ``cell_nucleus`` (``spacr.store.OBJECT_JOIN``) gives every cell with its
+  nucleus and cytoplasm features in one row, joined 1:1 on ``plate``,
+  ``field`` and ``object_key``: ``store.open(project).query(table="cell_nucleus")``.
+
 - 1007 (item 1138, OPS masks inside the image field): the setting
   ``ops_ph_store_layout`` is retired. Every run keeps its phenotype masks as
   labels of the image field in ``fov.ome.zarr`` (``labels/nucleus``,

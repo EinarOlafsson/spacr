@@ -714,7 +714,7 @@ def stream(selection: pd.DataFrame, merged_folder: str, dst: str, *,
             report["written"] += 1
             report["written_rows"].append(idx)
             report["crop_rows"].append({
-                "object_id": f"{plate}_{well}_{field_number}_{crop_mode}_{label}",
+                "crop_key": f"{plate}_{well}_{field_number}_{crop_mode}_{label}",
                 "object_type": str(crop_mode), "plate": plate, "well": well,
                 "field": field_number, "object_label": int(label),
                 **{k: record[k] for k in ("bbox_y0", "bbox_x0", "bbox_y1",

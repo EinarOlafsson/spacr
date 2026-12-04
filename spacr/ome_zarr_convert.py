@@ -1051,7 +1051,8 @@ def _plan_crops(src, plan, fields):
             object_id = source_id or f"{entry['plate']}_{entry['well']}_{entry['field']}_{role}_{label}"
             if object_id in object_ids:
                 raise ValueError(tr("Crop object_id values are not unique; restore complete object identities before conversion."))
-            reserved = set(CROP_COLUMNS) - {"png_path", "object_id", "object_type", "object_label", "timepoint", "margin_px"}
+            reserved = set(CROP_COLUMNS) - {"png_path", "crop_key", "object_id", "object_key",
+                                            "object_type", "object_label", "timepoint", "margin_px"}
             if any(name in combined for name in reserved):
                 raise ValueError(tr("Legacy crop metadata already uses reserved crop-store columns; resolve those conflicting fields before conversion."))
             if combined.get("timepoint") is not None:
@@ -1088,7 +1089,7 @@ def _plan_crops(src, plan, fields):
                 except (InvalidOperation, ValueError, OverflowError):
                     raise ValueError(tr("Crop index column {column} does not match its native scalar type; restore that column before conversion.").format(column=name)) from None
                 extra[name] = converted
-            normalized = _crop_index_frame([{"object_id": object_id, **extra}])
+            normalized = _crop_index_frame([{"crop_key": object_id, **extra}])
             extra = {name: _crop_scalar(normalized.iloc[0][name]) for name in extra}
             records.append({"source_row": position, "field_id": entry["id"],
                             "object_id": object_id, "object_type": role,
@@ -1190,6 +1191,7 @@ def _crop_index_frame(rows):
                *(name for name in INDEX_EXTRA_COLUMNS if name in present)]
     frame = pd.DataFrame(rows, dtype=object).reindex(columns=columns)
     integers = {"column", "field", "timepoint", "object_label", "crop_index", "offset",
+                "object_id", "object_key",
                 "height", "width", "mask_offset", "bbox_y0", "bbox_x0", "bbox_y1",
                 "bbox_x1", "margin_px", "parent_cell_id", "nucleus_id", "n_nuclei",
                 "n_pathogens", *(f"n_{name}" for name in ORGANELLE_ROLES)}
@@ -1216,7 +1218,7 @@ def _crop_table_rows(rows):
     result = {}
     for raw in _crop_index_frame(rows).to_dict(orient="records"):
         row = _crop_metadata(raw)
-        object_id = row["object_id"]
+        object_id = row["crop_key"]
         if object_id in result:
             raise ValueError(tr("The converted crop index contains duplicate object_id values; retain originals."))
         result[object_id] = row
@@ -1233,7 +1235,7 @@ def _verify_crop_outputs(project, records, rows, *, round_trip):
             or _crop_table_rows(stored.to_dict(orient="records")) != _crop_table_rows(rows)):
         raise ValueError(tr("Converted crop metadata differs from the committed source rows; retain originals."))
     source = OmeZarrCropSource(str(project), context=True, size=None)
-    by_id = {row["object_id"]: row for row in rows}
+    by_id = {row["crop_key"]: row for row in rows}
     png_verified = True
     checks = []
     with tempfile.TemporaryDirectory(prefix=".crop-verification-", dir=project) as temporary:
@@ -1245,7 +1247,7 @@ def _verify_crop_outputs(project, records, rows, *, round_trip):
                     or [row["height"], row["width"]] != record["mask"]["shape"]
                     or min(row["height"], row["width"]) <= 0):
                 raise ValueError(tr("Crop locator bounds do not match the source object; retain originals."))
-            pixels, mask = source.get_raw({"object_id": record["object_id"]})
+            pixels, mask = source.get_raw({"crop_key": record["object_id"]})
             _assert_array(pixels, record["pixels"], record["object_id"])
             _assert_array(mask, record["mask"], record["object_id"] + " mask")
             for name, expected in record["geometry"].items():
@@ -1321,7 +1323,7 @@ def _verify_crop_group(project, fields, records, commit, attributes):
             or actual != commit["attributes"]
             or any(actual.get(key) != value for key, value in required.items())):
         raise ValueError(tr("Committed crop attributes differ from the conversion plan; retain originals."))
-    row_map = {row["object_id"]: row for row in commit["rows"]}
+    row_map = {row["crop_key"]: row for row in commit["rows"]}
     if len(row_map) != len(commit["rows"]) or set(row_map) != {record["object_id"] for record in records}:
         raise ValueError(tr("Committed crop membership differs from the conversion plan; retain originals."))
     reader = OmeZarrCropSource(str(project), context=True, size=None)
@@ -1332,7 +1334,7 @@ def _verify_crop_group(project, fields, records, commit, attributes):
         entry = fields[record["field_id"]]
         expected = {"plate": plate, "well": well, "row": row_letter, "column": int(column),
                     "field": entry["field"], "timepoint": record["timepoint"],
-                    "object_id": record["object_id"], "object_type": role,
+                    "crop_key": record["object_id"], "object_type": role,
                     "object_label": record["object_label"], "png_path": None,
                     **record["geometry"], **record["metadata"]}
         if json.dumps({key: row.get(key) for key in expected}, sort_keys=True) != json.dumps(expected, sort_keys=True):
@@ -1428,12 +1430,12 @@ def _convert_crops(src, dst, ledger, verify):
                                         attributes=attributes)
             if image.dtype != writer.dtype or image.shape[0] != writer.channels:
                 raise ValueError(tr("Crop pool dtype or channel count changed after planning; retain originals."))
-            crop["object_id"] = record["object_id"]
+            crop["crop_key"] = record["object_id"]
             writer.add([crop], field=entry["field"], timepoint=record["timepoint"])
         group_rows = writer.close()
         metadata = {record["object_id"]: record["metadata"] for record in group}
         for row in group_rows:
-            row.update(metadata[row["object_id"]])
+            row.update(metadata[row["crop_key"]])
         committed_group = writer.commit()
         _sync_tree(writer.path)
         _verify_crop_group(stage, fields, group, committed_group, attributes)
