@@ -83,6 +83,8 @@ def test_few_controls_whiten_on_all_genes(fx):
 
 
 def test_phase_writes_grid_chosen_and_figure(fx, tmp_path):
+    if not cs.available()["leiden_cpm"]:
+        pytest.skip(cs.unavailable(["leiden_cpm"])["leiden_cpm"])
     genes, guides = _tables(fx)
     folder = _references(tmp_path / "refs", fx)
     out = ocs.cluster_search_phase(_settings(tmp_path, folder), genes, guides, str(tmp_path / "dst"),
