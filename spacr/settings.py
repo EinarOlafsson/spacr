@@ -2688,7 +2688,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1006
+SETTINGS_SCHEMA_VERSION = 1152
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2782,6 +2782,7 @@ DEFAULT_CHANGES = {
     1004: {'ops_cross_field_owner_centroid': 'linked'},
     1005: {'ops_store_raw_masks': False},
     1006: {'ops_cluster_search_whiten_epsilon': 0.0},
+    1152: {'ops_ring_owner': True},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3160,6 +3161,11 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1152 is item 1152: the ring owner rule, ``ops_ring_owner``, is
+    off by default, because the sweep arm without ring ownership won on
+    every error measure (figure D25). Files stamped 998 to 1151 get True,
+    the decode they ran with; ``ops_ring_margin_px`` is unchanged at 2.
 
     Version 1006 is item 1141b: ``ops_cluster_search_whiten_epsilon`` is
     ``'auto'``, so the cluster search chooses the whitening of its gene
