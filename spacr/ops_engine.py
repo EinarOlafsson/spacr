@@ -15142,29 +15142,33 @@ def _ph_owner_status_line(well: str, counts: Mapping[str, Any]) -> str:
             f"{seen.get('undecided', 0)} cells undecided")
 
 
-def _ph_transfer_mask(source: np.ndarray, source_transform, target_transform,
-                      target_shape) -> Tuple[np.ndarray, bool]:
-    """One object's mask moved from its field into another (item 1139).
+def _ph_transfer_window(source: np.ndarray, source_origin, source_transform,
+                        target_transform, target_shape):
+    """One object's mask moved from its field into another, as a window (item 1139d).
 
     Through the stored field registration (:func:`_ph_field_record_transform`:
     the re-solved similarity when the merge refined it): every target
     pixel near the object is moved to the well and on into the source field
     (:func:`_ph_to_well`, :func:`_ph_to_field`) and takes the source value
     of the nearest pixel, so the mask has no holes whatever the scales.
+    Only the bounding box is made, so memory follows the object, not the
+    field.
 
-    :param source: the object's bool mask in its own field.
+    :param source: the object's bool mask in a window of its own field.
+    :param source_origin: the window's ``(row, col)`` in its field.
     :param source_transform: that field's field-to-well transform.
     :param target_transform: the target field's transform.
     :param target_shape: the target field ``(height, width)``.
-    :returns: ``(mask, inside)``: the bool mask in the target field, and
-        whether every source pixel lands inside the target field.
+    :returns: ``(box, mask, inside)``: ``box`` ``(y0, y1, x0, x1)`` in the
+        target field (None when the object misses it), the bool mask of
+        that box, and whether every source pixel lands inside the field.
     """
     height, width = int(target_shape[0]), int(target_shape[1])
     ys, xs = np.nonzero(source)
-    out = np.zeros((height, width), bool)
     if not ys.size:
-        return out, False
-    moved = _ph_to_field(_ph_to_well(np.column_stack([ys, xs]),
+        return None, np.zeros((0, 0), bool), False
+    oy, ox = int(source_origin[0]), int(source_origin[1])
+    moved = _ph_to_field(_ph_to_well(np.column_stack([ys + oy, xs + ox]),
                                      source_transform), target_transform)
     inside = bool((moved[:, 0] >= -0.5).all() and (moved[:, 0] < height - 0.5).all()
                   and (moved[:, 1] >= -0.5).all()
@@ -15174,17 +15178,133 @@ def _ph_transfer_mask(source: np.ndarray, source_transform, target_transform,
     left = max(int(np.floor(moved[:, 1].min())) - 1, 0)
     right = min(int(np.ceil(moved[:, 1].max())) + 2, width)
     if top >= bottom or left >= right:
-        return out, False
+        return None, np.zeros((0, 0), bool), False
     rows, cols = np.mgrid[top:bottom, left:right]
     back = np.rint(_ph_to_field(_ph_to_well(
         np.column_stack([rows.ravel(), cols.ravel()]), target_transform),
-        source_transform)).astype(np.int64)
+        source_transform)).astype(np.int64) - np.array([oy, ox])
     ok = ((back[:, 0] >= 0) & (back[:, 0] < source.shape[0])
           & (back[:, 1] >= 0) & (back[:, 1] < source.shape[1]))
     hit = np.zeros(len(back), bool)
     hit[ok] = source[back[ok, 0], back[ok, 1]]
-    out[top:bottom, left:right] = hit.reshape(rows.shape)
+    return (top, bottom, left, right), hit.reshape(rows.shape), inside
+
+
+def _ph_transfer_mask(source: np.ndarray, source_transform, target_transform,
+                      target_shape) -> Tuple[np.ndarray, bool]:
+    """:func:`_ph_transfer_window` of a whole-field mask, as a whole-field mask.
+
+    :returns: ``(mask, inside)`` in the target field.
+    """
+    out = np.zeros((int(target_shape[0]), int(target_shape[1])), bool)
+    box, mask, inside = _ph_transfer_window(source, (0, 0), source_transform,
+                                            target_transform, target_shape)
+    if box is None:
+        return out, False
+    out[box[0]:box[1], box[2]:box[3]] = mask
     return out, inside
+
+
+class _PhLabelWindows:
+    """Bounded reads of a well's phenotype label images (item 1139d).
+
+    The seam rescue reads label images around one cell at a time. An
+    OME-Zarr field (the masks folder or the plate store, item 1138 names
+    included through :data:`_PH_LABEL_ALIASES`) is read by window, chunk by
+    chunk; an NPZ field has to be read whole and at most ``keep`` of them
+    are held. Memory is bounded by the field size, never the well size:
+    before item 1139d every field the rescue touched stayed in memory.
+
+    :param paths: ``{site: mask path}`` (:func:`_ph_mask_paths`).
+    :param keep: NPZ fields held at once.
+    """
+
+    NAMES = ("cells", "nuclei", "cells_raw", "nuclei_raw")
+
+    def __init__(self, paths: Mapping[int, str], keep: int = 2):
+        from collections import OrderedDict
+
+        self.paths = dict(paths)
+        self.keep = int(keep)
+        self.held: "OrderedDict[int, Dict[str, Any]]" = OrderedDict()
+
+    def _arrays(self, site: int) -> Dict[str, Any]:
+        """The field's label arrays: numpy for NPZ, opened zarr otherwise."""
+        site = int(site)
+        if site in self.held:
+            self.held.move_to_end(site)
+            return self.held[site]
+        path = self.paths.get(site)
+        arrays: Dict[str, Any] = {}
+        if path is None:
+            pass
+        elif os.path.isfile(path):
+            arrays = _ph_read_labels(path, self.NAMES)
+        else:
+            arrays = _ph_open_labels(path, self.NAMES)
+        self.held[site] = arrays
+        npz = [s for s, a in self.held.items()
+               if any(isinstance(v, np.ndarray) for v in a.values())]
+        while len(npz) > self.keep:
+            self.held.pop(npz.pop(0))
+        if len(self.held) > 64:
+            self.held.popitem(last=False)
+        return arrays
+
+    def names(self, site: int) -> set:
+        """The label names the field holds."""
+        return set(self._arrays(site))
+
+    def shape(self, site: int) -> Tuple[int, int]:
+        """The field ``(height, width)``."""
+        array = self._arrays(site)["cells"]
+        return int(array.shape[-2]), int(array.shape[-1])
+
+    def window(self, site: int, name: str, box) -> np.ndarray:
+        """``name`` in ``box`` ``(y0, y1, x0, x1)``, clipped to the field."""
+        array = self._arrays(site)[name]
+        y0, y1, x0, x1 = (int(v) for v in box)
+        part = np.asarray(array[..., y0:y1, x0:x1])
+        return part.reshape(part.shape[-2:])
+
+    def top_label(self, site: int) -> int:
+        """The highest label of any of the field's label images, read one at a time."""
+        top = 0
+        for name in self.names(site):
+            array = self._arrays(site)[name]
+            top = max(top, int(np.max(np.asarray(array))) if array.size else 0)
+        return top
+
+
+def _ph_open_labels(path: str, names: Sequence[str]) -> Dict[str, Any]:
+    """The label arrays of one OME-Zarr field group, opened, not read (item 1139d).
+
+    The names as :func:`spacr.ops_field_store.read_ph_masks` resolves them
+    (the plate store's label sets included) and mapped through
+    :data:`_PH_LABEL_ALIASES`.
+    """
+    from .image_store import _open_field_array
+    from .ops_field_store import SET_FINAL, _field_store, _ledger, plain_label_name
+
+    labels = os.path.join(path, "labels")
+    if not os.path.isdir(labels):
+        return {}
+    store, key = _field_store(path)
+    entry = (_ledger(store).get(key) or {}).get("label_sets")
+    if entry:
+        stored = [str(n) for n in (entry.get(SET_FINAL) or {}).get("labels", ())]
+    else:
+        stored = sorted(n for n in os.listdir(labels)
+                        if os.path.isfile(os.path.join(labels, n, "zarr.json")))
+    wanted = {alias: name for name in names
+              for alias in _PH_LABEL_ALIASES.get(name, (name,))}
+    out: Dict[str, Any] = {}
+    for name in stored:
+        plain = plain_label_name(name, SET_FINAL) if entry else name
+        if plain in wanted and wanted[plain] not in out:
+            out[wanted[plain]] = _open_field_array(
+                os.path.join(labels, name, "0"))
+    return out
 
 
 #: Item 1139 stage C: the smallest intersection over union of a moved
@@ -15199,16 +15319,22 @@ _RELINK_MIN_IOU = 0.6
 _MERGED_MIN_SHARE = 0.3
 
 
-def _ph_overlap_kind(moved: np.ndarray, there: np.ndarray, here: np.ndarray,
-                     target_transform, source_transform) -> Tuple[str, int]:
+def _ph_overlap_kind(moved: np.ndarray, there: np.ndarray, here,
+                     target_transform, source_transform, *,
+                     there_origin=(0, 0), read_here=None) -> Tuple[str, int]:
     """Why a moved cell lands on a cell of the nearest field (item 1139 C).
 
-    :param moved: the moved cell's bool mask in the nearest field.
-    :param there: the nearest field's cell labels, other cells of the same
-        physical cell already removed.
-    :param here: the source field's cell labels.
+    :param moved: the moved cell's bool mask (a window of the nearest field).
+    :param there: the nearest field's cell labels in the same window, other
+        cells of the same physical cell already removed.
+    :param here: the source field's cell labels (whole field), or None with
+        ``read_here``.
     :param target_transform: the nearest field's transform.
     :param source_transform: the source field's transform.
+    :param there_origin: the window's ``(row, col)`` in the nearest field.
+    :param read_here: ``read_here(box)`` gives ``(labels, origin)``, a
+        window of the source field around ``box`` (item 1139d), in place of
+        ``here``.
     :returns: ``(kind, label)``, ``label`` the nearest-field cell covering
         most of the moved mask and ``kind`` ``'merged'`` when that cell,
         moved back, covers :data:`_MERGED_MIN_SHARE` or more of each of two
@@ -15223,14 +15349,30 @@ def _ph_overlap_kind(moved: np.ndarray, there: np.ndarray, here: np.ndarray,
     labels, counts = np.unique(under, return_counts=True)
     label = int(labels[counts.argmax()])
     other = there == label
-    back, _inside = _ph_transfer_mask(other, target_transform,
-                                      source_transform, here.shape)
-    seen = here[back]
-    seen = seen[seen > 0]
+    if read_here is None:
+        here_shape = here.shape
+    else:
+        here_shape = (1 << 30, 1 << 30)
+    box, back, _inside = _ph_transfer_window(other, there_origin,
+                                             target_transform,
+                                             source_transform, here_shape)
     spans = 0
-    for value, count in zip(*np.unique(seen, return_counts=True)):
-        if count >= _MERGED_MIN_SHARE * float((here == value).sum()):
-            spans += 1
+    if box is not None:
+        if read_here is None:
+            window, origin = here, (0, 0)
+        else:
+            window, origin = read_here(box)
+        y0, x0 = box[0] - origin[0], box[2] - origin[1]
+        part = window[max(y0, 0):max(y0, 0) + back.shape[0],
+                      max(x0, 0):max(x0, 0) + back.shape[1]]
+        hit = back[max(-y0, 0):max(-y0, 0) + part.shape[0],
+                   max(-x0, 0):max(-x0, 0) + part.shape[1]]
+        part = part[:hit.shape[0], :hit.shape[1]]
+        seen = part[hit]
+        seen = seen[seen > 0]
+        for value, count in zip(*np.unique(seen, return_counts=True)):
+            if count >= _MERGED_MIN_SHARE * float((window == value).sum()):
+                spans += 1
     if spans >= 2:
         return "merged", label
     iou = float((moved & other).sum()) / float((moved | other).sum())
@@ -15352,65 +15494,124 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
         paths = _ph_mask_paths(destination, plate, well, settings)
     except (OSError, ValueError, KeyError):
         paths = {}
-    loaded: Dict[int, Dict[str, np.ndarray]] = {}
-
-    def labels_of(site: int) -> Dict[str, np.ndarray]:
-        """One field's label images, read once."""
-        if site not in loaded:
-            path = paths.get(site)
-            loaded[site] = ({} if path is None else _ph_read_labels(
-                path, ("cells", "nuclei", "cells_raw", "nuclei_raw")))
-        return loaded[site]
+    # Item 1139d: label images are read by window around one cell at a
+    # time, at most two whole NPZ fields held (_PhLabelWindows); every mask
+    # below is the size of the cell's bounding box, never of the field.
+    reader = _PhLabelWindows(paths)
+    margin = int(max(4 * radius, 64))
 
     from .ops_merge import _linked_centroids
 
     linked = _linked_centroids(cells, cells["component"].to_numpy(np.int64))
+    own_labels = cells.groupby(["component", "site"])["label"].agg(
+        lambda v: set(int(x) for x in v)).to_dict()
     failed: Dict[int, str] = {}
     plans: Dict[int, list] = {}
     merged: list = []
     unsegmented: set = set()
-    missed = missed.sort_values(["owner_field", "owner_label"],
+    missed = missed.sort_values(["nearest_field", "site", "owner_label"],
                                 kind="mergesort")
+
+    def source_window(site: int, label: int, point):
+        """The source cell's mask and origin: a window grown until the cell
+        does not touch its edge (or is the whole field)."""
+        height, width = reader.shape(site)
+        half = margin
+        while True:
+            r, c = int(round(point[0])), int(round(point[1]))
+            box = (max(r - half, 0), min(r + half + 1, height),
+                   max(c - half, 0), min(c + half + 1, width))
+            mask = reader.window(site, "cells", box) == label
+            edges = [box[0] > 0 and mask[0].any(),
+                     box[1] < height and mask[-1].any(),
+                     box[2] > 0 and mask[:, 0].any(),
+                     box[3] < width and mask[:, -1].any()]
+            whole = box == (0, height, 0, width)
+            if whole or (mask.any() and not any(edges)):
+                return mask, box
+            half *= 2
+
     for row in missed.itertuples(index=False):
         component = int(row.component)
         target, source = int(row.nearest_field), int(row.site)
         label = int(row.label)
-        there, here = labels_of(target), labels_of(source)
-        if ("cells" not in there or "cells" not in here
+        if ("cells" not in reader.names(target)
+                or "cells" not in reader.names(source)
                 or target not in transforms or source not in transforms):
             failed[component] = "no_masks"
             continue
-        shape = there["cells"].shape
-        cell, inside = _ph_transfer_mask(here["cells"] == label,
-                                         transforms[source], transforms[target],
-                                         shape)
-        if not inside or not cell.any():
+        shape = reader.shape(target)
+        here_point = _ph_to_field(np.array([[row.well_y, row.well_x]], float),
+                                  transforms[source])[0]
+        if not np.isfinite(here_point).all():
+            here_point = np.array(reader.shape(source), float) / 2
+        mask, sbox = source_window(source, label, here_point)
+        if not mask.any():
+            failed[component] = "no_masks"
+            continue
+        box, moved, inside = _ph_transfer_window(
+            mask, sbox[::2], transforms[source], transforms[target], shape)
+        if box is None or not inside or not moved.any():
             failed[component] = "outside_nearest_field"
             continue
+        # The nearest-field window: the moved cell with a margin.
+        wbox = (max(box[0] - margin, 0), min(box[1] + margin, shape[0]),
+                max(box[2] - margin, 0), min(box[3] + margin, shape[1]))
+        origin = (wbox[0], wbox[2])
+        size = (wbox[1] - wbox[0], wbox[3] - wbox[2])
+
+        def place(part_box, part):
+            """A box mask drawn into the nearest-field window, clipped to it."""
+            out = np.zeros(size, bool)
+            y0, x0 = part_box[0] - origin[0], part_box[2] - origin[1]
+            ty0, tx0 = max(y0, 0), max(x0, 0)
+            ty1 = min(y0 + part.shape[0], size[0])
+            tx1 = min(x0 + part.shape[1], size[1])
+            if ty0 < ty1 and tx0 < tx1:
+                out[ty0:ty1, tx0:tx1] = part[ty0 - y0:ty1 - y0,
+                                             tx0 - x0:tx1 - x0]
+            return out
+
+        cell = place(box, moved)
+        there_cells = reader.window(target, "cells", wbox)
+        raw_there = ("nuclei_raw" in reader.names(target))
+        there_raw = reader.window(target, "nuclei_raw", wbox) if raw_there \
+            else None
+        point = _ph_to_field(linked[component][None, :],
+                             transforms[target])[0] - np.array(origin)
         nucleus = None
-        if row.nearest_missed_reason == "cellless_nucleus" and (
-                "nuclei_raw" in there):
-            point = _ph_to_field(linked[component][None, :],
-                                 transforms[target])[0]
-            raw = _ph_nucleus_near(there["nuclei_raw"], point, radius)
+        if row.nearest_missed_reason == "cellless_nucleus" and raw_there:
+            raw = _ph_nucleus_near(there_raw, point, radius)
             if raw:
-                nucleus = there["nuclei_raw"] == raw
-        if nucleus is None and "nuclei" in here:
-            nucleus, _inside = _ph_transfer_mask(
-                here["nuclei"] == label, transforms[source],
-                transforms[target], shape)
+                nucleus = there_raw == raw
+        if nucleus is None and "nuclei" in reader.names(source):
+            nbox, nmoved, _inside = _ph_transfer_window(
+                reader.window(source, "nuclei", sbox) == label, sbox[::2],
+                transforms[source], transforms[target], shape)
+            nucleus = None if nbox is None else place(nbox, nmoved)
         if nucleus is None or not nucleus.any():
             failed[component] = "no_nucleus"
             continue
         cell = cell | nucleus
-        own = set(cells.loc[(cells["component"] == component)
-                            & (cells["site"] == target), "label"].astype(int))
-        taken = (there["cells"] > 0) & ~np.isin(there["cells"], list(own))
+        own = own_labels.get((component, target), set())
+        taken = (there_cells > 0) & ~np.isin(there_cells, list(own))
         if float(taken[cell].mean()) > 0.5:
             # Item 1139 stage C: the nearest field segmented something here.
+
+            def read_here(back_box, site=source):
+                """A source-field window around ``back_box``, with a margin."""
+                height, width = reader.shape(site)
+                grown = (max(back_box[0] - margin, 0),
+                         min(back_box[1] + margin, height),
+                         max(back_box[2] - margin, 0),
+                         min(back_box[3] + margin, width))
+                return reader.window(site, "cells", grown), (grown[0],
+                                                             grown[2])
+
             kind, other = _ph_overlap_kind(
-                cell, np.where(taken, there["cells"], 0), here["cells"],
-                transforms[target], transforms[source])
+                cell, np.where(taken, there_cells, 0), None,
+                transforms[target], transforms[source], there_origin=origin,
+                read_here=read_here)
             if kind == "merged":
                 merged.append((component, target, other))
             elif kind == "relink" and relink:
@@ -15418,17 +15619,24 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
             else:
                 failed[component] = "overlaps_cell"
             continue
-        if (row.nearest_missed_reason == "no_copy" and "nuclei_raw" in there
+        if (row.nearest_missed_reason == "no_copy" and raw_there
                 and not taken[cell].any()):
             # Item 1139: neither a cell, a raw nucleus nor anything else of
             # the nearest field is there: a nucleus-segmentation miss.
-            point = _ph_to_field(linked[component][None, :],
-                                 transforms[target])[0]
-            if not _ph_nucleus_near(there["nuclei_raw"], point, radius) and \
-                    not there["nuclei_raw"][cell].any():
+            if not _ph_nucleus_near(there_raw, point, radius) and \
+                    not there_raw[cell].any():
                 unsegmented.add(component)
+        keep = cell & ~taken
+        rows_, cols_ = np.nonzero(keep)
+        if not rows_.size:
+            failed[component] = "overlaps_cell"
+            continue
+        y0, y1 = int(rows_.min()), int(rows_.max()) + 1
+        x0, x1 = int(cols_.min()), int(cols_.max()) + 1
         plans.setdefault(target, []).append(
-            (component, source, label, cell & ~taken, nucleus & ~taken))
+            (component, source, label,
+             (origin[0] + y0, origin[0] + y1, origin[1] + x0, origin[1] + x1),
+             keep[y0:y1, x0:x1], (nucleus & ~taken)[y0:y1, x0:x1]))
 
     measured: Dict[int, Any] = {}
     new_rows = []
@@ -15440,18 +15648,24 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     from .ops_field_store import plate_store_path
 
     for target in sorted(plans):
-        there = labels_of(target)
-        top = max(int(np.max(a)) if a.size else 0 for a in there.values())
-        masks = {"cells": np.zeros(there["cells"].shape, np.uint32),
-                 "nuclei": np.zeros(there["cells"].shape, np.uint32)}
+        top = reader.top_label(target)
+        placed: list = []
         chosen = []
-        for k, (component, source, label, cell, nucleus) in enumerate(
+        for k, (component, source, label, box, cell, nucleus) in enumerate(
                 plans[target]):
             new = top + 1 + k
-            free = cell & (masks["cells"] == 0)
-            masks["cells"][free] = new
-            masks["nuclei"][nucleus & free] = new
-            chosen.append((component, source, label, new))
+            free = cell.copy()
+            for other_box, other in placed:
+                # An earlier rescue of this field keeps its pixels.
+                y0, y1 = max(box[0], other_box[0]), min(box[1], other_box[1])
+                x0, x1 = max(box[2], other_box[2]), min(box[3], other_box[3])
+                if y0 < y1 and x0 < x1:
+                    free[y0 - box[0]:y1 - box[0], x0 - box[2]:x1 - box[2]] &= \
+                        ~other[y0 - other_box[0]:y1 - other_box[0],
+                               x0 - other_box[2]:x1 - other_box[2]]
+            placed.append((box, free))
+            core = nucleus & free
+            chosen.append((component, source, label, new, box, free, core))
         if not dry_run:
             store = _ph_store_source(plate_store_path(destination), plate, well,
                                      target, paths.get(target, ""))
@@ -15459,10 +15673,17 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                 for component, *_rest in chosen:
                     failed[component] = "no_images"
                 continue
+            shape = reader.shape(target)
+            masks = {"cells": np.zeros(shape, np.uint32),
+                     "nuclei": np.zeros(shape, np.uint32)}
+            for _c, _s, _l, new, box, free, core in chosen:
+                masks["cells"][box[0]:box[1], box[2]:box[3]][free] = new
+                masks["nuclei"][box[0]:box[1], box[2]:box[3]][core] = new
             path = _ph_rescue_path(destination, well, target)
             os.makedirs(os.path.dirname(path), exist_ok=True)
             np.savez_compressed(path + ".part.npz", **masks)
             os.replace(path + ".part.npz", path)
+            del masks
             task = _ph_measure_task(
                 settings, options, site=target, files=files.get(target),
                 channels=_ph_channels(settings), mask_path=path,
@@ -15476,15 +15697,14 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
             measured[target] = table
             done = set(table["label"].astype(int))
         else:
-            done = {new for *_rest, new in chosen}
-        for component, source, label, new in chosen:
+            done = {item[3] for item in chosen}
+        for component, source, label, new, box, body, core in chosen:
             if new not in done:
                 failed[component] = "not_measured"
                 continue
-            body = masks["cells"] == new
-            core = masks["nuclei"] == new
             point = (np.argwhere(core) if core.any()
-                     else np.argwhere(body)).mean(axis=0)
+                     else np.argwhere(body)).mean(axis=0) + np.array(
+                         [box[0], box[2]])
             well_y, well_x = _ph_to_well(point[None, :], transforms[target])[0]
             new_rows.append({"component": component, "site": target,
                              "label": new, "area": float(body.sum()),
