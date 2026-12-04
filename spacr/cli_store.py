@@ -215,6 +215,12 @@ def _run_other(args) -> int:
                          f"{p['physical_cells']} owners; {p['cells_without_owner']} "
                          f"cells without an owner")
             lines.append(p["summary"])
+            stored = p.get("store")
+            if stored and stored.get("skipped"):
+                lines.append(f"  store not written: {stored['skipped']}")
+            elif stored:
+                lines.append(f"  store: {stored['rows']} owned cells written to "
+                             f"{', '.join(stored['tables'])} in {stored['store']}")
         lines.append(f"{verb} {result['owners_changed']} owners "
                      f"(rule {result['rule']}, centroid "
                      f"{result['owner_centroid']})"

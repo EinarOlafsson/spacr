@@ -1,0 +1,72 @@
+================================================================================
+ITEM 1139H: REOWN-FIELDS WRITES THE STORE CELL TABLE WITH OWNERSHIP PROVENANCE
+================================================================================
+
+Lifecycle: new
+Status:    in progress (built 2026-12-04 on branch ws-1139h; not on nightly)
+Requested: 2026-12-04 (maintainer, P2) — "a non-dry reown-fields (the 1139 cross-field ownership pass in spacr/ops_engine.py) never updates the spacr.store. It writes owner changes and rescued rows only to ops_phenotype_cells_<well>.parquet, ops_maskpass_<well>.parquet and ops_cross_field_<well>.parquet. So after the planned retro run of 1139 on plates A/B/C, every store reader (Database Browser, Classify, aggregate, ph_tables) would still see the OLD ownership. That breaks the rule that the store is the one source of truth."
+Owner:     WS "spacr work" (branch ws-1139h = item 1138 stage 1 + 1139g)
+
+--------------------------------------------------------------------------------
+WHAT THE STATE IS
+--------------------------------------------------------------------------------
+
+Before: spacr.ops_engine.reown_cross_field (spacr store reown-fields) wrote the
+new owners and rescued cells only to the run folder's per-copy tables. The
+store tables cell, nucleus, cytoplasm (and cell_wide) kept the old ownership.
+
+Built on ws-1139h:
+- _ph_reown_store: after a non-dry re-own, each well's store tables are
+  written again through the one writer ph_tables uses (_ph_stream_well,
+  spacr.store.writer) and registered in one transaction (supersedes the
+  well's old parts; other wells untouched). Same tables, cell_key when the
+  stored part had it, the run's recorded settings (spacr_runs) with the
+  caller's settings on top. A store without a cell part of the well is
+  skipped and reported (ph_tables reads the new ownership when it runs).
+- _PH_OWNER_PROVENANCE: owner_status, rescue_source_field (int32, INTEGER as
+  field in 1148), rescue_source_label (uint32 as object_label),
+  rescue_clipped_fraction (float32). ph_tables writes them after the key
+  columns (not key columns); merge (ops_merge) and aggregate
+  (ops_cells_<plate>) carry them.
+- Settings schema 1009, a format version (no default changes).
+- The per-copy ops_phenotype_cells_<well>.parquet is an internal input only;
+  noted in code and docs as to be folded into item 1138's one-copy plan
+  (1138d). Not folded here.
+
+--------------------------------------------------------------------------------
+WHY IT MATTERS
+--------------------------------------------------------------------------------
+
+The retro run of 1139 on plates A/B/C would otherwise leave every store
+reader on the old ownership, while the run folder says otherwise.
+
+--------------------------------------------------------------------------------
+WHAT TO DO
+--------------------------------------------------------------------------------
+
+1. reown-fields (non-dry) writes the store cell table through the shared
+   writer: owner changes, rescued rows, removal of merged/excluded copies,
+   with the provenance columns. DONE on ws-1139h.
+2. merge / aggregate / ph_tables carry the provenance columns. DONE.
+3. Schema bump above the highest row in landing order (1009 here; ws-1152
+   holds 1152 unlanded, so renumber at landing if needed).
+
+--------------------------------------------------------------------------------
+HOW TO KNOW IT WORKED
+--------------------------------------------------------------------------------
+
+tests/test_reown_writes_store_1139h.py: after a non-dry re-own of a store
+written from a stale ownership table, the store cell table equals the
+ownership table row for row (owned set, owner_status, rescue provenance,
+dtypes); a dry run leaves every store file byte-identical; ph_tables, merge
+and aggregate outputs carry owner_status.
+
+--------------------------------------------------------------------------------
+DELIBERATELY NOT DONE
+--------------------------------------------------------------------------------
+
+- The genotype columns of a copy that became owner come from the stored
+  ops_merge links and ops_cells_<plate>; a new owner without a link there has
+  none until merge and aggregate run again (ph_rebuild). Re-running merge
+  inside reown-fields would need the sequencing data.
+- The 1138d one-copy fold of the per-copy parquet.

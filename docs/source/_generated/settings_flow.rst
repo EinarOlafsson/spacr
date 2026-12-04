@@ -43286,11 +43286,16 @@ Give every cell that overlapping phenotype fields both imaged exactly one owner 
 |                 ``_ph_stream_well``
 |                     ``_ph_owned_cells``
 |                         ``_ph_uses_cross_field_table`` **-- reads it**
+|                     ``_ph_owner_provenance``
+|                         ``_ph_uses_cross_field_table`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate`` **-- reads it**
 |             ``_ph_cross_field_filter``
 |                 ``_ph_uses_cross_field_table`` **-- reads it**
 |                 ``_ph_wells_without_cross_field_table``
+|                     ``_ph_uses_cross_field_table`` **-- reads it**
+|             ``_ph_with_owner_provenance``
+|                 ``_ph_owner_provenance``
 |                     ``_ph_uses_cross_field_table`` **-- reads it**
 |         ``_ph_crops``
 |             ``_ph_owned_cells``
@@ -43313,6 +43318,9 @@ Give every cell that overlapping phenotype fields both imaged exactly one owner 
 |                 ``_ph_owner_link_inherit``
 |                     ``_ph_owner_link_mode``
 |                         ``_ph_uses_cross_field_table`` **-- reads it**
+|             ``_ph_with_owner_provenance``
+|                 ``_ph_owner_provenance``
+|                     ``_ph_uses_cross_field_table`` **-- reads it**
 |         ``_ph_merged`` **-- reads it**
 |             ``_ph_owned_flags``
 |                 ``_ph_uses_cross_field_table`` **-- reads it**
@@ -43324,6 +43332,8 @@ Give every cell that overlapping phenotype fields both imaged exactly one owner 
 |         ``_ph_tables``
 |             ``_ph_stream_well``
 |                 ``_ph_owned_cells``
+|                     ``_ph_uses_cross_field_table`` **-- reads it**
+|                 ``_ph_owner_provenance``
 |                     ``_ph_uses_cross_field_table`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
@@ -43351,11 +43361,16 @@ Give every cell that overlapping phenotype fields both imaged exactly one owner 
 |                 ``_ph_stream_well``
 |                     ``_ph_owned_cells``
 |                         ``_ph_uses_cross_field_table`` **-- reads it**
+|                     ``_ph_owner_provenance``
+|                         ``_ph_uses_cross_field_table`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate`` **-- reads it**
 |             ``_ph_cross_field_filter``
 |                 ``_ph_uses_cross_field_table`` **-- reads it**
 |                 ``_ph_wells_without_cross_field_table``
+|                     ``_ph_uses_cross_field_table`` **-- reads it**
+|             ``_ph_with_owner_provenance``
+|                 ``_ph_owner_provenance``
 |                     ``_ph_uses_cross_field_table`` **-- reads it**
 |         ``_ph_crops``
 |             ``_ph_owned_cells``
@@ -43378,6 +43393,9 @@ Give every cell that overlapping phenotype fields both imaged exactly one owner 
 |                 ``_ph_owner_link_inherit``
 |                     ``_ph_owner_link_mode``
 |                         ``_ph_uses_cross_field_table`` **-- reads it**
+|             ``_ph_with_owner_provenance``
+|                 ``_ph_owner_provenance``
+|                     ``_ph_uses_cross_field_table`` **-- reads it**
 |         ``_ph_merged`` **-- reads it**
 |             ``_ph_owned_flags``
 |                 ``_ph_uses_cross_field_table`` **-- reads it**
@@ -43389,6 +43407,8 @@ Give every cell that overlapping phenotype fields both imaged exactly one owner 
 |         ``_ph_tables``
 |             ``_ph_stream_well``
 |                 ``_ph_owned_cells``
+|                     ``_ph_uses_cross_field_table`` **-- reads it**
+|                 ``_ph_owner_provenance``
 |                     ``_ph_uses_cross_field_table`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
@@ -43416,11 +43436,16 @@ Give every cell that overlapping phenotype fields both imaged exactly one owner 
 |                 ``_ph_stream_well``
 |                     ``_ph_owned_cells``
 |                         ``_ph_uses_cross_field_table`` **-- reads it**
+|                     ``_ph_owner_provenance``
+|                         ``_ph_uses_cross_field_table`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate`` **-- reads it**
 |             ``_ph_cross_field_filter``
 |                 ``_ph_uses_cross_field_table`` **-- reads it**
 |                 ``_ph_wells_without_cross_field_table``
+|                     ``_ph_uses_cross_field_table`` **-- reads it**
+|             ``_ph_with_owner_provenance``
+|                 ``_ph_owner_provenance``
 |                     ``_ph_uses_cross_field_table`` **-- reads it**
 |         ``_ph_crops``
 |             ``_ph_owned_cells``
@@ -43443,6 +43468,9 @@ Give every cell that overlapping phenotype fields both imaged exactly one owner 
 |                 ``_ph_owner_link_inherit``
 |                     ``_ph_owner_link_mode``
 |                         ``_ph_uses_cross_field_table`` **-- reads it**
+|             ``_ph_with_owner_provenance``
+|                 ``_ph_owner_provenance``
+|                     ``_ph_uses_cross_field_table`` **-- reads it**
 |         ``_ph_merged`` **-- reads it**
 |             ``_ph_owned_flags``
 |                 ``_ph_uses_cross_field_table`` **-- reads it**
@@ -43454,6 +43482,8 @@ Give every cell that overlapping phenotype fields both imaged exactly one owner 
 |         ``_ph_tables``
 |             ``_ph_stream_well``
 |                 ``_ph_owned_cells``
+|                     ``_ph_uses_cross_field_table`` **-- reads it**
+|                 ``_ph_owner_provenance``
 |                     ``_ph_uses_cross_field_table`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
@@ -43502,6 +43532,10 @@ What the aggregate does with the copies: 'owner_only' keeps the owner copy of ea
 |                 ``_ph_wells_without_cross_field_table``
 |                     ``_ph_uses_cross_field_table``
 |                         ``_ph_cross_field_policy`` **-- reads it**
+|             ``_ph_with_owner_provenance``
+|                 ``_ph_owner_provenance``
+|                     ``_ph_uses_cross_field_table``
+|                         ``_ph_cross_field_policy`` **-- reads it**
 |         ``_ph_crops``
 |             ``_ph_owned_cells``
 |                 ``_ph_uses_cross_field_table``
@@ -43524,6 +43558,10 @@ What the aggregate does with the copies: 'owner_only' keeps the owner copy of ea
 |             ``_ph_pair_one_link_per_nucleus``
 |                 ``_ph_owner_first_links``
 |                     ``_ph_cross_field_policy`` **-- reads it**
+|             ``_ph_with_owner_provenance``
+|                 ``_ph_owner_provenance``
+|                     ``_ph_uses_cross_field_table``
+|                         ``_ph_cross_field_policy`` **-- reads it**
 |         ``_ph_merged``
 |             ``_ph_cross_field_policy`` **-- reads it**
 |             ``_ph_owned_flags``
@@ -43539,6 +43577,9 @@ What the aggregate does with the copies: 'owner_only' keeps the owner copy of ea
 |         ``_ph_tables``
 |             ``_ph_stream_well``
 |                 ``_ph_owned_cells``
+|                     ``_ph_uses_cross_field_table``
+|                         ``_ph_cross_field_policy`` **-- reads it**
+|                 ``_ph_owner_provenance``
 |                     ``_ph_uses_cross_field_table``
 |                         ``_ph_cross_field_policy`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -43574,6 +43615,10 @@ What the aggregate does with the copies: 'owner_only' keeps the owner copy of ea
 |                 ``_ph_wells_without_cross_field_table``
 |                     ``_ph_uses_cross_field_table``
 |                         ``_ph_cross_field_policy`` **-- reads it**
+|             ``_ph_with_owner_provenance``
+|                 ``_ph_owner_provenance``
+|                     ``_ph_uses_cross_field_table``
+|                         ``_ph_cross_field_policy`` **-- reads it**
 |         ``_ph_crops``
 |             ``_ph_owned_cells``
 |                 ``_ph_uses_cross_field_table``
@@ -43596,6 +43641,10 @@ What the aggregate does with the copies: 'owner_only' keeps the owner copy of ea
 |             ``_ph_pair_one_link_per_nucleus``
 |                 ``_ph_owner_first_links``
 |                     ``_ph_cross_field_policy`` **-- reads it**
+|             ``_ph_with_owner_provenance``
+|                 ``_ph_owner_provenance``
+|                     ``_ph_uses_cross_field_table``
+|                         ``_ph_cross_field_policy`` **-- reads it**
 |         ``_ph_merged``
 |             ``_ph_cross_field_policy`` **-- reads it**
 |             ``_ph_owned_flags``
@@ -43611,6 +43660,9 @@ What the aggregate does with the copies: 'owner_only' keeps the owner copy of ea
 |         ``_ph_tables``
 |             ``_ph_stream_well``
 |                 ``_ph_owned_cells``
+|                     ``_ph_uses_cross_field_table``
+|                         ``_ph_cross_field_policy`` **-- reads it**
+|                 ``_ph_owner_provenance``
 |                     ``_ph_uses_cross_field_table``
 |                         ``_ph_cross_field_policy`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -43646,6 +43698,10 @@ What the aggregate does with the copies: 'owner_only' keeps the owner copy of ea
 |                 ``_ph_wells_without_cross_field_table``
 |                     ``_ph_uses_cross_field_table``
 |                         ``_ph_cross_field_policy`` **-- reads it**
+|             ``_ph_with_owner_provenance``
+|                 ``_ph_owner_provenance``
+|                     ``_ph_uses_cross_field_table``
+|                         ``_ph_cross_field_policy`` **-- reads it**
 |         ``_ph_crops``
 |             ``_ph_owned_cells``
 |                 ``_ph_uses_cross_field_table``
@@ -43668,6 +43724,10 @@ What the aggregate does with the copies: 'owner_only' keeps the owner copy of ea
 |             ``_ph_pair_one_link_per_nucleus``
 |                 ``_ph_owner_first_links``
 |                     ``_ph_cross_field_policy`` **-- reads it**
+|             ``_ph_with_owner_provenance``
+|                 ``_ph_owner_provenance``
+|                     ``_ph_uses_cross_field_table``
+|                         ``_ph_cross_field_policy`` **-- reads it**
 |         ``_ph_merged``
 |             ``_ph_cross_field_policy`` **-- reads it**
 |             ``_ph_owned_flags``
@@ -43683,6 +43743,9 @@ What the aggregate does with the copies: 'owner_only' keeps the owner copy of ea
 |         ``_ph_tables``
 |             ``_ph_stream_well``
 |                 ``_ph_owned_cells``
+|                     ``_ph_uses_cross_field_table``
+|                         ``_ph_cross_field_policy`` **-- reads it**
+|                 ``_ph_owner_provenance``
 |                     ``_ph_uses_cross_field_table``
 |                         ``_ph_cross_field_policy`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``

@@ -7732,7 +7732,14 @@ def _ph_table_sites(rows, sites: Sequence[int]) -> List[int]:
 
 
 def _ph_cells_path(destination: str, well: str) -> str:
-    """Where one well's per-cell phenotype table is written."""
+    """Where one well's per-copy phenotype table is written.
+
+    AN INTERNAL INPUT ONLY (item 1139h): it holds every copy of every cell,
+    owner or not; readers read the store's ``cell`` table, which
+    ``ph_tables`` and ``spacr store reown-fields`` write from it. It is to be
+    folded into item 1138's one-copy plan (1138d); until then the phases
+    that build the store read it.
+    """
     return os.path.join(destination, f"ops_phenotype_cells_{well}.parquet")
 
 
@@ -10192,7 +10199,9 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
     :param stage_files: :func:`_merge_stage_files` of the well, read for the
         tiles' stage positions when ``ops_merge_stitch_source`` is
         'metadata' and no ``ops_merge_stage_positions`` table is given.
-    :returns: the merge report.
+    :returns: the merge report. The ``ops_merge`` rows carry the ownership
+        provenance :data:`_PH_OWNER_PROVENANCE` of their copy when the
+        well has a cross-field ownership table that is read (item 1139h).
 
     Per field: the nucleus centroids are moved into the well frame with the
     stored transform, the transform is re-solved on the field's own nuclei
@@ -10503,6 +10512,8 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
             "table": _ph_ownership_path(destination, well),
         }
     _ph_one_link_per_cell(frame.assign(well=well), "ops_merge")
+    frame = _ph_with_owner_provenance(frame.assign(well=well), destination,
+                                      [well], settings)
     _replace_well_rows(db, "ops_merge", frame, plate, well)
     refinements = pd.DataFrame(refined_rows)
     if len(refinements):
@@ -11212,7 +11223,9 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         pooled cell's ``plate``, ``well``, ``site``, ``label``,
         ``object_id``, ``mapped_guide``, ``sgRNA``, ``gene``, ``mitotic``
         and ``call_source`` (``read`` or ``pixel``, null when the calls do
-        not say), which the ``ph_tables`` phase puts on every row.
+        not say), which the ``ph_tables`` phase puts on every row, and the
+        ownership provenance :data:`_PH_OWNER_PROVENANCE` of item 1139h
+        when the cross-field ownership table is read.
     :returns: the aggregate report.
 
     FUNK ET AL. 2022's REDUCTION: every feature is a robust z against the
@@ -11456,6 +11469,8 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         cells, cross_field_report = _ph_cross_field_filter(
             cells, destination, pooled, settings)
         funnel.count("one_copy_per_cell", cells)
+        cells = _ph_with_owner_provenance(cells, destination, pooled,
+                                          settings)
     nonfinite_dropped: Optional[int] = None
     if bool(settings.get("ops_drop_nonfinite_rows", False)):
         bad_count = np.zeros(len(cells), np.int64)
@@ -11587,7 +11602,9 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
     if keep_cells:
         target = _ph_output_table("cells", plate, tag)
         kept = cells[["well", "site", "label", "object_id", "mapped_guide",
-                      "sgRNA", "gene", "mitotic", "call_source"]].copy()
+                      "sgRNA", "gene", "mitotic",
+                      *[c for c in _PH_OWNER_PROVENANCE
+                        if c in cells.columns], "call_source"]].copy()
         kept.insert(0, "plate", plate)
         kept["mitotic"] = kept["mitotic"].astype(bool)
         store_table(db, target, kept)
@@ -12434,6 +12451,109 @@ _PH_TABLE_KEYS = ("prcfo", "object_key", "rowID", "columnID", "fieldID",
                   "timeID", "object_label", "object_id", "sgRNA", "gene",
                   "genotype_rule", "mitotic", "owned", "call_source")
 
+#: Item 1139h: how each owned cell came to be owned, from the cross-field
+#: ownership table (``ops_cross_field_<well>.parquet``). ``owner_status``
+#: (``'owned'``, ``'relinked'``, ``'rescued'``, ``'split_in_source'``,
+#: ``'nearest_missed'``, ...); for a rescued cell the field and label of the
+#: copy it was moved from and the share of its moved mask the clip cut
+#: (item 1139g); null otherwise. ``ph_tables`` writes them after the key
+#: columns of the store tables, the merge links and the aggregate's cells
+#: carry them; ``spacr store reown-fields`` rewrites them with the owners.
+_PH_OWNER_PROVENANCE = ("owner_status", "rescue_source_field",
+                        "rescue_source_label", "rescue_clipped_fraction")
+
+
+def _ph_owner_provenance_fields():
+    """The Arrow fields of :data:`_PH_OWNER_PROVENANCE` (item 1139h).
+
+    The dtypes of the key vocabulary of item 1148: a field is an INTEGER
+    (int32), a label uint32 as ``object_label``, a fraction float32.
+    """
+    import pyarrow as pa
+
+    return [pa.field("owner_status", pa.string()),
+            pa.field("rescue_source_field", pa.int32()),
+            pa.field("rescue_source_label", pa.uint32()),
+            pa.field("rescue_clipped_fraction", pa.float32())]
+
+
+def _ph_owner_provenance(destination: str, wells: Sequence[str],
+                         settings: Mapping[str, Any]):
+    """The ownership provenance of every listed copy of ``wells``, or None.
+
+    :param destination: the run folder.
+    :param wells: the wells.
+    :param settings: the OPS settings; None is returned when the readers do
+        not read the cross-field ownership table
+        (:func:`_ph_uses_cross_field_table`).
+    :returns: ``well``, ``site``, ``label`` and :data:`_PH_OWNER_PROVENANCE`
+        (null where the table lacks a column) in the dtypes of
+        :func:`_ph_owner_provenance_fields`, one row per copy; None when no
+        well has an ownership table.
+    """
+    import pandas as pd
+    import pyarrow.parquet as pq
+
+    if not _ph_uses_cross_field_table(settings):
+        return None
+    parts = []
+    for well in dict.fromkeys(str(w) for w in wells):
+        path = _ph_cross_field_path(destination, well)
+        if not os.path.isfile(path):
+            continue
+        names = set(pq.ParquetFile(path).schema_arrow.names)
+        frame = pd.read_parquet(path, columns=["site", "label", *[
+            c for c in _PH_OWNER_PROVENANCE if c in names]])
+        frame.insert(0, "well", well)
+        parts.append(frame)
+    if not parts:
+        return None
+    frame = pd.concat(parts, ignore_index=True)
+    out = pd.DataFrame({
+        "well": frame["well"].astype(str).to_numpy(),
+        "site": frame["site"].astype(np.int64).to_numpy(),
+        "label": frame["label"].astype(np.int64).to_numpy()})
+    absent = pd.Series(np.nan, index=frame.index)
+    out["owner_status"] = (frame["owner_status"] if "owner_status" in frame
+                           else absent.astype(object)).astype(object).where(
+        lambda s: s.notna(), None).to_numpy()
+    for name, kind in (("rescue_source_field", "Int32"),
+                       ("rescue_source_label", "UInt32")):
+        values = pd.to_numeric(frame[name] if name in frame else absent,
+                               errors="coerce")
+        out[name] = pd.array(values.round().to_numpy(), dtype="Float64"
+                             ).astype(kind)
+    out["rescue_clipped_fraction"] = pd.to_numeric(
+        frame["rescue_clipped_fraction"] if "rescue_clipped_fraction" in frame
+        else absent, errors="coerce").to_numpy(np.float32)
+    return out
+
+
+def _ph_with_owner_provenance(cells, destination: str,
+                              wells: Sequence[str],
+                              settings: Mapping[str, Any]):
+    """``cells`` (``well``, ``site``, ``label``, ...) with the ownership provenance joined (item 1139h).
+
+    The merge links and the aggregate's cells carry it this way. ``cells``
+    is returned unchanged when there is no ownership table to read
+    (:func:`_ph_owner_provenance`); a copy the table does not list gets
+    nulls.
+    """
+    provenance = _ph_owner_provenance(destination, wells, settings)
+    if provenance is None or cells is None:
+        return cells
+    cells = cells.drop(columns=[c for c in _PH_OWNER_PROVENANCE
+                                if c in cells.columns])
+    keys = cells[["well", "site", "label"]].astype(
+        {"well": str, "site": np.int64, "label": np.int64})
+    found = keys.merge(provenance, on=["well", "site", "label"], how="left",
+                       validate="many_to_one")
+    out = cells.copy()
+    for name in _PH_OWNER_PROVENANCE:
+        out[name] = found[name].to_numpy() if name == "owner_status" or (
+            name == "rescue_clipped_fraction") else found[name].array
+    return out
+
 
 def _ph_output_table(kind: str, plate: str, tag: str = "") -> str:
     """The OPS store table of an aggregate output (item 1078).
@@ -12573,7 +12693,7 @@ def _ph_owned_cells(destination: str, well: str, cells, settings,
 
 def _ph_table_frames(plate: str, well: str, cells, links, genotype,
                      owned, rule: str, integer_keys: bool = False,
-                     mitotic=None):
+                     mitotic=None, provenance=None):
     """The key columns and compartment features of one well's owned cells.
 
     :param plate: the plate name.
@@ -12589,6 +12709,9 @@ def _ph_table_frames(plate: str, well: str, cells, links, genotype,
     :param mitotic: the mitotic call of every row of ``cells``
         (:func:`_ph_well_mitotic`, NaN where none), or None to take it from
         ``genotype`` as before item 1136.
+    :param provenance: :func:`_ph_owner_provenance` of the well, or None;
+        the keys get :data:`_PH_OWNER_PROVENANCE` from it (null without it,
+        item 1139h).
     :returns: ``(keys, {compartment: features})``, row-aligned.
     """
     links = _ph_one_link_per_cell(links)
@@ -12641,6 +12764,18 @@ def _ph_table_frames(plate: str, well: str, cells, links, genotype,
                        np.asarray(mitotic, dtype=float)[np.asarray(owned, bool)])
     keys["owned"] = 1
     keys["call_source"] = lookup["call_source"].to_numpy()
+    if provenance is not None and len(provenance):
+        mine = provenance[provenance["well"].astype(str) == str(well)]
+        found = kept[["site", "label"]].astype(np.int64).merge(
+            mine.drop(columns="well"), on=["site", "label"], how="left",
+            validate="many_to_one")
+        for name in _PH_OWNER_PROVENANCE:
+            keys[name] = found[name].to_numpy(dtype=object, na_value=None) \
+                if name == "owner_status" else found[name].to_numpy(
+                    dtype=float, na_value=np.nan)
+    else:
+        for name in _PH_OWNER_PROVENANCE:
+            keys[name] = None if name == "owner_status" else np.nan
     features = {}
     for compartment in _PH_TABLE_COMPARTMENTS:
         names = [c for c in kept.columns
@@ -12705,6 +12840,12 @@ def _ph_arrow_keys(keys, fields):
             arrays.append(pa.array(
                 np.where(missing, 0, numbers).astype(field.type.to_pandas_dtype()),
                 field.type, mask=missing if missing.any() else None))
+        elif pa.types.is_floating(field.type):
+            numbers = pd.to_numeric(values, errors="coerce").to_numpy(float)
+            missing = np.isnan(numbers)
+            arrays.append(pa.array(numbers.astype(field.type.to_pandas_dtype()),
+                                   field.type,
+                                   mask=missing if missing.any() else None))
         else:
             arrays.append(pa.array([None if pd.isna(v) else str(v)
                                     for v in values], field.type))
@@ -12935,6 +13076,11 @@ def _ph_stream_well(plate: str, well: str, destination: str,
     every owned cell, so the tables carry it whether or not the aggregate
     phase ran.
 
+    After the keys (and ``parent_cell_key``) every table gets the ownership
+    provenance :data:`_PH_OWNER_PROVENANCE` of each cell from the
+    cross-field ownership table (:func:`_ph_owner_provenance`, item 1139h),
+    null without one; they are not key columns.
+
     The shared writer (:class:`spacr.store.WellWriter`) chooses the stored
     dtypes from the recorded map, guarded by the well table's column
     ranges and, for each float column the map narrows, by its values
@@ -12969,6 +13115,8 @@ def _ph_stream_well(plate: str, well: str, destination: str,
         sites, labels, owned)
     ranges = store._file_ranges(cell_path)
     key_fields = _ph_key_fields(integer_keys)
+    provenance = _ph_owner_provenance(destination, [well], settings)
+    provenance_fields = _ph_owner_provenance_fields()
     by_compartment = {}
     for compartment in _PH_TABLE_COMPARTMENTS:
         by_compartment[compartment] = [
@@ -12983,6 +13131,7 @@ def _ph_stream_well(plate: str, well: str, destination: str,
         for table, compartments in layouts.items():
             linked = "cell" not in compartments
             fields = (key_fields + ([parent] if linked else [])
+                      + provenance_fields
                       + [f for c in compartments for f in by_compartment[c]])
             opened[table] = store.writer(
                 project, table, plate=plate, well=well, run_id=run_id,
@@ -12992,6 +13141,7 @@ def _ph_stream_well(plate: str, well: str, destination: str,
                 channels=channels, **dict((options or {}).get(table) or {}))
         links_of = _ph_by_site(links, well)
         genotype_of = _ph_by_site(genotype, well)
+        provenance_of = _ph_by_site(provenance, well)
         row, column = names.parse_well(well)
         source = "fields"
         rows = 0
@@ -13007,10 +13157,13 @@ def _ph_stream_well(plate: str, well: str, destination: str,
             chunk_links = pd.concat(pieces) if pieces else None
             pieces = [genotype_of[s] for s in here if s in genotype_of]
             chunk_genotype = pd.concat(pieces) if pieces else None
+            pieces = [provenance_of[s] for s in here if s in provenance_of]
+            chunk_provenance = pd.concat(pieces) if pieces else None
             keys, features = _ph_table_frames(
                 plate, well, cells, chunk_links, chunk_genotype, mine, rule,
                 integer_keys=integer_keys,
-                mitotic=mitotic_all[offset:offset + len(cells)])
+                mitotic=mitotic_all[offset:offset + len(cells)],
+                provenance=chunk_provenance)
             del cells
             from .ops_run_infra import integer_cell_key
 
@@ -13022,6 +13175,8 @@ def _ph_stream_well(plate: str, well: str, destination: str,
             order = pa.array(np.argsort(keys["object_key"].to_numpy(),
                                         kind="stable"))
             arrow_keys = _ph_arrow_keys(keys, key_fields).take(order)
+            arrow_provenance = _ph_arrow_keys(keys, provenance_fields).take(
+                order)
             arrow_features = {c: pa.Table.from_pandas(
                 f, preserve_index=False).take(order) for c, f in features.items()}
             for table, compartments in layouts.items():
@@ -13030,6 +13185,8 @@ def _ph_stream_well(plate: str, well: str, destination: str,
                 if "cell" not in compartments:
                     columns.append(arrow_keys.column("object_key"))
                     column_names.append("parent_cell_key")
+                columns += list(arrow_provenance.columns)
+                column_names += list(arrow_provenance.column_names)
                 for compartment in compartments:
                     part = arrow_features[compartment]
                     columns += list(part.columns)
@@ -13096,7 +13253,10 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
     null when unlinked), the guide and gene the aggregate phase pooled it
     under, which genotype that was, its mitotic call, ``owned`` and
     ``call_source`` (``read`` or ``pixel``: whether the reads or the pixel
-    fallback made the genotype call, null without one) -- then
+    fallback made the genotype call, null without one) -- then the
+    ownership provenance of item 1139h (:data:`_PH_OWNER_PROVENANCE`:
+    ``owner_status`` and, for a rescued cell, ``rescue_source_field``,
+    ``rescue_source_label`` and ``rescue_clipped_fraction``), then
     the compartment's features, ordered by ``object_key``. ``image`` gets
     one row per field from ``merged/`` (:func:`_ph_merged`), when that was
     written.
@@ -16798,6 +16958,86 @@ def _ph_cross_field_counts(cells) -> Dict[str, Any]:
             cells.duplicated(["component", "site"]), "component"].nunique())}
 
 
+def _ph_reown_store(db: str, plate: str, well: str, destination: str,
+                    settings: Mapping[str, Any],
+                    explicit: Optional[Mapping[str, Any]] = None
+                    ) -> Dict[str, Any]:
+    """Write one well's store tables again after a re-own (item 1139h).
+
+    ``spacr store reown-fields`` changes which copy owns a cell and adds
+    rescued cells; the store's ``cell``, ``nucleus``, ``cytoplasm`` (and
+    ``cell_wide``) tables are what every reader reads (Database Browser,
+    Classify, the aggregate's readers), so they are written again here,
+    through the one writer ``ph_tables`` uses (:func:`_ph_stream_well`,
+    :func:`spacr.store.writer`): the owned set, ``owner_status`` and the
+    rescue provenance (:data:`_PH_OWNER_PROVENANCE`) follow the new
+    ownership table; a merged or excluded copy loses its row. The new parts
+    are registered in one transaction, which supersedes the well's earlier
+    parts, so a failure leaves the store as it was. The other wells are not
+    read or written.
+
+    The tables keep their shape: those the well already has, ``cell_key``
+    when the stored ``cell`` part has it, and the settings of the run that
+    wrote them (``spacr_runs``) with ``explicit`` on top.
+
+    :param db: the run's OPS database (``ops_merge``, ``ops_cells_<plate>``).
+    :param plate: the plate name.
+    :param well: the well name.
+    :param destination: the run folder; the store is ``<destination>/measurements``.
+    :param settings: the re-own's settings, used when the catalog recorded
+        none for the run.
+    :param explicit: the settings the caller passed, over the recorded ones.
+    :returns: ``{"store", "tables", "rows", "run_id", "registered"}``, or
+        ``{"skipped": reason}`` when the store holds no ``cell`` part of
+        the well (``ph_tables`` has not run; it reads the new ownership
+        table when it does).
+    """
+    import duckdb
+
+    from . import store
+
+    folder = os.path.join(destination, "measurements")
+    catalog = os.path.join(folder, store.CATALOG)
+    if not os.path.isfile(catalog):
+        return {"skipped": f"no store at {folder}"}
+    conn = duckdb.connect(catalog, read_only=True)
+    try:
+        parts = conn.execute(
+            "SELECT table_name, run_id, path FROM spacr_files WHERE plate = ? "
+            "AND well = ? AND kind = 'parquet' AND table_name IN "
+            "('cell', 'nucleus', 'cytoplasm', 'cell_wide')",
+            [str(plate), str(well)]).fetchall()
+        runs = {str(r): t for r, t in conn.execute(
+            "SELECT run_id, settings FROM spacr_runs").fetchall()}
+    finally:
+        conn.close()
+    held = {str(t): (r, p) for t, r, p in parts}
+    if "cell" not in held:
+        return {"skipped": f"the store holds no cell table of {plate}/{well}"}
+    recorded = json.loads(runs.get(str(held["cell"][0])) or "null")
+    chosen = dict(recorded) if isinstance(recorded, dict) else dict(settings)
+    chosen.update(dict(explicit or {}))
+    chosen = ops_defaults(chosen)
+    import pyarrow.parquet as pq
+
+    integer_keys = "cell_key" in pq.ParquetFile(os.path.join(
+        folder, held["cell"][1])).schema_arrow.names
+    layouts = {c: (c,) for c in _PH_TABLE_COMPARTMENTS if c in held}
+    if "cell_wide" in held:
+        layouts["cell_wide"] = _PH_TABLE_COMPARTMENTS
+    genotype, links, _source = _ph_tables_genotype(db, plate, [well],
+                                                   destination, chosen)
+    run_id = _ph_tables_run_id(chosen, plate, [well])
+    streamed = _ph_stream_well(plate, well, destination, chosen, links,
+                               genotype, _ph_genotype_rule(chosen),
+                               integer_keys, folder, run_id, layouts, db=db)
+    registered = store.register(folder, run={"run_id": run_id,
+                                             "settings": dict(chosen)})
+    return {"store": folder, "tables": sorted(layouts),
+            "rows": int(streamed["rows"]), "run_id": run_id,
+            "registered": registered}
+
+
 def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
                       = None, db: Optional[str] = None,
                       settings: Optional[Mapping[str, Any]] = None,
@@ -16822,6 +17062,19 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
     the masks alone. Nothing is segmented again; the edges file is never
     rewritten.
 
+    THE STORE IS WRITTEN TOO (item 1139h): unless ``dry_run``, each well's
+    store tables (``cell``, ``nucleus``, ``cytoplasm``, ``cell_wide``) are
+    written again from the new ownership table through the one store writer
+    (:func:`_ph_reown_store`), so every store reader sees the new owners,
+    the rescued cells, ``owner_status`` and the rescue provenance, and no
+    longer the merged or excluded copies. The per-copy tables
+    (``ops_phenotype_cells_<well>``, ``ops_maskpass_<well>``) are its
+    internal inputs only, to be folded into item 1138's one-copy plan
+    (1138d). The genotype columns come from the run's stored ``ops_merge``
+    links and ``ops_cells_<plate>``; a copy that became owner without a link
+    there has none until ``merge`` and ``aggregate`` run again
+    (``ph_rebuild``). A dry run leaves the store as it was.
+
     :param destination: the run folder holding the ownership tables.
     :param wells: the wells to rebuild; every ``ops_cross_field_*`` table
         in ``destination`` when None.
@@ -16831,8 +17084,9 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
         ``ops_cross_field_owner_centroid``; today's defaults when None.
     :param dry_run: count the owners that would change; write nothing.
     :returns: ``{"destination", "dry_run", "rule", "owner_centroid",
-        "wells": [{"well", "physical_cells", "owners_changed", ...}],
-        "owners_changed"}``; ``owners_changed`` counts the physical cells
+        "wells": [{"well", "physical_cells", "owners_changed", "store",
+        ...}], "owners_changed"}``; ``store`` is :func:`_ph_reown_store`'s
+        report (absent on a dry run); ``owners_changed`` counts the physical cells
         whose owner copy differs from the stored table (a cell that had no
         owner and gets one counts).
     """
@@ -16951,14 +17205,18 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
             -1).to_numpy() != before[pair].astype(float).fillna(-1)
             .to_numpy()).any(axis=1)
         changed = int(before.loc[moved, "component"].nunique())
+        stored_report = None
         if not dry_run:
             write_table(table, path, canonicalise=False)
+            stored_report = _ph_reown_store(db, plate, well, destination,
+                                            run_settings, explicit=settings)
         counts = _ph_cross_field_counts(table)
         parts.append({"well": well, "plate": plate,
                       "owners_changed": changed, **counts,
                       "summary": _ph_owner_status_line(f"{plate}/{well}",
                                                        counts),
-                      "table": path})
+                      "table": path,
+                      **({} if dry_run else {"store": stored_report})})
     return {"destination": destination, "dry_run": bool(dry_run),
             "rule": options["rule"], "owner_centroid": options["centroid"],
             "wells": parts,
