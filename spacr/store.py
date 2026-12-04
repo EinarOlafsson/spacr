@@ -2106,8 +2106,18 @@ def fill_key_column(project, column: str, values_of, *,
             new_column = pa.array(filled, type=field.type, mask=gaps)
             new = old.set_column(old.schema.get_field_index(column), field,
                                  new_column)
+            # The writer appends the partition columns and then the columns
+            # it derives (item 1148: ``field`` from ``fieldID``,
+            # ``object_key``), so those are left for it to derive again: the
+            # rewritten part has the old part's column order, which
+            # _check_filled requires, and the derived values are checked
+            # against the old ones there.
+            derived = _derived_after_partition(old.column_names)
+            if derived:
+                new = new.drop_columns(derived)
             schema = pa.schema([f for f in old.schema
-                                if f.name not in _PARTITION])
+                                if f.name not in _PARTITION
+                                and f.name not in derived])
             sort_by, key_columns = layout.get(table, ([], []))
             open_writer = WellWriter(
                 project, table, plate=plate, well=well, schema=schema,
@@ -2132,6 +2142,33 @@ def fill_key_column(project, column: str, values_of, *,
                 _rollback_pending(project, written, f"filling {column} failed")
         raise
     return report
+
+
+def _derived_after_partition(names: Sequence[str]) -> List[str]:
+    """The columns of a part after its ``plate`` and ``well`` (item 1148).
+
+    :class:`WellWriter` appends ``plate`` and ``well`` to every batch and
+    after them the columns it derives when a batch lacks them (``field``
+    from ``fieldID``, ``object_key``); a part rewritten through the writer
+    keeps its column order only when those are derived again.
+
+    :raises StoreError: when a column after them is not one the writer
+        derives, so a rewrite could not keep the part's order.
+    """
+    names = list(names)
+    if not set(_PARTITION) <= set(names):
+        return []
+    tail = names[max(names.index(p) for p in _PARTITION) + 1:]
+    unknown = [n for n in tail if n not in _WRITER_DERIVED]
+    if unknown:
+        raise StoreError(f"columns {unknown} follow the partition columns "
+                         f"and are not derived by the writer")
+    return tail
+
+
+#: The columns :class:`WellWriter` derives after the partition columns when
+#: a batch lacks them (item 1148).
+_WRITER_DERIVED = ("field", "object_key")
 
 
 def _check_filled(project: str, column: str, old, manifest,
