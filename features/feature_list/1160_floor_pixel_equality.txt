@@ -1,0 +1,94 @@
+================================================================================
+THE LAST PYTHON 3.11 FLOOR-ONLY FAILURES (PIXEL AND STORE EQUALITY) ARE RESOLVED, EACH WITH A STATED VERDICT
+================================================================================
+
+Lifecycle: new
+Status:    done (built 2026-12-04 on branch ws-1160 on top of ws-1157; not pushed)
+Requested: 2026-12-04 — item 1160 (P3): the remaining py3.11 floor failures (crop_cutter_1076, annotate PNG, decode_cache, store_hardening, fixture_formats_1111). For each decide with evidence: (a) the output really differs at the floor, so raise the floor in setup.py and the constraints together; (b) the test is over-strict about bit-identical bytes, so compare decoded pixels or use a documented tolerance. Never just skip.
+Owner:     WS "spacr work" (work item 1160)
+
+--------------------------------------------------------------------------------
+WHAT THE STATE IS
+--------------------------------------------------------------------------------
+
+Measured on the floor venv tmp_venv_py311 (numpy 1.26.4, pandas 2.2.1, zarr 3.0.8, Pillow 10.2.0,
+duckdb 1.3.0, pyarrow 25.0.0) with scratch --target overlays, against the spacr env (numpy 2.4.3,
+pandas 2.3.3, Pillow 13.0.0, duckdb 2.0.0). Versions bisected one at a time by overlay.
+
+ test (floor failure)                      floor vs current          max abs pixel diff            verdict
+ ----------------------------------------  ------------------------  ----------------------------  -------
+ crop_cutter_1076 golden crops, syn,       Pillow 10.2 to 12.3       12 grey levels (uint8), 11 %  (b) tolerance
+   crop_objects_from_array/sized (30x26)   vs 13.0.0 (all of 10.2,   of the pixels of the crops
+                                           10.4, 11.0, 11.3, 12.0,   that differ
+                                           12.3 give the same wrong
+                                           bytes; 13.0.0 matches the
+                                           recorded crops exactly)
+ crop_cutter_1076 ex (tutorial data):      same                      8 for sized, 1 for the PNGs   (b) tolerance
+   sized + save_object_crop PNGs n1-n4                               (15 to 27 % of pixels)
+ annotate PNG view == written PNG (4)      same                      1 grey level                  (b) tolerance
+ decode_cache_store_1079 (2): pix_names    zarr 3.0.8 vs 3.3.0       0 (values equal); dtype       product fix
+                                           (text read back as        object vs <U3
+                                           object vs <U)
+ store_hardening_s0 union_by_name view     duckdb 1.3 to 1.5 vs 2.0  0 (a text spelling:          (b) test
+   text                                                              CAST('f' AS BOOLEAN) vs false)
+ fixture_formats_1111 ops_e2e_l6           duckdb 1.3.0 (reads       n/a (file format)             fixture
+                                           storage 64-66) vs the
+                                           fixture written by
+                                           duckdb 2.0 (v2.0.0+)
+ crop_index_no_mirror_1084 and             duckdb 1.3.0 to 1.4.5     n/a (BinderException)         (a) floor
+   measure_store_s4 annotator (2, same     vs 1.5.0 and 2.0.0 (1.5.0
+   family, not on the original list)       is the first that works)
+ golden_pipeline Stage2 (27 errors, a      duckdb 1.3.0 worker       n/a (segfault)               gone at
+   worker segfault, rc -11)                crash                                                   duckdb 1.5.0
+ golden_pipeline unobservable missing      pandas 2.2.1 / pyarrow    voxel_size_*_um stamp cells   (b) test
+                                           read the all-unset stamp  are all unset by design
+                                           as a numeric NaN column
+
+What changed
+ - (a) setup.py and .github/constraints/minimum-py39.txt together: duckdb>=1.5.0 (core and the
+   databases extra; pin 1.5.0), reason in the constraints comments. `pip install --dry-run -c
+   minimum-py39.txt ".[dev,zernike,attribution,btrack,czi]"` resolves on 3.11. Pillow STAYS at 10.2.0
+   (maintainer decision: the Pillow 13 floor was dropped).
+ - Pillow (b): tests/test_crop_cutter_1076.py keeps exact equality when Pillow >= 13 and allows
+   PILLOW_BICUBIC_TOLERANCE = 12 grey levels below it, for the Measure "sized" previews, the saved
+   Annotate PNGs and the 4 annotate-PNG-view tests (measured: 12 syn / 8 ex previews, 1 for PNGs;
+   every Pillow 10.2 to 12.3 gives the same bytes, 13.0.0 matches the recorded crops). Shape and
+   dtype must still match exactly.
+ - Product fix: spacr/ops_field_cache.py FieldCache.__getitem__ returns text arrays as <U on every
+   zarr (a cache holds no Python objects, so object dtype means text).
+ - (b) tests/test_store_hardening_s0.py accepts either spelling of the view option;
+   tests/test_golden_pipeline.py leaves the unset voxel-size stamp columns out of the "missing" check
+   (the units-stamp test next to it still asserts they are empty).
+ - Fixture: tests/data/ops_e2e_l6/spacr.duckdb was a duckdb 2.0 file (storage v2.0.0+), unreadable by
+   any 1.x. Rewritten with ATTACH ... (STORAGE_VERSION 'v1.0.0') and COPY FROM DATABASE; every
+   bookkeeping table checked equal row for row, views and 5,028 object rows intact; opens at 1.3.0 and 2.0.0.
+
+--------------------------------------------------------------------------------
+WHY IT MATTERS
+--------------------------------------------------------------------------------
+
+With 1157 the floor job runs; these were the last floor-only reds. The Pillow result is a real
+but small output difference (Annotate PNGs and Measure previews are resampled differently before
+13.0, now tolerated), the DuckDB one a real crash and an unreadable view.
+
+--------------------------------------------------------------------------------
+WHAT TO DO
+--------------------------------------------------------------------------------
+
+Land after 1157. Users on Pillow < 13 get crops resampled up to 12 grey levels differently from
+Pillow 13; that is accepted and documented in the test constant.
+
+--------------------------------------------------------------------------------
+HOW TO KNOW IT WORKED
+--------------------------------------------------------------------------------
+
+Floor venv (Pillow 10.2.0) with overlays duckdb 1.5.0 and the 1157 overlay: 183 passed, 3 skipped for
+the failing files plus the dependency tests, and test_golden_pipeline.py 68 passed; spacr env: 252
+passed, 2 skipped on the whole set.
+
+--------------------------------------------------------------------------------
+DELIBERATELY NOT DONE
+--------------------------------------------------------------------------------
+
+Raising the Pillow floor to 13.0.0 (tried, dropped by the maintainer). Re-recording the golden crops
+at an older Pillow: they are the nightly output and 13.0.0 reproduces them exactly.

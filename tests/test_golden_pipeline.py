@@ -719,6 +719,10 @@ class TestStage2Measure:
             missing = {column for column in frame.columns
                        if frame[column].isna().any()
                        and not _undefined_for_constant(frame, column)}
+            # the units stamp of a pixel-unit run: no voxel size is set, so these read back
+            # as an all-missing number column on some pandas/pyarrow pairs and as an object
+            # column on others (test_the_units_stamp_says_the_areas_are_pixels asserts they are empty)
+            missing -= {"voxel_size_xy_um", "voxel_size_z_um"}
             if name == "organelle" and "pathogen_id" in missing:
                 assert frame["pathogen_id"].isna().all()
                 missing.discard("pathogen_id")

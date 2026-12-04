@@ -13,6 +13,32 @@ from spacr import crop_source  # noqa: E402
 from spacr.crop_store import CropGeometry, cut_array, cut_objects  # noqa: E402
 from spacr.crops import extract_crop, open_merged_field  # noqa: E402
 
+#: Pillow 13.0 changed its bicubic resampling. The golden crops were recorded with it, and
+#: Pillow 10.2 to 12.3 give the same different bytes (measured against the golden crops):
+#: up to 12 grey levels on the 30x26 Measure previews of the synthetic field, 8 on the example
+#: field's, and 1 on the PNGs Annotate writes. From Pillow 13 the equality stays exact.
+PILLOW_BICUBIC_TOLERANCE = 12
+
+
+def _pillow_resamples_like_the_golden_crops():
+    import PIL
+    return int(PIL.__version__.split(".")[0]) >= 13
+
+
+def _resampled_equal(got, want):
+    """Exact on Pillow >= 13; within :data:`PILLOW_BICUBIC_TOLERANCE` grey levels below it."""
+    if got.shape != want.shape or got.dtype != want.dtype:
+        return False
+    if _pillow_resamples_like_the_golden_crops():
+        return bool(np.array_equal(got, want))
+    return int(np.abs(got.astype(np.int32) - want.astype(np.int32)).max(initial=0)) <= PILLOW_BICUBIC_TOLERANCE
+
+
+def _is_pillow_resampled(key):
+    return key.startswith("crop_objects_from_array/sized/") or (
+        key.startswith("save_object_crop/") and key.endswith("/png"))
+
+
 DATASETS = ["syn", pytest.param("ex", marks=pytest.mark.skipif(
     not gc.EXAMPLE.is_dir(), reason="the tutorial example_measure data is not downloaded"))]
 
@@ -44,7 +70,10 @@ def test_every_current_caller_still_returns_its_golden_crops(dataset, syn_projec
     golden = gc.load(dataset)
     assert set(got) >= set(golden)
     for key, value in golden.items():
-        assert got[key].dtype == value.dtype and np.array_equal(got[key], value), key
+        if _is_pillow_resampled(key):
+            assert _resampled_equal(got[key], value), key
+        else:
+            assert got[key].dtype == value.dtype and np.array_equal(got[key], value), key
 
 
 @pytest.mark.parametrize("dataset", DATASETS)
@@ -316,9 +345,9 @@ def test_annotate_png_view_equals_the_written_png(dataset, n, syn_project):
     assert out.shape[:2] == expected.shape[:2]
     if expected.ndim == 2:
         for c in range(3):
-            assert np.array_equal(out[..., c], expected)
+            assert _resampled_equal(out[..., c], expected)
     else:
-        assert np.array_equal(out, expected)
+        assert _resampled_equal(out, expected)
     if n > 3:
         native = crop_view(rec["pixels"], rec["mask"], CropView(to="float32"))
         assert np.array_equal(native, golden[_key("save_object_crop", f"n{n}", name[:-4], label, "npy")])
