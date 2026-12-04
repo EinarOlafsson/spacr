@@ -77,7 +77,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_single_read_quality": 0.03,
     "ops_ph_channels": "DAPI,GFP,A594,AF750",
     "ops_ph_image_format": "ome-zarr",
-    "ops_ph_store_layout": "split",
     "ops_ph_merged_export": False,
     "ome_zarr_ngff_version": "0.6",
     "ome_zarr_store_registration": False,
@@ -798,7 +797,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_single_read_quality": (float, int),
     "ops_ph_channels": str,
     "ops_ph_image_format": str,
-    "ops_ph_store_layout": str,
     "ops_ph_merged_export": bool,
     "ome_zarr_ngff_version": str,
     "ome_zarr_store_registration": bool,
@@ -1590,7 +1588,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_compare_control_seed",
     ],
     "Phenotype segmentation": [
-        "ops_ph_channels", "ops_ph_image_format", "ops_ph_store_layout",
+        "ops_ph_channels", "ops_ph_image_format",
         "ops_ph_merged_export", "ome_zarr_ngff_version",
         "ops_ph_cell_channel", "ops_ph_nucleus_model",
         "ops_ph_cell_model", "ops_ph_nucleus_diameter",
@@ -2237,24 +2235,16 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "Default True.",
     "ops_ph_image_format":
         "(str) - Format for phenotype masks and merged field images. "
-        "ome-zarr keeps the images and named label masks in plate stores; "
-        "npz keeps the legacy files. Saved settings from before schema 949 "
-        "retain npz. Default ome-zarr. Alpha.",
-    "ops_ph_store_layout":
-        "(str) - Where the phenotype images and masks of a plate are kept. "
-        "'split' (the default) keeps one store per well and a separate "
-        "merged folder, as every earlier run did. 'plate' keeps one store "
-        "(fov.ome.zarr) for the whole plate, with the masks as label sets "
-        "inside it; choose it to try the plate store. Saved settings from before schema 1001 "
-        "retain split, and ops_ph_image_format 'npz' always uses split. "
-        "Alpha.",
+        "ome-zarr keeps the images of each field and its masks (labels nucleus, "
+        "cell, ...) in the fov.ome.zarr of the run, laid out as Make Masks lays "
+        "out its fields; npz keeps the legacy files. Saved settings from "
+        "before schema 949 retain npz. Default ome-zarr. Alpha.",
     "ops_ph_merged_export":
-        "(bool) - With ops_ph_store_layout 'plate', also write the merged "
-        "folder of field images from the plate store, for tools that read "
-        "it. Off by default, because the plate store already holds the same "
-        "pixels. It has no effect with the 'split' layout, which always "
-        "writes the merged folder. Saved settings from before schema 1001 "
-        "retain True. Alpha.",
+        "(bool) - Also write the merged folder of field images from the "
+        "fov.ome.zarr of the run, for tools that read it. Off by default, because "
+        "the store already holds the same pixels. A well segmented before "
+        "schema 1007 in the older per-well layout always writes the merged "
+        "folder. Saved settings from before schema 1001 retain True. Alpha.",
     "ome_zarr_upgrade_link":
         "(bool) - How the OME-Zarr 0.5 to 0.6 converter (Convert, Upgrade "
         "OME-Zarr) puts the pixel chunks into the new store: True hard-links "

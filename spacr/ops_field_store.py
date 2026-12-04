@@ -1,21 +1,30 @@
-"""The phenotype field store of an OPS plate: where masks live and how they are read (item 1077, S2).
+"""The phenotype field store of an OPS plate: where masks live and how they are read (items 1077, 1138).
 
-One plate can hold its phenotype masks in two layouts, detected per well
-from what is on disk, so a plate started on the old layout keeps working:
+Every new run writes its phenotype masks INSIDE the image field, as Make
+Masks does: ``<run>/fov.ome.zarr/<r>/<c>/<f>/labels/<class>`` (layout
+``field``, item 1138), through the Make Masks label writer
+(:func:`spacr.image_store.write_object_labels`), with Make Masks class
+names (``nucleus``, ``cell``, ``nucleus_raw``, ``cell_raw``; extra objects
+keep theirs), the compact label dtype and one shard per label image. The
+``spacr`` attributes of the store root carry ``merged_layout``, the per-class
+``cellpose_models`` and, per well, the segmentation options and provenance
+(``ph_segment.wells.<well>``).
+
+Older layouts stay readable, detected per field from what is on disk:
 
 ``split``
     the layout before item 1077: ``<run>/<well>/phenotype_masks/`` holding
     ``site-<n>.npz`` files and/or a labels-only plate store
-    ``<plate>.ome.zarr`` of that well.
+    ``<plate>.ome.zarr`` of that well. ``site-<n>.npz`` is still written
+    for ``ops_ph_image_format='npz'`` and for the raw flat-map pre-pass.
 ``plate``
-    one ``<run>/fov.ome.zarr`` for the whole plate. Masks are label sets
-    in the ledger (``final``; ``uncorrected`` for the flat-map pre-pass,
-    whose label names carry the suffix ``_uncorrected``).
+    item 1077's opt-in layout: ``<run>/fov.ome.zarr`` with masks as label
+    sets in the ledger (``final``; ``uncorrected`` with the suffix
+    ``_uncorrected``). No longer written; the setting
+    ``ops_ph_store_layout`` was retired at schema 1007.
 
-The plate layout is written by the ph_segment builder (S3); this module
-holds the locators and readers both layouts share. The layout a run
-*writes* is read through :func:`ph_store_layout`, which is ``split`` until
-the setting ``ops_ph_store_layout`` exists and says otherwise.
+Readers hand OPS names (``nuclei``, ``cells``, ...) whatever the layout
+(:func:`read_ph_masks`), so no phase reader depends on which one holds a field.
 """
 from __future__ import annotations
 
@@ -28,6 +37,7 @@ import numpy as np
 
 SPLIT = "split"
 PLATE = "plate"
+FIELD = "field"
 
 #: The plate store layout name kept in the store root attributes.
 STORE_LAYOUT = "ops_plate"
@@ -40,31 +50,56 @@ SET_SUFFIX = {SET_FINAL: "", SET_UNCORRECTED: "_uncorrected"}
 #: The mask folder of the split layout to the label set of the plate layout.
 FOLDER_SET = {"phenotype_masks": SET_FINAL, "phenotype_masks_raw": SET_UNCORRECTED}
 
-#: OPS label names to the Make Masks role they stand for (root attribute ``label_roles``).
+#: OPS label names to the Make Masks role they stand for (root attribute ``label_roles``
+#: of an item 1077 plate store; read only).
 LABEL_ROLES = {"nuclei": "nucleus", "cells": "cell", "cytoplasm": "cytoplasm",
                "pathogens": "pathogen"}
+
+#: The OPS mask name to the Make Masks class name it is stored under (item 1138).
+#: Names not listed (``pathogen``, ``organelle``) are stored as they are.
+LABEL_CLASSES = {"nuclei": "nucleus", "cells": "cell",
+                 "nuclei_raw": "nucleus_raw", "cells_raw": "cell_raw"}
+
+#: The OPS masks a field must hold to count as segmented.
+REQUIRED_MASKS = ("nuclei", "cells")
+
+#: The root ``spacr`` attribute holding the segmentation options and provenance of each well.
+SEGMENT_ATTR = "ph_segment"
 
 _LEDGER = "spacr_commits.jsonl"
 _LEDGER_CACHE: Dict[str, Any] = {}
 _STORE_NAME = "fov.ome.zarr"
 
 
-def ph_store_layout(settings: Mapping[str, Any]) -> str:
-    """The layout a run writes: ``'split'`` unless ``ops_ph_store_layout`` is ``'plate'``.
+def writes_field_store(settings: Mapping[str, Any]) -> bool:
+    """Whether a run writes its phenotype fields and masks to ``fov.ome.zarr`` (item 1138).
 
-    The one reader of the setting. ``ops_ph_image_format='npz'`` forces
-    ``split``; a key that is absent (older settings) is ``split``.
+    Always, except with the explicit legacy ``ops_ph_image_format='npz'``,
+    which keeps ``site-<n>.npz`` files.
 
-    :param settings: read for ``ops_ph_store_layout`` and ``ops_ph_image_format``.
-    :returns: ``'split'`` or ``'plate'``.
-    :raises ValueError: the setting is neither ``plate`` nor ``split``.
+    :param settings: read for ``ops_ph_image_format``.
+    :returns: True for the field store.
     """
-    value = str(settings.get("ops_ph_store_layout") or SPLIT).strip().lower()
-    if value not in (SPLIT, PLATE):
-        raise ValueError(f"ops_ph_store_layout must be plate or split; got {value}")
-    if str(settings.get("ops_ph_image_format") or "ome-zarr").strip().lower() == "npz":
-        return SPLIT
-    return value
+    return str(settings.get("ops_ph_image_format") or "ome-zarr").strip().lower() != "npz"
+
+
+def label_class(name: str) -> str:
+    """The Make Masks class an OPS mask is stored under: ``nuclei`` -> ``nucleus`` (item 1138).
+
+    :param name: the OPS mask name.
+    :returns: the class name.
+    """
+    return LABEL_CLASSES.get(str(name), str(name))
+
+
+def ops_mask_name(name: str) -> str:
+    """The inverse of :func:`label_class`: ``cell_raw`` -> ``cells_raw``.
+
+    :param name: the stored class name.
+    :returns: the OPS mask name.
+    """
+    inverse = {v: k for k, v in LABEL_CLASSES.items()}
+    return inverse.get(str(name), str(name))
 
 
 def plate_store_path(destination: str) -> str:
@@ -180,14 +215,46 @@ def committed_label_fields(store: str, well: str, set_name: str = SET_FINAL,
     return found
 
 
+def field_label_fields(store: str, well: str,
+                       names: Sequence[str] = REQUIRED_MASKS) -> Dict[int, str]:
+    """Fields of ``well`` whose masks are labels of the image field (layout ``field``, item 1138).
+
+    A field counts when its image is committed and each of ``names`` has a
+    label image renamed into place under its class name (the presence of
+    ``labels/<class>/zarr.json`` and ``labels/<class>/0/zarr.json`` is the
+    commit, as for Make Masks). Fields of an item 1077 label set are not
+    listed here (:func:`committed_label_fields` lists them).
+
+    :param store: the field store folder.
+    :param well: the well name.
+    :param names: the OPS mask names that must be present.
+    :returns: field number to the field group path.
+    """
+    from .image_store import field_key
+
+    found: Dict[int, str] = {}
+    for record in _ledger(store).values():
+        if str(record.get("well")) != str(well) or not record.get("image"):
+            continue
+        if record.get("label_sets"):
+            continue
+        site = int(record["field"])
+        path = os.path.join(store, field_key(well, site))
+        if all(os.path.isfile(os.path.join(path, "labels", label_class(n), leaf, "zarr.json"))
+               for n in names for leaf in ("", "0")):
+            found[site] = path
+    return found
+
+
 def detect_layout(destination: str, plate: str, well: str, settings: Mapping[str, Any],
                   mask_folder: str = "phenotype_masks") -> Optional[str]:
     """The layout a well's masks are in, from what is on disk.
 
     ``split`` when the well folder holds masks (finished wells are never
     rewritten, so they win); else ``plate`` when the plate store has a
-    committed label set for the well; else None. When both exist the layout
-    chosen by the settings (:func:`ph_store_layout`) is used.
+    committed item 1077 label set for the well; else ``field`` when the
+    field store holds the masks of the well as field labels (item 1138); else
+    None.
 
     :param destination: the run folder.
     :param plate: the plate name.
@@ -195,17 +262,15 @@ def detect_layout(destination: str, plate: str, well: str, settings: Mapping[str
     :param settings: the OPS settings of the run.
     :param mask_folder: the well subfolder of the masks (``phenotype_masks``
         or ``phenotype_masks_raw``).
-    :returns: ``'split'``, ``'plate'`` or None when the well has no masks.
+    :returns: ``'split'``, ``'plate'``, ``'field'`` or None when the well has no masks.
     """
-    split = _split_paths(destination, plate, well, settings, mask_folder)
-    plate_found = committed_label_fields(plate_store_path(destination), well,
-                                         FOLDER_SET.get(mask_folder, SET_FINAL))
-    if split and plate_found:
-        return ph_store_layout(settings)
-    if split:
+    if _split_paths(destination, plate, well, settings, mask_folder):
         return SPLIT
-    if plate_found:
+    store = plate_store_path(destination)
+    if committed_label_fields(store, well, FOLDER_SET.get(mask_folder, SET_FINAL)):
         return PLATE
+    if mask_folder == "phenotype_masks" and field_label_fields(store, well):
+        return FIELD
     return None
 
 
@@ -227,25 +292,31 @@ def _split_paths(destination: str, plate: str, well: str, settings: Mapping[str,
 
 def mask_paths(destination: str, plate: str, well: str, settings: Mapping[str, Any],
                mask_folder: str = "phenotype_masks") -> Dict[int, str]:
-    """Available phenotype masks of one well, whichever layout holds them.
+    """Available phenotype masks of one well, whichever layout holds each field.
 
-    The old layout answers exactly as before item 1077. A well with no
-    old-layout masks but committed plate-store labels answers with the field
-    groups of ``<destination>/fov.ome.zarr`` (set ``final``, or
-    ``uncorrected`` for ``mask_folder='phenotype_masks_raw'``).
+    Per field, the oldest layout wins, because a finished field is never
+    rewritten: the split layout (``<well>/<mask_folder>``, answering exactly
+    as before item 1077), then an item 1077 label set of
+    ``<destination>/fov.ome.zarr`` (set ``final``, or ``uncorrected`` for
+    ``mask_folder='phenotype_masks_raw'``), then the field labels of the
+    same store (item 1138; final masks only). A run resumed on an older
+    layout therefore keeps its finished fields and adds new ones as field
+    labels.
 
     :param destination: the run folder.
     :param plate: the plate name.
     :param well: the well name.
-    :param settings: read for ``ops_ph_image_format`` and ``ops_ph_store_layout``.
+    :param settings: read for ``ops_ph_image_format``.
     :param mask_folder: the well subfolder of the masks.
     :returns: site to NPZ file or committed OME-Zarr field group.
     """
-    layout = detect_layout(destination, plate, well, settings, mask_folder)
-    if layout == PLATE:
-        return committed_label_fields(plate_store_path(destination), well,
-                                      FOLDER_SET.get(mask_folder, SET_FINAL))
-    return _split_paths(destination, plate, well, settings, mask_folder)
+    store = plate_store_path(destination)
+    found: Dict[int, str] = {}
+    if mask_folder == "phenotype_masks":
+        found.update(field_label_fields(store, well))
+    found.update(committed_label_fields(store, well, FOLDER_SET.get(mask_folder, SET_FINAL)))
+    found.update(_split_paths(destination, plate, well, settings, mask_folder))
+    return found
 
 
 def _field_store(path: str) -> Tuple[str, str]:
@@ -263,7 +334,10 @@ def read_ph_masks(path: str, set_name: str = SET_FINAL,
         has one set, whatever its name).
     :param names: the plain label names wanted (``'nuclei'``, ``'cells'``,
         roles); all of the set when None. A name the field lacks is left out.
-    :returns: plain label name to array, dtype and values preserved.
+    :returns: plain label name to array, dtype and values preserved. A
+        field-layout field (item 1138) answers with OPS names (its
+        ``nucleus`` is ``nuclei``) and gives ``nuclei`` and ``cells`` as
+        uint32, the dtype every earlier layout gave them.
     """
     names = None if names is None else [str(n) for n in names]
     if os.path.isfile(path):
@@ -279,20 +353,98 @@ def read_ph_masks(path: str, set_name: str = SET_FINAL,
         stored = [str(n) for n in (entry.get(set_name) or {}).get("labels", ())]
     else:
         stored = sorted(n for n in os.listdir(labels)
-                        if os.path.isfile(os.path.join(labels, n, "zarr.json")))
+                        if not n.startswith(".")
+                        and os.path.isfile(os.path.join(labels, n, "zarr.json")))
+    classes = not entry and any(n in LABEL_CLASSES.values() for n in stored)
     out = {}
     for name in sorted(stored):
-        plain = plain_label_name(name, set_name) if entry else name
+        plain = (plain_label_name(name, set_name) if entry
+                 else ops_mask_name(name) if classes else name)
         if names is not None and plain not in names:
             continue
         if os.path.isfile(os.path.join(labels, name, "zarr.json")):
-            out[plain] = read_labels(path, name)
+            array = read_labels(path, name)
+            if classes and plain in REQUIRED_MASKS:
+                array = array.astype(np.uint32, copy=False)
+            out[plain] = array
     return out
+
+
+def write_ph_labels(writer: Any, well: str, site: int,
+                    arrays: Mapping[str, np.ndarray]) -> str:
+    """Write the phenotype masks of one field as labels of its image field (item 1138).
+
+    THE OPS mask writer: each OPS mask goes to ``labels/<class>``
+    (:func:`label_class`) through :func:`spacr.image_store.write_object_labels`,
+    the function Make Masks writes its masks with, so the label groups,
+    dtype, shards, codecs and metadata are the same. The image of the field must
+    be committed first (:func:`spacr.ops_engine._ph_ingest_field`).
+
+    :param writer: the :class:`spacr.image_store.PlateWriter` of the field store.
+    :param well: the well name.
+    :param site: the field number.
+    :param arrays: OPS mask name to label image.
+    :returns: the store key of the field.
+    """
+    from .image_store import write_object_labels
+
+    return write_object_labels(writer, well, site,
+                               {label_class(n): a for n, a in arrays.items()})
+
+
+def record_ph_segment(writer: Any, well: str, channels: Sequence[str],
+                      names: Sequence[str], options: Mapping[str, Any],
+                      provenance: Optional[Mapping[str, Any]] = None) -> None:
+    """Record the phenotype segmentation of a well in the field store root (item 1138).
+
+    As Make Masks records its masks: ``merged_layout`` (the intensity
+    channels and a ``mask_dims`` plane for each segmented class,
+    :func:`spacr.image_store.record_mask_layout`) and per class
+    ``cellpose_models`` (:func:`spacr.image_store._record_role_provenance`),
+    plus ``ph_segment.wells.<well>`` holding ``options`` (refused when the
+    store holds other options for the well: masks of two settings are
+    never mixed) and ``provenance`` (replaced).
+
+    :param writer: the :class:`spacr.image_store.PlateWriter` of the field store.
+    :param well: the well name.
+    :param channels: the phenotype channels, the intensity planes.
+    :param names: the OPS mask names the fields hold.
+    :param options: the segmentation options, JSON values.
+    :param provenance: ``cellpose_models`` (role to record), ``software``,
+        ``gpu_deterministic`` and ``segment_flatfield_md5``; None records none.
+    :raises ValueError: the store holds other options for this well.
+    """
+    from .image_store import _ledger_lock, _record_role_provenance, record_mask_layout
+
+    wanted = json.loads(json.dumps(dict(options), default=str, sort_keys=True))
+    value = (None if provenance is None else
+             json.loads(json.dumps(dict(provenance), default=str, sort_keys=True)))
+    with _ledger_lock(writer.path):
+        group = writer.zarr.open_group(str(writer.path), mode="a", zarr_format=3)
+        stored = json.loads(json.dumps(dict(group.attrs.get("spacr") or {})))
+        node = stored.setdefault(SEGMENT_ATTR, {}).setdefault("wells", {}).setdefault(
+            str(well), {})
+        if "options" in node and node["options"] != wanted:
+            raise ValueError(f"{writer.path}: options of the phenotype masks of {well} "
+                             f"differ from the stored ones; write to a new store")
+        node["options"] = wanted
+        if value is not None:
+            node["provenance"] = value
+        group.attrs.update({"spacr": stored})
+    record_mask_layout(writer.path, channels, [label_class(n) for n in names])
+    models = (provenance or {}).get("cellpose_models") or {}
+    roles = {"ph_nuclei": "nucleus", "ph_cells": "cell"}
+    by_class = {roles[r]: {**dict(m), "made_by": "ops_ph_segment", "role": r}
+                for r, m in models.items() if r in roles and isinstance(m, Mapping)}
+    if by_class:
+        _record_role_provenance(writer.path, by_class)
 
 
 def set_options_marker(writer: Any, set_name: str, well: str,
                        options: Mapping[str, Any]) -> None:
-    """Record a well's segmentation options in the store root attributes.
+    """Record a well's segmentation options in the store root attributes (item 1077; tests and migration only).
+
+    New runs record theirs with :func:`record_ph_segment` (item 1138).
 
     Stored at ``spacr.label_sets.<set>.wells.<well>.options`` (replacing the
     ``part_options.json`` sidecar), with ``layout`` and ``label_roles``. A
@@ -328,16 +480,25 @@ def read_options_marker(store: str, set_name: str, well: str) -> Optional[Dict[s
     :param store: the plate store folder.
     :param set_name: the label set.
     :param well: the well name.
-    :returns: the stored options, or None.
+    :returns: the stored options, or None. A field-layout store (item 1138)
+        answers from ``ph_segment.wells.<well>`` for set ``final``.
     """
-    node = ((_root_attrs(store).get("label_sets") or {}).get(set_name) or {})
+    attrs = _root_attrs(store)
+    if set_name == SET_FINAL:
+        options = (((attrs.get(SEGMENT_ATTR) or {}).get("wells") or {}).get(str(well))
+                   or {}).get("options")
+        if isinstance(options, dict):
+            return dict(options)
+    node = ((attrs.get("label_sets") or {}).get(set_name) or {})
     options = ((node.get("wells") or {}).get(str(well)) or {}).get("options")
     return dict(options) if isinstance(options, dict) else None
 
 
 def set_provenance(writer: Any, set_name: str, well: str,
                    provenance: Mapping[str, Any]) -> None:
-    """Record how a well's masks were made, in the store root attributes (item 1077 S9).
+    """Record how a well's masks were made, in the store root attributes (item 1077 S9; tests and migration only).
+
+    New runs record theirs with :func:`record_ph_segment` (item 1138).
 
     Stored at ``spacr.label_sets.<set>.wells.<well>.provenance`` beside the
     options marker: ``cellpose_models`` (role to weights md5 and mask
@@ -366,12 +527,20 @@ def set_provenance(writer: Any, set_name: str, well: str,
 
 def read_provenance(store: str, set_name: str = SET_FINAL,
                     well: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
-    """The provenance :func:`set_provenance` stored, ``{well: provenance}``.
+    """The provenance stored per well, ``{well: provenance}``.
+
+    The ``ph_segment.wells`` of the field layout (:func:`record_ph_segment`,
+    item 1138, set ``final``) and the label set of an item 1077 store
+    (:func:`set_provenance`); the field layout wins for a well in both.
 
     :param well: one well, or every well of the set when None.
     :param store: the plate store path.
+    :param set_name: the label set.
     """
-    node = ((_root_attrs(store).get("label_sets") or {}).get(set_name) or {}).get("wells") or {}
+    attrs = _root_attrs(store)
+    node = dict(((attrs.get("label_sets") or {}).get(set_name) or {}).get("wells") or {})
+    if set_name == SET_FINAL:
+        node.update(((attrs.get(SEGMENT_ATTR) or {}).get("wells")) or {})
     return {str(w): dict(v["provenance"]) for w, v in node.items()
             if isinstance(v.get("provenance"), dict) and (well is None or str(w) == str(well))}
 

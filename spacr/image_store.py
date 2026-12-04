@@ -2581,9 +2581,74 @@ def _write_mask(path: Any, mask: np.ndarray) -> str:
     writer = _label_writer(store, entry)
     if "shape" in entry or entry.get("masks") == MASKS_CONSUMED:
         _reopen_merged_field(writer, store, entry)
-    writer.write_labels(well, field, {label: _compact_labels(mask)}, keep_others=True,
-                        label_axes="zyx" if np.ndim(mask) == 3 else None)
+    write_object_labels(writer, well, field, {label: mask})
     return os.fspath(path)
+
+
+def write_object_labels(writer: PlateWriter, well: str, field: Any,
+                        labels: Mapping[str, np.ndarray]) -> str:
+    """Write object masks as ``labels/<class>`` of a committed field: THE label writer (item 1138).
+
+    Shared by Make Masks (:func:`_write_mask`) and the OPS phenotype masks
+    (:func:`spacr.ops_field_store.write_ph_labels`), so both write the same
+    groups, dtype, shards, codecs and metadata: each mask in
+    :func:`_compact_labels`'s dtype (uint16, or uint32 above 65535), renamed
+    into place whole through :meth:`PlateWriter.write_labels`, the other
+    classes and the channels of the field kept. A ``(Z, Y, X)`` mask is
+    written with axes ``zyx``.
+
+    :param writer: the writer of the store; the image of the field must be committed.
+    :param well: the well name.
+    :param field: the field number.
+    :param labels: ``{class: label image}``, all ``(Y, X)`` or all ``(Z, Y, X)``.
+    :returns: the store key of the field.
+    """
+    ranks = {int(np.ndim(mask)) for mask in labels.values()}
+    if len(ranks) > 1:
+        raise ValueError(f"field {well}/{field}: the label images mix 2-D and 3-D masks")
+    return writer.write_labels(well, field, {str(k): _compact_labels(v) for k, v in labels.items()},
+                               keep_others=True,
+                               label_axes="zyx" if ranks == {3} else None)
+
+
+def record_mask_layout(store: Any, channels: Sequence[Any], classes: Sequence[str]) -> Dict[str, Any]:
+    """Record the merged plane layout of a store whose labels a pipeline wrote (item 1138).
+
+    The ``merged_layout`` Make Masks keeps in the ``spacr`` attributes of
+    the store root (``version`` 1, ``intensity_channels``, ``mask_plane_order``,
+    ``mask_dims``), for the segmented classes among ``classes`` in
+    :data:`spacr.crops.MASK_PLANE_ORDER`. A layout already stored keeps its
+    planes; classes new to it are appended. A store whose layout names other
+    intensity channels is refused.
+
+    :param store: the ``fov.ome.zarr`` folder.
+    :param channels: the intensity channels, in plane order.
+    :param classes: the label classes the fields hold (``cell_raw`` and other
+        classes that are not segmented roles get no plane).
+    :returns: the layout stored.
+    :raises ValueError: the stored layout has other intensity channels.
+    """
+    from .crops import MASK_PLANE_ORDER
+
+    channels = [str(c) for c in channels]
+    with _ledger_lock(store):
+        from .ome_zarr import require_zarr
+
+        group = require_zarr().open_group(str(store), mode="a", zarr_format=3)
+        stored = json.loads(json.dumps(dict(group.attrs.get("spacr") or {})))
+        layout = dict(stored.get("merged_layout") or {})
+        if layout and [str(c) for c in layout.get("intensity_channels") or ()] != channels:
+            raise ValueError(f"{store}: merged_layout has intensity channels "
+                             f"{layout.get('intensity_channels')}, not {channels}; "
+                             f"write to a new store")
+        order = [str(c) for c in layout.get("mask_plane_order") or ()]
+        order += [c for c in MASK_PLANE_ORDER if c in set(classes) and c not in order]
+        layout = {"version": 1, "intensity_channels": channels, "mask_plane_order": order,
+                  "mask_dims": {c: len(channels) + i for i, c in enumerate(order)}}
+        if stored.get("merged_layout") != layout:
+            stored["merged_layout"] = layout
+            group.attrs.update({"spacr": stored})
+    return layout
 
 
 def _reopen_merged_field(writer: PlateWriter, store: Path, entry: Mapping[str, Any]) -> None:

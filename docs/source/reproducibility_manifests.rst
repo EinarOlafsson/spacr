@@ -308,6 +308,15 @@ default after a higher-numbered item takes the next free number:
   ``spacr store reown-fields <run folder> [--dry-run]`` rebuilds the
   ownership tables of a finished run from its stored copies.
 
+- 1007 (item 1138, OPS masks inside the image field): the setting
+  ``ops_ph_store_layout`` is retired. Every run keeps its phenotype masks as
+  labels of the image field in ``fov.ome.zarr`` (``labels/nucleus``,
+  ``labels/cell``, ``labels/nucleus_raw``, ``labels/cell_raw``), written by the
+  Make Masks label writer. A file stamped before 1007 records the layout it
+  asked for as the record-only ``_meta_ph_store_layout``; masks made in the
+  ``'split'`` (``<well>/phenotype_masks``) or ``'plate'`` layout are still
+  found and read where they are, field by field.
+
 - 971 (item 1031, the tile origin): ``ops_tile_origin`` is now ``'paste'``.
   The composite pastes each sequencing tile at a whole pixel, so the nuclei
   found on it, and the tile-affine transforms fitted to them, are in that
