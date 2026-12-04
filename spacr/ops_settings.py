@@ -421,6 +421,8 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_profile_wells": None,
     "ops_profile_run": "",
     "ops_profile_recipe": None,
+    "ops_profile_guide_tvn": False,
+    "ops_profile_guide_tvn_whiten_epsilon": "auto",
     "ops_profile_min_cells": 10,
     "ops_profile_nuisance": [],
     "ops_profile_nuisance_fit": "controls",
@@ -1121,7 +1123,9 @@ OPS_TYPES: Dict[str, object] = {
     "ops_profile_cells": (str, dict, type(None)),
     "ops_profile_wells": (list, str, type(None)),
     "ops_profile_run": str,
-    "ops_profile_recipe": (dict, type(None)),
+    "ops_profile_recipe": (dict, str, type(None)),
+    "ops_profile_guide_tvn": bool,
+    "ops_profile_guide_tvn_whiten_epsilon": (str, float, int),
     "ops_profile_min_cells": int,
     "ops_profile_nuisance": (list, str, type(None)),
     "ops_profile_nuisance_fit": str,
@@ -1734,7 +1738,8 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     ],
     "Profile run": [
         "ops_profile_cells", "ops_profile_wells", "ops_profile_run",
-        "ops_profile_recipe", "ops_profile_min_cells",
+        "ops_profile_recipe", "ops_profile_guide_tvn",
+        "ops_profile_guide_tvn_whiten_epsilon", "ops_profile_min_cells",
         "ops_profile_nuisance", "ops_profile_nuisance_fit", "ops_profile_phase_filter",
         "ops_profile_active_filter", "ops_profile_cell_state",
         "ops_profile_gene_universe", "ops_profile_space", "ops_fusion_blocks",
@@ -3084,15 +3089,31 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "<dst_root>/ops_profile/<name>. Empty uses the plate names. Default ''. "
         "Alpha.",
     "ops_profile_recipe":
-        "(dict or None) - How cells become gene profiles: lof (1 drops the 1% "
-        "intensity outliers), impute ('median' or 'knn'), pca ('c0' per-well "
-        "standardised, or 'brieflow'), agg ('guide' = median of guide medians, "
-        "'gene' = median of all cells, or 'gene_trim' = their 10% trimmed "
-        "mean), nt ('pseudo' = four control guides per pseudo-gene, or "
-        "'barcode') and tvn ('spacr', or 'brieflow' = Brieflow's control "
-        "axes). The Hybrid profile is lof 1, knn, brieflow, gene, barcode, "
-        "brieflow with whitening epsilon 0. Empty is lof 0, median, c0, "
-        "guide, pseudo, spacr. Default None. Alpha.",
+        "(dict, str or None) - How cells become gene profiles: lof (1 drops "
+        "the 1% intensity outliers), impute ('median' or 'knn'), pca ('c0' "
+        "per-well standardised, or 'brieflow'), agg ('guide' = median of "
+        "guide medians, 'gene' = median of all cells, 'gene_trim' = their 10% "
+        "trimmed mean), nt ('pseudo' = four control guides per pseudo-gene, "
+        "or 'barcode') and tvn ('spacr' or 'brieflow'). 'brieflow_aggregate' "
+        "is Brieflow's recipe: lof 1, knn, brieflow, gene, barcode, brieflow, "
+        "whitening epsilon 0, legacy well statistics. Empty is lof 0, median, "
+        "c0, guide, pseudo, spacr. Default None. Alpha.",
+    "ops_profile_guide_tvn":
+        "(bool) - After the cell-level TVN and the aggregation, whiten the "
+        "guide and gene profiles once more on the non-targeting GUIDE "
+        "profiles, the same whitening the cluster search uses. With the "
+        "'guide' aggregation a gene is then the median of its whitened "
+        "guides. Off keeps the profiles as they are. Not part of "
+        "Brieflow's recipe. Default False. Alpha.",
+    "ops_profile_guide_tvn_whiten_epsilon":
+        "(str or float) - Added to the control variances of the "
+        "guide-level whitening (ops_profile_guide_tvn). 'auto' chooses it "
+        "and the number of directions kept from data, exactly as "
+        "ops_cluster_search_whiten_epsilon 'auto' does (known CORUM and "
+        "STRING partners of the development genes, the least regularised "
+        "setting as good as the best), and takes 3 with every direction "
+        "when the reference folder is missing. A number keeps every "
+        "direction. Default 'auto'. Alpha.",
     "ops_profile_min_cells":
         "(int) - Genes and pseudo-genes with this many cells or fewer are left "
         "out of the profile table and the metrics; raising it drops weakly "

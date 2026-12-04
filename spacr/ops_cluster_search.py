@@ -103,24 +103,24 @@ def _control_rows(rows: pd.DataFrame, settings: Mapping[str, Any]) -> np.ndarray
     return np.asarray(ops_reference.is_control(names, (prefix, *ops_reference.CONTROL_PREFIXES)), bool)
 
 
-def whiten_setting(settings: Mapping[str, Any]) -> Optional[float]:
-    """``ops_cluster_search_whiten_epsilon`` as a number, or None for ``'auto'``.
+def whiten_setting(settings: Mapping[str, Any], key: str = "ops_cluster_search_whiten_epsilon") -> Optional[float]:
+    """A whitening-epsilon setting as a number, or None for ``'auto'``.
 
     :param settings: the OPS settings, defaults filled in.
+    :param key: the setting read: ``ops_cluster_search_whiten_epsilon`` or ``ops_profile_guide_tvn_whiten_epsilon``.
     :raises ValueError: for a negative number or a text other than ``'auto'``.
     """
-    value = settings["ops_cluster_search_whiten_epsilon"]
+    value = settings[key]
     if isinstance(value, str):
         if value.strip().lower() == "auto":
             return None
         try:
             value = float(value)
         except ValueError:
-            raise ValueError(f"ops_cluster_search_whiten_epsilon must be 'auto' or a number >= 0; got {value!r}"
-                             ) from None
+            raise ValueError(f"{key} must be 'auto' or a number >= 0; got {value!r}") from None
     value = float(value)
     if not np.isfinite(value) or value < 0:
-        raise ValueError(f"ops_cluster_search_whiten_epsilon must be 'auto' or a number >= 0; got {value!r}")
+        raise ValueError(f"{key} must be 'auto' or a number >= 0; got {value!r}")
     return value
 
 
@@ -276,6 +276,34 @@ def choose_whitening(components: np.ndarray, reference: np.ndarray, target: np.n
             "reason": "chosen by data"}
 
 
+def resolve_whitening(components: np.ndarray, reference: np.ndarray, target: np.ndarray, kb: Any, *, n_pc: int,
+                      epsilon: Optional[float], seed: int = 0) -> Dict[str, Any]:
+    """The whitening of a profile table on its reference rows: a fixed ``epsilon``, or chosen from data.
+
+    The one place a whitening setting becomes a ``whiten_epsilon`` and a component count, for the cluster search
+    (:func:`build_inputs`) and the guide-level TVN of :func:`spacr.ops_tvn.cells_to_profiles` (item 1141d).
+
+    :param components: one row per profile row.
+    :param reference: the rows the whitening is fitted on.
+    :param target: the scored rows; ``kb`` indexes them in order.
+    :param kb: the :class:`spacr.cluster_search.KnownBiology` of the scored rows, or None.
+    :param n_pc: the most components kept.
+    :param epsilon: a fixed ``whiten_epsilon`` (all ``min(n_pc, reference rows - 1)`` components kept), or None
+        for the automatic choice (:func:`choose_whitening`; without ``kb`` the :data:`WHITEN_FALLBACK` setting).
+    :param seed: the seed of :func:`choose_whitening`.
+    :returns: ``mode`` (``'fixed'`` or ``'auto'``), ``whiten_epsilon``, ``components`` and, for ``'auto'``, the
+        record of :func:`choose_whitening` or the fallback ``reason``.
+    """
+    keep = max(1, min(int(n_pc), int(np.asarray(reference, bool).sum()) - 1))
+    if epsilon is not None:
+        return {"mode": "fixed", "whiten_epsilon": float(epsilon), "components": int(keep)}
+    if kb is None:
+        eps, cap = WHITEN_FALLBACK
+        return {"mode": "auto", "whiten_epsilon": eps, "components": max(1, int(round(cap * keep))),
+                "reason": f"no known biology given: the cell-level default whiten_epsilon {eps:g} was used"}
+    return {"mode": "auto", **choose_whitening(components, reference, target, kb, n_pc=n_pc, seed=seed)}
+
+
 def build_inputs(rows: pd.DataFrame, features: Sequence[str], settings: Mapping[str, Any], kb: Any = None
                  ) -> Tuple[Dict[str, np.ndarray], Dict[str, np.ndarray], np.ndarray, Dict[str, Any]]:
     """The clustering inputs and the map-only inputs of the targeting genes (DESIGN section 5).
@@ -302,18 +330,8 @@ def build_inputs(rows: pd.DataFrame, features: Sequence[str], settings: Mapping[
     target = ~nt
     reference, label = (nt, "controls") if int(nt.sum()) >= MIN_CONTROLS else (target, "all genes")
     pca, n_pc, _used = embed_profiles(rows, features, variance=0.99, seed=seed)
-    keep = min(int(n_pc), int(reference.sum()) - 1)
-    if eps is not None:
-        whitening = {"mode": "fixed", "whiten_epsilon": eps, "components": int(keep)}
-    elif kb is None:
-        eps, cap = WHITEN_FALLBACK
-        keep = max(1, int(round(cap * keep)))
-        whitening = {"mode": "auto", "whiten_epsilon": eps, "components": int(keep),
-                     "reason": f"no known biology given: the cell-level default whiten_epsilon {eps:g} was used"}
-    else:
-        choice = choose_whitening(pca, reference, target, kb, n_pc=n_pc, seed=seed)
-        eps, keep = choice["whiten_epsilon"], choice["components"]
-        whitening = {"mode": "auto", **choice}
+    whitening = resolve_whitening(pca, reference, target, kb, n_pc=n_pc, epsilon=eps, seed=seed)
+    eps, keep = whitening["whiten_epsilon"], whitening["components"]
     whitened = _whiten(pca, reference, keep, eps)
     values = rows[list(features)].to_numpy(float)
     rescaled = _whiten(_rescaled_components(values, reference, 0.99, seed), reference, keep, eps)

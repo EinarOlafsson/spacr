@@ -1349,11 +1349,29 @@ _RECIPE_CHOICES = {"lof": (0, 1), "impute": ("median", "knn"), "pca": ("c0", "br
 #: ``gene_trim`` aggregation before the mean is taken.
 PROFILE_TRIM_FRACTION = 0.1
 
+#: Named profile recipes ``ops_profile_recipe`` also accepts. Each maps to
+#: its :data:`PROFILE_RECIPE` choices and to the settings it runs with,
+#: which replace the run's own (:func:`recipe_settings`).
+#: ``brieflow_aggregate`` is Brieflow's aggregate recipe (2e41c7f
+#: ``filter``, ``align``, ``aggregate`` with ``agg_method`` median): the 1 %
+#: intensity outliers dropped, gaps filled by five nearest neighbours, the
+#: PCA keeping 99 % of the variance fitted on 100,000 cells standardised
+#: by well with scikit-learn's ``StandardScaler`` (``ops_well_statistics``
+#: ``'legacy'``), TVN on the control cells with Brieflow's control axes and
+#: no whitening epsilon, every non-targeting guide its own row, and a gene
+#: the median of all of its cells.
+PROFILE_PRESETS: Dict[str, Tuple[Dict[str, Any], Dict[str, Any]]] = {
+    "brieflow_aggregate": ({"lof": 1, "impute": "knn", "pca": "brieflow", "agg": "gene", "nt": "barcode",
+                            "tvn": "brieflow"},
+                           {"ops_tvn_whiten_epsilon": 0.0, "ops_well_statistics": "legacy"}),
+}
 
-def profile_recipe(value: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+
+def profile_recipe(value: Union[None, str, Mapping[str, Any]] = None) -> Dict[str, Any]:
     """A profile recipe with its defaults filled in and checked.
 
-    :param value: any of the :data:`PROFILE_RECIPE` keys. ``lof`` 1 drops
+    :param value: the name of a :data:`PROFILE_PRESETS` recipe, or any of
+        the :data:`PROFILE_RECIPE` keys. ``lof`` 1 drops
         the 1 % of cells a local outlier factor finds on the mean
         intensities; ``impute`` ``'knn'`` fills gaps by five nearest
         neighbours, as Brieflow does; ``pca`` ``'brieflow'`` fits the PCA on
@@ -1370,6 +1388,12 @@ def profile_recipe(value: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     :returns: the recipe.
     :raises ValueError: for an unknown key or choice.
     """
+    if isinstance(value, str):
+        name = value.strip().lower()
+        if name not in PROFILE_PRESETS:
+            raise ValueError(f"ops_profile_recipe {value!r} is not a named recipe; use {list(PROFILE_PRESETS)} "
+                             f"or a mapping of {list(PROFILE_RECIPE)}")
+        value = PROFILE_PRESETS[name][0]
     recipe = dict(PROFILE_RECIPE)
     unknown = set(value or {}) - set(PROFILE_RECIPE)
     if unknown:
@@ -1379,6 +1403,18 @@ def profile_recipe(value: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
         if recipe[key] not in choices:
             raise ValueError(f"ops_profile_recipe[{key!r}] must be one of {list(choices)}; got {recipe[key]!r}")
     return recipe
+
+
+def recipe_settings(value: Union[None, str, Mapping[str, Any]]) -> Dict[str, Any]:
+    """The settings a named profile recipe runs with.
+
+    :param value: the ``ops_profile_recipe`` setting.
+    :returns: the :data:`PROFILE_PRESETS` settings of a named recipe, which
+        replace the run's own; empty for a mapping or None.
+    """
+    if isinstance(value, str) and value.strip().lower() in PROFILE_PRESETS:
+        return dict(PROFILE_PRESETS[value.strip().lower()][1])
+    return {}
 
 
 def _knn_impute(features: pd.DataFrame, batch_size: int = 1000, sample_size: int = 10000) -> pd.DataFrame:
@@ -1620,7 +1656,8 @@ def _cell_tables(value: Any, plate: str, wells: Optional[Sequence[str]]) -> List
 def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recipe: Mapping[str, Any], *,
                       whiten_epsilon: float, control_prefix: str = "nontargeting",
                       control_guides: Sequence[str] = (), min_cells: int = 10, universe: Any = None,
-                      keep_cells: bool = False, well_statistics: str = "two_pass"
+                      keep_cells: bool = False, well_statistics: str = "two_pass",
+                      guide_tvn: Optional[Mapping[str, Any]] = None
                       ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
     """Gene and guide profiles from filtered per-cell features, one array per well.
 
@@ -1653,11 +1690,17 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
     :param keep_cells: also return the per-cell TVN components.
     :param well_statistics: ``'two_pass'`` or ``'legacy'`` per-well
         centre-scale (:func:`batch_mean_sd`).
+    :param guide_tvn: None (the default) leaves the rows as the cell-level
+        TVN made them. A mapping turns on the guide-level TVN
+        (:func:`_guide_level_tvn`, item 1141d) with its ``whiten_epsilon``
+        (a number, or None to choose it from data) and ``known_biology``
+        (called with the targeting gene names, returns their
+        :class:`spacr.cluster_search.KnownBiology` or None).
     :returns: ``(genes, guides, info)``: ``genes`` has ``gene``,
         ``n_cells`` and ``PC_*``; ``guides`` has ``guide``, ``gene``,
         ``n_cells`` and ``PC_*``; ``info`` has ``cells``, ``pcs``,
         ``tvn_dims``, ``runtime`` and ``kept_cells`` (``(components,
-        meta)`` or None).
+        meta)`` or None), and ``guide_tvn`` when that stage ran.
     """
     import time
 
@@ -1707,6 +1750,9 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
         genes = grouped[pcs].median()
         genes.insert(0, "n_cells", grouped.n_cells.sum())
     genes = genes[genes.n_cells > min_cells].reset_index()
+    guide_record = None
+    if guide_tvn is not None:
+        genes, guides, guide_record = _guide_level_tvn(genes, guides, pcs, recipe, prefix, guide_tvn)
     if universe:
         listed = (read_table(universe, canonicalise=False, report=None).gene.astype(str).tolist()
                   if isinstance(universe, str) and not universe.endswith(".json") else
@@ -1717,8 +1763,75 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
         genes = genes.set_index("gene").loc[order].reset_index()
         guides = guides[guides.gene.isin(set(order))].reset_index(drop=True)
     timing["aggregate_s"] = round(time.time() - started, 1)
-    return genes, guides, {"cells": int(len(cells)), "pcs": n_components, "tvn_dims": int(embedding.shape[1]),
-                           "runtime": timing, "kept_cells": kept_cells}
+    made = {"cells": int(len(cells)), "pcs": n_components, "tvn_dims": int(embedding.shape[1]),
+            "runtime": timing, "kept_cells": kept_cells}
+    if guide_record is not None:
+        made["guide_tvn"] = guide_record
+    return genes, guides, made
+
+
+def _guide_level_tvn(genes: pd.DataFrame, guides: pd.DataFrame, pcs: Sequence[str], recipe: Mapping[str, Any],
+                     prefix: str, options: Mapping[str, Any]) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
+    """Whiten the guide and gene rows on the non-targeting GUIDE rows (item 1141d).
+
+    A second TVN on top of the cell-level one: the guide rows and the gene
+    rows are whitened together by :func:`tvn_on_controls` (no batch,
+    rotation ``'eigh'``), fitted on the control guide rows only, through
+    :func:`spacr.ops_cluster_search.resolve_whitening` and its ``_whiten``,
+    the one whitening the cluster search uses. With ``whiten_epsilon`` None
+    the epsilon and the component cap are chosen from data exactly as the
+    cluster search chooses its whitening
+    (:func:`spacr.ops_cluster_search.choose_whitening`, scored on the
+    targeting gene rows), and fall back to its cell-level default without
+    known biology. With the ``'guide'`` aggregation a gene row is then the
+    median of its whitened guide rows; otherwise the gene rows are the
+    whitened rows themselves.
+
+    :param genes: the gene rows (``gene``, ``n_cells``, ``pcs``).
+    :param guides: the guide rows (``guide``, ``gene``, ``n_cells``, ``pcs``).
+    :param pcs: the profile columns.
+    :param recipe: a :func:`profile_recipe`.
+    :param prefix: the control gene prefix.
+    :param options: ``whiten_epsilon`` (None = choose) and
+        ``known_biology`` (a callable or None), and an optional ``seed``.
+    :returns: ``(genes, guides, record)``; the profile columns are
+        ``PC_0`` onwards, one per component kept. With fewer than two
+        control guide rows the rows are returned unchanged and the record
+        says why.
+    """
+    from . import ops_cluster_search as ocs
+    from .ops_reference import CONTROL_PREFIXES, is_control
+
+    prefixes = (prefix, *CONTROL_PREFIXES)
+    reference_guides = is_control(guides.gene.astype(str), prefixes)
+    control_genes = is_control(genes.gene.astype(str), prefixes)
+    if int(reference_guides.sum()) < 2:
+        return genes, guides, {"mode": "skipped", "control_guides": int(reference_guides.sum()),
+                               "reason": "fewer than two control guide rows to fit the whitening on"}
+    x = np.vstack([guides[list(pcs)].to_numpy(np.float64), genes[list(pcs)].to_numpy(np.float64)])
+    reference = np.concatenate([reference_guides, np.zeros(len(genes), bool)])
+    target = np.concatenate([np.zeros(len(guides), bool), ~control_genes])
+    epsilon = options.get("whiten_epsilon")
+    kb = None
+    known = options.get("known_biology")
+    if epsilon is None and known is not None:
+        kb = known(genes.gene.astype(str).to_numpy()[~control_genes])
+    record = ocs.resolve_whitening(x, reference, target, kb, n_pc=len(pcs),
+                                   epsilon=None if epsilon is None else float(epsilon),
+                                   seed=int(options.get("seed", 0)))
+    record["control_guides"] = int(reference_guides.sum())
+    w = ocs._whiten(x, reference, int(record["components"]), float(record["whiten_epsilon"]))
+    out = [f"PC_{j}" for j in range(w.shape[1])]
+    guides = pd.concat([guides.drop(columns=list(pcs)).reset_index(drop=True),
+                        pd.DataFrame(w[:len(guides)], columns=out)], axis=1)
+    if recipe["agg"] == "guide":
+        medians = guides.groupby("gene")[out].median()
+        whitened = medians.loc[genes.gene.astype(str)].to_numpy()
+    else:
+        whitened = w[len(guides):]
+    genes = pd.concat([genes.drop(columns=list(pcs)).reset_index(drop=True),
+                       pd.DataFrame(whitened, columns=out)], axis=1)
+    return genes, guides, record
 
 
 def _regress_profile_cells(values: List[np.ndarray], metas: List[pd.DataFrame], kinds: Sequence[str],
@@ -1770,7 +1883,8 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
         ``raw_<well>.parquet`` tables with ``well``, ``sgRNA``, ``gene``,
         ``mitotic`` and feature columns, or ``{plate: folder}``),
         ``ops_profile_wells``, ``plate``, ``ops_profile_recipe``
-        (:func:`profile_recipe`), ``ops_tvn_whiten_epsilon``,
+        (:func:`profile_recipe`; a named recipe also sets the settings of
+        :func:`recipe_settings`), ``ops_tvn_whiten_epsilon``,
         ``ops_profile_min_cells``, ``ops_profile_phase_filter`` (keep only the cells
         of one ``cell_cycle_stage``, for example ``"G1"``), ``ops_profile_active_filter``
         (``{"hits_table": path, "fdr": 0.05}``: genes with any ``*_fdr``
@@ -1779,8 +1893,10 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
         ``ops_profile_shrinkage_prior_df``), ``ops_profile_weighting``
         (``'contrastive_wiener'``:
         :func:`spacr.gene_measurement_compare.contrastive_weighting`) and
-        ``ops_control_prefix``. Shrinkage and weighting run on every gene
-        before the active-gene filter, as in the aggregate phase.
+        ``ops_control_prefix``, and ``ops_profile_guide_tvn`` with
+        ``ops_profile_guide_tvn_whiten_epsilon`` (:func:`guide_tvn_options`).
+        Shrinkage and weighting run on every gene before the active-gene
+        filter, as in the aggregate phase.
     :param report: called with progress lines.
     :param state: the cell state profiled (:data:`CELL_STATES`); each
         state goes through the whole recipe on its own, as Brieflow profiles
@@ -1811,6 +1927,7 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
                          "guides explain; stacked, no direction is left, so choose one")
     say = report or (lambda text: None)
     recipe = profile_recipe(settings.get("ops_profile_recipe"))
+    settings = {**settings, **recipe_settings(settings.get("ops_profile_recipe"))}
     prefix = str(settings.get("ops_control_prefix") or "nontargeting")
     epsilon = float(settings["ops_tvn_whiten_epsilon"])
     min_cells = int(settings.get("ops_profile_min_cells", 10))
@@ -1843,7 +1960,8 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
         values, metas, recipe, whiten_epsilon=epsilon, control_prefix=prefix, control_guides=control_guides,
         min_cells=min_cells, universe=settings.get("ops_profile_gene_universe"),
         keep_cells=bool(settings.get("ops_etest", False)),
-        well_statistics=_check_well_statistics(settings.get("ops_well_statistics")))
+        well_statistics=_check_well_statistics(settings.get("ops_well_statistics")),
+        guide_tvn=guide_tvn_options(settings))
     timing.update(made.pop("runtime"))
     if removed is not None:
         made["nuisance"] = removed
@@ -1873,6 +1991,37 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
         info["phase_filter"] = {"phase": phase, "cells": int(sum(len(m) for m in metas)),
                                 "cells_per_gene": genes.set_index("gene")["n_cells"].to_dict()}
     return genes, guides, info
+
+
+def guide_tvn_options(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """The guide-level TVN options of :func:`cells_to_profiles` from the settings, or None when it is off.
+
+    :param settings: read for ``ops_profile_guide_tvn`` (off by default),
+        ``ops_profile_guide_tvn_whiten_epsilon`` (``'auto'`` by default:
+        chosen from data on the CORUM and STRING pairs of the reference
+        folder, :func:`spacr.ops_cluster_search.build_known_biology`) and
+        ``ops_cluster_search_seed``.
+    :returns: None, or ``whiten_epsilon``, ``known_biology`` and ``seed``.
+    """
+    from . import ops_cluster_search as ocs
+
+    if not settings.get("ops_profile_guide_tvn"):
+        return None
+    epsilon = ocs.whiten_setting({"ops_profile_guide_tvn_whiten_epsilon":
+                                  settings.get("ops_profile_guide_tvn_whiten_epsilon", "auto")},
+                                 "ops_profile_guide_tvn_whiten_epsilon")
+
+    def known_biology(names):
+        """The known biology of the targeting genes, or None when the references are not there."""
+        from .ops_settings import OPS_DEFAULTS
+
+        try:
+            return ocs.build_known_biology(names, {"ops_cluster_search_references":
+                                                   OPS_DEFAULTS["ops_cluster_search_references"], **settings})
+        except ValueError:
+            return None
+    return {"whiten_epsilon": epsilon, "known_biology": known_biology,
+            "seed": int(settings.get("ops_cluster_search_seed") or 0)}
 
 
 def _medians(grouped, cells: pd.DataFrame, pcs: Sequence[str]) -> pd.DataFrame:
