@@ -2418,7 +2418,8 @@ def guide_bootstrap_consensus(draw, n_boot: int, k: int, mask: Optional[np.ndarr
                               seed: int = 100, knn: int = 10, method: str = "average",
                               min_cooc: float = 0.0, rows: Optional[np.ndarray] = None,
                               match: bool = True, force_genes: bool = True, min_stability: float = 0.5,
-                              n_jobs: int = 1, report=None, graph_of=None) -> Dict[str, Any]:
+                              n_jobs: int = 1, report=None, graph_of=None,
+                              resolutions: Optional[Mapping[int, float]] = None) -> Dict[str, Any]:
     """Guide-bootstrap consensus clustering (item 928).
 
     Bootstrap ``b`` clusters ``draw(b)`` (a guide bootstrap of the profile,
@@ -2452,11 +2453,18 @@ def guide_bootstrap_consensus(draw, n_boot: int, k: int, mask: Optional[np.ndarr
     :param report: called with one progress line per bootstrap.
     :param graph_of: ``graph_of(rows, seed) -> graph`` builds each
         bootstrap graph instead of PHATE (item 992); None keeps PHATE.
+    :param resolutions: a fixed Leiden resolution per target count, keyed by
+        ``k`` (item 1154, alpha; :func:`fixed_resolutions` computes them the
+        design-D A1c way). When ``k`` is a key, every bootstrap runs Leiden
+        once at that resolution with its usual seed and skips the bisection
+        of :func:`match_resolution`; None, or a mapping without ``k``, keeps
+        the per-bootstrap bisection (bit-identical to before).
     :returns: ``{"labels", "cooc", "stability", "cut_labels", "runs",
-        "adjusted", "unassigned", "cut"}``: the final labels (from 0), the
+        "adjusted", "unassigned", "cut", "resolution_mode"}``: the final labels (from 0), the
         co-clustering matrix, each row's stability, the labels of the cut
         before any adjustment, one record per bootstrap (``bootstrap``,
-        ``seed``, ``resolution``, ``clusters``, ``seconds``), whether the
+        ``seed``, ``resolution``, ``resolution_mode`` ('fixed' or
+        'matched'), ``clusters``, ``seconds``), whether the
         count was adjusted, the unassigned rows (a boolean array) and the
         consensus cut's own record.
     :raises ValueError: for fewer than one bootstrap.
@@ -2468,6 +2476,9 @@ def guide_bootstrap_consensus(draw, n_boot: int, k: int, mask: Optional[np.ndarr
         raise ValueError(f"guide_bootstrap_consensus needs at least one bootstrap; got {n_boot}")
     fetch = draw if callable(draw) else draw.__getitem__
     partitions, runs, first = [], [], None
+    fixed = None if not resolutions or int(k) not in {int(key) for key in resolutions} else float(
+        {int(key): value for key, value in resolutions.items()}[int(k)])
+    mode = "matched" if fixed is None else "fixed"
     for b in range(int(n_boot)):
         started = time.perf_counter()
         boot = np.asarray(fetch(b), float)
@@ -2476,9 +2487,12 @@ def guide_bootstrap_consensus(draw, n_boot: int, k: int, mask: Optional[np.ndarr
         graph = (gene_graph(boot, "phate", seed=run_seed, knn=int(knn), n_jobs=n_jobs)
                  if graph_of is None else graph_of(boot, run_seed))
         boot_mask = np.ones(len(boot), bool) if mask is None else np.asarray(mask, bool)
-        labels, resolution = match_resolution(graph, int(k), run_seed, boot_mask)
+        if fixed is None:
+            labels, resolution = match_resolution(graph, int(k), run_seed, boot_mask)
+        else:
+            labels, resolution = leiden_partitions(graph, [fixed], [run_seed])[(run_seed, fixed)], fixed
         partitions.append(np.asarray(labels))
-        runs.append({"bootstrap": b, "seed": run_seed, "resolution": resolution,
+        runs.append({"bootstrap": b, "seed": run_seed, "resolution": resolution, "resolution_mode": mode,
                      "clusters": int(len(np.unique(labels[boot_mask]))),
                      "seconds": round(time.perf_counter() - started, 3)})
         if report is not None:
@@ -2497,7 +2511,36 @@ def guide_bootstrap_consensus(draw, n_boot: int, k: int, mask: Optional[np.ndarr
     else:
         labels = pd.factorize(cut)[0]
     return {"labels": np.asarray(labels), "cooc": cooc, "stability": stability, "cut_labels": np.asarray(cut),
-            "runs": runs, "adjusted": bool(adjusted), "unassigned": unassigned, "cut": info}
+            "runs": runs, "adjusted": bool(adjusted), "unassigned": unassigned, "cut": info,
+            "resolution_mode": mode}
+
+
+def fixed_resolutions(profile: np.ndarray, ks: Sequence[int], mask: Optional[np.ndarray] = None, *,
+                      seed: int = 42, knn: int = 10, n_jobs: int = 1, graph_of=None) -> Dict[int, float]:
+    """One Leiden resolution per target count, from the non-resampled profile (item 1154, alpha).
+
+    The design-D A1c way: the PHATE graph of the full profile (``knn``
+    cosine neighbours, seeded ``seed``) is bisected once per target by
+    :func:`match_resolution` (same seed), and the resulting resolution is
+    what :func:`guide_bootstrap_consensus` (``resolutions``) reuses for every
+    bootstrap and replicate.
+
+    :param profile: one row per gene, controls included, not resampled.
+    :param ks: the target cluster counts.
+    :param mask: the rows counted (the targeting genes); every row when None.
+    :param seed: the PHATE and Leiden seed.
+    :param knn: PHATE's neighbours.
+    :param n_jobs: PHATE's worker count.
+    :param graph_of: ``graph_of(rows, seed) -> graph`` instead of PHATE.
+    :returns: ``{k: resolution}``, one entry per distinct ``k``.
+    :raises ImportError: when the ``clustering`` extra is not installed.
+    """
+    profile = np.asarray(profile, float)
+    graph = (gene_graph(profile, "phate", seed=int(seed), knn=int(knn), n_jobs=n_jobs)
+             if graph_of is None else graph_of(profile, int(seed)))
+    counted = np.ones(len(profile), bool) if mask is None else np.asarray(mask, bool)
+    return {int(k): float(match_resolution(graph, int(k), int(seed), counted)[1])
+            for k in dict.fromkeys(int(k) for k in ks)}
 
 
 _SNF_NEIGHBOURS, _SNF_MU, _SNF_ITERATIONS = 20, 0.5, 20
@@ -3692,7 +3735,23 @@ def _consensus_options(settings: Mapping[str, Any], n_genes: int) -> SimpleNames
             "mode": _choice(settings, "ops_consensus_mode", "profile", _CONSENSUS_MODES),
             "pairs_search": _choice(settings, "ops_consensus_pairs_search", "fast", _PAIRS_SEARCHES),
             "workers": max(1, int(settings.get("ops_consensus_workers") or 1)),
-            "view_columns": int(settings.get("ops_consensus_view_columns") or 50)})
+            "view_columns": int(settings.get("ops_consensus_view_columns") or 50),
+            "resolution": _fixed_resolution_setting(settings.get("ops_consensus_resolution"))})
+
+
+def _fixed_resolution_setting(value: Any) -> Any:
+    """``ops_consensus_resolution``: None (off), a positive number, or ``'auto'`` (item 1154)."""
+    if value is None or value == "" or value is False:
+        return None
+    if isinstance(value, str) and value.strip().lower() == "auto":
+        return "auto"
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"ops_consensus_resolution must be empty, 'auto' or a positive number; got {value!r}")
+    if not number > 0:
+        raise ValueError(f"ops_consensus_resolution must be positive; got {value!r}")
+    return number
 
 
 _CONSENSUS_MODES = ("profile", "pairs")
@@ -3762,11 +3821,17 @@ def _run_consensus(data: Mapping[str, Any], options: SimpleNamespace, seed: int,
                    rows: np.ndarray, copy: Optional[int] = None, noise: float = 1.7e-3, report=None
                    ) -> Dict[str, Any]:
     """:func:`guide_bootstrap_consensus` of one replicate."""
+    resolutions = None
+    setting = getattr(options, "resolution", None)
+    if setting == "auto":
+        resolutions = fixed_resolutions(_draw(data, None), [options.k], data["mask"], knn=options.knn)
+    elif setting is not None:
+        resolutions = {int(options.k): float(setting)}
     return guide_bootstrap_consensus(
         lambda b: _draw(data, draw_seed + b, copy, noise), options.n_boot, options.k, data["mask"],
         seed=seed, knn=options.knn, method=options.method, min_cooc=options.min_cooc, rows=rows,
         match=options.match, force_genes=options.force_genes, min_stability=options.min_stability,
-        report=report)
+        report=report, resolutions=resolutions)
 
 
 def _consensus_figure(cooc: np.ndarray, labels: np.ndarray, path: str) -> str:

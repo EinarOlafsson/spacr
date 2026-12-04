@@ -252,8 +252,11 @@ def _centerscale_by_batch(values: np.ndarray, batches: np.ndarray, *,
     :param method: ``'two_pass'`` (:func:`batch_mean_sd`) or ``'legacy'``,
         scikit-learn's ``StandardScaler`` as settings before schema 962 used.
     :param block: rows converted to float64 at a time when applying.
-    :returns: ``values``.
+    :returns: ``values`` (a writable copy when the caller handed over a
+        read-only array, as pandas 3 copy-on-write ``to_numpy()`` views are).
     """
+    if not values.flags.writeable:
+        values = np.array(values, copy=True)
     if _check_well_statistics(method) == "legacy":
         from sklearn.preprocessing import StandardScaler
 
@@ -1394,7 +1397,10 @@ def resolve_profile_settings(settings: Mapping[str, Any]) -> Tuple[Dict[str, Any
     """The profile recipe of a run and its settings with any preset filled in.
 
     A named ``ops_profile_recipe`` (:data:`PROFILE_PRESETS`) fills the row
-    settings the user did not set (:func:`spacr.settings.fill_preset`); then
+    settings the user did not set (:func:`spacr.settings.fill_preset`); a
+    ``settings`` mapping without a record of the user's keys is the user's
+    as given (:func:`spacr.settings.record_explicit_keys`, item 1150), so a
+    row given at its default keeps it; then
     each row setting of :data:`PROFILE_ROWS` (its default when absent) gives
     its recipe choice; a mapping ``ops_profile_recipe`` (the older form, any
     :data:`PROFILE_RECIPE` keys) overrides the rows it names.
@@ -1404,9 +1410,9 @@ def resolve_profile_settings(settings: Mapping[str, Any]) -> Tuple[Dict[str, Any
     :raises ValueError: for an unknown preset, row value, key or choice.
     """
     from .ops_settings import OPS_DEFAULTS
-    from .settings import fill_preset
+    from .settings import fill_preset, record_explicit_keys
 
-    out = dict(settings or {})
+    out = record_explicit_keys(dict(settings or {}))
     value = out.get("ops_profile_recipe")
     if isinstance(value, str) and value.strip():
         name = value.strip().lower()
@@ -1639,6 +1645,8 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
         take = [min(s, int(round(100000 * s / sum(sizes)))) for s in sizes]
         scaled = []
         for x in values:
+            if not x.flags.writeable:  # pandas 3 to_numpy() views are read-only
+                x = np.array(x, copy=True)
             mu, sd = _column_mean_sd(x, zero_sd="exact", chunk=16384)
             x -= mu.astype(x.dtype, copy=False)
             x /= sd.astype(x.dtype, copy=False)

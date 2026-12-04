@@ -1,0 +1,72 @@
+================================================================================
+THE PYTHON 3.11 MINIMUM-DEPENDENCIES PROFILE INSTALLS FLOORS THAT RUN, NOT FLOORS THAT ERROR
+================================================================================
+
+Lifecycle: new
+Status:    done (built 2026-12-04 on branch ws-1157; not pushed; lands after 1156)
+Requested: 2026-12-04 — item 1157 (P2 bug fix), the maintainer's decision on the proposal /media/carruthers/mnt2/spacr/trains/MINDEPS_PROPOSAL_2026-12-04.md: the CI job "Minimum dependencies (py3.11)" errors in hundreds of tests at the pinned floors. Raise the floors, do not skip (except the one zarr test).
+Owner:     WS "spacr work" (work item 1157)
+
+--------------------------------------------------------------------------------
+WHAT THE STATE IS
+--------------------------------------------------------------------------------
+
+Five floor problems, each measured on the 3.11 floor venv (numpy 1.26.4, zarr 3.0.8, scikit-learn 1.6.0):
+  pytest 8.0.0      no `subtests` fixture (built in from pytest 9.0); about 618 ERROR lines.
+                    Floor now pytest>=9.0 (dev extra) and pytest==9.0.0 in the profile.
+  jax 0.4.14        jaxlib was unpinned, pip took jaxlib 0.7.1, jax refuses it; jaxlib 0.4.14 is not
+                    on PyPI (first cp311 jaxlib there is 0.4.18). Floor now jax>=0.4.18 and a declared
+                    jaxlib>=0.4.18 (core dependencies and the numpyro extra), profile jax==0.4.18 and
+                    jaxlib==0.4.18 as a pair.
+  lightgbm 4.0      passes sklearn the renamed `force_all_finite`: FutureWarning, an error in the suite
+                    on scikit-learn 1.6. Floor now lightgbm>=4.6.0 (core, boosting extra, all).
+  liffile 2025.1.25 has no LifFile.images. Floor now liffile>=2025.2.10 (core and vendor-watch).
+  numpy 1.26.4      cannot read the numpy-2 pickles of tests/data/one_decode_1108 ("No module named
+                    numpy._core.numeric", 22 tests). The 27 frozen frames/rows are now pickle-free
+                    .npz files written by tests/test_one_decode_1108.py::_freeze, generated from the
+                    old pickles under numpy 2 and checked equal (assert_frame_equal / assert_series_equal
+                    with check_exact, same dtypes, same value types) before the pickles were deleted.
+                    The test reads them with allow_pickle=False, so it passes at numpy 1.26.4 and 2.
+  zarr.errors.ChunkNotFoundError exists only from zarr 3.2.0. Verdict: TEST ONLY. No code under spacr/
+                    names ChunkNotFoundError or read_missing_chunks. tests/test_ome_zarr_open_array_reuse.py
+                    ::test_missing_chunk_policy_changes_after_a_warmed_fill_read now skips when the
+                    name is missing. The zarr floor stays 3.0.8.
+
+Moved together: setup.py, .github/constraints/minimum-py39.txt (comments say why), the floor tests
+(tests/test_optimal_dependency_versions.py needed no edit; it enforces pin == floor and that every
+pin is declared, which is why jaxlib is now declared). The conda recipe lists none of these packages.
+The workflow file is unchanged.
+
+--------------------------------------------------------------------------------
+WHY IT MATTERS
+--------------------------------------------------------------------------------
+
+The floor job is the only thing that turns setup.py lower bounds into a tested claim; with hundreds
+of floor-only errors it proved nothing. Users: oldest supported are now jax/jaxlib 0.4.18 (0.4.14
+was uninstallable from PyPI), lightgbm 4.6, liffile 2025.2.10, and pytest 9.0 for developers.
+
+--------------------------------------------------------------------------------
+WHAT TO DO
+--------------------------------------------------------------------------------
+
+Land after 1156. Watch the next floor-job run: the residual failures should be the older
+skimage/Pillow/numpy pixel-equality ones (crop_cutter_1076, annotate PNG, decode_cache,
+store_hardening, fixture_formats_1111), each to be triaged as a floor bump.
+
+--------------------------------------------------------------------------------
+HOW TO KNOW IT WORKED
+--------------------------------------------------------------------------------
+
+On the floor venv with the raised pins: pytest -n 2 tests/test_one_decode_1108.py
+tests/test_ome_zarr_open_array_reuse.py tests/test_cov_12_ml_backends.py
+tests/test_the_backends_agree_with_statsmodels.py tests/test_ml_uncovered_paths.py
+tests/test_annotate_classifier_choice_963.py tests/test_volcano_results_table.py
+tests/test_watch_vendor_formats_f548.py tests/test_optimal_dependency_versions.py: all pass or skip.
+
+--------------------------------------------------------------------------------
+DELIBERATELY NOT DONE
+--------------------------------------------------------------------------------
+
+Raising zarr to 3.2.0: a large step for one test of a class the product never uses.
+Skipping the numpy-2 fixtures at numpy < 2: the fixtures were regenerated instead.
+Editing .github/workflows: not needed, and pushes touching it are refused.

@@ -78,20 +78,29 @@ def _filled(values: np.ndarray) -> np.ndarray:
 
 
 def _centre_scaled(values: np.ndarray, reference: np.ndarray) -> np.ndarray:
-    """Brieflow ``centerscale_on_controls``: centre and scale every feature on the reference rows."""
+    """Brieflow ``centerscale_on_controls``: centre and scale every feature on the reference rows.
+
+    The mean and SD come from :func:`spacr.ops_tvn._column_mean_sd` (rule 43),
+    its population SD rescaled to the sample SD (ddof 1) Brieflow divides by.
+    """
+    from .ops_tvn import _column_mean_sd
+
     x = _filled(values)
-    mean = x[reference].mean(axis=0)
-    sd = x[reference].std(axis=0, ddof=1)
+    rows = np.arange(len(x))[reference]
+    mean, sd = _column_mean_sd(x, rows, zero_sd="keep")
+    with np.errstate(invalid="ignore", divide="ignore"):
+        sd = sd * np.sqrt(len(rows) / (len(rows) - 1.0))
     ok = np.isfinite(sd) & (sd > 0)
     return (x[:, ok] - mean[ok]) / sd[ok]
 
 
 def _rescaled_components(values: np.ndarray, reference: np.ndarray, variance: float, seed: int) -> np.ndarray:
     """:func:`_centre_scaled`, then PCA keeping ``variance``."""
-    from sklearn.decomposition import PCA
+    from .gpu_reduce import make_reducer
 
     x = _centre_scaled(values, reference)
-    return PCA(n_components=variance, random_state=seed).fit(x).transform(x)
+    pca, _backend = make_reducer("pca", n_components=variance, random_state=seed)
+    return pca.fit(x).transform(x)
 
 
 def _control_rows(rows: pd.DataFrame, settings: Mapping[str, Any]) -> np.ndarray:
@@ -586,8 +595,10 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
     stored["inputs"] = info_inputs
     grid_rows = info_inputs["whitening"].get("grid") or []
     if grid_rows:
-        pd.DataFrame(grid_rows).to_csv(os.path.join(out_dir, "whitening_grid.csv"), index=False)
-        outputs["cluster_search_whitening_grid"] = os.path.join(out_dir, "whitening_grid.csv")
+        from .tabular import write_table
+
+        outputs["cluster_search_whitening_grid"] = write_table(
+            pd.DataFrame(grid_rows), os.path.join(out_dir, "whitening_grid.csv"), canonicalise=False)
     stored["apply_requested"] = options["apply"]
     with open(os.path.join(out_dir, "chosen.json"), "w", encoding="utf-8") as handle:
         json.dump(stored, handle, indent=1, default=str)

@@ -2688,7 +2688,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1006
+SETTINGS_SCHEMA_VERSION = 1152
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2782,6 +2782,7 @@ DEFAULT_CHANGES = {
     1004: {'ops_cross_field_owner_centroid': 'linked'},
     1005: {'ops_store_raw_masks': False},
     1006: {'ops_cluster_search_whiten_epsilon': 0.0},
+    1152: {'ops_ring_owner': True},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -2833,6 +2834,25 @@ def explicit_setting_keys(settings):
     return None
 
 
+#: The settings that name a preset filled by :func:`fill_preset` or read
+#: through :func:`is_explicit`; a mapping holding one carries the record of
+#: the keys the user set (item 1150).
+_PRESET_SELECTOR_KEYS = ('ops_decode_preset', 'ops_profile_recipe',
+                        'ops_insitu_preset')
+
+
+def _reads_a_preset(keys):
+    """Whether a settings mapping (or a collection of keys) names a preset.
+
+    The one test every entry point (GUI form, CLI, settings file) uses to
+    decide whether to carry the record of the keys the user set.
+
+    :param keys: a settings mapping or any collection of setting keys.
+    :returns: True when one of :data:`_PRESET_SELECTOR_KEYS` is in ``keys``.
+    """
+    return any(key in keys for key in _PRESET_SELECTOR_KEYS)
+
+
 def record_explicit_keys(settings, keys=None):
     """Record which keys of ``settings`` the user set, before defaults fill in.
 
@@ -2872,8 +2892,12 @@ def fill_preset(settings, preset, defaults):
 
     The one rule every preset shares (item 1051). With a record of the
     user's keys (:func:`record_explicit_keys`) a key the user set keeps its
-    value even when it equals the default. Without one, a key that is empty
-    or equals its default counts as unset, as before the record existed.
+    value even when it equals the default. Every entry point records the
+    keys before defaults fill in (item 1150): the GUI form, ``spacr-run``,
+    a settings file and a dict given to a run function. Without a record
+    (a mapping built inside spaCR, or a file stamped before
+    :data:`EXPLICIT_WINS_VERSION`) a key that is empty or equals its default
+    counts as unset.
 
     :param settings: the settings mapping, edited in place.
     :param preset: ``key -> value`` the preset gives.
@@ -3161,6 +3185,11 @@ def _fold_older_defaults(settings, version, known=None):
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
 
+    Version 1152 is item 1152: the ring owner rule, ``ops_ring_owner``, is
+    off by default, because the sweep arm without ring ownership won on
+    every error measure (figure D25). Files stamped 998 to 1151 get True,
+    the decode they ran with; ``ops_ring_margin_px`` is unchanged at 2.
+
     Version 1006 is item 1141b: ``ops_cluster_search_whiten_epsilon`` is
     ``'auto'``, so the cluster search chooses the whitening of its gene
     profiles from data (known partners on the development genes, with a
@@ -3438,7 +3467,7 @@ def _fold_older_defaults(settings, version, known=None):
         settings[key] = old
     _fold_changed_meanings(settings, version, known)
     if (int(version) < EXPLICIT_WINS_VERSION and EXPLICIT_KEYS_KEY not in settings
-            and (known is None or 'ops_decode_preset' in known)):
+            and (known is None or _reads_a_preset(known))):
         settings[EXPLICIT_KEYS_KEY] = LEGACY_EXPLICIT
     if applied:
         era = (f"{SETTINGS_VERSION_KEY} {version}" if version
@@ -9631,6 +9660,9 @@ ALPHA_FEATURES = {
     },
     1123: {
         'settings': ('ops_cluster_search_enabled', 'ops_cluster_search_inputs', 'ops_cluster_search_methods', 'ops_cluster_search_knn', 'ops_cluster_search_resolutions', 'ops_cluster_search_consensus', 'ops_cluster_search_leaders', 'ops_cluster_search_maps', 'ops_cluster_search_references', 'ops_cluster_search_compartments', 'ops_cluster_search_max_largest', 'ops_cluster_search_f1_keep', 'ops_cluster_search_whiten_epsilon', 'ops_cluster_search_max_genes', 'ops_cluster_search_budget_minutes', 'ops_cluster_search_workers', 'ops_cluster_search_seed', 'ops_cluster_search_apply',),
+    },
+    1154: {
+        'settings': ('ops_consensus_resolution',),
     },
     1033: {
         'settings': ('ops_decode_target_fdr', 'ops_decode_dataset_rule',
