@@ -239,3 +239,140 @@ def test_the_provenance_join_keeps_order_and_nulls_unlisted_copies(tmp_path):
     off = ops_engine._ph_with_owner_provenance(
         cells, str(root), ["A1"], _settings(ops_cross_field_policy="flag_only"))
     assert off is cells
+
+
+# --- item 1139h (b): the rescued cells are written beside the per-copy table ---
+
+
+def test_a_missing_per_copy_table_raises_before_anything_is_measured(
+        tmp_path, monkeypatch):
+    """Paper's plate A A1 stage had neither the 36 GB per-copy table nor a
+    store cell table: 2,077 rescued cells were measured and dropped with no
+    error. Now the re-own refuses before measuring."""
+    _run(tmp_path, NORMAL + [SEAM], raw=True, monkeypatch=monkeypatch)
+    os.remove(ops_engine._ph_cells_path(str(tmp_path), "A1"))
+
+    def measure(task):
+        """No field may be measured for a rescue that cannot be written."""
+        raise AssertionError("measured a rescue with nowhere to write it")
+
+    monkeypatch.setattr(ops_engine, "_ph_measure_table", measure)
+    with pytest.raises(ValueError, match="nowhere to write"):
+        ops_engine.reown_cross_field(str(tmp_path), settings=_settings())
+    # The dry run still decides from the masks alone.
+    dry = ops_engine.reown_cross_field(str(tmp_path), settings=_settings(),
+                                       dry_run=True)
+    assert dry["wells"][0]["rescued"] == 1
+
+
+def test_the_writer_raises_on_a_missing_mask_pass(tmp_path):
+    pd.DataFrame({"site": [0], "label": [1]}).to_parquet(
+        ops_engine._ph_cells_path(str(tmp_path), "A1"))
+    with pytest.raises(ValueError, match="ops_maskpass_A1"):
+        ops_engine._ph_write_rescued_rows(str(tmp_path), PLATE, "A1", {}, [])
+
+
+def test_rescued_cells_land_in_the_store_with_their_features(stale_store):
+    root, _db, _good = stale_store
+    per_copy = ops_engine._ph_cells_path(str(root), "A1")
+    before = open(per_copy, "rb").read()
+    ops_engine.reown_cross_field(str(root), settings=_settings())
+    assert open(per_copy, "rb").read() == before, "the per-copy table is not rewritten"
+    rescued = pd.read_parquet(ops_engine._ph_rescued_path(str(root), "A1"))
+    assert len(rescued) == 1
+    cells = _store_cells(root)
+    row = cells[cells["owner_status"] == "rescued"]
+    assert len(row) == 1
+    means = [c for c in cells.columns if c.startswith("cell_")
+             and c.endswith("_mean_intensity")]
+    assert means and np.allclose(row[means].to_numpy(float), 2.0)
+    # Every reader of the per-copy table reads the rescued table after it.
+    parts = ops_engine._ph_cell_parts(str(root), "A1")
+    assert parts[-1] == ops_engine._ph_rescued_path(str(root), "A1")
+    stacked = ops_engine._ph_read_cell_parts(parts, ["site", "label"])
+    assert (int(row["field"].iloc[0]), int(row["object_label"].iloc[0])) in set(
+        zip(stacked["site"].astype(int), stacked["label"].astype(int)))
+
+
+_PEAK = r'''
+import resource, sys, json
+sys.path.insert(0, sys.argv[2])
+from spacr import ops_engine
+import pandas as pd
+root = sys.argv[1]
+measured = {3: pd.read_parquet(root + "/measured.parquet")}
+new_rows = json.load(open(root + "/new_rows.json"))
+before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+ops_engine._ph_write_rescued_rows(root, "P1", "A1", measured, new_rows, {})
+after = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+print(json.dumps({"before_kb": before, "after_kb": after}))
+'''
+
+
+def _peak_kb(root, rows, columns=200, check=True):
+    """Peak RSS (kB) of a fresh process that writes 5 rescued cells beside a per-copy table of
+    ``rows`` x ``columns`` float32 features, in a fresh process."""
+    import json
+    import subprocess
+    import sys
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    root.mkdir()
+    rng = np.random.default_rng(0)
+    sites = np.repeat(np.arange(rows // 1000 + 1), 1000)[:rows]
+    names = [f"cell_f{i}" for i in range(columns)]
+    writer = None
+    for start in range(0, rows, 50_000):
+        n = min(50_000, rows - start)
+        arrays = {"plate": pa.array(["P1"] * n), "well": pa.array(["A1"] * n),
+                  "site": pa.array(sites[start:start + n].astype(np.int64)),
+                  "label": pa.array(np.arange(start, start + n, dtype=np.int64)),
+                  **{c: pa.array(rng.random(n, dtype=np.float32)) for c in names}}
+        table = pa.table(arrays)
+        if writer is None:
+            writer = pq.ParquetWriter(str(root / "ops_phenotype_cells_A1.parquet"),
+                                      table.schema)
+        writer.write_table(table, row_group_size=50_000)
+    writer.close()
+    pq.write_table(pa.table({
+        "plate": pa.array(["P1"] * rows), "well": pa.array(["A1"] * rows),
+        "site": pa.array(sites.astype(np.int64)),
+        "label": pa.array(np.arange(rows, dtype=np.int64)),
+        "cell_px": pa.array(np.full(rows, 450, np.int64)),
+        "touches_field_edge": pa.array(np.zeros(rows, bool))}),
+        str(root / "ops_maskpass_A1.parquet"), row_group_size=50_000)
+    new = [{"component": i, "site": 3, "label": 10_000_000 + i, "source": 2,
+            "source_label": i + 1, "cell_px": 400, "nucleus_px": 80}
+           for i in range(5)]
+    (root / "new_rows.json").write_text(json.dumps(new))
+    pd.DataFrame({"site": 3, "label": [r["label"] for r in new],
+                  **{c: np.float32(1.0) for c in names}}).to_parquet(
+        root / "measured.parquet")
+    out = subprocess.run([sys.executable, "-c", _PEAK, str(root),
+                          str(os.path.dirname(os.path.dirname(
+                              os.path.abspath(ops_engine.__file__))))],
+                         capture_output=True, text=True, check=True,
+                         env={**os.environ, "OMP_NUM_THREADS": "1"})
+    found = json.loads(out.stdout.strip().splitlines()[-1])
+    if not check:
+        return found["after_kb"]
+    rescued = pd.read_parquet(root / "ops_phenotype_rescued_A1.parquet")
+    assert len(rescued) == 5 and rescued["cell_f0"].eq(1.0).all()
+    assert len(pd.read_parquet(root / "ops_maskpass_A1.parquet",
+                               columns=["site"])) == rows + 5
+    return found["after_kb"]
+
+
+def test_writing_rescues_does_not_scale_with_the_per_copy_table(tmp_path):
+    """Before, the per-copy table was read whole to append the rescues
+    (plate A A1: 36 GB on disk); measured on this table, the old writer
+    peaked at 1,179 MB for 400,000 x 200 float32 rows and 2,654 MB for
+    1,000,000, the new one at 331 and 340 MB. Past a row group or two the
+    peak no longer grows with the table: 600,000 more rows (458 MB of
+    features) may add less than a tenth of that."""
+    small = _peak_kb(tmp_path / "small", 200_000)
+    large = _peak_kb(tmp_path / "large", 800_000)
+    added_kb = 600_000 * 200 * 4 // 1024
+    assert large - small < 0.1 * added_kb, (small, large, added_kb)

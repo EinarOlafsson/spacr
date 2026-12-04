@@ -293,7 +293,11 @@ default after a higher-numbered item takes the next free number:
   (INTEGER), ``rescue_source_label`` (uint32) and ``rescue_clipped_fraction``
   (float32). The per-copy ``ops_phenotype_cells_<well>.parquet`` is an
   internal input only, to be folded into item 1138's one-copy plan (1138d).
-  A dry run writes nothing.
+  A dry run writes nothing. The rescued cells' features go to the small
+  ``ops_phenotype_rescued_<well>.parquet`` beside the per-copy table (which is
+  no longer read whole or rewritten) and every reader of that table reads it
+  after it; a non-dry re-own without the per-copy table or the mask pass
+  raises before measuring anything.
 
 - 1154 (item 1148, one key vocabulary in every store table; a format change,
   no default changes): ``object_key`` is the integer key of one object in

@@ -3202,7 +3202,9 @@ def _fold_older_defaults(settings, version, known=None):
     those tables, the ``merge`` links and the aggregate's ``ops_cells_<plate>``
     carry the ownership provenance ``owner_status``, ``rescue_source_field``
     (INTEGER), ``rescue_source_label`` (uint32) and ``rescue_clipped_fraction``
-    (float32) after their key columns. Stores written before lack the four
+    (float32) after their key columns. The rescued cells' features are kept
+    in ``ops_phenotype_rescued_<well>.parquet`` beside the per-copy table.
+    Stores written before lack the four
     columns; ``ph_tables`` or ``reown-fields`` adds them.
 
     Version 1154 is item 1148, a format change (no default changes): one

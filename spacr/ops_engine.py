@@ -10269,8 +10269,8 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
         raise ValueError(tr(
             "well {well} has no phenotype cell table at {path}; run the "
             "ph_measure phase first", well=well, path=path))
-    cells = pd.read_parquet(path, columns=["site", "label", "centroid_row",
-                                           "centroid_col"])
+    cells = _ph_read_cell_parts(_ph_cell_parts(destination, well), [
+        "site", "label", "centroid_row", "centroid_col"])
     placed = _ph_transforms(db, plate, well, destination)
     objects = _well_rows(db, "ops_objects", plate, well)
     if objects is None or objects.empty:
@@ -11345,8 +11345,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
     called, design, ambiguous = _ph_called_guides(db, plate, pooled, settings)
     sources, schemas = [], []
     for well in pooled:
-        path = _ph_cells_path(destination, well)
-        if os.path.isfile(path):
+        for path in _ph_cell_parts(destination, well):
             meta = pq.ParquetFile(path)
             schemas.append(meta.schema_arrow)
             sources.append((path, set(meta.schema_arrow.names),
@@ -12853,7 +12852,7 @@ def _ph_arrow_keys(keys, fields):
 
 
 def _ph_cell_chunks(destination: str, well: str, cell_path: str, sites,
-                    labels):
+                    labels, rescued: Sequence[str] = ()):
     """Yield ``(offset, cells)`` of one well's cell table, a field at a time.
 
     The well table (``ops_phenotype_cells_<well>.parquet``) is the
@@ -12872,7 +12871,31 @@ def _ph_cell_chunks(destination: str, well: str, cell_path: str, sites,
     :param cell_path: the well table.
     :param sites: the well table's ``site`` column.
     :param labels: its ``label`` column.
+    :param rescued: the well's rescued-cell table (:func:`_ph_rescued_path`,
+        item 1139h), whose rows follow the well table's, a field at a time.
     """
+    import pandas as pd
+
+    offset = 0
+    for offset, frame in _ph_main_chunks(destination, well, cell_path, sites,
+                                         labels):
+        yield offset, frame
+    offset = len(sites)
+    for path in rescued:
+        frame = pd.read_parquet(path)
+        site = frame["site"].to_numpy(np.int64)
+        cuts = np.flatnonzero(np.diff(site)) + 1
+        for piece in np.split(np.arange(len(frame)), cuts):
+            if not len(piece):
+                continue
+            part = frame.iloc[piece].reset_index(drop=True)
+            yield offset, part
+            offset += len(part)
+
+
+def _ph_main_chunks(destination: str, well: str, cell_path: str, sites,
+                    labels):
+    """:func:`_ph_cell_chunks` of the well table alone."""
     import pandas as pd
     import pyarrow.parquet as pq
 
@@ -12967,7 +12990,8 @@ def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
     :param destination: the run folder.
     :param settings: the OPS settings.
     :param genotype: ``well, site, label, ...`` per genotyped cell, or None.
-    :param cell_path: the well's phenotype cell table.
+    :param cell_path: the well's phenotype cell table, or its parts
+        (:func:`_ph_cell_parts`, item 1139h), stacked in order.
     :param sites: its ``site`` column.
     :param labels: its ``label`` column.
     :param owned: :func:`_ph_owned_cells` of its rows.
@@ -12981,7 +13005,8 @@ def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
     count = len(sites)
     none = np.full(count, np.nan)
     try:
-        names = pq.ParquetFile(cell_path).schema_arrow.names
+        paths = [cell_path] if isinstance(cell_path, str) else list(cell_path)
+        names = pq.ParquetFile(paths[0]).schema_arrow.names
         dna_column, inputs, model = _ph_mitotic_inputs(names, settings)
         flat_offsets: Dict[str, float] = {}
         gain_columns: List[str] = []
@@ -12995,7 +13020,7 @@ def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
                             for ch in flat_offsets] + [
                 f"{comp}_px" for comp in ("cell", "nucleus", "cytoplasm")]
         read = [c for c in inputs if c in names and c not in ("site", "label")]
-        cells = (pd.read_parquet(cell_path, columns=read) if read
+        cells = (_ph_read_cell_parts(paths, read) if read
                  else pd.DataFrame(index=pd.RangeIndex(count)))
         cells["well"] = str(well)
         cells["site"] = np.asarray(sites, np.int64)
@@ -13099,11 +13124,15 @@ def _ph_stream_well(plate: str, well: str, destination: str,
     from . import schema as names, store
 
     cell_path = _ph_cells_path(destination, well)
+    parts = _ph_cell_parts(destination, well) or [cell_path]
     meta = pq.ParquetFile(cell_path)
     source_schema = meta.schema_arrow
-    index = pq.read_table(cell_path, columns=["site", "label"])
-    sites = index.column("site").to_numpy().astype(np.int64)
-    labels = index.column("label").to_numpy().astype(np.int64)
+    index = [pq.read_table(p, columns=["site", "label"]) for p in parts]
+    sites = np.concatenate([i.column("site").to_numpy().astype(np.int64)
+                            for i in index])
+    labels = np.concatenate([i.column("label").to_numpy().astype(np.int64)
+                             for i in index])
+    main_rows = int(index[0].num_rows)
     del index
     import pandas as pd
 
@@ -13111,9 +13140,9 @@ def _ph_stream_well(plate: str, well: str, destination: str,
     owned = _ph_owned_cells(destination, well, pd.DataFrame(
         {"site": sites, "label": labels}), settings, counts=left_out)
     mitotic_all, mitotic_note = _ph_well_mitotic(
-        db, plate, well, destination, settings, genotype, cell_path,
+        db, plate, well, destination, settings, genotype, parts,
         sites, labels, owned)
-    ranges = store._file_ranges(cell_path)
+    ranges = _ph_cell_ranges(parts)
     key_fields = _ph_key_fields(integer_keys)
     provenance = _ph_owner_provenance(destination, [well], settings)
     provenance_fields = _ph_owner_provenance_fields()
@@ -13145,8 +13174,10 @@ def _ph_stream_well(plate: str, well: str, destination: str,
         row, column = names.parse_well(well)
         source = "fields"
         rows = 0
-        for offset, cells in _ph_cell_chunks(destination, well, cell_path, sites,
-                                             labels):
+        for offset, cells in _ph_cell_chunks(destination, well, cell_path,
+                                             sites[:main_rows],
+                                             labels[:main_rows],
+                                             rescued=parts[1:]):
             mine = owned[offset:offset + len(cells)]
             if "plate" in cells:
                 source = "well_table"
@@ -13467,14 +13498,15 @@ def backfill_mitotic(project: str, *, dry_run: bool = False,
             cell_path = _ph_cells_path(destination, well)
             if not os.path.isfile(cell_path):
                 raise store.StoreError(f"no phenotype cell table at {cell_path}")
-            index = pd.read_parquet(cell_path, columns=["site", "label"])
+            parts = _ph_cell_parts(destination, well)
+            index = _ph_read_cell_parts(parts, ["site", "label"])
             sites = index["site"].to_numpy(np.int64)
             labels = index["label"].to_numpy(np.int64)
             owned = _ph_owned_cells(destination, well, index, chosen)
             genotype, _links, _source = _ph_tables_genotype(
                 db, plate, [well], destination, chosen)
             values, note = _ph_well_mitotic(db, plate, well, destination,
-                                            chosen, genotype, cell_path,
+                                            chosen, genotype, parts,
                                             sites, labels, owned)
             if not note.get("called"):
                 raise store.StoreError(
@@ -15106,15 +15138,14 @@ def _ops_store_wells(db: str, plate: str, wells: Sequence[str],
     import pandas as pd
 
     from . import schema, store
-    from .tabular import read_table
 
     out: Dict[str, Dict[str, int]] = {}
     for well in wells:
         counts: Dict[str, int] = {}
         cell_path = _ph_cells_path(destination, well)
         if os.path.isfile(cell_path):
-            index = read_table(cell_path, canonicalise=False, report=None,
-                               columns=["site", "label"])
+            index = _ph_read_cell_parts(_ph_cell_parts(destination, well),
+                                        ["site", "label"])
             owned = _ph_owned_cells(destination, well, index, settings)
             sites = index["site"].to_numpy(np.int64)[owned]
             labels = index["label"].to_numpy(np.int64)[owned]
@@ -16117,11 +16148,13 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     ``counts`` gains ``clipped_rescue`` and ``rescued_unclipped``.
 
     Writes (not on a dry run) ``<well>/phenotype_rescue/site-<n>.npz``
-    (:func:`_ph_rescue_path`) and the rescued rows of
-    ``ops_phenotype_cells_<well>.parquet`` and
-    ``ops_maskpass_<well>.parquet``, marked by ``rescue_source_field``;
-    rows a previous rescue wrote are replaced. The segmentation masks are
-    never written.
+    (:func:`_ph_rescue_path`), the rescued cells' features to the small
+    ``ops_phenotype_rescued_<well>.parquet`` (:func:`_ph_rescued_path`, item
+    1139h; the per-copy table is never read whole or rewritten) and their
+    rows of ``ops_maskpass_<well>.parquet``, marked by
+    ``rescue_source_field``; rows a previous rescue wrote are replaced. A
+    missing target raises (:func:`_ph_rescued_targets`). The segmentation
+    masks are never written.
 
     :param cells: :func:`spacr.ops_merge._assign_field_owners` output with
         ``touches_field_edge``, after :func:`_ph_flag_cellless_nearest`.
@@ -16461,8 +16494,10 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     if new_rows:
         added = pd.DataFrame(new_rows)
         rows = []
+        first_of = cells.drop_duplicates("component").set_index(
+            "component", drop=False)
         for item in added.itertuples(index=False):
-            base = cells[cells["component"] == item.component].iloc[0]
+            base = first_of.loc[item.component]
             row = base.to_dict()
             row.update({"site": item.site, "label": item.label,
                         "area": item.area, "well_y": item.well_y,
@@ -16475,15 +16510,20 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
             rows.append(row)
         cells = pd.concat([cells, pd.DataFrame(rows, columns=cells.columns)],
                           ignore_index=True)
-        for item in added.itertuples(index=False):
-            mine = cells["component"] == item.component
-            cells.loc[mine, "owner_field"] = item.site
-            cells.loc[mine, "owner_label"] = item.label
-            cells.loc[mine, "owner_status"] = "rescued"
-            cells.loc[mine, "owner_fallback"] = False
-            cells.loc[mine, "n_copies"] = int(mine.sum())
-            cells.loc[mine, "rescue_source_field"] = int(item.source)
-            cells.loc[mine, "rescue_source_label"] = int(item.source_label)
+        by = added.drop_duplicates("component", keep="last").set_index(
+            "component")
+        mine = cells["component"].isin(by.index).to_numpy()
+        component = cells.loc[mine, "component"]
+        sizes = cells["component"].map(cells["component"].value_counts())
+        cells.loc[mine, "owner_field"] = component.map(by["site"]).to_numpy()
+        cells.loc[mine, "owner_label"] = component.map(by["label"]).to_numpy()
+        cells.loc[mine, "owner_status"] = "rescued"
+        cells.loc[mine, "owner_fallback"] = False
+        cells.loc[mine, "n_copies"] = sizes[mine].astype(int).to_numpy()
+        cells.loc[mine, "rescue_source_field"] = component.map(
+            by["source"]).astype(int).to_numpy()
+        cells.loc[mine, "rescue_source_label"] = component.map(
+            by["source_label"]).astype(int).to_numpy()
         cells["is_owner"] = ((cells["site"] == cells["owner_field"])
                              & (cells["label"] == cells["owner_label"]))
         if "owned_area_share" in cells:
@@ -16516,7 +16556,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
         str(k): int(v) for k, v in still["rescue_failed"].fillna(
             "unrecorded").value_counts().sort_index().items()}
     if not dry_run:
-        _ph_write_rescued_rows(destination, plate, well, measured, new_rows)
+        counts["rescued_rows_written"] = _ph_write_rescued_rows(
+            destination, plate, well, measured, new_rows, clipped)
     return cells, counts
 
 
@@ -16663,63 +16704,289 @@ def _ph_split_pieces(cells, centres=None, centroid: str = "nucleus_linked"):
     return cells, pieces, fixed
 
 
-def _ph_write_rescued_rows(destination: str, plate: str, well: str,
-                           measured: Mapping[int, Any], new_rows) -> None:
-    """Put the rescued cells into the well's cell and mask-pass tables.
+def _ph_rescued_path(destination: str, well: str) -> str:
+    """Where one well's rescued cells are measured to (item 1139h).
 
-    Rows of an earlier rescue (``rescue_source_field`` set) are dropped
-    first, so a rescue run twice writes the same tables (item 1139).
+    A small table beside the per-copy table
+    (``ops_phenotype_rescued_<well>.parquet``): one row per rescued cell, the
+    per-copy table's columns plus :data:`_PH_OWNER_PROVENANCE`. Every reader
+    of the per-copy table reads it after that table
+    (:func:`_ph_cell_parts`), so the rescued cells reach the store, the
+    merge and the aggregate without the per-copy table being read whole or
+    rewritten.
+    """
+    return os.path.join(destination, f"ops_phenotype_rescued_{well}.parquet")
+
+
+def _ph_cell_parts(destination: str, well: str) -> List[str]:
+    """The per-copy cell table of a well and, after it, its rescued cells (item 1139h).
+
+    :returns: the paths that exist, in reading order; empty without the
+        per-copy table (the rescued table alone is not a cell table).
+    """
+    main = _ph_cells_path(destination, well)
+    if not os.path.isfile(main):
+        return []
+    rescued = _ph_rescued_path(destination, well)
+    return [main] + ([rescued] if os.path.isfile(rescued) else [])
+
+
+def _ph_read_cell_parts(paths: Sequence[str], columns: Sequence[str]):
+    """Some columns of a well's cell parts, stacked (a part without one gives NaN)."""
+    import pandas as pd
+    import pyarrow.parquet as pq
+
+    frames = []
+    for path in paths:
+        meta = pq.ParquetFile(path)
+        names = set(meta.schema_arrow.names)
+        present = [c for c in columns if c in names]
+        frame = (pd.read_parquet(path, columns=present) if present else
+                 pd.DataFrame(index=pd.RangeIndex(meta.metadata.num_rows)))
+        frames.append(frame)
+    if len(frames) == 1:
+        return frames[0]
+    return pd.concat(frames, ignore_index=True)
+
+
+def _ph_cell_ranges(paths: Sequence[str]) -> Dict[str, tuple]:
+    """:func:`spacr.store._file_ranges` over a well's cell parts (item 1139h)."""
+    from . import store
+
+    ranges = dict(store._file_ranges(paths[0]))
+    for path in paths[1:]:
+        for name, found in store._file_ranges(path).items():
+            if name not in ranges:
+                ranges[name] = found
+                continue
+            old = ranges[name]
+            lows = [v for v in (old[0], found[0])
+                    if v is not None and v == v]
+            highs = [v for v in (old[1], found[1])
+                     if v is not None and v == v]
+            low = min(lows) if lows else old[0]
+            high = max(highs) if highs else old[1]
+            first = old[2] if len(old) > 2 else None
+            second = found[2] if len(found) > 2 else None
+            if first is None or second is None:
+                evidence = first if second is None else second
+            else:
+                evidence = {
+                    "sd": first["sd"],
+                    "integral": bool(first["integral"] and second["integral"]),
+                    "error": {k: max(first["error"].get(k, 0.0),
+                                     second["error"].get(k, 0.0))
+                              for k in set(first["error"])
+                              | set(second["error"])}}
+            ranges[name] = ((low, high, evidence)
+                            if len(old) > 2 or len(found) > 2
+                            else (low, high))
+    return ranges
+
+
+def _ph_rescued_targets(destination: str, well: str) -> None:
+    """Refuse a non-dry rescue that would have nowhere to write (item 1139h).
+
+    The rescued cells are measured from the phenotype images and written
+    beside the per-copy cell table (:func:`_ph_rescued_path`), and their
+    mask-pass rows to ``ops_maskpass_<well>``; the store is then written
+    from those (:func:`_ph_reown_store`, ``ph_tables``). Without the
+    per-copy table there is no way to give the store the copies a re-own
+    makes owners, so the rescue would be measured and thrown away; this is
+    said before anything is measured.
+
+    :raises ValueError: naming the missing table.
+    """
+    from .qt.i18n import tr
+
+    for path in (_ph_cells_path(destination, well),
+                 _ph_maskpass_path(destination, well)):
+        if not os.path.isfile(path):
+            raise ValueError(tr(
+                "the seam rescue of well {well} would measure cells it has "
+                "nowhere to write: {path} is missing. The rescued cells go "
+                "beside the per-copy cell table and the store is written "
+                "from it; stage the run folder with that table, or run "
+                "reown-fields --dry-run", well=well, path=path))
+
+
+def _ph_drop_embedded_rescues(path: str) -> int:
+    """Stream ``path`` again without the rescue rows an older rescue put in it.
+
+    Before item 1139h the rescued cells were appended to the per-copy table
+    itself. Only when its ``rescue_source_field`` column has a value is the
+    table rewritten, a row group at a time (memory: one row group), so a
+    rescue run twice never holds two copies of a rescued cell.
+
+    :returns: the rows dropped.
+    """
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    source = pq.ParquetFile(path)
+    if "rescue_source_field" not in source.schema_arrow.names:
+        return 0
+    flags = pq.read_table(path, columns=["rescue_source_field"]).column(0)
+    dropped = int(len(flags) - flags.null_count)
+    if not dropped:
+        return 0
+    part = path + ".part"
+    writer = pq.ParquetWriter(part, source.schema_arrow)
+    try:
+        for index in range(source.num_row_groups):
+            group = source.read_row_group(index)
+            keep = pc.is_null(group.column("rescue_source_field"))
+            writer.write_table(group.filter(keep))
+    except BaseException:
+        writer.close()
+        os.remove(part)
+        raise
+    writer.close()
+    os.replace(part, path)
+    del pa
+    return dropped
+
+
+def _ph_append_rescued_maskpass(path: str, plate: str, well: str,
+                                new_rows) -> None:
+    """Replace the rescued rows of a mask pass, a row group at a time (item 1139h).
+
+    The rows an earlier rescue wrote (``rescue_source_field`` set) are left
+    out and ``new_rows`` appended, streamed through one writer, so the
+    memory needed is one row group, not the well's mask pass.
+    """
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    source = pq.ParquetFile(path)
+    schema = source.schema_arrow.remove_metadata()
+    if not new_rows:
+        if "rescue_source_field" not in schema.names:
+            return
+        flags = pq.read_table(path, columns=["rescue_source_field"]).column(0)
+        if flags.null_count == len(flags):
+            return
+    extra = [pa.field(n, pa.float64()) for n in ("rescue_source_field",
+                                                 "rescue_source_label")
+             if n not in schema.names]
+    full = pa.schema(list(schema) + extra)
+    part = path + ".part"
+    writer = pq.ParquetWriter(part, full)
+    try:
+        for index in range(source.num_row_groups):
+            group = source.read_row_group(index)
+            if "rescue_source_field" in group.column_names:
+                group = group.filter(pc.is_null(
+                    group.column("rescue_source_field")))
+            for f in extra:
+                group = group.append_column(f, pa.nulls(group.num_rows,
+                                                        f.type))
+            writer.write_table(group.select(full.names).cast(full))
+        if new_rows:
+            count = len(new_rows)
+            values = {
+                "site": [r["site"] for r in new_rows],
+                "label": [r["label"] for r in new_rows],
+                "cell_px": [r["cell_px"] for r in new_rows],
+                "nucleus_px": [r["nucleus_px"] for r in new_rows],
+                "touches_field_edge": [False] * count,
+                "nucleus_touches_field_edge": [False] * count,
+                "rescue_source_field": [r["source"] for r in new_rows],
+                "rescue_source_label": [r["source_label"] for r in new_rows],
+                "plate": [plate] * count, "well": [well] * count}
+            arrays = []
+            for f in full:
+                if f.name in values:
+                    arrays.append(pa.array(values[f.name]).cast(f.type))
+                else:
+                    arrays.append(pa.nulls(count, f.type))
+            writer.write_table(pa.Table.from_arrays(arrays, schema=full))
+    except BaseException:
+        writer.close()
+        os.remove(part)
+        raise
+    writer.close()
+    os.replace(part, path)
+
+
+def _ph_write_rescued_rows(destination: str, plate: str, well: str,
+                           measured: Mapping[int, Any], new_rows,
+                           clipped: Optional[Mapping[int, float]] = None
+                           ) -> Dict[str, Any]:
+    """Write the rescued cells beside the well's per-copy tables (item 1139h).
+
+    The measured features go to the small rescued-cell table
+    (:func:`_ph_rescued_path`) with :data:`_PH_OWNER_PROVENANCE`, in the
+    per-copy table's column types; the per-copy table is not read or
+    rewritten (only an older one that holds rescue rows of its own is
+    streamed again without them, :func:`_ph_drop_embedded_rescues`). The
+    mask-pass rows go into ``ops_maskpass_<well>`` (one narrow row per
+    copy), replacing those of an earlier rescue, so a rescue run twice
+    writes the same tables (item 1139).
 
     :param destination: the run folder.
     :param plate: the plate name.
     :param well: the well name.
     :param measured: ``{site: measured table}`` of :func:`_ph_measure_table`.
-    :param new_rows: the rescued cells (``site``, ``label``, ``source``,
-        ``source_label``, ``cell_px``, ``nucleus_px``).
+    :param new_rows: the rescued cells (``component``, ``site``, ``label``,
+        ``source``, ``source_label``, ``cell_px``, ``nucleus_px``).
+    :param clipped: ``component -> rescue_clipped_fraction``.
+    :returns: ``{"rescued_table", "rows", "embedded_rows_dropped"}``.
+    :raises ValueError: when the per-copy cell table or the mask pass is
+        missing (:func:`_ph_rescued_targets`); never skipped silently.
     """
     import pandas as pd
+    import pyarrow as pa
+    import pyarrow.parquet as pq
 
-    from .tabular import write_table
-
-    source = {(int(r["site"]), int(r["label"])): (int(r["source"]),
-                                                    int(r["source_label"]))
-              for r in new_rows}
-    for path, frame in (
-            (_ph_cells_path(destination, well),
-             [t for t in measured.values()]),
-            (_ph_maskpass_path(destination, well),
-             [pd.DataFrame({"site": [r["site"] for r in new_rows],
-                            "label": [r["label"] for r in new_rows],
-                            "cell_px": [r["cell_px"] for r in new_rows],
-                            "nucleus_px": [r["nucleus_px"] for r in new_rows],
-                            "touches_field_edge": False,
-                            "nucleus_touches_field_edge": False})])):
-        if not os.path.isfile(path):
-            continue
-        table = pd.read_parquet(path)
-        earlier = ("rescue_source_field" in table
-                   and bool(table["rescue_source_field"].notna().any()))
-        parts = [f for f in frame if len(f)]
-        if not earlier and not parts:
-            continue
-        if "rescue_source_field" in table:
-            table = table[table["rescue_source_field"].isna()]
-        if parts:
-            add = pd.concat(parts, ignore_index=True)
-            keys = list(zip(add["site"].astype(int), add["label"].astype(int)))
-            add = add[[k in source for k in keys]].copy()
-            add["rescue_source_field"] = [source[k][0] for k in keys
-                                          if k in source]
-            add["rescue_source_label"] = [source[k][1] for k in keys
-                                          if k in source]
-            if "plate" in table:
-                add["plate"] = plate
-            if "well" in table:
-                add["well"] = well
-            add = add[[c for c in add.columns if c in table.columns
-                       or c.startswith("rescue_source")]]
-            table = pd.concat([table, add], ignore_index=True)
-        write_table(table, path, canonicalise=False)
+    _ph_rescued_targets(destination, well)
+    cells_path = _ph_cells_path(destination, well)
+    dropped = _ph_drop_embedded_rescues(cells_path)
+    source = {(int(r["site"]), int(r["label"])): r for r in new_rows}
+    clipped = dict(clipped or {})
+    target = _ph_rescued_path(destination, well)
+    parts = [t for t in measured.values() if t is not None and len(t)]
+    rows = 0
+    if parts:
+        add = pd.concat(parts, ignore_index=True)
+        keys = list(zip(add["site"].astype(int), add["label"].astype(int)))
+        add = add[[k in source for k in keys]].reset_index(drop=True)
+        keys = [k for k in keys if k in source]
+        main = pq.ParquetFile(cells_path).schema_arrow
+        add["plate"] = plate
+        add["well"] = well
+        frame = add.reindex(columns=[n for n in main.names
+                                     if not n.startswith("__index_level_")])
+        frame["owner_status"] = "rescued"
+        frame["rescue_source_field"] = [int(source[k]["source"]) for k in keys]
+        frame["rescue_source_label"] = [int(source[k]["source_label"])
+                                        for k in keys]
+        frame["rescue_clipped_fraction"] = [
+            clipped.get(int(source[k].get("component", -1)), np.nan)
+            for k in keys]
+        fields = [main.field(n) for n in main.names
+                  if not n.startswith("__index_level_")
+                  and n not in _PH_OWNER_PROVENANCE]
+        schema = pa.schema(fields + _ph_owner_provenance_fields())
+        frame = frame[[f.name for f in schema]].sort_values(
+            ["site", "label"], kind="mergesort").reset_index(drop=True)
+        for f in fields:
+            if (pa.types.is_floating(f.type) or pa.types.is_integer(f.type)
+                    ) and frame[f.name].dtype == object:
+                frame[f.name] = pd.to_numeric(frame[f.name], errors="coerce")
+        table = pa.Table.from_pandas(frame, schema=schema,
+                                     preserve_index=False, safe=False)
+        pq.write_table(table, target + ".part", compression="zstd")
+        os.replace(target + ".part", target)
+        rows = int(table.num_rows)
+    elif os.path.isfile(target):
+        os.remove(target)
+    _ph_append_rescued_maskpass(_ph_maskpass_path(destination, well),
+                                plate, well, new_rows)
+    return {"rescued_table": target if rows else None, "rows": rows,
+            "embedded_rows_dropped": dropped}
 
 
 def _ph_apply_relinks(cells, links, reassign):
@@ -17114,6 +17381,8 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
         path = _ph_cross_field_path(destination, well)
         if not os.path.isfile(path):
             raise ValueError(f"no ownership table for well {well} at {path}")
+        if not dry_run:
+            _ph_rescued_targets(destination, well)
         stored = pd.read_parquet(path)
         plates = stored["plate"].dropna().unique()
         if len(plates) != 1:
