@@ -478,6 +478,8 @@ def _read_plane(path: str, *, calibrated=False, max_pixels=None) -> np.ndarray:
     :param calibrated: require a genuine single-channel YX image without casting.
     :param max_pixels: calibrated per-plane pixel limit checked before decoding.
     :returns: the acquired numeric plane, or the legacy uint16 view.
+    :raises spacr.raw_integrity.RawIntegrityError: when a TIFF is truncated
+        or damaged, naming it (item 1143d; the one strict reader of item 1140).
     """
     p = Path(path)
     suf = p.suffix.lower()
@@ -492,7 +494,9 @@ def _read_plane(path: str, *, calibrated=False, max_pixels=None) -> np.ndarray:
                     raise ValueError(tr("Calibrated batch segmentation requires acquired single-channel 2D images."))
                 if max_pixels is not None and int(np.prod(shape)) > max_pixels:
                     raise ValueError(tr("Calibrated segmentation exceeds the supported source-pixel budget."))
-        arr = tifffile.imread(str(p))
+        from .raw_integrity import strict_tiff_read
+
+        arr = strict_tiff_read(str(p), lambda: tifffile.imread(str(p)))
     else:
         from PIL import Image
         with Image.open(str(p)) as image:
