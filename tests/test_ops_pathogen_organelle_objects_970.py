@@ -9,6 +9,7 @@ unchanged. The default run is checked to write exactly what it wrote before.
 from __future__ import annotations
 
 import json
+import os
 
 import numpy as np
 import pandas as pd
@@ -214,7 +215,12 @@ def test_the_default_run_writes_what_it_wrote_before(tmp_path, models):
     # The fixture cell model "cyto-like" is not a real model, so it is unresolved.
     md5 = mask_options.pop("cellpose_md5")
     assert set(md5) == {"ph_nuclei", "ph_cells"}
-    assert len(md5["ph_nuclei"]) == 32 and not md5["ph_nuclei"].startswith("unresolved")
+    if os.path.isfile(os.path.expanduser("~/.cellpose/models/cpsam_v2")):
+        assert len(md5["ph_nuclei"]) == 32 and not md5["ph_nuclei"].startswith("unresolved")
+    else:
+        # No weights on the machine (CI runners): the md5 cannot be read, and
+        # the marker says so instead of inventing one (item 1054).
+        assert md5["ph_nuclei"] == "unresolved:cpsam"
     assert md5["ph_cells"] == "unresolved:cyto-like"
     assert mask_options == {"mask_eval_batch_size": 0, "ops_ph_tile_batch": 0,
                             "mask_inference_precision": "auto",
