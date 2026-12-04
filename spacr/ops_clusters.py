@@ -2029,7 +2029,7 @@ def cluster_sweep_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFram
         kept = genes[genes["n_cells"] > int(settings.get("ops_profile_min_cells", 10))]
         columns = [c for c in kept.columns if c.startswith(("PC_", "w_"))]
         names = kept["gene"].astype(str).to_numpy()
-        rows = ops_reference.embed_gene_profiles(kept[columns].to_numpy(float))
+        rows = ops_reference.gene_space_rows(kept[columns].to_numpy(float), columns)
     else:
         raise ValueError("cluster_sweep needs gene rows: run the profile phase first or set ops_cluster_rows")
     k = int(settings.get("ops_cluster_knn") or 12)
@@ -2249,11 +2249,25 @@ def guide_bootstrap_profiles(rows: np.ndarray, names: Sequence[str], guide_rows:
     :param control_prefix: rows named with it (or ``NTpseudo``) are controls.
     :returns: the bootstrap rows, a new array.
     """
+    groups, drawn = _guide_draw(names, guide_genes, seed, control_prefix)
+    return _guide_shift(rows, groups, drawn, guide_rows, guide_cells)
+
+
+def _guide_draw(names: Sequence[str], guide_genes: Sequence[str], seed: int, control_prefix: str
+                ) -> Tuple[List[np.ndarray], List[np.ndarray]]:
+    """Every row's own guide indices and one bootstrap draw of them (:func:`guide_bootstrap_profiles`).
+
+    :param names: the row names.
+    :param guide_genes: each guide's gene.
+    :param seed: the generator seed; genes draw in row order.
+    :param control_prefix: rows named with it (or ``NTpseudo``) are controls and draw nothing.
+    :returns: ``(groups, drawn)``, one integer array per row each.
+    """
     names = np.asarray(names).astype(str)
     groups = _guide_groups(names, guide_genes, _is_control_row(names, control_prefix))
     rng = np.random.default_rng(seed)
     drawn = [rng.choice(ix, len(ix), replace=True) if len(ix) else ix for ix in groups]
-    return _guide_shift(rows, groups, drawn, guide_rows, guide_cells)
+    return groups, drawn
 
 
 def _guide_groups(names: Sequence[str], guide_genes: Sequence[str],
@@ -3198,7 +3212,14 @@ def _guide_inputs(settings: Mapping[str, Any], genes: Optional[pd.DataFrame], gu
     partition without the rounding), and every draw moves the genes within
     that space. ``ops_consensus_space`` ``'refit'`` keeps the behaviour
     before it: the raw profile columns are drawn and every draw is embedded
-    again as the evaluate phase embeds them.
+    again as the evaluate phase embeds them. Weighted profile columns
+    (``w_*``, ``ops_profile_weighting``) are already standardised, embedded
+    and weighted, so both spaces keep them as they are
+    (:func:`spacr.ops_reference.gene_space`); with ``ops_guide_efficacy``
+    ``'jacks_blend'`` the rows clustered are the blend
+    ``Z/|Z| + M/|M|`` of
+    :func:`spacr.gene_measurement_compare.guide_efficacy_profiles`, and
+    every bootstrap fits ``M`` again on the drawn guides.
 
     :raises ValueError: when no rows or no guide rows are available, a
         listed gene is not a row, or ``ops_consensus_space`` is unknown.
@@ -3213,6 +3234,9 @@ def _guide_inputs(settings: Mapping[str, Any], genes: Optional[pd.DataFrame], gu
     transform = None
     source = settings.get("ops_cluster_rows")
     guide_source = settings.get("ops_consensus_guides")
+    efficacy = str(settings.get("ops_guide_efficacy") or "").strip().lower() or None
+    if efficacy not in (None, "jacks_blend"):
+        raise ValueError(f"ops_guide_efficacy must be empty or jacks_blend; got {efficacy!r}")
     if source:
         table = read_table(str(source), canonicalise=False, report=None)
         names, rows = _sweep_rows_from_table(table)
@@ -3226,9 +3250,13 @@ def _guide_inputs(settings: Mapping[str, Any], genes: Optional[pd.DataFrame], gu
         if guides is None:
             raise ValueError("guide-bootstrap consensus needs the guide rows: set ops_consensus_guides (gene, "
                              "n_cells and the profile's columns) or run the profile phase first")
+        if efficacy and not ops_reference.weighted_columns(columns):
+            raise ValueError("ops_guide_efficacy runs in the weighted space; set ops_profile_weighting "
+                             "to contrastive_wiener")
         if space == "refit":
             names, rows = kept["gene"].astype(str).to_numpy(), kept[columns].to_numpy(float)
-            transform = ops_reference.embed_gene_profiles
+            if not ops_reference.weighted_columns(columns):
+                transform = ops_reference.embed_gene_profiles
         else:
             hybrid, guides = ops_reference.hybrid_profile_rows(kept.reset_index(drop=True), guides, columns)
             columns = [c for c in hybrid.columns if c.startswith("E_")]
@@ -3260,15 +3288,61 @@ def _guide_inputs(settings: Mapping[str, Any], genes: Optional[pd.DataFrame], gu
     position = pd.Series(np.arange(len(names)), index=names).loc[order].to_numpy()
     mask = np.zeros(len(order), bool)
     mask[:len(scored)] = True
-    return {"names": names, "rows": rows, "guide_rows": guides[columns].to_numpy(float),
+    data = {"names": names, "rows": rows, "guide_rows": guides[columns].to_numpy(float),
             "guide_genes": guides["gene"].astype(str).to_numpy(),
             "guide_cells": guides["n_cells"].to_numpy(float), "position": position, "order": np.array(order),
             "mask": mask, "prefix": prefix, "transform": transform}
+    if efficacy and not source:
+        data["efficacy"] = _efficacy_inputs(settings, data)
+    return data
+
+
+def _efficacy_inputs(settings: Mapping[str, Any], data: Mapping[str, Any]) -> Dict[str, Any]:
+    """The ``jacks_blend`` options and every row's efficacy-weighted profile from all its guides.
+
+    The rows from all guides are those of
+    :func:`spacr.gene_measurement_compare.guide_efficacy_profiles`: every
+    row with guide rows of its name (control rows too) is fitted.
+    """
+    from .gene_measurement_compare import efficacy_profile_rows
+
+    iters = int(settings.get("ops_guide_efficacy_iters") or 20)
+    emax = float(settings.get("ops_guide_efficacy_emax") or 1.0)
+    members = pd.Series(data["guide_genes"])
+    members = members.groupby(members).indices
+    groups = [members.get(name) for name in data["names"]]
+    m_rows, _values = efficacy_profile_rows(data["rows"], groups, data["guide_rows"], data["guide_cells"],
+                                            iters=iters, emax=emax)
+    return {"iters": iters, "emax": emax, "m_rows": m_rows}
+
+
+def _efficacy_draw(data: Mapping[str, Any], seed: Optional[int]) -> np.ndarray:
+    """The ``jacks_blend`` rows of one guide bootstrap (the base rows when ``seed`` is None).
+
+    The all-cell profile ``Z`` moves as :func:`guide_bootstrap_profiles`
+    moves it; the efficacy-weighted profile ``M`` of every resampled gene is
+    fitted again on its drawn guides, and the rows are ``Z/|Z| + M/|M|``.
+    """
+    from .gene_measurement_compare import efficacy_blend, efficacy_profile_rows
+
+    options = data["efficacy"]
+    if seed is None:
+        return efficacy_blend(data["rows"], options["m_rows"])
+    groups, drawn = _guide_draw(data["names"], data["guide_genes"], int(seed), data["prefix"])
+    z = _guide_shift(data["rows"], groups, drawn, data["guide_rows"], data["guide_cells"])
+    m_rows, _values = efficacy_profile_rows(z, drawn, data["guide_rows"], data["guide_cells"],
+                                            iters=options["iters"], emax=options["emax"])
+    kept = np.array([len(ix) == 0 for ix in drawn])
+    m_rows[kept] = options["m_rows"][kept]
+    return efficacy_blend(z, m_rows)
 
 
 def _draw(data: Mapping[str, Any], seed: Optional[int], copy: Optional[int] = None, noise: float = 1.7e-3
           ) -> np.ndarray:
     """One guide bootstrap (``seed``; the base rows when None) of the clustered rows, optionally jittered."""
+    if data.get("efficacy") is not None:
+        rows = _efficacy_draw(data, seed)[data["position"]]
+        return rows if copy is None else jitter_rows(rows, copy, noise)
     rows = data["rows"] if seed is None else guide_bootstrap_profiles(
         data["rows"], data["names"], data["guide_rows"], data["guide_genes"], data["guide_cells"], int(seed),
         control_prefix=data["prefix"])

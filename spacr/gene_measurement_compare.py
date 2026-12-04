@@ -2079,6 +2079,43 @@ def _rank_one_efficacy(rows: np.ndarray, weights: np.ndarray, *,
     return m, e, done
 
 
+def efficacy_profile_rows(z: np.ndarray, groups: Sequence[Optional[np.ndarray]],
+                          guide_rows: np.ndarray, guide_cells: np.ndarray, *,
+                          iters: int = 20, emax: float = 1.0
+                          ) -> Tuple[np.ndarray, np.ndarray]:
+    """The efficacy-weighted profile ``M`` of every gene row from its guide rows.
+
+    :param z: the gene rows; a row without guides keeps its own values.
+    :param groups: each gene row's guide indices (None or empty for none);
+        a guide bootstrap passes the drawn indices.
+    :param guide_rows: one row per guide, in the columns of ``z``.
+    :param guide_cells: each guide's cell count.
+    :param iters: the most alternations per gene.
+    :param emax: the cap on an efficacy before rescaling.
+    :returns: ``(m_rows, efficacy)``: ``M`` per gene row and the efficacy
+        of every guide (NaN for a guide no row used).
+    """
+    m_rows = np.array(z, dtype=float, copy=True)
+    efficacy = np.full(len(guide_rows), np.nan)
+    for i, index in enumerate(groups):
+        if index is None or len(index) == 0:
+            continue
+        m_rows[i], e, _done = _rank_one_efficacy(
+            guide_rows[index], guide_cells[index], iters=iters, emax=emax)
+        efficacy[index] = e
+    return m_rows, efficacy
+
+
+def efficacy_blend(z: np.ndarray, m_rows: np.ndarray) -> np.ndarray:
+    """The ``jacks_blend`` rows ``Z/|Z| + M/|M|``.
+
+    :param z: the all-cell gene rows.
+    :param m_rows: the efficacy-weighted rows (:func:`efficacy_profile_rows`).
+    :returns: the blended rows.
+    """
+    return _unit_rows(np.asarray(z, float)) + _unit_rows(np.asarray(m_rows, float))
+
+
 def guide_efficacy_profiles(genes: pd.DataFrame, guides: pd.DataFrame, *,
                             columns: Optional[Sequence[str]] = None,
                             iters: int = 20, emax: float = 1.0
@@ -2119,20 +2156,14 @@ def guide_efficacy_profiles(genes: pd.DataFrame, guides: pd.DataFrame, *,
         raise ValueError(
             "guide efficacy refused: the weighted profiles have fewer than "
             "two directions; run contrastive_weighting first")
-    zg = guides[columns].to_numpy(float)
-    counts = guides["n_cells"].to_numpy(float)
     members = pd.Series(guides["gene"].to_numpy())
     members = members.groupby(members).indices
-    m_rows = z.copy()
-    efficacy = pd.Series(np.nan, index=guides["guide"].to_numpy(), dtype=float)
-    for i, name in enumerate(genes["gene"].to_numpy()):
-        index = members.get(name)
-        if index is None or len(index) == 0:
-            continue
-        m_rows[i], e, _done = _rank_one_efficacy(
-            zg[index], counts[index], iters=iters, emax=emax)
-        efficacy.iloc[index] = e
-    rows = pd.DataFrame(_unit_rows(z) + _unit_rows(m_rows), columns=columns)
+    groups = [members.get(name) for name in genes["gene"].to_numpy()]
+    m_rows, values = efficacy_profile_rows(
+        z, groups, guides[columns].to_numpy(float),
+        guides["n_cells"].to_numpy(float), iters=iters, emax=emax)
+    efficacy = pd.Series(values, index=guides["guide"].to_numpy(), dtype=float)
+    rows = pd.DataFrame(efficacy_blend(z, m_rows), columns=columns)
     rows.insert(0, "gene", genes["gene"].to_numpy())
     rows.insert(1, "n_cells", genes["n_cells"].to_numpy())
     return rows, efficacy

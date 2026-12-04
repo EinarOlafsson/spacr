@@ -641,6 +641,62 @@ class _GeneEmbedding:
         return self.pca.transform((x[:, self.varying] - self.mean) / self.spread)
 
 
+def weighted_columns(columns: Sequence[Any]) -> bool:
+    """True when every profile column is a weighted column (``w_*``).
+
+    :func:`spacr.gene_measurement_compare.contrastive_weighting` writes the
+    ``w_*`` columns after it has standardised and embedded the profile
+    (PCA 99 %) and scaled each direction by its Wiener weight; standardising
+    them again would set every weight back to 1.
+
+    :param columns: the profile columns.
+    :returns: whether the columns are non-empty and all ``w_*``.
+    """
+    columns = list(columns)
+    return bool(columns) and all(str(c).startswith("w_") for c in columns)
+
+
+class _KeptSpace:
+    """The identity embedding of rows that are already in their space (the ``w_*`` columns)."""
+
+    def __init__(self, values):
+        """Keep ``values`` (rows by columns) as ``rows``, double precision."""
+        self.rows = np.array(values, dtype=float, copy=True)
+
+    def transform(self, values) -> np.ndarray:
+        """Other rows of the same columns, unchanged, double precision."""
+        return np.array(values, dtype=float, copy=True)
+
+
+def gene_space(values, columns: Sequence[Any], variance: float = 0.99, seed: int = 0):
+    """The fitted space gene rows are clustered in: their embedding, or the rows themselves when weighted.
+
+    :param values: rows by the profile ``columns``.
+    :param columns: the column names; weighted columns
+        (:func:`weighted_columns`) are kept as they are, any others are
+        embedded as :func:`embed_gene_profiles` embeds them.
+    :param variance: the share of variance the embedding keeps.
+    :param seed: the PCA seed.
+    :returns: an object with ``rows`` (the gene rows in the space) and
+        ``transform`` (other rows of the same columns put in it).
+    """
+    if weighted_columns(columns):
+        return _KeptSpace(values)
+    return _GeneEmbedding(values, variance, seed)
+
+
+def gene_space_rows(values, columns: Sequence[Any], variance: float = 0.99, seed: int = 0) -> np.ndarray:
+    """The gene rows in the space they are clustered in (:func:`gene_space`).
+
+    :param values: rows by the profile ``columns``.
+    :param columns: the column names.
+    :param variance: the share of variance the embedding keeps.
+    :param seed: the PCA seed.
+    :returns: rows by components, double precision.
+    """
+    return gene_space(values, columns, variance, seed).rows
+
+
 def hybrid_profile_rows(genes: pd.DataFrame, guides: Optional[pd.DataFrame] = None,
                         columns: Optional[Sequence[str]] = None, *, variance: float = 0.99, seed: int = 0
                         ) -> Tuple[pd.DataFrame, Optional[pd.DataFrame]]:
@@ -656,6 +712,8 @@ def hybrid_profile_rows(genes: pd.DataFrame, guides: Optional[pd.DataFrame] = No
     fitted transform, so a guide bootstrap
     (:func:`spacr.ops_clusters.guide_bootstrap_profiles`) moves a gene within
     the space it is clustered in, without refitting the embedding per draw.
+    Weighted columns (``w_*``, :func:`weighted_columns`) are already in the
+    embedded space (:func:`gene_space`) and are kept as they are.
 
     :param genes: the gene table: ``gene``, ``n_cells`` and the profile
         columns; every row is embedded (filter on ``n_cells`` first).
@@ -674,7 +732,7 @@ def hybrid_profile_rows(genes: pd.DataFrame, guides: Optional[pd.DataFrame] = No
     if columns is None:
         columns = [c for c in genes.columns if str(c).startswith(("PC_", "w_"))]
     columns = list(columns)
-    fitted = _GeneEmbedding(genes[columns].to_numpy(float), variance, seed)
+    fitted = gene_space(genes[columns].to_numpy(float), columns, variance, seed)
     names = [f"E_{j}" for j in range(fitted.rows.shape[1])]
     rows = pd.DataFrame(fitted.rows, columns=names)
     rows.insert(0, "n_cells", genes["n_cells"].to_numpy())
