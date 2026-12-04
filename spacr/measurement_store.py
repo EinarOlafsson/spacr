@@ -1144,6 +1144,7 @@ class _Session:
 
         self.project = project
         self.store = store.open(project, verify='none')
+        self.store._build_all()
         self.db = self.store._conn
         self.lock = __import__('threading').RLock()
         self.tables = [t for t in self.store.tables()
