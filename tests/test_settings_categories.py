@@ -358,6 +358,8 @@ from spacr.gene_knowledge import _DEFAULTS as GENE_KNOWLEDGE_DEFAULTS  # noqa: E
 KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_replay_cellpose_weights", "ops_reuse_unprovenanced_objects",
     "ops_replay_old_settings",
+    # 1146b: mitotic-call condensation terms (the rule and its per-term z thresholds).
+    "ops_mitotic_rule", "ops_mitotic_term_z",
     # 1033, alpha: the dataset threshold tuner (ops_decode_threshold_mode
     # 'dataset'), in Decoys & auto thresholds.
     "ops_decode_target_fdr", "ops_decode_split_guard", "ops_decode_dataset_weights",
@@ -427,6 +429,11 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_eval_time_split", "ops_eval_covariates", "ops_deterministic_blas", "ops_blas_threads",
     # Per-cell nuisance regression of the profile features (alpha, off).
     "ops_profile_nuisance", "ops_profile_nuisance_fit", "ops_profile_phase_filter",
+    # 1141d, alpha: guide-level TVN of the profile rows (off by default).
+    "ops_profile_guide_tvn", "ops_profile_guide_tvn_whiten_epsilon",
+    # 1141c, alpha: the profile recipe rows as their own settings.
+    "ops_profile_impute", "ops_profile_outlier_filter", "ops_profile_pca_sample",
+    "ops_profile_nt_grouping", "ops_profile_aggregation",
     # NEW SETTINGS (2026-11-09, BMC paper items 898-901 and 909-911, lane E).
     *PREDICTION_DEFAULTS, *TITRATION_DEFAULTS, *TRANSLOCATION_DEFAULTS,
     "timelapse_division_onset", "timelapse_division_onset_ci",

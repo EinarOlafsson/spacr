@@ -2985,7 +2985,10 @@ def signflip_exact(d: Sequence[float], one_sided: bool = False) -> float:
     :returns: the share of the ``2^R`` sign patterns whose mean is at least
         as extreme as the observed mean (every pattern enumerated for
         ``R <= 20``; for more replicates 200,000 random patterns, seed 0);
-        1.0 when every difference is 0.
+        1.0 when every difference is 0. The comparison runs in float64 with a
+        relative tolerance, and the result is never below the exact minimum
+        ``2 / 2^R`` (two-sided) or ``1 / 2^R`` (one-sided), because the observed
+        sign pattern is one of the ``2^R`` patterns.
     """
     d = np.asarray(d, float)
     n = len(d)
@@ -2996,10 +2999,13 @@ def signflip_exact(d: Sequence[float], one_sided: bool = False) -> float:
         signs = _sign_patterns(n)
     else:
         signs = np.random.default_rng(0).choice([-1.0, 1.0], size=(200000, n))
-    means = (signs @ d.astype(np.float32)) / n
+    means = (signs.astype(float) @ d) / n
+    tol = 1e-12 * max(float(np.abs(d).max()), 1e-300)
     if one_sided:
-        return float(np.mean(means >= observed - 1e-12))
-    return float(np.mean(np.abs(means) >= abs(observed) - 1e-12))
+        p = float(np.mean(means >= observed - tol))
+        return max(p, 0.5 ** n)
+    p = float(np.mean(np.abs(means) >= abs(observed) - tol))
+    return max(p, 2.0 * 0.5 ** n)
 
 
 def two_level_ci(differences: np.ndarray, kind: str, reference: Mapping[str, Any], *, draws: int = 2000,

@@ -350,6 +350,9 @@ def stream_originals_to_stack(
     by_field = mapper.by_field()
     written: List[StackFile] = []
 
+    from .raw_integrity import RawLoadProgress
+
+    load_progress = RawLoadProgress(len(by_field), "Make Masks raw read")
     for field_id, recs in by_field.items():
         if getattr(mapper, '_partitioned', False):
             from .cancellation import checkpoint
@@ -397,6 +400,7 @@ def stream_originals_to_stack(
                 raise ValueError(tr("Calibrated segmentation channels must share the same acquired YX shape."))
             planes.append(plane)
 
+        load_progress.advance(paths=[r.original_path for r in recs])
         stack = np.stack(planes, axis=-1)
         if not calibrated:
             stack = stack.astype(np.uint16)

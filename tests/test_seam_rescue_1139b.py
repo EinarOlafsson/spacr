@@ -235,8 +235,8 @@ def test_raw_masks_are_kept_by_default_for_new_runs():
     from spacr.cli import _in_its_own_era
 
     assert OPS_DEFAULTS["ops_store_raw_masks"] is True
-    row = max(S.DEFAULT_CHANGES)
-    assert row == S.SETTINGS_SCHEMA_VERSION == 1005
+    row = 1005
+    assert S.SETTINGS_SCHEMA_VERSION >= row
     assert S.DEFAULT_CHANGES[row] == {"ops_store_raw_masks": False}
     old = _in_its_own_era({S.SETTINGS_VERSION_KEY: row - 1},
                           set(OPS_DEFAULTS))

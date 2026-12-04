@@ -422,6 +422,13 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_profile_wells": None,
     "ops_profile_run": "",
     "ops_profile_recipe": None,
+    "ops_profile_impute": "median",
+    "ops_profile_outlier_filter": "off",
+    "ops_profile_pca_sample": "per_well",
+    "ops_profile_nt_grouping": "pooled",
+    "ops_profile_aggregation": "guide_then_gene",
+    "ops_profile_guide_tvn": False,
+    "ops_profile_guide_tvn_whiten_epsilon": "auto",
     "ops_profile_min_cells": 10,
     "ops_profile_nuisance": [],
     "ops_profile_nuisance_fit": "controls",
@@ -683,7 +690,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_cluster_search_compartments": None,
     "ops_cluster_search_max_largest": 0.10,
     "ops_cluster_search_f1_keep": 0.97,
-    "ops_cluster_search_whiten_epsilon": 0.0,
+    "ops_cluster_search_whiten_epsilon": "auto",
     "ops_cluster_search_max_genes": 20000,
     "ops_cluster_search_budget_minutes": 60,
     "ops_cluster_search_workers": 4,
@@ -1123,7 +1130,14 @@ OPS_TYPES: Dict[str, object] = {
     "ops_profile_cells": (str, dict, type(None)),
     "ops_profile_wells": (list, str, type(None)),
     "ops_profile_run": str,
-    "ops_profile_recipe": (dict, type(None)),
+    "ops_profile_recipe": (dict, str, type(None)),
+    "ops_profile_impute": str,
+    "ops_profile_outlier_filter": str,
+    "ops_profile_pca_sample": str,
+    "ops_profile_nt_grouping": str,
+    "ops_profile_aggregation": str,
+    "ops_profile_guide_tvn": bool,
+    "ops_profile_guide_tvn_whiten_epsilon": (str, float, int),
     "ops_profile_min_cells": int,
     "ops_profile_nuisance": (list, str, type(None)),
     "ops_profile_nuisance_fit": str,
@@ -1385,7 +1399,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_cluster_search_compartments": (str, type(None)),
     "ops_cluster_search_max_largest": (float, int),
     "ops_cluster_search_f1_keep": (float, int),
-    "ops_cluster_search_whiten_epsilon": (float, int),
+    "ops_cluster_search_whiten_epsilon": (str, float, int),
     "ops_cluster_search_max_genes": int,
     "ops_cluster_search_budget_minutes": (float, int),
     "ops_cluster_search_workers": int,
@@ -1736,7 +1750,10 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     ],
     "Profile run": [
         "ops_profile_cells", "ops_profile_wells", "ops_profile_run",
-        "ops_profile_recipe", "ops_profile_min_cells",
+        "ops_profile_recipe", "ops_profile_impute", "ops_profile_outlier_filter",
+        "ops_profile_pca_sample", "ops_profile_nt_grouping", "ops_profile_aggregation",
+        "ops_profile_guide_tvn",
+        "ops_profile_guide_tvn_whiten_epsilon", "ops_profile_min_cells",
         "ops_profile_nuisance", "ops_profile_nuisance_fit", "ops_profile_phase_filter",
         "ops_profile_active_filter", "ops_profile_cell_state",
         "ops_profile_gene_universe", "ops_profile_space", "ops_fusion_blocks",
@@ -3086,15 +3103,50 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "<dst_root>/ops_profile/<name>. Empty uses the plate names. Default ''. "
         "Alpha.",
     "ops_profile_recipe":
-        "(dict or None) - How cells become gene profiles: lof (1 drops the 1% "
-        "intensity outliers), impute ('median' or 'knn'), pca ('c0' per-well "
-        "standardised, or 'brieflow'), agg ('guide' = median of guide medians, "
-        "'gene' = median of all cells, or 'gene_trim' = their 10% trimmed "
-        "mean), nt ('pseudo' = four control guides per pseudo-gene, or "
-        "'barcode') and tvn ('spacr', or 'brieflow' = Brieflow's control "
-        "axes). The Hybrid profile is lof 1, knn, brieflow, gene, barcode, "
-        "brieflow with whitening epsilon 0. Empty is lof 0, median, c0, "
-        "guide, pseudo, spacr. Default None. Alpha.",
+        "(str, dict or None) - A preset of the profile rows: "
+        "'brieflow_aggregate' is Brieflow's recipe (knn, lof_1pct, "
+        "pooled_seed0, per_barcode, cell_to_gene, ops_tvn_whiten_epsilon 0, "
+        "ops_well_statistics legacy); a row you set yourself keeps your "
+        "value. A dict of lof, impute, pca, agg, nt and tvn is the older "
+        "form and overrides the rows it names. Default None. Alpha.",
+    "ops_profile_impute":
+        "(str) - How gaps left after dropping gappy columns and cells are "
+        "filled before the PCA: 'median' (the well's median) or 'knn' (five "
+        "nearest neighbours, as Brieflow). Default median. Alpha.",
+    "ops_profile_outlier_filter":
+        "(str) - 'lof_1pct' drops the 1% of cells a local outlier factor "
+        "finds on the mean channel intensities of each well, as Brieflow; "
+        "'off' keeps every cell. Default off. Alpha.",
+    "ops_profile_pca_sample":
+        "(str) - Which cells the profile PCA is fitted on: 'per_well' (each "
+        "well sampled in proportion, standardised on its own cells) or "
+        "'pooled_seed0' (100,000 pooled cells drawn with seed 0, as "
+        "Brieflow). Default per_well. Alpha.",
+    "ops_profile_nt_grouping":
+        "(str) - Control rows: 'pooled' (four non-targeting guides per "
+        "pseudo-gene) or 'per_barcode' (every non-targeting guide its own "
+        "row, as Brieflow). Default pooled. Alpha.",
+    "ops_profile_aggregation":
+        "(str) - How cells become a gene row: 'guide_then_gene' (median of "
+        "the guide medians), 'cell_to_gene' (median of all of the gene's "
+        "cells, as Brieflow) or 'cell_to_gene_trim' (their 10% trimmed "
+        "mean). Default guide_then_gene. Alpha.",
+    "ops_profile_guide_tvn":
+        "(bool) - After the cell-level TVN and the aggregation, whiten the "
+        "guide and gene profiles once more on the non-targeting GUIDE "
+        "profiles, the same whitening the cluster search uses. With the "
+        "'guide' aggregation a gene is then the median of its whitened "
+        "guides. Off keeps the profiles as they are. Not part of "
+        "Brieflow's recipe. Default False. Alpha.",
+    "ops_profile_guide_tvn_whiten_epsilon":
+        "(str or float) - Added to the control variances of the "
+        "guide-level whitening (ops_profile_guide_tvn). 'auto' chooses it "
+        "and the number of directions kept from data, exactly as "
+        "ops_cluster_search_whiten_epsilon 'auto' does (known CORUM and "
+        "STRING partners of the development genes, the least regularised "
+        "setting as good as the best), and takes 3 with every direction "
+        "when the reference folder is missing. A number keeps every "
+        "direction. Default 'auto'. Alpha.",
     "ops_profile_min_cells":
         "(int) - Genes and pseudo-genes with this many cells or fewer are left "
         "out of the profile table and the metrics; raising it drops weakly "
@@ -5374,9 +5426,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(float) - Guard: a set whose development F1 is below this share of "
         "the default set's cannot be chosen. Default 0.97. Alpha.",
     "ops_cluster_search_whiten_epsilon":
-        "(float) - Added to the control variances when the gene profiles "
-        "are whitened for the search; 0 is Brieflow. Not the cell-level "
-        "ops_tvn_whiten_epsilon. Default 0.0. Alpha.",
+        "(str or float) - Added to the control variances when the gene "
+        "profiles are whitened for the search; 0 is Brieflow. 'auto' tries "
+        "0, 0.3, 1, 3 and 10 with 4 component caps and keeps the least "
+        "regularised one that finds known partners (CORUM, STRING) on the "
+        "development genes as well as the best does; the choice is saved in "
+        "chosen.json and whitening_grid.csv. Not the cell-level "
+        "ops_tvn_whiten_epsilon. Default 'auto' since settings schema 1006 "
+        "(item 1141b); files stamped before keep 0.0. Alpha.",
     "ops_cluster_search_max_genes":
         "(int) - Above this many genes the search runs on a sample (genes "
         "with known partners first) and only the chosen set is re-run on all "
