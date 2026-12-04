@@ -312,11 +312,22 @@ def _writer_options(schema) -> Dict[str, Any]:
 
 
 def _arrow_table(frame):
-    """``frame`` as a pyarrow Table without its index."""
+    """``frame`` as a pyarrow Table without its index.
+
+    pandas 3 string columns convert to ``large_string``; they are cast to
+    ``string``, the type pandas 2 gives and DuckDB returns, so a part's
+    schema does not depend on the pandas version and every read path of
+    the store returns the same types.
+    """
     pa = _require("pyarrow")
     if isinstance(frame, pa.Table):
         return frame
-    return pa.Table.from_pandas(frame, preserve_index=False)
+    table = pa.Table.from_pandas(frame, preserve_index=False)
+    if any(pa.types.is_large_string(f.type) for f in table.schema):
+        table = table.cast(pa.schema([
+            f.with_type(pa.string()) if pa.types.is_large_string(f.type)
+            else f for f in table.schema], metadata=table.schema.metadata))
+    return table
 
 
 def _sorted_order(table, sort_by: Sequence[str]) -> np.ndarray:
