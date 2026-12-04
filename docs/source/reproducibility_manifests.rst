@@ -282,6 +282,47 @@ default after a higher-numbered item takes the next free number:
   centre, so registration error between copies could pick a farther field)
   and reproduce their owners. Numbers 966 to 969 belong to other items.
 
+- 1155 (item 1139h, the re-own writes the store; a format change, no default
+  changes): ``spacr store reown-fields <run folder>`` (not ``--dry-run``)
+  writes each well's store tables ``cell``, ``nucleus``, ``cytoplasm`` (and
+  ``cell_wide``) again through the one store writer ``ph_tables`` uses, so
+  every store reader sees the new owners and the rescued cells, and no longer
+  the merged or excluded copies. Those tables, the ``merge`` links and the
+  aggregate's ``ops_cells_<plate>`` carry the ownership provenance after their
+  key columns: ``owner_status``, and for a rescued cell ``rescue_source_field``
+  (INTEGER), ``rescue_source_label`` (uint32) and ``rescue_clipped_fraction``
+  (float32). The per-copy ``ops_phenotype_cells_<well>.parquet`` is an
+  internal input only, to be folded into item 1138's one-copy plan (1138d).
+  A dry run writes nothing.
+
+- 1154 (item 1148, one key vocabulary in every store table; a format change,
+  no default changes): ``object_key`` is the integer key of one object in
+  every object table and in ``crop_index``; ``object_id`` is the integer OPS
+  sequencing id wherever it occurs (``ops_object_id`` in the crop index
+  before); the text crop key is ``crop_key`` (``object_id`` in the crop index
+  and crop sets before); every table with ``fieldID`` also holds the INTEGER
+  ``field``. A store written before reads under these names through the
+  store read alias (nothing on disk is rewritten); the legacy
+  ``ssCell_Crops`` view keeps its old shape. The store view
+  ``cell_nucleus`` (``spacr.store.OBJECT_JOIN``) gives every cell with its
+  nucleus and cytoplasm features in one row, joined 1:1 on ``plate``,
+  ``field`` and ``object_key``: ``store.open(project).cell_nucleus()``.
+
+- 1153 (item 1138, OPS masks inside the image field): the setting
+  ``ops_ph_store_layout`` is retired. Every run keeps its phenotype masks as
+  labels of the image field in ``fov.ome.zarr`` (``labels/nucleus``,
+  ``labels/cell``, ``labels/nucleus_raw``, ``labels/cell_raw``), written by the
+  Make Masks label writer. A file stamped before 1153 records the layout it
+  asked for as the record-only ``_meta_ph_store_layout``; masks made in the
+  ``'split'`` (``<well>/phenotype_masks``) or ``'plate'`` layout are still
+  found and read where they are, field by field.
+
+- 1152 (item 1152, the ring owner): ``ops_ring_owner`` is off, where it was
+  on from 998. The sweep arm without ring ownership won on every error
+  measure (figure D25); every other ring setting is unchanged (the margin
+  stays 2 px). Files stamped 998 to 1151 keep the owner on and reproduce
+  their calls.
+
 - 1006 (item 1141b, the cluster-search whitening):
   ``ops_cluster_search_whiten_epsilon`` is ``'auto'``: the search tries
   whiten_epsilon 0, 0.3, 1, 3 and 10 with four component caps and keeps the
@@ -307,41 +348,6 @@ default after a higher-numbered item takes the next free number:
   1004 read ``'linked'`` as ``'linked_970'`` and reproduce their owners.
   ``spacr store reown-fields <run folder> [--dry-run]`` rebuilds the
   ownership tables of a finished run from its stored copies.
-
-- 1153 (item 1139h, the re-own writes the store; a format change, no default
-  changes): ``spacr store reown-fields <run folder>`` (not ``--dry-run``)
-  writes each well's store tables ``cell``, ``nucleus``, ``cytoplasm`` (and
-  ``cell_wide``) again through the one store writer ``ph_tables`` uses, so
-  every store reader sees the new owners and the rescued cells, and no longer
-  the merged or excluded copies. Those tables, the ``merge`` links and the
-  aggregate's ``ops_cells_<plate>`` carry the ownership provenance after their
-  key columns: ``owner_status``, and for a rescued cell ``rescue_source_field``
-  (INTEGER), ``rescue_source_label`` (uint32) and ``rescue_clipped_fraction``
-  (float32). The per-copy ``ops_phenotype_cells_<well>.parquet`` is an
-  internal input only, to be folded into item 1138's one-copy plan (1138d).
-  A dry run writes nothing.
-
-- 1008 (item 1148, one key vocabulary in every store table; a format change,
-  no default changes): ``object_key`` is the integer key of one object in
-  every object table and in ``crop_index``; ``object_id`` is the integer OPS
-  sequencing id wherever it occurs (``ops_object_id`` in the crop index
-  before); the text crop key is ``crop_key`` (``object_id`` in the crop index
-  and crop sets before); every table with ``fieldID`` also holds the INTEGER
-  ``field``. A store written before reads under these names through the
-  store read alias (nothing on disk is rewritten); the legacy
-  ``ssCell_Crops`` view keeps its old shape. The store view
-  ``cell_nucleus`` (``spacr.store.OBJECT_JOIN``) gives every cell with its
-  nucleus and cytoplasm features in one row, joined 1:1 on ``plate``,
-  ``field`` and ``object_key``: ``store.open(project).cell_nucleus()``.
-
-- 1007 (item 1138, OPS masks inside the image field): the setting
-  ``ops_ph_store_layout`` is retired. Every run keeps its phenotype masks as
-  labels of the image field in ``fov.ome.zarr`` (``labels/nucleus``,
-  ``labels/cell``, ``labels/nucleus_raw``, ``labels/cell_raw``), written by the
-  Make Masks label writer. A file stamped before 1007 records the layout it
-  asked for as the record-only ``_meta_ph_store_layout``; masks made in the
-  ``'split'`` (``<well>/phenotype_masks``) or ``'plate'`` layout are still
-  found and read where they are, field by field.
 
 - 971 (item 1031, the tile origin): ``ops_tile_origin`` is now ``'paste'``.
   The composite pastes each sequencing tile at a whole pixel, so the nuclei

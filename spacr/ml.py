@@ -10158,8 +10158,9 @@ def annotation_sample(df, n, seed=0, strata=None) -> pd.DataFrame:
     if len(sample) < n:
         rest = df.drop(sample.index)
         share = int(math.ceil((n - len(sample)) / max(1, first.nunique())))
-        extra = rest.groupby(first.loc[rest.index], group_keys=False).apply(
-            lambda g: g.sample(min(len(g), share), random_state=seed + 1))
+        # iterate the groups: pandas 3 drops the grouping column inside groupby.apply
+        extra = pd.concat([g.sample(min(len(g), share), random_state=seed + 1)
+                           for _, g in rest.groupby(first.loc[rest.index])])
         sample = pd.concat([sample, extra])
     return sample.sample(frac=1, random_state=seed + 2).head(int(n))
 

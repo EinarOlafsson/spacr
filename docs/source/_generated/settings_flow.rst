@@ -64520,7 +64520,7 @@ Read by ``ops_defaults``.
 ops_ph_merged_export
 --------------------
 
-(bool) - Also write the merged folder of field images from the fov.ome.zarr of the run, for tools that read it. Off by default, because the store already holds the same pixels. A well segmented before schema 1007 in the older per-well layout always writes the merged folder. Saved settings from before schema 1001 retain True. Alpha.
+(bool) - Also write the merged folder of field images from the fov.ome.zarr of the run, for tools that read it. Off by default, because the store already holds the same pixels. A well segmented before schema 1153 in the older per-well layout always writes the merged folder. Saved settings from before schema 1001 retain True. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -81562,7 +81562,7 @@ Read by ``ops_defaults``.
 ops_ring_owner
 --------------
 
-(bool) - Call more nuclei: an owned nucleus with no read in its core may take up to ops_ring_max_reads exact reads from the ring around it (ops_ring_min_px to ops_ring_max_px) when the next nucleus is at least ops_ring_margin_px farther and the SBS cell label at the read is that nucleus. Admitted reads vote as reads at the footprint edge. Needs ops_read_assignment 'nucleus_reach' and the SBS cells unless ops_ring_require_cell_label is False; otherwise the run decodes without it and says so. Settings saved before schema 998 keep it off. Default True. Alpha.
+(bool) - Call more nuclei: an owned nucleus with no read in its core may take up to ops_ring_max_reads exact reads from the ring around it (ops_ring_min_px to ops_ring_max_px) when the next nucleus is at least ops_ring_margin_px farther and the SBS cell label at the read is that nucleus. Admitted reads vote as reads at the footprint edge. Needs ops_read_assignment 'nucleus_reach' and the SBS cells unless ops_ring_require_cell_label is False; otherwise the run decodes without it and says so. Off is the default since 1152: the sweep arm without ring ownership won on every error measure. On = the earlier behaviour (settings saved before 1152 and from 998 on keep it on). Default False. Alpha.
 
 | :py:func:`~spacr.cpg_full.prefix_decode`
 |     :py:func:`~spacr.ops_prefix.run_prefix_decode` **-- reads it**

@@ -2571,7 +2571,7 @@ class Store:
         """Read every table under the one key vocabulary of item 1148, whatever wrote it.
 
         THE READ ALIAS of :data:`CANONICAL_KEYS`. A part written before
-        schema 1008 is answered as a new one would be:
+        schema 1154 is answered as a new one would be:
 
         * a table with ``fieldID`` (``'f3'``) gets ``field`` (``3``,
           INTEGER) where its parts lack it;
@@ -3293,7 +3293,7 @@ class Store:
         if self.legacy is None:
             self._build([table])
         if table in getattr(self, "_aliased", ()):
-            return None  # item 1148: parts written before 1008 are read through the alias
+            return None  # item 1148: parts written before 1154 are read through the alias
         if (self.legacy or keys not in self._views or table not in self._tables
                 or (isinstance(where, str) and where.lstrip().lower(
                 ).startswith(("select", "with")))):
@@ -4523,14 +4523,14 @@ def _legacy_ident(name: str, table_columns: Sequence[str] = ()) -> str:
 #: The name older readers use for the crop index; a view of ``crop_index`` (item 1084).
 CROP_ALIAS = "ssCell_Crops"
 
-#: ONE NAME, ONE KEY, ONE TYPE in every table (item 1148, schema 1008):
+#: ONE NAME, ONE KEY, ONE TYPE in every table (item 1148, schema 1154):
 #: ``object_key`` is the integer that names one object (row, column,
 #: field and label, :func:`spacr.ops_run_infra.integer_cell_key`) in every
 #: object table and in ``crop_index`` -- the key tables join on;
 #: ``object_id`` is the integer OPS sequencing object id wherever it occurs
 #: (null when an object has none, as every Measure crop);
 #: ``crop_key`` is the text key of one crop (``crop_index`` and crop sets
-#: only; it was ``object_id`` there before 1008); ``field`` is the field
+#: only; it was ``object_id`` there before 1154); ``field`` is the field
 #: number, an INTEGER, in every table (``fieldID`` stays the text label
 #: ``'f<n>'`` of the Measure name grammar, not a key).
 CANONICAL_KEYS = {"object_key": "BIGINT", "object_id": "BIGINT",

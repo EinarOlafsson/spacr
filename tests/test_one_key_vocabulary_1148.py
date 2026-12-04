@@ -6,14 +6,14 @@ being ``ops_object_id``), and the field was ``fieldID`` ``'f0'`` in the
 tables but ``field`` ``0`` in ``crop_index``, so a join of a table to the
 crop index on ``object_id`` returned nothing.
 
-Now (schema 1008, :data:`spacr.store.CANONICAL_KEYS`): ``object_key``
+Now (schema 1154, :data:`spacr.store.CANONICAL_KEYS`): ``object_key``
 (BIGINT) names one object in every object table and in ``crop_index``;
 ``object_id`` is the BIGINT sequencing id wherever it occurs; ``crop_key``
 (VARCHAR) is the crop key; ``field`` is INTEGER in every table. A small
 store is built through the OPS writers and another through the Measure
 writers, and every object table joins ``crop_index`` on
 ``(plate, field, object_key)`` with matches. A store written before
-1008 reads under the same names through the store read alias.
+1154 reads under the same names through the store read alias.
 """
 from __future__ import annotations
 
@@ -188,7 +188,7 @@ def test_a_store_written_before_1008_reads_under_the_new_names(tmp_path):
             else:
                 writer.append(frame)
     store.register(str(project))
-    # Rewrite the cell part without its field column, as written before 1008.
+    # Rewrite the cell part without its field column, as written before 1154.
     import pyarrow.parquet as pq
 
     for here, _dirs, names in os.walk(project / "tables" / "cell"):
