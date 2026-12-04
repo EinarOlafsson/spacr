@@ -2779,10 +2779,6 @@ DEFAULT_CHANGES = {
     1001: {'ops_ph_store_layout': 'split', 'ops_ph_merged_export': True},
     1002: {'ops_max_failed_field_share': 1.0},
     1003: {'ops_fdr_scale': 1.268, '_meta_prefix_fdr_scale': 1.0},
-    # Item 1137/1137b (row 1004): the default is 'nucleus_linked' (owner = field nearest the mean of the uncut
-    # NUCLEUS copies), ties (to 1e-6 px) to the lowest field, owner_fallback and owner_status written (cells cut in
-    # every field stay unowned); files stamped below get 'linked', read as
-    # 'linked_970' (VALUE_MEANING_CHANGES), and files below 970 keep 'per_copy' from row 970.
     1004: {'ops_cross_field_owner_centroid': 'linked'},
 }
 _DEFAULT_CHANGE_EARLIER = {

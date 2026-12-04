@@ -1324,9 +1324,6 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
 
     rule = _field_owner_rule(rule)
     centroid = _field_owner_centroid(centroid)
-    # Item 1137b: every column this function derives is computed here from
-    # the copies, never carried over from a table given back to it (the
-    # re-own command reads an ownership table that already holds them).
     cells = cells.reset_index(drop=True).drop(
         columns=[c for c in _DERIVED_OWNER_COLUMNS if c in cells])
     index = pd.Series(np.arange(len(cells)), index=pd.MultiIndex.from_arrays(
@@ -1366,8 +1363,6 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
             cells["nearest_field"] = nearest
         eligible = np.asarray(cells["whole"], bool)
         if centroid in _STATUS_CENTROIDS:
-            # Item 1137: equal distances up to float rounding are a tie, to
-            # the lowest field; a NaN distance ranks last, never first.
             distance = np.round(np.asarray(distance, float), 6)
             distance = np.where(np.isfinite(distance), distance, np.inf)
         rank["key"] = distance
@@ -1389,8 +1384,6 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
         single = cells["n_copies"].to_numpy() == 1
         status = np.where(
             owned, "owned", np.where(single, "cut_single", "cut_everywhere"))
-        # Item 1139 (stage A, catch only): an owned cell whose owner is not
-        # the field nearest its linked centroid is flagged, owner unchanged.
         nearest = cells["nearest_field"].to_numpy(np.int64)
         missed = cells["owner_fallback"].to_numpy(bool) & (nearest >= 0)
         held = pd.MultiIndex.from_arrays(

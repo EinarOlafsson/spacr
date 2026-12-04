@@ -14908,7 +14908,6 @@ def _ph_cellless_probe(destination: str, plate: str, well: str,
         local = _ph_to_field(np.asarray(points, float).reshape(-1, 2),
                              transforms[int(site)])
         reach = int(np.ceil(radius))
-        # Without raw masks a dropped nucleus leaves no trace: undecided.
         found = np.full(len(local), False if raw else None, object)
         for index, (row, col) in enumerate(local):
             if not (np.isfinite(row) and np.isfinite(col)):
@@ -14926,8 +14925,6 @@ def _ph_cellless_probe(destination: str, plate: str, well: str,
             label = window[yy[gap.argmin()], xx[gap.argmin()]]
             body = nuclei == label
             alone = float((cells[body] > 0).mean()) < 0.5
-            # From paired masks a paired nucleus near the point may be a
-            # neighbour's while this cell's was dropped: only True decides.
             found[index] = True if alone else (False if raw else None)
         return found
 
@@ -15095,9 +15092,6 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
         if len(plates) != 1:
             raise ValueError(f"{path} holds {len(plates)} plates; expected 1")
         plate = str(plates[0])
-        # Only the measured copies are read back; every derived column
-        # (centre_distance_px, nearest_field, the owners) is recomputed by
-        # _assign_field_owners from the chosen centroid (item 1137b).
         copies = stored[["site", "label", "area", "well_y", "well_x",
                          "touches_field_edge"]].copy()
         copies["whole"] = ~_ph_touches_edge(copies["touches_field_edge"])
@@ -15140,8 +15134,6 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
             _ph_field_record_transform(r),
             (int(r["field_height"]), int(r["field_width"])))
             for r in placed.to_dict("records") if int(r["site"]) in sites}
-        # Item 1139: the nearest field may hold no copy, so every placed
-        # field's transform is kept for the cellless-nucleus probe.
         transforms = {int(r["site"]): _ph_field_record_transform(r)
                       for r in placed.to_dict("records")}
         missing = sites - set(centres)
