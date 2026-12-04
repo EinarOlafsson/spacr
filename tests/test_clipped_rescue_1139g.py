@@ -140,3 +140,62 @@ def test_the_tool_clips_the_asked_share_and_finds_the_crossing():
                               np.array([0.0, 0.075, 0.15, 0.25, 1.0]))
     assert [r["cells"] for r in rows] == [1, 1, 1, 1]
     assert cut == pytest.approx(0.15)
+
+
+def test_the_tool_reads_cells_from_the_store_and_the_copies_it_lacks(tmp_path):
+    import pandas as pd
+
+    from spacr import store
+
+    tool = _tool()
+    run = tmp_path / "run"
+    run.mkdir()
+    store.write_table(str(run), "cell", pd.DataFrame({
+        "plate": "P1", "well": "A1", "fieldID": ["f0", "f1"],
+        "object_label": [1, 2], "object_key": [1, 2],
+        "cell_area": [100.0, 90.0]}), plate="P1", well="A1")
+    store.register(str(run))
+    pd.DataFrame({"site": [0, 1, 0], "label": [1, 2, 7],
+                  "cell_area": [555.0, 555.0, 80.0],
+                  "rescue_source_field": pd.array([None, 0, None], "Int64"),
+                  "rescue_source_label": pd.array([None, 7, None], "Int64")}
+                 ).to_parquet(ops_engine._ph_cells_path(str(run), "A1"))
+    cells, sources = tool.read_cells(str(run), "A1", "P1")
+    assert sources == {"store": 2, "per_copy_table": 1}
+    rows = cells.set_index(["site", "label"])
+    assert rows.loc[(0, 1), "cell_area"] == 100.0, "the store wins"
+    assert rows.loc[(0, 7), "cell_area"] == 80.0, "a copy the store lacks"
+    assert int(rows.loc[(1, 2), "rescue_source_label"]) == 7
+
+
+def test_simulate_reads_each_sampled_field_once_without_a_stage(tmp_path,
+                                                                monkeypatch):
+    from tests.seam_well_1139d import build
+
+    tool = _tool()
+    root = tmp_path / "run"
+    settings = build(root, rows=1, cols=2, side=300, step=240)[0]
+    channels = ops_engine._ph_channels(settings)
+    reads = []
+
+    def read_field(files, wanted, unreadable, secondary=None):
+        """A synthetic stack, counted."""
+        reads.append(files["tile"])
+        rng = np.random.default_rng(len(reads))
+        return rng.uniform(100, 200, (300, 300, len(wanted))).astype(
+            np.float32)
+
+    monkeypatch.setattr(ops_engine, "_ph_rescue_files",
+                        lambda s, d, w: {0: {"tile": "a"}, 1: {"tile": "b"}})
+    monkeypatch.setattr(ops_engine, "_ph_read_field", read_field)
+    work = tmp_path / "work"
+    work.mkdir()
+    points, columns = tool.simulate(str(root), "A1", "P1", settings, None,
+                                    per_field=6, seed=0, workdir=str(work),
+                                    fields=1)
+    assert len(reads) == 1
+    assert "cell_area" in columns and len(points)
+    by_set = points.groupby("fraction_set")["clipped_fraction"].median()
+    assert by_set.loc[0.3] == pytest.approx(0.3, abs=0.06)
+    assert not list(work.glob("*.npy")), "the read stack is removed"
+    assert channels

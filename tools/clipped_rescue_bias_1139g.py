@@ -20,13 +20,24 @@ Two sources of clipped cells:
 ``--simulate``
     normal whole cells of the run, clipped by a straight cut that removes a
     chosen fraction of the cell (and of its nucleus), each measured by
-    spaCR's phenotype measurement against the same cell unclipped. Needs
-    each field's image stack as ``<stage>/site-<n>.npy`` (the stack
-    ``ops_ph_stage_dir`` stages).
+    spaCR's phenotype measurement against the same cell unclipped. Each
+    sampled field (``--fields N`` of them, chosen with ``--seed``) is read
+    once from the run's phenotype source as the pipeline reads it
+    (``ops_engine._ph_rescue_files`` for the tiles, ``_ph_read_field`` for
+    the stack, the reader the field stager uses); ``--stage`` (a folder of
+    ``site-<n>.npy`` stacks) is an optional fast path.
+
+CELL FEATURES are read by :func:`read_cells`: the run's measurement store
+(``spacr.store.read_frame`` on the ``cell`` table, as Measure and OPS read
+it). The store holds only owned whole cells and no rescue provenance, so
+the copies it lacks (non-owner copies for the yardstick, rescue sources,
+rescue provenance) come from the run's per-copy table
+``ops_phenotype_cells_<well>.parquet`` when it is there; the summary counts
+the rows taken from each.
 ``--rescues CSV`` (or the run's own rescued rows)
     the real rescues of a run measured with their clip, each against its
     whole source copy, with the clipped fraction from the CSV column
-    ``clipped_fraction`` (or ``rescue_clipped_fraction``) when there is
+    ``clipped_fraction`` (or ``clipped_frac`` or ``rescue_clipped_fraction``) when there is
     one, else ``1 - rescued area / source area``. The CSV needs the
     rescued copy as ``site,label`` (or ``rescued_site,rescued_label``).
 
@@ -74,6 +85,54 @@ def cell_error(first, second) -> np.ndarray:
     return np.nanmedian(rel, axis=1)
 
 
+def read_cells(run, well, plate):
+    """Per-copy cell features of one well: ``(table, sources)``.
+
+    The store's ``cell`` table first (``site`` from ``fieldID``, ``label``
+    from ``object_label``); then the copies it does not hold, and the
+    ``rescue_source_*`` columns, from ``ops_phenotype_cells_<well>.parquet``
+    when the run has it. ``sources`` counts the rows from each.
+    """
+    import pandas as pd
+
+    from spacr import ops_engine as E
+    from spacr import store
+
+    parts, sources = [], {"store": 0, "per_copy_table": 0}
+    try:
+        project = store.shared(run)
+        stored = store.read_frame(project, table="cell",
+                                  where="plate = ? AND well = ?",
+                                  params=[plate, well])
+    except Exception as error:
+        stored = None
+        print(f"no store cell table read ({type(error).__name__}: {error})")
+    if stored is not None and len(stored):
+        stored = stored.assign(
+            site=stored["fieldID"].astype(str).str.lstrip("f").astype(int),
+            label=stored["object_label"].astype(int))
+        parts.append(stored)
+        sources["store"] = int(len(stored))
+    path = E._ph_cells_path(run, well)
+    if os.path.isfile(path):
+        copies = pd.read_parquet(path)
+        if parts:
+            held = pd.MultiIndex.from_frame(parts[0][["site", "label"]])
+            keys = pd.MultiIndex.from_frame(copies[["site", "label"]])
+            extra = [c for c in copies.columns if c.startswith("rescue_source")]
+            if extra:
+                parts[0] = parts[0].merge(
+                    copies[["site", "label", *extra]], on=["site", "label"],
+                    how="left")
+            copies = copies[~keys.isin(held)]
+        parts.append(copies)
+        sources["per_copy_table"] = int(len(copies))
+    if not parts:
+        raise SystemExit(f"{run}: no cell rows for {plate}/{well} in the store "
+                         f"or in {path}")
+    return pd.concat(parts, ignore_index=True), sources
+
+
 def yardstick(run, well, cells_table, columns):
     """Per-pair error of normal cells measured whole in two fields."""
     import pandas as pd
@@ -115,8 +174,13 @@ def half_plane_clip(mask, fraction, angle):
     return keep, (direction, threshold)
 
 
-def simulate(run, well, plate, settings, stage, per_field, seed, workdir):
-    """Measure normal whole cells clipped by each of :data:`FRACTIONS`."""
+def simulate(run, well, plate, settings, stage, per_field, seed, workdir,
+             fields=None):
+    """Measure normal whole cells clipped by each of :data:`FRACTIONS`.
+
+    ``fields``: how many fields to sample (``seed``), all when None. A
+    field is read from ``stage`` when it holds ``site-<n>.npy``, else from
+    the run's phenotype source with ``_ph_read_field``."""
     import pandas as pd
 
     from spacr import ops_engine as E
@@ -129,10 +193,28 @@ def simulate(run, well, plate, settings, stage, per_field, seed, workdir):
     owners = pd.read_parquet(E._ph_cross_field_path(run, well))
     rows = []
     rng = np.random.default_rng(seed)
-    for site in sorted(paths):
-        staged = os.path.join(stage, f"site-{site}.npy")
-        if not os.path.isfile(staged):
-            continue
+    files = {} if stage else E._ph_rescue_files(settings, run, well)
+    sites = sorted(s for s in paths
+                   if (stage and os.path.isfile(os.path.join(
+                       stage, f"site-{s}.npy"))) or s in files)
+    if fields is not None and len(sites) > fields:
+        sites = sorted(int(s) for s in rng.choice(sites, fields,
+                                                  replace=False))
+    if not sites:
+        raise SystemExit("no field has both masks and images: set "
+                         "phenotype_source in the settings or give --stage")
+    for site in sites:
+        staged = os.path.join(stage, f"site-{site}.npy") if stage else None
+        read_here = None
+        if staged is None or not os.path.isfile(staged):
+            unreadable = []
+            stack = E._ph_read_field(files[site], channels, unreadable)
+            if stack is None:
+                print(f"simulate: field {site} unreadable: {unreadable[:2]}")
+                continue
+            staged = read_here = os.path.join(workdir, f"site-{site}.npy")
+            np.save(staged, stack)
+            del stack
         masks = E._ph_read_labels(paths[site], ("cells", "nuclei"))
         cells = E._ph_plane(masks["cells"]).astype(np.int32)
         nuclei = E._ph_plane(masks["nuclei"]).astype(np.int32)
@@ -180,6 +262,8 @@ def simulate(run, well, plate, settings, stage, per_field, seed, workdir):
             rows.append(table)
             print(f"simulate: field {site} fraction {fraction:.2f}: "
                   f"{len(table)} cells", flush=True)
+        if read_here:
+            os.remove(read_here)
     measured = pd.concat(rows, ignore_index=True)
     columns = core_columns(measured.columns, channels)
     base = measured[measured["fraction"] == 0].set_index(["site", "label"])
@@ -217,7 +301,8 @@ def real_rescues(run, well, cells_table, columns, listing):
                              f"rescued_label); has {list(chosen.columns)}")
         key = chosen[[site, label]].astype(int).set_axis(["site", "label"],
                                                          axis=1)
-        for name in ("clipped_fraction", "rescue_clipped_fraction"):
+        for name in ("clipped_fraction", "clipped_frac",
+                     "rescue_clipped_fraction"):
             if name in names:
                 key["listed_fraction"] = chosen[names[name]].astype(float)
         rescued = rescued.merge(key, on=["site", "label"])
@@ -286,6 +371,8 @@ def main(argv=None) -> int:
     parser.add_argument("--stage", default=None,
                         help="folder of site-<n>.npy field stacks")
     parser.add_argument("--per-field", type=int, default=200)
+    parser.add_argument("--fields", type=int, default=None,
+                        help="fields to sample for --simulate (all when unset)")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", default=None)
     args = parser.parse_args(argv)
@@ -301,7 +388,8 @@ def main(argv=None) -> int:
     owners = pd.read_parquet(E._ph_cross_field_path(run, args.well),
                              columns=["plate"])
     plate = str(owners["plate"].dropna().iloc[0])
-    cells_table = pd.read_parquet(E._ph_cells_path(run, args.well))
+    cells_table, sources = read_cells(run, args.well, plate)
+    print(f"cell rows: {sources}")
     channels = E._ph_channels(settings)
     columns = core_columns(cells_table.columns, channels)
     yard = yardstick(run, args.well, cells_table, columns)
@@ -310,11 +398,9 @@ def main(argv=None) -> int:
     if len(real):
         parts.append(real)
     if args.simulate:
-        if not args.stage:
-            raise SystemExit("--simulate needs --stage")
         simulated, sim_columns = simulate(run, args.well, plate, settings,
                                           args.stage, args.per_field,
-                                          args.seed, out)
+                                          args.seed, out, fields=args.fields)
         if sim_columns != columns:
             raise SystemExit(f"core columns differ: {sim_columns} vs {columns}")
         parts.append(simulated)
@@ -325,6 +411,7 @@ def main(argv=None) -> int:
     edges = np.array([0.0, 0.025, 0.075, 0.125, 0.175, 0.225, 0.275, 0.35,
                       0.45, 0.55, 0.65, 1.0])
     summary = {"core_features": columns, "copy_pairs": int(len(yard)),
+               "cell_rows": sources,
                "yardstick_median_error": target,
                "yardstick_quartiles": [float(np.quantile(yard, q))
                                        for q in (0.25, 0.75)]}
