@@ -156,7 +156,7 @@ def _brieflow_reference(folder, plate="P1", min_cells=10, permute=True):
         metadata["batch_values"] = metadata.plate.astype(str) + "_" + metadata.well.astype(str)
         control = metadata.gene_symbol_0 == "nontargeting"
         metadata.loc[control, "gene_symbol_0"] = "nontargeting_" + metadata.loc[control, "cell_barcode_0"]
-        return metadata.reset_index(drop=True), frame.drop(columns=list(frame.columns[:4])).to_numpy()
+        return metadata.reset_index(drop=True), frame.drop(columns=list(frame.columns[:4])).to_numpy(copy=True)
 
     meta_s, x_s = prepare(data.iloc[sample])
     pca = PCA(n_components=0.99).fit(_bf_centerscale_by_batch(x_s, meta_s, "batch_values"))
