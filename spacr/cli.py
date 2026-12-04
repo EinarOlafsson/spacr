@@ -1820,7 +1820,9 @@ def resolve_settings(module: Module, settings_path: Optional[str],
         _report_unknown_keys(from_file, module.validate_key, bool(strict), moved)
         resolved.update(from_file)
     apply_overrides(resolved, overrides, module)
-    if "ops_decode_preset" in resolved:
+    from .settings import _reads_a_preset
+
+    if _reads_a_preset(resolved):
         from .settings import record_explicit_keys
 
         given = set(from_file) if settings_path else set()

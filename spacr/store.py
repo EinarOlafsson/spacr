@@ -2420,6 +2420,7 @@ class Store:
         self._alias_tables: set = set()
         self._described: Dict[str, List[str]] = {}
         self._parts: Dict[str, Any] = {}
+        self._pending: Dict[str, List[Dict[str, Any]]] = {}
         self._column_rows: List[tuple] = []
         self._active: List[tuple] = []
         self._edit_state: Optional[tuple] = None
@@ -2507,21 +2508,12 @@ class Store:
                               if f["kind"] == "parquet"})
         self._described = {}
         self._parts = {}
+        self._pending = {}
         for name in self._views:
             held = [f for f in self._files
                     if f["table_name"] == name and f["kind"] == "parquet"]
-            paths = [os.path.join(self.project, f["path"]) for f in held]
-            if paths:
-                same = _uniform([f.get("schema_digest") for f in held])
-                try:
-                    self._conn.execute(
-                        f"CREATE OR REPLACE VIEW {_ident(name)} AS "
-                        f"SELECT * FROM {_source(paths, uniform=same)}")
-                except Exception as error:
-                    if _gone_path(error) is not None:
-                        raise
-                    _check_files(self.project, held, full=False)
-                    raise
+            if held:
+                self._pending[name] = held
         self._crop_alias()
         self._edit_state = None
         self._labels()
@@ -2538,6 +2530,14 @@ class Store:
         """
         if "crop_index" not in self._views or CROP_ALIAS in self._views:
             return
+        self._pending[CROP_ALIAS] = []
+        self._views = sorted(set(self._views) | {CROP_ALIAS})
+        self._tables[CROP_ALIAS] = dict(self._tables.get(
+            "crop_index", {"sort_by": [], "key_columns": []}))
+        self._alias_tables = {CROP_ALIAS}
+
+    def _make_crop_alias(self) -> None:
+        """Create the ``ssCell_Crops`` view over the built ``crop_index``."""
         held = {r[0] for r in self._conn.execute(
             f"DESCRIBE SELECT * FROM {_ident('crop_index')}").fetchall()}
         renames = ", ".join(f"{_ident(a)} AS {_ident(b)}" for a, b in
@@ -2547,10 +2547,6 @@ class Store:
             f"CREATE OR REPLACE VIEW {_ident(CROP_ALIAS)} AS SELECT *"
             + (f" RENAME ({renames})" if renames else "")
             + f" FROM {_ident('crop_index')}")
-        self._views = sorted(set(self._views) | {CROP_ALIAS})
-        self._tables[CROP_ALIAS] = dict(self._tables.get(
-            "crop_index", {"sort_by": [], "key_columns": []}))
-        self._alias_tables = {CROP_ALIAS}
 
     def _labels(self) -> Dict[str, str]:
         """Rebuild the edit views when the edit log changed since last time.
@@ -2967,6 +2963,45 @@ class Store:
         """The registered files and hashes: one catalog generation (item 1101)."""
         return tuple(sorted((f["path"], f.get("sha256")) for f in self._files))
 
+    def _build(self, names) -> None:
+        """Create the DuckDB views of the tables a read names, on first use.
+
+        Opening a store reads no Parquet footer (item 1149): a table's view,
+        which reads the footers of its files, is made when the table is first
+        queried. A file that is gone raises as it did at open, and a view
+        that fails for another reason checks the table's files first.
+        """
+        if not self._pending or self._duck is None:
+            return
+        for name in list(names):
+            if name.endswith("_labeled"):
+                name = name[:-len("_labeled")]
+            for wanted in (name, _keys_name(name), _rows_name(name)):
+                if wanted not in self._pending:
+                    continue
+                if wanted == CROP_ALIAS:
+                    self._build(["crop_index"])
+                    self._make_crop_alias()
+                    self._pending.pop(wanted, None)
+                    continue
+                held = self._pending[wanted]
+                paths = [os.path.join(self.project, f["path"]) for f in held]
+                same = _uniform([f.get("schema_digest") for f in held])
+                try:
+                    self._conn.execute(
+                        f"CREATE OR REPLACE VIEW {_ident(wanted)} AS "
+                        f"SELECT * FROM {_source(paths, uniform=same)}")
+                except Exception as error:
+                    if _gone_path(error) is not None:
+                        raise
+                    _check_files(self.project, held, full=False)
+                    raise
+                self._pending.pop(wanted, None)
+
+    def _build_all(self) -> None:
+        """Create every view now, for a caller that reads the DuckDB connection itself."""
+        self._build(list(self._pending))
+
     def _touch(self, names) -> None:
         """Quick-check the files of the tables a read touches, once a refresh.
 
@@ -2974,7 +3009,10 @@ class Store:
         files raise :class:`_PartGone`, which a read answers by reading the
         catalog again (item 1101).
         """
-        if self.legacy is not None or getattr(self, "_verify", "none") != "quick":
+        if self.legacy is not None:
+            return
+        self._build(names)
+        if getattr(self, "_verify", "none") != "quick":
             return
         wanted = set()
         for name in names:
@@ -3050,6 +3088,7 @@ class Store:
     def _columns(self, table: str) -> List[str]:
         """The columns of ``table``, read once."""
         if table not in self._described:
+            self._build([table])
             self._described[table] = [row[0] for row in self._conn.execute(
                 f"DESCRIBE SELECT * FROM {_ident(table)}").fetchall()]
         return self._described[table]
@@ -6680,6 +6719,7 @@ def distinct(store: Store, table: str, column: str, *, where=None,
         if column in held and (where is None or (
                 isinstance(where, Mapping) and set(where) <= held)):
             source = keys
+    store._build([source])
     sql = (f"SELECT DISTINCT {_ident(column)} FROM {_ident(source)} WHERE "
            f"{_ident(column)} IS NOT NULL")
     if clause:
@@ -6786,6 +6826,7 @@ def _export_batches(store: Store, table: str, columns, where, params,
                                            chunksize=batch_size):
                 yield _conformed(frame, schema)
         return
+    store._build([table])
     reader = _reader_of(store._conn, sql, held or None, int(batch_size))
     for batch in reader:
         yield _upcast_half(pa.Table.from_batches([batch]))
@@ -7111,6 +7152,7 @@ def _select_rows(store: Store, table: str, columns, *, distinct: bool = False,
     if sqlite:
         with _legacy_reading(store.legacy, store.busy_timeout) as conn:
             return [tuple(row) for row in conn.execute(sql, params).fetchall()]
+    store._build([table])
     result = _upcast_half(_arrow_of(store._conn, sql, params or None))
     columns_ = [result.column(i).to_pylist() for i in range(len(wanted))]
     return [tuple(_python(v) for v in row) for row in zip(*columns_)]

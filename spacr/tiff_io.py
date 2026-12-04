@@ -50,6 +50,35 @@ __all__ = [
 ]
 
 
+def read_every_page(path: TiffPath) -> None:
+    """Decode every page of a TIFF and discard the pixels: a full read check.
+
+    :param path: the TIFF file.
+    :raises Exception: whatever ``tifffile`` raises on a damaged file.
+    """
+    with tifffile.TiffFile(path) as handle:
+        for page in handle.pages:
+            page.asarray()
+
+
+def tiff_data_end(path: TiffPath) -> int:
+    """The end, in bytes, of the furthest strip or tile any page declares.
+
+    Reads the page headers only, not the pixels. A complete file is at
+    least this long; a cut download is shorter.
+
+    :param path: the TIFF file.
+    :returns: the largest ``offset + bytecount`` over every page.
+    :raises Exception: whatever ``tifffile`` raises on an unreadable header.
+    """
+    end = 0
+    with tifffile.TiffFile(path) as handle:
+        for page in handle.pages:
+            for offset, count in zip(page.dataoffsets, page.databytecounts):
+                end = max(end, int(offset) + int(count))
+    return end
+
+
 def _raster_with_axes(path, ext):
     """Read one raster file with the axis order it declares.
 
