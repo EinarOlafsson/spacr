@@ -220,7 +220,8 @@ def test_shrinkage_and_weighting_run_in_the_profile_phase(tmp_path):
     assert record["shrinkage"]["prior_df"] == 4.0
     weighted, weighted_guides, weight_info = T.profile_cell_tables(
         {**base, "ops_profile_weighting": "contrastive_wiener"})
-    want_genes, want_guides, want = contrastive_weighting(genes, guides, pcs, control_prefix="nontargeting")
+    want_genes, want_guides, want = contrastive_weighting(genes, guides, pcs, control_prefix="nontargeting",
+                                                           drop_zero=True)
     pd.testing.assert_frame_equal(weighted, want_genes)
     pd.testing.assert_frame_equal(weighted_guides, want_guides)
     assert weight_info["weighting"] == {"directions_kept": int(want["directions_kept"]),
