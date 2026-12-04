@@ -1962,8 +1962,7 @@ def _profile_weight(genes: pd.DataFrame, guides: pd.DataFrame, pcs: Sequence[str
     """
     from .gene_measurement_compare import contrastive_weighting
 
-    weighted_genes, weighted_guides, info = contrastive_weighting(genes, guides, pcs, control_prefix=prefix,
-                                                                  drop_zero=True)
+    weighted_genes, weighted_guides, info = contrastive_weighting(genes, guides, pcs, control_prefix=prefix)
     record = {"directions_kept": int(info["directions_kept"]), "kbar": float(info["kbar"]),
               "nt_guides": int(info["nt_guides"])}
     return weighted_genes, weighted_guides, record

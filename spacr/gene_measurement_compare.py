@@ -1942,8 +1942,7 @@ def contrastive_weighting(genes: pd.DataFrame, guides: pd.DataFrame,
                           features: Sequence[str], *,
                           control_prefix: str = "nontargeting",
                           min_cells: Optional[int] = 10,
-                          variance: float = 0.99, seed: int = 0,
-                          drop_zero: bool = False
+                          variance: float = 0.99, seed: int = 0
                           ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
     """Weight gene profiles by how far each direction rises above guide noise.
 
@@ -1958,10 +1957,10 @@ def contrastive_weighting(genes: pd.DataFrame, guides: pd.DataFrame,
         first; None keeps every gene.
     :param variance: the share of variance the embedding keeps.
     :param seed: the PCA seed.
-    :param drop_zero: leave out the directions whose weight is 0. The
-        cosine of two rows is the same either way.
     :returns: ``(gene_rows, guide_rows, info)``: ``gene, n_cells, w_0 ...``
-        and ``guide, gene, n_cells, w_0 ...`` in the weighted space, and
+        and ``guide, gene, n_cells, w_0 ...`` in the weighted space (only the
+        directions with a weight above 0; the cosine of two rows is the same
+        with the zero columns), and
         ``lambda``, ``weights``, ``directions_kept``, ``kbar`` and
         ``nt_guides``.
     :raises ValueError: when fewer than two directions have lambda above 1.
@@ -2009,13 +2008,9 @@ def contrastive_weighting(genes: pd.DataFrame, guides: pd.DataFrame,
             f"contrastive weighting refused: only {above} direction(s) have "
             "lambda above 1, so the weighted profiles would be degenerate; "
             "profiles shrunk toward the controls should not be weighted")
-    if drop_zero:
-        kept = weights > 0
-        basis = vectors[:, kept] * weights[kept]
-        z_genes, z_guides = embed.rows @ basis, guide_rows @ basis
-    else:
-        z_genes = (embed.rows @ vectors) * weights
-        z_guides = (guide_rows @ vectors) * weights
+    kept = weights > 0
+    basis = vectors[:, kept] * weights[kept]
+    z_genes, z_guides = embed.rows @ basis, guide_rows @ basis
     columns = [f"w_{j}" for j in range(z_genes.shape[1])]
     out_genes = pd.DataFrame(z_genes, columns=columns)
     out_genes.insert(0, "gene", names)
