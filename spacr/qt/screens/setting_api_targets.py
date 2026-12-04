@@ -851,6 +851,7 @@ SETTING_API_TARGETS = {
     'ops_consensus_min_stability': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_consensus_mode': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_consensus_pairs_search': ('spacr.ops_settings', 'ops_defaults', True),
+    'ops_consensus_resolution': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_consensus_runs': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_consensus_seed': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_consensus_space': ('spacr.ops_settings', 'ops_defaults', True),

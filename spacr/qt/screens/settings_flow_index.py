@@ -1400,6 +1400,7 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'ops_consensus_min_stability',
     'ops_consensus_mode',
     'ops_consensus_pairs_search',
+    'ops_consensus_resolution',
     'ops_consensus_runs',
     'ops_consensus_seed',
     'ops_consensus_space',

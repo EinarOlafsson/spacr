@@ -1042,6 +1042,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_consensus_min_cooc",
     "ops_consensus_force_genes",
     "ops_consensus_min_stability",
+    "ops_consensus_resolution",
     "ops_consensus_match_count",
     "ops_consensus_space",
     "ops_consensus_mode",
