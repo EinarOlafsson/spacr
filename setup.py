@@ -342,8 +342,10 @@ dependencies = [
     # Python 3.10+ line; their named extras remain compatible aliases.
     # pyarrow 21 is the first release with half-float kernels (cast from
     # double, is_finite) that spacr.store's float16 columns use; 14.0.2 to 20
-    # raise ArrowNotImplementedError on every store write.
-    'pyarrow>=21.0.0,<27; python_version >= "3.10"',
+    # raise ArrowNotImplementedError on every store write, and 21 to 24 read
+    # the store's plate/well folders as dictionary partitions that will not
+    # merge with its string key columns (found at the 3.11 floor), so 25.
+    'pyarrow>=25.0.0,<27; python_version >= "3.10"',
     'adlfs>=2023.1; python_version >= "3.10"',
     'aiohttp<4,>=3.8.2; python_version >= "3.10"',
     'anndata<0.14,>=0.10; python_version >= "3.10"',
@@ -393,7 +395,7 @@ dependencies = [
     'transformers<6,>=4.40; python_version >= "3.10" and (sys_platform != "darwin" or platform_machine != "x86_64")',
     'transformers>=4.40,<4.58; sys_platform == "darwin" and platform_machine == "x86_64"',
     'ultrack<1.0,>=0.8.0; (python_version >= "3.10" and python_version < "3.14" and (sys_platform != "darwin" or platform_machine != "x86_64" or python_version < "3.13")) and python_version >= "3.10" and (sys_platform != "linux" or platform_machine == "x86_64" or platform_machine == "AMD64")',
-    'zarr<4,>=3.0.0; python_version >= "3.10"',
+    'zarr<4,>=3.0.8; python_version >= "3.10"',
 ]
 
 VERSION = "1.6.0.0"
@@ -460,7 +462,7 @@ setup(
             'pypdfium2>=5.13.0,<6',
             'markdown-it-py>=2.2,<5',
             'readme-renderer>=43,<47',
-            'pyarrow>=21.0.0,<27',
+            'pyarrow>=25.0.0,<27',
             'ruff>=0.9,<1',
             'mypy>=1.11,<3',
             'xenon>=0.9,<1',
@@ -576,7 +578,7 @@ setup(
         'glum': ['glum>=3.1.2,<4; python_version >= "3.10"'],
         'gpytorch': ['gpytorch>=1.11,<2; python_version >= "3.10"'],
 
-        'zarr': ['zarr>=3.0.0,<4',
+        'zarr': ['zarr>=3.0.8,<4',
                  'numcodecs>=0.14.0,<1; python_version < "3.15"',
                  'numcodecs>=0.16.6,<0.17; python_version >= "3.15"'],
         'omero': ['omero-py>=5.17,<6'],

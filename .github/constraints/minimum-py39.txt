@@ -10,13 +10,15 @@
 # tables 3.9.0 (blosc2>=2.2), fsspec/gcsfs/s3fs 2023.5.0 (huggingface-hub
 # 0.25), jax 0.4.14 (numpyro 0.13), threadpoolctl 3.1.0 (scikit-learn 1.6),
 # rdkit 2023.3.1 and trackastra 0.5.2 (the first published releases),
-# pyarrow 21.0.0 (the first with the half-float cast and is_finite kernels
-# spacr.store writes float16 columns with), duckdb 1.3.0 (spacr.store sets
+# duckdb 1.3.0 (spacr.store sets
 # parquet_metadata_cache, new in 1.2, and 1.2 returns float16 Parquet columns
 # as object arrays), botocore 1.29.76 (the one release aiobotocore 2.5
 # accepts, through s3fs 2023.5.0). Floors raised by the 3.11 move: zarr
-# 3.0.0 and numcodecs 0.14.0 (zarr 3's own floor; the stores open groups with
-# zarr_format=3), ultrack 0.8.0 (0.6 caps zarr below 3, 0.7 caps pyarrow
+# 3.0.8 (the stores open groups with zarr_format=3; on 3.0.0-3.0.7 the field
+# groups of a plate store are never readable and 21 store tests fail, and most
+# of those releases are yanked), numcodecs 0.14.0 (zarr 3's own floor),
+# pyarrow 25.0.0 (older releases infer the store's plate/well folders as
+# dictionary partitions and refuse to merge them with the string columns), ultrack 0.8.0 (0.6 caps zarr below 3, 0.7 caps pyarrow
 # below 20), scikit-image 0.23.0 (ultrack 0.8), matplotlib 3.8.4 (torchcam
 # 0.5, the Linux 3.11 floor), packaging 22.0 (zarr 3), psycopg 3.1.4 (the
 # first psycopg-binary with CPython 3.11 wheels), aiohttp 3.8.2 and
@@ -163,7 +165,7 @@ hypothesis==6.100.0
 docutils==0.20.1
 markdown-it-py==2.2
 readme-renderer==43
-pyarrow==21.0.0
+pyarrow==25.0.0
 ruff==0.9.0
 mypy==1.11.0
 xenon==0.9.0
@@ -222,4 +224,4 @@ trackastra==0.5.2
 transformers==4.40
 ultrack==0.8.0
 wgpu==0.25
-zarr==3.0.0
+zarr==3.0.8
