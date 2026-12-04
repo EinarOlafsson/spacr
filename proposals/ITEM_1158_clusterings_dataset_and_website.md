@@ -18,7 +18,7 @@ The dataset is public, and intermediate versions are allowed.
 
 1. **One row per gene, with:**
    - the cluster id;
-   - a 2D layout from every embedding method tested (PHATE, UMAP and every other method in the G9/1123 grid), one coordinate pair per method;
+   - a 2D layout from every embedding method tested, one coordinate pair per method: today PHATE (the G9 primary), UMAP and PCA from the G9 runs, plus every method the item-1123 grid adds once it runs on all plates;
    - the co-cluster (consensus) confidence;
    - guide-level support (number of guides and cells; per-guide agreement).
 2. **Gene–gene edges:** the kNN graph with its weights, plus overlay flags for STRING and CORUM membership, each with its source release.
@@ -49,10 +49,12 @@ This works like ParaScape's gene network page.
 
 ### Network view
 
+- **Landing view (Einar 2026-12-04):** clicking a dataset under "Datasets" opens straight to its full network (spaCR clustering layer on), with the gene search box at the TOP LEFT over the network. No intermediate page.
 - Type a gene, and it is shown in the network with the spaCR clustering layer.
 - A dataset picker chooses the dataset (Funk, PERISCOPE, ...).
 - A layout picker switches between the embedding methods.
 - STRING/CORUM edges can be toggled.
+- **Backdrop panel (Einar 2026-12-04):** a rounded-corner window sits behind the network and in front of the site theme/background, at 60 % opacity by default. A slider sets its opacity from 0 to 100 %, so a distracting theme can be blocked out behind the network. The setting is remembered per browser.
 
 ### Gene card (ParaScape template)
 
