@@ -6653,7 +6653,8 @@ def _ph_shift_plane(plane: np.ndarray, dy: int, dx: int) -> np.ndarray:
 
 
 def _ph_field_planes(files: Mapping[str, str], channels: Sequence[str],
-                     unreadable: list, secondary: Optional[Mapping[str, Any]] = None
+                     unreadable: list, secondary: Optional[Mapping[str, Any]] = None,
+                     axes_out: Optional[list] = None
                      ) -> Optional[Tuple[List[np.ndarray], set, Tuple[int, int]]]:
     """The acquired planes of one phenotype field per channel, as the tiles hold them.
 
@@ -6665,6 +6666,9 @@ def _ph_field_planes(files: Mapping[str, str], channels: Sequence[str],
     :param channels: which channels, in order.
     :param unreadable: ``(path, reason)`` is appended for a file that fails.
     :param secondary: as for :func:`_ph_read_field`.
+    :param axes_out: when given, the axis letters tifffile names for each
+        returned plane (its leading axes then ``YX``; ``''`` when the file
+        names none) are appended, in channel order (item 1138).
     :returns: ``(planes, moved, shift)``: the array of each channel ``(..., Y, X)``
         exactly as stored (every leading plane, no projection, no shift),
         the channels taken from the second acquisition and their
@@ -6701,13 +6705,17 @@ def _ph_field_planes(files: Mapping[str, str], channels: Sequence[str],
                 return None
             cache[path] = loaded
         array, axes = cache[path]
+        letters = str(axes) if len(str(axes)) == array.ndim else ""
         if plane is not None:
             axis = _channel_axis(array, axes) if array.ndim >= 3 else -1
             if axis < 0 or array.shape[axis] <= plane:
                 unreadable.append((path, f"has no plane {plane}"))
                 return None
             array = np.take(array, plane, axis=axis)
+            letters = letters[:axis] + letters[axis + 1:] if letters else ""
         planes.append(array)
+        if axes_out is not None:
+            axes_out.append(letters)
     return planes, moved, shift
 
 
@@ -8941,7 +8949,8 @@ def _ph_ingest_field(writer, store: str, plate: str, well: str, site: int,
     if frame is None:
         return None
     if result["z"]:
-        _write_stack_series(writer, [name], [frame], channels, z_planes=True)
+        _write_stack_series(writer, [name], [frame], channels, z_planes=True,
+                            z_source="axis")
     else:
         _write_stack_field(writer, name, np.moveaxis(frame, 0, -1), channels)
     return _ph_frame_stack(frame, {"source_channels": [str(c) for c in channels]},
@@ -13646,6 +13655,30 @@ def _ph_field_name(plate: str, well: str, site: Any) -> str:
     return f"{_escaped_field_stem(plate, well, int(site), None)}.npy"
 
 
+def _ph_z_named(plane: np.ndarray, letters: str) -> bool:
+    """Whether the leading axes of a channel may be stored as z planes (item 1138).
+
+    THE AXIS-FOLDING GUARD. :func:`_ph_field_frame` folds every leading axis
+    of a channel into one z axis; that is right only when the file names
+    that axis ``Z`` (the ``ZCYX`` and ``ZYX`` files of the reference plate). An
+    unnamed leading axis (``Q``, ``S`` or ``I`` from tifffile, or no axes at
+    all) could as well be time, cycles or channels, so it is refused rather
+    than silently stored as z. Leading axes of size 1 hold one plane and fold
+    to nothing, so they pass.
+
+    :param plane: the array of one channel ``(..., Y, X)``.
+    :param letters: its axis letters, ``''`` when the file names none.
+    :returns: True when the plane is 2-D, its leading axes hold one plane,
+        or its only leading axis of size above 1 is named ``Z``.
+    """
+    lead = plane.shape[:-2]
+    if int(np.prod(lead, dtype=np.int64)) <= 1:
+        return True
+    names = letters[:-2] if len(letters) == plane.ndim else ""
+    sized = [name for name, size in zip(names, lead) if size > 1] if names else []
+    return sized == ["Z"]
+
+
 def _ph_field_frame(task: Mapping[str, Any]) -> Dict[str, Any]:
     """Read the acquired planes of one field for ``fov.ome.zarr``; the field-store worker.
 
@@ -13655,13 +13688,23 @@ def _ph_field_frame(task: Mapping[str, Any]) -> Dict[str, Any]:
         as the tiles hold it (no projection, no shift); None when a
         channel is missing or unreadable. Channels whose files hold
         different numbers or sizes of planes are stored as their maximum
-        projection (``projected`` True), as Mask stores such a field.
+        projection (``projected`` True), as Mask stores such a field. A
+        channel whose leading axes the file does not name ``Z`` is refused
+        (:func:`_ph_z_named`, item 1138): the field is unreadable, never
+        stored with an unnamed axis taken for z.
     """
     unreadable: list = []
+    axes: list = []
     found = _ph_field_planes(task["files"], task["channels"], unreadable,
-                             task.get("secondary"))
+                             task.get("secondary"), axes_out=axes)
     if found is None:
         return {"site": task["site"], "frame": None, "unreadable": unreadable}
+    for channel, plane, letters in zip(task["channels"], found[0], axes):
+        if not _ph_z_named(plane, letters):
+            unreadable.append((str(task["files"]), (
+                f"channel {channel} has leading axes {plane.shape[:-2]} named "
+                f"{letters[:-2] or 'nothing'!r}; only a named Z axis is stored as z planes")))
+            return {"site": task["site"], "frame": None, "unreadable": unreadable}
     planes = [np.ascontiguousarray(p).reshape((-1,) + p.shape[-2:]) for p in found[0]]
     depths = {p.shape[0] for p in planes}
     kinds = {(p.shape[1:], p.dtype.str) for p in planes}
@@ -13775,7 +13818,8 @@ def _ph_store_fields(root: str, plate: str, well: str, files: Mapping[int, Any],
                 continue
             name = names[int(result["site"])]
             if result["z"]:
-                _write_stack_series(writer, [name], [frame], channels, z_planes=True)
+                _write_stack_series(writer, [name], [frame], channels, z_planes=True,
+                                    z_source="axis")
             else:
                 _write_stack_field(writer, name, np.moveaxis(frame, 0, -1), channels)
             if result["projected"]:

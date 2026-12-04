@@ -1713,7 +1713,8 @@ def _store_field_series(writer, field_keys, image_paths_by_key, sorted_channels,
                     "{field}: the time points differ in size or type; a time-lapse "
                     "field is stored as one array with a time axis.", field=frames[0][0]))
             _write_stack_series(writer, [s + '.npy' for s, _p, _c in frames], arrays,
-                                frames[0][1], z_planes=raw_z)
+                                frames[0][1], z_planes=raw_z,
+                                z_source='file_name' if raw_z else None)
         frames = arrays = None
         time_ls.append(time.time() - start)
         print_progress(files_processed, files_to_process, n_jobs=1, time_ls=time_ls,
@@ -1723,7 +1724,7 @@ def _store_field_series(writer, field_keys, image_paths_by_key, sorted_channels,
     return files_processed
 
 
-def _rename_and_organize_image_files(src, regex, batch_size=100, metadata_type='', img_format='.tif', timelapse=False, save_original_images=True, metadata_well_map=None, source_plate=None, defer_originals=False, store_fields=False):
+def _rename_and_organize_image_files(src, regex, batch_size=100, metadata_type='', img_format='.tif', timelapse=False, save_original_images=True, metadata_well_map=None, source_plate=None, defer_originals=False, store_fields=False, pixel_size_um=None):
     """
     Convert z-stack images to maximum intensity projection (MIP) images and
     write the merged multi-channel ``stack/`` arrays **directly** — without
@@ -1783,6 +1784,9 @@ def _rename_and_organize_image_files(src, regex, batch_size=100, metadata_type='
             per field, committed field by field. Used when the fields are one
             plate with one entry per field and no ``stack/*.npy`` exists yet;
             otherwise ``stack/`` is written as before. Defaults to False.
+        pixel_size_um (float, optional): the acquisition pixel size, written
+            as the physical scale of the store when known (item 1138); None
+            writes pixels. Defaults to None.
 
     Returns:
         int: the number of distinct channels found (0 when nothing was processed).
@@ -1837,7 +1841,7 @@ def _rename_and_organize_image_files(src, regex, batch_size=100, metadata_type='
             and (plate := _merged_store_plan([stem + '.npy' for stem in sorted(wanted)],
                                              series=bool(timelapse)))):
         from .image_store import _stack_writer
-        writer = _stack_writer(src, plate)
+        writer = _stack_writer(src, plate, pixel_size_um=pixel_size_um)
     files_to_process = sum(len(image_paths_by_key[key]) for key in pending_keys)
     time_ls = []
     if writer is not None:
@@ -4563,23 +4567,25 @@ def _stage_volumes_in_store(src, settings, fields, channels, inputs, recipe, rec
     plate = _merged_store_plan(names, series=False)
     if not plate:
         raise ValueError('Volumetric fields do not share one plate name')
-    writer = _stack_writer(src, plate)
+    writer = _stack_writer(src, plate, pixel_size_um=settings.get('pixel_size_um'))
     stacks = {}
     for stem, field in fields.items():
         checkpoint()
-        volumes = []
+        volumes, named = [], []
         for channel in channels:
             row = field[channel]
             path = os.path.join(src, row['name'])
             with tifffile.TiffFile(path) as image:
                 volume = image.series[0].asarray()
+                named.append('Z' in str(getattr(image.series[0], 'axes', '') or ''))
             if (list(volume.shape) != row['shape'] or str(volume.dtype) != row['dtype']
                     or not np.isfinite(volume).all()
                     or _volume_file_hash(path) != row['sha256']):
                 raise ValueError(f'Volume changed or contains nonfinite intensities: {path}')
             volumes.append(volume)
         stacked = np.stack(volumes, axis=-1)
-        _write_volume_field(writer, stem + '.npy', stacked, channels)
+        _write_volume_field(writer, stem + '.npy', stacked, channels,
+                            z_source='axis' if named and all(named) else 'inferred')
         stacks[stem + '.npy'] = _volume_array_hash(stacked)
         del volumes, volume, stacked
     for row in inputs:
@@ -5328,6 +5334,7 @@ def preprocess_img_data(settings):
                 save_original_images=settings.get('save_original_images', True),
                 defer_originals=store_fields,
                 store_fields=store_fields,
+                pixel_size_um=settings.get('pixel_size_um'),
                 metadata_well_map=(metadata_well_map if metadata_well_map is not None
                                    else settings.get('metadata_well_map')),
                 source_plate=os.path.basename(os.path.normpath(requested_src)))
