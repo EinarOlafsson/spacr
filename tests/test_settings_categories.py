@@ -429,6 +429,9 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_profile_nuisance", "ops_profile_nuisance_fit", "ops_profile_phase_filter",
     # 1141d, alpha: guide-level TVN of the profile rows (off by default).
     "ops_profile_guide_tvn", "ops_profile_guide_tvn_whiten_epsilon",
+    # 1141c, alpha: the profile recipe rows as their own settings.
+    "ops_profile_impute", "ops_profile_outlier_filter", "ops_profile_pca_sample",
+    "ops_profile_nt_grouping", "ops_profile_aggregation",
     # NEW SETTINGS (2026-11-09, BMC paper items 898-901 and 909-911, lane E).
     *PREDICTION_DEFAULTS, *TITRATION_DEFAULTS, *TRANSLOCATION_DEFAULTS,
     "timelapse_division_onset", "timelapse_division_onset_ci",

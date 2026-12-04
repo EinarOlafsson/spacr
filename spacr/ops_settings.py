@@ -421,6 +421,11 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_profile_wells": None,
     "ops_profile_run": "",
     "ops_profile_recipe": None,
+    "ops_profile_impute": "median",
+    "ops_profile_outlier_filter": "off",
+    "ops_profile_pca_sample": "per_well",
+    "ops_profile_nt_grouping": "pooled",
+    "ops_profile_aggregation": "guide_then_gene",
     "ops_profile_guide_tvn": False,
     "ops_profile_guide_tvn_whiten_epsilon": "auto",
     "ops_profile_min_cells": 10,
@@ -1124,6 +1129,11 @@ OPS_TYPES: Dict[str, object] = {
     "ops_profile_wells": (list, str, type(None)),
     "ops_profile_run": str,
     "ops_profile_recipe": (dict, str, type(None)),
+    "ops_profile_impute": str,
+    "ops_profile_outlier_filter": str,
+    "ops_profile_pca_sample": str,
+    "ops_profile_nt_grouping": str,
+    "ops_profile_aggregation": str,
     "ops_profile_guide_tvn": bool,
     "ops_profile_guide_tvn_whiten_epsilon": (str, float, int),
     "ops_profile_min_cells": int,
@@ -1738,7 +1748,9 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     ],
     "Profile run": [
         "ops_profile_cells", "ops_profile_wells", "ops_profile_run",
-        "ops_profile_recipe", "ops_profile_guide_tvn",
+        "ops_profile_recipe", "ops_profile_impute", "ops_profile_outlier_filter",
+        "ops_profile_pca_sample", "ops_profile_nt_grouping", "ops_profile_aggregation",
+        "ops_profile_guide_tvn",
         "ops_profile_guide_tvn_whiten_epsilon", "ops_profile_min_cells",
         "ops_profile_nuisance", "ops_profile_nuisance_fit", "ops_profile_phase_filter",
         "ops_profile_active_filter", "ops_profile_cell_state",
@@ -3089,15 +3101,34 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "<dst_root>/ops_profile/<name>. Empty uses the plate names. Default ''. "
         "Alpha.",
     "ops_profile_recipe":
-        "(dict, str or None) - How cells become gene profiles: lof (1 drops "
-        "the 1% intensity outliers), impute ('median' or 'knn'), pca ('c0' "
-        "per-well standardised, or 'brieflow'), agg ('guide' = median of "
-        "guide medians, 'gene' = median of all cells, 'gene_trim' = their 10% "
-        "trimmed mean), nt ('pseudo' = four control guides per pseudo-gene, "
-        "or 'barcode') and tvn ('spacr' or 'brieflow'). 'brieflow_aggregate' "
-        "is Brieflow's recipe: lof 1, knn, brieflow, gene, barcode, brieflow, "
-        "whitening epsilon 0, legacy well statistics. Empty is lof 0, median, "
-        "c0, guide, pseudo, spacr. Default None. Alpha.",
+        "(str, dict or None) - A preset of the profile rows: "
+        "'brieflow_aggregate' is Brieflow's recipe (knn, lof_1pct, "
+        "pooled_seed0, per_barcode, cell_to_gene, ops_tvn_whiten_epsilon 0, "
+        "ops_well_statistics legacy); a row you set yourself keeps your "
+        "value. A dict of lof, impute, pca, agg, nt and tvn is the older "
+        "form and overrides the rows it names. Default None. Alpha.",
+    "ops_profile_impute":
+        "(str) - How gaps left after dropping gappy columns and cells are "
+        "filled before the PCA: 'median' (the well's median) or 'knn' (five "
+        "nearest neighbours, as Brieflow). Default median. Alpha.",
+    "ops_profile_outlier_filter":
+        "(str) - 'lof_1pct' drops the 1% of cells a local outlier factor "
+        "finds on the mean channel intensities of each well, as Brieflow; "
+        "'off' keeps every cell. Default off. Alpha.",
+    "ops_profile_pca_sample":
+        "(str) - Which cells the profile PCA is fitted on: 'per_well' (each "
+        "well sampled in proportion, standardised on its own cells) or "
+        "'pooled_seed0' (100,000 pooled cells drawn with seed 0, as "
+        "Brieflow). Default per_well. Alpha.",
+    "ops_profile_nt_grouping":
+        "(str) - Control rows: 'pooled' (four non-targeting guides per "
+        "pseudo-gene) or 'per_barcode' (every non-targeting guide its own "
+        "row, as Brieflow). Default pooled. Alpha.",
+    "ops_profile_aggregation":
+        "(str) - How cells become a gene row: 'guide_then_gene' (median of "
+        "the guide medians), 'cell_to_gene' (median of all of the gene's "
+        "cells, as Brieflow) or 'cell_to_gene_trim' (their 10% trimmed "
+        "mean). Default guide_then_gene. Alpha.",
     "ops_profile_guide_tvn":
         "(bool) - After the cell-level TVN and the aggregation, whiten the "
         "guide and gene profiles once more on the non-targeting GUIDE "

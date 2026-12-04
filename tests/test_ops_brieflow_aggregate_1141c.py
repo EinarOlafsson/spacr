@@ -176,16 +176,66 @@ def _brieflow_reference(folder, plate="P1", min_cells=10, permute=True):
     return genes[genes.n_cells > min_cells].set_index("gene")
 
 
-def test_the_named_recipe_expands_and_sets_epsilon_zero():
+ROWS = {"ops_profile_impute": "knn", "ops_profile_outlier_filter": "lof_1pct",
+        "ops_profile_pca_sample": "pooled_seed0", "ops_profile_nt_grouping": "per_barcode",
+        "ops_profile_aggregation": "cell_to_gene", "ops_tvn_whiten_epsilon": 0.0, "ops_well_statistics": "legacy"}
+DEFAULT_ROWS = {"ops_profile_impute": "median", "ops_profile_outlier_filter": "off",
+                "ops_profile_pca_sample": "per_well", "ops_profile_nt_grouping": "pooled",
+                "ops_profile_aggregation": "guide_then_gene", "ops_tvn_whiten_epsilon": 3.0,
+                "ops_well_statistics": "two_pass"}
+
+
+def test_the_preset_sets_the_rows_and_the_defaults_are_unchanged():
+    from spacr.ops_settings import OPS_DEFAULTS
+
+    assert T.PROFILE_PRESETS["brieflow_aggregate"] == ROWS
+    assert {k: OPS_DEFAULTS[k] for k in DEFAULT_ROWS} == DEFAULT_ROWS and OPS_DEFAULTS["ops_profile_recipe"] is None
     recipe = T.profile_recipe("brieflow_aggregate")
-    assert recipe == {"lof": 1, "impute": "knn", "pca": "brieflow", "agg": "gene", "nt": "barcode",
-                      "tvn": "brieflow"}
+    assert recipe == {"lof": 1, "impute": "knn", "pca": "brieflow", "agg": "gene", "nt": "barcode", "tvn": "spacr"}
     assert T.profile_recipe(" Brieflow_Aggregate ") == recipe
-    assert T.recipe_settings("brieflow_aggregate") == {"ops_tvn_whiten_epsilon": 0.0, "ops_well_statistics": "legacy"}
-    assert T.recipe_settings(None) == {} and T.recipe_settings({"agg": "gene"}) == {}
     assert T.profile_recipe() == T.PROFILE_RECIPE
+    assert T.resolve_profile_settings(DEFAULT_ROWS)[0] == T.PROFILE_RECIPE
+    got, settings = T.resolve_profile_settings({"ops_profile_recipe": "brieflow_aggregate",
+                                                "ops_tvn_whiten_epsilon": 3.0})
+    assert got == recipe and {k: settings[k] for k in ROWS} == ROWS
+    explicit = {"ops_profile_recipe": "brieflow_aggregate", "ops_profile_aggregation": "guide_then_gene",
+                "_meta_explicit_keys": ["ops_profile_aggregation", "ops_profile_recipe"]}
+    assert T.resolve_profile_settings(explicit)[0]["agg"] == "guide"
+    assert T.resolve_profile_settings({"ops_profile_recipe": "brieflow_aggregate",
+                                       "ops_profile_aggregation": "cell_to_gene_trim"})[0]["agg"] == "gene_trim"
     with pytest.raises(ValueError, match="not a named recipe"):
         T.profile_recipe("brieflow")
+    with pytest.raises(ValueError, match="ops_profile_pca_sample must be one of"):
+        T.resolve_profile_settings({"ops_profile_pca_sample": "pooled"})
+
+
+def _frames(result):
+    genes, guides, info = result
+    return genes, guides, info["tvn_whiten_epsilon"], info["recipe"]
+
+
+def test_the_preset_equals_its_rows_set_one_by_one(tmp_path):
+    folder = _write_cells(tmp_path / "cells", seed=3)
+    base = {"ops_profile_cells": str(folder), "plate": "P1", "ops_profile_min_cells": 10}
+    a = _frames(T.profile_cell_tables({**base, "ops_tvn_whiten_epsilon": 3.0,
+                                       "ops_profile_recipe": "brieflow_aggregate"}))
+    b = _frames(T.profile_cell_tables({**base, **ROWS}))
+    assert a[0].equals(b[0]) and a[1].equals(b[1]) and a[2:] == b[2:]
+
+
+@pytest.mark.parametrize("row", sorted(ROWS))
+def test_each_row_toggles_alone(tmp_path, row):
+    folder = _write_cells(tmp_path / "cells", seed=4)
+    base = {"ops_profile_cells": str(folder), "plate": "P1", "ops_profile_min_cells": 10}
+    left_out = {"ops_profile_recipe": "brieflow_aggregate", row: DEFAULT_ROWS[row],
+                "_meta_explicit_keys": [row, "ops_profile_recipe"]}
+    a = _frames(T.profile_cell_tables({**base, **left_out}))
+    b = _frames(T.profile_cell_tables({**base, **ROWS, row: DEFAULT_ROWS[row]}))
+    assert a[0].equals(b[0]) and a[1].equals(b[1]) and a[2:] == b[2:]
+    full = _frames(T.profile_cell_tables({**base, **ROWS}))
+    differs = (a[2:] != full[2:] or a[0].shape != full[0].shape
+               or not np.array_equal(a[0].filter(like="PC_").to_numpy(), full[0].filter(like="PC_").to_numpy()))
+    assert differs
 
 
 def test_brieflow_aggregate_equals_brieflows_code_on_the_same_cells(tmp_path):

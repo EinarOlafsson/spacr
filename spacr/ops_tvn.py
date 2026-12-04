@@ -1349,29 +1349,93 @@ _RECIPE_CHOICES = {"lof": (0, 1), "impute": ("median", "knn"), "pca": ("c0", "br
 #: ``gene_trim`` aggregation before the mean is taken.
 PROFILE_TRIM_FRACTION = 0.1
 
-#: Named profile recipes ``ops_profile_recipe`` also accepts. Each maps to
-#: its :data:`PROFILE_RECIPE` choices and to the settings it runs with,
-#: which replace the run's own (:func:`recipe_settings`).
-#: ``brieflow_aggregate`` is Brieflow's aggregate recipe (2e41c7f
-#: ``filter``, ``align``, ``aggregate`` with ``agg_method`` median): the 1 %
-#: intensity outliers dropped, gaps filled by five nearest neighbours, the
-#: PCA keeping 99 % of the variance fitted on 100,000 cells standardised
-#: by well with scikit-learn's ``StandardScaler`` (``ops_well_statistics``
-#: ``'legacy'``), TVN on the control cells with Brieflow's control axes and
-#: no whitening epsilon, every non-targeting guide its own row, and a gene
-#: the median of all of its cells.
-PROFILE_PRESETS: Dict[str, Tuple[Dict[str, Any], Dict[str, Any]]] = {
-    "brieflow_aggregate": ({"lof": 1, "impute": "knn", "pca": "brieflow", "agg": "gene", "nt": "barcode",
-                            "tvn": "brieflow"},
-                           {"ops_tvn_whiten_epsilon": 0.0, "ops_well_statistics": "legacy"}),
+#: The recipe rows, each its own setting: ``setting -> (recipe key,
+#: {setting value: recipe value})``. The first value of each is the
+#: default. The TVN whitening epsilon (``ops_tvn_whiten_epsilon``) and the
+#: per-well scaler (``ops_well_statistics``) are rows too, read where they
+#: always were.
+PROFILE_ROWS: Dict[str, Tuple[str, Dict[str, Any]]] = {
+    "ops_profile_impute": ("impute", {"median": "median", "knn": "knn"}),
+    "ops_profile_outlier_filter": ("lof", {"off": 0, "lof_1pct": 1}),
+    "ops_profile_pca_sample": ("pca", {"per_well": "c0", "pooled_seed0": "brieflow"}),
+    "ops_profile_nt_grouping": ("nt", {"pooled": "pseudo", "per_barcode": "barcode"}),
+    "ops_profile_aggregation": ("agg", {"guide_then_gene": "guide", "cell_to_gene": "gene",
+                                        "cell_to_gene_trim": "gene_trim"}),
 }
+
+#: Named profile recipes ``ops_profile_recipe`` also accepts: presets that
+#: set recipe rows (:data:`PROFILE_ROWS`, ``ops_tvn_whiten_epsilon``,
+#: ``ops_well_statistics``); a row the user set keeps its value
+#: (:func:`spacr.settings.fill_preset`, item 1051).
+#: ``brieflow_aggregate`` is Brieflow's aggregate recipe (2e41c7f
+#: ``filter``, ``align``, ``aggregate`` with ``agg_method`` median): gaps
+#: filled by five nearest neighbours, the 1 % intensity outliers dropped,
+#: the PCA keeping 99 % of the variance fitted on 100,000 pooled cells
+#: drawn with seed 0, every non-targeting guide its own row, a gene the
+#: median of all of its cells, TVN with no whitening epsilon and each well
+#: standardised by scikit-learn's ``StandardScaler`` (``'legacy'``).
+PROFILE_PRESETS: Dict[str, Dict[str, Any]] = {
+    "brieflow_aggregate": {"ops_profile_impute": "knn", "ops_profile_outlier_filter": "lof_1pct",
+                           "ops_profile_pca_sample": "pooled_seed0", "ops_profile_nt_grouping": "per_barcode",
+                           "ops_profile_aggregation": "cell_to_gene", "ops_tvn_whiten_epsilon": 0.0,
+                           "ops_well_statistics": "legacy"},
+}
+
+
+def _check_recipe(recipe: Mapping[str, Any]) -> Dict[str, Any]:
+    """``recipe`` with every choice checked."""
+    for key, choices in _RECIPE_CHOICES.items():
+        if recipe[key] not in choices:
+            raise ValueError(f"ops_profile_recipe[{key!r}] must be one of {list(choices)}; got {recipe[key]!r}")
+    return dict(recipe)
+
+
+def resolve_profile_settings(settings: Mapping[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """The profile recipe of a run and its settings with any preset filled in.
+
+    A named ``ops_profile_recipe`` (:data:`PROFILE_PRESETS`) fills the row
+    settings the user did not set (:func:`spacr.settings.fill_preset`); then
+    each row setting of :data:`PROFILE_ROWS` (its default when absent) gives
+    its recipe choice; a mapping ``ops_profile_recipe`` (the older form, any
+    :data:`PROFILE_RECIPE` keys) overrides the rows it names.
+
+    :param settings: the run's settings.
+    :returns: ``(recipe, settings)``; ``settings`` is a copy.
+    :raises ValueError: for an unknown preset, row value, key or choice.
+    """
+    from .ops_settings import OPS_DEFAULTS
+    from .settings import fill_preset
+
+    out = dict(settings or {})
+    value = out.get("ops_profile_recipe")
+    if isinstance(value, str) and value.strip():
+        name = value.strip().lower()
+        if name not in PROFILE_PRESETS:
+            raise ValueError(f"ops_profile_recipe {value!r} is not a named recipe; use {list(PROFILE_PRESETS)} "
+                             f"or a mapping of {list(PROFILE_RECIPE)}")
+        preset = PROFILE_PRESETS[name]
+        fill_preset(out, preset, {k: OPS_DEFAULTS.get(k) for k in preset})
+        value = None
+    recipe = dict(PROFILE_RECIPE)
+    for setting, (key, choices) in PROFILE_ROWS.items():
+        chosen = out.get(setting)
+        chosen = next(iter(choices)) if chosen is None or chosen == "" else str(chosen).strip().lower()
+        if chosen not in choices:
+            raise ValueError(f"{setting} must be one of {list(choices)}; got {out.get(setting)!r}")
+        recipe[key] = choices[chosen]
+    unknown = set(value or {}) - set(PROFILE_RECIPE)
+    if unknown:
+        raise ValueError(f"ops_profile_recipe has unknown keys {sorted(unknown)}; use {list(PROFILE_RECIPE)}")
+    recipe.update(value or {})
+    return _check_recipe(recipe), out
 
 
 def profile_recipe(value: Union[None, str, Mapping[str, Any]] = None) -> Dict[str, Any]:
     """A profile recipe with its defaults filled in and checked.
 
-    :param value: the name of a :data:`PROFILE_PRESETS` recipe, or any of
-        the :data:`PROFILE_RECIPE` keys. ``lof`` 1 drops
+    :param value: the name of a :data:`PROFILE_PRESETS` recipe (its rows,
+        every other row at its default), or any of the
+        :data:`PROFILE_RECIPE` keys. ``lof`` 1 drops
         the 1 % of cells a local outlier factor finds on the mean
         intensities; ``impute`` ``'knn'`` fills gaps by five nearest
         neighbours, as Brieflow does; ``pca`` ``'brieflow'`` fits the PCA on
@@ -1388,33 +1452,7 @@ def profile_recipe(value: Union[None, str, Mapping[str, Any]] = None) -> Dict[st
     :returns: the recipe.
     :raises ValueError: for an unknown key or choice.
     """
-    if isinstance(value, str):
-        name = value.strip().lower()
-        if name not in PROFILE_PRESETS:
-            raise ValueError(f"ops_profile_recipe {value!r} is not a named recipe; use {list(PROFILE_PRESETS)} "
-                             f"or a mapping of {list(PROFILE_RECIPE)}")
-        value = PROFILE_PRESETS[name][0]
-    recipe = dict(PROFILE_RECIPE)
-    unknown = set(value or {}) - set(PROFILE_RECIPE)
-    if unknown:
-        raise ValueError(f"ops_profile_recipe has unknown keys {sorted(unknown)}; use {list(PROFILE_RECIPE)}")
-    recipe.update(value or {})
-    for key, choices in _RECIPE_CHOICES.items():
-        if recipe[key] not in choices:
-            raise ValueError(f"ops_profile_recipe[{key!r}] must be one of {list(choices)}; got {recipe[key]!r}")
-    return recipe
-
-
-def recipe_settings(value: Union[None, str, Mapping[str, Any]]) -> Dict[str, Any]:
-    """The settings a named profile recipe runs with.
-
-    :param value: the ``ops_profile_recipe`` setting.
-    :returns: the :data:`PROFILE_PRESETS` settings of a named recipe, which
-        replace the run's own; empty for a mapping or None.
-    """
-    if isinstance(value, str) and value.strip().lower() in PROFILE_PRESETS:
-        return dict(PROFILE_PRESETS[value.strip().lower()][1])
-    return {}
+    return resolve_profile_settings({"ops_profile_recipe": value})[0]
 
 
 def _knn_impute(features: pd.DataFrame, batch_size: int = 1000, sample_size: int = 10000) -> pd.DataFrame:
@@ -1883,8 +1921,9 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
         ``raw_<well>.parquet`` tables with ``well``, ``sgRNA``, ``gene``,
         ``mitotic`` and feature columns, or ``{plate: folder}``),
         ``ops_profile_wells``, ``plate``, ``ops_profile_recipe``
-        (:func:`profile_recipe`; a named recipe also sets the settings of
-        :func:`recipe_settings`), ``ops_tvn_whiten_epsilon``,
+        (a preset name or a mapping), the row settings of
+        :data:`PROFILE_ROWS` (:func:`resolve_profile_settings`),
+        ``ops_tvn_whiten_epsilon``, ``ops_well_statistics``,
         ``ops_profile_min_cells``, ``ops_profile_phase_filter`` (keep only the cells
         of one ``cell_cycle_stage``, for example ``"G1"``), ``ops_profile_active_filter``
         (``{"hits_table": path, "fdr": 0.05}``: genes with any ``*_fdr``
@@ -1926,8 +1965,7 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
         raise ValueError("ops_profile_weighting and ops_profile_shrinkage both remove what the control "
                          "guides explain; stacked, no direction is left, so choose one")
     say = report or (lambda text: None)
-    recipe = profile_recipe(settings.get("ops_profile_recipe"))
-    settings = {**settings, **recipe_settings(settings.get("ops_profile_recipe"))}
+    recipe, settings = resolve_profile_settings(settings)
     prefix = str(settings.get("ops_control_prefix") or "nontargeting")
     epsilon = float(settings["ops_tvn_whiten_epsilon"])
     min_cells = int(settings.get("ops_profile_min_cells", 10))
