@@ -3106,8 +3106,12 @@ def unit_components(kind: str, reference: Mapping[str, Any]) -> np.ndarray:
     return labels.astype(np.int64)
 
 
+#: The cluster resampling schemes of :func:`cluster_bootstrap_draws`.
+CLUSTER_SCHEMES = ("pairs", "wild")
+
+
 def cluster_bootstrap_draws(d_rep: np.ndarray, clusters: Optional[Sequence[int]] = None, *, draws: int = 10000,
-                            seed: int = 0, chunk_cells: int = 4_000_000) -> np.ndarray:
+                            seed: int = 0, chunk_cells: int = 4_000_000, scheme: str = "pairs") -> np.ndarray:
     """The replicate x cluster bootstrap draws of a paired per-unit effect (item 1151b).
 
     Each draw first resamples the ``R`` replicates with replacement
@@ -3126,6 +3130,14 @@ def cluster_bootstrap_draws(d_rep: np.ndarray, clusters: Optional[Sequence[int]]
 
     computed here for blocks of draws at once.
 
+    ``scheme='wild'`` (item 1161) keeps the replicate draw and replaces the
+    cluster multiplicities by one random sign per cluster
+    (``2 * rng.integers(0, 2, C) - 1``): the draw is
+    ``sum(s * dU) / units``, the wild cluster bootstrap (sign flip of the
+    cluster sums) with the null of no effect imposed. Its draws are centred
+    on 0, not on the estimate (:func:`per_query_cluster_bootstrap` shifts
+    them).
+
     :param d_rep: ``replicates x units`` per-replicate, per-unit
         differences (arm minus comparator, paired by replicate).
     :param clusters: one cluster index per unit (``0 .. C-1``); None makes
@@ -3133,31 +3145,41 @@ def cluster_bootstrap_draws(d_rep: np.ndarray, clusters: Optional[Sequence[int]]
     :param draws: the bootstrap draws (B).
     :param seed: the generator seed.
     :param chunk_cells: the largest ``draws x units`` block held at once.
+    :param scheme: ``'pairs'`` resamples the clusters (the default, item
+        1151b); ``'wild'`` flips the sign of each cluster (item 1161).
     :returns: one effect per draw, in the units of ``d_rep``.
+    :raises ValueError: for an unknown ``scheme`` or a ``clusters`` of the
+        wrong length.
     """
+    if scheme not in CLUSTER_SCHEMES:
+        raise ValueError(f"scheme must be one of {list(CLUSTER_SCHEMES)}; got {scheme!r}")
     d = np.atleast_2d(np.asarray(d_rep, float))
     replicates, units = d.shape
     cluster = np.arange(units) if clusters is None else np.asarray(clusters, dtype=np.int64)
     if len(cluster) != units:
         raise ValueError(f"clusters has {len(cluster)} entries for {units} units")
     n = int(cluster.max()) + 1 if len(cluster) else 0
+    wild = scheme == "wild"
     rng = np.random.default_rng(seed)
     draws = int(draws)
     picks = np.empty((draws, replicates), dtype=np.int64)
     drawn = np.empty((draws, n), dtype=np.int64)
     for b in range(draws):
         picks[b] = rng.integers(0, replicates, replicates)
-        drawn[b] = rng.integers(0, n, n)
+        drawn[b] = rng.integers(0, 2, n) if wild else rng.integers(0, n, n)
     out = np.empty(draws)
     step = max(1, int(chunk_cells) // max(units * replicates, n, 1))
     for start in range(0, draws, step):
         stop = min(draws, start + step)
         block = stop - start
-        offsets = np.arange(block)[:, None]
-        w = np.bincount((offsets * n + drawn[start:stop]).ravel(), minlength=block * n).reshape(block, n)
-        w = w.astype(float)[:, cluster]
+        if wild:
+            w = (2 * drawn[start:stop] - 1).astype(float)[:, cluster]
+        else:
+            offsets = np.arange(block)[:, None]
+            w = np.bincount((offsets * n + drawn[start:stop]).ravel(), minlength=block * n).reshape(block, n)
+            w = w.astype(float)[:, cluster]
         mean_units = d[picks[start:stop]].mean(1)
-        out[start:stop] = (w * mean_units).sum(1) / np.maximum(w.sum(1), 1e-12)
+        out[start:stop] = (w * mean_units).sum(1) / np.maximum(np.abs(w).sum(1), 1e-12)
     return out
 
 
@@ -3191,6 +3213,156 @@ def complex_cluster_bootstrap(d_rep_cx: np.ndarray, B: int = 10000, seed: int = 
     stat = cluster_bootstrap_draws(d, None, draws=B, seed=seed)
     return (100 * float(d.mean()), 100 * float(np.percentile(stat, 2.5)), 100 * float(np.percentile(stat, 97.5)),
             two_level_p(stat))
+
+
+#: The clustering rules of :func:`query_clusters`.
+QUERY_CLUSTER_RULES = ("primary", "component")
+
+#: The ``ci_method`` of :func:`per_query_cluster_test` for each scheme.
+QUERY_CLUSTER_CI_METHODS: Dict[str, str] = {
+    "wild": "wild cluster bootstrap (sign flip of query-gene cluster sums, null imposed)",
+    "pairs": "cluster bootstrap (query-gene clusters resampled)"}
+
+#: The test of each calibrated endpoint (items 1151b and 1161). Complex
+#: recovery keeps :func:`complex_cluster_bootstrap`; STRING pairs and capped
+#: pairs keep the gene unit of :func:`two_level_draws`; a per-gene statistic
+#: without a query-cluster structure keeps :func:`gene_stat_test`. The G7
+#: plate-level mAP difference (mean per-query AP of arm minus comparator)
+#: uses :func:`per_query_cluster_test` with the wild scheme over
+#: :func:`query_clusters` rule ``'component'``: on 240 gene-label
+#: permutation nulls (plate A, 829 CORUM query genes, B = 2000) the gene
+#: bootstrap rejected 19.2 % (95 % interval 14.4 to 24.7 %), the pairs
+#: cluster bootstrap 7.5 % (components) and 8.8 % (largest complex), the
+#: studentised cluster bootstrap-t 13.8 to 15.0 %, the wild cluster
+#: bootstrap over largest complexes 6.2 % (3.5 to 10.1 %) and over
+#: components 3.8 % (1.7 to 7.0 %; 9 to 11 of 240 over five seed sets).
+ENDPOINT_TESTS: Dict[str, str] = {
+    "cx": "complex_cluster_bootstrap",
+    "pr": "two_level_draws(unit='gene')",
+    "gm": "two_level_draws(unit='gene')",
+    "stat": "gene_stat_test",
+    "g7_map": "per_query_cluster_test(scheme='wild', clusters=query_clusters(rule='component'))"}
+
+
+def query_clusters(queries: Sequence[str], complexes: Any, rule: str = "component") -> np.ndarray:
+    """The cluster of each query gene for :func:`per_query_cluster_test` (item 1161).
+
+    Per-query scores (the AP of a query against its complex partners) are
+    correlated between queries that share partners, so the bootstrap
+    resamples clusters of queries, not single queries.
+
+    * ``'component'`` (default, the G7 rule): the connected components of
+      the complexes, two complexes joined when they share a member
+      (:func:`unit_components`); every query of a component is one cluster,
+      so clusters share no partner. For partners defined as complex
+      co-members this equals the connected components of the
+      query-partner graph.
+    * ``'primary'``: a query's cluster is its largest complex (ties: the
+      complex whose name sorts first, or the earlier one for a list); a
+      gene in several complexes counts in its largest one only, so
+      clusters can share partners (6.2 % on the G7 nulls, above 5 %).
+
+    A query in no complex is its own cluster.
+
+    :param queries: the query genes, in the order of the per-query scores.
+    :param complexes: ``{name: members}`` or a list of member lists; members
+        that are not queries are allowed.
+    :param rule: one of :data:`QUERY_CLUSTER_RULES`.
+    :returns: one cluster index per query, numbered from 0.
+    :raises ValueError: for an unknown ``rule``.
+    """
+    if rule not in QUERY_CLUSTER_RULES:
+        raise ValueError(f"rule must be one of {list(QUERY_CLUSTER_RULES)}; got {rule!r}")
+    if isinstance(complexes, Mapping):
+        named = sorted(((str(k), list(v)) for k, v in complexes.items()), key=lambda kv: kv[0])
+    else:
+        named = [(f"{i:09d}", list(m)) for i, m in enumerate(complexes)]
+    queries = [str(q) for q in queries]
+    genes = {g: i for i, g in enumerate(dict.fromkeys(queries + [str(g) for _, m in named for g in m]))}
+    members = [np.unique([genes[str(g)] for g in m]).astype(np.int64) for _, m in named]
+    if rule == "component":
+        complex_label = unit_components("cx", {"n": len(genes), "cx_members": members}) if members \
+            else np.zeros(0, dtype=np.int64)
+    else:
+        complex_label = np.arange(len(members), dtype=np.int64)
+    order = sorted(range(len(members)), key=lambda k: (-len(members[k]), named[k][0]))
+    label = np.full(len(genes), -1, dtype=np.int64)
+    for k in order:
+        m = members[k]
+        label[m[label[m] < 0]] = complex_label[k]
+    query_label = label[[genes[q] for q in queries]]
+    alone = query_label < 0
+    query_label[alone] = query_label.max(initial=-1) + 1 + np.arange(int(alone.sum()))
+    return np.unique(query_label, return_inverse=True)[1].astype(np.int64)
+
+
+def per_query_cluster_bootstrap(d: Sequence[float], clusters: Sequence[int], B: int = 10000, seed: int = 0,
+                                scheme: str = "wild") -> np.ndarray:
+    """The cluster bootstrap draws of a mean per-query difference (item 1161).
+
+    ``d`` holds one difference per query gene (for G7: AP of arm minus AP of
+    comparator); the statistic is ``mean(d)``. The draws come from
+    :func:`cluster_bootstrap_draws` with the per-query differences as one
+    replicate and ``clusters`` as the clusters, and are returned on the
+    scale of the estimate so the interval and p come from the same draws:
+
+    * ``'wild'``: ``mean(d) - D*`` with ``D*`` the sign-flip draws (null of
+      no effect imposed), so the percentile interval is the estimate minus
+      the null quantiles and :func:`two_level_p` of the draws is
+      ``min(1, 2 min(P(D* >= mean), P(D* <= mean)) + 1/B)``;
+    * ``'pairs'``: the cluster bootstrap draws themselves (centred on the
+      estimate), as :func:`complex_cluster_bootstrap`.
+
+    Non-finite differences are dropped with their cluster entries.
+
+    :param d: one difference per query.
+    :param clusters: one cluster index per query (:func:`query_clusters`).
+    :param B: the bootstrap draws.
+    :param seed: the generator seed.
+    :param scheme: ``'wild'`` or ``'pairs'`` (:data:`CLUSTER_SCHEMES`).
+    :returns: ``B`` draws in the units of ``d``.
+    :raises ValueError: when ``clusters`` and ``d`` differ in length, or
+        for an unknown ``scheme``.
+    """
+    d = np.asarray(d, float)
+    cluster = np.asarray(clusters, dtype=np.int64)
+    if len(cluster) != len(d):
+        raise ValueError(f"clusters has {len(cluster)} entries for {len(d)} queries")
+    keep = np.isfinite(d)
+    d, cluster = d[keep], np.unique(cluster[keep], return_inverse=True)[1]
+    draws = cluster_bootstrap_draws(d[None, :], cluster, draws=int(B), seed=int(seed), scheme=scheme)
+    return float(d.mean()) - draws if scheme == "wild" else draws
+
+
+def per_query_cluster_test(d: Sequence[float], clusters: Sequence[int], B: int = 10000, seed: int = 0,
+                           scheme: str = "wild") -> Tuple[float, float, float, float, str, str]:
+    """The calibrated plate-level test of a mean per-query difference (item 1161).
+
+    The test of the G7 mAP difference (:data:`ENDPOINT_TESTS`): the
+    estimate ``mean(d)``, the 2.5 and 97.5 percentiles of
+    :func:`per_query_cluster_bootstrap` and :func:`two_level_p` of the same
+    draws (two-sided), so ``p < 0.05`` agrees with "the interval excludes 0".
+
+    Calibration (``tools/calibrate_g7_1161.py``): 240 gene-label
+    permutation nulls of plate A (829 query genes, B = 2000, seed = the null
+    index). Rate of p < 0.05: gene bootstrap 19.2 % (14.4 to 24.7 %); pairs
+    cluster bootstrap over query clusters 7.5 % (components) and 8.8 %
+    (largest complex); wild over largest complexes 6.2 % (3.5 to 10.1 %);
+    wild over components 3.8 % (1.7 to 7.0 %), the calibrated choice.
+
+    :param d: one difference per query (non-finite values dropped).
+    :param clusters: one cluster index per query (:func:`query_clusters`).
+    :param B: the bootstrap draws.
+    :param seed: the generator seed.
+    :param scheme: ``'wild'`` (default, calibrated) or ``'pairs'``.
+    :returns: ``(estimate, low, high, p, ci_method, draw_unit)``;
+        ``ci_method`` from :data:`QUERY_CLUSTER_CI_METHODS`, ``draw_unit``
+        ``'query_cluster'``.
+    """
+    draws = per_query_cluster_bootstrap(d, clusters, B, seed, scheme)
+    x = np.asarray(d, float)
+    return (float(x[np.isfinite(x)].mean()), float(np.percentile(draws, 2.5)), float(np.percentile(draws, 97.5)),
+            float(two_level_p(draws)), QUERY_CLUSTER_CI_METHODS[scheme], "query_cluster")
 
 
 def gene_bootstrap_draws(stat_fn: Callable[[np.ndarray], float], n_genes: int, B: int = 10000,
