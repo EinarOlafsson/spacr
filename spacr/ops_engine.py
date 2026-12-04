@@ -15301,7 +15301,8 @@ def _ph_cross_field_table(cells, plate: str, well: str, rule: str):
                             "nearest_missed_reason",
                             "nucleus_touches_field_edge",
                             "rescue_source_field", "rescue_source_label",
-                            "rescue_failed") if c in cells]
+                            "rescue_failed", "rescue_clipped_fraction",
+                            "rescue_unclipped") if c in cells]
     cells = cells[columns]
     cells.insert(0, "well", well)
     cells.insert(0, "plate", plate)
@@ -15908,10 +15909,13 @@ def _ph_rescue_files(settings: Mapping[str, Any], destination: str,
     return dict(per_well.get(min(per_well), {})) if per_well else {}
 
 
+_RESCUE_MAX_CLIPPED = 0.05
+
 #: Why a nearest-missed cell was not rescued (item 1139); every cell left
 #: ``'nearest_missed'`` carries one in ``rescue_failed``.
 _RESCUE_FAILURES = ("outside_nearest_field", "no_masks", "no_nucleus",
-                    "overlaps_cell", "no_images", "not_measured")
+                    "overlaps_cell", "no_images", "not_measured",
+                    "clipped_rescue")
 
 
 def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
@@ -15939,6 +15943,17 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     (:func:`_ph_measure_options`). It then owns the cell:
     ``owner_status`` ``'rescued'``, ``rescue_source_field`` and
     ``rescue_source_label`` naming the copy it came from.
+
+    Item 1139g: ``rescue_clipped_fraction`` records, per physical cell
+    planned for a rescue, the share of its moved mask that other cells of
+    the nearest field (and rescues placed before it) hold. Past
+    ``_RESCUE_MAX_CLIPPED`` the clipped mask biases the core features more
+    than measuring the cell in another field does
+    (``tools/clipped_rescue_bias_1139g.py``): such a cell is rescued with
+    its unclipped mask (``rescue_unclipped``) when that mask covers no
+    pixel of a cell the nearest field owns nor of an earlier rescue, and is
+    otherwise left missed with ``rescue_failed`` ``'clipped_rescue'``.
+    ``counts`` gains ``clipped_rescue`` and ``rescued_unclipped``.
 
     Writes (not on a dry run) ``<well>/phenotype_rescue/site-<n>.npz``
     (:func:`_ph_rescue_path`) and the rescued rows of
@@ -15994,6 +16009,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     for column in ("rescue_source_field", "rescue_source_label"):
         cells[column] = pd.array([pd.NA] * len(cells), dtype="Int64")
     cells["rescue_failed"] = pd.Series([None] * len(cells), dtype=object)
+    cells["rescue_clipped_fraction"] = np.nan
+    cells["rescue_unclipped"] = False
     missed = cells[cells["owner_status"].eq("nearest_missed")
                    & cells["is_owner"].astype(bool)]
     counts["nearest_missed_before"] = int(missed["component"].nunique())
@@ -16141,10 +16158,17 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
             return
         y0, y1 = int(rows_.min()), int(rows_.max()) + 1
         x0, x1 = int(cols_.min()), int(cols_.max()) + 1
+        fy, fx = np.nonzero(cell)
+        fy0, fy1 = int(fy.min()), int(fy.max()) + 1
+        fx0, fx1 = int(fx.min()), int(fx.max()) + 1
+        under = set(int(v) for v in np.unique(there_cells[cell & taken]))
         plans.setdefault(target, []).append(
             (component, source, label,
              (origin[0] + y0, origin[0] + y1, origin[1] + x0, origin[1] + x1),
-             keep[y0:y1, x0:x1], (nucleus & ~taken)[y0:y1, x0:x1]))
+             keep[y0:y1, x0:x1], (nucleus & ~taken)[y0:y1, x0:x1],
+             (origin[0] + fy0, origin[0] + fy1, origin[1] + fx0,
+              origin[1] + fx1),
+             cell[fy0:fy1, fx0:fx1], nucleus[fy0:fy1, fx0:fx1], under))
 
     for row in missed.itertuples(index=False):
         plan(int(row.component), int(row.nearest_field), int(row.site),
@@ -16181,21 +16205,40 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                    else None)
     from .ops_field_store import plate_store_path
 
+    def unplaced(box, mask, placed):
+        """``mask`` (in ``box``) without the pixels already placed."""
+        free = mask.copy()
+        for other_box, other in placed:
+            y0, y1 = max(box[0], other_box[0]), min(box[1], other_box[1])
+            x0, x1 = max(box[2], other_box[2]), min(box[3], other_box[3])
+            if y0 < y1 and x0 < x1:
+                free[y0 - box[0]:y1 - box[0], x0 - box[2]:x1 - box[2]] &= \
+                    ~other[y0 - other_box[0]:y1 - other_box[0],
+                           x0 - other_box[2]:x1 - other_box[2]]
+        return free
+
+    clipped: Dict[int, float] = {}
+    unclipped: set = set()
     for target in sorted(plans):
         top = reader.top_label(target)
         placed: list = []
         chosen = []
-        for k, (component, source, label, box, cell, nucleus) in enumerate(
-                plans[target]):
-            new = top + 1 + k
-            free = cell.copy()
-            for other_box, other in placed:
-                y0, y1 = max(box[0], other_box[0]), min(box[1], other_box[1])
-                x0, x1 = max(box[2], other_box[2]), min(box[3], other_box[3])
-                if y0 < y1 and x0 < x1:
-                    free[y0 - box[0]:y1 - box[0], x0 - box[2]:x1 - box[2]] &= \
-                        ~other[y0 - other_box[0]:y1 - other_box[0],
-                               x0 - other_box[2]:x1 - other_box[2]]
+        owned_here = set(cells.loc[cells["is_owner"].astype(bool)
+                                   & (cells["site"] == target),
+                                   "label"].astype(int))
+        for (component, source, label, box, cell, nucleus, full_box,
+             full, full_nucleus, under) in plans[target]:
+            free = unplaced(box, cell, placed)
+            fraction = 1.0 - float(free.sum()) / float(full.sum())
+            clipped[component] = fraction
+            if fraction > _RESCUE_MAX_CLIPPED:
+                whole = unplaced(full_box, full, placed)
+                if under & owned_here or int(whole.sum()) != int(full.sum()):
+                    failed[component] = "clipped_rescue"
+                    continue
+                box, free, nucleus = full_box, full, full_nucleus
+                unclipped.add(component)
+            new = top + 1 + len(chosen)
             placed.append((box, free))
             core = nucleus & free
             chosen.append((component, source, label, new, box, free, core))
@@ -16248,6 +16291,12 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
 
     for component, reason in failed.items():
         cells.loc[cells["component"] == component, "rescue_failed"] = reason
+    cells["rescue_clipped_fraction"] = cells["component"].map(
+        clipped).astype(float)
+    cells["rescue_unclipped"] = cells["component"].isin(sorted(unclipped))
+    counts["clipped_rescue"] = int(sum(
+        1 for reason in failed.values() if reason == "clipped_rescue"))
+    counts["rescued_unclipped"] = int(len(unclipped))
     if new_rows:
         added = pd.DataFrame(new_rows)
         rows = []

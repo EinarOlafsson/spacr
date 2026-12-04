@@ -12,6 +12,7 @@
  "cells_split_in_source": 0,
  "cells_with_copies": 2376,
  "cells_without_owner": 0,
+ "clipped_rescue": 0,
  "components_with_two_copies_in_one_field": 0,
  "edges_refused_two_copies_in_one_field": 201,
  "merged_excluded": 0,
@@ -45,6 +46,7 @@
  "plate": "P1",
  "relinked": 269,
  "rescued": 558,
+ "rescued_unclipped": 0,
  "split_in_source": 0,
  "still_missed": 9,
  "still_missed_reasons": {
