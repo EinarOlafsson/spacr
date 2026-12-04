@@ -289,7 +289,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_nucleus_first_bleed_curve": "fit",
     "ops_nucleus_first_max_bleed": 0.5,
     "ops_nucleus_first_min_reads": 1.0,
-    "ops_ring_owner": True,
+    "ops_ring_owner": False,
     "ops_ring_margin_px": 2.0,
     "ops_ring_min_px": 3.0,
     "ops_ring_max_px": 7.0,
@@ -4193,8 +4193,10 @@ OPS_TOOLTIPS: Dict[str, str] = {
         " nucleus. Admitted reads vote as reads at the footprint edge. Needs "
         "ops_read_assignment 'nucleus_reach' and the SBS cells unless "
         "ops_ring_require_cell_label is False; otherwise the run decodes "
-        "without it and says so. Settings saved before schema 998 keep it off. "
-        "Default True. Alpha.",
+        "without it and says so. Off is the default since 1152: the "
+        "sweep arm without ring ownership won on every error measure. On = "
+        "the earlier behaviour (settings saved before 1152 and from 998 on "
+        "keep it on). Default False. Alpha.",
     "ops_ring_margin_px":
         "(float) - Higher admits fewer ring reads: how much farther, in "
         "pixels, the next-nearest nucleus must be than the nucleus a ring "

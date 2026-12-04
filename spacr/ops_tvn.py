@@ -252,8 +252,11 @@ def _centerscale_by_batch(values: np.ndarray, batches: np.ndarray, *,
     :param method: ``'two_pass'`` (:func:`batch_mean_sd`) or ``'legacy'``,
         scikit-learn's ``StandardScaler`` as settings before schema 962 used.
     :param block: rows converted to float64 at a time when applying.
-    :returns: ``values``.
+    :returns: ``values`` (a writable copy when the caller handed over a
+        read-only array, as pandas 3 copy-on-write ``to_numpy()`` views are).
     """
+    if not values.flags.writeable:
+        values = np.array(values, copy=True)
     if _check_well_statistics(method) == "legacy":
         from sklearn.preprocessing import StandardScaler
 
@@ -1642,6 +1645,8 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
         take = [min(s, int(round(100000 * s / sum(sizes)))) for s in sizes]
         scaled = []
         for x in values:
+            if not x.flags.writeable:  # pandas 3 to_numpy() views are read-only
+                x = np.array(x, copy=True)
             mu, sd = _column_mean_sd(x, zero_sd="exact", chunk=16384)
             x -= mu.astype(x.dtype, copy=False)
             x /= sd.astype(x.dtype, copy=False)

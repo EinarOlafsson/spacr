@@ -163,8 +163,8 @@ def test_shuffled_labels_fail_the_shuffled_check_and_collapse_to_parents(tmp_pat
 
 def test_true_labels_verify_their_stages(tmp_path):
     cells = _cells(seed=3)
-    labels = cells.groupby("stage", group_keys=False).apply(
-        lambda g: g.sample(min(len(g), 60), random_state=0))[["well", "site", "label", "stage"]]
+    labels = pd.concat([g.sample(min(len(g), 60), random_state=0)
+                        for _, g in cells.groupby("stage")])[["well", "site", "label", "stage"]]
     labels.insert(0, "plate", PLATE)
     labels.to_csv(tmp_path / "labels.csv", index=False)
     _out, _c, table, checks = _run(tmp_path, _base(tmp_path), labels=str(tmp_path / "labels.csv"))
@@ -522,8 +522,8 @@ def _two_plate_labels(tmp_path):
     rows = []
     for plate, seed in (("P1", 3), ("P2", 4)):
         cells = _cells(seed=seed)
-        picked = cells.groupby("stage", group_keys=False).apply(
-            lambda g: g.sample(min(len(g), 20), random_state=0))
+        picked = pd.concat([g.sample(min(len(g), 20), random_state=0)
+                            for _, g in cells.groupby("stage")])
         rows.append(picked[["well", "site", "label", "stage"]].assign(plate=plate))
     pd.concat(rows).to_csv(tmp_path / "labels.csv", index=False)
     return str(tmp_path / "labels.csv")
