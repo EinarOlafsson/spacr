@@ -193,9 +193,9 @@ def _flat_zarr_names(folder: str) -> List[str]:
     path = os.path.join(folder, FLAT_STORE)
     if not os.path.isdir(path):
         return []
-    import zarr
+    from .image_store import open_zarr_group
 
-    return sorted(k for k in zarr.open_group(path, mode="r").array_keys()
+    return sorted(k for k in open_zarr_group(path, mode="r").array_keys()
                   if k.startswith("flat_"))
 
 
@@ -241,10 +241,10 @@ def save_flat_map(folder: str, plate: str, channel: str, flat: np.ndarray,
     :returns: its md5 (:func:`flat_md5`).
     :raises FileExistsError: when the channel already has a map.
     """
-    import zarr
+    from .image_store import open_zarr_group
 
     data = np.ascontiguousarray(flat, np.float32)
-    group = zarr.open_group(os.path.join(folder, FLAT_STORE), mode="a",
+    group = open_zarr_group(os.path.join(folder, FLAT_STORE), mode="a",
                             zarr_format=3)
     name = f"flat_{plate}_{channel}"
     if name in group:
@@ -274,9 +274,9 @@ def load_flat_map(folder: str, channel: str) -> np.ndarray:
     name = found[key]
     if name.endswith(".npy"):
         return np.load(os.path.join(folder, name))
-    import zarr
+    from .image_store import open_zarr_group
 
-    return np.asarray(zarr.open_group(os.path.join(folder, FLAT_STORE), mode="r")[name][...])
+    return np.asarray(open_zarr_group(os.path.join(folder, FLAT_STORE), mode="r")[name][...])
 
 
 def flat_map_attrs(folder: str, channel: str) -> dict:
@@ -289,9 +289,9 @@ def flat_map_attrs(folder: str, channel: str) -> dict:
     name = flat_map_channels(folder).get(str(channel).upper(), "")
     if not name or name.endswith(".npy"):
         return {}
-    import zarr
+    from .image_store import open_zarr_group
 
-    return dict(zarr.open_group(os.path.join(folder, FLAT_STORE), mode="r")[name].attrs)
+    return dict(open_zarr_group(os.path.join(folder, FLAT_STORE), mode="r")[name].attrs)
 
 
 def write_flat_maps(folder: str, plate: str, maps: Mapping[str, np.ndarray],

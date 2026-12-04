@@ -829,6 +829,20 @@ def run_fields(plan: Sequence[Tuple[str, Any, Any]],
     return report
 
 
+def open_zarr_group(path: Any, mode: str = "r", *, zarr_format: Optional[int] = None):
+    """Open a Zarr group: the one call modules outside the store owners use (rule 43).
+
+    :param path: the group directory.
+    :param mode: ``zarr.open_group``'s mode (``'r'``, ``'a'``, ``'w'``).
+    :param zarr_format: the format of a group created here (3 for every new
+        spaCR store); None lets Zarr read whichever format is on disk.
+    :returns: the :class:`zarr.Group`.
+    """
+    import zarr
+
+    return zarr.open_group(os.fspath(path), mode=mode, zarr_format=zarr_format)
+
+
 def _is_zarr_group(path: Path) -> bool:
     """Whether ``path`` is a zarr group or array (format 2 or 3)."""
     return path.is_dir() and any((path / name).is_file()
@@ -887,6 +901,148 @@ def read_labels(path: Any, name: str, *, key: Optional[str] = None
     if _is_zarr_group(target / "labels" / str(name)):
         return read_image(target / "labels" / str(name))
     return read_image(target)
+
+
+class LabelCache:
+    """Whole label images read once and held to a byte budget (item 1139e).
+
+    THE cache of whole label images for code that visits the fields of a
+    well more than once (cross-field ownership; crops and Measure can use
+    it too). Each key is read by ``reader(key)`` at most once while it is
+    held: a key asked for while a read of it is under way waits for that
+    read. The images held never pass ``max_bytes`` together; the least
+    recently used go first, and an image larger than the budget is
+    returned but not held. With ``workers`` above 0, :meth:`prefetch`
+    reads keys ahead on that many threads, so a slow disk or NAS is read
+    while the caller computes; the prefetched images count towards the
+    budget. Thread-safe.
+
+    :param max_bytes: the most bytes of images held at once.
+    :param reader: ``reader(key)`` gives the image of ``key`` or None for
+        an image that does not exist (held, at no cost); by default a key
+        is ``(path, name)`` read with :func:`read_labels`.
+    :param workers: prefetch threads; 0 reads only on :meth:`get`.
+
+    Example::
+
+        with LabelCache(1 << 30, workers=2) as cache:
+            cache.prefetch([(field, "cell") for field in fields[:2]])
+            cells = cache.get((fields[0], "cell"))
+    """
+
+    def __init__(self, max_bytes: int, reader: Optional[Callable[[Any], Any]] = None,
+                 workers: int = 0):
+        """Start empty; no thread runs until the first :meth:`prefetch`."""
+        self.max_bytes = int(max_bytes)
+        self.reader = reader or (lambda key: read_labels(key[0], key[1]))
+        self.workers = max(int(workers), 0)
+        self._held: "collections.OrderedDict[Any, Any]" = collections.OrderedDict()
+        self._pending: Dict[Any, Any] = {}
+        self._lock = threading.Lock()
+        self._pool = None
+        self.bytes = 0
+        self.peak_bytes = 0
+        self.hits = 0
+        self.evictions = 0
+        self.reads: "collections.Counter[Any]" = collections.Counter()
+
+    def __enter__(self) -> "LabelCache":
+        """The cache itself, closed again on leaving the ``with`` block."""
+        return self
+
+    def __exit__(self, *exc) -> None:
+        """Wait for the prefetch threads and stop them (:meth:`close`)."""
+        self.close()
+
+    def __contains__(self, key: Any) -> bool:
+        """Whether the image of ``key`` is held now; never reads."""
+        with self._lock:
+            return key in self._held
+
+    def held(self, key: Any) -> Any:
+        """The image of ``key`` when it is held, else None; never reads."""
+        with self._lock:
+            if key not in self._held:
+                return None
+            self._held.move_to_end(key)
+            return self._held[key]
+
+    def get(self, key: Any) -> Any:
+        """The image of ``key``: held, being read (waited for), or read now."""
+        from concurrent.futures import Future
+
+        with self._lock:
+            if key in self._held:
+                self._held.move_to_end(key)
+                self.hits += 1
+                return self._held[key]
+            pending = self._pending.get(key)
+            if pending is None:
+                pending = self._pending[key] = Future()
+                mine = True
+            else:
+                self.hits += 1
+                mine = False
+        if mine:
+            self._read(key, pending)
+        return pending.result()
+
+    def prefetch(self, keys: Iterable[Any]) -> None:
+        """Start reading ``keys`` that are neither held nor being read."""
+        from concurrent.futures import Future, ThreadPoolExecutor
+
+        if not self.workers:
+            return
+        for key in keys:
+            with self._lock:
+                if key in self._held or key in self._pending:
+                    continue
+                pending = self._pending[key] = Future()
+                if self._pool is None:
+                    self._pool = ThreadPoolExecutor(
+                        max_workers=self.workers,
+                        thread_name_prefix="spacr-label-prefetch")
+                pool = self._pool
+            pool.submit(self._read, key, pending)
+
+    def _read(self, key: Any, pending: Any) -> None:
+        """Read ``key``, hold it within the budget and settle ``pending``."""
+        try:
+            value = self.reader(key)
+        except BaseException as error:
+            with self._lock:
+                self._pending.pop(key, None)
+                self.reads[key] += 1
+            pending.set_exception(error)
+            return
+        size = int(getattr(value, "nbytes", 0) or 0)
+        with self._lock:
+            self._pending.pop(key, None)
+            self.reads[key] += 1
+            if size <= self.max_bytes:
+                self._held[key] = value
+                self.bytes += size
+                while self.bytes > self.max_bytes:
+                    old, dropped = self._held.popitem(last=False)
+                    self.bytes -= int(getattr(dropped, "nbytes", 0) or 0)
+                    self.evictions += 1
+                self.peak_bytes = max(self.peak_bytes, self.bytes)
+        pending.set_result(value)
+
+    def stats(self) -> Dict[str, Any]:
+        """``reads`` (total and ``most`` of one key), ``hits``,
+        ``evictions``, ``bytes`` and ``peak_bytes``."""
+        with self._lock:
+            return {"reads": int(sum(self.reads.values())),
+                    "most": int(max(self.reads.values(), default=0)),
+                    "hits": int(self.hits), "evictions": int(self.evictions),
+                    "bytes": int(self.bytes), "peak_bytes": int(self.peak_bytes)}
+
+    def close(self) -> None:
+        """Wait for the prefetch threads and stop them."""
+        pool, self._pool = self._pool, None
+        if pool is not None:
+            pool.shutdown(wait=True)
 
 
 def split_field_name(name: str) -> Tuple[str, str, int]:

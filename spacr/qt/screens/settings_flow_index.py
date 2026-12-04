@@ -1577,6 +1577,7 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'ops_hits_reference_list',
     'ops_insitu_preset',
     'ops_keep_multi_guide_cells',
+    'ops_label_prefetch',
     'ops_layout',
     'ops_library',
     'ops_library_gene_col',
