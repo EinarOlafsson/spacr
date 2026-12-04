@@ -141,6 +141,8 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_pvalue_null": "calibrated",
     "ops_test_features": None,
     "ops_mitotic_dna_z": 3.0,
+    "ops_mitotic_rule": "dna_area",
+    "ops_mitotic_term_z": None,
     "ops_genotype_table": None,
     "ops_pool_wells": None,
     "ops_pool_interphase": False,
@@ -843,6 +845,8 @@ OPS_TYPES: Dict[str, object] = {
     "ops_pvalue_null": str,
     "ops_test_features": (str, type(None)),
     "ops_mitotic_dna_z": (float, int),
+    "ops_mitotic_rule": str,
+    "ops_mitotic_term_z": (dict, str, type(None)),
     "ops_genotype_table": (str, type(None)),
     "ops_pool_wells": (str, type(None)),
     "ops_pool_interphase": bool,
@@ -1692,7 +1696,8 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_hits_reference_list",
     ],
     "Cell cycle & mitosis": [
-        "ops_mitotic_dna_z", "ops_mitotic_model", "ops_mitotic_source",
+        "ops_mitotic_dna_z", "ops_mitotic_rule", "ops_mitotic_term_z",
+        "ops_mitotic_model", "ops_mitotic_source",
         "ops_profile_cell_cycle", "ops_profile_g1_sg2_split_log2",
         "ops_profile_cell_cycle_method", "ops_phase_tests", "ops_phase_null", "ops_mitotic_index_test",
         "ops_mitotic_index_min_cells", "ops_mitotic_index_reference",
@@ -3742,6 +3747,19 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "intensity is this many robust standard deviations above its well's "
         "median and its nucleus is no larger than the median: condensed "
         "chromatin. Lower calls more cells mitotic. Default 3. Alpha.",
+    "ops_mitotic_rule":
+        "(str) - What the DNA rule of ops_mitotic_dna_z also asks of a "
+        "mitotic nucleus: 'dna_area' (nothing more) or condensation terms "
+        "joined by '+': 'texture' (evenly filled DNA), 'cv' (uniformly "
+        "bright DNA), 'solidity' (a less convex nucleus) and 'halo' (DNA "
+        "glowing past the nucleus mask), e.g. 'texture+cv'. Each term is a "
+        "robust z against the well's cells, with the threshold of "
+        "ops_mitotic_term_z. Default 'dna_area'. Alpha.",
+    "ops_mitotic_term_z":
+        "(dict, str or None) - The robust-z threshold of each term of "
+        "ops_mitotic_rule, as a mapping or JSON text such as "
+        "{\"texture\": 2.0}; a term not listed uses its built-in value "
+        "(texture 2, cv -1, solidity -0.5, halo 2). Default None. Alpha.",
     "ops_merged_root":
         "(str or None) - Folder the ph_merged phase writes merged/ (one "
         "compressed array file per phenotype field: channels, nucleus, cell "

@@ -1265,10 +1265,97 @@ def robust_z_to_controls(cells: pd.DataFrame, features: Sequence[str], *,
     return out
 
 
+#: The condensation terms a mitotic rule may add to the DNA and area rule
+#: (item 1146b): ``name -> (sign, what it reads)``. A term keeps a cell when
+#: ``sign * z > sign * threshold``: +1 needs the robust z above the
+#: threshold, -1 below it.
+MITOTIC_TERMS: Dict[str, Tuple[int, str]] = {
+    "texture": (1, "nuclear DNA GLCM homogeneity at the smallest measured "
+                   "distance: condensed chromosomes are evenly filled"),
+    "cv": (-1, "nuclear DNA coefficient of variation: condensed chromatin "
+               "is uniformly bright, interphase chromatin is mottled"),
+    "solidity": (-1, "nucleus solidity: chromosome arms and rosettes are "
+                     "less convex than an interphase nucleus"),
+    "halo": (1, "cytoplasm DNA mean: a rounded mitotic cell's chromatin "
+                "glows past the nucleus mask"),
+}
+
+#: The default robust-z threshold of each term (item 1146b; starting points
+#: from 200 eye-labelled CP186A cells, to be chosen on plate A).
+MITOTIC_TERM_Z: Dict[str, float] = {"texture": 2.0, "cv": -1.0,
+                                    "solidity": -0.5, "halo": 2.0}
+
+
+def mitotic_rule_terms(method: str) -> Tuple[str, ...]:
+    """The condensation terms of a mitotic rule name.
+
+    :param method: ``'dna_area'`` (no term) or term names of
+        :data:`MITOTIC_TERMS` joined by ``'+'``, such as ``'texture+cv'``.
+    :returns: the terms, in the order given.
+    :raises ValueError: for an unknown name.
+    """
+    text = str(method or "dna_area").strip().lower()
+    if text == "dna_area":
+        return ()
+    terms = tuple(t.strip() for t in text.split("+") if t.strip())
+    unknown = [t for t in terms if t not in MITOTIC_TERMS]
+    if unknown or not terms:
+        raise ValueError(f"mitotic rule {method!r}: use 'dna_area' or terms of "
+                         f"{tuple(MITOTIC_TERMS)} joined by '+'")
+    return terms
+
+
+def mitotic_term_columns(dna: str, columns: Sequence[str],
+                         terms: Sequence[str]) -> Dict[str, str]:
+    """The measured column each condensation term reads, named from the DNA column.
+
+    :param dna: the nuclear mean DNA column: ``nucleus_<channel>_mean_intensity``
+        (OPS, e.g. ``nucleus_dapi_mean_intensity``) or
+        ``nucleus_channel_<i>_mean_intensity`` (Measure).
+    :param columns: the columns the cell table has.
+    :param terms: the terms wanted.
+    :returns: ``term -> column``: ``texture`` the DNA channel's
+        ``homogeneity_distance_<d>`` with the smallest ``d`` present (OPS
+        writes 2, 4, 8; Measure 8, 16, 32 by default), ``cv`` its
+        ``cv_intensity``, ``solidity`` the nucleus ``solidity`` and ``halo``
+        the same channel's ``cytoplasm_..._mean_intensity``.
+    :raises ValueError: when a term's column is absent.
+    """
+    if not terms:
+        return {}
+    have = set(columns)
+    if not dna.endswith("_mean_intensity"):
+        raise ValueError(f"{dna!r} is not a mean-intensity column")
+    stem = dna[:-len("_mean_intensity")]
+    compartment = stem.split("_", 1)[0]
+    out: Dict[str, str] = {}
+    for term in terms:
+        if term == "texture":
+            found = sorted((int(c.rsplit("_", 1)[1]), c) for c in have
+                           if c.startswith(f"{stem}_homogeneity_distance_")
+                           and c.rsplit("_", 1)[1].isdigit())
+            column = found[0][1] if found else f"{stem}_homogeneity_distance_<d>"
+        elif term == "cv":
+            column = f"{stem}_cv_intensity"
+        elif term == "solidity":
+            column = f"{compartment}_solidity"
+        else:
+            column = "cytoplasm" + stem[len(compartment):] + "_mean_intensity"
+        if column not in have:
+            raise ValueError(f"mitotic term {term!r} needs column {column!r}, "
+                             "which the cell table does not have")
+        out[term] = column
+    return out
+
+
 def mitotic_calls(cells: pd.DataFrame, *, dna: str, area: str,
                   group: str = "well", dna_z: float = 3.0,
                   area_z: float = 0.0,
-                  reference: Optional[pd.Series] = None) -> pd.Series:
+                  reference: Optional[pd.Series] = None,
+                  method: str = "dna_area",
+                  term_z: Optional[Mapping[str, float]] = None,
+                  term_columns: Optional[Mapping[str, str]] = None
+                  ) -> pd.Series:
     """Mitotic cells, called from nuclear DNA intensity and nuclear area.
 
     :param cells: one row per cell.
@@ -1283,7 +1370,15 @@ def mitotic_calls(cells: pd.DataFrame, *, dna: str, area: str,
         reference's scale; the reference cells get the calls they would get
         were they the only cells (item 1136: the store's tables call every
         owned cell against the aggregate's genotyped population).
+    :param method: ``'dna_area'`` (the default, the item 1136 rule) or
+        condensation terms of :data:`MITOTIC_TERMS` joined by ``'+'``
+        (:func:`mitotic_rule_terms`), each added to the DNA and area rule.
+    :param term_z: per term, its robust-z threshold; a term not given takes
+        :data:`MITOTIC_TERM_Z`.
+    :param term_columns: per term, the column it reads; a term not given
+        takes :func:`mitotic_term_columns` of ``dna``.
     :returns: a boolean Series over ``cells``.
+    :raises ValueError: for an unknown method or an absent term column.
 
     A mitotic nucleus is condensed chromatin: its DNA is packed into a
     smaller area, so its MEAN DNA intensity is far above an interphase
@@ -1291,13 +1386,29 @@ def mitotic_calls(cells: pd.DataFrame, *, dna: str, area: str,
     scores against every cell of the group, so the rule needs no absolute
     intensity and travels between plates. It is a deliberately simple rule:
     Funk et al. 2022 trained a classifier on DNA and tubulin features, which
-    this does not reproduce, and a cell in early prophase or in telophase
-    is missed.
+    this does not reproduce, and a cell in early prophase is missed.
+
+    WHY THE TERMS (item 1146b). On Funk plate A the DNA and area rule is
+    sensitive but not specific: bright interphase nuclei (G2, or a well
+    stained small nucleus) pass it, so ribosome knockouts, which pile up
+    such nuclei, score as high as mitotic-arrest knockouts. Each term asks
+    one more thing of condensed chromatin, again as a robust z against the
+    group's reference cells, so it too needs no absolute value.
     """
+    terms = mitotic_rule_terms(method)
     every = (pd.Series(True, index=cells.index) if reference is None else
              pd.Series(np.asarray(reference, dtype=bool), index=cells.index))
-    z = robust_z_to_controls(cells, [dna, area], control=every, group=group)
-    return (z[dna] > float(dna_z)) & (z[area] <= float(area_z))
+    columns = dict(mitotic_term_columns(dna, list(cells.columns), [
+        t for t in terms if t not in (term_columns or {})]))
+    columns.update({t: c for t, c in (term_columns or {}).items() if t in terms})
+    thresholds = {**MITOTIC_TERM_Z, **dict(term_z or {})}
+    features = list(dict.fromkeys([dna, area, *columns.values()]))
+    z = robust_z_to_controls(cells, features, control=every, group=group)
+    called = (z[dna] > float(dna_z)) & (z[area] <= float(area_z))
+    for term in terms:
+        sign = MITOTIC_TERMS[term][0]
+        called &= sign * z[columns[term]] > sign * float(thresholds[term])
+    return called
 
 
 def aggregate_guides(cells: pd.DataFrame, features: Sequence[str], *,
