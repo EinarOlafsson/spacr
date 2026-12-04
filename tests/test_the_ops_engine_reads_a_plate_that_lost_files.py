@@ -24,6 +24,16 @@ from spacr import ops_engine
 from spacr.ops_sbs import BASES, assign_reads_to_objects, correct_to_library
 
 
+def _cause(reason):
+    """The tifffile error inside a 1140b read reason, checking the wrapper.
+
+    Since item 1140b a failed raw read is recorded as ``raw_read_error: <path>
+    is truncated or damaged (<Class>: <message>); <re-fetch hint>``.
+    """
+    assert reason.startswith("raw_read_error: ") and " is truncated or damaged (" in reason, reason
+    return reason.split(" is truncated or damaged (", 1)[1]
+
+
 def _truncate(path, keep=0.3):
     """Cut a file short, as an interrupted download leaves it.
 
@@ -61,7 +71,7 @@ def test_an_unreadable_file_is_an_outcome_with_its_reason(tmp_path):
     assert ops_engine._read_plane((str(folder), 0), unreadable) is None
     assert ops_engine._read_plane((str(good), 5), unreadable) is None
     reasons = [reason for _path, reason in unreadable]
-    assert reasons[0].startswith("ValueError")
+    assert _cause(reasons[0]).startswith("ValueError")
     assert reasons[1] == "not a file"
     assert reasons[2] == "has no plane 5"
 
@@ -87,7 +97,7 @@ def test_a_zero_byte_tiff_is_recorded_whatever_class_tifffile_raises(tmp_path):
     assert len(unreadable) == 1
     recorded_path, reason = unreadable[0]
     assert recorded_path == str(path)
-    assert reason.startswith(f"{type(caught.value).__name__}: not a TIFF file")
+    assert _cause(reason).startswith(f"{type(caught.value).__name__}: not a TIFF file")
 
 
 def test_a_zero_byte_or_non_tiff_file_is_unreadable_with_its_reason(tmp_path):
@@ -101,7 +111,7 @@ def test_a_zero_byte_or_non_tiff_file_is_unreadable_with_its_reason(tmp_path):
     assert ops_engine._read_plane((str(empty), None), unreadable) is None
     assert ops_engine._read_plane((str(text), 0), unreadable) is None
     assert [path for path, _reason in unreadable] == [str(empty), str(text)]
-    assert all(reason.startswith("TiffFileError: not a TIFF file")
+    assert all(_cause(reason).startswith("TiffFileError: not a TIFF file")
                for _path, reason in unreadable)
 
 
@@ -221,7 +231,7 @@ def test_one_truncated_cycle_file_costs_that_cycle_and_not_the_field(
     assert "skipped" not in result
     assert result["kept"] == [1, 2, 4] and result["missing"] == [3]
     assert result["n_cycles"] == 3
-    assert result["unreadable"] and result["unreadable"][0][1].startswith(reason)
+    assert result["unreadable"] and _cause(result["unreadable"][0][1]).startswith(reason)
     assert result["calls"] and all(code[2] == "N" for code in result["calls"])
 
     got = assign_reads_to_objects(result["ids"], result["calls"],

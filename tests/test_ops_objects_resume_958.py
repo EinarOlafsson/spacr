@@ -28,6 +28,11 @@ from tests.test_the_ops_engine_runs_a_well_end_to_end import (
 
 PHASES = ("objects", "decode")
 
+# Item 1139 (schema 1005) turned ops_store_raw_masks on by default: the windows
+# then commit into the run's raw-mask store, not the objects_windows scratch
+# store these tests inspect, so they keep the scratch store explicitly.
+_SCRATCH = {"ops_store_raw_masks": False}
+
 
 class _Stop(RuntimeError):
     """The interruption: raised by the model part way through the well."""
@@ -75,7 +80,10 @@ def stitched(tmp_path_factory, request):
     root = tmp_path_factory.mktemp("ops_objects_resume")
     raw = root / "raw"
     raw.mkdir()
-    _nuclei, codes, _centre, _tops = _plate(raw)
+    # Intact tiles: this plate tests resume, not the failed-field path, and
+    # the raw preflight (item 1140) rightly refuses the end-to-end plate's
+    # deliberately truncated file in every module that reuses this fixture.
+    _nuclei, codes, _centre, _tops = _plate(raw, cut_short=False)
     settings = {"ops_max_failed_field_share": 1.0,
                 "genotype_source": str(raw), "dst_root": str(root / "stitched"),
                 "plate": "synthetic", "ops_gpu": False, "n_workers": 1}
@@ -152,11 +160,11 @@ def test_a_well_stopped_part_way_resumes_to_the_same_tables(
     tables, segmented = reference
     stop = random.Random(958).randrange(1, segmented)
     with pytest.raises(_Stop):
-        _run(stitched, tmp_path, monkeypatch, model=_CountingModel(stop))
+        _run(stitched, tmp_path, monkeypatch, model=_CountingModel(stop), **_SCRATCH)
     files = _window_files(tmp_path)
     assert len(files) == stop
 
-    result, model = _run(stitched, tmp_path, monkeypatch)
+    result, model = _run(stitched, tmp_path, monkeypatch, **_SCRATCH)
     assert model.calls == segmented - stop
     resumed = result["wells"]["A1"]["objects"]["windows_resumed"]
     assert (resumed["reused"], resumed["computed"]) == (stop, segmented - stop)
@@ -173,14 +181,14 @@ def test_a_changed_segmentation_setting_reuses_no_window(
     the new diameter.
     """
     fresh = tmp_path / "fresh"
-    _result, model = _run(stitched, fresh, monkeypatch, cellpose_diameter=17)
+    _result, model = _run(stitched, fresh, monkeypatch, cellpose_diameter=17, **_SCRATCH)
     segmented = model.calls
     resumed = tmp_path / "resumed"
     with pytest.raises(_Stop):
         _run(stitched, resumed, monkeypatch, model=_CountingModel(2),
-             cellpose_diameter=12)
+             cellpose_diameter=12, **_SCRATCH)
     assert len(_window_files(resumed)) == 2
-    result, model = _run(stitched, resumed, monkeypatch, cellpose_diameter=17)
+    result, model = _run(stitched, resumed, monkeypatch, cellpose_diameter=17, **_SCRATCH)
     assert model.calls == segmented
     assert "windows_resumed" not in result["wells"]["A1"]["objects"]
     assert _tables(resumed) == _tables(fresh)
@@ -192,11 +200,11 @@ def test_kept_windows_are_all_reused_and_a_touched_tile_is_segmented_again(
     them; a tile file whose modification time changes sends exactly the
     windows it covers back to the model."""
     tables, segmented = reference
-    _run(stitched, tmp_path, monkeypatch, ops_objects_keep_windows=True)
+    _run(stitched, tmp_path, monkeypatch, ops_objects_keep_windows=True, **_SCRATCH)
     assert len(_window_files(tmp_path)) == segmented
 
     result, model = _run(stitched, tmp_path, monkeypatch,
-                         ops_objects_keep_windows=True)
+                         ops_objects_keep_windows=True, **_SCRATCH)
     assert model.calls == 0
     assert result["wells"]["A1"]["objects"]["windows_resumed"]["reused"] == segmented
     assert _tables(tmp_path) == tables
@@ -208,7 +216,7 @@ def test_kept_windows_are_all_reused_and_a_touched_tile_is_segmented_again(
     os.utime(tile, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
     try:
         result, model = _run(stitched, tmp_path, monkeypatch,
-                             ops_objects_keep_windows=True)
+                             ops_objects_keep_windows=True, **_SCRATCH)
     finally:
         os.utime(tile, ns=(stat.st_atime_ns, stat.st_mtime_ns))
     resumed = result["wells"]["A1"]["objects"]["windows_resumed"]
@@ -224,14 +232,14 @@ def test_an_unreadable_window_file_is_segmented_again(
     tables, segmented = reference
     folder = tmp_path / "windows"
     _run(stitched, tmp_path, monkeypatch, ops_objects_keep_windows=True,
-         ops_objects_windows_dir=str(folder))
+         ops_objects_windows_dir=str(folder), **_SCRATCH)
     assert not (tmp_path / "objects_windows").exists()
     store = folder / "A1.ome.zarr"
     assert len(_window_files(tmp_path, folder)) == segmented
     victim = next(store.glob("*/*/*/labels/nuclei_raw/zarr.json"))
     victim.write_bytes(victim.read_bytes()[:10])
     result, model = _run(stitched, tmp_path, monkeypatch,
-                         ops_objects_windows_dir=str(folder))
+                         ops_objects_windows_dir=str(folder), **_SCRATCH)
     assert model.calls == 1
     assert result["wells"]["A1"]["objects"]["windows_resumed"]["reused"] == segmented - 1
     assert _tables(tmp_path) == tables

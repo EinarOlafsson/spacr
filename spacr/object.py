@@ -3864,6 +3864,17 @@ def _otsu_threshold(image):
     return float(threshold_otsu(values))
 
 
+def _seeded_watershed(elevation, markers, mask=None):
+    """Flood ``elevation`` from labelled ``markers`` inside ``mask``: the one watershed of spaCR.
+
+    :param elevation: the surface flooded, lowest first.
+    :param markers: integer seeds; each grows into one region of its label.
+    :param mask: pixels that may be flooded (all when None).
+    :returns: the labelled regions, ``skimage.segmentation.watershed``'s result.
+    """
+    return watershed(elevation, markers, mask=mask)
+
+
 def _watershed_split(binary, intensity):
     """Marker-controlled watershed on a binary mask using distance-transform peaks."""
     distance = distance_transform_edt(binary)
@@ -3873,5 +3884,4 @@ def _watershed_split(binary, intensity):
     markers = np.zeros(binary.shape, dtype=np.int32)
     for i, (r, c) in enumerate(coords, start=1):
         markers[r, c] = i
-    labeled = watershed(-distance, markers, mask=binary)
-    return labeled
+    return _seeded_watershed(-distance, markers, mask=binary)
