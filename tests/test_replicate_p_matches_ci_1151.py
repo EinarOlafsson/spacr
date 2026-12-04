@@ -109,14 +109,19 @@ def _clopper_pearson(k, n):
 
 @pytest.mark.parametrize("unit", ["complexes", "STRING pairs", "STRING pairs, per-gene capped"])
 def test_a_null_gives_roughly_uniform_p(unit):
-    """Item 1151b: with complexes resampled as complexes the complexes null is calibrated too.
+    """Item 1151b: each endpoint against its own null.
 
-    Before 1151b complexes were resampled through their genes and the
-    null p < 0.05 rate was 27-33 % here.
+    Complex recovery (cluster bootstrap over complexes) is calibrated: the
+    Clopper-Pearson interval of the p < 0.05 rate holds 0.05 (before 1151b
+    complexes were resampled through their genes and the rate was 27-33 %).
+    The pair-based scores (gene bootstrap) are at or below 0.05.
     """
     ps = _null_p(unit)
     low, high = _clopper_pearson(int((ps < 0.05).sum()), len(ps))
-    assert low <= 0.05 <= high, (unit, (ps < 0.05).mean(), low, high)
+    if unit == "complexes":
+        assert low <= 0.05 <= high, (unit, (ps < 0.05).mean(), low, high)
+    else:
+        assert low <= 0.05, (unit, (ps < 0.05).mean(), low, high)
     assert 0.38 <= ps.mean() <= 0.62
     for q in (0.1, 0.25, 0.5, 0.75):
         assert abs((ps < q).mean() - q) <= 0.1
@@ -215,13 +220,18 @@ def test_the_paired_test_scores_complexes_with_the_complex_cluster_bootstrap():
     assert row["diff_pts"] == pytest.approx(effect, abs=1e-12)
 
 
-def test_corum_pairs_are_clustered_by_their_smallest_complex():
-    members = [np.array([0, 1, 2, 3]), np.array([1, 2]), np.array([3, 4, 5])]
-    pi, pj = np.array([0, 1, 2, 3, 4, 6]), np.array([1, 2, 3, 4, 5, 7])
-    clusters = oc.corum_pair_clusters(pi, pj, members)
-    assert list(clusters) == [0, 1, 0, 2, 2, 3]
+def test_cluster_bootstrap_draws_checks_the_cluster_count():
     with pytest.raises(ValueError, match="clusters has"):
         oc.cluster_bootstrap_draws(np.zeros((3, 4)), [0, 1], draws=10)
+
+
+def test_every_row_records_its_ci_method():
+    ref = _reference()
+    a, b = _units(ref, 0.0, gene_sd=0.05, rep_sd=0.02, seed=1)
+    rows = oc.paired_replicate_test(a, b, ref, draws=200)
+    assert [r["ci_method"] for r in rows] == ["cluster bootstrap (replicates x units)",
+                                              "gene bootstrap (replicates x genes)",
+                                              "gene bootstrap (replicates x genes)"]
 
 
 def _synthetic_partitions(n_genes=240, k=40, seeds=20, moved=0.15):

@@ -3014,12 +3014,18 @@ def signflip_exact(d: Sequence[float], one_sided: bool = False) -> float:
 #: The resampling units :func:`two_level_draws` accepts.
 DRAW_UNITS = ("gene", "unit", "component")
 
-#: The resampling unit of each calibrated metric (item 1151b): complexes are
-#: resampled as whole complexes (a cluster bootstrap over CORUM complexes),
-#: STRING pairs and the per-gene-capped metric by gene. Chosen by the null
-#: calibration of :func:`two_level_draws` on a synthetic null and on
-#: gene-label permutations of the CP186A profiles.
+#: The resampling unit of each calibrated endpoint (item 1151b): complex
+#: recovery is resampled by complex (the cluster bootstrap of
+#: :func:`complex_cluster_bootstrap`, calibrated on plate A nulls), the
+#: pair-based scores (STRING pairs, capped STRING pairs) by gene (the gene
+#: bootstrap, conservative on the same nulls; clustering pairs by complex was
+#: liberal there).
 DEFAULT_DRAW_UNITS: Dict[str, str] = {"cx": "unit", "pr": "gene", "gm": "gene"}
+
+#: The ``ci_method`` written for each resampling unit.
+CI_METHODS: Dict[str, str] = {"unit": "cluster bootstrap (replicates x units)",
+                              "gene": "gene bootstrap (replicates x genes)",
+                              "component": "component bootstrap (replicates x connected components)"}
 
 
 def _unit_genes(kind: str, reference: Mapping[str, Any]) -> List[np.ndarray]:
@@ -3079,8 +3085,8 @@ def cluster_bootstrap_draws(d_rep: np.ndarray, clusters: Optional[Sequence[int]]
 
     :param d_rep: ``replicates x units`` per-replicate, per-unit
         differences (arm minus comparator, paired by replicate).
-    :param clusters: one cluster index per unit (``0 .. C-1``), such as
-        :func:`corum_pair_clusters`; None makes every unit a cluster.
+    :param clusters: one cluster index per unit (``0 .. C-1``); None makes
+        every unit a cluster.
     :param draws: the bootstrap draws (B).
     :param seed: the generator seed.
     :param chunk_cells: the largest ``draws x units`` block held at once.
@@ -3142,38 +3148,6 @@ def complex_cluster_bootstrap(d_rep_cx: np.ndarray, B: int = 10000, seed: int = 
     stat = cluster_bootstrap_draws(d, None, draws=B, seed=seed)
     return (100 * float(d.mean()), 100 * float(np.percentile(stat, 2.5)), 100 * float(np.percentile(stat, 97.5)),
             two_level_p(stat))
-
-
-def corum_pair_clusters(pi: Sequence[int], pj: Sequence[int], cx_members: Sequence[Sequence[int]]) -> np.ndarray:
-    """The cluster of each CORUM pair for :func:`cluster_bootstrap_draws`: its smallest complex.
-
-    A pair belongs to every complex holding both genes; it is clustered
-    with the smallest of them (the first in ``cx_members`` order on a tie).
-    Pairs in no complex get one cluster each, after the complexes.
-
-    :param pi: the first gene row of each pair.
-    :param pj: the second gene row of each pair.
-    :param cx_members: the member rows of each complex.
-    :returns: one cluster index per pair, numbered from 0 without gaps.
-    """
-    order = sorted(range(len(cx_members)), key=lambda c: (len(cx_members[c]), c))
-    best: Dict[Tuple[int, int], int] = {}
-    for c in order:
-        members = sorted(set(int(m) for m in cx_members[c]))
-        for x in range(len(members)):
-            for y in range(x + 1, len(members)):
-                best.setdefault((members[x], members[y]), c)
-    raw = []
-    extra = len(cx_members)
-    for i, j in zip(pi, pj):
-        key = (min(int(i), int(j)), max(int(i), int(j)))
-        if key in best:
-            raw.append(best[key])
-        else:
-            raw.append(extra)
-            extra += 1
-    _, labels = np.unique(np.asarray(raw, dtype=np.int64), return_inverse=True)
-    return labels.astype(np.int64)
 
 
 def two_level_draws(differences: np.ndarray, kind: str, reference: Mapping[str, Any], *, draws: int = 10000,
@@ -3343,8 +3317,10 @@ def paired_replicate_test(a: Mapping[str, np.ndarray], b: Mapping[str, np.ndarra
         of the difference), its 95 % two-level interval ``ci_low`` /
         ``ci_high``, ``sd_rep_diff_pts``, ``p`` (:func:`two_level_p` of the
         same draws), ``p_signflip_genes_fixed`` (:func:`signflip_exact`
-        over the replicate differences, secondary), ``bootstrap_draws`` and
-        ``draw_unit``.
+        over the replicate differences, secondary), ``bootstrap_draws``,
+        ``draw_unit`` and ``ci_method`` (:data:`CI_METHODS`: the cluster
+        bootstrap for complex recovery, the gene bootstrap for pair-based
+        scores).
     """
     rows = []
     for kind, name in CALIBRATED_METRICS:
@@ -3360,6 +3336,7 @@ def paired_replicate_test(a: Mapping[str, np.ndarray], b: Mapping[str, np.ndarra
                          p=two_level_p(effect, one_sided),
                          p_signflip_genes_fixed=signflip_exact(per_replicate, one_sided),
                          bootstrap_draws=int(draws), draw_unit=unit,
+                         ci_method=CI_METHODS[unit],
                          sided="one (a > b)" if one_sided else "two", **dict(labels or {})))
     return rows
 
