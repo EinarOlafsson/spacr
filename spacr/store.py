@@ -2462,6 +2462,7 @@ class Store:
         self._alias_tables: set = set()
         self._described: Dict[str, List[str]] = {}
         self._parts: Dict[str, Any] = {}
+        self._pending: Dict[str, List[Dict[str, Any]]] = {}
         self._column_rows: List[tuple] = []
         self._active: List[tuple] = []
         self._edit_state: Optional[tuple] = None
@@ -2550,31 +2551,23 @@ class Store:
         self._described = {}
         self._parts = {}
         self._alias_tables = set()
+        # Item 1148 meets item 1149: a table's source, its key alias and the
+        # object join are made when the table is first queried (_build).
         self._sources: Dict[str, str] = {}
+        self._aliased: set = set()
+        self._pending = {}
         for name in self._views:
             held = [f for f in self._files
                     if f["table_name"] == name and f["kind"] == "parquet"]
-            paths = [os.path.join(self.project, f["path"]) for f in held]
-            if paths:
-                same = _uniform([f.get("schema_digest") for f in held])
-                self._sources[name] = _source(paths, uniform=same)
-                try:
-                    self._conn.execute(
-                        f"CREATE OR REPLACE VIEW {_ident(name)} AS "
-                        f"SELECT * FROM {self._sources[name]}")
-                except Exception as error:
-                    if _gone_path(error) is not None:
-                        raise
-                    _check_files(self.project, held, full=False)
-                    raise
-        self._canonical_keys()
+            if held:
+                self._pending[name] = held
         self._crop_alias()
         self._object_join()
         self._edit_state = None
         self._labels()
         return self
 
-    def _canonical_keys(self) -> None:
+    def _canonical_keys(self, name: str) -> None:
         """Read every table under the one key vocabulary of item 1148, whatever wrote it.
 
         THE READ ALIAS of :data:`CANONICAL_KEYS`. A part written before
@@ -2589,21 +2582,23 @@ class Store:
           as :func:`spacr.ops_run_infra.integer_cell_key` computes it.
 
         Nothing is rewritten on disk; a store written today is read as it is.
-        The names a view is aliased in are kept in ``self._aliased``.
+        The names a view is aliased in are kept in ``self._aliased``. Run by
+        :meth:`_build` on the view of ``name`` just made (item 1149: views are
+        made on first use), so a table is aliased before anything reads it.
+
+        :param name: a table whose source view :meth:`_build` just created.
         """
-        self._aliased = set()
-        for name in list(self._views):
-            columns = {r[0]: str(r[1]).upper() for r in self._conn.execute(
-                f"DESCRIBE SELECT * FROM {_ident(name)}").fetchall()}
-            if name not in self._sources:
-                continue
-            sql = _canonical_select(name, columns, self._sources[name])
-            if sql is None:
-                continue
-            self._conn.execute(f"CREATE OR REPLACE VIEW {_ident(name)} AS {sql}")
-            self._sources[name] = f"({sql})"
-            self._described.pop(name, None)
-            self._aliased.add(name)
+        if name not in self._sources:
+            return
+        columns = {r[0]: str(r[1]).upper() for r in self._conn.execute(
+            f"DESCRIBE SELECT * FROM {_ident(name)}").fetchall()}
+        sql = _canonical_select(name, columns, self._sources[name])
+        if sql is None:
+            return
+        self._conn.execute(f"CREATE OR REPLACE VIEW {_ident(name)} AS {sql}")
+        self._sources[name] = f"({sql})"
+        self._described.pop(name, None)
+        self._aliased.add(name)
 
     def _object_join(self) -> None:
         """Answer :data:`OBJECT_JOIN` (``cell_nucleus``): every cell with its nucleus and cytoplasm features in one row.
@@ -2619,8 +2614,22 @@ class Store:
         listed; a key held twice in a table is never multiplied, because the
         view keeps the first row of each key there.
         """
-        if (not {"cell", "nucleus"} <= set(self._sources)
+        if (not {"cell", "nucleus"} <= set(self._pending)
                 or OBJECT_JOIN in self._views):
+            return
+        # Item 1149: registered here, made by _make_object_join on first use.
+        self._pending[OBJECT_JOIN] = []
+        self._views = sorted(set(self._views) | {OBJECT_JOIN})
+
+    def _make_object_join(self) -> None:
+        """Create the :data:`OBJECT_JOIN` view over the built part sources.
+
+        When a table lacks one of the join keys no view is made and the name
+        is withdrawn, so :meth:`cell_nucleus` raises as it would have at open.
+        """
+        self._build(["cell", "nucleus", "cytoplasm"])
+        if not {"cell", "nucleus"} <= set(self._sources):
+            self._views = [v for v in self._views if v != OBJECT_JOIN]
             return
         # The parts are read from their sources, not the views by name, so a
         # reader that renames or narrows the views (measurement_store) keeps it.
@@ -2629,6 +2638,7 @@ class Store:
                 for name in ("cell", "nucleus", "cytoplasm") if name in self._sources}
         keys = ("plate", "field", "object_key")
         if any(k not in cols for cols in held.values() for k in keys):
+            self._views = [v for v in self._views if v != OBJECT_JOIN]
             return
         base = set(held["cell"])
         sql = [f"SELECT c.*"]
@@ -2648,7 +2658,6 @@ class Store:
             f"FROM {self._sources['cell']} c {' '.join(joins)}")
         # A view only: not listed by tables() (it holds no parts of its own),
         # queried by name like any table.
-        self._views = sorted(set(self._views) | {OBJECT_JOIN})
 
     def cell_nucleus(self, where: Optional[str] = None, params=None, *, as_: str = "pandas"):
         """Every cell with its nucleus (and cytoplasm) features in one row (item 1148).
@@ -2663,6 +2672,8 @@ class Store:
         :returns: the joined rows.
         :raises StoreError: the store holds no cell and nucleus tables.
         """
+        if self.legacy is None:
+            self._build([OBJECT_JOIN])
         if OBJECT_JOIN not in self._views:
             raise StoreError(f"{self.project} holds no cell and nucleus tables to join")
         return self.sql(f"SELECT * FROM {_ident(OBJECT_JOIN)}"
@@ -2679,6 +2690,14 @@ class Store:
         """
         if "crop_index" not in self._views or CROP_ALIAS in self._views:
             return
+        self._pending[CROP_ALIAS] = []
+        self._views = sorted(set(self._views) | {CROP_ALIAS})
+        self._tables[CROP_ALIAS] = dict(self._tables.get(
+            "crop_index", {"sort_by": [], "key_columns": []}))
+        self._alias_tables = {CROP_ALIAS}
+
+    def _make_crop_alias(self) -> None:
+        """Create the ``ssCell_Crops`` view over the built ``crop_index``."""
         held = {r[0] for r in self._conn.execute(
             f"DESCRIBE SELECT * FROM {_ident('crop_index')}").fetchall()}
         # Item 1148: the legacy name keeps its legacy shape (object_id the
@@ -2696,10 +2715,6 @@ class Store:
             + (f" RENAME ({renames})" if renames else "")
             + (", object_id AS ops_object_id" if legacy else "")
             + f" FROM {_ident('crop_index')}")
-        self._views = sorted(set(self._views) | {CROP_ALIAS})
-        self._tables[CROP_ALIAS] = dict(self._tables.get(
-            "crop_index", {"sort_by": [], "key_columns": []}))
-        self._alias_tables = self._alias_tables | {CROP_ALIAS}
 
     def _labels(self) -> Dict[str, str]:
         """Rebuild the edit views when the edit log changed since last time.
@@ -3116,6 +3131,52 @@ class Store:
         """The registered files and hashes: one catalog generation (item 1101)."""
         return tuple(sorted((f["path"], f.get("sha256")) for f in self._files))
 
+    def _build(self, names) -> None:
+        """Create the DuckDB views of the tables a read names, on first use.
+
+        Opening a store reads no Parquet footer (item 1149): a table's view,
+        which reads the footers of its files, is made when the table is first
+        queried. A file that is gone raises as it did at open, and a view
+        that fails for another reason checks the table's files first.
+        """
+        if not self._pending or self._duck is None:
+            return
+        for name in list(names):
+            if name.endswith("_labeled"):
+                name = name[:-len("_labeled")]
+            for wanted in (name, _keys_name(name), _rows_name(name)):
+                if wanted not in self._pending:
+                    continue
+                if wanted == CROP_ALIAS:
+                    self._build(["crop_index"])
+                    self._make_crop_alias()
+                    self._pending.pop(wanted, None)
+                    continue
+                if wanted == OBJECT_JOIN:
+                    self._pending.pop(wanted, None)
+                    self._make_object_join()
+                    continue
+                held = self._pending[wanted]
+                paths = [os.path.join(self.project, f["path"]) for f in held]
+                same = _uniform([f.get("schema_digest") for f in held])
+                source = _source(paths, uniform=same)
+                try:
+                    self._conn.execute(
+                        f"CREATE OR REPLACE VIEW {_ident(wanted)} AS "
+                        f"SELECT * FROM {source}")
+                except Exception as error:
+                    if _gone_path(error) is not None:
+                        raise
+                    _check_files(self.project, held, full=False)
+                    raise
+                self._sources[wanted] = source
+                self._pending.pop(wanted, None)
+                self._canonical_keys(wanted)
+
+    def _build_all(self) -> None:
+        """Create every view now, for a caller that reads the DuckDB connection itself."""
+        self._build(list(self._pending))
+
     def _touch(self, names) -> None:
         """Quick-check the files of the tables a read touches, once a refresh.
 
@@ -3123,7 +3184,10 @@ class Store:
         files raise :class:`_PartGone`, which a read answers by reading the
         catalog again (item 1101).
         """
-        if self.legacy is not None or getattr(self, "_verify", "none") != "quick":
+        if self.legacy is not None:
+            return
+        self._build(names)
+        if getattr(self, "_verify", "none") != "quick":
             return
         wanted = set()
         for name in names:
@@ -3199,6 +3263,7 @@ class Store:
     def _columns(self, table: str) -> List[str]:
         """The columns of ``table``, read once."""
         if table not in self._described:
+            self._build([table])
             self._described[table] = [row[0] for row in self._conn.execute(
                 f"DESCRIBE SELECT * FROM {_ident(table)}").fetchall()]
         return self._described[table]
@@ -3225,6 +3290,8 @@ class Store:
         on the wide view.
         """
         keys = _keys_name(table)
+        if self.legacy is None:
+            self._build([table])
         if table in getattr(self, "_aliased", ()):
             return None  # item 1148: parts written before 1008 are read through the alias
         if (self.legacy or keys not in self._views or table not in self._tables
@@ -6963,6 +7030,7 @@ def distinct(store: Store, table: str, column: str, *, where=None,
         if column in held and (where is None or (
                 isinstance(where, Mapping) and set(where) <= held)):
             source = keys
+    store._build([source])
     sql = (f"SELECT DISTINCT {_ident(column)} FROM {_ident(source)} WHERE "
            f"{_ident(column)} IS NOT NULL")
     if clause:
@@ -7069,6 +7137,7 @@ def _export_batches(store: Store, table: str, columns, where, params,
                                            chunksize=batch_size):
                 yield _conformed(frame, schema)
         return
+    store._build([table])
     reader = _reader_of(store._conn, sql, held or None, int(batch_size))
     for batch in reader:
         yield _upcast_half(pa.Table.from_batches([batch]))
@@ -7394,6 +7463,7 @@ def _select_rows(store: Store, table: str, columns, *, distinct: bool = False,
     if sqlite:
         with _legacy_reading(store.legacy, store.busy_timeout) as conn:
             return [tuple(row) for row in conn.execute(sql, params).fetchall()]
+    store._build([table])
     result = _upcast_half(_arrow_of(store._conn, sql, params or None))
     columns_ = [result.column(i).to_pylist() for i in range(len(wanted))]
     return [tuple(_python(v) for v in row) for row in zip(*columns_)]

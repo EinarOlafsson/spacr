@@ -15634,6 +15634,7 @@ class _PhLabelWindows:
 
     def __init__(self, paths: Mapping[int, str], keep: int = 2,
                  prefetch: int = 0):
+        """Hold nothing yet; fields are read on first use."""
         from collections import OrderedDict
 
         self.paths = dict(paths)
@@ -16792,10 +16793,11 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
     import pandas as pd
 
     from .ops_merge import _assign_field_owners, _field_centre
+    from .ports import run_db_path
     from .tabular import write_table
 
     destination = os.path.abspath(destination)
-    db = db or os.path.join(destination, "measurements.db")
+    db = db or run_db_path(destination)
     run_settings = ops_defaults(dict(settings or {}))
     options = _ph_cross_field_options(run_settings)
     if wells is None:

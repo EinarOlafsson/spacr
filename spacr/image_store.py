@@ -919,6 +919,20 @@ def run_fields(plan: Sequence[Tuple[str, Any, Any]],
     return report
 
 
+def open_zarr_group(path: Any, mode: str = "r", *, zarr_format: Optional[int] = None):
+    """Open a Zarr group: the one call modules outside the store owners use (rule 43).
+
+    :param path: the group directory.
+    :param mode: ``zarr.open_group``'s mode (``'r'``, ``'a'``, ``'w'``).
+    :param zarr_format: the format of a group created here (3 for every new
+        spaCR store); None lets Zarr read whichever format is on disk.
+    :returns: the :class:`zarr.Group`.
+    """
+    import zarr
+
+    return zarr.open_group(os.fspath(path), mode=mode, zarr_format=zarr_format)
+
+
 def _is_zarr_group(path: Path) -> bool:
     """Whether ``path`` is a zarr group or array (format 2 or 3)."""
     return path.is_dir() and any((path / name).is_file()
@@ -1008,6 +1022,7 @@ class LabelCache:
 
     def __init__(self, max_bytes: int, reader: Optional[Callable[[Any], Any]] = None,
                  workers: int = 0):
+        """Start empty; no thread runs until the first :meth:`prefetch`."""
         self.max_bytes = int(max_bytes)
         self.reader = reader or (lambda key: read_labels(key[0], key[1]))
         self.workers = max(int(workers), 0)
@@ -1022,12 +1037,15 @@ class LabelCache:
         self.reads: "collections.Counter[Any]" = collections.Counter()
 
     def __enter__(self) -> "LabelCache":
+        """The cache itself, closed again on leaving the ``with`` block."""
         return self
 
     def __exit__(self, *exc) -> None:
+        """Wait for the prefetch threads and stop them (:meth:`close`)."""
         self.close()
 
     def __contains__(self, key: Any) -> bool:
+        """Whether the image of ``key`` is held now; never reads."""
         with self._lock:
             return key in self._held
 

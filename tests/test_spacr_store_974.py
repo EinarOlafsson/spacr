@@ -184,6 +184,7 @@ def test_the_row_copy_is_off_by_default_and_exact_when_on(tmp_path):
     with store.open(tmp_path / "on", verify="full") as on, \
             store.open(tmp_path / "off") as off:
         sql, params = on._select({"cell_id": ids}, "cells", None)
+        on._build(["cells"])
         wide = store._arrow_of(on._conn, sql, params)
         calls = []
         real = on._read_row_copies
@@ -257,8 +258,9 @@ def test_a_file_changed_outside_spacr_is_caught(tmp_path):
     with pytest.raises(store.StoreError, match="sha256"):
         store.open(tmp_path, verify="full")
     part.write_bytes(bytes(data) + b"x")
-    with pytest.raises(store.StoreError, match="size or mtime"):
-        store.open(tmp_path)
+    with store.open(tmp_path) as opened:
+        with pytest.raises(store.StoreError, match="size or mtime"):
+            opened.query()
 
 
 def test_an_older_sqlite_project_opens_through_the_same_api(tmp_path):
