@@ -565,3 +565,69 @@ def _ph_frame_stack(frame: np.ndarray, entry: Mapping[str, Any], channels: Seque
         shift = (int(secondary.get("dy") or 0), int(secondary.get("dx") or 0))
     planes = [frame[stored.index(c)] for c in channels]
     return _ph_projected(planes, list(channels), moved, shift)
+
+
+def migrate_masks_to_field(destination: str, plate: str, wells: Optional[Sequence[str]] = None,
+                           settings: Optional[Mapping[str, Any]] = None, *,
+                           dry_run: bool = False) -> Dict[str, Any]:
+    """Copy the phenotype masks of older layouts into the field labels of ``fov.ome.zarr`` (item 1138).
+
+    THE MIGRATE STEP of the masks. Each field held in the split layout
+    (``<well>/phenotype_masks``: ``site-<n>.npz`` or the unsharded
+    ``<plate>.ome.zarr`` of the well) or in an item 1077 label set is
+    written again through :func:`write_ph_labels`, the shared writer: Make
+    Masks class names, compact dtype and ONE SHARD per label array (inner
+    chunks 256 x 256), so a field holds 4 label files where the unsharded
+    store held one file per chunk (about 580 for a 2960 px field). Every
+    array is read back and compared with its source value for value; a
+    difference raises before the next field. Nothing old is deleted (the
+    readers keep finding the old copy first, :func:`mask_paths`, until it is
+    removed), and a field already in the field layout is skipped. A field
+    whose image is not committed in the store is listed under
+    ``no_image``: run ``ph_segment`` or ``ph_crops`` first, which store it.
+
+    :param destination: the run folder.
+    :param plate: the plate name.
+    :param wells: the wells; every well folder holding masks when None.
+    :param settings: read for ``ops_ph_image_format``; ``{}`` when None.
+    :param dry_run: count only; write nothing.
+    :returns: ``{"wells": {well: {"migrated", "skipped", "no_image"}}, "fields"}``.
+    :raises ValueError: a migrated label differs from its source.
+    """
+    from .image_store import _image_entries, _stack_writer, field_key, read_labels
+
+    settings = dict(settings or {})
+    store = plate_store_path(destination)
+    if wells is None:
+        wells = sorted(w for w in os.listdir(destination)
+                       if os.path.isdir(os.path.join(destination, w, "phenotype_masks")))
+    names = {str(e.get("key")) for e in _image_entries(store).values()} if os.path.isdir(store) else set()
+    writer = None
+    report: Dict[str, Any] = {"wells": {}, "fields": 0}
+    for well in wells:
+        old = dict(committed_label_fields(store, well, SET_FINAL))
+        old.update(_split_paths(destination, plate, well, settings, "phenotype_masks"))
+        done = field_label_fields(store, well)
+        entry = {"migrated": [], "skipped": sorted(s for s in old if s in done), "no_image": []}
+        for site in sorted(s for s in old if s not in done):
+            if field_key(well, site) not in names:
+                entry["no_image"].append(site)
+                continue
+            if dry_run:
+                entry["migrated"].append(site)
+                continue
+            if writer is None:
+                writer = _stack_writer(destination, plate)
+                writer.refresh()
+            masks = read_ph_masks(old[site])
+            write_ph_labels(writer, well, site, masks)
+            target = os.path.join(store, field_key(well, site))
+            for name, array in masks.items():
+                back = read_labels(target, label_class(name))
+                if back.shape != array.shape or not np.array_equal(back, array):
+                    raise ValueError(f"{target}: labels/{label_class(name)} differ from "
+                                     f"{old[site]} after migration")
+            entry["migrated"].append(site)
+        report["wells"][str(well)] = entry
+        report["fields"] += len(entry["migrated"])
+    return report
