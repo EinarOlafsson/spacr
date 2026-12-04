@@ -259,7 +259,10 @@ def test_no_subset_writes_what_a_run_without_the_setting_writes(well, tmp_path,
     assert len(tables) >= 3
     for name in tables:
         assert before[name] == after[name], name
-    for name in (name for name in before if name.endswith(".json")):
+    # ops_run_record.json (item 1143d) records the settings each run was asked
+    # with, ops_sites among them, and when; it is a record of the request.
+    for name in (name for name in before if name.endswith(".json")
+                 and name != "ops_run_record.json"):
         old = json.loads(before[name].decode().replace(str(root / "whole"), "<run>"))
         new = json.loads(after[name].decode().replace(str(out), "<run>"))
         assert _steady(old) == _steady(new), name

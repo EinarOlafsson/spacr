@@ -24,6 +24,9 @@ that are not phases themselves:
 * :func:`stress_rows` measures a finished run's store the way the reference
   stress test did and :func:`write_stress_report` writes
   ``results/ops_stress/stress_test.csv`` (B20).
+* :func:`refill_fields` runs some fields of a finished well again with the
+  settings and code the run recorded, ``spacr ops refill-fields`` (item 1143d,
+  see its docstring).
 
 Every function is deterministic for the same inputs except the timings the
 stress report records, which depend on the machine.
@@ -37,6 +40,7 @@ import os
 import random
 import shutil
 import tarfile
+import tempfile
 import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -878,3 +882,510 @@ def write_stress_report(destination: str, rows: Sequence[Mapping[str, Any]]
                 {k: v for k, v in row.items() if v is not None},
                 default=str) + "\n")
     return target
+
+
+#: The well phases that read the phenotype fields' tables, in run order;
+#: a refill runs again those the well's report shows.
+WELL_PHASES = ("ph_masks", "ph_ownership", "merge")
+
+#: The store tables a refill may replace, restored when it fails.
+STORE_TABLES = ("ops_barcodes", "ops_reads", "ops_merge")
+
+
+class CodeStampMismatch(ValueError):
+    """The installed code is not the code the run recorded."""
+
+
+def parse_fields(value) -> Optional[List[int]]:
+    """Field numbers from ``"12,57,60-62"`` or a sequence; None for nothing.
+
+    :param value: the fields as text, a sequence of numbers, or None.
+    :returns: the sorted field numbers, or None.
+    """
+    from .ops_engine import _ph_sites
+
+    if value is None or value == "" or value == []:
+        return None
+    found = _ph_sites(value)
+    return None if found is None else sorted(int(s) for s in found)
+
+
+def _run_entry(record: Mapping[str, Any], phases: Sequence[str]) -> Mapping[str, Any]:
+    """The latest recorded run that ran any of ``phases``, else the latest run."""
+    runs = list(record.get("runs") or [])
+    if not runs:
+        raise ValueError("the run record lists no run")
+    for run in reversed(runs):
+        if set(run.get("phases") or ()) & set(phases):
+            return run
+    return runs[-1]
+
+
+def _paths(destination: str, well: str) -> Dict[str, str]:
+    """The well-level files a refill may rewrite."""
+    from . import ops_engine as engine
+
+    return {"cells": engine._ph_cells_path(destination, well),
+            "fragments": os.path.join(destination, f"ops_nucleus_fragments_{well}.parquet"),
+            "maskpass": engine._ph_maskpass_path(destination, well),
+            "ownership": engine._ph_ownership_path(destination, well),
+            "cross_field": engine._ph_cross_field_path(destination, well),
+            "cross_field_edges": os.path.join(
+                destination, f"ops_cross_field_edges_{well}.parquet"),
+            "missing": engine._ph_missing_path(destination, well),
+            "report": os.path.join(destination, well, "ops_report.json")}
+
+
+def _cell_part(destination: str, well: str, site: int) -> str:
+    """One phenotype field's cell table."""
+    return os.path.join(destination, well, "phenotype_cells", f"site-{int(site)}.parquet")
+
+
+def _site_counts(path: str, column: str = "site") -> Dict[int, int]:
+    """Rows per value of ``column`` in a parquet file; empty when there is none."""
+    import pandas as pd
+
+    if not os.path.isfile(path):
+        return {}
+    values = pd.read_parquet(path, columns=[column])[column]
+    return {int(k): int(v) for k, v in values.value_counts().items()}
+
+
+def _phenotype_files(settings: Mapping[str, Any], destination: str,
+                     well: str) -> Dict[int, Dict[str, str]]:
+    """``site -> channel token -> path`` of the well's phenotype tiles."""
+    from . import ops_engine as engine
+
+    root = settings.get("phenotype_source")
+    if not root or not os.path.isdir(str(root)):
+        return {}
+    acquisitions = engine._ph_acquisitions(settings)
+    if acquisitions is not None:
+        index, _ignored = engine._ph_acquisition_index(str(root), acquisitions, destination)
+    else:
+        chosen = engine._ph_use_acquisition(settings)
+        index = (engine._cached_tile_index(destination, str(root), "uncycled", chosen)
+                 or engine._cached_tile_index(destination, str(root), "cycled", chosen))
+    cycles = index.get(well) or {}
+    return dict(cycles.get(min(cycles), {})) if cycles else {}
+
+
+def _sbs_files(settings: Mapping[str, Any], destination: str,
+               well: str) -> Dict[int, Dict[int, Dict[str, str]]]:
+    """``cycle -> site -> channel token -> path`` of the well's sequencing tiles."""
+    from . import ops_engine as engine
+
+    root = settings.get("genotype_source")
+    if not root or not os.path.isdir(str(root)):
+        return {}
+    return engine._cached_tile_index(destination, str(root), "cycled").get(well) or {}
+
+
+def _raw_state(paths: Sequence[str], wanted: Sequence[str], have: Sequence[str]) -> Dict[str, Any]:
+    """Whether a field's raw files are present and intact (item 1140's check, read in full)."""
+    from .raw_integrity import check_raw_files
+
+    problems = check_raw_files(paths, deep=True)
+    absent = [name for name in wanted if name not in have]
+    return {"files": len(paths), "absent": absent,
+            "problems": [{"path": p.path, "kind": p.kind, "detail": p.detail}
+                         for p in problems],
+            "present": not absent, "intact": not absent and not problems}
+
+
+def _seams(db: str, plate: str, well: str, fields: Sequence[int]) -> List[List[int]]:
+    """The overlapping field pairs that hold one of ``fields``."""
+    from . import ops_engine as engine
+    from .ops_merge import field_footprint, overlapping_fields
+
+    rows = engine._well_rows(db, "ops_phenotype", plate, well)
+    if rows is None or rows.empty or not {"field_height", "field_width"} <= set(rows):
+        return []
+    prints = {}
+    for record in rows.to_dict("records"):
+        transform = engine._ph_field_record_transform(record)
+        prints[int(record["site"])] = field_footprint(
+            transform, (record["field_height"], record["field_width"]))
+    neighbours = overlapping_fields(prints)
+    pairs = {tuple(sorted((int(a), int(b)))) for a in fields if a in neighbours
+             for b in neighbours[a]}
+    return [list(p) for p in sorted(pairs)]
+
+
+def _owner_sites(db: str, plate: str, well: str, settings: Mapping[str, Any]):
+    """``(object_id, owner site)`` arrays, as decode assigns each object a field."""
+    from scipy.spatial import cKDTree
+
+    from . import ops_engine as engine
+
+    placements, shape = engine._placements(db, plate, well)
+    objects = engine._well_rows(db, "ops_objects", plate, well)
+    if not placements or objects is None or objects.empty:
+        return np.zeros(0, np.int64), np.zeros(0, np.int64)
+    rule = engine.tile_origin_rule(engine.ops_setting(settings, "ops_tile_origin"))
+    order = sorted(placements)
+    centres = engine.tile_centres([placements[s] for s in order], shape, rule)
+    _, nearest = cKDTree(centres).query(objects[["centroid_y", "centroid_x"]].to_numpy(float))
+    return objects["object_id"].to_numpy(np.int64), np.asarray(order)[nearest]
+
+
+def _store_frames(db: str, plate: str, well: str) -> Dict[str, Any]:
+    """The well's rows of :data:`STORE_TABLES` (None for a table the store lacks)."""
+    from . import ops_engine as engine
+
+    return {table: engine._well_rows(db, table, plate, well) for table in STORE_TABLES}
+
+
+def _keyed(frame, table: str):
+    """``frame`` indexed by its store key columns (:data:`spacr.ops_store._KEY_COLUMNS`)."""
+    from .ops_store import _KEY_COLUMNS
+
+    keys = [c for c in _KEY_COLUMNS.get(table, ()) if c in frame.columns]
+    if table == "ops_reads":
+        keys = [c for c in ("read_id", "cycle") if c in frame.columns]
+    return frame.set_index(keys) if keys else frame
+
+
+def _row_changes(before, after, table: str) -> Dict[str, int]:
+    """Rows added, replaced (same key, other values) and removed between two frames."""
+    import pandas as pd
+
+    if after is None:
+        return {"added": 0, "replaced": 0, "removed": 0}
+    if before is None or before.empty:
+        return {"added": int(len(after)), "replaced": 0, "removed": 0}
+    old, new = _keyed(before, table), _keyed(after, table)
+    shared = old.index.intersection(new.index)
+    columns = [c for c in new.columns if c in old.columns]
+    changed = 0
+    if len(shared):
+        a = old.loc[shared, columns].sort_index()
+        b = new.loc[shared, columns].sort_index()
+        same = (a.astype(str).to_numpy() == b.astype(str).to_numpy()).all(axis=1)
+        changed = int((~same).sum())
+    return {"added": int(len(new.index.difference(old.index))), "replaced": changed,
+            "removed": int(len(old.index.difference(new.index)))}
+
+
+def inspect_fields(destination: str, well: str, settings: Mapping[str, Any], *,
+                   fields: Sequence[int] = (), sbs_fields: Sequence[int] = ()
+                   ) -> Dict[str, Any]:
+    """Per field: raw files present and intact, rows to add or replace, seams (writes nothing).
+
+    :param destination: the run folder.
+    :param well: the well.
+    :param settings: the run's recorded settings.
+    :param fields: phenotype fields.
+    :param sbs_fields: sequencing fields.
+    :returns: ``{"phenotype": [...], "sbs": [...], "seams": [[a, b], ...]}``.
+    A complete phenotype field (masks, its cell table, and as many rows in
+    the well's cell table) has 0 rows to add; a field still to be measured
+    has ``rows_to_add`` None, as its cells are not known before it is.
+    """
+    import json
+
+    from . import ops_engine as engine
+    from .ports import run_db_path
+
+    db = run_db_path(destination)
+    plate = str(settings.get("plate") or "")
+    paths = _paths(destination, well)
+    phenotype: List[Dict[str, Any]] = []
+    if fields:
+        files = _phenotype_files(settings, destination, well)
+        channels = list(engine._ph_channels(settings))
+        masks = engine._ph_mask_paths(destination, plate, well, settings)
+        table = _site_counts(paths["cells"])
+        for site in fields:
+            have = files.get(int(site), {})
+            sources = engine._plane_sources(have)
+            state = _raw_state(sorted({str(p) for p in have.values()}), channels,
+                               [c for c in channels if sources.get(c) is not None])
+            part = _cell_part(destination, well, site)
+            measured = os.path.isfile(part)
+            rows = sum(_site_counts(part).values()) if measured else None
+            in_table = table.get(int(site), 0)
+            phenotype.append({
+                "field": int(site), **state, "masks": int(site) in masks,
+                "measured": measured, "rows_in_table": in_table,
+                "complete": bool(measured and int(site) in masks and rows == in_table),
+                "rows_to_add": (None if rows is None else max(rows - in_table, 0)),
+                "rows_to_replace": 0})
+    sbs: List[Dict[str, Any]] = []
+    if sbs_fields:
+        cycles = _sbs_files(settings, destination, well)
+        missing = engine._missing_table(destination, well)
+        listed = {int(s) for m, s in zip(missing["modality"], missing["site"])
+                  if m == "sbs" and s is not None and s == s}
+        report = {}
+        if os.path.isfile(paths["report"]):
+            with open(paths["report"], encoding="utf-8") as handle:
+                report = json.load(handle)
+        lost = {int(k): v for k, v in
+                ((report.get("decode") or {}).get("cycles_missing") or {}).items()}
+        ids, owners = _owner_sites(db, plate, well, settings)
+        barcodes = engine._well_rows(db, "ops_barcodes", plate, well)
+        for site in sbs_fields:
+            files = [str(p) for cycle in sorted(cycles)
+                     for p in (cycles[cycle].get(int(site)) or {}).values()]
+            wanted = [str(c) for c in sorted(cycles)]
+            have = [str(c) for c in sorted(cycles) if cycles[c].get(int(site))]
+            state = _raw_state(files, wanted, have)
+            owned = ids[owners == int(site)]
+            rows = (0 if barcodes is None or barcodes.empty
+                    else int(barcodes["object_id"].isin(owned).sum()))
+            needs = int(site) in listed or int(site) in lost
+            sbs.append({"field": int(site), **state, "objects_owned": int(len(owned)),
+                        "cycles_missing": lost.get(int(site), []),
+                        "complete": not needs,
+                        "rows_to_add": 0, "rows_to_replace": rows if needs else 0})
+    seams = _seams(db, plate, well, [f["field"] for f in phenotype if not f["complete"]])
+    return {"phenotype": phenotype, "sbs": sbs, "seams": seams}
+
+
+def _snapshot(destination: str, well: str, folder: str) -> Dict[str, Optional[str]]:
+    """Copy the well-level files a refill rewrites into ``folder``; None for an absent file."""
+    saved = {}
+    for name, path in _paths(destination, well).items():
+        if os.path.isfile(path):
+            copy = os.path.join(folder, name)
+            shutil.copy2(path, copy)
+            saved[path] = copy
+        else:
+            saved[path] = None
+    return saved
+
+
+def _restore(saved: Mapping[str, Optional[str]], db: str, plate: str, well: str,
+             frames: Mapping[str, Any], made: Sequence[str]) -> None:
+    """Put back the files and store rows of a failed refill; remove what it made."""
+    from . import ops_engine as engine
+
+    for path, copy in saved.items():
+        if copy is None:
+            if os.path.isfile(path):
+                os.remove(path)
+        else:
+            shutil.copy2(copy, path)
+    for table, frame in frames.items():
+        if frame is not None:
+            engine._replace_well_rows(db, table, frame, plate, well)
+    for path in made:
+        if os.path.isdir(path):
+            shutil.rmtree(path, ignore_errors=True)
+        elif os.path.exists(path):
+            os.remove(path)
+
+
+def _made_paths(destination: str, well: str, fields: Sequence[int]) -> List[str]:
+    """The per-field outputs of ``fields`` that do not exist yet."""
+    out = []
+    for site in fields:
+        for path in (_cell_part(destination, well, site),
+                     os.path.join(destination, well, "phenotype_masks", f"site-{int(site)}.npz")):
+            if not os.path.exists(path):
+                out.append(path)
+    return out
+
+
+def refill_fields(run_folder: str, well: str, *, fields=None, sbs_fields=None,
+                  from_missing: bool = False, dry_run: bool = False,
+                  allow_code_mismatch: bool = False) -> Dict[str, Any]:
+    """Run only some fields of a finished well again, with the run's recorded settings.
+
+    Item 1143d. Once the raw files of fields a run left out
+    (``ops_missing_fields_<well>.parquet``) are fetched again, only those
+    fields run, through the functions a full run uses, with the settings and
+    library of ``ops_run_record.json``. Phenotype fields: ``ph_segment`` and
+    ``ph_measure`` with ``ops_ph_sites`` and ``ops_retry_missing`` (a field
+    with masks and a cell table is not run again); the well's cell and
+    fragment tables are gathered from every field's parts, and the well
+    phases the run had run after them (``ph_masks``, ``ph_ownership``,
+    ``merge``) run again for the well, so the seams the new fields touch are
+    owned again and ``ops_merge`` is replaced through the store. Sequencing
+    fields: ``decode`` with ``ops_sites``; the rows of the objects those
+    fields own replace their stored ``ops_barcodes`` (and ``ops_reads``)
+    rows, every other object keeps its rows. A refill that fails puts back
+    every table and file it changed. A dry run reads each field's raw files
+    (:func:`spacr.raw_integrity.check_raw_files`), counts the rows it would
+    add or replace, names the seams, and writes nothing.
+
+    :param run_folder: the OPS run folder (``dst_root``), holding
+        ``ops_run_record.json``.
+    :param well: the well, as ``A1``.
+    :param fields: phenotype fields (``"12,57"``, a list, or None).
+    :param sbs_fields: sequencing fields.
+    :param from_missing: add the fields ``ops_missing_fields_<well>.parquet``
+        lists, phenotype and sequencing.
+    :param dry_run: report per field and write nothing.
+    :param allow_code_mismatch: run although the installed code is not the
+        code the run recorded; the refill record says it was used.
+    :returns: ``{"well", "dry_run", "code_stamp", "run_code_stamp",
+        "code_mismatch", "fields", "sbs_fields", "inspect", ...}``; a real
+        refill adds ``rows`` (per table: added, replaced, removed),
+        ``missing_fields`` (what the ledger lists afterwards) and ``phases``.
+    :raises CodeStampMismatch: when the stamps differ and
+        ``allow_code_mismatch`` is not set.
+    :raises ValueError: when the run folder has no run record, no field is
+        named, or a sequencing refill is asked under a threshold mode that
+        tunes on the whole well.
+    """
+    import json
+
+    from . import ops_engine as engine
+    from .ports import run_db_path
+
+    destination = os.path.abspath(str(run_folder))
+    well = str(well).upper()
+    record = engine.read_run_record(destination)
+    if not record:
+        raise ValueError(
+            f"{destination} has no {engine.RUN_RECORD}; it was made before item 1143d "
+            "recorded the settings and code of a run, so it cannot be refilled here")
+    fields = parse_fields(fields) or []
+    sbs_fields = parse_fields(sbs_fields) or []
+    if from_missing:
+        listed = engine._missing_table(destination, well)
+        for modality, site in zip(listed["modality"], listed["site"]):
+            if site is None or site != site:
+                continue
+            (fields if modality == "phenotype" else sbs_fields).append(int(site))
+        fields, sbs_fields = sorted(set(fields)), sorted(set(sbs_fields))
+    if not fields and not sbs_fields:
+        raise ValueError(f"no field to refill for well {well}: name --fields or "
+                         "--sbs-fields, or use --from-missing on a well with a ledger")
+    wanted_phases = (["ph_segment", "ph_measure"] if fields else []) + (
+        ["decode"] if sbs_fields else [])
+    entry = _run_entry(record, wanted_phases)
+    settings = dict(entry["settings"])
+    settings["dst_root"] = destination
+    library = entry.get("library")
+    run_stamp = entry.get("code_stamp")
+    stamp = engine.code_stamp()
+    mismatch = run_stamp != stamp
+    out: Dict[str, Any] = {"run_folder": destination, "well": well, "dry_run": bool(dry_run),
+                           "fields": fields, "sbs_fields": sbs_fields,
+                           "code_stamp": stamp, "run_code_stamp": run_stamp,
+                           "code_mismatch": mismatch,
+                           "allow_code_mismatch": bool(allow_code_mismatch)}
+    if mismatch and not allow_code_mismatch:
+        raise CodeStampMismatch(
+            f"the installed code {stamp} is not the code the run recorded {run_stamp}; "
+            "install that code, or pass --allow-code-mismatch (the refill record will "
+            "say it was used)")
+    if sbs_fields:
+        mode = str(engine.ops_setting(settings, "ops_decode_threshold_mode")).strip().lower()
+        if mode in ("auto", "dataset"):
+            raise ValueError(
+                f"ops_decode_threshold_mode '{mode}' tunes the decode on every field of "
+                "the well, so a refill of some sequencing fields would not equal the run; "
+                "decode the well again instead")
+    out["inspect"] = inspect_fields(destination, well, settings, fields=fields,
+                                    sbs_fields=sbs_fields)
+    if dry_run:
+        return out
+    db = run_db_path(destination)
+    plate = str(settings.get("plate") or "")
+    report_path = _paths(destination, well)["report"]
+    earlier = {}
+    if os.path.isfile(report_path):
+        with open(report_path, encoding="utf-8") as handle:
+            earlier = json.load(handle)
+    later = [p for p in WELL_PHASES if p in earlier] if fields else []
+    frames = _store_frames(db, plate, well)
+    cells_before = _site_counts(_paths(destination, well)["cells"])
+    made = _made_paths(destination, well, fields)
+    ran: List[List[str]] = []
+    with tempfile.TemporaryDirectory(prefix="spacr_refill_", dir=destination) as scratch:
+        saved = _snapshot(destination, well, scratch)
+        token = engine._REFILL_SITES.set({"phenotype": set(fields), "sbs": set(sbs_fields)})
+        try:
+            engine._record_missing_rows(destination, well, [], resolved=fields)
+            engine._record_missing_rows(destination, well, [], resolved=sbs_fields,
+                                        resolved_modality="sbs")
+            if fields:
+                chosen = {**settings, "ops_ph_sites": ",".join(map(str, fields)),
+                          "ops_retry_missing": True}
+                engine.run_ops(chosen, wells=[well], phases=["ph_segment", "ph_measure"],
+                               library=library)
+                ran.append(["ph_segment", "ph_measure"])
+                if later:
+                    engine.run_ops(settings, wells=[well], phases=later, library=library)
+                    ran.append(later)
+            if sbs_fields:
+                chosen = {**settings, "ops_sites": ",".join(map(str, sbs_fields))}
+                result = engine.run_ops(chosen, wells=[well], phases=["decode"],
+                                        library=library)
+                ran.append(["decode"])
+                _merge_decode_report(report_path, earlier, result["wells"][well],
+                                     sbs_fields)
+        except BaseException:
+            _restore(saved, db, plate, well, frames, made)
+            raise
+        finally:
+            engine._REFILL_SITES.reset(token)
+    after = _store_frames(db, plate, well)
+    cells_after = _site_counts(_paths(destination, well)["cells"])
+    out["phases"] = ran
+    out["rows"] = {table: _row_changes(frames[table], after[table], table)
+                   for table in STORE_TABLES if after[table] is not None}
+    out["rows"]["phenotype_cells"] = {
+        "added": sum(max(cells_after.get(s, 0) - cells_before.get(s, 0), 0)
+                     for s in set(cells_after)), "replaced": 0,
+        "removed": sum(max(cells_before.get(s, 0) - cells_after.get(s, 0), 0)
+                       for s in set(cells_before))}
+    out["missing_fields"] = engine._ph_missing_fields(destination, well)
+    out["seams_reowned"] = out["inspect"]["seams"] if "ph_ownership" in later else []
+    _record_refill(destination, out)
+    return out
+
+
+def _merge_decode_report(path: str, earlier: Mapping[str, Any], fresh: Mapping[str, Any],
+                         sites: Sequence[int]) -> None:
+    """Keep the well's report, with the refilled fields' decode outcome folded in.
+
+    A sequencing run writes the well's report afresh; for a refill the
+    earlier report stays, ``decode.cycles_missing`` takes the refilled
+    fields' new state, and ``decode_refill`` holds the refill's own block.
+    """
+    from . import ops_engine as engine
+
+    report = dict(earlier)
+    block = dict(report.get("decode") or {})
+    lost = {str(k): v for k, v in (block.get("cycles_missing") or {}).items()
+            if int(k) not in set(sites)}
+    lost.update({str(k): v for k, v in
+                 ((fresh.get("decode") or {}).get("cycles_missing") or {}).items()})
+    block["cycles_missing"] = lost
+    report["decode"] = block
+    report["decode_refill"] = fresh.get("decode")
+    for key in ("missing_fields", "missing_files"):
+        if key in fresh:
+            report[key] = fresh[key]
+    engine._write_well_report(path, report, merge=False)
+
+
+def _record_refill(destination: str, result: Mapping[str, Any]) -> None:
+    """Add the refill to the run record and to the well's report."""
+    import json
+
+    from . import ops_engine as engine
+    from .checkpoint import _atomic_json
+
+    entry = {"time": time.strftime("%Y-%m-%dT%H:%M:%S"),
+             **{k: result[k] for k in ("well", "fields", "sbs_fields", "code_stamp",
+                                       "run_code_stamp", "code_mismatch",
+                                       "allow_code_mismatch", "phases", "rows")}}
+    entry["allow_code_mismatch_used"] = bool(result["code_mismatch"])
+    path = os.path.join(destination, engine.RUN_RECORD)
+    record = engine.read_run_record(destination) or {}
+    record.setdefault("refills", []).append(entry)
+    _atomic_json(path, record, indent=1, sort_keys=False, default=str,
+                 normalize=False, ensure_ascii=True, newline=False)
+    report_path = _paths(destination, result["well"])["report"]
+    if os.path.isfile(report_path):
+        with open(report_path, encoding="utf-8") as handle:
+            report = json.load(handle)
+        report.setdefault("refills", []).append(entry)
+        report.update(engine._missing_field_count(destination, result["well"]))
+        engine._write_well_report(report_path, report, merge=False)

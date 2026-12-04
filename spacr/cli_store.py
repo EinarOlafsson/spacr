@@ -292,6 +292,92 @@ def _verify_catalog(args):
     return None if images else 0
 
 
+def build_ops_parser() -> argparse.ArgumentParser:
+    """Build the ``spacr ops`` argument parser (item 1143d).
+
+    :returns: the parser, with the ``refill-fields`` subcommand.
+    """
+    parser = argparse.ArgumentParser(
+        prog="spacr ops", description="Commands on a finished OPS run folder.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    refill = commands.add_parser(
+        "refill-fields",
+        help="run some fields of a finished well again with the run's recorded "
+             "settings, and replace their rows")
+    refill.add_argument("run_folder", help="the OPS run folder (dst_root) holding "
+                                           "ops_run_record.json")
+    refill.add_argument("--well", required=True, help="the well, as A1")
+    refill.add_argument("--fields", default=None,
+                        help="phenotype fields, as 12,57,60-62")
+    refill.add_argument("--sbs-fields", default=None,
+                        help="sequencing fields, as 3,8")
+    refill.add_argument("--from-missing", action="store_true",
+                        help="add the fields ops_missing_fields_<well>.parquet lists")
+    refill.add_argument("--dry-run", action="store_true",
+                        help="report per field (raw files, rows to add or replace, seams); "
+                             "write nothing")
+    refill.add_argument("--allow-code-mismatch", action="store_true",
+                        help="run although the installed code is not the code the run "
+                             "recorded; the refill record says so")
+    refill.add_argument("--json", action="store_true",
+                        help="print one machine-readable JSON document")
+    return parser
+
+
+def _refill_lines(result) -> list:
+    """The text report of a field refill or its dry run."""
+    out = [f"well {result['well']}: {'dry run, nothing written' if result['dry_run'] else 'refilled'}"
+           + (" (code differs from the run's; allowed)" if result["code_mismatch"] else "")]
+    for kind in ("phenotype", "sbs"):
+        for field in result["inspect"][kind]:
+            raw = ("raw files present and intact" if field["intact"] else
+                   f"raw files absent {field['absent']} or damaged "
+                   f"{[p['path'] for p in field['problems']]}")
+            add = field["rows_to_add"]
+            out.append(f"  {kind} field {field['field']}: {raw}; "
+                       f"rows to add {'unknown until measured' if add is None else add}, "
+                       f"to replace {field['rows_to_replace']}"
+                       + ("; complete" if field["complete"] else ""))
+    if result["inspect"]["seams"]:
+        out.append("  seams to own again: " + ", ".join(
+            f"{a}-{b}" for a, b in result["inspect"]["seams"]))
+    for table, counts in (result.get("rows") or {}).items():
+        out.append(f"  {table}: {counts['added']} added, {counts['replaced']} replaced, "
+                   f"{counts['removed']} removed")
+    return out
+
+
+def ops_main(argv=None) -> int:
+    """Run ``spacr ops``: ``refill-fields`` (item 1143d, :func:`spacr.ops_run_infra.refill_fields`).
+
+    :param argv: the arguments after ``ops``; None reads the process arguments.
+    :returns: 0 on success, 1 when the command failed.
+    :raises SystemExit: status 2 for invalid arguments.
+    """
+    args = build_ops_parser().parse_args(argv)
+    from .ops_run_infra import refill_fields
+
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            result = refill_fields(
+                args.run_folder, args.well, fields=args.fields,
+                sbs_fields=args.sbs_fields, from_missing=args.from_missing,
+                dry_run=args.dry_run, allow_code_mismatch=args.allow_code_mismatch)
+    except Exception as exc:
+        if args.json:
+            print(json.dumps({"ok": False, "error": f"{type(exc).__name__}: {exc}"}))
+        else:
+            print(f"ops {args.command} FAILED: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps({"ok": True, **result}, indent=1, sort_keys=True, default=str))
+    else:
+        for line in _refill_lines(result):
+            print(line)
+    return 0
+
+
+
 def main(argv=None) -> int:
     """Run ``spacr store``.
 
