@@ -212,7 +212,13 @@ def test_nonserializable_public_config_uses_the_ordinary_open_path(tmp_path, mon
 
 def test_missing_chunk_policy_changes_after_a_warmed_fill_read(tmp_path, monkeypatch):
     """A strict Zarr read must not inherit an earlier fill-missing-chunks policy."""
-    from zarr.errors import ChunkNotFoundError
+    # zarr.errors.ChunkNotFoundError and the read_missing_chunks policy it
+    # reports exist from zarr 3.2.0; the product never names the class, so the
+    # floor (zarr 3.0.8) has nothing to test here.
+    errors = pytest.importorskip("zarr.errors")
+    if not hasattr(errors, "ChunkNotFoundError"):
+        pytest.skip("zarr.errors.ChunkNotFoundError needs zarr >= 3.2.0")
+    ChunkNotFoundError = errors.ChunkNotFoundError
 
     path = tmp_path / "missing-chunks.zarr"
     expected = _write(path, data=np.zeros((2, 8, 10), dtype=np.uint16))
