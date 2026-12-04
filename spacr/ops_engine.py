@@ -810,8 +810,11 @@ def _guarded_field_read(read, *, path: str, phase: Optional[str] = None,
             if _is_overload_failure(caught):
                 raise
             failure = caught
+    from .raw_integrity import RawIntegrityError
+
+    label = "raw_read_error" if isinstance(failure, RawIntegrityError) else type(failure).__name__
     return None, {"phase": phase, "site": field, "path": str(path),
-                  "reason": f"{type(failure).__name__}: {failure}"[:200]}
+                  "reason": f"{label}: {failure}"[:200]}
 
 
 def _failed_records(phase: str, unreadable: Sequence[Any],
@@ -18568,6 +18571,8 @@ def run_ops(settings: Mapping[str, Any], *,
         failed_fields, failed_counts = _failed_field_summary(report, phases)
         report["failed_fields"] = failed_fields
         report["failed_field_counts"] = failed_counts
+        report["raw_read_errors"] = sum(
+            1 for r in failed_fields if str(r.get("reason", "")).startswith("raw_read_error"))
         if failed_fields:
             _say(f"{well}: {len(failed_fields)} unreadable field file(s) skipped; "
                  "per phase " + ", ".join(

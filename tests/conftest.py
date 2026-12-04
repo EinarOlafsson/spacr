@@ -3789,3 +3789,26 @@ def replay_old_settings(monkeypatch):
         return real(settings, True if replay is None else replay)
 
     monkeypatch.setattr(_settings, "check_settings_stamp", _replaying)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _plate_that_cuts_a_tile_on_purpose(request):
+    """Modules built on the end-to-end OPS plate skip the raw preflight (item 1140b).
+
+    That plate truncates one cycle-3 file on purpose to exercise the
+    failed-field path (1117); the preflight would refuse the run before it
+    starts. ``tests/test_raw_integrity.py`` covers the preflight itself.
+    """
+    path = getattr(getattr(request, "module", None), "__file__", None)
+    try:
+        text = Path(path).read_text(encoding="utf-8") if path else ""
+    except OSError:
+        text = ""
+    if "test_the_ops_engine_runs_a_well_end_to_end" in text:
+        from spacr import ops_engine
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(ops_engine, "_refuse_bad_raw_tiles", lambda *args, **kwargs: None)
+            yield
+    else:
+        yield

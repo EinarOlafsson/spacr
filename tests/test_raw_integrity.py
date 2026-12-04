@@ -92,3 +92,50 @@ def test_strict_read_turns_a_logged_warning_into_an_error():
     with pytest.raises(RawIntegrityError, match="invalid page offset"):
         strict_tiff_read("x.tif", read)
     assert strict_tiff_read("x.tif", lambda: 7) == 7
+
+
+def test_one_bad_file_in_a_thread_pool_fails_only_its_own_read(tmp_path):
+    """Threaded reads do not see each other's warnings (item 1140b)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    import numpy as np
+    import tifffile
+
+    from spacr.raw_integrity import RawIntegrityError, strict_tiff_read
+
+    paths = []
+    for i in range(24):
+        p = tmp_path / f"t{i}.tif"
+        tifffile.imwrite(p, np.arange(4 * 64 * 64, dtype=np.uint16).reshape(4, 64, 64),
+                         photometric="minisblack")
+        paths.append(str(p))
+    data = open(paths[7], "rb").read()
+    open(paths[7], "wb").write(data[:int(len(data) * 0.9)])
+
+    def read(path):
+        """Read one file strictly, returning its error or None."""
+        try:
+            strict_tiff_read(path, lambda: tifffile.imread(path))
+        except RawIntegrityError as caught:
+            return caught
+        return None
+
+    for _ in range(5):
+        with ThreadPoolExecutor(8) as pool:
+            results = list(pool.map(read, paths * 4))
+        failed = [i % 24 for i, r in enumerate(results) if r is not None]
+        assert set(failed) == {7} and len(failed) == 4
+
+
+def test_a_100k_file_preflight_is_fast(tmp_path):
+    """Recorded: 100k same-size files check in about 1 s of stat calls (no file opened)."""
+    import time
+
+    from spacr.raw_integrity import check_raw_files
+
+    base = tmp_path / "A1_DAPI_Site-0.tif"
+    base.write_bytes(b"x" * 100)
+    paths = [str(base)] * 100_000  # one real file listed 100k times: the cost is the per-path checks
+    started = time.perf_counter()
+    assert check_raw_files(paths) == []
+    assert time.perf_counter() - started < 20

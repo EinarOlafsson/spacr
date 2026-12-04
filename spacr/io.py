@@ -309,7 +309,9 @@ def process_non_tif_non_2D_images(folder):
         ext = os.path.splitext(file_path)[1].lower()
         
         if ext in ['.tif', '.tiff']:
-            image = tifffile.imread(file_path)
+            from .raw_integrity import strict_tiff_read
+
+            image = strict_tiff_read(file_path, lambda: tifffile.imread(file_path))
             return image, image.dtype
         
         elif ext in ['.png', '.jpg', '.jpeg']:
