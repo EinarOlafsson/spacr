@@ -252,6 +252,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_cross_field_policy": 'owner_only',
     "ops_cross_field_rule": 'nearest_centre',
     "ops_cross_field_owner_centroid": 'nucleus_linked',
+    "ops_label_prefetch": 2,
     "ops_owner_link_inherit": 'inherit_nn',
     "ops_cross_field_radius_px": 24.0,
     "ops_reference_counts": None,
@@ -953,6 +954,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_cross_field_policy": str,
     "ops_cross_field_rule": str,
     "ops_cross_field_owner_centroid": str,
+    "ops_label_prefetch": int,
     "ops_owner_link_inherit": str,
     "ops_cross_field_radius_px": (float, int),
     "ops_reference_counts": (str, type(None)),
@@ -1673,7 +1675,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_cross_field_min_overlap", "ops_cross_field_policy",
         "ops_cross_field_rule", "ops_cross_field_owner_centroid",
         "ops_cross_field_radius_px", "ops_owner_link_inherit",
-        "ops_drop_failed_fields",
+        "ops_label_prefetch", "ops_drop_failed_fields",
     ],
     "Yield report": [
         "ops_reference_counts", "ops_reference_counts_level",
@@ -3895,6 +3897,13 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "whole-cell copies; 'linked_970' reproduces schema 970 to 1003; "
         "'per_copy' (each copy against its own field centre) runs before "
         "970. Default 'nucleus_linked'. Alpha.",
+    "ops_label_prefetch":
+        "(int) - How many phenotype fields the cross-field ownership "
+        "(ph_ownership and spacr store reown-fields) reads ahead of the one "
+        "it works on, each on its own thread, so a slow disk or NAS is read "
+        "while it computes. Memory grows by about one field of label images "
+        "per field read ahead. 0 reads one field at a time. It never changes "
+        "the owners. Default 2, kept low so a shared NAS is not flooded. Alpha.",
     "ops_owner_link_inherit":
         "(str) - Which sequencing nucleus the owner copy of a cell gets. "
         "'inherit_nn': the nucleus any copy of the cell seen in two or "
