@@ -330,8 +330,26 @@ def main(argv=None) -> int:
                                        for q in (0.25, 0.75)]}
     for name, group in points.groupby("source"):
         rows, cut = find_cut(group, target, edges)
-        summary[name] = {"cells": int(len(group)), "bins": rows, "cut": cut}
-        print(f"{name}: {len(group)} cells; cut {cut}")
+        # 95 % CI of the cut: resample the cells and the copy pairs together
+        rng = np.random.default_rng(args.seed)
+        draws = []
+        for _ in range(1000):
+            g = group.iloc[rng.integers(0, len(group), len(group))]
+            y = float(np.median(np.asarray(yard)[rng.integers(0, len(yard), len(yard))]))
+            c = find_cut(g, y, edges)[1]
+            draws.append(np.nan if c is None else c)
+        draws = np.asarray(draws, float)
+        found = draws[np.isfinite(draws)]
+        ci = ([float(np.quantile(found, 0.025)), float(np.quantile(found, 0.975))]
+              if len(found) else None)
+        demoted = None
+        if len(real) and cut is not None:
+            demoted = float(np.mean(real["clipped_fraction"].to_numpy(float) > cut))
+        summary[name] = {"cells": int(len(group)), "bins": rows, "cut": cut,
+                         "cut_ci95": ci, "draws_without_cut": int(len(draws) - len(found)),
+                         "rescues_demoted_share": demoted}
+        print(f"{name}: {len(group)} cells; cut {cut}; 95% CI {ci}; "
+              f"share of real rescues demoted {demoted}")
     print(f"yardstick: median error of {len(yard)} copy pairs {target:.4f}")
     with open(os.path.join(out, "clipped_bias.json"), "w") as handle:
         json.dump(summary, handle, indent=1)
