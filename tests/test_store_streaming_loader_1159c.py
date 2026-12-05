@@ -86,7 +86,7 @@ def in_ram_wells(project, nonfinite_to_nan=False):
         values.append(x)
         metas.append(ops_tvn._label_controls(pd.DataFrame({
             "plate": plate, "well": well, "gene_symbol_0": frame["gene"].astype(str).to_numpy(),
-            "cell_barcode_0": frame["sgRNA"].astype(str).to_numpy()}), "nontargeting"))
+            "cell_barcode_0": frame["sgRNA"].astype(str).to_numpy()}), "nontargeting", "well"))
     return values, metas
 
 
@@ -229,7 +229,7 @@ def keyed_reference(project, keys, row_filter=None, extra=()):
                              "cell_barcode_0": frame["sgRNA"].astype(str).to_numpy()})
         for c in extra:
             meta[c] = frame[c].to_numpy()
-        metas.append(ops_tvn._label_controls(meta, "nontargeting"))
+        metas.append(ops_tvn._label_controls(meta, "nontargeting", "well"))
     return values, metas
 
 

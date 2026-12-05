@@ -352,3 +352,39 @@ DELIBERATELY NOT DONE
 * Help/API index and i18n catalogs not regenerated (translations on hold since 2026-11-24).
 * tests/test_one_implementation_per_operation.py fails on nightly already (spacr/ops_engine.py parquet_write
   7 vs 4), unrelated to this item.
+
+===== 1159d (2026-12-05): a keys frame with s13c labels keeps the non-targeting cells =====
+
+(1159d lifecycle) new
+Status:    done (built 2026-12-05 on branch ws-1159d from nightly cf8d930a59)
+Requested: Paper's s44c swap onto stream_store_wells (path-dict source, plate A A1-A3): loader counts equal to
+           his lean loader (A1 536,295, A2 587,788, A3 537,184; 2,745 features, 1,213 PCs) but 1,612,021 cells
+           used vs 1,661,267 (-49,246), genes 3,721 vs 3,784 (all 63 missing are NTpseudo_*), guides 14,865 vs
+           15,115.
+
+ROOT CAUSE: _label_controls appended "_<guide>" to EVERY gene starting with the control prefix. Paper's keys
+  frame already names an NT cell's gene "nontargeting_<sgRNA>" (as s13c does), so the loader wrote
+  gene_symbol_0 = "nontargeting_<g>_<g>"; cells_to_profiles takes the guide as the text after the first "_"
+  ("<g>_<g>"), which is in no pseudo-gene of control_guides, so nt_pseudo_genes made every NT cell
+  "nontargeting_drop" and dropped it. The 1159c tests did not see it: their reference used the same
+  _label_controls. Reproduced on nightly (tests/test_keys_metas_and_clean_1159d.py fails there on
+  gene_symbol_0) and in a pilot: 10,965 -> 9,143 cells, 48 -> 40 genes, NTpseudo 8 -> 0, guides 192 -> 160.
+FIX: a control gene that already is "<prefix>_<its own guide>" is left as it is; a bare "nontargeting" still
+  gets "_<guide>". (The per-well loader shares _label_controls, so a cell table whose NT gene already carries
+  its guide is now profiled with its NT cells too; one storing a bare "nontargeting" is unchanged.)
+CONTRACT: metas_from_keys(frame, plate, well, *, gene_column="gene", guide_column="sgRNA", batch_column="well",
+  control_prefix, carry=()): gene_symbol_0 <- gene_column (NT rule above), cell_barcode_0 <- guide_column,
+  batch_values <- 'well' (default, s13c) | 'plate_well' | a column; plate, well and carry columns kept.
+  stream_store_wells(..., batch_column="well") builds its metas with it; batch_column 'well' refuses two plates
+  with one well name. profile_cell_tables passes 'plate_well' (unchanged labels for its 'plate' scope).
+  With s13c-style keys the metas equal s13c's hand-built metas column by column and the profiles are
+  md5-identical.
+CLEAN (Paper: the 1159c clean is ~9x faster, 1,101 s vs 10,050 s): the bounded reads were kept unchanged; the
+  test runs clean_cell_features at 0ad8e8f9c2 (git show, temp import) and now on 3 wells with NaN, a
+  constant and an infinite column, rules s13c and finite, widths 1/7/64 and auto budgets 0.004/0.02/20 GB:
+  identical cleaned arrays (in memory and as memmaps), columns_kept, cells, column_block/passes and drop counts.
+
+HOW TO KNOW IT WORKED: OMP_NUM_THREADS=1 python -m pytest -q tests/test_keys_metas_and_clean_1159d.py -> 9 passed.
+
+Paper's call: as in 1159c, with the keys frame as s13c labels it (gene = "nontargeting_" + sgRNA for NT) and
+  batch_column="well" (the default); ntg = sorted cell_barcode_0 of genes starting "nontargeting".
