@@ -6653,7 +6653,8 @@ def _ph_shift_plane(plane: np.ndarray, dy: int, dx: int) -> np.ndarray:
 
 
 def _ph_field_planes(files: Mapping[str, str], channels: Sequence[str],
-                     unreadable: list, secondary: Optional[Mapping[str, Any]] = None
+                     unreadable: list, secondary: Optional[Mapping[str, Any]] = None,
+                     axes_out: Optional[list] = None
                      ) -> Optional[Tuple[List[np.ndarray], set, Tuple[int, int]]]:
     """The acquired planes of one phenotype field per channel, as the tiles hold them.
 
@@ -6665,6 +6666,9 @@ def _ph_field_planes(files: Mapping[str, str], channels: Sequence[str],
     :param channels: which channels, in order.
     :param unreadable: ``(path, reason)`` is appended for a file that fails.
     :param secondary: as for :func:`_ph_read_field`.
+    :param axes_out: when given, the axis letters tifffile names for each
+        returned plane (its leading axes then ``YX``; ``''`` when the file
+        names none) are appended, in channel order (item 1138).
     :returns: ``(planes, moved, shift)``: the array of each channel ``(..., Y, X)``
         exactly as stored (every leading plane, no projection, no shift),
         the channels taken from the second acquisition and their
@@ -6701,13 +6705,17 @@ def _ph_field_planes(files: Mapping[str, str], channels: Sequence[str],
                 return None
             cache[path] = loaded
         array, axes = cache[path]
+        letters = str(axes) if len(str(axes)) == array.ndim else ""
         if plane is not None:
             axis = _channel_axis(array, axes) if array.ndim >= 3 else -1
             if axis < 0 or array.shape[axis] <= plane:
                 unreadable.append((path, f"has no plane {plane}"))
                 return None
             array = np.take(array, plane, axis=axis)
+            letters = letters[:axis] + letters[axis + 1:] if letters else ""
         planes.append(array)
+        if axes_out is not None:
+            axes_out.append(letters)
     return planes, moved, shift
 
 
@@ -7571,23 +7579,6 @@ def _ph_image_format(settings: Mapping[str, Any]) -> str:
         raise ValueError(tr("ops_ph_image_format must be ome-zarr or npz; got {value}",
                             value=value))
     return value
-
-
-def _ph_store_layout(settings: Mapping[str, Any]) -> str:
-    """The selected phenotype store layout (item 1077), checked before output.
-
-    Delegates to ``ops_field_store.ph_store_layout``, the one reader of the setting.
-
-    :param settings: read for ``ops_ph_store_layout`` and
-        ``ops_ph_image_format`` (``npz`` always uses ``split``).
-    :returns: ``split`` or ``plate``.
-    :raises ValueError: for any other value.
-    """
-    from . import ops_field_store
-
-    layout = ops_field_store.ph_store_layout(settings)
-    bool(settings.get("ops_ph_merged_export", False))
-    return layout
 
 
 def _ph_crop_format(settings: Mapping[str, Any]) -> str:
@@ -8941,7 +8932,8 @@ def _ph_ingest_field(writer, store: str, plate: str, well: str, site: int,
     if frame is None:
         return None
     if result["z"]:
-        _write_stack_series(writer, [name], [frame], channels, z_planes=True)
+        _write_stack_series(writer, [name], [frame], channels, z_planes=True,
+                            z_source="axis")
     else:
         _write_stack_field(writer, name, np.moveaxis(frame, 0, -1), channels)
     return _ph_frame_stack(frame, {"source_channels": [str(c) for c in channels]},
@@ -9046,9 +9038,13 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     Cellpose sees them; the md5 of those maps goes into the masks' option
     marker, so raw and corrected masks are never mixed in one folder.
 
-    RESUMABLE PER FIELD. Masks for each field go to a committed OME-Zarr
-    plate under ``<well>/phenotype_masks/``, or to ``site-<n>.npz`` with
-    ``ops_ph_image_format='npz'``. Cells go to
+    RESUMABLE PER FIELD. The acquired planes of each field are committed to
+    ``<destination>/fov.ome.zarr`` when first read, and its masks become
+    labels of that field (``labels/nucleus``, ``labels/cell``, ...; item
+    1138), written by the Make Masks label writer; with
+    ``ops_ph_image_format='npz'`` (and for the raw flat-map pre-pass) they go
+    to ``<well>/<mask_folder>/site-<n>.npz``. Fields finished in an older
+    layout are kept and read where they are. Cells go to
     ``<well>/phenotype_cells/site-<n>.parquet``; a committed field
     is not redone, so a run stopped at field 900 resumes at 901. The well
     table, ``ops_phenotype_cells_<well>.parquet``, is the concatenation and
@@ -9126,8 +9122,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     cell_dir = os.path.join(destination, well, "phenotype_cells")
     os.makedirs(mask_dir, exist_ok=True)
     os.makedirs(cell_dir, exist_ok=True)
-    image_format = _ph_image_format(settings)
-    _ph_store_layout(settings)
+    _ph_image_format(settings)
     ngff_version = _ph_ngff_version(settings)
     store_raw = bool(ops_setting(settings, "ops_store_raw_masks"))
     mask_writer = None
@@ -9141,24 +9136,20 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     stored_masks = _ph_mask_paths(destination, plate, well, settings, mask_folder)
     from . import ops_field_store as field_store
 
-    plate_layout = bool(segment and image_format == "ome-zarr"
-                        and field_store.ph_store_layout(settings) == field_store.PLATE)
-    label_set = field_store.FOLDER_SET.get(mask_folder, field_store.SET_FINAL)
+    # Item 1138: the masks of a new run are labels of the image field in
+    # <destination>/fov.ome.zarr, written like Make Masks writes its masks;
+    # npz stays for ops_ph_image_format='npz' and the raw flat-map pre-pass.
+    in_store = bool(segment and field_store.writes_field_store(settings)
+                    and mask_folder == "phenotype_masks")
     plate_store = field_store.plate_store_path(destination)
-    if plate_layout:
-        from .image_store import PlateWriter
+    if in_store:
+        from .image_store import _stack_writer
 
-        mask_writer = PlateWriter(destination, plate, store_path=plate_store, shards=True,
-                                  ngff_version=(None if not settings.get("ome_zarr_ngff_version")
-                                                else ngff_version))
+        mask_writer = _stack_writer(destination, plate,
+                                    pixel_size_um=settings.get("pixel_size_um"),
+                                    ngff_version=(ngff_version if settings.get("ome_zarr_ngff_version")
+                                                  else None))
         mask_writer.refresh()
-        stored_masks = field_store.committed_label_fields(plate_store, well, label_set)
-    elif segment and image_format == "ome-zarr":
-        from .image_store import PlateWriter
-
-        mask_writer = PlateWriter(mask_dir, plate, channel_names=channels,
-                                  ngff_version=ngff_version, attributes=provenance)
-        stored_masks = _ph_committed_fields(mask_dir, plate, well)
     elif segment:
         stored_masks = {site: path for site, path in stored_masks.items()
                         if path.endswith(".npz")}
@@ -9167,14 +9158,10 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
         """The selected output path, or the existing source for measurement."""
         if site in stored_masks:
             return stored_masks[site]
-        if plate_layout:
+        if in_store:
             from .image_store import field_key
 
             return os.path.join(plate_store, field_key(well, site))
-        if image_format == "ome-zarr":
-            from .image_store import field_key
-
-            return os.path.join(mask_dir, f"{plate}.ome.zarr", field_key(well, site))
         return os.path.join(mask_dir, f"site-{site}.npz")
 
     def cell_path(site: int) -> str:
@@ -9223,14 +9210,14 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             _say(tr("{well} ph_segment: no complete flat-field maps in {folder}, so the "
                     "fields are segmented on raw pixels", well=well,
                     folder=_ph_flat_folder(settings, destination)))
-        if plate_layout:
-            field_store.set_options_marker(mask_writer, label_set, well, mask_options)
-            if provenance is not None:
-                field_store.set_provenance(mask_writer, label_set, well, provenance)
-            options_digest = hashlib.sha256(json.dumps(
-                mask_options, default=str, sort_keys=True).encode()).hexdigest()[:16]
-            stored_masks = field_store.committed_label_fields(
-                plate_store, well, label_set, options_digest=options_digest)
+        if in_store:
+            field_store.record_ph_segment(
+                mask_writer, well, channels,
+                ["nuclei", "cells", *object_roles,
+                 *(["nuclei_raw", "cells_raw"] if store_raw else [])],
+                mask_options, provenance)
+            if any(not _ph_in_plate_store([p], plate_store) for p in stored_masks.values()):
+                _ph_options_marker(mask_dir, mask_options, existing_parts=True)
         else:
             _ph_options_marker(mask_dir, mask_options, existing_parts=bool(stored_masks))
     flat_folder = None
@@ -9267,7 +9254,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                      and settings.get("ops_ph_measure_gpu_check", True))
     pipelined = bool(segment and measure and settings.get("ops_ph_pipeline"))
     stage_dir = settings.get("ops_ph_stage_dir") or None
-    if plate_layout or _ph_in_plate_store(stored_masks.values(), plate_store):
+    if in_store or _ph_in_plate_store(stored_masks.values(), plate_store):
         stage_dir = None
     streamed = pipelined or bool(stage_dir)
     todo: List[int] = []
@@ -9376,7 +9363,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                 if stager is not None:
                     stack, lost = stager.load(site, mmap=os.name != "nt")
                     unreadable.extend(lost)
-                elif plate_layout:
+                elif in_store:
                     stack = _ph_ingest_field(mask_writer, plate_store, plate, well, site,
                                              files[site], channels, secondary.get(site),
                                              unreadable)
@@ -9420,19 +9407,11 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                         arrays.update(_ph_raw_arrays(raw))
                     seconds["finish"] += time.perf_counter() - tick
                     tick = time.perf_counter()
-                    if plate_layout:
-                        mask_writer.commit_labels(
-                            well, site, {field_store.stored_label_name(n, label_set): a
-                                         for n, a in arrays.items()},
-                            set_name=label_set, record={
-                                "options_digest": options_digest,
-                                "weights_md5": {r: m.get("md5") for r, m in (
-                                    (provenance or {}).get("cellpose_models") or {}).items()}})
-                    elif mask_writer is None:
+                    if in_store:
+                        field_store.write_ph_labels(mask_writer, well, site, arrays)
+                    else:
                         np.savez_compressed(mask_path(site) + ".part.npz", **arrays)
                         os.replace(mask_path(site) + ".part.npz", mask_path(site))
-                    else:
-                        mask_writer.write_field(well, site, None, arrays)
                     seconds["write"] += time.perf_counter() - tick
                     return paired
 
@@ -12246,7 +12225,11 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
     :param destination: the run folder.
     :returns: the report.
 
-    By default a parent writer commits each field to
+    When the masks of the well are in ``<destination>/fov.ome.zarr`` (the field
+    labels every run writes since item 1138, or an item 1077 plate store),
+    the field image rows go to the store of the run and the export below is
+    written only with ``ops_ph_merged_export``. Otherwise (a well segmented
+    in the older split layout) a parent writer commits each field to
     ``<ops_merged_root>/merged/phenotype/<plate>.ome.zarr``. Images and
     label masks use the shared HCS writer; ``ops_field.json`` retains
     ownership flags and metadata without converting them to image planes.
@@ -12284,8 +12267,8 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
     from . import ops_field_store as field_store
 
     mask_dir = os.path.join(destination, well, "phenotype_masks")
-    plate_layout = field_store.detect_layout(
-        destination, plate, well, settings) == field_store.PLATE
+    layout = field_store.detect_layout(destination, plate, well, settings)
+    plate_layout = layout in (field_store.PLATE, field_store.FIELD)
     export = (not plate_layout) or bool(settings.get("ops_ph_merged_export", False))
     if not plate_layout and not os.path.isdir(mask_dir):
         raise ValueError(tr(
@@ -12318,7 +12301,6 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
     if secondary:
         options["secondary"] = _ph_secondary(settings)
     image_format = _ph_image_format(settings)
-    _ph_store_layout(settings)
     out_dir = os.path.dirname(_ph_merged_path(root, plate, well, 0))
     completed: Dict[int, str] = {}
     if export:
@@ -12427,7 +12409,7 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
     report = {"fields": len(sites), "written": sum(
         1 for r in results if r["cells"] is not None),
               "resumed": len(sites) - len(tasks),
-              **({"layout": "plate", "merged_export": export,
+              **({"layout": layout, "merged_export": export,
                   "image_rows": "ops_image_rows",
                   "registered": registered} if plate_layout else {}),
               "fields_without_files": missing_files,
@@ -13646,6 +13628,30 @@ def _ph_field_name(plate: str, well: str, site: Any) -> str:
     return f"{_escaped_field_stem(plate, well, int(site), None)}.npy"
 
 
+def _ph_z_named(plane: np.ndarray, letters: str) -> bool:
+    """Whether the leading axes of a channel may be stored as z planes (item 1138).
+
+    THE AXIS-FOLDING GUARD. :func:`_ph_field_frame` folds every leading axis
+    of a channel into one z axis; that is right only when the file names
+    that axis ``Z`` (the ``ZCYX`` and ``ZYX`` files of the reference plate). An
+    unnamed leading axis (``Q``, ``S`` or ``I`` from tifffile, or no axes at
+    all) could as well be time, cycles or channels, so it is refused rather
+    than silently stored as z. Leading axes of size 1 hold one plane and fold
+    to nothing, so they pass.
+
+    :param plane: the array of one channel ``(..., Y, X)``.
+    :param letters: its axis letters, ``''`` when the file names none.
+    :returns: True when the plane is 2-D, its leading axes hold one plane,
+        or its only leading axis of size above 1 is named ``Z``.
+    """
+    lead = plane.shape[:-2]
+    if int(np.prod(lead, dtype=np.int64)) <= 1:
+        return True
+    names = letters[:-2] if len(letters) == plane.ndim else ""
+    sized = [name for name, size in zip(names, lead) if size > 1] if names else []
+    return sized == ["Z"]
+
+
 def _ph_field_frame(task: Mapping[str, Any]) -> Dict[str, Any]:
     """Read the acquired planes of one field for ``fov.ome.zarr``; the field-store worker.
 
@@ -13655,13 +13661,23 @@ def _ph_field_frame(task: Mapping[str, Any]) -> Dict[str, Any]:
         as the tiles hold it (no projection, no shift); None when a
         channel is missing or unreadable. Channels whose files hold
         different numbers or sizes of planes are stored as their maximum
-        projection (``projected`` True), as Mask stores such a field.
+        projection (``projected`` True), as Mask stores such a field. A
+        channel whose leading axes the file does not name ``Z`` is refused
+        (:func:`_ph_z_named`, item 1138): the field is unreadable, never
+        stored with an unnamed axis taken for z.
     """
     unreadable: list = []
+    axes: list = []
     found = _ph_field_planes(task["files"], task["channels"], unreadable,
-                             task.get("secondary"))
+                             task.get("secondary"), axes_out=axes)
     if found is None:
         return {"site": task["site"], "frame": None, "unreadable": unreadable}
+    for channel, plane, letters in zip(task["channels"], found[0], axes):
+        if not _ph_z_named(plane, letters):
+            unreadable.append((str(task["files"]), (
+                f"channel {channel} has leading axes {plane.shape[:-2]} named "
+                f"{letters[:-2] or 'nothing'!r}; only a named Z axis is stored as z planes")))
+            return {"site": task["site"], "frame": None, "unreadable": unreadable}
     planes = [np.ascontiguousarray(p).reshape((-1,) + p.shape[-2:]) for p in found[0]]
     depths = {p.shape[0] for p in planes}
     kinds = {(p.shape[1:], p.dtype.str) for p in planes}
@@ -13724,7 +13740,8 @@ def _ph_store_fields(root: str, plate: str, well: str, files: Mapping[int, Any],
     against its recorded checksums (:func:`spacr.image_store.verify_store`),
     in the reading processes while the next fields are written.
 
-    :param root: the project folder (``ops_merged_root`` or ``dst_root``).
+    :param root: the run folder (``dst_root``) whose ``fov.ome.zarr`` holds
+        the phenotype fields and their masks (item 1138).
     :param plate: the plate name.
     :param well: the well name.
     :param files: ``site -> {channel token: path}``.
@@ -13775,7 +13792,8 @@ def _ph_store_fields(root: str, plate: str, well: str, files: Mapping[int, Any],
                 continue
             name = names[int(result["site"])]
             if result["z"]:
-                _write_stack_series(writer, [name], [frame], channels, z_planes=True)
+                _write_stack_series(writer, [name], [frame], channels, z_planes=True,
+                                    z_source="axis")
             else:
                 _write_stack_field(writer, name, np.moveaxis(frame, 0, -1), channels)
             if result["projected"]:
@@ -14009,8 +14027,8 @@ def _ph_pool_crop(record: Mapping[str, Any], box: Tuple[int, int, int, int],
     :param has_mask: whether the crop has the cell and nucleus mask.
     """
     top, left, bottom, right = (int(v) for v in box)
-    return {**record, "object_id": record["prcfo"],
-            "ops_object_id": record["object_id"], "ops_crop": True,
+    return {**record, "crop_key": record["prcfo"],
+            "object_id": record["object_id"], "ops_crop": True,
             "object_label": record["label"], "field": record["site"],
             "has_mask": bool(has_mask),
             "bbox_y0": top, "bbox_x0": left, "bbox_y1": bottom, "bbox_x1": right,
@@ -14169,11 +14187,11 @@ _PH_CROP_INDEX_TYPES: Dict[str, str] = {
     **{name: "int32" for name in (
         "bbox_y0", "bbox_x0", "bbox_y1", "bbox_x1", "height", "width", "margin_px",
         "cx", "cy", "label", "object_label", "site", "field", "column", "window_edge")},
-    **{name: "int64" for name in ("pool_index", "offset", "mask_offset", "ops_object_id",
-                                  "timepoint")},
+    **{name: "int64" for name in ("pool_index", "offset", "mask_offset", "object_id",
+                                  "object_key", "timepoint")},
     **{name: "bool" for name in ("clipped_at_edge", "has_mask", "ops_crop", "zero_outside")},
     **{name: "string" for name in (
-        "coordinate_transformations", "pool_store", "crop_array", "object_id",
+        "coordinate_transformations", "pool_store", "crop_array", "crop_key",
         "object_type", "png_path", "prcfo", "reason", "row", "source_field")}}
 
 
@@ -14518,8 +14536,9 @@ def _ph_crops(db: str, plate: str, wells: Sequence[str], phenotype_index,
     default, nothing is cut: the well's crop index lists the chosen crops
     with their boxes, and :func:`spacr.crop_store.read_crop` cuts each when
     it is read, the same pixels a saved crop holds. Either way the
-    phenotype fields are first written to ``<root>/fov.ome.zarr``
-    (:func:`_ph_store_fields`, exactly as acquired), and every crop is cut
+    phenotype fields are first written to ``<dst_root>/fov.ome.zarr``, the
+    one field store of the run that also holds the masks (item 1138;
+    :func:`_ph_store_fields`, exactly as acquired), and every crop is cut
     from there, never from the tiles again. The crop index is the
     ``crop_index`` table of the store of the run (the one ``ph_tables``
     writes, by default ``<dst_root>/measurements``). The workers cut, check and index
@@ -14674,7 +14693,7 @@ def _ph_crops(db: str, plate: str, wells: Sequence[str], phenotype_index,
         secondary = _ph_secondary_by_site(db, plate, well, settings)
         mask_paths = _ph_mask_paths(destination, plate, well, settings)
         fields = _ph_store_fields(
-            root, plate, well, {site: files[site] for site in files if site in mask_paths},
+            destination, plate, well, {site: files[site] for site in files if site in mask_paths},
             channels, secondary, workers=int(ops_setting(settings, "n_workers")))
         store_path = fields["store"]
         tasks = [{"site": site, "channels": channels,
@@ -15615,6 +15634,7 @@ class _PhLabelWindows:
 
     def __init__(self, paths: Mapping[int, str], keep: int = 2,
                  prefetch: int = 0):
+        """Hold nothing yet; fields are read on first use."""
         from collections import OrderedDict
 
         self.paths = dict(paths)
@@ -16773,10 +16793,11 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
     import pandas as pd
 
     from .ops_merge import _assign_field_owners, _field_centre
+    from .ports import run_db_path
     from .tabular import write_table
 
     destination = os.path.abspath(destination)
-    db = db or os.path.join(destination, "measurements.db")
+    db = db or run_db_path(destination)
     run_settings = ops_defaults(dict(settings or {}))
     options = _ph_cross_field_options(run_settings)
     if wells is None:

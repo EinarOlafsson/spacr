@@ -1,0 +1,62 @@
+================================================================================
+A FAILED WELL WRITE ROLLS BACK ITS PENDING MANIFEST; ALL-ABSENT MANIFESTS ARE ABORTED WRITES
+================================================================================
+
+Lifecycle: new
+Status:    done (built 2026-12-04 on branch ws-1163; not pushed)
+Requested: 2026-12-04 — item 1163 (P2 bug, store robustness). The plate A refill at Home: a failed
+           well write left its _pending/<uuid>.json behind, and the next write of that well failed in
+           register ("part-N of manifest ... is missing; write the well again"), so every failed
+           write needed a manual clean-up.
+Owner:     WS "spacr work" (work item 1163)
+
+--------------------------------------------------------------------------------
+WHAT THE STATE IS
+--------------------------------------------------------------------------------
+
+spacr/store.py
+  WellWriter.finish     any error rolls back what this writer wrote (its landed parts, recorded as
+                        each one lands, its uid-named temporaries and its own manifest) and re-raises.
+                        The body moved to WellWriter._finish.
+  WellWriter.abort      the same rollback, also for a writer that had finished (ops_engine aborts
+                        every opened writer when a later one fails; their manifests used to stay).
+  _rollback_one         _rollback_pending of one writer's own manifest under the register lock; a
+                        lock that cannot be had is logged, never raised over the write's own error.
+  _rollback_pending     still the one implementation; now also never removes a file that another
+                        waiting manifest lists (_claimed_paths).
+  _register_locked      reads every waiting manifest first. A manifest none of whose files is there,
+                        or whose names now hold another waiting write's file (the next write of the
+                        well reuses the freed part-N name; _owned_elsewhere compares size+mtime), is an
+                        aborted write: warning, moved to _pending/aborted/ (a collision gets -1, -2 ...),
+                        register goes on (_set_aside_aborted).
+spacr/ops_store.py
+  _write_parts          its own clean-up loop replaced by store._rollback_one per written manifest.
+
+Concurrency: parts are put in place (os.replace + _seal) BEFORE the manifest, which WellWriter._finish
+writes last and atomically through a .tmp name the register glob does not match. A readable manifest
+therefore never belongs to a writer whose parts are still to come; all-absent = aborted. Comment at
+the check in _register_locked.
+
+Some files missing (not all): on nightly this is the item 1133 path, kept unchanged: rolled back with
+a warning naming "<path> is missing", not moved to aborted/. The brief said "keep raising"; nightly
+had not raised since 1133 (tests/test_store_register_recovery_1133.py expects the rollback), so the
+existing behaviour and message were kept rather than reversing 1133.
+
+--------------------------------------------------------------------------------
+WHY IT MATTERS
+--------------------------------------------------------------------------------
+
+A refill that fails once no longer blocks every later write of the well until someone deletes files
+in _pending/ by hand. Before the fix, a stale manifest whose part-N name had been reused by the next
+write also made register delete the NEW write's files (rolled back as "changed"), so the rewrite
+silently lost its rows.
+
+--------------------------------------------------------------------------------
+HOW TO KNOW IT WORKED
+--------------------------------------------------------------------------------
+
+tests/test_store_pending_rollback_1163.py: an injected failure mid-write leaves no manifest and no
+part and the rewrite succeeds; an ops write failing after one part rolls both back; aborting a
+finished writer drops its own manifest only; a stale all-absent manifest (names reused or free) is
+moved to _pending/aborted/ with a warning and the write registers; a partly missing manifest is the
+1133 rollback, never aborted/; other wells' manifests and files are untouched.

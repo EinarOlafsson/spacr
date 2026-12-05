@@ -752,6 +752,7 @@ class WellWriter:
         self._ranked = None
         self._crop_store = None
         self._appended = None
+        self._landed: List[str] = []
         if crops is not None:
             count = int(crops.shape[0])
             if crop_rows is not None:
@@ -919,6 +920,11 @@ class WellWriter:
             [str(self.plate)] * count, pa.string()))
         data = data.append_column("well", pa.array(
             [str(self.well)] * count, pa.string()))
+        if "fieldID" in data.column_names and "field" not in data.column_names:
+            data = data.append_column("field", _field_numbers(data.column("fieldID")))
+        if ("object_key" not in data.column_names
+                and {"rowID", "columnID", "field", "object_label"} <= set(data.column_names)):
+            data = data.append_column("object_key", _object_key_column(data))
         if self._writer is None:
             self._open(data.schema)
         elif data.schema != self._full:
@@ -993,10 +999,76 @@ class WellWriter:
 
         :returns: the manifest.
         """
-        pa = _require("pyarrow")
-        pq = _require("pyarrow.parquet")
         if self.manifest is not None:
             return self.manifest
+        try:
+            return self._finish()
+        except BaseException as error:
+            self._close()
+            self._roll_back(f"writing {self.table} failed ({error!r})")
+            raise
+
+    def _close(self) -> None:
+        """Close the open Parquet writer, ignoring an error."""
+        if self._writer is not None:
+            try:
+                self._writer.close()
+            except Exception:
+                pass
+            self._writer = None
+
+    def _own_files(self) -> List[Dict[str, str]]:
+        """The manifest entries of every file this writer has put in place.
+
+        Only files whose final name this writer took are listed (they are
+        recorded as each one lands), never a guessed name another writer
+        might hold.
+        """
+        return [{"path": rel} for rel in self._landed]
+
+    def _temporaries(self) -> List[str]:
+        """The temporary names this writer may have used, all ending in its uid."""
+        part = os.path.relpath(self._final, self.project).replace(os.sep, "/")
+        keys = os.path.join(self.project, "tables", _keys_name(self.table),
+                            f"plate={_encoded(self.plate)}",
+                            f"well={_encoded(self.well)}",
+                            os.path.basename(self._final))
+        names = [self._temporary, f"{keys}.tmp-{self.uid}",
+                 os.path.join(self.project,
+                              f"{_row_copy_path(part)}.tmp-{self.uid}")]
+        if self._crop_store is not None:
+            names.append(f"{self._crop_final}.tmp-{self.uid}")
+        return names
+
+    def _roll_back(self, why: str) -> None:
+        """Remove this writer's temporaries, landed files and own manifest.
+
+        :meth:`abort` calls it too, also on a writer that had finished (a
+        caller whose later write failed), so its own waiting manifest goes
+        as well (item 1163), unless a register has already taken it in.
+
+        The landed files and the manifest go through
+        :func:`_rollback_pending` under the register lock, the one
+        implementation that never removes a registered file. No other
+        writer's manifest or file is named.
+        """
+        for name in self._temporaries():
+            _remove(name)
+        manifest = os.path.join(self.project, _PENDING, f"{self.uid}.json")
+        if not self._landed and not os.path.exists(manifest):
+            return
+        _rollback_one(self.project, manifest, {"files": self._own_files()},
+                      why)
+
+    def _finish(self) -> Dict[str, Any]:
+        """:meth:`finish` without its rollback.
+
+        :meth:`finish` calls it, and any error from it rolls back what this
+        writer wrote, its own waiting manifest included (item 1163), and is
+        raised again, so the next write of the well needs no manual step.
+        """
+        pa = _require("pyarrow")
+        pq = _require("pyarrow.parquet")
         if self._writer is None:
             if self._schema is None:
                 raise StoreError(f"{self.table}: no rows and no schema to "
@@ -1022,12 +1094,14 @@ class WellWriter:
             temporary = f"{self._crop_final}.tmp-{self.uid}"
             _write_crops(temporary, source, order, masks)
             os.replace(temporary, self._crop_final)
+            self._landed.append(self._crop_store)
             files.append({"path": self._crop_store, "kind": "zarr",
                           "rows": int(len(order)),
                           **_fingerprint(self._crop_final)})
         _fsync(self._temporary)
         os.replace(self._temporary, self._final)
         rel = os.path.relpath(self._final, self.project).replace(os.sep, "/")
+        self._landed.append(rel)
         files.insert(0, {"path": rel, "kind": "parquet", "rows": self.rows,
                          **_fingerprint(self._final)})
         part = pq.ParquetFile(self._final)
@@ -1038,11 +1112,13 @@ class WellWriter:
                                     part.read(columns=narrow), rel,
                                     self._group_rows, self.key_columns,
                                     self.plate, self.well, self.uid))
+        self._landed.append(files[1]["path"])
         if files[1].get("key_digest"):
             files[0]["key_digest"] = files[1]["key_digest"]
         if self.row_copy:
             files.append(_write_row_copy(self.project, self.table, part, rel,
                                          self.key_columns, self.uid))
+            self._landed.append(files[-1]["path"])
         manifest = {"uuid": self.uid, "table": self.table,
                     "plate": str(self.plate), "well": str(self.well),
                     "sort_by": self.sort_by if self._ordered else [],
@@ -1064,13 +1140,8 @@ class WellWriter:
 
     def abort(self) -> None:
         """Drop the unfinished part; nothing of it reaches the catalog."""
-        if self._writer is not None:
-            try:
-                self._writer.close()
-            except Exception:
-                pass
-            self._writer = None
-        _remove(self._temporary)
+        self._close()
+        self._roll_back("the write was aborted")
 
 
 def _rebuild(project, tables: Sequence[str], *, plate=None,
@@ -1790,7 +1861,9 @@ def register(project, *, run: Optional[Mapping[str, Any]] = None,
     A manifest whose file is missing or changed (a crashed writer, or a part
     rewritten after its entry) is rolled back with its unregistered parts and
     logged, so a rerun needs no manual step; a failed commit rolls back the
-    same way and re-raises.
+    same way and re-raises. A manifest none of whose files exists (an
+    aborted write) is moved to ``_pending/aborted/`` with a warning
+    instead (item 1163).
 
     :param project: the project folder.
     :param run: a ``spacr_runs`` row (``run_id``, ``settings``), or None.
@@ -1805,26 +1878,57 @@ def register(project, *, run: Optional[Mapping[str, Any]] = None,
 
 
 def _register_locked(project: str, run, accept_changes: bool) -> Dict[str, Any]:
-    """:func:`register` while the lock file is held."""
+    """:func:`register` while the lock file is held.
+
+    A manifest none of whose files is there, or each of whose names now
+    holds another waiting write's file, is an aborted write, not a corrupt
+    one (item 1163). A writer puts every part in place (``os.replace`` into
+    its final name, then :func:`_seal`) BEFORE it writes the manifest
+    (``WellWriter._finish`` writes it last, atomically through a ``.tmp``
+    name the ``*.json`` glob does not match), so a manifest that can be
+    read here never belongs to a writer whose parts are still to come.
+    What leaves one behind is a failed write or clean-up that removed the
+    files and not the manifest. It is moved to ``_pending/aborted/``, never
+    deleted, and the register goes on. A manifest only some of whose files
+    are missing is still rolled back as before (item 1133).
+    """
     pa = _require("pyarrow")
     pending = sorted(glob.glob(os.path.join(glob.escape(project), _PENDING,
                                             "*.json")),
                      key=os.path.getmtime)
-    manifests = []
+    loaded = []
     for path in pending:
         try:
             with builtins.open(path, encoding="utf-8") as handle:
                 manifest = json.load(handle)
-            entries = manifest["files"]
+            recorded = [(e["path"], (e["bytes"], e["mtime_ns"]))
+                        for e in manifest["files"]]
         except (OSError, ValueError, KeyError, TypeError) as error:
             _rollback_pending(project, [(path, None)],
                               f"unreadable ({error})")
+            continue
+        loaded.append((path, manifest, recorded))
+    owners = _file_owners(loaded)
+    manifests = []
+    for path, manifest, _recorded in loaded:
+        entries = manifest["files"]
+        found = {e["path"]: _stat(os.path.join(project, e["path"]))
+                 for e in entries}
+        taken = {e["path"] for e in entries
+                 if found[e["path"]] is not None
+                 and _owned_elsewhere(owners, path, e, found[e["path"]])}
+        if entries and all(found[e["path"]] is None or e["path"] in taken
+                           for e in entries):
+            _set_aside_aborted(project, path)
             continue
         bad = None
         for entry in entries:
             found = _stat(os.path.join(project, entry["path"]))
             if found is None:
                 bad = f"{entry['path']} is missing"
+                break
+            if entry["path"] in taken:
+                bad = f"{entry['path']} now holds another write's file"
                 break
             if (found["bytes"], found["mtime_ns"]) != (entry["bytes"],
                                                        entry["mtime_ns"]):
@@ -1846,16 +1950,99 @@ def _register_locked(project: str, run, accept_changes: bool) -> Dict[str, Any]:
         raise
 
 
+def _file_owners(loaded) -> Dict[str, Dict[str, tuple]]:
+    """``path -> {manifest: (bytes, mtime_ns)}`` over the waiting manifests."""
+    owners: Dict[str, Dict[str, tuple]] = {}
+    for path, _manifest, recorded in loaded:
+        for name, stats in recorded:
+            owners.setdefault(name, {})[path] = stats
+    return owners
+
+
+def _owned_elsewhere(owners, path: str, entry, found) -> bool:
+    """Whether the file at ``entry`` is another waiting manifest's, not ``path``'s.
+
+    A failed write's part name is free again once its file is removed, and
+    the next write of the well takes it (item 1163). The disk's size and
+    mtime then match the newer manifest's entry and not this one's.
+    """
+    disk = (found["bytes"], found["mtime_ns"])
+    if disk == (entry["bytes"], entry["mtime_ns"]):
+        return False
+    return any(other != path and recorded == disk
+               for other, recorded in owners.get(entry["path"], {}).items())
+
+
+def _set_aside_aborted(project: str, path: str) -> str:
+    """Move a manifest whose files are all gone to ``_pending/aborted/``.
+
+    Kept for forensics; a name already there gets a ``-1``, ``-2`` ...
+    suffix. Runs under the register lock (item 1163).
+
+    :returns: where the manifest went.
+    """
+    folder = os.path.join(project, _PENDING, "aborted")
+    os.makedirs(folder, exist_ok=True)
+    stem, suffix = os.path.splitext(os.path.basename(path))
+    target = os.path.join(folder, stem + suffix)
+    count = 0
+    while os.path.exists(target):
+        count += 1
+        target = os.path.join(folder, f"{stem}-{count}{suffix}")
+    os.replace(path, target)
+    _log.warning("store %s: pending manifest %s lists no file that exists "
+                 "(an aborted write); moved to %s", project,
+                 os.path.basename(path), os.path.relpath(target, project))
+    return target
+
+
+def _rollback_one(project: str, path: str, manifest, why: str) -> None:
+    """:func:`_rollback_pending` of one writer's own manifest, under the lock.
+
+    Used where a write fails (item 1163). A lock that cannot be had is
+    logged instead of raised, so it does not hide the write's own error.
+    """
+    try:
+        with _register_lock(project):
+            _rollback_pending(project, [(path, manifest)], why)
+    except StoreError as error:
+        _log.warning("store %s: could not roll back %s (%s)", project,
+                     os.path.basename(path), error)
+
+
+def _claimed_paths(project: str, skip: Sequence[str]) -> set:
+    """The paths listed by waiting manifests other than ``skip``.
+
+    A rollback leaves them alone: a part name freed by an earlier failed
+    write may hold a newer write's file (item 1163).
+    """
+    skipped = {os.path.abspath(p) for p in skip}
+    claimed = set()
+    for path in glob.glob(os.path.join(glob.escape(project), _PENDING,
+                                       "*.json")):
+        if os.path.abspath(path) in skipped:
+            continue
+        try:
+            with builtins.open(path, encoding="utf-8") as handle:
+                claimed.update(e["path"] for e in json.load(handle)["files"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return claimed
+
+
 def _rollback_pending(project: str, manifests, why: str) -> None:
     """Drop manifests and the parts they list that are not registered.
 
     Leaves the store as it was before the manifests' parts were written;
-    registered files are never touched. Runs under the register lock.
+    registered files and files another waiting manifest lists are never
+    touched. Runs under the register lock.
     """
     try:
         held = _registered_paths(project)
     except Exception:
         held = None
+    if held is not None:
+        held = held | _claimed_paths(project, [p for p, _m in manifests])
     for path, manifest in manifests:
         removed = []
         if held is not None:
@@ -2101,8 +2288,18 @@ def fill_key_column(project, column: str, values_of, *,
             new_column = pa.array(filled, type=field.type, mask=gaps)
             new = old.set_column(old.schema.get_field_index(column), field,
                                  new_column)
+            # The writer appends the partition columns and then the columns
+            # it derives (item 1148: ``field`` from ``fieldID``,
+            # ``object_key``), so those are left for it to derive again: the
+            # rewritten part has the old part's column order, which
+            # _check_filled requires, and the derived values are checked
+            # against the old ones there.
+            derived = _derived_after_partition(old.column_names)
+            if derived:
+                new = new.drop_columns(derived)
             schema = pa.schema([f for f in old.schema
-                                if f.name not in _PARTITION])
+                                if f.name not in _PARTITION
+                                and f.name not in derived])
             sort_by, key_columns = layout.get(table, ([], []))
             open_writer = WellWriter(
                 project, table, plate=plate, well=well, schema=schema,
@@ -2127,6 +2324,33 @@ def fill_key_column(project, column: str, values_of, *,
                 _rollback_pending(project, written, f"filling {column} failed")
         raise
     return report
+
+
+def _derived_after_partition(names: Sequence[str]) -> List[str]:
+    """The columns of a part after its ``plate`` and ``well`` (item 1148).
+
+    :class:`WellWriter` appends ``plate`` and ``well`` to every batch and
+    after them the columns it derives when a batch lacks them (``field``
+    from ``fieldID``, ``object_key``); a part rewritten through the writer
+    keeps its column order only when those are derived again.
+
+    :raises StoreError: when a column after them is not one the writer
+        derives, so a rewrite could not keep the part's order.
+    """
+    names = list(names)
+    if not set(_PARTITION) <= set(names):
+        return []
+    tail = names[max(names.index(p) for p in _PARTITION) + 1:]
+    unknown = [n for n in tail if n not in _WRITER_DERIVED]
+    if unknown:
+        raise StoreError(f"columns {unknown} follow the partition columns "
+                         f"and are not derived by the writer")
+    return tail
+
+
+#: The columns :class:`WellWriter` derives after the partition columns when
+#: a batch lacks them (item 1148).
+_WRITER_DERIVED = ("field", "object_key")
 
 
 def _check_filled(project: str, column: str, old, manifest,
@@ -2508,6 +2732,11 @@ class Store:
                               if f["kind"] == "parquet"})
         self._described = {}
         self._parts = {}
+        self._alias_tables = set()
+        # Item 1148 meets item 1149: a table's source, its key alias and the
+        # object join are made when the table is first queried (_build).
+        self._sources: Dict[str, str] = {}
+        self._aliased: set = set()
         self._pending = {}
         for name in self._views:
             held = [f for f in self._files
@@ -2515,9 +2744,122 @@ class Store:
             if held:
                 self._pending[name] = held
         self._crop_alias()
+        self._object_join()
         self._edit_state = None
         self._labels()
         return self
+
+    def _canonical_keys(self, name: str) -> None:
+        """Read every table under the one key vocabulary of item 1148, whatever wrote it.
+
+        THE READ ALIAS of :data:`CANONICAL_KEYS`. A part written before
+        schema 1154 is answered as a new one would be:
+
+        * a table with ``fieldID`` (``'f3'``) gets ``field`` (``3``,
+          INTEGER) where its parts lack it;
+        * ``crop_index``: the text crop key that was ``object_id`` is
+          ``crop_key``, the integer that was ``ops_object_id`` is
+          ``object_id`` (BIGINT) and the integer object key is computed
+          where the part lacks it, from the well, field and object label
+          as :func:`spacr.ops_run_infra.integer_cell_key` computes it.
+
+        Nothing is rewritten on disk; a store written today is read as it is.
+        The names a view is aliased in are kept in ``self._aliased``. Run by
+        :meth:`_build` on the view of ``name`` just made (item 1149: views are
+        made on first use), so a table is aliased before anything reads it.
+
+        :param name: a table whose source view :meth:`_build` just created.
+        """
+        if name not in self._sources:
+            return
+        columns = {r[0]: str(r[1]).upper() for r in self._conn.execute(
+            f"DESCRIBE SELECT * FROM {_ident(name)}").fetchall()}
+        sql = _canonical_select(name, columns, self._sources[name])
+        if sql is None:
+            return
+        self._conn.execute(f"CREATE OR REPLACE VIEW {_ident(name)} AS {sql}")
+        self._sources[name] = f"({sql})"
+        self._described.pop(name, None)
+        self._aliased.add(name)
+
+    def _object_join(self) -> None:
+        """Answer :data:`OBJECT_JOIN` (``cell_nucleus``): every cell with its nucleus and cytoplasm features in one row.
+
+        A view, written nowhere: ``cell`` joined 1:1 to ``nucleus`` on
+        ``plate``, ``field`` and ``object_key`` (item 1148: the one integer
+        object key, which holds the row and column), so per-cell analyses get
+        the nucleus features without a hand-made join; ``cytoplasm`` is
+        joined the same way where the store holds it (a cell without a
+        cytoplasm row keeps nulls there). Each joined table adds only the
+        columns ``cell`` does not have (its features carry its prefix), so
+        the keys come once, from ``cell``. A cell with no nucleus row is not
+        listed; a key held twice in a table is never multiplied, because the
+        view keeps the first row of each key there.
+        """
+        if (not {"cell", "nucleus"} <= set(self._pending)
+                or OBJECT_JOIN in self._views):
+            return
+        # Item 1149: registered here, made by _make_object_join on first use.
+        self._pending[OBJECT_JOIN] = []
+        self._views = sorted(set(self._views) | {OBJECT_JOIN})
+
+    def _make_object_join(self) -> None:
+        """Create the :data:`OBJECT_JOIN` view over the built part sources.
+
+        When a table lacks one of the join keys no view is made and the name
+        is withdrawn, so :meth:`cell_nucleus` raises as it would have at open.
+        """
+        self._build(["cell", "nucleus", "cytoplasm"])
+        if not {"cell", "nucleus"} <= set(self._sources):
+            self._views = [v for v in self._views if v != OBJECT_JOIN]
+            return
+        # The parts are read from their sources, not the views by name, so a
+        # reader that renames or narrows the views (measurement_store) keeps it.
+        held = {name: [r[0] for r in self._conn.execute(
+                    f"DESCRIBE SELECT * FROM {self._sources[name]}").fetchall()]
+                for name in ("cell", "nucleus", "cytoplasm") if name in self._sources}
+        keys = ("plate", "field", "object_key")
+        if any(k not in cols for cols in held.values() for k in keys):
+            self._views = [v for v in self._views if v != OBJECT_JOIN]
+            return
+        base = set(held["cell"])
+        sql = [f"SELECT c.*"]
+        joins = []
+        for alias, name, how in (("n", "nucleus", "JOIN"), ("y", "cytoplasm", "LEFT JOIN")):
+            if name not in held:
+                continue
+            extra = [c for c in held[name] if c not in base]
+            base |= set(extra)
+            sql.extend(f"{alias}.{_ident(c)}" for c in extra)
+            one = (f"(SELECT * FROM {self._sources[name]} QUALIFY row_number() OVER "
+                   f"(PARTITION BY {', '.join(_ident(k) for k in keys)}) = 1)")
+            joins.append(f"{how} {one} {alias} ON " + " AND ".join(
+                f"c.{_ident(k)} = {alias}.{_ident(k)}" for k in keys))
+        self._conn.execute(
+            f"CREATE OR REPLACE VIEW {_ident(OBJECT_JOIN)} AS {', '.join(sql)} "
+            f"FROM {self._sources['cell']} c {' '.join(joins)}")
+        # A view only: not listed by tables() (it holds no parts of its own),
+        # queried by name like any table.
+
+    def cell_nucleus(self, where: Optional[str] = None, params=None, *, as_: str = "pandas"):
+        """Every cell with its nucleus (and cytoplasm) features in one row (item 1148).
+
+        The reader of the :data:`OBJECT_JOIN` view: ``cell`` joined 1:1 to
+        ``nucleus`` on ``plate``, ``field`` and ``object_key``, and
+        left-joined to ``cytoplasm`` the same way (:meth:`_object_join`).
+
+        :param where: an optional SQL condition on the joined columns.
+        :param params: its ``?`` parameters.
+        :param as_: ``"pandas"`` or ``"arrow"``.
+        :returns: the joined rows.
+        :raises StoreError: the store holds no cell and nucleus tables.
+        """
+        if self.legacy is None:
+            self._build([OBJECT_JOIN])
+        if OBJECT_JOIN not in self._views:
+            raise StoreError(f"{self.project} holds no cell and nucleus tables to join")
+        return self.sql(f"SELECT * FROM {_ident(OBJECT_JOIN)}"
+                        + (f" WHERE {where}" if where else ""), params, as_=as_)
 
     def _crop_alias(self) -> None:
         """Answer ``ssCell_Crops`` from ``crop_index`` when the store holds no such table (item 1084).
@@ -2540,12 +2882,20 @@ class Store:
         """Create the ``ssCell_Crops`` view over the built ``crop_index``."""
         held = {r[0] for r in self._conn.execute(
             f"DESCRIBE SELECT * FROM {_ident('crop_index')}").fetchall()}
+        # Item 1148: the legacy name keeps its legacy shape (object_id the
+        # text crop key, ops_object_id the sequencing id), so the readers and
+        # the edit log of ssCell_Crops are unchanged.
+        legacy = {"crop_key", "object_id"} <= held
         renames = ", ".join(f"{_ident(a)} AS {_ident(b)}" for a, b in
                             (("pool_store", "crop_store"),
-                             ("pool_index", "crop_index")) if a in held)
+                             ("pool_index", "crop_index"),
+                             *((("crop_key", "object_id"),) if legacy else ()))
+                            if a in held)
         self._conn.execute(
-            f"CREATE OR REPLACE VIEW {_ident(CROP_ALIAS)} AS SELECT *"
+            f"CREATE OR REPLACE VIEW {_ident(CROP_ALIAS)} AS SELECT "
+            + ("* EXCLUDE (object_id)" if legacy else "*")
             + (f" RENAME ({renames})" if renames else "")
+            + (", object_id AS ops_object_id" if legacy else "")
             + f" FROM {_ident('crop_index')}")
 
     def _labels(self) -> Dict[str, str]:
@@ -2984,19 +3334,26 @@ class Store:
                     self._make_crop_alias()
                     self._pending.pop(wanted, None)
                     continue
+                if wanted == OBJECT_JOIN:
+                    self._pending.pop(wanted, None)
+                    self._make_object_join()
+                    continue
                 held = self._pending[wanted]
                 paths = [os.path.join(self.project, f["path"]) for f in held]
                 same = _uniform([f.get("schema_digest") for f in held])
+                source = _source(paths, uniform=same)
                 try:
                     self._conn.execute(
                         f"CREATE OR REPLACE VIEW {_ident(wanted)} AS "
-                        f"SELECT * FROM {_source(paths, uniform=same)}")
+                        f"SELECT * FROM {source}")
                 except Exception as error:
                     if _gone_path(error) is not None:
                         raise
                     _check_files(self.project, held, full=False)
                     raise
+                self._sources[wanted] = source
                 self._pending.pop(wanted, None)
+                self._canonical_keys(wanted)
 
     def _build_all(self) -> None:
         """Create every view now, for a caller that reads the DuckDB connection itself."""
@@ -3115,6 +3472,10 @@ class Store:
         on the wide view.
         """
         keys = _keys_name(table)
+        if self.legacy is None:
+            self._build([table])
+        if table in getattr(self, "_aliased", ()):
+            return None  # item 1148: parts written before 1154 are read through the alias
         if (self.legacy or keys not in self._views or table not in self._tables
                 or (isinstance(where, str) and where.lstrip().lower(
                 ).startswith(("select", "with")))):
@@ -4343,6 +4704,138 @@ def _legacy_ident(name: str, table_columns: Sequence[str] = ()) -> str:
 
 #: The name older readers use for the crop index; a view of ``crop_index`` (item 1084).
 CROP_ALIAS = "ssCell_Crops"
+
+#: ONE NAME, ONE KEY, ONE TYPE in every table (item 1148, schema 1154):
+#: ``object_key`` is the integer that names one object (row, column,
+#: field and label, :func:`spacr.ops_run_infra.integer_cell_key`) in every
+#: object table and in ``crop_index`` -- the key tables join on;
+#: ``object_id`` is the integer OPS sequencing object id wherever it occurs
+#: (null when an object has none, as every Measure crop);
+#: ``crop_key`` is the text key of one crop (``crop_index`` and crop sets
+#: only; it was ``object_id`` there before 1154); ``field`` is the field
+#: number, an INTEGER, in every table (``fieldID`` stays the text label
+#: ``'f<n>'`` of the Measure name grammar, not a key).
+CANONICAL_KEYS = {"object_key": "BIGINT", "object_id": "BIGINT",
+                  "crop_key": "VARCHAR", "field": "INTEGER"}
+
+#: The view of every cell with its nucleus (and cytoplasm) features in one
+#: row, joined 1:1 on plate, field and ``object_key`` (item 1148;
+#: :meth:`Store._object_join`). Read it with :meth:`Store.cell_nucleus`
+#: (``store.open(project).cell_nucleus()``) or in SQL as ``cell_nucleus``.
+OBJECT_JOIN = "cell_nucleus"
+
+#: DuckDB integer types a ``field`` column is read as INTEGER from (item 1148).
+_OTHER_INTEGERS = frozenset({"TINYINT", "SMALLINT", "BIGINT", "HUGEINT", "UTINYINT",
+                             "USMALLINT", "UINTEGER", "UBIGINT"})
+
+
+def _object_key_column(data):
+    """The BIGINT ``object_key`` of each row (item 1148): ``integer_cell_key`` of row, column, field and label.
+
+    Null where a part of the key is missing or out of the key's range, so
+    an object is never given another object's key.
+    """
+    pa = _require("pyarrow")
+    pc = _require("pyarrow.compute")
+
+    def numbers(name):
+        """The integer in each value of one column, null where it has none."""
+        column = data.column(name)
+        if pa.types.is_integer(column.type):
+            return column.to_pandas().to_numpy(dtype=float, na_value=np.nan)
+        found = pc.struct_field(pc.extract_regex(pc.cast(column, pa.string()),
+                                                 r"(?P<n>[0-9]+)"), [0])
+        return pc.cast(found, pa.float64()).to_pandas().to_numpy(dtype=float, na_value=np.nan)
+
+    row, column = numbers("rowID"), numbers("columnID")
+    field, label = numbers("field"), numbers("object_label")
+    ok = (np.isfinite(row) & np.isfinite(column) & np.isfinite(field) & np.isfinite(label)
+          & (row >= 0) & (row < 64) & (column >= 0) & (column < 100)
+          & (field >= 0) & (field < 2 ** 24) & (label >= 0) & (label < 2 ** 20))
+    keys = np.zeros(len(row), dtype=np.int64)
+    if ok.any():
+        r, c = row[ok].astype(np.int64), column[ok].astype(np.int64)
+        keys[ok] = ((r * 100 + c) * 2 ** 24 + field[ok].astype(np.int64)) * 2 ** 20 \
+            + label[ok].astype(np.int64)
+    return pa.array(keys, pa.int64(), mask=~ok)
+
+
+def _field_numbers(field_ids):
+    """The INTEGER ``field`` of a ``fieldID`` column (``'f3'`` -> 3; null when it holds no number), item 1148."""
+    pa = _require("pyarrow")
+    pc = _require("pyarrow.compute")
+    text = pc.cast(field_ids, pa.string())
+    digits = pc.extract_regex(text, r"(?P<n>[0-9]+)")
+    numbers = pc.struct_field(digits, [0])
+    return pc.cast(numbers, pa.int32())
+
+
+def _canonical_select(name: str, columns: Mapping[str, str], source: str) -> Optional[str]:
+    """The SELECT that reads table ``name`` under :data:`CANONICAL_KEYS`, or None when it already does.
+
+    :param name: the table name.
+    :param columns: its columns and their DuckDB types, upper case.
+    :param source: the SQL source of its parts (``read_parquet(...)``).
+    """
+    view = source
+    field_sql = ("TRY_CAST(regexp_extract(CAST(\"fieldID\" AS VARCHAR), '([0-9]+)', 1) "
+                 "AS INTEGER)")
+    replace, extra = [], []
+    number = ("TRY_CAST(regexp_extract(CAST({0} AS VARCHAR), '([0-9]+)', 1) AS BIGINT)")
+    if ("object_label" in columns and {"rowID", "columnID"} <= set(columns)
+            and ("field" in columns or "fieldID" in columns)):
+        field_value = (f"COALESCE(TRY_CAST(\"field\" AS BIGINT), {number.format(chr(34) + 'fieldID' + chr(34))})"
+                       if "field" in columns and "fieldID" in columns
+                       else "TRY_CAST(\"field\" AS BIGINT)" if "field" in columns
+                       else number.format('"fieldID"'))
+        computed = (f"(({number.format(chr(34) + 'rowID' + chr(34))} * 100 + "
+                    f"{number.format(chr(34) + 'columnID' + chr(34))}) * 16777216 + {field_value})"
+                    f" * 1048576 + TRY_CAST(\"object_label\" AS BIGINT)")
+        if "object_key" not in columns:
+            extra.append(f"CAST({computed} AS BIGINT) AS \"object_key\"")
+        elif columns["object_key"] != "BIGINT":
+            replace.append(f"COALESCE(TRY_CAST(\"object_key\" AS BIGINT), {computed}) AS \"object_key\"")
+    if "fieldID" in columns and "field" not in columns:
+        extra.append(f"{field_sql} AS \"field\"")
+    elif "fieldID" in columns and columns["field"] != "INTEGER":
+        replace.append(f"COALESCE(TRY_CAST(\"field\" AS INTEGER), {field_sql}) AS \"field\"")
+    elif "field" in columns and columns["field"] in _OTHER_INTEGERS:
+        replace.append("TRY_CAST(\"field\" AS INTEGER) AS \"field\"")
+    if name in ("crop_index", "crop_sets"):
+        old_id = "object_id" in columns and columns["object_id"] != "BIGINT"
+        if old_id or "ops_object_id" in columns or "crop_key" not in columns:
+            text = ("CASE WHEN TRY_CAST(\"object_id\" AS BIGINT) IS NULL "
+                    "THEN CAST(\"object_id\" AS VARCHAR) END") if "object_id" in columns else "NULL"
+            crop_key = (f"COALESCE(\"crop_key\", {text})" if "crop_key" in columns else text)
+            number = ("TRY_CAST(\"object_id\" AS BIGINT)" if "object_id" in columns else "NULL")
+            if "ops_object_id" in columns:
+                number = f"COALESCE({number}, TRY_CAST(\"ops_object_id\" AS BIGINT))"
+            excluded = [c for c in ("object_id", "ops_object_id", "crop_key") if c in columns]
+            key = None
+            if {"well", "field", "object_label"} <= set(columns):
+                letters = "regexp_extract(\"well\", '^([A-Za-z]+)', 1)"
+                row = (f"(CASE WHEN length({letters}) = 1 THEN ascii(upper({letters})) - 64 "
+                       f"WHEN length({letters}) = 2 THEN (ascii(upper({letters}[1])) - 64) * 26 "
+                       f"+ ascii(upper({letters}[2])) - 64 END)")
+                col = "TRY_CAST(regexp_extract(\"well\", '([0-9]+)$', 1) AS BIGINT)"
+                key = (f"((({row} * 100 + {col}) * 16777216 + TRY_CAST(\"field\" AS BIGINT))"
+                       f" * 1048576 + TRY_CAST(\"object_label\" AS BIGINT))")
+            if "object_key" in columns:
+                excluded.append("object_key")
+                key = f"COALESCE(\"object_key\", {key})" if key else "\"object_key\""
+            select = (f"SELECT * EXCLUDE ({', '.join(_ident(c) for c in excluded)})"
+                      if excluded else "SELECT *")
+            if replace:
+                select += f" REPLACE ({', '.join(replace)})"
+                replace = []
+            cols = [f"{crop_key} AS \"crop_key\"", f"CAST({number} AS BIGINT) AS \"object_id\""]
+            if key is not None:
+                cols.append(f"CAST({key} AS BIGINT) AS \"object_key\"")
+            return f"{select}, {', '.join(cols + extra)} FROM {view}"
+    if not replace and not extra:
+        return None
+    select = "SELECT *" + (f" REPLACE ({', '.join(replace)})" if replace else "")
+    return f"{select}{''.join(', ' + e for e in extra)} FROM {view}"
 
 
 #: The cell of an edit: which row of which table, and which column.

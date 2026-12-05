@@ -94,11 +94,12 @@ def _well_tables(project: str, plate: str, well: str) -> Dict[str, str]:
 
 
 def _plate_label_fields(dst: str, well: str) -> Dict[int, str]:
-    """The committed label fields of ``well`` in the plate store."""
-    from .ops_field_store import SET_SUFFIX, committed_label_fields, plate_store_path
+    """The fields of ``well`` whose masks the plate store holds: field labels (item 1138) or item 1077 label sets."""
+    from .ops_field_store import (SET_SUFFIX, committed_label_fields, field_label_fields,
+                                  plate_store_path)
 
     store = plate_store_path(dst)
-    out: Dict[int, str] = {}
+    out: Dict[int, str] = dict(field_label_fields(store, well))
     for set_name in SET_SUFFIX:
         out.update(committed_label_fields(store, well, set_name))
     return out

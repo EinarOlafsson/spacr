@@ -359,10 +359,11 @@ dependencies = [
     'faiss-cpu<2,>=1.7.4; python_version >= "3.10" and (sys_platform != "darwin" or python_version < "3.14" or "23" <= platform_release)',
     'fsspec>=2023.5.0; python_version >= "3.10"',
     'gcsfs>=2023.5.0; python_version >= "3.10"',
-    'jax<1.0,>=0.4.14; python_version >= "3.10"',
+    'jax<1.0,>=0.4.18; python_version >= "3.10"',
+    'jaxlib<1.0,>=0.4.18; python_version >= "3.10"',
     'keyring<27,>=23.0; python_version >= "3.10"',
-    'liffile>=2025.1.25; python_version >= "3.10"',
-    'lightgbm<5.0,>=4.0; python_version >= "3.10"',
+    'liffile>=2025.2.10; python_version >= "3.10"',
+    'lightgbm<5.0,>=4.6.0; python_version >= "3.10"',
     'mahotas>=1.4.19,<2.0; python_version >= "3.10"',
     'moderngl<6,>=5.12; python_version >= "3.10" and (sys_platform != "darwin" or platform_machine != "x86_64")',
     'moderngl>=5.12,<5.13; python_version >= "3.10" and sys_platform == "darwin" and platform_machine == "x86_64"',
@@ -453,7 +454,7 @@ setup(
     },
     extras_require={
         'dev': [
-            'pytest>=8.0,<10',
+            'pytest>=9.0,<10',
             'pytest-qt>=4.4,<5',
             'pytest-xdist>=3.6.1,<4',
             'tomli>=2.0; python_version < "3.11"',
@@ -506,7 +507,7 @@ setup(
         'directml': [
             'torch-directml>=0.2; platform_system == "Windows"',
         ],
-        'boosting': ['catboost>=1.2,<2.0', 'lightgbm>=4.0,<5.0'],
+        'boosting': ['catboost>=1.2,<2.0', 'lightgbm>=4.6.0,<5.0'],
         'plaque': ['ultralytics>=8.0,<9'],
         'papers': ['ultralytics>=8.4,<9', 'rapidocr-onnxruntime>=1.3,<2',
                    'pdfplumber>=0.11,<1'],
@@ -566,12 +567,12 @@ setup(
         'nd2': ['nd2reader>=3.3.0,<4.0'],
         'lif': ['readlif'],
         'vendor-watch': ['nd2>=0.10,<1; python_version >= "3.10"',
-                         'liffile>=2025.1.25; python_version >= "3.12"'],
+                         'liffile>=2025.2.10; python_version >= "3.12"'],
         'zernike': ['mahotas>=1.4.19,<2.0'],
         'btrack': ['btrack>=0.7.0,<1.0; sys_platform != "darwin" or '
                    'python_version < "3.14" or "24" <= platform_release'],
 
-        'numpyro': ['numpyro>=0.13,<1.0', 'jax>=0.4.14,<1.0'],
+        'numpyro': ['numpyro>=0.13,<1.0', 'jax>=0.4.18,<1.0', 'jaxlib>=0.4.18,<1.0'],
         'pymc': ['pymc>=5.10,<7'],
         'pyfixest': ['pyfixest>=0.40.1,<1; python_version >= "3.10" and '
                     '(sys_platform != "darwin" or python_version >= "3.11")'],
@@ -613,7 +614,7 @@ setup(
             '(sys_platform != "linux" or platform_machine == "x86_64" or '
             'platform_machine == "AMD64")',
             'catboost>=1.2,<2.0',
-            'lightgbm>=4.0,<5.0',
+            'lightgbm>=4.6.0,<5.0',
             'ultralytics>=8.0,<9',
             'pylibCZIrw>=5.0.0,<7.0; python_version < "3.14"',
             'czifile',

@@ -1,0 +1,41 @@
+================================================================================
+THE OPS GUIDE-BOOTSTRAP CONSENSUS CAN RUN LEIDEN AT ONE FIXED RESOLUTION PER TARGET COUNT
+================================================================================
+
+Lifecycle: new
+Status:    built 2026-12-04 on branch ws-1154 (alpha, default OFF)
+Requested: 2026-12-04 — Paper: design D A1c (S12F; profile_design_d/a1c_run.py, a1c_fixed_resolutions) bisects the Leiden resolution ONCE per K on the non-resampled profile (seed 42) and reuses it for every redraw and replicate; the spaCR consensus bisects its own resolution in every redraw.
+Owner:     WS "spacr work" (work item 1154 in the WS task list)
+
+--------------------------------------------------------------------------------
+WHAT THE STATE IS
+--------------------------------------------------------------------------------
+
+BUILT:
+  spacr.ops_clusters.guide_bootstrap_consensus(..., resolutions=None): a Mapping keyed by k. When k is a key every
+  bootstrap runs Leiden once at that resolution with its usual seed (seed * 100 + b) and skips match_resolution.
+  Default None leaves labels, co-clustering and runs bit-identical (checked against the previous code).
+  spacr.ops_clusters.fixed_resolutions(profile, ks, mask, seed=42, knn=10): the A1c way, one match_resolution per
+  K on the full non-resampled profile.
+  Recorded: each runs record carries resolution and resolution_mode ('fixed' | 'matched'); the result carries
+  resolution_mode; consensus_summary.json options carry ops_consensus_resolution as "resolution".
+  Setting ops_consensus_resolution (alpha, default None, ALPHA_FEATURES[1154], group Consensus clustering):
+  empty = off, a number = that resolution, 'auto' = fixed_resolutions on the non-resampled profile. Wired into
+  _run_consensus (cluster_consensus and cluster_bench_test, profile mode); pairs mode ignores it.
+  Tests: tests/test_consensus_fixed_resolution_1154.py.
+
+NOT DONE: the acceptance run against a1c_run.cons_job at K 221 and 466 (the A1c inputs are not on this machine).
+
+--------------------------------------------------------------------------------
+WHY IT MATTERS
+--------------------------------------------------------------------------------
+
+Per-redraw bisection lets the partitions of the redraws differ in granularity; one resolution per K makes the
+co-clustering matrix reflect resampling alone, and reproduces the published design D A1c.
+
+--------------------------------------------------------------------------------
+WHAT TO DO
+--------------------------------------------------------------------------------
+
+1. On the machine with profile_design_d, compare the per-replicate partitions with a1c_run.cons_job at K 221 and
+   466 (ops_consensus_resolution 'auto'); equal, or within seed noise if PHATE differs (1.0.11 vs 2.0.0).

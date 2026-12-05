@@ -130,13 +130,17 @@ def test_ph_fields_report_the_weights_and_the_flat_field_md5(tmp_path, weights, 
     assert nuclei["path"] == cells["path"] == weights["v2"]
     assert nuclei["md5"] == hashlib.md5(V2).hexdigest()
     assert set(block["segment_flatfield_md5"]) == {"DAPI", "AF750"}
-    store = zarr.open_group(str(tmp_path / "A1" / "phenotype_masks" / f"{PLATE}.ome.zarr"),
-                            mode="r")
-    assert json.loads(json.dumps(dict(store.attrs["spacr"]))) == {
+    # Item 1138: the masks are labels of the field in <run>/fov.ome.zarr; the
+    # provenance is kept per well there, and per class as Make Masks keeps it.
+    store = zarr.open_group(str(tmp_path / "fov.ome.zarr"), mode="r")
+    attrs = json.loads(json.dumps(dict(store.attrs["spacr"])))
+    assert attrs["ph_segment"]["wells"]["A1"]["provenance"] == {
         "cellpose_models": block["cellpose_models"],
         "software": block["software"],
         "gpu_deterministic": False,
         "segment_flatfield_md5": block["segment_flatfield_md5"]}
+    for role, name in (("ph_nuclei", "nucleus"), ("ph_cells", "cell")):
+        assert attrs["cellpose_models"][name]["md5"] == block["cellpose_models"][role]["md5"]
 
 
 def test_raw_segmentation_records_no_flat_field_map(tmp_path, weights, threshold_models):

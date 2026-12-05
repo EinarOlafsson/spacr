@@ -596,7 +596,7 @@ def rejected_suggestions(db_path: str, annotation_column: str, *,
     if _crop_set_of(png_table) is not None:
         from .crop_store import read_crop_set
 
-        return {str(r["object_id"]): -int(r[verdict]) for r in read_crop_set(
+        return {str(r["crop_key"]): -int(r[verdict]) for r in read_crop_set(
             _crop_set_project(db_path), _crop_set_of(png_table))
             if r.get(verdict) is not None and int(r[verdict]) < 0 and r.get(annotation_column) is None}
     with _connect_read_only(db_path) as db:
