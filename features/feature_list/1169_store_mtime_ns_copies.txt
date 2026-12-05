@@ -1,0 +1,32 @@
+================================================================================
+A NANOSECOND-ONLY MTIME DIFFERENCE IS VERIFIED BY DIGEST, NOT REPORTED AS AN OUTSIDE CHANGE
+================================================================================
+
+Lifecycle: new
+Status:    done (built 2026-12-05 on branch ws-1169; not pushed)
+Requested: 2026-12-05 - item 1169 (P1 bug, store robustness). A store copied with cp -a or rsync -t
+           onto a filesystem that keeps microseconds but not nanoseconds raised "files changed outside
+           spaCR" for every untouched part (same size 16,967,589 bytes, recorded mtime_ns ...268531504,
+           disk ...268531560). It blocked a real run; accept_changes is not an acceptable workaround.
+Owner:     WS "spacr work" (work item 1169)
+
+--------------------------------------------------------------------------------
+WHAT THE STATE IS
+--------------------------------------------------------------------------------
+
+spacr/store.py
+  _check_files   (the quick check behind every read and Store.verify) now treats a size difference as a
+                 change, as before, and a size match with a different mtime_ns as a question for
+                 _same_bytes. A part whose mtime matches is never hashed.
+  _same_bytes    hashes the part with the one hashing code (_fingerprint -> _sha256) and compares it with
+                 the sha256 the catalog recorded at write time. A row with no recorded sha256 (older
+                 store) is accepted only when the mtime differs by less than 1 microsecond (1000 ns).
+  _refresh_mtimes  writes the verified parts' mtime_ns into spacr_files under the register lock; the
+                 in-memory rows are updated first, so a read goes on even when the catalog cannot be
+                 written (read-only folder, lock held 10 s); that is logged and the check repeats at
+                 the next open.
+  A digest mismatch or a size mismatch raises the unchanged message.
+
+tests/test_store_mtime_ns_copy_1169.py  7 tests: truncating copy passes and refreshes the catalog; a
+  same-size content change raises; a size change raises; equal mtime hashes nothing; only the drifted
+  file is hashed; no recorded digest accepts < 1 us and raises beyond.

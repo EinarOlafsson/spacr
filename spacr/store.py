@@ -2515,6 +2515,51 @@ def _gone_path(error: BaseException) -> Optional[str]:
     return None
 
 
+def _same_bytes(path: str, entry, found) -> bool:
+    """Whether a file whose size matches but whose mtime differs is unchanged (item 1169).
+
+    A copy onto a filesystem that keeps microseconds but not nanoseconds
+    (``cp -a``, ``rsync -t``) moves every ``mtime_ns`` a little, which is not
+    a change outside spaCR. The content decides: the file is hashed with the
+    one hashing code (:func:`_fingerprint`) and compared with the sha256 the
+    catalog recorded when it was written. Only a file whose mtime differs is
+    ever hashed. A row without a recorded sha256 (an older store) cannot be
+    hashed against anything, so its mtime is accepted when it differs by
+    less than a microsecond and is a change otherwise.
+    """
+    recorded = entry.get("sha256")
+    if not recorded:
+        return abs(int(found["mtime_ns"]) - int(entry["mtime_ns"])) < 1000
+    return _fingerprint(path)["sha256"] == recorded
+
+
+def _refresh_mtimes(project: str, drifted) -> None:
+    """Record the mtimes of files that :func:`_same_bytes` found unchanged (item 1169).
+
+    The catalog rows are updated under the register lock, as a register
+    would. The in-memory rows are updated first, so a read goes on whether
+    or not the catalog can be written (a read-only folder, or a lock held
+    longer than a read should wait): the check then repeats on the next
+    open.
+    """
+    for entry, mtime in drifted:
+        entry["mtime_ns"] = int(mtime)
+    catalog = os.path.join(project, CATALOG)
+    try:
+        with _register_lock(project, 10.0):
+            conn = _connect(catalog)
+            try:
+                for entry, mtime in drifted:
+                    conn.execute("UPDATE spacr_files SET mtime_ns = ? "
+                                 "WHERE path = ?",
+                                 [int(mtime), entry["path"]])
+            finally:
+                conn.close()
+    except Exception as error:
+        _log.warning("store %s: could not refresh %d recorded mtimes (%s)",
+                     project, len(drifted), error)
+
+
 def _check_files(project: str, entries, *, full: bool) -> int:
     """Check registered files against their catalog rows.
 
@@ -2523,7 +2568,7 @@ def _check_files(project: str, entries, *, full: bool) -> int:
     :raises _PartGone: when a file is missing.
     :raises StoreError: naming each file that changed.
     """
-    changed, missing = [], []
+    changed, missing, drifted = [], [], []
     for entry in entries:
         path = os.path.join(project, entry["path"])
         found = _stat(path)
@@ -2536,9 +2581,15 @@ def _check_files(project: str, entries, *, full: bool) -> int:
             if digest != entry["sha256"]:
                 changed.append(f"{entry['path']}: sha256 {digest[:12]} "
                                f"!= registered {entry['sha256'][:12]}")
-        elif (found["bytes"], found["mtime_ns"]) != (entry["bytes"],
-                                                     entry["mtime_ns"]):
+        elif found["bytes"] != entry["bytes"]:
             changed.append(f"{entry['path']}: size or mtime changed")
+        elif found["mtime_ns"] != entry["mtime_ns"]:
+            if _same_bytes(path, entry, found):
+                drifted.append((entry, found["mtime_ns"]))
+            else:
+                changed.append(f"{entry['path']}: size or mtime changed")
+    if drifted and not changed:
+        _refresh_mtimes(project, drifted)
     if changed:
         text = ("files changed outside spaCR: " + "; ".join(changed[:10]) +
                 ". Write those wells again, or register them with "
