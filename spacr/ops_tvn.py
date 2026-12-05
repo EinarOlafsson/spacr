@@ -75,6 +75,19 @@ TVN_DEFAULTS: Dict[str, Any] = {
 
 Components = Optional[Union[int, float]]
 
+#: Called with the name of each phase of :func:`cells_to_profiles` as it starts (``'clean'``,
+#: ``'pca_fit'``, ``'projection'``, ``'tvn_fit'``, ``'tvn_apply'``, ``'aggregate'``, ...), or
+#: None (the default). A memory probe sets it to attribute each reading to a phase (item 1159c);
+#: it never changes a result.
+PHASE_HOOK: Optional[Callable[[str], None]] = None
+
+
+def _phase(name: str) -> None:
+    """Tell :data:`PHASE_HOOK`, when set, that phase ``name`` starts."""
+    hook = PHASE_HOOK
+    if hook is not None:
+        hook(name)
+
 
 def _check_options(pca_variance, pca_sample, components, whiten_epsilon,
                    coral_ridge, max_nonfinite) -> None:
@@ -752,6 +765,10 @@ def tvn_on_controls(embedding: np.ndarray, control: np.ndarray,
         raise ValueError("tvn_on_controls(block=...) works in place: pass a writable C-ordered array")
     every = np.arange(len(control))
 
+    def picked(x: np.ndarray, rows: np.ndarray) -> np.ndarray:
+        """``x[rows]`` (a boolean mask); with ``block`` gathered a block of rows at a time, pages released."""
+        return x[rows] if block is None else _masked_rows(x, rows, block)
+
     def apply(x: np.ndarray, rows: np.ndarray, step: Callable[[np.ndarray], np.ndarray]) -> None:
         """``x[rows] = step(x[rows])``, a block of rows at a time when ``block`` is set."""
         if block is None:
@@ -761,41 +778,46 @@ def tvn_on_controls(embedding: np.ndarray, control: np.ndarray,
             x[take] = step(x[take])
             _drop_pages(x)
 
+    _phase("tvn_scale")
     if block is None:
         x = _scale_rows(embedding, embedding[control], epsilon)
     else:
         x = embedding
-        apply(x, every, _row_scaler(x[control], epsilon))
+        apply(x, every, _row_scaler(picked(x, control), epsilon))
+    _phase("tvn_rotation_fit")
     if rotation == "brieflow":
         from sklearn.decomposition import PCA
 
-        model = PCA(n_components=_component_arg(components)).fit(x[control])
+        model = PCA(n_components=_component_arg(components)).fit(picked(x, control))
     else:
-        model = _control_rotation(x[control], components)
+        model = _control_rotation(picked(x, control), components)
+    _phase("tvn_rotate")
     x = model.transform(x) if block is None else _transform_rows(model, x, block)
     info: Dict[str, Any] = {"axes": int(x.shape[1]), "coral_skipped": []}
     if batches is None:
         if block is None:
             return _scale_rows(x, x[control], epsilon), info
-        apply(x, every, _row_scaler(x[control], epsilon))
+        apply(x, every, _row_scaler(picked(x, control), epsilon))
         return x, info
     batches = np.asarray(batches)
+    _phase("tvn_batch_scale")
     for batch in pd.unique(batches):
         rows = batches == batch
         reference = rows & control
         if reference.sum() == 0:
             continue
-        apply(x, rows, _row_scaler(x[reference], epsilon))
+        apply(x, rows, _row_scaler(picked(x, reference), epsilon))
+    _phase("tvn_coral")
     d = x.shape[1]
     ridge = float(coral_ridge) * np.eye(d)
-    target = _matrix_power(np.cov(x[control], rowvar=False, ddof=1) + ridge, 0.5)
+    target = _matrix_power(np.cov(picked(x, control), rowvar=False, ddof=1) + ridge, 0.5)
     for batch in pd.unique(batches):
         rows = batches == batch
         reference = rows & control
         if reference.sum() < d:
             info["coral_skipped"].append(str(batch))
             continue
-        source = _matrix_power(np.cov(x[reference], rowvar=False, ddof=1) + ridge, -0.5)
+        source = _matrix_power(np.cov(picked(x, reference), rowvar=False, ddof=1) + ridge, -0.5)
         if not np.all(np.isfinite(source)):
             info["coral_skipped"].append(str(batch))
             continue
@@ -806,6 +828,27 @@ def tvn_on_controls(embedding: np.ndarray, control: np.ndarray,
             apply(x, rows, lambda part: np.matmul(np.matmul(part, source).astype(part.dtype, copy=False),
                                                   target))
     return x, info
+
+
+def _masked_rows(x: np.ndarray, mask: np.ndarray, block: int) -> np.ndarray:
+    """``x[mask]`` gathered ``block`` rows at a time, the mapped pages released after each block.
+
+    The same array (the rows in order, copied), but a memory map's pages
+    never pile up in the resident memory (item 1159c): a fancy index over a
+    whole on-disk embedding maps nearly every page of it (each fault maps
+    its neighbours too) and keeps them until the next release.
+    """
+    mask = np.asarray(mask, bool)
+    out = np.empty((int(mask.sum()),) + tuple(x.shape[1:]), x.dtype)
+    at = 0
+    for a in range(0, len(mask), int(block)):
+        keep = mask[a:a + int(block)]
+        if keep.any():
+            part = x[a:a + int(block)][keep]
+            out[at:at + len(part)] = part
+            at += len(part)
+            _drop_pages(x)
+    return out
 
 
 def _control_basis(fit: np.ndarray, *, center: bool = True, scale: bool = False,
@@ -1678,11 +1721,206 @@ def _profile_well(path: str, plate: str, well: str, features: Sequence[str], rec
     if columns is not None:
         x = x.reindex(columns=columns)
         x = x.fillna(x.median()).fillna(0.0)
+    return _label_controls(meta, control_prefix), x.to_numpy(), list(x.columns)
+
+
+def _label_controls(meta: pd.DataFrame, control_prefix: str) -> pd.DataFrame:
+    """The cell labels :func:`cells_to_profiles` reads, finished in place.
+
+    THE one place a profile loader (:func:`_profile_well`,
+    :func:`stream_store_wells`) finishes its labels: ``batch_values`` is
+    ``plate_well`` and every control cell's ``gene_symbol_0`` gets its
+    guide appended (``nontargeting_<guide>``).
+
+    :param meta: ``plate``, ``well``, ``gene_symbol_0`` and ``cell_barcode_0``.
+    :param control_prefix: the control gene prefix.
+    :returns: ``meta``.
+    """
     meta["batch_values"] = meta["plate"].astype(str) + "_" + meta["well"].astype(str)
     control = meta["gene_symbol_0"].astype(str).str.startswith(control_prefix)
     meta.loc[control, "gene_symbol_0"] = (meta.loc[control, "gene_symbol_0"].astype(str) + "_"
                                           + meta.loc[control, "cell_barcode_0"].astype(str))
-    return meta, x.to_numpy(), list(x.columns)
+    return meta
+
+
+#: Rows :func:`stream_store_wells` converts at a time: the store's own row group
+#: (``spacr.store._ROW_GROUP_ROWS``), so its working memory is rows x features x about 12 bytes
+#: (8,192 rows x 2,701 features: about 270 MB) whatever the well's size.
+STREAM_ROWS = 8192
+
+
+def store_well_parts(project: Any, table: str = "cells", wells: Optional[Sequence[Any]] = None
+                     ) -> Dict[Tuple[str, str], List[str]]:
+    """The registered Parquet parts of every well of a spaCR store table, in the store's order.
+
+    :param project: a store project folder (or an open :class:`spacr.store.Store`).
+    :param table: the table (object class), for example ``'cells'``.
+    :param wells: the wells to list, as ``(plate, well)`` pairs or well names (every plate);
+        None lists every well of the table.
+    :returns: ``{(plate, well): [absolute part paths]}``, ordered by plate, well and path as
+        the store's own views read them.
+    :raises ValueError: when the table has no registered parts, or a well asked for has none.
+    """
+    from . import store as spacr_store
+
+    opened = project if isinstance(project, spacr_store.Store) else spacr_store.open(project)
+    try:
+        files = [f for f in opened._files if f["table_name"] == table and f["kind"] == "parquet"]
+        root = opened.project
+    finally:
+        if opened is not project:
+            opened.close()
+    if not files:
+        raise ValueError(f"store {root}: no registered parquet parts of table {table!r}")
+    parts: Dict[Tuple[str, str], List[str]] = {}
+    for f in sorted(files, key=lambda f: (str(f["plate"]), str(f["well"]), str(f["path"]))):
+        parts.setdefault((str(f["plate"]), str(f["well"])), []).append(os.path.join(root, f["path"]))
+    if wells is None:
+        return parts
+    chosen: Dict[Tuple[str, str], List[str]] = {}
+    for want in wells:
+        found = [k for k in parts if (k == tuple(map(str, want)) if isinstance(want, (tuple, list))
+                                      else k[1] == str(want))]
+        if not found:
+            raise ValueError(f"store {root}: table {table!r} has no part for well {want!r}")
+        for key in found:
+            chosen[key] = parts[key]
+    return chosen
+
+
+def stream_store_wells(source: Any, features: Sequence[str], scratch_dir: str, *,
+                       wells: Optional[Sequence[Any]] = None, table: str = "cells",
+                       gene_column: str = "gene", guide_column: str = "sgRNA",
+                       control_prefix: str = "nontargeting",
+                       row_filter: Optional[Callable[[pd.DataFrame], Any]] = None,
+                       filter_columns: Sequence[str] = (), nonfinite_to_nan: bool = False,
+                       row_block: int = STREAM_ROWS
+                       ) -> Tuple[List[np.memmap], List[pd.DataFrame], Dict[str, Any]]:
+    """Stream the cells of every well from Parquet into one float32 ``.npy`` memory map per well.
+
+    THE loader of the out-of-core profile path (item 1159c): what
+    :func:`cells_to_profiles` reads with ``clean=True`` and a
+    ``scratch_dir``, and what :func:`profile_cell_tables` uses with
+    ``ops_profile_out_of_core``. Each well's parts are read ``row_block``
+    rows at a time (``pyarrow`` batches, buffered, so not even a large row
+    group is held whole), every feature column is cast to float32 (the
+    cast ``DataFrame.to_numpy(numpy.float32)`` makes: the same value) and
+    the rows are written straight into ``<scratch_dir>/well_<i>.npy``, its
+    pages released after every block. The working memory is ``row_block``
+    x features x about 12 bytes plus the cell labels, whatever the size of
+    the well: a well is never built in memory. Reading the same rows whole
+    (``spacr.store.read_frame`` and ``to_numpy(numpy.float32)``) gives the
+    same bytes, so the profiles are bit-identical
+    (tests/test_store_streaming_loader_1159c.py).
+
+    Two reads per part: the label columns first (``gene_column``,
+    ``guide_column`` and ``filter_columns``, narrow), which give the rows
+    kept and the size of the file, then the feature columns.
+
+    :param source: a spaCR store project (its registered parts of
+        ``table``, :func:`store_well_parts`), or a mapping ``{(plate, well):
+        [parquet paths]}`` (for example one ``raw_<well>.parquet`` cell
+        table per well).
+    :param features: the feature columns, in the order of the matrix columns.
+    :param scratch_dir: the folder the ``.npy`` files are written to (created).
+        The files are the caller's to delete.
+    :param wells: the wells, as for :func:`store_well_parts`; None takes all.
+    :param table: the store table read when ``source`` is a project.
+    :param gene_column: the gene of each cell.
+    :param guide_column: the guide (barcode) of each cell.
+    :param control_prefix: genes starting with it are controls; their
+        ``gene_symbol_0`` gets the guide appended (:func:`_label_controls`).
+    :param row_filter: called with each block's label columns (a
+        DataFrame), returns True for the rows to keep (for example
+        ``lambda f: ~f["mitotic"].to_numpy(bool)``, or a field or site); None keeps
+        every row.
+    :param filter_columns: further columns ``row_filter`` reads.
+    :param nonfinite_to_nan: write infinite values as NaN (the cell-table
+        filter of :func:`_profile_well` does).
+    :param row_block: rows converted at a time.
+    :returns: ``(values, metas, record)``: one read-only float32 memory map
+        and one label table (``plate``, ``well``, ``gene_symbol_0``,
+        ``cell_barcode_0``, ``batch_values``) per well with any cell kept,
+        and ``record`` with ``wells``, ``cells`` (per well), ``features``,
+        ``paths`` and ``empty_wells`` (wells left out because no row was kept).
+    :raises ValueError: when a part lacks a feature or label column (all are
+        named), or no well has a cell.
+    """
+    import pyarrow.parquet as pq
+
+    parts = (dict(source) if isinstance(source, Mapping) else store_well_parts(source, table, wells))
+    if isinstance(source, Mapping) and wells is not None:
+        keep_keys = {tuple(map(str, w)) if isinstance(w, (tuple, list)) else w for w in wells}
+        parts = {k: v for k, v in parts.items() if k in keep_keys or k[1] in keep_keys}
+    features = [str(c) for c in features]
+    labels = list(dict.fromkeys([gene_column, guide_column, *filter_columns]))
+    step = max(int(row_block), 1)
+
+    def batches(path: str, columns: List[str]):
+        """``path`` read ``step`` rows at a time, buffered (a row group is never read whole)."""
+        handle = pq.ParquetFile(path, buffer_size=1 << 20, pre_buffer=False)
+        return handle.iter_batches(batch_size=step, columns=columns, use_threads=False)
+
+    for paths in parts.values():
+        for path in paths:
+            have = set(pq.ParquetFile(path).schema_arrow.names)
+            missing = [c for c in labels + features if c not in have]
+            if missing:
+                raise ValueError(f"stream_store_wells: {path} has no column {missing[:10]}"
+                                 f"{' (and %d more)' % (len(missing) - 10) if len(missing) > 10 else ''}")
+    os.makedirs(scratch_dir, exist_ok=True)
+    values: List[np.memmap] = []
+    metas: List[pd.DataFrame] = []
+    record: Dict[str, Any] = {"wells": [], "cells": [], "features": len(features), "paths": [],
+                              "empty_wells": []}
+    for (plate, well), paths in parts.items():
+        keeps, genes, guides = [], [], []
+        for path in paths:
+            for batch in batches(path, labels):
+                frame = batch.to_pandas()
+                keep = (np.ones(len(frame), bool) if row_filter is None
+                        else np.asarray(row_filter(frame), bool))
+                keeps.append(keep)
+                genes.append(frame[gene_column].astype(str).to_numpy()[keep])
+                guides.append(frame[guide_column].astype(str).to_numpy()[keep])
+        keep_all = np.concatenate(keeps) if keeps else np.zeros(0, bool)
+        n = int(keep_all.sum())
+        if not n:
+            record["empty_wells"].append([plate, well])
+            continue
+        target = os.path.join(scratch_dir, f"well_{len(values):04d}.npy")
+        out = np.lib.format.open_memmap(target, mode="w+", dtype=np.float32, shape=(n, len(features)))
+        read, at = 0, 0
+        for path in paths:
+            for batch in batches(path, features):
+                rows = batch.num_rows
+                block = np.empty((rows, len(features)), np.float32)
+                for j, name in enumerate(features):
+                    block[:, j] = batch.column(name).to_numpy(zero_copy_only=False)
+                keep = keep_all[read:read + rows]
+                read += rows
+                if not keep.all():
+                    block = block[keep]
+                if nonfinite_to_nan:
+                    block[~np.isfinite(block)] = np.nan
+                out[at:at + len(block)] = block
+                at += len(block)
+                out.flush()
+                _drop_pages(out)
+                del batch, block
+        if read != len(keep_all) or at != n:
+            raise ValueError(f"stream_store_wells: {plate} {well} changed while it was read")
+        del out
+        values.append(np.load(target, mmap_mode="r"))
+        metas.append(_label_controls(pd.DataFrame({
+            "plate": str(plate), "well": str(well), "gene_symbol_0": np.concatenate(genes),
+            "cell_barcode_0": np.concatenate(guides)}), str(control_prefix)))
+        record["wells"].append([plate, well])
+        record["cells"].append(n)
+        record["paths"].append(target)
+    if not values:
+        raise ValueError("stream_store_wells: no well has a cell to profile")
+    return values, metas, record
 
 
 def _project_float32(pca, x: np.ndarray, rows: int = 50000) -> np.ndarray:
@@ -1787,6 +2025,7 @@ def _profile_embedding_streamed(values: Sequence[Any], metas: List[pd.DataFrame]
     sizes = [len(m) for m in metas]
     step = PROFILE_PROJECT_ROWS
     values = [_paged(v) for v in values]
+    _phase("pca_stats")
     if recipe["pca"] == "brieflow":
         np.random.seed(0)
         pick = np.sort(np.random.choice(sum(sizes), size=min(PROFILE_PCA_SAMPLE, sum(sizes)), replace=False))
@@ -1806,6 +2045,7 @@ def _profile_embedding_streamed(values: Sequence[Any], metas: List[pd.DataFrame]
                     x[take] = ((x[take].astype(np.float64) - mean[batch]) / sd[batch]).astype(x.dtype, copy=False)
             return x
 
+        _phase("pca_fit")
         sample, sample_meta = [], []
         for i in range(len(values)):
             k = pick[(pick >= offsets[i]) & (pick < offsets[i + 1])] - offsets[i]
@@ -1829,8 +2069,10 @@ def _profile_embedding_streamed(values: Sequence[Any], metas: List[pd.DataFrame]
                 x[take] /= stats[i][1]
             return x.astype(np.float32, copy=False)
 
+        _phase("pca_fit")
         pca = PCA(n_components=0.99, random_state=0).fit(
             np.vstack([scaled(i, rng.choice(len(values[i]), k, replace=False)) for i, k in enumerate(take)]))
+    _phase("projection")
     shape = (sum(sizes), int(pca.n_components_))
     out = (np.empty(shape, dtype=np.float32) if embedding_path is None else
            np.lib.format.open_memmap(embedding_path, mode="w+", dtype=np.float32, shape=shape))
@@ -1895,8 +2137,10 @@ CLEAN_MAX_NAN = 0.05
 #: ``'auto'`` takes as many as :func:`clean_column_width` fits in the memory budget.
 CLEAN_COLUMN_BLOCK = "auto"
 
-#: Bytes of working memory per cell and column of a clean column block: the stacked block
-#: (4 bytes in float32), one well's read of it (at most another 4) and the missing-value mask (1).
+#: Bytes of working memory per cell and column a clean column block is budgeted at: the stacked
+#: block (4 bytes in float32), the missing-value mask (1) and 4 more. Since item 1159c the block
+#: is filled a bounded read at a time (:data:`CLEAN_READ_BYTES`) instead of from a list of every
+#: well's columns, so the block costs about 5 bytes and the budget is a ceiling, not the use.
 CLEAN_BYTES_PER_VALUE = 9
 
 #: Memory kept free when the clean budget is taken from the available memory (GB), and the
@@ -1947,6 +2191,34 @@ def clean_column_width(cells: int, columns: int, memory_gb: Optional[float] = No
 
 #: Rows :func:`clean_cell_features` reads at a time when it reads whole rows.
 CLEAN_ROW_BLOCK = 65536
+
+#: The most bytes one read of a column block's rows may hold before it is copied into the
+#: stacked block (item 1159c), so the read never scales with a well.
+CLEAN_READ_BYTES = 128 * 2 ** 20
+
+
+def _stack_columns(values: Sequence[Any], shapes: Sequence[Tuple[int, int]], total: int, cols: np.ndarray,
+                   dtype: Any, rows: int) -> np.ndarray:
+    """Columns ``cols`` of every well, row-stacked in well order into one preallocated array.
+
+    The same array ``numpy.vstack`` of each well's ``[:, cols]`` gives, but
+    filled a bounded block of rows at a time (at most ``rows`` rows and
+    :data:`CLEAN_READ_BYTES`), each read's mapped pages released as it is
+    copied: no well's column block, and no list of them, is ever held
+    beside the stacked block (item 1159c; before, a list of every well's
+    block and the stack were held together, twice the block).
+    """
+    lo, hi = int(cols[0]), int(cols[-1]) + 1
+    itemsize = np.dtype(dtype).itemsize
+    step = max(1, min(int(rows), CLEAN_READ_BYTES // max((hi - lo) * max(itemsize, 4), 1)))
+    out = np.empty((int(total), len(cols)), dtype)
+    at = 0
+    for v, (n, _) in zip(values, shapes):
+        for a in range(0, n, step):
+            part = np.asarray(v[a:a + step, lo:hi], dtype=dtype)[:, cols - lo]
+            out[at:at + len(part)] = part
+            at += len(part)
+    return out
 
 
 def clean_cell_features(values: Sequence[Any], *, columns: Optional[Sequence[str]] = None,
@@ -2017,7 +2289,10 @@ def clean_cell_features(values: Sequence[Any], *, columns: Optional[Sequence[str
         about 6 minutes a pass).
     :param memory_gb: the budget of ``'auto'``; None takes half of the
         available memory less 8 GB (:func:`clean_column_width`).
-    :param row_block: rows read at a time in steps 1 and 3.
+    :param row_block: rows read at a time in steps 1 and 3, fewer when that
+        many rows would hold more than :data:`CLEAN_READ_BYTES` (every read
+        is then a bounded size whatever the plate; the result does not
+        depend on it).
     :param dtype: the precision worked in and written; float32 is the
         precision the profile path works in.
     :param rule: ``'s13c'`` or ``'finite'``, as above.
@@ -2040,8 +2315,9 @@ def clean_cell_features(values: Sequence[Any], *, columns: Optional[Sequence[str
     width, total = shapes[0][1], sum(n for n, _ in shapes)
     if not total:
         raise ValueError("clean_cell_features: the wells have no cells")
-    rows = max(int(row_block), 1)
+    rows = max(1, min(int(row_block), CLEAN_READ_BYTES // max(width * max(np.dtype(dtype).itemsize, 4), 1)))
     values = [_paged(v) for v in values]
+    _phase("clean_missing")
     missing = np.zeros(width, np.int64)
     for v, (n, _) in zip(values, shapes):
         for a in range(0, n, rows):
@@ -2056,10 +2332,10 @@ def clean_cell_features(values: Sequence[Any], *, columns: Optional[Sequence[str
         block = max(int(column_block), 1)
     fill = np.zeros(len(screened), dtype)
     flat = np.zeros(len(screened), bool)
+    _phase("clean_blocks")
     for s in range(0, len(screened), block):
         cols = screened[s:s + block]
-        lo, hi = int(cols[0]), int(cols[-1]) + 1
-        stacked = np.vstack([np.asarray(v[:, lo:hi], dtype=dtype)[:, cols - lo] for v in values])
+        stacked = _stack_columns(values, shapes, total, cols, dtype, rows)
         if rule == "s13c":
             with np.errstate(invalid="ignore"), warnings.catch_warnings():
                 warnings.simplefilter("ignore", RuntimeWarning)
@@ -2080,6 +2356,7 @@ def clean_cell_features(values: Sequence[Any], *, columns: Optional[Sequence[str
                 flat[s + j] = bool(finite.min() == finite.max())
         del stacked
     kept, fill = screened[~flat], fill[~flat]
+    _phase("clean_write")
     paths: Optional[List[str]] = None
     if out_dir is not None:
         os.makedirs(out_dir, exist_ok=True)
@@ -2318,6 +2595,7 @@ def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guid
         if scratch is not None:
             shutil.rmtree(scratch, ignore_errors=True)
     block = PROFILE_PROJECT_ROWS if streamed else None
+    _phase("labels")
     meta = pd.concat(metas, ignore_index=True)
     control = meta.gene_symbol_0.str.startswith(prefix).to_numpy()
     batches = meta.batch_values.to_numpy()
@@ -2341,6 +2619,7 @@ def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guid
                                     block=block)[0]
     timing["pca_tvn_s"] = round(time.time() - started, 1)
     started = time.time()
+    _phase("aggregate")
     pcs = [f"PC_{j}" for j in range(embedding.shape[1])]
     guide = np.where(control, meta.gene_symbol_0.str.split("_", n=1).str[1], meta.cell_barcode_0).astype(str)
     gene = np.where(control, prefix, meta.gene_symbol_0).astype(str)
@@ -2403,6 +2682,7 @@ def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guid
         genes = genes.set_index("gene").loc[order].reset_index()
         guides = guides[guides.gene.isin(set(order))].reset_index(drop=True)
     timing["aggregate_s"] = round(time.time() - started, 1)
+    _phase("done")
     made = {"mode": "out_of_core" if streamed else "in_memory", "cells": int(len(cells)), "pcs": n_components,
             "tvn_dims": int(embedding.shape[1]), "runtime": timing, "kept_cells": kept_cells,
             "embedding_on_disk": disk is not None}
@@ -2541,11 +2821,19 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
         ``ops_control_prefix``, ``ops_profile_guide_tvn`` with
         ``ops_profile_guide_tvn_whiten_epsilon`` (:func:`guide_tvn_options`),
         and ``ops_profile_out_of_core`` with ``ops_profile_scratch_dir``
-        (item 1159: every filtered well is written to a float32 ``.npy``
-        in a new folder under the scratch folder, deleted at the end, and
-        profiled by the out-of-core path of :func:`cells_to_profiles`, with
-        its embedding memory-mapped in the same folder; the profiles are
-        bit-identical, ``info["mode"]`` says which ran).
+        (items 1159 and 1159c: every well's cells of the state are streamed
+        from its table into a float32 ``.npy`` in a new folder under the
+        scratch folder by :func:`stream_store_wells`, never held whole,
+        then cleaned over ALL wells together (:func:`clean_cell_features`,
+        rule ``'s13c'``: columns with 5 % or more missing over the plate
+        dropped, the plate median filled in, constant columns dropped)
+        instead of the per-well filter of the in-memory run, and profiled
+        by the out-of-core path of :func:`cells_to_profiles` with its
+        embedding memory-mapped in the same folder; the folder is deleted
+        at the end. A recipe or state that needs each well whole (``knn``
+        impute, ``lof``, a classifier state, nuisance covariates) keeps the
+        per-well loader. ``info["mode"]`` and ``info["loader"]``
+        (``'streamed'`` or ``'per_well'``) say which ran).
         Shrinkage and weighting run on every gene before the active-gene
         filter, as in the aggregate phase.
     :param report: called with progress lines.
@@ -2595,11 +2883,14 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
         if root:
             os.makedirs(str(root), exist_ok=True)
         scratch = tempfile.mkdtemp(prefix="spacr_profile_wells_", dir=root)
+    streamed = out_of_core and _streams(recipe, state, kinds)
     try:
         metas, values, columns, control_guides = [], [], None, set()
         for plate, well, path in tables:
             listed = read_table(path, canonicalise=False, report=None, columns=["sgRNA", "gene"])
             control_guides |= set(listed.sgRNA[listed.gene.astype(str).str.startswith(prefix)].astype(str))
+            if streamed:
+                continue
             meta, x, cols = _profile_well(path, plate, well, features, recipe, columns, prefix, state,
                                           classifier, nuisance=kinds, phase=phase)
             columns = columns or cols
@@ -2611,6 +2902,18 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
                 x = np.load(stored, mmap_mode="r+")
             values.append(x)
             say(f"profile: {plate} {well}: {len(meta)} {state}{' ' + phase if phase else ''} cells")
+        if streamed:
+            filters = (["mitotic"] if state == "interphase_rule" else []) + (["cell_cycle_stage"] if phase else [])
+            values, metas, loaded = stream_store_wells(
+                {(plate, well): [path] for plate, well, path in tables}, features, scratch,
+                control_prefix=prefix, row_filter=partial(_stream_keep, state=state, phase=phase),
+                filter_columns=filters, nonfinite_to_nan=True)
+            columns = list(features)
+            for (plate, well), n in zip(loaded["wells"], loaded["cells"]):
+                say(f"profile: {plate} {well}: {n} {state}{' ' + phase if phase else ''} cells (streamed)")
+        elif out_of_core:
+            say("profile: out of core with the per-well loader (the recipe or state needs each well whole: "
+                "knn impute, lof, a classifier state or nuisance covariates)")
         timing["load_and_filter_s"] = round(time.time() - started, 1)
         removed = removed_timing = None
         if kinds:
@@ -2625,7 +2928,7 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
             keep_cells=bool(settings.get("ops_etest", False)),
             well_statistics=_check_well_statistics(settings.get("ops_well_statistics")),
             guide_tvn=guide_tvn_options(settings), out_of_core=True if out_of_core else None,
-            scratch_dir=scratch)
+            scratch_dir=scratch, clean=streamed)
     finally:
         if scratch is not None:
             shutil.rmtree(scratch, ignore_errors=True)
@@ -2652,12 +2955,32 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
     timing["aggregate_s"] = round(timing["aggregate_s"] + time.time() - started, 1)
     kept_cells = made.pop("kept_cells")
     info = {"kept_cells": kept_cells} if kept_cells is not None else {}
-    info.update({**made, "features": len(columns), "recipe": recipe, "tvn_whiten_epsilon": epsilon,
-                 "runtime": timing, **adjusted})
+    info.update({**made, "features": len(made["clean"]["columns_kept"]) if streamed else len(columns),
+                 "loader": "streamed" if streamed else "per_well", "recipe": recipe,
+                 "tvn_whiten_epsilon": epsilon, "runtime": timing, **adjusted})
     if phase:
         info["phase_filter"] = {"phase": phase, "cells": int(sum(len(m) for m in metas)),
                                 "cells_per_gene": genes.set_index("gene")["n_cells"].to_dict()}
     return genes, guides, info
+
+
+def _streams(recipe: Mapping[str, Any], state: str, kinds: Sequence[str]) -> bool:
+    """Whether :func:`profile_cell_tables` out of core loads with :func:`stream_store_wells`.
+
+    It does unless a step needs each well whole: the ``knn`` impute, the
+    ``lof`` filter, a classifier cell state (normalised by the well) or
+    nuisance covariates (regressed before the clean).
+    """
+    return (recipe["impute"] == "median" and not recipe["lof"] and not kinds
+            and state in ("interphase_rule", "all"))
+
+
+def _stream_keep(frame: pd.DataFrame, *, state: str, phase: Optional[str]) -> np.ndarray:
+    """The rows of one streamed block in ``state`` (and ``phase``), as :func:`_profile_well` keeps them."""
+    keep = _state_keep(frame, state, None)
+    if phase:
+        keep = keep & (frame["cell_cycle_stage"].astype(str).to_numpy() == phase)
+    return keep
 
 
 def guide_tvn_options(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
