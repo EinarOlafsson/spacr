@@ -16874,26 +16874,52 @@ def _ph_cell_parts(destination: str, well: str) -> List[str]:
     return [main] + ([rescued] if os.path.isfile(rescued) else [])
 
 
-def _ph_read_cell_parts(paths: Sequence[str], columns: Sequence[str]):
-    """Some columns of a well's cell parts, stacked (a part without one gives NaN).
+def _ph_iter_cell_parts(paths: Sequence[str], columns: Sequence[str],
+                        chunk_rows: int = 262144):
+    """Some columns of a well's cell parts, a chunk of rows at a time (item 1139i).
 
-    Each part is read a row group at a time with only the columns asked for
-    (:func:`spacr.tabular.read_table_columns`), so the columns left out of a
-    whole-well table are never brought into memory.
+    Each part is decoded one row group at a time with only the columns asked
+    for, so a caller that keeps only some rows (the clipped-rescue tool) never
+    holds a whole part.
+
+    :param paths: the cell parts, in reading order.
+    :param columns: the column names wanted; a part without one is skipped
+        for it.
+    :param chunk_rows: rows decoded per chunk.
+    :returns: a generator of frames, in reading order (a part without any
+        wanted column gives a frame of its row count with no columns).
     """
     import pandas as pd
     import pyarrow.parquet as pq
 
-    from .tabular import read_table_columns
-
-    frames = []
     for path in paths:
-        meta = pq.ParquetFile(path)
-        names = set(meta.schema_arrow.names)
+        reader = pq.ParquetFile(path)
+        names = set(reader.schema_arrow.names)
         present = [c for c in dict.fromkeys(columns) if c in names]
-        frame = (read_table_columns(path, present) if present else
-                 pd.DataFrame(index=pd.RangeIndex(meta.metadata.num_rows)))
-        frames.append(frame)
+        if not present:
+            yield pd.DataFrame(index=pd.RangeIndex(reader.metadata.num_rows))
+            continue
+        seen = False
+        for group in range(reader.num_row_groups):
+            table = reader.read_row_group(group, columns=present)
+            for start in range(0, max(table.num_rows, 1), int(chunk_rows)):
+                seen = True
+                yield table.slice(start, int(chunk_rows)).to_pandas()
+            del table
+        if not seen:
+            yield reader.schema_arrow.empty_table().select(present).to_pandas()
+
+
+def _ph_read_cell_parts(paths: Sequence[str], columns: Sequence[str]):
+    """Some columns of a well's cell parts, stacked (a part without one gives NaN).
+
+    Each part is read a row group at a time with only the columns asked for
+    (:func:`_ph_iter_cell_parts`), so the columns left out of a whole-well
+    table are never brought into memory.
+    """
+    import pandas as pd
+
+    frames = list(_ph_iter_cell_parts(paths, columns))
     if len(frames) == 1:
         return frames[0]
     return pd.concat(frames, ignore_index=True)
