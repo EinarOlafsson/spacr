@@ -1559,9 +1559,9 @@ def run_cell_cycle_phase(db: str, plate: str, wells: Sequence[str],
         labels file, or is None.
     :raises ValueError: for a bad setting, missing cell tables or no model to start from.
     """
-    from .ops_engine import _ph_cells_path, _replace_well_rows, _rows_for_wells
+    from .ops_engine import (_ph_cell_parts, _ph_cells_path, _ph_read_cell_parts,
+                             _replace_well_rows, _rows_for_wells)
     from .qt.i18n import tr
-    from .tabular import read_table_columns
 
     options = _options(settings)
     notes: List[str] = []
@@ -1578,7 +1578,10 @@ def run_cell_cycle_phase(db: str, plate: str, wells: Sequence[str],
     for well in wells:
         path = _ph_cells_path(destination, well)
         if os.path.isfile(path):
-            frame = read_table_columns(path, _needed_columns(path, options, base))
+            # The rescued cells of item 1139 are read after the per-copy table
+            # (item 1165), so they get a call like every other cell.
+            frame = _ph_read_cell_parts(_ph_cell_parts(destination, well),
+                                        _needed_columns(path, options, base))
             frame["well"] = str(well)
             frames.append(frame)
     if not frames:

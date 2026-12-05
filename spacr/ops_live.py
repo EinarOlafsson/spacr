@@ -1738,6 +1738,16 @@ def _aggregation_inputs(ctx: _Context, db: str, plate: str,
             raise _NotReady("rows", path=run, table=table)
         _replace_well_rows(db, table, rows, plate, ctx.well)
     shutil.copy(cells, target)
+    # The run's rescued cells (item 1139h) come with the per-copy table, so the
+    # live view holds every cell the run does (item 1165).
+    from .ops_engine import _ph_rescued_path
+
+    rescued = _ph_rescued_path(run, ctx.well)
+    live_rescued = _ph_rescued_path(str(ctx.folder), ctx.well)
+    if os.path.isfile(rescued):
+        shutil.copy(rescued, live_rescued)
+    elif os.path.isfile(live_rescued):
+        os.remove(live_rescued)
     maskpass = os.path.join(run, f"ops_maskpass_{ctx.well}.parquet")
     if os.path.isfile(maskpass):
         shutil.copy(maskpass, os.path.join(str(ctx.folder),

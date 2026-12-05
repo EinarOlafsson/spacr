@@ -1,0 +1,53 @@
+================================================================================
+RESCUED CELLS ARE FULL CELLS EVERYWHERE (CROPS, CELL CYCLE, OPS LIVE, REFILL)
+================================================================================
+
+Lifecycle: new
+Status:    in progress (built 2026-12-04 on branch ws-1139h; not on nightly)
+Requested: 2026-12-04 (maintainer, P2) — "rescued cells must be full cells everywhere. _ph_crops, ops_cell_cycle, ops_live and ops_run_infra must read the rescued table too, through your _ph_cell_parts/_ph_read_cell_parts helpers (one implementation)."
+Owner:     WS "spacr work" (branch ws-1139h, after item 1139h)
+
+--------------------------------------------------------------------------------
+WHAT THE STATE IS
+--------------------------------------------------------------------------------
+
+Item 1139h writes the seam rescue's cells to ops_phenotype_rescued_<well>.parquet
+beside the per-copy table; the store (ph_tables, reown-fields), merge,
+aggregate, backfill-mitotic and the store stage read it through
+spacr.ops_engine._ph_cell_parts / _ph_read_cell_parts. Built here:
+
+- _ph_crops reads the cells through the helpers; a field with rescued cells
+  gets its rescue masks (<well>/phenotype_rescue/site-<n>.npz) laid over its
+  masks (_ph_field_masks: rescued labels sit above every field label, on
+  pixels no cell of the field holds), for saved crops and streamed ones (the
+  crop source records rescue_mask_path; _ph_source_spec / _ph_source_masks).
+- ops_cell_cycle.run_cell_cycle_phase reads the parts (_ph_read_cell_parts,
+  which now reads each part a row group at a time through
+  spacr.tabular.read_table_columns).
+- ops_live copies the run's rescued table with the per-copy table.
+- ops_run_infra: the refill snapshot/restore covers the rescued table;
+  inspect_fields reports rescued_cells per field.
+
+--------------------------------------------------------------------------------
+WHY IT MATTERS
+--------------------------------------------------------------------------------
+
+A rescued cell that is in the store but has no crop, no cell-cycle call and is
+missing from OPS live is a second-class cell; Classify and the cell-cycle
+analyses would silently leave the seam cells out.
+
+--------------------------------------------------------------------------------
+HOW TO KNOW IT WORKED
+--------------------------------------------------------------------------------
+
+tests/test_rescued_cells_full_coverage_1165.py: on the item 1139b seam well a
+rescued cell gets a crop (saved and streamed) from its rescue masks with the
+nearest field's pixels, the cell-cycle phase with the last cells in the
+rescued table equals the phase with them in the per-copy table, and the cell
+appears in OPS live and in inspect_fields.
+
+--------------------------------------------------------------------------------
+DELIBERATELY NOT DONE
+--------------------------------------------------------------------------------
+
+- 1165b: measuring only a crop around the rescued cells (speed); later item.
