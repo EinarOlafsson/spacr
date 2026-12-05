@@ -388,3 +388,6 @@ HOW TO KNOW IT WORKED: OMP_NUM_THREADS=1 python -m pytest -q tests/test_keys_met
 
 Paper's call: as in 1159c, with the keys frame as s13c labels it (gene = "nontargeting_" + sgRNA for NT) and
   batch_column="well" (the default); ntg = sorted cell_barcode_0 of genes starting "nontargeting".
+
+
+1159 gap hunt closed (2026-12-05): paper s48 shows the s13c script clean equals clean_cell_features(rule=s13c) md5-identically on plate A A1-A3 (2,745 -> 2,701 columns). spaCR own tests are bit-identical (out-of-core = in-memory = 1577c40aea at 3 x 300k). The remaining <=1.9e-5 vs the s13c one-shot is PCA/TVN float summation order on paper footing; downstream ARI 1.000 and the endpoints are identical. Accepted as float-equivalent.
