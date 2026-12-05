@@ -32,7 +32,7 @@ def test_suggest_verdicts_write_into_a_crop_set_and_read_back(made):
                                rejected_suggestions, verdict_column)
 
     project, name, db, table = made
-    ids = [r["object_id"] for r in read_crop_set(str(project), name)][:4]
+    ids = [r["crop_key"] for r in read_crop_set(str(project), name)][:4]
     assert ensure_verdict_column(db, "annotate", png_table=table)
     column = verdict_column("annotate")
     worker = SaveWorker(db, "annotate", table=table)
@@ -51,7 +51,7 @@ def test_suggest_verdicts_write_into_a_crop_set_and_read_back(made):
     worker.submit({ids[1]: None}, column=column)
     worker.stop(wait=True)
     assert ids[1] not in fetch_verdicts(db, "annotate", ids, png_table=table)
-    rows = {r["object_id"]: r for r in read_crop_set(str(project), name)}
+    rows = {r["crop_key"]: r for r in read_crop_set(str(project), name)}
     assert rows[ids[1]]["annotate"] == 1 and rows[ids[0]][column] == 2
     assert len(rows) == 20
 

@@ -50,7 +50,10 @@ def _run_plate(root, layout, phases, dna_z=0.5):
 
     root.mkdir()
     sites = (1, 2, 10)
-    settings = {**fixture.SETTINGS, "ops_ph_store_layout": layout,
+    # Item 1138: the per-well ("split") layout is the npz mask format now that
+    # ops_ph_store_layout is retired; "plate" is the default field-label layout.
+    settings = {**fixture.SETTINGS,
+                "ops_ph_image_format": "npz" if layout == "split" else "ome-zarr",
                 "dst_root": str(root / "run"), "phenotype_source": str(root / "tiles"),
                 "ops_design": str(root / "design.csv"), "ops_merged_root": str(root / "nas"),
                 "ops_crop_masks": False, "ops_crop_control_fraction": 0.0,

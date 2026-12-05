@@ -429,6 +429,8 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_eval_time_split", "ops_eval_covariates", "ops_deterministic_blas", "ops_blas_threads",
     # Per-cell nuisance regression of the profile features (alpha, off).
     "ops_profile_nuisance", "ops_profile_nuisance_fit", "ops_profile_phase_filter",
+    # 1159, alpha: out-of-core profile path for large plates (off by default).
+    "ops_profile_out_of_core", "ops_profile_scratch_dir",
     # 1141d, alpha: guide-level TVN of the profile rows (off by default).
     "ops_profile_guide_tvn", "ops_profile_guide_tvn_whiten_epsilon",
     # 1141c, alpha: the profile recipe rows as their own settings.
@@ -736,7 +738,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_pixel_min_fraction",
     "ops_pixel_quality",
     "ops_decoy_library_k",
-    "ops_ph_store_layout",
     "ops_ph_merged_export",
     "ops_fdr_scale",
     "ops_decode_skip_unplaced_sites",
@@ -1043,6 +1044,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_consensus_min_cooc",
     "ops_consensus_force_genes",
     "ops_consensus_min_stability",
+    "ops_consensus_resolution",
     "ops_consensus_match_count",
     "ops_consensus_space",
     "ops_consensus_mode",

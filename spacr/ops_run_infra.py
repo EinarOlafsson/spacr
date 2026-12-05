@@ -490,8 +490,8 @@ def _native_crop_rows(root: str, plate: str, wells: Optional[Sequence[str]]):
                      if row.get("crop_array") else
                      os.path.join(root, "streamed", str(well), str(row.get("source_field"))))
             rows.append({**row, "crop_format": "ome-zarr",
-                         "crop_object_id": row["object_id"],
-                         "object_id": row.get("ops_object_id"),
+                         "crop_object_id": row["crop_key"],
+                         "object_id": row.get("object_id"),
                          "shard": shard, "member": row["prcfo"]})
     return rows, native_wells
 

@@ -140,12 +140,16 @@ def test_the_guard_refuses_stale_objects_without_the_objects_phase(
 
 def test_objects_without_provenance_are_refused_unless_allowed(
         stitched, weights, tmp_path, monkeypatch):
-    _run(stitched, tmp_path, monkeypatch, ("objects",))
+    # The raw-mask store (on by default since item 1139, schema 1005) records
+    # provenance per role too (item 1104); with it off, ops_report.json is the
+    # only record, so deleting it leaves the objects unprovenanced.
+    scratch = {"ops_store_raw_masks": False}
+    _run(stitched, tmp_path, monkeypatch, ("objects",), **scratch)
     (tmp_path / "A1" / "ops_report.json").unlink()
     with pytest.raises(ValueError, match="ops_reuse_unprovenanced_objects"):
-        _run(stitched, tmp_path, monkeypatch, ("decode",))
+        _run(stitched, tmp_path, monkeypatch, ("decode",), **scratch)
     result, _ = _run(stitched, tmp_path, monkeypatch, ("decode",),
-                     ops_reuse_unprovenanced_objects=True)
+                     ops_reuse_unprovenanced_objects=True, **scratch)
     assert result["wells"]["A1"]["decode"]
 
 

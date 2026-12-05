@@ -163,6 +163,63 @@ def _stored_ngff_version(path: Any) -> Optional[str]:
     return str(version) if version else None
 
 
+def _pixel_size_map(pixel_size_um: Any, z_step_um: Any = None) -> Dict[str, float]:
+    """``{"y", "x"[, "z"]}`` in micrometres from the known sizes; empty when none is known.
+
+    :param pixel_size_um: one number or ``(y, x)``; None, 0 or a non-finite
+        value is unknown.
+    :param z_step_um: the z step; None, 0 or a non-finite value is unknown.
+    """
+    def known(value: Any) -> Optional[float]:
+        """A positive finite float, or None."""
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return None
+        return number if np.isfinite(number) and number > 0 else None
+
+    if isinstance(pixel_size_um, (list, tuple)) and len(pixel_size_um) == 2:
+        y, x = (known(v) for v in pixel_size_um)
+    else:
+        y = x = known(pixel_size_um)
+    sizes: Dict[str, float] = {}
+    if y is not None and x is not None:
+        sizes.update(y=y, x=x)
+        z = known(z_step_um)
+        if z is not None:
+            sizes["z"] = z
+    return sizes
+
+
+def _stored_pixel_size(path: Any) -> Dict[str, float]:
+    """The ``spacr.pixel_size_um`` a store root records (item 1138); empty when none."""
+    try:
+        attrs = json.loads((Path(path) / "zarr.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    stored = ((attrs.get("attributes") or {}).get("spacr") or {}).get("pixel_size_um")
+    if not isinstance(stored, dict):
+        return {}
+    return {str(k): float(v) for k, v in stored.items() if k in ("z", "y", "x")}
+
+
+def _channel_labels(names: Optional[Sequence[str]], record: Optional[Mapping[str, Any]],
+                    image: np.ndarray, axes: str) -> Optional[List[str]]:
+    """The ``omero`` channel labels of a field image (item 1138).
+
+    The ``channel_names`` of the writer when given, else the
+    ``source_channels`` of the field (the channel ids every Make Masks and OPS field
+    records), so both pipelines write the same labels. None when the image
+    has no channel axis or the count does not match.
+    """
+    if "c" not in axes:
+        return None
+    labels = list(names) if names else [str(c) for c in (record or {}).get("source_channels") or ()]
+    if not labels or len(labels) != int(np.shape(image)[axes.index("c")]):
+        return list(names) if names else None
+    return [str(c) for c in labels]
+
+
 class PlateWriter:
     """The only writer of one plate's OME-Zarr store (item 983).
 
@@ -257,6 +314,10 @@ class PlateWriter:
                     self._set_spacr_attrs(attributes)
                 if roles:
                     self.record_provenance(roles)
+            #: The physical pixel size the store records (item 1138), or empty.
+            self.pixel_size: Dict[str, float] = (
+                {} if spacing is not None or self.registration is not None
+                else _stored_pixel_size(self.path))
             self._committed: Dict[str, Dict[str, Any]] = {}
             #: ``(device, inode, bytes read)`` of the ledger read into ``_committed``.
             self._ledger_seen: Tuple[int, int, int] = (0, 0, 0)
@@ -341,9 +402,10 @@ class PlateWriter:
         target.parent.mkdir(parents=True, exist_ok=True)
         if image is not None:
             data = np.asarray(image)
+            names = _channel_labels(self.channel_names, record, data, image_axes)
             self._atomic(target, lambda tmp: write_ome_zarr(
                 tmp, data, axes=list(image_axes), spacing=self._spacing_for(image_axes),
-                channel_names=self.channel_names if "c" in image_axes else None,
+                channel_names=names,
                 ngff_version=self.ngff_version, name=key,
                 shards=None if self.shards else False,
                 compressor=FIELD_CODEC, compression_level=FIELD_CODEC_LEVEL, **metadata))
@@ -365,7 +427,17 @@ class PlateWriter:
         A 2-D field keeps the writer's spacing as before. A field with a
         ``z`` axis and no spacing is written on a pixel grid over its space
         axes; a spacing over ``(y, x)`` only gets ``z`` added at 1 pixel.
+        Without a spacing, the pixel size the store records
+        (:meth:`set_pixel_size`, item 1138) is written in micrometres when it
+        covers every space axis of the array; otherwise nothing physical is
+        written, so a z step that is not known is never invented.
         """
+        if self.spacing is None and self.pixel_size:
+            space = [a for a in axes if a in "zyx"]
+            if all(a in self.pixel_size for a in space):
+                from .layers import Spacing
+
+                return Spacing.from_map({a: self.pixel_size[a] for a in space}, units="um")
         if axes in ("cyx", "yx"):
             return self.spacing
         from .layers import Spacing
@@ -635,6 +707,24 @@ class PlateWriter:
         ome.update(extra)
         group.attrs.update({"ome": ome})
 
+    def set_pixel_size(self, pixel_size_um: Any = None, z_step_um: Any = None) -> None:
+        """Record the physical pixel size of the fields of the store (item 1138).
+
+        Kept in the store root as ``spacr.pixel_size_um`` (``{"y", "x"[, "z"]}``
+        in micrometres), so every writer of the store (images and labels)
+        writes the same scale. A value that is not known is left out rather
+        than guessed; a store that already holds another size is refused.
+
+        :param pixel_size_um: the y and x pixel size, one number or ``(y, x)``;
+            None records nothing.
+        :param z_step_um: the distance between z planes; None when unknown.
+        """
+        sizes = _pixel_size_map(pixel_size_um, z_step_um)
+        if not sizes or self.spacing is not None or self.registration is not None:
+            return
+        self._set_spacr_attrs({"pixel_size_um": sizes})
+        self.pixel_size = dict(sizes)
+
     def record_provenance(self, roles: Mapping[str, Mapping[str, Any]]) -> None:
         """Record the Cellpose provenance of the mask roles this store holds (item 1104).
 
@@ -829,6 +919,20 @@ def run_fields(plan: Sequence[Tuple[str, Any, Any]],
     return report
 
 
+def open_zarr_group(path: Any, mode: str = "r", *, zarr_format: Optional[int] = None):
+    """Open a Zarr group: the one call modules outside the store owners use (rule 43).
+
+    :param path: the group directory.
+    :param mode: ``zarr.open_group``'s mode (``'r'``, ``'a'``, ``'w'``).
+    :param zarr_format: the format of a group created here (3 for every new
+        spaCR store); None lets Zarr read whichever format is on disk.
+    :returns: the :class:`zarr.Group`.
+    """
+    import zarr
+
+    return zarr.open_group(os.fspath(path), mode=mode, zarr_format=zarr_format)
+
+
 def _is_zarr_group(path: Path) -> bool:
     """Whether ``path`` is a zarr group or array (format 2 or 3)."""
     return path.is_dir() and any((path / name).is_file()
@@ -918,6 +1022,7 @@ class LabelCache:
 
     def __init__(self, max_bytes: int, reader: Optional[Callable[[Any], Any]] = None,
                  workers: int = 0):
+        """Start empty; no thread runs until the first :meth:`prefetch`."""
         self.max_bytes = int(max_bytes)
         self.reader = reader or (lambda key: read_labels(key[0], key[1]))
         self.workers = max(int(workers), 0)
@@ -932,12 +1037,15 @@ class LabelCache:
         self.reads: "collections.Counter[Any]" = collections.Counter()
 
     def __enter__(self) -> "LabelCache":
+        """The cache itself, closed again on leaving the ``with`` block."""
         return self
 
     def __exit__(self, *exc) -> None:
+        """Wait for the prefetch threads and stop them (:meth:`close`)."""
         self.close()
 
     def __contains__(self, key: Any) -> bool:
+        """Whether the image of ``key`` is held now; never reads."""
         with self._lock:
             return key in self._held
 
@@ -2130,9 +2238,21 @@ def _stack_stat(path: Any) -> os.stat_result:
     return os.stat_result(values, {"st_mtime_ns": newest.st_mtime_ns})
 
 
-def _stack_writer(project: Any, plate: str) -> PlateWriter:
-    """The single writer of ``<project>/fov.ome.zarr`` while Mask preprocessing fills it."""
-    return PlateWriter(project, plate, store_path=_merged_store_path(project), shards=True)
+def _stack_writer(project: Any, plate: str, *, pixel_size_um: Any = None,
+                  z_step_um: Any = None, ngff_version: Optional[str] = None) -> PlateWriter:
+    """The single writer of ``<project>/fov.ome.zarr`` while Mask preprocessing (or OPS) fills it.
+
+    :param project: the project folder.
+    :param plate: the plate name.
+    :param pixel_size_um: the acquisition pixel size when known
+        (:meth:`PlateWriter.set_pixel_size`, item 1138); None writes pixels.
+    :param z_step_um: the z step when known; None leaves z without a size.
+    :param ngff_version: as for :class:`PlateWriter`; None keeps the version of the store.
+    """
+    writer = PlateWriter(project, plate, store_path=_merged_store_path(project), shards=True,
+                         ngff_version=ngff_version)
+    writer.set_pixel_size(pixel_size_um, z_step_um)
+    return writer
 
 
 def _write_stack_field(writer: PlateWriter, name: str, stack: np.ndarray,
@@ -2163,8 +2283,23 @@ def _write_stack_field(writer: PlateWriter, name: str, stack: np.ndarray,
 
 
 
+#: Where the z axis of a stored field came from (item 1138), kept as ``z_source``
+#: in its ledger entry: ``'axis'`` (the source file named the axis Z),
+#: ``'file_name'`` (each plane came from a file whose name gives its z index)
+#: or ``'inferred'`` (taken from the rank of the array; nothing named it).
+Z_SOURCES: Tuple[str, ...] = ("axis", "file_name", "inferred")
+
+
+def _z_source(value: Optional[str]) -> str:
+    """A checked ``z_source``; None is ``'inferred'``."""
+    value = "inferred" if value is None else str(value)
+    if value not in Z_SOURCES:
+        raise ValueError(f"z_source must be one of {Z_SOURCES}, not {value!r}")
+    return value
+
+
 def _write_volume_field(writer: PlateWriter, name: str, volume: np.ndarray,
-                        channels: Sequence[Any]) -> str:
+                        channels: Sequence[Any], *, z_source: Optional[str] = None) -> str:
     """Write one z volume ``(Z, Y, X, C)`` into fov.ome.zarr on a z axis and commit it (item 1082).
 
     The volumetric counterpart of :func:`_write_stack_field`: the channels
@@ -2177,6 +2312,8 @@ def _write_volume_field(writer: PlateWriter, name: str, volume: np.ndarray,
     :param name: ``<plate>_<well>_<field>_<time>.npy``.
     :param volume: the field's channels ``(Z, Y, X, C)``.
     :param channels: the channel id of each plane.
+    :param z_source: where the z axis came from (:data:`Z_SOURCES`); None
+        records ``'inferred'``.
     :returns: the field's store key.
     """
     volume = np.asarray(volume)
@@ -2189,7 +2326,7 @@ def _write_volume_field(writer: PlateWriter, name: str, volume: np.ndarray,
         "stack_order": VOLUME_ORDER, "stack_dtype": volume.dtype.str,
         "stack_shape": [int(v) for v in volume.shape],
         "image_dtype": image.dtype.str, "image_shape": [int(v) for v in image.shape],
-        "plane_sha256": _plane_hashes(image),
+        "plane_sha256": _plane_hashes(image), "z_source": _z_source(z_source),
         "source_channels": [str(c) for c in channels]})
 
 
@@ -2462,9 +2599,74 @@ def _write_mask(path: Any, mask: np.ndarray) -> str:
     writer = _label_writer(store, entry)
     if "shape" in entry or entry.get("masks") == MASKS_CONSUMED:
         _reopen_merged_field(writer, store, entry)
-    writer.write_labels(well, field, {label: _compact_labels(mask)}, keep_others=True,
-                        label_axes="zyx" if np.ndim(mask) == 3 else None)
+    write_object_labels(writer, well, field, {label: mask})
     return os.fspath(path)
+
+
+def write_object_labels(writer: PlateWriter, well: str, field: Any,
+                        labels: Mapping[str, np.ndarray]) -> str:
+    """Write object masks as ``labels/<class>`` of a committed field: THE label writer (item 1138).
+
+    Shared by Make Masks (:func:`_write_mask`) and the OPS phenotype masks
+    (:func:`spacr.ops_field_store.write_ph_labels`), so both write the same
+    groups, dtype, shards, codecs and metadata: each mask in
+    :func:`_compact_labels`'s dtype (uint16, or uint32 above 65535), renamed
+    into place whole through :meth:`PlateWriter.write_labels`, the other
+    classes and the channels of the field kept. A ``(Z, Y, X)`` mask is
+    written with axes ``zyx``.
+
+    :param writer: the writer of the store; the image of the field must be committed.
+    :param well: the well name.
+    :param field: the field number.
+    :param labels: ``{class: label image}``, all ``(Y, X)`` or all ``(Z, Y, X)``.
+    :returns: the store key of the field.
+    """
+    ranks = {int(np.ndim(mask)) for mask in labels.values()}
+    if len(ranks) > 1:
+        raise ValueError(f"field {well}/{field}: the label images mix 2-D and 3-D masks")
+    return writer.write_labels(well, field, {str(k): _compact_labels(v) for k, v in labels.items()},
+                               keep_others=True,
+                               label_axes="zyx" if ranks == {3} else None)
+
+
+def record_mask_layout(store: Any, channels: Sequence[Any], classes: Sequence[str]) -> Dict[str, Any]:
+    """Record the merged plane layout of a store whose labels a pipeline wrote (item 1138).
+
+    The ``merged_layout`` Make Masks keeps in the ``spacr`` attributes of
+    the store root (``version`` 1, ``intensity_channels``, ``mask_plane_order``,
+    ``mask_dims``), for the segmented classes among ``classes`` in
+    :data:`spacr.crops.MASK_PLANE_ORDER`. A layout already stored keeps its
+    planes; classes new to it are appended. A store whose layout names other
+    intensity channels is refused.
+
+    :param store: the ``fov.ome.zarr`` folder.
+    :param channels: the intensity channels, in plane order.
+    :param classes: the label classes the fields hold (``cell_raw`` and other
+        classes that are not segmented roles get no plane).
+    :returns: the layout stored.
+    :raises ValueError: the stored layout has other intensity channels.
+    """
+    from .crops import MASK_PLANE_ORDER
+
+    channels = [str(c) for c in channels]
+    with _ledger_lock(store):
+        from .ome_zarr import require_zarr
+
+        group = require_zarr().open_group(str(store), mode="a", zarr_format=3)
+        stored = json.loads(json.dumps(dict(group.attrs.get("spacr") or {})))
+        layout = dict(stored.get("merged_layout") or {})
+        if layout and [str(c) for c in layout.get("intensity_channels") or ()] != channels:
+            raise ValueError(f"{store}: merged_layout has intensity channels "
+                             f"{layout.get('intensity_channels')}, not {channels}; "
+                             f"write to a new store")
+        order = [str(c) for c in layout.get("mask_plane_order") or ()]
+        order += [c for c in MASK_PLANE_ORDER if c in set(classes) and c not in order]
+        layout = {"version": 1, "intensity_channels": channels, "mask_plane_order": order,
+                  "mask_dims": {c: len(channels) + i for i, c in enumerate(order)}}
+        if stored.get("merged_layout") != layout:
+            stored["merged_layout"] = layout
+            group.attrs.update({"spacr": stored})
+    return layout
 
 
 def _reopen_merged_field(writer: PlateWriter, store: Path, entry: Mapping[str, Any]) -> None:
@@ -2933,7 +3135,8 @@ def _frame_planes_count(entry: Mapping[str, Any]) -> int:
 
 
 def _write_stack_series(writer: PlateWriter, names: Sequence[str], frames: Sequence[np.ndarray],
-                        channels: Sequence[Any], *, z_planes: bool) -> str:
+                        channels: Sequence[Any], *, z_planes: bool,
+                        z_source: Optional[str] = None) -> str:
     """Write one field's frames (and raw z planes) into fov.ome.zarr and commit it (item 0aj P3).
 
     The one writer of a field with a t or z axis, as :func:`_write_stack_field`
@@ -2946,6 +3149,8 @@ def _write_stack_series(writer: PlateWriter, names: Sequence[str], frames: Seque
     :param frames: each frame ``(C, Z, Y, X)`` when ``z_planes`` else ``(C, Y, X)``.
     :param channels: the channel id of each plane.
     :param z_planes: whether the frames carry a z axis.
+    :param z_source: with ``z_planes``, where the z axis came from
+        (:data:`Z_SOURCES`, item 1138); None records ``'inferred'``.
     :returns: the field's store key.
     """
     if not names or len(names) != len(frames):
@@ -2966,6 +3171,8 @@ def _write_stack_series(writer: PlateWriter, names: Sequence[str], frames: Seque
         "image_shape": [int(v) for v in image.shape],
         "plane_sha256": _plane_hashes(image),
         "source_channels": [str(c) for c in channels]}
+    if z_planes:
+        record["z_source"] = _z_source(z_source)
     if series:
         record["frames"] = [os.path.basename(str(n)) for n in names]
     else:

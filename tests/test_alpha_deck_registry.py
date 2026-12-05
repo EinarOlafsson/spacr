@@ -139,7 +139,9 @@ def test_the_published_alpha_page_covers_the_current_registry():
     # 2026-11-25: SBS cell segmentation (1025) makes 181.
     # 2026-11-25 to 2026-12-02: 1026, 1029, 1033, 1037, 1042, 1043, 1052, 1061,
     # 1063, 1109, 1118 and 1123 make 193.
-    assert count == 193
+    # 2026-12-04: the out-of-core profile path (1159) makes 194; it joins the
+    # "Profiles over all cells" line, so the slide text is unchanged.
+    assert count == 194
     # 710: the published PDF is fetched from the pinned dataset revision.
     media_spec = importlib.util.spec_from_file_location("fetch_docs_media", ROOT / "tools/fetch_docs_media.py")
     media = importlib.util.module_from_spec(media_spec)

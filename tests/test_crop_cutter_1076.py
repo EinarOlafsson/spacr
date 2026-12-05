@@ -416,18 +416,18 @@ def test_a_crop_set_round_trips_through_the_store_and_writes_no_pictures(pooled_
     geometry = CropGeometry(box="bbox", margin=1)
     sample = [{**r, "annotate": None, "split": "train"} for r in rows]
     stored = write_crop_set(project, "set_a", sample, geometry, pooled=False)
-    assert [r["object_id"] for r in stored] == [r["object_id"] for r in rows]
+    assert [r["crop_key"] for r in stored] == [r["crop_key"] for r in rows]
     back = read_crop_set(project, "set_a")
-    assert sorted(r["object_id"] for r in back) == sorted(r["object_id"] for r in rows)
-    by_id = {r["object_id"]: r for r in back}
+    assert sorted(r["crop_key"] for r in back) == sorted(r["crop_key"] for r in rows)
+    by_id = {r["crop_key"]: r for r in back}
     for row in rows:
-        got = by_id[row["object_id"]]
+        got = by_id[row["crop_key"]]
         assert got["set_name"] == "set_a" and got["pooled"] is False and got["split"] == "train"
         assert CropGeometry.from_json(got["geometry"]) == geometry
         for column in ("crop_store", "crop_array", "offset", "height", "width", "bbox_y0"):
             assert got[column] == row[column], column
     raw = read_crops(project, rows)
-    again = read_crops(project, [by_id[r["object_id"]] for r in rows])
+    again = read_crops(project, [by_id[r["crop_key"]] for r in rows])
     for (p1, m1), (p2, m2) in zip(raw, again):
         assert np.array_equal(p1, p2) and np.array_equal(m1, m2)
     names_files = {p.relative_to(project).as_posix() for p in project.rglob("*") if p.is_file()}
@@ -435,18 +435,18 @@ def test_a_crop_set_round_trips_through_the_store_and_writes_no_pictures(pooled_
     assert not new, new
     assert not any(f.endswith((".png", ".npy")) or "png_list" in f for f in names_files)
 
-    first = rows[0]["object_id"]
+    first = rows[0]["crop_key"]
     assert annotate_crop_set(project, "set_a", {first: 7}) == 1
-    assert {r["object_id"]: r["annotate"] for r in read_crop_set(project, "set_a")}[first] == 7
+    assert {r["crop_key"]: r["annotate"] for r in read_crop_set(project, "set_a")}[first] == 7
 
     pooled = write_crop_set(project, "train_b", sample, geometry, pooled=True)
     assert all(str(r["crop_store"]).startswith("datasets/") for r in pooled)
     assert (project / "datasets" / "train_b.ome.zarr").is_dir()
     assert crop_set_names(project) == ["set_a", "train_b"]
-    stored_rows = {r["object_id"]: r for r in read_crop_set(project, "train_b")}
-    for (p1, _m1), (p2, _m2) in zip(raw, read_crops(project, [stored_rows[r["object_id"]] for r in rows])):
+    stored_rows = {r["crop_key"]: r for r in read_crop_set(project, "train_b")}
+    for (p1, _m1), (p2, _m2) in zip(raw, read_crops(project, [stored_rows[r["crop_key"]] for r in rows])):
         assert np.array_equal(p1, p2)
-    assert {r["object_id"]: r["annotate"] for r in read_crop_set(project, "set_a")}[first] == 7
+    assert {r["crop_key"]: r["annotate"] for r in read_crop_set(project, "set_a")}[first] == 7
 
     write_crop_set(project, "set_a", sample[:1], geometry, pooled=False)       # replaces, keeps train_b
     assert len(read_crop_set(project, "set_a")) == 1 and len(read_crop_set(project, "train_b")) == len(rows)
@@ -487,7 +487,7 @@ def test_rewriting_a_set_drops_the_wells_it_no_longer_has(pooled_project):
     a02 = [r for r in rows if r["well"] == "A02"]
     write_crop_set(project, "moving", a02, geometry)
     back = read_crop_set(project, "moving")
-    assert sorted(r["object_id"] for r in back) == sorted(r["object_id"] for r in a02)
+    assert sorted(r["crop_key"] for r in back) == sorted(r["crop_key"] for r in a02)
     assert {r["well"] for r in back} == {"A02"}
 
 

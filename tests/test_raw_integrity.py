@@ -139,3 +139,33 @@ def test_a_100k_file_preflight_is_fast(tmp_path):
     started = time.perf_counter()
     assert check_raw_files(paths) == []
     assert time.perf_counter() - started < 20
+
+
+def test_a_small_but_complete_compressed_tile_is_not_refused(tmp_path):
+    """A compressed TIFF of an empty field is far below the median size but whole."""
+    rng = np.random.default_rng(1140)
+    paths = []
+    for i in range(8):
+        image = (np.full((128, 128), 100, np.uint16) if i == 3
+                 else rng.integers(0, 4000, (128, 128)).astype(np.uint16))
+        path = tmp_path / f"20X_A1_DAPI_Site-{i}.tif"
+        tifffile.imwrite(path, image, compression="zlib")
+        paths.append(str(path))
+    sizes = sorted(len(open(p, "rb").read()) for p in paths)
+    assert sizes[0] < 0.5 * sizes[len(sizes) // 2]
+    assert check_raw_files(paths) == []
+    data = open(paths[5], "rb").read()
+    _truncate(paths[5], len(data) // 3)
+    assert [(p.kind, p.path) for p in check_raw_files(paths)] == [("size_outlier", paths[5])]
+
+
+def test_resource_exhaustion_is_not_called_a_damaged_file():
+    import errno
+
+    def exhausted():
+        raise OSError(errno.EMFILE, "too many open files")
+
+    with pytest.raises(OSError) as caught:
+        strict_tiff_read("x.tif", exhausted)
+    assert not isinstance(caught.value, RawIntegrityError)
+    assert caught.value.errno == errno.EMFILE

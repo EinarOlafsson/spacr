@@ -77,7 +77,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_single_read_quality": 0.03,
     "ops_ph_channels": "DAPI,GFP,A594,AF750",
     "ops_ph_image_format": "ome-zarr",
-    "ops_ph_store_layout": "split",
     "ops_ph_merged_export": False,
     "ome_zarr_ngff_version": "0.6",
     "ome_zarr_store_registration": False,
@@ -289,7 +288,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_nucleus_first_bleed_curve": "fit",
     "ops_nucleus_first_max_bleed": 0.5,
     "ops_nucleus_first_min_reads": 1.0,
-    "ops_ring_owner": True,
+    "ops_ring_owner": False,
     "ops_ring_margin_px": 2.0,
     "ops_ring_min_px": 3.0,
     "ops_ring_max_px": 7.0,
@@ -433,6 +432,8 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_profile_nuisance": [],
     "ops_profile_nuisance_fit": "controls",
     "ops_profile_phase_filter": None,
+    "ops_profile_out_of_core": False,
+    "ops_profile_scratch_dir": None,
     "ops_profile_active_filter": None,
     "ops_profile_cell_state": None,
     "ops_profile_gene_universe": None,
@@ -530,6 +531,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_consensus_min_cooc": 0.0,
     "ops_consensus_force_genes": True,
     "ops_consensus_min_stability": 0.5,
+    "ops_consensus_resolution": None,
     "ops_consensus_match_count": True,
     "ops_consensus_guides": None,
     "ops_consensus_space": 'hybrid',
@@ -798,7 +800,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_single_read_quality": (float, int),
     "ops_ph_channels": str,
     "ops_ph_image_format": str,
-    "ops_ph_store_layout": str,
     "ops_ph_merged_export": bool,
     "ome_zarr_ngff_version": str,
     "ome_zarr_store_registration": bool,
@@ -1142,6 +1143,8 @@ OPS_TYPES: Dict[str, object] = {
     "ops_profile_nuisance": (list, str, type(None)),
     "ops_profile_nuisance_fit": str,
     "ops_profile_phase_filter": (str, type(None)),
+    "ops_profile_out_of_core": bool,
+    "ops_profile_scratch_dir": (str, type(None)),
     "ops_profile_active_filter": (dict, type(None)),
     "ops_profile_cell_state": (str, list, type(None)),
     "ops_profile_gene_universe": (str, list, type(None)),
@@ -1239,6 +1242,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_consensus_min_cooc": (float, int),
     "ops_consensus_force_genes": bool,
     "ops_consensus_min_stability": (float, int),
+    "ops_consensus_resolution": (float, int, str, type(None)),
     "ops_consensus_match_count": bool,
     "ops_consensus_guides": (str, type(None)),
     "ops_consensus_space": str,
@@ -1590,7 +1594,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_compare_control_seed",
     ],
     "Phenotype segmentation": [
-        "ops_ph_channels", "ops_ph_image_format", "ops_ph_store_layout",
+        "ops_ph_channels", "ops_ph_image_format",
         "ops_ph_merged_export", "ome_zarr_ngff_version",
         "ops_ph_cell_channel", "ops_ph_nucleus_model",
         "ops_ph_cell_model", "ops_ph_nucleus_diameter",
@@ -1757,7 +1761,9 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_profile_nuisance", "ops_profile_nuisance_fit", "ops_profile_phase_filter",
         "ops_profile_active_filter", "ops_profile_cell_state",
         "ops_profile_gene_universe", "ops_profile_space", "ops_fusion_blocks",
-        "ops_reference_dir",
+    ],
+    "Profile run: large plates": [
+        "ops_profile_out_of_core", "ops_profile_scratch_dir",
     ],
     "Energy-distance test": [
         "ops_etest", "ops_etest_cells", "ops_etest_metric",
@@ -1793,6 +1799,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_consensus_k", "ops_consensus_k_ratio", "ops_consensus_method",
         "ops_consensus_min_cooc", "ops_consensus_force_genes",
         "ops_consensus_min_stability", "ops_consensus_match_count",
+        "ops_consensus_resolution",
     ],
     "Consensus inputs": [
         "ops_consensus_guides", "ops_consensus_space", "ops_consensus_mode",
@@ -1858,7 +1865,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Reference evaluation": [
         "ops_eval_references", "ops_eval_split", "ops_eval_null_size",
         "ops_eval_heldout_folds", "ops_eval_decoys", "ops_eval_time_split",
-        "ops_eval_covariates",
+        "ops_eval_covariates", "ops_reference_dir",
     ],
 }
 
@@ -2204,15 +2211,15 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "beside measurements.db. Default None. Alpha.",
     "ops_store_raw_masks":
         "(bool) - Keep the nucleus and cell masks as segmentation made them, "
-        "before nuclei and cells are paired, so the pairing and the object "
-        "numbering can be redone later without segmenting again. Phenotype "
+        "before nuclei and cells are paired, so pairing and object "
+        "numbering can be redone without segmenting again. Phenotype "
         "fields gain nuclei_raw and cells_raw labels in phenotype_masks; "
         "each sequencing window is kept in sbs_masks/<plate>.ome.zarr beside "
         "measurements.db. Adds about 3 GB per well on the Funk plates "
         "(2.3 MB per phenotype field, 0.4 MB per sequencing window). "
         "Default True since settings schema 1005 (item 1139: the seam "
         "rescue pairs a moved cell with the raw nucleus the pairing "
-        "dropped); files stamped before keep False.",
+        "dropped); older files keep False.",
     "ops_window_overlap":
         "(int) - How far the segmentation windows overlap each other, in "
         "pixels. A nucleus is only numbered once if at least one window saw "
@@ -2237,24 +2244,16 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "Default True.",
     "ops_ph_image_format":
         "(str) - Format for phenotype masks and merged field images. "
-        "ome-zarr keeps the images and named label masks in plate stores; "
-        "npz keeps the legacy files. Saved settings from before schema 949 "
-        "retain npz. Default ome-zarr. Alpha.",
-    "ops_ph_store_layout":
-        "(str) - Where the phenotype images and masks of a plate are kept. "
-        "'split' (the default) keeps one store per well and a separate "
-        "merged folder, as every earlier run did. 'plate' keeps one store "
-        "(fov.ome.zarr) for the whole plate, with the masks as label sets "
-        "inside it; choose it to try the plate store. Saved settings from before schema 1001 "
-        "retain split, and ops_ph_image_format 'npz' always uses split. "
-        "Alpha.",
+        "ome-zarr keeps the images of each field and its masks (labels nucleus, "
+        "cell, ...) in the fov.ome.zarr of the run, laid out as Make Masks lays "
+        "out its fields; npz keeps the legacy files. Saved settings from "
+        "before schema 949 retain npz. Default ome-zarr. Alpha.",
     "ops_ph_merged_export":
-        "(bool) - With ops_ph_store_layout 'plate', also write the merged "
-        "folder of field images from the plate store, for tools that read "
-        "it. Off by default, because the plate store already holds the same "
-        "pixels. It has no effect with the 'split' layout, which always "
-        "writes the merged folder. Saved settings from before schema 1001 "
-        "retain True. Alpha.",
+        "(bool) - Also write the merged folder of field images from the "
+        "fov.ome.zarr of the run, for tools that read it. Off by default, because "
+        "the store already holds the same pixels. A well segmented before "
+        "schema 1153 in the older per-well layout always writes the merged "
+        "folder. Saved settings from before schema 1001 retain True. Alpha.",
     "ome_zarr_upgrade_link":
         "(bool) - How the OME-Zarr 0.5 to 0.6 converter (Convert, Upgrade "
         "OME-Zarr) puts the pixel chunks into the new store: True hard-links "
@@ -3166,6 +3165,21 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "cell_cycle_stage (for example G1), taken after the cell-cycle phase "
         "has joined its stages to the cell table; a stratified profile, not a "
         "regression. Default None (all cells). Alpha.",
+    "ops_profile_out_of_core":
+        "(bool) - Profile a large plate without holding its features in "
+        "memory: every filtered well is written to a file in "
+        "ops_profile_scratch_dir and read back a block of rows at a time, "
+        "and the PCA, TVN and trimmed means work on one embedding kept as a "
+        "file in the same folder. The profiles are identical to the "
+        "in-memory run; the memory needed drops to the PCA fit, the control "
+        "cells and the cell labels (2.2 million cells: well under 40 GB "
+        "instead of about 55 GB). Default False. Alpha.",
+    "ops_profile_scratch_dir":
+        "(str or None) - The folder ops_profile_out_of_core writes the "
+        "filtered wells and the cell embedding to (new subfolders, deleted "
+        "at the end); it needs room for cells x (features + PCs) x 4 bytes. "
+        "Put it on a large local "
+        "disk. None uses the system temporary folder. Default None. Alpha.",
     "ops_profile_nuisance_fit":
         "(str) - Which cells the nuisance slopes are fitted on: 'controls' "
         "(the non-targeting cells, so a gene effect is never removed) or "
@@ -3376,6 +3390,16 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(float) - The stability below which a gene is left unassigned when "
         "ops_consensus_force_genes is off. Every gene's stability is written "
         "to consensus_partition.csv either way. Default 0.5. Alpha.",
+    "ops_consensus_resolution":
+        "(float, 'auto' or None) - A fixed Leiden resolution for every "
+        "consensus bootstrap (profile mode). Empty (default) bisects each "
+        "bootstrap's own resolution to the target count. A number runs Leiden "
+        "at that resolution with the usual seeds and skips the bisection; "
+        "'auto' bisects once on the full, non-resampled profile (seed 42) "
+        "and reuses that resolution for every bootstrap and replicate, as "
+        "design D A1c. The runs table records resolution and "
+        "resolution_mode ('fixed' or 'matched'). Pairs mode ignores it. "
+        "Default None. Alpha.",
     "ops_consensus_match_count":
         "(bool) - Split or merge the consensus partition to exactly the "
         "target count when it is more than 10 % off (largest cluster split "
@@ -4181,8 +4205,10 @@ OPS_TOOLTIPS: Dict[str, str] = {
         " nucleus. Admitted reads vote as reads at the footprint edge. Needs "
         "ops_read_assignment 'nucleus_reach' and the SBS cells unless "
         "ops_ring_require_cell_label is False; otherwise the run decodes "
-        "without it and says so. Settings saved before schema 998 keep it off. "
-        "Default True. Alpha.",
+        "without it and says so. Off is the default since 1152: the "
+        "sweep arm without ring ownership won on every error measure. On = "
+        "the earlier behaviour (settings saved before 1152 and from 998 on "
+        "keep it on). Default False. Alpha.",
     "ops_ring_margin_px":
         "(float) - Higher admits fewer ring reads: how much farther, in "
         "pixels, the next-nearest nucleus must be than the nucleus a ring "

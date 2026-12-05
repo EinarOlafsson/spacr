@@ -1,0 +1,157 @@
+================================================================================
+A LARGE PLATE IS PROFILED WITHOUT HOLDING ITS FEATURES IN MEMORY (OUT-OF-CORE CELLS_TO_PROFILES)
+================================================================================
+
+Lifecycle: new
+Status:    done (alpha, default OFF; built 2026-12-04 on branch ws-1159 from nightly 411d61219d)
+Requested: 2026-12-04 — P2 scale bug: "spacr.ops_tvn.cells_to_profiles (and the clean step before it) needs a documented out-of-core path. A 2.2 M-cell plate needs ~55-72 GB RAM because clean, per-well centre-scale, pooled 100k-cell PCA and TVN are fitted on all cells in memory." Reference: Paper's s13c disk-backed script (Home), /media/carruthers/mnt2/spacr/evidence/oocore_1159/REFERENCE.md
+Owner:     WS "spacr work"
+
+--------------------------------------------------------------------------------
+WHAT THE STATE IS
+--------------------------------------------------------------------------------
+
+BUILT (spacr/ops_tvn.py):
+  clean_cell_features(values, *, columns, max_nan=0.05, out_dir, column_block="auto", row_block=65536, dtype,
+                      rule="s13c", memory_gb=None)
+        THE one clean for the in-memory and out-of-core paths. Over all cells of all wells: missing share per
+        column (integer counts, a block of rows at a time) < max_nan; then a column block at a time (wells
+        row-stacked in order) fill and constant-drop; write the kept columns well by well. out_dir None ->
+        arrays; a folder -> clean_<i>.npy memmaps. Inputs: arrays, memmaps or any reader with .shape and 2-D
+        slice indexing (h5py, zarr); never written.
+        rule 's13c' (DEFAULT, the identity reference = Paper's s13c script): missing = NaN only; fill =
+        np.nanmedian of the block; keep = sd > 0 with sd taken per column exactly as s13c's line
+        `sd[j0:j0 + len(js)] = [B[:, j].std() for j in range(B.shape[1])]` (float32 1-D std of each filled
+        column; a column holding inf gets a NaN SD and is dropped). A 1-D column reduction does not depend on
+        the block width (checked: equal for widths 1/7/64/128 and for a contiguous copy), so cols_kept does
+        not depend on column_block; the width sets only memory and passes (s13c uses 64).
+        column_block='auto' (DEFAULT since Paper's Home pilot 2026-12-04: 1.66 M cells x ~2,900 columns,
+        row-major .npy on an HDD, ~6 min per column block x 43 blocks of 64 = ~4 h): clean_column_width()
+        picks the widest block with cells x width x 9 B (stacked block 4 + one well's read 4 + mask 1)
+        within memory_gb (default 0.5 x (MemAvailable - 8 GB), floor 0.5 GB), clamped to [1, screened
+        columns]. Record: column_block, column_passes, memory_gb. ON A ROW-MAJOR FILE THE CLEAN READS THE
+        WHOLE FILE 2 + ceil(columns / width) TIMES (missing count, one per column block, write). Identity
+        holds for any width (nanmedian and the 1-D std are per column; test: widths 1/7/64/512/auto give
+        identical arrays and cols_kept). Chosen over a transposing pass to a column-major scratch file:
+        the wide block is exact with no extra code path and no second copy of the features on disk (the
+        transpose would need one more full write and cells x columns x 4 B of scratch); with 2.2 M cells
+        and ~20 GB of budget the clean is 2 + ceil(2900/1000) = 5 reads.
+        rule 'finite' (option): missing = NaN or inf; fill = np.median of finite values; drop when all finite
+        values are equal (= float64 sd 0 exactly; no summation order).
+  cells_to_profiles(..., out_of_core=None, scratch_dir=None, clean=False, clean_max_nan=0.05,
+                    clean_rule="s13c", clean_column_block="auto", clean_memory_gb=None)
+        out_of_core None = automatic (any input that is not an in-memory ndarray). Out of core:
+        _profile_embedding_streamed reads the wells (never writes them), takes the same pooled sample, fits
+        the same PCA, centre-scales each 50,000-row block by the well's batch_mean_sd statistics into a
+        temporary copy and projects it into ONE preallocated float32 embedding; tvn_on_controls(block=50000)
+        then works in place on it (the control-PCA rotation is written into the embedding's own buffer);
+        the gene_trim trimmed means read the embedding directly (_trimmed_means(values=, rows=)), no per-cell
+        DataFrame. Memmap reads go through _PageDropping (MADV_DONTNEED after each read; never for mode 'c')
+        so the mapped pages do not stay in ru_maxrss. info["mode"] = 'in_memory' | 'out_of_core';
+        info["clean"] = the clean record when clean=True. The clean scratch subfolder is deleted at the end.
+  tvn_on_controls(..., block=None)       block = rows at a time, in place; None = unchanged whole-array code.
+  _row_scaler / _transform_rows / _row_blocks   helpers; _scale_rows is now _row_scaler(...)(values).
+  PROFILE_PCA_SAMPLE (100000), PROFILE_PROJECT_ROWS (50000): named constants, same values as before.
+  profile_cell_tables: settings ops_profile_out_of_core (bool, False) and ops_profile_scratch_dir (None ->
+        system temp): every filtered well is np.save'd to a new folder under the scratch dir, reopened r+ (the
+        nuisance regression still works in place), profiled out of core; folder deleted at the end.
+        ALPHA_FEATURES[1159]; group "Profile run".
+
+IDENTITY (tests/test_out_of_core_profiles_1159.py; synthetic 3 wells x 12-13k cells x 200 features with
+columns > 5 % NaN, scattered NaN, inf, two constant columns, 24 NT guides; recipe {pca brieflow, tvn brieflow,
+agg gene_trim, nt pseudo}, whiten_epsilon 0, min_cells 10):
+  * out of core (memmaps + clean=True) == in memory (arrays + clean=True): genes and guides max abs diff 0 and
+    equal content md5 (hash_pandas_object); input .npy file md5s unchanged; scratch emptied;
+  * pre-cleaned memmaps == arrays; out_of_core=True on arrays == arrays;
+  * c0/spacr-TVN, epsilon 3, and agg gene/nt barcode recipes identical too;
+  * tvn_on_controls(block=1234) == block=None for both rotations, float32 eps 0 and float64 eps 3;
+  * the IN-MEMORY path equals the pre-change module (git show 411d61219d:spacr/ops_tvn.py imported as
+    spacr._ops_tvn_pre_1159_reference) for three recipes: diff 0 + md5.
+  Why identity holds: every out-of-core step is either element-wise (same arithmetic per element whatever
+  the block), a reduction made by the very same call on the same values (batch_mean_sd chunk 16384,
+  _column_mean_sd, StandardScaler fit on the same control rows, the PCA fit on the same sample), or a BLAS
+  matrix product whose rows do not depend on the other rows in the call (checked: sgemm/dgemm chunked vs
+  whole, 1 and 4 OpenBLAS threads, diff 0; the existing in-memory path already projects in 50,000-row chunks).
+
+PEAK RAM:
+  test: per extra cell, tracemalloc (PCA fit cut to 2,000 rows so the fixed fit cost does not hide the slope):
+        in memory 1,239 B/cell, out of core 393 B/cell (300 float32 features = 1,200 B/cell).
+  bench (sched, 1 thread; /media/carruthers/mnt2/spacr/evidence/oocore_1159/bench_1159.py, results in
+        bench_results.jsonl there): see the item report / BENCH lines below.
+  pilot (3 x 20k cells x 500 features, all cells in the PCA sample): same md5 both paths; in memory maxrss
+        0.87 GB / RssAnon 0.77 GB, out of core maxrss 0.75 GB / RssAnon 0.64 GB.
+  3 x 100k and 3 x 200k cells x 500 features (sched job 5915, 1 thread, clean=True, column_block 'auto';
+  identical genes/guides md5 between modes at both sizes; RssAnon = anonymous memory sampled every 50 ms):
+        cells   mode         maxrss   peak RssAnon  wall
+        300k    in memory    2.01 GB  1.87 GB       24 s
+        300k    out of core  1.41 GB  1.32 GB       25 s
+        600k    in memory    3.82 GB  3.73 GB       42 s
+        600k    out of core  2.62 GB  2.51 GB       37 s
+  Per extra cell: in memory 6.2 kB, out of core 4.0 kB. The out-of-core slope here is the CLEAN, not the
+  embedding: 'auto' had room for all 498 columns in one block (cells x 498 x 9 B = 4.5 kB/cell), so the
+  clean held the plate once. On a real plate the clean is capped by its budget (memory_gb; default
+  0.5 x (MemAvailable - 8 GB)), and the rest of the path costs about the embedding.
+  Extrapolation to 2,211,265 cells x 2,701 features, 1,213 PCs, epsilon 0, out of core:
+        embedding 2.21 M x 1213 x 4 B = 10.7 GB, held once (rotation written into its buffer)
+        + labels/metadata ~0.3 kB/cell (test slope less the embedding) = ~0.6 GB
+        + projection block, control-row copies, CORAL chunks ~2-3 GB
+        PCA fit on 100k x 2,701 (before the embedding exists) ~4-5 GB
+        => cells_to_profiles after the clean: ~14-16 GB.
+        The clean peaks at its budget: clean_memory_gb=20 gives width ~1,000, 3 column passes, ~20 GB.
+        => total peak = max(clean budget, ~15 GB): under 40 GB with clean_memory_gb <= ~35 (the default
+        budget on WS with ~80 GB available is ~36 GB, so pass clean_memory_gb explicitly on a shared box).
+  In memory for comparison: ~55 GB (REFERENCE.md); the in-memory slope here, scaled, agrees.
+
+EMBEDDING ON DISK (maintainer scope extension, 2026-12-04): with out_of_core and scratch_dir the cells x PCs
+embedding is a float32 .npy memmap in a new scratch subfolder (embedding.npy; embedding64.npy while the TVN
+runs at epsilon > 0, embedding32.npy for the trimmed means), deleted at the end. The streamed projection
+writes it block by block; tvn_on_controls(block=) fits on the control-row copies (x[control], x[reference]:
+the same arrays, so np.cov / StandardScaler / PCA see the same values in the same order -> identical) and
+applies the scaling, rotation (into the memmap's own buffer) and CORAL in place, a row block at a time;
+the gene_trim means gather each group's rows through _PageDropping. Every block write/read is followed by
+MADV_DONTNEED, so neither anonymous memory nor the mapped pages grow with cells x PCs. info
+["embedding_on_disk"]. profile_cell_tables passes its scratch folder, so the setting path does it too.
+Tests: the scratch_dir runs (recipes brieflow/gene_trim eps 0, eps 3, c0/spacr, gene/barcode, keep_cells)
+are bit-identical to in-memory and leave the scratch folder empty.
+MEMMAP_BENCH_PLACEHOLDER
+
+--------------------------------------------------------------------------------
+WHY IT MATTERS
+--------------------------------------------------------------------------------
+
+The all-genes plate A run (2,211,265 cells x 2,701 features) needs ~55 GB in memory; the WS box is shared
+(110 GB freeze) and Home runs it beside other work. Paper's s13c script did it disk-backed by hand; spaCR now
+offers it natively, documented and tested identical.
+
+--------------------------------------------------------------------------------
+WHAT TO DO
+--------------------------------------------------------------------------------
+
+Done. Remaining: Paper confirms identity on Home on plate A A1-A3 against REFERENCE.md (command in the item
+report: run the landed cells_to_profiles out of core with clean=True on the s13c per-well memmaps and compare
+the content md5s e8a37df8ac3fce9ece078e3937461587 / f37d03d0d96e3694cb1de0084ae14700). If cols_kept is not
+2701 the clean differs from s13c's (see DELIBERATELY NOT DONE).
+
+--------------------------------------------------------------------------------
+HOW TO KNOW IT WORKED
+--------------------------------------------------------------------------------
+
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 python -m pytest -q tests/test_out_of_core_profiles_1159.py
+-> 12 passed.
+
+--------------------------------------------------------------------------------
+DELIBERATELY NOT DONE
+--------------------------------------------------------------------------------
+
+* tvn_in_memory / _in_memory_embedding keep their own screen (finite share >= 1 - max_nonfinite, i.e. "<= 5 %",
+  where this clean keeps "< 5 %"); folding them into clean_cell_features would change tvn_in_memory output at
+  the threshold and copy the matrix once more. Same fill rule (median of the finite values) and same
+  constant rule (float64 sd 0) otherwise.
+* The clean default follows s13c's sd line as Paper quoted it (s13c itself is on Home only); cols_kept 2701 on
+  plate A confirms it.
+* The median aggregations (agg 'gene'/'guide') still build the per-cell DataFrame out of core (identical, no
+  memory saving); only gene_trim reads the embedding directly.
+* whiten_epsilon > 0 runs the TVN in float64 on both paths, so out of core the embedding counts twice.
+* well_statistics 'legacy' is refused out of core (it scales the wells in place with scikit-learn).
+* Translations: the two new tooltips and the docs section are English only (translations on hold since
+  2026-11-24); debt for the i18n catalogs.

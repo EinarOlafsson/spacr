@@ -5,6 +5,8 @@ import shutil
 
 import numpy as np
 import pandas as pd
+
+from spacr.crop_store import legacy_crop_frame  # noqa: E402
 import pytest
 
 from spacr.crop_store import CropPoolWriter, cut_crops
@@ -29,7 +31,8 @@ def native_project(tmp_path):
             rows.append(row)
     database = tmp_path / "measurements" / "measurements.db"
     database.parent.mkdir()
-    write_database(pd.DataFrame(rows), database, "ssCell_Crops",
+    # The legacy mirror keeps its legacy shape (item 1148), as _write_crop_index writes it.
+    write_database(legacy_crop_frame(pd.DataFrame(rows)), database, "ssCell_Crops",
                    if_exists="fail", canonicalise=False)
     return tmp_path, database, rows
 
@@ -60,7 +63,7 @@ def test_native_crop_plan_and_duplicate_order_preserve_dtype(native_project):
     plan = plan_crops(CropQuery(path=str(database), where="object_label = 2", limit=0))
     assert plan._source.kind == "ome-zarr"
     assert plan.matched == plan.selected == plan.count == 2
-    assert [row["object_id"] for row in plan.rows] == [rows[1]["object_id"], rows[3]["object_id"]]
+    assert [row["object_id"] for row in plan.rows] == [rows[1]["crop_key"], rows[3]["crop_key"]]
     assert object_classes(str(database)) == ("cell",)
     assert plates(str(database)) == ("plate1",)
     requested = (plan.rows[1], plan.rows[0], plan.rows[1])
@@ -166,7 +169,8 @@ def training_project(tmp_path):
             rows.append(row)
     database = root / "measurements" / "measurements.db"
     database.parent.mkdir()
-    write_database(pd.DataFrame(rows), database, "ssCell_Crops",
+    # The legacy mirror keeps its legacy shape (item 1148), as _write_crop_index writes it.
+    write_database(legacy_crop_frame(pd.DataFrame(rows)), database, "ssCell_Crops",
                    if_exists="fail", canonicalise=False)
     return root, database, rows
 
@@ -201,8 +205,8 @@ def test_real_generation_loaders_and_cv_use_one_native_index(native_training_dat
     classes = ["annotate_1", "annotate_2"]
     frame = read_table(dataset / "crop_index.csv", canonicalise=False, report=None)
     assert len(frame) == len(rows) == 8
-    assert frame["object_id"].tolist() == list(dict.fromkeys(frame["object_id"]))
-    assert set(frame["object_id"]) == {row["object_id"] for row in rows}
+    assert frame["crop_key"].tolist() == list(dict.fromkeys(frame["crop_key"]))
+    assert set(frame["crop_key"]) == {row["crop_key"] for row in rows}
     assert all(not Path(value).is_absolute() for value in frame["source"])
     assert not list(dataset.rglob("*.png"))
     assert not list(dataset.rglob("*.omecrop"))
@@ -273,7 +277,7 @@ def test_native_index_preserves_duplicates_and_relocates_with_project(native_tra
     write_table(selected, index, canonicalise=False, index=False)
     original = spacrDataset(str(dataset / "train"), ["annotate_1", "annotate_2"], shuffle=False)
     expected = [reference.raw() for reference in original.filenames]
-    assert [reference.row["object_id"] for reference in original.filenames] == selected["object_id"].tolist()
+    assert [reference.row["crop_key"] for reference in original.filenames] == selected["crop_key"].tolist()
     relative = dataset.relative_to(root)
     moved = tmp_path / "moved"
     shutil.move(str(root), moved)

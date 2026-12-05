@@ -1,8 +1,11 @@
-"""Item 1077 S3: ph_segment and ph_measure on the one-store-per-plate layout.
+"""Items 1077 S3 and 1138: ph_segment and ph_measure with the masks inside the image field.
 
-The same small synthetic plate is run in the old ``split`` layout and in the
-new ``plate`` layout; masks and measurement tables must be identical. A run
-killed in the middle of a well resumes from the ledger.
+The same small synthetic plate is run with the masks as ``site-<n>.npz``
+files (``ops_ph_image_format='npz'``, the older split layout) and as labels
+of the image field in ``fov.ome.zarr`` (item 1138, every new run); masks
+and measurement tables must be identical. A run killed in the middle of a
+well resumes field by field, and a well started in the split layout keeps
+its finished fields there.
 """
 from __future__ import annotations
 
@@ -33,8 +36,8 @@ def _tiles(tmp_path):
 
 def _settings(layout):
     settings = dict(cover.SETTINGS, ops_store_raw_masks=True)
-    if layout is not None:
-        settings["ops_ph_store_layout"] = layout
+    if layout == "split":
+        settings["ops_ph_image_format"] = "npz"
     return settings
 
 
@@ -63,23 +66,38 @@ def _masks(root, settings, well):
 def runs(tmp_path, monkeypatch):
     index = _tiles(tmp_path)
     out = {}
-    for name, layout in (("split", None), ("plate", "plate")):
+    for name, layout in (("split", "split"), ("plate", None)):
         settings = _settings(layout)
         root = tmp_path / name
         out[name] = (root, settings, _run(str(root), index, settings, monkeypatch))
     return out, index
 
 
-def test_plate_layout_writes_one_store_and_no_well_mask_store(runs):
+def test_masks_are_labels_of_the_image_field(runs):
+    """Item 1138: one store, the masks under Make Masks class names in each field, no well mask store."""
+    import json
+
     out, _index = runs
     root, settings, _ = out["plate"]
-    assert os.path.isfile(os.path.join(root, "fov.ome.zarr", "zarr.json"))
+    store = root / "fov.ome.zarr"
+    assert os.path.isfile(store / "zarr.json")
     for well in WELLS:
         assert not [n for n in os.listdir(root / well / "phenotype_masks")
-                    if n.endswith(".ome.zarr")]
-        assert sorted(ops_engine._ph_mask_paths(str(root), cover.PLATE, well,
-                                                settings)) == list(SITES)
-    assert field_store.detect_layout(str(root), cover.PLATE, "A1", settings) == "plate"
+                    if n.endswith(".ome.zarr") or n.endswith(".npz")]
+        paths = ops_engine._ph_mask_paths(str(root), cover.PLATE, well, settings)
+        assert sorted(paths) == list(SITES)
+        for path in paths.values():
+            labels = sorted(n for n in os.listdir(os.path.join(path, "labels"))
+                            if os.path.isdir(os.path.join(path, "labels", n))
+                            and not n.startswith("."))
+            assert labels == ["cell", "cell_raw", "nucleus", "nucleus_raw"]
+            assert os.path.isfile(os.path.join(path, "0", "zarr.json"))
+    assert field_store.detect_layout(str(root), cover.PLATE, "A1", settings) == "field"
+    attrs = json.loads((store / "zarr.json").read_text())["attributes"]["spacr"]
+    assert attrs["merged_layout"]["mask_plane_order"] == ["cell", "nucleus"]
+    assert set(attrs["cellpose_models"]) == {"cell", "nucleus"}
+    assert set(attrs["ph_segment"]["wells"]) == set(WELLS)
+    assert "label_sets" not in attrs and "layout" not in attrs
     split_root, split_settings, _ = out["split"]
     assert field_store.detect_layout(str(split_root), cover.PLATE, "A1",
                                      split_settings) == "split"
@@ -126,18 +144,26 @@ def test_acquired_planes_are_in_the_store_and_read_back_equal(runs):
             assert stored.dtype == tiles.dtype and np.array_equal(stored, tiles)
 
 
-def test_the_layout_decides_only_through_the_setting(tmp_path, monkeypatch):
+def test_a_split_well_keeps_its_fields_and_adds_new_ones_as_field_labels(tmp_path, monkeypatch):
+    """Item 1138: a run started in the split layout resumes; finished fields stay where they are."""
     index = _tiles(tmp_path)
-    _run(str(tmp_path / "default"), index, _settings(None), monkeypatch, wells=("A1",))
-    assert not os.path.exists(tmp_path / "default" / "fov.ome.zarr")
-    _run(str(tmp_path / "split"), index, _settings("split"), monkeypatch, wells=("A1",))
-    assert not os.path.exists(tmp_path / "split" / "fov.ome.zarr")
+    root = str(tmp_path / "mixed")
+    split = dict(_settings("split"), ops_ph_sites=[0])
+    _run(root, index, split, monkeypatch, wells=("A1",))
+    npz = os.path.join(root, "A1", "phenotype_masks", "site-0.npz")
+    assert os.path.isfile(npz)
+    before = os.stat(npz).st_mtime_ns
+    _run(root, index, _settings(None), monkeypatch, wells=("A1",))
+    paths = ops_engine._ph_mask_paths(root, cover.PLATE, "A1", _settings(None))
+    assert sorted(paths) == list(SITES)
+    assert paths[0] == npz and os.stat(npz).st_mtime_ns == before
+    assert all("fov.ome.zarr" in paths[s] for s in SITES[1:])
 
 
-def test_resume_after_a_kill_on_the_plate_layout(tmp_path, monkeypatch, runs):
+def test_resume_after_a_kill_on_the_field_layout(tmp_path, monkeypatch, runs):
     out, index = runs
     whole_root, whole_settings, _ = out["plate"]
-    settings = _settings("plate")
+    settings = _settings(None)
     root = str(tmp_path / "killed")
     real = ops_engine._ph_segment_field
     calls = {"n": 0}
@@ -174,10 +200,10 @@ def test_resume_after_a_kill_on_the_plate_layout(tmp_path, monkeypatch, runs):
             pd.read_parquet(ops_engine._ph_cells_path(root, well)))
 
 
-def test_changed_options_are_refused_on_the_plate_layout(tmp_path, monkeypatch):
+def test_changed_options_are_refused_on_the_field_layout(tmp_path, monkeypatch):
     index = _tiles(tmp_path)
     root = str(tmp_path / "r")
-    _run(root, index, _settings("plate"), monkeypatch, wells=("A1",))
+    _run(root, index, _settings(None), monkeypatch, wells=("A1",))
     with pytest.raises(ValueError):
-        _run(root, index, dict(_settings("plate"), ops_ph_downsample=2), monkeypatch,
+        _run(root, index, dict(_settings(None), ops_ph_downsample=2), monkeypatch,
              wells=("A1",))

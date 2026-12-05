@@ -221,8 +221,8 @@ def test_the_engine_reads_every_setting_the_panel_offers(declared):
                                ops_cell_cycle, ops_maxproj, ops_cluster_search,
                                ops_auto_genotype))
     source += inspect.getsource(ome_zarr_convert.upgrade_ngff)
-    # 1077: the phenotype phases hand the store layout to ops_field_store,
-    # which reads ops_ph_store_layout there.
+    # 1077/1138: the phenotype phases hand the mask store to ops_field_store,
+    # which reads ops_ph_image_format there.
     from spacr import ops_field_store
     source += inspect.getsource(ops_field_store)
     # 1053: run_ops checks the settings stamp with settings.check_settings_stamp,

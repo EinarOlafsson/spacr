@@ -1,8 +1,9 @@
 """Item 1075: cpg_cropped writes its sites through PlateWriter and its index to the store.
 
-With ``ops_ph_store_layout='plate'`` the sites land in ``fov.ome.zarr`` and the
-index and missing-file list in the run's spaCR store (no npz, no csv); the
-default still writes the old files.
+By default (item 1138 retired ``ops_ph_store_layout``; it was opt-in here) the
+sites land in ``fov.ome.zarr`` and the index and missing-file list in the
+spaCR store of the run (no npz, no csv); ``ops_ph_image_format='npz'`` still
+writes the old files.
 """
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ SITES = (1, 2)
 def run(tmp_path, **extra):
     root = make_tree(tmp_path / "t", wells=("CP1_Well1", "CP1_Well2"), sites=SITES)
     dst = tmp_path / "run"
-    out = C.run_cpg_phases(settings_for(root, dst, ops_ph_store_layout="plate", **extra))
+    out = C.run_cpg_phases(settings_for(root, dst, **extra))
     return dst, out
 
 
@@ -50,14 +51,14 @@ def test_sites_land_in_the_plate_store_and_the_index_in_the_spacr_store(tmp_path
 def test_a_rerun_resumes_committed_fields(tmp_path):
     dst, _ = run(tmp_path)
     root = tmp_path / "t"
-    again = C.run_cpg_phases(settings_for(root, dst, ops_ph_store_layout="plate"))
+    again = C.run_cpg_phases(settings_for(root, dst))
     assert again["merged"]["written"] == 0 and again["merged"]["resumed"] == 4
 
 
-def test_the_default_layout_still_writes_the_old_files(tmp_path):
+def test_the_npz_format_still_writes_the_old_files(tmp_path):
     root = make_tree(tmp_path / "t", wells=("CP1_Well1",), sites=(1,))
     dst = tmp_path / "run"
-    out = C.run_cpg_phases(settings_for(root, dst))
+    out = C.run_cpg_phases(settings_for(root, dst, ops_ph_image_format="npz"))
     assert (dst / "cpg_index.csv").is_file()
     assert os.path.isfile(C.merged_path(str(dst), "CP1", "W1", 1))
     assert not (dst / "fov.ome.zarr").exists() and out["index"].endswith("cpg_index.csv")
