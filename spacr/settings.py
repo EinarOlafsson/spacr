@@ -2790,7 +2790,8 @@ DEFAULT_CHANGES = {
     1006: {'ops_cluster_search_whiten_epsilon': 0.0},
     1152: {'ops_ring_owner': True},
     1153: {'_meta_ph_store_layout': 'split'},
-    1156: {'ops_profile_recipe': 'legacy_median', 'ops_profile_pca_sample': 'per_well'},
+    1156: {'ops_profile_recipe': 'legacy_median', 'ops_profile_pca_sample': 'per_well',
+           'ops_profile_aggregation': 'guide_then_gene'},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3200,9 +3201,11 @@ def _fold_older_defaults(settings, version, known=None):
     (``ops_profile_recipe``) is ``'cell_tvn_nt'``, the cell-level PCA on
     100,000 pooled cells (``ops_profile_pca_sample`` ``'pooled_seed0'``)
     and TVN on the non-targeting cells of each well with no whitening
-    epsilon, on spaCR's full feature set, interphase cells, guide then
-    gene medians. Files stamped before keep ``'legacy_median'`` (an empty
-    recipe they set is read as it too) and ``'per_well'``, so their
+    epsilon, on spaCR's full feature set, interphase cells, a gene the 10 %
+    trimmed mean of its cells (``ops_profile_aggregation``
+    ``'cell_to_gene_trim'``). Files stamped before keep ``'legacy_median'``
+    (an empty recipe they set is read as it too), ``'per_well'`` and
+    ``'guide_then_gene'``, so their
     profiles are the ones they made, value for value.
 
     Version 1155 is item 1139h, a format change (no default changes):

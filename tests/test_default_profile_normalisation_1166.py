@@ -78,7 +78,7 @@ def test_the_default_is_cell_level_pca_and_tvn_on_nt():
     assert OPS_DEFAULTS["ops_profile_pca_sample"] == "pooled_seed0"
     assert OPS_DEFAULTS["ops_profile_cell_state"] is None
     assert T.cell_states(OPS_DEFAULTS["ops_profile_cell_state"]) == ["interphase_rule"]
-    want = {"lof": 0, "impute": "median", "pca": "brieflow", "agg": "guide", "nt": "pseudo", "tvn": "brieflow"}
+    want = {"lof": 0, "impute": "median", "pca": "brieflow", "agg": "gene_trim", "nt": "pseudo", "tvn": "brieflow"}
     for value in (None, "", "cell_tvn_nt", " Cell_TVN_NT "):
         assert T.profile_recipe(value) == want
     recipe, settings = T.resolve_profile_settings({})
@@ -87,12 +87,35 @@ def test_the_default_is_cell_level_pca_and_tvn_on_nt():
 
     recipe, settings = T.resolve_profile_settings(ops_defaults({"plate": "P1"}))
     assert recipe == want and settings["ops_tvn_whiten_epsilon"] == 0.0
-    # aggregation stays explicit and is its own row, so item 1167 can flip it with a schema row
-    assert OPS_DEFAULTS["ops_profile_aggregation"] == "guide_then_gene"
-    assert next(iter(T.PROFILE_ROWS["ops_profile_aggregation"][1])) == "guide_then_gene"
+    # aggregation is its own row (the measured recipe's 10 % trimmed mean), so item 1167 can flip it
+    assert OPS_DEFAULTS["ops_profile_aggregation"] == "cell_to_gene_trim"
+    assert next(iter(T.PROFILE_ROWS["ops_profile_aggregation"][1])) == "cell_to_gene_trim"
     # a value the user set wins over the default recipe
     mine = T.resolve_profile_settings({"ops_tvn_whiten_epsilon": 3.0, "ops_profile_pca_sample": "per_well"})
     assert mine[0]["pca"] == "c0" and mine[1]["ops_tvn_whiten_epsilon"] == 3.0
+
+
+#: The recipe Paper measured at parity with Brieflow (the bfrecipe of the 1167 first arm, epsilon 0).
+MEASURED = {"pca": "brieflow", "tvn": "brieflow", "agg": "gene_trim", "nt": "pseudo"}
+
+
+def test_the_default_is_exactly_the_measured_recipe(tmp_path):
+    measured = T.profile_recipe(MEASURED)
+    for value in (None, "cell_tvn_nt"):
+        recipe, settings = T.resolve_profile_settings({"ops_profile_recipe": value})
+        assert recipe == measured
+        assert {k: recipe[k] for k in recipe} == {k: measured[k] for k in measured}
+        assert settings["ops_tvn_whiten_epsilon"] == 0.0
+    # every row setting gives the measured choice
+    _recipe, settings = T.resolve_profile_settings({"ops_profile_recipe": "cell_tvn_nt"})
+    for setting, (key, choices) in T.PROFILE_ROWS.items():
+        assert choices[settings.get(setting) or next(iter(choices))] == measured[key], setting
+    # the profiles are those of the measured recipe given as a mapping with epsilon 0
+    base = _base(tmp_path)
+    default, guides, info = T.profile_cell_tables(base)
+    mapped, mapped_guides, _ = T.profile_cell_tables({**base, "ops_profile_recipe": MEASURED,
+                                                      "ops_tvn_whiten_epsilon": 0.0})
+    assert info["recipe"] == measured and default.equals(mapped) and guides.equals(mapped_guides)
 
 
 def test_the_default_profiles_whiten_on_nt_with_the_full_feature_set(tmp_path):
@@ -187,11 +210,13 @@ def test_the_schema_row_replays_the_legacy_recipe():
     from spacr import settings as S
 
     assert S.SETTINGS_SCHEMA_VERSION >= 1156
-    assert S.DEFAULT_CHANGES[1156] == {"ops_profile_recipe": "legacy_median", "ops_profile_pca_sample": "per_well"}
+    assert S.DEFAULT_CHANGES[1156] == {"ops_profile_recipe": "legacy_median", "ops_profile_pca_sample": "per_well",
+                                       "ops_profile_aggregation": "guide_then_gene"}
     assert max(k for k in S.DEFAULT_CHANGES if k != 1156) < 1156
     missing = {"plate": "P1"}
     applied = S._fold_older_defaults(missing, 1155)
     assert missing["ops_profile_recipe"] == "legacy_median" and missing["ops_profile_pca_sample"] == "per_well"
+    assert missing["ops_profile_aggregation"] == "guide_then_gene"
     assert applied["ops_profile_recipe"] == ("legacy_median", 1156)
     assert T.resolve_profile_settings(missing)[0] == T.profile_recipe("legacy_median")
     for empty in (None, ""):

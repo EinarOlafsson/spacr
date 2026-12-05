@@ -68,7 +68,7 @@ def _references(folder):
 def test_recipe_defaults_and_checks():
     # item 1166: the recipe these tests were written with is the named recipe legacy_median
     assert T.profile_recipe("legacy_median") == T.PROFILE_RECIPE
-    assert T.profile_recipe() == {**T.PROFILE_RECIPE, "pca": "brieflow", "tvn": "brieflow"}
+    assert T.profile_recipe() == {**T.PROFILE_RECIPE, "pca": "brieflow", "tvn": "brieflow", "agg": "gene_trim"}
     assert T.profile_recipe({"agg": "gene"})["agg"] == "gene"
     with pytest.raises(ValueError, match="unknown keys"):
         T.profile_recipe({"lof": 0, "scale": 1})

@@ -1484,7 +1484,8 @@ PROFILE_TRIM_FRACTION = 0.1
 
 #: The recipe rows, each its own setting: ``setting -> (recipe key,
 #: {setting value: recipe value})``. The first value of each is the
-#: default (item 1166: ``ops_profile_pca_sample`` ``'pooled_seed0'``).
+#: default (item 1166: ``ops_profile_pca_sample`` ``'pooled_seed0'`` and
+#: ``ops_profile_aggregation`` ``'cell_to_gene_trim'``).
 #: The TVN whitening epsilon (``ops_tvn_whiten_epsilon``) and the per-well
 #: scaler (``ops_well_statistics``) are rows too, read where they always
 #: were.
@@ -1493,8 +1494,8 @@ PROFILE_ROWS: Dict[str, Tuple[str, Dict[str, Any]]] = {
     "ops_profile_outlier_filter": ("lof", {"off": 0, "lof_1pct": 1}),
     "ops_profile_pca_sample": ("pca", {"pooled_seed0": "brieflow", "per_well": "c0"}),
     "ops_profile_nt_grouping": ("nt", {"pooled": "pseudo", "per_barcode": "barcode"}),
-    "ops_profile_aggregation": ("agg", {"guide_then_gene": "guide", "cell_to_gene": "gene",
-                                        "cell_to_gene_trim": "gene_trim"}),
+    "ops_profile_aggregation": ("agg", {"cell_to_gene_trim": "gene_trim", "guide_then_gene": "guide",
+                                        "cell_to_gene": "gene"}),
 }
 
 #: Named profile recipes ``ops_profile_recipe`` also accepts: presets that
@@ -1512,12 +1513,15 @@ PROFILE_ROWS: Dict[str, Tuple[str, Dict[str, Any]]] = {
 #: the cell-level PCA fitted on 100,000 pooled cells drawn with seed 0, then
 #: TVN on the non-targeting cells with each well as its batch and no
 #: whitening epsilon (Brieflow's cell-level TVN, its axes found as Brieflow
-#: finds them), on spaCR's FULL feature set; the cells, imputation,
-#: outlier filter, NT rows and aggregation stay at their rows' defaults
-#: (interphase cells by ``ops_profile_cell_state``; a gene the median of
-#: its guide medians by ``ops_profile_aggregation``, which item 1167 may
-#: change with a schema row). The 1167 attribution: TVN on the controls is
-#: what closed the gap to Brieflow; spaCR's extra features help.
+#: finds them), on spaCR's FULL feature set, then a gene the 10 % trimmed
+#: mean of its cells and a guide the same of its cells
+#: (``ops_profile_aggregation`` ``'cell_to_gene_trim'``): exactly the
+#: recipe Paper measured at parity with Brieflow (pca and tvn
+#: ``'brieflow'``, agg ``'gene_trim'``, nt ``'pseudo'``, epsilon 0). The
+#: cells (interphase, ``ops_profile_cell_state``), imputation, outlier
+#: filter and NT pseudo-genes stay at their rows' defaults. The 1167
+#: attribution: TVN on the controls is what closed the gap to Brieflow;
+#: spaCR's extra features help.
 #: ``legacy_median`` (item 1166) is the default before settings schema
 #: 1156: the per-well standardised PCA, TVN with whitening epsilon 3 and
 #: spaCR's axes, guide then gene medians. It gives the pre-1166 profiles
@@ -1527,7 +1531,8 @@ PROFILE_PRESETS: Dict[str, Dict[str, Any]] = {
                            "ops_profile_pca_sample": "pooled_seed0", "ops_profile_nt_grouping": "per_barcode",
                            "ops_profile_aggregation": "cell_to_gene", "ops_tvn_whiten_epsilon": 0.0,
                            "ops_well_statistics": "legacy"},
-    "cell_tvn_nt": {"ops_profile_pca_sample": "pooled_seed0", "ops_tvn_whiten_epsilon": 0.0},
+    "cell_tvn_nt": {"ops_profile_pca_sample": "pooled_seed0", "ops_profile_aggregation": "cell_to_gene_trim",
+                    "ops_tvn_whiten_epsilon": 0.0},
     "legacy_median": {"ops_profile_impute": "median", "ops_profile_outlier_filter": "off",
                       "ops_profile_pca_sample": "per_well", "ops_profile_nt_grouping": "pooled",
                       "ops_profile_aggregation": "guide_then_gene", "ops_tvn_whiten_epsilon": 3.0,

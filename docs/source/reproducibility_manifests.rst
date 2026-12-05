@@ -286,10 +286,11 @@ default after a higher-numbered item takes the next free number:
   now ``'cell_tvn_nt'``: the cell-level PCA fitted on 100,000 pooled cells
   (``ops_profile_pca_sample`` ``'pooled_seed0'``), then TVN on the
   non-targeting cells of each well with no whitening epsilon, on spaCR's full
-  feature set (interphase cells; a gene the median of its guide medians). The
+  feature set (interphase cells; a gene the 10 % trimmed mean of its cells,
+  ``ops_profile_aggregation`` ``'cell_to_gene_trim'``). The
   OPS aggregate phase's TVN tables take the same epsilon. Files stamped before
   1156 keep ``'legacy_median'`` (an empty recipe they set is read as
-  ``'legacy_median'`` too) and ``'per_well'``, which give their profiles value
+  ``'legacy_median'`` too), ``'per_well'`` and ``'guide_then_gene'``, which give their profiles value
   for value.
 
 - 1155 (item 1139h, the re-own writes the store; a format change, no default

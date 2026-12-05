@@ -194,7 +194,8 @@ def test_the_preset_sets_the_rows_and_the_defaults_are_unchanged():
     assert T.PROFILE_PRESETS["brieflow_aggregate"] == ROWS
     # item 1166: the pre-1166 default rows are the named recipe legacy_median; the default is cell_tvn_nt
     assert T.PROFILE_PRESETS["legacy_median"] == DEFAULT_ROWS and OPS_DEFAULTS["ops_profile_recipe"] == "cell_tvn_nt"
-    assert {k: OPS_DEFAULTS[k] for k in DEFAULT_ROWS} == {**DEFAULT_ROWS, "ops_profile_pca_sample": "pooled_seed0"}
+    assert {k: OPS_DEFAULTS[k] for k in DEFAULT_ROWS} == {**DEFAULT_ROWS, "ops_profile_pca_sample": "pooled_seed0",
+                                                          "ops_profile_aggregation": "cell_to_gene_trim"}
     recipe = T.profile_recipe("brieflow_aggregate")
     assert recipe == {"lof": 1, "impute": "knn", "pca": "brieflow", "agg": "gene", "nt": "barcode", "tvn": "spacr"}
     assert T.profile_recipe(" Brieflow_Aggregate ") == recipe

@@ -35,8 +35,11 @@ BUILT
     'pooled_seed0'), TVN on the NT cells with each well its batch, no
     whitening epsilon (ops_tvn_whiten_epsilon 0), Brieflow's TVN axes
     (recipe tvn 'brieflow'); spaCR's FULL feature set; impute median, no
-    outlier filter, NT pseudo-genes; aggregation guide_then_gene (explicit
-    row, ops_profile_aggregation, for 1167 to flip with a schema row);
+    outlier filter, NT pseudo-genes; aggregation cell_to_gene_trim (10 %
+    trimmed mean of a gene's cells, guides the same; ops_profile_aggregation
+    default). Maintainer correction 2026-12-05: the default is EXACTLY the
+    recipe Paper measured at parity (pca/tvn brieflow, agg gene_trim, nt
+    pseudo, epsilon 0), not a mix; a test asserts the equality;
     population: ops_profile_cell_state None = 'interphase_rule' (interphase
     only; 'all' keeps mitotic cells). No new setting was added.
   * legacy_median: the pre-1166 default (per_well PCA, epsilon 3, spaCR axes,
@@ -51,10 +54,13 @@ BUILT
   resolve_profile_settings; the default recipe's epsilon 0 reaches them,
   legacy_median keeps 3, a user value wins. The report records profile_recipe.
 - Settings: ops_profile_recipe default 'cell_tvn_nt' (was None),
-  ops_profile_pca_sample default 'pooled_seed0' (was per_well); tooltips say
+  ops_profile_pca_sample default 'pooled_seed0' (was per_well),
+  ops_profile_aggregation default 'cell_to_gene_trim' (was guide_then_gene);
+  tooltips say
   why and how to get the old recipe.
 - Schema row 1156 (SETTINGS_SCHEMA_VERSION 1156): DEFAULT_CHANGES
-  {ops_profile_recipe: 'legacy_median', ops_profile_pca_sample: 'per_well'};
+  {ops_profile_recipe: 'legacy_median', ops_profile_pca_sample: 'per_well',
+  ops_profile_aggregation: 'guide_then_gene'};
   VALUE_MEANING_CHANGES 1156 reads an empty recipe (None or '') in an older file
   as 'legacy_median' (_fold_changed_meanings now also replays a None value).
 - Release notes 1.6.0.0: Improved entry + two rows in the defaults table;
@@ -83,4 +89,5 @@ NOT CHANGED / OPEN
   ops_tvn_pca_sample, eigh axes); only the recipe's epsilon and per-well
   scaler reach it.
 - ops_profile_clean_scope stays 'well' (Paper's s13c used 'plate').
-- Aggregation (median vs 10 % trimmed mean) is 1167's decision.
+- 1167 may still change the aggregation row (its own setting) with a new
+  schema row if a grid arm beats the measured recipe.

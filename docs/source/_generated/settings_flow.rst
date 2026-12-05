@@ -75575,7 +75575,7 @@ Read by ``ops_defaults``, ``profile_cell_tables``.
 ops_profile_aggregation
 -----------------------
 
-(str) - How cells become a gene row: 'guide_then_gene' (median of the guide medians), 'cell_to_gene' (median of all of the gene's cells, as Brieflow) or 'cell_to_gene_trim' (their 10% trimmed mean). Default guide_then_gene, kept by item 1166 until the 1167 comparison of median and trimmed mean decides it. Alpha.
+(str) - How cells become a gene row: 'guide_then_gene' (median of the guide medians), 'cell_to_gene' (median of all of the gene's cells, as Brieflow) or 'cell_to_gene_trim' (their 10% trimmed mean). Default cell_to_gene_trim (item 1166: the recipe measured at parity with Brieflow); settings files saved before schema 1156 keep guide_then_gene. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
