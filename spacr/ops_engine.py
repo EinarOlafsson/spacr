@@ -8755,8 +8755,9 @@ def _ph_measure_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     if table is None:
         return {"site": task["site"], "cells": None, "seconds": 0.0,
                 "unreadable": unreadable, "first_in_worker": first}
-    table.to_parquet(task["cell_path"] + ".part", index=False)
-    os.replace(task["cell_path"] + ".part", task["cell_path"])
+    part = f"{task['cell_path']}.{os.getpid()}.part"
+    table.to_parquet(part, index=False)
+    os.replace(part, task["cell_path"])
     return {"site": task["site"], "cells": int(len(table)),
             "seconds": time.perf_counter() - tick, "unreadable": unreadable,
             "shape": shape, "first_in_worker": first}
@@ -9143,9 +9144,6 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     stored_masks = _ph_mask_paths(destination, plate, well, settings, mask_folder)
     from . import ops_field_store as field_store
 
-    # Item 1138: the masks of a new run are labels of the image field in
-    # <destination>/fov.ome.zarr, written like Make Masks writes its masks;
-    # npz stays for ops_ph_image_format='npz' and the raw flat-map pre-pass.
     in_store = bool(segment and field_store.writes_field_store(settings)
                     and mask_folder == "phenotype_masks")
     plate_store = field_store.plate_store_path(destination)
@@ -16119,6 +16117,41 @@ def _ph_rescue_path(destination: str, well: str, site: int) -> str:
                         f"site-{int(site)}.npz")
 
 
+@contextlib.contextmanager
+def _ph_rescue_lock(destination: str, well: str, *, active: bool = True):
+    """Hold one well's rescue folder for this process (item 1139h).
+
+    The rescue writes ``phenotype_rescue/site-<n>.npz`` and measures each
+    field into ``site-<n>.npz.parquet``. Two processes rescuing one well at
+    once (a retried run while the first still runs, or two re-own commands)
+    would write and rename the same names; under ``flock`` on
+    ``<well>/.phenotype_rescue.lock`` the second waits, so each well's masks
+    and the tables measured from them come from one process. Where
+    ``fcntl`` is missing (Windows) nothing is locked.
+
+    :param destination: the run folder.
+    :param well: the well name.
+    :param active: False holds nothing (a dry run writes nothing).
+    """
+    if not active:
+        yield
+        return
+    try:
+        import fcntl
+    except ImportError:
+        yield
+        return
+    folder = os.path.join(destination, str(well))
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, ".phenotype_rescue.lock"), "a",
+              encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
 def _ph_rescue_files(settings: Mapping[str, Any], destination: str,
                      well: str) -> Dict[int, Any]:
     """``{site: tile files}`` of one well's phenotype fields, or ``{}``.
@@ -16484,58 +16517,61 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     max_clipped = _ph_rescue_max_clipped(settings)
     steps: list = []
     tasks: Dict[int, Dict[str, Any]] = {}
-    for target in sorted(plans):
-        top = reader.top_label(target)
-        placed: list = []
-        chosen = []
-        owned_here = set(cells.loc[cells["is_owner"].astype(bool)
-                                   & (cells["site"] == target),
-                                   "label"].astype(int))
-        for (component, source, label, box, cell, nucleus, full_box,
-             full, full_nucleus, under) in plans[target]:
-            free = unplaced(box, cell, placed)
-            fraction = 1.0 - float(free.sum()) / float(full.sum())
-            clipped[component] = fraction
-            if max_clipped is not None and fraction > max_clipped:
-                whole = unplaced(full_box, full, placed)
-                if under & owned_here or int(whole.sum()) != int(full.sum()):
-                    failed[component] = "clipped_rescue"
+    from .io import _replace_atomically
+
+    with _ph_rescue_lock(destination, well, active=not dry_run):
+        for target in sorted(plans):
+            top = reader.top_label(target)
+            placed: list = []
+            chosen = []
+            owned_here = set(cells.loc[cells["is_owner"].astype(bool)
+                                       & (cells["site"] == target),
+                                       "label"].astype(int))
+            for (component, source, label, box, cell, nucleus, full_box,
+                 full, full_nucleus, under) in plans[target]:
+                free = unplaced(box, cell, placed)
+                fraction = 1.0 - float(free.sum()) / float(full.sum())
+                clipped[component] = fraction
+                if max_clipped is not None and fraction > max_clipped:
+                    whole = unplaced(full_box, full, placed)
+                    if under & owned_here or int(whole.sum()) != int(full.sum()):
+                        failed[component] = "clipped_rescue"
+                        continue
+                    box, free, nucleus = full_box, full, full_nucleus
+                    unclipped.add(component)
+                new = top + 1 + len(chosen)
+                placed.append((box, free))
+                core = nucleus & free
+                chosen.append((component, source, label, new, box, free, core))
+            steps.append((target, chosen))
+            if not dry_run:
+                store = _ph_store_source(plate_store_path(destination), plate, well,
+                                         target, paths.get(target, ""))
+                if target not in files and not store:
+                    for component, *_rest in chosen:
+                        failed[component] = "no_images"
                     continue
-                box, free, nucleus = full_box, full, full_nucleus
-                unclipped.add(component)
-            new = top + 1 + len(chosen)
-            placed.append((box, free))
-            core = nucleus & free
-            chosen.append((component, source, label, new, box, free, core))
-        steps.append((target, chosen))
-        if not dry_run:
-            store = _ph_store_source(plate_store_path(destination), plate, well,
-                                     target, paths.get(target, ""))
-            if target not in files and not store:
-                for component, *_rest in chosen:
-                    failed[component] = "no_images"
-                continue
-            shape = reader.shape(target)
-            masks = {"cells": np.zeros(shape, np.uint32),
-                     "nuclei": np.zeros(shape, np.uint32)}
-            for _c, _s, _l, new, box, free, core in chosen:
-                masks["cells"][box[0]:box[1], box[2]:box[3]][free] = new
-                masks["nuclei"][box[0]:box[1], box[2]:box[3]][core] = new
-            path = _ph_rescue_path(destination, well, target)
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            np.savez_compressed(path + ".part.npz", **masks)
-            os.replace(path + ".part.npz", path)
-            del masks
-            tasks[target] = _ph_measure_task(
-                settings, options, site=target, files=files.get(target),
-                channels=_ph_channels(settings), mask_path=path,
-                cell_path=path + ".parquet", store_source=store,
-                flat_folder=flat_folder)
-    if tasks:
-        for target, table in _ph_measure_rescues(tasks, settings,
-                                                 options, workers).items():
-            if table is not None:
-                measured[target] = table
+                shape = reader.shape(target)
+                masks = {"cells": np.zeros(shape, np.uint32),
+                         "nuclei": np.zeros(shape, np.uint32)}
+                for _c, _s, _l, new, box, free, core in chosen:
+                    masks["cells"][box[0]:box[1], box[2]:box[3]][free] = new
+                    masks["nuclei"][box[0]:box[1], box[2]:box[3]][core] = new
+                path = _ph_rescue_path(destination, well, target)
+                _replace_atomically(
+                    path, lambda handle, masks=masks: np.savez_compressed(handle, **masks),
+                    prefix=".spacr_npz_")
+                del masks
+                tasks[target] = _ph_measure_task(
+                    settings, options, site=target, files=files.get(target),
+                    channels=_ph_channels(settings), mask_path=path,
+                    cell_path=path + ".parquet", store_source=store,
+                    flat_folder=flat_folder)
+        if tasks:
+            for target, table in _ph_measure_rescues(tasks, settings,
+                                                     options, workers).items():
+                if table is not None:
+                    measured[target] = table
     for target, chosen in steps:
         if not dry_run:
             if target not in tasks:
@@ -17007,19 +17043,15 @@ def _ph_drop_embedded_rescues(path: str) -> int:
     dropped = int(len(flags) - flags.null_count)
     if not dropped:
         return 0
-    part = path + ".part"
-    writer = pq.ParquetWriter(part, source.schema_arrow)
-    try:
+    from .tabular import write_parquet_batches
+
+    def kept():
+        """Each row group without its rescued rows."""
         for index in range(source.num_row_groups):
             group = source.read_row_group(index)
-            keep = pc.is_null(group.column("rescue_source_field"))
-            writer.write_table(group.filter(keep))
-    except BaseException:
-        writer.close()
-        os.remove(part)
-        raise
-    writer.close()
-    os.replace(part, path)
+            yield group.filter(pc.is_null(group.column("rescue_source_field")))
+
+    write_parquet_batches(kept(), path, source.schema_arrow)
     del pa
     return dropped
 
@@ -17048,9 +17080,10 @@ def _ph_append_rescued_maskpass(path: str, plate: str, well: str,
                                                  "rescue_source_label")
              if n not in schema.names]
     full = pa.schema(list(schema) + extra)
-    part = path + ".part"
-    writer = pq.ParquetWriter(part, full)
-    try:
+    from .tabular import write_parquet_batches
+
+    def groups():
+        """The kept row groups in the full schema, then the new rows."""
         for index in range(source.num_row_groups):
             group = source.read_row_group(index)
             if "rescue_source_field" in group.column_names:
@@ -17059,7 +17092,7 @@ def _ph_append_rescued_maskpass(path: str, plate: str, well: str,
             for f in extra:
                 group = group.append_column(f, pa.nulls(group.num_rows,
                                                         f.type))
-            writer.write_table(group.select(full.names).cast(full))
+            yield group.select(full.names).cast(full)
         if new_rows:
             count = len(new_rows)
             values = {
@@ -17078,13 +17111,9 @@ def _ph_append_rescued_maskpass(path: str, plate: str, well: str,
                     arrays.append(pa.array(values[f.name]).cast(f.type))
                 else:
                     arrays.append(pa.nulls(count, f.type))
-            writer.write_table(pa.Table.from_arrays(arrays, schema=full))
-    except BaseException:
-        writer.close()
-        os.remove(part)
-        raise
-    writer.close()
-    os.replace(part, path)
+            yield pa.Table.from_arrays(arrays, schema=full)
+
+    write_parquet_batches(groups(), path, full)
 
 
 def _ph_write_rescued_rows(destination: str, plate: str, well: str,
@@ -17154,8 +17183,9 @@ def _ph_write_rescued_rows(destination: str, plate: str, well: str,
                 frame[f.name] = pd.to_numeric(frame[f.name], errors="coerce")
         table = pa.Table.from_pandas(frame, schema=schema,
                                      preserve_index=False, safe=False)
-        pq.write_table(table, target + ".part", compression="zstd")
-        os.replace(target + ".part", target)
+        from .tabular import write_parquet_batches
+
+        write_parquet_batches([table], target, table.schema, compression="zstd")
         rows = int(table.num_rows)
     elif os.path.isfile(target):
         os.remove(target)
@@ -17531,7 +17561,17 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
     :param n_workers: how many rescue fields are measured at once (item
         1139h); None takes ``ops_ph_measure_workers`` (``n_workers`` when
         empty) from ``settings``, as ``ph_measure`` does. The tables written
-        are the same bytes for any count.
+        are the same bytes for any count. RAM: each worker is a spawned
+        process that holds one field at a time; measured (2026-12-05, 2 to
+        4 channels, texture off) at about 0.45 GB plus 55 bytes per field
+        pixel (0.45 GB at 1024 x 1024, 0.65 GB at 2048 x 2048, 0.9 GB at
+        3072 x 3072), while the parent stays at what the well's ownership
+        pass needs (its tables and label cache) and grows by about 0.4 GB
+        per 10 megapixels of field during the rescue. Texture and GPU
+        measurement need more. Under a hard memory cap choose ``n_workers``
+        so that the parent's peak plus ``n_workers`` times the per-worker
+        peak stays below it; a worker killed at the cap shows as
+        ``BrokenProcessPool``.
     :returns: ``{"destination", "dry_run", "rule", "owner_centroid",
         "wells": [{"well", "physical_cells", "owners_changed", "store",
         ...}], "owners_changed"}``; ``store`` is :func:`_ph_reown_store`'s
