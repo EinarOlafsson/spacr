@@ -1,0 +1,6 @@
+{
+ "spacr.crop_store.crop_rows": {
+  "before_sha256": "7e5bdeddd7abbb3f9e3303168b3ed6d3e43902ed95e37352f95a5f9559d6cbdd",
+  "docstring": "The crop-index rows of some crops, by their text ``crop_key`` (items 0aj, 1148): no table scan.\n\nThe lookup goes through spacr.store's key table, which locates the rows\nand reads only their row groups, so one crop or a batch of crops costs\nthe same whatever the project's size. An index written before schema\n1154 (whose key table names the crop key ``object_id``) is read through\nthe store's read alias instead.\n\n:param project: the project folder.\n:param crop_keys: the crops' ``crop_key`` values.\n:returns: the rows in the order asked (missing keys left out), or None\n    when the project's index is not in the store (an older project; use\n    :func:`_read_crop_index`)."
+ }
+}
