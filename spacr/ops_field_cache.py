@@ -116,7 +116,12 @@ class FieldCache(Mapping):
         """One cached array, read in full."""
         if key not in self.files:
             raise KeyError(key)
-        return np.asarray(self._group[key][...])
+        out = np.asarray(self._group[key][...])
+        if out.dtype == object:
+            # zarr 3.0 hands text back as an object array, 3.1+ as <U; a cache holds
+            # no Python objects (an .npz cannot), so object means text: one dtype everywhere
+            out = out.astype(str)
+        return out
 
     def __iter__(self) -> Iterator[str]:
         """The names of the cached arrays."""

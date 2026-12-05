@@ -307,10 +307,10 @@ def _write_parts(project: str, table: str, parts) -> None:
                                        manifest=True))
     except BaseException:
         for manifest in written:
-            for entry in manifest["files"]:
-                store._remove(os.path.join(project, entry["path"]))
-            store._remove(os.path.join(project, store._PENDING,
-                                       f"{manifest['uuid']}.json"))
+            store._rollback_one(
+                project, os.path.join(project, store._PENDING,
+                                      f"{manifest['uuid']}.json"),
+                manifest, f"writing {table} failed")
         raise
     store.register(project)
 

@@ -752,6 +752,7 @@ class WellWriter:
         self._ranked = None
         self._crop_store = None
         self._appended = None
+        self._landed: List[str] = []
         if crops is not None:
             count = int(crops.shape[0])
             if crop_rows is not None:
@@ -998,10 +999,76 @@ class WellWriter:
 
         :returns: the manifest.
         """
-        pa = _require("pyarrow")
-        pq = _require("pyarrow.parquet")
         if self.manifest is not None:
             return self.manifest
+        try:
+            return self._finish()
+        except BaseException as error:
+            self._close()
+            self._roll_back(f"writing {self.table} failed ({error!r})")
+            raise
+
+    def _close(self) -> None:
+        """Close the open Parquet writer, ignoring an error."""
+        if self._writer is not None:
+            try:
+                self._writer.close()
+            except Exception:
+                pass
+            self._writer = None
+
+    def _own_files(self) -> List[Dict[str, str]]:
+        """The manifest entries of every file this writer has put in place.
+
+        Only files whose final name this writer took are listed (they are
+        recorded as each one lands), never a guessed name another writer
+        might hold.
+        """
+        return [{"path": rel} for rel in self._landed]
+
+    def _temporaries(self) -> List[str]:
+        """The temporary names this writer may have used, all ending in its uid."""
+        part = os.path.relpath(self._final, self.project).replace(os.sep, "/")
+        keys = os.path.join(self.project, "tables", _keys_name(self.table),
+                            f"plate={_encoded(self.plate)}",
+                            f"well={_encoded(self.well)}",
+                            os.path.basename(self._final))
+        names = [self._temporary, f"{keys}.tmp-{self.uid}",
+                 os.path.join(self.project,
+                              f"{_row_copy_path(part)}.tmp-{self.uid}")]
+        if self._crop_store is not None:
+            names.append(f"{self._crop_final}.tmp-{self.uid}")
+        return names
+
+    def _roll_back(self, why: str) -> None:
+        """Remove this writer's temporaries, landed files and own manifest.
+
+        :meth:`abort` calls it too, also on a writer that had finished (a
+        caller whose later write failed), so its own waiting manifest goes
+        as well (item 1163), unless a register has already taken it in.
+
+        The landed files and the manifest go through
+        :func:`_rollback_pending` under the register lock, the one
+        implementation that never removes a registered file. No other
+        writer's manifest or file is named.
+        """
+        for name in self._temporaries():
+            _remove(name)
+        manifest = os.path.join(self.project, _PENDING, f"{self.uid}.json")
+        if not self._landed and not os.path.exists(manifest):
+            return
+        _rollback_one(self.project, manifest, {"files": self._own_files()},
+                      why)
+
+    def _finish(self) -> Dict[str, Any]:
+        """:meth:`finish` without its rollback.
+
+        :meth:`finish` calls it, and any error from it rolls back what this
+        writer wrote, its own waiting manifest included (item 1163), and is
+        raised again, so the next write of the well needs no manual step.
+        """
+        pa = _require("pyarrow")
+        pq = _require("pyarrow.parquet")
         if self._writer is None:
             if self._schema is None:
                 raise StoreError(f"{self.table}: no rows and no schema to "
@@ -1027,12 +1094,14 @@ class WellWriter:
             temporary = f"{self._crop_final}.tmp-{self.uid}"
             _write_crops(temporary, source, order, masks)
             os.replace(temporary, self._crop_final)
+            self._landed.append(self._crop_store)
             files.append({"path": self._crop_store, "kind": "zarr",
                           "rows": int(len(order)),
                           **_fingerprint(self._crop_final)})
         _fsync(self._temporary)
         os.replace(self._temporary, self._final)
         rel = os.path.relpath(self._final, self.project).replace(os.sep, "/")
+        self._landed.append(rel)
         files.insert(0, {"path": rel, "kind": "parquet", "rows": self.rows,
                          **_fingerprint(self._final)})
         part = pq.ParquetFile(self._final)
@@ -1043,11 +1112,13 @@ class WellWriter:
                                     part.read(columns=narrow), rel,
                                     self._group_rows, self.key_columns,
                                     self.plate, self.well, self.uid))
+        self._landed.append(files[1]["path"])
         if files[1].get("key_digest"):
             files[0]["key_digest"] = files[1]["key_digest"]
         if self.row_copy:
             files.append(_write_row_copy(self.project, self.table, part, rel,
                                          self.key_columns, self.uid))
+            self._landed.append(files[-1]["path"])
         manifest = {"uuid": self.uid, "table": self.table,
                     "plate": str(self.plate), "well": str(self.well),
                     "sort_by": self.sort_by if self._ordered else [],
@@ -1069,13 +1140,8 @@ class WellWriter:
 
     def abort(self) -> None:
         """Drop the unfinished part; nothing of it reaches the catalog."""
-        if self._writer is not None:
-            try:
-                self._writer.close()
-            except Exception:
-                pass
-            self._writer = None
-        _remove(self._temporary)
+        self._close()
+        self._roll_back("the write was aborted")
 
 
 def _rebuild(project, tables: Sequence[str], *, plate=None,
@@ -1795,7 +1861,9 @@ def register(project, *, run: Optional[Mapping[str, Any]] = None,
     A manifest whose file is missing or changed (a crashed writer, or a part
     rewritten after its entry) is rolled back with its unregistered parts and
     logged, so a rerun needs no manual step; a failed commit rolls back the
-    same way and re-raises.
+    same way and re-raises. A manifest none of whose files exists (an
+    aborted write) is moved to ``_pending/aborted/`` with a warning
+    instead (item 1163).
 
     :param project: the project folder.
     :param run: a ``spacr_runs`` row (``run_id``, ``settings``), or None.
@@ -1810,26 +1878,57 @@ def register(project, *, run: Optional[Mapping[str, Any]] = None,
 
 
 def _register_locked(project: str, run, accept_changes: bool) -> Dict[str, Any]:
-    """:func:`register` while the lock file is held."""
+    """:func:`register` while the lock file is held.
+
+    A manifest none of whose files is there, or each of whose names now
+    holds another waiting write's file, is an aborted write, not a corrupt
+    one (item 1163). A writer puts every part in place (``os.replace`` into
+    its final name, then :func:`_seal`) BEFORE it writes the manifest
+    (``WellWriter._finish`` writes it last, atomically through a ``.tmp``
+    name the ``*.json`` glob does not match), so a manifest that can be
+    read here never belongs to a writer whose parts are still to come.
+    What leaves one behind is a failed write or clean-up that removed the
+    files and not the manifest. It is moved to ``_pending/aborted/``, never
+    deleted, and the register goes on. A manifest only some of whose files
+    are missing is still rolled back as before (item 1133).
+    """
     pa = _require("pyarrow")
     pending = sorted(glob.glob(os.path.join(glob.escape(project), _PENDING,
                                             "*.json")),
                      key=os.path.getmtime)
-    manifests = []
+    loaded = []
     for path in pending:
         try:
             with builtins.open(path, encoding="utf-8") as handle:
                 manifest = json.load(handle)
-            entries = manifest["files"]
+            recorded = [(e["path"], (e["bytes"], e["mtime_ns"]))
+                        for e in manifest["files"]]
         except (OSError, ValueError, KeyError, TypeError) as error:
             _rollback_pending(project, [(path, None)],
                               f"unreadable ({error})")
+            continue
+        loaded.append((path, manifest, recorded))
+    owners = _file_owners(loaded)
+    manifests = []
+    for path, manifest, _recorded in loaded:
+        entries = manifest["files"]
+        found = {e["path"]: _stat(os.path.join(project, e["path"]))
+                 for e in entries}
+        taken = {e["path"] for e in entries
+                 if found[e["path"]] is not None
+                 and _owned_elsewhere(owners, path, e, found[e["path"]])}
+        if entries and all(found[e["path"]] is None or e["path"] in taken
+                           for e in entries):
+            _set_aside_aborted(project, path)
             continue
         bad = None
         for entry in entries:
             found = _stat(os.path.join(project, entry["path"]))
             if found is None:
                 bad = f"{entry['path']} is missing"
+                break
+            if entry["path"] in taken:
+                bad = f"{entry['path']} now holds another write's file"
                 break
             if (found["bytes"], found["mtime_ns"]) != (entry["bytes"],
                                                        entry["mtime_ns"]):
@@ -1851,16 +1950,99 @@ def _register_locked(project: str, run, accept_changes: bool) -> Dict[str, Any]:
         raise
 
 
+def _file_owners(loaded) -> Dict[str, Dict[str, tuple]]:
+    """``path -> {manifest: (bytes, mtime_ns)}`` over the waiting manifests."""
+    owners: Dict[str, Dict[str, tuple]] = {}
+    for path, _manifest, recorded in loaded:
+        for name, stats in recorded:
+            owners.setdefault(name, {})[path] = stats
+    return owners
+
+
+def _owned_elsewhere(owners, path: str, entry, found) -> bool:
+    """Whether the file at ``entry`` is another waiting manifest's, not ``path``'s.
+
+    A failed write's part name is free again once its file is removed, and
+    the next write of the well takes it (item 1163). The disk's size and
+    mtime then match the newer manifest's entry and not this one's.
+    """
+    disk = (found["bytes"], found["mtime_ns"])
+    if disk == (entry["bytes"], entry["mtime_ns"]):
+        return False
+    return any(other != path and recorded == disk
+               for other, recorded in owners.get(entry["path"], {}).items())
+
+
+def _set_aside_aborted(project: str, path: str) -> str:
+    """Move a manifest whose files are all gone to ``_pending/aborted/``.
+
+    Kept for forensics; a name already there gets a ``-1``, ``-2`` ...
+    suffix. Runs under the register lock (item 1163).
+
+    :returns: where the manifest went.
+    """
+    folder = os.path.join(project, _PENDING, "aborted")
+    os.makedirs(folder, exist_ok=True)
+    stem, suffix = os.path.splitext(os.path.basename(path))
+    target = os.path.join(folder, stem + suffix)
+    count = 0
+    while os.path.exists(target):
+        count += 1
+        target = os.path.join(folder, f"{stem}-{count}{suffix}")
+    os.replace(path, target)
+    _log.warning("store %s: pending manifest %s lists no file that exists "
+                 "(an aborted write); moved to %s", project,
+                 os.path.basename(path), os.path.relpath(target, project))
+    return target
+
+
+def _rollback_one(project: str, path: str, manifest, why: str) -> None:
+    """:func:`_rollback_pending` of one writer's own manifest, under the lock.
+
+    Used where a write fails (item 1163). A lock that cannot be had is
+    logged instead of raised, so it does not hide the write's own error.
+    """
+    try:
+        with _register_lock(project):
+            _rollback_pending(project, [(path, manifest)], why)
+    except StoreError as error:
+        _log.warning("store %s: could not roll back %s (%s)", project,
+                     os.path.basename(path), error)
+
+
+def _claimed_paths(project: str, skip: Sequence[str]) -> set:
+    """The paths listed by waiting manifests other than ``skip``.
+
+    A rollback leaves them alone: a part name freed by an earlier failed
+    write may hold a newer write's file (item 1163).
+    """
+    skipped = {os.path.abspath(p) for p in skip}
+    claimed = set()
+    for path in glob.glob(os.path.join(glob.escape(project), _PENDING,
+                                       "*.json")):
+        if os.path.abspath(path) in skipped:
+            continue
+        try:
+            with builtins.open(path, encoding="utf-8") as handle:
+                claimed.update(e["path"] for e in json.load(handle)["files"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return claimed
+
+
 def _rollback_pending(project: str, manifests, why: str) -> None:
     """Drop manifests and the parts they list that are not registered.
 
     Leaves the store as it was before the manifests' parts were written;
-    registered files are never touched. Runs under the register lock.
+    registered files and files another waiting manifest lists are never
+    touched. Runs under the register lock.
     """
     try:
         held = _registered_paths(project)
     except Exception:
         held = None
+    if held is not None:
+        held = held | _claimed_paths(project, [p for p, _m in manifests])
     for path, manifest in manifests:
         removed = []
         if held is not None:

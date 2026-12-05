@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import subprocess
 import sys
 import time
@@ -80,7 +81,10 @@ def test_a_part_with_the_tables_columns_in_another_order_and_type_is_conformed(
         np.testing.assert_allclose(
             got[column].to_numpy(dtype=np.float64),
             expected[column].to_numpy(dtype=np.float64), rtol=1e-6)
-    assert "union_by_name=false" in _views(project)["cell"].replace(" ", "")
+    # DuckDB before 2.0 prints the stored option as CAST('f' AS BOOLEAN), 2.0 as false:
+    # the same view, spelled differently, so accept either spelling
+    assert re.search(r"union_by_name=(false|CAST\('f'ASBOOLEAN\))",
+                     _views(project)["cell"].replace(" ", ""))
 
 
 def test_a_part_with_a_column_the_table_lacks_is_refused(tmp_path):

@@ -1,0 +1,22 @@
+GENE-BOOTSTRAP DRAWS OF ANY PER-GENE STATISTIC (ONE GENERATOR FOR SPACR AND THE PAPER)
+=====================================================================================
+
+Lifecycle: new
+Status: IMPLEMENTED 2026-12-04. spacr/ops_clusters.py, tests/test_gene_bootstrap_draws_1155.py.
+Requested: Paper session, 2026-12-04 (reference in evidence/gene_draws_1155/REFERENCE.md).
+Owner: WS lane ws-1155.
+Related: 1151b (two_level_draws, two_level_p).
+
+BUILD
+- gene_bootstrap_draws(stat_fn, n_genes, B, seed): B floats; draw b is
+  stat_fn(w) with w = bincount(rng.integers(0, n, n), minlength=n) as float,
+  rng = default_rng(seed). stat_fn gets the per-gene multiplicity vector.
+- gene_stat_test(stat_fn, n_genes, B, seed) -> (2.5 pct, 97.5 pct, two_level_p).
+- two_level_draws(..., kind='stat', stat_fn=...) routes to gene_bootstrap_draws
+  over reference['n'] genes. The pr/gm/cx gene unit interleaves its gene and
+  replicate draws, so its generator order differs and it is left untouched.
+- Paper deletes its own copy of the generator.
+
+PROOF
+The ten reference draws (n=60, B=10, seed=0) are reproduced bit for bit
+(exact float equality) in tests/test_gene_bootstrap_draws_1155.py.

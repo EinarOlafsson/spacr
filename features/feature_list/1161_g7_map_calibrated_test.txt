@@ -1,0 +1,66 @@
+CALIBRATED PLATE-LEVEL TEST FOR THE G7 mAP DIFFERENCE (WILD CLUSTER BOOTSTRAP OVER QUERY-GENE COMPONENTS)
+=========================================================================================================
+
+Lifecycle: new
+Status: IMPLEMENTED 2026-12-04. spacr/ops_clusters.py, tests/test_g7_cluster_bootstrap_1161.py,
+tools/calibrate_g7_1161.py.
+Requested: Paper session, 2026-12-04 (evidence/g7_1161/README.md, null set md5 73695ebc2ed1d8d5ee5b5981db0bdb5c).
+Owner: WS lane ws-1161 (on ws-1155).
+Related: 1151b (complex_cluster_bootstrap, two_level_p), 1155 (gene_stat_test).
+Priority: P2 (statistics bug).
+
+PROBLEM
+The G7 plate-level test (mean per-query AP difference spaCR M - Brieflow over
+829 CORUM query genes, gene bootstrap B=2000 seed=i, p = two_level_p) rejected
+46/240 = 19.2 % [14.4, 24.7] of gene-label permutation nulls. AP is correlated
+between query genes that share complex partners, which the gene bootstrap
+ignores. Reproduced 46/240 with spacr.ops_clusters.gene_stat_test.
+
+BUILD
+- cluster_bootstrap_draws(..., scheme='pairs'|'wild'): 'pairs' unchanged
+  (bit-identical); 'wild' replaces the cluster multiplicities by one sign
+  per cluster (2*rng.integers(0,2,C)-1) and divides by the unit count: the
+  wild cluster bootstrap (sign flip of cluster sums, null imposed).
+- query_clusters(queries, complexes, rule='component'|'primary'): one
+  cluster per connected component of complexes sharing members (default;
+  equals the components of the query-partner graph), or each query in its
+  largest complex. Queries in no complex are their own cluster.
+- per_query_cluster_bootstrap(d, clusters, B, seed, scheme='wild') -> draws
+  on the estimate scale (wild: mean(d) - D*).
+- per_query_cluster_test(d, clusters, B, seed, scheme='wild') ->
+  (estimate, lo, hi, p, ci_method, draw_unit='query_cluster'); CI = 2.5/97.5
+  percentiles and p = two_level_p of the same draws (1151 rule).
+- ENDPOINT_TESTS documents the test per endpoint: cx keeps
+  complex_cluster_bootstrap, pr/gm keep the gene unit, per-gene statistics
+  without a query-cluster structure keep gene_stat_test, g7_map uses
+  per_query_cluster_test(scheme='wild', query_clusters(rule='component')).
+
+CALIBRATION (tools/calibrate_g7_1161.py -> evidence/g7_1161/CALIBRATION.md + csv;
+240 nulls, B=2000, seed=i; observed seed 0)
+| test | rate [95 % CI] | observed CI | observed p |
+| gene bootstrap | 19.2 % [14.4, 24.7] | [-0.01176, -0.00284] | 0.0015 |
+| (a) permutation, leave one out | 4.6 % [2.3, 8.1] | none | 0.0041 |
+| (b) pairs cluster bootstrap, components | 7.5 % [4.5, 11.6] | [-0.01563, -0.00086] | 0.0295 |
+| (b) pairs cluster bootstrap, largest complex | 8.8 % [5.5, 13.1] | [-0.01435, -0.00188] | 0.0035 |
+| (c) cluster bootstrap-t, components | 15.0 % [10.7, 20.2] | [-0.01535, -0.00311] | 0.0005 |
+| (c) cluster bootstrap-t, largest complex | 13.8 % [9.7, 18.8] | [-0.01651, -0.00237] | 0.0015 |
+| (c) wild, components (CHOSEN) | 3.8 % [1.7, 7.0] | [-0.01450, 0.00030] | 0.0705 |
+| (c) wild, largest complex | 6.2 % [3.5, 10.1] | [-0.01321, -0.00127] | 0.0105 |
+Seed stability (five seed sets): wild components 9-11/240, wild largest
+complex 13-15/240 (always above 5 %). Observed p at B=20000: 0.055-0.056.
+Per-query AP differences are heavy-tailed (max |d| about 15-18 sd), and the
+largest component holds 291 of 829 queries; resampling clusters (pairs) or
+studentising stays liberal, the sign flip does not.
+(a) is at 5 % by construction (rank among exchangeable nulls), tests the
+no-structure null (null sd 0.00075 against a between-component spread about
+5x larger in the observed data) and has no interval: report only.
+
+RESULT
+Observed G7 delta -0.00724, 95 % CI [-0.01450, 0.00030], p = 0.0705 under
+the calibrated test: not significant at 0.05 (the gene bootstrap's p 0.0015
+was liberal).
+
+PAPER CALL
+from spacr.ops_clusters import query_clusters, per_query_cluster_test
+cl = query_clusters(query_genes, complexes_ge2_scored_members, "component")
+est, lo, hi, p, ci_method, draw_unit = per_query_cluster_test(AP_M - AP_BF, cl, B=2000, seed=0, scheme="wild")

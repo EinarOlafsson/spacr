@@ -433,6 +433,8 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_profile_nuisance": [],
     "ops_profile_nuisance_fit": "controls",
     "ops_profile_phase_filter": None,
+    "ops_profile_out_of_core": False,
+    "ops_profile_scratch_dir": None,
     "ops_profile_active_filter": None,
     "ops_profile_cell_state": None,
     "ops_profile_gene_universe": None,
@@ -530,6 +532,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_consensus_min_cooc": 0.0,
     "ops_consensus_force_genes": True,
     "ops_consensus_min_stability": 0.5,
+    "ops_consensus_resolution": None,
     "ops_consensus_match_count": True,
     "ops_consensus_guides": None,
     "ops_consensus_space": 'hybrid',
@@ -1142,6 +1145,8 @@ OPS_TYPES: Dict[str, object] = {
     "ops_profile_nuisance": (list, str, type(None)),
     "ops_profile_nuisance_fit": str,
     "ops_profile_phase_filter": (str, type(None)),
+    "ops_profile_out_of_core": bool,
+    "ops_profile_scratch_dir": (str, type(None)),
     "ops_profile_active_filter": (dict, type(None)),
     "ops_profile_cell_state": (str, list, type(None)),
     "ops_profile_gene_universe": (str, list, type(None)),
@@ -1239,6 +1244,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_consensus_min_cooc": (float, int),
     "ops_consensus_force_genes": bool,
     "ops_consensus_min_stability": (float, int),
+    "ops_consensus_resolution": (float, int, str, type(None)),
     "ops_consensus_match_count": bool,
     "ops_consensus_guides": (str, type(None)),
     "ops_consensus_space": str,
@@ -1759,6 +1765,9 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_profile_active_filter", "ops_profile_cell_state",
         "ops_profile_gene_universe", "ops_profile_space", "ops_fusion_blocks",
     ],
+    "Profile run: large plates": [
+        "ops_profile_out_of_core", "ops_profile_scratch_dir",
+    ],
     "Energy-distance test": [
         "ops_etest", "ops_etest_cells", "ops_etest_metric",
         "ops_etest_reference_cells", "ops_etest_null", "ops_etest_holdout",
@@ -1793,6 +1802,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_consensus_k", "ops_consensus_k_ratio", "ops_consensus_method",
         "ops_consensus_min_cooc", "ops_consensus_force_genes",
         "ops_consensus_min_stability", "ops_consensus_match_count",
+        "ops_consensus_resolution",
     ],
     "Consensus inputs": [
         "ops_consensus_guides", "ops_consensus_space", "ops_consensus_mode",
@@ -3158,6 +3168,21 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "cell_cycle_stage (for example G1), taken after the cell-cycle phase "
         "has joined its stages to the cell table; a stratified profile, not a "
         "regression. Default None (all cells). Alpha.",
+    "ops_profile_out_of_core":
+        "(bool) - Profile a large plate without holding its features in "
+        "memory: every filtered well is written to a file in "
+        "ops_profile_scratch_dir and read back a block of rows at a time, "
+        "and the PCA, TVN and trimmed means work on one embedding kept as a "
+        "file in the same folder. The profiles are identical to the "
+        "in-memory run; the memory needed drops to the PCA fit, the control "
+        "cells and the cell labels (2.2 million cells: well under 40 GB "
+        "instead of about 55 GB). Default False. Alpha.",
+    "ops_profile_scratch_dir":
+        "(str or None) - The folder ops_profile_out_of_core writes the "
+        "filtered wells and the cell embedding to (new subfolders, deleted "
+        "at the end); it needs room for cells x (features + PCs) x 4 bytes. "
+        "Put it on a large local "
+        "disk. None uses the system temporary folder. Default None. Alpha.",
     "ops_profile_nuisance_fit":
         "(str) - Which cells the nuisance slopes are fitted on: 'controls' "
         "(the non-targeting cells, so a gene effect is never removed) or "
@@ -3368,6 +3393,16 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(float) - The stability below which a gene is left unassigned when "
         "ops_consensus_force_genes is off. Every gene's stability is written "
         "to consensus_partition.csv either way. Default 0.5. Alpha.",
+    "ops_consensus_resolution":
+        "(float, 'auto' or None) - A fixed Leiden resolution for every "
+        "consensus bootstrap (profile mode). Empty (default) bisects each "
+        "bootstrap's own resolution to the target count. A number runs Leiden "
+        "at that resolution with the usual seeds and skips the bisection; "
+        "'auto' bisects once on the full, non-resampled profile (seed 42) "
+        "and reuses that resolution for every bootstrap and replicate, as "
+        "design D A1c. The runs table records resolution and "
+        "resolution_mode ('fixed' or 'matched'). Pairs mode ignores it. "
+        "Default None. Alpha.",
     "ops_consensus_match_count":
         "(bool) - Split or merge the consensus partition to exactly the "
         "target count when it is more than 10 % off (largest cluster split "

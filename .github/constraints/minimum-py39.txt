@@ -10,7 +10,7 @@
 # tables 3.9.0 (blosc2>=2.2), fsspec/gcsfs/s3fs 2023.5.0 (huggingface-hub
 # 0.25), jax and jaxlib 0.4.18 (the first jaxlib on PyPI with CPython 3.11 wheels; jax checks that jaxlib is not newer than itself, so the two are pinned as a pair), threadpoolctl 3.1.0 (scikit-learn 1.6),
 # rdkit 2023.3.1 and trackastra 0.5.2 (the first published releases),
-# duckdb 1.3.0 (spacr.store sets
+# duckdb 1.3.0, raised to 1.5.0 by item 1160 (spacr.store sets
 # parquet_metadata_cache, new in 1.2, and 1.2 returns float16 Parquet columns
 # as object arrays), botocore 1.29.76 (the one release aiobotocore 2.5
 # accepts, through s3fs 2023.5.0). Floors raised by the 3.11 move: zarr
@@ -28,6 +28,10 @@
 # files use), lightgbm 4.6.0 (older releases pass sklearn the renamed
 # `force_all_finite`, a FutureWarning the suite turns into an error on
 # scikit-learn 1.6), liffile 2025.2.10 (first release with LifFile.images).
+# Floor raised by item 1160 (the last floor-only failures; Pillow stays at 10.2.0,
+# the crop tests allow Pillow < 13 its resampling difference): duckdb
+# 1.5.0 (1.3.0 to 1.4.5 raise "Contents of view were altered" when the
+# annotator re-describes a labelled store view).
 #
 # This file is what makes setup.py's lower bounds real. A floor nothing
 # installs is a promise nothing keeps, so the "Minimum dependencies" job in
@@ -197,7 +201,7 @@ aiohttp==3.8.2
 anndata==0.10
 botocore==1.29.76
 catboost==1.2
-duckdb==1.3.0
+duckdb==1.5.0
 faiss-cpu==1.7.4
 fsspec==2023.5.0
 gcsfs==2023.5.0

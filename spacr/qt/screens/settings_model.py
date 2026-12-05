@@ -2374,7 +2374,7 @@ _APP_CATEGORY_PARENTS["ops"] = {
     **{title: "OPS aggregate" for title in (
         "Pooling & normalisation", "Gene tests & hits",
         "Cell cycle & mitosis", "Cell Cycle α", "Cell-cycle stages", "Penetrance, escapers & neighbours",
-        "Profile weighting & shrinkage", "Profile run", "Energy-distance test",
+        "Profile weighting & shrinkage", "Profile run", "Profile run: large plates", "Energy-distance test",
         "Power simulation")},
     **{title: "OPS cluster" for title in (
         "Cluster benchmark", "Resolution sweep", "Consensus clustering",
@@ -3218,6 +3218,10 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "The stored-profile path: which per-well cell tables are profiled, "
         "the run name and recipe, the minimum cells, the cell state and "
         "gene universe, and extra embedding or fusion blocks.",
+    "PROFILE RUN: LARGE PLATES":
+        "Profiles a plate too large to hold in memory: each well is read "
+        "from a scratch folder on disk, so the result is the same with far "
+        "less RAM.",
     "ENERGY-DISTANCE TEST":
         "The per-gene energy-distance test of the etest phase: the cells it "
         "reads, the distance, the reference and null pseudo-genes, and the "
