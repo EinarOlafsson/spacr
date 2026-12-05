@@ -44,8 +44,8 @@ def test_generate_writes_crop_sets_rows_only_with_the_right_object_ids(project):
     rows = read_crop_set(project, report["set"])
     assert report["written"] == len(rows) == 4 * 5          # 5 present labels in each of 4 fields
     for row in rows:
-        assert row["object_id"] == f"{row['plate']}_{row['well']}_{row['field']}_cell_{row['object_label']}"
-    ids = {r["object_id"] for r in rows}
+        assert row["crop_key"] == f"{row['plate']}_{row['well']}_{row['field']}_cell_{row['object_label']}"
+    ids = {r["crop_key"] for r in rows}
     assert "plate1_A01_1_cell_4" in ids and "plate1_A01_1_cell_5" not in ids
     assert len(ids) == len(rows)
 
@@ -57,8 +57,8 @@ def test_a_generated_set_is_cut_on_read_with_the_store_view(project):
 
     report = _generate(project)
     source = CropSetSource(str(project), report["set"])
-    row = [r for r in source.rows() if r["object_id"] == "plate1_A01_1_cell_4"][0]
-    shown = source.get({"object_id": row["object_id"]})
+    row = [r for r in source.rows() if r["crop_key"] == "plate1_A01_1_cell_4"][0]
+    shown = source.get({"crop_key": row["crop_key"]})
     assert shown.dtype == np.uint8 and shown.shape[2] == 3
     field = open_merged_field(str(project / "merged" / "plate1_A01_1.npy"))
     rec = next(cut_objects(field, None, CropGeometry(channels=(0, 1, 2)), objects=[4]))

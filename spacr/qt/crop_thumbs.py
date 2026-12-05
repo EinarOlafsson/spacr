@@ -205,10 +205,12 @@ class CropThumbnails:
         """Name the project and the crop rows (a crop set) object ids are looked up in.
 
         :param project: the project folder the crops are cut from.
-        :param rows: crop-index rows with an ``object_id``.
+        :param rows: crop-index rows with a ``crop_key`` (item 1148).
         """
+        from ..crop_store import crop_key_of
+
         self._project = str(project)
-        self._crop_rows = {str(r["object_id"]): dict(r) for r in rows}
+        self._crop_rows = {str(crop_key_of(r)): dict(r) for r in rows}
 
     def _object_key(self, object_id: str) -> Tuple[Any, ...]:
         """Cache key of an object-id thumbnail."""

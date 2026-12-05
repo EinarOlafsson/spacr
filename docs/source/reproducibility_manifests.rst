@@ -282,6 +282,28 @@ default after a higher-numbered item takes the next free number:
   centre, so registration error between copies could pick a farther field)
   and reproduce their owners. Numbers 966 to 969 belong to other items.
 
+- 1154 (item 1148, one key vocabulary in every store table; a format change,
+  no default changes): ``object_key`` is the integer key of one object in
+  every object table and in ``crop_index``; ``object_id`` is the integer OPS
+  sequencing id wherever it occurs (``ops_object_id`` in the crop index
+  before); the text crop key is ``crop_key`` (``object_id`` in the crop index
+  and crop sets before); every table with ``fieldID`` also holds the INTEGER
+  ``field``. A store written before reads under these names through the
+  store read alias (nothing on disk is rewritten); the legacy
+  ``ssCell_Crops`` view keeps its old shape. The store view
+  ``cell_nucleus`` (``spacr.store.OBJECT_JOIN``) gives every cell with its
+  nucleus and cytoplasm features in one row, joined 1:1 on ``plate``,
+  ``field`` and ``object_key``: ``store.open(project).cell_nucleus()``.
+
+- 1153 (item 1138, OPS masks inside the image field): the setting
+  ``ops_ph_store_layout`` is retired. Every run keeps its phenotype masks as
+  labels of the image field in ``fov.ome.zarr`` (``labels/nucleus``,
+  ``labels/cell``, ``labels/nucleus_raw``, ``labels/cell_raw``), written by the
+  Make Masks label writer. A file stamped before 1153 records the layout it
+  asked for as the record-only ``_meta_ph_store_layout``; masks made in the
+  ``'split'`` (``<well>/phenotype_masks``) or ``'plate'`` layout are still
+  found and read where they are, field by field.
+
 - 1152 (item 1152, the ring owner): ``ops_ring_owner`` is off, where it was
   on from 998. The sweep arm without ring ownership won on every error
   measure (figure D25); every other ring setting is unchanged (the margin

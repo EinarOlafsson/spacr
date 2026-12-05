@@ -208,8 +208,10 @@ def test_the_default_run_writes_what_it_wrote_before(tmp_path, models):
     # Item 1139 (schema 1005): raw masks are kept by default.
     assert set(_saved_masks(tmp_path, SETTINGS)) == {
         "nuclei", "cells", "nuclei_raw", "cells_raw"}
-    mask_options = json.loads((tmp_path / "A1" / "phenotype_masks"
-                               / "part_options.json").read_text())
+    # Item 1138: the options marker is kept in the field store root.
+    from spacr.ops_field_store import read_options_marker
+
+    mask_options = read_options_marker(str(tmp_path / "fov.ome.zarr"), "final", "A1")
     # Schema 975 (item 1025): the default weights are cpsam_v2, so the
     # marker names them; only cpsam_v1 masks leave the key out. Schema 978
     # (item 1039): factor 1, the default, is named per object; only the
@@ -238,7 +240,7 @@ def test_the_default_run_writes_what_it_wrote_before(tmp_path, models):
 
 def test_objects_are_not_added_to_masks_made_without_them(tmp_path, models):
     _report, _table, index = _run(tmp_path, SETTINGS)
-    with pytest.raises(ValueError, match="parts made with"):
+    with pytest.raises(ValueError, match="differ from the stored ones"):
         ops_engine._ph_fields(str(tmp_path / "measurements.db"), PLATE, "A1",
                               index["A1"], ON, False, str(tmp_path),
                               segment=True, measure=True)

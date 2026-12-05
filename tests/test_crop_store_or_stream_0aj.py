@@ -46,7 +46,7 @@ def _index(project):
     from spacr.crop_store import _read_crop_index
 
     frame = _read_crop_index(project)
-    return {row["object_id"]: row for row in frame.to_dict("records")}
+    return {row["crop_key"]: row for row in frame.to_dict("records")}
 
 
 @pytest.mark.parametrize("zero_outside", [False, True])
@@ -87,7 +87,7 @@ def test_stored_crops_equal_streamed_crops_byte_for_byte(tmp_path, zero_outside)
         assert np.array_equal(own, mask.astype(bool))
     batch = read_crops(streamed, list(cut.values()), context=False)
     for (pixels, mask), row in zip(batch, cut.values()):
-        want = read_crop(saved, stored[row["object_id"]], context=False)
+        want = read_crop(saved, stored[row["crop_key"]], context=False)
         assert pixels.tobytes() == want[0].tobytes() and mask.tobytes() == want[1].tobytes()
 
 
@@ -122,10 +122,10 @@ def test_the_crop_index_lives_in_the_one_spacr_store_and_ssCell_Crops_mirrors_it
         assert CROP_INDEX_TABLE in opened.tables()
         frame = opened.query(table=CROP_INDEX_TABLE)
     assert {"plate", "well", "field", "object_type", "object_label",
-            "object_id", "bbox_y0", "source_field"} <= set(frame.columns)
+            "crop_key", "object_id", "object_key", "bbox_y0", "source_field"} <= set(frame.columns)
     with store_sql.connect(str(tmp_path / "measurements" / "measurements.db")) as conn:
         mirrored = {r[0] for r in conn.execute("SELECT object_id FROM ssCell_Crops")}
-    assert mirrored == set(frame["object_id"])
+    assert mirrored == set(frame["crop_key"])  # item 1148: ssCell_Crops keeps its legacy shape
 
 
 def test_older_crop_stores_still_read(tmp_path):
@@ -166,7 +166,7 @@ def test_a_training_dataset_is_its_own_ome_zarr_store_under_datasets(tmp_path, s
     assert len(back) == len(chosen) == len(written)
     for row, new in zip(chosen, written):
         assert new["crop_store"].startswith("datasets/set1.ome.zarr/")
-        stored = back[row["object_id"]]
+        stored = back[row["crop_key"]]
         assert (stored["class"], stored["split"]) == (row["class"], row["split"])
         assert (stored["plate"], stored["well"], stored["field"]) == (row["plate"], row["well"], row["field"])
         want, got = read_crop(tmp_path, row), read_crop(tmp_path, stored)

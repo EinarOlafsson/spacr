@@ -1714,7 +1714,6 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'ops_ph_stage_ahead',
     'ops_ph_stage_dir',
     'ops_ph_stage_threads',
-    'ops_ph_store_layout',
     'ops_ph_texture',
     'ops_ph_tile_batch',
     'ops_ph_use_acquisition',

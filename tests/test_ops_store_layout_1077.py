@@ -1,8 +1,9 @@
-"""Item 1077 S7 and S8a: the store layout settings, their guard, and the layout comparison harness.
+"""Items 1077 S7/S8a and 1138: the retired store layout setting and the layout comparison harness.
 
-The harness (design test 2) runs the same small synthetic plate under two
-layouts and compares label digests, dtypes, the spacr-store tables and the
-crop stream. Both ``split`` and ``plate`` are built (S3/S4).
+The harness (design test 2) runs the same small synthetic plate with the
+masks as ``site-<n>.npz`` files and as labels of the image field (item 1138,
+the only layout a new run writes) and compares label digests, dtypes, the
+spacr-store tables and the crop stream.
 """
 from __future__ import annotations
 
@@ -10,7 +11,6 @@ import hashlib
 
 import numpy as np
 import pandas as pd
-import pytest
 
 from spacr import ops_engine, settings as spacr_settings
 from spacr.ops_settings import OPS_DEFAULTS, OPS_TOOLTIPS
@@ -18,36 +18,39 @@ from tests import test_ops_phenotype_run_v2 as fixture
 
 models = fixture.models
 
-def test_layout_settings_declared_with_row_1001():
-    assert OPS_DEFAULTS["ops_ph_store_layout"] == "split"
+def test_layout_setting_retired_with_row_1153():
+    """Item 1138: ops_ph_store_layout is gone; row 1153 records what older files asked for."""
+    from spacr.validate import RETIRED_SETTINGS
+
+    assert "ops_ph_store_layout" not in OPS_DEFAULTS
+    assert "ops_ph_store_layout" not in OPS_TOOLTIPS
+    assert RETIRED_SETTINGS["ops_ph_store_layout"] == ""
     assert OPS_DEFAULTS["ops_ph_merged_export"] is False
-    assert spacr_settings.DEFAULT_CHANGES[1001] == {
-        "ops_ph_store_layout": "split", "ops_ph_merged_export": True}
+    assert spacr_settings.DEFAULT_CHANGES[1001] == {"ops_ph_merged_export": True}
+    assert spacr_settings.DEFAULT_CHANGES[1153] == {"_meta_ph_store_layout": "split"}
     assert 989 not in spacr_settings.DEFAULT_CHANGES
-    assert spacr_settings.SETTINGS_SCHEMA_VERSION >= 1001
-    for key in ("ops_ph_store_layout", "ops_ph_merged_export"):
-        assert key in OPS_TOOLTIPS and "'s " not in OPS_TOOLTIPS[key]
+    assert spacr_settings.SETTINGS_SCHEMA_VERSION >= 1153
+    assert "'s " not in OPS_TOOLTIPS["ops_ph_merged_export"]
+    assert not hasattr(ops_engine, "_ph_store_layout")
 
 
-def test_old_stamp_replays_split_layout():
+def test_old_stamp_records_its_layout():
     for stamp in (0, 948, 988, 989, 990, 1000):
         filled = {}
         spacr_settings._fold_older_defaults(filled, stamp)
-        assert filled["ops_ph_store_layout"] == "split"
+        assert filled["_meta_ph_store_layout"] == "split"
+        assert "ops_ph_store_layout" not in filled
         assert filled["ops_ph_merged_export"] is True
     filled = {}
     spacr_settings._fold_older_defaults(filled, 1001)
-    assert "ops_ph_store_layout" not in filled
-
-
-def test_plate_layout_is_accepted():
-    assert ops_engine._ph_store_layout({}) == "split"
-    assert ops_engine._ph_store_layout({"ops_ph_store_layout": "split"}) == "split"
-    assert ops_engine._ph_store_layout({"ops_ph_store_layout": "plate"}) == "plate"
-    assert ops_engine._ph_store_layout(
-        {"ops_ph_store_layout": "plate", "ops_ph_image_format": "npz"}) == "split"
-    with pytest.raises(ValueError, match="plate or split"):
-        ops_engine._ph_store_layout({"ops_ph_store_layout": "bogus"})
+    assert filled["_meta_ph_store_layout"] == "split" and "ops_ph_merged_export" not in filled
+    filled = {"ops_ph_store_layout": "plate"}
+    spacr_settings._fold_older_defaults(filled, 1006)
+    # Rows between 1006 and 1153 (1152, ops_ring_owner) fold in as well.
+    assert filled["_meta_ph_store_layout"] == "plate" and "ops_ph_store_layout" not in filled
+    filled = {}
+    spacr_settings._fold_older_defaults(filled, 1153)
+    assert "_meta_ph_store_layout" not in filled
 
 
 def _digest(array):
@@ -56,15 +59,15 @@ def _digest(array):
                           + array.tobytes()).hexdigest()
 
 
-def _run_layout(root, layout):
-    """Run the synthetic plate end to end under one layout and collect its outputs."""
+def _run_layout(root, image_format):
+    """Run the synthetic plate end to end with one phenotype mask format and collect its outputs."""
     from spacr import store
     from spacr.ops_run_infra import stream_crops
     from spacr.tabular import read_table
 
     root.mkdir()
     sites = (1, 2, 10)
-    settings = {**fixture.SETTINGS, "ops_ph_store_layout": layout,
+    settings = {**fixture.SETTINGS, "ops_ph_image_format": image_format,
                 "dst_root": str(root / "run"), "phenotype_source": str(root / "tiles"),
                 "ops_design": str(root / "design.csv"), "ops_merged_root": str(root / "nas"),
                 "ops_crop_masks": False, "ops_crop_control_fraction": 0.0,
@@ -103,9 +106,10 @@ def _compare(base, other):
     assert base[2] == other[2]
 
 
-@pytest.mark.parametrize("layout", ["split", "plate"])
-def test_layout_matches_split_reference(tmp_path, models, layout):
-    reference = _run_layout(tmp_path / "reference", "split")
-    other = _run_layout(tmp_path / layout, layout)
+def test_field_labels_match_the_npz_reference(tmp_path, models):
+    """Item 1138: masks as field labels give the same masks, tables and crops as the npz files."""
+    reference = _run_layout(tmp_path / "reference", "npz")
+    other = _run_layout(tmp_path / "field", "ome-zarr")
     assert reference[0] and reference[2]
+    assert (tmp_path / "field" / "run" / "fov.ome.zarr" / "zarr.json").is_file()
     _compare(reference, other)

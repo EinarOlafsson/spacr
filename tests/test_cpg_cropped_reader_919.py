@@ -229,7 +229,8 @@ def test_bad_trees_get_clear_errors(tmp_path):
 def test_settings_run_writes_index_channels_and_merged_and_reruns_identically(tmp_path):
     root = make_tree(tmp_path / "images_corrected_cropped")
     dst = tmp_path / "run"
-    settings = settings_for(root, dst, cpg_md5=True, n_workers=2)
+    settings = settings_for(root, dst, cpg_md5=True, n_workers=2,
+                            ops_ph_image_format="npz")  # item 1138: the store is the default
     out = run_ops(settings)
     assert out["layout"] == "cpg_cropped" and out["phases"] == ["cpg_index", "cpg_merged"]
     report = out["cpg"]
@@ -256,7 +257,7 @@ def test_settings_run_writes_index_channels_and_merged_and_reruns_identically(tm
     again = run_ops(settings, phases=["cpg_merged"])
     assert again["cpg"]["merged"]["resumed"] == 6 and again["cpg"]["merged"]["written"] == 0
     rerun = tmp_path / "rerun"
-    run_ops(settings_for(root, rerun, cpg_md5=True))
+    run_ops(settings_for(root, rerun, cpg_md5=True, ops_ph_image_format="npz"))
     second = {p.replace(str(rerun), str(dst)): C.array_md5(np.load(p)["channels"])
               for p in sorted(str(x) for x in (rerun / "merged").rglob("*.npz"))}
     assert first == second and len(first) == 6
@@ -267,7 +268,8 @@ def test_skipped_sites_are_listed_in_the_run_folder(tmp_path):
     root = make_tree(tmp_path / "t", wells=("CP1_Well1",),
                      skip={("CP1_Well1", "CorrMito", 2)})
     dst = tmp_path / "run"
-    out = run_ops(settings_for(root, dst, cpg_missing="skip_site"), phases=["cpg_index"])
+    out = run_ops(settings_for(root, dst, cpg_missing="skip_site", ops_ph_image_format="npz"),
+                  phases=["cpg_index"])  # item 1138: the store is the default
     assert out["cpg"]["skipped"] == [["CP1", "Well1", 2]]
     assert (dst / "cpg_missing.csv").is_file()
     with pytest.raises(ValueError, match="CorrMito_Site_2"):

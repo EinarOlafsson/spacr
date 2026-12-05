@@ -406,7 +406,7 @@ def generate_annotation_dataset(settings: Mapping[str, Any]) -> Dict[str, Any]:
             """The crop-set row of one cut object: its own id, its field, its box and its split."""
             label = int(crop["object_label"])
             return {
-                "object_id": f"{plate}_{well}_{number}_{object_type}_{label}",
+                "crop_key": f"{plate}_{well}_{number}_{object_type}_{label}",
                 "object_type": object_type, "plate": plate, "well": well,
                 "field": number, "object_label": label,
                 "source_field": os.path.basename(path),
@@ -526,20 +526,22 @@ class CropSetSource:
         from .crop_store import read_crop_set
 
         self.project, self.name = str(project), str(name)
-        self._rows = {str(r["object_id"]): r for r in read_crop_set(self.project, self.name)}
+        self._rows = {str(r["crop_key"]): r for r in read_crop_set(self.project, self.name)}
 
     def rows(self) -> List[Dict[str, Any]]:
         """The set rows in stored order."""
         return list(self._rows.values())
 
     def _row(self, row: Any) -> Mapping[str, Any]:
-        """The set row of an ``{object_id: ...}`` request."""
-        return self._rows[str(row["object_id"] if isinstance(row, Mapping) else row)]
+        """The set row of a ``{crop_key: ...}`` request (or the legacy ``{object_id: ...}``; item 1148)."""
+        if isinstance(row, Mapping):
+            row = row["crop_key"] if row.get("crop_key") is not None else row["object_id"]
+        return self._rows[str(row)]
 
     def get(self, row: Any) -> np.ndarray:
         """``(h, w, 3)`` uint8: the crop as the store view shows it.
 
-        :param row: ``{"object_id": ...}`` or the object id.
+        :param row: ``{"crop_key": ...}`` or the crop key.
         """
         from .crop_store import read_crops
 
@@ -548,7 +550,7 @@ class CropSetSource:
     def get_raw(self, row: Any):
         """``(pixels (C, h, w), mask (h, w))`` as stored or cut.
 
-        :param row: ``{"object_id": ...}`` or the object id.
+        :param row: ``{"crop_key": ...}`` or the crop key.
         """
         from .crop_store import read_crops
 
@@ -592,7 +594,7 @@ class AnnotationSetModel:
         """
         if self.crop_set:
             rows = self.source.rows()[int(offset):int(offset) + int(size)]
-            return [(str(r["object_id"]), None if r.get("annotate") is None else int(r["annotate"]))
+            return [(str(r["crop_key"]), None if r.get("annotate") is None else int(r["annotate"]))
                     for r in rows]
         from .qt.annotate_engine import fetch_page
 
@@ -646,7 +648,7 @@ class AnnotationSetModel:
             from .crop_store import annotate_crop_set
 
             annotate_crop_set(self.project, self.name,
-                              {str(r["object_id"]): None for r in self.source.rows()})
+                              {str(r["crop_key"]): None for r in self.source.rows()})
             self.source = CropSetSource(self.project, self.name)
             return
         from .qt.annotate_engine import clear_column

@@ -118,21 +118,27 @@ def test_layout_detection_per_well_and_mixed_plate(tmp_path):
     assert ops_engine._ph_mask_paths(*args, "D07", SETTINGS) == {}
 
 
-def test_both_layouts_follow_setting(tmp_path):
-    _old_store(tmp_path, "B03", (1,))
+def test_both_layouts_the_older_one_wins_per_field(tmp_path):
+    """Item 1138: with the setting retired, a field held in both layouts is read where it was first made."""
+    old = _old_store(tmp_path, "B03", (1,))
     _new_store(tmp_path, ["B03"])
     args = (str(tmp_path), "P1", "B03")
     assert fs.detect_layout(*args, SETTINGS) == fs.SPLIT
-    assert fs.detect_layout(*args, {**SETTINGS, "ops_ph_store_layout": "plate"}) == fs.PLATE
+    paths = ops_engine._ph_mask_paths(*args, SETTINGS)
+    assert sorted(paths) == [1, 2]
+    assert "phenotype_masks" in paths[1] and "phenotype_masks" not in paths[2]
+    assert np.array_equal(fs.read_ph_masks(paths[1])["nuclei"], old[1]["nuclei"])
 
 
-def test_layout_setting_defaults_to_split():
-    assert fs.ph_store_layout({}) == "split"
-    assert fs.ph_store_layout({"ops_ph_store_layout": "plate"}) == "plate"
-    assert fs.ph_store_layout({"ops_ph_store_layout": "plate",
-                               "ops_ph_image_format": "npz"}) == "split"
-    with pytest.raises(ValueError):
-        fs.ph_store_layout({"ops_ph_store_layout": "x"})
+def test_every_run_writes_the_field_store_unless_npz():
+    """Item 1138: ops_ph_store_layout is gone; only the explicit npz format keeps files."""
+    assert fs.writes_field_store({})
+    assert fs.writes_field_store({"ops_ph_image_format": "ome-zarr"})
+    assert not fs.writes_field_store({"ops_ph_image_format": "npz"})
+    assert not hasattr(fs, "ph_store_layout")
+    assert fs.label_class("nuclei") == "nucleus" and fs.label_class("cells_raw") == "cell_raw"
+    assert fs.label_class("pathogen") == "pathogen"
+    assert fs.ops_mask_name("cell") == "cells" and fs.ops_mask_name("nucleus_raw") == "nuclei_raw"
 
 
 def test_options_marker_and_label_roles(tmp_path):

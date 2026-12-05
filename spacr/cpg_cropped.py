@@ -759,10 +759,10 @@ def _merge_site(task: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 def _plate_layout(settings: Mapping[str, Any]) -> bool:
-    """Whether ``ops_ph_store_layout`` asks for the plate store (item 1075); default False."""
-    from .ops_field_store import PLATE, ph_store_layout
+    """Whether the sites go to the plate store (items 1075, 1138): always, unless ``ops_ph_image_format='npz'``."""
+    from .ops_field_store import writes_field_store
 
-    return ph_store_layout(settings) == PLATE
+    return writes_field_store(settings)
 
 
 def _cpg_plate_store(destination: str, plate: str, plates: Sequence[str]) -> str:
@@ -861,8 +861,9 @@ def run_cpg_phases(settings: Mapping[str, Any], phases: Sequence[str] = CPG_PHAS
     added by the segmentation items. A site whose file exists is not redone.
     The sequencing stack is not copied: the decode reads it from the index.
 
-    With ``ops_ph_store_layout='plate'`` (item 1075; the default stays the
-    files above) the sites are written through
+    Since item 1138 (``ops_ph_store_layout`` retired; item 1075 made it
+    opt-in) the sites are written, unless ``ops_ph_image_format='npz'`` asks
+    for the files above, through
     :class:`spacr.image_store.PlateWriter` to ``<dst_root>/fov.ome.zarr`` (one
     store per plate under ``<dst_root>/<plate>/`` when the run has several)
     and the index and missing-file list go to the run's store as the tables
