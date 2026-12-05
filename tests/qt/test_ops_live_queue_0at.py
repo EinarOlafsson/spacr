@@ -214,7 +214,9 @@ def test_align_lists_the_regions_and_a_choice_reruns_it(qtbot, live):
     qtbot.waitUntil(lambda: runner.calls.count("align") == 2, timeout=10000)
     qtbot.waitUntil(lambda: not panel.preview_running(), timeout=10000)
     assert runner.forms[-1]["ops_live_region"] == 2
-    assert combo.currentIndex() == 2
+    # The combo is refilled when the rerun's align result is delivered to the
+    # page, a queued step that can land after the preview stops running.
+    qtbot.waitUntil(lambda: combo.currentIndex() == 2, timeout=10000)
     assert {"spots", "objects", "merge"} <= panel.stale_steps()
 
 
