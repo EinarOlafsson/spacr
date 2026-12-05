@@ -799,17 +799,39 @@ def _crop_metadata(row):
 
 
 def _crop_row_key(row):
-    """Resolve complete untimed field identity through the shared schema helpers."""
+    """Resolve complete untimed field identity through the shared schema helpers.
+
+    Two columns that name the same key conflict only when they name different
+    values once spelled the canonical way: the integer ``field`` every store
+    table carries since item 1148 and the ``fieldID`` label ``'f1'`` are the
+    same field.
+    """
     from . import schema
+
+    spelled = {"rowID": schema.row_id, "columnID": schema.column_id,
+               "fieldID": schema.field_id}
+
+    def same(name, left, right):
+        """Whether two values of one key name the same thing."""
+        if left == right:
+            return True
+        spell = spelled.get(name)
+        if spell is None or left is None or right is None:
+            return False
+        try:
+            return spell(left, strict=True) == spell(right, strict=True)
+        except (TypeError, ValueError):
+            return False
 
     canonical = {}
     for column, value in row.items():
         name = schema.canonical_column_name(column)
         if name not in {"plateID", "rowID", "columnID", "fieldID", "timeID"}:
             continue
-        if name in canonical and canonical[name] != value:
+        if name in canonical and not same(name, canonical[name], value):
             raise ValueError(tr("Crop identity aliases conflict; resolve the saved table keys before conversion."))
-        canonical[name] = value
+        if canonical.get(name) is None:
+            canonical[name] = value
     if canonical.get("timeID") is not None:
         raise ValueError(tr("Timed crop identities require a time-aware field store; retain this project until that shared API is available."))
     required = ("plateID", "rowID", "columnID", "fieldID")
@@ -818,6 +840,16 @@ def _crop_row_key(row):
     return (str(canonical["plateID"]), schema.row_id(canonical["rowID"], strict=True),
             schema.column_id(canonical["columnID"], strict=True),
             schema.field_id(canonical["fieldID"], strict=True))
+
+
+def _same_field(value, field_id):
+    """Whether a saved integer ``field`` (item 1148) names the field ``field_id`` (``'f1'``)."""
+    from . import schema
+
+    try:
+        return schema.field_id(value, strict=True) == field_id
+    except (TypeError, ValueError):
+        return False
 
 
 def _crop_role(row):
@@ -1053,7 +1085,9 @@ def _plan_crops(src, plan, fields):
                 raise ValueError(tr("Crop object_id values are not unique; restore complete object identities before conversion."))
             reserved = set(CROP_COLUMNS) - {"png_path", "crop_key", "object_id", "object_key",
                                             "object_type", "object_label", "timepoint", "margin_px"}
-            if any(name in combined for name in reserved):
+            taken = [name for name in reserved if name in combined
+                     and not (name == "field" and _same_field(combined[name], key[3]))]
+            if taken:
                 raise ValueError(tr("Legacy crop metadata already uses reserved crop-store columns; resolve those conflicting fields before conversion."))
             if combined.get("timepoint") is not None:
                 raise ValueError(tr("Timed crop identities require a time-aware field store; retain this project until that shared API is available."))

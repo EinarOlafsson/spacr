@@ -1578,8 +1578,6 @@ def run_cell_cycle_phase(db: str, plate: str, wells: Sequence[str],
     for well in wells:
         path = _ph_cells_path(destination, well)
         if os.path.isfile(path):
-            # The rescued cells of item 1139 are read after the per-copy table
-            # (item 1165), so they get a call like every other cell.
             frame = _ph_read_cell_parts(_ph_cell_parts(destination, well),
                                         _needed_columns(path, options, base))
             frame["well"] = str(well)

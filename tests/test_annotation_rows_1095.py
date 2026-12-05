@@ -53,7 +53,7 @@ def test_a_failed_crop_does_not_shift_later_rows_onto_other_cells(tmp_path, monk
     assert sorted(int(r["object_label"]) for r in rows) == [1, 3, 4, 5] and report["missing"] == 1
     for row in rows:
         n = int(row["object_label"])
-        assert row["object_id"].endswith(f"_cell_{n}"), row
+        assert row["crop_key"].endswith(f"_cell_{n}"), row   # item 1148: the text key is crop_key
         pixels, mask = read_crops(str(tmp_path), [row])[0]
         assert int(pixels[0].max()) == 1000 + n and int(mask.sum()) == 9, row   # the box cuts that object
 

@@ -29,7 +29,12 @@ def _settings(root, historical, masks):
     formats = {key: resolved[key] for key in ("ops_ph_image_format", "ops_crop_image_format")}
     assert formats == ({"ops_ph_image_format": "npz", "ops_crop_image_format": "tiff-tar"}
                        if historical else {"ops_ph_image_format": "ome-zarr", "ops_crop_image_format": "ome-zarr"})
-    return {**fixture.SETTINGS, **formats, "dst_root": str(root / "run"),
+    # Item 1138: the phenotype masks of a new run are labels of the image
+    # field and the merged/ export is opt-in (ops_ph_merged_export, default
+    # off since 1001); the old settings (version 948) keep it on. The new run
+    # asks for it so the two exports can be compared field by field.
+    export = {} if historical else {"ops_ph_merged_export": True}
+    return {**fixture.SETTINGS, **formats, **export, "dst_root": str(root / "run"),
             "phenotype_source": str(root / "tiles"), "ops_design": str(root / "design.csv"),
             "ops_merged_root": str(root / "nas"), "ops_crop_masks": masks,
             "ops_crop_control_fraction": 0.0, "ops_ph_measure_gpu": False}
@@ -151,8 +156,14 @@ def test_new_ops_defaults_match_old_saved_outputs_and_resume(tmp_path, models, m
     assert committed["n_rows"] == count
     assert len({row["object_id"] for row in committed["rows"]}) == count
     assert _files(new_root / "nas") == before
+    # Item 1138: ph_segment keeps its options in the field store root (as
+    # Make Masks does), not in a part_options.json beside npz masks; the
+    # merged export keeps its marker.
+    root_attrs = json.loads((new_root / "run" / "fov.ome.zarr" / "zarr.json").read_text(
+        encoding="utf-8"))["attributes"]["spacr"]
+    assert root_attrs["ph_segment"]["wells"]["A1"]["options"]
+    assert not (new_root / "run" / "A1" / "phenotype_masks" / "part_options.json").exists()
     for phase, marker in (
-        ("ph_segment", new_root / "run" / "A1" / "phenotype_masks" / "part_options.json"),
         ("ph_merged", new_root / "nas" / "merged" / "phenotype" / fixture.PLATE / "A1" / "part_options.json"),
     ):
         saved_marker = marker.read_bytes()

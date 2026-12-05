@@ -314,7 +314,7 @@ def test_default_ome_zarr_crops_give_watch_predictions(tmp_path, real_pipeline, 
     def infer(settings):
         project = Path(settings['src'])
         crops = _read_crop_index(project)
-        scores = pd.DataFrame({'path': [f'{name}.png' for name in crops['object_id']],
+        scores = pd.DataFrame({'path': [f'{name}.png' for name in crops['crop_key']],
                                'pred': 0.8, 'cv_predictions': 1})
         merge_predictions_into_db(
             scores, str(project / 'measurements' / 'measurements.db'))

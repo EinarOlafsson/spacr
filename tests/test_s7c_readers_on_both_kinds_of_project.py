@@ -47,13 +47,21 @@ def _png_frame():
 
 
 def _both(root, tables):
-    """A store project and an older ``measurements.db`` holding ``tables``."""
+    """A store project and an older ``measurements.db`` holding ``tables``.
+
+    The store writer derives the integer ``field`` from ``fieldID`` after the
+    partition columns (item 1148), so the SQLite copy carries the same column
+    in the same place and the two projects hold the same tables.
+    """
     new = pathlib.Path(root) / "new" / "measurements"
     old = pathlib.Path(root) / "old" / "measurements"
     old.mkdir(parents=True)
     with sqlite3.connect(old / "measurements.db") as con:
         for name, frame in tables.items():
-            frame.assign(plate="p1", well="A01").to_sql(name, con, index=False)
+            frame = frame.assign(plate="p1", well="A01")
+            if "fieldID" in frame and "field" not in frame:
+                frame["field"] = frame["fieldID"].str.lstrip("f").astype(int)
+            frame.to_sql(name, con, index=False)
     for name, frame in tables.items():
         store.write_table(str(new), name, frame, plate="p1", well="A01",
                           run_id="t", sort_by=("object_key",),

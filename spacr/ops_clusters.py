@@ -2525,6 +2525,14 @@ def fixed_resolutions(profile: np.ndarray, ks: Sequence[int], mask: Optional[np.
     what :func:`guide_bootstrap_consensus` (``resolutions``) reuses for every
     bootstrap and replicate.
 
+    Fixed resolutions are the reproducibility path: on the plate A S12F
+    benchmark they reproduce the recipe partitions exactly (adjusted Rand
+    index 1.000 on 120 of 120). Matching the resolution per redraw (the
+    default) is an equally valid alternative: its agreement with the recipe
+    equals the recipe's own replicate-to-replicate agreement (0.316 against
+    0.318 at 221 clusters, 0.268 against 0.267 at 466), so it differs only
+    by seed noise.
+
     :param profile: one row per gene, controls included, not resampled.
     :param ks: the target cluster counts.
     :param mask: the rows counted (the targeting genes); every row when None.
@@ -3110,8 +3118,28 @@ def unit_components(kind: str, reference: Mapping[str, Any]) -> np.ndarray:
 CLUSTER_SCHEMES = ("pairs", "wild")
 
 
+class WildNullDraws(np.ndarray):
+    """The raw wild-scheme draws of :func:`cluster_bootstrap_draws` (item 1161b).
+
+    They are null draws centred on 0 (the sign flip imposes the null), not
+    draws of the effect, so :func:`two_level_p` refuses them (it would test
+    the null draws against 0 and give p near 1 for any effect). Use
+    :func:`per_query_cluster_test` (or :func:`per_query_cluster_bootstrap`,
+    which returns ``estimate - draws`` as a plain array). ``np.asarray``
+    gives the plain values.
+    """
+
+
+WILD_RAW_DRAWS_MESSAGE = (
+    "two_level_p got the raw null-centred draws of cluster_bootstrap_draws(scheme='wild'); they are null "
+    "draws, not effect draws, and give p near 1 whatever the effect. Use per_query_cluster_test(d, clusters, "
+    "B, seed, 'wild') for the estimate, interval and p (or per_query_cluster_bootstrap for draws on the "
+    "estimate scale).")
+
+
 def cluster_bootstrap_draws(d_rep: np.ndarray, clusters: Optional[Sequence[int]] = None, *, draws: int = 10000,
-                            seed: int = 0, chunk_cells: int = 4_000_000, scheme: str = "pairs") -> np.ndarray:
+                            seed: int = 0, chunk_cells: int = 4_000_000, scheme: str = "pairs",
+                            on_dominant: str = "raise") -> np.ndarray:
     """The replicate x cluster bootstrap draws of a paired per-unit effect (item 1151b).
 
     Each draw first resamples the ``R`` replicates with replacement
@@ -3136,7 +3164,10 @@ def cluster_bootstrap_draws(d_rep: np.ndarray, clusters: Optional[Sequence[int]]
     ``sum(s * dU) / units``, the wild cluster bootstrap (sign flip of the
     cluster sums) with the null of no effect imposed. Its draws are centred
     on 0, not on the estimate (:func:`per_query_cluster_bootstrap` shifts
-    them).
+    them). Item 1161b: they come back as :class:`WildNullDraws`, which
+    :func:`two_level_p` refuses, and the scheme refuses clusters whose
+    largest holds more than :data:`DOMINANT_CLUSTER_SHARE` of the units
+    (``on_dominant``). The ``'pairs'`` draws are unchanged (a plain array).
 
     :param d_rep: ``replicates x units`` per-replicate, per-unit
         differences (arm minus comparator, paired by replicate).
@@ -3147,9 +3178,13 @@ def cluster_bootstrap_draws(d_rep: np.ndarray, clusters: Optional[Sequence[int]]
     :param chunk_cells: the largest ``draws x units`` block held at once.
     :param scheme: ``'pairs'`` resamples the clusters (the default, item
         1151b); ``'wild'`` flips the sign of each cluster (item 1161).
-    :returns: one effect per draw, in the units of ``d_rep``.
-    :raises ValueError: for an unknown ``scheme`` or a ``clusters`` of the
-        wrong length.
+    :param on_dominant: ``'wild'`` only: ``'raise'`` (default), ``'warn'``
+        or ``'ignore'`` when the largest cluster holds more than
+        :data:`DOMINANT_CLUSTER_SHARE` of the units.
+    :returns: one effect per draw, in the units of ``d_rep``
+        (:class:`WildNullDraws` for ``'wild'``).
+    :raises ValueError: for an unknown ``scheme``, a ``clusters`` of the
+        wrong length, or a dominant cluster under ``'wild'``.
     """
     if scheme not in CLUSTER_SCHEMES:
         raise ValueError(f"scheme must be one of {list(CLUSTER_SCHEMES)}; got {scheme!r}")
@@ -3160,6 +3195,8 @@ def cluster_bootstrap_draws(d_rep: np.ndarray, clusters: Optional[Sequence[int]]
         raise ValueError(f"clusters has {len(cluster)} entries for {units} units")
     n = int(cluster.max()) + 1 if len(cluster) else 0
     wild = scheme == "wild"
+    if wild:
+        _check_dominant(cluster, on_dominant)
     rng = np.random.default_rng(seed)
     draws = int(draws)
     picks = np.empty((draws, replicates), dtype=np.int64)
@@ -3180,7 +3217,7 @@ def cluster_bootstrap_draws(d_rep: np.ndarray, clusters: Optional[Sequence[int]]
             w = w.astype(float)[:, cluster]
         mean_units = d[picks[start:stop]].mean(1)
         out[start:stop] = (w * mean_units).sum(1) / np.maximum(np.abs(w).sum(1), 1e-12)
-    return out
+    return out.view(WildNullDraws) if wild else out
 
 
 def complex_cluster_bootstrap(d_rep_cx: np.ndarray, B: int = 10000, seed: int = 0
@@ -3216,7 +3253,27 @@ def complex_cluster_bootstrap(d_rep_cx: np.ndarray, B: int = 10000, seed: int = 
 
 
 #: The clustering rules of :func:`query_clusters`.
-QUERY_CLUSTER_RULES = ("primary", "component")
+QUERY_CLUSTER_RULES = ("primary", "component", "community", "split")
+
+#: Item 1161b: the largest share of the query genes one cluster may hold in
+#: the ``'split'`` and ``'community'`` rules of :func:`query_clusters`; a
+#: larger cluster is cut into Louvain communities of the co-membership graph.
+QUERY_CLUSTER_SHARE_CAP = 0.2
+
+#: Item 1161b: above this share of the units in one cluster the wild cluster
+#: bootstrap is refused (:func:`cluster_bootstrap_draws`,
+#: :func:`per_query_cluster_test`): the sign flip of that one cluster decides
+#: half of the draws, so the null draws are nearly two-point at about
+#: plus/minus the estimate and p stays near 1 whatever the effect. See
+#: ``CALIBRATION_1161b.md`` for the size and power curve that sets it.
+DOMINANT_CLUSTER_SHARE = 0.5
+
+#: Item 1161b: the error text of the dominant-cluster guard.
+DOMINANT_CLUSTER_MESSAGE = (
+    "the largest cluster holds {share:.1%} of the units (more than DOMINANT_CLUSTER_SHARE = {limit:.0%}); "
+    "the wild cluster bootstrap then has almost no power (the sign of that one cluster decides the draws). "
+    "Cluster the queries with query_clusters(queries, complexes, rule='split') so no cluster holds more than "
+    "QUERY_CLUSTER_SHARE_CAP, or pass on_dominant='warn' to run anyway.")
 
 #: The ``ci_method`` of :func:`per_query_cluster_test` for each scheme.
 QUERY_CLUSTER_CI_METHODS: Dict[str, str] = {
@@ -3236,38 +3293,136 @@ QUERY_CLUSTER_CI_METHODS: Dict[str, str] = {
 #: studentised cluster bootstrap-t 13.8 to 15.0 %, the wild cluster
 #: bootstrap over largest complexes 6.2 % (3.5 to 10.1 %) and over
 #: components 3.8 % (1.7 to 7.0 %; 9 to 11 of 240 over five seed sets).
+#:
+#: Item 1161b: the CORUM query clusters are :func:`query_clusters` rule
+#: ``'split'`` (connected components, those above
+#: :data:`QUERY_CLUSTER_SHARE_CAP` of the queries cut into Louvain
+#: communities of the co-membership graph). With ``'component'`` one
+#: dominant component (83.7 % of the queries in the 1141 rescore) decides
+#: the sign flip, and an effect carried by the largest component is never
+#: detected (3 to 5 % rejections at shifts up to +0.05, at every share).
+#: ``'split'`` keeps the size (240 nulls: 3.8 %, 1.7 to 7.0 %; bridged to
+#: largest shares of 50 to 84 %: 2.9 to 3.8 %; synthetic nulls at 20 to
+#: 84 %: 5.8 to 7.1 %, every interval covering 5 %) and detects that effect
+#: (real, +0.01: 86 % at a 35 % share, 100 % at 70 %); the observed G7
+#: delta -0.00724 gets p 0.0095 (component: 0.0705). ``CALIBRATION_1161b.md``
+#: has the size and power curve by largest share.
+#: ``'split'`` was chosen over Louvain everywhere (``'community'``, as
+#: STRING) because it equals ``'component'`` when no component is over the
+#: cap, so small components stay exact, independent clusters, with the same
+#: size and power. STRING keeps its Louvain communities (largest share
+#: 21 %, unchanged). The wild scheme refuses a largest cluster share above
+#: :data:`DOMINANT_CLUSTER_SHARE`.
 ENDPOINT_TESTS: Dict[str, str] = {
     "cx": "complex_cluster_bootstrap",
     "pr": "two_level_draws(unit='gene')",
     "gm": "two_level_draws(unit='gene')",
     "stat": "gene_stat_test",
-    "g7_map": "per_query_cluster_test(scheme='wild', clusters=query_clusters(rule='component'))"}
+    "g7_map": "per_query_cluster_test(scheme='wild', clusters=query_clusters(rule='split'))"}
 
 
-def query_clusters(queries: Sequence[str], complexes: Any, rule: str = "component") -> np.ndarray:
-    """The cluster of each query gene for :func:`per_query_cluster_test` (item 1161).
+def _comembership_graph(n: int, members: Sequence[np.ndarray]):
+    """The gene co-membership graph: edge weight = number of complexes two genes share."""
+    from scipy.sparse import coo_matrix
+
+    rows, cols = [np.zeros(0, dtype=np.int64)], [np.zeros(0, dtype=np.int64)]
+    for m in members:
+        i, j = np.triu_indices(len(m), 1)
+        rows.append(m[i])
+        cols.append(m[j])
+    rows, cols = np.concatenate(rows), np.concatenate(cols)
+    a = coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(n, n)).tocsr()
+    a.sum_duplicates()
+    return (a + a.T).tocsr()
+
+
+def _louvain_labels(graph, resolution: float, seed: int) -> np.ndarray:
+    """Louvain communities of ``graph``: the one implementation of :mod:`spacr.cluster_search`."""
+    from .cluster_search import partition
+
+    return np.asarray(partition(graph, "louvain", float(resolution), int(seed)), dtype=np.int64)
+
+
+def _split_dominant(graph, label: np.ndarray, is_query: np.ndarray, cap: float, resolution: float,
+                    seed: int) -> np.ndarray:
+    """Cut every cluster holding more than ``cap`` of the queries into Louvain communities.
+
+    A cluster over the cap is split by Louvain on its own subgraph at
+    ``resolution``; when Louvain keeps it whole the resolution is doubled (up
+    to 64 times); parts still over the cap are split again. A cluster that
+    cannot be split is left as it is.
+    """
+    label = label.copy()
+    total = max(int(is_query.sum()), 1)
+    stuck: Set[int] = set()
+    while True:
+        on = label >= 0
+        share = np.bincount(label[on & is_query], minlength=int(label.max(initial=-1)) + 1) / total
+        over = [c for c in np.argsort(-share, kind="stable") if share[c] > cap and c not in stuck]
+        if not over:
+            return label
+        c = int(over[0])
+        idx = np.flatnonzero(label == c)
+        sub = graph[idx][:, idx]
+        res = float(resolution)
+        while True:
+            part = _louvain_labels(sub, res, seed)
+            if len(np.unique(part)) > 1 or res >= 64 * float(resolution):
+                break
+            res *= 2
+        if len(np.unique(part)) == 1:
+            stuck.add(c)
+            continue
+        nxt = int(label.max()) + 1
+        label[idx] = np.where(part == 0, c, nxt + part - 1)
+
+
+def query_clusters(queries: Sequence[str], complexes: Any, rule: str = "split", *,
+                   share_cap: float = QUERY_CLUSTER_SHARE_CAP, resolution: float = 1.0, seed: int = 0) -> np.ndarray:
+    """The cluster of each query gene for :func:`per_query_cluster_test` (items 1161, 1161b).
 
     Per-query scores (the AP of a query against its complex partners) are
     correlated between queries that share partners, so the bootstrap
     resamples clusters of queries, not single queries.
 
-    * ``'component'`` (default, the G7 rule): the connected components of
-      the complexes, two complexes joined when they share a member
+    * ``'split'`` (default; item 1161b, the G7 / CORUM rule): the connected
+      components of ``'component'``, with every component that holds more
+      than ``share_cap`` (:data:`QUERY_CLUSTER_SHARE_CAP`, 0.2) of the
+      queries cut into Louvain communities of the gene co-membership graph
+      (edge weight = complexes shared; :func:`spacr.cluster_search.partition`
+      ``'louvain'``, the implementation the STRING communities use), again
+      until no part is over the cap. Small components stay whole, so only
+      the dominant component's queries can share partners across clusters.
+      Chosen in item 1161b (``CALIBRATION_1161b.md``): on the 240 G7 nulls
+      it is as calibrated as ``'component'`` and keeps its power when one
+      component holds most queries, where ``'component'`` loses it (the
+      1141 rescore: one component held 83.7 % of 907 queries, p near 1).
+    * ``'component'`` (item 1161, the earlier default): the connected
+      components of the complexes, two complexes joined when they share a
+      member
       (:func:`unit_components`); every query of a component is one cluster,
       so clusters share no partner. For partners defined as complex
       co-members this equals the connected components of the
-      query-partner graph.
+      query-partner graph. Calibrated, but a dominant component (largest
+      share above :data:`DOMINANT_CLUSTER_SHARE`) takes the power away.
+    * ``'community'``: Louvain communities of the whole co-membership
+      graph at ``resolution`` (no cap), as for STRING.
     * ``'primary'``: a query's cluster is its largest complex (ties: the
       complex whose name sorts first, or the earlier one for a list); a
       gene in several complexes counts in its largest one only, so
       clusters can share partners (6.2 % on the G7 nulls, above 5 %).
 
-    A query in no complex is its own cluster.
+    A query in no complex is its own cluster. ``'split'`` and
+    ``'community'`` are deterministic for a given ``seed``.
 
     :param queries: the query genes, in the order of the per-query scores.
     :param complexes: ``{name: members}`` or a list of member lists; members
         that are not queries are allowed.
     :param rule: one of :data:`QUERY_CLUSTER_RULES`.
+    :param share_cap: ``'split'``: the largest share of the queries one
+        cluster may keep.
+    :param resolution: the Louvain resolution (``'split'``, ``'community'``).
+    :param seed: the Louvain seed.
     :returns: one cluster index per query, numbered from 0.
     :raises ValueError: for an unknown ``rule``.
     """
@@ -3280,24 +3435,69 @@ def query_clusters(queries: Sequence[str], complexes: Any, rule: str = "componen
     queries = [str(q) for q in queries]
     genes = {g: i for i, g in enumerate(dict.fromkeys(queries + [str(g) for _, m in named for g in m]))}
     members = [np.unique([genes[str(g)] for g in m]).astype(np.int64) for _, m in named]
-    if rule == "component":
-        complex_label = unit_components("cx", {"n": len(genes), "cx_members": members}) if members \
-            else np.zeros(0, dtype=np.int64)
+    query_rows = np.array([genes[q] for q in queries], dtype=np.int64)
+    if rule in ("split", "community"):
+        in_complex = np.zeros(len(genes), bool)
+        for m in members:
+            in_complex[m] = True
+        graph = _comembership_graph(len(genes), members)
+        is_query = np.zeros(len(genes), bool)
+        is_query[query_rows] = True
+        if rule == "community":
+            label = _louvain_labels(graph, resolution, seed)
+        else:
+            gene_component = np.full(len(genes), -1, dtype=np.int64)
+            if members:
+                comp = unit_components("cx", {"n": len(genes), "cx_members": members})
+                for k, m in enumerate(members):
+                    gene_component[m] = comp[k]
+            label = _split_dominant(graph, gene_component, is_query, float(share_cap), resolution, seed)
+        label = np.where(in_complex, label, -1)
+        query_label = label[query_rows]
     else:
-        complex_label = np.arange(len(members), dtype=np.int64)
-    order = sorted(range(len(members)), key=lambda k: (-len(members[k]), named[k][0]))
-    label = np.full(len(genes), -1, dtype=np.int64)
-    for k in order:
-        m = members[k]
-        label[m[label[m] < 0]] = complex_label[k]
-    query_label = label[[genes[q] for q in queries]]
+        if rule == "component":
+            complex_label = unit_components("cx", {"n": len(genes), "cx_members": members}) if members \
+                else np.zeros(0, dtype=np.int64)
+        else:
+            complex_label = np.arange(len(members), dtype=np.int64)
+        order = sorted(range(len(members)), key=lambda k: (-len(members[k]), named[k][0]))
+        label = np.full(len(genes), -1, dtype=np.int64)
+        for k in order:
+            m = members[k]
+            label[m[label[m] < 0]] = complex_label[k]
+        query_label = label[query_rows]
     alone = query_label < 0
     query_label[alone] = query_label.max(initial=-1) + 1 + np.arange(int(alone.sum()))
     return np.unique(query_label, return_inverse=True)[1].astype(np.int64)
 
 
+def largest_cluster_share(clusters: Sequence[int]) -> float:
+    """The share of the units in the largest cluster (item 1161b); 0.0 for no units.
+
+    :param clusters: one cluster index per unit (``0 .. C-1``).
+    :returns: the largest cluster's units over all units.
+    """
+    c = np.asarray(clusters, dtype=np.int64)
+    return float(np.bincount(c).max() / len(c)) if len(c) else 0.0
+
+
+def _check_dominant(clusters: np.ndarray, on_dominant: str) -> None:
+    """The dominant-cluster guard of the wild scheme (:data:`DOMINANT_CLUSTER_SHARE`)."""
+    if on_dominant not in ("raise", "warn", "ignore"):
+        raise ValueError(f"on_dominant must be 'raise', 'warn' or 'ignore'; got {on_dominant!r}")
+    share = largest_cluster_share(clusters)
+    if share <= DOMINANT_CLUSTER_SHARE or on_dominant == "ignore":
+        return
+    message = DOMINANT_CLUSTER_MESSAGE.format(share=share, limit=DOMINANT_CLUSTER_SHARE)
+    if on_dominant == "raise":
+        raise ValueError(message)
+    import warnings
+
+    warnings.warn(message, RuntimeWarning, stacklevel=3)
+
+
 def per_query_cluster_bootstrap(d: Sequence[float], clusters: Sequence[int], B: int = 10000, seed: int = 0,
-                                scheme: str = "wild") -> np.ndarray:
+                                scheme: str = "wild", on_dominant: str = "raise") -> np.ndarray:
     """The cluster bootstrap draws of a mean per-query difference (item 1161).
 
     ``d`` holds one difference per query gene (for G7: AP of arm minus AP of
@@ -3320,9 +3520,13 @@ def per_query_cluster_bootstrap(d: Sequence[float], clusters: Sequence[int], B: 
     :param B: the bootstrap draws.
     :param seed: the generator seed.
     :param scheme: ``'wild'`` or ``'pairs'`` (:data:`CLUSTER_SCHEMES`).
-    :returns: ``B`` draws in the units of ``d``.
-    :raises ValueError: when ``clusters`` and ``d`` differ in length, or
-        for an unknown ``scheme``.
+    :param on_dominant: ``'wild'``: what to do when the largest cluster
+        holds more than :data:`DOMINANT_CLUSTER_SHARE` of the finite
+        queries (``'raise'``, ``'warn'``, ``'ignore'``; item 1161b).
+    :returns: ``B`` draws in the units of ``d`` (a plain array).
+    :raises ValueError: when ``clusters`` and ``d`` differ in length, for
+        an unknown ``scheme``, or for a dominant cluster under ``'wild'``
+        with ``on_dominant='raise'``.
     """
     d = np.asarray(d, float)
     cluster = np.asarray(clusters, dtype=np.int64)
@@ -3330,12 +3534,14 @@ def per_query_cluster_bootstrap(d: Sequence[float], clusters: Sequence[int], B: 
         raise ValueError(f"clusters has {len(cluster)} entries for {len(d)} queries")
     keep = np.isfinite(d)
     d, cluster = d[keep], np.unique(cluster[keep], return_inverse=True)[1]
-    draws = cluster_bootstrap_draws(d[None, :], cluster, draws=int(B), seed=int(seed), scheme=scheme)
-    return float(d.mean()) - draws if scheme == "wild" else draws
+    draws = cluster_bootstrap_draws(d[None, :], cluster, draws=int(B), seed=int(seed), scheme=scheme,
+                                    on_dominant=on_dominant)
+    return float(d.mean()) - np.asarray(draws) if scheme == "wild" else draws
 
 
 def per_query_cluster_test(d: Sequence[float], clusters: Sequence[int], B: int = 10000, seed: int = 0,
-                           scheme: str = "wild") -> Tuple[float, float, float, float, str, str]:
+                           scheme: str = "wild", on_dominant: str = "raise"
+                           ) -> Tuple[float, float, float, float, str, str]:
     """The calibrated plate-level test of a mean per-query difference (item 1161).
 
     The test of the G7 mAP difference (:data:`ENDPOINT_TESTS`): the
@@ -3348,18 +3554,29 @@ def per_query_cluster_test(d: Sequence[float], clusters: Sequence[int], B: int =
     index). Rate of p < 0.05: gene bootstrap 19.2 % (14.4 to 24.7 %); pairs
     cluster bootstrap over query clusters 7.5 % (components) and 8.8 %
     (largest complex); wild over largest complexes 6.2 % (3.5 to 10.1 %);
-    wild over components 3.8 % (1.7 to 7.0 %), the calibrated choice.
+    wild over components 3.8 % (1.7 to 7.0 %), the 1161 choice.
+
+    Item 1161b: with the wild scheme one dominant cluster takes the power
+    away (its sign flip decides half the draws, p stays near 1 whatever the
+    effect), so the clusters for CORUM come from :func:`query_clusters`
+    ``rule='split'`` (no cluster above :data:`QUERY_CLUSTER_SHARE_CAP` of
+    the queries) and the wild scheme refuses clusters whose largest holds
+    more than :data:`DOMINANT_CLUSTER_SHARE` of the finite queries
+    (``on_dominant='raise'``; ``'warn'`` runs with a RuntimeWarning).
+    Size and power by largest share: ``CALIBRATION_1161b.md``.
 
     :param d: one difference per query (non-finite values dropped).
     :param clusters: one cluster index per query (:func:`query_clusters`).
     :param B: the bootstrap draws.
     :param seed: the generator seed.
     :param scheme: ``'wild'`` (default, calibrated) or ``'pairs'``.
+    :param on_dominant: the dominant-cluster guard of the wild scheme
+        (:func:`per_query_cluster_bootstrap`).
     :returns: ``(estimate, low, high, p, ci_method, draw_unit)``;
         ``ci_method`` from :data:`QUERY_CLUSTER_CI_METHODS`, ``draw_unit``
         ``'query_cluster'``.
     """
-    draws = per_query_cluster_bootstrap(d, clusters, B, seed, scheme)
+    draws = per_query_cluster_bootstrap(d, clusters, B, seed, scheme, on_dominant)
     x = np.asarray(d, float)
     return (float(x[np.isfinite(x)].mean()), float(np.percentile(draws, 2.5)), float(np.percentile(draws, 97.5)),
             float(two_level_p(draws)), QUERY_CLUSTER_CI_METHODS[scheme], "query_cluster")
@@ -3536,10 +3753,17 @@ def two_level_p(draws: np.ndarray, one_sided: bool = False) -> float:
     the two can differ only when ``2 min(L, U)`` is within about ``2/B``
     of ``alpha``. Both carry the gene-level variance the interval carries.
 
+    Item 1161b: the raw null-centred draws of
+    :func:`cluster_bootstrap_draws` ``scheme='wild'``
+    (:class:`WildNullDraws`) are refused; they are not effect draws.
+
     :param draws: the draws of :func:`two_level_draws`.
     :param one_sided: True tests ``a > b``.
     :returns: the p-value; 1.0 when there are no draws.
+    :raises TypeError: for :class:`WildNullDraws`.
     """
+    if isinstance(draws, WildNullDraws):
+        raise TypeError(WILD_RAW_DRAWS_MESSAGE)
     draws = np.asarray(draws, float)
     b = len(draws)
     if b == 0:

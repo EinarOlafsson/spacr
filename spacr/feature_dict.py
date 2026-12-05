@@ -1752,6 +1752,17 @@ META_COLUMNS: dict[str, PropertyInfo] = {
         _META_WELLS,
         "Renamed from the legacy column 'field'.",
     ),
+    "field": PropertyInfo(
+        "meta",
+        "Field of view within the well as an integer, the number in fieldID "
+        "('f4' is 4).",
+        None,
+        "spacr.store.WellWriter (derived from fieldID, item 1148)",
+        "Every store table carries it since schema 1154 so tables join on "
+        "(plate, field, object_key). A database written before that may hold "
+        "the legacy column 'field', which rename_columns_in_db renamed to "
+        "fieldID.",
+    ),
     "timeID": PropertyInfo(
         "meta",
         "Timepoint of a timelapse acquisition, as 't<n>'.",

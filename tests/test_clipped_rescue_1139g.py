@@ -199,7 +199,7 @@ def test_the_tool_reads_cells_from_the_store_and_the_copies_it_lacks(tmp_path):
                   "rescue_source_label": pd.array([None, 7, None], "Int64")}
                  ).to_parquet(ops_engine._ph_cells_path(str(run), "A1"))
     cells, sources = tool.read_cells(str(run), "A1", "P1")
-    assert sources == {"store": 2, "per_copy_table": 1}
+    assert sources == {"store": 2, "per_copy_table": 1, "rescued_table": 0}
     rows = cells.set_index(["site", "label"])
     assert rows.loc[(0, 1), "cell_area"] == 100.0, "the store wins"
     assert rows.loc[(0, 7), "cell_area"] == 80.0, "a copy the store lacks"
@@ -267,3 +267,194 @@ def test_the_pilot_cut_reproduces_the_hard_coded_cut_exactly(tmp_path, name):
     well = {k: v for k, v in well.items() if k != "table"}
     assert json.loads(json.dumps(well, sort_keys=True, default=str)) == \
         json.loads((data / f"{name}.json").read_text())
+
+
+# --- item 1139i: the rescued table, and a per-copy table read in a stream ---
+
+def _synthetic_run(root, filler=0, extra_columns=0, store_first=False):
+    """A run folder with an owner table (2 copy pairs, 2 rescues), the
+    rescued table holding the rescues and a per-copy table of the other
+    copies plus ``filler`` cells no one needs."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    import pandas as pd
+
+    root.mkdir(parents=True, exist_ok=True)
+    channel = ["cell_area", "cell_perimeter", "cell_solidity",
+               "cell_eccentricity", "cell_dapi_mean_intensity",
+               "cell_dapi_integrated_intensity"]
+    # whole cells (site, label): pair 1 = (0,1)+(1,1); pair 2 = (0,2)+(1,2)
+    owners = pd.DataFrame({
+        "plate": "P1", "component": [1, 1, 2, 2, 3, 4],
+        "site": [0, 1, 0, 1, 2, 3], "label": [1, 1, 2, 2, 5, 6],
+        "touches_field_edge": [False] * 6,
+        "rescue_source_field": pd.array([None, None, None, None, 0, 1],
+                                        "Int64")})
+    owners.to_parquet(ops_engine._ph_cross_field_path(str(root), "A1"))
+
+    def features(area):
+        """The core features of a cell of ``area``."""
+        return {"cell_area": area, "cell_perimeter": area ** 0.5,
+                "cell_solidity": 0.9, "cell_eccentricity": 0.5,
+                "cell_dapi_mean_intensity": 10.0,
+                "cell_dapi_integrated_intensity": 10.0 * area}
+
+    copies = pd.DataFrame([
+        {"site": 0, "label": 1, **features(100.0)},
+        {"site": 1, "label": 1, **features(104.0)},
+        {"site": 0, "label": 2, **features(200.0)},
+        {"site": 1, "label": 2, **features(196.0)},
+        {"site": 0, "label": 7, **features(300.0)},
+        {"site": 1, "label": 8, **features(400.0)},
+    ])
+    rescued = pd.DataFrame([
+        {"site": 2, "label": 5, **features(240.0),
+         "owner_status": "rescued", "rescue_source_field": 0,
+         "rescue_source_label": 7, "rescue_clipped_fraction": 0.2},
+        {"site": 3, "label": 6, **features(380.0),
+         "owner_status": "rescued", "rescue_source_field": 1,
+         "rescue_source_label": 8, "rescue_clipped_fraction": 0.05}])
+    rescued.to_parquet(ops_engine._ph_rescued_path(str(root), "A1"))
+    path = ops_engine._ph_cells_path(str(root), "A1")
+    names = list(copies.columns) + [f"pad_{i}" for i in range(extra_columns)]
+    schema = pa.schema([(n, pa.int64() if n in ("site", "label")
+                         else pa.float64()) for n in names])
+    rng = np.random.default_rng(0)
+    with pq.ParquetWriter(path, schema) as writer:
+        def write(frame):
+            """Append a frame as one row group."""
+            for n in names:
+                if n not in frame:
+                    frame[n] = rng.random(len(frame))
+            writer.write_table(pa.Table.from_pandas(frame[names],
+                                                    schema=schema))
+        write(copies.copy())
+        left = filler
+        while left > 0:
+            n = min(left, 50000)
+            start = filler - left
+            frame = pd.DataFrame({"site": 10 + start // 1000,
+                                  "label": np.arange(start, start + n) + 1000})
+            frame["site"] = 10 + np.arange(start, start + n) // 1000
+            frame["label"] = np.arange(start, start + n) % 1000 + 1
+            for n_ in names:
+                if n_ not in frame:
+                    frame[n_] = rng.random(len(frame))
+            writer.write_table(pa.Table.from_pandas(frame[names],
+                                                    schema=schema))
+            left -= n
+    return str(root)
+
+
+def test_the_tool_finds_the_rescues_and_their_clipped_fraction(tmp_path):
+    tool = _tool()
+    run = _synthetic_run(tmp_path / "run")
+    pairs = tool.yardstick_pairs(run, "A1")
+    cells, sources = tool.read_cells(run, "A1", "P1", ["dapi"],
+                                     keys=tool.pair_keys(pairs))
+    assert sources["rescued_table"] == 2 and sources["store"] == 0
+    columns = tool.core_columns(cells.columns, ["dapi"])
+    real = tool.real_rescues(run, "A1", cells, columns, None)
+    assert sorted(real["clipped_fraction"]) == [0.05, 0.2]
+    assert len(tool.yardstick(run, "A1", cells, columns, pairs)) == 2
+    # the run's own fraction beats the CSV's; the CSV filters the rows
+    listing = tmp_path / "list.csv"
+    listing.write_text("site,label,clipped_fraction\n2,5,0.9\n")
+    one = tool.real_rescues(run, "A1", cells, columns, str(listing))
+    assert one["site"].tolist() == [2]
+    assert one["clipped_fraction"].tolist() == [0.2]
+
+
+def test_the_cut_runs_end_to_end_from_the_rescued_table(tmp_path):
+    import json
+
+    tool = _tool()
+    run = _synthetic_run(tmp_path / "run")
+    out = tmp_path / "out"
+    assert tool.main([run, "--well", "A1", "--out", str(out)]) == 0
+    summary = json.loads((out / "clipped_bias.json").read_text())
+    assert summary["rescued"]["cells"] == 2
+    assert summary["cell_rows"]["rescued_table"] == 2
+    assert summary["copy_pairs"] == 2
+
+
+def test_a_rescue_the_store_holds_takes_its_provenance_from_the_table(tmp_path):
+    import pandas as pd
+
+    from spacr import store
+
+    tool = _tool()
+    run = _synthetic_run(tmp_path / "run")
+    store.write_table(run, "cell", pd.DataFrame({
+        "plate": "P1", "well": "A1", "fieldID": ["f0", "f1", "f2"],
+        "object_label": [1, 1, 5], "object_key": [1, 2, 3],
+        "cell_area": [100.0, 104.0, 240.0]}), plate="P1", well="A1")
+    store.register(run)
+    cells, sources = tool.read_cells(run, "A1", "P1", ["dapi"])
+    rows = cells.set_index(["site", "label"])
+    assert rows.loc[(2, 5), "rescue_clipped_fraction"] == 0.2
+    assert int(rows.loc[(2, 5), "rescue_source_label"]) == 7
+    assert sources["store"] == 3 and sources["rescued_table"] == 1
+    assert rows.index.is_unique
+
+
+_PEAK = """
+import json, resource, sys
+import numpy as np
+sys.path.insert(0, {repo!r})
+sys.path.insert(0, {here!r})
+from test_clipped_rescue_1139g import _tool
+tool = _tool()
+def rss():
+    return int(open('/proc/self/statm').read().split()[1]) * 4096 / 2**20
+import spacr.store, spacr.ops_engine
+pairs = tool.yardstick_pairs({run!r}, "A1")
+base = rss()
+import threading, time
+top = [base]
+done = threading.Event()
+def watch():
+    while not done.is_set():
+        top[0] = max(top[0], rss())
+        time.sleep(0.002)
+thread = threading.Thread(target=watch)
+thread.start()
+cells, sources = tool.read_cells({run!r}, 'A1', 'P1', ['dapi'],
+                                 keys=tool.pair_keys(pairs))
+done.set()
+thread.join()
+peak = top[0]
+print(json.dumps({{"delta_mb": peak - base, "rows": len(cells),
+                   "sources": sources}}))
+"""
+
+
+def _peak(run):
+    """Peak RSS growth (MB) of read_cells on ``run``, in a fresh process."""
+    import json
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    env = {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
+           "MKL_NUM_THREADS": "1", "PATH": "/usr/bin:/bin"}
+    code = _PEAK.format(repo=str(Path(__file__).parents[1]),
+                        here=str(Path(__file__).parent), run=str(run))
+    done = subprocess.run([sys.executable, "-c", code], env=env,
+                          capture_output=True, text=True, check=True)
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+def test_peak_memory_does_not_scale_with_the_per_copy_table(tmp_path):
+    small = _synthetic_run(tmp_path / "small", filler=200_000,
+                           extra_columns=40)
+    large = _synthetic_run(tmp_path / "large", filler=800_000,
+                           extra_columns=40)
+    a, b = _peak(small), _peak(large)
+    print(f"peak growth: 200k rows {a['delta_mb']:.0f} MB, "
+          f"800k rows {b['delta_mb']:.0f} MB")
+    assert a["rows"] == b["rows"] == 8, "the filler cells are not kept"
+    # the needed columns of the whole 800k-row table alone are 800k x 8 x 8 B
+    # = 38 MB more than the 200k one; a stream stays within a row group
+    assert b["delta_mb"] < a["delta_mb"] + 10

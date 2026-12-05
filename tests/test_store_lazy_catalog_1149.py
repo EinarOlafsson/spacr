@@ -83,3 +83,16 @@ def test_open_reads_no_footer_of_an_untouched_table(project, monkeypatch):
         opened.count("good")
         assert calls
         assert not any("tables/broken" in p for c in calls for p in c)
+
+
+def test_a_registered_table_named_like_an_edit_view_is_built_on_first_query(tmp_path):
+    """A watch collection registers ``<table>_labeled`` as a table of its own; it reads lazily too."""
+    root = str(tmp_path)
+    for name in ("crops", "crops_labeled"):
+        store.write_table(root, name, _frame(n=5), plate="P1", well="A1",
+                          sort_by=("object_key",), key_columns=("object_key",))
+    store.register(root)
+    with store.open(root) as opened:
+        assert "crops_labeled" in opened.tables()
+        assert len(opened.query(table="crops_labeled")) == 5
+        assert len(opened.query(table="crops")) == 5

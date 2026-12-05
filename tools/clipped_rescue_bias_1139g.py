@@ -29,17 +29,23 @@ Two sources of clipped cells:
 
 CELL FEATURES are read by :func:`read_cells`: the run's measurement store
 (``spacr.store.read_frame`` on the ``cell`` table, as Measure and OPS read
-it). The store holds only owned whole cells and no rescue provenance, so
-the copies it lacks (non-owner copies for the yardstick, rescue sources,
-rescue provenance) come from the run's per-copy table
-``ops_phenotype_cells_<well>.parquet`` when it is there; the summary counts
-the rows taken from each.
+it), the well's rescued table ``ops_phenotype_rescued_<well>.parquet``
+(item 1139h: the rescued cells with ``rescue_source_*`` and
+``rescue_clipped_fraction``), and the copies the store lacks (non-owner
+copies for the yardstick, rescue sources) from the per-copy table
+``ops_phenotype_cells_<well>.parquet``. Only ``site``, ``label``, the core
+feature columns and the rescue columns are read, and the per-copy table is
+streamed a chunk at a time keeping only the copies the yardstick pairs and
+the rescues need, so memory does not grow with it (item 1139i). The summary
+counts the rows taken from each.
 ``--rescues CSV`` (or the run's own rescued rows)
     the real rescues of a run measured with their clip, each against its
-    whole source copy, with the clipped fraction from the CSV column
-    ``clipped_fraction`` (or ``clipped_frac`` or ``rescue_clipped_fraction``) when there is
-    one, else ``1 - rescued area / source area``. The CSV needs the
-    rescued copy as ``site,label`` (or ``rescued_site,rescued_label``).
+    whole source copy. The run's ``rescue_clipped_fraction`` is used when
+    it has one; the CSV (an optional filter to the rows listed) supplies
+    it from the column ``clipped_fraction`` (or ``clipped_frac`` or
+    ``rescue_clipped_fraction``) where the run has none, else
+    ``1 - rescued area / source area``. The CSV needs the rescued copy as
+    ``site,label`` (or ``rescued_site,rescued_label``).
 
 usage::
 
@@ -85,61 +91,36 @@ def cell_error(first, second) -> np.ndarray:
     return np.nanmedian(rel, axis=1)
 
 
-def read_cells(run, well, plate):
-    """Per-copy cell features of one well: ``(table, sources)``.
-
-    The store's ``cell`` table first (``site`` from ``fieldID``, ``label``
-    from ``object_label``); then the copies it does not hold, and the
-    ``rescue_source_*`` columns, from ``ops_phenotype_cells_<well>.parquet``
-    when the run has it. ``sources`` counts the rows from each.
-    """
-    import pandas as pd
-
-    from spacr import ops_engine as E
-    from spacr import store
-
-    parts, sources = [], {"store": 0, "per_copy_table": 0}
-    try:
-        project = store.shared(run)
-        stored = store.read_frame(project, table="cell",
-                                  where="plate = ? AND well = ?",
-                                  params=[plate, well])
-    except Exception as error:
-        stored = None
-        print(f"no store cell table read ({type(error).__name__}: {error})")
-    if stored is not None and len(stored):
-        stored = stored.assign(
-            site=stored["fieldID"].astype(str).str.lstrip("f").astype(int),
-            label=stored["object_label"].astype(int))
-        parts.append(stored)
-        sources["store"] = int(len(stored))
-    path = E._ph_cells_path(run, well)
-    if os.path.isfile(path):
-        copies = pd.read_parquet(path)
-        if parts:
-            held = pd.MultiIndex.from_frame(parts[0][["site", "label"]])
-            keys = pd.MultiIndex.from_frame(copies[["site", "label"]])
-            extra = [c for c in copies.columns if c.startswith("rescue_source")]
-            if extra:
-                parts[0] = parts[0].merge(
-                    copies[["site", "label", *extra]], on=["site", "label"],
-                    how="left")
-            copies = copies[~keys.isin(held)]
-        parts.append(copies)
-        sources["per_copy_table"] = int(len(copies))
-    if not parts:
-        raise SystemExit(f"{run}: no cell rows for {plate}/{well} in the store "
-                         f"or in {path}")
-    return pd.concat(parts, ignore_index=True), sources
+RESCUE_COLUMNS = ("owner_status", "rescue_source_field", "rescue_source_label",
+                  "rescue_clipped_fraction")
 
 
-def yardstick(run, well, cells_table, columns):
-    """Per-pair error of normal cells measured whole in two fields."""
-    import pandas as pd
+def _channels_in(columns):
+    """The channel tags of the ``cell_<tag>_mean_intensity`` columns."""
+    return sorted({c[len("cell_"):-len("_mean_intensity")] for c in columns
+                   if c.startswith("cell_") and c.endswith("_mean_intensity")})
+
+
+def _key_codes(site, label):
+    """One int64 per (site, label), for a fast membership test."""
+    return (np.asarray(site, dtype=np.int64) << 32) | np.asarray(
+        label, dtype=np.int64)
+
+
+def yardstick_pairs(run, well):
+    """The pairs of normal whole cells measured in two fields.
+
+    Reads only ``component``, ``site``, ``label`` and the edge flags of the
+    owner table. :returns: a frame ``site_a, label_a, site_b, label_b``."""
+    import pyarrow.parquet as pq
 
     from spacr import ops_engine as E
 
-    owners = pd.read_parquet(E._ph_cross_field_path(run, well))
+    path = E._ph_cross_field_path(run, well)
+    names = set(pq.ParquetFile(path).schema_arrow.names)
+    owners = E._ph_read_cell_parts([path], [
+        c for c in ("component", "site", "label", "touches_field_edge",
+                    "rescue_source_field") if c in names])
     if "rescue_source_field" in owners:
         owners = owners[owners["rescue_source_field"].isna()]
     whole = owners[~E._ph_touches_edge(owners["touches_field_edge"])]
@@ -148,7 +129,162 @@ def yardstick(run, well, cells_table, columns):
     first = whole.drop_duplicates("component")[keep]
     second = whole[~whole.index.isin(first.index)].drop_duplicates(
         "component")[keep]
-    pairs = first.merge(second, on="component", suffixes=("_a", "_b"))
+    return first.merge(second, on="component", suffixes=("_a", "_b"))[
+        ["site_a", "label_a", "site_b", "label_b"]]
+
+
+def pair_keys(pairs):
+    """The (site, label) copies of ``yardstick_pairs``, as ``(site, label)`` arrays."""
+    return (np.concatenate([pairs["site_a"], pairs["site_b"]]),
+            np.concatenate([pairs["label_a"], pairs["label_b"]]))
+
+
+def read_cells(run, well, plate, channels=None, keys=None):
+    """Per-copy cell features of one well: ``(table, sources)``.
+
+    Only ``site``, ``label``, the core feature columns and the rescue
+    columns are read, and the per-copy table is streamed (never held
+    whole). The store's ``cell`` table first (``site`` from ``fieldID``,
+    ``label`` from ``object_label``); then the rescued copies of the well's
+    rescued table (``ops_phenotype_rescued_<well>.parquet``, item 1139h,
+    with ``rescue_source_*`` and ``rescue_clipped_fraction``); then the
+    copies the store lacks from ``ops_phenotype_cells_<well>.parquet``
+    (:func:`spacr.ops_engine._ph_iter_cell_parts`). A run from before 1139h
+    keeps its rescued rows in the per-copy table, and they are taken from
+    there.
+
+    :param channels: the channel names, from the columns when None.
+    :param keys: ``(site, label)`` arrays; the per-copy table and the store
+        give only these copies, the rescued copies and the sources of the
+        rescues (every copy when None).
+    :returns: the rows and a dict counting those from the ``store``, the
+        ``rescued_table`` and the ``per_copy_table``.
+    """
+    import pandas as pd
+
+    from spacr import ops_engine as E
+    from spacr import store
+
+    sources = {"store": 0, "per_copy_table": 0, "rescued_table": 0}
+    paths = E._ph_cell_parts(run, well)
+    main = paths[:1]
+    rescued_path = E._ph_rescued_path(run, well)
+    have_rescued = os.path.isfile(rescued_path)
+
+    def schema(path):
+        import pyarrow.parquet as pq
+        return pq.ParquetFile(path).schema_arrow.names
+
+    known = set(schema(main[0])) if main else set()
+    if have_rescued:
+        known |= set(schema(rescued_path))
+    project, stored_names = None, set()
+    try:
+        project = store.shared(run)
+        stored_names = set(project.columns("cell")["name"])
+    except Exception as error:
+        print(f"no store cell table read ({type(error).__name__}: {error})")
+        project = None
+    if channels is None:
+        channels = _channels_in(known | stored_names)
+    core = core_columns(known | stored_names, channels)
+    want_rescue = [c for c in RESCUE_COLUMNS if c in known]
+    wanted = list(dict.fromkeys(["site", "label", *core, *want_rescue]))
+    wanted_keys = None if keys is None else set(
+        _key_codes(*keys).tolist())
+
+    rescued = None
+    if have_rescued:
+        rescued = E._ph_read_cell_parts([rescued_path], wanted)
+        rescued = rescued.drop_duplicates(["site", "label"])
+    if wanted_keys is not None:
+        wanted_keys |= set(_key_codes(rescued["site"], rescued["label"]).tolist()) \
+            if rescued is not None else set()
+        if rescued is not None and "rescue_source_field" in rescued:
+            sourced = rescued.dropna(subset=["rescue_source_field",
+                                             "rescue_source_label"])
+            wanted_keys |= set(_key_codes(sourced["rescue_source_field"],
+                                          sourced["rescue_source_label"]).tolist())
+    wanted_array = None if wanted_keys is None else np.array(
+        sorted(wanted_keys), dtype=np.int64)
+
+    parts = []
+    stored = None
+    if project is not None:
+        try:
+            columns = [c for c in ["fieldID", "object_label", *core,
+                                   *want_rescue] if c in stored_names]
+            stored = store.read_frame(project, table="cell", columns=columns,
+                                      where="plate = ? AND well = ?",
+                                      params=[plate, well])
+        except Exception as error:
+            stored = None
+            print(f"no store cell table read ({type(error).__name__}: {error})")
+    if stored is not None and len(stored):
+        stored = stored.assign(
+            site=stored["fieldID"].astype(str).str.lstrip("f").astype(int),
+            label=stored["object_label"].astype(int)).drop(
+                columns=["fieldID", "object_label"])
+        parts.append(stored)
+        sources["store"] = int(len(stored))
+    held = _key_codes(*(parts[0][["site", "label"]].to_numpy().T)) \
+        if parts else np.empty(0, np.int64)
+    if rescued is not None:
+        codes = _key_codes(rescued["site"], rescued["label"])
+        fresh = rescued[~np.isin(codes, held)]
+        if parts and len(fresh) != len(rescued):
+            # the store holds some rescued copies: carry the provenance over
+            provenance = [c for c in want_rescue if c in rescued]
+            parts[0] = parts[0].drop(
+                columns=[c for c in provenance if c in parts[0]]).merge(
+                rescued[["site", "label", *provenance]],
+                on=["site", "label"], how="left")
+        if len(fresh):
+            parts.append(fresh)
+        sources["rescued_table"] = int(len(fresh))
+        held = np.concatenate([held, _key_codes(fresh["site"], fresh["label"])])
+    if main:
+        # the per-copy table, streamed: the copies wanted that nothing above holds
+        found, carried = [], []
+        legacy = "rescue_source_field" in known and not have_rescued
+        for chunk in E._ph_iter_cell_parts(main, wanted):
+            codes = _key_codes(chunk["site"], chunk["label"])
+            in_held = np.isin(codes, held)
+            take = ~in_held
+            if legacy:
+                rescue = chunk["rescue_source_field"].notna().to_numpy()
+                carried.append(chunk[in_held & rescue][
+                    ["site", "label", *want_rescue]])
+            if wanted_array is not None:
+                inside = np.isin(codes, wanted_array)
+                if legacy:
+                    inside |= rescue
+                take &= inside
+            if take.any():
+                found.append(chunk[take])
+        copies = pd.concat(found, ignore_index=True) if found else \
+            pd.DataFrame(columns=wanted)
+        carried = pd.concat(carried, ignore_index=True) if carried else None
+        if parts and carried is not None and len(carried):
+            # the store holds the copy but not where it was rescued from
+            parts[0] = parts[0].drop(
+                columns=[c for c in want_rescue if c in parts[0]]).merge(
+                carried, on=["site", "label"], how="left")
+        if len(copies):
+            parts.append(copies)
+        sources["per_copy_table"] = int(len(copies))
+    if not parts:
+        raise SystemExit(f"{run}: no cell rows for {plate}/{well} in the store, "
+                         f"the rescued table or {E._ph_cells_path(run, well)}")
+    table = pd.concat(parts, ignore_index=True)
+    return table.drop_duplicates(["site", "label"], ignore_index=True), sources
+
+
+def yardstick(run, well, cells_table, columns, pairs=None):
+    """Per-pair error of normal cells measured whole in two fields."""
+    import pandas as pd
+
+    pairs = yardstick_pairs(run, well) if pairs is None else pairs
     feats = cells_table.set_index(["site", "label"])[columns]
     a = feats.reindex(pd.MultiIndex.from_frame(
         pairs[["site_a", "label_a"]].set_axis(["site", "label"], axis=1)))
@@ -190,7 +326,8 @@ def simulate(run, well, plate, settings, stage, per_field, seed, workdir,
     channels = E._ph_channels(settings)
     flat = E._ph_flat_folder(settings, run)
     flat = flat if os.path.isdir(flat) else None
-    owners = pd.read_parquet(E._ph_cross_field_path(run, well))
+    owners = E._ph_read_cell_parts([E._ph_cross_field_path(run, well)],
+                                   ["site", "label", "touches_field_edge"])
     rows = []
     rng = np.random.default_rng(seed)
     files = {} if stage else E._ph_rescue_files(settings, run, well)
@@ -290,7 +427,7 @@ def real_rescues(run, well, cells_table, columns, listing):
     if "rescue_source_field" not in cells_table:
         return pd.DataFrame()
     rescued = cells_table[cells_table["rescue_source_field"].notna()].copy()
-    fraction = None
+    listed = None
     if listing:
         chosen = pd.read_csv(listing)
         names = {c.lower(): c for c in chosen.columns}
@@ -307,17 +444,23 @@ def real_rescues(run, well, cells_table, columns, listing):
                 key["listed_fraction"] = chosen[names[name]].astype(float)
         rescued = rescued.merge(key, on=["site", "label"])
         if "listed_fraction" in rescued:
-            fraction = rescued["listed_fraction"].to_numpy(float)
-    if "rescue_clipped_fraction" in rescued and fraction is None:
+            listed = rescued["listed_fraction"].to_numpy(float)
+    # the run's own rescue_clipped_fraction first, then the CSV column
+    fraction = None
+    if "rescue_clipped_fraction" in rescued:
         fraction = rescued["rescue_clipped_fraction"].to_numpy(float)
+    if listed is not None:
+        fraction = listed if fraction is None else np.where(
+            np.isnan(fraction), listed, fraction)
     feats = cells_table.set_index(["site", "label"])
     source = feats.reindex(pd.MultiIndex.from_arrays(
         [rescued["rescue_source_field"].astype(int),
          rescued["rescue_source_label"].astype(int)]))
     ok = source[columns].notna().all(axis=1).to_numpy()
-    if fraction is None:
-        fraction = 1.0 - (rescued["cell_area"].to_numpy(float)
-                          / source["cell_area"].to_numpy(float))
+    by_area = 1.0 - (rescued["cell_area"].to_numpy(float)
+                     / source["cell_area"].to_numpy(float))
+    fraction = by_area if fraction is None else np.where(
+        np.isnan(fraction), by_area, fraction)
     errors = cell_error(rescued[columns].to_numpy(), source[columns].to_numpy())
     return pd.DataFrame({"source": "rescued", "site": rescued["site"].to_numpy(),
                          "label": rescued["label"].to_numpy(),
@@ -388,11 +531,13 @@ def main(argv=None) -> int:
     owners = pd.read_parquet(E._ph_cross_field_path(run, args.well),
                              columns=["plate"])
     plate = str(owners["plate"].dropna().iloc[0])
-    cells_table, sources = read_cells(run, args.well, plate)
-    print(f"cell rows: {sources}")
     channels = E._ph_channels(settings)
+    pairs = yardstick_pairs(run, args.well)
+    cells_table, sources = read_cells(run, args.well, plate, channels,
+                                      keys=pair_keys(pairs))
+    print(f"cell rows: {sources}")
     columns = core_columns(cells_table.columns, channels)
-    yard = yardstick(run, args.well, cells_table, columns)
+    yard = yardstick(run, args.well, cells_table, columns, pairs)
     parts = []
     real = real_rescues(run, args.well, cells_table, columns, args.rescues)
     if len(real):
