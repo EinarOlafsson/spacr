@@ -76839,7 +76839,7 @@ Read by ``ops_defaults``, ``profile_cell_tables``.
 ops_profile_out_of_core
 -----------------------
 
-(bool) - Profile a large plate without holding its features in memory: every filtered well is written to a file in ops_profile_scratch_dir and read back a block of rows at a time, and the PCA, TVN and trimmed means work on one embedding kept as a file in the same folder. The profiles are identical to the in-memory run; the memory needed drops to the PCA fit, the control cells and the cell labels (2.2 million cells: well under 40 GB instead of about 55 GB). Default False. Alpha.
+(bool) - Profile a large plate without holding its features in memory: every filtered well is written to a file in ops_profile_scratch_dir and read back a block of rows at a time, and the PCA, TVN and trimmed means work on one embedding kept as a file in the same folder. The profiles are identical to the in-memory run; the memory needed drops to the PCA fit, the control cells and the cell labels (2.2 million cells: about 7 to 10 GB instead of about 55 GB; a clean of the features run before it, clean=True in the Python call, adds its own clean_memory_gb while it runs). Default False. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``

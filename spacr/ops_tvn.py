@@ -2254,7 +2254,11 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
     the embedding is a memory map in it, written and read a block of rows
     at a time with its pages released after each block, so the memory left
     is the PCA fit on the sample, the control rows (the TVN fits on them),
-    the cell labels and one block. The output is bit-identical to the in-memory
+    the cell labels and one block: about 7 to 10 GB for 2.2 million cells,
+    2,701 features and 1,213 PCs. That figure EXCLUDES the clean: with
+    ``clean=True`` its budget ``clean_memory_gb`` comes on top while the
+    clean runs (plate A, 1.66 million cells with ``clean_memory_gb=20``:
+    25.7 GB peak). The output is bit-identical to the in-memory
     path given the same values (tests/test_out_of_core_profiles_1159.py
     checks equal content md5s). Only the ``gene_trim`` aggregation reads
     the embedding directly; the median aggregations still build the
