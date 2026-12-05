@@ -16699,6 +16699,7 @@ SETTING_CONSUMERS = {
     'ops_report_overlap_zones': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_report_read_stage': (('spacr.ops_decode', 'decode_rule'), ('spacr.ops_settings', 'ops_defaults'),),
     'ops_require_versions': (('spacr.ops_settings', 'ops_defaults'),),
+    'ops_rescue_max_clipped': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_retry_missing': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_reuse_unprovenanced_objects': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_ring_bleed_gate': (('spacr.ops_settings', 'ops_defaults'),),

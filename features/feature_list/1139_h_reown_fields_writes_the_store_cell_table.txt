@@ -108,3 +108,42 @@ Done on ws-1139h:
   14 s each, plus the image reads, accounts for the 4.5 h. Options: measure
   only a crop around the rescued cells (needs a parity test for the field-wide
   features), or measure the target fields in parallel (n_workers).
+
+--------------------------------------------------------------------------------
+2026-12-04 NOTE — MAINTAINER DECISIONS (1) AND (2)
+--------------------------------------------------------------------------------
+
+(1) No store-only path: the per-copy table is staged; a missing one raises.
+(2) Non-dry reown-fields measures the rescue fields in parallel
+    (_ph_measure_rescues): reown_cross_field(n_workers=...) / CLI --workers,
+    default ops_ph_measure_workers (n_workers when empty), the setting
+    ph_measure uses (_ph_measure_workers). Each field goes through
+    _ph_measure_field, the ph_measure worker, in the same spawn process pool;
+    the parent reads the tables back in field order, so the output is the
+    same bytes for any worker count (test_parallel_rescue_measurement_writes_
+    the_same_bytes; also checked on the 2960 px bench below, full profiling).
+    Bench, 6 synthetic 2960 px fields x 4 channels, 1,992 rescued cells, the
+    final Funk ops_ph_profile_features with texture: 1 worker 666 s wall
+    (638 s measuring, peak 2.3 GB in process); 4 workers 251 s (222 s
+    measuring; parent peak 1.2 GB, largest worker 1.6 GB). With the default
+    features (no profiling families) 49 s vs 45 s: measuring is then not the
+    cost. Rescued cells in all other readers: item 1165.
+
+--------------------------------------------------------------------------------
+2026-12-04 NOTE — MAINTAINER DECISION (c): THE 1139g CLIP CUT IS A SETTING
+--------------------------------------------------------------------------------
+
+Item 1139g has no ledger file of its own; its cut is recorded here.
+The hard-coded _RESCUE_MAX_CLIPPED = 0.05 is replaced by the setting
+ops_rescue_max_clipped (float or None; "Cell ownership" category, alpha;
+_ph_rescue_max_clipped). Default None = no demotion: every rescue stays a
+rescue, rescue_clipped_fraction is still recorded. No schema row: a None
+default changes no run (the 1139e goldens are unchanged under it).
+
+0.05 is the UNVALIDATED 20-cell pilot value of 1139g, kept only as an explicit
+choice: ops_rescue_max_clipped = 0.05 reproduces the hard-coded behaviour
+exactly (tests/test_clipped_rescue_1139g.py, goldens in
+tests/data/clipped_1139g written by dfb7569c4e). The cut measured by
+tools/clipped_rescue_bias_1139g.py, with its bootstrap CI, becomes the default
+later, in a follow-up that adds a schema row (files stamped below it keep
+None).

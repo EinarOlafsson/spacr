@@ -104,6 +104,9 @@ def build_parser() -> argparse.ArgumentParser:
     reown.add_argument("--phenotype-source", default=None,
                        help="the phenotype tile folder the rescue measures rescued cells from; "
                             "the settings file's phenotype_source by default")
+    reown.add_argument("--workers", type=int, default=None,
+                       help="rescue fields measured at once (item 1139h); the settings' "
+                            "ops_ph_measure_workers or n_workers by default")
     reown.add_argument("--dry-run", action="store_true",
                        help="count the owners that would change per well and the seam cells "
                             "that would be rescued (from the stored masks only); write nothing")
@@ -175,7 +178,8 @@ def _run_other(args) -> int:
                 chosen = chosen or None
                 result = reown_cross_field(args.run_folder, wells=args.well,
                                            db=args.db, settings=chosen,
-                                           dry_run=args.dry_run)
+                                           dry_run=args.dry_run,
+                                           n_workers=args.workers)
             else:
                 path = os.path.join(store.locate(args.project), store.CATALOG)
                 if not os.path.isfile(path):

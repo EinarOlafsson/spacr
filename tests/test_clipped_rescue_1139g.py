@@ -5,7 +5,9 @@ nearest field no other cell holds. On Home plate A A1 the median rescue
 lost 3.3 % of its area, the worst 49 %, and 28 lost more than 30 %, so
 they were measured as fragments. ``tools/clipped_rescue_bias_1139g.py``
 measured where the clip biases the core features more than measuring the
-same cell in another field does (``_RESCUE_MAX_CLIPPED``). Past it, a
+same cell in another field does (``ops_rescue_max_clipped``; maintainer
+decision c: the default None demotes nothing, 0.05 is the unvalidated
+20-cell pilot value these tests set explicitly). Past it, a
 rescue whose unclipped mask overlaps no owned pixel of the nearest field is
 measured from the unclipped mask (``rescue_unclipped``); otherwise the cell
 stays missed, ``rescue_failed`` ``'clipped_rescue'``. Every rescue records
@@ -29,8 +31,13 @@ from tests.test_seam_relink_1139c import NORMAL, _obj, _run
 M = _obj((0,), [(100.0, 176.0, 18)], [(100.0, 176.0, 5)])
 
 
-def _dry(tmp_path, objects):
-    """The dry-run owner table and well report of ``objects``."""
+#: The pilot cut of item 1139g, set explicitly (the default is None).
+CUT = 0.05
+
+
+def _dry(tmp_path, objects, cut=CUT):
+    """The dry-run owner table and well report of ``objects``; ``cut`` is
+    ``ops_rescue_max_clipped``."""
     root = tmp_path / "run"
     root.mkdir()
     _run(root, NORMAL + objects)
@@ -44,7 +51,8 @@ def _dry(tmp_path, objects):
 
     ops_engine._ph_cross_field_table = capture
     try:
-        result = ops_engine.reown_cross_field(str(root), dry_run=True)
+        result = ops_engine.reown_cross_field(
+            str(root), dry_run=True, settings={"ops_rescue_max_clipped": cut})
     finally:
         ops_engine._ph_cross_field_table = keep
     return tables[-1], result["wells"][0]
@@ -61,7 +69,7 @@ def test_a_slightly_clipped_rescue_is_measured_clipped(tmp_path):
     table, well = _dry(tmp_path, [M, owned])
     mine = _m(table)
     fraction = float(mine["rescue_clipped_fraction"].iloc[0])
-    assert 0 < fraction < ops_engine._RESCUE_MAX_CLIPPED
+    assert 0 < fraction < CUT
     assert set(mine["owner_status"]) == {"rescued"}
     assert not mine["rescue_unclipped"].any()
     owner = mine[mine["is_owner"]]
@@ -76,7 +84,7 @@ def test_past_the_cut_on_an_owned_cell_the_cell_stays_missed(tmp_path):
     table, well = _dry(tmp_path, [M, owned])
     mine = _m(table)
     assert float(mine["rescue_clipped_fraction"].iloc[0]) > \
-        ops_engine._RESCUE_MAX_CLIPPED
+        CUT
     assert set(mine["owner_status"]) == {"nearest_missed"}
     assert set(mine["rescue_failed"]) == {"clipped_rescue"}
     assert well["clipped_rescue"] == 1
@@ -95,13 +103,43 @@ def test_past_the_cut_on_unowned_pixels_the_unclipped_mask_is_measured(
     assert not big["is_owner"].any(), "the neighbour is owned in field 0"
     mine = _m(table)
     assert float(mine["rescue_clipped_fraction"].iloc[0]) > \
-        ops_engine._RESCUE_MAX_CLIPPED
+        CUT
     assert set(mine["owner_status"]) == {"rescued"}
     assert mine["rescue_unclipped"].all()
     owner = mine[mine["is_owner"]]
     full = np.pi * 18 ** 2
     assert float(owner["area"].iloc[0]) == pytest.approx(full, rel=0.05)
     assert well["rescued_unclipped"] == 1
+
+
+@pytest.mark.parametrize("case", ["owned", "unowned"])
+def test_the_default_cut_demotes_nothing(tmp_path, case):
+    """None (the default): past the pilot cut the rescue stays a rescue,
+    clipped, and its clipped share is still recorded."""
+    other = (_obj((1,), [(100.0, 194.0, 18)], [(100.0, 207.0, 5)])
+             if case == "owned" else
+             _obj((0, 1), {0: [(100.0, 146.0, 6)], 1: [(100.0, 146.0, 27)]},
+                  [(100.0, 146.0, 5)]))
+    table, well = _dry(tmp_path, [M, other], cut=None)
+    mine = _m(table)
+    fraction = float(mine["rescue_clipped_fraction"].iloc[0])
+    assert fraction > CUT
+    assert set(mine["owner_status"]) == {"rescued"}
+    assert not mine["rescue_unclipped"].any()
+    assert mine["rescue_failed"].isna().all()
+    assert well["clipped_rescue"] == 0 and well["rescued_unclipped"] == 0
+    full = np.sum(np.hypot(*np.mgrid[-18:19, -18:19]) <= 18)
+    owner = mine[mine["is_owner"]]
+    assert float(owner["area"].iloc[0]) == pytest.approx(
+        full * (1 - fraction), abs=3)
+
+
+def test_the_cut_is_checked():
+    assert ops_engine._ph_rescue_max_clipped({}) is None
+    assert ops_engine._ph_rescue_max_clipped(
+        {"ops_rescue_max_clipped": 0.05}) == 0.05
+    with pytest.raises(ValueError, match="ops_rescue_max_clipped"):
+        ops_engine._ph_rescue_max_clipped({"ops_rescue_max_clipped": 1.5})
 
 
 def test_cells_not_rescued_record_no_clip(tmp_path):
@@ -199,3 +237,33 @@ def test_simulate_reads_each_sampled_field_once_without_a_stage(tmp_path,
     assert by_set.loc[0.3] == pytest.approx(0.3, abs=0.06)
     assert not list(work.glob("*.npy")), "the read stack is removed"
     assert channels
+
+
+#: The other cell of each pilot case: slightly clipped, past the cut on an
+#: owned cell, past the cut on unowned pixels.
+_CASES = {
+    "slight": _obj((1,), [(100.0, 210.0, 18)], [(100.0, 210.0, 5)]),
+    "owned": _obj((1,), [(100.0, 194.0, 18)], [(100.0, 207.0, 5)]),
+    "unowned": _obj((0, 1), {0: [(100.0, 146.0, 6)], 1: [(100.0, 146.0, 27)]},
+                    [(100.0, 146.0, 5)]),
+}
+
+
+@pytest.mark.parametrize("name", sorted(_CASES))
+def test_the_pilot_cut_reproduces_the_hard_coded_cut_exactly(tmp_path, name):
+    """ops_rescue_max_clipped 0.05 gives the owner table and counts the
+    hard-coded _RESCUE_MAX_CLIPPED = 0.05 gave (tests/data/clipped_1139g,
+    written by ws-1139h dfb7569c4e before the setting)."""
+    import json
+    from pathlib import Path
+
+    import pandas as pd
+
+    data = Path(__file__).parent / "data" / "clipped_1139g"
+    table, well = _dry(tmp_path, [M, _CASES[name]], cut=0.05)
+    table.to_parquet(tmp_path / "t.parquet")
+    pd.testing.assert_frame_equal(pd.read_parquet(tmp_path / "t.parquet"),
+                                  pd.read_parquet(data / f"{name}.parquet"))
+    well = {k: v for k, v in well.items() if k != "table"}
+    assert json.loads(json.dumps(well, sort_keys=True, default=str)) == \
+        json.loads((data / f"{name}.json").read_text())

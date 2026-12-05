@@ -1839,6 +1839,7 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'ops_report_overlap_zones',
     'ops_report_read_stage',
     'ops_require_versions',
+    'ops_rescue_max_clipped',
     'ops_retry_missing',
     'ops_reuse_unprovenanced_objects',
     'ops_ring_bleed_gate',

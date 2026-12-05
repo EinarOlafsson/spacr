@@ -376,3 +376,50 @@ def test_writing_rescues_does_not_scale_with_the_per_copy_table(tmp_path):
     large = _peak_kb(tmp_path / "large", 800_000)
     added_kb = 600_000 * 200 * 4 // 1024
     assert large - small < 0.1 * added_kb, (small, large, added_kb)
+
+
+# --- item 1139h (2): the rescue fields are measured in parallel ---
+
+
+def _tiled_well(root, rows=2, cols=3):
+    """A many-field seam well (tests.seam_well_1139d) with real tile files,
+    so spawned workers read the same pixels the parent would."""
+    tifffile = pytest.importorskip("tifffile")
+    from tests.seam_well_1139d import build
+
+    settings = build(root, rows=rows, cols=cols, side=400, step=320)[0]
+    tiles = root.parent / (root.name + "_tiles")
+    tiles.mkdir()
+    for site in range(rows * cols):
+        rng = np.random.default_rng(site)
+        for channel in ("DAPI", "GFP"):
+            tifffile.imwrite(tiles / f"20X_DAPI-GFP_A1_{channel}_Site-{site}.tif",
+                             rng.integers(0, 4000, (400, 400), dtype=np.uint16))
+    return dict(settings, phenotype_source=str(tiles), ops_ph_channels="DAPI,GFP",
+                ops_flatfield="none", ops_ph_texture=False)
+
+
+def test_parallel_rescue_measurement_writes_the_same_bytes(tmp_path):
+    import shutil
+
+    one = tmp_path / "one"
+    settings = _tiled_well(one)
+    many = tmp_path / "many"
+    shutil.copytree(one, many)
+    first = ops_engine.reown_cross_field(str(one), settings=settings, n_workers=1)
+    second = ops_engine.reown_cross_field(str(many), settings=settings, n_workers=3)
+    assert first["wells"][0]["rescued"] > 3, "several fields get rescues"
+    targets = sorted(p.name for p in (one / "A1" / "phenotype_rescue").glob("*.npz"))
+    assert len(targets) > 1
+    for name in ("ops_phenotype_rescued_A1.parquet", "ops_cross_field_A1.parquet",
+                 "ops_maskpass_A1.parquet"):
+        assert (one / name).read_bytes() == (many / name).read_bytes(), name
+    # Each field's measured table (the fixture's per-copy table holds no
+    # features, so the rescued table keeps only its keys here).
+    for name in targets:
+        table = one / "A1" / "phenotype_rescue" / (name + ".parquet")
+        assert table.read_bytes() == (many / "A1" / "phenotype_rescue" /
+                                      (name + ".parquet")).read_bytes()
+        measured = pd.read_parquet(table)
+        means = [c for c in measured.columns if c.endswith("_mean_intensity")]
+        assert means and measured[means].notna().all().all()

@@ -14271,10 +14271,8 @@ def _ph_crop_field(task: Mapping[str, Any]) -> Dict[str, Any]:
         if stack is None:
             return {"site": task["site"], "members": [], "unreadable": unreadable}
         stack = np.moveaxis(stack, -1, 0)
-    saved = _ph_read_masks(task["mask_path"])
-    nuclei = saved["nuclei"].astype(np.int32)
-    cells = saved["cells"].astype(np.int32)
-    del saved
+    cells, nuclei = _ph_field_masks(task["mask_path"],
+                                    task.get("rescue_mask_path"))
     boxes = ndimage.find_objects(cells)
     row, column = schema.parse_well(task["well"])
     members, crops = [], []
@@ -14509,6 +14507,11 @@ def _ph_source_spec(project: Any, row: Mapping[str, Any]):
     mask_path = spec["mask_path"]
     if not os.path.isabs(mask_path):
         mask_path = os.path.join(os.fspath(project), mask_path)
+    rescue = spec.get("rescue_mask_path")
+    if rescue:
+        if not os.path.isabs(rescue):
+            rescue = os.path.join(os.fspath(project), rescue)
+        mask_path = (mask_path, rescue)
     read = {**source["read"], "secondary": spec.get("secondary")}
     if "field" in spec:
         store = source.get("store") or "fov.ome.zarr"
@@ -14527,13 +14530,46 @@ def _ph_source_record(path: str, modified: int) -> Dict[str, Any]:
         return json.load(handle)
 
 
-def _ph_source_masks(mask_path: str):
-    """The cell and nucleus labels of one field, ``(cells, nuclei)`` int32; the last two kept."""
-    key = (mask_path, _ph_path_stamp(mask_path))
+def _ph_field_masks(mask_path, rescue_path: Optional[str] = None):
+    """``(cells, nuclei)`` int32 of one field, with its rescued cells laid in (item 1165).
+
+    The rescued cells of a field (:func:`_ph_rescue_path`) hold labels above
+    every label of the field's masks and only pixels no cell of the field
+    holds, so they are laid over the masks as they are; crops of rescued
+    cells are cut from them like any other.
+
+    :param mask_path: the field's masks (NPZ or field group), or
+        ``(mask_path, rescue_path)``.
+    :param rescue_path: the field's rescue masks, or None.
+    """
+    if isinstance(mask_path, (tuple, list)):
+        mask_path, rescue_path = mask_path
+    saved = _ph_read_masks(mask_path)
+    cells = saved["cells"].astype(np.int32)
+    nuclei = saved["nuclei"].astype(np.int32)
+    del saved
+    if rescue_path and os.path.isfile(rescue_path):
+        with np.load(rescue_path) as rescued:
+            for name, target in (("cells", cells), ("nuclei", nuclei)):
+                extra = rescued[name]
+                if extra.shape != target.shape:
+                    raise ValueError(f"{rescue_path}: {name} {extra.shape} does "
+                                     f"not match the field's {target.shape}")
+                mine = extra > 0
+                target[mine] = extra[mine].astype(np.int32)
+    return cells, nuclei
+
+
+def _ph_source_masks(mask_path):
+    """The cell and nucleus labels of one field, ``(cells, nuclei)`` int32; the last two kept.
+
+    ``mask_path`` may be ``(mask_path, rescue_path)`` (:func:`_ph_field_masks`).
+    """
+    paths = tuple(mask_path) if isinstance(mask_path, (tuple, list)) else (mask_path,)
+    key = (paths, tuple(_ph_path_stamp(p) for p in paths))
     found = _PH_SOURCE_MASKS.get(key)
     if found is None:
-        saved = _ph_read_masks(mask_path)
-        found = (saved["cells"].astype(np.int32), saved["nuclei"].astype(np.int32))
+        found = _ph_field_masks(*paths)
         while len(_PH_SOURCE_MASKS) >= 2:
             _PH_SOURCE_MASKS.pop(next(iter(_PH_SOURCE_MASKS)))
         _PH_SOURCE_MASKS[key] = found
@@ -14837,7 +14873,9 @@ def _ph_crops(db: str, plate: str, wells: Sequence[str], phenotype_index,
         if not os.path.isfile(cell_path) or not files:
             report["wells"][well] = {"skipped": "no cell table or no tiles"}
             continue
-        cells = pd.read_parquet(cell_path, columns=["site", "label"])
+        cells = _ph_read_cell_parts(_ph_cell_parts(destination, well),
+                                    ["site", "label"])
+        rescued_sites = _ph_rescued_sites(destination, well)
         stored = _ph_store_owned_cells(tables, plate, well)
         left_out: Dict[str, int] = {}
         if stored is None:
@@ -14896,7 +14934,9 @@ def _ph_crops(db: str, plate: str, wells: Sequence[str], phenotype_index,
                   "masks": with_masks, "secondary": secondary.get(site),
                   "flat_mean_one": options["flat_mean_one"],
                   "margin": margin, "zero_outside": zero_outside,
-                  "plate": plate, "well": well, "save": save}
+                  "plate": plate, "well": well, "save": save,
+                  **({"rescue_mask_path": _ph_rescue_path(destination, well, site)}
+                     if site in rescued_sites else {})}
                  for site, labels in sorted(chosen.items())
                  if site in fields["fields"] and site in mask_paths]
         source = None
@@ -14908,7 +14948,10 @@ def _ph_crops(db: str, plate: str, wells: Sequence[str], phenotype_index,
                       "store": _ph_relative(store_path, root),
                       "sites": {str(task["site"]): {
                           "field": task["field"]["name"], "secondary": task["secondary"],
-                          "mask_path": _ph_relative(task["mask_path"], root)}
+                          "mask_path": _ph_relative(task["mask_path"], root),
+                          **({"rescue_mask_path": _ph_relative(
+                              task["rescue_mask_path"], root)}
+                             if task.get("rescue_mask_path") else {})}
                           for task in tasks}}
         workers = max(1, min(int(ops_setting(settings, "n_workers")),
                              len(tasks) or 1))
@@ -16101,7 +16144,26 @@ def _ph_rescue_files(settings: Mapping[str, Any], destination: str,
     return dict(per_well.get(min(per_well), {})) if per_well else {}
 
 
-_RESCUE_MAX_CLIPPED = 0.05
+def _ph_rescue_max_clipped(settings: Mapping[str, Any]) -> Optional[float]:
+    """``ops_rescue_max_clipped``, checked: the clip cut of a seam rescue, or None.
+
+    None (the default) demotes no rescue: every rescue stays a rescue and
+    ``rescue_clipped_fraction`` is still recorded. 0.05 is the unvalidated
+    20-cell pilot value of item 1139g; the cut measured with its confidence
+    interval (``tools/clipped_rescue_bias_1139g.py``) becomes the default in
+    a follow-up with a schema row.
+
+    :raises ValueError: for a value outside [0, 1].
+    """
+    value = settings.get("ops_rescue_max_clipped")
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    cut = float(_setting_number(value, "ops_rescue_max_clipped", 0.0))
+    if not 0.0 <= cut <= 1.0:
+        raise ValueError(f"ops_rescue_max_clipped must lie in [0, 1] or be "
+                         f"None; got {value!r}")
+    return cut
+
 
 #: Why a nearest-missed cell was not rescued (item 1139); every cell left
 #: ``'nearest_missed'`` carries one in ``rescue_failed``.
@@ -16116,8 +16178,13 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                        dry_run: bool = False, relink: bool = False,
                        labels: Optional[_PhLabelWindows] = None,
                        centres: Optional[Mapping[int, Any]] = None,
-                       centroid: str = "nucleus_linked"):
+                       centroid: str = "nucleus_linked",
+                       workers: Optional[int] = None):
     """Give every nearest-missed cell to its nearest field (item 1139, stage B).
+
+    ``workers``: how many rescue fields are measured at once
+    (:func:`_ph_measure_rescues`); None for ``ops_ph_measure_workers`` /
+    ``n_workers``. The output does not depend on it.
 
     For each physical cell with ``owner_status`` ``'nearest_missed'``
     (:func:`spacr.ops_merge._assign_field_owners`) the owner copy's cell
@@ -16139,7 +16206,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     Item 1139g: ``rescue_clipped_fraction`` records, per physical cell
     planned for a rescue, the share of its moved mask that other cells of
     the nearest field (and rescues placed before it) hold. Past
-    ``_RESCUE_MAX_CLIPPED`` the clipped mask biases the core features more
+    ``ops_rescue_max_clipped`` (:func:`_ph_rescue_max_clipped`; None, the
+    default, demotes nothing) the clipped mask biases the core features more
     than measuring the cell in another field does
     (``tools/clipped_rescue_bias_1139g.py``): such a cell is rescued with
     its unclipped mask (``rescue_unclipped``) when that mask covers no
@@ -16413,6 +16481,9 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
 
     clipped: Dict[int, float] = {}
     unclipped: set = set()
+    max_clipped = _ph_rescue_max_clipped(settings)
+    steps: list = []
+    tasks: Dict[int, Dict[str, Any]] = {}
     for target in sorted(plans):
         top = reader.top_label(target)
         placed: list = []
@@ -16425,7 +16496,7 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
             free = unplaced(box, cell, placed)
             fraction = 1.0 - float(free.sum()) / float(full.sum())
             clipped[component] = fraction
-            if fraction > _RESCUE_MAX_CLIPPED:
+            if max_clipped is not None and fraction > max_clipped:
                 whole = unplaced(full_box, full, placed)
                 if under & owned_here or int(whole.sum()) != int(full.sum()):
                     failed[component] = "clipped_rescue"
@@ -16436,6 +16507,7 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
             placed.append((box, free))
             core = nucleus & free
             chosen.append((component, source, label, new, box, free, core))
+        steps.append((target, chosen))
         if not dry_run:
             store = _ph_store_source(plate_store_path(destination), plate, well,
                                      target, paths.get(target, ""))
@@ -16454,17 +16526,25 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
             np.savez_compressed(path + ".part.npz", **masks)
             os.replace(path + ".part.npz", path)
             del masks
-            task = _ph_measure_task(
+            tasks[target] = _ph_measure_task(
                 settings, options, site=target, files=files.get(target),
                 channels=_ph_channels(settings), mask_path=path,
                 cell_path=path + ".parquet", store_source=store,
                 flat_folder=flat_folder)
-            table = _ph_measure_table(task)[0]
+    if tasks:
+        for target, table in _ph_measure_rescues(tasks, settings,
+                                                 options, workers).items():
+            if table is not None:
+                measured[target] = table
+    for target, chosen in steps:
+        if not dry_run:
+            if target not in tasks:
+                continue
+            table = measured.get(target)
             if table is None:
                 for component, *_rest in chosen:
                     failed[component] = "no_images"
                 continue
-            measured[target] = table
             done = set(table["label"].astype(int))
         else:
             done = {item[3] for item in chosen}
@@ -16483,8 +16563,9 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                              "cell_px": int(body.sum()),
                              "nucleus_px": int(core.sum())})
 
-    for component, reason in failed.items():
-        cells.loc[cells["component"] == component, "rescue_failed"] = reason
+    if failed:
+        reasons = cells["component"].map(failed)
+        cells.loc[reasons.notna(), "rescue_failed"] = reasons[reasons.notna()]
     cells["rescue_clipped_fraction"] = cells["component"].map(
         clipped).astype(float)
     cells["rescue_unclipped"] = cells["component"].isin(sorted(unclipped))
@@ -16556,9 +16637,60 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
         str(k): int(v) for k, v in still["rescue_failed"].fillna(
             "unrecorded").value_counts().sort_index().items()}
     if not dry_run:
-        counts["rescued_rows_written"] = _ph_write_rescued_rows(
-            destination, plate, well, measured, new_rows, clipped)
+        written = _ph_write_rescued_rows(destination, plate, well, measured,
+                                         new_rows, clipped)
+        counts["rescued_rows_written"] = int(written["rows"])
+        counts["embedded_rescue_rows_dropped"] = int(
+            written["embedded_rows_dropped"])
     return cells, counts
+
+
+def _ph_measure_rescues(tasks: Mapping[int, Mapping[str, Any]],
+                        settings: Mapping[str, Any], options,
+                        workers: Optional[int] = None) -> Dict[int, Any]:
+    """Measure the rescue fields of a well, ``workers`` at a time (item 1139h).
+
+    Each field is measured by :func:`_ph_measure_field`, the ``ph_measure``
+    worker, which writes the field's table beside its rescue masks
+    (``<well>/phenotype_rescue/site-<n>.npz.parquet``); the parent reads the
+    tables back in field order. One field is measured the same way whatever
+    the worker count, so the tables and everything written from them are
+    the same bytes for 1 worker or many. Fields are independent: the masks
+    were decided before (:func:`_ph_rescue_nearest`).
+
+    :param tasks: ``site -> ph_measure task``.
+    :param settings: read for ``ops_ph_measure_workers`` / ``n_workers``
+        when ``workers`` is None (:func:`_ph_measure_workers`).
+    :param options: :func:`_ph_measure_options` (``measure_gpu``).
+    :param workers: how many fields at once; None for the settings'.
+    :returns: ``site -> table`` (None where the field could not be read).
+    """
+    import multiprocessing
+
+    import pandas as pd
+
+    from .resource_log import _parallel_process_executor as ProcessPoolExecutor
+
+    order = sorted(tasks)
+    work = [dict(tasks[s]) for s in order]
+    for task in work:
+        if os.path.isfile(task["cell_path"]):
+            os.remove(task["cell_path"])
+    if workers is None:
+        workers = _ph_measure_workers(settings, len(work),
+                                      bool((options or {}).get("measure_gpu")))
+    workers = max(1, min(int(workers), len(work)))
+    if workers == 1:
+        results = [_ph_measure_field(task) for task in work]
+    else:
+        context = multiprocessing.get_context("spawn")
+        with ProcessPoolExecutor(workers, mp_context=context) as pool:
+            results = list(pool.map(_ph_measure_field, work))
+    out: Dict[int, Any] = {}
+    for site, task, result in zip(order, work, results):
+        out[site] = (pd.read_parquet(task["cell_path"])
+                     if result.get("cells") is not None else None)
+    return out
 
 
 def _ph_split_merged(cells, merged):
@@ -16718,6 +16850,17 @@ def _ph_rescued_path(destination: str, well: str) -> str:
     return os.path.join(destination, f"ops_phenotype_rescued_{well}.parquet")
 
 
+def _ph_rescued_sites(destination: str, well: str) -> set:
+    """The fields that hold rescued cells of a well (item 1165)."""
+    import pyarrow.parquet as pq
+
+    path = _ph_rescued_path(destination, well)
+    if not os.path.isfile(path):
+        return set()
+    return {int(s) for s in pq.read_table(path, columns=["site"]).column(
+        0).to_pylist()}
+
+
 def _ph_cell_parts(destination: str, well: str) -> List[str]:
     """The per-copy cell table of a well and, after it, its rescued cells (item 1139h).
 
@@ -16732,16 +16875,23 @@ def _ph_cell_parts(destination: str, well: str) -> List[str]:
 
 
 def _ph_read_cell_parts(paths: Sequence[str], columns: Sequence[str]):
-    """Some columns of a well's cell parts, stacked (a part without one gives NaN)."""
+    """Some columns of a well's cell parts, stacked (a part without one gives NaN).
+
+    Each part is read a row group at a time with only the columns asked for
+    (:func:`spacr.tabular.read_table_columns`), so the columns left out of a
+    whole-well table are never brought into memory.
+    """
     import pandas as pd
     import pyarrow.parquet as pq
+
+    from .tabular import read_table_columns
 
     frames = []
     for path in paths:
         meta = pq.ParquetFile(path)
         names = set(meta.schema_arrow.names)
-        present = [c for c in columns if c in names]
-        frame = (pd.read_parquet(path, columns=present) if present else
+        present = [c for c in dict.fromkeys(columns) if c in names]
+        frame = (read_table_columns(path, present) if present else
                  pd.DataFrame(index=pd.RangeIndex(meta.metadata.num_rows)))
         frames.append(frame)
     if len(frames) == 1:
@@ -17062,7 +17212,8 @@ def _ph_rescue_and_check(cells, destination: str, plate: str, well: str,
                          settings: Mapping[str, Any],
                          transforms: Mapping[int, Any], radius: float, *,
                          dry_run: bool = False, reassign=None, labels=None,
-                         centres=None, centroid: str = "nucleus_linked"):
+                         centres=None, centroid: str = "nucleus_linked",
+                         workers: Optional[int] = None):
     """The seam rescue and its guard, for the phase and the re-own command.
 
     Runs :func:`_ph_rescue_nearest` and records its counts in ``attrs["nearest_missed_rescue"]``
@@ -17111,7 +17262,8 @@ def _ph_rescue_and_check(cells, destination: str, plate: str, well: str,
     cells, counts = _ph_rescue_nearest(cells, destination, plate, well,
                                        settings, transforms, radius,
                                        dry_run=dry_run, labels=labels,
-                                       centres=centres, centroid=centroid)
+                                       centres=centres, centroid=centroid,
+                                       workers=workers)
     counts.pop("relink_edges", None)
     if before is not None:
         counts["nearest_missed_before"] = before
@@ -17307,7 +17459,8 @@ def _ph_reown_store(db: str, plate: str, well: str, destination: str,
 def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
                       = None, db: Optional[str] = None,
                       settings: Optional[Mapping[str, Any]] = None,
-                      dry_run: bool = False) -> Dict[str, Any]:
+                      dry_run: bool = False,
+                      n_workers: Optional[int] = None) -> Dict[str, Any]:
     """Name the owners of a finished run again; ``spacr store reown-fields``.
 
     Rebuilds ``ops_cross_field_<well>.parquet`` from what the run stored,
@@ -17349,6 +17502,10 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
     :param settings: OPS settings read for ``ops_cross_field_rule`` and
         ``ops_cross_field_owner_centroid``; today's defaults when None.
     :param dry_run: count the owners that would change; write nothing.
+    :param n_workers: how many rescue fields are measured at once (item
+        1139h); None takes ``ops_ph_measure_workers`` (``n_workers`` when
+        empty) from ``settings``, as ``ph_measure`` does. The tables written
+        are the same bytes for any count.
     :returns: ``{"destination", "dry_run", "rule", "owner_centroid",
         "wells": [{"well", "physical_cells", "owners_changed", "store",
         ...}], "owners_changed"}``; ``store`` is :func:`_ph_reown_store`'s
@@ -17458,6 +17615,7 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
                 owned, destination, plate, well, run_settings, transforms,
                 options["radius"], dry_run=dry_run, labels=labels,
                 centres=centres, centroid=options["centroid"],
+                workers=n_workers,
                 reassign=_ph_reassigner(
                     owned, edges, centres, options, destination, plate, well,
                     transforms, run_settings, labels=labels))
