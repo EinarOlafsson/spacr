@@ -198,7 +198,7 @@ DELIBERATELY NOT DONE
 THE OUT-OF-CORE PROFILE PATH STREAMS ITS WELLS FROM THE STORE, AND ITS MEMORY NO LONGER GROWS WITH CELLS
 ================================================================================
 
-Lifecycle: new
+(1159c lifecycle) new
 Status:    done (alpha, under 1159; built 2026-12-05 on branch ws-1159c from nightly a05701a453)
 Requested: 2026-12-05 (P2). A) "Paper's own loader built each well's ~7 GB float32 matrix in RAM before the
            memmap. spaCR should own this (one implementation)": stream spacr.store parts into per-well float32
