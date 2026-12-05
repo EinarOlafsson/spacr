@@ -926,6 +926,7 @@ def _paths(destination: str, well: str) -> Dict[str, str]:
     from . import ops_engine as engine
 
     return {"cells": engine._ph_cells_path(destination, well),
+            "rescued": engine._ph_rescued_path(destination, well),
             "fragments": os.path.join(destination, f"ops_nucleus_fragments_{well}.parquet"),
             "maskpass": engine._ph_maskpass_path(destination, well),
             "ownership": engine._ph_ownership_path(destination, well),
@@ -1097,6 +1098,7 @@ def inspect_fields(destination: str, well: str, settings: Mapping[str, Any], *,
         channels = list(engine._ph_channels(settings))
         masks = engine._ph_mask_paths(destination, plate, well, settings)
         table = _site_counts(paths["cells"])
+        rescued = _site_counts(paths["rescued"])
         for site in fields:
             have = files.get(int(site), {})
             sources = engine._plane_sources(have)
@@ -1109,6 +1111,7 @@ def inspect_fields(destination: str, well: str, settings: Mapping[str, Any], *,
             phenotype.append({
                 "field": int(site), **state, "masks": int(site) in masks,
                 "measured": measured, "rows_in_table": in_table,
+                "rescued_cells": int(rescued.get(int(site), 0)),
                 "complete": bool(measured and int(site) in masks and rows == in_table),
                 "rows_to_add": (None if rows is None else max(rows - in_table, 0)),
                 "rows_to_replace": 0})

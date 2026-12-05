@@ -2694,8 +2694,8 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1154
-SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154})
+SETTINGS_SCHEMA_VERSION = 1155
+SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
     932: {'ops_registration_precision': 'float64',
@@ -3195,6 +3195,17 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1155 is item 1139h, a format change (no default changes):
+    ``spacr store reown-fields`` writes the store's ``cell``, ``nucleus``,
+    ``cytoplasm`` (and ``cell_wide``) tables again with the new owners, and
+    those tables, the ``merge`` links and the aggregate's ``ops_cells_<plate>``
+    carry the ownership provenance ``owner_status``, ``rescue_source_field``
+    (INTEGER), ``rescue_source_label`` (uint32) and ``rescue_clipped_fraction``
+    (float32) after their key columns. The rescued cells' features are kept
+    in ``ops_phenotype_rescued_<well>.parquet`` beside the per-copy table.
+    Stores written before lack the four
+    columns; ``ph_tables`` or ``reown-fields`` adds them.
 
     Version 1154 is item 1148, a format change (no default changes): one
     name, one key and one type in every store table. ``object_key`` (the

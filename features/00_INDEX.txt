@@ -34,7 +34,7 @@ THE TRAILING NOTES AT THE END OF EACH FILE ARE THE CURRENT STATE. The header
 often says 'not started' when it is done -- eight files have been wrong about
 themselves this week.
 
-788 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
+790 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
 BOTH LISTS ARE REQUIRED FOR RELEASE 1.5.1.5 (historical scope).
 Maintainer requirement: implement every listed item and complete its
 applicable acceptance before publication. Historical DONE headers alone
@@ -2168,6 +2168,8 @@ NEW FEATURES
        1022_ops_live_on_the_figure_queue.txt
   1123  THE OPS PROFILE PATH SEARCHES CLUSTERINGS AND MAPS AND PICKS THE BEST ON KNOWN BIOLOGY
        1123_ops_cluster_search_on_known_biology.txt
+  1139  ITEM 1139H: REOWN-FIELDS WRITES THE STORE CELL TABLE WITH OWNERSHIP PROVENANCE
+       1139_h_reown_fields_writes_the_store_cell_table.txt
   1154  THE OPS GUIDE-BOOTSTRAP CONSENSUS CAN RUN LEIDEN AT ONE FIXED RESOLUTION PER TARGET COUNT
        1154_fixed_leiden_resolution_per_k.txt
   1155  GENE-BOOTSTRAP DRAWS OF ANY PER-GENE STATISTIC (ONE GENERATOR FOR spaCR AND THE PAPER)
@@ -2184,3 +2186,5 @@ NEW FEATURES
        1161_g7_map_calibrated_test.txt
   1163  A FAILED WELL WRITE ROLLS BACK ITS PENDING MANIFEST; ALL-ABSENT MANIFESTS ARE ABORTED WRITES
        1163_store_pending_rollback.txt
+  1165  RESCUED CELLS ARE FULL CELLS EVERYWHERE (CROPS, CELL CYCLE, OPS LIVE, REFILL)
+       1165_rescued_cells_full_coverage.txt

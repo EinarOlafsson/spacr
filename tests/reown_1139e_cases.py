@@ -6,7 +6,9 @@ the owner table a ``reown-fields --dry-run`` would write. The expected
 tables in ``tests/data/reown_1139e`` were written by the implementation
 before item 1139e (nightly ``c1e8619a9f``) with ``make_golden.py``; the two
 merged cases were written again by item 1139f, whose split pieces are
-owned by their nearest field (only those rows changed).
+owned by their nearest field (only those rows changed). Item 1139g added
+the columns ``rescue_clipped_fraction`` and ``rescue_unclipped`` and the
+counts ``clipped_rescue`` and ``rescued_unclipped``; no other value moved.
 """
 from __future__ import annotations
 

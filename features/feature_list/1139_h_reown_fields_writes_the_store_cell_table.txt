@@ -1,0 +1,149 @@
+================================================================================
+ITEM 1139H: REOWN-FIELDS WRITES THE STORE CELL TABLE WITH OWNERSHIP PROVENANCE
+================================================================================
+
+Lifecycle: new
+Status:    in progress (built 2026-12-04 on branch ws-1139h; not on nightly)
+Requested: 2026-12-04 (maintainer, P2) — "a non-dry reown-fields (the 1139 cross-field ownership pass in spacr/ops_engine.py) never updates the spacr.store. It writes owner changes and rescued rows only to ops_phenotype_cells_<well>.parquet, ops_maskpass_<well>.parquet and ops_cross_field_<well>.parquet. So after the planned retro run of 1139 on plates A/B/C, every store reader (Database Browser, Classify, aggregate, ph_tables) would still see the OLD ownership. That breaks the rule that the store is the one source of truth."
+Owner:     WS "spacr work" (branch ws-1139h = item 1138 stage 1 + 1139g)
+
+--------------------------------------------------------------------------------
+WHAT THE STATE IS
+--------------------------------------------------------------------------------
+
+Before: spacr.ops_engine.reown_cross_field (spacr store reown-fields) wrote the
+new owners and rescued cells only to the run folder's per-copy tables. The
+store tables cell, nucleus, cytoplasm (and cell_wide) kept the old ownership.
+
+Built on ws-1139h:
+- _ph_reown_store: after a non-dry re-own, each well's store tables are
+  written again through the one writer ph_tables uses (_ph_stream_well,
+  spacr.store.writer) and registered in one transaction (supersedes the
+  well's old parts; other wells untouched). Same tables, cell_key when the
+  stored part had it, the run's recorded settings (spacr_runs) with the
+  caller's settings on top. A store without a cell part of the well is
+  skipped and reported (ph_tables reads the new ownership when it runs).
+- _PH_OWNER_PROVENANCE: owner_status, rescue_source_field (int32, INTEGER as
+  field in 1148), rescue_source_label (uint32 as object_label),
+  rescue_clipped_fraction (float32). ph_tables writes them after the key
+  columns (not key columns); merge (ops_merge) and aggregate
+  (ops_cells_<plate>) carry them.
+- Settings schema 1155 (renumbered at merge; ws-1138 holds 1153/1154), a
+  format version (no default changes).
+- The per-copy ops_phenotype_cells_<well>.parquet is an internal input only;
+  noted in code and docs as to be folded into item 1138's one-copy plan
+  (1138d). Not folded here.
+
+--------------------------------------------------------------------------------
+WHY IT MATTERS
+--------------------------------------------------------------------------------
+
+The retro run of 1139 on plates A/B/C would otherwise leave every store
+reader on the old ownership, while the run folder says otherwise.
+
+--------------------------------------------------------------------------------
+WHAT TO DO
+--------------------------------------------------------------------------------
+
+1. reown-fields (non-dry) writes the store cell table through the shared
+   writer: owner changes, rescued rows, removal of merged/excluded copies,
+   with the provenance columns. DONE on ws-1139h.
+2. merge / aggregate / ph_tables carry the provenance columns. DONE.
+3. Schema bump above the highest row in landing order: 1155 (after 1152
+   on nightly and 1138/1148's 1153/1154). DONE.
+
+--------------------------------------------------------------------------------
+HOW TO KNOW IT WORKED
+--------------------------------------------------------------------------------
+
+tests/test_reown_writes_store_1139h.py: after a non-dry re-own of a store
+written from a stale ownership table, the store cell table equals the
+ownership table row for row (owned set, owner_status, rescue provenance,
+dtypes); a dry run leaves every store file byte-identical; ph_tables, merge
+and aggregate outputs carry owner_status.
+
+--------------------------------------------------------------------------------
+DELIBERATELY NOT DONE
+--------------------------------------------------------------------------------
+
+- The genotype columns of a copy that became owner come from the stored
+  ops_merge links and ops_cells_<plate>; a new owner without a link there has
+  none until merge and aggregate run again (ph_rebuild). Re-running merge
+  inside reown-fields would need the sequencing data.
+- The 1138d one-copy fold of the per-copy parquet.
+
+--------------------------------------------------------------------------------
+2026-12-04 NOTE — MAINTAINER DECISION (b), AFTER PAPER'S NON-DRY RUN OF A1
+--------------------------------------------------------------------------------
+
+Found on Home's staged plate A A1: _ph_write_rescued_rows skipped a missing
+target silently ("if not os.path.isfile(path): continue"), so the features of
+2,077 rescued cells were measured and thrown away with no error (the stage had
+neither ops_phenotype_cells_A1.parquet, 36 GB, nor a store cell table). It also
+read the whole 36 GB per-copy table to append to it. The run took 4 h 34 min
+wall and 5.35 GB maxrss (about 25x the dry run).
+
+Done on ws-1139h:
+- The rescued cells' features go to a small per-well table,
+  ops_phenotype_rescued_<well>.parquet (_ph_rescued_path), in the per-copy
+  table's column types plus owner_status, rescue_source_field/label and
+  rescue_clipped_fraction. The per-copy table is never read whole or rewritten
+  (an older one holding rescue rows is streamed again without them, a row group
+  at a time). The mask-pass rows are replaced by streaming too.
+- Every reader of the per-copy table reads the rescued table after it
+  (_ph_cell_parts / _ph_read_cell_parts): ph_tables and _ph_reown_store (so the
+  rescued cells reach the store cell table through the shared writer), merge,
+  aggregate, backfill-mitotic and the store stage. Not yet: the crops,
+  ops_cell_cycle, ops_live and ops_run_infra.
+- A non-dry re-own raises before measuring anything when the per-copy table or
+  the mask pass is missing (_ph_rescued_targets); _ph_write_rescued_rows raises
+  too. Nothing is skipped silently.
+- Peak RAM of writing 5 rescues beside a 200-column float32 per-copy table:
+  old 234 / 1,179 / 2,654 MB at 20k / 400k / 1M rows; new 234 / 331 / 340 MB.
+- SPEED, NOT FIXED: the non-dry cost is measuring each target field whole
+  (_ph_measure_table -> _measure_field_objects: per-field image work such as
+  gaussian filters and intensity distance), not the per-cell work: on a
+  synthetic 2960 px field about 14 s per field single-threaded (texture on, no
+  image I/O), vs 0.64 s at 800 px. About 1,000 target fields at roughly
+  14 s each, plus the image reads, accounts for the 4.5 h. Options: measure
+  only a crop around the rescued cells (needs a parity test for the field-wide
+  features), or measure the target fields in parallel (n_workers).
+
+--------------------------------------------------------------------------------
+2026-12-04 NOTE — MAINTAINER DECISIONS (1) AND (2)
+--------------------------------------------------------------------------------
+
+(1) No store-only path: the per-copy table is staged; a missing one raises.
+(2) Non-dry reown-fields measures the rescue fields in parallel
+    (_ph_measure_rescues): reown_cross_field(n_workers=...) / CLI --workers,
+    default ops_ph_measure_workers (n_workers when empty), the setting
+    ph_measure uses (_ph_measure_workers). Each field goes through
+    _ph_measure_field, the ph_measure worker, in the same spawn process pool;
+    the parent reads the tables back in field order, so the output is the
+    same bytes for any worker count (test_parallel_rescue_measurement_writes_
+    the_same_bytes; also checked on the 2960 px bench below, full profiling).
+    Bench, 6 synthetic 2960 px fields x 4 channels, 1,992 rescued cells, the
+    final Funk ops_ph_profile_features with texture: 1 worker 666 s wall
+    (638 s measuring, peak 2.3 GB in process); 4 workers 251 s (222 s
+    measuring; parent peak 1.2 GB, largest worker 1.6 GB). With the default
+    features (no profiling families) 49 s vs 45 s: measuring is then not the
+    cost. Rescued cells in all other readers: item 1165.
+
+--------------------------------------------------------------------------------
+2026-12-04 NOTE — MAINTAINER DECISION (c): THE 1139g CLIP CUT IS A SETTING
+--------------------------------------------------------------------------------
+
+Item 1139g has no ledger file of its own; its cut is recorded here.
+The hard-coded _RESCUE_MAX_CLIPPED = 0.05 is replaced by the setting
+ops_rescue_max_clipped (float or None; "Cell ownership" category, alpha;
+_ph_rescue_max_clipped). Default None = no demotion: every rescue stays a
+rescue, rescue_clipped_fraction is still recorded. No schema row: a None
+default changes no run (the 1139e goldens are unchanged under it).
+
+0.05 is the UNVALIDATED 20-cell pilot value of 1139g, kept only as an explicit
+choice: ops_rescue_max_clipped = 0.05 reproduces the hard-coded behaviour
+exactly (tests/test_clipped_rescue_1139g.py, goldens in
+tests/data/clipped_1139g written by dfb7569c4e). The cut measured by
+tools/clipped_rescue_bias_1139g.py, with its bootstrap CI, becomes the default
+later, in a follow-up that adds a schema row (files stamped below it keep
+None).

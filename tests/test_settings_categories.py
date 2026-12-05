@@ -1600,6 +1600,9 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # NEW SETTING, not a regrouping (item 1139e, no schema row: it never
     # changes the owners): label fields the ownership reads ahead.
     "ops_label_prefetch",
+    # NEW SETTING, not a regrouping (item 1139g/h decision c, no schema row:
+    # its default None demotes nothing): the clip cut of a seam rescue.
+    "ops_rescue_max_clipped",
     # NEW SETTINGS, not a regrouping (item 541, 2026-09-26): Measure's
     # confluency switch, its source, channel, texture window and monolayer
     # QC cut, under their own "Confluency α" heading.
