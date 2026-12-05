@@ -170,5 +170,17 @@ PROOF (tests/test_one_tvn_engine_1166b.py, 11 tests)
 NOT CHANGED / OPEN
 - nt_row_names (gene_measurement_compare, drops incomplete pseudo groups) and
   nt_pseudo_genes (keeps them) are two pseudo-gene namers; not merged here.
-- The clean of the one engine takes clean_memory_gb's default budget (half
-  the free memory less 8 GB), as the profile phase does.
+- (Closed by the follow-up below: the clean budget is now bounded.)
+
+1166b follow-up (2026-12-05, coordinator):
+- New setting ops_profile_clean_memory_gb (float GB, default 8, None = the
+  old automatic budget, half the free memory less 8 GB). ops_tvn.
+  clean_memory_budget is THE reading of it, used by the profile phase
+  (ops_profile_clean_scope 'plate') and the aggregate phase's TVN tables.
+  The width never changes the result (1159b), so no schema row; a test
+  checks the default 8 GB reaches clean_cell_features and that 8 GB, 1e-5 GB
+  and auto give the same md5.
+- Every refusal of the one engine names the way out: "set
+  ops_tvn_engine='legacy'" (legacy-only ops_tvn_pca_sample / seed /
+  components) and, for knn / lof recipes including brieflow_aggregate, also
+  "choose a recipe without knn/lof"; a test checks the messages.

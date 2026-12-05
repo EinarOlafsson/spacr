@@ -436,6 +436,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_profile_phase_filter": None,
     "ops_profile_out_of_core": False,
     "ops_profile_scratch_dir": None,
+    "ops_profile_clean_memory_gb": 8.0,
     "ops_profile_clean_scope": "well",
     "ops_profile_active_filter": None,
     "ops_profile_cell_state": None,
@@ -1150,6 +1151,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_profile_phase_filter": (str, type(None)),
     "ops_profile_out_of_core": bool,
     "ops_profile_scratch_dir": (str, type(None)),
+    "ops_profile_clean_memory_gb": (float, int, type(None)),
     "ops_profile_clean_scope": str,
     "ops_profile_active_filter": (dict, type(None)),
     "ops_profile_cell_state": (str, list, type(None)),
@@ -1771,6 +1773,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     ],
     "Profile run: large plates": [
         "ops_profile_out_of_core", "ops_profile_scratch_dir", "ops_profile_clean_scope",
+        "ops_profile_clean_memory_gb",
     ],
     "Energy-distance test": [
         "ops_etest", "ops_etest_cells", "ops_etest_metric",
@@ -3230,6 +3233,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "classifier cell state or nuisance covariates. The profiles of each "
         "choice are the same in memory and with ops_profile_out_of_core. "
         "Default 'well'. Alpha.",
+    "ops_profile_clean_memory_gb":
+        "(float or None) - The memory, in GB, the plate-wide clean of the "
+        "profile features may use at once (the profile phase with "
+        "ops_profile_clean_scope 'plate', and the aggregate phase's TVN "
+        "tables): it cleans as many columns at a time as fit. The "
+        "profiles are the same for any budget; a smaller one only takes "
+        "more passes. Empty (None) uses half the free memory less 8 GB, "
+        "which on a shared machine can be a lot. Default 8. Alpha.",
     "ops_profile_scratch_dir":
         "(str or None) - The folder ops_profile_out_of_core writes the "
         "filtered wells and the cell embedding to (new subfolders, deleted "

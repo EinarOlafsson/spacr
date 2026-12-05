@@ -1478,14 +1478,17 @@ def _aggregate_tvn_profiles(sources, rows: np.ndarray, cells: pd.DataFrame, use:
                          ("ops_tvn_components", None)):
         value = settings.get(key)
         if value is not None and value != "" and (default is None or float(value) != default):
-            raise ValueError(f"{key} {value!r} is an option of ops_tvn_engine 'legacy'; the one TVN engine "
-                             f"('profiles') takes its PCA sample from the profile recipe (ops_profile_pca_sample) "
-                             f"and keeps every TVN direction")
+            raise ValueError(f"{key} {value!r} is an option of the legacy TVN engine only: set "
+                             f"ops_tvn_engine='legacy' to use it, or leave {key} at its default; the one TVN "
+                             f"engine ('profiles') takes its PCA sample from the profile recipe "
+                             f"(ops_profile_pca_sample) and keeps every TVN direction")
     if not _streams(recipe, "all", ()):
         raise ValueError("the aggregate phase's TVN tables clean every well's features together "
                          "(cells_to_profiles clean=True), which knn impute and the lof outlier filter cannot "
-                         "follow; use the profile phase (ops_profile_cells) for that recipe, or "
-                         "ops_tvn_engine 'legacy'")
+                         f"follow (recipe {settings.get('ops_profile_recipe') or 'rows'}: impute "
+                         f"{recipe['impute']!r}, lof {recipe['lof']}): set ops_tvn_engine='legacy', or choose "
+                         "a recipe without knn/lof (ops_profile_impute 'median', ops_profile_outlier_filter "
+                         "'off'), or build these profiles in the profile phase (ops_profile_cells)")
     missing = [c for c in ("well", "site", "label", "sgRNA", "gene") if c not in cells]
     if missing:
         raise ValueError(f"the aggregate phase's TVN tables need the cell columns {missing}")
@@ -1534,6 +1537,7 @@ def _aggregate_tvn_profiles(sources, rows: np.ndarray, cells: pd.DataFrame, use:
             control_guides=sorted(set(chosen.loc[control, "sgRNA"].astype(str))), min_cells=min_cells,
             keep_cells=bool(settings.get("_keep_embedding")), well_statistics=well_statistics,
             out_of_core=mode == "streamed", scratch_dir=scratch, clean=True,
+            clean_memory_gb=clean_memory_budget(settings),
             tvn_fit_column=None if fitted is None else "_tvn_fit", pseudo_prefix=f"{prefix}_pseudo_")
     finally:
         if scratch is not None:
@@ -1836,6 +1840,8 @@ def measure_tvn_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
     """
     recipe, resolved = resolve_profile_settings(settings)
     out = {key: resolved.get(key) for key in MEASURE_TVN_KEYS}
+    if "ops_profile_clean_memory_gb" in resolved:
+        out["ops_profile_clean_memory_gb"] = resolved["ops_profile_clean_memory_gb"]
     out["ops_tvn_engine"] = tvn_engine(resolved)
     out["ops_profile_recipe"] = profile_recipe_name(resolved.get("ops_profile_recipe"))
     out["_profile_recipe"] = recipe
@@ -2612,6 +2618,33 @@ def clean_column_width(cells: int, columns: int, memory_gb: Optional[float] = No
     per_column = max(int(cells), 1) * (CLEAN_BYTES_PER_VALUE - 8 + 2 * int(itemsize))
     width = int(float(memory_gb) * 1024 ** 3 // per_column)
     return max(1, min(width, max(int(columns), 1))), float(memory_gb)
+
+#: The default clean budget of the profile phase and the aggregate phase's TVN tables, in GB
+#: (``ops_profile_clean_memory_gb``, item 1166b): bounded on a shared machine. The clean's
+#: column width changes only the memory and the passes, never the result (item 1159b).
+CLEAN_MEMORY_DEFAULT_GB = 8.0
+
+
+def clean_memory_budget(settings: Mapping[str, Any]) -> Optional[float]:
+    """The clean budget ``clean_cell_features`` gets (``ops_profile_clean_memory_gb``).
+
+    THE one reading of the setting, for the profile phase and the aggregate phase's TVN tables.
+
+    :param settings: the run's settings.
+    :returns: the budget in GB: the setting, :data:`CLEAN_MEMORY_DEFAULT_GB` when it is absent,
+        or None (the automatic budget, half the free memory less 8 GB) when it is None or empty.
+    :raises ValueError: for a budget that is not a positive number.
+    """
+    if "ops_profile_clean_memory_gb" not in settings:
+        return CLEAN_MEMORY_DEFAULT_GB
+    value = settings["ops_profile_clean_memory_gb"]
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    budget = float(value)
+    if not budget > 0:
+        raise ValueError(f"ops_profile_clean_memory_gb must be a positive number of GB or None; got {value!r}")
+    return budget
+
 
 #: Rows :func:`clean_cell_features` reads at a time when it reads whole rows.
 CLEAN_ROW_BLOCK = 65536
@@ -3390,7 +3423,8 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
             keep_cells=bool(settings.get("ops_etest", False)),
             well_statistics=_check_well_statistics(settings.get("ops_well_statistics")),
             guide_tvn=guide_tvn_options(settings), out_of_core=True if out_of_core else None,
-            scratch_dir=scratch, clean=streamed)
+            scratch_dir=scratch, clean=streamed,
+            clean_memory_gb=clean_memory_budget(settings) if streamed else None)
     finally:
         if scratch is not None:
             shutil.rmtree(scratch, ignore_errors=True)

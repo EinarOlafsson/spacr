@@ -434,7 +434,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # 1159c, alpha: per-well or plate-wide clean of the profile features (default per well).
     "ops_profile_clean_scope",
     # 1166b, alpha: the aggregate phase's TVN engine (the one engine; 'legacy' replays old files).
-    "ops_tvn_engine",
+    "ops_tvn_engine", "ops_profile_clean_memory_gb",
     # 1141d, alpha: guide-level TVN of the profile rows (off by default).
     "ops_profile_guide_tvn", "ops_profile_guide_tvn_whiten_epsilon",
     # 1141c, alpha: the profile recipe rows as their own settings.

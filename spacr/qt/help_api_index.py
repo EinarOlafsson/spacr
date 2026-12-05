@@ -16663,6 +16663,7 @@ SETTING_CONSUMERS = {
     'ops_profile_cell_cycle_method': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_profile_cell_state': (('spacr.ops_settings', 'ops_defaults'), ('spacr.ops_tvn', 'run_profile_phases'),),
     'ops_profile_cells': (('spacr.ops_settings', 'ops_defaults'), ('spacr.ops_tvn', 'profile_cell_tables'), ('spacr.ops_tvn', 'run_profile_phases'),),
+    'ops_profile_clean_memory_gb': (('spacr.ops_settings', 'ops_defaults'), ('spacr.ops_tvn', 'clean_memory_budget'),),
     'ops_profile_clean_scope': (('spacr.ops_settings', 'ops_defaults'), ('spacr.ops_tvn', 'profile_cell_tables'),),
     'ops_profile_essential_axis_min_rho': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_profile_g1_sg2_split_log2': (('spacr.ops_settings', 'ops_defaults'),),

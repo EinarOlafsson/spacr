@@ -164,7 +164,7 @@ def test_the_embedding_and_an_interphase_fit_go_through_the_one_engine(tmp_path)
 def test_the_one_engine_refuses_what_it_cannot_follow(tmp_path):
     sources, cells, features = _write_parts(tmp_path / "parts", n=200)
     for extra in ({"ops_tvn_components": 3}, {"ops_tvn_seed": 2}, {"ops_tvn_pca_sample": 500}):
-        with pytest.raises(ValueError, match="ops_tvn_engine 'legacy'"):
+        with pytest.raises(ValueError, match="ops_tvn_engine='legacy'"):
             _aggregate(sources, cells, features, T.measure_tvn_settings(extra))
     with pytest.raises(ValueError, match="knn impute"):
         _aggregate(sources, cells, features, T.measure_tvn_settings({"ops_profile_recipe": "brieflow_aggregate",
@@ -320,3 +320,43 @@ def test_the_one_engine_needs_no_more_memory_than_the_legacy_engine(tmp_path):
     legacy = _peak_kb(tmp_path, {"ops_tvn_engine": "legacy", "ops_tvn_mode": "streamed"})
     one = _peak_kb(tmp_path, {"ops_tvn_engine": "profiles", "ops_tvn_mode": "streamed"})
     assert one["peak"] - one["before"] <= 1.05 * (legacy["peak"] - legacy["before"]) + 20 * 1024, (one, legacy)
+
+
+# --- follow-ups: a bounded clean budget, refusals that name the way out ----------------------------
+
+def test_the_clean_budget_is_bounded_by_default_and_never_changes_the_tables(tmp_path, monkeypatch):
+    from spacr.ops_settings import OPS_DEFAULTS
+
+    assert OPS_DEFAULTS["ops_profile_clean_memory_gb"] == T.CLEAN_MEMORY_DEFAULT_GB == 8.0
+    assert T.clean_memory_budget({}) == 8.0 and T.clean_memory_budget({"ops_profile_clean_memory_gb": None}) is None
+    assert T.clean_memory_budget({"ops_profile_clean_memory_gb": 2}) == 2.0
+    with pytest.raises(ValueError, match="positive"):
+        T.clean_memory_budget({"ops_profile_clean_memory_gb": 0})
+    sources, cells, features = _write_parts(tmp_path / "parts")
+    seen = []
+    real = T.clean_cell_features
+
+    def spy(*args, **kwargs):
+        seen.append(kwargs.get("memory_gb"))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(T, "clean_cell_features", spy)
+    md5s = set()
+    for extra in ({}, {"ops_profile_clean_memory_gb": 1e-5}, {"ops_profile_clean_memory_gb": None}):
+        guides, genes, _info = _aggregate(sources, cells, features, T.measure_tvn_settings(extra))
+        md5s.add((_md5(guides), _md5(genes)))
+    assert seen == [8.0, 1e-5, None] and len(md5s) == 1
+    assert "clean_memory_budget" in _calls(T.profile_cell_tables)
+
+
+def test_every_refusal_names_the_way_out(tmp_path):
+    sources, cells, features = _write_parts(tmp_path / "parts", n=200)
+    cases = [{"ops_tvn_pca_sample": 500}, {"ops_tvn_seed": 2}, {"ops_tvn_components": 3},
+             {"ops_profile_recipe": "brieflow_aggregate", "ops_tvn_engine": "profiles"},
+             {"ops_profile_impute": "knn"}, {"ops_profile_outlier_filter": "lof_1pct"}]
+    for extra in cases:
+        with pytest.raises(ValueError) as caught:
+            _aggregate(sources, cells, features, T.measure_tvn_settings(extra))
+        assert "set ops_tvn_engine='legacy'" in str(caught.value), (extra, str(caught.value))
+        if "ops_tvn_pca_sample" not in extra and "ops_tvn_seed" not in extra and "ops_tvn_components" not in extra:
+            assert "choose a recipe without knn/lof" in str(caught.value)

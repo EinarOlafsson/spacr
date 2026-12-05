@@ -9723,7 +9723,7 @@ ALPHA_KINDS = ('settings', 'choices', 'widgets', 'apps', 'models',
 
 ALPHA_FEATURES = {
     1166: {
-        'settings': ('ops_tvn_engine',),
+        'settings': ('ops_tvn_engine', 'ops_profile_clean_memory_gb'),
     },
     1159: {
         'settings': ('ops_profile_out_of_core', 'ops_profile_scratch_dir', 'ops_profile_clean_scope'),
