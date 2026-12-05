@@ -65,6 +65,7 @@ def ops_connect(db):
             name = table[4:]
             if name not in names:
                 continue
+            opened._build([name])
             columns = [row[0] for row in opened._conn.execute(
                 f'DESCRIBE SELECT * FROM "{name}"').fetchall()]
             front = [c for c in ("plate", "well") if c in columns]

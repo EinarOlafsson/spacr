@@ -12,7 +12,8 @@ from PIL import Image
 pytest.importorskip("zarr")
 
 from spacr.crop_store import (CropPoolWriter, OmeZarrCropSource, composite_crop,
-                              cut_crops, read_crop, save_channel_preset)
+                              cut_crops, legacy_crop_frame, read_crop,
+                              save_channel_preset)
 from spacr.qt import annotate_engine as engine
 from spacr.qt.screens import annotate as annotate_mod
 
@@ -35,7 +36,8 @@ def project(tmp_path: Path) -> Path:
     writer.add(cut_crops(image, labels, margin=2), field=1)
     (tmp_path / "measurements").mkdir()
     with sqlite3.connect(str(tmp_path / "measurements" / "measurements.db")) as conn:
-        pd.DataFrame(writer.commit()["rows"]).to_sql("ssCell_Crops", conn, index=False)
+        legacy_crop_frame(pd.DataFrame(writer.commit()["rows"])).to_sql(
+            "ssCell_Crops", conn, index=False)
     return tmp_path
 
 

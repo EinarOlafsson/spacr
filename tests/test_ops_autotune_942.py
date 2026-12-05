@@ -232,10 +232,10 @@ def test_off_switch_writes_what_920_wrote(tmp_path):
     base = _run(tmp_path, "base")
     off = _run(tmp_path, "off", ops_prefix_decoy_k=0, ops_prefix_threshold_tuning="none",
                ops_prefix_min_read_quality=0)
-    # item 1108 adds the two keys of the decode report: the rule it ran under and why the ring
-    # owner is set aside
+    # item 1108 adds the rule the decode ran under; ring_skipped is reported only when
+    # ops_ring_owner is on, which is off by default since item 1152
     assert set(base) == set(off) == {"folder", "library", "sites", "totals", "cells",
-                                    "called_cells", "seconds", "rule", "ring_skipped"}
+                                    "called_cells", "seconds", "rule"}
     for name in sorted(os.listdir(base["folder"])):
         with open(os.path.join(base["folder"], name), "rb") as one, \
                 open(os.path.join(off["folder"], name), "rb") as two:

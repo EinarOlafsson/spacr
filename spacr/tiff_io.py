@@ -74,7 +74,8 @@ def tiff_data_end(path: TiffPath) -> int:
     end = 0
     with tifffile.TiffFile(path) as handle:
         for page in handle.pages:
-            for offset, count in zip(page.dataoffsets, page.databytecounts):
+            for offset, count in zip(page.dataoffsets, page.databytecounts,
+                                     strict=False):
                 end = max(end, int(offset) + int(count))
     return end
 

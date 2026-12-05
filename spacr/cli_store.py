@@ -106,7 +106,10 @@ def build_parser() -> argparse.ArgumentParser:
                             "the settings file's phenotype_source by default")
     reown.add_argument("--workers", type=int, default=None,
                        help="rescue fields measured at once (item 1139h); the settings' "
-                            "ops_ph_measure_workers or n_workers by default")
+                            "ops_ph_measure_workers or n_workers by default. Each worker "
+                            "needs about 0.45 GB plus 55 bytes per field pixel (texture off) "
+                            "beside the parent; a worker killed at a memory cap shows as "
+                            "BrokenProcessPool")
     reown.add_argument("--dry-run", action="store_true",
                        help="count the owners that would change per well and the seam cells "
                             "that would be rescued (from the stored masks only); write nothing")

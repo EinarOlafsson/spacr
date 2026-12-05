@@ -2184,7 +2184,11 @@ def fill_key_column(project, column: str, values_of, *,
     equal in type and value, or nothing is registered. The new parts are
     then registered in one :func:`register` transaction, which replaces the
     old ones. On any failure the new, unregistered parts are rolled back,
-    so the store is left as it was.
+    so the store is left as it was. The columns the writer derives after the
+    partition columns (item 1148: ``field`` from ``fieldID``, and
+    ``object_key``) are dropped and derived again, so the rewritten part
+    keeps the old part's column order and the derived values are checked
+    against the old ones.
 
     :param project: the store project folder.
     :param column: the key column to fill.
@@ -2288,12 +2292,6 @@ def fill_key_column(project, column: str, values_of, *,
             new_column = pa.array(filled, type=field.type, mask=gaps)
             new = old.set_column(old.schema.get_field_index(column), field,
                                  new_column)
-            # The writer appends the partition columns and then the columns
-            # it derives (item 1148: ``field`` from ``fieldID``,
-            # ``object_key``), so those are left for it to derive again: the
-            # rewritten part has the old part's column order, which
-            # _check_filled requires, and the derived values are checked
-            # against the old ones there.
             derived = _derived_after_partition(old.column_names)
             if derived:
                 new = new.drop_columns(derived)
@@ -2733,8 +2731,6 @@ class Store:
         self._described = {}
         self._parts = {}
         self._alias_tables = set()
-        # Item 1148 meets item 1149: a table's source, its key alias and the
-        # object join are made when the table is first queried (_build).
         self._sources: Dict[str, str] = {}
         self._aliased: set = set()
         self._pending = {}
@@ -2799,7 +2795,6 @@ class Store:
         if (not {"cell", "nucleus"} <= set(self._pending)
                 or OBJECT_JOIN in self._views):
             return
-        # Item 1149: registered here, made by _make_object_join on first use.
         self._pending[OBJECT_JOIN] = []
         self._views = sorted(set(self._views) | {OBJECT_JOIN})
 
@@ -2808,13 +2803,15 @@ class Store:
 
         When a table lacks one of the join keys no view is made and the name
         is withdrawn, so :meth:`cell_nucleus` raises as it would have at open.
+        The parts are read from their sources, not the views by name, so a
+        reader that renames or narrows the views (measurement_store) keeps
+        the join. It is a view only: :meth:`tables` does not list it (it holds
+        no parts of its own), but it is queried by name like any table.
         """
         self._build(["cell", "nucleus", "cytoplasm"])
         if not {"cell", "nucleus"} <= set(self._sources):
             self._views = [v for v in self._views if v != OBJECT_JOIN]
             return
-        # The parts are read from their sources, not the views by name, so a
-        # reader that renames or narrows the views (measurement_store) keeps it.
         held = {name: [r[0] for r in self._conn.execute(
                     f"DESCRIBE SELECT * FROM {self._sources[name]}").fetchall()]
                 for name in ("cell", "nucleus", "cytoplasm") if name in self._sources}
@@ -2838,8 +2835,6 @@ class Store:
         self._conn.execute(
             f"CREATE OR REPLACE VIEW {_ident(OBJECT_JOIN)} AS {', '.join(sql)} "
             f"FROM {self._sources['cell']} c {' '.join(joins)}")
-        # A view only: not listed by tables() (it holds no parts of its own),
-        # queried by name like any table.
 
     def cell_nucleus(self, where: Optional[str] = None, params=None, *, as_: str = "pandas"):
         """Every cell with its nucleus (and cytoplasm) features in one row (item 1148).
@@ -2879,12 +2874,14 @@ class Store:
         self._alias_tables = {CROP_ALIAS}
 
     def _make_crop_alias(self) -> None:
-        """Create the ``ssCell_Crops`` view over the built ``crop_index``."""
+        """Create the ``ssCell_Crops`` view over the built ``crop_index``.
+
+        The legacy name keeps its legacy shape (item 1148): ``object_id`` is
+        the text crop key and ``ops_object_id`` the sequencing id, so the
+        readers and the edit log of ``ssCell_Crops`` are unchanged.
+        """
         held = {r[0] for r in self._conn.execute(
             f"DESCRIBE SELECT * FROM {_ident('crop_index')}").fetchall()}
-        # Item 1148: the legacy name keeps its legacy shape (object_id the
-        # text crop key, ops_object_id the sequencing id), so the readers and
-        # the edit log of ssCell_Crops are unchanged.
         legacy = {"crop_key", "object_id"} <= held
         renames = ", ".join(f"{_ident(a)} AS {_ident(b)}" for a, b in
                             (("pool_store", "crop_store"),
@@ -3319,13 +3316,19 @@ class Store:
         Opening a store reads no Parquet footer (item 1149): a table's view,
         which reads the footers of its files, is made when the table is first
         queried. A file that is gone raises as it did at open, and a view
-        that fails for another reason checks the table's files first.
+        that fails for another reason checks the table's files first. A
+        ``<table>_labeled`` name builds ``<table>``, which its edit view
+        reads, and also a registered table of that very name (a watch
+        collection stores the labelled crops of each field as a table).
         """
         if not self._pending or self._duck is None:
             return
+        bases = []
         for name in list(names):
+            bases.append(name)
             if name.endswith("_labeled"):
-                name = name[:-len("_labeled")]
+                bases.append(name[:-len("_labeled")])
+        for name in dict.fromkeys(bases):
             for wanted in (name, _keys_name(name), _rows_name(name)):
                 if wanted not in self._pending:
                     continue
@@ -3475,7 +3478,7 @@ class Store:
         if self.legacy is None:
             self._build([table])
         if table in getattr(self, "_aliased", ()):
-            return None  # item 1148: parts written before 1154 are read through the alias
+            return None
         if (self.legacy or keys not in self._views or table not in self._tables
                 or (isinstance(where, str) and where.lstrip().lower(
                 ).startswith(("select", "with")))):

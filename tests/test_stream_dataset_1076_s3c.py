@@ -77,7 +77,7 @@ def test_a_store_project_streams_with_no_npy_read_or_written(store_project, monk
     data = {}
     for name in ("plate1_A01_1", "plate1_A01_2", "plate1_B02_1", "plate1_B02_2"):
         data[name] = None
-    by_id = {r["object_id"]: r for r in rows}
+    by_id = {r["crop_key"]: r for r in rows}   # item 1148: the text key is crop_key
     row = by_id["plate1_A01_1_cell_4"]
     (pixels, _mask), = read_crops(store_project, [row])
     from spacr import image_store

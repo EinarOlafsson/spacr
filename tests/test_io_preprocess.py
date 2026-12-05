@@ -63,7 +63,8 @@ def _fake_rename(n_files=4, n_channels=2, shape=(8, 8)):
 
     def _f(src, regex, batch_size, metadata_type, img_format, timelapse=False,
            save_original_images=True, metadata_well_map=None, source_plate=None,
-           defer_originals=False, store_fields=False):
+           defer_originals=False, store_fields=False, pixel_size_um=None):
+        # Item 1138 passes the acquisition pixel size through to the writer.
         # Item 0aj: a direct preprocess_img_data call writes stack/ and moves
         # the originals as before; only a Mask run writes fov.ome.zarr.
         assert not defer_originals and not store_fields

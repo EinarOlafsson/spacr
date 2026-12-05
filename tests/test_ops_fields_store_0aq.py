@@ -102,7 +102,8 @@ def test_the_pool_writer_puts_its_rows_in_the_store_crop_index(tmp_path, workers
     assert record["n_rows"] == 7 and record["index"]["table"] == "crop_index"
     assert _read_commit_record(tmp_path, "P1", "A1", "cell")["n_rows"] == 7
     rows = read_commit(tmp_path, "P1", "A1", "cell")["rows"]
-    assert [r["object_id"] for r in rows] == [c["object_id"] for c in crops]
+    # item 1148: the text key the writer was given is the row's crop_key
+    assert [r["crop_key"] for r in rows] == [c["object_id"] for c in crops]
     for (pixels, mask), crop in zip(read_crops(tmp_path, rows), crops):
         assert pixels.tobytes() == crop["pixels"].tobytes()
         assert mask.tobytes() == crop["mask"].tobytes()
@@ -120,7 +121,7 @@ def test_an_older_root_catalog_crop_index_still_reads(tmp_path):
                      sort_by=("object_type", "field", "object_label"))
     store.register(str(tmp_path))
     before = (tmp_path / store.CATALOG).read_bytes()
-    assert list(_read_crop_index(tmp_path)["object_id"]) == ["a", "b"]
+    assert list(_read_crop_index(tmp_path)["crop_key"]) == ["a", "b"]
     assert [r["bbox_y0"] for r in crop_rows(tmp_path, ["b", "a"])] == [5, 0]
     assert (tmp_path / store.CATALOG).read_bytes() == before
     assert not (tmp_path / "measurements").exists()

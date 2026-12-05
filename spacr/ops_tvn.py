@@ -1754,7 +1754,7 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
         take = [min(s, int(round(PROFILE_PCA_SAMPLE * s / sum(sizes)))) for s in sizes]
         scaled = []
         for x in values:
-            if not x.flags.writeable:  # pandas 3 to_numpy() views are read-only
+            if not x.flags.writeable:
                 x = np.array(x, copy=True)
             mu, sd = _column_mean_sd(x, zero_sd="exact", chunk=16384)
             x -= mu.astype(x.dtype, copy=False)
@@ -1854,14 +1854,17 @@ class _PageDropping:
     """
 
     def __init__(self, array: np.memmap):
+        """Hold ``array`` and report its shape and dtype as its own."""
         self.array = array
         self.shape = array.shape
         self.dtype = array.dtype
 
     def __len__(self) -> int:
+        """The number of rows of the mapped array."""
         return len(self.array)
 
     def __getitem__(self, key):
+        """A copy of the rows at ``key``, with the mapped pages released."""
         out = np.array(self.array[key])
         _drop_pages(self.array)
         return out
