@@ -1,8 +1,10 @@
 """Item 1077 S4 and S9: ph_merged and the provenance guard on the plate layout.
 
-The same small synthetic plate is run in the ``split`` and the ``plate``
-layout. The image rows ph_merged makes, the optional ``merged/`` export and
-the weights record the md5 guard reads must be equal between them.
+The same small synthetic plate is run in the older ``split`` layout (npz
+masks) and in the field layout every run writes since item 1138 (masks as
+labels of the image field in ``fov.ome.zarr``). The image rows ph_merged
+makes, the optional ``merged/`` export and the weights record the md5 guard
+reads must be equal between them.
 """
 from __future__ import annotations
 
@@ -18,7 +20,6 @@ pytest.importorskip("pyarrow")
 pytest.importorskip("zarr")
 
 from spacr import ops_engine
-from spacr import ops_field_store as field_store
 import tests.test_ops_engine_phenotype_coverage as cover
 from tests.test_ops_ph_store_1077 import SITES, WELLS, _run, _settings, _tiles
 
@@ -35,7 +36,9 @@ def _merge(root, index, settings, well=WELL):
 def runs(tmp_path, monkeypatch):
     index = _tiles(tmp_path)
     out = {}
-    for name, layout, extra in (("split", None, {}), ("plate", "plate", {}),
+    # item 1138: _settings("split") is the older npz split layout; any other
+    # value is the field layout every new run writes
+    for name, layout, extra in (("split", "split", {}), ("plate", "plate", {}),
                                 ("export", "plate", {"ops_ph_merged_export": True})):
         settings = dict(_settings(layout), **extra)
         root = tmp_path / name
@@ -65,7 +68,7 @@ def test_plate_rows_equal_split_rows(runs):
     for name in ("plate", "export"):
         assert _plate_rows(out[name][0]) == split
         report = out[name][3]
-        assert report["layout"] == "plate" and report["written"] == len(SITES)
+        assert report["layout"] == "field" and report["written"] == len(SITES)
 
 
 def test_export_off_writes_no_merged_folder(runs):
@@ -137,8 +140,11 @@ def test_provenance_md5_per_role_is_equal_between_layouts(runs):
         assert plate_source == str(out["plate"][0] / "fov.ome.zarr")
         assert plate_record["md5"] == split_record["md5"]
         assert plate_record["settings_digest"] == split_record["settings_digest"]
-    # the ledger of the store carries the weights md5 per role too
-    store = str(out["plate"][0] / "fov.ome.zarr")
-    ledger = field_store._ledger(store)
-    sets = [r["label_sets"]["final"] for r in ledger.values()]
-    assert all(set(s["weights_md5"]) == {"ph_nuclei", "ph_cells"} for s in sets)
+    # item 1138: the store root records the weights per mask class, as Make Masks does
+    store = out["plate"][0] / "fov.ome.zarr"
+    attrs = json.loads((store / "zarr.json").read_text())["attributes"]["spacr"]
+    models = attrs["cellpose_models"]
+    assert set(models) == {"nucleus", "cell"}
+    assert {models[c]["role"] for c in models} == {"ph_nuclei", "ph_cells"}
+    for cls, role in (("nucleus", "ph_nuclei"), ("cell", "ph_cells")):
+        assert models[cls]["md5"] == records["split"][role][0]["md5"]

@@ -266,8 +266,8 @@ class TestThePackagingPromotion:
                       if keyword.arg == "extras_require")
         alias = {Requirement(value).name: Requirement(value)
                  for value in extras["numpyro"]}
-        assert set(alias) == {"numpyro", "jax"}
-        for name in ("numpyro", "jax"):
+        assert set(alias) == {"numpyro", "jax", "jaxlib"}
+        for name in ("numpyro", "jax", "jaxlib"):
             requirement = core[name]
             assert str(requirement.marker) == 'python_version >= "3.10"'
             assert alias[name].specifier == requirement.specifier

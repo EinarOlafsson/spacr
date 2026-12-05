@@ -4211,17 +4211,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "gives to a neighbour are taken off. Only read under "
         "ops_read_assignment 'nucleus_first'. Default 1. Alpha.",
     "ops_ring_owner":
-        "(bool) - Call more nuclei: an owned nucleus with no read in its core "
-        "may take up to ops_ring_max_reads exact reads from the ring around it "
-        "(ops_ring_min_px to ops_ring_max_px) when the next nucleus is at least"
-        " ops_ring_margin_px farther and the SBS cell label at the read is that"
-        " nucleus. Admitted reads vote as reads at the footprint edge. Needs "
-        "ops_read_assignment 'nucleus_reach' and the SBS cells unless "
-        "ops_ring_require_cell_label is False; otherwise the run decodes "
-        "without it and says so. Off is the default since 1152: the "
-        "sweep arm without ring ownership won on every error measure. On = "
-        "the earlier behaviour (settings saved before 1152 and from 998 on "
-        "keep it on). Default False. Alpha.",
+        "(bool) - On calls more nuclei: an owned nucleus with no core read may "
+        "take up to ops_ring_max_reads exact reads from the ring around it "
+        "(ops_ring_min_px to ops_ring_max_px) when the next nucleus is "
+        "ops_ring_margin_px farther and the SBS cell label there is that "
+        "nucleus. Needs ops_read_assignment 'nucleus_reach' and the SBS cells "
+        "unless ops_ring_require_cell_label is False. Off since 1152 (it won "
+        "on every error measure); settings saved from 998 to 1152 keep it on. "
+        "Default False. Alpha.",
     "ops_ring_margin_px":
         "(float) - Higher admits fewer ring reads: how much farther, in "
         "pixels, the next-nearest nucleus must be than the nucleus a ring "

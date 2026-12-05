@@ -2839,7 +2839,7 @@ def crop_rows(project: Any, crop_keys: Sequence[str]) -> Optional[List[Dict[str,
     wanted = [str(i) for i in crop_keys]
     try:
         if opened.legacy is None:
-            opened._build([CROP_INDEX_TABLE])  # item 1149: the alias is made on first use
+            opened._build([CROP_INDEX_TABLE])
         if CROP_INDEX_TABLE in getattr(opened, "_aliased", ()):
             marks = ", ".join("?" for _ in wanted) or "NULL"
             found = opened.sql(f"SELECT * FROM {CROP_INDEX_TABLE} WHERE crop_key IN ({marks})",

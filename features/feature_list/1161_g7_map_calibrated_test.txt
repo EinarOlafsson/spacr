@@ -3,7 +3,8 @@ CALIBRATED PLATE-LEVEL TEST FOR THE G7 mAP DIFFERENCE (WILD CLUSTER BOOTSTRAP OV
 
 Lifecycle: new
 Status: IMPLEMENTED 2026-12-04. spacr/ops_clusters.py, tests/test_g7_cluster_bootstrap_1161.py,
-tools/calibrate_g7_1161.py.
+tools/calibrate_g7_1161.py. 1161b (P1, 2026-12-05) IMPLEMENTED: CORUM query clusters rule 'split'
+replaces 'component' for G7 (see the 1161b section at the end; the PAPER CALL below is superseded).
 Requested: Paper session, 2026-12-04 (evidence/g7_1161/README.md, null set md5 73695ebc2ed1d8d5ee5b5981db0bdb5c).
 Owner: WS lane ws-1161 (on ws-1155).
 Related: 1151b (complex_cluster_bootstrap, two_level_p), 1155 (gene_stat_test).
@@ -64,3 +65,99 @@ PAPER CALL
 from spacr.ops_clusters import query_clusters, per_query_cluster_test
 cl = query_clusters(query_genes, complexes_ge2_scored_members, "component")
 est, lo, hi, p, ci_method, draw_unit = per_query_cluster_test(AP_M - AP_BF, cl, B=2000, seed=0, scheme="wild")
+
+
+1161b (2026-12-05): CORUM QUERY CLUSTERS WITHOUT A DOMINANT COMPONENT; GUARDS FOR DOMINANT CLUSTERS AND RAW WILD DRAWS
+==================================================================================================
+
+Status: IMPLEMENTED 2026-12-05. spacr/ops_clusters.py, tools/calibrate_g7_1161.py,
+tests/test_query_cluster_dominance_1161b.py. Evidence: evidence/g7_1161/CALIBRATION_1161b.md
+(+ calibration_1161b.csv/.png, clustering_1161b/CALIBRATION.md).
+Requested: Paper session via coordinator, 2026-12-05 (diagnosis on the 1141 rescore); maintainer
+addition the same day: size and power as a function of the largest-cluster share.
+Owner: WS lane ws-1161b (on origin/nightly).
+Related: 1161 (wild cluster bootstrap over query clusters), 1151b (two_level_p), 1155.
+Priority: P1 (statistics bug).
+
+PROBLEM
+1161 chose the wild cluster bootstrap over CORUM connected components for the
+G7 mAP test. On the 1141 rescore (907 query genes, 41 components) one
+component held 83.7 % of the queries; the sign flip of that cluster made the
+null draws nearly two-point at about +/- the estimate, so p stayed near 1
+whatever the effect (diff +0.052, p 0.975). STRING Louvain communities
+(largest share 21 %) were fine. Separately, two_level_p accepted the raw
+null-centred draws of cluster_bootstrap_draws(scheme='wild') silently.
+
+BUILD
+- query_clusters(..., rule='split' (new default), share_cap=QUERY_CLUSTER_SHARE_CAP=0.2,
+  resolution=1.0, seed=0): connected components; a component holding more than
+  the cap of the queries is cut into Louvain communities of the gene
+  co-membership graph (weight = complexes shared), again until no part is over
+  the cap. Louvain = spacr.cluster_search.partition('louvain') (the one
+  implementation). rule='community' = Louvain on the whole graph (candidate).
+  'component' and 'primary' unchanged.
+- largest_cluster_share(clusters).
+- Guard: DOMINANT_CLUSTER_SHARE = 0.5. cluster_bootstrap_draws(scheme='wild'),
+  per_query_cluster_bootstrap and per_query_cluster_test take
+  on_dominant='raise' (default) | 'warn' | 'ignore'; above the share the wild
+  path raises ValueError(DOMINANT_CLUSTER_MESSAGE), which names
+  query_clusters(rule='split'). The 'pairs' scheme has no guard.
+- Raw-draw guard: the wild scheme returns WildNullDraws (ndarray subclass);
+  two_level_p raises TypeError(WILD_RAW_DRAWS_MESSAGE) pointing to
+  per_query_cluster_test. per_query_cluster_bootstrap returns a plain array.
+  'pairs' and two_level_draws outputs unchanged (plain ndarray, same values).
+- ENDPOINT_TESTS['g7_map'] = per_query_cluster_test(scheme='wild',
+  clusters=query_clusters(rule='split')), with the reason in the comment.
+- tools/calibrate_g7_1161.py: --clustering RULES; --share-curve (real nulls,
+  real nulls with bridge complexes to 50/70/84 % largest share, synthetic
+  CORUM-like nulls at 20/35/50/70/84 %; size, power at shifts on all queries
+  and on the largest component only; csv + png + CALIBRATION_1161b.md).
+
+CALIBRATION (240 nulls, 829 queries; native table B=2000, curve B=1000)
+| wild over | largest | size [95 % CI] | observed G7 CI | observed p |
+| component (old) | 35.1 % | 3.8 [1.7, 7.0] | [-0.01450, 0.00030] | 0.0705 |
+| split (NEW) | 8.0 % | 3.8 [1.7, 7.0] | [-0.01327, -0.00151] | 0.0095 |
+| community | 11.2 % | 2.9 [1.2, 5.9] | [-0.01338, -0.00120] | 0.0085 |
+Split observed p over Louvain seeds 0-4: 0.0075-0.0125; B=20000: 0.010-0.013.
+
+Share curve (rate of p < 0.05, %; old -> new):
+| source, largest comp. share | size | +0.002 all | +0.005 all | +0.005 largest comp. only | +0.02 largest only |
+| real 35 % | 4.2 -> 4.6 | 72.5 -> 80.0 | 96.2 -> 99.2 | 3.3 -> 58.8 | 3.3 -> 98.3 |
+| real bridged 50 % | 5.0 -> 3.3 | 67.9 -> 79.6 | 94.2 -> 98.3 | 4.2 -> 77.5 | 4.2 -> 100 |
+| real bridged 70 % | 4.2 -> 3.8 | 66.2 -> 80.0 | 85.8 -> 98.3 | 3.8 -> 92.5 | 3.8 -> 100 |
+| real bridged 84 % | 4.6 -> 2.9 | 60.4 -> 78.8 | 86.7 -> 98.3 | 4.6 -> 95.8 | 4.6 -> 100 |
+| synthetic 20 % | 6.7 -> 6.7 | 75.8 -> 75.8 | 100 -> 100 | 5.4 -> 5.4 | 5.4 -> 5.4 |
+| synthetic 35 % | 5.4 -> 6.7 | 69.2 -> 74.6 | 100 -> 100 | 3.3 -> 49.6 | 3.3 -> 100 |
+| synthetic 50 % | 5.4 -> 5.8 | 60.4 -> 71.2 | 100 -> 100 | 3.3 -> 80.0 | 3.3 -> 100 |
+| synthetic 70 % | 5.8 -> 6.7 | 42.5 -> 67.9 | 97.9 -> 100 | 3.8 -> 99.6 | 3.8 -> 100 |
+| synthetic 84 % | 8.8 -> 7.1 | 29.2 -> 61.7 | 85.0 -> 100 | 5.0 -> 100 | 5.0 -> 100 |
+(synthetic 20 %: no component over the cap, so split = component.)
+
+WHY SPLIT
+Same size as component and community; power equal to community on the real
+nulls and higher on synthetic one-component effects at 35-50 %; equals
+component when no component is over the cap, so small components stay exact
+independent clusters (community also cuts those: synthetic 20 % size 7.5 %).
+
+GUARD THRESHOLD 0.5
+Size holds at every share, so the guard is a power guard: above 0.5 one sign
+decides more than half of each draw, uniform-shift power falls (synthetic
++0.002: -11 points at 50 %, -25 at 70 %, -33 at 84 %) and an effect carried by
+the dominant component is never detected. An effect carried by the largest
+component is invisible under 'component' at 35 % too; 'split' fixes that, the
+guard does not.
+
+FOR THE APPLIED CLAIMS (old CORUM component clustering)
+Significant results stand at any share (size holds). Non-significant results
+or "no difference" claims at ~35 % (G7 mAP, S21B, S21E) and ~70 % (S10J /
+Fig 4C / Table 1) must be re-run with rule='split'. G7: p 0.0705 -> 0.0095.
+
+PAPER CALL
+from spacr.ops_clusters import query_clusters, per_query_cluster_test
+cl = query_clusters(query_genes, complexes_ge2_scored_members, "split")   # share_cap 0.2, seed 0
+est, lo, hi, p, ci_method, draw_unit = per_query_cluster_test(AP_M - AP_BF, cl, B=2000, seed=0, scheme="wild")
+STRING: unchanged (Louvain communities, largest share 21 %, below the 0.5 guard).
+
+TESTS
+tests/test_query_cluster_dominance_1161b.py (new); tests/test_g7_cluster_bootstrap_1161.py,
+tests/test_replicate_p_matches_ci_1151.py, tests/test_gene_bootstrap_draws_1155.py unchanged and passing.

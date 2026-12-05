@@ -423,3 +423,49 @@ def test_parallel_rescue_measurement_writes_the_same_bytes(tmp_path):
         measured = pd.read_parquet(table)
         means = [c for c in measured.columns if c.endswith("_mean_intensity")]
         assert means and measured[means].notna().all().all()
+
+
+def test_two_workers_land_every_rescue_part_under_its_own_name(tmp_path):
+    """1139h-rename: the parallel rescue path with 2 workers writes each
+    field's masks and measured table under the names the rescue renames to,
+    and leaves no partial file behind (no shared ``.part`` names)."""
+    root = tmp_path / "two"
+    settings = _tiled_well(root)
+    report = ops_engine.reown_cross_field(str(root), settings=settings, n_workers=2)
+    assert report["wells"][0]["rescued"] > 3
+    folder = root / "A1" / "phenotype_rescue"
+    masks = sorted(p.name for p in folder.glob("site-*.npz"))
+    assert len(masks) > 1
+    for name in masks:
+        with np.load(folder / name) as saved:
+            assert set(saved.files) == {"cells", "nuclei"} and saved["cells"].max() > 0
+        table = pd.read_parquet(folder / (name + ".parquet"))
+        labels = set(np.unique(np.load(folder / name)["cells"])) - {0}
+        assert set(table["label"].astype(int)) == labels
+    left = [p.name for p in folder.iterdir()
+            if p.name.endswith((".part", ".partial", ".part.npz"))]
+    assert left == []
+    rescued = pd.read_parquet(root / "ops_phenotype_rescued_A1.parquet")
+    assert set(rescued["site"].astype(int)) == {int(n[5:-4]) for n in masks}
+
+
+def test_the_rescue_lock_makes_a_second_holder_wait(tmp_path):
+    """Two rescues of one well never write the same names at once."""
+    import threading
+    import time
+
+    entered = threading.Event()
+
+    def second():
+        with ops_engine._ph_rescue_lock(str(tmp_path), "A1"):
+            entered.set()
+
+    with ops_engine._ph_rescue_lock(str(tmp_path), "A1"):
+        thread = threading.Thread(target=second)
+        thread.start()
+        time.sleep(0.3)
+        assert not entered.is_set()
+    thread.join(10)
+    assert entered.is_set()
+    with ops_engine._ph_rescue_lock(str(tmp_path), "B1", active=False):
+        assert not (tmp_path / "B1").exists()

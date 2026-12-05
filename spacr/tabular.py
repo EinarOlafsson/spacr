@@ -570,6 +570,41 @@ def write_table_from_parts(parts: List[str], path: Any, *,
     return {k: state[k] for k in ('rows', 'columns', 'groups', 'peak_parts')}
 
 
+def write_parquet_batches(tables: Any, path: Any, schema: Any, *,
+                          compression: Optional[str] = None) -> int:
+    """Write Arrow tables one after another as one Parquet file, holding one at a time.
+
+    The one owner of a streamed Parquet write (item 1139h): ``tables`` is
+    consumed lazily, each table appended to the open file as it comes, so a
+    rewrite a row group at a time holds one row group. The file is written
+    through a sibling named for this process and moved into place, so a
+    failure leaves any earlier file at ``path`` as it was and two processes
+    never share a partial name.
+
+    :param tables: an iterable of ``pyarrow.Table`` in ``schema``.
+    :param path: destination ``.parquet``.
+    :param schema: the file's Arrow schema.
+    :param compression: the Parquet codec; None takes pyarrow's default.
+    :returns: the rows written.
+    """
+    parquet = _require_optional('pyarrow.parquet', _PYARROW_MISSING_MESSAGE)
+    rows = {'n': 0}
+
+    def write(pending):
+        """Append every table to the file at ``pending``."""
+        options = {} if compression is None else {'compression': compression}
+        writer = parquet.ParquetWriter(pending, schema, **options)
+        try:
+            for table in tables:
+                writer.write_table(table)
+                rows['n'] += int(table.num_rows)
+        finally:
+            writer.close()
+
+    _publish(resolve_path(path), write)
+    return rows['n']
+
+
 #: The schema-metadata key a Parquet file written by :func:`_write_parquet`
 #: carries its spaCR description under, beside pandas' own ``pandas`` key.
 _PARQUET_METADATA_KEY = b'spacr'
