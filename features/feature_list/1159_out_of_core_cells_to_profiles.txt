@@ -113,7 +113,36 @@ MADV_DONTNEED, so neither anonymous memory nor the mapped pages grow with cells 
 ["embedding_on_disk"]. profile_cell_tables passes its scratch folder, so the setting path does it too.
 Tests: the scratch_dir runs (recipes brieflow/gene_trim eps 0, eps 3, c0/spacr, gene/barcode, keep_cells)
 are bit-identical to in-memory and leave the scratch folder empty.
-MEMMAP_BENCH_PLACEHOLDER
+Bench (sched 5929, 1 thread, clean=True, 500 features, 233 PCs; out of core with scratch_dir and
+clean_memory_gb 0.5; genes/guides md5 identical between modes at both sizes):
+        cells   mode                        maxrss   peak RssAnon  wall
+        300k    in memory                   2.00 GB  1.82 GB       23 s
+        300k    out of core, memmap emb.    0.91 GB  0.82 GB       28 s
+        600k    in memory                   3.81 GB  3.66 GB       45 s
+        600k    out of core, memmap emb.    1.06 GB  0.83 GB       51 s
+  Anonymous memory per extra cell: in memory 6.1 kB, out of core 53 B (labels, batch/control flags): flat.
+  Extrapolation to 2,211,265 cells x 2,701 features x 1,213 PCs, epsilon 0, out of core with scratch_dir:
+        PCA fit on the 100,000-cell sample (100k x 2,701 float32 + SVD copies)  ~4-5 GB
+        control rows of the embedding for the TVN fits (NT ~5-10 %: 0.5-1.1 GB, float64 cov copy x2)  ~1-3 GB
+        labels and flags (53 B/cell measured, plus guide/gene strings)  ~0.7 GB
+        one 50,000-row block and its float64 scaling  ~1 GB
+        => ~7-10 GB anonymous, flat in cells apart from the labels and control rows. THIS EXCLUDES THE
+        CLEAN: with clean=True, clean_memory_gb is added while the clean runs (Paper, plate A 1.66 M cells,
+        column_block 1436 / 2 passes, clean_memory_gb=20: maxrss 25.7 GB). In memory: ~55 GB.
+
+1159b (2026-12-04): Paper's plate A run of the landed code (1.66 M cells, 2,745 -> 2,701 columns, 1,213 PCs,
+column_block 1436 / 2 passes, clean_memory_gb 20) matched s13c's in-memory one-shot (spaCR 1577c40aea) in
+shape and keys but not bit for bit: max |diff| 1.19e-6 genes, 1.85e-5 guides. Separated on WS with
+/media/carruthers/mnt2/spacr/evidence/oocore_1159b/repro.py (synthetic, NaNs, 2 constant + 2 >5 %-NaN columns):
+  pilot 3 x 60k x 1,500 (wells > the 50k-row block; clean 2 column passes; 292 PCs):
+        (A) out of core vs in memory at the same SHA: max diff 0, md5 equal (genes and guides);
+        (B) in memory now vs ops_tvn at 1577c40aea (git show, temp import) on the same cleaned wells:
+            max diff 0, md5 equal.
+  full 3 x 300k x 1,500 via sched P3: FULL_REPRO_PLACEHOLDER
+  So neither the out-of-core path nor spaCR's in-memory drift since 1577c40aea explains Paper's diff. What
+  is left differs between his two runs, not between the two code paths: the CLEAN (s13c's own clean vs
+  clean_cell_features: compare the cleaned per-well matrices' md5 directly) and the BLAS/LAPACK thread count
+  (the one-shot ran at 4 threads; an SVD or a GEMM at another thread count can differ in the last bits).
 
 --------------------------------------------------------------------------------
 WHY IT MATTERS

@@ -3175,8 +3175,10 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "and the PCA, TVN and trimmed means work on one embedding kept as a "
         "file in the same folder. The profiles are identical to the "
         "in-memory run; the memory needed drops to the PCA fit, the control "
-        "cells and the cell labels (2.2 million cells: well under 40 GB "
-        "instead of about 55 GB). Default False. Alpha.",
+        "cells and the cell labels (2.2 million cells: about 7 to 10 GB "
+        "instead of about 55 GB; a clean of the features run before it, "
+        "clean=True in the Python call, adds its own clean_memory_gb while "
+        "it runs). Default False. Alpha.",
     "ops_profile_scratch_dir":
         "(str or None) - The folder ops_profile_out_of_core writes the "
         "filtered wells and the cell embedding to (new subfolders, deleted "
