@@ -1462,10 +1462,12 @@ def _aggregate_tvn(sources, rows: np.ndarray, cells: pd.DataFrame, use: np.ndarr
     return guides, genes, info
 
 
-#: The profile recipe of :func:`profile_cell_tables` and its defaults: no
+#: The base of every profile recipe of :func:`profile_cell_tables`: no
 #: outlier filter, median imputation, the per-well standardised PCA, gene =
 #: median of its guides, non-targeting guides pooled four at a time into
-#: pseudo-genes.
+#: pseudo-genes, spaCR's TVN axes. The rows (:data:`PROFILE_ROWS`) and the
+#: named recipe (:data:`PROFILE_PRESETS`, :data:`PRESET_RECIPE`) set it;
+#: the default named recipe is :data:`DEFAULT_PROFILE_RECIPE` (item 1166).
 PROFILE_RECIPE: Dict[str, Any] = {"lof": 0, "impute": "median", "pca": "c0", "agg": "guide", "nt": "pseudo",
                                   "tvn": "spacr"}
 
@@ -1482,13 +1484,14 @@ PROFILE_TRIM_FRACTION = 0.1
 
 #: The recipe rows, each its own setting: ``setting -> (recipe key,
 #: {setting value: recipe value})``. The first value of each is the
-#: default. The TVN whitening epsilon (``ops_tvn_whiten_epsilon``) and the
-#: per-well scaler (``ops_well_statistics``) are rows too, read where they
-#: always were.
+#: default (item 1166: ``ops_profile_pca_sample`` ``'pooled_seed0'``).
+#: The TVN whitening epsilon (``ops_tvn_whiten_epsilon``) and the per-well
+#: scaler (``ops_well_statistics``) are rows too, read where they always
+#: were.
 PROFILE_ROWS: Dict[str, Tuple[str, Dict[str, Any]]] = {
     "ops_profile_impute": ("impute", {"median": "median", "knn": "knn"}),
     "ops_profile_outlier_filter": ("lof", {"off": 0, "lof_1pct": 1}),
-    "ops_profile_pca_sample": ("pca", {"per_well": "c0", "pooled_seed0": "brieflow"}),
+    "ops_profile_pca_sample": ("pca", {"pooled_seed0": "brieflow", "per_well": "c0"}),
     "ops_profile_nt_grouping": ("nt", {"pooled": "pseudo", "per_barcode": "barcode"}),
     "ops_profile_aggregation": ("agg", {"guide_then_gene": "guide", "cell_to_gene": "gene",
                                         "cell_to_gene_trim": "gene_trim"}),
@@ -1505,12 +1508,47 @@ PROFILE_ROWS: Dict[str, Tuple[str, Dict[str, Any]]] = {
 #: drawn with seed 0, every non-targeting guide its own row, a gene the
 #: median of all of its cells, TVN with no whitening epsilon and each well
 #: standardised by scikit-learn's ``StandardScaler`` (``'legacy'``).
+#: ``cell_tvn_nt`` (item 1166, THE DEFAULT, :data:`DEFAULT_PROFILE_RECIPE`):
+#: the cell-level PCA fitted on 100,000 pooled cells drawn with seed 0, then
+#: TVN on the non-targeting cells with each well as its batch and no
+#: whitening epsilon (Brieflow's cell-level TVN, its axes found as Brieflow
+#: finds them), on spaCR's FULL feature set; the cells, imputation,
+#: outlier filter, NT rows and aggregation stay at their rows' defaults
+#: (interphase cells by ``ops_profile_cell_state``; a gene the median of
+#: its guide medians by ``ops_profile_aggregation``, which item 1167 may
+#: change with a schema row). The 1167 attribution: TVN on the controls is
+#: what closed the gap to Brieflow; spaCR's extra features help.
+#: ``legacy_median`` (item 1166) is the default before settings schema
+#: 1156: the per-well standardised PCA, TVN with whitening epsilon 3 and
+#: spaCR's axes, guide then gene medians. It gives the pre-1166 profiles
+#: value for value, and files stamped before 1156 replay it.
 PROFILE_PRESETS: Dict[str, Dict[str, Any]] = {
     "brieflow_aggregate": {"ops_profile_impute": "knn", "ops_profile_outlier_filter": "lof_1pct",
                            "ops_profile_pca_sample": "pooled_seed0", "ops_profile_nt_grouping": "per_barcode",
                            "ops_profile_aggregation": "cell_to_gene", "ops_tvn_whiten_epsilon": 0.0,
                            "ops_well_statistics": "legacy"},
+    "cell_tvn_nt": {"ops_profile_pca_sample": "pooled_seed0", "ops_tvn_whiten_epsilon": 0.0},
+    "legacy_median": {"ops_profile_impute": "median", "ops_profile_outlier_filter": "off",
+                      "ops_profile_pca_sample": "per_well", "ops_profile_nt_grouping": "pooled",
+                      "ops_profile_aggregation": "guide_then_gene", "ops_tvn_whiten_epsilon": 3.0,
+                      "ops_well_statistics": "two_pass"},
 }
+
+#: The recipe keys a named recipe sets that no row setting holds: the TVN
+#: axes (``tvn``; ``'brieflow'`` and ``'spacr'`` find the same axes and
+#: differ only in rounding, so they have no row of their own).
+PRESET_RECIPE: Dict[str, Dict[str, Any]] = {
+    "brieflow_aggregate": {},
+    "cell_tvn_nt": {"tvn": "brieflow"},
+    "legacy_median": {"tvn": "spacr"},
+}
+
+#: The named recipe an empty ``ops_profile_recipe`` resolves to (item 1166;
+#: ``'legacy_median'`` before settings schema 1156).
+DEFAULT_PROFILE_RECIPE = "cell_tvn_nt"
+
+#: The named recipe that replays the default before item 1166.
+LEGACY_PROFILE_RECIPE = "legacy_median"
 
 
 def _check_recipe(recipe: Mapping[str, Any]) -> Dict[str, Any]:
@@ -1524,8 +1562,13 @@ def _check_recipe(recipe: Mapping[str, Any]) -> Dict[str, Any]:
 def resolve_profile_settings(settings: Mapping[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """The profile recipe of a run and its settings with any preset filled in.
 
+    THE one function every gene-profile builder resolves its recipe with
+    (the profile phase, :func:`profile_cell_tables`, and the aggregate
+    phase's TVN tables, :func:`measure_tvn_settings`; item 1166).
     A named ``ops_profile_recipe`` (:data:`PROFILE_PRESETS`) fills the row
-    settings the user did not set (:func:`spacr.settings.fill_preset`); a
+    settings the user did not set (:func:`spacr.settings.fill_preset`) and
+    sets its :data:`PRESET_RECIPE` keys; an empty one is
+    :data:`DEFAULT_PROFILE_RECIPE` (``'cell_tvn_nt'``, item 1166); a
     ``settings`` mapping without a record of the user's keys is the user's
     as given (:func:`spacr.settings.record_explicit_keys`, item 1150), so a
     row given at its default keeps it; then
@@ -1542,15 +1585,14 @@ def resolve_profile_settings(settings: Mapping[str, Any]) -> Tuple[Dict[str, Any
 
     out = record_explicit_keys(dict(settings or {}))
     value = out.get("ops_profile_recipe")
-    if isinstance(value, str) and value.strip():
-        name = value.strip().lower()
-        if name not in PROFILE_PRESETS:
-            raise ValueError(f"ops_profile_recipe {value!r} is not a named recipe; use {list(PROFILE_PRESETS)} "
-                             f"or a mapping of {list(PROFILE_RECIPE)}")
+    named: Dict[str, Any] = {}
+    name = profile_recipe_name(value)
+    if name is not None:
         preset = PROFILE_PRESETS[name]
         fill_preset(out, preset, {k: OPS_DEFAULTS.get(k) for k in preset})
+        named = PRESET_RECIPE[name]
         value = None
-    recipe = dict(PROFILE_RECIPE)
+    recipe = {**PROFILE_RECIPE, **named}
     for setting, (key, choices) in PROFILE_ROWS.items():
         chosen = out.get(setting)
         chosen = next(iter(choices)) if chosen is None or chosen == "" else str(chosen).strip().lower()
@@ -1564,11 +1606,59 @@ def resolve_profile_settings(settings: Mapping[str, Any]) -> Tuple[Dict[str, Any
     return _check_recipe(recipe), out
 
 
+#: The settings the aggregate phase's TVN tables read (:func:`_aggregate_tvn`).
+MEASURE_TVN_KEYS = ("ops_tvn_mode", "ops_tvn_pca_sample", "ops_tvn_seed", "ops_tvn_components",
+                    "ops_tvn_whiten_epsilon", "ops_well_statistics", "ops_aggregate_level")
+
+
+def measure_tvn_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
+    """The TVN settings of the aggregate phase's TVN tables, resolved through the profile recipe (item 1166).
+
+    The measured gene tables (``ops_profile_normalisation`` ``'tvn'``,
+    :func:`spacr.ops_engine._ph_aggregate`) and the profile phase
+    (:func:`profile_cell_tables`) resolve the named recipe with the one
+    function, :func:`resolve_profile_settings`, so the recipe's whitening
+    epsilon and per-well scaler reach both: the default ``cell_tvn_nt``
+    whitens with no epsilon, as Brieflow's TVN does; ``legacy_median`` keeps
+    epsilon 3; a value the user set keeps it.
+
+    :param settings: the run's settings.
+    :returns: the :data:`MEASURE_TVN_KEYS` settings, and ``ops_profile_recipe``
+        the named recipe resolved (None for a mapping).
+    """
+    _recipe, resolved = resolve_profile_settings(settings)
+    out = {key: resolved.get(key) for key in MEASURE_TVN_KEYS}
+    out["ops_profile_recipe"] = profile_recipe_name(resolved.get("ops_profile_recipe"))
+    return out
+
+
+def profile_recipe_name(value: Any) -> Optional[str]:
+    """The named recipe an ``ops_profile_recipe`` value selects, or None for a mapping.
+
+    :param value: the setting: None or empty (:data:`DEFAULT_PROFILE_RECIPE`,
+        item 1166), a :data:`PROFILE_PRESETS` name (any case, outer spaces
+        ignored) or a mapping of :data:`PROFILE_RECIPE` keys (None: the
+        older form, built on :data:`PROFILE_RECIPE` and the rows alone).
+    :returns: the lower-case name, or None for a mapping.
+    :raises ValueError: for an unknown name.
+    """
+    if isinstance(value, Mapping):
+        return None
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return DEFAULT_PROFILE_RECIPE
+    name = str(value).strip().lower()
+    if name not in PROFILE_PRESETS:
+        raise ValueError(f"ops_profile_recipe {value!r} is not a named recipe; use {list(PROFILE_PRESETS)} "
+                         f"or a mapping of {list(PROFILE_RECIPE)}")
+    return name
+
+
 def profile_recipe(value: Union[None, str, Mapping[str, Any]] = None) -> Dict[str, Any]:
     """A profile recipe with its defaults filled in and checked.
 
     :param value: the name of a :data:`PROFILE_PRESETS` recipe (its rows,
-        every other row at its default), or any of the
+        every other row at its default; None is
+        :data:`DEFAULT_PROFILE_RECIPE`), or any of the
         :data:`PROFILE_RECIPE` keys. ``lof`` 1 drops
         the 1 % of cells a local outlier factor finds on the mean
         intensities; ``impute`` ``'knn'`` fills gaps by five nearest

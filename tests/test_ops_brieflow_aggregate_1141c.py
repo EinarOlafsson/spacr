@@ -179,6 +179,9 @@ def _brieflow_reference(folder, plate="P1", min_cells=10, permute=True):
 ROWS = {"ops_profile_impute": "knn", "ops_profile_outlier_filter": "lof_1pct",
         "ops_profile_pca_sample": "pooled_seed0", "ops_profile_nt_grouping": "per_barcode",
         "ops_profile_aggregation": "cell_to_gene", "ops_tvn_whiten_epsilon": 0.0, "ops_well_statistics": "legacy"}
+#: The pre-1166 default rows, now the named recipe ``legacy_median`` (item 1166): tests that set every row
+#: themselves pin that name, whose TVN axes (``tvn`` 'spacr') are the ones these tests were written with.
+LEGACY = "legacy_median"
 DEFAULT_ROWS = {"ops_profile_impute": "median", "ops_profile_outlier_filter": "off",
                 "ops_profile_pca_sample": "per_well", "ops_profile_nt_grouping": "pooled",
                 "ops_profile_aggregation": "guide_then_gene", "ops_tvn_whiten_epsilon": 3.0,
@@ -189,12 +192,14 @@ def test_the_preset_sets_the_rows_and_the_defaults_are_unchanged():
     from spacr.ops_settings import OPS_DEFAULTS
 
     assert T.PROFILE_PRESETS["brieflow_aggregate"] == ROWS
-    assert {k: OPS_DEFAULTS[k] for k in DEFAULT_ROWS} == DEFAULT_ROWS and OPS_DEFAULTS["ops_profile_recipe"] is None
+    # item 1166: the pre-1166 default rows are the named recipe legacy_median; the default is cell_tvn_nt
+    assert T.PROFILE_PRESETS["legacy_median"] == DEFAULT_ROWS and OPS_DEFAULTS["ops_profile_recipe"] == "cell_tvn_nt"
+    assert {k: OPS_DEFAULTS[k] for k in DEFAULT_ROWS} == {**DEFAULT_ROWS, "ops_profile_pca_sample": "pooled_seed0"}
     recipe = T.profile_recipe("brieflow_aggregate")
     assert recipe == {"lof": 1, "impute": "knn", "pca": "brieflow", "agg": "gene", "nt": "barcode", "tvn": "spacr"}
     assert T.profile_recipe(" Brieflow_Aggregate ") == recipe
-    assert T.profile_recipe() == T.PROFILE_RECIPE
-    assert T.resolve_profile_settings(DEFAULT_ROWS)[0] == T.PROFILE_RECIPE
+    assert T.profile_recipe(LEGACY) == T.PROFILE_RECIPE
+    assert T.resolve_profile_settings({**DEFAULT_ROWS, "ops_profile_recipe": LEGACY})[0] == T.PROFILE_RECIPE
     got, settings = T.resolve_profile_settings({"ops_profile_recipe": "brieflow_aggregate"})
     assert got == recipe and {k: settings[k] for k in ROWS} == ROWS
     kept = T.resolve_profile_settings({"ops_profile_recipe": "brieflow_aggregate",
@@ -220,7 +225,7 @@ def test_the_preset_equals_its_rows_set_one_by_one(tmp_path):
     folder = _write_cells(tmp_path / "cells", seed=3)
     base = {"ops_profile_cells": str(folder), "plate": "P1", "ops_profile_min_cells": 10}
     a = _frames(T.profile_cell_tables({**base, "ops_profile_recipe": "brieflow_aggregate"}))
-    b = _frames(T.profile_cell_tables({**base, **ROWS}))
+    b = _frames(T.profile_cell_tables({**base, **ROWS, "ops_profile_recipe": LEGACY}))
     assert a[0].equals(b[0]) and a[1].equals(b[1]) and a[2:] == b[2:]
 
 
@@ -231,9 +236,9 @@ def test_each_row_toggles_alone(tmp_path, row):
     left_out = {"ops_profile_recipe": "brieflow_aggregate", row: DEFAULT_ROWS[row],
                 "_meta_explicit_keys": [row, "ops_profile_recipe"]}
     a = _frames(T.profile_cell_tables({**base, **left_out}))
-    b = _frames(T.profile_cell_tables({**base, **ROWS, row: DEFAULT_ROWS[row]}))
+    b = _frames(T.profile_cell_tables({**base, **ROWS, row: DEFAULT_ROWS[row], "ops_profile_recipe": LEGACY}))
     assert a[0].equals(b[0]) and a[1].equals(b[1]) and a[2:] == b[2:]
-    full = _frames(T.profile_cell_tables({**base, **ROWS}))
+    full = _frames(T.profile_cell_tables({**base, **ROWS, "ops_profile_recipe": LEGACY}))
     differs = (a[2:] != full[2:] or a[0].shape != full[0].shape
                or not np.array_equal(a[0].filter(like="PC_").to_numpy(), full[0].filter(like="PC_").to_numpy()))
     assert differs
@@ -270,7 +275,7 @@ def test_the_default_recipe_differs_from_brieflows(tmp_path):
     base = {"ops_profile_cells": str(folder), "plate": "P1", "ops_tvn_whiten_epsilon": 3.0,
             "ops_profile_min_cells": 10}
     named, _, _ = T.profile_cell_tables({**base, "ops_profile_recipe": "brieflow_aggregate"})
-    default, _, info = T.profile_cell_tables(base)
+    default, _, info = T.profile_cell_tables({**base, "ops_profile_recipe": LEGACY})
     assert info["tvn_whiten_epsilon"] == 3.0 and info["recipe"] == T.PROFILE_RECIPE
     assert set(named.gene) != set(default.gene)
 

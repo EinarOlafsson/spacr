@@ -66,7 +66,9 @@ def _references(folder):
 
 
 def test_recipe_defaults_and_checks():
-    assert T.profile_recipe() == T.PROFILE_RECIPE
+    # item 1166: the recipe these tests were written with is the named recipe legacy_median
+    assert T.profile_recipe("legacy_median") == T.PROFILE_RECIPE
+    assert T.profile_recipe() == {**T.PROFILE_RECIPE, "pca": "brieflow", "tvn": "brieflow"}
     assert T.profile_recipe({"agg": "gene"})["agg"] == "gene"
     with pytest.raises(ValueError, match="unknown keys"):
         T.profile_recipe({"lof": 0, "scale": 1})
@@ -87,7 +89,7 @@ def test_pseudo_genes_pool_four_control_guides_with_a_fixed_permutation():
 def test_profile_tables_from_stored_cells(tmp_path):
     cells = _cell_tables(tmp_path / "cells")
     settings = {"ops_profile_cells": str(cells), "plate": "P1", "ops_tvn_whiten_epsilon": 0,
-                "ops_profile_min_cells": 10}
+                "ops_profile_min_cells": 10, "ops_profile_recipe": "legacy_median"}
     genes, guides, info = T.profile_cell_tables(settings, report=print)
     assert set(genes.gene) == {f"G{g}" for g in range(12)} | {"NTpseudo_00", "NTpseudo_01", "NTpseudo_02"}
     pcs = [c for c in genes.columns if c.startswith("PC_")]

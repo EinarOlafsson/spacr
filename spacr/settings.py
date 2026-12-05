@@ -2694,7 +2694,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1155
+SETTINGS_SCHEMA_VERSION = 1156
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2790,6 +2790,7 @@ DEFAULT_CHANGES = {
     1006: {'ops_cluster_search_whiten_epsilon': 0.0},
     1152: {'ops_ring_owner': True},
     1153: {'_meta_ph_store_layout': 'split'},
+    1156: {'ops_profile_recipe': 'legacy_median', 'ops_profile_pca_sample': 'per_well'},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -2801,10 +2802,13 @@ _DEFAULT_CHANGE_EARLIER = {
 #: it sets the value or gets it from ``DEFAULT_CHANGES``, is read with the
 #: replay value, so it measures what it measured (979: A3-BUG2, Measure's
 #: outside ring block now follows ``profile_outside_rule``; before, under
-#: ``'background'`` the block kept the ``'object'`` rings).
+#: ``'background'`` the block kept the ``'object'`` rings). A ``None`` old
+#: value replays a key the file set to None (1156: an empty
+#: ``ops_profile_recipe`` meant ``'legacy_median'``).
 VALUE_MEANING_CHANGES = {
     979: {'profile_outside_rule': {'background': 'legacy'}},
     1004: {'ops_cross_field_owner_centroid': {'linked': 'linked_970'}},
+    1156: {'ops_profile_recipe': {None: 'legacy_median', '': 'legacy_median'}},
 }
 
 #: The record-only key that carries the keys a user set themselves, so a
@@ -3192,6 +3196,15 @@ def _fold_older_defaults(settings, version, known=None):
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
 
+    Version 1156 is item 1166: the default gene-profile recipe
+    (``ops_profile_recipe``) is ``'cell_tvn_nt'``, the cell-level PCA on
+    100,000 pooled cells (``ops_profile_pca_sample`` ``'pooled_seed0'``)
+    and TVN on the non-targeting cells of each well with no whitening
+    epsilon, on spaCR's full feature set, interphase cells, guide then
+    gene medians. Files stamped before keep ``'legacy_median'`` (an empty
+    recipe they set is read as it too) and ``'per_well'``, so their
+    profiles are the ones they made, value for value.
+
     Version 1155 is item 1139h, a format change (no default changes):
     ``spacr store reown-fields`` writes the store's ``cell``, ``nucleus``,
     ``cytoplasm`` (and ``cell_wide``) tables again with the new owners, and
@@ -3554,9 +3567,12 @@ def _fold_changed_meanings(settings, version, known=None):
             if known is not None and key not in known:
                 continue
             value = settings[key]
-            if not isinstance(value, str):
+            if value is None:
+                replay = values.get(None)
+            elif not isinstance(value, str):
                 continue
-            replay = values.get(value.strip().lower())
+            else:
+                replay = values.get(value.strip().lower())
             if replay is not None:
                 settings[key] = replay
                 replaced[key] = (value, replay, changed)

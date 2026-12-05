@@ -88,7 +88,8 @@ def test_a_guide_bootstrap_in_the_hybrid_space_is_the_embedded_raw_bootstrap():
 def test_recipe_takes_the_trimmed_mean_and_brieflow_tvn():
     assert T.profile_recipe({"agg": "gene_trim"})["agg"] == "gene_trim"
     assert T.PROFILE_TRIM_FRACTION == 0.1
-    assert T.profile_recipe()["tvn"] == "spacr" and T.profile_recipe({"tvn": "brieflow"})["tvn"] == "brieflow"
+    assert T.profile_recipe("legacy_median")["tvn"] == "spacr" and T.profile_recipe({"tvn": "brieflow"})["tvn"] == "brieflow"
+    assert T.profile_recipe()["tvn"] == "brieflow"  # item 1166: the default recipe cell_tvn_nt
     with pytest.raises(ValueError, match="must be one of"):
         T.profile_recipe({"tvn": "pycytominer"})
 

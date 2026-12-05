@@ -75575,7 +75575,7 @@ Read by ``ops_defaults``, ``profile_cell_tables``.
 ops_profile_aggregation
 -----------------------
 
-(str) - How cells become a gene row: 'guide_then_gene' (median of the guide medians), 'cell_to_gene' (median of all of the gene's cells, as Brieflow) or 'cell_to_gene_trim' (their 10% trimmed mean). Default guide_then_gene. Alpha.
+(str) - How cells become a gene row: 'guide_then_gene' (median of the guide medians), 'cell_to_gene' (median of all of the gene's cells, as Brieflow) or 'cell_to_gene_trim' (their 10% trimmed mean). Default guide_then_gene, kept by item 1166 until the 1167 comparison of median and trimmed mean decides it. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -77214,7 +77214,7 @@ Read by ``ops_defaults``.
 ops_profile_pca_sample
 ----------------------
 
-(str) - Which cells the profile PCA is fitted on: 'per_well' (each well sampled in proportion, standardised on its own cells) or 'pooled_seed0' (100,000 pooled cells drawn with seed 0, as Brieflow). Default per_well. Alpha.
+(str) - Which cells the profile PCA is fitted on: 'per_well' (each well sampled in proportion, standardised on its own cells) or 'pooled_seed0' (100,000 pooled cells drawn with seed 0, as Brieflow). Default pooled_seed0 (item 1166); settings files saved before schema 1156 keep per_well. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -82063,7 +82063,7 @@ Read by ``ops_defaults``.
 ops_ring_owner
 --------------
 
-(bool) - Call more nuclei: an owned nucleus with no read in its core may take up to ops_ring_max_reads exact reads from the ring around it (ops_ring_min_px to ops_ring_max_px) when the next nucleus is at least ops_ring_margin_px farther and the SBS cell label at the read is that nucleus. Admitted reads vote as reads at the footprint edge. Needs ops_read_assignment 'nucleus_reach' and the SBS cells unless ops_ring_require_cell_label is False; otherwise the run decodes without it and says so. Off is the default since 1152: the sweep arm without ring ownership won on every error measure. On = the earlier behaviour (settings saved before 1152 and from 998 on keep it on). Default False. Alpha.
+(bool) - On calls more nuclei: an owned nucleus with no core read may take up to ops_ring_max_reads exact reads from the ring around it (ops_ring_min_px to ops_ring_max_px) when the next nucleus is ops_ring_margin_px farther and the SBS cell label there is that nucleus. Needs ops_read_assignment 'nucleus_reach' and the SBS cells unless ops_ring_require_cell_label is False. Off since 1152 (it won on every error measure); settings saved from 998 to 1152 keep it on. Default False. Alpha.
 
 | :py:func:`~spacr.cpg_full.prefix_decode`
 |     :py:func:`~spacr.ops_prefix.run_prefix_decode` **-- reads it**

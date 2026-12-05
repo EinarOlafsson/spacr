@@ -421,10 +421,10 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_profile_cells": None,
     "ops_profile_wells": None,
     "ops_profile_run": "",
-    "ops_profile_recipe": None,
+    "ops_profile_recipe": "cell_tvn_nt",
     "ops_profile_impute": "median",
     "ops_profile_outlier_filter": "off",
-    "ops_profile_pca_sample": "per_well",
+    "ops_profile_pca_sample": "pooled_seed0",
     "ops_profile_nt_grouping": "pooled",
     "ops_profile_aggregation": "guide_then_gene",
     "ops_profile_guide_tvn": False,
@@ -2611,7 +2611,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "trained classifier of ops_mitotic_model; 'all' keeps every cell. A "
         "list runs the whole recipe once per state, writing "
         "genes_<state>.parquet, guides_<state>.parquet and metrics per state. "
-        "Default None ('interphase_rule'). Alpha.",
+        "Default None ('interphase_rule', interphase cells only; 'all' adds "
+        "the mitotic cells, which changed no score in the 1167 comparison). "
+        "Alpha.",
     "ops_profile_gene_universe":
         "(str, list or None) - Genes kept, in this order, before the profile "
         "weighting: a table with a gene column, a JSON list or a list. "
@@ -3107,12 +3109,22 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "<dst_root>/ops_profile/<name>. Empty uses the plate names. Default ''. "
         "Alpha.",
     "ops_profile_recipe":
-        "(str, dict or None) - A preset of the profile rows: "
-        "'brieflow_aggregate' is Brieflow's recipe (knn, lof_1pct, "
-        "pooled_seed0, per_barcode, cell_to_gene, ops_tvn_whiten_epsilon 0, "
-        "ops_well_statistics legacy); a row you set yourself keeps your "
-        "value. A dict of lof, impute, pca, agg, nt and tvn is the older "
-        "form and overrides the rows it names. Default None. Alpha.",
+        "(str, dict or None) - How cells become gene profiles, as a named "
+        "recipe that sets the profile rows. 'cell_tvn_nt' (the default) "
+        "fits the cell PCA on 100,000 pooled cells (pooled_seed0) and "
+        "normalises every cell to the non-targeting cells of its own well "
+        "(TVN, ops_tvn_whiten_epsilon 0, as Brieflow), keeping every spaCR "
+        "feature; this closed the gap to Brieflow in the 1167 comparison. "
+        "'legacy_median' is the recipe before settings schema 1156 (per_well "
+        "PCA, ops_tvn_whiten_epsilon 3); choose it to get the old profiles "
+        "back exactly. 'brieflow_aggregate' is Brieflow's whole recipe (knn, "
+        "lof_1pct, pooled_seed0, per_barcode, cell_to_gene, "
+        "ops_tvn_whiten_epsilon 0, ops_well_statistics legacy). A row you "
+        "set yourself keeps your value. Empty means 'cell_tvn_nt'. A dict of "
+        "lof, impute, pca, agg, nt and tvn is the older form and overrides "
+        "the rows it names. The OPS aggregate phase's TVN tables take the "
+        "same epsilon. Default 'cell_tvn_nt'; settings files saved before "
+        "schema 1156 keep 'legacy_median'. Alpha.",
     "ops_profile_impute":
         "(str) - How gaps left after dropping gappy columns and cells are "
         "filled before the PCA: 'median' (the well's median) or 'knn' (five "
@@ -3125,7 +3137,8 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(str) - Which cells the profile PCA is fitted on: 'per_well' (each "
         "well sampled in proportion, standardised on its own cells) or "
         "'pooled_seed0' (100,000 pooled cells drawn with seed 0, as "
-        "Brieflow). Default per_well. Alpha.",
+        "Brieflow). Default pooled_seed0 (item 1166); settings files saved "
+        "before schema 1156 keep per_well. Alpha.",
     "ops_profile_nt_grouping":
         "(str) - Control rows: 'pooled' (four non-targeting guides per "
         "pseudo-gene) or 'per_barcode' (every non-targeting guide its own "
@@ -3134,7 +3147,8 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(str) - How cells become a gene row: 'guide_then_gene' (median of "
         "the guide medians), 'cell_to_gene' (median of all of the gene's "
         "cells, as Brieflow) or 'cell_to_gene_trim' (their 10% trimmed "
-        "mean). Default guide_then_gene. Alpha.",
+        "mean). Default guide_then_gene, kept by item 1166 until the 1167 "
+        "comparison of median and trimmed mean decides it. Alpha.",
     "ops_profile_guide_tvn":
         "(bool) - After the cell-level TVN and the aggregation, whiten the "
         "guide and gene profiles once more on the non-targeting GUIDE "

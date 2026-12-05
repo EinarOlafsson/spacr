@@ -1,0 +1,86 @@
+================================================================================
+CELL-LEVEL PCA + TVN ON NT CONTROLS IS THE DEFAULT PROFILE NORMALISATION
+================================================================================
+
+Lifecycle: new
+Status:    IMPLEMENTED 2026-12-05 on branch ws-1166 (from nightly cf8d930a59).
+           spacr/ops_tvn.py, spacr/ops_settings.py, spacr/settings.py,
+           spacr/ops_engine.py, tests/test_default_profile_normalisation_1166.py.
+Requested: 2026-12-05 (Einar via the maintainer, P1) - "change spaCR default to
+           beat Brieflow"; refined: keep what is better, adopt what made the
+           difference. Scope: mnt2/spacr/evidence/default_1166/SCOPE.md.
+Owner:     WS lane ws-1166.
+Related:   1141c (profile rows, brieflow_aggregate), 1141d (guide-level TVN),
+           1159 (out-of-core profiles), 1167 (the comparison grid that decides
+           the aggregation default next).
+
+--------------------------------------------------------------------------------
+WHY
+--------------------------------------------------------------------------------
+
+The 1141 attribution (excess co-clustered CORUM pairs; Brieflow 24.0): the old
+spaCR default 8.5; only Brieflow-like features 4.0 (spaCR's extra features
+HELP); TVN on the non-targeting (NT) controls 12.9; interphase + Brieflow's
+cell-level recipe on spaCR features 22.8. The 1167 first arm: all cells vs
+interphase changed no metric (mitotic about 1 %); TVN-normalised spaCR is at
+parity with Brieflow. TVN on NT is the lever, so it becomes the default.
+
+--------------------------------------------------------------------------------
+BUILT
+--------------------------------------------------------------------------------
+
+- Named recipes (spacr/ops_tvn.py, PROFILE_PRESETS + PRESET_RECIPE):
+  * cell_tvn_nt (THE DEFAULT, DEFAULT_PROFILE_RECIPE): cell PCA (0.99 variance)
+    fitted on 100,000 pooled cells drawn with seed 0 (ops_profile_pca_sample
+    'pooled_seed0'), TVN on the NT cells with each well its batch, no
+    whitening epsilon (ops_tvn_whiten_epsilon 0), Brieflow's TVN axes
+    (recipe tvn 'brieflow'); spaCR's FULL feature set; impute median, no
+    outlier filter, NT pseudo-genes; aggregation guide_then_gene (explicit
+    row, ops_profile_aggregation, for 1167 to flip with a schema row);
+    population: ops_profile_cell_state None = 'interphase_rule' (interphase
+    only; 'all' keeps mitotic cells). No new setting was added.
+  * legacy_median: the pre-1166 default (per_well PCA, epsilon 3, spaCR axes,
+    guide then gene medians, two_pass). Byte-identical to cf8d930a59's default.
+  * brieflow_aggregate: unchanged.
+- resolve_profile_settings is THE recipe function; an empty ops_profile_recipe
+  resolves to cell_tvn_nt (profile_recipe_name). A dict recipe (older form) is
+  built on PROFILE_RECIPE and the rows alone, as before.
+- One implementation for Measure and OPS: the aggregate phase's TVN tables
+  (spacr.ops_engine._ph_aggregate, ops_profile_normalisation 'tvn') take their
+  settings from ops_tvn.measure_tvn_settings, which resolves through the same
+  resolve_profile_settings; the default recipe's epsilon 0 reaches them,
+  legacy_median keeps 3, a user value wins. The report records profile_recipe.
+- Settings: ops_profile_recipe default 'cell_tvn_nt' (was None),
+  ops_profile_pca_sample default 'pooled_seed0' (was per_well); tooltips say
+  why and how to get the old recipe.
+- Schema row 1156 (SETTINGS_SCHEMA_VERSION 1156): DEFAULT_CHANGES
+  {ops_profile_recipe: 'legacy_median', ops_profile_pca_sample: 'per_well'};
+  VALUE_MEANING_CHANGES 1156 reads an empty recipe (None or '') in an older file
+  as 'legacy_median' (_fold_changed_meanings now also replays a None value).
+- Release notes 1.6.0.0: Improved entry + two rows in the defaults table;
+  docs/source/reproducibility_manifests.rst lists 1156.
+
+--------------------------------------------------------------------------------
+PROOF
+--------------------------------------------------------------------------------
+
+tests/test_default_profile_normalisation_1166.py: the default resolves to the
+new recipe (settings, resolve, profile_cell_tables, full 120 features,
+interphase default and all-cells option); legacy_median equals the pre-1166
+default byte for byte (old module loaded from git cf8d930a59) and the stored
+golden (tests/data/default_profile_1166/legacy_genes.npz); a file stamped 1155
+replays legacy_median and its profiles; Measure and OPS resolve the same recipe
+function. Evidence: mnt2/spacr/evidence/default_1166 (golden_pre1166.py,
+parity_1166.py; md5 genes d7b48ab9..., guides 12b29104... equal).
+
+--------------------------------------------------------------------------------
+NOT CHANGED / OPEN
+--------------------------------------------------------------------------------
+
+- The aggregate phase's per-gene robust z tables (ops_profile_normalisation
+  default 'robust_z') are unchanged: the per-gene tests need named features.
+  Its TVN tables keep their own engine (_aggregate_tvn: streamed fit,
+  ops_tvn_pca_sample, eigh axes); only the recipe's epsilon and per-well
+  scaler reach it.
+- ops_profile_clean_scope stays 'well' (Paper's s13c used 'plate').
+- Aggregation (median vs 10 % trimmed mean) is 1167's decision.

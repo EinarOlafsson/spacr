@@ -11291,6 +11291,13 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
     mitotic cells with a trained classifier (:mod:`spacr.ops_mitotic`)
     instead of the DNA rule.
 
+    The TVN tables take their whitening epsilon and per-well scaler from
+    the named profile recipe (``ops_profile_recipe``), resolved by the one
+    function the profile phase uses
+    (:func:`spacr.ops_tvn.measure_tvn_settings`, item 1166): the default
+    ``cell_tvn_nt`` whitens with no epsilon, as Brieflow does;
+    ``legacy_median`` keeps the epsilon 3 of before.
+
     ``ops_aggregate_level='cells'`` makes a gene the median of all of its
     cells, as Brieflow does, instead of the median of its guides.
     ``ops_nt_rows`` makes the non-targeting guides rows of the gene tables:
@@ -11621,11 +11628,8 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
             "ops_profile_normalisation to tvn", keys=[
                 key for key in _PH_PROFILE_SWITCHES if settings.get(key)]))
     if normalisation == "tvn":
-        from .ops_tvn import _aggregate_tvn
-        tvn_settings = {key: settings.get(key) for key in (
-            "ops_tvn_mode", "ops_tvn_pca_sample", "ops_tvn_seed",
-            "ops_tvn_components", "ops_tvn_whiten_epsilon",
-            "ops_well_statistics", "ops_aggregate_level")}
+        from .ops_tvn import _aggregate_tvn, measure_tvn_settings
+        tvn_settings = measure_tvn_settings(settings)
         extra: List[str] = []
         if wants_profiles:
             tvn_settings["_keep_embedding"] = True
@@ -11655,6 +11659,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
             sources, rows, cells[["well", "sgRNA", "gene", *extra]], keep,
             control.to_numpy(), features, tvn_settings, _ph_read_columns,
             fit=fit)
+        tvn_report["profile_recipe"] = tvn_settings["ops_profile_recipe"]
         tvn_genes = tvn_genes[tvn_genes["gene"] != "nontargeting_drop"
                               ].reset_index(drop=True)
         if wants_profiles:
