@@ -994,7 +994,7 @@ jobs:
         run: |
           python tools/run_pytest_batches.py \
             --marker "not integration and not slow and not heavy and not qt and not gpu and not network and not nas and not gui" \
-            --batch-size 32 --workers 2 --skip-qt-only-batches \
+            --batch-size 32 --workers 1 --skip-qt-only-batches \
             --per-test-timeout 300 \
             --batch-timeout 2700
 
