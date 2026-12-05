@@ -1346,6 +1346,7 @@ SETTING_API_TARGETS = {
     'ops_tie': ('spacr.ops_decode', 'decode_rule', True),
     'ops_tile_origin': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_tvn_components': ('spacr.ops_settings', 'ops_defaults', True),
+    'ops_tvn_engine': ('spacr.ops_tvn', 'tvn_engine', True),
     'ops_tvn_fit_cells': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_tvn_mode': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_tvn_pca_sample': ('spacr.ops_settings', 'ops_defaults', True),

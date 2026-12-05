@@ -3,7 +3,7 @@ CELL-LEVEL PCA + TVN ON NT CONTROLS IS THE DEFAULT PROFILE NORMALISATION
 ================================================================================
 
 Lifecycle: new
-Status:    IMPLEMENTED 2026-12-05 on branch ws-1166 (from nightly cf8d930a59).
+Status:    IMPLEMENTED 2026-12-05 on branch ws-1166 (from nightly cf8d930a59); 1166b (one TVN engine) on ws-1166b.
            spacr/ops_tvn.py, spacr/ops_settings.py, spacr/settings.py,
            spacr/ops_engine.py, tests/test_default_profile_normalisation_1166.py.
 Requested: 2026-12-05 (Einar via the maintainer, P1) - "change spaCR default to
@@ -88,6 +88,87 @@ NOT CHANGED / OPEN
   Its TVN tables keep their own engine (_aggregate_tvn: streamed fit,
   ops_tvn_pca_sample, eigh axes); only the recipe's epsilon and per-well
   scaler reach it.
+  (Superseded by 1166b below: the TVN tables now run the one engine.)
 - ops_profile_clean_scope stays 'well' (Paper's s13c used 'plate').
 - 1167 may still change the aggregation row (its own setting) with a new
   schema row if a grid arm beats the measured recipe.
+
+================================================================================
+1166b (2026-12-05, P1): ONE TVN ENGINE - THE AGGREGATE PHASE USES ops_tvn
+================================================================================
+
+Branch ws-1166b on ws-1166 f2a3a3b9a8. Maintainer: one operation, one
+implementation, so the 1167 grid runs on a single engine.
+
+TVN implementations found (grep tvn / _aggregate_tvn / eigh / whiten):
+- spacr.ops_tvn.tvn_on_controls (+ _control_basis, _control_rotation): THE
+  engine; 'brieflow' and 'spacr' (eigh) axes, row-blocked, out of core.
+  Called by cells_to_profiles (profile phase), tvn_in_memory, the guide-level
+  TVN and ops_cluster_search._whiten, ops_maxproj, gene_measurement_compare.
+- spacr.ops_tvn.fit_tvn_streamed + TVNModel + _fit_control_stage: a SECOND
+  control stage (own whitening, per-batch scaling and CORAL in float64 from a
+  float32 embedding), the aggregate phase's default ('streamed').
+- spacr.ops_tvn.tvn_in_memory + _in_memory_embedding: own column screen,
+  median fill and sampled PCA, then tvn_on_controls (aggregate 'in_memory').
+- spacr.ops_tvn._aggregate_tvn (reached via ops_engine._ph_aggregate ->
+  measure_tvn_settings): dispatched to the two above.
+- Not TVN of cell embeddings (left alone): batch_correction.spherize_features
+  (well-level sphering; shares _control_basis), sp_stats._whiten_profiles
+  (calls it), gene_measurement_compare contrastive eigh (Wiener weighting),
+  regression_qc eigh (correlation), measure.py eigh (ellipse axes).
+
+BUILT
+- New setting ops_tvn_engine: 'profiles' (default) | 'legacy'.
+  _aggregate_tvn dispatches; 'profiles' runs _aggregate_tvn_profiles:
+  stream_store_wells (keys site+label, a block of rows at a time, infinite ->
+  NaN) then cells_to_profiles(clean=True, the resolved profile recipe, its
+  epsilon and per-well scaler, ops_profile_min_cells). ops_tvn_mode
+  'streamed' (default) = out of core (wells + embedding as .npy in a new
+  folder under ops_profile_scratch_dir, deleted at the end); 'in_memory' the
+  same in memory; identical tables. ops_nt_rows, when set, is the recipe's nt.
+  Pseudo-genes are named <prefix>_pseudo_NN (new cells_to_profiles /
+  nt_pseudo_genes pseudo_prefix; default NTpseudo_ unchanged) so the
+  aggregate phase's per-cell options still find the controls by prefix.
+- cells_to_profiles(tvn_fit_column=...): TVN fitted on the marked control
+  cells, applied to all (ops_tvn_fit_cells 'interphase' on the one engine).
+- The one engine refuses what it cannot follow: ops_tvn_pca_sample /
+  ops_tvn_seed / ops_tvn_components away from their defaults (legacy-only
+  options) and knn impute / lof recipes (brieflow_aggregate: use the profile
+  phase or ops_tvn_engine 'legacy').
+- measure_tvn_settings also returns ops_tvn_engine and _profile_recipe.
+- _ph_profile_options counts n_guides when the gene table has none.
+- LEGACY: _aggregate_tvn_legacy (the old body, unchanged), fit_tvn_streamed,
+  TVNModel, tvn_in_memory kept, documented as legacy. legacy_median now also
+  sets ops_tvn_engine 'legacy'. Schema row 1157 (SETTINGS_SCHEMA_VERSION
+  1157): DEFAULT_CHANGES {ops_tvn_engine: 'legacy'}.
+- Ratchet: new operation tvn_whitening in one_implementation_registry.json
+  (owner tvn_on_controls/_control_rotation); baseline spacr/ops_tvn.py 6
+  sites, all inside the legacy functions (a test checks that).
+- Settings artefacts, help index, release notes 1.6.0.0,
+  reproducibility_manifests.rst regenerated / updated.
+
+PROOF (tests/test_one_tvn_engine_1166b.py, 11 tests)
+- md5: the default aggregate-phase TVN tables (streamed and in memory) equal
+  cells_to_profiles on the same cells loaded independently; also per_well +
+  epsilon 3, guide_then_gene + barcode NT rows, and the interphase fit
+  (embedding bytes equal).
+- Legacy: ops_tvn_engine 'legacy' equals the old engine (git cf8d930a59)
+  frame for frame and the golden tests/data/one_tvn_engine_1166b/
+  legacy_tables.npz byte for byte (streamed eps 3, in memory eps 3, streamed
+  eps 0); legacy_median and files stamped 1155/1156 run it.
+- Honest answer: the old numbers can NOT be reproduced through the one engine
+  (different column screen and fill, PCA sample, per-well statistics,
+  precision of the control stage); a test shows the closest one-engine
+  recipe differs by more than rounding. Hence the explicit legacy engine.
+- Memory (3-well synthetic, 3 x 60,000 cells x 400 features, peak RSS):
+  before (old default, streamed) 1933 MB, 70 s; after (one engine,
+  streamed/out of core) 1258 MB, 18 s; one engine in memory 1532 MB vs old
+  in memory 1474 MB. Legacy md5s unchanged before/after. A test runs both
+  engines in subprocesses and asserts the one engine is not heavier.
+  Evidence scripts: the synth.py / run.py pair in the session scratchpad.
+
+NOT CHANGED / OPEN
+- nt_row_names (gene_measurement_compare, drops incomplete pseudo groups) and
+  nt_pseudo_genes (keeps them) are two pseudo-gene namers; not merged here.
+- The clean of the one engine takes clean_memory_gb's default budget (half
+  the free memory less 8 GB), as the profile phase does.

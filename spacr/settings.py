@@ -2694,7 +2694,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1156
+SETTINGS_SCHEMA_VERSION = 1157
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2792,6 +2792,7 @@ DEFAULT_CHANGES = {
     1153: {'_meta_ph_store_layout': 'split'},
     1156: {'ops_profile_recipe': 'legacy_median', 'ops_profile_pca_sample': 'per_well',
            'ops_profile_aggregation': 'guide_then_gene'},
+    1157: {'ops_tvn_engine': 'legacy'},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3196,6 +3197,15 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1157 is item 1166b: the aggregate phase's TVN tables run on
+    spaCR's one TVN engine (``ops_tvn_engine`` ``'profiles'``,
+    :func:`spacr.ops_tvn.cells_to_profiles`, the engine of the profile
+    phase), so they equal the profile phase's tables for the same cells and
+    settings. Files stamped before keep ``'legacy'``, the aggregate phase's
+    own engine (its own column screen, PCA sample and control stage), whose
+    numbers the one engine cannot reproduce, so their TVN tables are the
+    ones they made, value for value.
 
     Version 1156 is item 1166: the default gene-profile recipe
     (``ops_profile_recipe``) is ``'cell_tvn_nt'``, the cell-level PCA on
@@ -9712,6 +9722,9 @@ ALPHA_KINDS = ('settings', 'choices', 'widgets', 'apps', 'models',
 
 
 ALPHA_FEATURES = {
+    1166: {
+        'settings': ('ops_tvn_engine',),
+    },
     1159: {
         'settings': ('ops_profile_out_of_core', 'ops_profile_scratch_dir', 'ops_profile_clean_scope'),
     },

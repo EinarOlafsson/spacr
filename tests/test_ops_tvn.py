@@ -365,7 +365,7 @@ def test_the_aggregate_phase_writes_tvn_tables_beside_the_robust_z_ones(tmp_path
     base_guides, base_genes = _tables(plain)
     report = ops_engine._ph_aggregate(
         db, PLATE, wells, _settings(tmp_path, ops_bootstrap=0, ops_profile_normalisation="tvn",
-                                    ops_tvn_mode=mode, ops_tvn_pca_sample=500),
+                                    ops_tvn_engine="legacy", ops_tvn_mode=mode, ops_tvn_pca_sample=500),
         str(tmp_path))
     guides, genes = _tables(report)
     pd.testing.assert_frame_equal(guides, base_guides, check_exact=True)

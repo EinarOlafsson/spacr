@@ -207,6 +207,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_drop_failed_fields": False,
     "ops_drop_nonfinite_rows": False,
     "ops_profile_normalisation": "robust_z",
+    "ops_tvn_engine": "profiles",
     "ops_tvn_mode": "streamed",
     "ops_tvn_pca_sample": 100000,
     "ops_tvn_seed": 0,
@@ -923,6 +924,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_drop_failed_fields": bool,
     "ops_drop_nonfinite_rows": bool,
     "ops_profile_normalisation": str,
+    "ops_tvn_engine": str,
     "ops_tvn_mode": str,
     "ops_tvn_pca_sample": int,
     "ops_tvn_seed": int,
@@ -1710,7 +1712,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Pooling & normalisation": [
         "ops_pool_wells", "ops_pool_interphase", "ops_drop_nonfinite_rows",
         "ops_feature_qc", "ops_profile_normalisation", "ops_aggregate_level",
-        "ops_nt_rows", "ops_tvn_mode", "ops_tvn_fit_cells",
+        "ops_nt_rows", "ops_tvn_engine", "ops_tvn_mode", "ops_tvn_fit_cells",
         "ops_tvn_pca_sample", "ops_tvn_seed", "ops_tvn_components",
         "ops_tvn_whiten_epsilon", "ops_well_statistics",
     ],
@@ -3006,19 +3008,34 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "profiles cluster better, but their components have no feature "
         "names, so the gene test still uses the robust z tables. "
         "Default 'robust_z'. Alpha.",
+    "ops_tvn_engine":
+        "(str) - The engine of the aggregate phase's TVN tables. "
+        "'profiles' is spaCR's one TVN engine, the one the profile phase "
+        "uses: the cells are cleaned over all wells together and go "
+        "through the cell PCA and TVN of the profile recipe "
+        "(ops_profile_recipe), so the tables equal the profile phase's for "
+        "the same cells and settings. 'legacy' is the aggregate phase's "
+        "own engine before settings schema 1157, kept only so older files "
+        "and the legacy_median recipe give their old numbers; nothing new "
+        "should use it. Files saved before schema 1157 keep 'legacy'. "
+        "Default 'profiles'. Alpha.",
     "ops_tvn_mode":
-        "(str) - 'streamed' fits TVN one well at a time and keeps only the "
-        "control cells and a sample in memory, so it suits whole plates "
-        "and pools of plates. 'in_memory' holds every cell at once, as "
-        "Brieflow does, and needs about four times the size of the cell "
-        "table in memory. The two differ only in the PCA sample. "
-        "Default 'streamed'. Alpha.",
+        "(str) - Where the aggregate phase's TVN runs. 'streamed' keeps "
+        "the wells and the cell embedding as files in "
+        "ops_profile_scratch_dir (the system temporary folder when empty) "
+        "and reads them a block of rows at a time, so it suits whole "
+        "plates and pools of plates. 'in_memory' holds every cell at once. "
+        "With ops_tvn_engine 'profiles' the two give the same tables; with "
+        "'legacy' they differ in the PCA sample. Default 'streamed'. "
+        "Alpha.",
     "ops_tvn_pca_sample":
         "(int) - The number of cells, drawn at random, that the PCA of TVN "
         "is fitted on. The whitening gives weak PCA directions full "
         "weight, so a different sample changes those directions and the "
         "gene similarities they carry. A larger sample makes them steadier "
-        "and costs memory. Default 100000. Alpha.",
+        "and costs memory. Used by ops_tvn_engine 'legacy' only; the "
+        "'profiles' engine takes its PCA sample from ops_profile_pca_sample. "
+        "Default 100000. Alpha.",
     "ops_well_statistics":
         "(str) - How the per-well mean and standard deviation of every "
         "normalisation are computed: 'two_pass' (float64, the mean first and "
@@ -3028,14 +3045,17 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "before schema 962 retain 'legacy'. Default two_pass. Alpha.",
     "ops_tvn_seed":
         "(int) - The seed of the TVN PCA sample. Change it to see how much "
-        "the profiles depend on the sample. Default 0. Alpha.",
+        "the profiles depend on the sample. ops_tvn_engine 'legacy' only "
+        "(the 'profiles' engine draws with seed 0 and refuses another). "
+        "Default 0. Alpha.",
     "ops_tvn_components":
         "(float, int or None) - Keep only the leading control directions "
         "of TVN: a whole number keeps that many, a fraction below 1 keeps "
         "the directions holding that share of the control variance. The "
         "dropped directions are the weak ones that the whitening would "
         "blow up. Empty keeps all of them, as Brieflow does. "
-        "Default None. Alpha.",
+        "ops_tvn_engine 'legacy' only (the 'profiles' engine keeps every "
+        "direction and refuses a value). Default None. Alpha.",
     "ops_tvn_whiten_epsilon":
         "(float) - Added to the control variance of every TVN direction "
         "before it is scaled to 1, so weak directions are shrunk instead of "
@@ -4799,7 +4819,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(str) - The cells the aggregate phase fits TVN on: 'pooled' (every "
         "pooled cell) or 'interphase' (the interphase cells, the fit then "
         "applied to every pooled cell, so mitotic cells share the "
-        "interphase space; streamed TVN only). Use 'interphase' with every "
+        "interphase space; with ops_tvn_engine 'profiles' the interphase "
+        "control cells fit the TVN, with 'legacy' streamed TVN only). Use "
+        "'interphase' with every "
         "cell pooled for cell-cycle profiles with an M block. Default "
         "'pooled'. Alpha.",
     "ops_penetrance":

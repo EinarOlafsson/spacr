@@ -11291,12 +11291,16 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
     mitotic cells with a trained classifier (:mod:`spacr.ops_mitotic`)
     instead of the DNA rule.
 
-    The TVN tables take their whitening epsilon and per-well scaler from
-    the named profile recipe (``ops_profile_recipe``), resolved by the one
-    function the profile phase uses
-    (:func:`spacr.ops_tvn.measure_tvn_settings`, item 1166): the default
-    ``cell_tvn_nt`` whitens with no epsilon, as Brieflow does;
-    ``legacy_median`` keeps the epsilon 3 of before.
+    The TVN tables take their recipe (PCA sample, TVN axes, whitening
+    epsilon, per-well scaler, aggregation, NT grouping) from the named
+    profile recipe (``ops_profile_recipe``), resolved by the one function
+    the profile phase uses (:func:`spacr.ops_tvn.measure_tvn_settings`,
+    item 1166), and are built by the one TVN engine,
+    :func:`spacr.ops_tvn.cells_to_profiles` (item 1166b,
+    ``ops_tvn_engine`` ``'profiles'``): they equal what it gives for the
+    same cells and settings. ``legacy_median``, and files stamped before
+    settings schema 1157, run the legacy engine
+    (``ops_tvn_engine`` ``'legacy'``) and replay their old numbers.
 
     ``ops_aggregate_level='cells'`` makes a gene the median of all of its
     cells, as Brieflow does, instead of the median of its guides.
@@ -11655,6 +11659,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
                 value=fit_cells))
         fit = (~cells["mitotic"].astype(bool)).to_numpy() \
             if fit_cells == "interphase" else None
+        extra = [c for c in ("site", "label") if c not in extra] + extra
         tvn_guides, tvn_genes, tvn_report = _aggregate_tvn(
             sources, rows, cells[["well", "sgRNA", "gene", *extra]], keep,
             control.to_numpy(), features, tvn_settings, _ph_read_columns,
@@ -19360,6 +19365,10 @@ def _ph_profile_options(settings: Mapping[str, Any], cells, embedding,
     columns = [c for c in genes.columns if str(c).startswith("PC_")]
     control = cells["gene"].astype(str).str.lower().str.startswith(
         control_prefix.lower()).to_numpy()
+    if "n_guides" not in genes:
+        # the one TVN engine's gene rows (cells_to_profiles) do not count guides
+        genes = genes.assign(n_guides=genes["gene"].map(guides.groupby("gene").size())
+                             .fillna(0).astype(int).to_numpy())
     profile_guides, profile_genes = guides, genes
     pcs = list(columns)
     phases = None

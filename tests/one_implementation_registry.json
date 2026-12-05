@@ -265,6 +265,14 @@
       "owner_function": "spacr.point_ownership.point_owners (candidates: disc_candidates / reach_candidates / cell_candidates / cell_ids; rule: ownership_of)",
       "name_calls": ["nearest_boundaries", "_cell_mask_boundaries", "attribute_reads", "_object_owners", "_cell_mask_ids"],
       "covered_by": "item 1060a: ops_decode (reads, 1044b pixels, cell_mask, nucleus_first), the ops_engine reads table (nucleus reach and cell mask) and ops_sbs.assign_reads_to_cells; ops_sbs.attribute_reads / nearest_boundaries / _cell_mask_boundaries and ops_decode._object_owners / _cell_mask_ids stay as named wrappers for their tests and API"
+    },
+    "tvn_whitening": {
+      "description": "Typical variation normalisation (TVN): control-cell whitening, per-batch scaling and CORAL of cell embeddings.",
+      "owners": [],
+      "owner_functions": {"spacr/ops_tvn.py": ["tvn_on_controls", "_control_rotation"]},
+      "owner_function": "spacr.ops_tvn.tvn_on_controls, reached through spacr.ops_tvn.cells_to_profiles, THE one TVN engine of the profile phase and the aggregate phase (item 1166b)",
+      "name_calls": ["_matrix_power", "_control_rotation", "fit_tvn_streamed", "tvn_in_memory", "_aggregate_tvn_legacy"],
+      "covered_by": "item 1166b: the aggregate phase's TVN tables run cells_to_profiles; the sites left in spacr/ops_tvn.py are the LEGACY engine (_aggregate_tvn_legacy, fit_tvn_streamed and its _fit_control_stage, tvn_in_memory), kept only to replay files stamped before settings schema 1157 (ops_tvn_engine 'legacy')"
     }
   }
 }

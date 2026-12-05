@@ -121,7 +121,7 @@ GROUPS = (
           1061, 1063, 1109)),
     )),
     ("OPS gene profiles", (
-        ("Profiles over all cells with NT rows, re-run from stored tables", (883, 879, 1159)),
+        ("Profiles over all cells with NT rows, re-run from stored tables", (883, 879, 1159, 1166)),
         ("Guide noise: contrastive weighting, efficacy blend, reliability shrinkage",
          (907, 887, 902)),
         ("Cell-cycle profiles, mitotic index test, per-cell cell-cycle stages", (890, 914, 990)),

@@ -282,6 +282,13 @@ default after a higher-numbered item takes the next free number:
   centre, so registration error between copies could pick a farther field)
   and reproduce their owners. Numbers 966 to 969 belong to other items.
 
+- 1157 (item 1166b, one TVN engine): ``ops_tvn_engine`` is ``'profiles'``:
+  the OPS aggregate phase's TVN tables are built by
+  ``spacr.ops_tvn.cells_to_profiles``, the engine of the profile phase, and
+  equal its tables for the same cells and settings. Files stamped before 1157
+  keep ``'legacy'``, the aggregate phase's own engine before, whose tables the
+  one engine cannot reproduce; they replay byte for byte.
+
 - 1156 (item 1166, the default gene-profile recipe): ``ops_profile_recipe`` is
   now ``'cell_tvn_nt'``: the cell-level PCA fitted on 100,000 pooled cells
   (``ops_profile_pca_sample`` ``'pooled_seed0'``), then TVN on the

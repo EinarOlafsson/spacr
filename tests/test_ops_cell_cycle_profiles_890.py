@@ -193,7 +193,8 @@ def test_a_tvn_fitted_on_interphase_cells_is_applied_to_every_cell_as_the_refere
     from spacr.ops_tvn import _aggregate_tvn
 
     wells, sources, read_columns, cells, mitotic, control, features = _tvn_inputs()
-    settings = {"ops_tvn_mode": "streamed", "ops_tvn_pca_sample": 600, "ops_tvn_whiten_epsilon": 0.0,
+    settings = {"ops_tvn_engine": "legacy", "ops_tvn_mode": "streamed", "ops_tvn_pca_sample": 600,
+                "ops_tvn_whiten_epsilon": 0.0,
                 "_keep_embedding": True}
     rows = np.arange(len(cells))
     every = np.ones(len(cells), bool)

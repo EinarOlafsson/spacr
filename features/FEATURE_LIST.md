@@ -136,7 +136,7 @@ This is a declaration-based navigation list, not a verified unfinished count. He
 | 1155 | New | [GENE-BOOTSTRAP DRAWS OF ANY PER-GENE STATISTIC (ONE GENERATOR FOR spaCR AND THE PAPER) — 1155_gene_bootstrap_draws_any_stat.txt](feature_list/1155_gene_bootstrap_draws_any_stat.txt) | IMPLEMENTED 2026-12-04. spacr/ops_clusters.py, tests/test_gene_bootstrap_draws_1155.py. |
 | 1161 | New | [CALIBRATED PLATE-LEVEL TEST FOR THE G7 mAP DIFFERENCE (WILD CLUSTER BOOTSTRAP OVER QUERY-GENE COMPONENTS) — 1161_g7_map_calibrated_test.txt](feature_list/1161_g7_map_calibrated_test.txt) | IMPLEMENTED 2026-12-04. spacr/ops_clusters.py, tests/test_g7_cluster_bootstrap_1161.py, |
 | 1165 | New | [RESCUED CELLS ARE FULL CELLS EVERYWHERE (CROPS, CELL CYCLE, OPS LIVE, REFILL) — 1165_rescued_cells_full_coverage.txt](feature_list/1165_rescued_cells_full_coverage.txt) | in progress (built 2026-12-04 on branch ws-1139h; not on nightly) |
-| 1166 | New | [CELL-LEVEL PCA + TVN ON NT CONTROLS IS THE DEFAULT PROFILE NORMALISATION — 1166_default_profile_normalisation.txt](feature_list/1166_default_profile_normalisation.txt) | IMPLEMENTED 2026-12-05 on branch ws-1166 (from nightly cf8d930a59). |
+| 1166 | New | [CELL-LEVEL PCA + TVN ON NT CONTROLS IS THE DEFAULT PROFILE NORMALISATION — 1166_default_profile_normalisation.txt](feature_list/1166_default_profile_normalisation.txt) | IMPLEMENTED 2026-12-05 on branch ws-1166 (from nightly cf8d930a59); 1166b (one TVN engine) on ws-1166b. |
 
 ## All feature items
 
@@ -1118,7 +1118,7 @@ This is a declaration-based navigation list, not a verified unfinished count. He
 | 1161 | New | [CALIBRATED PLATE-LEVEL TEST FOR THE G7 mAP DIFFERENCE (WILD CLUSTER BOOTSTRAP OVER QUERY-GENE COMPONENTS) — 1161_g7_map_calibrated_test.txt](feature_list/1161_g7_map_calibrated_test.txt) | IMPLEMENTED 2026-12-04. spacr/ops_clusters.py, tests/test_g7_cluster_bootstrap_1161.py, |
 | 1163 | New | [A FAILED WELL WRITE ROLLS BACK ITS PENDING MANIFEST; ALL-ABSENT MANIFESTS ARE ABORTED WRITES — 1163_store_pending_rollback.txt](feature_list/1163_store_pending_rollback.txt) | done (built 2026-12-04 on branch ws-1163; not pushed) |
 | 1165 | New | [RESCUED CELLS ARE FULL CELLS EVERYWHERE (CROPS, CELL CYCLE, OPS LIVE, REFILL) — 1165_rescued_cells_full_coverage.txt](feature_list/1165_rescued_cells_full_coverage.txt) | in progress (built 2026-12-04 on branch ws-1139h; not on nightly) |
-| 1166 | New | [CELL-LEVEL PCA + TVN ON NT CONTROLS IS THE DEFAULT PROFILE NORMALISATION — 1166_default_profile_normalisation.txt](feature_list/1166_default_profile_normalisation.txt) | IMPLEMENTED 2026-12-05 on branch ws-1166 (from nightly cf8d930a59). |
+| 1166 | New | [CELL-LEVEL PCA + TVN ON NT CONTROLS IS THE DEFAULT PROFILE NORMALISATION — 1166_default_profile_normalisation.txt](feature_list/1166_default_profile_normalisation.txt) | IMPLEMENTED 2026-12-05 on branch ws-1166 (from nightly cf8d930a59); 1166b (one TVN engine) on ws-1166b. |
 | 1169 | New | [A NANOSECOND-ONLY MTIME DIFFERENCE IS VERIFIED BY DIGEST, NOT REPORTED AS AN OUTSIDE CHANGE — 1169_store_mtime_ns_copies.txt](feature_list/1169_store_mtime_ns_copies.txt) | done (built 2026-12-05 on branch ws-1169; not pushed) |
 
 ## Unnumbered feature documents

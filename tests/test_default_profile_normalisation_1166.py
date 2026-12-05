@@ -32,7 +32,7 @@ CHANNELS = ("dapi", "gfp", "a594", "af750")
 LEGACY_ROWS = {"ops_profile_impute": "median", "ops_profile_outlier_filter": "off",
                "ops_profile_pca_sample": "per_well", "ops_profile_nt_grouping": "pooled",
                "ops_profile_aggregation": "guide_then_gene", "ops_tvn_whiten_epsilon": 3.0,
-               "ops_well_statistics": "two_pass"}
+               "ops_well_statistics": "two_pass", "ops_tvn_engine": "legacy"}
 
 
 def _write_cells(folder, seed=5):
@@ -212,7 +212,7 @@ def test_the_schema_row_replays_the_legacy_recipe():
     assert S.SETTINGS_SCHEMA_VERSION >= 1156
     assert S.DEFAULT_CHANGES[1156] == {"ops_profile_recipe": "legacy_median", "ops_profile_pca_sample": "per_well",
                                        "ops_profile_aggregation": "guide_then_gene"}
-    assert max(k for k in S.DEFAULT_CHANGES if k != 1156) < 1156
+    assert max(k for k in S.DEFAULT_CHANGES if k not in (1156, 1157)) < 1156  # 1157: item 1166b
     missing = {"plate": "P1"}
     applied = S._fold_older_defaults(missing, 1155)
     assert missing["ops_profile_recipe"] == "legacy_median" and missing["ops_profile_pca_sample"] == "per_well"

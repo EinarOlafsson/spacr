@@ -295,6 +295,9 @@
    "spacr/ops_engine.py": 2,
    "spacr/plot.py": 1
   },
+  "tvn_whitening": {
+   "spacr/ops_tvn.py": 6
+  },
   "umap_tsne": {
    "spacr/cluster_search.py": 1,
    "spacr/embedding_profiles.py": 1,
@@ -345,6 +348,7 @@
   "thread_caps": 15,
   "tiff_write": 4,
   "translation_registration": 4,
+  "tvn_whitening": 6,
   "umap_tsne": 12,
   "watershed_split": 10,
   "zarr_store_open": 0,

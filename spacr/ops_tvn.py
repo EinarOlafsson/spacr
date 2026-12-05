@@ -21,11 +21,23 @@ The steps, with the batch being the well:
 5. CORAL aligns the control covariance of every batch to the pooled one
    (both regularised by ``coral_ridge`` times the identity).
 
-Two implementations are given. :func:`tvn_in_memory` holds every cell at once,
-as Brieflow does. :func:`fit_tvn_streamed` reads one batch at a time and keeps
-only the control cells and a PCA sample, so a plate or a pool of plates never
-sits in memory; :meth:`TVNModel.transform` then applies the fitted model batch
-by batch.
+ONE TVN ENGINE (item 1166b). Every gene profile spaCR builds from cells goes
+through :func:`cells_to_profiles`: the cell PCA (:func:`_profile_embedding`)
+and :func:`tvn_on_controls` (the ``'brieflow'`` and ``'spacr'`` axes,
+row-blocked application, out of core with a scratch folder). The profile
+phase (:func:`profile_cell_tables`) and the OPS aggregate phase's TVN tables
+(:func:`_aggregate_tvn`, ``ops_tvn_engine`` ``'profiles'``, the default) both
+call it.
+
+LEGACY, kept only to replay files stamped before settings schema 1157
+(``ops_tvn_engine`` ``'legacy'``): the aggregate phase's own engine,
+:func:`tvn_in_memory` (every cell at once, as Brieflow does) and
+:func:`fit_tvn_streamed` (one batch at a time, its own control stage;
+:meth:`TVNModel.transform` applies it batch by batch). Its numbers cannot be
+reproduced through :func:`cells_to_profiles` (a different column screen and
+fill, PCA sample, per-well statistics and precision of the control stage), so
+it is kept by name rather than silently changing old results; nothing new
+should call it.
 
 THE WHITENING MAKES THE LOW-VARIANCE TAIL SENSITIVE TO THE PCA FIT SAMPLE.
 Step 4 divides every axis by its control spread, so an axis that holds almost
@@ -1368,13 +1380,195 @@ def tvn_options(settings: Mapping[str, Any]) -> Dict[str, Any]:
 #: Where the TVN can run: every cell at once, or one well at a time.
 TVN_MODES = ("in_memory", "streamed")
 
+#: The engines the aggregate phase's TVN tables can run on (``ops_tvn_engine``), the first the
+#: default (item 1166b). ``'profiles'``: THE one TVN engine, :func:`cells_to_profiles` (the cell
+#: PCA and :func:`tvn_on_controls`), the cells streamed by :func:`stream_store_wells`.
+#: ``'legacy'``: the aggregate phase's engine before settings schema 1157
+#: (:func:`_aggregate_tvn_legacy`: :func:`fit_tvn_streamed` or :func:`tvn_in_memory`), kept only so
+#: older files replay their numbers.
+TVN_ENGINES = ("profiles", "legacy")
+
+
+def tvn_engine(settings: Mapping[str, Any]) -> str:
+    """The aggregate phase's TVN engine (``ops_tvn_engine``; empty is ``'profiles'``).
+
+    :param settings: the run's settings, read for ``ops_tvn_engine``.
+    :returns: ``'profiles'`` or ``'legacy'`` (:data:`TVN_ENGINES`).
+    :raises ValueError: for an unknown engine.
+    """
+    value = str(settings.get("ops_tvn_engine") or TVN_ENGINES[0]).strip().lower()
+    if value not in TVN_ENGINES:
+        raise ValueError(f"ops_tvn_engine must be one of {list(TVN_ENGINES)}; got {settings.get('ops_tvn_engine')!r}")
+    return value
+
 
 def _aggregate_tvn(sources, rows: np.ndarray, cells: pd.DataFrame, use: np.ndarray,
                    control: np.ndarray, features: Sequence[str],
                    settings: Mapping[str, Any], read_columns, block: int = 48,
                    fit: Optional[np.ndarray] = None
                    ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
-    """TVN guide and gene tables for the OPS aggregate phase.
+    """TVN guide and gene tables for the OPS aggregate phase, on the engine ``ops_tvn_engine`` names.
+
+    ``'profiles'`` (the default, item 1166b) runs :func:`_aggregate_tvn_profiles`, the one TVN
+    engine every gene profile goes through; ``'legacy'`` runs :func:`_aggregate_tvn_legacy`, the
+    engine before settings schema 1157, which files stamped before it replay. The arguments are
+    those of :func:`_aggregate_tvn_legacy`; the profiles engine reads the cell tables by their paths
+    (``sources``) and ignores ``read_columns`` and ``block``.
+
+    :returns: ``(guides, genes, info)``; ``info["engine"]`` says which engine ran.
+    """
+    if tvn_engine(settings) == "legacy":
+        guides, genes, info = _aggregate_tvn_legacy(sources, rows, cells, use, control, features, settings,
+                                                    read_columns, block=block, fit=fit)
+        return guides, genes, {**info, "engine": "legacy"}
+    return _aggregate_tvn_profiles(sources, rows, cells, use, control, features, settings, fit=fit)
+
+
+def _aggregate_tvn_profiles(sources, rows: np.ndarray, cells: pd.DataFrame, use: np.ndarray,
+                            control: np.ndarray, features: Sequence[str], settings: Mapping[str, Any],
+                            fit: Optional[np.ndarray] = None
+                            ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
+    """The aggregate phase's TVN tables from THE one TVN engine, :func:`cells_to_profiles` (item 1166b).
+
+    The ``use`` cells are read from their cell tables by :func:`stream_store_wells` (keyed by
+    ``site`` and ``label``, a block of rows at a time), cleaned over all wells together
+    (``clean=True``: columns with 5 % or more missing dropped, the median filled in, constant
+    columns dropped) and profiled by :func:`cells_to_profiles` with the run's profile recipe
+    (:func:`resolve_profile_settings`), its whitening epsilon and per-well scaler: the same call,
+    on the same cells and settings, as the profile phase's plate-wide clean. So the tables ARE what
+    :func:`cells_to_profiles` gives for these cells (tests/test_one_tvn_engine_1166b.py checks the
+    md5s).
+
+    ``ops_tvn_mode`` ``'streamed'`` (the default) runs it out of core (item 1159): the wells and the
+    embedding are ``.npy`` files in a new folder under ``ops_profile_scratch_dir`` (the system
+    temporary folder when empty), deleted at the end; ``'in_memory'`` holds them in memory. The
+    tables are identical either way. ``ops_nt_rows``, when set, chooses the non-targeting rows
+    (``'barcode'`` or ``'pseudo'``) as the recipe's ``nt``; otherwise the recipe's
+    ``ops_profile_nt_grouping`` does. Pseudo-genes are named ``<control_prefix>_pseudo_NN``
+    (``cells_to_profiles`` ``pseudo_prefix``), so every control row keeps the control prefix
+    the per-cell options and tests of the aggregate phase look for. A gene and a guide row aggregate as the recipe says
+    (``ops_profile_aggregation``), and gene rows need more than ``ops_profile_min_cells`` cells.
+
+    :param sources: ``(path, names, rows)`` per cell table (Parquet), in stacking order.
+    :param rows: every design cell's row in the stacked tables.
+    :param cells: the design cells: ``well``, ``site``, ``label``, ``sgRNA`` and ``gene``.
+    :param use: the cells to profile.
+    :param control: the control cells (from the design gene, before any ``ops_nt_rows`` renaming).
+    :param features: the feature columns; those missing from a profiled table are left out
+        (``info["features_missing"]``).
+    :param settings: :func:`measure_tvn_settings`.
+    :param fit: the cells the TVN is fitted on (``ops_tvn_fit_cells`` ``'interphase'``), or None: the
+        control cells among them fit the TVN (``cells_to_profiles`` ``tvn_fit_column``), which is
+        then applied to every ``use`` cell.
+    :returns: ``(guides, genes, info)``; with ``_keep_embedding`` ``info`` also holds the profiled
+        cells (``_cells``) and their TVN components (``_embedding``), row for row.
+    :raises ValueError: for a recipe the plate-wide clean cannot follow (``knn`` impute, ``lof``),
+        an unknown ``ops_nt_rows``, or cells without ``site`` and ``label``.
+    """
+    mode = str(settings.get("ops_tvn_mode") or "streamed").strip().lower()
+    if mode not in TVN_MODES:
+        raise ValueError(f"ops_tvn_mode must be one of {list(TVN_MODES)}; got {mode}")
+    recipe = dict(settings.get("_profile_recipe") or resolve_profile_settings(settings)[0])
+    nt_rows = str(settings.get("ops_nt_rows") or "").strip().lower()
+    if nt_rows:
+        if nt_rows not in ("barcode", "pseudo"):
+            raise ValueError(f"ops_nt_rows must be barcode or pseudo; got {nt_rows!r}")
+        recipe["nt"] = nt_rows
+    for key, default in (("ops_tvn_pca_sample", PROFILE_PCA_SAMPLE), ("ops_tvn_seed", 0),
+                         ("ops_tvn_components", None)):
+        value = settings.get(key)
+        if value is not None and value != "" and (default is None or float(value) != default):
+            raise ValueError(f"{key} {value!r} is an option of ops_tvn_engine 'legacy'; the one TVN engine "
+                             f"('profiles') takes its PCA sample from the profile recipe (ops_profile_pca_sample) "
+                             f"and keeps every TVN direction")
+    if not _streams(recipe, "all", ()):
+        raise ValueError("the aggregate phase's TVN tables clean every well's features together "
+                         "(cells_to_profiles clean=True), which knn impute and the lof outlier filter cannot "
+                         "follow; use the profile phase (ops_profile_cells) for that recipe, or "
+                         "ops_tvn_engine 'legacy'")
+    missing = [c for c in ("well", "site", "label", "sgRNA", "gene") if c not in cells]
+    if missing:
+        raise ValueError(f"the aggregate phase's TVN tables need the cell columns {missing}")
+    epsilon = settings.get("ops_tvn_whiten_epsilon")
+    epsilon = float(TVN_DEFAULTS["whiten_epsilon"] if epsilon is None or epsilon == "" else epsilon)
+    prefix = str(settings.get("ops_control_prefix") or "nontargeting")
+    min_cells = settings.get("ops_profile_min_cells")
+    min_cells = 10 if min_cells is None or min_cells == "" else int(min_cells)
+    well_statistics = _check_well_statistics(settings.get("ops_well_statistics") or "two_pass")
+    order = np.argsort(rows, kind="stable")
+    rows = np.asarray(rows)[order]
+    use = np.asarray(use, bool)[order]
+    control = np.asarray(control, bool)[order][use]
+    fitted = None if fit is None else np.asarray(fit, bool)[order][use]
+    chosen = cells.iloc[order][use].reset_index(drop=True)
+    rows = rows[use]
+    offsets = np.cumsum([0] + [int(s[2]) for s in sources])
+    table = np.searchsorted(offsets, rows, side="right") - 1
+    wells = chosen["well"].astype(str).to_numpy()
+    plate = str(settings.get("plate") or "plate")
+    keys: Dict[Tuple[str, str], pd.DataFrame] = {}
+    parts: Dict[Tuple[str, str], List[str]] = {}
+    for well in pd.unique(wells):
+        here = wells == well
+        parts[(plate, str(well))] = [str(sources[i][0]) for i in np.unique(table[here])]
+        frame = chosen.loc[here, ["site", "label", "sgRNA"]].reset_index(drop=True)
+        frame["gene"] = np.where(control[here], prefix, chosen.loc[here, "gene"].astype(str).to_numpy())
+        if fitted is not None:
+            frame["_tvn_fit"] = fitted[here]
+        keys[(plate, str(well))] = frame
+    used = np.unique(table)
+    present = [str(c) for c in features if all(c in sources[i][1] for i in used)]
+    profiled = pd.concat([chosen[wells == w] for w in pd.unique(wells)], ignore_index=True)
+    root = settings.get("ops_profile_scratch_dir") or None
+    scratch = None
+    if mode == "streamed":
+        if root:
+            os.makedirs(str(root), exist_ok=True)
+        scratch = tempfile.mkdtemp(prefix="spacr_tvn_wells_", dir=root)
+    try:
+        values, metas, _loaded = stream_store_wells(
+            parts, present, scratch, gene_column="gene", guide_column="sgRNA", control_prefix=prefix,
+            keys=keys, key_columns=("site", "label"), nonfinite_to_nan=True)
+        genes, guides, made = cells_to_profiles(
+            values, metas, recipe, whiten_epsilon=epsilon, control_prefix=prefix,
+            control_guides=sorted(set(chosen.loc[control, "sgRNA"].astype(str))), min_cells=min_cells,
+            keep_cells=bool(settings.get("_keep_embedding")), well_statistics=well_statistics,
+            out_of_core=mode == "streamed", scratch_dir=scratch, clean=True,
+            tvn_fit_column=None if fitted is None else "_tvn_fit", pseudo_prefix=f"{prefix}_pseudo_")
+    finally:
+        if scratch is not None:
+            shutil.rmtree(scratch, ignore_errors=True)
+    kept = made.pop("kept_cells")
+    info: Dict[str, Any] = {
+        "engine": "profiles", "mode": mode, "cells": int(len(chosen)), "pcs": made["pcs"],
+        "axes": made["tvn_dims"], "recipe": recipe, "whiten_epsilon": epsilon,
+        "well_statistics": well_statistics, "min_cells": min_cells, "features": len(present),
+        "features_missing": [str(c) for c in features if str(c) not in set(present)],
+        "columns_kept": made["clean"]["columns_kept"], "runtime": made["runtime"]}
+    if fitted is not None:
+        info["fitted_cells"] = int(fitted.sum())
+    if settings.get("_keep_embedding"):
+        # each cell's gene is the row the one engine aggregated it into (<prefix>_pseudo_NN or
+        # <prefix>_<guide> for the control cells), so per-cell options group as the tables do
+        guides_of = sorted(set(chosen.loc[control, "sgRNA"].astype(str)))
+        profiled["gene"] = _profile_rows(pd.concat(metas, ignore_index=True), recipe, prefix, guides_of,
+                                         f"{prefix}_pseudo_")[1]
+        info["_cells"] = profiled
+        info["_embedding"] = kept[0]
+    return guides, genes, info
+
+
+def _aggregate_tvn_legacy(sources, rows: np.ndarray, cells: pd.DataFrame, use: np.ndarray,
+                          control: np.ndarray, features: Sequence[str],
+                          settings: Mapping[str, Any], read_columns, block: int = 48,
+                          fit: Optional[np.ndarray] = None
+                          ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
+    """LEGACY: the aggregate phase's TVN engine before settings schema 1157 (``ops_tvn_engine`` ``'legacy'``).
+
+    Kept, unchanged, only so a file stamped before 1157 replays its numbers (settings schema row
+    1157). It is a second TVN implementation (its own column screen and fill, PCA sample and, when
+    streamed, its own control stage, :func:`fit_tvn_streamed`), whose tables cannot be reproduced
+    through :func:`cells_to_profiles`; new runs use :func:`_aggregate_tvn_profiles`.
 
     :param sources: ``(path, names, rows)`` per well's cell table, in the
         order ``read_columns`` stacks them.
@@ -1524,7 +1718,9 @@ PROFILE_ROWS: Dict[str, Tuple[str, Dict[str, Any]]] = {
 #: spaCR's extra features help.
 #: ``legacy_median`` (item 1166) is the default before settings schema
 #: 1156: the per-well standardised PCA, TVN with whitening epsilon 3 and
-#: spaCR's axes, guide then gene medians. It gives the pre-1166 profiles
+#: spaCR's axes, guide then gene medians, and the aggregate phase's TVN
+#: tables on the legacy engine (``ops_tvn_engine`` ``'legacy'``, item
+#: 1166b). It gives the pre-1166 profiles and aggregate-phase TVN tables
 #: value for value, and files stamped before 1156 replay it.
 PROFILE_PRESETS: Dict[str, Dict[str, Any]] = {
     "brieflow_aggregate": {"ops_profile_impute": "knn", "ops_profile_outlier_filter": "lof_1pct",
@@ -1536,7 +1732,7 @@ PROFILE_PRESETS: Dict[str, Dict[str, Any]] = {
     "legacy_median": {"ops_profile_impute": "median", "ops_profile_outlier_filter": "off",
                       "ops_profile_pca_sample": "per_well", "ops_profile_nt_grouping": "pooled",
                       "ops_profile_aggregation": "guide_then_gene", "ops_tvn_whiten_epsilon": 3.0,
-                      "ops_well_statistics": "two_pass"},
+                      "ops_well_statistics": "two_pass", "ops_tvn_engine": "legacy"},
 }
 
 #: The recipe keys a named recipe sets that no row setting holds: the TVN
@@ -1612,8 +1808,9 @@ def resolve_profile_settings(settings: Mapping[str, Any]) -> Tuple[Dict[str, Any
 
 
 #: The settings the aggregate phase's TVN tables read (:func:`_aggregate_tvn`).
-MEASURE_TVN_KEYS = ("ops_tvn_mode", "ops_tvn_pca_sample", "ops_tvn_seed", "ops_tvn_components",
-                    "ops_tvn_whiten_epsilon", "ops_well_statistics", "ops_aggregate_level")
+MEASURE_TVN_KEYS = ("ops_tvn_engine", "ops_tvn_mode", "ops_tvn_pca_sample", "ops_tvn_seed", "ops_tvn_components",
+                    "ops_tvn_whiten_epsilon", "ops_well_statistics", "ops_aggregate_level", "ops_nt_rows",
+                    "ops_control_prefix", "ops_profile_min_cells", "ops_profile_scratch_dir", "plate")
 
 
 def measure_tvn_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
@@ -1628,12 +1825,20 @@ def measure_tvn_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
     epsilon 3; a value the user set keeps it.
 
     :param settings: the run's settings.
-    :returns: the :data:`MEASURE_TVN_KEYS` settings, and ``ops_profile_recipe``
-        the named recipe resolved (None for a mapping).
+    The one TVN engine (item 1166b, ``ops_tvn_engine`` ``'profiles'``) also takes the resolved
+    recipe itself (``_profile_recipe``: PCA sample, TVN axes, aggregation, NT grouping), so the
+    aggregate phase's TVN tables are what :func:`cells_to_profiles` gives for the same cells and
+    settings; ``legacy_median`` and files stamped before schema 1157 run the legacy engine.
+
+    :returns: the :data:`MEASURE_TVN_KEYS` settings, ``ops_profile_recipe``
+        the named recipe resolved (None for a mapping) and ``_profile_recipe``
+        the resolved recipe.
     """
-    _recipe, resolved = resolve_profile_settings(settings)
+    recipe, resolved = resolve_profile_settings(settings)
     out = {key: resolved.get(key) for key in MEASURE_TVN_KEYS}
+    out["ops_tvn_engine"] = tvn_engine(resolved)
     out["ops_profile_recipe"] = profile_recipe_name(resolved.get("ops_profile_recipe"))
+    out["_profile_recipe"] = recipe
     return out
 
 
@@ -2610,7 +2815,8 @@ def clean_cell_features(values: Sequence[Any], *, columns: Optional[Sequence[str
 
 
 def nt_pseudo_genes(guides: Sequence[str], genes: Sequence[str], control_guides: Sequence[str], *,
-                    size: int = 4, seed: int = 0, control_prefix: str = "nontargeting") -> np.ndarray:
+                    size: int = 4, seed: int = 0, control_prefix: str = "nontargeting",
+                    pseudo_prefix: str = "NTpseudo_") -> np.ndarray:
     """Pool non-targeting guides into pseudo-genes of ``size`` guides.
 
     The sorted control guides are permuted with ``default_rng(seed)`` and
@@ -2623,11 +2829,13 @@ def nt_pseudo_genes(guides: Sequence[str], genes: Sequence[str], control_guides:
     :param size: guides per pseudo-gene.
     :param seed: the permutation seed.
     :param control_prefix: the control gene prefix.
+    :param pseudo_prefix: the start of every pseudo-gene name (the aggregate phase passes
+        ``<control_prefix>_pseudo_``, item 1166b, so its control rows keep the control prefix).
     :returns: the gene names with control rows renamed.
     """
     pool = np.array(sorted(set(map(str, control_guides))))
     order = np.argsort(np.random.default_rng(seed).permutation(len(pool)))
-    names = {g: "NTpseudo_%02d" % (k // size) for g, k in zip(pool, order)}
+    names = {g: "%s%02d" % (pseudo_prefix, k // size) for g, k in zip(pool, order)}
     return np.array([names.get(str(s), "nontargeting_drop") if str(g).startswith(control_prefix) else g
                      for s, g in zip(guides, genes)])
 
@@ -2658,7 +2866,8 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
                       scratch_dir: Optional[str] = None, clean: bool = False,
                       clean_max_nan: float = CLEAN_MAX_NAN, clean_rule: str = "s13c",
                       clean_column_block: Union[int, str] = CLEAN_COLUMN_BLOCK,
-                      clean_memory_gb: Optional[float] = None
+                      clean_memory_gb: Optional[float] = None, tvn_fit_column: Optional[str] = None,
+                      pseudo_prefix: str = "NTpseudo_"
                       ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
     """Gene and guide profiles from filtered per-cell features, one array per well.
 
@@ -2714,6 +2923,13 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
     :param clean_column_block: :func:`clean_cell_features` ``column_block``
         (``'auto'``: as wide as ``clean_memory_gb`` allows).
     :param clean_memory_gb: :func:`clean_cell_features` ``memory_gb``.
+    :param tvn_fit_column: None (the default) fits the TVN on every control cell. The name of a
+        boolean column of ``metas`` fits it on the control cells marked True there (the TVN
+        statistics, axes, whitening and CORAL), and applies it to every cell, as the aggregate
+        phase's ``ops_tvn_fit_cells`` ``'interphase'`` does (item 1166b).
+    :param pseudo_prefix: the start of the ``'pseudo'`` NT row names (:func:`nt_pseudo_genes`);
+        the aggregate phase passes ``<control_prefix>_pseudo_`` so its control rows keep the
+        control prefix every per-cell option looks for (item 1166b).
     :returns: ``(genes, guides, info)``: ``genes`` has ``gene``,
         ``n_cells`` and ``PC_*``; ``guides`` has ``guide``, ``gene``,
         ``n_cells`` and ``PC_*``; ``info`` has ``mode``
@@ -2777,7 +2993,7 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
         return _cells_to_profiles_body(
             values, metas, recipe, epsilon, prefix, control_guides, min_cells, universe, keep_cells,
             well_statistics, guide_tvn, streamed, scratch_dir, clean, clean_max_nan, clean_rule,
-            clean_column_block, clean_memory_gb, disk, timing, started)
+            clean_column_block, clean_memory_gb, disk, timing, started, tvn_fit_column, pseudo_prefix)
     finally:
         if disk is not None:
             shutil.rmtree(disk, ignore_errors=True)
@@ -2785,7 +3001,8 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
 
 def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guides, min_cells, universe,
                             keep_cells, well_statistics, guide_tvn, streamed, scratch_dir, clean, clean_max_nan,
-                            clean_rule, clean_column_block, clean_memory_gb, disk, timing, started):
+                            clean_rule, clean_column_block, clean_memory_gb, disk, timing, started,
+                            tvn_fit_column=None, pseudo_prefix="NTpseudo_"):
     """:func:`cells_to_profiles` after its checks; ``disk`` holds the memory-mapped embedding (or is None)."""
     import time
 
@@ -2818,6 +3035,7 @@ def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guid
     meta = pd.concat(metas, ignore_index=True)
     control = meta.gene_symbol_0.str.startswith(prefix).to_numpy()
     batches = meta.batch_values.to_numpy()
+    fitted = control if tvn_fit_column is None else control & meta[tvn_fit_column].to_numpy(bool)
     rotation = "brieflow" if recipe.get("tvn") == "brieflow" else "eigh"
     if epsilon > 0:
         if disk is None:
@@ -2831,21 +3049,16 @@ def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guid
             del embedding
             os.remove(os.path.join(disk, "embedding.npy"))
             embedding = wide
-        embedding = tvn_on_controls(embedding, control, batches, whiten_epsilon=epsilon,
+        embedding = tvn_on_controls(embedding, fitted, batches, whiten_epsilon=epsilon,
                                     rotation=rotation, block=block)[0]
     else:
-        embedding = tvn_on_controls(embedding, control, batches, whiten_epsilon=0.0, rotation=rotation,
+        embedding = tvn_on_controls(embedding, fitted, batches, whiten_epsilon=0.0, rotation=rotation,
                                     block=block)[0]
     timing["pca_tvn_s"] = round(time.time() - started, 1)
     started = time.time()
     _phase("aggregate")
     pcs = [f"PC_{j}" for j in range(embedding.shape[1])]
-    guide = np.where(control, meta.gene_symbol_0.str.split("_", n=1).str[1], meta.cell_barcode_0).astype(str)
-    gene = np.where(control, prefix, meta.gene_symbol_0).astype(str)
-    if recipe["nt"] == "pseudo":
-        gene = nt_pseudo_genes(guide, gene, sorted(control_guides), control_prefix=prefix)
-    else:
-        gene = np.where(control, np.char.add(f"{prefix}_", guide), gene)
+    guide, gene = _profile_rows(meta, recipe, prefix, control_guides, pseudo_prefix)
     kept_cells = None
     if streamed and recipe["agg"] == "gene_trim":
         if embedding.dtype != np.float32:
@@ -2911,6 +3124,31 @@ def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guid
     if guide_record is not None:
         made["guide_tvn"] = guide_record
     return genes, guides, made
+
+
+def _profile_rows(meta: pd.DataFrame, recipe: Mapping[str, Any], prefix: str,
+                  control_guides: Sequence[str], pseudo_prefix: str = "NTpseudo_"
+                  ) -> Tuple[np.ndarray, np.ndarray]:
+    """The guide row and gene row every cell of :func:`cells_to_profiles` is aggregated into.
+
+    :param meta: the cell labels (``gene_symbol_0`` with control genes suffixed ``_<guide>``,
+        ``cell_barcode_0``).
+    :param recipe: a :func:`profile_recipe`; its ``nt`` names the control rows (``'pseudo'``:
+        :func:`nt_pseudo_genes`, ``'barcode'``: ``<prefix>_<guide>``).
+    :param prefix: the control gene prefix.
+    :param control_guides: every control guide of the screen.
+    :param pseudo_prefix: as in :func:`nt_pseudo_genes`.
+    :returns: ``(guide, gene)``, one entry per cell.
+    """
+    control = meta.gene_symbol_0.str.startswith(prefix).to_numpy()
+    guide = np.where(control, meta.gene_symbol_0.str.split("_", n=1).str[1], meta.cell_barcode_0).astype(str)
+    gene = np.where(control, prefix, meta.gene_symbol_0).astype(str)
+    if recipe["nt"] == "pseudo":
+        gene = nt_pseudo_genes(guide, gene, sorted(control_guides), control_prefix=prefix,
+                               pseudo_prefix=pseudo_prefix)
+    else:
+        gene = np.where(control, np.char.add(f"{prefix}_", guide), gene)
+    return guide, gene
 
 
 def _guide_level_tvn(genes: pd.DataFrame, guides: pd.DataFrame, pcs: Sequence[str], recipe: Mapping[str, Any],
