@@ -653,6 +653,12 @@ def regress_nuisance(values: List[np.ndarray], covariates: List[np.ndarray], con
     """
     from .batch_correction import _center
 
+    # The values are adjusted in place; a read-only well (a pandas 3
+    # copy-on-write ``to_numpy()`` view, or a memory-mapped scratch file) is
+    # replaced in the list by a writable copy first.
+    for i, x in enumerate(values):
+        if not x.flags.writeable:
+            values[i] = np.array(x, copy=True)
     k = covariates[0].shape[1] if covariates else 0
     cov = [np.asarray(c, dtype=np.float64).copy() for c in covariates]
     if fields is not None:
@@ -1721,7 +1727,11 @@ def _profile_well(path: str, plate: str, well: str, features: Sequence[str], rec
     if columns is not None:
         x = x.reindex(columns=columns)
         x = x.fillna(x.median()).fillna(0.0)
-    return _label_controls(meta, control_prefix), x.to_numpy(), list(x.columns)
+    # Writable, as every later step adjusts the cells in place: under pandas 3
+    # copy-on-write ``to_numpy()`` can hand back a read-only view (copied
+    # only then, so pandas 2 keeps the array it always returned).
+    return (_label_controls(meta, control_prefix), np.require(x.to_numpy(), requirements="W"),
+            list(x.columns))
 
 
 def _label_controls(meta: pd.DataFrame, control_prefix: str) -> pd.DataFrame:
