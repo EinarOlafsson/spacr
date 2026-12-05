@@ -336,10 +336,14 @@ def test_prefix_field_cache_replays_the_run_1108(tmp_path):
 
 
 def test_prefix_ring_is_set_aside_with_a_reason_1108(tmp_path):
-    """The report names why the ring owner does not act, and the log says so once."""
+    """The report names why the ring owner does not act, and the log says so once.
+
+    The ring owner is off by default since item 1152, so the test turns it on.
+    """
     lines = []
     settings, _ = _cropped_run(tmp_path)
-    report = P.run_prefix_decode({**settings, "dst_root": str(tmp_path / "again")},
+    report = P.run_prefix_decode({**settings, "dst_root": str(tmp_path / "again"),
+                                  "ops_ring_owner": True},
                                  report=lines.append)
     assert report["ring_skipped"] == P.RING_SKIPPED
     assert report["rule"]["read_assignment"] == "cell_mask"

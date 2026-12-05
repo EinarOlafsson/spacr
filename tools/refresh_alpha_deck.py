@@ -138,7 +138,7 @@ GROUPS = (
     )),
     ("OPS genes and\nclusters", (
         ("Clusters: Leiden sweep, consensus, test, atlas, max projection, auto search",
-         (916, 953, 959, 928, 948, 929, 888, 992, 1123)),
+         (916, 953, 959, 928, 948, 929, 888, 992, 1123, 1154)),
         ("Gene map: profile clusters, labels, medoid crops", (918,)),
         ("Gene graph, protein knowledge, fusion hypotheses, gene-class training",
          (884, 885, 886, 889)),

@@ -2789,10 +2789,6 @@ DEFAULT_CHANGES = {
     1005: {'ops_store_raw_masks': False},
     1006: {'ops_cluster_search_whiten_epsilon': 0.0},
     1152: {'ops_ring_owner': True},
-    # Item 1138 (row 1153): ops_ph_store_layout is retired; every run keeps its phenotype masks as labels
-    # of the image field in fov.ome.zarr, as Make Masks does. Files stamped below record the layout they
-    # asked for (the default 'split', which row 1001 used to list) in the record-only _meta_ph_store_layout;
-    # the older layouts on disk stay readable, field by field.
     1153: {'_meta_ph_store_layout': 'split'},
 }
 _DEFAULT_CHANGE_EARLIER = {
