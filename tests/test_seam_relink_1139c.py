@@ -78,6 +78,8 @@ def _run(tmp_path, objects):
             label += 1
             for name, disks in (("cells", obj["cell"]),
                                 ("nuclei", obj["nucleus"])):
+                if isinstance(disks, dict):
+                    disks = disks[site]
                 for y, x, r in disks:
                     arrays[name][np.hypot(yy - (y - oy), xx - (x - ox))
                                  <= r] = label

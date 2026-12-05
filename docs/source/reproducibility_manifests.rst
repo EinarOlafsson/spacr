@@ -282,6 +282,23 @@ default after a higher-numbered item takes the next free number:
   centre, so registration error between copies could pick a farther field)
   and reproduce their owners. Numbers 966 to 969 belong to other items.
 
+- 1155 (item 1139h, the re-own writes the store; a format change, no default
+  changes): ``spacr store reown-fields <run folder>`` (not ``--dry-run``)
+  writes each well's store tables ``cell``, ``nucleus``, ``cytoplasm`` (and
+  ``cell_wide``) again through the one store writer ``ph_tables`` uses, so
+  every store reader sees the new owners and the rescued cells, and no longer
+  the merged or excluded copies. Those tables, the ``merge`` links and the
+  aggregate's ``ops_cells_<plate>`` carry the ownership provenance after their
+  key columns: ``owner_status``, and for a rescued cell ``rescue_source_field``
+  (INTEGER), ``rescue_source_label`` (uint32) and ``rescue_clipped_fraction``
+  (float32). The per-copy ``ops_phenotype_cells_<well>.parquet`` is an
+  internal input only, to be folded into item 1138's one-copy plan (1138d).
+  A dry run writes nothing. The rescued cells' features go to the small
+  ``ops_phenotype_rescued_<well>.parquet`` beside the per-copy table (which is
+  no longer read whole or rewritten) and every reader of that table reads it
+  after it; a non-dry re-own without the per-copy table or the mask pass
+  raises before measuring anything.
+
 - 1154 (item 1148, one key vocabulary in every store table; a format change,
   no default changes): ``object_key`` is the integer key of one object in
   every object table and in ``crop_index``; ``object_id`` is the integer OPS

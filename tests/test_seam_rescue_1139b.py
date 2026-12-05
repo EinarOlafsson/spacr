@@ -148,9 +148,13 @@ def test_the_seam_cell_ends_owned_by_its_nearest_field(tmp_path, monkeypatch,
                   "rescue_source_label"]].astype(int).values.tolist() == [
         [1, new, 0, 4]]
     assert set(seam["nearest_missed_reason"]) == {reason}
-    # Measured from field 1's own pixels: every intensity is 2.0.
+    # Measured from field 1's own pixels: every intensity is 2.0. Since
+    # item 1139h the rescued cells are written beside the per-copy table,
+    # which stays as ph_measure wrote it.
     cells = pd.read_parquet(ops_engine._ph_cells_path(str(tmp_path), "A1"))
-    rescued = cells[cells["rescue_source_field"].notna()]
+    assert "rescue_source_field" not in cells
+    rescued = pd.read_parquet(ops_engine._ph_rescued_path(str(tmp_path), "A1"))
+    assert rescued["owner_status"].tolist() == ["rescued"]
     assert rescued[["site", "label"]].astype(int).values.tolist() == [[1, new]]
     means = [c for c in rescued.columns if c.endswith("_mean_intensity")]
     assert len(means) == 4
