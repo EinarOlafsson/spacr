@@ -435,6 +435,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_profile_phase_filter": None,
     "ops_profile_out_of_core": False,
     "ops_profile_scratch_dir": None,
+    "ops_profile_clean_scope": "well",
     "ops_profile_active_filter": None,
     "ops_profile_cell_state": None,
     "ops_profile_gene_universe": None,
@@ -1147,6 +1148,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_profile_phase_filter": (str, type(None)),
     "ops_profile_out_of_core": bool,
     "ops_profile_scratch_dir": (str, type(None)),
+    "ops_profile_clean_scope": str,
     "ops_profile_active_filter": (dict, type(None)),
     "ops_profile_cell_state": (str, list, type(None)),
     "ops_profile_gene_universe": (str, list, type(None)),
@@ -1766,7 +1768,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_profile_gene_universe", "ops_profile_space", "ops_fusion_blocks",
     ],
     "Profile run: large plates": [
-        "ops_profile_out_of_core", "ops_profile_scratch_dir",
+        "ops_profile_out_of_core", "ops_profile_scratch_dir", "ops_profile_clean_scope",
     ],
     "Energy-distance test": [
         "ops_etest", "ops_etest_cells", "ops_etest_metric",
@@ -3170,17 +3172,27 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "regression. Default None (all cells). Alpha.",
     "ops_profile_out_of_core":
         "(bool) - Profile a large plate without holding its features in "
-        "memory: every well's cells are streamed from its table into a file "
-        "in ops_profile_scratch_dir a block of rows at a time, cleaned over "
-        "the whole plate (columns with 5 % or more missing values dropped, "
-        "the plate median filled in, constant columns dropped) instead of "
-        "well by well, and the PCA, TVN and trimmed means work on one "
-        "embedding kept as a file in the same folder. The memory needed "
-        "drops to the clean budget, the PCA fit, the control cells and the "
-        "cell labels (2.2 million cells: about 7 to 10 GB after the clean "
-        "instead of about 55 GB). A recipe that needs each well whole (knn "
-        "impute, lof, a classifier state, nuisance covariates) keeps the "
-        "per-well filter. Default False. Alpha.",
+        "memory: the wells are kept as files in ops_profile_scratch_dir "
+        "(with ops_profile_clean_scope 'well' one well is filtered in "
+        "memory at a time; with 'plate' every well is streamed a block of "
+        "rows at a time and cleaned over the plate a block of columns at a "
+        "time), and the PCA, TVN and trimmed means work on one embedding "
+        "kept as a file in the same folder. The profiles are identical to "
+        "the in-memory run of the same ops_profile_clean_scope; the memory "
+        "needed drops to the PCA fit, the control cells, the cell labels "
+        "and, for 'plate', the clean budget (2.2 million cells: about 7 to "
+        "10 GB after the clean instead of about 55 GB). Default False. Alpha.",
+    "ops_profile_clean_scope":
+        "(str) - Where the profile features are cleaned: 'well' filters and "
+        "fills every well on its own cells (columns with 5 % or more missing "
+        "dropped, cells with 1 % or more dropped, the well median filled "
+        "in); 'plate' cleans all wells together (columns with 5 % or more "
+        "missing over the plate dropped, the plate median filled in, "
+        "constant columns dropped), the recipe of the plate A reanalysis. "
+        "'plate' cannot run with knn impute, the outlier filter, a "
+        "classifier cell state or nuisance covariates. The profiles of each "
+        "choice are the same in memory and with ops_profile_out_of_core. "
+        "Default 'well'. Alpha.",
     "ops_profile_scratch_dir":
         "(str or None) - The folder ops_profile_out_of_core writes the "
         "filtered wells and the cell embedding to (new subfolders, deleted "

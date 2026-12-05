@@ -9698,7 +9698,7 @@ ALPHA_KINDS = ('settings', 'choices', 'widgets', 'apps', 'models',
 
 ALPHA_FEATURES = {
     1159: {
-        'settings': ('ops_profile_out_of_core', 'ops_profile_scratch_dir'),
+        'settings': ('ops_profile_out_of_core', 'ops_profile_scratch_dir', 'ops_profile_clean_scope'),
     },
     1109: {
         'settings': ('ops_genotype_auto', 'ops_err_decoy', 'ops_err_split', 'ops_err_silver',

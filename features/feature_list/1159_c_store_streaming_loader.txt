@@ -30,19 +30,52 @@ A) BUILT (spacr/ops_tvn.py)
         (record["empty_wells"]).
   _label_controls(meta, prefix): THE one place a profile loader finishes the labels (batch_values = plate_well,
         control genes get _<guide>); _profile_well now calls it too.
-  profile_cell_tables + ops_profile_out_of_core: the cell tables are streamed by stream_store_wells (state
-        interphase_rule/all and ops_profile_phase_filter applied per block, inf -> NaN), then
-        cells_to_profiles(clean=True) cleans over the WHOLE plate (s13c rule) instead of the per-well filter.
-        knn impute, lof, classifier states and nuisance covariates need each well whole and keep the per-well
-        loader (report line says so). info["loader"] = 'streamed' | 'per_well'. Setting text updated
-        (ops_settings.py; docs/source/_generated/settings_flow.rst regenerated). No new settings.
-  Paper's call (replaces his own loader):
-        values, metas, rec = ops_tvn.stream_store_wells(project, features, "<scratch>/wells",
-                                 wells=[("A", "A1"), ("A", "A2"), ("A", "A3")], gene_column=..., guide_column=...,
-                                 row_filter=lambda f: ~f["mitotic"].to_numpy(bool), filter_columns=["mitotic"])
+  FOLLOW-UP 2026-12-05 (coordinator + maintainer):
+  stream_store_wells(..., scratch_dir=None | folder, keys=None, key_columns=("site", "label"), row_filter=None,
+                     filter_columns=())
+        * keys = {(plate, well) or well: DataFrame of key_columns [+ any extra columns]}: ONLY those cells, in the
+          key frame's row order; extra columns (gene/guide of the genotype join, scores) override the parts'
+          columns of the same name and are carried into metas. Missing keys raise with a count ("2 of N keys
+          are not in the parts"); a key repeated in the key frame or in the parts raises. Bounded: pass 1 builds
+          a file-row -> output-row index (int64 per file row) from the narrow columns, pass 2 scatters each
+          streamed block into its rows (a slice when the rows run in order, else a fancy write; memmap pages
+          released after each block).
+        * row_filter is now called ONCE per well on the chosen cells' narrow columns (key-frame columns, the
+          filter_columns, plus plate and well), so a per-well statistic works: the mitotic filter is
+          row_filter=lambda f: ~mitotic_calls(f, dna="nucleus_dapi_mean_intensity", area="nucleus_area")
+          .to_numpy(bool) with filter_columns=["nucleus_dapi_mean_intensity", "nucleus_area"]. One
+          implementation: row-wise filters (the stored mitotic column, phase) are the same call.
+        * scratch_dir=None returns in-memory arrays: THE in-memory loader of the plate-wide clean too.
+  store_feature_columns(source, table="cells", wells=None): the float columns of _ph_feature_columns of every
+        part of every well, in the first well's first part's order, kept when all parts of all wells have them
+        as floats (s13c's order).
+  ops_profile_clean_scope ('well' | 'plate', default 'well'; alpha, registered under 1159 in ALPHA_FEATURES,
+        'Profile run: large plates', KEYS_ADDED_BY_REGROUP; no DEFAULT_CHANGES row, as 1159's settings): THE
+        OUT-OF-CORE SWITCH NO LONGER CHANGES RESULTS.
+        'well': _profile_well per well (per-well 5 % column drop, 1 % cell drop, well median/knn, lof,
+                classifier states, nuisance) in memory AND out of core (out of core: one well in memory at a
+                time, saved to .npy) -> loader 'per_well'. Unchanged from before 1159c.
+        'plate': stream_store_wells (in memory: scratch_dir None; out of core: .npy in the scratch folder), then
+                cells_to_profiles(clean=True) -> loader 'streamed'. knn impute, lof, a classifier state or
+                nuisance covariates raise a ValueError naming ops_profile_clean_scope (never a silent fallback).
+        info["loader"], info["clean_scope"]. Settings artefacts regenerated (tools/build_setting_consumer_map.py,
+        tools/settings_flow.py --rst).
+  Paper's call (replaces the s44 loader):
+        features = ops_tvn.store_feature_columns(project, table="cells", wells=WELLS)
+        keys = {(plate, well): matched[["site", "label", "gene", "sgRNA"]]   # cells_matched_allgenes + genotype
+                for (plate, well), matched in matched_by_well.items()}         # join, in the order wanted
+        values, metas, rec = ops_tvn.stream_store_wells(
+            project, features, "<scratch>/wells", keys=keys, key_columns=("site", "label"),
+            gene_column="gene", guide_column="sgRNA",
+            row_filter=lambda f: ~mitotic_calls(f, dna="nucleus_dapi_mean_intensity",
+                                                area="nucleus_area").to_numpy(bool),
+            filter_columns=["nucleus_dapi_mean_intensity", "nucleus_area"])
         genes, guides, info = ops_tvn.cells_to_profiles(values, metas, ops_tvn.profile_recipe(RECIPE),
-                                 whiten_epsilon=0.0, control_guides=ntg, min_cells=10, clean=True,
-                                 clean_memory_gb=10, scratch_dir="<scratch>")   # scratch_dir: embedding on disk
+            whiten_epsilon=0.0, control_guides=ntg, min_cells=10, clean=True, clean_memory_gb=10,
+            scratch_dir="<scratch>")
+        (mitotic_calls from spacr.gene_measurement_compare; pass the same dna_z/area_z/method s44 uses.)
+  First-pass state (superseded by ops_profile_clean_scope): ops_profile_out_of_core alone switched to the
+        plate-wide clean.
 
   Pilot (evidence/oocore_1159c/loader_pilot.py, 3-well store, 2 parts per well, 500 features, 6 % mitotic
   dropped; in RAM = spacr.store.read_frame per well + to_numpy(float32)):
@@ -105,18 +138,20 @@ HOW TO KNOW IT WORKED
 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 python -m pytest -q -n 2 \
   tests/test_store_streaming_loader_1159c.py tests/test_out_of_core_profiles_1159.py tests/test_ops_tvn.py \
   tests/test_tvn_memory_1142.py
-tests/test_store_streaming_loader_1159c.py: streamed wells == read_frame wells byte for byte; profiles md5-
-identical to the in-RAM loader; missing column named; profile_cell_tables streams the cell tables and equals the
-same rows cleaned in memory; anonymous memory 24k vs 120k-cell well flat (15.6 vs 19.8 MB; the well is 183 MB).
+tests/test_store_streaming_loader_1159c.py (14 tests): streamed wells == read_frame wells byte for byte;
+profiles md5-identical to the in-RAM loader; missing column named; for each ops_profile_clean_scope out of core
+== in memory (md5), 'well' == the default, 'plate' == the same rows cleaned in memory; 'plate' refuses knn;
+key-frame subset in a shuffled order == read_frame + join in that order (md5), in memory == memmap; missing
+(counted) and repeated keys refused; whole-well mitotic_calls filter == the in-RAM mitotic_calls path (md5);
+store_feature_columns order; anonymous memory 24k vs 120k-cell well flat, row order and reversed keys
+(e.g. 35 vs 45 MB; the well is 183 MB).
 
 --------------------------------------------------------------------------------
 DELIBERATELY NOT DONE
 --------------------------------------------------------------------------------
 
-* The per-well filter of the in-memory profile_cell_tables (per-well 5 % column drop, 1 % cell drop, per-well
-  median) is not reproduced streaming: out of core now cleans over the plate (Paper's s13c recipe). So
-  ops_profile_out_of_core no longer gives the in-memory profile_cell_tables output; it gives the in-memory
-  clean=True output (tested).
+* The per-well filter (ops_profile_clean_scope 'well') is not streamed: it needs each well whole (pandas
+  medians, knn, lof), so out of core it holds one well at a time; 'plate' is the streamed path.
 * No setting for clean_memory_gb in profile_cell_tables (None = half of MemAvailable - 8 GB); Python callers pass it.
 * Help/API index and i18n catalogs not regenerated (translations on hold since 2026-11-24).
 * tests/test_one_implementation_per_operation.py fails on nightly already (spacr/ops_engine.py parquet_write

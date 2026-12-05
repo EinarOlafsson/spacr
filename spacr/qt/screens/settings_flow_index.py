@@ -1781,6 +1781,7 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'ops_profile_cell_cycle_method',
     'ops_profile_cell_state',
     'ops_profile_cells',
+    'ops_profile_clean_scope',
     'ops_profile_essential_axis_min_rho',
     'ops_profile_g1_sg2_split_log2',
     'ops_profile_gene_universe',

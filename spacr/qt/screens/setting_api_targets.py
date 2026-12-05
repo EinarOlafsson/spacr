@@ -1229,6 +1229,7 @@ SETTING_API_TARGETS = {
     'ops_profile_cell_cycle_method': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_profile_cell_state': ('spacr.ops_tvn', 'run_profile_phases', True),
     'ops_profile_cells': ('spacr.ops_tvn', 'profile_cell_tables', True),
+    'ops_profile_clean_scope': ('spacr.ops_tvn', 'profile_cell_tables', True),
     'ops_profile_essential_axis_min_rho': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_profile_g1_sg2_split_log2': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_profile_gene_universe': ('spacr.gene_measurement_compare', 'power_profile_rows', True),

@@ -1788,72 +1788,154 @@ def store_well_parts(project: Any, table: str = "cells", wells: Optional[Sequenc
     return chosen
 
 
-def stream_store_wells(source: Any, features: Sequence[str], scratch_dir: str, *,
+def _well_sources(source: Any, wells: Optional[Sequence[Any]], table: str) -> Dict[Tuple[str, str], List[str]]:
+    """``{(plate, well): [parquet paths]}`` of a store project or of a mapping, narrowed to ``wells``."""
+    if not isinstance(source, Mapping):
+        return store_well_parts(source, table, wells)
+    parts = {(str(k[0]), str(k[1])): list(v) for k, v in source.items()}
+    if wells is None:
+        return parts
+    keep = {tuple(map(str, w)) if isinstance(w, (tuple, list)) else str(w) for w in wells}
+    return {k: v for k, v in parts.items() if k in keep or k[1] in keep}
+
+
+def store_feature_columns(source: Any, *, table: str = "cells", wells: Optional[Sequence[Any]] = None
+                          ) -> List[str]:
+    """The float per-cell feature columns every well has, in the first well's order.
+
+    The columns of :func:`spacr.ops_engine._ph_feature_columns` (compartment-
+    prefixed, no positions or labels) whose Parquet type is floating, taken
+    from every part of every well; a column is kept when all parts of all
+    wells have it as a float, in the order of the first well's first part
+    (the order Paper's s13c script uses: the first well's columns, filtered to
+    those present in all wells).
+
+    :param source: a store project or ``{(plate, well): [parquet paths]}``.
+    :param table: the store table read when ``source`` is a project.
+    :param wells: the wells, as for :func:`store_well_parts`.
+    :returns: the column names.
+    :raises ValueError: when no well is found.
+    """
+    import pyarrow.parquet as pq
+    import pyarrow.types as types
+
+    from .ops_engine import _ph_feature_columns
+
+    parts = _well_sources(source, wells, table)
+    if not parts:
+        raise ValueError("store_feature_columns: no well to read")
+    order: Optional[List[str]] = None
+    common: Optional[set] = None
+    for paths in parts.values():
+        for path in paths:
+            schema = pq.ParquetFile(path).schema_arrow
+            floats = [f.name for f in schema if types.is_floating(f.type)]
+            names = _ph_feature_columns(floats)
+            if order is None:
+                order = names
+            common = set(names) if common is None else common & set(names)
+    return [c for c in (order or []) if c in (common or set())]
+
+
+def stream_store_wells(source: Any, features: Sequence[str], scratch_dir: Optional[str], *,
                        wells: Optional[Sequence[Any]] = None, table: str = "cells",
                        gene_column: str = "gene", guide_column: str = "sgRNA",
                        control_prefix: str = "nontargeting",
+                       keys: Optional[Mapping[Any, pd.DataFrame]] = None,
+                       key_columns: Sequence[str] = ("site", "label"),
                        row_filter: Optional[Callable[[pd.DataFrame], Any]] = None,
                        filter_columns: Sequence[str] = (), nonfinite_to_nan: bool = False,
                        row_block: int = STREAM_ROWS
-                       ) -> Tuple[List[np.memmap], List[pd.DataFrame], Dict[str, Any]]:
-    """Stream the cells of every well from Parquet into one float32 ``.npy`` memory map per well.
+                       ) -> Tuple[List[np.ndarray], List[pd.DataFrame], Dict[str, Any]]:
+    """Stream the cells of every well from Parquet into one float32 matrix per well.
 
-    THE loader of the out-of-core profile path (item 1159c): what
-    :func:`cells_to_profiles` reads with ``clean=True`` and a
-    ``scratch_dir``, and what :func:`profile_cell_tables` uses with
-    ``ops_profile_out_of_core``. Each well's parts are read ``row_block``
-    rows at a time (``pyarrow`` batches, buffered, so not even a large row
-    group is held whole), every feature column is cast to float32 (the
-    cast ``DataFrame.to_numpy(numpy.float32)`` makes: the same value) and
-    the rows are written straight into ``<scratch_dir>/well_<i>.npy``, its
-    pages released after every block. The working memory is ``row_block``
-    x features x about 12 bytes plus the cell labels, whatever the size of
-    the well: a well is never built in memory. Reading the same rows whole
-    (``spacr.store.read_frame`` and ``to_numpy(numpy.float32)``) gives the
-    same bytes, so the profiles are bit-identical
-    (tests/test_store_streaming_loader_1159c.py).
+    THE loader of the plate-wide-clean profile path (item 1159c), in memory
+    and out of core: what :func:`cells_to_profiles` reads with
+    ``clean=True``, and what :func:`profile_cell_tables` uses with
+    ``ops_profile_clean_scope='plate'``. Per well, two reads of its parts:
 
-    Two reads per part: the label columns first (``gene_column``,
-    ``guide_column`` and ``filter_columns``, narrow), which give the rows
-    kept and the size of the file, then the feature columns.
+    1. the narrow columns (``gene_column``, ``guide_column``,
+       ``filter_columns`` and, with ``keys``, ``key_columns``), a block of
+       rows at a time, kept for the whole well: they choose the cells and
+       their order (cell labels only, no features);
+    2. the feature columns, ``row_block`` rows at a time (``pyarrow``
+       batches, buffered, so not even a large row group is read whole),
+       cast to float32 (the cast ``DataFrame.to_numpy(numpy.float32)``
+       makes) and SCATTERED into the chosen cells' rows of the output; with
+       ``scratch_dir`` the output is ``<scratch_dir>/well_<i>.npy``, flushed
+       and its pages released after every block.
+
+    The cells are chosen in this order:
+
+    * ``keys`` (optional): per well a DataFrame of ``key_columns`` (for
+      example ``site`` and ``label`` of the genotype-matched cells); ONLY
+      those cells are returned, in the key frame's row order. Its other
+      columns (for example the gene and guide of the genotype join) are
+      carried into the labels and override the part's columns of the same
+      name. A key missing from the parts, or given twice, raises;
+    * ``row_filter`` (optional) is called ONCE per well with the chosen
+      cells' narrow columns (key-frame columns included, plus ``plate`` and
+      ``well`` when absent) and returns True for
+      the cells to keep, so it may use a statistic of the whole well (for
+      example ``lambda f: ~mitotic_calls(f, dna=..., area=...).to_numpy()``
+      with :func:`spacr.gene_measurement_compare.mitotic_calls`, which
+      normalises by ``well``).
+
+    The working memory is ``row_block`` x features x about 12 bytes plus
+    the narrow columns of one well, whatever the size of the well; with
+    ``scratch_dir`` no well's features are ever in memory. Reading the same
+    rows whole (``spacr.store.read_frame``, the same selection,
+    ``to_numpy(numpy.float32)``) gives the same bytes, so the profiles are
+    bit-identical (tests/test_store_streaming_loader_1159c.py).
 
     :param source: a spaCR store project (its registered parts of
         ``table``, :func:`store_well_parts`), or a mapping ``{(plate, well):
         [parquet paths]}`` (for example one ``raw_<well>.parquet`` cell
         table per well).
-    :param features: the feature columns, in the order of the matrix columns.
-    :param scratch_dir: the folder the ``.npy`` files are written to (created).
-        The files are the caller's to delete.
+    :param features: the feature columns, in the order of the matrix columns
+        (:func:`store_feature_columns` gives the float features every well has).
+    :param scratch_dir: the folder the ``.npy`` files are written to (created;
+        the files are the caller's to delete), or None for in-memory arrays.
     :param wells: the wells, as for :func:`store_well_parts`; None takes all.
     :param table: the store table read when ``source`` is a project.
     :param gene_column: the gene of each cell.
     :param guide_column: the guide (barcode) of each cell.
     :param control_prefix: genes starting with it are controls; their
         ``gene_symbol_0`` gets the guide appended (:func:`_label_controls`).
-    :param row_filter: called with each block's label columns (a
-        DataFrame), returns True for the rows to keep (for example
-        ``lambda f: ~f["mitotic"].to_numpy(bool)``, or a field or site); None keeps
-        every row.
-    :param filter_columns: further columns ``row_filter`` reads.
+    :param keys: ``{(plate, well) or well: DataFrame}`` of the cells to return, as above.
+    :param key_columns: the columns that identify a cell within a well.
+    :param row_filter: the whole-well filter, as above; None keeps every cell.
+    :param filter_columns: further part columns ``row_filter`` reads.
     :param nonfinite_to_nan: write infinite values as NaN (the cell-table
         filter of :func:`_profile_well` does).
     :param row_block: rows converted at a time.
-    :returns: ``(values, metas, record)``: one read-only float32 memory map
-        and one label table (``plate``, ``well``, ``gene_symbol_0``,
-        ``cell_barcode_0``, ``batch_values``) per well with any cell kept,
-        and ``record`` with ``wells``, ``cells`` (per well), ``features``,
-        ``paths`` and ``empty_wells`` (wells left out because no row was kept).
-    :raises ValueError: when a part lacks a feature or label column (all are
-        named), or no well has a cell.
+    :returns: ``(values, metas, record)``: one float32 matrix (a read-only
+        memory map with ``scratch_dir``) and one label table (``plate``,
+        ``well``, ``gene_symbol_0``, ``cell_barcode_0``, ``batch_values``
+        and the key frame's other columns) per well with any cell kept, and
+        ``record`` with ``wells``, ``cells`` (per well), ``features``,
+        ``paths`` and ``empty_wells`` (wells left out because no cell was kept).
+    :raises ValueError: when a part lacks a feature, label, filter or key
+        column (all are named), keys are missing (counted) or repeated, a
+        well of ``keys`` has no parts, or no well has a cell.
     """
     import pyarrow.parquet as pq
 
-    parts = (dict(source) if isinstance(source, Mapping) else store_well_parts(source, table, wells))
-    if isinstance(source, Mapping) and wells is not None:
-        keep_keys = {tuple(map(str, w)) if isinstance(w, (tuple, list)) else w for w in wells}
-        parts = {k: v for k, v in parts.items() if k in keep_keys or k[1] in keep_keys}
+    parts = _well_sources(source, wells, table)
     features = [str(c) for c in features]
-    labels = list(dict.fromkeys([gene_column, guide_column, *filter_columns]))
+    key_columns = [str(c) for c in key_columns]
+    chosen_keys: Dict[Tuple[str, str], pd.DataFrame] = {}
+    if keys is not None:
+        for want, frame in keys.items():
+            found = [k for k in parts if (k == tuple(map(str, want)) if isinstance(want, (tuple, list))
+                                          else k[1] == str(want))]
+            if len(found) != 1:
+                raise ValueError(f"stream_store_wells: keys for well {want!r} match {len(found)} wells of the source")
+            absent = [c for c in key_columns if c not in frame.columns]
+            if absent:
+                raise ValueError(f"stream_store_wells: the key frame of {want!r} has no column {absent}")
+            chosen_keys[found[0]] = frame.reset_index(drop=True)
+        parts = {k: v for k, v in parts.items() if k in chosen_keys}
     step = max(int(row_block), 1)
 
     def batches(path: str, columns: List[str]):
@@ -1861,60 +1943,99 @@ def stream_store_wells(source: Any, features: Sequence[str], scratch_dir: str, *
         handle = pq.ParquetFile(path, buffer_size=1 << 20, pre_buffer=False)
         return handle.iter_batches(batch_size=step, columns=columns, use_threads=False)
 
-    for paths in parts.values():
-        for path in paths:
-            have = set(pq.ParquetFile(path).schema_arrow.names)
-            missing = [c for c in labels + features if c not in have]
-            if missing:
-                raise ValueError(f"stream_store_wells: {path} has no column {missing[:10]}"
-                                 f"{' (and %d more)' % (len(missing) - 10) if len(missing) > 10 else ''}")
-    os.makedirs(scratch_dir, exist_ok=True)
-    values: List[np.memmap] = []
+    if scratch_dir is not None:
+        os.makedirs(scratch_dir, exist_ok=True)
+    values: List[np.ndarray] = []
     metas: List[pd.DataFrame] = []
     record: Dict[str, Any] = {"wells": [], "cells": [], "features": len(features), "paths": [],
                               "empty_wells": []}
     for (plate, well), paths in parts.items():
-        keeps, genes, guides = [], [], []
+        given = chosen_keys.get((plate, well))
+        carried = [c for c in (given.columns if given is not None else []) if c not in key_columns]
+        narrow = list(dict.fromkeys(
+            ([c for c in (gene_column, guide_column) if c not in carried])
+            + [c for c in filter_columns if c not in carried] + (key_columns if given is not None else [])))
         for path in paths:
-            for batch in batches(path, labels):
-                frame = batch.to_pandas()
-                keep = (np.ones(len(frame), bool) if row_filter is None
-                        else np.asarray(row_filter(frame), bool))
-                keeps.append(keep)
-                genes.append(frame[gene_column].astype(str).to_numpy()[keep])
-                guides.append(frame[guide_column].astype(str).to_numpy()[keep])
-        keep_all = np.concatenate(keeps) if keeps else np.zeros(0, bool)
-        n = int(keep_all.sum())
+            have = set(pq.ParquetFile(path).schema_arrow.names)
+            missing = [c for c in narrow + features if c not in have]
+            if missing:
+                raise ValueError(f"stream_store_wells: {path} has no column {missing[:10]}"
+                                 f"{' (and %d more)' % (len(missing) - 10) if len(missing) > 10 else ''}")
+        blocks = [batch.to_pandas() for path in paths for batch in batches(path, narrow)]
+        frame = (pd.concat(blocks, ignore_index=True) if blocks else pd.DataFrame(columns=narrow))
+        del blocks
+        rows_in = len(frame)
+        if given is not None:
+            frame["_row"] = np.arange(rows_in)
+            if frame.duplicated(key_columns).any():
+                raise ValueError(f"stream_store_wells: {plate} {well}: the parts repeat a key of {key_columns}")
+            if given.duplicated(key_columns).any():
+                raise ValueError(f"stream_store_wells: {plate} {well}: the key frame repeats "
+                                 f"{int(given.duplicated(key_columns).sum())} keys")
+            joined = given.merge(frame.drop(columns=[c for c in carried if c in frame]), on=key_columns,
+                                 how="left", sort=False, validate="one_to_one")
+            lost = int(joined["_row"].isna().sum())
+            if lost:
+                raise ValueError(f"stream_store_wells: {plate} {well}: {lost} of {len(given)} keys are not in "
+                                 f"the parts")
+            frame = joined
+            source_rows = joined.pop("_row").to_numpy(np.int64)
+        else:
+            source_rows = np.arange(rows_in)
+        if row_filter is not None:
+            for name, value in (("plate", plate), ("well", well)):
+                if name not in frame:
+                    frame[name] = str(value)
+            keep = np.asarray(row_filter(frame), bool)
+            frame, source_rows = frame[keep].reset_index(drop=True), source_rows[keep]
+        n = len(frame)
         if not n:
             record["empty_wells"].append([plate, well])
             continue
-        target = os.path.join(scratch_dir, f"well_{len(values):04d}.npy")
-        out = np.lib.format.open_memmap(target, mode="w+", dtype=np.float32, shape=(n, len(features)))
-        read, at = 0, 0
+        position = np.full(rows_in, -1, np.int64)
+        position[source_rows] = np.arange(n)
+        target = None if scratch_dir is None else os.path.join(scratch_dir, f"well_{len(values):04d}.npy")
+        out = (np.empty((n, len(features)), np.float32) if target is None else
+               np.lib.format.open_memmap(target, mode="w+", dtype=np.float32, shape=(n, len(features))))
+        read, written = 0, 0
         for path in paths:
             for batch in batches(path, features):
                 rows = batch.num_rows
+                where = position[read:read + rows]
+                read += rows
+                take = where >= 0
+                if not take.any():
+                    continue
                 block = np.empty((rows, len(features)), np.float32)
                 for j, name in enumerate(features):
                     block[:, j] = batch.column(name).to_numpy(zero_copy_only=False)
-                keep = keep_all[read:read + rows]
-                read += rows
-                if not keep.all():
-                    block = block[keep]
+                if not take.all():
+                    block = block[take]
                 if nonfinite_to_nan:
                     block[~np.isfinite(block)] = np.nan
-                out[at:at + len(block)] = block
-                at += len(block)
-                out.flush()
-                _drop_pages(out)
+                to = where[take]
+                if len(to) and int(to[-1]) - int(to[0]) == len(to) - 1 and bool((np.diff(to) == 1).all()):
+                    out[int(to[0]):int(to[-1]) + 1] = block
+                else:
+                    out[to] = block
+                written += len(block)
+                if target is not None:
+                    out.flush()
+                    _drop_pages(out)
                 del batch, block
-        if read != len(keep_all) or at != n:
+        if read != rows_in or written != n:
             raise ValueError(f"stream_store_wells: {plate} {well} changed while it was read")
-        del out
-        values.append(np.load(target, mmap_mode="r"))
-        metas.append(_label_controls(pd.DataFrame({
-            "plate": str(plate), "well": str(well), "gene_symbol_0": np.concatenate(genes),
-            "cell_barcode_0": np.concatenate(guides)}), str(control_prefix)))
+        if target is not None:
+            del out
+            out = np.load(target, mmap_mode="r")
+        values.append(out)
+        meta = pd.DataFrame({"plate": str(plate), "well": str(well),
+                             "gene_symbol_0": frame[gene_column].astype(str).to_numpy(),
+                             "cell_barcode_0": frame[guide_column].astype(str).to_numpy()})
+        for c in carried:
+            if c not in (gene_column, guide_column) and c not in meta:
+                meta[c] = frame[c].to_numpy()
+        metas.append(_label_controls(meta, str(control_prefix)))
         record["wells"].append([plate, well])
         record["cells"].append(n)
         record["paths"].append(target)
@@ -2820,20 +2941,23 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
         :func:`spacr.gene_measurement_compare.contrastive_weighting`) and
         ``ops_control_prefix``, ``ops_profile_guide_tvn`` with
         ``ops_profile_guide_tvn_whiten_epsilon`` (:func:`guide_tvn_options`),
-        and ``ops_profile_out_of_core`` with ``ops_profile_scratch_dir``
-        (items 1159 and 1159c: every well's cells of the state are streamed
-        from its table into a float32 ``.npy`` in a new folder under the
-        scratch folder by :func:`stream_store_wells`, never held whole,
-        then cleaned over ALL wells together (:func:`clean_cell_features`,
-        rule ``'s13c'``: columns with 5 % or more missing over the plate
-        dropped, the plate median filled in, constant columns dropped)
-        instead of the per-well filter of the in-memory run, and profiled
-        by the out-of-core path of :func:`cells_to_profiles` with its
-        embedding memory-mapped in the same folder; the folder is deleted
-        at the end. A recipe or state that needs each well whole (``knn``
-        impute, ``lof``, a classifier state, nuisance covariates) keeps the
-        per-well loader. ``info["mode"]`` and ``info["loader"]``
-        (``'streamed'`` or ``'per_well'``) say which ran).
+        ``ops_profile_clean_scope`` (item 1159c; :data:`CLEAN_SCOPES`):
+        ``'well'`` (the default) filters and imputes every well on its own
+        cells (:func:`_profile_well`); ``'plate'`` reads every well's cells
+        of the state with :func:`stream_store_wells` and cleans them over ALL
+        wells together (:func:`clean_cell_features`, rule ``'s13c'``:
+        columns with 5 % or more missing over the plate dropped, the plate
+        median filled in, constant columns dropped), the recipe of Paper's
+        s13c script; ``'plate'`` refuses ``knn`` impute, ``lof``, a
+        classifier state and nuisance covariates. And
+        ``ops_profile_out_of_core`` with ``ops_profile_scratch_dir`` (item
+        1159): the same scope runs with the wells as float32 ``.npy`` files
+        in a new folder under the scratch folder (``'well'``: one well in
+        memory at a time; ``'plate'``: streamed, never a whole well) and the
+        embedding memory-mapped there, deleted at the end. The switch never
+        changes the profiles: each scope is bit-identical in memory and out
+        of core. ``info["mode"]``, ``info["loader"]`` (``'per_well'`` or
+        ``'streamed'``) and ``info["clean_scope"]`` say what ran.
         Shrinkage and weighting run on every gene before the active-gene
         filter, as in the aggregate phase.
     :param report: called with progress lines.
@@ -2883,7 +3007,12 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
         if root:
             os.makedirs(str(root), exist_ok=True)
         scratch = tempfile.mkdtemp(prefix="spacr_profile_wells_", dir=root)
-    streamed = out_of_core and _streams(recipe, state, kinds)
+    scope = clean_scope(settings.get("ops_profile_clean_scope"))
+    streamed = scope == "plate"
+    if streamed and not _streams(recipe, state, kinds):
+        raise ValueError("ops_profile_clean_scope 'plate' cleans every well's raw features together, which "
+                         "knn impute, lof, a classifier cell state and nuisance covariates cannot follow (each "
+                         "needs its well whole and filtered first); use ops_profile_clean_scope 'well'")
     try:
         metas, values, columns, control_guides = [], [], None, set()
         for plate, well, path in tables:
@@ -2911,9 +3040,6 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
             columns = list(features)
             for (plate, well), n in zip(loaded["wells"], loaded["cells"]):
                 say(f"profile: {plate} {well}: {n} {state}{' ' + phase if phase else ''} cells (streamed)")
-        elif out_of_core:
-            say("profile: out of core with the per-well loader (the recipe or state needs each well whole: "
-                "knn impute, lof, a classifier state or nuisance covariates)")
         timing["load_and_filter_s"] = round(time.time() - started, 1)
         removed = removed_timing = None
         if kinds:
@@ -2956,7 +3082,7 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
     kept_cells = made.pop("kept_cells")
     info = {"kept_cells": kept_cells} if kept_cells is not None else {}
     info.update({**made, "features": len(made["clean"]["columns_kept"]) if streamed else len(columns),
-                 "loader": "streamed" if streamed else "per_well", "recipe": recipe,
+                 "loader": "streamed" if streamed else "per_well", "clean_scope": scope, "recipe": recipe,
                  "tvn_whiten_epsilon": epsilon, "runtime": timing, **adjusted})
     if phase:
         info["phase_filter"] = {"phase": phase, "cells": int(sum(len(m) for m in metas)),
@@ -2964,19 +3090,37 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
     return genes, guides, info
 
 
-def _streams(recipe: Mapping[str, Any], state: str, kinds: Sequence[str]) -> bool:
-    """Whether :func:`profile_cell_tables` out of core loads with :func:`stream_store_wells`.
+#: Where :func:`profile_cell_tables` cleans the features (``ops_profile_clean_scope``), the
+#: first being the default.
+CLEAN_SCOPES = ("well", "plate")
 
-    It does unless a step needs each well whole: the ``knn`` impute, the
-    ``lof`` filter, a classifier cell state (normalised by the well) or
-    nuisance covariates (regressed before the clean).
+
+def clean_scope(value: Any) -> str:
+    """The checked ``ops_profile_clean_scope``: ``'well'`` (None or empty) or ``'plate'``.
+
+    :param value: the setting's value.
+    :returns: ``'well'`` or ``'plate'``.
+    :raises ValueError: for any other value.
+    """
+    chosen = str(value or CLEAN_SCOPES[0]).strip().lower()
+    if chosen not in CLEAN_SCOPES:
+        raise ValueError(f"ops_profile_clean_scope must be one of {list(CLEAN_SCOPES)}; got {value!r}")
+    return chosen
+
+
+def _streams(recipe: Mapping[str, Any], state: str, kinds: Sequence[str]) -> bool:
+    """Whether the plate-wide clean (:func:`stream_store_wells` then ``clean=True``) can run.
+
+    Not when a step needs each well whole and filtered first: the ``knn``
+    impute, the ``lof`` filter, a classifier cell state (normalised by the
+    well) or nuisance covariates (regressed before the clean).
     """
     return (recipe["impute"] == "median" and not recipe["lof"] and not kinds
             and state in ("interphase_rule", "all"))
 
 
 def _stream_keep(frame: pd.DataFrame, *, state: str, phase: Optional[str]) -> np.ndarray:
-    """The rows of one streamed block in ``state`` (and ``phase``), as :func:`_profile_well` keeps them."""
+    """The cells of one well in ``state`` (and ``phase``), as :func:`_profile_well` keeps them."""
     keep = _state_keep(frame, state, None)
     if phase:
         keep = keep & (frame["cell_cycle_stage"].astype(str).to_numpy() == phase)
