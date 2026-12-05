@@ -138,7 +138,13 @@ shape and keys but not bit for bit: max |diff| 1.19e-6 genes, 1.85e-5 guides. Se
         (A) out of core vs in memory at the same SHA: max diff 0, md5 equal (genes and guides);
         (B) in memory now vs ops_tvn at 1577c40aea (git show, temp import) on the same cleaned wells:
             max diff 0, md5 equal.
-  full 3 x 300k x 1,500 via sched P3: FULL_REPRO_PLACEHOLDER
+  full 3 x 300k x 1,500 (sched 5955 P2, 2026-12-05, ws-1159b at a05701a453; 292 PCs, 1,496 columns kept,
+        2 missing + 2 constant dropped; clean auto: in memory 530 wide / 3 passes, out of core 750 / 2):
+        (A) out of core vs in memory: genes and guides max diff 0, md5 equal
+            (genes b8d6746105efc4612a7435f4de7dfe9f, guides 00faa524fc1d5a9863e5488e156534d7);
+        (B) in memory now vs ops_tvn at 1577c40aea on the same cleaned wells: max diff 0, md5 equal.
+        maxrss: in memory 10.67 GB, out of core 5.79 GB, 1577c40aea in memory 8.11 GB.
+        Results: /media/carruthers/mnt2/spacr/evidence/oocore_1159b/full_results.txt
   So neither the out-of-core path nor spaCR's in-memory drift since 1577c40aea explains Paper's diff. What
   is left differs between his two runs, not between the two code paths: the CLEAN (s13c's own clean vs
   clean_cell_features: compare the cleaned per-well matrices' md5 directly) and the BLAS/LAPACK thread count

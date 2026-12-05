@@ -1,0 +1,123 @@
+================================================================================
+THE OUT-OF-CORE PROFILE PATH STREAMS ITS WELLS FROM THE STORE, AND ITS MEMORY NO LONGER GROWS WITH CELLS
+================================================================================
+
+Lifecycle: new
+Status:    done (alpha, under 1159; built 2026-12-05 on branch ws-1159c from nightly a05701a453)
+Requested: 2026-12-05 (P2). A) "Paper's own loader built each well's ~7 GB float32 matrix in RAM before the
+           memmap. spaCR should own this (one implementation)": stream spacr.store parts into per-well float32
+           .npy memmaps with peak RAM independent of well size; default input of profile_cell_tables with
+           ops_profile_out_of_core. B) "Find the ~13 GB": Paper's real runs peak 22.7-23.8 GB (1.66 M cells,
+           clean_memory_gb 20) and 31.9 GB (2.19 M cells, clean_memory_gb 10), growing with cells.
+Owner:     WS "spacr work"
+
+--------------------------------------------------------------------------------
+WHAT THE STATE IS
+--------------------------------------------------------------------------------
+
+A) BUILT (spacr/ops_tvn.py)
+  store_well_parts(project, table="cells", wells=None) -> {(plate, well): [part paths]}, the store's registered
+        Parquet parts in the store's own view order (plate, well, path).
+  stream_store_wells(source, features, scratch_dir, *, wells, table, gene_column="gene", guide_column="sgRNA",
+                     control_prefix, row_filter, filter_columns, nonfinite_to_nan=False, row_block=8192)
+        -> (values: read-only float32 memmaps <scratch_dir>/well_<i>.npy, metas, record)
+        source = a store project or {(plate, well): [parquet paths]} (e.g. raw_<well>.parquet). Two reads per part:
+        labels (+ filter columns) first -> rows kept and the size; then the feature columns, 8,192 rows at a time
+        (pyarrow iter_batches, buffered, pre_buffer off, so a big row group is never read whole), cast to
+        float32 by numpy assignment (the cast DataFrame.to_numpy(float32) makes), written into the memmap,
+        flushed and pages released. Working memory = row_block x features x ~12 B (+ labels).
+        A missing feature/label column raises ValueError naming it; a well with no kept row is left out
+        (record["empty_wells"]).
+  _label_controls(meta, prefix): THE one place a profile loader finishes the labels (batch_values = plate_well,
+        control genes get _<guide>); _profile_well now calls it too.
+  profile_cell_tables + ops_profile_out_of_core: the cell tables are streamed by stream_store_wells (state
+        interphase_rule/all and ops_profile_phase_filter applied per block, inf -> NaN), then
+        cells_to_profiles(clean=True) cleans over the WHOLE plate (s13c rule) instead of the per-well filter.
+        knn impute, lof, classifier states and nuisance covariates need each well whole and keep the per-well
+        loader (report line says so). info["loader"] = 'streamed' | 'per_well'. Setting text updated
+        (ops_settings.py; docs/source/_generated/settings_flow.rst regenerated). No new settings.
+  Paper's call (replaces his own loader):
+        values, metas, rec = ops_tvn.stream_store_wells(project, features, "<scratch>/wells",
+                                 wells=[("A", "A1"), ("A", "A2"), ("A", "A3")], gene_column=..., guide_column=...,
+                                 row_filter=lambda f: ~f["mitotic"].to_numpy(bool), filter_columns=["mitotic"])
+        genes, guides, info = ops_tvn.cells_to_profiles(values, metas, ops_tvn.profile_recipe(RECIPE),
+                                 whiten_epsilon=0.0, control_guides=ntg, min_cells=10, clean=True,
+                                 clean_memory_gb=10, scratch_dir="<scratch>")   # scratch_dir: embedding on disk
+
+  Pilot (evidence/oocore_1159c/loader_pilot.py, 3-well store, 2 parts per well, 500 features, 6 % mitotic
+  dropped; in RAM = spacr.store.read_frame per well + to_numpy(float32)):
+        cells    loader   loader peak RssAnon   whole-run maxrss   genes / guides md5
+        40,784   in RAM   0.66 GB               1.24 GB            c8417f8f... / 37f19025...
+        40,784   stream   0.18 GB               0.83 GB            identical
+        163,173  in RAM   2.10 GB               2.54 GB            ce1578c1... / f081f776...
+        163,173  stream   0.22 GB               1.04 GB            identical
+  4x the cells: the streamed loader +0.04 GB (labels), the in-RAM loader +1.44 GB.
+
+B) THE ~13 GB (evidence/oocore_1159c/phase_bench.py; PHASE_HOOK marks phases, a thread samples RssAnon/RssFile
+  of /proc/self/status every 20 ms; sched 5954 P2, 1 thread; 3 wells x 300k and x 600k cells x 1,500 columns,
+  579 PCs, clean_memory_gb 2, scratch_dir set; "before" = nightly a05701a453 + phase hooks only)
+        peak per phase, GB (anon / file)      0.9 M before   0.9 M after   1.8 M before   1.8 M after
+        clean_missing                          0.58/0.43      0.31/0.19     0.64/0.43      0.35/0.19
+        clean_blocks                           2.13/1.74      1.48/0.19     2.17/3.41      1.53/0.19
+        clean_write                            1.31/0.43      0.58/0.19     1.37/0.43      0.63/0.19
+        pca_fit (100k sample)                  2.45/1.35      2.49/1.35     2.49/1.72      2.53/1.75
+        projection                             0.64/0.37      0.65/0.37     0.68/0.33      0.68/0.37
+        tvn_scale / rotation_fit / rotate      0.48/1.14      0.48/0.20     0.63/2.10      0.63/0.20
+        tvn_coral                              0.84/1.14      0.84/0.20     0.90/2.10      0.93/0.20
+        aggregate                              0.57/0.15      0.57/0.15     0.91/0.17      0.93/0.21
+        maxrss (VmHWM)                         3.11           3.13          4.70           3.17
+  Same genes/guides md5 before and after at both sizes (0.9 M c26127b6.../d8a06250..., 1.8 M
+  219aa04f.../b5f96b57...), and on 3 x 100k (c11f0f4d.../187a5973...).
+  WHAT IT WAS (all three scale with cells; maxrss counts the file-backed ones):
+    1. clean_blocks read each well's column block as np.array(memmap[:, lo:hi]): on a row-major .npy that
+       maps EVERY page of the well's file before the release -> RssFile = one whole well's features
+       (here 1.74 -> 3.41 GB; Paper 0.55-0.73 M cells x 2,745 x 4 B = 6-8 GB per well).
+    2. clean_blocks held a list of every well's block AND the np.vstack of it: 2x the block (8 B/value), plus
+       a raw + fancy-indexed copy of the current well's block (Paper at clean_memory_gb 20: ~18 GB + ~6 GB).
+    3. tvn_on_controls(block=) took x[control] / x[reference] as one fancy index of the on-disk embedding: fault-
+       around maps most pages -> RssFile ~half the embedding (here 1.14 -> 2.10 GB; Paper 2.19 M x 1,216 x 4 B
+       = 10.6 GB embedding -> ~5 GB).
+    4. (configuration, not a bug) WITHOUT scratch_dir the embedding is anonymous: cells x PCs x 4 B
+       (noscratch runs: labels phase anon 2.19 -> 4.18 GB; Paper 8 GB at 1.66 M, 10.6 GB at 2.19 M).
+    1+2 give Paper's 1.66 M peak (~18 + 6 = 24 GB vs 22.7-23.8). For 2.19 M at clean_memory_gb 10 (clean
+    ~9 + 8 GB well file) 31.9 GB needs 3 and/or 4 on top: Paper should confirm he passes scratch_dir.
+  FIXED (exact, bit-identical):
+    * _stack_columns: the column block is filled straight into ONE preallocated array a bounded read at a
+      time (<= CLEAN_READ_BYTES 128 MB, pages released): no list, no whole-well read. Steps 1 and 3 of the
+      clean read at most CLEAN_READ_BYTES of rows at a time too.
+    * _masked_rows: tvn_on_controls(block=) gathers control/reference rows a block at a time, releasing pages.
+  WHAT REMAINS (cell-independent, or by configuration):
+    * the PCA fit on the 100,000-cell sample (here 2.5 GB anon at 1,500 columns; ~4-5 GB at 2,701) is now the
+      peak of the whole run after the clean;
+    * the clean's stacked block: ~5 B per cell and column (budgeted at CLEAN_BYTES_PER_VALUE = 9, kept so
+      column_block/passes stay as before; lowering it to 5 would halve the passes, not the result);
+    * labels ~0.2-0.3 kB/cell (0.72 GB at 1.8 M);
+    * the embedding when scratch_dir is None (cells x PCs x 4 B) -> always pass scratch_dir on a big plate.
+    * Expected for Paper (2.19 M, 2,701 columns, scratch_dir, clean_memory_gb 10): ~6-10 GB clean, ~5 GB PCA fit;
+      peak ~max(clean_memory_gb x 5/9 + 1, ~6) GB anonymous, file-backed resident < 0.5 GB.
+
+1159b full repro (filled in 1159_out_of_core_cells_to_profiles.txt): identity holds at 3 x 300k x 1,500.
+
+--------------------------------------------------------------------------------
+HOW TO KNOW IT WORKED
+--------------------------------------------------------------------------------
+
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 python -m pytest -q -n 2 \
+  tests/test_store_streaming_loader_1159c.py tests/test_out_of_core_profiles_1159.py tests/test_ops_tvn.py \
+  tests/test_tvn_memory_1142.py
+tests/test_store_streaming_loader_1159c.py: streamed wells == read_frame wells byte for byte; profiles md5-
+identical to the in-RAM loader; missing column named; profile_cell_tables streams the cell tables and equals the
+same rows cleaned in memory; anonymous memory 24k vs 120k-cell well flat (15.6 vs 19.8 MB; the well is 183 MB).
+
+--------------------------------------------------------------------------------
+DELIBERATELY NOT DONE
+--------------------------------------------------------------------------------
+
+* The per-well filter of the in-memory profile_cell_tables (per-well 5 % column drop, 1 % cell drop, per-well
+  median) is not reproduced streaming: out of core now cleans over the plate (Paper's s13c recipe). So
+  ops_profile_out_of_core no longer gives the in-memory profile_cell_tables output; it gives the in-memory
+  clean=True output (tested).
+* No setting for clean_memory_gb in profile_cell_tables (None = half of MemAvailable - 8 GB); Python callers pass it.
+* Help/API index and i18n catalogs not regenerated (translations on hold since 2026-11-24).
+* tests/test_one_implementation_per_operation.py fails on nightly already (spacr/ops_engine.py parquet_write
+  7 vs 4), unrelated to this item.
