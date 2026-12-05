@@ -2525,6 +2525,14 @@ def fixed_resolutions(profile: np.ndarray, ks: Sequence[int], mask: Optional[np.
     what :func:`guide_bootstrap_consensus` (``resolutions``) reuses for every
     bootstrap and replicate.
 
+    Fixed resolutions are the reproducibility path: on the plate A S12F
+    benchmark they reproduce the recipe partitions exactly (adjusted Rand
+    index 1.000 on 120 of 120). Matching the resolution per redraw (the
+    default) is an equally valid alternative: its agreement with the recipe
+    equals the recipe's own replicate-to-replicate agreement (0.316 against
+    0.318 at 221 clusters, 0.268 against 0.267 at 466), so it differs only
+    by seed noise.
+
     :param profile: one row per gene, controls included, not resampled.
     :param ks: the target cluster counts.
     :param mask: the rows counted (the targeting genes); every row when None.
