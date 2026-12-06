@@ -6,18 +6,31 @@ of 70.1 MB. ``tifffile`` only warned, and segmentation carried on with partial
 images. This module is the one place both modules (OPS and Make Masks) ask
 whether a raw file can be trusted: :func:`check_raw_files` before a run, and
 :func:`strict_tiff_read` around the read itself.
+
+Item 1184 adds the copy that is full size but cut short inside: a download
+tool that pre-allocates the file leaves the part it never wrote as zeros, so
+the TIFF opens cleanly with every page, and only a plane whose last rows are
+all exactly zero gives it away (:func:`zero_tails_in_array` on pixels already
+read, :func:`scan_zero_tails` streaming page by page, and ``spacr check-raw
+<folder> [--recursive] [--jobs N] [--report out.csv]`` (:func:`check_raw_main`)
+over a whole folder).
 """
 from __future__ import annotations
 
+import argparse
+import csv
 import logging
+import math
 import os
 import re
 import statistics
+import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable, Iterator, List, Optional, Sequence
+from typing import Any, Callable, Iterable, Iterator, List, Optional, Sequence, Tuple
 
 #: Suffixes of sibling files that mark a download that did not finish.
 PARTIAL_MARKERS = (".lftp-pget-status", ".part", ".crdownload", ".aria2", ".download")
@@ -39,7 +52,8 @@ class Problem:
     """One raw file that cannot be trusted.
 
     :param path: the file.
-    :param kind: ``"partial_marker"``, ``"size_outlier"`` or ``"unreadable"``.
+    :param kind: ``"partial_marker"``, ``"size_outlier"``, ``"unreadable"`` or
+        ``"zero_tail"`` (item 1184).
     :param detail: a one-line explanation.
     """
 
@@ -50,6 +64,232 @@ class Problem:
 
 class RawIntegrityError(ValueError):
     """Raised when raw files are truncated, partial or unreadable."""
+
+
+#: Fewest all-zero rows at the end of a plane that mark it cut short (item 1184).
+ZERO_TAIL_MIN_ROWS = 16
+
+#: Smallest share of the rows of a plane an all-zero tail must cover (item 1184).
+ZERO_TAIL_MIN_FRACTION = 0.01
+
+ZERO_TAIL_HINT = "re-download this tile and run again"
+
+
+def zero_tail_threshold(height: int) -> int:
+    """The fewest all-zero end rows that make a plane of ``height`` rows cut short.
+
+    A camera never writes a whole row of exact zeros (its offset keeps every
+    pixel above 0), even in a dark field; a copy cut short leaves the rest of
+    a pre-allocated file as zeros, hundreds to thousands of rows. 16 rows, or
+    1 % of the plane when that is more, keeps a few black border rows of a
+    cropped or shifted image from counting, and is still far below the
+    smallest cut seen (21 % of a 2,960-row plane).
+
+    :param height: rows in the plane.
+    :returns: ``max(16, ceil(0.01 * height))``.
+    """
+    return max(ZERO_TAIL_MIN_ROWS, int(math.ceil(ZERO_TAIL_MIN_FRACTION * int(height))))
+
+
+@dataclass(frozen=True)
+class ZeroTail:
+    """One plane whose last rows are all exactly zero.
+
+    :param plane: the plane (page) index, from 0.
+    :param first_row: the first all-zero row, from 0.
+    :param last_row: the last row of the plane.
+    :param height: rows in the plane.
+    """
+
+    plane: int
+    first_row: int
+    last_row: int
+    height: int
+
+    def describe(self) -> str:
+        """``plane P rows A-B of H are all zero``."""
+        return (f"plane {self.plane} rows {self.first_row}-{self.last_row} of "
+                f"{self.height} are all zero")
+
+
+@dataclass(frozen=True)
+class ZeroTailScan:
+    """What :func:`scan_zero_tails` found in one file.
+
+    :param planes: planes read.
+    :param tails: the planes cut short; empty when the file is whole.
+    :param all_zero: True when every pixel of every plane is 0 (an empty
+        tile, not refused, but worth a look).
+    """
+
+    planes: int
+    tails: tuple
+    all_zero: bool
+
+
+class _ZeroTailJudge:
+    """THE rule of item 1184, fed the row flags of one plane at a time.
+
+    A plane is cut short when it ends in at least :func:`zero_tail_threshold`
+    rows that are all exactly zero AND some plane of the same file holds a
+    non-zero pixel. A file that is zero everywhere is reported as
+    ``all_zero`` instead, never as cut short.
+    """
+
+    def __init__(self) -> None:
+        """Start with no planes seen."""
+        self.planes = 0
+        self.any_nonzero = False
+        self._tails: List[ZeroTail] = []
+
+    def add(self, row_nonzero) -> None:
+        """Take the per-row "holds a non-zero pixel" flags of one plane.
+
+        :param row_nonzero: 1-D boolean array, one entry per row.
+        """
+        import numpy as np
+
+        flags = np.asarray(row_nonzero, dtype=bool).ravel()
+        height = int(flags.size)
+        plane = self.planes
+        self.planes += 1
+        if not height:
+            return
+        hits = np.flatnonzero(flags)
+        if hits.size:
+            self.any_nonzero = True
+        first_zero = int(hits[-1]) + 1 if hits.size else 0
+        if height - first_zero >= zero_tail_threshold(height):
+            self._tails.append(ZeroTail(plane, first_zero, height - 1, height))
+
+    def result(self) -> ZeroTailScan:
+        """The verdict over every plane added."""
+        tails = tuple(self._tails) if self.any_nonzero else ()
+        return ZeroTailScan(self.planes, tails, self.planes > 0 and not self.any_nonzero)
+
+
+def _row_flags(plane, y_axis: int = 0):
+    """Per-row "holds a non-zero pixel" flags of one plane, ``y_axis`` its rows."""
+    import numpy as np
+
+    plane = np.moveaxis(np.asarray(plane), y_axis, 0)
+    return plane.reshape(plane.shape[0], -1).any(axis=1)
+
+
+def _planes_yx(array, axes: str = ""):
+    """``array`` as a sequence of (Y, X) planes, without copying the pixels.
+
+    :param array: an image read from a raw file.
+    :param axes: its axis letters (the series axes from tifffile) when known; the
+        rows are the ``Y`` axis and the columns everything after it. Without
+        them the last two axes are taken as Y and X, except a 3-D array whose
+        last axis has 3 or 4 entries, which is read as colour samples (YXS).
+    :returns: ``(planes, y_axis)`` where ``planes`` iterates the planes.
+    """
+    import numpy as np
+
+    array = np.asarray(array)
+    if array.ndim < 2:
+        return [], 0
+    letters = str(axes or "").upper()
+    if len(letters) == array.ndim and "Y" in letters and "X" in letters:
+        y, x = letters.index("Y"), letters.index("X")
+        moved = np.moveaxis(array, (y, x), (-2, -1))
+    elif array.ndim == 3 and array.shape[-1] in (3, 4) and array.shape[0] > 4:
+        moved = np.moveaxis(array, -1, 0)
+    else:
+        moved = array
+    flat = moved.reshape((-1,) + moved.shape[-2:])
+    return (flat[i] for i in range(flat.shape[0])), 0
+
+
+def zero_tails_in_array(array, axes: str = "") -> ZeroTailScan:
+    """The item 1184 check on pixels already in memory (the path the readers take).
+
+    :param array: the image as read.
+    :param axes: its axis letters when known (see :func:`_planes_yx`).
+    :returns: the scan; planes are counted in the order of the
+        non-image axes of the array, flattened.
+    """
+    judge = _ZeroTailJudge()
+    planes, y_axis = _planes_yx(array, axes)
+    for plane in planes:
+        judge.add(_row_flags(plane, y_axis))
+    return judge.result()
+
+
+def zero_tail_message(path: str, tails: Sequence[ZeroTail]) -> str:
+    """The one-line refusal for a file cut short: file, planes, rows and the fix.
+
+    :param path: the file.
+    :param tails: its planes cut short (:class:`ZeroTail`).
+    :returns: the message, ending in "re-download this tile and run again".
+    """
+    parts = "; ".join(t.describe() for t in tails)
+    return (f"{path}: {parts} (a copy cut short and padded with zeros); "
+            f"{ZERO_TAIL_HINT}")
+
+
+def refuse_zero_tail(path: str, array, axes: str = "") -> None:
+    """Raise when an image just read ends in an all-zero tail on some plane (item 1184).
+
+    Costs one pass over pixels the caller already holds, one plane at a time.
+
+    :param path: the file the pixels came from, named in the error.
+    :param array: the pixels.
+    :param axes: the axis letters when known.
+    :raises RawIntegrityError: naming the file, plane and rows, and saying
+        "re-download this tile".
+    """
+    scan = zero_tails_in_array(array, axes)
+    if scan.tails:
+        raise RawIntegrityError(zero_tail_message(str(path), scan.tails))
+
+
+def _stream_zero_tails(path: str) -> ZeroTailScan:
+    """Read ``path`` one page at a time and judge every page (no strict wrapper)."""
+    from .tiff_io import iter_page_arrays
+
+    judge = _ZeroTailJudge()
+    for page, axes in iter_page_arrays(path):
+        planes, y_axis = _planes_yx(page, axes)
+        for plane in planes:
+            judge.add(_row_flags(plane, y_axis))
+    return judge.result()
+
+
+_SCAN_CACHE: dict = {}
+_SCAN_CACHE_LIMIT = 100_000
+_scan_lock = threading.Lock()
+
+
+def scan_zero_tails(path: str) -> ZeroTailScan:
+    """The item 1184 check streamed page by page, cached by size and modification time.
+
+    Holds one decoded page at a time (one plane of a multi-page TIFF or
+    OME-TIFF, or the samples of one planar page, each judged as a plane),
+    never the whole tile. TIFF, OME-TIFF and BigTIFF only; ND2 and
+    other formats have no cheap per-page read here and are checked only when
+    a reader has the pixels (:func:`refuse_zero_tail`).
+
+    :param path: the TIFF.
+    :returns: the scan; a file unchanged since its last scan is not read again.
+    :raises Exception: whatever ``tifffile`` raises on a damaged file (wrap in
+        :func:`strict_tiff_read` to turn that into :class:`RawIntegrityError`).
+    """
+    path = str(path)
+    stat = os.stat(path)
+    key = (os.path.abspath(path), stat.st_size, stat.st_mtime_ns)
+    with _scan_lock:
+        hit = _SCAN_CACHE.get(key)
+    if hit is not None:
+        return hit
+    scan = _stream_zero_tails(path)
+    with _scan_lock:
+        if len(_SCAN_CACHE) >= _SCAN_CACHE_LIMIT:
+            _SCAN_CACHE.clear()
+        _SCAN_CACHE[key] = scan
+    return scan
 
 
 def _default_key(path: str) -> str:
@@ -130,15 +370,27 @@ def strict_tiff_read(path: str, read: Callable[[], Any]) -> Any:
     return value
 
 
-def _deep_problem(path: str) -> Optional[str]:
-    """Why a full page read of ``path`` fails, or None."""
-    from .tiff_io import read_every_page
+def deep_problems(path: str) -> List[Problem]:
+    """Read every page of one TIFF once: fails to read, or cut short (items 1140, 1184).
 
+    One streamed pass (:func:`scan_zero_tails`) both decodes every page,
+    which a damaged file fails or warns on, and judges the last rows of each page.
+
+    :param path: the TIFF.
+    :returns: ``[]`` when the file is whole; otherwise one :class:`Problem`
+        of kind ``"unreadable"`` or ``"zero_tail"``. A file zero everywhere is
+        not a problem here (``spacr check-raw`` lists it as ``all_zero``).
+    """
+    path = str(path)
     try:
-        strict_tiff_read(path, lambda: read_every_page(path))
+        scan = strict_tiff_read(path, lambda: scan_zero_tails(path))
     except RawIntegrityError as caught:
-        return str(caught)
-    return None
+        return [Problem(path, "unreadable", str(caught))]
+    if scan.tails:
+        return [Problem(path, "zero_tail",
+                        "; ".join(t.describe() for t in scan.tails)
+                        + f" (a copy cut short and padded with zeros); {ZERO_TAIL_HINT}")]
+    return []
 
 
 def _structure_problem(path: str) -> Optional[str]:
@@ -175,16 +427,31 @@ def check_raw_files(paths: Iterable[str], *,
     :param paths: the raw files.
     :param group_key: maps a path to its group (same channel or name
         pattern); the default is the file name with digits stripped.
-    :param deep: also read every page of every TIFF and flag the file when
-        the read fails or ``tifffile`` warns (slow; reads all pixels).
+    :param deep: also read every page of every TIFF, one page at a time,
+        and flag the file when the read fails, ``tifffile`` warns or a plane
+        ends in an all-zero tail (slow; reads all pixels once).
     :returns: the problems, empty when every file passes. A file is flagged
         when a sibling ``*.lftp-pget-status``, ``*.part``, ``*.crdownload``,
         ``*.aria2`` or ``*.download`` exists, when its size is below 50 % of
         the median of its group (groups of 5 or more only) AND its TIFF
         layout confirms it is cut short (:func:`_structure_problem`; a small
         but complete compressed TIFF passes), or, with ``deep``, when
-        reading it fails.
+        reading it fails or, item 1184, when a plane ends in an all-zero
+        tail (:func:`deep_problems`; kind ``"zero_tail"``).
     """
+    files = [str(p) for p in paths]
+    problems, flagged = _shallow_problems(files, group_key)
+    if deep:
+        for path in files:
+            if path in flagged or not path.lower().endswith(RAW_SUFFIXES):
+                continue
+            problems.extend(deep_problems(path))
+    return problems
+
+
+def _shallow_problems(paths: Iterable[str],
+                      group_key: Optional[Callable[[str], Any]] = None):
+    """Markers and size outliers, no pixels read: ``(problems, flagged paths)``."""
     key = group_key or _default_key
     files = [str(p) for p in paths]
     problems: List[Problem] = []
@@ -217,14 +484,7 @@ def check_raw_files(paths: Iterable[str], *,
                     path, "size_outlier",
                     f"{size:,} bytes where the median of {len(members)} like files is "
                     f"{int(median):,}"))
-    if deep:
-        for path in files:
-            if path in flagged or not path.lower().endswith(RAW_SUFFIXES):
-                continue
-            detail = _deep_problem(path)
-            if detail:
-                problems.append(Problem(path, "unreadable", detail))
-    return problems
+    return problems, flagged
 
 
 def raise_for_problems(problems: Sequence[Problem]) -> None:
@@ -358,3 +618,108 @@ def _clock_text(seconds: float) -> str:
     """``seconds`` as ``H:MM:SS``."""
     whole = int(round(seconds))
     return f"{whole // 3600}:{whole % 3600 // 60:02d}:{whole % 60:02d}"
+
+
+# ---------------------------------------------------------------------------
+# ``spacr check-raw`` (item 1184): the same checks over a folder, streamed.
+# ---------------------------------------------------------------------------
+
+CHECK_RAW_REPORT_COLUMNS = ("path", "kind", "detail")
+
+
+def build_check_raw_parser() -> argparse.ArgumentParser:
+    """Build the ``spacr check-raw`` argument parser.
+
+    :returns: the parser.
+    """
+    parser = argparse.ArgumentParser(
+        prog="spacr check-raw",
+        description="Scan raw TIFF tiles for partial downloads and copies cut short "
+                    "(an all-zero tail on a plane). Exits 1 when any tile is bad.")
+    parser.add_argument("folder", help="Folder holding the raw tiles.")
+    parser.add_argument("--recursive", action="store_true",
+                        help="Also scan subfolders.")
+    parser.add_argument("--jobs", type=int, default=1,
+                        help="Files read at the same time (default 1).")
+    parser.add_argument("--report", default=None,
+                        help="Write every finding to this CSV (path, kind, detail).")
+    return parser
+
+
+def _scan_one(path: str) -> List[Tuple[str, str, str]]:
+    """Deep findings of one file: problems, plus an ``all_zero`` note."""
+    rows = [(p.path, p.kind, p.detail) for p in deep_problems(path)]
+    if not rows:
+        try:
+            if scan_zero_tails(path).all_zero:
+                rows.append((path, "all_zero",
+                             "every pixel of every plane is 0 (not refused; check the tile)"))
+        except (OSError, RawIntegrityError):
+            pass
+    return rows
+
+
+def scan_folder(folder: str, *, recursive: bool = False,
+                jobs: int = 1) -> Iterator[Tuple[str, str, str]]:
+    """Yield ``(path, kind, detail)`` for every finding in ``folder``, as found.
+
+    :param folder: the folder.
+    :param recursive: also scan subfolders.
+    :param jobs: files read at the same time.
+    :returns: an iterator; ``kind`` is a :class:`spacr.raw_integrity.Problem`
+        kind or ``"all_zero"`` (a note, not a failure).
+    """
+    files = raw_files_in(folder, recursive=recursive)
+    shallow = check_raw_files(files)
+    flagged = {p.path for p in shallow}
+    for p in shallow:
+        yield p.path, p.kind, p.detail
+    todo = [f for f in files if f not in flagged]
+    workers = max(1, int(jobs))
+    if workers == 1:
+        for path in todo:
+            yield from _scan_one(path)
+        return
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for rows in pool.map(_scan_one, todo):
+            yield from rows
+
+
+def check_raw_main(argv: Optional[Sequence[str]] = None) -> int:
+    """Run ``spacr check-raw <folder> [--recursive] [--jobs N] [--report out.csv]`` (item 1184).
+
+    Prints one ``BAD <kind> <path>: <detail>`` line per bad tile and one
+    ``NOTE all_zero <path>`` line per tile zero everywhere (not refused),
+    and writes every finding to the CSV report as it is found.
+
+    :param argv: arguments after ``check-raw``; ``sys.argv[1:]`` when None.
+    :returns: 0 when every tile is whole, 1 when any is bad, 2 when the
+        folder does not exist.
+    """
+    args = build_check_raw_parser().parse_args(list(sys.argv[1:] if argv is None else argv))
+    if not os.path.isdir(args.folder):
+        print(f"spacr check-raw: {args.folder} is not a folder", file=sys.stderr)
+        return 2
+    report = None
+    writer = None
+    if args.report:
+        report = open(args.report, "w", newline="", encoding="utf-8")
+        writer = csv.writer(report)
+        writer.writerow(CHECK_RAW_REPORT_COLUMNS)
+    bad = 0
+    try:
+        for path, kind, detail in scan_folder(args.folder, recursive=args.recursive,
+                                              jobs=args.jobs):
+            if kind == "all_zero":
+                print(f"NOTE {kind} {path}: {detail}")
+            else:
+                bad += 1
+                print(f"BAD {kind} {path}: {detail}")
+            if writer is not None:
+                writer.writerow((path, kind, detail))
+                report.flush()
+    finally:
+        if report is not None:
+            report.close()
+    print(f"{bad} bad tile(s)" + (f"; report: {args.report}" if args.report else ""))
+    return 1 if bad else 0

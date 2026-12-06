@@ -71,6 +71,11 @@ def main(argv: list[str] | None = None) -> int:
 
         return int(audit_main(arguments[1:]))
 
+    if arguments[:1] == ["check-raw"]:
+        from .raw_integrity import check_raw_main
+
+        return int(check_raw_main(arguments[1:]))
+
     if arguments[:1] == ["run"]:
         from .cli_run import main as run_main
 

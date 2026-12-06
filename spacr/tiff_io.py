@@ -61,6 +61,22 @@ def read_every_page(path: TiffPath) -> None:
             page.asarray()
 
 
+def iter_page_arrays(path: TiffPath):
+    """Decode a TIFF one page at a time, yielding ``(array, axes)`` per page.
+
+    Only the pixels of one page are held at a time, so a scan of a large
+    multi-page tile (item 1184) costs about one plane of memory.
+
+    :param path: the TIFF file.
+    :returns: a generator of ``(ndarray, axes)``; ``axes`` is the axis letters
+        of the page (``'YX'``, ``'SYX'``, ...), ``''`` when tifffile has none.
+    :raises Exception: whatever ``tifffile`` raises on a damaged file.
+    """
+    with tifffile.TiffFile(path) as handle:
+        for page in handle.pages:
+            yield page.asarray(), str(getattr(page, "axes", "") or "")
+
+
 def tiff_data_end(path: TiffPath) -> int:
     """The end, in bytes, of the furthest strip or tile any page declares.
 

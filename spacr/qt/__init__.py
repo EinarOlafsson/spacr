@@ -837,6 +837,11 @@ def run(argv: list[str] | None = None) -> int:
 
         return ops_main(list(argv[1:]))
 
+    if argv and argv[0] == "check-raw":
+        from ..raw_integrity import check_raw_main
+
+        return check_raw_main(list(argv[1:]))
+
     if argv and argv[0] == "run":
         from ..cli_run import main as run_main
 

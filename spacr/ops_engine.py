@@ -801,10 +801,12 @@ def _load_tiff(path: str) -> Tuple[np.ndarray, str]:
 
     A ``tifffile`` warning (invalid page offset, invalid metadata) is an
     error here, naming the file (item 1140): a truncated download must fail
-    its field, never be segmented as a partial image.
+    its field, never be segmented as a partial image. So is a plane whose
+    last rows are all zero while the file holds data (item 1184): a copy cut
+    short inside a pre-allocated, full-size file.
     """
     import tifffile
-    from .raw_integrity import strict_tiff_read
+    from .raw_integrity import refuse_zero_tail, strict_tiff_read
 
     def _read():
         """Open the TIFF and return its first series as ``(array, axes)``."""
@@ -813,7 +815,9 @@ def _load_tiff(path: str) -> Tuple[np.ndarray, str]:
             return (np.asarray(series.asarray()),
                     str(getattr(series, "axes", "") or ""))
 
-    return strict_tiff_read(path, _read)
+    array, axes = strict_tiff_read(path, _read)
+    refuse_zero_tail(path, array, axes)
+    return array, axes
 
 
 def _refuse_bad_raw_tiles(index: Mapping[str, Any], wells: Sequence[str],
