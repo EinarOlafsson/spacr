@@ -173,3 +173,19 @@ def test_choices_are_checked_and_missing_columns_named(tmp_path):
                                         "dna_phase_posterior_G2", "dna_log2_fc"]).to_parquet(path)
     with pytest.raises(ValueError, match="cell-cycle"):
         _profile(cells, ops_profile_nuisance=["cell_cycle"])
+
+
+def test_regress_nuisance_takes_a_read_only_well():
+    """A pandas 3 ``to_numpy()`` view is read-only; the adjustment copies it, same result."""
+    rng = np.random.default_rng(3)
+    x = rng.standard_normal((40, 4)).astype(np.float32)
+    cov = rng.standard_normal((40, 1))
+    control = np.ones(40, bool)
+    writable = [x.copy()]
+    frozen = x.copy()
+    frozen.flags.writeable = False
+    read_only = [frozen]
+    T.regress_nuisance(writable, [cov], [control], None)
+    T.regress_nuisance(read_only, [cov], [control], None)
+    assert read_only[0].flags.writeable and not frozen.flags.writeable
+    assert np.array_equal(read_only[0], writable[0])
