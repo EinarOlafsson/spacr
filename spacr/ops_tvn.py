@@ -1924,6 +1924,87 @@ def _knn_impute(features: pd.DataFrame, batch_size: int = 1000, sample_size: int
     return features
 
 
+#: The clipped fraction above which a rescued seam cell's features are biased
+#: (item 1181, ``ops_rescue_bias_threshold``). PROVISIONAL: the paper
+#: session's calibration on plate A well A1 (tools/clipped_rescue_bias_1139g.py)
+#: put the copy-vs-copy median relative difference of the core features at
+#: 0.0373, which real rescues exceed once more than 0.041 of the moved mask is
+#: clipped (95 % CI 0.036 to 0.047, n = 2,077 real rescues; simulated clips
+#: give 0.068); 65 % of the real rescues lie above it.
+RESCUE_BIAS_THRESHOLD = 0.041
+#: The per-cell columns :func:`rescue_biased` reads, when a table has them.
+RESCUE_BIAS_COLUMNS = ("owner_status", "rescue_clipped_fraction", "rescue_unclipped", "rescue_biased")
+
+
+def rescue_bias_threshold(settings: Mapping[str, Any]) -> float:
+    """``ops_rescue_bias_threshold``, checked (item 1181); empty is :data:`RESCUE_BIAS_THRESHOLD`.
+
+    :raises ValueError: for a value that is not a number in [0, 1].
+    """
+    value = settings.get("ops_rescue_bias_threshold")
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return RESCUE_BIAS_THRESHOLD
+    try:
+        cut = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"ops_rescue_bias_threshold must be a number in [0, 1]; got {value!r}") from None
+    if not 0.0 <= cut <= 1.0:
+        raise ValueError(f"ops_rescue_bias_threshold must lie in [0, 1]; got {value!r}")
+    return cut
+
+
+def rescue_biased(cells: pd.DataFrame, settings: Mapping[str, Any]) -> np.ndarray:
+    """THE ``rescue_biased`` flag of every row (item 1181): a rescue whose clipped mask biases its features.
+
+    True where the cell was rescued (``owner_status`` ``'rescued'``; a table
+    without ``owner_status`` counts a recorded ``rescue_clipped_fraction`` as
+    a rescue), its ``rescue_clipped_fraction`` (1 - rescued area / source
+    area) is above :func:`rescue_bias_threshold`, and it was not rescued with
+    its whole mask instead (``rescue_unclipped``, ``ops_rescue_max_clipped``).
+    False for every other cell, and for every row of a table without
+    ``rescue_clipped_fraction``. The flag only marks cells; the demotion of
+    ``ops_rescue_max_clipped`` is separate and unchanged.
+
+    :param cells: rows with any of :data:`RESCUE_BIAS_COLUMNS`.
+    :param settings: read for ``ops_rescue_bias_threshold``.
+    :returns: a boolean array, one value per row.
+    """
+    n = len(cells)
+    if "rescue_clipped_fraction" not in cells.columns:
+        if "rescue_biased" in cells.columns:
+            return cells["rescue_biased"].fillna(False).to_numpy(bool)
+        return np.zeros(n, bool)
+    fraction = pd.to_numeric(cells["rescue_clipped_fraction"], errors="coerce").to_numpy(np.float64)
+    if "owner_status" in cells.columns:
+        rescued = cells["owner_status"].astype(object).eq("rescued").to_numpy(bool)
+    else:
+        rescued = np.isfinite(fraction)
+    with np.errstate(invalid="ignore"):
+        biased = rescued & np.isfinite(fraction) & (fraction > rescue_bias_threshold(settings))
+    if "rescue_unclipped" in cells.columns:
+        biased &= ~cells["rescue_unclipped"].fillna(False).to_numpy(bool)
+    return biased
+
+
+def profile_rescue_keep(cells: pd.DataFrame, settings: Mapping[str, Any]) -> np.ndarray:
+    """THE profile-aggregation filter of biased rescues (item 1181): which rows a profile may use.
+
+    Every row unless ``ops_profile_include_biased_rescues`` is off (the
+    default since settings schema 1158) and :func:`rescue_biased` flags it.
+    Used by every path that reduces cells to guide and gene profiles: the
+    OPS aggregate phase (robust z and TVN tables, :func:`spacr.ops_engine.
+    _ph_aggregate`) and the profile phase (:func:`profile_cell_tables`, per
+    well and plate-wide). Measure has no seam rescue, so its cells carry no
+    rescue columns and this keeps them all. Genotype calls, the funnel, the
+    aggregate's cell table and every cell count keep the flagged cells.
+
+    :returns: a boolean array, True for the rows to profile.
+    """
+    if settings.get("ops_profile_include_biased_rescues"):
+        return np.ones(len(cells), bool)
+    return ~rescue_biased(cells, settings)
+
+
 #: The cell states a profile can be built from (item 914), the first being
 #: what every profile before it used: interphase by the stored DNA rule.
 CELL_STATES = ("interphase_rule", "interphase_classifier", "mitotic_classifier", "all")
@@ -1967,7 +2048,8 @@ def _state_keep(cells: pd.DataFrame, state: str, classifier: Optional[Mapping[st
 def _profile_well(path: str, plate: str, well: str, features: Sequence[str], recipe: Mapping[str, Any],
                   columns: Optional[List[str]], control_prefix: str, state: str = "interphase_rule",
                   classifier: Optional[Mapping[str, Any]] = None, nuisance: Sequence[str] = (),
-                  phase: Optional[str] = None) -> Tuple[pd.DataFrame, np.ndarray, List[str]]:
+                  phase: Optional[str] = None, settings: Optional[Mapping[str, Any]] = None
+                  ) -> Tuple[pd.DataFrame, np.ndarray, List[str]]:
     """One well's cells of one state, filtered and imputed, ready for the PCA.
 
     Cells outside ``state`` are dropped (by default the mitotic cells of
@@ -1978,7 +2060,9 @@ def _profile_well(path: str, plate: str, well: str, features: Sequence[str], rec
     the outlier filter runs; the columns are aligned to the first well's.
     With ``phase`` only the cells whose ``cell_cycle_stage`` (the cell-cycle phase joined to
     the cell table) is that phase stay, after the state filter and before the covariates and
-    the aggregation.
+    the aggregation. A table with the seam-rescue columns
+    (:data:`RESCUE_BIAS_COLUMNS`) also loses its biased rescues unless
+    ``settings`` include them (:func:`profile_rescue_keep`, item 1181).
 
     :returns: ``(meta, values, columns)``: ``meta`` has ``plate``, ``well``,
         ``gene_symbol_0`` (control genes suffixed with their guide),
@@ -1999,10 +2083,14 @@ def _profile_well(path: str, plate: str, well: str, features: Sequence[str], rec
         group = classifier.get("normalise_by")
         if group and group not in wanted:
             wanted.append(group)
-    cells = read_table(path, canonicalise=False, report=None, columns=wanted)
+    rescue = [c for c in RESCUE_BIAS_COLUMNS if c in set(table_columns(path, canonicalise=False))
+              and c not in wanted]
+    cells = read_table(path, canonicalise=False, report=None, columns=wanted + rescue)
     keep = _state_keep(cells, state, classifier)
     if phase:
         keep = keep & (cells["cell_cycle_stage"].astype(str).to_numpy() == phase)
+    if rescue:
+        keep = keep & profile_rescue_keep(cells, settings or {})
     covariates = nuisance_covariates(cells, nuisance)[keep].reset_index(drop=True) if nuisance else None
     cells = cells[keep][["well", "sgRNA", "gene"] + list(features)].reset_index(drop=True)
     meta = pd.DataFrame({"plate": plate, "well": well, "gene_symbol_0": cells.gene.astype(str),
@@ -3462,7 +3550,7 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
             if streamed:
                 continue
             meta, x, cols = _profile_well(path, plate, well, features, recipe, columns, prefix, state,
-                                          classifier, nuisance=kinds, phase=phase)
+                                          classifier, nuisance=kinds, phase=phase, settings=settings)
             columns = columns or cols
             metas.append(meta)
             if scratch is not None:
@@ -3474,9 +3562,12 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
             say(f"profile: {plate} {well}: {len(meta)} {state}{' ' + phase if phase else ''} cells")
         if streamed:
             filters = (["mitotic"] if state == "interphase_rule" else []) + (["cell_cycle_stage"] if phase else [])
+            present = set.intersection(*(set(table_columns(path, canonicalise=False)) for _p, _w, path in tables))
+            filters += [c for c in RESCUE_BIAS_COLUMNS if c in present]
             values, metas, loaded = stream_store_wells(
                 {(plate, well): [path] for plate, well, path in tables}, features, scratch,
-                control_prefix=prefix, row_filter=partial(_stream_keep, state=state, phase=phase),
+                control_prefix=prefix, row_filter=partial(_stream_keep, state=state, phase=phase,
+                                                          settings=settings),
                 filter_columns=filters, nonfinite_to_nan=True, batch_column="plate_well")
             columns = list(features)
             for (plate, well), n in zip(loaded["wells"], loaded["cells"]):
@@ -3561,11 +3652,18 @@ def _streams(recipe: Mapping[str, Any], state: str, kinds: Sequence[str]) -> boo
             and state in ("interphase_rule", "all"))
 
 
-def _stream_keep(frame: pd.DataFrame, *, state: str, phase: Optional[str]) -> np.ndarray:
-    """The cells of one well in ``state`` (and ``phase``), as :func:`_profile_well` keeps them."""
+def _stream_keep(frame: pd.DataFrame, *, state: str, phase: Optional[str],
+                 settings: Optional[Mapping[str, Any]] = None) -> np.ndarray:
+    """The cells of one well in ``state`` (and ``phase``), as :func:`_profile_well` keeps them.
+
+    With ``settings``, biased seam rescues go too unless included
+    (:func:`profile_rescue_keep`, item 1181).
+    """
     keep = _state_keep(frame, state, None)
     if phase:
         keep = keep & (frame["cell_cycle_stage"].astype(str).to_numpy() == phase)
+    if settings is not None:
+        keep = keep & profile_rescue_keep(frame, settings)
     return keep
 
 

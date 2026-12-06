@@ -1,0 +1,79 @@
+================================================================================
+ITEM 1181: BIASED SEAM RESCUES ARE FLAGGED AND LEFT OUT OF THE PROFILES
+================================================================================
+
+Lifecycle: new
+Status:    IMPLEMENTED 2026-12-06 on branch ws-1181 (from origin/nightly 56176d491b); not pushed.
+           spacr/ops_tvn.py, spacr/ops_engine.py, spacr/ops_settings.py,
+           spacr/settings.py, tests/test_rescue_biased_flag_1181.py.
+Requested: 2026-12-06 (maintainer, P2) - follow-up of 1139g: turn the clipped-rescue
+           bias calibration into a default (maintainer's proposed default, agreed).
+Owner:     WS lane ws-1181.
+Related:   1139 (seam rescue), 1139g (rescue_clipped_fraction, ops_rescue_max_clipped),
+           1139h (ownership provenance in the store and the aggregate), 1166 (profiles).
+
+--------------------------------------------------------------------------------
+WHY
+--------------------------------------------------------------------------------
+
+A seam rescue measures a cell from the pixels of its nearest field that no other
+cell holds, so a clipped rescue is measured from part of the cell. The paper
+session's bias calibration on plate A well A1 (PROVISIONAL,
+tools/clipped_rescue_bias_1139g.py): copy-vs-copy median relative difference on
+the core features 0.0373; real rescues exceed it once the clipped fraction is
+above 0.041 (95 % CI 0.036 to 0.047, n = 2,077 real rescues; simulated clips
+give 0.068); 65 % of real rescues are above it.
+
+--------------------------------------------------------------------------------
+BUILT
+--------------------------------------------------------------------------------
+
+- spacr.ops_tvn.rescue_biased (THE flag): a rescued cell (owner_status
+  'rescued'; a table without owner_status counts a recorded clipped fraction)
+  whose rescue_clipped_fraction is above ops_rescue_bias_threshold and that was
+  not rescued with its whole mask (rescue_unclipped). False for every other cell.
+- spacr.ops_tvn.profile_rescue_keep (THE profile filter): drops flagged cells
+  unless ops_profile_include_biased_rescues. Called by every path that reduces
+  cells to profiles: the aggregate phase (robust z guide/gene tables, their
+  control reference, the TVN tables) and the profile phase (profile_cell_tables,
+  clean scope 'well' via _profile_well and 'plate' via _stream_keep; used when
+  the cell tables carry the rescue columns). Measure has no seam rescue, so the
+  shared filter is the profile aggregation one; Measure cells carry no rescue
+  columns and are all kept.
+- Written: rescue_biased in ops_cross_field_<well>.parquet (_ph_rescue_nearest,
+  counts["rescue_biased"] per well) and in the aggregate cell table
+  ops_cells_<plate> (with rescue_unclipped read from the ownership table to
+  compute it). Not added to the store tables or ops_merge (no store format
+  change; the flag depends on a setting, the fraction is stored).
+- Kept: genotype calls, the funnel, cells_in_design and the cell table keep the
+  flagged cells. The aggregate report gains rescue_biased_excluded;
+  cells_pooled and the guide/gene n_cells count the profiled cells.
+- Settings ("Cell ownership", alpha): ops_rescue_bias_threshold (float, default
+  0.041, tooltip cites the calibration and says provisional) and
+  ops_profile_include_biased_rescues (bool, default False).
+- Schema row 1158 (SETTINGS_SCHEMA_VERSION 1158): DEFAULT_CHANGES
+  {ops_profile_include_biased_rescues: True}, so files stamped before keep every
+  rescue in the profiles. Release notes 1.6.0.0 and reproducibility_manifests.rst.
+- ops_rescue_max_clipped (demotion) unchanged; the flag demotes nothing.
+
+--------------------------------------------------------------------------------
+PROOF
+--------------------------------------------------------------------------------
+
+tests/test_rescue_biased_flag_1181.py (10 tests): the flag and its boundary;
+the settings, category, tooltip, alpha registration and checks; the ownership
+table flags the 1139g clipped seam rescue (and not with a high threshold, and
+not an unclipped rescue); the aggregate leaves flagged cells out of guide/gene
+tables but keeps the cell table, funnel and cells_in_design, and a threshold
+above every clip or include=True gives the same tables; rescues below the
+threshold leave the tables unchanged; the profile phase (both clean scopes)
+equals the tables without the flagged rows, and include=True equals the tables
+without rescue columns; a file stamped 1157 replays inclusion; every profile
+path calls the one filter.
+
+--------------------------------------------------------------------------------
+OPEN
+--------------------------------------------------------------------------------
+
+- The threshold is provisional (one well); revisit when the calibration is
+  repeated on more wells and plates.

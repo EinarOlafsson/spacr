@@ -254,6 +254,8 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_cross_field_owner_centroid": 'nucleus_linked',
     "ops_label_prefetch": 2,
     "ops_rescue_max_clipped": None,
+    "ops_rescue_bias_threshold": 0.041,
+    "ops_profile_include_biased_rescues": False,
     "ops_owner_link_inherit": 'inherit_nn',
     "ops_cross_field_radius_px": 24.0,
     "ops_reference_counts": None,
@@ -969,6 +971,8 @@ OPS_TYPES: Dict[str, object] = {
     "ops_cross_field_owner_centroid": str,
     "ops_label_prefetch": int,
     "ops_rescue_max_clipped": (float, int, type(None)),
+    "ops_rescue_bias_threshold": (float, int),
+    "ops_profile_include_biased_rescues": bool,
     "ops_owner_link_inherit": str,
     "ops_cross_field_radius_px": (float, int),
     "ops_reference_counts": (str, type(None)),
@@ -1702,6 +1706,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_cross_field_rule", "ops_cross_field_owner_centroid",
         "ops_cross_field_radius_px", "ops_owner_link_inherit",
         "ops_label_prefetch", "ops_rescue_max_clipped",
+        "ops_rescue_bias_threshold", "ops_profile_include_biased_rescues",
         "ops_drop_failed_fields",
     ],
     "Yield report": [
@@ -4042,6 +4047,25 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "default) demotes nothing: every rescue stays a rescue and its "
         "rescue_clipped_fraction is still recorded. 0.05 is the 20-cell "
         "pilot value of item 1139g, not yet validated. Alpha.",
+    "ops_rescue_bias_threshold":
+        "(float) - The clipped fraction (rescue_clipped_fraction, 1 - rescued "
+        "area / source area) above which a rescued seam cell is flagged "
+        "rescue_biased: its clipped mask moves the core features more than "
+        "measuring the same cell in another field does. The flag is written "
+        "to the ownership table and the aggregate's cell table; it demotes "
+        "nothing (that is ops_rescue_max_clipped). Default 0.041, PROVISIONAL: "
+        "a calibration on plate A well A1 (tools/clipped_rescue_bias_1139g.py) "
+        "found a copy-vs-copy median relative difference of 0.0373 on the core "
+        "features, which real rescues exceed above a clipped fraction of 0.041 "
+        "(95 % CI 0.036 to 0.047, 2,077 real rescues; simulated clips give "
+        "0.068); 65 % of real rescues lie above it. Item 1181. Alpha.",
+    "ops_profile_include_biased_rescues":
+        "(bool) - Whether rescued seam cells flagged rescue_biased (see "
+        "ops_rescue_bias_threshold) go into the guide and gene profiles of the "
+        "aggregate phase (robust z and TVN) and the profile phase. Off by "
+        "default: they still count as cells and keep their genotype calls, "
+        "but no profile averages their biased features. Settings files saved "
+        "before schema 1158 include them, as they ran. Item 1181. Alpha.",
     "ops_owner_link_inherit":
         "(str) - Which sequencing nucleus the owner copy of a cell gets. "
         "'inherit_nn': the nucleus any copy of the cell seen in two or "
