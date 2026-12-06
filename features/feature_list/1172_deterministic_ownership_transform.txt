@@ -1,0 +1,95 @@
+================================================================================
+OWNERSHIP USES ONE DETERMINISTIC TRANSFORM PER RUN, NEVER THE HISTORY OF AN EARLIER MERGE
+================================================================================
+
+Lifecycle: new
+Status:    done (built 2026-12-05 on branch ws-1168, after items 1168/1168b/1168c; not pushed)
+Requested: 2026-12-05 - item 1172 (P1), maintainer, after the paper session's read-only check of plate A
+           on Home (exact matches, residual 0.000 px): A3 and B1 all seed; A1 1,271 refined + 10 seed,
+           A2 1,271 refined + 9 seed; the seed fields are exactly the refills' recovered fields and the
+           refined rows came from the REFILL (ph_masks ph_ownership merge at 90da75e6), not from a
+           ph_rebuild; gap per row mean 0.8-1.3 px, max 3.5-3.7 px. _ph_field_record_transform used
+           refined_* whenever an earlier merge had left them, else the seed, so ownership depended on the
+           well's history. Fix it to one deterministic transform per run: (a) ownership after the merge
+           on the refined transforms if the merge does not need ownership, else (b) the seed everywhere.
+Owner:     WS "spacr work" (work item 1172)
+
+--------------------------------------------------------------------------------
+THE CHOICE: (b), THE SEED EVERYWHERE -- (a) WOULD BE CIRCULAR
+--------------------------------------------------------------------------------
+
+The merge reads ownership's output, so ownership cannot run after it:
+- _ph_merge -> _ph_pair_one_link_per_nucleus -> _ph_owner_first_links reads the ph_ownership table
+  (ops_cross_field_<well>) to give the owner copy the sequencing link before the closer match;
+- with ops_owner_link_inherit (default 'inherit_nn') _ph_merge reads _ph_cross_field_owners and moves
+  links by physical cell (_ph_inherit_owner_links, _ph_nearest_unused_links);
+- _ph_with_owner_provenance stamps each ops_merge row with its copy's owner provenance (1139h).
+Ownership after merge on refined transforms would therefore need the ownership it is about to compute:
+a circular dependency. So ownership (and reown-fields, the refill freeze, the overlap report's field
+geometry, the refill inspection's seam pairs) places every field on its SEED placement
+(_ph_owner_transform: scale, rotation_deg, offset_* of ops_phenotype, whatever refined_* hold;
+rule name _PH_OWNER_TRANSFORM_RULE = "seed_1172"). The merge keeps its re-solved transform for its own
+nucleus matching (refined_* stay in ops_phenotype). The plate-A evidence agrees: the first ownership
+pass of every fresh run was always on the seed (it runs before the first merge), so the seed is also
+what every untouched well already holds.
+Not changed: ome_zarr_registration still writes the re-solved transform into the field coordinate
+metadata (registration, not ownership).
+
+--------------------------------------------------------------------------------
+WHAT THE STATE IS
+--------------------------------------------------------------------------------
+
+- ph_ownership: every field on _ph_owner_transform; the placements file
+  ops_field_placements_<well>.parquet records source "seed" and rule "seed_1172" for every field.
+- Refill (1168) under 1172: the frozen fields must have been made on the seed (within 1e-4 px, the one
+  rule of _ph_refill_frozen); the recovered fields are placed on their seed too, as a fresh run places
+  them, so a refilled well equals a fresh run of the whole well (same cells, owners, positions; component
+  ids may differ). The anchored solve against the frozen neighbours is kept as a seam check in the report
+  (placed[site].seam_shift_px, anchors), never applied.
+- MIXED OR PRE-1172 TABLES ARE NOT FROZEN AS THE TRUTH: if any untouched field's stored rows were made on
+  the re-solved transform, on a recorded non-seed placement (e.g. a 1168 refill_anchored record), or on
+  nothing known, the refill and reown-fields REFUSE with one message naming the well, the fields, the
+  count of fields by placement (e.g. "re-solved: 1271, seed: 10") and the fix: run a full consistent
+  ownership pass, ph_rebuild (or ph_ownership with ops_retry_missing off). A failed refill puts the well
+  back.
+
+--------------------------------------------------------------------------------
+SCHEMA / SETTINGS NOTE
+--------------------------------------------------------------------------------
+
+No setting changes. Outputs change only for an ownership pass that runs after a merge left refined_*
+(a refill, ph_rebuild, a re-run): those now equal the first pass instead of moving every field. A fresh
+run gives the same ownership as before (its first pass was always on the seed). The placements file
+gains the column "rule". Old runs keep their tables; recomputing them (ph_rebuild) is the user's choice.
+Recorded in docs/notes/release_notes_1.6.0.0.md (Bug fixes).
+
+--------------------------------------------------------------------------------
+WHAT A CONSISTENT OWNERSHIP PASS (ph_rebuild) ON PLATE A WOULD CHANGE
+--------------------------------------------------------------------------------
+
+- A3 and B1 (all seed): nothing in ownership -- their tables are already what the rule gives (same
+  transforms, same well_y/well_x, same owners), so ph_rebuild there is only worth it for other reasons.
+  B1 can now be refilled directly: its untouched fields freeze exactly (residual 0), the 3 recovered fields
+  go on their seed, and rows change only in them and their neighbours.
+- A1 and A2 (1,271 refined + 10 / 9 seed): every one of the 1,271 refined fields moves back to its seed,
+  i.e. every copy's well_y/well_x shifts by that field's re-solve (mean 0.8-1.3 px, max 3.5-3.7 px per
+  row, from the Home check); the 10 / 9 recovered fields do not move. Ownership changes at the seams where
+  the nearest-centre choice flips: expect about the B1 refill's scale (B1: 2,896 is_owner and 3,366
+  owner_field changes of 1.59 M cells, 0.18 %), plus the rescue / relink outcomes of those seam cells.
+  ph_rebuild then re-runs merge, aggregate and ph_tables, so ops_merge links of the changed seam cells
+  (owner-first) and the aggregate profiles of the affected cells follow; masks, cells and measurements are
+  not recomputed. Until then a refill or reown of A1/A2 is refused (mixed well).
+- The four wells are then consistent with each other and with any later run.
+
+--------------------------------------------------------------------------------
+HOW TO KNOW IT WORKED
+--------------------------------------------------------------------------------
+
+tests/test_deterministic_ownership_transform_1172.py (6 tests): a fresh run and re-runs after a merge
+left refined_* are byte-identical (ownership table and placements file); a run that starts with stale
+refined rows equals one that does not; the placements file records rule seed_1172 and the seed offsets;
+a refill and reown refuse an A1/A2-like well (refined rows except the recovered field) and a partly
+refined one with the counts by placement and the ph_rebuild fix, leaving the table as it was; a recorded
+refined placement is refused too. tests/test_refill_keeps_placements_1168.py (15 tests) now also checks
+that a refilled well equals a fresh run of the whole well, and that ph_rebuild re-owns a mixed well into
+exactly the fresh run.

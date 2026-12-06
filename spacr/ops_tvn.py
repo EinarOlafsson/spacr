@@ -665,9 +665,6 @@ def regress_nuisance(values: List[np.ndarray], covariates: List[np.ndarray], con
     """
     from .batch_correction import _center
 
-    # The values are adjusted in place; a read-only well (a pandas 3
-    # copy-on-write ``to_numpy()`` view, or a memory-mapped scratch file) is
-    # replaced in the list by a writable copy first.
     for i, x in enumerate(values):
         if not x.flags.writeable:
             values[i] = np.array(x, copy=True)
@@ -1558,8 +1555,6 @@ def _aggregate_tvn_profiles(sources, rows: np.ndarray, cells: pd.DataFrame, use:
     if fitted is not None:
         info["fitted_cells"] = int(fitted.sum())
     if settings.get("_keep_embedding"):
-        # each cell's gene is the row the one engine aggregated it into (<prefix>_pseudo_NN or
-        # <prefix>_<guide> for the control cells), so per-cell options group as the tables do
         guides_of = sorted(set(chosen.loc[control, "sgRNA"].astype(str)))
         profiled["gene"] = _profile_rows(pd.concat(metas, ignore_index=True), recipe, prefix, guides_of,
                                          f"{prefix}_pseudo_")[1]
@@ -2034,9 +2029,6 @@ def _profile_well(path: str, plate: str, well: str, features: Sequence[str], rec
     if columns is not None:
         x = x.reindex(columns=columns)
         x = x.fillna(x.median()).fillna(0.0)
-    # Writable, as every later step adjusts the cells in place: under pandas 3
-    # copy-on-write ``to_numpy()`` can hand back a read-only view (copied
-    # only then, so pandas 2 keeps the array it always returned).
     return (_label_controls(meta, control_prefix), np.require(x.to_numpy(), requirements="W"),
             list(x.columns))
 

@@ -34,7 +34,7 @@ THE TRAILING NOTES AT THE END OF EACH FILE ARE THE CURRENT STATE. The header
 often says 'not started' when it is done -- eight files have been wrong about
 themselves this week.
 
-795 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
+797 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
 BOTH LISTS ARE REQUIRED FOR RELEASE 1.5.1.5 (historical scope).
 Maintainer requirement: implement every listed item and complete its
 applicable acceptance before publication. Historical DONE headers alone
@@ -2190,11 +2190,15 @@ NEW FEATURES
        1165_rescued_cells_full_coverage.txt
   1166  CELL-LEVEL PCA + TVN ON NT CONTROLS IS THE DEFAULT PROFILE NORMALISATION
        1166_default_profile_normalisation.txt
+  1168  FIELD REFILL KEEPS THE UNTOUCHED FIELD PLACEMENTS FIXED
+       1168_refill_keeps_placements.txt
   1169  A NANOSECOND-ONLY MTIME DIFFERENCE IS VERIFIED BY DIGEST, NOT REPORTED AS AN OUTSIDE CHANGE
        1169_store_mtime_ns_copies.txt
   1170  ADDITIVE SCHEMA EVOLUTION: NEW NULLABLE COLUMNS ARE BACKFILLED IN EVERY PART IN ONE TRANSACTION
        1170_store_additive_schema.txt
   1171  REOWN-FIELDS MEMORY: THE STORE PASS HOLDS ONE ROW GROUP, NOT THE WELL
        1171_reown_memory.txt
+  1172  OWNERSHIP USES ONE DETERMINISTIC TRANSFORM PER RUN, NEVER THE HISTORY OF AN EARLIER MERGE
+       1172_deterministic_ownership_transform.txt
   1180  THE MEASUREMENT SQL SESSION CACHE IS BOUNDED SO VIRTUAL SIZE STAYS BOUNDED
        1180_vsz_reservation.txt

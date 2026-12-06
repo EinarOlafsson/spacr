@@ -201,6 +201,13 @@ LEGACY_CASES = {"streamed_eps3": {"ops_tvn_mode": "streamed", "ops_tvn_whiten_ep
 
 
 def test_the_legacy_engine_is_the_old_engine_byte_for_byte(tmp_path):
+    """The legacy engine reproduces the stored goldens of the old engine.
+
+    The goldens were written on one machine; the last digits of a BLAS matrix
+    product differ between BLAS builds and CPUs, so the stored arrays are
+    compared to rtol 1e-6, atol 1e-9. The comparison with the old module run
+    in the same process stays exact.
+    """
     sources, cells, features = _write_parts(tmp_path / "parts")
     golden = np.load(GOLDEN)
     old = _pre_1166_module()
@@ -208,8 +215,10 @@ def test_the_legacy_engine_is_the_old_engine_byte_for_byte(tmp_path):
         guides, genes, info = _aggregate(sources, cells, features, {**case, "ops_tvn_engine": "legacy"})
         assert info["engine"] == "legacy"
         pcs = [c for c in genes.columns if c.startswith("PC_")]
-        assert genes[pcs].to_numpy(np.float32).tobytes() == golden[f"{name}_genes"].tobytes()
-        assert guides[pcs].to_numpy(np.float32).tobytes() == golden[f"{name}_guides"].tobytes()
+        np.testing.assert_allclose(genes[pcs].to_numpy(np.float32), golden[f"{name}_genes"],
+                                   rtol=1e-6, atol=1e-9)
+        np.testing.assert_allclose(guides[pcs].to_numpy(np.float32), golden[f"{name}_guides"],
+                                   rtol=1e-6, atol=1e-9)
         if old is not None:
             before_guides, before_genes, _ = _aggregate(sources, cells, features, case, module=old)
             assert before_genes.equals(genes) and before_guides.equals(guides)
@@ -224,7 +233,8 @@ def test_legacy_median_and_older_files_run_the_legacy_engine(tmp_path):
     _g, genes, info = _aggregate(sources, cells, features, named)
     pcs = [c for c in genes.columns if c.startswith("PC_")]
     assert info["engine"] == "legacy"
-    assert genes[pcs].to_numpy(np.float32).tobytes() == np.load(GOLDEN)["streamed_eps3_genes"].tobytes()
+    np.testing.assert_allclose(genes[pcs].to_numpy(np.float32),
+                               np.load(GOLDEN)["streamed_eps3_genes"], rtol=1e-6, atol=1e-9)
     assert T.measure_tvn_settings({"ops_profile_recipe": "legacy_median",
                                    "ops_tvn_engine": "profiles"})["ops_tvn_engine"] == "profiles"
     assert S.DEFAULT_CHANGES[1157] == {"ops_tvn_engine": "legacy"} and S.SETTINGS_SCHEMA_VERSION >= 1157

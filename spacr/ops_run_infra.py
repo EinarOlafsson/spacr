@@ -933,6 +933,7 @@ def _paths(destination: str, well: str) -> Dict[str, str]:
             "cross_field": engine._ph_cross_field_path(destination, well),
             "cross_field_edges": os.path.join(
                 destination, f"ops_cross_field_edges_{well}.parquet"),
+            "cross_field_placements": engine._ph_owner_placements_path(destination, well),
             "missing": engine._ph_missing_path(destination, well),
             "report": os.path.join(destination, well, "ops_report.json")}
 
@@ -1004,7 +1005,7 @@ def _seams(db: str, plate: str, well: str, fields: Sequence[int]) -> List[List[i
         return []
     prints = {}
     for record in rows.to_dict("records"):
-        transform = engine._ph_field_record_transform(record)
+        transform = engine._ph_owner_transform(record)
         prints[int(record["site"])] = field_footprint(
             transform, (record["field_height"], record["field_width"]))
     neighbours = overlapping_fields(prints)
