@@ -272,6 +272,16 @@ def _write_part(project: str, table: str, frame, plate: str, well: str,
     (``narrow``), the table's key columns and no sort: the rows keep the
     order the phase wrote them in. ``schema`` writes an empty part of that
     schema, which supersedes the well's earlier rows.
+
+    Item 1185: every column of the part is declared as one it may add
+    (``adds_columns``), so a phase that gained a column since the other
+    wells were written (the 1139h owner provenance of ``ops_merge``, for
+    example) replaces one well as an additive schema change: the register
+    gives every other well's part the new columns as typed nulls
+    (:func:`spacr.store._evolved_schema`, item 1170). A column the table
+    already holds is unchanged by the declaration; its type still follows
+    :func:`spacr.store._promoted_type` and a value that does not fit is
+    still refused.
     """
     from . import store
 
@@ -287,7 +297,8 @@ def _write_part(project: str, table: str, frame, plate: str, well: str,
         return part.manifest if manifest else 0
     written = store.write_table(project, _store_name(table), frame,
                                 plate=plate, well=well, sort_by=(),
-                                key_columns=keys, narrow=not _exact(table))
+                                key_columns=keys, narrow=not _exact(table),
+                                adds_columns=[str(c) for c in frame.columns])
     return written if manifest else int(written["files"][0]["rows"])
 
 
