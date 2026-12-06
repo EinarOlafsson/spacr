@@ -128,52 +128,83 @@ class ZeroTailScan:
 
 
 class _ZeroTailJudge:
-    """THE rule of item 1184, fed the row flags of one plane at a time.
+    """THE rule of item 1184, fed the row and column flags of one plane at a time.
 
-    A plane is cut short when it ends in at least :func:`zero_tail_threshold`
-    rows that are all exactly zero AND some plane of the same file holds a
-    non-zero pixel. A file that is zero everywhere is reported as
-    ``all_zero`` instead, never as cut short.
+    A plane is cut short when some plane of the same file holds a non-zero
+    pixel and either
+
+    - the plane is zero everywhere (a cut early in the file leaves every
+      later page zero), or
+    - it ends in at least :func:`zero_tail_threshold` rows that are all
+      exactly zero AND fewer than ``zero_tail_threshold(width)`` of its
+      columns are all zero: the zero area is row-shaped, as a cut copy
+      leaves it. A well-edge site whose area outside the imaged footprint is
+      zero-filled has whole zero columns as well as rows (a geometric
+      footprint), and is not refused.
+
+    Two or more planes that all share one identical pattern of zero rows
+    and zero columns are a footprint too (a cut or a hole is a run of bytes,
+    so it never repeats in every plane), and are not refused.
+
+    A file that is zero everywhere is reported as ``all_zero`` instead,
+    never as cut short.
     """
 
     def __init__(self) -> None:
         """Start with no planes seen."""
         self.planes = 0
         self.any_nonzero = False
-        self._tails: List[ZeroTail] = []
+        self._candidates: List[ZeroTail] = []
+        self._first_pattern = None
+        self._same_pattern = True
 
-    def add(self, row_nonzero) -> None:
-        """Take the per-row "holds a non-zero pixel" flags of one plane.
+    def add(self, row_nonzero, col_nonzero) -> None:
+        """Take the per-row and per-column "holds a non-zero pixel" flags of one plane.
 
         :param row_nonzero: 1-D boolean array, one entry per row.
+        :param col_nonzero: 1-D boolean array, one entry per column.
         """
         import numpy as np
 
-        flags = np.asarray(row_nonzero, dtype=bool).ravel()
-        height = int(flags.size)
+        rows = np.asarray(row_nonzero, dtype=bool).ravel()
+        cols = np.asarray(col_nonzero, dtype=bool).ravel()
+        height, width = int(rows.size), int(cols.size)
         plane = self.planes
         self.planes += 1
+        pattern = (rows.tobytes(), cols.tobytes())
+        if self._first_pattern is None:
+            self._first_pattern = pattern
+        elif pattern != self._first_pattern:
+            self._same_pattern = False
         if not height:
             return
-        hits = np.flatnonzero(flags)
-        if hits.size:
-            self.any_nonzero = True
-        first_zero = int(hits[-1]) + 1 if hits.size else 0
-        if height - first_zero >= zero_tail_threshold(height):
-            self._tails.append(ZeroTail(plane, first_zero, height - 1, height))
+        hits = np.flatnonzero(rows)
+        if not hits.size:
+            self._candidates.append(ZeroTail(plane, 0, height - 1, height))
+            return
+        self.any_nonzero = True
+        first_zero = int(hits[-1]) + 1
+        zero_columns = width - int(np.count_nonzero(cols))
+        if (height - first_zero >= zero_tail_threshold(height)
+                and zero_columns < zero_tail_threshold(width)):
+            self._candidates.append(ZeroTail(plane, first_zero, height - 1, height))
 
     def result(self) -> ZeroTailScan:
         """The verdict over every plane added."""
-        tails = tuple(self._tails) if self.any_nonzero else ()
+        footprint = self.planes >= 2 and self._same_pattern
+        tails = (tuple(self._candidates)
+                 if self.any_nonzero and not footprint else ())
         return ZeroTailScan(self.planes, tails, self.planes > 0 and not self.any_nonzero)
 
 
-def _row_flags(plane, y_axis: int = 0):
-    """Per-row "holds a non-zero pixel" flags of one plane, ``y_axis`` its rows."""
+def _plane_flags(plane):
+    """Per-row and per-column "holds a non-zero pixel" flags of one (Y, X) plane."""
     import numpy as np
 
-    plane = np.moveaxis(np.asarray(plane), y_axis, 0)
-    return plane.reshape(plane.shape[0], -1).any(axis=1)
+    plane = np.asarray(plane)
+    plane = plane.reshape(plane.shape[0], -1)
+    nonzero = plane != 0
+    return nonzero.any(axis=1), nonzero.any(axis=0)
 
 
 def _planes_yx(array, axes: str = ""):
@@ -212,9 +243,9 @@ def zero_tails_in_array(array, axes: str = "") -> ZeroTailScan:
         non-image axes of the array, flattened.
     """
     judge = _ZeroTailJudge()
-    planes, y_axis = _planes_yx(array, axes)
+    planes, _y_axis = _planes_yx(array, axes)
     for plane in planes:
-        judge.add(_row_flags(plane, y_axis))
+        judge.add(*_plane_flags(plane))
     return judge.result()
 
 
@@ -252,9 +283,9 @@ def _stream_zero_tails(path: str) -> ZeroTailScan:
 
     judge = _ZeroTailJudge()
     for page, axes in iter_page_arrays(path):
-        planes, y_axis = _planes_yx(page, axes)
+        planes, _y_axis = _planes_yx(page, axes)
         for plane in planes:
-            judge.add(_row_flags(plane, y_axis))
+            judge.add(*_plane_flags(plane))
     return judge.result()
 
 

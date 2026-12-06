@@ -5,6 +5,7 @@ cleanly with 8 pages, but the tail of one plane was zeros (a pre-allocated copy 
 short). These tests use small synthetic multi-page TIFFs.
 """
 import csv
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -181,3 +182,64 @@ def test_cli_exits_zero_on_clean_folder_and_is_dispatched(tmp_path, capsys):
     assert module_main(["check-raw", str(tmp_path)]) == 0
     assert "0 bad tile(s)" in capsys.readouterr().out
     assert module_main(["check-raw", str(tmp_path / "missing")]) == 2
+
+
+# -- 1184 follow-up: a well-edge footprint is not a cut copy -----------------
+# Funk 2022 well-edge sites (Site-1255, Site-1264) are zero-filled outside the
+# imaged footprint: whole zero rows (the last ones forming a tail) AND whole
+# zero columns, in every plane. A cut copy zeroes full-width rows only.
+
+
+def _footprint(tile, rows, cols):
+    """Zero the bottom ``rows`` rows and the right ``cols`` columns of every plane."""
+    out = tile.copy()
+    out[:, H - rows:, :] = 0
+    out[:, :, W - cols:] = 0
+    return out
+
+
+def test_zeroed_corner_in_all_planes_is_not_caught(tmp_path):
+    array = _footprint(_tile(10), rows=90, cols=20)
+    path = _write(tmp_path / "edge.tif", array)
+    assert scan_zero_tails(path).tails == ()
+    assert check_raw_files([path], deep=True) == []
+    refuse_zero_tail(path, tifffile.imread(path))
+
+
+def test_zeroed_corner_differing_between_planes_is_not_caught(tmp_path):
+    array = _tile(11)
+    for plane, (rows, cols) in enumerate([(90, 20), (60, 30), (120, 16), (80, 25)]):
+        array[plane, H - rows:, :] = 0
+        array[plane, :, W - cols:] = 0
+    assert scan_zero_tails(_write(tmp_path / "edge.tif", array)).tails == ()
+
+
+def test_full_width_zero_tail_identical_in_every_plane_is_a_footprint(tmp_path):
+    array = _tile(12)
+    array[:, 150:, :] = 0
+    assert scan_zero_tails(_write(tmp_path / "edge.tif", array)).tails == ()
+
+
+def test_zero_columns_below_threshold_do_not_hide_a_cut(tmp_path):
+    array = _cut(_tile(13), 1, 120)
+    array[:, :, :15] = 0  # 15 zero columns < 16
+    tails = scan_zero_tails(_write(tmp_path / "t.tif", array)).tails
+    assert [(t.plane, t.first_row) for t in tails] == [(1, 120)]
+
+
+def test_cut_and_later_zero_planes_still_fail_on_a_footprint_tile(tmp_path):
+    array = _footprint(_tile(14), rows=40, cols=20)
+    array[2:] = 0  # cut at the end of plane 1: later planes all zero
+    tails = scan_zero_tails(_write(tmp_path / "t.tif", array)).tails
+    assert [(t.plane, t.first_row) for t in tails] == [(2, 0), (3, 0)]
+
+
+FUNK = (Path.home() / ".cache/spacr/example_data/ops_e2e/ops_testdata_funk2022_A1/"
+        "20200202_6W-LaC024A/phenotype/images/input/DAPI-GFP-A594-AF750")
+
+
+@pytest.mark.skipif(not FUNK.is_dir(), reason="Funk OPS e2e test data not downloaded")
+@pytest.mark.parametrize("site", [1255, 1264, 1280])
+def test_real_funk_well_edge_sites_are_not_caught(site):
+    for path in sorted(FUNK.glob(f"*_Site-{site}.tif")):
+        assert scan_zero_tails(str(path)).tails == (), path
