@@ -3189,16 +3189,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "regression. Default None (all cells). Alpha.",
     "ops_profile_out_of_core":
         "(bool) - Profile a large plate without holding its features in "
-        "memory: the wells are kept as files in ops_profile_scratch_dir "
-        "(with ops_profile_clean_scope 'well' one well is filtered in "
-        "memory at a time; with 'plate' every well is streamed a block of "
-        "rows at a time and cleaned over the plate a block of columns at a "
-        "time), and the PCA, TVN and trimmed means work on one embedding "
-        "kept as a file in the same folder. The profiles are identical to "
-        "the in-memory run of the same ops_profile_clean_scope; the memory "
-        "needed drops to the PCA fit, the control cells, the cell labels "
-        "and, for 'plate', the clean budget (2.2 million cells: about 7 to "
-        "10 GB after the clean instead of about 55 GB). Default False. Alpha.",
+        "memory: wells are kept as files in ops_profile_scratch_dir ('well' "
+        "scope filters one well at a time; 'plate' streams row blocks and "
+        "cleans column blocks), and PCA, TVN and trimmed means use one "
+        "embedding file there. Profiles equal the in-memory run of the same "
+        "ops_profile_clean_scope; memory drops to the PCA fit, control "
+        "cells, labels and, for 'plate', the clean budget (2.2 million "
+        "cells: about 7 to 10 GB instead of about 55 GB). Default False. "
+        "Alpha.",
     "ops_profile_clean_scope":
         "(str) - Where the profile features are cleaned: 'well' filters and "
         "fills every well on its own cells (columns with 5 % or more missing "

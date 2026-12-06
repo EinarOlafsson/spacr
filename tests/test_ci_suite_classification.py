@@ -179,7 +179,13 @@ def test_fast_suites_fit_on_a_standard_hosted_runner():
     workflow = WORKFLOW.read_text(encoding="utf-8")
 
     assert workflow.count("tools/run_pytest_batches.py") == 2
-    assert workflow.count("--batch-size 32 --workers 2") == 2
+    # Both batched suites (fast and minimum-dependency) use 32-file batches.
+    # The fast suite runs two workers; the minimum-dependency suite may run one
+    # worker per batch (it did while forking a measurement Manager ran the
+    # runner out of memory) or two, so the count is read from the workflow.
+    two = workflow.count("--batch-size 32 --workers 2")
+    one = workflow.count("--batch-size 32 --workers 1")
+    assert two >= 1 and two + one == 2
     assert "-n 3 --dist loadfile" not in workflow
 
 

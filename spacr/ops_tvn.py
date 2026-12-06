@@ -653,6 +653,12 @@ def regress_nuisance(values: List[np.ndarray], covariates: List[np.ndarray], con
     """
     from .batch_correction import _center
 
+    # The values are adjusted in place; a read-only well (a pandas 3
+    # copy-on-write ``to_numpy()`` view, or a memory-mapped scratch file) is
+    # replaced in the list by a writable copy first.
+    for i, x in enumerate(values):
+        if not x.flags.writeable:
+            values[i] = np.array(x, copy=True)
     k = covariates[0].shape[1] if covariates else 0
     cov = [np.asarray(c, dtype=np.float64).copy() for c in covariates]
     if fields is not None:
@@ -1816,25 +1822,93 @@ def _profile_well(path: str, plate: str, well: str, features: Sequence[str], rec
     if columns is not None:
         x = x.reindex(columns=columns)
         x = x.fillna(x.median()).fillna(0.0)
-    return _label_controls(meta, control_prefix), x.to_numpy(), list(x.columns)
+    # Writable, as every later step adjusts the cells in place: under pandas 3
+    # copy-on-write ``to_numpy()`` can hand back a read-only view (copied
+    # only then, so pandas 2 keeps the array it always returned).
+    return (_label_controls(meta, control_prefix), np.require(x.to_numpy(), requirements="W"),
+            list(x.columns))
 
 
-def _label_controls(meta: pd.DataFrame, control_prefix: str) -> pd.DataFrame:
+def _label_controls(meta: pd.DataFrame, control_prefix: str, batch: str = "plate_well") -> pd.DataFrame:
     """The cell labels :func:`cells_to_profiles` reads, finished in place.
 
     THE one place a profile loader (:func:`_profile_well`,
-    :func:`stream_store_wells`) finishes its labels: ``batch_values`` is
-    ``plate_well`` and every control cell's ``gene_symbol_0`` gets its
-    guide appended (``nontargeting_<guide>``).
+    :func:`stream_store_wells` through :func:`metas_from_keys`) finishes its
+    labels: ``batch_values`` is ``plate_well`` (``batch='plate_well'``) or
+    the well (``batch='well'``), and every control cell's ``gene_symbol_0``
+    is ``<control_prefix>_<guide>``: a bare control gene (``nontargeting``)
+    gets ``_<guide>`` appended, a gene that already is
+    ``<control_prefix>_<its own guide>`` is left as it is (item 1159d:
+    appending again made ``nontargeting_<g>_<g>``, whose guide ``<g>_<g>``
+    is in no pseudo-gene, so every such cell was dropped as
+    ``nontargeting_drop``).
 
     :param meta: ``plate``, ``well``, ``gene_symbol_0`` and ``cell_barcode_0``.
     :param control_prefix: the control gene prefix.
+    :param batch: ``'plate_well'`` or ``'well'``.
     :returns: ``meta``.
     """
-    meta["batch_values"] = meta["plate"].astype(str) + "_" + meta["well"].astype(str)
-    control = meta["gene_symbol_0"].astype(str).str.startswith(control_prefix)
-    meta.loc[control, "gene_symbol_0"] = (meta.loc[control, "gene_symbol_0"].astype(str) + "_"
-                                          + meta.loc[control, "cell_barcode_0"].astype(str))
+    if batch == "plate_well":
+        meta["batch_values"] = meta["plate"].astype(str) + "_" + meta["well"].astype(str)
+    elif batch == "well":
+        meta["batch_values"] = meta["well"].astype(str)
+    else:
+        raise ValueError(f"batch must be 'plate_well' or 'well'; got {batch!r}")
+    gene = meta["gene_symbol_0"].astype(str)
+    guide = meta["cell_barcode_0"].astype(str)
+    control = gene.str.startswith(control_prefix) & (gene != str(control_prefix) + "_" + guide)
+    meta.loc[control, "gene_symbol_0"] = gene[control] + "_" + guide[control]
+    return meta
+
+
+def metas_from_keys(frame: pd.DataFrame, plate: Any, well: Any, *, gene_column: str = "gene",
+                    guide_column: str = "sgRNA", batch_column: str = "well",
+                    control_prefix: str = "nontargeting", carry: Sequence[str] = ()) -> pd.DataFrame:
+    """The label table :func:`cells_to_profiles` reads for one well's cells: THE contract.
+
+    Column by column (item 1159d), the labels Paper's s13c script builds:
+
+    * ``plate`` and ``well``: the well's;
+    * ``gene_symbol_0`` <- ``frame[gene_column]``; a control gene (starting
+      with ``control_prefix``) is ``<control_prefix>_<guide>``: a bare
+      ``nontargeting`` gets ``_<guide>`` appended, ``nontargeting_<guide>``
+      (as a keys frame of the genotype join gives it) is kept as it is;
+    * ``cell_barcode_0`` <- ``frame[guide_column]`` (the guide);
+    * ``batch_values`` <- ``batch_column``: ``'well'`` (the default, s13c's
+      batch: the well name), ``'plate_well'`` (``<plate>_<well>``, what
+      :func:`profile_cell_tables` uses, so wells of different plates stay
+      apart), or the name of a column of ``frame`` (its values as text);
+    * every column of ``carry``, as it is in ``frame``.
+
+    The control pool of :func:`cells_to_profiles` (``control_guides``) is then
+    the sorted ``cell_barcode_0`` of the cells whose ``gene_symbol_0`` starts
+    with ``control_prefix``.
+
+    :param frame: one row per cell, in the order of the matrix rows.
+    :param plate: the plate.
+    :param well: the well.
+    :param gene_column: the gene of each cell.
+    :param guide_column: the guide of each cell.
+    :param batch_column: ``'well'``, ``'plate_well'`` or a column of ``frame``.
+    :param control_prefix: the control gene prefix.
+    :param carry: further columns of ``frame`` to keep.
+    :returns: the label table, one row per row of ``frame``.
+    :raises ValueError: when ``batch_column`` names no column of ``frame``.
+    """
+    meta = pd.DataFrame({"plate": str(plate), "well": str(well),
+                         "gene_symbol_0": frame[gene_column].astype(str).to_numpy(),
+                         "cell_barcode_0": frame[guide_column].astype(str).to_numpy()})
+    for c in carry:
+        if c not in meta:
+            meta[c] = frame[c].to_numpy()
+    if batch_column in ("well", "plate_well"):
+        _label_controls(meta, str(control_prefix), batch_column)
+    else:
+        if batch_column not in frame:
+            raise ValueError(f"batch_column {batch_column!r} is neither 'well', 'plate_well' nor a column "
+                             f"of the cells")
+        _label_controls(meta, str(control_prefix), "well")
+        meta["batch_values"] = frame[batch_column].astype(str).to_numpy()
     return meta
 
 
@@ -1940,7 +2014,7 @@ def stream_store_wells(source: Any, features: Sequence[str], scratch_dir: Option
                        key_columns: Sequence[str] = ("site", "label"),
                        row_filter: Optional[Callable[[pd.DataFrame], Any]] = None,
                        filter_columns: Sequence[str] = (), nonfinite_to_nan: bool = False,
-                       row_block: int = STREAM_ROWS
+                       row_block: int = STREAM_ROWS, batch_column: str = "well"
                        ) -> Tuple[List[np.ndarray], List[pd.DataFrame], Dict[str, Any]]:
     """Stream the cells of every well from Parquet into one float32 matrix per well.
 
@@ -2004,6 +2078,11 @@ def stream_store_wells(source: Any, features: Sequence[str], scratch_dir: Option
     :param nonfinite_to_nan: write infinite values as NaN (the cell-table
         filter of :func:`_profile_well` does).
     :param row_block: rows converted at a time.
+    :param batch_column: the TVN batch of each cell (``batch_values``):
+        ``'well'`` (the default, s13c's), ``'plate_well'``, or a column of the
+        key frame or the parts. The labels follow :func:`metas_from_keys`
+        column by column; ``'well'`` refuses wells of the same name on
+        different plates.
     :returns: ``(values, metas, record)``: one float32 matrix (a read-only
         memory map with ``scratch_dir``) and one label table (``plate``,
         ``well``, ``gene_symbol_0``, ``cell_barcode_0``, ``batch_values``
@@ -2019,6 +2098,9 @@ def stream_store_wells(source: Any, features: Sequence[str], scratch_dir: Option
     parts = _well_sources(source, wells, table)
     features = [str(c) for c in features]
     key_columns = [str(c) for c in key_columns]
+    if batch_column == "well" and len({w for _, w in parts}) < len(parts):
+        raise ValueError("stream_store_wells: batch_column 'well' would join wells of the same name on "
+                         "different plates into one batch; use batch_column='plate_well'")
     chosen_keys: Dict[Tuple[str, str], pd.DataFrame] = {}
     if keys is not None:
         for want, frame in keys.items():
@@ -2049,7 +2131,8 @@ def stream_store_wells(source: Any, features: Sequence[str], scratch_dir: Option
         carried = [c for c in (given.columns if given is not None else []) if c not in key_columns]
         narrow = list(dict.fromkeys(
             ([c for c in (gene_column, guide_column) if c not in carried])
-            + [c for c in filter_columns if c not in carried] + (key_columns if given is not None else [])))
+            + [c for c in filter_columns if c not in carried] + (key_columns if given is not None else [])
+            + ([batch_column] if batch_column not in ("well", "plate_well", *carried) else [])))
         for path in paths:
             have = set(pq.ParquetFile(path).schema_arrow.names)
             missing = [c for c in narrow + features if c not in have]
@@ -2124,13 +2207,9 @@ def stream_store_wells(source: Any, features: Sequence[str], scratch_dir: Option
             del out
             out = np.load(target, mmap_mode="r")
         values.append(out)
-        meta = pd.DataFrame({"plate": str(plate), "well": str(well),
-                             "gene_symbol_0": frame[gene_column].astype(str).to_numpy(),
-                             "cell_barcode_0": frame[guide_column].astype(str).to_numpy()})
-        for c in carried:
-            if c not in (gene_column, guide_column) and c not in meta:
-                meta[c] = frame[c].to_numpy()
-        metas.append(_label_controls(meta, str(control_prefix)))
+        metas.append(metas_from_keys(
+            frame, plate, well, gene_column=gene_column, guide_column=guide_column, batch_column=batch_column,
+            control_prefix=control_prefix, carry=[c for c in carried if c not in (gene_column, guide_column)]))
         record["wells"].append([plate, well])
         record["cells"].append(n)
         record["paths"].append(target)
@@ -3134,7 +3213,7 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
             values, metas, loaded = stream_store_wells(
                 {(plate, well): [path] for plate, well, path in tables}, features, scratch,
                 control_prefix=prefix, row_filter=partial(_stream_keep, state=state, phase=phase),
-                filter_columns=filters, nonfinite_to_nan=True)
+                filter_columns=filters, nonfinite_to_nan=True, batch_column="plate_well")
             columns = list(features)
             for (plate, well), n in zip(loaded["wells"], loaded["cells"]):
                 say(f"profile: {plate} {well}: {n} {state}{' ' + phase if phase else ''} cells (streamed)")
