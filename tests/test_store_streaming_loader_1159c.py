@@ -80,13 +80,13 @@ def in_ram_wells(project, nonfinite_to_nan=False):
         frame = spacr_store.read_frame(project, table="cells", columns=["gene", "sgRNA", "mitotic"] + FEATURES,
                                        where={"plate": plate, "well": well})
         frame = frame[~frame["mitotic"].to_numpy(bool)].reset_index(drop=True)
-        x = frame[FEATURES].to_numpy(np.float32)
+        x = frame[FEATURES].to_numpy(np.float32, copy=True)
         if nonfinite_to_nan:
             x[~np.isfinite(x)] = np.nan
         values.append(x)
         metas.append(ops_tvn._label_controls(pd.DataFrame({
             "plate": plate, "well": well, "gene_symbol_0": frame["gene"].astype(str).to_numpy(),
-            "cell_barcode_0": frame["sgRNA"].astype(str).to_numpy()}), "nontargeting"))
+            "cell_barcode_0": frame["sgRNA"].astype(str).to_numpy()}), "nontargeting", "well"))
     return values, metas
 
 
@@ -192,7 +192,7 @@ def test_out_of_core_never_changes_the_profiles_of_a_clean_scope(tmp_path, scope
             features = _ph_feature_columns(frame.columns)
             controls |= set(frame.sgRNA[frame.gene.str.startswith("nontargeting")])
             frame = frame[~frame.mitotic.to_numpy(bool)].reset_index(drop=True)
-            x = frame[features].to_numpy(np.float32)
+            x = frame[features].to_numpy(np.float32, copy=True)
             x[~np.isfinite(x)] = np.nan
             values.append(x)
             metas.append(ops_tvn._label_controls(pd.DataFrame({
@@ -224,12 +224,12 @@ def keyed_reference(project, keys, row_filter=None, extra=()):
                             on=["site", "label"], how="left", sort=False)
         if row_filter is not None:
             frame = frame[np.asarray(row_filter(frame.assign(plate=plate, well=well)), bool)].reset_index(drop=True)
-        values.append(frame[FEATURES].to_numpy(np.float32))
+        values.append(frame[FEATURES].to_numpy(np.float32, copy=True))
         meta = pd.DataFrame({"plate": plate, "well": well, "gene_symbol_0": frame["gene"].astype(str).to_numpy(),
                              "cell_barcode_0": frame["sgRNA"].astype(str).to_numpy()})
         for c in extra:
             meta[c] = frame[c].to_numpy()
-        metas.append(ops_tvn._label_controls(meta, "nontargeting"))
+        metas.append(ops_tvn._label_controls(meta, "nontargeting", "well"))
     return values, metas
 
 

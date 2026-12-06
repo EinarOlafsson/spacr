@@ -31,13 +31,16 @@ def test_column_read_equals_a_full_read_and_streams_chunks(tmp_path, monkeypatch
 def test_phase_output_is_unchanged_by_columns_it_does_not_need(tmp_path, monkeypatch):
     base = _base(tmp_path)
     asked = []
-    original = tabular.read_table_columns
+    # Item 1165: the phase reads a well's cell parts through
+    # ops_engine._ph_read_cell_parts, which decodes them via _ph_iter_cell_parts.
+    original = ops_engine._ph_iter_cell_parts
 
-    def spy(source, columns, **kwargs):
+    def spy(paths, columns, **kwargs):
         asked.append(list(columns))
-        return original(source, columns, chunk_rows=300, **kwargs)
+        kwargs["chunk_rows"] = 300
+        return original(paths, columns, **kwargs)
 
-    monkeypatch.setattr(tabular, "read_table_columns", spy)
+    monkeypatch.setattr(ops_engine, "_ph_iter_cell_parts", spy)
     out = {}
     for name, junk in (("lean", 0), ("wide", 200)):
         destination = tmp_path / name
