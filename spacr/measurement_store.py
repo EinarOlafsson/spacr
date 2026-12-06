@@ -1143,6 +1143,12 @@ _WRITE_TARGET = __import__('re').compile(
     r'(?P<name>"(?:[^"]|"")+"|[\w.]+)', __import__('re').I)
 
 _SESSIONS: Dict[tuple, Any] = {}
+#: Most projects whose SQL session stays cached (item 1180). Each session holds
+#: a DuckDB database, and each database reserves about 160 worker threads of
+#: address space (about 11 GB of virtual size on a 32-core box); an unbounded
+#: cache made a long process grow past what the default overcommit check lets
+#: it fork with.
+SESSION_CACHE_LIMIT = 4
 _SESSION_LOCK = __import__('threading').RLock()
 
 
@@ -1391,6 +1397,7 @@ class _Session:
                 store.register(self.project)
                 _SESSIONS.pop(self.key, None)
                 _SESSIONS[self._key()] = self
+                _trim_sessions()
         return written
 
     def _persist_new(self, name: str, quoted: str, shadow: str, *,
@@ -1483,7 +1490,22 @@ def _session(project: str) -> _Session:
             session = _Session(project)
             session.key = key
             _SESSIONS[key] = session
+        else:
+            _SESSIONS[key] = _SESSIONS.pop(key)
+        _trim_sessions()
         return session
+
+
+def _trim_sessions() -> None:
+    """Forget the least recently used sessions beyond :data:`SESSION_CACHE_LIMIT`.
+
+    A forgotten session is only dropped from the cache: a connection still
+    holding it keeps working, and its DuckDB database (with its threads)
+    is released when the last such connection goes.
+    """
+    with _SESSION_LOCK:
+        while len(_SESSIONS) > SESSION_CACHE_LIMIT:
+            _SESSIONS.pop(next(iter(_SESSIONS)), None)
 
 
 def forget_sessions() -> None:

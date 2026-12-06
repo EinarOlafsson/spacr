@@ -1,0 +1,27 @@
+THE MEASUREMENT SQL SESSION CACHE IS BOUNDED SO VIRTUAL SIZE STAYS BOUNDED
+==========================================================================
+
+Lifecycle: new
+Status: IMPLEMENTED AND VALIDATED on branch ws-1180 (from origin/nightly); not pushed.
+Requested: CI verdict ba39326c7f (min-deps ENOMEM on fork, pytest main VSZ 300-780 GB, RSS 1.5 GB).
+
+PROBLEM
+spacr.measurement_store caches one _Session per project for the life of the
+process, and each session holds an in-memory DuckDB database. Each DuckDB
+database starts about 160 native worker threads, each reserving about 70 MB of
+address space (stack plus malloc arena): 11 GB of VSZ per session on a 32-core
+box. The cache was never trimmed, so a long process (the test suite, a GUI
+session) grew by a session per project and, under vm.overcommit_memory=0, a
+fork (measure's pool, multiprocessing Manager) was refused with ENOMEM.
+
+REQUIREMENTS
+- Keep at most SESSION_CACHE_LIMIT (4) sessions, least recently used dropped.
+- A dropped session keeps working for any connection holding it; its database
+  and threads are released when the last holder goes.
+- Results unchanged.
+
+TEST
+tests/test_measure_session_cache_vsz_1180.py (cache bounded, VSZ growth under
+50 GB over 10 projects, results unchanged, trimmed session still usable).
+
+2026-12-06: Found by per-test VmSize logging: test_native_mask_archive_memory_f548 added 2.8 GB and 318 native threads per test via two never-evicted sessions. Fixed; 68 tests passed in the affected cohort.
