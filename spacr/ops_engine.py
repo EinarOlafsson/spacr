@@ -13112,7 +13112,10 @@ def _ph_stream_well(plate: str, well: str, destination: str,
     After the keys (and ``parent_cell_key``) every table gets the ownership
     provenance :data:`_PH_OWNER_PROVENANCE` of each cell from the
     cross-field ownership table (:func:`_ph_owner_provenance`, item 1139h),
-    null without one; they are not key columns.
+    null without one; they are not key columns. The writers name them in
+    ``adds_columns`` (item 1170), so a well written (or re-owned) into a
+    store whose other wells predate them gives those wells the columns as
+    nulls in the same register, instead of refusing.
 
     The shared writer (:class:`spacr.store.WellWriter`) chooses the stored
     dtypes from the recorded map, guarded by the well table's column
@@ -13175,7 +13178,8 @@ def _ph_stream_well(plate: str, well: str, destination: str,
                 key_columns=key_columns + (["parent_cell_key"] if linked
                                            else []),
                 schema=pa.schema(fields), ranges=ranges, narrow=True,
-                channels=channels, **dict((options or {}).get(table) or {}))
+                channels=channels, adds_columns=_PH_OWNER_PROVENANCE,
+                **dict((options or {}).get(table) or {}))
         links_of = _ph_by_site(links, well)
         genotype_of = _ph_by_site(genotype, well)
         provenance_of = _ph_by_site(provenance, well)

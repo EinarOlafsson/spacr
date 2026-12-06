@@ -386,7 +386,8 @@ def write_table(project, table: str, frame, *, plate, well,
                 crop_rows=None, masks=None,
                 row_group_rows: Optional[int] = None,
                 row_copy: bool = False, narrow: bool = False,
-                channels: Sequence[str] = ()) -> Dict[str, Any]:
+                channels: Sequence[str] = (),
+                adds_columns: Sequence[str] = ()) -> Dict[str, Any]:
     """Write one well's rows of ``table``, held whole, and leave a manifest.
 
     The one-shot form of :func:`writer`: the rows are sorted by
@@ -442,7 +443,7 @@ def write_table(project, table: str, frame, *, plate, well,
                       sort_by=sort_by or (), key_columns=key_columns or (),
                       crops=crops, crop_rows=position, masks=masks,
                       run_id=run_id, row_group_rows=row_group_rows,
-                      row_copy=row_copy)
+                      row_copy=row_copy, adds_columns=adds_columns)
     part._sorted_here = True
     with part:
         part.append(data)
@@ -696,6 +697,12 @@ class WellWriter:
     :param run_id: the run this write belongs to.
     :param row_group_rows: rows per row group, under the byte cap.
     :param row_copy: also write the row-major copy of the float columns.
+    :param adds_columns: the columns this part may add to the table
+        (item 1170). :func:`register` gives every other registered part of
+        the table those it lacks, in the same transaction
+        (:func:`_evolved_schema`); a column the table lacks and that is
+        not named here is still refused. The columns the writer derives
+        itself (``field``, ``object_key``) are always named.
     :raises StoreError: from :meth:`append` when a batch's plate or well
         disagree with the partition, a value does not fit its column's type
         or a column is not in the schema; from :meth:`finish` when the crops
@@ -710,7 +717,7 @@ class WellWriter:
                  key_columns: Sequence[str] = (), crops=None,
                  crop_rows=None, masks=None, run_id: Optional[str] = None,
                  row_group_rows: Optional[int] = None,
-                 row_copy: bool = False):
+                 row_copy: bool = False, adds_columns: Sequence[str] = ()):
         """Reserve the part's names; nothing is written before :meth:`append`."""
         pa = _require("pyarrow")
         self.project = os.path.abspath(os.fspath(project))
@@ -721,6 +728,7 @@ class WellWriter:
         self.crops, self.masks = crops, masks
         self.run_id = run_id
         self.row_copy = row_copy
+        self.adds_columns = list(adds_columns)
         self.rows = 0
         self._key_nulls: Dict[str, int] = {}
         self.manifest: Optional[Dict[str, Any]] = None
@@ -920,11 +928,11 @@ class WellWriter:
             [str(self.plate)] * count, pa.string()))
         data = data.append_column("well", pa.array(
             [str(self.well)] * count, pa.string()))
-        if "fieldID" in data.column_names and "field" not in data.column_names:
-            data = data.append_column("field", _field_numbers(data.column("fieldID")))
-        if ("object_key" not in data.column_names
-                and {"rowID", "columnID", "field", "object_label"} <= set(data.column_names)):
-            data = data.append_column("object_key", _object_key_column(data))
+        for name in _WRITER_DERIVED:
+            if name not in data.column_names:
+                made = _derived_column(name, data)
+                if made is not None:
+                    data = data.append_column(name, made)
         if self._writer is None:
             self._open(data.schema)
         elif data.schema != self._full:
@@ -1125,7 +1133,8 @@ class WellWriter:
                     "key_columns": self.key_columns, "files": files,
                     "schema_version": SCHEMA_VERSION, "written_at": _now(),
                     "run_id": self.run_id, "promoted": self.promoted,
-                    "dtype_map_version": self.dtype_map_version}
+                    "dtype_map_version": self.dtype_map_version,
+                    "adds_columns": self._adds()}
         _seal(self.project, files)
         pending = os.path.join(self.project, _PENDING)
         os.makedirs(pending, exist_ok=True)
@@ -1137,6 +1146,17 @@ class WellWriter:
         _fsync_dir(pending)
         self.manifest = manifest
         return manifest
+
+    def _adds(self) -> List[str]:
+        """The columns this part may add to the table (item 1170).
+
+        Those the caller named and those the writer derived itself.
+        """
+        own = set(self._schema.names) if self._schema is not None else set()
+        derived = [n for n in _WRITER_DERIVED
+                   if n in self._full.names and n not in own]
+        return [n for n in dict.fromkeys(self.adds_columns + derived)
+                if n in self._full.names]
 
     def abort(self) -> None:
         """Drop the unfinished part; nothing of it reaches the catalog."""
@@ -1525,9 +1545,15 @@ def _same_columns(schema, reference) -> bool:
 def _conformed_part(path: str, reference, table: str) -> None:
     """Rewrite one part so its columns are ``reference``'s, losslessly.
 
-    A column the part lacks becomes null, a column of another type is cast
+    A column the part lacks becomes null (a column the writer derives,
+    ``field`` or ``object_key``, takes the writer's value from the part's
+    own columns, :func:`_derived_column`), a column of another type is cast
     exactly (a value that does not fit refuses), and the columns are put in
-    the reference's order. Row groups, order and statistics are kept.
+    the reference's order. Row groups, order and statistics are kept; the
+    part is read and written one row group at a time, never whole. Every
+    column the part holds keeps its values, so this is the one backfill of
+    the additive schema evolution (item 1170) as well; a part holding a
+    column ``reference`` lacks is refused, so it never drops a column.
 
     :raises StoreError: when the part holds a column the reference lacks,
         or a value does not fit.
@@ -1549,6 +1575,11 @@ def _conformed_part(path: str, reference, table: str) -> None:
     try:
         for index in range(part.metadata.num_row_groups):
             data = part.read_row_group(index)
+            for name in _WRITER_DERIVED:
+                if name in reference.names and name not in data.column_names:
+                    made = _derived_column(name, data)
+                    if made is not None:
+                        data = data.append_column(name, made)
             arrays = []
             for field in reference:
                 if field.name not in data.column_names:
@@ -1665,6 +1696,78 @@ def _declared_schema(first, schemas, key_columns):
     return pa.schema([fields[n] for n in first.names])
 
 
+def _evolved_schema(first, schemas, adds):
+    """``first`` with the columns of ``schemas`` named in ``adds`` it lacks (item 1170).
+
+    The additive schema evolution: a writer that adds new columns to a
+    table names them (``adds_columns`` of :class:`WellWriter`), and the
+    table's one schema gains them. Each new column goes after the column
+    that precedes it in the part that brings it, so a part with the new
+    columns keeps its own order and the old parts get them in the same
+    place. A column in ``adds`` that the table already holds changes
+    nothing here (its type follows :func:`_promoted_type`, and a value
+    that does not fit still refuses); a column a part holds that the table
+    lacks and ``adds`` does not name is left out, so
+    :func:`_conformed_part` refuses it as before.
+
+    :param first: the table's schema.
+    :param schemas: the new parts' schemas.
+    :param adds: the column names the new parts may add.
+    :returns: the evolved schema (``first`` itself when nothing is added).
+    """
+    pa = _require("pyarrow")
+    allowed = set(adds)
+    if not allowed:
+        return first
+    fields = list(first)
+    names = [f.name for f in fields]
+    for schema in schemas:
+        previous = None
+        for field in schema:
+            if field.name in names:
+                previous = field.name
+                continue
+            if field.name not in allowed:
+                continue
+            at = 0 if previous is None else names.index(previous) + 1
+            names.insert(at, field.name)
+            fields.insert(at, field)
+            previous = field.name
+    if len(fields) == len(first):
+        return first
+    return pa.schema(fields)
+
+
+def _evolved_keys(first, names, added, main_schema, key_columns):
+    """The key table's schema and columns with the main table's added columns (item 1170).
+
+    An added column goes to the key table when :func:`_write_keys` would
+    put it there (a key column, the crop pointer, a partition column or a
+    column that is not a float), after the nearest column that precedes it
+    in the main table and is in the key table.
+
+    :returns: ``(schema, names)``; ``names`` without the locator columns.
+    """
+    pa = _require("pyarrow")
+    keep = set(key_columns) | set(_POINTER) | set(_PARTITION)
+    names = list(names)
+    for name in added:
+        field = main_schema.field(name)
+        if name in names or not (name in keep
+                                 or not pa.types.is_floating(field.type)):
+            continue
+        before = main_schema.names[:main_schema.names.index(name)]
+        previous = next((n for n in reversed(before) if n in names), None)
+        names.insert(0 if previous is None else names.index(previous) + 1,
+                     name)
+    if len(names) == len([n for n in first.names if n not in _KEY_EXTRA]):
+        return first, names
+    held = {f.name: f for f in first}
+    fields = [held[n] if n in held else main_schema.field(n) for n in names]
+    fields += [held[n] for n in _KEY_EXTRA if n in held]
+    return pa.schema(fields), names
+
+
 def _rebuilt_keys(project: str, path: str, main_path: str, names, main_schema,
                   reference) -> None:
     """Write one new part's key table again with ``names``, read from its main part.
@@ -1700,6 +1803,76 @@ def _rebuilt_keys(project: str, path: str, main_path: str, names, main_schema,
     os.replace(temporary, path)
 
 
+#: The infix of the hard-linked copy of a registered part a register
+#: rewrites (:func:`_widen_registered`); removed after the commit, put back
+#: by :func:`_restore_widened` when the commit never happened.
+_WIDEN_BACKUP = ".tmp-widen-"
+
+
+def _put_back(backup: str, full: str) -> None:
+    """Put the hard-linked copy ``backup`` back at ``full``.
+
+    ``rename`` does nothing when both names are links to one file (a part
+    not yet rewritten), so the copy is then removed instead.
+    """
+    try:
+        same = os.path.samefile(backup, full)
+    except OSError:
+        same = False
+    if same:
+        os.remove(backup)
+    else:
+        os.replace(backup, full)
+
+
+def _restore_widened(project: str) -> List[str]:
+    """Put back the registered parts a killed register had rewritten (item 1170).
+
+    :func:`_widen_registered` keeps each old part as a hard link
+    ``<part>.tmp-widen-<uid>`` until the catalog commits, then removes it.
+    One found here belongs to a register that was killed: when the catalog
+    still records the old file (its size, and its mtime or sha256), the
+    commit never happened and the old part is put back; otherwise the
+    commit did, and the copy is removed. Runs under the register lock.
+
+    :returns: the parts put back, relative to the project.
+    """
+    tables = os.path.join(project, "tables")
+    catalog = os.path.join(project, CATALOG)
+    found = []
+    for folder, _dirs, files in os.walk(tables):
+        found += [os.path.join(folder, n) for n in files
+                  if _WIDEN_BACKUP in n]
+    if not found:
+        return []
+    recorded: Dict[str, tuple] = {}
+    if os.path.isfile(catalog):
+        conn = _connect(catalog, read_only=True)
+        try:
+            recorded = {r[0]: (r[1], r[2], r[3]) for r in conn.execute(
+                "SELECT path, bytes, mtime_ns, sha256 FROM spacr_files"
+            ).fetchall()}
+        finally:
+            conn.close()
+    restored = []
+    for backup in sorted(found):
+        full = backup[:backup.index(_WIDEN_BACKUP)]
+        rel = os.path.relpath(full, project).replace(os.sep, "/")
+        row = recorded.get(rel)
+        stat = os.stat(backup)
+        old = (row is not None and int(row[0]) == stat.st_size
+               and (int(row[1]) == stat.st_mtime_ns
+                    or _sha256(backup) == row[2]))
+        if old:
+            _put_back(backup, full)
+            restored.append(rel)
+            _log.warning("store %s: put back %s, which a register that did "
+                         "not commit had rewritten", project, rel)
+        else:
+            _remove(backup)
+    return restored
+
+
 def _widen_registered(conn, project: str, rel: str, declared, table: str,
                       widened: List[tuple]) -> None:
     """Rewrite one registered part to the table's declared schema (item 1132b).
@@ -1713,7 +1886,7 @@ def _widen_registered(conn, project: str, rel: str, declared, table: str,
     import shutil
 
     full = os.path.join(project, rel)
-    backup = f"{full}.tmp-widen-{uuid.uuid4().hex}"
+    backup = f"{full}{_WIDEN_BACKUP}{uuid.uuid4().hex}"
     try:
         os.link(full, backup)
     except OSError:
@@ -1746,6 +1919,16 @@ def _reconcile(conn, project: str, manifests: List[tuple],
     part whose types changed gets its row-major copy written again. Each
     entry gets its ``schema_digest``; the declared schema of every table
     touched is returned.
+
+    Item 1170, the additive schema evolution: the columns a new part brings
+    and its manifest names in ``adds_columns`` join the declared schema
+    (:func:`_evolved_schema`, the key table's too, :func:`_evolved_keys`),
+    and every registered part of the table lacking them is given them as
+    typed nulls (the writer-derived ``field`` and ``object_key`` as the
+    writer derives them) by :func:`_widen_registered`, in this same
+    transaction: a failed commit puts every old part back. A row-major copy
+    is not rewritten; a float column it lacks reads as null. A column a
+    part brings that the manifest does not name is still refused.
     """
     pq = _require("pyarrow.parquet")
     widened = [] if widened is None else widened
@@ -1763,6 +1946,7 @@ def _reconcile(conn, project: str, manifests: List[tuple],
     order = ([n for n in groups if not n.endswith(_KEYS)]
              + [n for n in groups if n.endswith(_KEYS)])
     reference: Dict[str, Any] = {}
+    added: Dict[str, List[str]] = {}
     changed: set = set()
     for name in order:
         entries = groups[name]
@@ -1774,9 +1958,14 @@ def _reconcile(conn, project: str, manifests: List[tuple],
         first_path = (os.path.join(project, held[0]) if held
                       else os.path.join(project, entries[0][1]["path"]))
         first = pq.read_schema(first_path).remove_metadata()
+        key_columns = sorted({c for m, _e in entries
+                              for c in (m.get("key_columns") or ())})
         if name.endswith(_KEYS):
             main = name[:-len(_KEYS)]
             names = [n for n in first.names if n not in _KEY_EXTRA]
+            if held and added.get(main):
+                first, names = _evolved_keys(first, names, added[main],
+                                             reference[main], key_columns)
             for manifest, entry in entries:
                 full = os.path.join(project, entry["path"])
                 own = pq.read_schema(full).remove_metadata()
@@ -1792,10 +1981,13 @@ def _reconcile(conn, project: str, manifests: List[tuple],
                               os.path.join(project, main_entry["path"]),
                               names, reference[main], first)
                 entry.update(_fingerprint(full))
-        key_columns = sorted({c for m, _e in entries
-                              for c in (m.get("key_columns") or ())})
         schemas = [pq.read_schema(os.path.join(project, e["path"]))
                    .remove_metadata() for _m, e in entries]
+        if held and not name.endswith(_KEYS):
+            evolved = _evolved_schema(first, schemas, {
+                c for m, _e in entries for c in (m.get("adds_columns") or ())})
+            added[name] = [n for n in evolved.names if n not in first.names]
+            first = evolved
         held_schemas = [pq.read_schema(os.path.join(project, rel))
                         .remove_metadata() for rel in held]
         declared = _declared_schema(first, held_schemas + schemas,
@@ -1893,6 +2085,7 @@ def _register_locked(project: str, run, accept_changes: bool) -> Dict[str, Any]:
     are missing is still rolled back as before (item 1133).
     """
     pa = _require("pyarrow")
+    _restore_widened(project)
     pending = sorted(glob.glob(os.path.join(glob.escape(project), _PENDING,
                                             "*.json")),
                      key=os.path.getmtime)
@@ -2151,7 +2344,7 @@ def _commit_manifests(project: str, run, manifests, tables) -> Dict[str, Any]:
     except BaseException:
         conn.execute("ROLLBACK")
         for full, backup in reversed(widened):
-            os.replace(backup, full)
+            _put_back(backup, full)
         raise
     finally:
         conn.close()
@@ -2407,7 +2600,9 @@ def cleanup(project, *, older_than: float = 3600.0) -> List[str]:
     """Remove temporary files older than ``older_than`` seconds.
 
     These are what a writer killed mid-write leaves behind. Registered files
-    and waiting manifests are never touched.
+    and waiting manifests are never touched, nor the copies of registered
+    parts a killed register leaves (``.tmp-widen-``), which the next
+    :func:`register` puts back or removes (:func:`_restore_widened`).
 
     :param project: the project folder.
     :param older_than: the age in seconds below which a file is kept,
@@ -2420,6 +2615,8 @@ def cleanup(project, *, older_than: float = 3600.0) -> List[str]:
     for folder, dirs, files in os.walk(project):
         for name in list(dirs) + files:
             if ".tmp-" not in name and not name.endswith(".json.tmp"):
+                continue
+            if _WIDEN_BACKUP in name:
                 continue
             path = os.path.join(folder, name)
             if os.path.getmtime(path) <= cutoff:
@@ -3607,6 +3804,8 @@ class Store:
             names, array = self._arrays[copy]
             matrix = _read_rows(array, starts[groups[mine]] + rows[mine])
             schema = handle.schema_arrow
+            for field in schema:
+                types.setdefault(field.name, field.type)
             for position, name in enumerate(names):
                 types.setdefault(name, schema.field(name).type)
                 column = float_columns.setdefault(
@@ -3631,7 +3830,8 @@ class Store:
             elif name in present:
                 arrays.append(keyed.column(present[name]))
             else:
-                arrays.append(pa.nulls(keyed.num_rows))
+                arrays.append(pa.nulls(keyed.num_rows, types.get(name)
+                                       or pa.null()))
         return pa.Table.from_arrays(arrays, names=list(columns))
 
     def _part(self, rel: str):
@@ -4812,6 +5012,24 @@ def _object_key_column(data):
         keys[ok] = ((r * 100 + c) * 2 ** 24 + field[ok].astype(np.int64)) * 2 ** 20 \
             + label[ok].astype(np.int64)
     return pa.array(keys, pa.int64(), mask=~ok)
+
+
+def _derived_column(name: str, data):
+    """The writer's own value of a column it derives (item 1148), or None.
+
+    ``field`` from ``fieldID`` and ``object_key`` from ``rowID``,
+    ``columnID``, ``field`` and ``object_label``; None when ``name`` is not
+    one of :data:`_WRITER_DERIVED` or ``data`` lacks its sources. The one
+    implementation :meth:`WellWriter.append` and the additive schema
+    backfill (:func:`_conformed_part`, item 1170) use.
+    """
+    names = set(data.column_names)
+    if name == "field" and "fieldID" in names:
+        return _field_numbers(data.column("fieldID"))
+    if name == "object_key" and {"rowID", "columnID", "field",
+                                 "object_label"} <= names:
+        return _object_key_column(data)
+    return None
 
 
 def _field_numbers(field_ids):

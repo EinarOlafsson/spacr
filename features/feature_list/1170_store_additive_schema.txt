@@ -1,0 +1,81 @@
+================================================================================
+ADDITIVE SCHEMA EVOLUTION: NEW NULLABLE COLUMNS ARE BACKFILLED IN EVERY PART IN ONE TRANSACTION
+================================================================================
+
+Lifecycle: new
+Status:    done (built 2026-12-05 on branch ws-1170; not pushed)
+Requested: 2026-12-05 - item 1170 (P1 bug, blocks a real run). `spacr store reown-fields RUN --well A1
+           --workers 4` on a staged plate-A store (wells A1-A3, B1-B3) ran 1 h 59 min, then failed with
+           rc 1 (clean rollback): StoreError "tables/cell/plate=.../well=A1/part-1.parquet: column(s)
+           owner_status, rescue_source_field, rescue_source_label, rescue_clipped_fraction, field are not
+           in the other parts of cell; one table has one schema." The re-own (items 1139h/1165) adds the
+           provenance columns to the re-owned well only, and the one-schema guard correctly refused;
+           the same held for nucleus and cytoplasm, so reown-fields could not run on any store with more
+           than one well. Maintainer's fix: an explicit ADDITIVE schema-evolution step in spacr/store.py,
+           the one path every writer that adds columns uses; the guard is not loosened.
+Owner:     WS "spacr work" (work item 1170)
+
+--------------------------------------------------------------------------------
+WHAT THE STATE IS
+--------------------------------------------------------------------------------
+
+`field` was in the error list because the other wells' parts were written before item 1148's
+writer-derived `field` (from `fieldID`): older parts lack it too. They now get it, derived from their
+own `fieldID` by the writer's derivation, not as null.
+
+spacr/store.py
+  WellWriter / writer / write_table  take `adds_columns`: the new columns a part may add to its table.
+                 The manifest records them (`adds_columns`), plus the columns the writer derived itself
+                 (`field`, `object_key`), which are always additive.
+  _evolved_schema  the evolution: the table's declared schema gains the named columns a new part brings,
+                 each placed after the column that precedes it in that part, so the new part keeps its
+                 order and the old parts get the columns in the same place. A column not named is still
+                 refused by the unchanged guard; naming a column the table already holds changes nothing
+                 (its type still follows _promoted_type, and a value that does not fit refuses).
+  _evolved_keys  the key table gains the added columns _write_keys would put there (non-float or key).
+  _reconcile     applies both inside register's catalog transaction; every registered part of the table
+                 (and its key table) lacking the columns is rewritten through _widen_registered ->
+                 _conformed_part: streamed one row group at a time, every column it held keeps its
+                 values, the new ones are typed nulls (`field`/`object_key` derived via _derived_column).
+                 Catalog sha256/size/mtime/schema_digest updated in the same transaction. A second write
+                 finds the columns present and rewrites nothing (idempotent).
+  _derived_column  the one implementation of the writer-derived columns, used by WellWriter.append and
+                 the backfill.
+  _put_back      rollback fix: the old part is kept as a hard link until COMMIT; rename() onto a link of
+                 the same file is a no-op, so a part not yet rewritten left its `.tmp-widen-` copy
+                 behind (pre-existing in the 1132b widening path too). The copy is now removed instead.
+  _restore_widened  crash safety: at the start of every register (under the lock) a `.tmp-widen-` copy
+                 left by a killed register is put back when the catalog still records the old file
+                 (size + mtime, or sha256), else removed. cleanup() never removes these copies.
+  Store._read_row_copies  a float column a part's row-major copy lacks (a backfilled column: row copies
+                 are not rewritten) reads as a typed null instead of a null-typed column.
+
+spacr/ops_engine.py
+  _ph_stream_well  every writer names _PH_OWNER_PROVENANCE in adds_columns, so ph_tables and
+                 reown-fields of one well into an older multi-well store evolve the schema.
+
+spacr/measurement_store.py
+  write_rows     routed through the evolution: rows that only bring new columns (_added_columns) write
+                 only the touched wells, with adds_columns; the register backfills the rest. Before, it
+                 read EVERY well whole into RAM and rewrote the table. A type change still rewrites all.
+  rewrite_table  passes adds_columns.
+
+The guard (_conformed_part refusing a part that holds a column the reference lacks) is unchanged, so a
+dropped column is never written: a part can never lose a column, and a new part without a column the
+table holds gets it as null (as before, test_store_hardening_s0).
+
+Cost: the backfill rewrites every other well's parts once (streamed, bounded by one row group of the
+widest part), holding the register lock; later writes find the columns and rewrite nothing.
+
+--------------------------------------------------------------------------------
+TESTS
+--------------------------------------------------------------------------------
+
+tests/test_store_additive_schema_1170.py  10 tests: reown of A1 in a two-well store whose parts predate
+  1139h/1148 (1139h fixtures + a second well): one schema for main and key tables, A1 equals the
+  ownership table, A2's old columns byte-identical by per-column hash, provenance null, field derived
+  from fieldID, column order = the re-owned part's; second reown rewrites nothing; injected failure in
+  the backfill and at the commit leaves parts, catalog and no copies behind, then the reown runs; a
+  declared column goes after its neighbour and into the key table only when non-float; an undeclared
+  column and a type change are still refused; no column is dropped; a killed register's copy is put
+  back by the next register; write_rows adding a column reads no other well and keeps its bytes.

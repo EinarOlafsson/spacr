@@ -525,7 +525,8 @@ def _unified(parts):
 def rewrite_table(project: str, table: str, wells: Mapping[tuple, Any], *,
                   run_id: Optional[str] = None, narrow: bool = False,
                   channels: Sequence[str] = (), register: bool = True,
-                  sort: bool = True) -> int:
+                  sort: bool = True,
+                  adds_columns: Sequence[str] = ()) -> int:
     """Write wells of a table with ONE schema, through the store's writer.
 
     The store holds one schema per table (step S0), so every well written
@@ -542,6 +543,9 @@ def rewrite_table(project: str, table: str, wells: Mapping[tuple, Any], *,
     :param channels: the run's channel names, for the dtype families.
     :param register: register afterwards.
     :param sort: sort each well's rows by ``object_key`` (and ``timeID``).
+    :param adds_columns: new columns these wells add to the table; the
+        store's register gives every other well them as nulls
+        (:func:`spacr.store._evolved_schema`, item 1170).
     :returns: the rows written.
     """
     from . import store
@@ -579,7 +583,8 @@ def rewrite_table(project: str, table: str, wells: Mapping[tuple, Any], *,
         with store.writer(project, table, plate=plate, well=well,
                           run_id=run_id, sort_by=sort_by, key_columns=keys,
                           schema=schema, ranges=ranges, narrow=narrow,
-                          channels=channels) as part:
+                          channels=channels,
+                          adds_columns=adds_columns) as part:
             for batch in items:
                 part.append(batch)
         rows += part.rows
@@ -612,14 +617,45 @@ def _schema_fits(project: str, table: str, parts) -> bool:
     return True
 
 
+def _added_columns(project: str, table: str, parts) -> Optional[List[str]]:
+    """The columns new parts add to a registered table, or None (item 1170).
+
+    ``[]`` when they fit (:func:`_schema_fits`); the new column names when
+    every column the table holds keeps its stored type, so the parts only
+    add columns and the store's additive schema evolution gives the other
+    wells them; None when a column changes type, which needs every well
+    written again.
+    """
+    from . import store
+
+    if _schema_fits(project, table, parts):
+        return []
+    with store.open(project, verify='none') as opened:
+        columns = opened.columns(table)
+    stored = dict(zip(columns['name'], columns['stored_type'].astype(str)))
+    added: List[str] = []
+    for part in parts:
+        for field in part.schema:
+            if field.name in ('plate', 'well'):
+                continue
+            if field.name not in stored:
+                if field.name not in added:
+                    added.append(field.name)
+            elif str(field.type) != stored[field.name]:
+                return None
+    return added
+
+
 def write_rows(project: str, table: str, frame, *, run_id: Optional[str] = None,
                narrow: bool = False, register: bool = True) -> Dict[str, Any]:
     """Write a frame into a project table, well by well, and register it.
 
     Each touched well's part is rewritten with its earlier rows plus these
     (merged by key for an upsert table; a replace table is replaced). When
-    the rows bring a column or a type the table does not hold, every well is
-    rewritten with the widened schema (one schema per table).
+    the rows bring a type the table does not hold, every well is rewritten
+    with the widened schema (one schema per table); when they only bring new
+    columns, only the touched wells are written and the register gives the
+    other wells the new columns as nulls (item 1170).
 
     :param project: the measurements folder.
     :param table: the table.
@@ -649,12 +685,13 @@ def write_rows(project: str, table: str, frame, *, run_id: Optional[str] = None,
         elif before is not None:
             part = pd.concat([before, part], ignore_index=True, sort=False)
         new[(plate, well)] = _arrow(_clean(part))
-    if not _schema_fits(project, table, list(new.values())):
+    added = _added_columns(project, table, list(new.values()))
+    if added is None:
         everything = _existing_wells(project, table)
         everything.update(new)
         new = everything
     rewrite_table(project, table, new, run_id=run_id, narrow=narrow,
-                  register=register)
+                  register=register, adds_columns=added or ())
     return {'wells': len(touched), 'rows': int(len(frame))}
 
 
