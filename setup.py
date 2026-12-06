@@ -355,7 +355,7 @@ dependencies = [
     # Darwin releases still use the same numeric deployment boundaries.
     'btrack<1.0,>=0.7.0; python_version >= "3.10" and (sys_platform != "darwin" or python_version < "3.14" or "24" <= platform_release)',
     'catboost<2.0,>=1.2; python_version >= "3.10" and python_version < "3.15"',
-    'duckdb<3,>=1.5.0; python_version >= "3.10"',
+    'duckdb<3,>=1.5.1; python_version >= "3.10"',
     'faiss-cpu<2,>=1.7.4; python_version >= "3.10" and (sys_platform != "darwin" or python_version < "3.14" or "23" <= platform_release)',
     'fsspec>=2023.5.0; python_version >= "3.10"',
     'gcsfs>=2023.5.0; python_version >= "3.10"',
@@ -524,7 +524,7 @@ setup(
                            'networkx>=3,<4'],
         'harmony': ['harmonypy>=0.0.10,<3'],
         'anndata': ['anndata>=0.10,<0.14'],
-        'databases': ['duckdb>=1.5.0,<3', 'psycopg[binary]>=3.1.4,<4'],
+        'databases': ['duckdb>=1.5.1,<3', 'psycopg[binary]>=3.1.4,<4'],
         'dinocell': ['dinocell>=0.74,<1.0'],
         'samcell': ['samcell>=1.2,<2.0'],
         'napari': ['napari>=0.5,<1.0'],

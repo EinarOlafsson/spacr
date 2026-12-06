@@ -25,3 +25,23 @@ tests/test_measure_session_cache_vsz_1180.py (cache bounded, VSZ growth under
 50 GB over 10 projects, results unchanged, trimmed session still usable).
 
 2026-12-06: Found by per-test VmSize logging: test_native_mask_archive_memory_f548 added 2.8 GB and 318 native threads per test via two never-evicted sessions. Fixed; 68 tests passed in the affected cohort.
+
+1180b (2026-12-06, ws-cired8, CI run 47645049767 on nightly 2db907f1dd)
+-----------------------------------------------------------------------
+PROBLEM: min-deps (duckdb==1.5.0, py3.11) still failed forks with Errno 12 /
+ManagerStartError, and this item's test measured 50.7 GB of growth. Cause:
+duckdb 1.5.0, and only 1.5.0, commits about 80 % of the detected RAM per live
+database. memory_limit and threads do not change it, and closing the database
+releases it. Four cached sessions therefore cost 4 x 0.8 x 16 GB, about 52 GB,
+of commit charge on the runner; Committed_AS peaked at 95 GB against 16 GB.
+1.5.1 to 1.5.6 commit 0.4 to 1.1 GB for three live databases, and 2.0.1 commits
+3.6 GB.
+FIX: duckdb floor 1.5.0 -> 1.5.1 (setup.py core + databases extra,
+.github/constraints/minimum-py39.txt with the reason). The LRU cap stays.
+The shared-connection redesign was measured but not done. Once 1.5.0 is
+excluded it would only save the 2.0 per-database thread pool. See
+/media/carruthers/mnt2/spacr/evidence/vsz_1180/FINDINGS_1180b.md.
+TEST: tests/test_measure_session_cache_vsz_1180.py. The growth bound is now 20 GB
+(it was 50). The new test_a_live_duckdb_database_does_not_reserve_the_machines_memory
+requires three live databases to add under 12 GB. It fails on 1.5.0 (39 GB at
+16 GB RAM) and passes on 1.5.1 (0.9 GB) and 2.0.1 (9.75 GB).
