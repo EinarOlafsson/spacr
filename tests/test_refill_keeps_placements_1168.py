@@ -264,3 +264,124 @@ def test_a_refilled_field_that_bridges_two_groups(tmp_path, rows, dropped):
         assert {s % 5 for s in info["anchors"]} == {1, 3}
         offset = placed.loc[site, ["offset_y", "offset_x"]].to_numpy(float)
         assert np.hypot(*(offset - well["truth"][site])) < 1.0
+
+
+# --------------------------------------------------------------------------
+# 1168b: reown-fields reads the placement the stored rows were made with.
+# --------------------------------------------------------------------------
+
+def _seed_history(tmp_path, *, keep_record):
+    well = _well(tmp_path / "w", rows=3, cols=4, dropped=set(), seed=6)
+    before = _first_run(well)
+    if not keep_record:
+        import os
+        os.remove(ops_engine._ph_owner_placements_path(str(well["root"]), "A1"))
+    return well, before
+
+
+@pytest.mark.parametrize("keep_record", [True, False],
+                         ids=["recorded_placements", "table_before_1168"])
+def test_reown_uses_the_seed_a_seed_history_table_was_made_with(tmp_path, monkeypatch,
+                                                                keep_record):
+    well, before = _seed_history(tmp_path, keep_record=keep_record)
+    seen = {}
+    real = ops_engine._ph_stored_transforms
+
+    def spy(*args, **kwargs):
+        seen["out"] = real(*args, **kwargs)
+        return seen["out"]
+
+    monkeypatch.setattr(ops_engine, "_ph_stored_transforms", spy)
+    result = ops_engine.reown_cross_field(str(well["root"]), wells=["A1"],
+                                          db=well["db"], settings=well["settings"],
+                                          dry_run=True)
+    transforms, sources = seen["out"]
+    assert set(sources.values()) == ({"recorded"} if keep_record else {"seed"})
+    cells = pd.read_parquet(ops_engine._ph_cells_path(str(well["root"]), "A1"))
+    for site, group in cells.groupby("site"):
+        np.testing.assert_array_equal(transforms[site][2], well["grid"][site])
+        moved = ops_engine._ph_to_well(
+            group[["centroid_row", "centroid_col"]].to_numpy(float), transforms[site])
+        stored = before.set_index(["site", "label"]).loc[
+            [(site, int(v)) for v in group["label"]], ["well_y", "well_x"]]
+        assert moved.tobytes() == stored.to_numpy(float).tobytes()
+    assert result["owners_changed"] == 0
+
+
+def test_reown_refuses_a_table_whose_placement_is_unknown(tmp_path):
+    well, before = _seed_history(tmp_path, keep_record=False)
+    path = ops_engine._ph_cross_field_path(str(well["root"]), "A1")
+    table = pd.read_parquet(path)
+    table.loc[table["site"] == 5, "well_y"] += 0.5
+    table.to_parquet(path)
+    with pytest.raises(ValueError, match=r"well A1.*\[5\].*ph_rebuild"):
+        ops_engine.reown_cross_field(str(well["root"]), wells=["A1"], db=well["db"],
+                                     settings=well["settings"], dry_run=True)
+
+
+# --------------------------------------------------------------------------
+# 1168c: a manual ops_retry_missing re-own is the same refill; ph_rebuild is
+# the deliberate whole-well re-own.
+# --------------------------------------------------------------------------
+
+def _own_with(well, **extra):
+    settings = ops_engine.ops_defaults({**well["settings"], **extra})
+    return ops_engine._ph_cross_field_ownership(
+        well["db"], PLATE, "A1", settings, str(well["root"]))
+
+
+@pytest.mark.parametrize("named", [False, True], ids=["found", "ops_ph_sites"])
+def test_a_manual_retry_of_one_field_keeps_the_others_byte_identical(tmp_path, named):
+    well = _well(tmp_path / "w", rows=4, cols=5, dropped={12}, seed=7)
+    before = _first_run(well)
+    _cells(well, set(well["grid"]))
+    report = _own_with(well, ops_retry_missing=True,
+                       **({"ops_ph_sites": "12"} if named else {}))
+    after = _table(well)
+    assert report["refill"]["recovered"] == [12]
+    _check(well, before, report, after)
+
+
+def test_a_retry_with_nothing_new_leaves_the_table_as_it_is(tmp_path):
+    well = _well(tmp_path / "w", rows=3, cols=4, dropped=set(), seed=8)
+    before = _first_run(well)
+    report = _own_with(well, ops_retry_missing=True)
+    assert report["refill"]["recovered"] == []
+    pd.testing.assert_frame_equal(_keyed(before), _keyed(_table(well)), check_exact=True)
+
+
+def test_ph_rebuild_re_owns_the_whole_well_even_with_retry_on(tmp_path):
+    well = _well(tmp_path / "w", rows=3, cols=4, dropped={5}, seed=9)
+    before = _first_run(well)
+    _cells(well, set(well["grid"]))
+    token = ops_engine._FULL_REOWN.set(True)
+    try:
+        report = _own_with(well, ops_retry_missing=True)
+    finally:
+        ops_engine._FULL_REOWN.reset(token)
+    assert "refill" not in report
+    old, new = _keyed(before), _keyed(_table(well))
+    common = old.index.intersection(new.index)
+    moved = np.hypot(old.loc[common, "well_y"] - new.loc[common, "well_y"],
+                     old.loc[common, "well_x"] - new.loc[common, "well_x"])
+    assert (moved > 0.05).groupby(level=0).all().all()
+
+
+@pytest.mark.parametrize("ask", [{"phases": ["ph_rebuild"]},
+                                 {"settings": {"ops_phases": "ph_rebuild"}}],
+                         ids=["phases", "ops_phases"])
+def test_run_ops_marks_a_ph_rebuild_as_a_full_re_own(monkeypatch, ask):
+    seen = []
+
+    def stop(settings, phases):
+        seen.append(ops_engine._FULL_REOWN.get())
+        raise RuntimeError("stop")
+
+    monkeypatch.setattr(ops_engine, "_run_phases", stop)
+    with pytest.raises(RuntimeError, match="stop"):
+        ops_engine.run_ops(dict(ask.get("settings", {})), phases=ask.get("phases"))
+    assert seen == [True] and ops_engine._FULL_REOWN.get() is False
+    seen.clear()
+    with pytest.raises(RuntimeError, match="stop"):
+        ops_engine.run_ops({}, phases=["ph_ownership"])
+    assert seen == [False]

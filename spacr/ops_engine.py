@@ -446,6 +446,12 @@ _DECOYS: frozenset = frozenset()
 _REFILL_SITES: "contextvars.ContextVar[Optional[Dict[str, set]]]" = contextvars.ContextVar(
     "ops_refill_sites", default=None)
 
+#: True while a run asked for ``ph_rebuild`` (item 1168c): the deliberate
+#: full re-own. ``ph_ownership`` then owns the whole well on today's
+#: placements even when ``ops_retry_missing`` is set.
+_FULL_REOWN: "contextvars.ContextVar[bool]" = contextvars.ContextVar(
+    "ops_full_reown", default=False)
+
 #: The run record of a run folder (item 1143d): the settings, library and
 #: code stamp of each run, which a field refill replays.
 RUN_RECORD = "ops_run_record.json"
@@ -17564,9 +17570,12 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
     (``site``, ``label``, ``area``, ``touches_field_edge`` and the stitched
     centroid ``well_y``, ``well_x``) from that table, the copy edges from
     ``ops_cross_field_edges_<well>.parquet`` (from the stored ``component``
-    when that file is missing) and the field centres from the
-    ``ops_phenotype`` placements (:func:`_ph_field_record_transform`,
-    :func:`spacr.ops_merge._field_centre`). The owners are named by
+    when that file is missing) and the field centres and transforms from
+    the SAME placement the stored rows were made with (item 1168b,
+    :func:`_ph_stored_transforms`): ``ops_field_placements_<well>.parquet``,
+    else the seed or re-solved transform that reproduces the stored
+    positions exactly; a well where neither does is refused, never guessed.
+    The owners are named by
     :func:`spacr.ops_merge._assign_field_owners`, the one implementation
     the ``ph_ownership`` phase uses, so the table equals what a fresh run
     of that phase would write with ``settings``. The seam rescue of item
@@ -17695,16 +17704,17 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
         if placed is None or placed.empty:
             raise ValueError(f"well {well} has no ops_phenotype rows in {db}")
         sites = set(copies["site"].astype(int))
-        centres = {int(r["site"]): _field_centre(
-            _ph_field_record_transform(r),
-            (int(r["field_height"]), int(r["field_width"])))
-            for r in placed.to_dict("records") if int(r["site"]) in sites}
-        transforms = {int(r["site"]): _ph_field_record_transform(r)
-                      for r in placed.to_dict("records")}
-        missing = sites - set(centres)
+        missing = sites - set(int(s) for s in placed["site"])
         if missing:
             raise ValueError(f"well {well}: fields {sorted(missing)[:5]} have "
                              f"no placement in {db}")
+        # Item 1168b: the transform the stored rows were made with, never a guess.
+        transforms, _sources = _ph_stored_transforms(destination, well, stored,
+                                                     placed)
+        shapes = {int(r["site"]): (int(r["field_height"]), int(r["field_width"]))
+                  for r in placed.to_dict("records")}
+        centres = {site: _field_centre(transforms[site], shapes[site])
+                   for site in sites}
         owned = _assign_field_owners(copies, edges, rule=options["rule"],
                                      centres=centres,
                                      centroid=options["centroid"])
@@ -17867,7 +17877,11 @@ def _ph_refill_frozen(stored, placed_records, centroids, recorded,
     :param centroids: ``site -> label -> (row, col)``, or None.
     :param recorded: :func:`_ph_read_owner_placements`, or None.
     :param recovered: the refilled sites.
-    :returns: ``({site: transform}, {site: source})`` for the untouched sites.
+    :returns: ``({site: transform}, {site: source})`` for the untouched
+        sites; a source ending ``_inexact`` (neither transform reproduces the
+        rows exactly) or ``_unverified`` (no row to check two different
+        candidates against) is a best guess, which reown-fields refuses
+        (:func:`_ph_stored_transforms`).
     """
     transforms: Dict[int, Any] = {}
     sources: Dict[int, str] = {}
@@ -17891,7 +17905,9 @@ def _ph_refill_frozen(stored, placed_records, centroids, recorded,
         rows = rows[[int(v) in known for v in rows["label"]]]
         if not len(rows) or not np.isfinite(
                 rows[["well_y", "well_x"]].to_numpy(float)).all():
-            transforms[site], sources[site] = candidates[0][1], candidates[0][0]
+            transforms[site] = candidates[0][1]
+            sources[site] = (candidates[0][0] if len(candidates) == 1
+                             else f"{candidates[0][0]}_unverified")
             continue
         points = np.array([known[int(v)] for v in rows["label"]], float)
         target = rows[["well_y", "well_x"]].to_numpy(float)
@@ -17902,6 +17918,67 @@ def _ph_refill_frozen(stored, placed_records, centroids, recorded,
                 best = (error, name, transform)
         transforms[site] = best[2]
         sources[site] = best[1] if best[0] == 0.0 else f"{best[1]}_inexact"
+    return transforms, sources
+
+
+def _ph_stored_transforms(destination: str, well: str, stored, placed,
+                          cells=None) -> Tuple[Dict[int, Any], Dict[int, str]]:
+    """The transform every field's stored ownership rows were made with, or a refusal (item 1168b).
+
+    The one reader reown-fields uses: the transforms ``ph_ownership``
+    recorded (``ops_field_placements_<well>.parquet``), else for a table
+    written before that record, the field's seed or re-solved transform,
+    whichever reproduces the stored ``well_y``/``well_x`` from the nucleus
+    centroids EXACTLY (:func:`_ph_refill_frozen`). A field placed in
+    ``ops_phenotype`` but absent from the table takes its current transform
+    (it has no copy to keep consistent).
+
+    :param stored: the ownership table.
+    :param placed: the well's ``ops_phenotype`` rows.
+    :param cells: the per-copy cell rows (``site``, ``label``,
+        ``centroid_row``, ``centroid_col``); read from the run when None and
+        needed.
+    :returns: ``({site: transform}, {site: source})``.
+    :raises ValueError: naming the well, the fields and the fix when a
+        field's transform cannot be determined exactly.
+    """
+    records = {int(r["site"]): r for r in placed.to_dict("records")}
+    transforms = {site: _ph_field_record_transform(r) for site, r in records.items()}
+    sources = {site: ("refined" if r.get("refined") == 1 else "seed")
+               for site, r in records.items()}
+    recorded = _ph_read_owner_placements(destination, well)
+    sites = set(int(s) for s in stored["site"])
+    if recorded is None or not sites <= set(recorded):
+        if cells is None:
+            parts = _ph_cell_parts(destination, well)
+            if not any(os.path.isfile(p) for p in parts):
+                raise ValueError(
+                    f"well {well}: the ownership table has no placements record "
+                    f"({_ph_owner_placements_path(destination, well)}) and the cell "
+                    "table to check its positions against is missing; run ph_ownership "
+                    "(or ph_rebuild) on the well to record its placements")
+            cells = _ph_read_cell_parts(parts, ["site", "label", "centroid_row",
+                                                "centroid_col"])
+        centroids = {int(site): {int(l): (float(r), float(c)) for l, r, c in zip(
+            group["label"], group["centroid_row"], group["centroid_col"])}
+            for site, group in cells.groupby("site")}
+    else:
+        centroids = None
+    frozen, found = _ph_refill_frozen(stored, records, centroids, recorded, set())
+    doubtful = sorted(s for s, v in found.items()
+                      if v.endswith("_inexact") or v.endswith("_unverified"))
+    if doubtful:
+        raise ValueError(
+            f"well {well}: the stored ownership positions of fields {doubtful[:10]} "
+            "match neither their seed nor their re-solved transform exactly, so the "
+            "transform they were made with is unknown; run ph_ownership (or "
+            "ph_rebuild) on the well to own it again and record its placements "
+            f"({_ph_owner_placements_path(destination, well)}), then reown")
+    missing = sorted(sites - set(frozen))
+    if missing:
+        raise ValueError(f"well {well}: fields {missing[:5]} have no placement")
+    transforms.update(frozen)
+    sources.update(found)
     return transforms, sources
 
 
@@ -18085,28 +18162,66 @@ def _ph_refill_splice(cells, stored, replaced: set, frozen_sites: set):
     return out
 
 
-def _ph_refill_ownership_plan(destination: str, well: str, records, fields,
-                              centroids, transforms, options):
-    """What a ``ph_ownership`` pass inside a field refill keeps and places (item 1168).
+def _ph_refill_recovered(settings: Mapping[str, Any], fields, stored) -> Optional[set]:
+    """The fields a ``ph_ownership`` pass re-places as a refill, or None for a whole-well pass (item 1168c).
 
-    None outside a refill of phenotype fields, or when the well has no
-    stored ownership table yet; then the pass owns the whole well as before.
-    Inside one, every field the refill did not run keeps the placement its
-    stored rows were made with (:func:`_ph_refill_frozen`) and the refilled
-    fields are placed against them (:func:`_ph_place_recovered`).
+    THE ONE CHOICE between the two ways a well is owned again:
+
+    - a refill: ``spacr ops refill-fields`` (the fields it runs), or a
+      manual run with ``ops_retry_missing`` on (the fields that have cells
+      but no row in the stored table, plus the ``ops_ph_sites`` it names
+      that have cells). Only those fields are placed and owned again;
+    - a whole-well re-own: any other run, and ALWAYS a run that names
+      ``ph_rebuild`` (``spacr ops run --phases ph_rebuild``, or
+      ``ops_phases: ph_rebuild``), even with ``ops_retry_missing`` on --
+      every field on today's placements (the re-solved ones after a merge).
+
+    :param settings: read for ``ops_retry_missing`` and ``ops_ph_sites``.
+    :param fields: the sites this pass owns.
+    :param stored: the stored ownership table.
+    :returns: the sites, possibly empty (nothing new: the table stays as
+        it is), or None.
+    """
+    if _FULL_REOWN.get():
+        return None
+    refill = _REFILL_SITES.get()
+    if refill is not None and refill.get("phenotype"):
+        return {int(s) for s in refill["phenotype"]}
+    if not settings.get("ops_retry_missing"):
+        return None
+    held = set(int(s) for s in stored["site"])
+    named = _ph_sites(settings.get("ops_ph_sites")) or set()
+    return {int(s) for s in fields
+            if int(s) not in held or int(s) in {int(v) for v in named}}
+
+
+def _ph_refill_ownership_plan(destination: str, well: str, records, fields,
+                              centroids, transforms, options, settings=None):
+    """What a ``ph_ownership`` pass of a field refill keeps and places (items 1168, 1168c).
+
+    None for a whole-well pass (:func:`_ph_refill_recovered`), or when the
+    well has no stored ownership table yet; then the pass owns the whole
+    well as before. For a refill -- ``ops refill-fields`` or a manual
+    ``ops_retry_missing`` run, one implementation -- every field not
+    re-placed keeps the placement its stored rows were made with
+    (:func:`_ph_refill_frozen`) and the recovered fields are placed against
+    them (:func:`_ph_place_recovered`).
 
     :returns: ``{"recovered", "stored", "frozen", "transforms", "sources",
         "placed"}`` or None.
     """
     import pandas as pd
 
-    refill = _REFILL_SITES.get()
-    wanted = (refill or {}).get("phenotype") or set()
     path = _ph_cross_field_path(destination, well)
-    if not wanted or not os.path.isfile(path):
+    if not os.path.isfile(path):
         return None
-    recovered = {int(s) for s in wanted}
+    if not _FULL_REOWN.get() and _REFILL_SITES.get() is None \
+            and not (settings or {}).get("ops_retry_missing"):
+        return None
     stored = pd.read_parquet(path)
+    recovered = _ph_refill_recovered(settings or {}, fields, stored)
+    if recovered is None:
+        return None
     frozen, sources = _ph_refill_frozen(
         stored, records, centroids, _ph_read_owner_placements(destination, well),
         recovered)
@@ -18276,7 +18391,7 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
     sources = {site: ("refined" if r.get("refined") == 1 else "seed")
                for site, r in records.items()}
     refill = _ph_refill_ownership_plan(destination, well, records, fields,
-                                       centroids, transforms, options)
+                                       centroids, transforms, options, settings)
     if refill is not None:
         transforms.update(refill["transforms"])
         sources.update(refill["sources"])
@@ -20310,6 +20425,12 @@ def run_ops(settings: Mapping[str, Any], *,
     check_settings_stamp(settings or {})
     settings = ops_defaults(_fold_renamed_settings(dict(settings or {})))
     settings = _resolve_replay_weights(settings)
+    if _asks_rebuild(settings, phases) and not _FULL_REOWN.get():
+        token = _FULL_REOWN.set(True)
+        try:
+            return run_ops(settings, wells=wells, phases=phases, library=library)
+        finally:
+            _FULL_REOWN.reset(token)
     phases = _run_phases(settings, phases)
     if settings.get("ops_gpu_admission") and not _OPS_ADMITTED.get():
         return _ops_admitted_run(settings, wells=wells, phases=phases,
@@ -20881,6 +21002,15 @@ def _well_provenance(settings: Mapping[str, Any], phases: Sequence[str],
     if checked:
         block["required_versions"] = checked
     return block
+
+
+def _asks_rebuild(settings: Mapping[str, Any],
+                  phases: Optional[Sequence[str]]) -> bool:
+    """Whether a run names ``ph_rebuild``, in ``phases`` or ``ops_phases`` (item 1168c)."""
+    value = phases if phases is not None else settings.get("ops_phases")
+    if isinstance(value, str):
+        value = value.replace(";", ",").split(",")
+    return any(str(part).strip() == "ph_rebuild" for part in (value or ()))
 
 
 def _run_phases(settings: Mapping[str, Any],

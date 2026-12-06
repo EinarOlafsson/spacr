@@ -3,7 +3,7 @@ FIELD REFILL KEEPS THE UNTOUCHED FIELD PLACEMENTS FIXED
 ================================================================================
 
 Lifecycle: new
-Status:    done (built 2026-12-05 on branch ws-1168; not pushed)
+Status:    done (1168, 1168b, 1168c built 2026-12-05 on branch ws-1168; not pushed)
 Requested: 2026-12-05 - item 1168 (bug/feature, P2), maintainer, from the plate A refill of well B1 on
            Home. Re-running the well phases after a refill of 3 recovered fields moved every untouched
            field (mean 0.53 px, max 3.2 px in well_x/well_y); 2,896 of 1.59 M cells (0.18 %) changed
@@ -83,7 +83,7 @@ spacr/ops_engine.py, ph_ownership (_ph_cross_field_ownership):
     placed (per recovered field: anchors, refilled_neighbours, matches, shift_px, source), rows_kept,
     rows_recomputed.
 - Outside a refill nothing changes (apart from the new placements file): a normal run or ph_rebuild owns
-  the whole well exactly as before.
+  the whole well exactly as before (which runs count as a refill: 1168c below).
 
 spacr/ops_run_infra.py: the refill snapshot/restore covers the new placements file.
 
@@ -123,12 +123,51 @@ ops_merge links change only at those seams. B1 stays on seed placements for its 
 original run); moving the whole well onto the refined placements is a separate, deliberate ph_rebuild.
 
 --------------------------------------------------------------------------------
+1168b: REOWN-FIELDS READS THE PLACEMENT THE STORED ROWS WERE MADE WITH
+--------------------------------------------------------------------------------
+
+Requested 2026-12-05 (maintainer follow-up). Before, reown-fields kept the stored well_y/well_x but took
+field centres and transforms from ops_phenotype (refined when present), so on a seed-history well like
+B1 the centres were off by the merge re-solve. Now reown_cross_field takes every transform (centres,
+cellless probe, rescue, relink) from _ph_stored_transforms: ops_field_placements_<well>.parquet when it
+covers the table's fields, else for older tables the seed or re-solved transform that reproduces the
+stored well_y/well_x from the nucleus centroids EXACTLY. If any field matches neither exactly
+(_inexact), or a field has no row to tell two different candidates apart (_unverified), or there is no
+record and no cell table to check against, reown REFUSES with a ValueError naming the well and fields
+and the fix: run ph_ownership (or ph_rebuild) on the well to own it again and record its placements.
+It never guesses.
+
+--------------------------------------------------------------------------------
+1168c: A MANUAL ops_retry_missing RE-OWN IS THE SAME REFILL; ph_rebuild IS THE FULL RE-OWN
+--------------------------------------------------------------------------------
+
+Requested 2026-12-05 (maintainer follow-up). One implementation decides how ph_ownership owns a well
+that already has an ownership table (_ph_refill_recovered, used by _ph_refill_ownership_plan):
+- REFILL (frozen placements, only recovered fields + seam neighbours re-owned): `spacr ops refill-fields`
+  (its fields), or any run with ops_retry_missing on -- the recovered fields are those with cells but no
+  row in the stored table, plus the ops_ph_sites it names that have cells. A retry that finds nothing
+  new leaves the table exactly as it is.
+- FULL RE-OWN (every field on today's placements, i.e. the merge's re-solved transforms after a merge):
+  any other run, and ALWAYS a run that names ph_rebuild, even with ops_retry_missing on. run_ops sets
+  _FULL_REOWN when ph_rebuild is in its phases or in ops_phases.
+HOW A USER CHOOSES: to add recovered fields without moving the others, use `spacr ops refill-fields`
+(or ops_retry_missing on with ph_segment/ph_measure/ph_ownership). To re-own the whole well on purpose
+(e.g. move B1 onto the refined placements, or after changing an ops_cross_field_* setting), run
+`--phases ph_rebuild` (ops_phases: ph_rebuild); with ops_retry_missing off a plain ph_ownership run is a
+whole-well re-own too.
+
+Tests (tests/test_refill_keeps_placements_1168.py, now 16): reown on a seed-history well uses the seed
+(with and without the placements record), its moved centroids equal the stored positions byte for byte
+and no owner changes; a table whose positions match neither transform is refused; a manual retry of one
+field (found, or named in ops_ph_sites) keeps every untouched field byte-identical with changes only in
+the field and its neighbours; a retry with nothing new changes nothing; under ph_rebuild the whole well
+is re-owned (every field moves onto the refined placements); run_ops marks ph_rebuild (phases or
+ops_phases) as a full re-own and plain ph_ownership not.
+
+--------------------------------------------------------------------------------
 DELIBERATELY NOT DONE
 --------------------------------------------------------------------------------
 
-- reown-fields (reown_cross_field) still takes field centres from ops_phenotype (refined when present)
-  while it keeps the stored well_y/well_x; on a seed-history well like B1 those disagree by the refined
-  shift. Reading the centres from ops_field_placements_<well>.parquet would make it consistent;
-  later item if wanted.
-- The freeze applies only inside `ops refill-fields`; setting ops_retry_missing by hand and re-running
-  ph_ownership still re-owns the whole well.
+- Inside a refill an untouched field whose stored positions match neither transform is still frozen on
+  the closer one (marked <source>_inexact in the report) and its stored well_y/well_x are kept; only
+  reown-fields refuses.
