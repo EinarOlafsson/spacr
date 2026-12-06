@@ -158,14 +158,19 @@ def read_cells(run, well, plate, channels=None, keys=None):
         give only these copies, the rescued copies and the sources of the
         rescues (every copy when None).
     :returns: the rows and a dict counting those from the ``store``, the
-        ``rescued_table`` and the ``per_copy_table``.
+        ``rescued_table`` and the ``per_copy_table``. ``rescued_table`` counts
+        only rescued copies the store lacks; ``rescued_in_store`` counts the
+        rescued copies read from the store, whose ``rescue_source_*``
+        provenance is taken from the rescued table (the usual case after
+        1139h, so ``rescued_table`` is then 0).
     """
     import pandas as pd
 
     from spacr import ops_engine as E
     from spacr import store
 
-    sources = {"store": 0, "per_copy_table": 0, "rescued_table": 0}
+    sources = {"store": 0, "per_copy_table": 0, "rescued_table": 0,
+               "rescued_in_store": 0}
     paths = E._ph_cell_parts(run, well)
     main = paths[:1]
     rescued_path = E._ph_rescued_path(run, well)
@@ -232,6 +237,7 @@ def read_cells(run, well, plate, channels=None, keys=None):
     if rescued is not None:
         codes = _key_codes(rescued["site"], rescued["label"])
         fresh = rescued[~np.isin(codes, held)]
+        sources["rescued_in_store"] = int(len(rescued) - len(fresh))
         if parts and len(fresh) != len(rescued):
             # the store holds some rescued copies: carry the provenance over
             provenance = [c for c in want_rescue if c in rescued]
@@ -606,7 +612,10 @@ def main(argv=None) -> int:
         ax.set_ylabel("median relative difference,\ncore features")
         ax.set_xlim(0, 0.7)
         ax.set_ylim(0, max(0.4, target * 3))
-        ax.legend(frameon=False, fontsize=7)
+        legend = ax.legend(frameon=False, fontsize=7, markerscale=4)
+        for handle in legend.legend_handles:
+            # the scatter markers are tiny and faint: show solid swatches
+            handle.set_alpha(1)
         fig.tight_layout()
         fig.savefig(os.path.join(out, "clipped_bias.png"), dpi=200)
     except ImportError:

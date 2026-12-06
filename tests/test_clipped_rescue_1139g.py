@@ -199,7 +199,8 @@ def test_the_tool_reads_cells_from_the_store_and_the_copies_it_lacks(tmp_path):
                   "rescue_source_label": pd.array([None, 7, None], "Int64")}
                  ).to_parquet(ops_engine._ph_cells_path(str(run), "A1"))
     cells, sources = tool.read_cells(str(run), "A1", "P1")
-    assert sources == {"store": 2, "per_copy_table": 1, "rescued_table": 0}
+    assert sources == {"store": 2, "per_copy_table": 1, "rescued_table": 0,
+                       "rescued_in_store": 0}
     rows = cells.set_index(["site", "label"])
     assert rows.loc[(0, 1), "cell_area"] == 100.0, "the store wins"
     assert rows.loc[(0, 7), "cell_area"] == 80.0, "a copy the store lacks"
@@ -396,6 +397,8 @@ def test_a_rescue_the_store_holds_takes_its_provenance_from_the_table(tmp_path):
     assert rows.loc[(2, 5), "rescue_clipped_fraction"] == 0.2
     assert int(rows.loc[(2, 5), "rescue_source_label"]) == 7
     assert sources["store"] == 3 and sources["rescued_table"] == 1
+    # the store already held one rescued copy; its provenance came from the table
+    assert sources["rescued_in_store"] == 1
     assert rows.index.is_unique
 
 
@@ -458,3 +461,11 @@ def test_peak_memory_does_not_scale_with_the_per_copy_table(tmp_path):
     # the needed columns of the whole 800k-row table alone are 800k x 8 x 8 B
     # = 38 MB more than the 200k one; a stream stays within a row group
     assert b["delta_mb"] < a["delta_mb"] + 10
+
+
+def test_the_legend_shows_solid_swatches_1139j():
+    """1139j: the scatter legend markers are drawn opaque and enlarged."""
+    import inspect
+
+    src = inspect.getsource(_tool())
+    assert "markerscale=4" in src and "handle.set_alpha(1)" in src
