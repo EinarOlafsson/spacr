@@ -197,7 +197,8 @@ def test_the_aggregate_leaves_biased_rescues_out_of_profiles_only(tmp_path):
 def _bare(table):
     """A table without the item 1181 profiled-count columns."""
     return table.drop(columns=[c for c in ("n_cells_profiled", "mitotic_fraction_profiled",
-                                           "mitotic_index_profiled", "profile_excluded_reason")
+                                           "mitotic_index_profiled", "profile_excluded_reason",
+                                           "n_guides_profiled")
                                if c in table])
 
 
@@ -353,7 +354,7 @@ def test_every_profile_path_calls_the_one_filter():
 
 # --- 1181c: counts never depend on the exclusion, a wholly flagged guide keeps its row -----------
 
-COUNT_COLUMNS = ("n_cells", "mitotic_cells", "mitotic_fraction", "mitotic_index")
+COUNT_COLUMNS = ("n_cells", "n_guides", "mitotic_cells", "mitotic_fraction", "mitotic_index")
 
 
 def _same_counts(exclude, include, key):
@@ -398,6 +399,9 @@ def test_counts_are_identical_with_and_without_the_exclusion_aggregate(tmp_path,
     assert report["cells_pooled"] == inc_report["cells_pooled"]
     _whole_rows(guides, "guide", "GAGATTTT")
     _whole_rows(genes, "gene", "GENE3")
+    if normalisation == "robust_z":  # the TVN gene tables carry no n_guides
+        assert int(genes.loc[genes["gene"] == "GENE3", "n_guides_profiled"].iloc[0]) == 0
+        assert "n_guides" in inc_genes
     assert (guides["n_cells_profiled"] < guides["n_cells"]).any()
 
 
@@ -420,4 +424,7 @@ def test_counts_are_identical_with_and_without_the_exclusion_profile_phase(tmp_p
     _same_counts(genes, inc_genes, "gene")
     _whole_rows(guides, "guide", "g7_1")
     _whole_rows(genes, "gene", "G8")
+    if "n_guides" in inc_genes:
+        g7 = genes[genes["gene"] == "G7"]
+        assert int(g7["n_guides_profiled"].iloc[0]) == int(g7["n_guides"].iloc[0]) - 1
     assert (genes["n_cells_profiled"] < genes["n_cells"]).all()

@@ -2023,7 +2023,7 @@ def _with_rows(table: pd.DataFrame, rows: pd.DataFrame, keys: List[str]) -> pd.D
     with warnings.catch_warnings():  # all-NA object columns: the table's dtype is kept either way
         warnings.simplefilter("ignore", FutureWarning)
         out = pd.concat([table, rows], ignore_index=True)
-    for name in ("n_cells", "n_cells_profiled", "mitotic_cells", "n_guides"):
+    for name in ("n_cells", "n_cells_profiled", "mitotic_cells", "n_guides", "n_guides_profiled"):
         if name in out and pd.api.types.is_integer_dtype(dtypes.get(name, np.int64)):
             out[name] = out[name].fillna(0).astype(dtypes[name])
     if ordered:
@@ -2041,7 +2041,9 @@ def profiled_counts(guides, genes, excluded):
     ``mitotic_fraction``, a gene's ``mitotic_index``) count every pooled
     genotyped cell, as before item 1181, and the new ``n_cells_profiled``
     (and ``mitotic_fraction_profiled`` / ``mitotic_index_profiled``) the
-    cells the profile averages. A guide whose every cell was left out keeps
+    cells the profile averages. A gene's ``n_guides`` counts all its guides
+    with genotyped cells, as before item 1181, and ``n_guides_profiled``
+    those with a profile. A guide whose every cell was left out keeps
     its row (``n_cells_profiled`` 0, profile features NaN,
     ``profile_excluded_reason`` :data:`ALL_RESCUES_BIASED`), and so does a
     gene all of whose guides are such rows; a gene's ``n_cells`` sums all
@@ -2096,6 +2098,11 @@ def profiled_counts(guides, genes, excluded):
     at = genes.columns.get_loc("n_cells") + 1
     genes.insert(at, "n_cells_profiled", genes["n_cells"].to_numpy())
     genes["n_cells"] = genes["n_cells"].to_numpy() + gene_add
+    if "n_guides" in genes:
+        at = genes.columns.get_loc("n_guides") + 1
+        genes.insert(at, "n_guides_profiled", genes["n_guides"].to_numpy())
+        genes["n_guides"] = genes["gene"].map(per_gene["guides"]).fillna(
+            genes["n_guides"]).to_numpy().astype(genes["n_guides_profiled"].dtype)
     mitotic = "mitotic_cells" in genes
     if mitotic:
         at = genes.columns.get_loc("mitotic_index") + 1
@@ -2111,6 +2118,7 @@ def profiled_counts(guides, genes, excluded):
                          "profile_excluded_reason": ALL_RESCUES_BIASED})
     if "n_guides" in genes:
         rows["n_guides"] = per_gene["guides"].reindex(absent).to_numpy(np.int64)
+        rows["n_guides_profiled"] = np.zeros(len(absent), np.int64)
     if mitotic:
         rows["mitotic_cells"] = per_gene["mitotic"].reindex(absent).to_numpy(np.int64)
         rows["mitotic_index"] = rows["mitotic_cells"] / rows["n_cells"]

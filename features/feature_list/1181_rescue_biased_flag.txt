@@ -76,6 +76,12 @@ BUILT
   n_cells_profiled cells per guide. Known limit: a wholly flagged
   NON-TARGETING guide in a pseudo-gene layout keeps its raw control gene
   label (the pseudo groups are drawn from the profiled guides).
+  1181d (master, 2026-12-06): a gene's n_guides again counts all its guides
+  with genotyped cells (pre-1181 meaning); new n_guides_profiled (guides with
+  a profile; 0 on an all_rescues_biased gene row), added under the same rule
+  as n_cells_profiled. Only the robust z gene tables carry n_guides; the TVN
+  and profile-phase gene tables have none, so there is nothing to add there.
+  The identity test now includes n_guides wherever the table has it.
   Readers checked: mitotic_fraction is only listed as a non-feature in
   gene_graph; mitotic_index is read by ops_mitotic (mitotic index test against
   a reference) and the live preview; n_cells by ops_clusters / power_ops /
