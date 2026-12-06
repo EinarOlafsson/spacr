@@ -147,3 +147,12 @@ tests/data/clipped_1139g written by dfb7569c4e). The cut measured by
 tools/clipped_rescue_bias_1139g.py, with its bootstrap CI, becomes the default
 later, in a follow-up that adds a schema row (files stamped below it keep
 None).
+
+Item 1139j (2026-12-06, from paper's 1139i check on A1): the bias tool's
+cell_rows counted rescued_table 0 although the rescued copies were used.
+Since 1139h the store holds the rescued copies, so their rows come from the
+store and only their rescue_source_* provenance from
+ops_phenotype_rescued_<well>.parquet; rescued_table counts only rescued copies
+the store lacks. A new counter rescued_in_store reports the rescued copies read
+from the store. The plot legend now shows solid, enlarged swatches (the 3 px,
+25 % alpha scatter markers had made them invisible).
