@@ -1834,11 +1834,12 @@ def measure_tvn_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
     whitens with no epsilon, as Brieflow's TVN does; ``legacy_median`` keeps
     epsilon 3; a value the user set keeps it.
 
-    :param settings: the run's settings.
     The one TVN engine (item 1166b, ``ops_tvn_engine`` ``'profiles'``) also takes the resolved
     recipe itself (``_profile_recipe``: PCA sample, TVN axes, aggregation, NT grouping), so the
     aggregate phase's TVN tables are what :func:`cells_to_profiles` gives for the same cells and
     settings; ``legacy_median`` and files stamped before schema 1157 run the legacy engine.
+
+    :param settings: the run's settings.
 
     :returns: the :data:`MEASURE_TVN_KEYS` settings, ``ops_profile_recipe``
         the named recipe resolved (None for a mapping) and ``_profile_recipe``
