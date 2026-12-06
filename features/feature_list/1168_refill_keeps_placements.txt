@@ -165,9 +165,23 @@ is re-owned (every field moves onto the refined placements); run_ops marks ph_re
 ops_phases) as a full re-own and plain ph_ownership not.
 
 --------------------------------------------------------------------------------
-DELIBERATELY NOT DONE
+ONE RULE FOR REFILL AND REOWN: TOLERANCE, SOURCE, RESIDUAL OR REFUSAL
 --------------------------------------------------------------------------------
 
-- Inside a refill an untouched field whose stored positions match neither transform is still frozen on
-  the closer one (marked <source>_inexact in the report) and its stored well_y/well_x are kept; only
-  reown-fields refuses.
+Requested 2026-12-05 (maintainer follow-up): the refill must not silently freeze an inexact field on the
+closer transform. _ph_refill_frozen is now the one rule both use (refill through
+_ph_refill_ownership_plan, reown through _ph_stored_transforms). Per field the candidates are the
+recorded placement, else the re-solved and the seed transform; the nearest is taken when the largest
+distance between the stored well_y/well_x and the centroids moved by it is <= 1e-4 px
+(_PH_PLACEMENT_TOLERANCE_PX: a true match is exact or off by float64 rounding, ~1e-10 px; 1e-4 also
+absorbs a float32 round trip of the offsets and is four orders of magnitude below any merge re-solve
+shift, so seed and re-solved are never confused). A recorded placement with nothing to check, or a
+single candidate with no row, is taken as is. Anything else -- beyond the tolerance, or two different
+candidates and no row to tell them apart -- RAISES the same ValueError for refill and reown, naming the
+well, the fields (with the nearest candidate and its residual) and the fix: run ph_ownership (or
+ph_rebuild) on the well to own it again and record its placements. A failed refill puts the well back.
+The refill report records per field ph_ownership.refill.frozen_sources = {site: {source, residual_px}}
+(residual None when there was nothing to check) and frozen_source_counts.
+Tests: within tolerance (5e-5 px) the field is frozen with source "seed" and its residual recorded, and
+untouched well_y stay byte-identical; beyond (1e-2 px) refill and reown raise the identical message and
+the table is untouched. tests/test_refill_keeps_placements_1168.py: 18 tests.

@@ -17861,43 +17861,63 @@ def _ph_read_owner_placements(destination: str, well: str) -> Optional[Dict[int,
             for r in frame.to_dict("records")}
 
 
+#: How far, in well pixels, a field's stored ``well_y``/``well_x`` may lie
+#: from its centroids moved by a candidate transform for that transform to
+#: count as the one the rows were made with (item 1168). The rows are
+#: float64 from the same arithmetic, so a true match is exact or off by
+#: float rounding (about 1e-10 px at well coordinates of 1e5 px); 1e-4 px
+#: also absorbs a float32 round trip of the offsets at small coordinates,
+#: and is four orders of magnitude below any merge re-solve shift (0.1 to
+#: several px), so a seed and a re-solved transform are never confused.
+_PH_PLACEMENT_TOLERANCE_PX = 1e-4
+
+
 def _ph_refill_frozen(stored, placed_records, centroids, recorded,
-                      recovered) -> Tuple[Dict[int, Any], Dict[int, str]]:
-    """The placements a field refill keeps for every field it does not run (item 1168).
+                      recovered, *, well: str = "", destination: str = ""
+                      ) -> Tuple[Dict[int, Any], Dict[int, str], Dict[int, Optional[float]]]:
+    """The transform each field's stored ownership rows were made with, or a refusal (items 1168, 1168b).
 
-    Each untouched field takes the transform its stored ownership rows were
-    made with: the one the last pass recorded
-    (:func:`_ph_write_owner_placements`), else -- a table written before the
-    record existed -- whichever of the field's seed and re-solved transform
-    (:func:`_ph_field_record_transform`) reproduces the stored ``well_y`` /
-    ``well_x`` from the nucleus centroids, the closer when neither is exact.
+    THE ONE RULE refill and reown-fields share. The candidates of a field
+    are the placement the last ``ph_ownership`` pass recorded
+    (:func:`_ph_write_owner_placements`), else -- a table written before
+    that record -- its re-solved and its seed transform
+    (:func:`_ph_field_record_transform`). The nearest candidate is taken
+    when the largest distance between the stored ``well_y``/``well_x`` and
+    the nucleus centroids moved by it is at most
+    :data:`_PH_PLACEMENT_TOLERANCE_PX`; a recorded placement with no
+    centroids to check is taken as recorded, and so is the only candidate
+    of a field with no row to check. Anything else -- beyond the tolerance,
+    or two different candidates and no row to tell them apart -- is refused.
 
-    :param stored: the ownership table before the refill.
+    :param stored: the ownership table.
     :param placed_records: ``site -> ops_phenotype record``.
     :param centroids: ``site -> label -> (row, col)``, or None.
     :param recorded: :func:`_ph_read_owner_placements`, or None.
-    :param recovered: the refilled sites.
-    :returns: ``({site: transform}, {site: source})`` for the untouched
-        sites; a source ending ``_inexact`` (neither transform reproduces the
-        rows exactly) or ``_unverified`` (no row to check two different
-        candidates against) is a best guess, which reown-fields refuses
-        (:func:`_ph_stored_transforms`).
+    :param recovered: sites left out (the refilled ones).
+    :param well: the well, for the refusal.
+    :param destination: the run folder, for the refusal.
+    :returns: ``({site: transform}, {site: source}, {site: residual_px or
+        None})`` for every other site of the table.
+    :raises ValueError: naming the well, the fields and the fix (run
+        ph_ownership or ph_rebuild to record the placements).
     """
     transforms: Dict[int, Any] = {}
     sources: Dict[int, str] = {}
+    residuals: Dict[int, Optional[float]] = {}
+    refused: Dict[int, str] = {}
     sites = sorted(set(int(s) for s in stored["site"]) - set(recovered))
     for site in sites:
-        if recorded is not None and site in recorded:
-            transforms[site], sources[site] = recorded[site], "recorded"
-            continue
-        record = placed_records.get(site)
-        if record is None:
-            continue
         candidates = []
-        if record.get("refined") == 1:
-            candidates.append(("refined", _ph_field_record_transform(record)))
-        candidates.append(("seed", _ph_field_record_transform(
-            {**record, "refined": 0})))
+        if recorded is not None and site in recorded:
+            candidates.append(("recorded", recorded[site]))
+        else:
+            record = placed_records.get(site)
+            if record is None:
+                continue
+            if record.get("refined") == 1:
+                candidates.append(("refined", _ph_field_record_transform(record)))
+            candidates.append(("seed", _ph_field_record_transform(
+                {**record, "refined": 0})))
         rows = stored[stored["site"] == site]
         if "rescue_source_field" in rows:
             rows = rows[rows["rescue_source_field"].isna()]
@@ -17905,9 +17925,11 @@ def _ph_refill_frozen(stored, placed_records, centroids, recorded,
         rows = rows[[int(v) in known for v in rows["label"]]]
         if not len(rows) or not np.isfinite(
                 rows[["well_y", "well_x"]].to_numpy(float)).all():
-            transforms[site] = candidates[0][1]
-            sources[site] = (candidates[0][0] if len(candidates) == 1
-                             else f"{candidates[0][0]}_unverified")
+            if len(candidates) == 1:
+                transforms[site], sources[site] = candidates[0][1], candidates[0][0]
+                residuals[site] = None
+            else:
+                refused[site] = "no row to check the seed and re-solved transforms against"
             continue
         points = np.array([known[int(v)] for v in rows["label"]], float)
         target = rows[["well_y", "well_x"]].to_numpy(float)
@@ -17916,9 +17938,20 @@ def _ph_refill_frozen(stored, placed_records, centroids, recorded,
             error = float(np.abs(_ph_to_well(points, transform) - target).max())
             if best is None or error < best[0]:
                 best = (error, name, transform)
-        transforms[site] = best[2]
-        sources[site] = best[1] if best[0] == 0.0 else f"{best[1]}_inexact"
-    return transforms, sources
+        if best[0] <= _PH_PLACEMENT_TOLERANCE_PX:
+            transforms[site], sources[site], residuals[site] = best[2], best[1], best[0]
+        else:
+            refused[site] = f"nearest {best[1]} off by {best[0]:.4g} px"
+    if refused:
+        listed = ", ".join(f"{s} ({why})" for s, why in sorted(refused.items())[:10])
+        raise ValueError(
+            f"well {well}: the stored ownership positions of fields "
+            f"{sorted(refused)[:10]} are not reproduced within "
+            f"{_PH_PLACEMENT_TOLERANCE_PX:g} px by their recorded, seed or re-solved "
+            f"transform ({listed}), so the transform they were made with is unknown; "
+            "run ph_ownership (or ph_rebuild) on the well to own it again and record "
+            f"its placements ({_ph_owner_placements_path(destination, well)})")
+    return transforms, sources, residuals
 
 
 def _ph_stored_transforms(destination: str, well: str, stored, placed,
@@ -17964,16 +17997,9 @@ def _ph_stored_transforms(destination: str, well: str, stored, placed,
             for site, group in cells.groupby("site")}
     else:
         centroids = None
-    frozen, found = _ph_refill_frozen(stored, records, centroids, recorded, set())
-    doubtful = sorted(s for s, v in found.items()
-                      if v.endswith("_inexact") or v.endswith("_unverified"))
-    if doubtful:
-        raise ValueError(
-            f"well {well}: the stored ownership positions of fields {doubtful[:10]} "
-            "match neither their seed nor their re-solved transform exactly, so the "
-            "transform they were made with is unknown; run ph_ownership (or "
-            "ph_rebuild) on the well to own it again and record its placements "
-            f"({_ph_owner_placements_path(destination, well)}), then reown")
+    frozen, found, _residuals = _ph_refill_frozen(
+        stored, records, centroids, recorded, set(), well=well,
+        destination=destination)
     missing = sorted(sites - set(frozen))
     if missing:
         raise ValueError(f"well {well}: fields {missing[:5]} have no placement")
@@ -18222,9 +18248,9 @@ def _ph_refill_ownership_plan(destination: str, well: str, records, fields,
     recovered = _ph_refill_recovered(settings or {}, fields, stored)
     if recovered is None:
         return None
-    frozen, sources = _ph_refill_frozen(
+    frozen, sources, residuals = _ph_refill_frozen(
         stored, records, centroids, _ph_read_owner_placements(destination, well),
-        recovered)
+        recovered, well=well, destination=destination)
     live = stored
     if "rescue_source_field" in live:
         live = live[live["rescue_source_field"].isna()]
@@ -18246,7 +18272,7 @@ def _ph_refill_ownership_plan(destination: str, well: str, records, fields,
     out_sources.update({s: r["source"] for s, r in report.items()})
     return {"recovered": recovered, "stored": stored, "frozen": frozen,
             "transforms": out_transforms, "sources": out_sources,
-            "placed": report}
+            "residuals": residuals, "placed": report}
 
 
 def _ph_cross_field_ownership(db: str, plate: str, well: str,
@@ -18442,7 +18468,11 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
         refill_report = {
             "recovered": sorted(recovered), "seam_neighbours": neighbours,
             "frozen_fields": len(refill["frozen"]),
-            "frozen_sources": {k: int(v) for k, v in sorted(pd.Series(
+            "frozen_sources": {
+                str(s): {"source": refill["sources"][s],
+                         "residual_px": refill["residuals"].get(s)}
+                for s in sorted(refill["frozen"])},
+            "frozen_source_counts": {k: int(v) for k, v in sorted(pd.Series(
                 [refill["sources"][s] for s in refill["frozen"]],
                 dtype=object).value_counts().items())},
             "placed": {str(s): r for s, r in sorted(refill["placed"].items())},

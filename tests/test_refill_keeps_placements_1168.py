@@ -196,7 +196,7 @@ def test_untouched_fields_stay_fixed_after_the_merge_refined_them(tmp_path, keep
     before = _first_run(well)
     report, after = _refill(well, keep_record=keep_record)
     placed = _check(well, before, report, after)
-    sources = report["refill"]["frozen_sources"]
+    sources = report["refill"]["frozen_source_counts"]
     assert sources == ({"recorded": 18} if keep_record else {"seed": 18})
     for site in well["dropped"]:
         # Anchored to frozen neighbours that sit on the seed (truth +- 3 px):
@@ -237,7 +237,7 @@ def test_a_refill_on_a_refined_history_lands_on_the_truth(tmp_path):
     before = _first_run(well)
     report, after = _refill(well)
     placed = _check(well, before, report, after)
-    assert report["refill"]["frozen_sources"] == {"recorded": 18}
+    assert report["refill"]["frozen_source_counts"] == {"recorded": 18}
     for site in well["dropped"]:
         offset = placed.loc[site, ["offset_y", "offset_x"]].to_numpy(float)
         assert np.hypot(*(offset - well["truth"][site])) < 1.0
@@ -385,3 +385,50 @@ def test_run_ops_marks_a_ph_rebuild_as_a_full_re_own(monkeypatch, ask):
     with pytest.raises(RuntimeError, match="stop"):
         ops_engine.run_ops({}, phases=["ph_ownership"])
     assert seen == [False]
+
+
+# --------------------------------------------------------------------------
+# One tolerance rule for refill and reown (item 1168): frozen within
+# _PH_PLACEMENT_TOLERANCE_PX with source and residual recorded, else refused.
+# --------------------------------------------------------------------------
+
+def _nudged(tmp_path, by):
+    """A seed-history well from before 1168 with field 3's stored positions moved ``by`` px."""
+    import os
+
+    well = _well(tmp_path / "w", rows=3, cols=5, dropped={7}, seed=10)
+    before = _first_run(well)
+    os.remove(ops_engine._ph_owner_placements_path(str(well["root"]), "A1"))
+    path = ops_engine._ph_cross_field_path(str(well["root"]), "A1")
+    table = pd.read_parquet(path)
+    table.loc[table["site"] == 3, "well_y"] += by
+    table.to_parquet(path)
+    return well, table
+
+
+def test_a_field_within_the_tolerance_is_frozen_with_its_source_and_residual(tmp_path):
+    by = 0.5 * ops_engine._PH_PLACEMENT_TOLERANCE_PX
+    well, before = _nudged(tmp_path, by)
+    report, after = _refill(well)
+    frozen = report["refill"]["frozen_sources"]
+    assert frozen["3"]["source"] == "seed"
+    assert frozen["3"]["residual_px"] == pytest.approx(by, rel=1e-3)
+    assert frozen["0"] == {"source": "seed", "residual_px": 0.0}
+    old, new = _keyed(before), _keyed(after)
+    keys = [k for k in old.index if k[0] != 7]
+    assert old.loc[keys, "well_y"].to_numpy().tobytes() == \
+        new.loc[keys, "well_y"].to_numpy().tobytes()
+
+
+def test_a_field_beyond_the_tolerance_is_refused_by_refill_and_reown_alike(tmp_path):
+    well, before = _nudged(tmp_path, 100 * ops_engine._PH_PLACEMENT_TOLERANCE_PX)
+    path = ops_engine._ph_cross_field_path(str(well["root"]), "A1")
+    with pytest.raises(ValueError) as by_reown:
+        ops_engine.reown_cross_field(str(well["root"]), wells=["A1"], db=well["db"],
+                                     settings=well["settings"], dry_run=True)
+    with pytest.raises(ValueError) as by_refill:
+        _refill(well)
+    assert str(by_refill.value) == str(by_reown.value)
+    assert "well A1" in str(by_refill.value) and "[3]" in str(by_refill.value)
+    assert "run ph_ownership (or ph_rebuild)" in str(by_refill.value)
+    pd.testing.assert_frame_equal(pd.read_parquet(path), before)
