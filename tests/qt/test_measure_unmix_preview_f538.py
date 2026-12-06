@@ -86,7 +86,12 @@ def panel(qtbot, plate, monkeypatch, threaded=False):
     for name, control in widget._mask_dims.items():
         control.setValue(2 if name == 'cell' else -1)
     widget.load_array(str(plate[0]['C01']))
-    qtbot.waitUntil(lambda: not widget._crop_running, timeout=10000)
+    # apply_settings started the 250 ms crop-size debounce. When the load's crop
+    # pass finishes sooner, the debounce re-cuts afterwards and a test that acts
+    # in between (an export, say) is correctly told the crops changed under it
+    # (cired8: "export or crop token changed" on a fast runner). Wait for both.
+    qtbot.waitUntil(lambda: not widget._crop_running
+                    and not widget._crop_size_timer.isActive(), timeout=10000)
     assert widget._crops
     return widget
 

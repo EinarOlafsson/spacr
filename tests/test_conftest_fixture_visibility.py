@@ -123,9 +123,9 @@ def test_without_the_canonical_directory_node_the_run_stops_and_says_why(
     fixture-matching model, and that is asserted per model rather than
     assumed:
 
-    * pytest 9 resolves fixtures against the collected node, so the
+    * pytest 9.1 resolves fixtures against the collected node, so the
       duplicate hides them and the collection guard reports it;
-    * pytest 8.x matches by stable baseid, so the fixtures survive and it
+    * pytest 8.x and 9.0.x match by stable baseid, so the fixtures survive and it
       is the duplicate-node test that fails instead.
 
     Either way the cascade -- "fixture 'qt_theme_applied' not found",

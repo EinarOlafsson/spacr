@@ -23,7 +23,12 @@ assert guide.runtime_ui_name('Animation', 'hi') == 'एनिमेशन'
 assert guide.runtime_ui_name('Animation', 'is') == 'Hreyfimynd'
 assert guide.runtime_ui_name('Animation', 'sv') == 'Animation'
 '''
+    # The child runs untraced: under coverage's subprocess patch, Python 3.12's
+    # line tracer takes about 40 s per 35,000-line catalog, and the three
+    # catalogs this loads passed the 60 s timeout in the Coverage job (cired8).
+    env = {key: value for key, value in os.environ.items()
+           if key not in ('COVERAGE_PROCESS_START', 'COVERAGE_PROCESS_CONFIG')}
     result = subprocess.run([sys.executable, '-c', probe, str(root)],
         cwd=root, capture_output=True, text=True, timeout=60,
-        env={**os.environ, 'CUDA_VISIBLE_DEVICES': '', 'QT_QPA_PLATFORM': 'offscreen'})
+        env={**env, 'CUDA_VISIBLE_DEVICES': '', 'QT_QPA_PLATFORM': 'offscreen'})
     assert result.returncode == 0, result.stderr

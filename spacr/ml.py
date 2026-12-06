@@ -10999,8 +10999,16 @@ def ml_analysis(
 SHAP_BACKGROUND = 100
 
 
-def _shap_values(model, X_train, X_test):
+def _shap_values(model, X_train, X_test, *, path_dependent_first=False):
     """(values, note). SHAP contributions for every model the panel offers.
+
+    ``path_dependent_first`` tries the tree explainer with
+    ``feature_perturbation='tree_path_dependent'`` before the automatic one.
+    A caller whose numbers must not depend on the installed shap and xgboost
+    versions sets it. The automatic explainer raised "Categorical split" for
+    XGBoost up to shap 0.52 / xgboost 3.3 and so fell through to the
+    path-dependent one. From shap 0.54 / xgboost 3.4 it succeeds and returns
+    interventional values, a different quantity (cired8).
 
     THE FAILURE IS NOT ALWAYS AT CONSTRUCTION. `shap.Explainer(model, X)`
     accepts an xgboost booster happily and raises "Categorical split is not
@@ -11011,6 +11019,10 @@ def _shap_values(model, X_train, X_test):
     import shap
 
     attempts = list(_shap_explainers(model, X_train))
+    if path_dependent_first:
+        attempts.sort(key=lambda pair: not (
+            getattr(pair[0], "feature_perturbation", None)
+            == "tree_path_dependent"))
     trouble = ""
     for explainer, note in attempts:
         try:
@@ -11893,7 +11905,8 @@ def _cmi_task(X_train, y_train, X_test, y_test, settings, importance, columns):
            'null_auroc': np.zeros(int(settings['n_shuffles']))}
     if importance:
         gain = _cmi_gain(model, n_columns)
-        shap_values, _ = _shap_values(model, X_train, X_test)
+        # The tree's own path-dependent values on every shap version (cired8).
+        shap_values, _ = _shap_values(model, X_train, X_test, path_dependent_first=True)
         shap_values = np.asarray(getattr(shap_values, 'values', shap_values), float)
         if shap_values.ndim == 3:
             shap_values = shap_values[..., -1]

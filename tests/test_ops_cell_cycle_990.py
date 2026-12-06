@@ -530,7 +530,13 @@ def _two_plate_labels(tmp_path):
 
 
 def _plate_run(tmp_path, base, labels, plate, seed, finetune):
-    """The phase on one plate of a two-plate screen."""
+    """The phase on one plate of a two-plate screen.
+
+    Three shuffled-label draws, not the file's 20: these runs check where the
+    labels are pooled from, not the shuffled-label control. With 20, each of
+    the three runs fitted about 120 multiclass boosting models (about 1 s
+    each), and the test passed the 300 s timeout on the hosted runner (cired8).
+    """
     destination = tmp_path / plate
     destination.mkdir(exist_ok=True)
     for well, rows in _cells(seed=seed).groupby("well"):
@@ -541,7 +547,7 @@ def _plate_run(tmp_path, base, labels, plate, seed, finetune):
                                     "ops_cell_cycle_base_model": base,
                                     "ops_cell_cycle_labels": labels,
                                     "ops_cell_cycle_finetune": finetune}, str(destination),
-                                   permutations=cc.PERMUTATIONS)
+                                   permutations=3)
 
 
 def test_screen_fine_tune_pools_the_plates_and_plate_fine_tune_does_not(tmp_path):

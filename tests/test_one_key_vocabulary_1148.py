@@ -115,8 +115,14 @@ def test_measure_tables_join_the_crop_index_on_the_one_key(measure_store):
 
 
 @pytest.fixture
-def ops_store(tmp_path):
-    """An OPS run end to end (phenotype, merge, tables, crops) into one store."""
+def ops_store(tmp_path, models):
+    """An OPS run end to end (phenotype, merge, tables, crops) into one store.
+
+    It asks for ``models`` itself: the CPU Cellpose stand-in must be in place
+    before the run segments. As a second test argument it was set up after
+    this fixture had already loaded the real cpsam_v2 weights, so a runner
+    without them errored (cired8).
+    """
     from spacr import ops_engine
     from spacr.tabular import read_table
     from tests import test_ops_phenotype_run_v2 as fixture
@@ -150,7 +156,7 @@ except ImportError:  # pragma: no cover
     pass
 
 
-def test_ops_tables_join_the_crop_index_on_the_one_key(ops_store, models):
+def test_ops_tables_join_the_crop_index_on_the_one_key(ops_store):
     with store.open(str(ops_store)) as opened:
         seen = _check_vocabulary(opened)
         _check_object_join(opened, cytoplasm=True)
