@@ -34,7 +34,7 @@ THE TRAILING NOTES AT THE END OF EACH FILE ARE THE CURRENT STATE. The header
 often says 'not started' when it is done -- eight files have been wrong about
 themselves this week.
 
-793 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
+794 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
 BOTH LISTS ARE REQUIRED FOR RELEASE 1.5.1.5 (historical scope).
 Maintainer requirement: implement every listed item and complete its
 applicable acceptance before publication. Historical DONE headers alone
@@ -2194,3 +2194,5 @@ NEW FEATURES
        1169_store_mtime_ns_copies.txt
   1170  ADDITIVE SCHEMA EVOLUTION: NEW NULLABLE COLUMNS ARE BACKFILLED IN EVERY PART IN ONE TRANSACTION
        1170_store_additive_schema.txt
+  1171  REOWN-FIELDS MEMORY: THE STORE PASS HOLDS ONE ROW GROUP, NOT THE WELL
+       1171_reown_memory.txt

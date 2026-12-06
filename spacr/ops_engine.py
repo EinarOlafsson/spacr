@@ -33,7 +33,8 @@ from .resource_log import _parallel_thread_executor as ThreadPoolExecutor
 from .ops_settings import ops_defaults, ops_setting
 from .ops_compose import (paste_origin, tile_centres, tile_origin_rule,
                           tile_origins, tile_to_well, well_to_tile)
-from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import (TYPE_CHECKING, Any, Callable, Dict, List, Mapping,
+                    Optional, Sequence, Tuple)
 
 import numpy as np
 
@@ -12869,7 +12870,9 @@ def _ph_cell_chunks(destination: str, well: str, cell_path: str, sites,
     has its per-field table with the same number of rows, those are read
     one at a time and each one's labels are checked against the well
     table's; otherwise the well table is read in batches of
-    :data:`_PH_TABLE_BATCH_ROWS` rows and handed on a field at a time.
+    :data:`_PH_TABLE_BATCH_ROWS` rows, one row group at a time
+    (:func:`spacr.store._row_group_blocks`, item 1171: an ``iter_batches``
+    pass held about the whole well table), and handed on a field at a time.
     Either way each chunk is one field (one run of equal ``site``) and the
     chunks come in the well table's order, which ``sites`` and ``labels``
     give.
@@ -12923,9 +12926,11 @@ def _ph_main_chunks(destination: str, well: str, cell_path: str, sites,
         per_field = all(int(pq.ParquetFile(p).metadata.num_rows) == count
                         for p, count in zip(paths, counts))
     if not per_field:
+        from .store import _row_group_blocks
+
         source = pq.ParquetFile(cell_path)
         offset, held = 0, []
-        for batch in source.iter_batches(batch_size=_PH_TABLE_BATCH_ROWS):
+        for batch in _row_group_blocks(source, _PH_TABLE_BATCH_ROWS):
             frame = batch.to_pandas()
             site = frame["site"].to_numpy(np.int64)
             cuts = np.flatnonzero(np.diff(site)) + 1
@@ -13128,6 +13133,7 @@ def _ph_stream_well(plate: str, well: str, destination: str,
         ``mitotic`` (how it was called) and ``all_null_keys``
         (``table -> key columns null in every row``).
     """
+    _reown_phase("store_prepare")
     links = _ph_one_link_per_cell(links)
     import pyarrow as pa
     import pyarrow.parquet as pq
@@ -13183,6 +13189,7 @@ def _ph_stream_well(plate: str, well: str, destination: str,
         links_of = _ph_by_site(links, well)
         genotype_of = _ph_by_site(genotype, well)
         provenance_of = _ph_by_site(provenance, well)
+        _reown_phase("store_stream")
         row, column = names.parse_well(well)
         source = "fields"
         rows = 0
@@ -13238,6 +13245,7 @@ def _ph_stream_well(plate: str, well: str, destination: str,
                                                           names=column_names),
                                      field=here[0] if len(here) == 1 else None)
             rows += len(keys)
+        _reown_phase("store_finish")
         for part in opened.values():
             part.finish()
     except BaseException:
@@ -16687,6 +16695,7 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
         str(k): int(v) for k, v in still["rescue_failed"].fillna(
             "unrecorded").value_counts().sort_index().items()}
     if not dry_run:
+        _reown_phase("rescued_write")
         written = _ph_write_rescued_rows(destination, plate, well, measured,
                                          new_rows, clipped)
         counts["rescued_rows_written"] = int(written["rows"])
@@ -17448,6 +17457,22 @@ def _ph_cross_field_counts(cells) -> Dict[str, Any]:
             cells.duplicated(["component", "site"]), "component"].nunique())}
 
 
+#: Called with the name of each phase of ``reown-fields`` as it starts
+#: (``'owner_pass'``, ``'rescue'``, ``'rescued_write'``,
+#: ``'ownership_write'``, ``'store_prepare'``, ``'store_stream'``,
+#: ``'store_finish'``, ``'store_register'``), or None (the default). A
+#: memory probe sets it to attribute each reading to a phase (item 1171);
+#: it never changes a result.
+REOWN_PHASE_HOOK: Optional[Callable[[str], None]] = None
+
+
+def _reown_phase(name: str) -> None:
+    """Tell :data:`REOWN_PHASE_HOOK`, when set, that phase ``name`` starts."""
+    hook = REOWN_PHASE_HOOK
+    if hook is not None:
+        hook(name)
+
+
 def _ph_reown_store(db: str, plate: str, well: str, destination: str,
                     settings: Mapping[str, Any],
                     explicit: Optional[Mapping[str, Any]] = None
@@ -17519,6 +17544,7 @@ def _ph_reown_store(db: str, plate: str, well: str, destination: str,
     streamed = _ph_stream_well(plate, well, destination, chosen, links,
                                genotype, _ph_genotype_rule(chosen),
                                integer_keys, folder, run_id, layouts, db=db)
+    _reown_phase("store_register")
     registered = store.register(folder, run={"run_id": run_id,
                                              "settings": dict(chosen)})
     return {"store": folder, "tables": sorted(layouts),
@@ -17615,6 +17641,7 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
         raise ValueError(f"no ops_cross_field_<well>.parquet in {destination}")
     parts = []
     for well in wells:
+        _reown_phase("owner_pass")
         path = _ph_cross_field_path(destination, well)
         if not os.path.isfile(path):
             raise ValueError(f"no ownership table for well {well} at {path}")
@@ -17691,6 +17718,7 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
             if "nucleus_whole" in owned:
                 owned["nucleus_touches_field_edge"] = ~owned[
                     "nucleus_whole"].astype(bool)
+            _reown_phase("rescue")
             owned = _ph_rescue_and_check(
                 owned, destination, plate, well, run_settings, transforms,
                 options["radius"], dry_run=dry_run, labels=labels,
@@ -17714,6 +17742,7 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
         changed = int(before.loc[moved, "component"].nunique())
         stored_report = None
         if not dry_run:
+            _reown_phase("ownership_write")
             write_table(table, path, canonicalise=False)
             stored_report = _ph_reown_store(db, plate, well, destination,
                                             run_settings, explicit=settings)

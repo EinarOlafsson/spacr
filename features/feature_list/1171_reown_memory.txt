@@ -1,0 +1,80 @@
+================================================================================
+REOWN-FIELDS MEMORY: THE STORE PASS HOLDS ONE ROW GROUP, NOT THE WELL
+================================================================================
+
+Lifecycle: new
+Status:    done (built 2026-12-05 on branch ws-1170, after item 1170; not pushed)
+Requested: 2026-12-05 - item 1171 (P2). The plate-A A1 reown-fields (about 1.6 M cells, 1,271 fields,
+           per-copy table 36 GB) peaked at 43.8 GB RSS for one well. Profile reown-fields per phase (owner
+           pass, rescue measurement, rescued table write, store re-stream, schema backfill) with a phase
+           hook and an RSS sampler like 1159c's on a synthetic well large enough to show growth, find what
+           scales with the well and bound it, outputs byte-identical.
+Owner:     WS "spacr work" (work item 1171)
+
+--------------------------------------------------------------------------------
+WHAT THE STATE IS
+--------------------------------------------------------------------------------
+
+THE CAUSE: _ph_main_chunks (the store stream's reader of the per-copy well table, used by ph_tables and
+reown-fields) read the table with ParquetFile.iter_batches. pyarrow keeps the file's pages alive while that
+iterator lives, so a pass over the well held about the whole file in Arrow memory (measured: 0.61 GB held
+for a 0.26 GB file in a bare loop; in the store stream 1.17 GB of RSS per GB of per-copy table). For A1's
+36 GB table that is ~42 GB, which with the ~0.8 GB baseline is the 43.8 GB seen.
+
+spacr/store.py
+  _row_group_blocks  blocks of at most N rows of a Parquet file, one row group read (read_row_group) and
+                 dropped at a time: memory = one row group whatever the file's size; same rows, same order.
+  _write_row_copy    reads the written part through it (it used iter_batches too).
+spacr/ops_engine.py
+  _ph_main_chunks    reads the well table through _row_group_blocks.
+  REOWN_PHASE_HOOK / _reown_phase  called at owner_pass, rescue, rescued_write, ownership_write,
+                 store_prepare, store_stream, store_finish, store_register (None by default, never changes a
+                 result), like ops_tvn.PHASE_HOOK of 1159c.
+
+--------------------------------------------------------------------------------
+MEASUREMENTS (evidence: /media/carruthers/mnt2/spacr/evidence/reown_1171/)
+--------------------------------------------------------------------------------
+
+reown_bench.py make/run: synthetic wells of grid x grid fields (1024 px, 1/8 overlap), cells every 28 px,
+1 in 40 two-field seam copies missing in its nearest field (so the rescue measures them), 1,000 float32
+features, ph_ownership + ph_tables, then wells A1 and A2 written again without the provenance columns so
+the reown also runs the 1170 backfill. n_workers 1, 1 thread, MemoryMax 4 GB scopes (sched queue was held
+for hours behind 8 h-old protected jobs; every run stayed < 2.6 GB). A thread samples RssAnon/RssFile and
+pyarrow.total_allocated_bytes every 20 ms; "before" = fe33f22b5a + the phase hooks (before_src/).
+
+  peak RssAnon GB (Arrow pool GB)   g6: 36 fields, 48,322 copies,      g12: 144 fields, 195,057 copies,
+                                         0.26 GB per-copy table             1.04 GB per-copy table
+  phase                               before          after              before          after
+  owner_pass                          0.22 (0.01)     0.22 (0.01)        0.36 (0.04)     0.37 (0.05)
+  rescue (175 / 754 rescued)          0.74 (0.00)     0.74 (0.00)        1.05 (0.00)     1.05 (0.00)
+  rescued_write                       0.72            0.73               1.07            1.06
+  ownership_write                     0.74            0.74               1.05            1.05
+  store_prepare                       0.70            0.70               0.88            0.86
+  store_stream                        1.15 (0.38)     0.90 (0.14)        2.06 (1.10)     1.07 (0.16)
+  store_finish                        0.79            0.79               1.11            1.08
+  store_register                      0.79            0.78               1.08            1.06
+  schema_backfill (6 parts)           0.77            0.75               0.96            0.93
+  maxrss (VmHWM)                      1.64            1.39               2.55            1.57
+  wall                                35 s            35 s               157 s           160 s
+  Outputs byte-identical before/after at both sizes: per-column digests of every store part (main + key
+  tables, A1 and backfilled A2), ownership table, rescued table, mask pass.
+
+EXTRAPOLATION TO A1 (1.6 M cells, ~2 M copies, 1,271 fields, 36 GB table):
+  store_stream before: 1.17 GB per GB of table -> ~42 GB (+0.8 baseline): the 43.8 GB seen.
+  store_stream after: ~1.1 KB per copy (per-well site/label/owned/mitotic arrays, ranges) -> ~2.2 GB + one
+  row group of the per-copy table (ph_measure writes about a field per row group: ~30 MB) -> ~3 GB.
+  owner_pass: ~1 KB per copy -> ~2 GB.  rescue: ~2.8 MB per field of 1 MP in this synthetic -> ~4 GB at 1,271
+  fields (bigger fields grow it; 1139h docstring: ~0.4 GB per 10 MP of rescued field) plus the workers'
+  own ~0.5-0.9 GB each. Expected A1 peak after: about 4-5 GB in the parent, set by the rescue, not the
+  store pass. Not yet measured on the real well.
+NOT CHANGED (stay bounded or small): the rescue's growth with the field count, _write_keys reading the
+  part's narrow (non-float) columns whole (~0.4 GB at A1), the ownership table read whole (~1 KB/copy).
+
+--------------------------------------------------------------------------------
+TESTS
+--------------------------------------------------------------------------------
+
+tests/test_reown_memory_1171.py  3 tests: blocks are the file's rows in order and never more than the
+  block size; the store stream's chunk reader holds < 4 row groups of Arrow memory for a 16-row-group file
+  and grows < 2 row groups from 2 to 16 (fails on fe33f22b5a: 45 MB vs < 6.5 MB); the chunks equal a whole
+  read, field by field, offsets in order.

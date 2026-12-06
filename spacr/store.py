@@ -1246,6 +1246,30 @@ def _row_copy_path(part: str) -> str:
     return "rows/" + rest[:-len(".parquet")] + ".zarr"
 
 
+def _row_group_blocks(parquet, rows: int, columns=None):
+    """Blocks of at most ``rows`` rows of a Parquet file, one row group read at a time (item 1171).
+
+    ``ParquetFile.iter_batches`` keeps the file's decoded and pre-buffered
+    pages alive while the iterator lives (measured: 0.61 GB of Arrow
+    memory held for a 0.26 GB part, growing with the file), so a pass over
+    a whole well held about the well. Here each row group is read, cut
+    into blocks and dropped before the next, so the memory is one row
+    group whatever the file's size. The rows and their order are the
+    file's.
+
+    :param parquet: a ``pyarrow.parquet.ParquetFile``.
+    :param rows: the most rows per block.
+    :param columns: the columns to read; every column when None.
+    :returns: a generator of Arrow tables.
+    """
+    step = max(1, int(rows))
+    for index in range(parquet.metadata.num_row_groups):
+        group = parquet.read_row_group(index, columns=columns)
+        for start in range(0, group.num_rows, step):
+            yield group.slice(start, step)
+        del group
+
+
 def _write_row_copy(project: str, table: str, data, part: str,
                     key_columns: Sequence[str], uid: str):
     """Write the float columns of one part as a row-major Zarr array.
@@ -1273,8 +1297,7 @@ def _write_row_copy(project: str, table: str, data, part: str,
                                "features", chunk_rows=_ROW_CHUNK)
     step = _ROW_CHUNK * 64
     if hasattr(data, "schema_arrow"):
-        blocks = (_table_of([b]) for b in data.iter_batches(
-            batch_size=step, columns=names))
+        blocks = _row_group_blocks(data, step, names)
     else:
         blocks = (data.slice(s, step) for s in range(0, total, step))
     start = 0
