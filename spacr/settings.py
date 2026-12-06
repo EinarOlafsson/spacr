@@ -2694,7 +2694,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1157
+SETTINGS_SCHEMA_VERSION = 1158
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2793,6 +2793,7 @@ DEFAULT_CHANGES = {
     1156: {'ops_profile_recipe': 'legacy_median', 'ops_profile_pca_sample': 'per_well',
            'ops_profile_aggregation': 'guide_then_gene'},
     1157: {'ops_tvn_engine': 'legacy'},
+    1158: {'ops_profile_include_biased_rescues': True},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3197,6 +3198,12 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1158 is item 1181: rescued seam cells whose clipped mask biases
+    their features (``rescue_biased``, a ``rescue_clipped_fraction`` above
+    ``ops_rescue_bias_threshold``) are left out of the guide and gene
+    profiles (``ops_profile_include_biased_rescues`` False). Files stamped
+    before keep True, so every rescued cell is profiled as it was.
 
     Version 1157 is item 1166b: the aggregate phase's TVN tables run on
     spaCR's one TVN engine (``ops_tvn_engine`` ``'profiles'``,
@@ -9722,6 +9729,9 @@ ALPHA_KINDS = ('settings', 'choices', 'widgets', 'apps', 'models',
 
 
 ALPHA_FEATURES = {
+    1181: {
+        'settings': ('ops_rescue_bias_threshold', 'ops_profile_include_biased_rescues'),
+    },
     1166: {
         'settings': ('ops_tvn_engine', 'ops_profile_clean_memory_gb'),
     },

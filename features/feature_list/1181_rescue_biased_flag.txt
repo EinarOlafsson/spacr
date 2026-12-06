@@ -1,0 +1,121 @@
+================================================================================
+ITEM 1181: BIASED SEAM RESCUES ARE FLAGGED AND LEFT OUT OF THE PROFILES
+================================================================================
+
+Lifecycle: new
+Status:    IMPLEMENTED 2026-12-06 on branch ws-1181 (from origin/nightly 56176d491b); not pushed.
+           spacr/ops_tvn.py, spacr/ops_engine.py, spacr/ops_settings.py,
+           spacr/settings.py, tests/test_rescue_biased_flag_1181.py.
+Requested: 2026-12-06 (maintainer, P2) - follow-up of 1139g: turn the clipped-rescue
+           bias calibration into a default (maintainer's proposed default, agreed).
+Owner:     WS lane ws-1181.
+Related:   1139 (seam rescue), 1139g (rescue_clipped_fraction, ops_rescue_max_clipped),
+           1139h (ownership provenance in the store and the aggregate), 1166 (profiles).
+
+--------------------------------------------------------------------------------
+WHY
+--------------------------------------------------------------------------------
+
+A seam rescue measures a cell from the pixels of its nearest field that no other
+cell holds, so a clipped rescue is measured from part of the cell. The paper
+session's bias calibration on plate A well A1 (PROVISIONAL,
+tools/clipped_rescue_bias_1139g.py): copy-vs-copy median relative difference on
+the core features 0.0373; real rescues exceed it once the clipped fraction is
+above 0.041 (95 % CI 0.036 to 0.047, n = 2,077 real rescues; simulated clips
+give 0.068); 65 % of real rescues are above it.
+
+--------------------------------------------------------------------------------
+BUILT
+--------------------------------------------------------------------------------
+
+- spacr.ops_tvn.rescue_biased (THE flag): a rescued cell (owner_status
+  'rescued'; a table without owner_status counts a recorded clipped fraction)
+  whose rescue_clipped_fraction is above ops_rescue_bias_threshold and that was
+  not rescued with its whole mask (rescue_unclipped). False for every other cell.
+- spacr.ops_tvn.profile_rescue_keep (THE profile filter): drops flagged cells
+  unless ops_profile_include_biased_rescues. Called by every path that reduces
+  cells to profiles: the aggregate phase (robust z guide/gene tables, their
+  control reference, the TVN tables) and the profile phase (profile_cell_tables,
+  clean scope 'well' via _profile_well and 'plate' via _stream_keep; used when
+  the cell tables carry the rescue columns). Measure has no seam rescue, so the
+  shared filter is the profile aggregation one; Measure cells carry no rescue
+  columns and are all kept.
+- Written: rescue_biased in ops_cross_field_<well>.parquet (_ph_rescue_nearest,
+  counts["rescue_biased"] per well) and in the aggregate cell table
+  ops_cells_<plate> (with rescue_unclipped read from the ownership table to
+  compute it). Not added to the store tables or ops_merge (no store format
+  change; the flag depends on a setting, the fraction is stored).
+- Kept: genotype calls, the funnel, cells_in_design and the cell table keep the
+  flagged cells. The aggregate report gains rescue_biased_excluded.
+- Counts never drop (1181b, master's change 2026-12-06): spacr.ops_tvn.
+  profiled_counts is THE count rule of the aggregate phase (robust z and TVN
+  guide/gene tables) and the profile phase. n_cells, mitotic_cells,
+  mitotic_fraction (guides) and mitotic_index (genes) keep their pre-1181
+  meaning: every pooled genotyped cell, flagged rescues included. New columns
+  n_cells_profiled, mitotic_fraction_profiled (guides) and
+  mitotic_index_profiled (genes) count the cells a profile averages. They are
+  added only when the cells carry the rescue columns and the exclusion is on,
+  so runs without an ownership pass, and files stamped before 1158, write the
+  tables they wrote before. A gene adds the left-out cells of its guides that
+  have a row. Report: cells_pooled = every pooled cell (as before 1181),
+  cells_profiled = those profiled, rescue_biased_excluded the difference.
+  The ops_profile_min_cells row gate still uses the profiled count. In the
+  profile phase with the per-well clean, a flagged cell counts before the
+  per-cell gap filter it never reaches (within 1 % in the test).
+  1181c (master, 2026-12-06): counts never depend on the exclusion. A guide
+  whose every cell is flagged keeps its row (n_cells all cells,
+  n_cells_profiled 0, profile features NaN, new column
+  profile_excluded_reason = 'all_rescues_biased', ops_tvn.ALL_RESCUES_BIASED;
+  no reason column existed for the min_cells gate), and so does a gene all of
+  whose guides are such rows; a gene's n_cells sums all cells of all its
+  guides. The per-well gap filter (_profile_well: columns with >= 5 % gaps,
+  cells with >= 1 % gaps) now runs on every cell of the state, biased rescues
+  included, and the biased rescues are dropped after it and before the
+  imputation, so n_cells equals the include-all run in both clean scopes (the
+  plate clean drops no cells). The robust z bootstrap null draws
+  n_cells_profiled cells per guide. Known limit: a wholly flagged
+  NON-TARGETING guide in a pseudo-gene layout keeps its raw control gene
+  label (the pseudo groups are drawn from the profiled guides).
+  1181d (master, 2026-12-06): a gene's n_guides again counts all its guides
+  with genotyped cells (pre-1181 meaning); new n_guides_profiled (guides with
+  a profile; 0 on an all_rescues_biased gene row), added under the same rule
+  as n_cells_profiled. Only the robust z gene tables carry n_guides; the TVN
+  and profile-phase gene tables have none, so there is nothing to add there.
+  The identity test now includes n_guides wherever the table has it.
+  Readers checked: mitotic_fraction is only listed as a non-feature in
+  gene_graph; mitotic_index is read by ops_mitotic (mitotic index test against
+  a reference) and the live preview; n_cells by ops_clusters / power_ops /
+  ops_live / ops_maxproj / gene_classes (row gates and weights); cells_pooled
+  by tests only. All keep their pre-1181 meaning.
+- Settings ("Cell ownership", alpha): ops_rescue_bias_threshold (float, default
+  0.041, tooltip cites the calibration and says provisional) and
+  ops_profile_include_biased_rescues (bool, default False).
+- Schema row 1158 (SETTINGS_SCHEMA_VERSION 1158): DEFAULT_CHANGES
+  {ops_profile_include_biased_rescues: True}, so files stamped before keep every
+  rescue in the profiles. Release notes 1.6.0.0 and reproducibility_manifests.rst.
+- ops_rescue_max_clipped (demotion) unchanged; the flag demotes nothing.
+
+--------------------------------------------------------------------------------
+PROOF
+--------------------------------------------------------------------------------
+
+tests/test_rescue_biased_flag_1181.py (15 tests; 1181b adds the n_cells /
+n_cells_profiled test on the robust z and TVN tables; 1181c adds byte-identical
+count columns include vs exclude with a wholly flagged guide and gene: robust z,
+TVN, profile phase well and plate scope): the flag and its boundary;
+the settings, category, tooltip, alpha registration and checks; the ownership
+table flags the 1139g clipped seam rescue (and not with a high threshold, and
+not an unclipped rescue); the aggregate leaves flagged cells out of guide/gene
+tables but keeps the cell table, funnel and cells_in_design, and a threshold
+above every clip or include=True gives the same tables; rescues below the
+threshold leave the tables unchanged; the profile phase (both clean scopes)
+equals the tables without the flagged rows, and include=True equals the tables
+without rescue columns; a file stamped 1157 replays inclusion; every profile
+path calls the one filter.
+
+--------------------------------------------------------------------------------
+OPEN
+--------------------------------------------------------------------------------
+
+- The threshold is provisional (one well); revisit when the calibration is
+  repeated on more wells and plates.

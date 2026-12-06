@@ -282,6 +282,12 @@ default after a higher-numbered item takes the next free number:
   centre, so registration error between copies could pick a farther field)
   and reproduce their owners. Numbers 966 to 969 belong to other items.
 
+- 1158 (item 1181, biased seam rescues): ``ops_profile_include_biased_rescues``
+  is ``False``: rescued cells flagged ``rescue_biased`` (``rescue_clipped_fraction``
+  above ``ops_rescue_bias_threshold``) are left out of the guide and gene
+  profiles but kept in counts and genotype calls. Files stamped before 1158 keep
+  ``True`` and profile every rescue, as they ran.
+
 - 1157 (item 1166b, one TVN engine): ``ops_tvn_engine`` is ``'profiles'``:
   the OPS aggregate phase's TVN tables are built by
   ``spacr.ops_tvn.cells_to_profiles``, the engine of the profile phase, and
