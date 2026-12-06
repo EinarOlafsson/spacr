@@ -17795,6 +17795,345 @@ def _ph_cross_field_options(settings: Mapping[str, Any]) -> Dict[str, Any]:
             "policy": _ph_cross_field_policy(settings)}
 
 
+def _ph_owner_placements_path(destination: str, well: str) -> str:
+    """Where the field placements one ``ph_ownership`` pass used are written (item 1168)."""
+    return os.path.join(destination, f"ops_field_placements_{well}.parquet")
+
+
+def _ph_write_owner_placements(destination: str, well: str,
+                               transforms: Mapping[int, Any],
+                               sources: Mapping[int, str]) -> str:
+    """Record the transform of every field a ``ph_ownership`` pass placed (item 1168).
+
+    The ownership table's ``well_y``/``well_x`` are each field's nucleus
+    centroids moved by these transforms; a field refill reads them back, so
+    the fields it does not run keep exactly these placements.
+
+    :param transforms: ``site -> (scale, rotation, offset)``.
+    :param sources: ``site -> where the transform came from`` (``'seed'``,
+        ``'refined'``, ``'recorded'``, ``'refill_anchored'`` ...).
+    :returns: the path written.
+    """
+    import pandas as pd
+
+    from .tabular import write_table
+
+    rows = []
+    for site in sorted(transforms):
+        scale, rotation, offset = transforms[site]
+        rows.append({"site": int(site), "scale": float(scale),
+                     "rotation_deg": float(np.degrees(np.arctan2(
+                         rotation[1][0], rotation[0][0]))),
+                     "a11": float(rotation[0][0]), "a12": float(rotation[0][1]),
+                     "a21": float(rotation[1][0]), "a22": float(rotation[1][1]),
+                     "offset_y": float(offset[0]), "offset_x": float(offset[1]),
+                     "source": str(sources.get(site, ""))})
+    frame = pd.DataFrame(rows, columns=[
+        "site", "scale", "rotation_deg", "a11", "a12", "a21", "a22",
+        "offset_y", "offset_x", "source"])
+    path = _ph_owner_placements_path(destination, well)
+    write_table(frame, path, canonicalise=False)
+    return path
+
+
+def _ph_read_owner_placements(destination: str, well: str) -> Optional[Dict[int, Any]]:
+    """The transforms the last ``ph_ownership`` pass recorded, or None (item 1168)."""
+    import pandas as pd
+
+    path = _ph_owner_placements_path(destination, well)
+    if not os.path.isfile(path):
+        return None
+    frame = pd.read_parquet(path)
+    return {int(r["site"]): (float(r["scale"]),
+                             np.array([[r["a11"], r["a12"]],
+                                       [r["a21"], r["a22"]]], float),
+                             np.array([r["offset_y"], r["offset_x"]], float))
+            for r in frame.to_dict("records")}
+
+
+def _ph_refill_frozen(stored, placed_records, centroids, recorded,
+                      recovered) -> Tuple[Dict[int, Any], Dict[int, str]]:
+    """The placements a field refill keeps for every field it does not run (item 1168).
+
+    Each untouched field takes the transform its stored ownership rows were
+    made with: the one the last pass recorded
+    (:func:`_ph_write_owner_placements`), else -- a table written before the
+    record existed -- whichever of the field's seed and re-solved transform
+    (:func:`_ph_field_record_transform`) reproduces the stored ``well_y`` /
+    ``well_x`` from the nucleus centroids, the closer when neither is exact.
+
+    :param stored: the ownership table before the refill.
+    :param placed_records: ``site -> ops_phenotype record``.
+    :param centroids: ``site -> label -> (row, col)``, or None.
+    :param recorded: :func:`_ph_read_owner_placements`, or None.
+    :param recovered: the refilled sites.
+    :returns: ``({site: transform}, {site: source})`` for the untouched sites.
+    """
+    transforms: Dict[int, Any] = {}
+    sources: Dict[int, str] = {}
+    sites = sorted(set(int(s) for s in stored["site"]) - set(recovered))
+    for site in sites:
+        if recorded is not None and site in recorded:
+            transforms[site], sources[site] = recorded[site], "recorded"
+            continue
+        record = placed_records.get(site)
+        if record is None:
+            continue
+        candidates = []
+        if record.get("refined") == 1:
+            candidates.append(("refined", _ph_field_record_transform(record)))
+        candidates.append(("seed", _ph_field_record_transform(
+            {**record, "refined": 0})))
+        rows = stored[stored["site"] == site]
+        if "rescue_source_field" in rows:
+            rows = rows[rows["rescue_source_field"].isna()]
+        known = centroids.get(site, {}) if centroids is not None else {}
+        rows = rows[[int(v) in known for v in rows["label"]]]
+        if not len(rows) or not np.isfinite(
+                rows[["well_y", "well_x"]].to_numpy(float)).all():
+            transforms[site], sources[site] = candidates[0][1], candidates[0][0]
+            continue
+        points = np.array([known[int(v)] for v in rows["label"]], float)
+        target = rows[["well_y", "well_x"]].to_numpy(float)
+        best = None
+        for name, transform in candidates:
+            error = float(np.abs(_ph_to_well(points, transform) - target).max())
+            if best is None or error < best[0]:
+                best = (error, name, transform)
+        transforms[site] = best[2]
+        sources[site] = best[1] if best[0] == 0.0 else f"{best[1]}_inexact"
+    return transforms, sources
+
+
+def _ph_place_recovered(recovered, start: Mapping[int, Any], shapes,
+                        centroids, frozen_points: Mapping[int, np.ndarray],
+                        radius: float, *, rounds: int = 4,
+                        min_matches: int = 5) -> Tuple[Dict[int, Any], Dict[int, Any]]:
+    """Place refilled fields against the frozen placements of the others (item 1168).
+
+    One weighted least squares over the refilled fields' offsets only: every
+    untouched field is a fixed anchor (its cells' stored well positions are
+    constants), every refilled field has a free ``(dy, dx)`` correction to
+    its starting transform, scale and rotation stay the well's. Each pair of
+    a refilled field and an overlapping field gives one equation from its
+    matched nucleus copies (nearest stored copy within ``radius``, the
+    median displacement, weighted by the square root of the matches): to an
+    untouched field ``c_r = d``, to another refilled field
+    ``c_r - c_s = d``. A weak prior ``c_r = 0`` (weight 1e-3) holds a field
+    no pair reaches at its start. The matches are found again from the new
+    positions for ``rounds`` rounds.
+
+    :param recovered: the refilled sites.
+    :param start: ``site -> transform`` to start from.
+    :param shapes: ``site -> (height, width)``.
+    :param centroids: ``site -> label -> (row, col)``.
+    :param frozen_points: ``site -> (N, 2)`` stored well positions of the
+        untouched fields' copies.
+    :param radius: the match radius in well pixels.
+    :returns: ``({site: transform}, {site: report})``.
+    """
+    from scipy.spatial import cKDTree
+
+    from .ops_merge import field_footprint
+
+    sites = sorted(int(s) for s in recovered if int(s) in start
+                   and centroids is not None and centroids.get(int(s)))
+    slot = {site: i for i, site in enumerate(sites)}
+    correction = np.zeros((len(sites), 2), float)
+    points = {s: np.array(list(centroids[s].values()), float).reshape(-1, 2)
+              for s in sites}
+    trees = {f: cKDTree(p) for f, p in frozen_points.items() if len(p)}
+    report: Dict[int, Any] = {s: {"anchors": [], "matches": 0} for s in sites}
+    for _round in range(max(1, int(rounds))):
+        moved = {s: _ph_to_well(points[s], start[s]) + correction[slot[s]]
+                 for s in sites}
+        equations = []
+        for site in sites:
+            low, high = field_footprint(start[site], shapes[site])
+            low, high = low + correction[slot[site]] - radius, \
+                high + correction[slot[site]] + radius
+            for other, tree in trees.items():
+                box = frozen_points[other]
+                if not ((box[:, 0] >= low[0]) & (box[:, 0] <= high[0])
+                        & (box[:, 1] >= low[1]) & (box[:, 1] <= high[1])).any():
+                    continue
+                dist, index = tree.query(moved[site], distance_upper_bound=radius)
+                ok = np.isfinite(dist)
+                if ok.sum() < min_matches:
+                    continue
+                shift = np.median(box[index[ok]] - moved[site][ok], axis=0)
+                equations.append((site, None, correction[slot[site]] + shift,
+                                  int(ok.sum()), other))
+            for other in sites:
+                if other <= site:
+                    continue
+                dist, index = cKDTree(moved[other]).query(
+                    moved[site], distance_upper_bound=radius)
+                ok = np.isfinite(dist)
+                if ok.sum() < min_matches:
+                    continue
+                shift = np.median(moved[other][index[ok]] - moved[site][ok], axis=0)
+                equations.append((site, other, correction[slot[site]]
+                                  - correction[slot[other]] + shift,
+                                  int(ok.sum()), other))
+        if not sites:
+            break
+        design = np.zeros((len(equations) + len(sites), len(sites)))
+        target = np.zeros((len(equations) + len(sites), 2))
+        for row, (site, other, value, count, _name) in enumerate(equations):
+            weight = float(np.sqrt(count))
+            design[row, slot[site]] = weight
+            if other is not None:
+                design[row, slot[other]] = -weight
+            target[row] = weight * np.asarray(value, float)
+        for k in range(len(sites)):
+            design[len(equations) + k, k] = 1e-3
+        correction = np.linalg.lstsq(design, target, rcond=None)[0]
+        for site in sites:
+            report[site] = {
+                "anchors": sorted(int(e[4]) for e in equations
+                                  if e[1] is None and e[0] == site),
+                "refilled_neighbours": sorted(
+                    int(e[4]) if e[0] == site else int(e[0])
+                    for e in equations if e[1] is not None
+                    and site in (e[0], e[1])),
+                "matches": int(sum(e[3] for e in equations
+                                   if site in (e[0], e[1]))),
+            }
+    out: Dict[int, Any] = {}
+    for site in sites:
+        scale, rotation, offset = start[site]
+        out[site] = (scale, rotation, np.asarray(offset, float)
+                     + correction[slot[site]])
+        report[site]["shift_px"] = round(float(np.hypot(*correction[slot[site]])), 4)
+        report[site]["source"] = ("refill_anchored" if report[site]["anchors"]
+                                  or report[site]["refilled_neighbours"]
+                                  else "refill_start")
+    return out, report
+
+
+def _ph_refill_splice(cells, stored, replaced: set, frozen_sites: set):
+    """The ownership table of a refill: new rows for ``replaced`` sites, stored rows for the rest (item 1168).
+
+    The copies of every other field keep their stored rows byte for byte.
+    A new row's ``component`` takes the stored id of a copy it shares with
+    the stored table (the smallest when it joins two), else a fresh id
+    above every stored one; a new row of an untouched field keeps its
+    stored ``well_y``/``well_x``.
+
+    :param cells: the table the pass computed.
+    :param stored: the table before the refill.
+    :param replaced: the refilled sites, their seam neighbours and any site
+        the stored table did not hold.
+    :param frozen_sites: the untouched sites.
+    :returns: the spliced table.
+    """
+    import pandas as pd
+
+    attrs = dict(cells.attrs)
+    keep = stored[~stored["site"].astype(np.int64).isin(sorted(replaced))]
+    new = cells[cells["site"].astype(np.int64).isin(sorted(replaced))].copy()
+    key_old = pd.MultiIndex.from_arrays([stored["site"].astype(np.int64),
+                                         stored["label"].astype(np.int64)])
+    old_component = pd.Series(stored["component"].to_numpy(), index=key_old)
+    old_component = old_component[~old_component.index.duplicated()]
+    key_new = pd.MultiIndex.from_arrays([new["site"].astype(np.int64),
+                                         new["label"].astype(np.int64)])
+    if len(new) and "component" in new:
+        before = old_component.reindex(key_new).to_numpy()
+        fresh = int(np.nanmax(stored["component"].to_numpy(float))) + 1 \
+            if len(stored) else 0
+        taken: Dict[Any, Any] = {}
+        used = set()
+        mapped = np.empty(len(new), dtype=np.int64)
+        components = new["component"].to_numpy()
+        for value in pd.unique(components):
+            rows = components == value
+            olds = before[rows]
+            olds = olds[pd.notna(olds)]
+            choice = None
+            if len(olds):
+                candidate = int(np.min(olds.astype(np.int64)))
+                if candidate not in used:
+                    choice = candidate
+            if choice is None:
+                choice, fresh = fresh, fresh + 1
+            used.add(choice)
+            taken[value] = choice
+            mapped[rows] = choice
+        new["component"] = mapped.astype(stored["component"].dtype)
+    if len(new) and {"well_y", "well_x"} <= set(new) and frozen_sites:
+        frozen = new["site"].astype(np.int64).isin(sorted(frozen_sites)).to_numpy()
+        for column in ("well_y", "well_x"):
+            old = pd.Series(stored[column].to_numpy(), index=key_old)
+            old = old[~old.index.duplicated()].reindex(key_new).to_numpy()
+            values = new[column].to_numpy(float).copy()
+            use = frozen & pd.notna(old)
+            values[use] = old[use].astype(float)
+            new[column] = values
+    out = pd.concat([keep, new], ignore_index=True)
+    out = out[list(cells.columns) + [c for c in out.columns
+                                     if c not in cells.columns]]
+    for column in cells.columns:
+        if column in stored and out[column].dtype != stored[column].dtype:
+            try:
+                out[column] = out[column].astype(stored[column].dtype)
+            except (TypeError, ValueError):
+                pass
+    out = out.sort_values(["site", "label"], kind="mergesort").reset_index(drop=True)
+    out.attrs.update(attrs)
+    return out
+
+
+def _ph_refill_ownership_plan(destination: str, well: str, records, fields,
+                              centroids, transforms, options):
+    """What a ``ph_ownership`` pass inside a field refill keeps and places (item 1168).
+
+    None outside a refill of phenotype fields, or when the well has no
+    stored ownership table yet; then the pass owns the whole well as before.
+    Inside one, every field the refill did not run keeps the placement its
+    stored rows were made with (:func:`_ph_refill_frozen`) and the refilled
+    fields are placed against them (:func:`_ph_place_recovered`).
+
+    :returns: ``{"recovered", "stored", "frozen", "transforms", "sources",
+        "placed"}`` or None.
+    """
+    import pandas as pd
+
+    refill = _REFILL_SITES.get()
+    wanted = (refill or {}).get("phenotype") or set()
+    path = _ph_cross_field_path(destination, well)
+    if not wanted or not os.path.isfile(path):
+        return None
+    recovered = {int(s) for s in wanted}
+    stored = pd.read_parquet(path)
+    frozen, sources = _ph_refill_frozen(
+        stored, records, centroids, _ph_read_owner_placements(destination, well),
+        recovered)
+    live = stored
+    if "rescue_source_field" in live:
+        live = live[live["rescue_source_field"].isna()]
+    frozen_points = {}
+    for site, group in live.groupby("site"):
+        if int(site) in frozen:
+            points = group[["well_y", "well_x"]].to_numpy(float)
+            frozen_points[int(site)] = points[np.isfinite(points).all(axis=1)]
+    scales = [abs(float(transforms[s][0])) for s in fields if s in transforms]
+    scale = float(np.median(scales)) if scales else 1.0
+    todo = {s for s in recovered if s in fields and s in transforms}
+    placed, report = _ph_place_recovered(
+        todo, {s: transforms[s] for s in todo},
+        {s: fields[s]["shape"] for s in todo}, centroids, frozen_points,
+        float(options["radius"]) * scale)
+    out_transforms = dict(frozen)
+    out_transforms.update(placed)
+    out_sources = dict(sources)
+    out_sources.update({s: r["source"] for s, r in report.items()})
+    return {"recovered": recovered, "stored": stored, "frozen": frozen,
+            "transforms": out_transforms, "sources": out_sources,
+            "placed": report}
+
+
 def _ph_cross_field_ownership(db: str, plate: str, well: str,
                               settings: Mapping[str, Any], destination: str
                               ) -> Dict[str, Any]:
@@ -17931,12 +18270,22 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
         _say(tr("{well} ph_ownership: {count} of {total} field pairs",
                 well=well, count=count, total=total))
 
+    records = {int(r["site"]): r for r in placed.to_dict("records")}
+    transforms = {site: _ph_field_record_transform(r)
+                  for site, r in records.items()}
+    sources = {site: ("refined" if r.get("refined") == 1 else "seed")
+               for site, r in records.items()}
+    refill = _ph_refill_ownership_plan(destination, well, records, fields,
+                                       centroids, transforms, options)
+    if refill is not None:
+        transforms.update(refill["transforms"])
+        sources.update(refill["sources"])
+        for site, field in fields.items():
+            field["transform"] = transforms[site]
     cells, edges, pairs = _ph_cross_field_fields(
         fields, metric=options["metric"], min_overlap=options["min_overlap"],
         rule=options["rule"], radius=options["radius"], load=load, log=log,
         centroid=options["centroid"])
-    transforms = {int(r["site"]): _ph_field_record_transform(r)
-                  for r in placed.to_dict("records")}
     from .ops_merge import _field_centre
 
     centres = {s: _field_centre(f["transform"], f["shape"])
@@ -17960,10 +18309,38 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
     finally:
         labels.close()
     cells = _ph_cross_field_table(cells, plate, well, options["rule"])
+    refill_report = None
+    if refill is not None:
+        from .ops_merge import field_footprint, overlapping_fields
+
+        prints = {s: field_footprint(f["transform"], f["shape"])
+                  for s, f in fields.items()}
+        near = overlapping_fields(prints)
+        recovered = refill["recovered"]
+        neighbours = sorted({n for s in recovered if s in near
+                             for n in near[s]} - recovered)
+        unseen = set(int(s) for s in cells["site"]) - set(
+            int(s) for s in refill["stored"]["site"])
+        replaced = recovered | set(neighbours) | unseen
+        cells = _ph_refill_splice(cells, refill["stored"], replaced,
+                                  set(refill["frozen"]))
+        refill_report = {
+            "recovered": sorted(recovered), "seam_neighbours": neighbours,
+            "frozen_fields": len(refill["frozen"]),
+            "frozen_sources": {k: int(v) for k, v in sorted(pd.Series(
+                [refill["sources"][s] for s in refill["frozen"]],
+                dtype=object).value_counts().items())},
+            "placed": {str(s): r for s, r in sorted(refill["placed"].items())},
+            "rows_kept": int((~cells["site"].astype(np.int64).isin(
+                sorted(replaced))).sum()),
+            "rows_recomputed": int(cells["site"].astype(np.int64).isin(
+                sorted(replaced)).sum())}
     write_table(cells, _ph_cross_field_path(destination, well),
                 canonicalise=False)
     write_table(edges, _ph_cross_field_edges_path(destination, well),
                 canonicalise=False)
+    _ph_write_owner_placements(destination, well,
+                               {s: transforms[s] for s in fields}, sources)
     report = {
         "metric": options["metric"], "rule": options["rule"],
         "owner_centroid": options["centroid"],
@@ -17972,6 +18349,7 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
         "fields": len(fields), "field_pairs": pairs, "edges": int(len(edges)),
         **_ph_cross_field_counts(cells),
         "table": _ph_cross_field_path(destination, well),
+        **({"refill": refill_report} if refill_report is not None else {}),
         "seconds": round(time.perf_counter() - started, 1)}
     _say(tr("{well} ph_ownership: {cells} copies are {physical} cells",
             well=well, cells=report["cells"],

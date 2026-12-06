@@ -933,6 +933,7 @@ def _paths(destination: str, well: str) -> Dict[str, str]:
             "cross_field": engine._ph_cross_field_path(destination, well),
             "cross_field_edges": os.path.join(
                 destination, f"ops_cross_field_edges_{well}.parquet"),
+            "cross_field_placements": engine._ph_owner_placements_path(destination, well),
             "missing": engine._ph_missing_path(destination, well),
             "report": os.path.join(destination, well, "ops_report.json")}
 

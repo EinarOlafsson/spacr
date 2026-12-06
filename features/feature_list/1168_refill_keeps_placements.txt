@@ -1,0 +1,134 @@
+================================================================================
+FIELD REFILL KEEPS THE UNTOUCHED FIELD PLACEMENTS FIXED
+================================================================================
+
+Lifecycle: new
+Status:    done (built 2026-12-05 on branch ws-1168; not pushed)
+Requested: 2026-12-05 - item 1168 (bug/feature, P2), maintainer, from the plate A refill of well B1 on
+           Home. Re-running the well phases after a refill of 3 recovered fields moved every untouched
+           field (mean 0.53 px, max 3.2 px in well_x/well_y); 2,896 of 1.59 M cells (0.18 %) changed
+           is_owner and 3,366 changed owner_field. The A1/A2 refills did not shift. Wanted: the refill
+           places ONLY the recovered fields, against the frozen placements of the others; ownership and
+           dedup are recomputed only for the recovered fields and their seam neighbours; and the reason
+           B1 moved while A1/A2 did not, in this ledger. The B1 refill is skipped until this lands.
+Owner:     WS "spacr work" (work item 1168)
+
+--------------------------------------------------------------------------------
+WHY B1 MOVED AND A1/A2 DID NOT
+--------------------------------------------------------------------------------
+
+There is no placement solve in the refill path. `spacr ops refill-fields` (ops_run_infra.refill_fields,
+item 1143d) runs ph_segment + ph_measure for the named fields, then the well phases ph_masks,
+ph_ownership and merge. It never runs the stitch (the sequencing least squares,
+ops_solve.solve_placements, which pins the lowest site of each connected component -- a bridging field
+WOULD change its gauge, but it is not re-run) nor the phenotype placement (the raster fitted to the
+anchors). So recovered fields cannot add edges to a global solve, and they did not re-gauge anything.
+
+What moved is the TRANSFORM SOURCE of every field in ph_ownership. ph_ownership computes each copy's
+well_y/well_x as the field's transform applied to its nucleus centroid, and takes the transform from
+ops_phenotype through _ph_field_record_transform: the merge's re-solved transform (refined_*) when
+refined == 1, else the raster seed (offset_*). In the phase order ph_masks -> ph_ownership -> merge, a
+fresh well's FIRST ph_ownership runs before any merge, so it uses the SEED for every field; the merge
+then writes refined_* (refined == 1) for every field with cells. Any later re-run of ph_ownership -- the
+refill's, or a ph_rebuild -- therefore uses the REFINED transforms, and every field moves by its merge
+re-solve (the size of refined_shift_px: sub-pixel to a few px, i.e. the mean 0.53 / max 3.2 px seen on B1).
+Ownership then follows the moved centroids at the seams (nearest_centre is decided by distances to the
+moved field centres), which is the 0.18 % is_owner / owner_field change.
+
+A1 and A2 did not shift because (the only route the code allows) their stored ownership tables were
+ALREADY made on the refined transforms: as the plate A reference wells they most likely had ph_ownership
+run again after their merge (a ph_rebuild during the 1139 seam-rescue work), so the refill's re-run
+reproduced the same transforms. B1 had only its original run, i.e. a table made on the seed. (WS has no
+plate A B1 data; the check below confirms it on Home.)
+How to confirm on Home (read only): for each well's pre-refill ops_cross_field_<well>.parquet, move each
+untouched field's nucleus centroids (ops_phenotype_cells_<well>) by the seed transform and by the refined
+transform (_ph_field_record_transform with refined forced to 0 / as stored); B1's stored well_y/well_x
+equal the seed ones exactly, A1/A2's equal the refined ones. With this item the refill report says the
+same thing per well: ph_ownership.refill.frozen_sources counts {"seed": n} for B1 and {"refined": n} for
+A1/A2 (tables written before 1168), {"recorded": n} afterwards.
+tests/test_refill_keeps_placements_1168.py reproduces both: test_a_plain_rerun_moves_every_field_so_b1_moved
+(table on the seed, merge refined, plain re-run: every field moves) and
+test_a_well_owned_after_its_merge_does_not_move_on_a_rerun (table on the refined transforms: no move).
+
+--------------------------------------------------------------------------------
+WHAT THE STATE IS
+--------------------------------------------------------------------------------
+
+spacr/ops_engine.py, ph_ownership (_ph_cross_field_ownership):
+
+- Every pass now records the transform it used for each field in
+  ops_field_placements_<well>.parquet (site, scale, rotation_deg, the four rotation numbers,
+  offset_y, offset_x, source: seed / refined / recorded / refill_anchored / refill_start), so the table's
+  well_y/well_x can always be reproduced (_ph_write_owner_placements / _ph_read_owner_placements).
+- Inside a field refill (the _REFILL_SITES token refill_fields sets) and when the well has a stored
+  ownership table (_ph_refill_ownership_plan):
+  * FROZEN: every field the refill did not run keeps the transform its stored rows were made with --
+    the recorded one, else (tables from before 1168) whichever of seed / refined reproduces the stored
+    well_y/well_x from the centroids, the closer one marked "<source>_inexact" when neither is exact
+    (_ph_refill_frozen).
+  * PLACED: the recovered fields are placed against those frozen placements (_ph_place_recovered): one
+    weighted least squares in which the untouched fields are fixed anchors (their cells' stored well
+    positions are constants) and only the recovered fields' (dy, dx) offsets are free; scale and rotation
+    stay the well's. Each overlapping pair gives one equation from its matched nucleus copies (nearest
+    stored copy within ops_cross_field_radius_px x scale, median displacement, weight sqrt(matches)):
+    recovered-untouched c_r = d, recovered-recovered c_r - c_s = d; a weak prior c_r = 0 (1e-3) holds a
+    field no pair reaches at its start (refined, else seed). Four rounds of re-matching. A recovered field
+    that bridges two groups is simply anchored to both; the untouched groups cannot move.
+  * SPLICED: the pass is computed as before with these transforms, then the table keeps the stored rows
+    byte for byte for every field that is not recovered, not a seam neighbour (footprint overlaps a
+    recovered field) and not new; those fields' rows are recomputed. Recomputed rows take the stored
+    component id of a copy they share (the smallest when two join), else a fresh id above the stored
+    ones; an untouched field's recomputed row keeps its stored well_y/well_x (_ph_refill_splice).
+  * The report gains ph_ownership.refill: recovered, seam_neighbours, frozen_fields, frozen_sources,
+    placed (per recovered field: anchors, refilled_neighbours, matches, shift_px, source), rows_kept,
+    rows_recomputed.
+- Outside a refill nothing changes (apart from the new placements file): a normal run or ph_rebuild owns
+  the whole well exactly as before.
+
+spacr/ops_run_infra.py: the refill snapshot/restore covers the new placements file.
+
+Merge (dedup): unchanged. It is per field (each field re-solved on its own nuclei against the sequencing
+nuclei from its stored seed; deterministic), and its one-link-per-nucleus / owner-first dedup is local to
+the seams, so untouched fields' links change only where the new ownership rows (recovered fields and
+their neighbours) change.
+
+--------------------------------------------------------------------------------
+HOW TO KNOW IT WORKED
+--------------------------------------------------------------------------------
+
+tests/test_refill_keeps_placements_1168.py (7 tests): synthetic wells of 400 px fields on a 320 px grid
+with known true offsets (+-3 px) and the merge's re-solve (truth + 0.25 px noise):
+- B1 history (first pass on the seed, merge refined, refill of 2 fields), with the placements record and
+  with a table from before 1168: every untouched field's well_y/well_x byte-identical, every row outside
+  the recovered fields and their seam neighbours byte-identical (assert_frame_equal, exact), changes only
+  in recovered + neighbours, frozen sources all "recorded" / all "seed", recovered fields within 4.5 px of
+  the truth (their anchors sit on the seed) and as seamless with their neighbours as the neighbours are
+  with each other.
+- A refined history: recovered fields within 1 px of the truth.
+- Bridges: a 1 x 5 row and a 2 x 5 well whose middle column was missing (two disconnected copy groups);
+  the refilled fields join both groups, are anchored to both sides, land within 1 px of the truth, and
+  nothing else changes.
+- The cause, both ways (plain re-run on a seed table moves every field; on a refined table it does not).
+
+--------------------------------------------------------------------------------
+WHAT THE B1 REFILL RERUN WILL CHANGE COMPARED WITH BEFORE
+--------------------------------------------------------------------------------
+
+Before: every field of B1 re-placed on the merge's refined transforms (all well_x/well_y moved, 2,896
+is_owner and 3,366 owner_field changes across the well). Now: the untouched fields keep their seed
+placements byte for byte (frozen_sources {"seed": ...}), the 3 recovered fields are placed against their
+frozen neighbours, and ownership rows change only in the 3 recovered fields and the fields that overlap
+them (about 8 neighbours each on a round well); every other row of ops_cross_field_B1 stays as it is.
+ops_merge links change only at those seams. B1 stays on seed placements for its untouched fields (as its
+original run); moving the whole well onto the refined placements is a separate, deliberate ph_rebuild.
+
+--------------------------------------------------------------------------------
+DELIBERATELY NOT DONE
+--------------------------------------------------------------------------------
+
+- reown-fields (reown_cross_field) still takes field centres from ops_phenotype (refined when present)
+  while it keeps the stored well_y/well_x; on a seed-history well like B1 those disagree by the refined
+  shift. Reading the centres from ops_field_placements_<well>.parquet would make it consistent;
+  later item if wanted.
+- The freeze applies only inside `ops refill-fields`; setting ops_retry_missing by hand and re-running
+  ph_ownership still re-owns the whole well.
