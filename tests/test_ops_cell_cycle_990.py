@@ -161,7 +161,15 @@ def test_shuffled_labels_fail_the_shuffled_check_and_collapse_to_parents(tmp_pat
             == "unresolved").all()
 
 
-def test_true_labels_verify_their_stages(tmp_path):
+def test_true_labels_verify_their_stages(tmp_path, monkeypatch):
+    """True labels pass S3 against the shuffled-label control and verify metaphase.
+
+    Eight control draws, not the file's 20: S3 needs the true macro F1 above
+    the draws' 97.5th percentile, which the planted stages clear by far. With
+    20 the run took 178 s on the workstation and passed the 300 s per-test
+    timeout on the hosted runner, taking its worker down (cired9).
+    """
+    monkeypatch.setattr(cc, "PERMUTATIONS", 8)
     cells = _cells(seed=3)
     labels = pd.concat([g.sample(min(len(g), 60), random_state=0)
                         for _, g in cells.groupby("stage")])[["well", "site", "label", "stage"]]

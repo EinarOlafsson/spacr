@@ -11905,7 +11905,6 @@ def _cmi_task(X_train, y_train, X_test, y_test, settings, importance, columns):
            'null_auroc': np.zeros(int(settings['n_shuffles']))}
     if importance:
         gain = _cmi_gain(model, n_columns)
-        # The tree's own path-dependent values on every shap version (cired8).
         shap_values, _ = _shap_values(model, X_train, X_test, path_dependent_first=True)
         shap_values = np.asarray(getattr(shap_values, 'values', shap_values), float)
         if shap_values.ndim == 3:

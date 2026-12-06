@@ -4054,23 +4054,18 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "measuring the same cell in another field does. The flag is written "
         "to the ownership table and the aggregate's cell table; it demotes "
         "nothing (that is ops_rescue_max_clipped). Default 0.041, PROVISIONAL: "
-        "a calibration on plate A well A1 (tools/clipped_rescue_bias_1139g.py) "
-        "found a copy-vs-copy median relative difference of 0.0373 on the core "
-        "features, which real rescues exceed above a clipped fraction of 0.041 "
-        "(95 % CI 0.036 to 0.047, 2,077 real rescues; simulated clips give "
-        "0.068); 65 % of real rescues lie above it. Item 1181. Alpha.",
+        "calibrated on one well only (tools/clipped_rescue_bias_1139g.py, "
+        "95 % CI 0.036 to 0.047). Item 1181. Alpha.",
     "ops_profile_include_biased_rescues":
         "(bool) - Whether rescued seam cells flagged rescue_biased (see "
-        "ops_rescue_bias_threshold) go into the guide and gene profiles of the "
-        "aggregate phase (robust z and TVN) and the profile phase. Off by "
-        "default: they keep their genotype calls and still count in n_cells "
-        "(and mitotic_cells, mitotic_fraction, mitotic_index, cells_pooled), "
-        "but no profile averages their biased features; the new column "
-        "n_cells_profiled (and mitotic_fraction_profiled / "
-        "mitotic_index_profiled) counts the cells a profile uses; a guide or "
-        "gene whose every cell is a biased rescue keeps its row with NaN "
-        "features and profile_excluded_reason 'all_rescues_biased'. Settings files saved "
-        "before schema 1158 include them, as they ran. Item 1181. Alpha.",
+        "ops_rescue_bias_threshold) go into the guide and gene profiles "
+        "(robust z, TVN, profile phase). Off by default: they keep their "
+        "genotype calls and still count in n_cells and the mitotic counts, "
+        "but no profile averages their features; n_cells_profiled counts the "
+        "cells a profile uses, and a guide or gene with only biased rescues "
+        "keeps a NaN row marked 'all_rescues_biased'. Settings files saved "
+        "before schema 1158 include them, as they ran. The threshold is "
+        "provisional. Item 1181. Alpha.",
     "ops_owner_link_inherit":
         "(str) - Which sequencing nucleus the owner copy of a cell gets. "
         "'inherit_nn': the nucleus any copy of the cell seen in two or "

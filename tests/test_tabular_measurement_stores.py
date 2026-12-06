@@ -267,6 +267,7 @@ def test_parquet_chunks_stop_at_the_limit_and_skip_empty_batches(
         assert [len(chunk) for chunk in chunks] == [3]
 
 
+@pytest.mark.filterwarnings("ignore:pyarrow.feather.write_feather is deprecated:FutureWarning")
 def test_table_columns_reads_the_header_of_any_table_kind(tmp_path, subtests):
     """An empty SQLite table and a Feather file give their header, canonicalised on request."""
     db = tmp_path / "m.db"
