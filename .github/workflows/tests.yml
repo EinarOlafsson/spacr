@@ -982,6 +982,19 @@ jobs:
             "OMP_NUM_THREADS=1" "MKL_NUM_THREADS=1" "OPENBLAS_NUM_THREADS=1" \
             python tools/build_documentation_i18n.py --assemble
 
+      - name: Memory accounting before the min-deps tests (fork ENOMEM diagnosis, 12-05)
+        if: always()
+        run: |
+          echo "vm.overcommit_memory=$(cat /proc/sys/vm/overcommit_memory) ratio=$(cat /proc/sys/vm/overcommit_ratio)"
+          grep -E 'MemTotal|MemAvailable|SwapTotal|CommitLimit|Committed_AS' /proc/meminfo
+          ulimit -a
+          ( while true; do
+              { date -u +%H:%M:%S; grep -E 'MemAvailable|CommitLimit|Committed_AS' /proc/meminfo;
+                ps -eo pid,vsz,rss,comm --sort=-vsz | head -6; echo; } >> "$RUNNER_TEMP/memlog.txt"
+              sleep 20
+            done ) &
+          echo $! > "$RUNNER_TEMP/memlog.pid"
+
       - name: Run tests at minimum direct versions
         env:
           SPACR_PYTEST_FILE_SHARD_INDEX: ${{ matrix.shard }}
@@ -997,6 +1010,16 @@ jobs:
             --batch-size 32 --workers 1 --skip-qt-only-batches \
             --per-test-timeout 300 \
             --batch-timeout 2700
+
+      - name: Memory accounting during the min-deps tests (fork ENOMEM diagnosis, 12-05)
+        if: always()
+        run: |
+          kill "$(cat "$RUNNER_TEMP/memlog.pid")" 2>/dev/null || true
+          echo "== highest Committed_AS samples =="
+          grep Committed_AS "$RUNNER_TEMP/memlog.txt" | sort -k2 -n | tail -5
+          echo "== CommitLimit =="; grep CommitLimit /proc/meminfo
+          echo "== largest-VSZ processes in the samples =="
+          grep -vE 'MemAvailable|CommitLimit|Committed_AS|PID|^[0-9:]+$|^$' "$RUNNER_TEMP/memlog.txt" | sort -k2 -n | tail -8
 
       - name: Name numeric test results
         if: always()
