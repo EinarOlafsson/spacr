@@ -527,7 +527,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_cluster_published_controls": True,
     "ops_cluster_sweep_controls_background": False,
     "ops_consensus_enabled": False,
-    "ops_consensus_bootstraps": 10,
+    "ops_consensus_bootstraps": 20,
     "ops_consensus_seed": 100,
     "ops_consensus_draw_seed": 8000,
     "ops_consensus_knn": 10,
@@ -3408,9 +3408,11 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "so one guide draw or seed no longer decides the clusters. The "
         "cluster_consensus phase runs it on its own. Default False. Alpha.",
     "ops_consensus_bootstraps":
-        "(int) - Guide bootstraps the consensus clusters. More give a "
-        "steadier co-clustering matrix and take proportionally longer (one "
-        "PHATE + Leiden run each). Default 10, the value benchmarked. Alpha.",
+        "(int) - Guide bootstraps (draws) the consensus clusters. Default "
+        "20, a stability default, not an accuracy one: at 10, repeat runs "
+        "moved benchmark scores by 1 to 2 points (up to 7). Each draw is one "
+        "PHATE + Leiden run, so time grows in proportion. Settings files "
+        "saved before schema 1159 keep 10. Alpha.",
     "ops_consensus_seed":
         "(int) - The consensus clustering seed s: bootstrap b builds its "
         "PHATE graph and Leiden partition with seed s x 100 + b, and the "

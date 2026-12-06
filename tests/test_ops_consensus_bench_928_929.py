@@ -392,4 +392,4 @@ def test_the_new_settings_are_alpha_with_short_tooltips():
         for key in keys:
             assert key in OPS_DEFAULTS and len(OPS_TOOLTIPS[key]) <= 600 and "Alpha" in OPS_TOOLTIPS[key]
     assert OPS_DEFAULTS["ops_bench_replicates"] == oc.GATED_REPLICATES == 20
-    assert OPS_DEFAULTS["ops_consensus_bootstraps"] == 10 and OPS_DEFAULTS["ops_consensus_method"] == "average"
+    assert OPS_DEFAULTS["ops_consensus_bootstraps"] == 20 and OPS_DEFAULTS["ops_consensus_method"] == "average"

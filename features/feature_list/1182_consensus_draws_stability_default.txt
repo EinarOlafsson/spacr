@@ -1,0 +1,53 @@
+================================================================================
+ITEM 1182: CONSENSUS CLUSTERING TAKES 20 DRAWS BY DEFAULT (A STABILITY DEFAULT)
+================================================================================
+
+Lifecycle: new
+Status:    IMPLEMENTED 2026-12-06 on branch ws-1182 (from origin/nightly 9001192969); not pushed.
+           spacr/ops_settings.py, spacr/settings.py, spacr/ops_clusters.py,
+           spacr/ops_maxproj.py, tests/test_consensus_draws_default_1182.py.
+Requested: 2026-12-06 (maintainer, P2).
+Owner:     WS lane ws-1182.
+Related:   928 (guide-bootstrap consensus), 1154 (fixed resolution), 1181 (schema 1158).
+
+--------------------------------------------------------------------------------
+WHY
+--------------------------------------------------------------------------------
+
+The guide-bootstrap consensus (cluster_consensus phase, and the max-projection
+consensus) cuts the co-clustering matrix of D draws, each a k-tuned PHATE +
+Leiden run. With D = 10 a benchmark found results moving 1 to 2 points between
+realisations, up to 7; one arm went from 16.8 to 23.8 between D 10 and D 20.
+
+Maintainer decision: raise the default to D = 20 as a STABILITY default. It is
+labelled as such in the tooltip and the docs and makes no claim of better
+accuracy, so it needs no held-out win. A schema row keeps D = 10 for files
+stamped before.
+
+--------------------------------------------------------------------------------
+BUILT
+--------------------------------------------------------------------------------
+
+- ops_consensus_bootstraps: default 20 in OPS_DEFAULTS (spacr/ops_settings.py),
+  the one source of truth. The two readers that carried their own literal 10
+  (spacr.ops_clusters._consensus_options, spacr.ops_maxproj._options) now read
+  it through spacr.ops_settings.ops_setting. ops_cluster_search_consensus (the
+  consensus runs of the cluster search, default 5) is a different setting and is
+  unchanged.
+- Tooltip: stability default, not an accuracy one; D 10 moved scores 1 to 2
+  points (up to 7); time grows in proportion; files before schema 1159 keep 10.
+- Settings schema row 1159 = {ops_consensus_bootstraps: 10}.
+- Additive metadata: guide_bootstrap_consensus records the adjusted Rand index
+  of each draw to the consensus (runs[*].ari_to_consensus, consensus_runs.csv)
+  and a draw_agreement summary (draws, per_draw, mean, sd, min, max), also
+  written to consensus_summary.json. Pairs mode is unchanged.
+- Release notes 1.6.0.0 (defaults table row and entry), reproducibility
+  manifests, generated indexes.
+
+--------------------------------------------------------------------------------
+ACCEPTANCE
+--------------------------------------------------------------------------------
+
+tests/test_consensus_draws_default_1182.py: default 20 on a new stamp, 10 for
+files stamped before 1159 (and unstamped), explicit values kept; tooltip shape;
+no literal second default in the readers; draw agreement values.

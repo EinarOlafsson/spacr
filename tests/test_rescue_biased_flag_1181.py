@@ -311,7 +311,7 @@ def test_the_schema_row_keeps_old_files_including_rescues(tmp_path):
 
     assert S.SETTINGS_SCHEMA_VERSION >= 1158
     assert S.DEFAULT_CHANGES[1158] == {"ops_profile_include_biased_rescues": True}
-    assert max(k for k in S.DEFAULT_CHANGES if k != 1158) < 1158
+    assert max(k for k in S.DEFAULT_CHANGES if k not in (1158, 1159)) < 1158  # 1159: item 1182
     old = {"plate": "P1"}
     S._fold_older_defaults(old, 1157)
     assert old["ops_profile_include_biased_rescues"] is True

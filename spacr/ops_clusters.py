@@ -60,6 +60,8 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Seque
 import numpy as np
 import pandas as pd
 
+from .ops_settings import ops_setting
+
 #: The message when the clustering extra is missing.
 CLUSTERING_MISSING_MESSAGE = (
     "PHATE + Leiden clustering needs the optional packages phate, leidenalg "
@@ -2460,13 +2462,14 @@ def guide_bootstrap_consensus(draw, n_boot: int, k: int, mask: Optional[np.ndarr
         of :func:`match_resolution`; None, or a mapping without ``k``, keeps
         the per-bootstrap bisection (bit-identical to before).
     :returns: ``{"labels", "cooc", "stability", "cut_labels", "runs",
-        "adjusted", "unassigned", "cut", "resolution_mode"}``: the final labels (from 0), the
+        "adjusted", "unassigned", "cut", "resolution_mode", "draw_agreement"}``: the final labels (from 0), the
         co-clustering matrix, each row's stability, the labels of the cut
         before any adjustment, one record per bootstrap (``bootstrap``,
         ``seed``, ``resolution``, ``resolution_mode`` ('fixed' or
-        'matched'), ``clusters``, ``seconds``), whether the
-        count was adjusted, the unassigned rows (a boolean array) and the
-        consensus cut's own record.
+        'matched'), ``clusters``, ``seconds``, ``ari_to_consensus``), whether the
+        count was adjusted, the unassigned rows (a boolean array), the own
+        record of the consensus cut and the draw-to-consensus agreement
+        (:func:`_draw_agreement`).
     :raises ValueError: for fewer than one bootstrap.
     :raises ImportError: when the ``clustering`` extra is not installed.
     """
@@ -2510,9 +2513,42 @@ def guide_bootstrap_consensus(draw, n_boot: int, k: int, mask: Optional[np.ndarr
         labels, adjusted = match_count(first if rows is None else rows, cut, int(k), mask, int(seed))
     else:
         labels = pd.factorize(cut)[0]
+    agreement = _draw_agreement(partitions, labels, mask)
+    for run, ari in zip(runs, agreement["per_draw"]):
+        run["ari_to_consensus"] = ari
     return {"labels": np.asarray(labels), "cooc": cooc, "stability": stability, "cut_labels": np.asarray(cut),
             "runs": runs, "adjusted": bool(adjusted), "unassigned": unassigned, "cut": info,
-            "resolution_mode": mode}
+            "resolution_mode": mode, "draw_agreement": agreement}
+
+
+def _draw_agreement(partitions: Sequence[np.ndarray], labels: np.ndarray,
+                   mask: Optional[np.ndarray] = None) -> Dict[str, Any]:
+    """How far each draw of a consensus is from the consensus (item 1182).
+
+    The adjusted Rand index of the partition of every draw against the final
+    consensus labels, over the ``mask`` rows. A wide spread means single
+    draws disagree a lot, so a consensus of few draws moves between runs.
+
+    :param partitions: one label array per draw, all over the same rows.
+    :param labels: the consensus labels over those rows.
+    :param mask: the rows compared (the targeting genes); every row when None.
+    :returns: ``{"draws", "per_draw", "mean", "sd", "min", "max"}``: the
+        number of draws, the index of each draw (rounded to 6 places) and their
+        mean, standard deviation (``ddof=1``; 0 for one draw), minimum and
+        maximum.
+    """
+    from sklearn.metrics import adjusted_rand_score
+
+    labels = np.asarray(labels)
+    counted = np.ones(len(labels), bool) if mask is None else np.asarray(mask, bool)
+    per_draw = [round(float(adjusted_rand_score(labels[counted], np.asarray(part)[counted])), 6)
+                for part in partitions]
+    values = np.asarray(per_draw, float)
+    spread = float(values.std(ddof=1)) if len(values) > 1 else 0.0
+    return {"draws": len(per_draw), "per_draw": per_draw,
+            "mean": round(float(values.mean()), 6) if len(values) else None,
+            "sd": round(spread, 6), "min": round(float(values.min()), 6) if len(values) else None,
+            "max": round(float(values.max()), 6) if len(values) else None}
 
 
 def fixed_resolutions(profile: np.ndarray, ks: Sequence[int], mask: Optional[np.ndarray] = None, *,
@@ -4115,7 +4151,7 @@ def _consensus_options(settings: Mapping[str, Any], n_genes: int) -> SimpleNames
         raise ValueError(f"ops_consensus_method must be 'average' or 'leiden'; got {method!r}")
     ratio = settings.get("ops_consensus_k_ratio") or CONSENSUS_K_RATIO
     k = settings.get("ops_consensus_k")
-    return SimpleNamespace(**{"n_boot": int(settings.get("ops_consensus_bootstraps") or 10),
+    return SimpleNamespace(**{"n_boot": int(ops_setting(settings, "ops_consensus_bootstraps")),
             "seed": int(100 if settings.get("ops_consensus_seed") is None else settings["ops_consensus_seed"]),
             "draw_seed": int(8000 if settings.get("ops_consensus_draw_seed") is None
                              else settings["ops_consensus_draw_seed"]),
@@ -4331,6 +4367,8 @@ def cluster_consensus_phase(settings: Mapping[str, Any], genes: Optional[pd.Data
                 if options.mode == "pairs" or key not in ("mode", "pairs_search", "workers", "view_columns")}
     record = {"k": options.k, "clusters": int(len(np.unique(labels[mask]))), "adjusted": result["adjusted"],
               "cut": result["cut"], "options": recorded, "rows": int(len(labels)), "genes": int(mask.sum())}
+    if result.get("draw_agreement") is not None:
+        record["draw_agreement"] = result["draw_agreement"]
     path = os.path.join(out_dir, "consensus_summary.json")
     with open(path, "w", encoding="utf-8") as handle:
         json.dump(record, handle, indent=1, default=str)

@@ -25,6 +25,8 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
+from .ops_settings import ops_setting
+
 SIMILARITY_GRID = np.linspace(-1.0, 1.0, 4001)
 SCORE_GRID = np.linspace(-12.0, 12.0, 4801)
 MAXPROJ_GRAPHS = ("knn", "phate")
@@ -335,7 +337,7 @@ def _options(settings: Mapping[str, Any]) -> SimpleNamespace:
         consensus=bool(get("ops_maxproj_consensus", False)),
         save_views=bool(get("ops_maxproj_save_views", True)),
         workers=max(1, int(get("ops_maxproj_workers", 1))),
-        n_boot=int(get("ops_consensus_bootstraps", 10)),
+        n_boot=int(ops_setting(settings, "ops_consensus_bootstraps")),
         prefix=str(settings.get("ops_control_prefix") or "nontargeting"))
     if not options.views:
         raise ValueError("ops_maxproj_views is required when ops_maxproj_enabled is True")
