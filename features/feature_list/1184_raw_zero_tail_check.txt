@@ -62,3 +62,61 @@ pattern shared by every plane. spacr check-raw over example_data/ops_e2e: 0 BAD,
 3 NOTE all_zero (Site-1280). Tests: zeroed corner (same and differing per
 plane), identical full-width tail, sub-threshold zero columns, footprint tile
 with later zero planes, real Funk sites 1255/1264/1280 (skipped without data).
+
+1184b (2026-12-06, P1 data integrity): zero RUN anywhere, not only at the end
+PROBLEM
+The 1184 positive control failed on real data: spacr check-raw flagged 0 of the
+3 known-bad plate A GFP originals (A.B2 site 154, A.B3 525, A.B3 526) and
+exited 0. Each truncated plane (2960x2960 uint16) holds a long full-width
+all-zero row block, but its last row 2959 is partly non-zero (222-666 nonzero
+px): a stray final chunk written by the parallel download (lftp pget writes
+chunks out of order). The plane therefore did not END in zero rows.
+Patterns (0-based pages): B2 154 page 1 rows 2310-2958, page 5 rows 505-2958;
+B3 525 page 3 rows 2328-2958; B3 526 page 1 rows 1042-2958.
+
+RULE (one judge, _ZeroTailJudge, shared by the OPS reader, Make Masks reader,
+deep check and spacr check-raw)
+A plane is refused when some plane of the file has data and either the plane
+is zero everywhere, or the LONGEST run of all-zero full-width rows ANYWHERE in
+the plane is at least max(16, ceil(1 %)) rows AND fewer than max(16, 1 % of
+width) of its columns are all zero. Planes that all share one identical
+zero-row/zero-column pattern are still exempt (footprint). The run is found
+from the per-row any-nonzero flags already streamed per page (no extra read).
+The message names plane, run rows and the rows after it, e.g. "plane 1 rows
+2310-2958 of 2960 are all zero, then rows 2959-2959 hold data again (a stray
+last chunk of the download) ... re-download this tile and run again".
+ZeroTail gains trailing_rows (height - 1 - last_row); a plain tail reads as
+before.
+
+WHY AN INTERIOR RUN IS SAFE TO REFUSE
+- A camera never writes a whole row of exact zeros (offset keeps every pixel
+  above 0, even in a dark field), so 16+ consecutive exact-zero full-width
+  rows inside a raw plane are not an image wherever they sit.
+- A well-edge footprint, top or bottom or in the middle, zeroes columns as
+  well as rows (it is a 2-D shape), so the column rule keeps it passing; a
+  footprint whose zero rows are full width but have no zero columns (straight
+  horizontal edge) is the same in every plane, so the identical-pattern rule
+  keeps it passing.
+- Stitched mosaics with blank gutters or blank bands are not raw tiles and do
+  not go through this check; if such a band is identical in every plane it is
+  exempt anyway. A band in only some planes would be refused; that is the
+  intended trade (a missed cut costs a wrong analysis, a false refusal costs a
+  re-download).
+- The 1184 threshold (16 rows / 1 %) is unchanged; the real cuts are 631-2454
+  rows long.
+Known limit (unchanged): a cut whose plane also has 16+ all-zero columns is
+missed.
+
+TEST
+tests/test_raw_zero_run_1184b.py: the three exact plate A patterns at full
+height (2960 x 512, 8 pages, partial last row of 222-622 px) fail the streamed
+check, deep check (message), refuse_zero_tail, ops_engine._load_tiff,
+io.load_images_from_paths and spacr check-raw --jobs 2 (exit 1, 3 BAD, clean
+tile not listed); interior run of 15 rows passes, 16 fails; longest of two
+runs is reported; interior footprint with zero columns passes; identical
+interior band in every plane passes; dark tile passes. All 1184 tests
+(footprints, real Funk sites 1255/1264/1280) still pass.
+spacr check-raw ~/.cache/spacr/example_data/ops_e2e --recursive --jobs 2:
+0 bad tile(s), 3 NOTE all_zero (Site-1280), as before.
+Also removed the three ordinary # banner comments left by 1184 in
+spacr/raw_integrity.py (comment gates).

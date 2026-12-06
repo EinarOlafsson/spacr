@@ -14,6 +14,11 @@ all exactly zero gives it away (:func:`zero_tails_in_array` on pixels already
 read, :func:`scan_zero_tails` streaming page by page, and ``spacr check-raw
 <folder> [--recursive] [--jobs N] [--report out.csv]`` (:func:`check_raw_main`)
 over a whole folder).
+
+Item 1184b: a parallel download (``lftp pget``) writes the chunks of a file
+out of order, so a copy cut short can hold a stray last chunk after its zero
+block. The zero rows are then not at the end of the plane, and the judge
+looks for the longest run of all-zero rows anywhere in it.
 """
 from __future__ import annotations
 
@@ -66,17 +71,17 @@ class RawIntegrityError(ValueError):
     """Raised when raw files are truncated, partial or unreadable."""
 
 
-#: Fewest all-zero rows at the end of a plane that mark it cut short (item 1184).
+#: Fewest all-zero rows in one run that mark a plane cut short (items 1184, 1184b).
 ZERO_TAIL_MIN_ROWS = 16
 
-#: Smallest share of the rows of a plane an all-zero tail must cover (item 1184).
+#: Smallest share of the rows of a plane an all-zero run must cover (items 1184, 1184b).
 ZERO_TAIL_MIN_FRACTION = 0.01
 
 ZERO_TAIL_HINT = "re-download this tile and run again"
 
 
 def zero_tail_threshold(height: int) -> int:
-    """The fewest all-zero end rows that make a plane of ``height`` rows cut short.
+    """The fewest all-zero rows in one run that make a plane of ``height`` rows cut short.
 
     A camera never writes a whole row of exact zeros (its offset keeps every
     pixel above 0), even in a dark field; a copy cut short leaves the rest of
@@ -93,11 +98,13 @@ def zero_tail_threshold(height: int) -> int:
 
 @dataclass(frozen=True)
 class ZeroTail:
-    """One plane whose last rows are all exactly zero.
+    """One plane holding a long run of rows that are all exactly zero.
 
     :param plane: the plane (page) index, from 0.
-    :param first_row: the first all-zero row, from 0.
-    :param last_row: the last row of the plane.
+    :param first_row: the first all-zero row of the run, from 0.
+    :param last_row: the last all-zero row of the run; the last row of the
+        plane when the run ends it (item 1184), earlier when a stray chunk
+        of the download follows it (item 1184b).
     :param height: rows in the plane.
     """
 
@@ -106,10 +113,19 @@ class ZeroTail:
     last_row: int
     height: int
 
+    @property
+    def trailing_rows(self) -> int:
+        """Rows after the zero run, up to the end of the plane (0 for a plain tail)."""
+        return self.height - 1 - self.last_row
+
     def describe(self) -> str:
-        """``plane P rows A-B of H are all zero``."""
-        return (f"plane {self.plane} rows {self.first_row}-{self.last_row} of "
+        """``plane P rows A-B of H are all zero``, plus the partly written rows after them."""
+        text = (f"plane {self.plane} rows {self.first_row}-{self.last_row} of "
                 f"{self.height} are all zero")
+        if self.trailing_rows:
+            text += (f", then rows {self.last_row + 1}-{self.height - 1} hold data "
+                     f"again (a stray last chunk of the download)")
+        return text
 
 
 @dataclass(frozen=True)
@@ -128,17 +144,21 @@ class ZeroTailScan:
 
 
 class _ZeroTailJudge:
-    """THE rule of item 1184, fed the row and column flags of one plane at a time.
+    """THE rule of items 1184 and 1184b, fed the row and column flags of one plane at a time.
 
     A plane is cut short when some plane of the same file holds a non-zero
     pixel and either
 
     - the plane is zero everywhere (a cut early in the file leaves every
       later page zero), or
-    - it ends in at least :func:`zero_tail_threshold` rows that are all
-      exactly zero AND fewer than ``zero_tail_threshold(width)`` of its
-      columns are all zero: the zero area is row-shaped, as a cut copy
-      leaves it. A well-edge site whose area outside the imaged footprint is
+    - its longest run of rows that are all exactly zero, anywhere in the
+      plane, is at least :func:`zero_tail_threshold` rows long AND fewer
+      than ``zero_tail_threshold(width)`` of its columns are all zero: the
+      zero area is row-shaped, as a cut copy leaves it. The run need not
+      end the plane: a parallel download can write a stray last chunk after
+      the zero block (item 1184b). A camera never writes a whole row of
+      exact zeros, so a run of them inside the plane is not an image either.
+      A well-edge site whose area outside the imaged footprint is
       zero-filled has whole zero columns as well as rows (a geometric
       footprint), and is not refused.
 
@@ -178,16 +198,15 @@ class _ZeroTailJudge:
             self._same_pattern = False
         if not height:
             return
-        hits = np.flatnonzero(rows)
-        if not hits.size:
+        if not rows.any():
             self._candidates.append(ZeroTail(plane, 0, height - 1, height))
             return
         self.any_nonzero = True
-        first_zero = int(hits[-1]) + 1
+        first, length = _longest_zero_run(rows)
         zero_columns = width - int(np.count_nonzero(cols))
-        if (height - first_zero >= zero_tail_threshold(height)
+        if (length >= zero_tail_threshold(height)
                 and zero_columns < zero_tail_threshold(width)):
-            self._candidates.append(ZeroTail(plane, first_zero, height - 1, height))
+            self._candidates.append(ZeroTail(plane, first, first + length - 1, height))
 
     def result(self) -> ZeroTailScan:
         """The verdict over every plane added."""
@@ -195,6 +214,19 @@ class _ZeroTailJudge:
         tails = (tuple(self._candidates)
                  if self.any_nonzero and not footprint else ())
         return ZeroTailScan(self.planes, tails, self.planes > 0 and not self.any_nonzero)
+
+
+def _longest_zero_run(row_nonzero):
+    """``(first_row, length)`` of the longest run of False entries; the first such run on a tie."""
+    import numpy as np
+
+    edges = np.diff(np.concatenate(([0], (~row_nonzero).astype(np.int8), [0])))
+    starts = np.flatnonzero(edges == 1)
+    if not starts.size:
+        return 0, 0
+    lengths = np.flatnonzero(edges == -1) - starts
+    best = int(np.argmax(lengths))
+    return int(starts[best]), int(lengths[best])
 
 
 def _plane_flags(plane):
@@ -262,7 +294,7 @@ def zero_tail_message(path: str, tails: Sequence[ZeroTail]) -> str:
 
 
 def refuse_zero_tail(path: str, array, axes: str = "") -> None:
-    """Raise when an image just read ends in an all-zero tail on some plane (item 1184).
+    """Raise when an image just read has a long all-zero row run on some plane (items 1184, 1184b).
 
     Costs one pass over pixels the caller already holds, one plane at a time.
 
@@ -405,7 +437,7 @@ def deep_problems(path: str) -> List[Problem]:
     """Read every page of one TIFF once: fails to read, or cut short (items 1140, 1184).
 
     One streamed pass (:func:`scan_zero_tails`) both decodes every page,
-    which a damaged file fails or warns on, and judges the last rows of each page.
+    which a damaged file fails or warns on, and judges the all-zero rows of each page.
 
     :param path: the TIFF.
     :returns: ``[]`` when the file is whole; otherwise one :class:`Problem`
@@ -650,10 +682,6 @@ def _clock_text(seconds: float) -> str:
     whole = int(round(seconds))
     return f"{whole // 3600}:{whole % 3600 // 60:02d}:{whole % 60:02d}"
 
-
-# ---------------------------------------------------------------------------
-# ``spacr check-raw`` (item 1184): the same checks over a folder, streamed.
-# ---------------------------------------------------------------------------
 
 CHECK_RAW_REPORT_COLUMNS = ("path", "kind", "detail")
 
