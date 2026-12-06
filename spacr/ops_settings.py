@@ -3133,23 +3133,12 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "Alpha.",
     "ops_profile_recipe":
         "(str, dict or None) - How cells become gene profiles, as a named "
-        "recipe that sets the profile rows. 'cell_tvn_nt' (the default) "
-        "fits the cell PCA on 100,000 pooled cells (pooled_seed0) and "
-        "normalises every cell to the non-targeting cells of its own well "
-        "(TVN, ops_tvn_whiten_epsilon 0, as Brieflow), keeping every spaCR "
-        "feature, and makes a gene the 10% trimmed mean of its cells "
-        "(cell_to_gene_trim): the recipe measured at parity with Brieflow "
-        "in the 1167 comparison. 'legacy_median' is the recipe before "
-        "settings schema 1156 (per_well PCA, ops_tvn_whiten_epsilon 3, "
-        "guide_then_gene medians); choose it to get the old profiles "
-        "back exactly. 'brieflow_aggregate' is Brieflow's whole recipe (knn, "
-        "lof_1pct, pooled_seed0, per_barcode, cell_to_gene, "
-        "ops_tvn_whiten_epsilon 0, ops_well_statistics legacy). A row you "
-        "set yourself keeps your value. Empty means 'cell_tvn_nt'. A dict of "
-        "lof, impute, pca, agg, nt and tvn is the older form and overrides "
-        "the rows it names. The OPS aggregate phase's TVN tables take the "
-        "same epsilon. Default 'cell_tvn_nt'; settings files saved before "
-        "schema 1156 keep 'legacy_median'. Alpha.",
+        "recipe that sets the profile rows: 'cell_tvn_nt' (the default; "
+        "pooled PCA, Brieflow-style TVN, trimmed mean of cells), "
+        "'legacy_median' (the recipe before schema 1156) or "
+        "'brieflow_aggregate' (Brieflow's whole recipe). A row you set yourself keeps your value. Empty means "
+        "'cell_tvn_nt'; a dict of lof, impute, pca, agg, nt and tvn is the "
+        "older form. See the settings-flow page. Default 'cell_tvn_nt'. Alpha.",
     "ops_profile_impute":
         "(str) - How gaps left after dropping gappy columns and cells are "
         "filled before the PCA: 'median' (the well's median) or 'knn' (five "

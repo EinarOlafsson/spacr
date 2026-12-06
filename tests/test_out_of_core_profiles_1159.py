@@ -267,6 +267,11 @@ def test_readers_need_clean():
 
 
 def test_tvn_block_mode_is_bit_identical():
+    """Block mode gives the whole-matrix result to rtol 1e-6, atol 1e-9.
+
+    A BLAS may pick a different summation order for a different block shape,
+    so the last digits differ between BLAS builds; the dtype is still exact.
+    """
     rng = np.random.default_rng(3)
     x = rng.standard_normal((9000, 30)).astype(np.float32)
     control = rng.random(9000) < 0.3
@@ -278,7 +283,7 @@ def test_tvn_block_mode_is_bit_identical():
             blocked = ops_tvn.tvn_on_controls(x.astype(dtype), control, batches, whiten_epsilon=epsilon,
                                               rotation=rotation, block=1234)[0]
             assert whole.dtype == blocked.dtype
-            assert np.array_equal(whole, blocked)
+            np.testing.assert_allclose(whole, blocked, rtol=1e-6, atol=1e-9)
     with pytest.raises(ValueError):
         ops_tvn.tvn_on_controls(np.asfortranarray(x), control, batches, block=100)
 

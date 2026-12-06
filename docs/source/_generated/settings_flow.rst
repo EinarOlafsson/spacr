@@ -68792,6 +68792,7 @@ Restrict the phenotype phases to these sites, as '520-525,555'. Used for a pilot
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| ``_ph_refill_recovered`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -68865,7 +68866,7 @@ Restrict the phenotype phases to these sites, as '520-525,555'. Used for a pilot
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_fields``, ``_ph_masks``, ``_ph_merged``, ``ops_defaults``.
+Read by ``_ph_fields``, ``_ph_masks``, ``_ph_merged``, ``_ph_refill_recovered``, ``ops_defaults``.
 
 .. _setting-flow-ops_ph_spanning_merge:
 
@@ -69761,6 +69762,7 @@ Which phases a run without its own phase list runs, in the order spaCR runs them
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_asks_rebuild`` **-- reads it**
 |         ``_dataset_thresholds``
 |             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
 |                 ``_replay_settings``
@@ -69780,6 +69782,7 @@ Which phases a run without its own phase list runs, in the order spaCR runs them
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_asks_rebuild`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -69799,6 +69802,7 @@ Which phases a run without its own phase list runs, in the order spaCR runs them
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_asks_rebuild`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -69808,7 +69812,7 @@ Which phases a run without its own phase list runs, in the order spaCR runs them
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_run_phases``, ``ops_defaults``, ``_ops_revote_only``.
+Read by ``_asks_rebuild``, ``_run_phases``, ``ops_defaults``, ``_ops_revote_only``.
 
 .. _setting-flow-ops_pixel_footprint:
 
@@ -81631,6 +81635,7 @@ Try again the phenotype fields an earlier run found missing or unreadable in the
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| ``_ph_refill_recovered`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -81647,9 +81652,14 @@ Try again the phenotype fields an earlier run found missing or unreadable in the
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_refill_ownership_plan`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_refill_ownership_plan`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -81668,9 +81678,14 @@ Try again the phenotype fields an earlier run found missing or unreadable in the
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_refill_ownership_plan`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_refill_ownership_plan`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -81689,13 +81704,18 @@ Try again the phenotype fields an earlier run found missing or unreadable in the
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_cross_field_ownership``
+|             ``_ph_refill_ownership_plan`` **-- reads it**
 |         ``_ph_fields`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_refill_ownership_plan`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_fields``, ``ops_defaults``.
+Read by ``_ph_fields``, ``_ph_refill_ownership_plan``, ``_ph_refill_recovered``, ``ops_defaults``.
 
 .. _setting-flow-ops_reuse_unprovenanced_objects:
 
@@ -94967,11 +94987,13 @@ radius
 |             ``_ph_flag_cellless_nearest`` **-- reads it**
 |             ``_ph_reassigner``
 |                 ``_ph_flag_cellless_nearest`` **-- reads it**
+|             ``_ph_refill_ownership_plan`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership`` **-- reads it**
 |                 ``_ph_flag_cellless_nearest`` **-- reads it**
 |                 ``_ph_reassigner``
 |                     ``_ph_flag_cellless_nearest`` **-- reads it**
+|                 ``_ph_refill_ownership_plan`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -94980,11 +95002,13 @@ radius
 |             ``_ph_flag_cellless_nearest`` **-- reads it**
 |             ``_ph_reassigner``
 |                 ``_ph_flag_cellless_nearest`` **-- reads it**
+|             ``_ph_refill_ownership_plan`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership`` **-- reads it**
 |                 ``_ph_flag_cellless_nearest`` **-- reads it**
 |                 ``_ph_reassigner``
 |                     ``_ph_flag_cellless_nearest`` **-- reads it**
+|                 ``_ph_refill_ownership_plan`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -94993,15 +95017,17 @@ radius
 |             ``_ph_flag_cellless_nearest`` **-- reads it**
 |             ``_ph_reassigner``
 |                 ``_ph_flag_cellless_nearest`` **-- reads it**
+|             ``_ph_refill_ownership_plan`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership`` **-- reads it**
 |                 ``_ph_flag_cellless_nearest`` **-- reads it**
 |                 ``_ph_reassigner``
 |                     ``_ph_flag_cellless_nearest`` **-- reads it**
+|                 ``_ph_refill_ownership_plan`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_cross_field_ownership``, ``_ph_flag_cellless_nearest``, ``reown_cross_field``.
+Read by ``_ph_cross_field_ownership``, ``_ph_flag_cellless_nearest``, ``_ph_refill_ownership_plan``, ``reown_cross_field``.
 
 .. _setting-flow-ram_guard:
 

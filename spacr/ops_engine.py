@@ -17725,7 +17725,6 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
         if missing:
             raise ValueError(f"well {well}: fields {sorted(missing)[:5]} have "
                              f"no placement in {db}")
-        # Item 1168b: the transform the stored rows were made with, never a guess.
         transforms, _sources = _ph_stored_transforms(destination, well, stored,
                                                      placed)
         shapes = {int(r["site"]): (int(r["field_height"]), int(r["field_width"]))
@@ -18301,10 +18300,6 @@ def _ph_refill_ownership_plan(destination: str, well: str, records, fields,
     scales = [abs(float(transforms[s][0])) for s in fields if s in transforms]
     scale = float(np.median(scales)) if scales else 1.0
     todo = {s for s in recovered if s in fields and s in transforms}
-    # Item 1172: a recovered field is placed on its seed, as a fresh run places
-    # it, so the refilled well equals a fresh run of the whole well. The solve
-    # against the frozen neighbours is kept as the seam check: how far the
-    # seams say the field lies from its seed (seam_shift_px), never applied.
     _anchored, report = _ph_place_recovered(
         todo, {s: transforms[s] for s in todo},
         {s: fields[s]["shape"] for s in todo}, centroids, frozen_points,
@@ -19968,11 +19963,6 @@ def _ph_profile_options(settings: Mapping[str, Any], cells, embedding,
     columns = [c for c in genes.columns if str(c).startswith("PC_")]
     control = cells["gene"].astype(str).str.lower().str.startswith(
         control_prefix.lower()).to_numpy()
-    if "n_guides" not in genes:
-        # the one TVN engine's gene rows (cells_to_profiles) do not count guides
-        genes = genes.assign(n_guides=genes["gene"].map(guides.groupby("gene").size())
-                             .fillna(0).astype(int).to_numpy())
-    profile_guides, profile_genes = guides, genes
     pcs = list(columns)
     phases = None
     cycle = None
@@ -19986,6 +19976,10 @@ def _ph_profile_options(settings: Mapping[str, Any], cells, embedding,
     if cycle_method not in ("", "measure_fc"):
         raise ValueError(tr("ops_profile_cell_cycle_method must be empty or "
                             "measure_fc; got {value}", value=cycle_method))
+    if "n_guides" not in genes and "gene" in guides and "gene" in genes:
+        genes = genes.assign(n_guides=genes["gene"].map(guides.groupby("gene").size())
+                             .fillna(0).astype(int).to_numpy())
+    profile_guides, profile_genes = guides, genes
     source = str(ops_setting(settings, "ops_mitotic_source")).strip().lower()
     if source not in ("rule", "classifier", "cell_cycle"):
         raise ValueError(tr("ops_mitotic_source must be rule, classifier or cell_cycle; "
