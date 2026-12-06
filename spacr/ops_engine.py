@@ -15309,6 +15309,23 @@ def _ph_to_field(points, transform) -> np.ndarray:
     return ((np.asarray(points, float) - offset) / scale) @ rotation
 
 
+#: The transform cross-field ownership places every field with (item 1172):
+#: the stored SEED placement (``scale``, ``rotation_deg``, ``offset_*``), in
+#: every pass, whatever an earlier merge left in ``refined_*``. The merge's
+#: re-solved transform serves the merge's own matching only. Ownership
+#: cannot run after the merge on the re-solved transforms instead, because
+#: the merge reads ownership (the owner-first links of
+#: :func:`_ph_pair_one_link_per_nucleus`, the owner links of
+#: :func:`_ph_inherit_owner_links`, the provenance of
+#: :func:`_ph_with_owner_provenance`).
+_PH_OWNER_TRANSFORM_RULE = "seed_1172"
+
+
+def _ph_owner_transform(record: Mapping[str, Any]):
+    """The transform ownership places a field with: its seed, never the re-solved one (item 1172)."""
+    return _ph_field_record_transform({**record, "refined": 0})
+
+
 def _ph_field_record_transform(record: Mapping[str, Any]):
     """A field's transform from its ``ops_phenotype`` row: the re-solved one
     (``refined_*``) when ``refined == 1``, else the stored seed."""
@@ -17837,10 +17854,11 @@ def _ph_write_owner_placements(destination: str, well: str,
                      "a11": float(rotation[0][0]), "a12": float(rotation[0][1]),
                      "a21": float(rotation[1][0]), "a22": float(rotation[1][1]),
                      "offset_y": float(offset[0]), "offset_x": float(offset[1]),
-                     "source": str(sources.get(site, ""))})
+                     "source": str(sources.get(site, "")),
+                     "rule": _PH_OWNER_TRANSFORM_RULE})
     frame = pd.DataFrame(rows, columns=[
         "site", "scale", "rotation_deg", "a11", "a12", "a21", "a22",
-        "offset_y", "offset_x", "source"])
+        "offset_y", "offset_x", "source", "rule"])
     path = _ph_owner_placements_path(destination, well)
     write_table(frame, path, canonicalise=False)
     return path
@@ -17854,10 +17872,11 @@ def _ph_read_owner_placements(destination: str, well: str) -> Optional[Dict[int,
     if not os.path.isfile(path):
         return None
     frame = pd.read_parquet(path)
-    return {int(r["site"]): (float(r["scale"]),
-                             np.array([[r["a11"], r["a12"]],
-                                       [r["a21"], r["a22"]]], float),
-                             np.array([r["offset_y"], r["offset_x"]], float))
+    return {int(r["site"]): ((float(r["scale"]),
+                              np.array([[r["a11"], r["a12"]],
+                                        [r["a21"], r["a22"]]], float),
+                              np.array([r["offset_y"], r["offset_x"]], float)),
+                             str(r.get("source") or ""))
             for r in frame.to_dict("records")}
 
 
@@ -17875,49 +17894,57 @@ _PH_PLACEMENT_TOLERANCE_PX = 1e-4
 def _ph_refill_frozen(stored, placed_records, centroids, recorded,
                       recovered, *, well: str = "", destination: str = ""
                       ) -> Tuple[Dict[int, Any], Dict[int, str], Dict[int, Optional[float]]]:
-    """The transform each field's stored ownership rows were made with, or a refusal (items 1168, 1168b).
+    """The placement each field's stored ownership rows were made with, or a refusal (items 1168, 1172).
 
-    THE ONE RULE refill and reown-fields share. The candidates of a field
-    are the placement the last ``ph_ownership`` pass recorded
-    (:func:`_ph_write_owner_placements`), else -- a table written before
-    that record -- its re-solved and its seed transform
-    (:func:`_ph_field_record_transform`). The nearest candidate is taken
-    when the largest distance between the stored ``well_y``/``well_x`` and
-    the nucleus centroids moved by it is at most
-    :data:`_PH_PLACEMENT_TOLERANCE_PX`; a recorded placement with no
-    centroids to check is taken as recorded, and so is the only candidate
-    of a field with no row to check. Anything else -- beyond the tolerance,
-    or two different candidates and no row to tell them apart -- is refused.
+    THE ONE RULE refill and reown-fields share. Since item 1172 ownership
+    places every field on its seed (:func:`_ph_owner_transform`), so a
+    stored table is kept only when every field's rows were made on it: the
+    largest distance between the stored ``well_y``/``well_x`` and the
+    nucleus centroids moved by the seed is at most
+    :data:`_PH_PLACEMENT_TOLERANCE_PX`. A field with no row to check is
+    kept when nothing else could have placed it (no re-solved transform in
+    ``ops_phenotype``, or a recorded seed placement equal to it). Anything
+    else -- rows made on the merge's re-solved transform (the history
+    dependence of runs before 1172), on a refill's own placement, a mix of
+    these, or on nothing known -- is refused: freezing it would keep a
+    mixed or history-dependent well as the truth.
 
     :param stored: the ownership table.
     :param placed_records: ``site -> ops_phenotype record``.
     :param centroids: ``site -> label -> (row, col)``, or None.
-    :param recorded: :func:`_ph_read_owner_placements`, or None.
+    :param recorded: :func:`_ph_read_owner_placements` (``site ->
+        (transform, source)``), or None.
     :param recovered: sites left out (the refilled ones).
     :param well: the well, for the refusal.
     :param destination: the run folder, for the refusal.
-    :returns: ``({site: transform}, {site: source}, {site: residual_px or
+    :returns: ``({site: transform}, {site: "seed"}, {site: residual_px or
         None})`` for every other site of the table.
-    :raises ValueError: naming the well, the fields and the fix (run
-        ph_ownership or ph_rebuild to record the placements).
+    :raises ValueError: naming the well, what the rows were made with and
+        the fix (a full consistent ownership pass, ph_rebuild).
     """
     transforms: Dict[int, Any] = {}
     sources: Dict[int, str] = {}
     residuals: Dict[int, Optional[float]] = {}
     refused: Dict[int, str] = {}
     sites = sorted(set(int(s) for s in stored["site"]) - set(recovered))
+
+    def same(a, b) -> bool:
+        """Two transforms equal to within the tolerance at the field's corners."""
+        corners = np.array([[0.0, 0.0], [0.0, 1e4], [1e4, 0.0], [1e4, 1e4]])
+        return float(np.abs(_ph_to_well(corners, a) - _ph_to_well(corners, b)).max()
+                     ) <= _PH_PLACEMENT_TOLERANCE_PX
+
     for site in sites:
-        candidates = []
+        record = placed_records.get(site)
+        if record is None:
+            continue
+        seed = _ph_owner_transform(record)
+        others = []
         if recorded is not None and site in recorded:
-            candidates.append(("recorded", recorded[site]))
-        else:
-            record = placed_records.get(site)
-            if record is None:
-                continue
-            if record.get("refined") == 1:
-                candidates.append(("refined", _ph_field_record_transform(record)))
-            candidates.append(("seed", _ph_field_record_transform(
-                {**record, "refined": 0})))
+            transform, source = recorded[site]
+            others.append((f"recorded {source}", transform))
+        if record.get("refined") == 1:
+            others.append(("re-solved", _ph_field_record_transform(record)))
         rows = stored[stored["site"] == site]
         if "rescue_source_field" in rows:
             rows = rows[rows["rescue_source_field"].isna()]
@@ -17925,32 +17952,43 @@ def _ph_refill_frozen(stored, placed_records, centroids, recorded,
         rows = rows[[int(v) in known for v in rows["label"]]]
         if not len(rows) or not np.isfinite(
                 rows[["well_y", "well_x"]].to_numpy(float)).all():
-            if len(candidates) == 1:
-                transforms[site], sources[site] = candidates[0][1], candidates[0][0]
-                residuals[site] = None
+            if all(same(seed, t) for _name, t in others):
+                transforms[site], sources[site], residuals[site] = seed, "seed", None
+            elif recorded is not None and site in recorded \
+                    and recorded[site][1] == "seed" and same(seed, recorded[site][0]):
+                transforms[site], sources[site], residuals[site] = seed, "seed", None
             else:
-                refused[site] = "no row to check the seed and re-solved transforms against"
+                refused[site] = next((name for name, t in others
+                                      if not same(seed, t)), "unknown")
             continue
         points = np.array([known[int(v)] for v in rows["label"]], float)
         target = rows[["well_y", "well_x"]].to_numpy(float)
-        best = None
-        for name, transform in candidates:
-            error = float(np.abs(_ph_to_well(points, transform) - target).max())
-            if best is None or error < best[0]:
-                best = (error, name, transform)
-        if best[0] <= _PH_PLACEMENT_TOLERANCE_PX:
-            transforms[site], sources[site], residuals[site] = best[2], best[1], best[0]
-        else:
-            refused[site] = f"nearest {best[1]} off by {best[0]:.4g} px"
+        error = float(np.abs(_ph_to_well(points, seed) - target).max())
+        if error <= _PH_PLACEMENT_TOLERANCE_PX:
+            transforms[site], sources[site], residuals[site] = seed, "seed", error
+            continue
+        found = "unknown"
+        for name, transform in others:
+            if float(np.abs(_ph_to_well(points, transform) - target).max()
+                     ) <= _PH_PLACEMENT_TOLERANCE_PX:
+                found = name
+                break
+        refused[site] = found
     if refused:
-        listed = ", ".join(f"{s} ({why})" for s, why in sorted(refused.items())[:10])
+        import collections
+
+        made = collections.Counter(refused.values())
+        made["seed"] = len(sources)
+        listed = ", ".join(f"{name}: {count}" for name, count in sorted(made.items()))
         raise ValueError(
-            f"well {well}: the stored ownership positions of fields "
-            f"{sorted(refused)[:10]} are not reproduced within "
-            f"{_PH_PLACEMENT_TOLERANCE_PX:g} px by their recorded, seed or re-solved "
-            f"transform ({listed}), so the transform they were made with is unknown; "
-            "run ph_ownership (or ph_rebuild) on the well to own it again and record "
-            f"its placements ({_ph_owner_placements_path(destination, well)})")
+            f"well {well}: the stored ownership rows of fields {sorted(refused)[:10]} "
+            f"were not made on the seed placement ownership uses since item 1172 "
+            f"(fields by placement -- {listed}; tolerance "
+            f"{_PH_PLACEMENT_TOLERANCE_PX:g} px), so keeping them would keep a mixed or "
+            "history-dependent well as the truth; run a full consistent ownership "
+            "pass on the well -- ph_rebuild (or ph_ownership with ops_retry_missing "
+            "off) -- which records its placements "
+            f"({_ph_owner_placements_path(destination, well)}), then refill or reown")
     return transforms, sources, residuals
 
 
@@ -17976,9 +18014,8 @@ def _ph_stored_transforms(destination: str, well: str, stored, placed,
         field's transform cannot be determined exactly.
     """
     records = {int(r["site"]): r for r in placed.to_dict("records")}
-    transforms = {site: _ph_field_record_transform(r) for site, r in records.items()}
-    sources = {site: ("refined" if r.get("refined") == 1 else "seed")
-               for site, r in records.items()}
+    transforms = {site: _ph_owner_transform(r) for site, r in records.items()}
+    sources = {site: "seed" for site in records}
     recorded = _ph_read_owner_placements(destination, well)
     sites = set(int(s) for s in stored["site"])
     if recorded is None or not sites <= set(recorded):
@@ -18229,9 +18266,11 @@ def _ph_refill_ownership_plan(destination: str, well: str, records, fields,
     well has no stored ownership table yet; then the pass owns the whole
     well as before. For a refill -- ``ops refill-fields`` or a manual
     ``ops_retry_missing`` run, one implementation -- every field not
-    re-placed keeps the placement its stored rows were made with
-    (:func:`_ph_refill_frozen`) and the recovered fields are placed against
-    them (:func:`_ph_place_recovered`).
+    re-placed keeps the placement its stored rows were made with -- the
+    seed, or the refill is refused (:func:`_ph_refill_frozen`, item 1172) --
+    and the recovered fields are placed on their seed as a fresh run places
+    them; :func:`_ph_place_recovered` against the frozen neighbours is
+    reported as the seam check, not applied.
 
     :returns: ``{"recovered", "stored", "frozen", "transforms", "sources",
         "placed"}`` or None.
@@ -18262,14 +18301,22 @@ def _ph_refill_ownership_plan(destination: str, well: str, records, fields,
     scales = [abs(float(transforms[s][0])) for s in fields if s in transforms]
     scale = float(np.median(scales)) if scales else 1.0
     todo = {s for s in recovered if s in fields and s in transforms}
-    placed, report = _ph_place_recovered(
+    # Item 1172: a recovered field is placed on its seed, as a fresh run places
+    # it, so the refilled well equals a fresh run of the whole well. The solve
+    # against the frozen neighbours is kept as the seam check: how far the
+    # seams say the field lies from its seed (seam_shift_px), never applied.
+    _anchored, report = _ph_place_recovered(
         todo, {s: transforms[s] for s in todo},
         {s: fields[s]["shape"] for s in todo}, centroids, frozen_points,
         float(options["radius"]) * scale)
+    for item in report.values():
+        item["seam_shift_px"] = item.pop("shift_px")
+        item["seam_check"] = item.pop("source")
+        item["source"] = "seed"
     out_transforms = dict(frozen)
-    out_transforms.update(placed)
+    out_transforms.update({s: transforms[s] for s in todo})
     out_sources = dict(sources)
-    out_sources.update({s: r["source"] for s, r in report.items()})
+    out_sources.update({s: "seed" for s in todo})
     return {"recovered": recovered, "stored": stored, "frozen": frozen,
             "transforms": out_transforms, "sources": out_sources,
             "residuals": residuals, "placed": report}
@@ -18306,8 +18353,10 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
     centroid is one point, the mean of its whole copies, measured to every
     field centre (:func:`spacr.ops_merge._nearest_centre_keys`); with
     ``'per_copy'`` (before settings schema 970) each copy's own centroid is
-    measured to its own field. A field transform is the re-solved one when
-    the merge refined it.
+    measured to its own field. Every field is placed on its seed placement
+    (:func:`_ph_owner_transform`, item 1172), never on a re-solved transform
+    an earlier merge left behind, so a fresh run and a re-run give the same
+    bytes.
 
     Writes ``ops_cross_field_<well>.parquet`` (``plate``, ``well``,
     ``site``, ``label``, ``area`` = ``cell_px``, ``touches_field_edge``,
@@ -18391,7 +18440,7 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
             table = table[known]
         labels = table["label"].to_numpy(np.int64)
         fields[site] = {
-            "transform": _ph_field_record_transform(record),
+            "transform": _ph_owner_transform(record),
             "shape": (int(record["field_height"]), int(record["field_width"])),
             "areas": pd.Series(table["cell_px"].to_numpy(), index=labels),
             "whole": pd.Series(~_ph_touches_edge(table["touches_field_edge"]),
@@ -18412,10 +18461,8 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
                 well=well, count=count, total=total))
 
     records = {int(r["site"]): r for r in placed.to_dict("records")}
-    transforms = {site: _ph_field_record_transform(r)
-                  for site, r in records.items()}
-    sources = {site: ("refined" if r.get("refined") == 1 else "seed")
-               for site, r in records.items()}
+    transforms = {site: _ph_owner_transform(r) for site, r in records.items()}
+    sources = {site: "seed" for site in records}
     refill = _ph_refill_ownership_plan(destination, well, records, fields,
                                        centroids, transforms, options, settings)
     if refill is not None:
@@ -19177,7 +19224,7 @@ def _ph_field_geometry(placed) -> Tuple[Dict[int, Any], Dict[int, Tuple[int, int
     transforms, shapes = {}, {}
     for record in placed.to_dict("records"):
         site = int(record["site"])
-        transforms[site] = _ph_field_record_transform(record)
+        transforms[site] = _ph_owner_transform(record)
         shapes[site] = (int(record["field_height"]), int(record["field_width"]))
     boxes = {}
     for site, transform in transforms.items():

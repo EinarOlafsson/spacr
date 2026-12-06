@@ -185,3 +185,19 @@ The refill report records per field ph_ownership.refill.frozen_sources = {site: 
 Tests: within tolerance (5e-5 px) the field is frozen with source "seed" and its residual recorded, and
 untouched well_y stay byte-identical; beyond (1e-2 px) refill and reown raise the identical message and
 the table is untouched. tests/test_refill_keeps_placements_1168.py: 18 tests.
+
+--------------------------------------------------------------------------------
+AFTER ITEM 1172 (SAME BRANCH): WHAT CHANGED HERE
+--------------------------------------------------------------------------------
+
+Item 1172 makes ownership place every field on its seed in every pass (the merge reads ownership, so
+ownership cannot follow the merge's re-solve). For this item that means:
+- the recovered fields are placed on their seed, as a fresh run places them, so a refilled well equals a
+  fresh run of the whole well; the anchored least squares above is kept as the reported seam check
+  (placed[site].seam_shift_px, anchors) and is no longer applied;
+- the frozen rule accepts only rows made on the seed (within 1e-4 px); rows made on the re-solved
+  transform, on a recorded non-seed placement, or a mix, are refused by refill and reown alike with the
+  ph_rebuild fix (plate A A1/A2 today); B1 and A3 (all seed) refill and reown exactly;
+- the B1 refill rerun therefore changes only the 3 recovered fields and their neighbours, and gives the
+  same ownership a fresh run of B1 with every field would give.
+tests/test_refill_keeps_placements_1168.py: 15 tests (helpers in tests/refill_well_1168.py).

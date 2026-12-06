@@ -1005,7 +1005,7 @@ def _seams(db: str, plate: str, well: str, fields: Sequence[int]) -> List[List[i
         return []
     prints = {}
     for record in rows.to_dict("records"):
-        transform = engine._ph_field_record_transform(record)
+        transform = engine._ph_owner_transform(record)
         prints[int(record["site"])] = field_footprint(
             transform, (record["field_height"], record["field_width"]))
     neighbours = overlapping_fields(prints)
