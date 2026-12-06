@@ -1939,8 +1939,8 @@ RESCUE_BIAS_COLUMNS = ("owner_status", "rescue_clipped_fraction", "rescue_unclip
 def rescue_bias_threshold(settings: Mapping[str, Any]) -> float:
     """``ops_rescue_bias_threshold``, checked (item 1181); empty is :data:`RESCUE_BIAS_THRESHOLD`.
 
-    :param settings: the run settings.
-    :returns: the clipped-fraction threshold above which a rescue is biased.
+    :param settings: the OPS settings.
+    :returns: the threshold, a fraction in [0, 1].
     :raises ValueError: for a value that is not a number in [0, 1].
     """
     value = settings.get("ops_rescue_bias_threshold")
@@ -2000,10 +2000,9 @@ def profile_rescue_keep(cells: pd.DataFrame, settings: Mapping[str, Any]) -> np.
     rescue columns and this keeps them all. Genotype calls, the funnel, the
     aggregate's cell table and every cell count keep the flagged cells.
 
-    :param cells: the per-cell table; rows without the rescue columns are
-        always kept.
-    :param settings: the run settings (``ops_profile_include_biased_rescues``
-        and ``ops_rescue_bias_threshold``).
+    :param cells: the cells, one row each, with the rescue columns where
+        the table has them.
+    :param settings: the OPS settings.
     :returns: a boolean array, True for the rows to profile.
     """
     if settings.get("ops_profile_include_biased_rescues"):

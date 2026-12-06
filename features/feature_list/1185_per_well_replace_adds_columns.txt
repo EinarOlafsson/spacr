@@ -1,0 +1,103 @@
+================================================================================
+A PER-WELL OPS REPLACE ADDS NEW NULLABLE COLUMNS; THE OTHER WELLS GET THEM AS NULLS
+================================================================================
+
+Lifecycle: new
+Status:    done (built 2026-12-06 on branch ws-1185; not pushed)
+Requested: 2026-12-06 - item 1185 (P1 bug, blocks a production plate run). A B1 well refill on an
+           existing plate store (commit 296729b7f6) stopped at the merge phase: StoreError
+           "merge/plate=20200202_6W-LaC024A/well=B1/part-1.parquet: column(s) owner_status,
+           rescue_source_field, rescue_source_label, rescue_clipped_fraction are not in the other
+           parts of merge". Call path: ops_engine._ph_merge -> _replace_well_rows ->
+           ops_store._write_well -> store.register -> _reconcile -> _conformed_part. The other wells'
+           merge parts predate the 1139h owner provenance.
+Owner:     WS "spacr work" (work item 1185)
+
+--------------------------------------------------------------------------------
+ROOT CAUSE
+--------------------------------------------------------------------------------
+
+Item 1170 built the additive schema evolution in spacr/store.py (_evolved_schema in _reconcile; a
+writer names the columns it may add in `adds_columns`, the register backfills every older part with
+typed nulls in the same transaction). Two writers declare: measurement_store.write_rows and the
+phenotype store streamer (ops_engine, adds_columns=_PH_OWNER_PROVENANCE). The OPS tables' one writer,
+ops_store._write_part, did not pass `adds_columns`, so any per-well OPS write that brings a column the
+other wells lack hit the unchanged one-schema guard. The merge phase's 1139h provenance join
+(_ph_with_owner_provenance) is the first such column set on a per-well path.
+
+--------------------------------------------------------------------------------
+FIX
+--------------------------------------------------------------------------------
+
+spacr/ops_store.py  _write_part  passes `adds_columns` = the part's own columns to store.write_table.
+          Every OPS per-well and partial write goes through _write_part, so this is the one place.
+          Columns the table already holds are unchanged by the declaration (_evolved_schema skips them);
+          their type still follows _promoted_type (lossless widening) and a value that does not fit is
+          still refused by _conformed_part's exact cast. The old parts are rewritten by the 1170 path
+          (_widen_registered, one row group at a time, put back on a failed commit); no data is dropped
+          and the old columns keep their order (a new column goes after the column that precedes it in
+          the part that brings it).
+
+No change in spacr/store.py. spacr/ops_tvn.py: :param docs for rescue_bias_threshold and profile_rescue_keep
+(1181 left them out; tests/test_docstring_correctness.py failed on nightly).
+
+--------------------------------------------------------------------------------
+CALLER AUDIT (every per-well or partial writer into a store)
+--------------------------------------------------------------------------------
+
+Through ops_store._write_part (now declares; covered by the fix):
+  ops_store._write_well <- ops_engine._replace_well_rows <-
+    ops_engine  geometry phases (3 sites)               -> ops_geometry
+    ops_engine  phenotype placement/refinement/migration/ph_tables (6 sites) -> ops_phenotype
+    ops_engine  objects phase                           -> ops_objects
+    ops_engine  SBS cell pairing                        -> ops_sbs_cells
+    ops_engine  barcodes phases (2 sites)               -> ops_barcodes, ops_reads
+    ops_engine._ph_merge                                -> ops_merge (1139h provenance), ops_phenotype
+    ops_engine  image rows                              -> ops_image_rows
+    ops_run_infra (well-table restore)                  -> any OPS table
+    ops_live (reference copy and live well rows)        -> any OPS table
+    cpg_full                                            -> ops_geometry, ops_phenotype
+    ops_cell_cycle                                      -> ops_cell_cycle
+  ops_store._write_well <- cpg_cropped                  -> ops_cpg_index, ops_cpg_missing
+  ops_store.write_table(if_exists="append")             -> touched wells of any OPS table
+  ops_store.write_table(if_exists="replace")            -> whole table (aggregate ops_funnel_/ops_cells_
+                                                           /ops_guides_/ops_genes_, incl. 1181
+                                                           rescue_biased): every well rewritten, no gap
+  ops_store._adopt_legacy                               -> whole table copied once from SQLite
+
+Already declaring before 1185:
+  measurement_store.write_rows -> rewrite_table          (Measure tables; _added_columns, item 1170)
+  ops_engine phenotype store streamer (store.writer)     -> cell/nucleus/cytoplasm/... (adds_columns=
+                                                            _PH_OWNER_PROVENANCE, items 1139h/1170)
+
+Per-well writers whose columns are fixed by their code, no evolution needed (a new column there would
+be refused by the guard, which is the intended signal to declare it):
+  power_ops streaming writer, ops_engine image table (store.write_table "image"), measure.py per-well
+  write_table, plate_measurements merged writer (one layout for all wells), crop_store crop index and
+  crop sets, embedding_profiles (whole run written together), ops_clusters (one partition),
+  measurement_store spool tables (per field, merged later by rewrite_table).
+
+The 1181 rescue_biased / rescue_unclipped columns reach only the aggregate's whole-table write
+(ops_cells_<plate>), so they never went through a per-well path.
+
+--------------------------------------------------------------------------------
+TESTS
+--------------------------------------------------------------------------------
+
+tests/test_store_per_well_replace_adds_columns_1185.py (6 tests; 5 fail without the fix):
+  a three-well store in the OLD schema takes a per-well replace of B1 through
+  ops_engine._replace_well_rows with new columns, for ops_merge (the four 1139h columns), ops_objects
+  (rescue_biased, area_px) and ops_cell_cycle (owner_status, rescue_clipped_fraction): register
+  succeeds, every well reads back, old wells hold nulls, B1 holds its values, row counts unchanged,
+  old column order kept, catalog lists the new columns; the 1139h dtypes (string, int32, uint32,
+  float32) hold in the catalog and a later refill of an old well without them still works; a dtype
+  conflict on an existing column (string into float `distance`) is refused and leaves the store as it
+  was; the merge phase's own last steps (_ph_with_owner_provenance from a cross-field ownership table,
+  then _replace_well_rows) on an old-schema store.
+
+--------------------------------------------------------------------------------
+OPEN
+--------------------------------------------------------------------------------
+
+- A full _ph_merge run is not in the test (it needs the SBS + phenotype fixtures); the test drives the
+  same frame through the same writer. Confirm on the production B1 refill.
