@@ -6228,17 +6228,32 @@ def _compiled(function):
     Python loops over arrays: compiled they take a small fraction of the
     time of one library call per object; uncompiled they give the same
     values slowly. A kernel compiled here may call no other kernel.
+
+    With ``SPACR_PYTHON_KERNELS=1`` (:data:`PYTHON_KERNELS_ENV_VAR`) every
+    kernel stays plain Python, as without numba. The coverage job sets it:
+    compiled machine code runs outside the Python tracer, so coverage would
+    otherwise report every kernel line as untested however many tests ran it.
     """
     kernel = _COMPILED.get(function)
     if kernel is None:
-        try:
-            import numba
+        kernel = function
+        if not _python_kernels_requested():
+            try:
+                import numba
 
-            kernel = numba.njit(cache=True, nogil=True)(function)
-        except Exception:
-            kernel = function
+                kernel = numba.njit(cache=True, nogil=True)(function)
+            except Exception:
+                kernel = function
         _COMPILED[function] = kernel
     return kernel
+
+
+PYTHON_KERNELS_ENV_VAR = 'SPACR_PYTHON_KERNELS'
+
+
+def _python_kernels_requested():
+    """True when :data:`PYTHON_KERNELS_ENV_VAR` is ``1``: run the numba kernels as plain Python."""
+    return os.environ.get(PYTHON_KERNELS_ENV_VAR, '').strip() == '1'
 
 
 #: Kernels compiled by :func:`_compiled`, by their Python function.
@@ -7602,10 +7617,17 @@ def _field_map(function, items):
 
 
 def _dilation_reconstruction_kernel():
-    """The compiled grey reconstruction of :func:`_reconstruct_by_dilation`, or None without numba."""
+    """The compiled grey reconstruction of :func:`_reconstruct_by_dilation`, or None without numba.
+
+    The plain Python :func:`_dilation_reconstruction` when
+    :func:`_python_kernels_requested`, so coverage can see it run.
+    """
     global _DILATION_KERNEL
     if _DILATION_KERNEL is not None:
         return _DILATION_KERNEL or None
+    if _python_kernels_requested():
+        _DILATION_KERNEL = _dilation_reconstruction
+        return _DILATION_KERNEL
     try:
         import numba
     except Exception:

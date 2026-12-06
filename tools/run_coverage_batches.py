@@ -112,6 +112,10 @@ PLUGIN = "xdist_coverage_ledger"
 LEDGER_ENV = "SPACR_COVERAGE_LEDGER"
 #: Loads the plugin's helper stop and killed-writer set-aside without a ledger.
 GUARD_ENV = "SPACR_COVERAGE_GUARD"
+#: spacr.measure runs its numba kernels as plain Python when this is "1".
+#: Compiled kernels execute outside the tracer, so without it run
+#: 47674228639 read ~580 tested kernel lines of spacr/measure.py as untested.
+PYTHON_KERNELS_ENV = "SPACR_PYTHON_KERNELS"
 LEDGER_SCHEMA = "spacr.xdist-coverage-ledger/v1"
 INTEGRITY_SCHEMA = "spacr.coverage-shard-integrity/v1"
 
@@ -526,6 +530,7 @@ def recover_file(
     environment["COVERAGE_FILE"] = str(data_file)
     environment.pop(LEDGER_ENV, None)
     environment[GUARD_ENV] = "1"
+    environment[PYTHON_KERNELS_ENV] = "1"
     environment["PYTHONPATH"] = os.pathsep.join(
         part for part in (str(PLUGIN_DIR), environment.get("PYTHONPATH", ""))
         if part
@@ -662,6 +667,7 @@ def _run_batch(
     environment = os.environ.copy()
     environment["COVERAGE_FILE"] = str(args.data_dir / data_name)
     environment[LEDGER_ENV] = str(ledger_path)
+    environment[PYTHON_KERNELS_ENV] = "1"
     environment["PYTHONPATH"] = os.pathsep.join(
         part for part in (str(PLUGIN_DIR), environment.get("PYTHONPATH", ""))
         if part
