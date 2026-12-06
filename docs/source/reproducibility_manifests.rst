@@ -282,6 +282,11 @@ default after a higher-numbered item takes the next free number:
   centre, so registration error between copies could pick a farther field)
   and reproduce their owners. Numbers 966 to 969 belong to other items.
 
+- 1159 (item 1182, consensus draws): ``ops_consensus_bootstraps`` is ``20``,
+  a stability default with no accuracy claim (at 10, repeat runs moved
+  benchmark scores by 1 to 2 points, up to 7). Files stamped before 1159 keep
+  ``10``, as they ran.
+
 - 1158 (item 1181, biased seam rescues): ``ops_profile_include_biased_rescues``
   is ``False``: rescued cells flagged ``rescue_biased`` (``rescue_clipped_fraction``
   above ``ops_rescue_bias_threshold``) are left out of the guide and gene

@@ -2694,7 +2694,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1158
+SETTINGS_SCHEMA_VERSION = 1159
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2794,6 +2794,7 @@ DEFAULT_CHANGES = {
            'ops_profile_aggregation': 'guide_then_gene'},
     1157: {'ops_tvn_engine': 'legacy'},
     1158: {'ops_profile_include_biased_rescues': True},
+    1159: {'ops_consensus_bootstraps': 10},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3198,6 +3199,11 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1159 is item 1182: the OPS consensus clustering takes 20 guide
+    bootstraps (``ops_consensus_bootstraps``) instead of 10, a stability
+    default with no accuracy claim (at 10, repeat runs moved benchmark
+    scores by 1 to 2 points, up to 7). Files stamped before keep 10.
 
     Version 1158 is item 1181: rescued seam cells whose clipped mask biases
     their features (``rescue_biased``, a ``rescue_clipped_fraction`` above
