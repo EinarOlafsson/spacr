@@ -16679,7 +16679,7 @@ SETTING_CONSUMERS = {
     'ops_profile_guide_tvn': (('spacr.ops_settings', 'ops_defaults'), ('spacr.ops_tvn', 'guide_tvn_options'),),
     'ops_profile_guide_tvn_whiten_epsilon': (('spacr.ops_settings', 'ops_defaults'), ('spacr.ops_tvn', 'guide_tvn_options'),),
     'ops_profile_impute': (('spacr.ops_settings', 'ops_defaults'), ('spacr.ops_tvn', 'resolve_profile_settings'),),
-    'ops_profile_include_biased_rescues': (('spacr.ops_settings', 'ops_defaults'), ('spacr.ops_tvn', 'profile_rescue_keep'),),
+    'ops_profile_include_biased_rescues': (('spacr.ops_settings', 'ops_defaults'), ('spacr.ops_tvn', 'profile_cell_tables'), ('spacr.ops_tvn', 'profile_rescue_keep'),),
     'ops_profile_min_cells': (('spacr.ops_cluster_search', 'cluster_search_phase'), ('spacr.ops_clusters', 'cluster_sweep_phase'), ('spacr.ops_settings', 'ops_defaults'), ('spacr.ops_tvn', 'profile_cell_tables'),),
     'ops_profile_normalisation': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_profile_nt_grouping': (('spacr.ops_settings', 'ops_defaults'), ('spacr.ops_tvn', 'resolve_profile_settings'),),

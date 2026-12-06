@@ -127,13 +127,19 @@ def test_an_unclipped_rescue_is_not_biased(tmp_path):
 
 # --- the aggregate phase: profiles drop them, counts and calls keep them -----------------------
 
-def _ownership(tmp_path, wells, fraction):
-    """Every merged cell owns itself; a fixed set of GENE1 / control cells is rescued."""
+def _ownership(tmp_path, wells, fraction, whole_guide=None, barcodes=None):
+    """Every merged cell owns itself; every seventh cell is rescued, and with ``whole_guide`` every
+    cell of that guide (``barcodes``: the plate's calls, to find them)."""
     flagged = 0
     for w, well in enumerate(wells):
         cells = pd.read_parquet(tmp_path / f"ops_phenotype_cells_{well}.parquet", columns=["site", "label"])
         n = len(cells)
         rescued = (cells["label"].to_numpy() % 7 == 3)
+        if whole_guide is not None:
+            # _plate: object_id = label + 1000 * well index.
+            calls = barcodes[barcodes["well"] == well].set_index("object_id")["mapped_guide"]
+            guide = (cells["label"] + 1000 * w).map(calls).fillna("").to_numpy()
+            rescued |= guide == whole_guide
         flagged += int(rescued.sum())
         pd.DataFrame({
             "plate": "P1", "well": well, "site": cells["site"], "label": cells["label"],
@@ -191,7 +197,8 @@ def test_the_aggregate_leaves_biased_rescues_out_of_profiles_only(tmp_path):
 def _bare(table):
     """A table without the item 1181 profiled-count columns."""
     return table.drop(columns=[c for c in ("n_cells_profiled", "mitotic_fraction_profiled",
-                                           "mitotic_index_profiled") if c in table])
+                                           "mitotic_index_profiled", "profile_excluded_reason")
+                               if c in table])
 
 
 def _counts_kept(guides, genes, inc_guides, inc_genes, flagged):
@@ -276,23 +283,21 @@ def test_the_profile_phase_uses_the_same_filter(tmp_path, scope):
     base = {"plate": "P1", "ops_profile_min_cells": 10, "ops_profile_clean_scope": scope}
     default, default_guides, info = T.profile_cell_tables({**base, "ops_profile_cells": str(folder)})
     without, _, _ = T.profile_cell_tables({**base, "ops_profile_cells": str(dropped)})
-    # The profiles are those of the tables without the flagged rows; n_cells_profiled is their count.
-    profiled = _bare(default).drop(columns="n_cells")
-    pd.testing.assert_frame_equal(profiled, without.drop(columns="n_cells"))
-    pd.testing.assert_series_equal(default["n_cells_profiled"], without["n_cells"], check_names=False)
+    if scope == "plate":
+        # The profiles are those of the tables without the flagged rows; n_cells_profiled is their
+        # count. (Per well the gap filter sees every cell first, so the column screen can differ.)
+        profiled = _bare(default).drop(columns="n_cells")
+        pd.testing.assert_frame_equal(profiled, without.drop(columns="n_cells"))
+        pd.testing.assert_series_equal(default["n_cells_profiled"], without["n_cells"], check_names=False)
     included, inc_guides, _ = T.profile_cell_tables({**base, "ops_profile_cells": str(folder),
                                                      "ops_profile_include_biased_rescues": True})
     every, _, _ = T.profile_cell_tables({**base, "ops_profile_cells": str(plain)})
     pd.testing.assert_frame_equal(included, every)
-    # n_cells counts every cell, flagged rescues included; n_cells_profiled is smaller. With the
-    # per-well clean a flagged cell counts before the per-cell gap filter (it never reaches it), so
-    # a flagged cell that filter would have dropped is still counted.
-    if scope == "plate":
-        pd.testing.assert_series_equal(default["n_cells"], included["n_cells"])
-        pd.testing.assert_series_equal(default_guides["n_cells"], inc_guides["n_cells"])
-    else:
-        assert (default["n_cells"] >= included["n_cells"]).all()
-        assert (default["n_cells"] - included["n_cells"]).sum() <= 0.01 * included["n_cells"].sum()
+    assert not np.allclose(default.filter(like="PC_").to_numpy()[:, :3],
+                           included.filter(like="PC_").to_numpy()[:, :3])
+    # n_cells counts every cell, flagged rescues included; n_cells_profiled is smaller.
+    pd.testing.assert_series_equal(default["n_cells"], included["n_cells"])
+    pd.testing.assert_series_equal(default_guides["n_cells"], inc_guides["n_cells"])
     assert default["n_cells_profiled"].sum() < default["n_cells"].sum()
 
 
@@ -344,3 +349,75 @@ def test_every_profile_path_calls_the_one_filter():
     assert "profile_rescue_keep" in _calls(T._stream_keep)
     assert "rescue_biased" in _calls(ops_engine._ph_rescue_nearest)
     assert "rescue_biased" in _calls(ops_engine._ph_with_owner_provenance)
+
+
+# --- 1181c: counts never depend on the exclusion, a wholly flagged guide keeps its row -----------
+
+COUNT_COLUMNS = ("n_cells", "mitotic_cells", "mitotic_fraction", "mitotic_index")
+
+
+def _same_counts(exclude, include, key):
+    """The count columns of the two tables are identical, row for row by ``key``."""
+    a = exclude.sort_values(key, kind="mergesort").reset_index(drop=True)
+    b = include.sort_values(key, kind="mergesort").reset_index(drop=True)
+    assert a[key].astype(str).tolist() == b[key].astype(str).tolist()
+    columns = [c for c in COUNT_COLUMNS if c in b]
+    assert "n_cells" in columns
+    for column in columns:
+        pd.testing.assert_series_equal(a[column], b[column])
+        assert a[column].to_numpy().tobytes() == b[column].to_numpy().tobytes()
+
+
+def _whole_rows(table, key, name):
+    row = table[table[key].astype(str) == name]
+    assert len(row) == 1
+    assert int(row["n_cells_profiled"].iloc[0]) == 0 and int(row["n_cells"].iloc[0]) > 0
+    assert row["profile_excluded_reason"].iloc[0] == T.ALL_RESCUES_BIASED
+    features = [c for c in table.columns if c.startswith(("PC_", "nucleus_area", "cell_gfp"))
+                and not c.endswith(("_pvalue", "_fdr"))]
+    assert features and row[features].isna().all(axis=None)
+
+
+@pytest.mark.parametrize("normalisation", ["robust_z", "tvn"])
+def test_counts_are_identical_with_and_without_the_exclusion_aggregate(tmp_path, normalisation):
+    from tests.test_ops_aggregate_blockwise import _plate
+
+    db, wells, barcodes = _plate(tmp_path)
+    _ownership(tmp_path, wells, 0.2, whole_guide="GAGA", barcodes=barcodes)  # GENE3's only guide
+    extra = {"ops_profile_normalisation": normalisation, "ops_profile_min_cells": 1}
+    tables = {}
+    for include in (False, True):
+        report, guides, genes, _c, _f = _aggregate(tmp_path, wells, db,
+                                                   ops_profile_include_biased_rescues=include, **extra)
+        if normalisation == "tvn":
+            guides, genes = (pd.read_parquet(report["outputs"][f"{k}_tvn_parquet"]) for k in ("guides", "genes"))
+        tables[include] = (guides, genes, report)
+    (guides, genes, report), (inc_guides, inc_genes, inc_report) = tables[False], tables[True]
+    _same_counts(guides, inc_guides, "guide")
+    _same_counts(genes, inc_genes, "gene")
+    assert report["cells_pooled"] == inc_report["cells_pooled"]
+    _whole_rows(guides, "guide", "GAGATTTT")
+    _whole_rows(genes, "gene", "GENE3")
+    assert (guides["n_cells_profiled"] < guides["n_cells"]).any()
+
+
+@pytest.mark.parametrize("scope", ["well", "plate"])
+def test_counts_are_identical_with_and_without_the_exclusion_profile_phase(tmp_path, scope):
+    from tests.test_default_profile_normalisation_1166 import WELLS, _write_cells
+
+    folder = _write_cells(tmp_path / "cells")
+    for w in WELLS:
+        frame = pd.read_parquet(folder / f"raw_{w}.parquet")
+        rescued = (np.arange(len(frame)) % 9 == 4) | (frame["sgRNA"] == "g7_1") | (frame["gene"] == "G8")
+        frame["owner_status"] = np.where(rescued, "rescued", "owned")
+        frame["rescue_clipped_fraction"] = np.where(rescued, 0.2, np.nan).astype(np.float32)
+        frame.to_parquet(folder / f"raw_{w}.parquet", index=False)
+    base = {"plate": "P1", "ops_profile_min_cells": 10, "ops_profile_clean_scope": scope,
+            "ops_profile_cells": str(folder)}
+    genes, guides, _ = T.profile_cell_tables(base)
+    inc_genes, inc_guides, _ = T.profile_cell_tables({**base, "ops_profile_include_biased_rescues": True})
+    _same_counts(guides, inc_guides, "guide")
+    _same_counts(genes, inc_genes, "gene")
+    _whole_rows(guides, "guide", "g7_1")
+    _whole_rows(genes, "gene", "G8")
+    assert (genes["n_cells_profiled"] < genes["n_cells"]).all()

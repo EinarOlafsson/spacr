@@ -4067,7 +4067,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(and mitotic_cells, mitotic_fraction, mitotic_index, cells_pooled), "
         "but no profile averages their biased features; the new column "
         "n_cells_profiled (and mitotic_fraction_profiled / "
-        "mitotic_index_profiled) counts the cells a profile uses. Settings files saved "
+        "mitotic_index_profiled) counts the cells a profile uses; a guide or "
+        "gene whose every cell is a biased rescue keeps its row with NaN "
+        "features and profile_excluded_reason 'all_rescues_biased'. Settings files saved "
         "before schema 1158 include them, as they ran. Item 1181. Alpha.",
     "ops_owner_link_inherit":
         "(str) - Which sequencing nucleus the owner copy of a cell gets. "

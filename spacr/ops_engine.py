@@ -11543,7 +11543,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
     pooled_all = keep
     # Item 1181: count columns over every pooled cell, profiles over these.
     excluded = (pd.DataFrame({
-        "guide": cells["sgRNA"].to_numpy(),
+        "guide": cells["sgRNA"].to_numpy(), "gene": cells["gene"].to_numpy(),
         "mitotic": cells["mitotic"].astype(bool).to_numpy()})[keep & ~profiled]
         if "rescue_biased" in cells.columns
         and not settings.get("ops_profile_include_biased_rescues") else None)
@@ -11631,9 +11631,13 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         control_prefix.lower())
     null_parameters = None
     if tested:
+        # The null draws as many cells as each guide's profile averages
+        # (item 1181: n_cells_profiled, when biased rescues are left out).
+        sized = (guides.assign(n_cells=guides["n_cells_profiled"])
+                 if "n_cells_profiled" in guides else guides)
         pvalues = bootstrap_gene_pvalues(
-            control_values, guides[~is_control], tested, n_boot=boot,
-            null=null, control_guides=guides[is_control])
+            control_values, sized[~is_control], tested, n_boot=boot,
+            null=null, control_guides=sized[is_control])
         null_parameters = pvalues.attrs.get("null")
         if "gene" in pvalues.columns:
             genes = genes.merge(pvalues, on="gene", how="left")

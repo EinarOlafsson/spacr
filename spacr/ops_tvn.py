@@ -2005,59 +2005,116 @@ def profile_rescue_keep(cells: pd.DataFrame, settings: Mapping[str, Any]) -> np.
     return ~rescue_biased(cells, settings)
 
 
+#: ``profile_excluded_reason`` of a guide or gene row whose every cell is a
+#: biased rescue (item 1181): it is counted but has no profile.
+ALL_RESCUES_BIASED = "all_rescues_biased"
+
+
+def _with_rows(table: pd.DataFrame, rows: pd.DataFrame, keys: List[str]) -> pd.DataFrame:
+    """``table`` with ``rows`` appended (missing columns NaN), in key order when ``table`` was."""
+    if rows.empty:
+        return table
+    ordered = len(table) < 2 or table[keys].apply(tuple, axis=1).is_monotonic_increasing
+    dtypes = table.dtypes
+    rows = rows.reindex(columns=table.columns)
+    for name in rows.columns:
+        if rows[name].isna().all() and pd.api.types.is_float_dtype(dtypes[name]):
+            rows[name] = rows[name].astype(dtypes[name])
+    with warnings.catch_warnings():  # all-NA object columns: the table's dtype is kept either way
+        warnings.simplefilter("ignore", FutureWarning)
+        out = pd.concat([table, rows], ignore_index=True)
+    for name in ("n_cells", "n_cells_profiled", "mitotic_cells", "n_guides"):
+        if name in out and pd.api.types.is_integer_dtype(dtypes.get(name, np.int64)):
+            out[name] = out[name].fillna(0).astype(dtypes[name])
+    if ordered:
+        out = out.sort_values(keys, kind="mergesort").reset_index(drop=True)
+    return out
+
+
 def profiled_counts(guides, genes, excluded):
     """Guide and gene tables whose counts include the biased rescues (item 1181).
 
-    The profiles leave out the rescued cells flagged ``rescue_biased``
-    (:func:`spacr.ops_tvn.profile_rescue_keep`), but the counts must not
-    drop under that default: ``n_cells`` (and ``mitotic_cells``,
-    ``mitotic_fraction`` of a guide, ``mitotic_index`` of a gene) count
-    every pooled genotyped cell, as before item 1181, and the new
-    ``n_cells_profiled`` (and ``mitotic_fraction_profiled`` /
-    ``mitotic_index_profiled``) the cells the profile averages. A gene adds
-    the left-out cells of its guides that have a row. The tables are
-    returned unchanged when ``excluded`` is None (no rescue columns, or
-    ``ops_profile_include_biased_rescues`` on). THE one count rule of the
-    aggregate phase (robust z and TVN tables) and the profile phase.
+    THE one count rule of the aggregate phase (robust z and TVN tables) and
+    the profile phase. The profiles leave out the rescued cells flagged
+    ``rescue_biased`` (:func:`profile_rescue_keep`), but the counts never
+    depend on that: ``n_cells`` (and ``mitotic_cells``, a guide's
+    ``mitotic_fraction``, a gene's ``mitotic_index``) count every pooled
+    genotyped cell, as before item 1181, and the new ``n_cells_profiled``
+    (and ``mitotic_fraction_profiled`` / ``mitotic_index_profiled``) the
+    cells the profile averages. A guide whose every cell was left out keeps
+    its row (``n_cells_profiled`` 0, profile features NaN,
+    ``profile_excluded_reason`` :data:`ALL_RESCUES_BIASED`), and so does a
+    gene all of whose guides are such rows; a gene's ``n_cells`` sums all
+    cells of all its guides. The tables are returned unchanged when
+    ``excluded`` is None (no rescue columns, or
+    ``ops_profile_include_biased_rescues`` on).
 
     :param guides: the guide table (``guide``, ``gene``, ``n_cells``, ...).
     :param genes: the gene table (``gene``, ``n_cells``, ...).
-    :param excluded: the left-out cells' ``guide`` and ``mitotic``, or None.
+    :param excluded: the left-out cells' ``guide``, ``gene`` and ``mitotic``, or None.
     :returns: ``(guides, genes)``.
     """
     if excluded is None or guides is None or "guide" not in guides:
         return guides, genes
-    lost = excluded.groupby("guide", sort=False)
-    cells_of = lost.size()
-    mitotic_of = lost["mitotic"].sum()
+    lost = excluded.assign(guide=excluded["guide"].astype(str), mitotic=excluded["mitotic"].astype(bool))
+    by_guide = lost.groupby("guide", sort=True)
+    cells_of, mitotic_of = by_guide.size(), by_guide["mitotic"].sum()
+    gene_of = by_guide["gene"].first()
     guides = guides.copy()
-    add = guides["guide"].map(cells_of).fillna(0).astype(int).to_numpy()
-    add_mitotic = guides["guide"].map(mitotic_of).fillna(0).astype(int).to_numpy()
+    keys = guides["guide"].astype(str)
+    add = keys.map(cells_of).fillna(0).astype(np.int64).to_numpy()
+    add_mitotic = keys.map(mitotic_of).fillna(0).astype(np.int64).to_numpy()
     at = guides.columns.get_loc("n_cells") + 1
     guides.insert(at, "n_cells_profiled", guides["n_cells"].to_numpy())
     guides["n_cells"] = guides["n_cells"].to_numpy() + add
-    if "mitotic_cells" in guides:
+    mitotic = "mitotic_cells" in guides
+    if mitotic:
         at = guides.columns.get_loc("mitotic_fraction") + 1
-        guides.insert(at, "mitotic_fraction_profiled",
-                      guides["mitotic_fraction"].to_numpy())
+        guides.insert(at, "mitotic_fraction_profiled", guides["mitotic_fraction"].to_numpy())
         guides["mitotic_cells"] = guides["mitotic_cells"].to_numpy() + add_mitotic
         guides["mitotic_fraction"] = guides["mitotic_cells"] / guides["n_cells"]
+    guides["profile_excluded_reason"] = pd.Series([None] * len(guides), dtype=object)
+    absent = [g for g in cells_of.index if g not in set(keys)]
+    rows = pd.DataFrame({"guide": absent, "gene": gene_of.reindex(absent).to_numpy(),
+                         "n_cells": cells_of.reindex(absent).to_numpy(np.int64),
+                         "n_cells_profiled": np.zeros(len(absent), np.int64),
+                         "profile_excluded_reason": ALL_RESCUES_BIASED})
+    if mitotic:
+        rows["mitotic_cells"] = mitotic_of.reindex(absent).to_numpy(np.int64)
+        rows["mitotic_fraction"] = rows["mitotic_cells"] / rows["n_cells"]
+    guides = _with_rows(guides, rows, [c for c in ("guide", "gene") if c in guides])
     if genes is None or "n_cells" not in genes:
         return guides, genes
-    per_gene = pd.DataFrame({"gene": guides["gene"].to_numpy(), "cells": add,
-                             "mitotic": add_mitotic}).groupby("gene").sum()
+    lost_of = pd.DataFrame({"guide": guides["guide"].astype(str).to_numpy(),
+                            "gene": guides["gene"].to_numpy()})
+    lost_of["cells"] = lost_of["guide"].map(cells_of).fillna(0).astype(np.int64)
+    lost_of["mitotic"] = lost_of["guide"].map(mitotic_of).fillna(0).astype(np.int64)
+    per_gene = lost_of.groupby("gene").agg(cells=("cells", "sum"), mitotic=("mitotic", "sum"),
+                                           guides=("guide", "size"))
     genes = genes.copy()
-    gene_add = genes["gene"].map(per_gene["cells"]).fillna(0).astype(int).to_numpy()
+    gene_add = genes["gene"].map(per_gene["cells"]).fillna(0).astype(np.int64).to_numpy()
     at = genes.columns.get_loc("n_cells") + 1
     genes.insert(at, "n_cells_profiled", genes["n_cells"].to_numpy())
     genes["n_cells"] = genes["n_cells"].to_numpy() + gene_add
-    if "mitotic_cells" in genes:
+    mitotic = "mitotic_cells" in genes
+    if mitotic:
         at = genes.columns.get_loc("mitotic_index") + 1
-        genes.insert(at, "mitotic_index_profiled",
-                     genes["mitotic_index"].to_numpy())
+        genes.insert(at, "mitotic_index_profiled", genes["mitotic_index"].to_numpy())
         genes["mitotic_cells"] = genes["mitotic_cells"].to_numpy() + genes[
-            "gene"].map(per_gene["mitotic"]).fillna(0).astype(int).to_numpy()
+            "gene"].map(per_gene["mitotic"]).fillna(0).astype(np.int64).to_numpy()
         genes["mitotic_index"] = genes["mitotic_cells"] / genes["n_cells"]
+    genes["profile_excluded_reason"] = pd.Series([None] * len(genes), dtype=object)
+    empty = guides.groupby("gene")["n_cells_profiled"].sum()
+    absent = [g for g in empty.index[empty.to_numpy() == 0] if g not in set(genes["gene"])]
+    rows = pd.DataFrame({"gene": absent, "n_cells": per_gene["cells"].reindex(absent).to_numpy(np.int64),
+                         "n_cells_profiled": np.zeros(len(absent), np.int64),
+                         "profile_excluded_reason": ALL_RESCUES_BIASED})
+    if "n_guides" in genes:
+        rows["n_guides"] = per_gene["guides"].reindex(absent).to_numpy(np.int64)
+    if mitotic:
+        rows["mitotic_cells"] = per_gene["mitotic"].reindex(absent).to_numpy(np.int64)
+        rows["mitotic_index"] = rows["mitotic_cells"] / rows["n_cells"]
+    genes = _with_rows(genes, rows, ["gene"])
     return guides, genes
 
 
@@ -2104,7 +2161,8 @@ def _state_keep(cells: pd.DataFrame, state: str, classifier: Optional[Mapping[st
 def _profile_well(path: str, plate: str, well: str, features: Sequence[str], recipe: Mapping[str, Any],
                   columns: Optional[List[str]], control_prefix: str, state: str = "interphase_rule",
                   classifier: Optional[Mapping[str, Any]] = None, nuisance: Sequence[str] = (),
-                  phase: Optional[str] = None, settings: Optional[Mapping[str, Any]] = None
+                  phase: Optional[str] = None, settings: Optional[Mapping[str, Any]] = None,
+                  left_out: Optional[List[pd.DataFrame]] = None
                   ) -> Tuple[pd.DataFrame, np.ndarray, List[str]]:
     """One well's cells of one state, filtered and imputed, ready for the PCA.
 
@@ -2118,7 +2176,9 @@ def _profile_well(path: str, plate: str, well: str, features: Sequence[str], rec
     the cell table) is that phase stay, after the state filter and before the covariates and
     the aggregation. A table with the seam-rescue columns
     (:data:`RESCUE_BIAS_COLUMNS`) also loses its biased rescues unless
-    ``settings`` include them (:func:`profile_rescue_keep`, item 1181).
+    ``settings`` include them (:func:`profile_rescue_keep`, item 1181),
+    after the gap filter (which sees every cell); their ``guide``, ``gene``
+    and ``mitotic`` are appended to ``left_out`` for :func:`profiled_counts`.
 
     :returns: ``(meta, values, columns)``: ``meta`` has ``plate``, ``well``,
         ``gene_symbol_0`` (control genes suffixed with their guide),
@@ -2145,9 +2205,9 @@ def _profile_well(path: str, plate: str, well: str, features: Sequence[str], rec
     keep = _state_keep(cells, state, classifier)
     if phase:
         keep = keep & (cells["cell_cycle_stage"].astype(str).to_numpy() == phase)
-    if rescue:
-        keep = keep & profile_rescue_keep(cells, settings or {})
+    profiled = (profile_rescue_keep(cells, settings or {}) if rescue else np.ones(len(cells), bool))[keep]
     covariates = nuisance_covariates(cells, nuisance)[keep].reset_index(drop=True) if nuisance else None
+    mitotic = cells["mitotic"].astype(bool).to_numpy()[keep]
     cells = cells[keep][["well", "sgRNA", "gene"] + list(features)].reset_index(drop=True)
     meta = pd.DataFrame({"plate": plate, "well": well, "gene_symbol_0": cells.gene.astype(str),
                          "cell_barcode_0": cells.sgRNA.astype(str)})
@@ -2155,10 +2215,24 @@ def _profile_well(path: str, plate: str, well: str, features: Sequence[str], rec
         meta = pd.concat([meta, covariates], axis=1)
     x = cells[list(features)].astype(np.float32).replace([np.inf, -np.inf], np.nan)
     del cells
+    # Item 1181: the gap filter runs on every cell of the state, biased rescues
+    # included, so the counts do not depend on the exclusion; the biased rescues
+    # are left out after it, before the imputation.
     if x.isna().any().any():
         x = x.drop(columns=x.columns[x.isna().mean() >= 0.05].tolist())
-        keep = x.isna().sum(axis=1) / x.shape[1] < 0.01
-        x, meta = x.loc[keep], meta.loc[keep]
+        whole = (x.isna().sum(axis=1) / x.shape[1] < 0.01).to_numpy()
+        x, meta, profiled, mitotic = x.loc[whole], meta.loc[whole], profiled[whole], mitotic[whole]
+    if not profiled.all():
+        if left_out is not None:
+            lost = _label_controls(meta.loc[~profiled, ["plate", "well", "gene_symbol_0", "cell_barcode_0"]]
+                                   .copy(), control_prefix)
+            left_out.append(pd.DataFrame({"guide": lost["cell_barcode_0"].to_numpy(),
+                                          "gene": lost["gene_symbol_0"].to_numpy(),
+                                          "mitotic": mitotic[~profiled]}))
+        x, meta = x.loc[profiled], meta.loc[profiled]
+    elif left_out is not None and rescue:
+        left_out.append(pd.DataFrame({"guide": [], "gene": [], "mitotic": []}))
+    if x.isna().any().any():
         if recipe["impute"] == "knn":
             x = _knn_impute(x)
     if recipe["impute"] == "median":
@@ -3604,13 +3678,15 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
         for plate, well, path in tables:
             listed = read_table(path, canonicalise=False, report=None, columns=["sgRNA", "gene"])
             control_guides |= set(listed.sgRNA[listed.gene.astype(str).str.startswith(prefix)].astype(str))
-            left_out = _rescue_left_out(path, settings, state, classifier, phase)
-            if left_out is not None:
-                excluded.append(left_out)
             if streamed:
+                left_out = _rescue_left_out(path, settings, state, classifier, phase)
+                if left_out is not None:
+                    excluded.append(left_out)
                 continue
             meta, x, cols = _profile_well(path, plate, well, features, recipe, columns, prefix, state,
-                                          classifier, nuisance=kinds, phase=phase, settings=settings)
+                                          classifier, nuisance=kinds, phase=phase, settings=settings,
+                                          left_out=None if settings.get("ops_profile_include_biased_rescues")
+                                          else excluded)
             columns = columns or cols
             metas.append(meta)
             if scratch is not None:
@@ -3724,7 +3800,7 @@ def _rescue_left_out(path: str, settings: Mapping[str, Any], state: str,
     rescue = [c for c in RESCUE_BIAS_COLUMNS if c in present]
     if not rescue or settings.get("ops_profile_include_biased_rescues"):
         return None
-    wanted = ["sgRNA", "mitotic"] + rescue + (["cell_cycle_stage"] if phase else [])
+    wanted = ["sgRNA", "gene", "mitotic"] + rescue + (["cell_cycle_stage"] if phase else [])
     if classifier is not None and state not in ("interphase_rule", "all"):
         wanted += [c for c in classifier["features"] if c not in wanted]
         group = classifier.get("normalise_by")
@@ -3735,7 +3811,12 @@ def _rescue_left_out(path: str, settings: Mapping[str, Any], state: str,
     if phase:
         keep = keep & (frame["cell_cycle_stage"].astype(str).to_numpy() == phase)
     out = keep & ~profile_rescue_keep(frame, settings)
-    return pd.DataFrame({"guide": frame["sgRNA"].astype(str).to_numpy()[out],
+    gene = frame["gene"].astype(str).to_numpy()[out]
+    guide = frame["sgRNA"].astype(str).to_numpy()[out]
+    labels = _label_controls(pd.DataFrame({"plate": "", "well": "", "gene_symbol_0": gene,
+                                           "cell_barcode_0": guide}), str(settings.get("ops_control_prefix")
+                                                                          or "nontargeting"))
+    return pd.DataFrame({"guide": guide, "gene": labels["gene_symbol_0"].to_numpy(),
                          "mitotic": frame["mitotic"].astype(bool).to_numpy()[out]})
 
 

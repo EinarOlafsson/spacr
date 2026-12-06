@@ -42112,6 +42112,7 @@ Genes whose name starts with this are the non-targeting controls every feature i
 |             ``_mitotic_index_outputs`` **-- reads it**
 |             ``_profile_state``
 |                 :py:func:`~spacr.ops_tvn.profile_cell_tables` **-- reads it**
+|                     ``_rescue_left_out`` **-- reads it**
 |                     ``partial(...)  [UNRESOLVED]``
 |                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
 |                 ``specificity_metrics(...)  [UNRESOLVED]``
@@ -42165,6 +42166,7 @@ Genes whose name starts with this are the non-targeting controls every feature i
 |             ``_mitotic_index_outputs`` **-- reads it**
 |             ``_profile_state``
 |                 ``profile_cell_tables`` **-- reads it**
+|                     ``_rescue_left_out`` **-- reads it**
 |                     ``partial(...)  [UNRESOLVED]``
 |                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
 |                 ``specificity_metrics(...)  [UNRESOLVED]``
@@ -42223,6 +42225,7 @@ Genes whose name starts with this are the non-targeting controls every feature i
 |             ``_mitotic_index_outputs`` **-- reads it**
 |             ``_profile_state``
 |                 ``profile_cell_tables`` **-- reads it**
+|                     ``_rescue_left_out`` **-- reads it**
 |                     ``partial(...)  [UNRESOLVED]``
 |                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
 |                 ``specificity_metrics(...)  [UNRESOLVED]``
@@ -42234,7 +42237,7 @@ Genes whose name starts with this are the non-targeting controls every feature i
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``etest_phase``, ``run_cell_cycle_phase``, ``_control_rows``, ``cluster_search_phase``, ``_guide_inputs``, ``cluster_sweep_phase``, ``_ph_aggregate``, ``_ph_crop_targets``, ``run_ops``, ``_run_feature_screen``, ``_profile_genes``, ``_run_cluster``, ``_run_merge``, ``_options``, ``run_module_phase``, ``ops_defaults``, ``_aggregate_tvn_profiles``, ``_mitotic_index_outputs``, ``profile_cell_tables``, ``_read_clusters``.
+Read by ``etest_phase``, ``run_cell_cycle_phase``, ``_control_rows``, ``cluster_search_phase``, ``_guide_inputs``, ``cluster_sweep_phase``, ``_ph_aggregate``, ``_ph_crop_targets``, ``run_ops``, ``_run_feature_screen``, ``_profile_genes``, ``_run_cluster``, ``_run_merge``, ``_options``, ``run_module_phase``, ``ops_defaults``, ``_aggregate_tvn_profiles``, ``_mitotic_index_outputs``, ``_rescue_left_out``, ``profile_cell_tables``, ``_read_clusters``.
 
 .. _setting-flow-ops_control_seed:
 
@@ -76776,7 +76779,7 @@ Read by ``ops_defaults``.
 ops_profile_include_biased_rescues
 ----------------------------------
 
-(bool) - Whether rescued seam cells flagged rescue_biased (see ops_rescue_bias_threshold) go into the guide and gene profiles of the aggregate phase (robust z and TVN) and the profile phase. Off by default: they keep their genotype calls and still count in n_cells (and mitotic_cells, mitotic_fraction, mitotic_index, cells_pooled), but no profile averages their biased features; the new column n_cells_profiled (and mitotic_fraction_profiled / mitotic_index_profiled) counts the cells a profile uses. Settings files saved before schema 1158 include them, as they ran. Item 1181. Alpha.
+(bool) - Whether rescued seam cells flagged rescue_biased (see ops_rescue_bias_threshold) go into the guide and gene profiles of the aggregate phase (robust z and TVN) and the profile phase. Off by default: they keep their genotype calls and still count in n_cells (and mitotic_cells, mitotic_fraction, mitotic_index, cells_pooled), but no profile averages their biased features; the new column n_cells_profiled (and mitotic_fraction_profiled / mitotic_index_profiled) counts the cells a profile uses; a guide or gene whose every cell is a biased rescue keeps its row with NaN features and profile_excluded_reason 'all_rescues_biased'. Settings files saved before schema 1158 include them, as they ran. Item 1181. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -76802,7 +76805,7 @@ ops_profile_include_biased_rescues
 |             :py:func:`~spacr.ops_tvn.profile_rescue_keep` **-- reads it**
 |         :py:func:`~spacr.ops_tvn.run_profile_phases`
 |             ``_profile_state``
-|                 :py:func:`~spacr.ops_tvn.profile_cell_tables`
+|                 :py:func:`~spacr.ops_tvn.profile_cell_tables` **-- reads it**
 |                     ``_rescue_left_out`` **-- reads it**
 |                         ``profile_rescue_keep`` **-- reads it**
 |                     ``partial(...)  [UNRESOLVED]``
@@ -76832,7 +76835,7 @@ ops_profile_include_biased_rescues
 |             ``profile_rescue_keep`` **-- reads it**
 |         ``run_profile_phases``
 |             ``_profile_state``
-|                 ``profile_cell_tables``
+|                 ``profile_cell_tables`` **-- reads it**
 |                     ``_rescue_left_out`` **-- reads it**
 |                         ``profile_rescue_keep`` **-- reads it**
 |                     ``partial(...)  [UNRESOLVED]``
@@ -76864,7 +76867,7 @@ ops_profile_include_biased_rescues
 |             ``profile_rescue_keep`` **-- reads it**
 |         ``run_profile_phases``
 |             ``_profile_state``
-|                 ``profile_cell_tables``
+|                 ``profile_cell_tables`` **-- reads it**
 |                     ``_rescue_left_out`` **-- reads it**
 |                         ``profile_rescue_keep`` **-- reads it**
 |                     ``partial(...)  [UNRESOLVED]``
@@ -76875,7 +76878,7 @@ ops_profile_include_biased_rescues
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_aggregate``, ``ops_defaults``, ``_rescue_left_out``, ``profile_rescue_keep``.
+Read by ``_ph_aggregate``, ``ops_defaults``, ``_rescue_left_out``, ``profile_cell_tables``, ``profile_rescue_keep``.
 
 .. _setting-flow-ops_profile_min_cells:
 
