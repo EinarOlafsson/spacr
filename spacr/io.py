@@ -310,9 +310,10 @@ def process_non_tif_non_2D_images(folder):
         
         if ext in ['.tif', '.tiff']:
             from .image_store import read_image
-            from .raw_integrity import strict_tiff_read
+            from .raw_integrity import refuse_zero_tail, strict_tiff_read
 
             image = strict_tiff_read(file_path, lambda: read_image(file_path))
+            refuse_zero_tail(file_path, image)
             return image, image.dtype
         
         elif ext in ['.png', '.jpg', '.jpeg']:
@@ -327,7 +328,10 @@ def process_non_tif_non_2D_images(folder):
         elif ext == '.nd2':
             with ND2Reader(file_path) as nd2:
                 image = np.array(nd2)
-                return image, image.dtype
+            from .raw_integrity import refuse_zero_tail
+
+            refuse_zero_tail(file_path, image)
+            return image, image.dtype
         
         else:
             raise ValueError(f"Unsupported file extension: {ext}")
@@ -1171,17 +1175,28 @@ def load_images_from_paths(images_by_key):
         that fail to load are skipped, recorded on a
         :class:`spacr.errors.RunLedger` and reported in a summary, so a short
         list is never mistaken for a complete one.
+    :raises spacr.raw_integrity.RawIntegrityError: when an image read ends
+        in an all-zero tail while holding data (item 1184), naming the file,
+        plane and rows. This refuses the run rather than skipping the file,
+        because a field would otherwise be built from its other planes.
     """
+    from .raw_integrity import refuse_zero_tail
+
     images_dict = {}
     ledger = RunLedger('load_images_from_paths')
 
     for key, paths in images_by_key.items():
         images_dict[key] = []
         for path in paths:
+            image = None
             with ledger.item(path, stage='load',
                              echo=f"Error loading image from {path}"):
                 with Image.open(_long_path(path)) as img:
-                    images_dict[key].append(np.array(img))
+                    image = np.array(img)
+            if image is None:
+                continue
+            refuse_zero_tail(path, image)
+            images_dict[key].append(image)
 
     ledger.finalize()
     return images_dict

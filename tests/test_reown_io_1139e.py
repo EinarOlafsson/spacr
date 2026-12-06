@@ -12,6 +12,14 @@ REGRESSION: the owner table and the counts of a dry run must equal what
 the implementation before item 1139e gave (``tests/data/reown_1139e``,
 written by ``tests/reown_1139e_cases.py`` on nightly ``c1e8619a9f``), as a
 frame and as parquet bytes from one writer, with and without read-ahead.
+
+Item 1181 added one column, ``rescue_biased``, and a count of the same name
+(in the dry-run counts and in the table's ``nearest_missed_rescue`` attrs)
+after these goldens were written. The column is checked against
+:func:`spacr.ops_tvn.rescue_biased` of the golden rows (no rescue here is
+clipped past the threshold, so it is False throughout) and the counts against
+the column; every other column, value, attr and count must still equal the
+golden unchanged, as a frame and as parquet bytes.
 """
 from __future__ import annotations
 
@@ -27,7 +35,7 @@ import pytest
 pytest.importorskip("scipy")
 pytest.importorskip("pyarrow")
 
-from spacr import ops_engine
+from spacr import ops_engine, ops_tvn
 from spacr.image_store import LabelCache
 from spacr.tabular import write_table
 from tests.reown_1139e_cases import CASES, owner_table
@@ -40,15 +48,20 @@ DATA = Path(__file__).parent / "data" / "reown_1139e"
 def test_the_owner_table_equals_the_implementation_before(tmp_path, name,
                                                           prefetch):
     table, result = owner_table(name, tmp_path / "run", prefetch=prefetch)
+    expected = pd.read_parquet(DATA / f"{name}.parquet")
+    biased = ops_tvn.rescue_biased(expected, {})
+    assert table["rescue_biased"].to_numpy(bool).tolist() == biased.tolist()
+    assert table.attrs["nearest_missed_rescue"].pop("rescue_biased") == int(biased.sum())
+    table = table.drop(columns="rescue_biased")
     table.to_parquet(tmp_path / "table.parquet")
     table = pd.read_parquet(tmp_path / "table.parquet")
-    expected = pd.read_parquet(DATA / f"{name}.parquet")
     pd.testing.assert_frame_equal(table, expected)
     write_table(table, str(tmp_path / "new.parquet"), canonicalise=False)
     write_table(expected, str(tmp_path / "old.parquet"), canonicalise=False)
     assert (tmp_path / "new.parquet").read_bytes() == (
         tmp_path / "old.parquet").read_bytes()
     well = {k: v for k, v in result["wells"][0].items() if k != "table"}
+    assert well.pop("rescue_biased") == int(biased.sum())
     assert json.loads(json.dumps(well, sort_keys=True, default=str)) == \
         json.loads((DATA / f"{name}.json").read_text())
 

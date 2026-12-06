@@ -1939,6 +1939,8 @@ RESCUE_BIAS_COLUMNS = ("owner_status", "rescue_clipped_fraction", "rescue_unclip
 def rescue_bias_threshold(settings: Mapping[str, Any]) -> float:
     """``ops_rescue_bias_threshold``, checked (item 1181); empty is :data:`RESCUE_BIAS_THRESHOLD`.
 
+    :param settings: the OPS settings.
+    :returns: the threshold, a fraction in [0, 1].
     :raises ValueError: for a value that is not a number in [0, 1].
     """
     value = settings.get("ops_rescue_bias_threshold")
@@ -1998,6 +2000,9 @@ def profile_rescue_keep(cells: pd.DataFrame, settings: Mapping[str, Any]) -> np.
     rescue columns and this keeps them all. Genotype calls, the funnel, the
     aggregate's cell table and every cell count keep the flagged cells.
 
+    :param cells: the cells, one row each, with the rescue columns where
+        the table has them.
+    :param settings: the OPS settings.
     :returns: a boolean array, True for the rows to profile.
     """
     if settings.get("ops_profile_include_biased_rescues"):
@@ -2020,7 +2025,7 @@ def _with_rows(table: pd.DataFrame, rows: pd.DataFrame, keys: List[str]) -> pd.D
     for name in rows.columns:
         if rows[name].isna().all() and pd.api.types.is_float_dtype(dtypes[name]):
             rows[name] = rows[name].astype(dtypes[name])
-    with warnings.catch_warnings():  # all-NA object columns: the table's dtype is kept either way
+    with warnings.catch_warnings():
         warnings.simplefilter("ignore", FutureWarning)
         out = pd.concat([table, rows], ignore_index=True)
     for name in ("n_cells", "n_cells_profiled", "mitotic_cells", "n_guides", "n_guides_profiled"):
@@ -2223,9 +2228,6 @@ def _profile_well(path: str, plate: str, well: str, features: Sequence[str], rec
         meta = pd.concat([meta, covariates], axis=1)
     x = cells[list(features)].astype(np.float32).replace([np.inf, -np.inf], np.nan)
     del cells
-    # Item 1181: the gap filter runs on every cell of the state, biased rescues
-    # included, so the counts do not depend on the exclusion; the biased rescues
-    # are left out after it, before the imputation.
     if x.isna().any().any():
         x = x.drop(columns=x.columns[x.isna().mean() >= 0.05].tolist())
         whole = (x.isna().sum(axis=1) / x.shape[1] < 0.01).to_numpy()

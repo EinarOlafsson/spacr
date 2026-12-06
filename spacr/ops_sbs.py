@@ -1898,6 +1898,13 @@ def _python_sum(owner: np.ndarray, values: np.ndarray, n: int) -> np.ndarray:
     return np.where((comp != 0) & np.isfinite(comp), total + comp, total)
 
 
+#: Whether a float32 scalar plus a Python float stays float32, as the loop
+#: vote's scalar arithmetic does under NumPy 2 (NEP 50). NumPy 1.x promotes
+#: it to float64, so there :func:`vote_matched_arrays` widens float32
+#: qualities first and adds up the same floats as the loop (item 1127).
+_SCALARS_STAY_FLOAT32 = (np.float32(1) + 1.0).dtype == np.float32
+
+
 def _quality_weights(q: np.ndarray, floor: float) -> np.ndarray:
     """``float(min(1.0, max(q, 0.0)) + floor)`` of the loop vote, for an array.
 
@@ -2041,7 +2048,7 @@ def vote_matched_arrays(objects: Sequence[int], targets: Sequence[str],
                          grouping=g, group_of=np.zeros(0, np.int64))
     group = g["group"]
     q = np.asarray(quality)
-    if q.dtype.kind != "f" or q.dtype == np.float16:
+    if q.dtype.kind != "f" or q.dtype == np.float16 or not _SCALARS_STAY_FLOAT32:
         q = q.astype(np.float64)
     q = q.reshape(-1)
     weight = (_quality_weights(q, float(weight_floor))

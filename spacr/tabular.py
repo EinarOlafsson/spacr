@@ -59,12 +59,19 @@ from __future__ import annotations
 import os
 import re
 import sqlite3
+import warnings
 from contextlib import contextmanager
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import pandas as pd
 
 from . import schema
+
+#: pyarrow 24 deprecates ``pyarrow.feather.write_feather``, which pandas
+#: before 3.0 calls from ``DataFrame.to_feather``; the file written is the
+#: same Feather V2 (Arrow IPC) file, so the warning is the installed stack's
+#: and is not shown for :func:`write_table`.
+_FEATHER_WRITER_DEPRECATION = r'pyarrow\.feather\.write_feather is deprecated'
 
 __all__ = [
     'TabularFormatError',
@@ -444,7 +451,9 @@ def write_table(frame: pd.DataFrame, path: Any, *,
     elif kind == 'parquet':
         frame.to_parquet(target, index=index, **kwargs)
     elif kind == 'feather':
-        frame.reset_index(drop=not index).to_feather(target, **kwargs)
+        with warnings.catch_warnings():
+            warnings.filterwarnings('ignore', message=_FEATHER_WRITER_DEPRECATION, category=FutureWarning)
+            frame.reset_index(drop=not index).to_feather(target, **kwargs)
     elif kind == 'excel':
         frame.to_excel(target, index=index, **kwargs)
     else:

@@ -214,3 +214,48 @@ def test_uninstall_starts_when_the_update_worker_is_already_gone(qtbot, monkeypa
     assert window._approve_uninstall_close == owner.approve_close
     owner.cancel()
     assert window._uninstall_coordinator is None
+
+
+
+
+def _an_unfinished_coordinator(window):
+    """``window``'s coordinator after a refused uninstall close: unfinished, its helper still armed."""
+    window.show()
+    owner = consent._UninstallCoordinator(window)
+    window._uninstall_coordinator = owner
+    window._approve_uninstall_close = owner.approve_close
+    owner.closing_for_uninstall = True
+    owner.handshake = handshake = Handshake()
+    owner.stopped.set()
+    window.close()
+    assert not owner.finished
+    return handshake
+
+
+def test_a_window_deleted_under_an_unfinished_coordinator_disarms_the_helper(qtbot):
+    """The window's ``destroyed`` still cancels the helper, though Qt deleted the child coordinator first."""
+    import shiboken6
+
+    window = Window()
+    handshake = _an_unfinished_coordinator(window)
+    with qtbot.captureExceptions() as raised:
+        shiboken6.delete(window)
+        qtbot.wait(1)
+    assert raised == [] and handshake.calls == ["cancel"]
+
+
+def test_a_collected_window_with_an_unfinished_coordinator_raises_nothing(qtbot):
+    """cired9: freeing such a window raises nothing into whatever runs then.
+
+    Qt deletes the child coordinator before the window emits ``destroyed``;
+    bound to the coordinator's own slot, PySide raised ``Slot
+    '_UninstallCoordinator::' not found`` into whichever test was running
+    when the garbage collector freed the window.
+    """
+    import gc
+
+    _an_unfinished_coordinator(Window())
+    with qtbot.captureExceptions() as raised:
+        gc.collect()
+        qtbot.wait(1)
+    assert raised == []

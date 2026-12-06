@@ -709,7 +709,16 @@ class _UninstallCoordinator(QObject):
     """Keep discovery, confirmation, preparation and approved shutdown in one cancellable GUI operation."""
 
     def __init__(self, window):
-        """Own the GUI state while background work and the copied helper remain disarmed."""
+        """Own the GUI state while background work and the copied helper remain disarmed.
+
+        The window's ``destroyed`` signal reaches :meth:`cancel` through a plain
+        callable, not the bound slot: the coordinator is the window's child, so
+        Qt deletes it before the window emits ``destroyed``, and PySide cannot
+        find a slot on a receiver already gone (it raised ``Slot
+        '_UninstallCoordinator::' not found`` into whatever ran next). The
+        callable still disarms the helper; :meth:`_finish` tolerates the dead
+        timer and progress dialog.
+        """
         super().__init__(window)
         import threading
 
@@ -731,7 +740,8 @@ class _UninstallCoordinator(QObject):
         self.timer = QTimer(self)
         self.timer.setInterval(250)
         self.timer.timeout.connect(self._poll)
-        window.destroyed.connect(self.cancel)
+        self._window_gone = lambda *_args: self.cancel()
+        window.destroyed.connect(self._window_gone)
 
     def start(self):
         """Discover installations and paths in a retained background worker."""
@@ -879,7 +889,7 @@ class _UninstallCoordinator(QObject):
         if self.worker is not None:
             return
         self.finished = True
-        self.window.destroyed.disconnect(self.cancel)
+        self.window.destroyed.disconnect(self._window_gone)
         self.progress.canceled.disconnect(self.cancel)
         if getattr(self.window, "_uninstall_coordinator", None) is self:
             self.window._uninstall_coordinator = None

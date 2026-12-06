@@ -1,0 +1,64 @@
+RAW TILES CUT SHORT INSIDE A FULL-SIZE FILE ARE REFUSED
+=======================================================
+
+Lifecycle: new
+Status: IMPLEMENTED on branch ws-1184 (from origin/nightly); not pushed.
+Priority: P1 (data integrity).
+Requested: 2026-12-06, plate A production audit.
+
+PROBLEM
+Three plate A production fields were built from truncated GFP tiles that pass
+every earlier check. The files are full size (140,188,994 bytes) and open
+cleanly with 8 pages, but the tail of one plane is all zeros (a pre-allocated copy
+cut short): A.B3 site 526 z0 rows 1042-2958; A.B2 site 154 z0 and z2 (22 % and
+83 % zero); A.B3 site 525 z1 (21 % zero). spacr.raw_integrity caught them only
+through the .lftp-pget-status marker; a partial copy without a marker passed.
+
+RULE
+A plane is cut short when it ends in at least max(16 rows, 1 % of its rows)
+rows that are all exactly zero AND some plane of the same file holds a
+non-zero pixel. A camera never writes a whole row of exact zeros (its offset
+keeps pixels above 0), even in a dark field; 16 rows / 1 % keeps a few black
+border rows of a cropped or shifted image from counting and is far below the
+smallest cut seen (21 % of a plane). A file zero everywhere is not refused
+(spacr check-raw lists it as a NOTE all_zero line).
+Footprint exemptions (2026-12-06 follow-up, after an e2e false positive): a
+plane with a zero tail is refused only when fewer than max(16, 1 %) of its
+COLUMNS are all zero, so the zero area is row-shaped as a cut leaves it; and
+two or more planes that share one identical zero-row and zero-column pattern
+are not refused (a cut or hole is one run of bytes and never repeats in every
+plane). A plane zero everywhere still fails when another plane has data.
+Known limit: a single-plane well-edge tile whose footprint edge is a
+full-width horizontal line (zero rows, no zero columns) would still be
+refused; a cut tile whose imaged area also has 16+ zero columns is missed.
+
+WHERE
+- spacr.raw_integrity: zero_tail_threshold, zero_tails_in_array,
+  refuse_zero_tail (pixels already read), scan_zero_tails (streamed one page
+  at a time through spacr.tiff_io.iter_page_arrays, cached per file by size
+  and mtime), deep_problems (one pass: read check + zero tail; used by
+  check_raw_files(deep=True), problem kind "zero_tail").
+- OPS: ops_engine._load_tiff (every per-field raw read) refuses the tile; the
+  field is left out as raw_read_error through _guarded_field_read (item 1117).
+  ops_run_infra field raw state (deep check) reports it.
+- Make Masks: io.load_images_from_paths (raw ingest and channel sorting) and
+  io.load_image (TIFF and ND2 conversion) refuse the run, naming the tile.
+- Measure reads the stacks Make Masks writes, not raw tiles; it is covered upstream.
+- spacr check-raw <folder> [--recursive] [--jobs N] [--report out.csv]
+  (spacr and python -m spacr): one BAD line per bad tile, CSV report, exit 1
+  when any tile is bad. TIFF/OME-TIFF/BigTIFF only; ND2 has no cheap per-page
+  read here and is checked when a reader holds its pixels.
+
+TEST
+tests/test_raw_zero_tail_1184.py (deep check, OPS reader, Make Masks reader,
+CLI with --jobs 1 and 2, dark tile, all-zero tile, tail of 15 vs 16 rows,
+marker case, cache, planar samples, axes).
+
+2026-12-06: e2e false positive. Funk 2022 well-edge sites 1255 and 1264 (2960x2960,
+4 pages) are zero-filled outside the imaged footprint: 1,760 zero rows (last 808
+a tail) AND 1,760 zero columns, identical in every plane. OPS dropped 2 of 3
+fields. Rule now needs a row-shaped zero area (column check) and exempts a
+pattern shared by every plane. spacr check-raw over example_data/ops_e2e: 0 BAD,
+3 NOTE all_zero (Site-1280). Tests: zeroed corner (same and differing per
+plane), identical full-width tail, sub-threshold zero columns, footprint tile
+with later zero planes, real Funk sites 1255/1264/1280 (skipped without data).

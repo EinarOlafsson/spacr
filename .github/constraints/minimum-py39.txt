@@ -145,6 +145,10 @@ tables==3.9.0
 fastremap==1.14.1
 tqdm==4.65.0
 requests==2.28.0
+# requests 2.28.0 accepts chardet 3.0.2 to 5.x only; unpinned, pip picked
+# chardet 7.7.0 and every import of requests warned on stderr
+# (RequestsDependencyWarning; tests/test_python314_optional_native.py, cired9).
+chardet==5.2.0
 paramiko==3.5
 joblib==1.4.2
 cloudpickle==3.1.2

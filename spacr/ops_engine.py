@@ -801,10 +801,12 @@ def _load_tiff(path: str) -> Tuple[np.ndarray, str]:
 
     A ``tifffile`` warning (invalid page offset, invalid metadata) is an
     error here, naming the file (item 1140): a truncated download must fail
-    its field, never be segmented as a partial image.
+    its field, never be segmented as a partial image. So is a plane whose
+    last rows are all zero while the file holds data (item 1184): a copy cut
+    short inside a pre-allocated, full-size file.
     """
     import tifffile
-    from .raw_integrity import strict_tiff_read
+    from .raw_integrity import refuse_zero_tail, strict_tiff_read
 
     def _read():
         """Open the TIFF and return its first series as ``(array, axes)``."""
@@ -813,7 +815,9 @@ def _load_tiff(path: str) -> Tuple[np.ndarray, str]:
             return (np.asarray(series.asarray()),
                     str(getattr(series, "axes", "") or ""))
 
-    return strict_tiff_read(path, _read)
+    array, axes = strict_tiff_read(path, _read)
+    refuse_zero_tail(path, array, axes)
+    return array, axes
 
 
 def _refuse_bad_raw_tiles(index: Mapping[str, Any], wells: Sequence[str],
@@ -11541,14 +11545,12 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
     profiled = profile_rescue_keep(cells, settings)
     biased_excluded = int((keep & ~profiled).sum())
     pooled_all = keep
-    # Item 1181: count columns over every pooled cell, profiles over these.
     excluded = (pd.DataFrame({
         "guide": cells["sgRNA"].to_numpy(), "gene": cells["gene"].to_numpy(),
         "mitotic": cells["mitotic"].astype(bool).to_numpy()})[keep & ~profiled]
         if "rescue_biased" in cells.columns
         and not settings.get("ops_profile_include_biased_rescues") else None)
     keep = keep & profiled
-    # The robust z reference: the control cells a profile may use (item 1181).
     reference = control if profiled.all() else control & profiled
     boot = int(_setting_number(settings.get("ops_bootstrap"),
                                "ops_bootstrap", 0))
@@ -11631,8 +11633,6 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         control_prefix.lower())
     null_parameters = None
     if tested:
-        # The null draws as many cells as each guide's profile averages
-        # (item 1181: n_cells_profiled, when biased rescues are left out).
         sized = (guides.assign(n_cells=guides["n_cells_profiled"])
                  if "n_cells_profiled" in guides else guides)
         pvalues = bootstrap_gene_pvalues(

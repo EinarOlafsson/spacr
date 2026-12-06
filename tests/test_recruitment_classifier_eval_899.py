@@ -125,6 +125,26 @@ def _project(tmp_path, labels, features):
     return str(src), str(path)
 
 
+def _bins_by_weighted_percentiles():
+    """Whether this scikit-learn bins histogram-boosting features with the sample weights.
+
+    Newer scikit-learn (seen in 1.9.0) places the bin edges at weighted
+    'averaged_inverted_cdf' percentiles, so class_weight='balanced' moves
+    them; 1.5 to 1.7 (seen in 1.7.2) use unweighted midpoint percentiles.
+    """
+    import inspect
+
+    from sklearn.ensemble._hist_gradient_boosting import binning
+
+    return 'sample_weight' in inspect.signature(binning._find_binning_thresholds).parameters
+
+
+@pytest.mark.skipif(not _bins_by_weighted_percentiles(),
+                    reason='the pinned plate77 numbers are the reference script run with '
+                           'weighted histogram binning; this scikit-learn bins at unweighted '
+                           'midpoints, so the script itself gives other numbers here (0.878, '
+                           'not 0.874). The version-independent check against the restated '
+                           'algorithm is test_model_and_controls_equal_the_reference_algorithm.')
 def test_the_plate77_settings_run_reproduces_the_reference_script(tmp_path):
     selection = pd.read_csv(os.path.join(DATA, 'gbp_plate77_features.csv'))
     labels = selection[['file_name', 'annotate']].assign(
