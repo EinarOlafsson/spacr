@@ -1131,11 +1131,6 @@ class JobQueueScreen(QWidget):
 BatchScreen = JobQueueScreen
 
 
-def _split_list(text: str) -> List[str]:
-    """Split a comma-separated input box into stripped, non-empty parts."""
-    return [part.strip() for part in str(text or "").split(",") if part.strip()]
-
-
 class _JobEditor:
     """Saves the edits made on one module screen to one Job queue job.
 
