@@ -37,6 +37,24 @@ def setup_namespace(monkeypatch):
     return namespace
 
 
+def _run_untraced(path):
+    """``runpy.run_path(path)`` with any line tracer suspended.
+
+    Under coverage's tracer, Python 3.12 runs a 35,000-line catalog in about
+    35 s instead of 0.3 s, even when the file is outside the measured source:
+    the cost comes from the interpreter's line instrumentation, not from
+    coverage recording lines. Eighteen runs passed the 300 s test timeout in
+    the Coverage job (cired8). The catalogs hold only literals, and the
+    namespaces are compared, not measured.
+    """
+    tracer = sys.gettrace()
+    sys.settrace(None)
+    try:
+        return runpy.run_path(str(path))
+    finally:
+        sys.settrace(tracer)
+
+
 def _runtime_ast(source):
     tree = ast.parse(source)
     tree.body = [node for node in tree.body if not (
@@ -77,8 +95,8 @@ def test_staged_projection_preserves_hardlinked_sources_and_runtime_data(
         local_source = link_sources / source.name
         assert local_source.read_bytes() == original
         assert staged.stat().st_ino != local_source.stat().st_ino
-        namespace = runpy.run_path(str(staged))
-        original_namespace = runpy.run_path(str(source))
+        namespace = _run_untraced(staged)
+        original_namespace = _run_untraced(source)
         assert not FIELDS.intersection(namespace)
         assert namespace["SOURCE_HASHES"] == original_namespace["SOURCE_HASHES"]
         assert {k: v for k, v in namespace.items() if k.isupper()} == {

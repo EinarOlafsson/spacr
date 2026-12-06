@@ -319,10 +319,10 @@ def test_the_real_interleaving_follows_pytests_fixture_matching_model(
     The two models give opposite answers and the test asserts the one it
     is running under rather than the one the fault was first found on:
 
-    * pytest 8.x matches ``FixtureDef.baseid`` against ancestor nodeids,
+    * pytest 8.x and 9.0.x match ``FixtureDef.baseid`` against ancestor nodeids,
       so the fixtures remain visible despite the duplicate node and the
       collection completes;
-    * pytest 9 resolves against the collected node, so the duplicate
+    * pytest 9.1 resolves against the collected node, so the duplicate
       hides them and collection stops with the ordering cause named.
 
     The child fixture restores raw recollection even when pytest itself

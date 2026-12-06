@@ -11313,6 +11313,24 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
     settings schema 1157, run the legacy engine
     (``ops_tvn_engine`` ``'legacy'``) and replay their old numbers.
 
+    BIASED SEAM RESCUES (item 1181): every cell gets ``rescue_biased``
+    (:func:`spacr.ops_tvn.rescue_biased`: a rescued cell whose
+    ``rescue_clipped_fraction`` is above ``ops_rescue_bias_threshold``), and
+    the cell table keeps it. Such cells stay in the genotype calls, the
+    funnel, the cell table and ``cells_in_design``, but no guide or gene
+    profile (robust z and TVN) uses them, nor the robust z control
+    reference, unless ``ops_profile_include_biased_rescues`` is on
+    (:func:`spacr.ops_tvn.profile_rescue_keep`; files stamped before
+    settings schema 1158 include them). The counts never drop with them
+    (:func:`spacr.ops_tvn.profiled_counts`): ``n_cells``, ``mitotic_cells``,
+    ``mitotic_fraction`` and ``mitotic_index`` still count every pooled
+    genotyped cell, and the guide and gene tables (robust z and TVN) of a
+    run with ownership provenance gain ``n_cells_profiled`` and
+    ``mitotic_fraction_profiled`` / ``mitotic_index_profiled``, the cells
+    the profile averages. The report's ``cells_pooled`` counts every pooled
+    cell, ``cells_profiled`` those profiled and ``rescue_biased_excluded``
+    the difference.
+
     ``ops_aggregate_level='cells'`` makes a gene the median of all of its
     cells, as Brieflow does, instead of the median of its guides.
     ``ops_nt_rows`` makes the non-targeting guides rows of the gene tables:
@@ -11489,7 +11507,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
             cells, destination, pooled, settings)
         funnel.count("one_copy_per_cell", cells)
         cells = _ph_with_owner_provenance(cells, destination, pooled,
-                                          settings)
+                                          settings, flag_bias=True)
     nonfinite_dropped: Optional[int] = None
     if bool(settings.get("ops_drop_nonfinite_rows", False)):
         bad_count = np.zeros(len(cells), np.int64)
@@ -11523,6 +11541,19 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
     interphase = bool(settings.get("ops_pool_interphase", False))
     keep = (~cells["mitotic"].astype(bool)).to_numpy() if interphase else \
         np.ones(len(cells), bool)
+    from .ops_tvn import profile_rescue_keep, profiled_counts
+    profiled = profile_rescue_keep(cells, settings)
+    biased_excluded = int((keep & ~profiled).sum())
+    pooled_all = keep
+    # Item 1181: count columns over every pooled cell, profiles over these.
+    excluded = (pd.DataFrame({
+        "guide": cells["sgRNA"].to_numpy(), "gene": cells["gene"].to_numpy(),
+        "mitotic": cells["mitotic"].astype(bool).to_numpy()})[keep & ~profiled]
+        if "rescue_biased" in cells.columns
+        and not settings.get("ops_profile_include_biased_rescues") else None)
+    keep = keep & profiled
+    # The robust z reference: the control cells a profile may use (item 1181).
+    reference = control if profiled.all() else control & profiled
     boot = int(_setting_number(settings.get("ops_bootstrap"),
                                "ops_bootstrap", 0))
     null = str(settings.get("ops_pvalue_null") or "calibrated").strip().lower()
@@ -11573,7 +11604,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         if anchor:
             frame[anchor[0]] = 0.0
         normalised = robust_z_to_controls(frame, [*block, *anchor],
-                                          control=control)[block]
+                                          control=reference)[block]
         del frame
         if feature_qc and control.any():
             for feature in block:
@@ -11593,6 +11624,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         del values, normalised, scored
     guides = pd.concat(guide_parts, axis=1)
     genes = pd.concat(gene_parts, axis=1)
+    guides, genes = profiled_counts(guides, genes, excluded)
     genes = genes[genes["gene"] != "nontargeting_drop"].reset_index(drop=True)
     dropped = [row["feature"] for row in degenerate]
     if dropped:
@@ -11603,9 +11635,13 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         control_prefix.lower())
     null_parameters = None
     if tested:
+        # The null draws as many cells as each guide's profile averages
+        # (item 1181: n_cells_profiled, when biased rescues are left out).
+        sized = (guides.assign(n_cells=guides["n_cells_profiled"])
+                 if "n_cells_profiled" in guides else guides)
         pvalues = bootstrap_gene_pvalues(
-            control_values, guides[~is_control], tested, n_boot=boot,
-            null=null, control_guides=guides[is_control])
+            control_values, sized[~is_control], tested, n_boot=boot,
+            null=null, control_guides=sized[is_control])
         null_parameters = pvalues.attrs.get("null")
         if "gene" in pvalues.columns:
             genes = genes.merge(pvalues, on="gene", how="left")
@@ -11622,7 +11658,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         target = _ph_output_table("cells", plate, tag)
         kept = cells[["well", "site", "label", "object_id", "mapped_guide",
                       "sgRNA", "gene", "mitotic",
-                      *[c for c in _PH_OWNER_PROVENANCE
+                      *[c for c in (*_PH_OWNER_PROVENANCE, "rescue_biased")
                         if c in cells.columns], "call_source"]].copy()
         kept.insert(0, "plate", plate)
         kept["mitotic"] = kept["mitotic"].astype(bool)
@@ -11676,6 +11712,8 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
             control.to_numpy(), features, tvn_settings, _ph_read_columns,
             fit=fit)
         tvn_report["profile_recipe"] = tvn_settings["ops_profile_recipe"]
+        tvn_guides, tvn_genes = profiled_counts(tvn_guides, tvn_genes,
+                                                    excluded)
         tvn_genes = tvn_genes[tvn_genes["gene"] != "nontargeting_drop"
                               ].reset_index(drop=True)
         if wants_profiles:
@@ -11729,7 +11767,9 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         "dropped_fields": field_report,
         "dropped_nonfinite_rows": nonfinite_dropped,
         "cross_field": cross_field_report,
-        "cells_pooled": int(keep.sum()),
+        "cells_pooled": int(pooled_all.sum()),
+        "cells_profiled": int(keep.sum()),
+        "rescue_biased_excluded": biased_excluded,
         "pooled": "interphase" if interphase else "all",
         "genotype_table": str(genotype_path) if genotype_path else None,
         "control_cells": int(control.sum()),
@@ -12496,7 +12536,8 @@ def _ph_owner_provenance_fields():
 
 
 def _ph_owner_provenance(destination: str, wells: Sequence[str],
-                         settings: Mapping[str, Any]):
+                         settings: Mapping[str, Any],
+                         unclipped: bool = False):
     """The ownership provenance of every listed copy of ``wells``, or None.
 
     :param destination: the run folder.
@@ -12504,6 +12545,9 @@ def _ph_owner_provenance(destination: str, wells: Sequence[str],
     :param settings: the OPS settings; None is returned when the readers do
         not read the cross-field ownership table
         (:func:`_ph_uses_cross_field_table`).
+    :param unclipped: also return the boolean ``rescue_unclipped`` (False
+        where the table lacks it), which :func:`spacr.ops_tvn.rescue_biased`
+        reads (item 1181).
     :returns: ``well``, ``site``, ``label`` and :data:`_PH_OWNER_PROVENANCE`
         (null where the table lacks a column) in the dtypes of
         :func:`_ph_owner_provenance_fields`, one row per copy; None when no
@@ -12521,7 +12565,9 @@ def _ph_owner_provenance(destination: str, wells: Sequence[str],
             continue
         names = set(pq.ParquetFile(path).schema_arrow.names)
         frame = pd.read_parquet(path, columns=["site", "label", *[
-            c for c in _PH_OWNER_PROVENANCE if c in names]])
+            c for c in (*_PH_OWNER_PROVENANCE, *(
+                ("rescue_unclipped",) if unclipped else ()))
+            if c in names]])
         frame.insert(0, "well", well)
         parts.append(frame)
     if not parts:
@@ -12544,23 +12590,32 @@ def _ph_owner_provenance(destination: str, wells: Sequence[str],
     out["rescue_clipped_fraction"] = pd.to_numeric(
         frame["rescue_clipped_fraction"] if "rescue_clipped_fraction" in frame
         else absent, errors="coerce").to_numpy(np.float32)
+    if unclipped:
+        out["rescue_unclipped"] = (
+            frame["rescue_unclipped"].fillna(False).astype(bool).to_numpy()
+            if "rescue_unclipped" in frame else np.zeros(len(frame), bool))
     return out
 
 
 def _ph_with_owner_provenance(cells, destination: str,
                               wells: Sequence[str],
-                              settings: Mapping[str, Any]):
+                              settings: Mapping[str, Any],
+                              flag_bias: bool = False):
     """``cells`` (``well``, ``site``, ``label``, ...) with the ownership provenance joined (item 1139h).
 
     The merge links and the aggregate's cells carry it this way. ``cells``
     is returned unchanged when there is no ownership table to read
     (:func:`_ph_owner_provenance`); a copy the table does not list gets
-    nulls.
+    nulls. With ``flag_bias`` (the aggregate phase, item 1181) the cells
+    also get ``rescue_unclipped`` and ``rescue_biased``
+    (:func:`spacr.ops_tvn.rescue_biased`, ``ops_rescue_bias_threshold``).
     """
-    provenance = _ph_owner_provenance(destination, wells, settings)
+    provenance = _ph_owner_provenance(destination, wells, settings,
+                                      unclipped=flag_bias)
     if provenance is None or cells is None:
         return cells
-    cells = cells.drop(columns=[c for c in _PH_OWNER_PROVENANCE
+    extra = ("rescue_unclipped", "rescue_biased") if flag_bias else ()
+    cells = cells.drop(columns=[c for c in (*_PH_OWNER_PROVENANCE, *extra)
                                 if c in cells.columns])
     keys = cells[["well", "site", "label"]].astype(
         {"well": str, "site": np.int64, "label": np.int64})
@@ -12570,6 +12625,12 @@ def _ph_with_owner_provenance(cells, destination: str,
     for name in _PH_OWNER_PROVENANCE:
         out[name] = found[name].to_numpy() if name == "owner_status" or (
             name == "rescue_clipped_fraction") else found[name].array
+    if flag_bias:
+        from .ops_tvn import rescue_biased
+
+        out["rescue_unclipped"] = found["rescue_unclipped"].fillna(
+            False).astype(bool).to_numpy()
+        out["rescue_biased"] = rescue_biased(found, settings)
     return out
 
 
@@ -15583,7 +15644,7 @@ def _ph_cross_field_table(cells, plate: str, well: str, rule: str):
                             "nucleus_touches_field_edge",
                             "rescue_source_field", "rescue_source_label",
                             "rescue_failed", "rescue_clipped_fraction",
-                            "rescue_unclipped") if c in cells]
+                            "rescue_unclipped", "rescue_biased") if c in cells]
     cells = cells[columns]
     cells.insert(0, "well", well)
     cells.insert(0, "plate", plate)
@@ -16296,6 +16357,10 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     pixel of a cell the nearest field owns nor of an earlier rescue, and is
     otherwise left missed with ``rescue_failed`` ``'clipped_rescue'``.
     ``counts`` gains ``clipped_rescue`` and ``rescued_unclipped``.
+    Item 1181: every copy also gets ``rescue_biased``
+    (:func:`spacr.ops_tvn.rescue_biased`, ``ops_rescue_bias_threshold``),
+    written to the ownership table; ``counts["rescue_biased"]`` counts
+    the flagged physical cells. The flag demotes nothing.
 
     Writes (not on a dry run) ``<well>/phenotype_rescue/site-<n>.npz``
     (:func:`_ph_rescue_path`), the rescued cells' features to the small
@@ -16355,6 +16420,7 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     cells["rescue_failed"] = pd.Series([None] * len(cells), dtype=object)
     cells["rescue_clipped_fraction"] = np.nan
     cells["rescue_unclipped"] = False
+    cells["rescue_biased"] = False
     missed = cells[cells["owner_status"].eq("nearest_missed")
                    & cells["is_owner"].astype(bool)]
     counts["nearest_missed_before"] = int(missed["component"].nunique())
@@ -16715,6 +16781,10 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
         counts["split_in_source"] = int(first["owner_status"].eq(
             "split_in_source").sum())
         counts["split_pieces_fixed"] = fixed
+    from .ops_tvn import rescue_biased
+    cells["rescue_biased"] = rescue_biased(cells, settings)
+    counts["rescue_biased"] = int(cells.loc[cells["rescue_biased"],
+                                            "component"].nunique())
     still = cells[cells["owner_status"].eq("nearest_missed")].drop_duplicates(
         "component")
     counts["still_missed"] = int(len(still))

@@ -1607,6 +1607,10 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # NEW SETTING, not a regrouping (item 1139g/h decision c, no schema row:
     # its default None demotes nothing): the clip cut of a seam rescue.
     "ops_rescue_max_clipped",
+    # NEW SETTINGS, not a regrouping (item 1181, settings version 1158): the
+    # clipped fraction that flags a rescue rescue_biased, and whether biased
+    # rescues go into the profiles (off; files stamped before keep them).
+    "ops_rescue_bias_threshold", "ops_profile_include_biased_rescues",
     # NEW SETTINGS, not a regrouping (item 541, 2026-09-26): Measure's
     # confluency switch, its source, channel, texture window and monolayer
     # QC cut, under their own "Confluency α" heading.

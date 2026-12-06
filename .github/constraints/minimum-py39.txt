@@ -31,7 +31,10 @@
 # Floor raised by item 1160 (the last floor-only failures; Pillow stays at 10.2.0,
 # the crop tests allow Pillow < 13 its resampling difference): duckdb
 # 1.5.0 (1.3.0 to 1.4.5 raise "Contents of view were altered" when the
-# annotator re-describes a labelled store view).
+# annotator re-describes a labelled store view). Raised to 1.5.1 by item
+# 1180b: duckdb 1.5.0 alone commits about 80 % of the machine's RAM of
+# address space per live database, so four cached SQL sessions on a 16 GB
+# runner committed 52 GB and every later fork failed with Errno 12.
 #
 # This file is what makes setup.py's lower bounds real. A floor nothing
 # installs is a promise nothing keeps, so the "Minimum dependencies" job in
@@ -201,7 +204,7 @@ aiohttp==3.8.2
 anndata==0.10
 botocore==1.29.76
 catboost==1.2
-duckdb==1.5.0
+duckdb==1.5.1
 faiss-cpu==1.7.4
 fsspec==2023.5.0
 gcsfs==2023.5.0

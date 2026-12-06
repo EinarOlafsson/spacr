@@ -2478,12 +2478,15 @@ def directories_collected_twice(items, parse_nodes=None):
 #: that directory is collected twice.
 #:
 #: THE TWO MODELS DIFFER AND THE MESSAGE HAS TO SAY WHICH ONE IT IS IN.
-#: pytest 8.x matches ``FixtureDef.baseid`` against ancestor nodeids, so the
-#: duplicate node is a violated invariant that does NOT by itself hide
-#: anything. pytest 9 resolves against the collected node, so the duplicate
-#: IS the disappearance. Telling a reader the wrong one sends them looking
-#: for a second fault that is not there -- or past the only one that is.
-DUPLICATE_NODE_HIDES_FIXTURES = pytest.version_tuple[0] >= 9
+#: pytest 8.x and 9.0.x match ``FixtureDef.baseid`` against ancestor nodeids
+#: (``FixtureManager._matchfactories``), so the duplicate node is a violated
+#: invariant that does NOT by itself hide anything. pytest 9.1 resolves
+#: against the collected node (``fixturedef.node in parent_nodes``), so the
+#: duplicate IS the disappearance. Telling a reader the wrong one sends them
+#: looking for a second fault that is not there -- or past the only one that
+#: is. The boundary is 9.1, read off the 9.0.0, 9.0.3 and 9.1.0 sources
+#: (cired8: the floor job's pytest 9.0.0 was taken for the node model).
+DUPLICATE_NODE_HIDES_FIXTURES = pytest.version_tuple[:2] >= (9, 1)
 
 _ORDERING_MODEL = (
     "On this pytest ({version}) a duplicated directory node IS the cause: "

@@ -1144,10 +1144,12 @@ _WRITE_TARGET = __import__('re').compile(
 
 _SESSIONS: Dict[tuple, Any] = {}
 #: Most projects whose SQL session stays cached (item 1180). Each session holds
-#: a DuckDB database, and each database reserves about 160 worker threads of
-#: address space (about 11 GB of virtual size on a 32-core box); an unbounded
-#: cache made a long process grow past what the default overcommit check lets
-#: it fork with.
+#: a live DuckDB database, and each database reserves address space for its
+#: worker threads (about 3 GB of virtual size, 1.2 GB committed, on duckdb 2.0
+#: with 32 cores); an unbounded cache made a long process grow past what the
+#: default overcommit check lets it fork with. duckdb 1.5.0 committed about 80 %
+#: of the machine's RAM per live database, which no cache size bounds, so the
+#: floor is 1.5.1 (item 1180b).
 SESSION_CACHE_LIMIT = 4
 _SESSION_LOCK = __import__('threading').RLock()
 
