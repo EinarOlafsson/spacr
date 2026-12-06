@@ -76776,7 +76776,7 @@ Read by ``ops_defaults``.
 ops_profile_include_biased_rescues
 ----------------------------------
 
-(bool) - Whether rescued seam cells flagged rescue_biased (see ops_rescue_bias_threshold) go into the guide and gene profiles of the aggregate phase (robust z and TVN) and the profile phase. Off by default: they still count as cells and keep their genotype calls, but no profile averages their biased features. Settings files saved before schema 1158 include them, as they ran. Item 1181. Alpha.
+(bool) - Whether rescued seam cells flagged rescue_biased (see ops_rescue_bias_threshold) go into the guide and gene profiles of the aggregate phase (robust z and TVN) and the profile phase. Off by default: they keep their genotype calls and still count in n_cells (and mitotic_cells, mitotic_fraction, mitotic_index, cells_pooled), but no profile averages their biased features; the new column n_cells_profiled (and mitotic_fraction_profiled / mitotic_index_profiled) counts the cells a profile uses. Settings files saved before schema 1158 include them, as they ran. Item 1181. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -76798,8 +76798,18 @@ ops_profile_include_biased_rescues
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_aggregate``
+|         ``_ph_aggregate`` **-- reads it**
 |             :py:func:`~spacr.ops_tvn.profile_rescue_keep` **-- reads it**
+|         :py:func:`~spacr.ops_tvn.run_profile_phases`
+|             ``_profile_state``
+|                 :py:func:`~spacr.ops_tvn.profile_cell_tables`
+|                     ``_rescue_left_out`` **-- reads it**
+|                         ``profile_rescue_keep`` **-- reads it**
+|                     ``partial(...)  [UNRESOLVED]``
+|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
+|                 ``specificity_metrics(...)  [UNRESOLVED]``
+|             ``dict(...)  [UNRESOLVED]``
+|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -76818,8 +76828,18 @@ ops_profile_include_biased_rescues
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_aggregate``
+|         ``_ph_aggregate`` **-- reads it**
 |             ``profile_rescue_keep`` **-- reads it**
+|         ``run_profile_phases``
+|             ``_profile_state``
+|                 ``profile_cell_tables``
+|                     ``_rescue_left_out`` **-- reads it**
+|                         ``profile_rescue_keep`` **-- reads it**
+|                     ``partial(...)  [UNRESOLVED]``
+|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
+|                 ``specificity_metrics(...)  [UNRESOLVED]``
+|             ``dict(...)  [UNRESOLVED]``
+|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_stream_keep``
@@ -76840,12 +76860,22 @@ ops_profile_include_biased_rescues
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_aggregate``
+|         ``_ph_aggregate`` **-- reads it**
 |             ``profile_rescue_keep`` **-- reads it**
+|         ``run_profile_phases``
+|             ``_profile_state``
+|                 ``profile_cell_tables``
+|                     ``_rescue_left_out`` **-- reads it**
+|                         ``profile_rescue_keep`` **-- reads it**
+|                     ``partial(...)  [UNRESOLVED]``
+|                 ``evaluate_gene_profiles(...)  [UNRESOLVED]``
+|                 ``specificity_metrics(...)  [UNRESOLVED]``
+|             ``dict(...)  [UNRESOLVED]``
+|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``ops_defaults``, ``profile_rescue_keep``.
+Read by ``_ph_aggregate``, ``ops_defaults``, ``_rescue_left_out``, ``profile_rescue_keep``.
 
 .. _setting-flow-ops_profile_min_cells:
 

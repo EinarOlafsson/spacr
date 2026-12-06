@@ -4960,6 +4960,7 @@ API_ENTRIES = (
     ('spacr.ops_tvn.profile_recipe', 'A profile recipe with its defaults filled in and checked.'),
     ('spacr.ops_tvn.profile_recipe_name', 'The named recipe an ``ops_profile_recipe`` value selects, or None for a mapping.'),
     ('spacr.ops_tvn.profile_rescue_keep', 'THE profile-aggregation filter of biased rescues (item 1181): which rows a profile may use.'),
+    ('spacr.ops_tvn.profiled_counts', 'Guide and gene tables whose counts include the biased rescues (item 1181).'),
     ('spacr.ops_tvn.regress_nuisance', 'Remove the linear part of per-cell nuisance covariates from the features, in place.'),
     ('spacr.ops_tvn.rescue_bias_threshold', '``ops_rescue_bias_threshold``, checked (item 1181); empty is :data:`RESCUE_BIAS_THRESHOLD`.'),
     ('spacr.ops_tvn.rescue_biased', 'THE ``rescue_biased`` flag of every row (item 1181): a rescue whose clipped mask biases its features.'),

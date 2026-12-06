@@ -4063,8 +4063,11 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(bool) - Whether rescued seam cells flagged rescue_biased (see "
         "ops_rescue_bias_threshold) go into the guide and gene profiles of the "
         "aggregate phase (robust z and TVN) and the profile phase. Off by "
-        "default: they still count as cells and keep their genotype calls, "
-        "but no profile averages their biased features. Settings files saved "
+        "default: they keep their genotype calls and still count in n_cells "
+        "(and mitotic_cells, mitotic_fraction, mitotic_index, cells_pooled), "
+        "but no profile averages their biased features; the new column "
+        "n_cells_profiled (and mitotic_fraction_profiled / "
+        "mitotic_index_profiled) counts the cells a profile uses. Settings files saved "
         "before schema 1158 include them, as they ran. Item 1181. Alpha.",
     "ops_owner_link_inherit":
         "(str) - Which sequencing nucleus the owner copy of a cell gets. "

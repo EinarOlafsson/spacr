@@ -2726,6 +2726,7 @@ SETTING_API_TARGETS_BY_MODULE = {
     'ops_profile_essential_axis_min_rho': {'spacr.ops_engine': ('', False)},
     'ops_profile_g1_sg2_split_log2': {'spacr.ops_engine': ('', False)},
     'ops_profile_generic_axes': {'spacr.ops_engine': ('', False)},
+    'ops_profile_include_biased_rescues': {'spacr.ops_engine': ('', False)},
     'ops_profile_normalisation': {'spacr.ops_engine': ('', False)},
     'ops_profile_responder_alpha': {'spacr.ops_engine': ('', False)},
     'ops_profile_shrinkage': {'spacr.ops_engine': ('', False)},

@@ -11317,8 +11317,15 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
     profile (robust z and TVN) uses them, nor the robust z control
     reference, unless ``ops_profile_include_biased_rescues`` is on
     (:func:`spacr.ops_tvn.profile_rescue_keep`; files stamped before
-    settings schema 1158 include them). The report's
-    ``rescue_biased_excluded`` counts the pooled cells left out.
+    settings schema 1158 include them). The counts never drop with them
+    (:func:`spacr.ops_tvn.profiled_counts`): ``n_cells``, ``mitotic_cells``,
+    ``mitotic_fraction`` and ``mitotic_index`` still count every pooled
+    genotyped cell, and the guide and gene tables (robust z and TVN) of a
+    run with ownership provenance gain ``n_cells_profiled`` and
+    ``mitotic_fraction_profiled`` / ``mitotic_index_profiled``, the cells
+    the profile averages. The report's ``cells_pooled`` counts every pooled
+    cell, ``cells_profiled`` those profiled and ``rescue_biased_excluded``
+    the difference.
 
     ``ops_aggregate_level='cells'`` makes a gene the median of all of its
     cells, as Brieflow does, instead of the median of its guides.
@@ -11530,9 +11537,16 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
     interphase = bool(settings.get("ops_pool_interphase", False))
     keep = (~cells["mitotic"].astype(bool)).to_numpy() if interphase else \
         np.ones(len(cells), bool)
-    from .ops_tvn import profile_rescue_keep
+    from .ops_tvn import profile_rescue_keep, profiled_counts
     profiled = profile_rescue_keep(cells, settings)
     biased_excluded = int((keep & ~profiled).sum())
+    pooled_all = keep
+    # Item 1181: count columns over every pooled cell, profiles over these.
+    excluded = (pd.DataFrame({
+        "guide": cells["sgRNA"].to_numpy(),
+        "mitotic": cells["mitotic"].astype(bool).to_numpy()})[keep & ~profiled]
+        if "rescue_biased" in cells.columns
+        and not settings.get("ops_profile_include_biased_rescues") else None)
     keep = keep & profiled
     # The robust z reference: the control cells a profile may use (item 1181).
     reference = control if profiled.all() else control & profiled
@@ -11606,6 +11620,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         del values, normalised, scored
     guides = pd.concat(guide_parts, axis=1)
     genes = pd.concat(gene_parts, axis=1)
+    guides, genes = profiled_counts(guides, genes, excluded)
     genes = genes[genes["gene"] != "nontargeting_drop"].reset_index(drop=True)
     dropped = [row["feature"] for row in degenerate]
     if dropped:
@@ -11689,6 +11704,8 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
             control.to_numpy(), features, tvn_settings, _ph_read_columns,
             fit=fit)
         tvn_report["profile_recipe"] = tvn_settings["ops_profile_recipe"]
+        tvn_guides, tvn_genes = profiled_counts(tvn_guides, tvn_genes,
+                                                    excluded)
         tvn_genes = tvn_genes[tvn_genes["gene"] != "nontargeting_drop"
                               ].reset_index(drop=True)
         if wants_profiles:
@@ -11742,7 +11759,8 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         "dropped_fields": field_report,
         "dropped_nonfinite_rows": nonfinite_dropped,
         "cross_field": cross_field_report,
-        "cells_pooled": int(keep.sum()),
+        "cells_pooled": int(pooled_all.sum()),
+        "cells_profiled": int(keep.sum()),
         "rescue_biased_excluded": biased_excluded,
         "pooled": "interphase" if interphase else "all",
         "genotype_table": str(genotype_path) if genotype_path else None,

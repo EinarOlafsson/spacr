@@ -46,8 +46,27 @@ BUILT
   compute it). Not added to the store tables or ops_merge (no store format
   change; the flag depends on a setting, the fraction is stored).
 - Kept: genotype calls, the funnel, cells_in_design and the cell table keep the
-  flagged cells. The aggregate report gains rescue_biased_excluded;
-  cells_pooled and the guide/gene n_cells count the profiled cells.
+  flagged cells. The aggregate report gains rescue_biased_excluded.
+- Counts never drop (1181b, master's change 2026-12-06): spacr.ops_tvn.
+  profiled_counts is THE count rule of the aggregate phase (robust z and TVN
+  guide/gene tables) and the profile phase. n_cells, mitotic_cells,
+  mitotic_fraction (guides) and mitotic_index (genes) keep their pre-1181
+  meaning: every pooled genotyped cell, flagged rescues included. New columns
+  n_cells_profiled, mitotic_fraction_profiled (guides) and
+  mitotic_index_profiled (genes) count the cells a profile averages. They are
+  added only when the cells carry the rescue columns and the exclusion is on,
+  so runs without an ownership pass, and files stamped before 1158, write the
+  tables they wrote before. A gene adds the left-out cells of its guides that
+  have a row. Report: cells_pooled = every pooled cell (as before 1181),
+  cells_profiled = those profiled, rescue_biased_excluded the difference.
+  The ops_profile_min_cells row gate still uses the profiled count. In the
+  profile phase with the per-well clean, a flagged cell counts before the
+  per-cell gap filter it never reaches (within 1 % in the test).
+  Readers checked: mitotic_fraction is only listed as a non-feature in
+  gene_graph; mitotic_index is read by ops_mitotic (mitotic index test against
+  a reference) and the live preview; n_cells by ops_clusters / power_ops /
+  ops_live / ops_maxproj / gene_classes (row gates and weights); cells_pooled
+  by tests only. All keep their pre-1181 meaning.
 - Settings ("Cell ownership", alpha): ops_rescue_bias_threshold (float, default
   0.041, tooltip cites the calibration and says provisional) and
   ops_profile_include_biased_rescues (bool, default False).
@@ -60,7 +79,8 @@ BUILT
 PROOF
 --------------------------------------------------------------------------------
 
-tests/test_rescue_biased_flag_1181.py (10 tests): the flag and its boundary;
+tests/test_rescue_biased_flag_1181.py (11 tests; 1181b adds the n_cells /
+n_cells_profiled test on the robust z and TVN tables): the flag and its boundary;
 the settings, category, tooltip, alpha registration and checks; the ownership
 table flags the 1139g clipped seam rescue (and not with a high threshold, and
 not an unclipped rescue); the aggregate leaves flagged cells out of guide/gene
