@@ -89,7 +89,7 @@ jobs:
   # declared floors instead. Both are blocking, and
   # tests/test_optimal_dependency_versions.py fails if either stops being so.
   fast:
-    name: Fast / Full suite control (ubuntu-24.04, py3.12) shard ${{ matrix.shard }} of 4
+    name: Fast / Full suite control (ubuntu-24.04, py3.12) shard ${{ matrix.shard }} of 5
     runs-on: ubuntu-24.04
     # THREE FILE SHARDS (item 43, 2026-09-30). One job had outgrown even
     # the 150-minute budget below: dispatch 36739819315 reached batch 94 of
@@ -110,7 +110,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4]
     # 90 -> 150. THIS JOB WAS BEING KILLED BY ITS OWN BUDGET, not by a push:
     # 1:30:32 on dispatch 34639565357 and 1:30:17 on 34618149518 a day
     # earlier, both reported as "cancelled", which reads exactly like a
@@ -245,7 +245,7 @@ jobs:
       - name: Run fast tests
         env:
           SPACR_PYTEST_FILE_SHARD_INDEX: ${{ matrix.shard }}
-          SPACR_PYTEST_FILE_SHARD_COUNT: "4"
+          SPACR_PYTEST_FILE_SHARD_COUNT: "5"
           QT_QPA_PLATFORM: offscreen
           PYTHONPATH: ${{ github.workspace }}
           OMP_NUM_THREADS: "1"
@@ -452,7 +452,7 @@ jobs:
           # chemistry-aware hit view, the timm encoders, the MRC reader) is
           # measured by the tests that exercise it with the real library,
           # rather than read as untested because this job lacked it (288).
-          python -m pip install -e ".[dev,zernike,attribution,btrack,czi,databases,anndata,chem,embeddings,tem]"
+          python -m pip install -e ".[dev,zernike,attribution,btrack,czi,databases,anndata,chem,embeddings,tem,clustering,cluster_search,umap]"
           python -m pip install "pyreadr>=0.5,<1"
           # REQUIRED BY `--per-test-timeout` BELOW. The `dev` extra carries
           # pytest, pytest-qt and pytest-xdist and NOT pytest-timeout, so
@@ -859,7 +859,7 @@ jobs:
           if-no-files-found: ignore
 
   minimum-dependencies:
-    name: Minimum dependencies (ubuntu-24.04, py3.11) shard ${{ matrix.shard }} of 3
+    name: Minimum dependencies (ubuntu-24.04, py3.11) shard ${{ matrix.shard }} of 5
     runs-on: ubuntu-24.04
     # 120 -> 180, same finding as `fast` above: killed by its own budget at
     # about 2:01 on two separate dispatches. Also blocking.
@@ -869,7 +869,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2]
+        shard: [0, 1, 2, 3, 4]
 
     steps:
       - uses: actions/checkout@v7
@@ -998,7 +998,7 @@ jobs:
       - name: Run tests at minimum direct versions
         env:
           SPACR_PYTEST_FILE_SHARD_INDEX: ${{ matrix.shard }}
-          SPACR_PYTEST_FILE_SHARD_COUNT: "3"
+          SPACR_PYTEST_FILE_SHARD_COUNT: "5"
           QT_QPA_PLATFORM: offscreen
           PYTHONPATH: ${{ github.workspace }}
           OMP_NUM_THREADS: "1"
