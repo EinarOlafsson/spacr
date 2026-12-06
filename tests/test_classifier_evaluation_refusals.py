@@ -90,24 +90,41 @@ def test_split_group_values_reads_column_index_paths_or_rows(subtests):
                 split_group_values(**kwargs)
 
 
+def _sgkf_shuffles_class_counts_not_groups():
+    """Whether this scikit-learn's ``StratifiedGroupKFold(shuffle=True)`` shuffles the count rows in place.
+
+    Up to 1.7 (seen in 1.6.1 and 1.7.2) it shuffled ``y_counts_per_group``
+    itself, losing which group each row belonged to; newer releases (seen in
+    1.9.0) shuffle a permutation of the groups. The same seed then deals the
+    groups to other folds, so the pinned indices below differ by release
+    while the report, and the rule that no group crosses, do not.
+    """
+    import inspect
+
+    from sklearn.model_selection import StratifiedGroupKFold
+
+    return "rng.shuffle(y_counts_per_group)" in inspect.getsource(StratifiedGroupKFold._iter_test_indices)
+
+
 def test_grouped_split_keeps_groups_apart_or_refuses(subtests, monkeypatch):
     """A grouped split never lets a group cross; impossible inputs refuse by name."""
+    old_shuffle = _sgkf_shuffles_class_counts_not_groups()
     cases = [
         # A 99% hold-out consumes every group, so the fold candidates win.
         ("holdout_too_large_falls_back_to_folds",
          (["w1", "w1", "w2", "w2", "w3", "w3", "w4", "w4"], [0, 1] * 4, 0.99), {"group_by": "well"},
-         ([0, 1, 6, 7], [2, 3, 4, 5],
+         (([2, 3, 6, 7], [0, 1, 4, 5]) if old_shuffle else ([0, 1, 6, 7], [2, 3, 4, 5])) + (
           ce.SplitReport(group_by="well", requested_fraction=0.99, cell_fraction=0.5,
                          group_fraction=0.5, train_cells=4, test_cells=4, train_groups=2,
                          test_groups=2, total_groups=4,
-                         rule="StratifiedGroupKFold(2) over 4 well groups; no group appears on both sides"))),
+                         rule="StratifiedGroupKFold(2) over 4 well groups; no group appears on both sides"),)),
         ("two_wells_half_each",
          (["A01", "A01", "A02", "A02"], [0, 1, 0, 1], 0.5), {"seed": 0},
-         ([0, 1], [2, 3],
+         (([2, 3], [0, 1]) if old_shuffle else ([0, 1], [2, 3])) + (
           ce.SplitReport(group_by="well", requested_fraction=0.5, cell_fraction=0.5,
                          group_fraction=0.5, train_cells=2, test_cells=2, train_groups=1,
                          test_groups=1, total_groups=2,
-                         rule="StratifiedGroupKFold(2) over 2 well groups; no group appears on both sides"))),
+                         rule="StratifiedGroupKFold(2) over 2 well groups; no group appears on both sides"),)),
     ]
     for case_id, args, kwargs, (train, test, report) in cases:
         with subtests.test(msg=case_id):

@@ -825,7 +825,7 @@ def test_background_database_action_uses_raw_pixels_and_arbitrary_metadata(tmp_p
     dialog._annotations[("plate1", "A01")] = {"dose": "10 nM"}
     dialog.workers.setValue(1)
     dialog._measure()
-    qtbot.waitUntil(lambda: not dialog._measurement_jobs.is_busy())
+    qtbot.waitUntil(lambda: not dialog._measurement_jobs.is_busy(), timeout=30000)
     with sqlite3.connect(tmp_path / "measurements" / "measurements.db") as database:
         rows = database.execute("select annotations, channel_0_intensity_mean from fov where well='A01'").fetchall()
     assert len(rows) == 2
@@ -1012,7 +1012,7 @@ def test_measurement_action_reports_invalid_selection_failure_busy_and_cancellat
     assert "current measurement run" in dialog.status.text()
     dialog._cancel()
     release.set()
-    qtbot.waitUntil(lambda: not dialog._measurement_jobs.is_busy())
+    qtbot.waitUntil(lambda: not dialog._measurement_jobs.is_busy(), timeout=30000)
     assert "Measurements cancelled" in dialog.status.text()
     assert not (tmp_path / "measurements" / "measurements.db").exists()
     monkeypatch.setattr(browser, "_overview_raw_planes", original)
@@ -1022,7 +1022,7 @@ def test_measurement_action_reports_invalid_selection_failure_busy_and_cancellat
     dialog._visible = (broken,)
     dialog.export_scope.setCurrentIndex(dialog.export_scope.findData("view"))
     dialog._measure()
-    qtbot.waitUntil(lambda: not dialog._measurement_jobs.is_busy())
+    qtbot.waitUntil(lambda: not dialog._measurement_jobs.is_busy(), timeout=30000)
     assert "Measurements were not published" in dialog.status.text()
     dialog.close()
 

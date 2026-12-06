@@ -56,7 +56,7 @@ def test_the_packed_barcode_scan_equals_the_letter_by_letter_scan():
         letters = np.frombuffer(read.encode(), np.uint8)
         want = ((matcher.table != letters) & (letters != ord("N"))).sum(1)
         assert np.array_equal(matcher._scan_distance(read), want)
-    assert matcher._packed is not False
+    assert (matcher._packed is not False) == hasattr(np, "bitwise_count"), "packed exactly where NumPy (2.0+) has bitwise_count"
     other = LibraryMatcher(["ACGT", "ACGN"])
     assert np.array_equal(other._scan_distance("ACGA"), [1, 1])
     assert other._packed is False

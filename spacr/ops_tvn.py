@@ -2025,7 +2025,7 @@ def _with_rows(table: pd.DataFrame, rows: pd.DataFrame, keys: List[str]) -> pd.D
     for name in rows.columns:
         if rows[name].isna().all() and pd.api.types.is_float_dtype(dtypes[name]):
             rows[name] = rows[name].astype(dtypes[name])
-    with warnings.catch_warnings():  # all-NA object columns: the table's dtype is kept either way
+    with warnings.catch_warnings():
         warnings.simplefilter("ignore", FutureWarning)
         out = pd.concat([table, rows], ignore_index=True)
     for name in ("n_cells", "n_cells_profiled", "mitotic_cells", "n_guides", "n_guides_profiled"):
@@ -2228,9 +2228,6 @@ def _profile_well(path: str, plate: str, well: str, features: Sequence[str], rec
         meta = pd.concat([meta, covariates], axis=1)
     x = cells[list(features)].astype(np.float32).replace([np.inf, -np.inf], np.nan)
     del cells
-    # Item 1181: the gap filter runs on every cell of the state, biased rescues
-    # included, so the counts do not depend on the exclusion; the biased rescues
-    # are left out after it, before the imputation.
     if x.isna().any().any():
         x = x.drop(columns=x.columns[x.isna().mean() >= 0.05].tolist())
         whole = (x.isna().sum(axis=1) / x.shape[1] < 0.01).to_numpy()

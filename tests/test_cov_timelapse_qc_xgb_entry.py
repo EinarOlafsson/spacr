@@ -47,6 +47,21 @@ PATHOGEN_CHAN = 1
 KEY_COLS = ["plateID", "wellID", "fieldID", "cellID"]
 
 
+def _by_xgboost(current, before_3):
+    """The pinned value for the installed XGBoost: its 3.x trees, or the 2.x ones.
+
+    The same seed grows other trees on XGBoost 2 (seen 2.0.3, the minimum
+    profile) than on 3 (seen 3.4.1), so the importances, their order and the
+    cells a remove-mode run drops are pinned per major release; every rule the
+    scenarios assert holds on both.
+    """
+    try:
+        import xgboost
+    except ImportError:
+        return current
+    return before_3 if int(str(xgboost.__version__).split(".")[0]) < 3 else current
+
+
 def _build_all_df(cell_specs, n_frames=3, seed=0, pathogen_chan=PATHOGEN_CHAN):
     """Build a frame-level measurement table from explicit per-cell specs.
 
@@ -1569,7 +1584,7 @@ def test_xgboost_qc_curates_a_balanced_per_well_training_set_and_survives_a_bad_
 
 @pytest.mark.parametrize("scenario, kwargs, expected", [
     pytest.param(_scn_correlated_feature_is_pruned, {}, [True, True, True], id='correlated-feature-is-pruned'),
-    pytest.param(_scn_feature_selection_excludes_other_channels_and_centroids, {}, [['cell_mean_intensity_ch1', 'cell_p95_intensity_ch1', 'cell_area', 'cell_perimeter', 'cell_solidity'], True, True, True, True, True], id='feature-selection-excludes-other-channels-and-centroids'),
+    pytest.param(_scn_feature_selection_excludes_other_channels_and_centroids, {}, [_by_xgboost(['cell_mean_intensity_ch1', 'cell_p95_intensity_ch1', 'cell_area', 'cell_perimeter', 'cell_solidity'], ['cell_p95_intensity_ch1', 'cell_mean_intensity_ch1', 'cell_area', 'cell_perimeter', 'cell_solidity']), True, True, True, True, True], id='feature-selection-excludes-other-channels-and-centroids'),
     pytest.param(_scn_all_nonfinite_feature_column_is_zero_imputed, {}, ['adjusted_infected', True, 0.0, True], id='all-nonfinite-feature-column-is-zero-imputed'),
 ])
 def test_xgboost_qc_prunes_correlated_features_and_imputes_unusable_ones(request, scenario, kwargs, expected):
@@ -1578,9 +1593,9 @@ def test_xgboost_qc_prunes_correlated_features_and_imputes_unusable_ones(request
 
 
 @pytest.mark.parametrize("scenario, kwargs, expected", [
-    pytest.param(_scn_relabel_mode_payloads_and_columns, {}, [True, 'adjusted_infected', 216, 'i', True, 'cell_p95_intensity_ch1', 1, True, True, 72, 'PCA', [72, 2], [72], 3, True, [5.614759, 2.262591, 0.0], 'xgboost', True], id='relabel-mode-payloads-and-columns'),
+    pytest.param(_scn_relabel_mode_payloads_and_columns, {}, [True, 'adjusted_infected', 216, 'i', True, 'cell_p95_intensity_ch1', 1, True, True, 72, 'PCA', [72, 2], [72], 3, True, _by_xgboost([5.614759, 2.262591, 0.0], [5.413082, 1.577202, 0.0]), 'xgboost', True], id='relabel-mode-payloads-and-columns'),
     pytest.param(_scn_relabel_mode_with_margin_leaves_uncertain_labels_untouched, {}, [True, True], id='relabel-mode-with-margin-leaves-uncertain-labels-untouched'),
-    pytest.param(_scn_remove_mode_drops_disagreements, {}, [True, 'adjusted_infected', True, 156, True], id='remove-mode-drops-disagreements'),
+    pytest.param(_scn_remove_mode_drops_disagreements, {}, [True, 'adjusted_infected', True, _by_xgboost(156, 150), True], id='remove-mode-drops-disagreements'),
     pytest.param(_scn_remove_mode_zero_margin_has_no_ambiguous_band, {}, [True, True], id='remove-mode-zero-margin-has-no-ambiguous-band'),
     pytest.param(_scn_unknown_mode_is_treated_as_relabel, {}, [False, 216], id='unknown-mode-is-treated-as-relabel'),
     pytest.param(_scn_ambiguous_band_drops_cells_and_swaps_reversed_bounds, {}, [True, True, 'adjusted_infected'], id='ambiguous-band-drops-cells-and-swaps-reversed-bounds'),

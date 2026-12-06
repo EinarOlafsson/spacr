@@ -267,10 +267,16 @@ def test_readers_need_clean():
 
 
 def test_tvn_block_mode_is_bit_identical():
-    """Block mode gives the whole-matrix result to rtol 1e-6, atol 1e-9.
+    """Block mode gives the whole-matrix result to the last digits; the dtype is exact.
 
-    A BLAS may pick a different summation order for a different block shape,
-    so the last digits differ between BLAS builds; the dtype is still exact.
+    A BLAS may pick a different kernel, and so a different summation order,
+    for a different number of rows (the hosted runners' OpenBLAS does for
+    the 1234-row blocks against the 3000-row batches; the workstation's is
+    bit-identical). The error of a 30-term dot product is bounded by
+    30 eps times the size of its terms, not of its result, so float32 rows
+    near zero differ by a few float32 ulps of the embedding's scale: float32
+    is held to atol 30 eps(float32) max|x| (about 1.7e-5; the runners
+    measured 1.2e-6); float64 keeps rtol 1e-6, atol 1e-9.
     """
     rng = np.random.default_rng(3)
     x = rng.standard_normal((9000, 30)).astype(np.float32)
@@ -283,7 +289,8 @@ def test_tvn_block_mode_is_bit_identical():
             blocked = ops_tvn.tvn_on_controls(x.astype(dtype), control, batches, whiten_epsilon=epsilon,
                                               rotation=rotation, block=1234)[0]
             assert whole.dtype == blocked.dtype
-            np.testing.assert_allclose(whole, blocked, rtol=1e-6, atol=1e-9)
+            atol = 30 * np.finfo(np.float32).eps * float(np.abs(whole).max()) if dtype is np.float32 else 1e-9
+            np.testing.assert_allclose(whole, blocked, rtol=1e-6, atol=atol)
     with pytest.raises(ValueError):
         ops_tvn.tvn_on_controls(np.asfortranarray(x), control, batches, block=100)
 

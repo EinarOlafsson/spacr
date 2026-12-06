@@ -725,13 +725,18 @@ def test_missing_channel_clears_previous_well_and_field_images(plate_images, qtb
     assert cell.icon().isNull()
     assert (dialog.plates.currentData(), "A01") not in dialog._installed_thumbnails
     assert dialog.view._item is None
-    # Other wells' thumbnail batches may still be running or waiting to be
-    # installed; their follow-on batch is not a re-request of this well.
-    qtbot.waitUntil(lambda: not dialog._thumbnail_jobs.is_busy()
-                    and not dialog._thumbnail_installs)
+    # With channel 99 no well installs a picture, so the plate decodes one
+    # well per pass and each install queues the next pass on _visual_timer.
+    # Settled means no batch running, none waiting to install and no pass
+    # queued; a gap between two passes is not settled (cired9: a slow
+    # runner's poll landed in one and the next well counted as a re-request).
+    def settled():
+        return not (dialog._thumbnail_jobs.is_busy() or dialog._thumbnail_installs
+                    or dialog._visual_timer.isActive() or dialog._install_timer.isActive())
+
+    qtbot.waitUntil(settled)
     dialog._update_visuals()
-    qtbot.waitUntil(lambda: not dialog._thumbnail_jobs.is_busy()
-                    and not dialog._thumbnail_installs)
+    qtbot.waitUntil(settled)
     before = dialog._thumbnail_jobs._next_id
     dialog._update_visuals()
     assert dialog._thumbnail_jobs._next_id == before

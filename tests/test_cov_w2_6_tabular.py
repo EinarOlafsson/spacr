@@ -107,6 +107,7 @@ def test_a_parquet_file_reads_through_the_same_vocabulary(tmp_path,
     assert "columnID" in frame.columns and "column_name" not in frame.columns
 
 
+@pytest.mark.filterwarnings("ignore:pyarrow.feather.write_feather is deprecated:FutureWarning")
 def test_a_feather_file_reads_through_the_same_vocabulary(tmp_path,
                                                           legacy_frame):
     path = tmp_path / "t.feather"

@@ -76,9 +76,19 @@ def test_exit_stops_the_prime_helper_before_python_joins_its_thread(tmp_path):
 
 
 def test_the_retirement_runs_before_non_daemon_threads_are_joined(monkeypatch):
-    """The hook is in Python's pre-join list and retires the owned compilers."""
-    assert any(getattr(entry, "func", entry) is ambient._retire_compilers_before_thread_join
-               for entry in threading._threading_atexits)
+    """The hook is in Python's pre-join list and retires the owned compilers.
+
+    Python 3.12 keeps each entry as a ``functools.partial`` (the hook is its
+    ``func``); 3.13 keeps ``lambda: func(*arg, **kwargs)`` (the hook is in its
+    closure).
+    """
+    hook = ambient._retire_compilers_before_thread_join
+
+    def wraps_the_hook(entry):
+        cells = getattr(entry, "__closure__", None) or ()
+        return getattr(entry, "func", None) is hook or any(cell.cell_contents is hook for cell in cells)
+
+    assert any(wraps_the_hook(entry) for entry in threading._threading_atexits)
     calls = []
     monkeypatch.setattr(ambient, "_retire_compiler_threads", lambda: calls.append(1) or 0)
     monkeypatch.setattr(ambient, "_PRIME_PROCESS", None)

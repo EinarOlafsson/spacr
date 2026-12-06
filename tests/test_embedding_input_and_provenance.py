@@ -153,7 +153,7 @@ def test_strict_timm_patch_embed_resizes_rectangular_crops_before_each_batch(mon
     create = Mock(return_value=model)
     monkeypatch.setattr(timm, 'create_model', create)
     crops = np.linspace(0, 1, 5 * 7 * 11 * 3, dtype=np.float32).reshape(5, 7, 11, 3)
-    with pytest.raises(AssertionError, match='Input height'):
+    with pytest.raises(AssertionError, match=r'Input (image )?height'):
         model.patch_embed(torch.from_numpy(crops[:1].transpose(0, 3, 1, 2)))
 
     run = emb._timm_encoder(emb.EmbeddingSpec(
