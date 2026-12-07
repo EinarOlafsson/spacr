@@ -1616,6 +1616,11 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # NEW SETTING, not a regrouping (item 1177, no schema row: its default
     # None weights nothing): feature-family weights for reproducibility.
     "ops_profile_feature_weights",
+    # NEW SETTINGS, not a regrouping (item 1183, no schema row: the selection
+    # is off by default): the optional label-free feature selection.
+    "ops_profile_feature_selection",
+    "ops_profile_feature_selection_min_agreement",
+    "ops_profile_feature_selection_max_correlation",
     # NEW SETTINGS, not a regrouping (item 1181, settings version 1158): the
     # clipped fraction that flags a rescue rescue_biased, and whether biased
     # rescues go into the profiles (off; files stamped before keep them).

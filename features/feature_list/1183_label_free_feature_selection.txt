@@ -1,0 +1,65 @@
+================================================================================
+ITEM 1183: OPTIONAL LABEL-FREE FEATURE SELECTION IN THE PROFILE RECIPE (ops_profile_feature_selection)
+================================================================================
+
+Lifecycle: new
+Status:    IMPLEMENTED 2026-12-07 on branch ws-batchB (from ws-batchA 2ead5f39dd); not pushed.
+           spacr/ops_tvn.py, spacr/ops_settings.py, tests/test_profile_feature_selection_1183.py,
+           tests/test_settings_categories.py.
+Requested: 2026-12-07 (maintainer).
+Owner:     WS lane ws-batchB.
+Related:   1177 (the column-weight hook it uses), 1173 (no tuning on the scored pairs).
+
+--------------------------------------------------------------------------------
+WHY
+--------------------------------------------------------------------------------
+
+An optional step that chooses the profile features without any reference
+labels: replicate reproducibility (keep features whose guide-replicate
+agreement exceeds a threshold) plus redundancy (drop features correlated above
+r with a kept one). Off by default, so the default profiles are unchanged.
+
+--------------------------------------------------------------------------------
+BUILT
+--------------------------------------------------------------------------------
+
+- New settings (no schema row; the step is off by default):
+  ops_profile_feature_selection (False), ..._min_agreement (0.2),
+  ..._max_correlation (0.9); types, category (Profile run), tooltips.
+- spacr.ops_tvn.profile_feature_selection(settings): None when off, else the
+  checked thresholds (agreement in [-1, 1], correlation in (0, 1]).
+- spacr.ops_tvn.select_profile_features(values, metas, ...): per targeting
+  guide mean features, summed a block of rows at a time over the wells
+  (memory maps never held whole); agreement per feature = Pearson over genes
+  (>= 2 guides) of the means of two alternate halves of each gene's guides (in
+  name order); features below min_agreement or constant dropped; then greedily,
+  most reproducible first, a feature correlating (|r| over guide means) above
+  max_correlation with a kept one is dropped as redundant. Reads only the cells'
+  own guide and gene labels; needs >= 3 genes with >= 2 guides.
+- cells_to_profiles(feature_selection=...) runs it on the cleaned features and
+  gives every dropped column weight 0 before the PCA (the 1177 hook; a zero
+  column carries no variance, so it leaves the PCA and TVN); positions mapped
+  back to the input columns after the plate-wide clean.
+- The profile phase records info["feature_selection"] (so runtime.json):
+  thresholds, genes, guides, per-column agreement, kept_features,
+  dropped_unreproducible, dropped_redundant {dropped: kept partner}. Only when on.
+- Judgement calls: the agreement is computed on the raw (cleaned/imputed)
+  feature values pooled over wells, before the per-well scaling; dropped
+  columns are zeroed rather than removed so the out-of-core path never copies
+  a column subset of a memory map; wired into the profile phase only.
+
+--------------------------------------------------------------------------------
+ACCEPTANCE (master gate: default outputs byte-identical)
+--------------------------------------------------------------------------------
+
+tests/test_profile_feature_selection_1183.py:
+- off by default: profiles byte-identical to ops_tvn at origin/nightly
+  284e03e8ba (git show) via cells_to_profiles (brieflow / c0, in memory / out
+  of core) and via the profile phase; no new info key;
+- label-free: the reference, known-pair and benchmark loaders (ops_reference,
+  ops_clusters, ops_cluster_search) are replaced by raising spies and the
+  selection still runs;
+- planted: 4 gene-level features kept, a near copy of one dropped as
+  redundant (kept with max_correlation 1), 3 guide-level noise features dropped
+  as unreproducible; the profile phase (well and plate scope) records them by
+  name and the dropped columns are all zero in the PCA input.

@@ -2776,6 +2776,146 @@ PROFILE_PROJECT_ROWS = 50000
 _SCALE_ROWS = 4096
 
 
+
+#: The defaults of the optional label-free feature selection of the profile recipe (item 1183):
+#: a feature is kept when its guide-replicate agreement is at least ``min_agreement`` and it
+#: correlates at most ``max_correlation`` with every feature kept before it.
+FEATURE_SELECTION_DEFAULTS = {"min_agreement": 0.2, "max_correlation": 0.9}
+
+
+def profile_feature_selection(settings: Mapping[str, Any]) -> Optional[Dict[str, float]]:
+    """The checked options of the optional feature selection (``ops_profile_feature_selection``, item 1183).
+
+    :param settings: read for ``ops_profile_feature_selection`` (off by
+        default), ``ops_profile_feature_selection_min_agreement`` and
+        ``ops_profile_feature_selection_max_correlation`` (None or empty:
+        :data:`FEATURE_SELECTION_DEFAULTS`).
+    :returns: None when off; else ``{"min_agreement", "max_correlation"}``.
+    :raises ValueError: for an agreement outside [-1, 1] or a correlation
+        outside (0, 1].
+    """
+    if not settings.get("ops_profile_feature_selection"):
+        return None
+    out = {}
+    for key, name in (("min_agreement", "ops_profile_feature_selection_min_agreement"),
+                      ("max_correlation", "ops_profile_feature_selection_max_correlation")):
+        value = settings.get(name)
+        try:
+            out[key] = float(FEATURE_SELECTION_DEFAULTS[key] if value is None or value == "" else value)
+        except (TypeError, ValueError):
+            raise ValueError(f"{name} must be a number; got {value!r}") from None
+    if not -1 <= out["min_agreement"] <= 1:
+        raise ValueError(f"ops_profile_feature_selection_min_agreement must be between -1 and 1; "
+                         f"got {out['min_agreement']!r}")
+    if not 0 < out["max_correlation"] <= 1:
+        raise ValueError(f"ops_profile_feature_selection_max_correlation must be above 0 and at most 1; "
+                         f"got {out['max_correlation']!r}")
+    return out
+
+
+def _pearson_columns(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """The Pearson correlation of every column of ``a`` with the same column of ``b`` (NaN for a constant one)."""
+    a = a - a.mean(axis=0)
+    b = b - b.mean(axis=0)
+    scale = np.sqrt((a * a).sum(axis=0) * (b * b).sum(axis=0))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(scale > 0, (a * b).sum(axis=0) / np.where(scale > 0, scale, 1), np.nan)
+
+
+def select_profile_features(values: Sequence[Any], metas: Sequence[pd.DataFrame], *,
+                            min_agreement: float = FEATURE_SELECTION_DEFAULTS["min_agreement"],
+                            max_correlation: float = FEATURE_SELECTION_DEFAULTS["max_correlation"],
+                            control_prefix: str = "nontargeting", block: int = PROFILE_PROJECT_ROWS
+                            ) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """Label-free feature selection: guide-replicate reproducibility, then redundancy (item 1183).
+
+    Reads only the cells' values and their own guide and gene (no reference
+    set, no known pairs, no hit list), so it cannot be tuned on what the
+    profile metrics score.
+
+    1. Every targeting guide's mean feature vector over its cells, summed a
+       block of rows at a time over every well (memory maps are read, never
+       held whole).
+    2. Reproducibility: for every targeting gene with two or more guides,
+       its guides in name order are split alternately into two halves and
+       each half averaged; a feature's agreement is the Pearson correlation
+       over genes of the two halves. A feature whose agreement is below
+       ``min_agreement`` (or undefined: constant) is dropped.
+    3. Redundancy: the reproducible features, most reproducible first (ties
+       in column order), are kept unless their Pearson correlation over the
+       targeting guide means with a feature already kept is above
+       ``max_correlation`` in absolute value.
+
+    :param values: one cells-by-features matrix per well (arrays or memory maps).
+    :param metas: the cell labels of each well (``gene_symbol_0``, ``cell_barcode_0``).
+    :param min_agreement: the agreement a kept feature reaches.
+    :param max_correlation: the largest absolute correlation with a kept feature.
+    :param control_prefix: cells of genes with this prefix are left out.
+    :param block: rows read at a time.
+    :returns: ``(keep, record)``: a boolean per column and ``{"min_agreement",
+        "max_correlation", "genes", "guides", "agreement", "kept",
+        "unreproducible", "redundant"}``, positions as column indices
+        (``redundant`` maps a dropped column to the kept one it repeats).
+    :raises ValueError: with fewer than three genes of two or more guides.
+    """
+    from scipy import sparse
+
+    meta = pd.concat([m[["gene_symbol_0", "cell_barcode_0"]] for m in metas], ignore_index=True)
+    gene = meta["gene_symbol_0"].astype(str).to_numpy()
+    targeting = ~np.char.startswith(gene.astype(str), str(control_prefix))
+    guide = meta["cell_barcode_0"].astype(str).to_numpy()
+    codes, names = pd.factorize(pd.Series(np.where(targeting, guide, "")))
+    names = np.asarray(names).astype(str)
+    width = int(np.asarray(values[0][:0]).shape[1])
+    sums = np.zeros((len(names), width), np.float64)
+    counts = np.bincount(codes, minlength=len(names)).astype(np.float64)
+    start = 0
+    for x in values:
+        x = _paged(x)
+        n = len(x)
+        for a in range(0, n, int(block)):
+            rows = np.asarray(x[a:min(a + int(block), n)], np.float64)
+            here = codes[start + a:start + a + len(rows)]
+            sums += sparse.csr_matrix((np.ones(len(rows)), (here, np.arange(len(rows)))),
+                                      shape=(len(names), len(rows))) @ rows
+        start += n
+    guide_gene = pd.Series(gene[targeting], index=guide[targeting]).groupby(level=0).first()
+    used = names != ""
+    means = sums[used] / counts[used, None]
+    names = names[used]
+    genes_of = guide_gene.reindex(names).to_numpy().astype(str)
+    halves_a, halves_b = [], []
+    for g in sorted(set(genes_of)):
+        own = np.flatnonzero(genes_of == g)
+        own = own[np.argsort(names[own], kind="stable")]
+        if len(own) >= 2:
+            halves_a.append(means[own[0::2]].mean(axis=0))
+            halves_b.append(means[own[1::2]].mean(axis=0))
+    if len(halves_a) < 3:
+        raise ValueError(f"the feature selection needs at least three targeting genes with two or more guides; "
+                         f"got {len(halves_a)}")
+    agreement = _pearson_columns(np.vstack(halves_a), np.vstack(halves_b))
+    reproducible = np.isfinite(agreement) & (agreement >= float(min_agreement))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        corr = np.corrcoef(means, rowvar=False)
+    corr = np.atleast_2d(corr)
+    order = sorted(np.flatnonzero(reproducible), key=lambda j: (-agreement[j], j))
+    kept: List[int] = []
+    redundant: Dict[int, int] = {}
+    for j in order:
+        partner = next((k for k in kept if abs(corr[j, k]) > float(max_correlation)), None)
+        if partner is None:
+            kept.append(int(j))
+        else:
+            redundant[int(j)] = int(partner)
+    keep = np.zeros(width, bool)
+    keep[kept] = True
+    return keep, {"min_agreement": float(min_agreement), "max_correlation": float(max_correlation),
+                  "genes": len(halves_a), "guides": int(len(names)),
+                  "agreement": [None if not np.isfinite(v) else round(float(v), 6) for v in agreement],
+                  "kept": sorted(kept), "unreproducible": np.flatnonzero(~reproducible).tolist(),
+                  "redundant": redundant}
+
 def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], recipe: Mapping[str, Any],
                        well_statistics: str = "two_pass", out_of_core: bool = False,
                        embedding_path: Optional[str] = None, pca_variance: Optional[float] = None,
@@ -3320,7 +3460,8 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
                       clean_column_block: Union[int, str] = CLEAN_COLUMN_BLOCK,
                       clean_memory_gb: Optional[float] = None, tvn_fit_column: Optional[str] = None,
                       pseudo_prefix: str = "NTpseudo_", pca_variance: Optional[float] = None,
-                      column_weights: Optional[np.ndarray] = None
+                      column_weights: Optional[np.ndarray] = None,
+                      feature_selection: Optional[Mapping[str, float]] = None
                       ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
     """Gene and guide profiles from filtered per-cell features, one array per well.
 
@@ -3390,6 +3531,14 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
         are taken) multiplies each centre-scaled column before the PCA
         (``ops_profile_feature_weights``, item 1177,
         :func:`profile_feature_weights`).
+    :param feature_selection: None (the default) selects nothing.
+        ``{"min_agreement", "max_correlation"}`` (item 1183,
+        :func:`profile_feature_selection`) runs
+        :func:`select_profile_features` on the (cleaned) features and gives
+        every column it drops weight 0 before the PCA (a zero column carries
+        no variance, so it is left out of the PCA and the TVN);
+        ``info["feature_selection"]`` then records it, with column positions
+        in ``values``.
     :returns: ``(genes, guides, info)``: ``genes`` has ``gene``,
         ``n_cells`` and ``PC_*``; ``guides`` has ``guide``, ``gene``,
         ``n_cells`` and ``PC_*``; ``info`` has ``mode``
@@ -3458,7 +3607,7 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
             values, metas, recipe, epsilon, prefix, control_guides, min_cells, universe, keep_cells,
             well_statistics, guide_tvn, streamed, scratch_dir, clean, clean_max_nan, clean_rule,
             clean_column_block, clean_memory_gb, disk, timing, started, tvn_fit_column, pseudo_prefix,
-            pca_variance, column_weights)
+            pca_variance, column_weights, feature_selection)
     finally:
         if disk is not None:
             shutil.rmtree(disk, ignore_errors=True)
@@ -3467,7 +3616,8 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
 def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guides, min_cells, universe,
                             keep_cells, well_statistics, guide_tvn, streamed, scratch_dir, clean, clean_max_nan,
                             clean_rule, clean_column_block, clean_memory_gb, disk, timing, started,
-                            tvn_fit_column=None, pseudo_prefix="NTpseudo_", pca_variance=None, column_weights=None):
+                            tvn_fit_column=None, pseudo_prefix="NTpseudo_", pca_variance=None, column_weights=None,
+                            feature_selection=None):
     """:func:`cells_to_profiles` after its checks; ``disk`` holds the memory-mapped embedding (or is None)."""
     import time
 
@@ -3489,6 +3639,18 @@ def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guid
             started = time.time()
             if column_weights is not None:
                 column_weights = np.asarray(column_weights, np.float64)[np.asarray(clean_record["columns_kept"], int)]
+        if feature_selection is not None:
+            keep, selected = select_profile_features(work, metas, control_prefix=prefix,
+                                                     block=PROFILE_PROJECT_ROWS, **feature_selection)
+            if clean_record is not None:
+                position = np.asarray(clean_record["columns_kept"], int)
+                selected = {**selected, "kept": position[selected["kept"]].tolist(),
+                            "unreproducible": position[selected["unreproducible"]].tolist(),
+                            "redundant": {int(position[a]): int(position[b])
+                                          for a, b in selected["redundant"].items()},
+                            "agreement_columns": position.tolist()}
+            timing["feature_selection"] = selected
+            column_weights = keep.astype(np.float64) * (1.0 if column_weights is None else column_weights)
         embedding, n_components = _profile_embedding(
             work, metas, recipe, well_statistics, out_of_core=streamed,
             embedding_path=None if disk is None else os.path.join(disk, "embedding.npy"),
@@ -3592,6 +3754,8 @@ def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guid
         made["clean"] = {**clean_record, "paths": None}
     if guide_record is not None:
         made["guide_tvn"] = guide_record
+    if "feature_selection" in timing:
+        made["feature_selection"] = timing.pop("feature_selection")
     return genes, guides, made
 
 
@@ -3793,6 +3957,13 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
         (item 1177, off by default; :func:`profile_feature_weights`)
         multiplies each feature family's centre-scaled columns before the
         PCA, recorded as ``info["feature_weights"]`` only when set.
+        ``ops_profile_feature_selection`` (item 1183, off by default;
+        :func:`select_profile_features`, label-free) keeps the features whose
+        guide-replicate agreement reaches
+        ``ops_profile_feature_selection_min_agreement`` and that correlate
+        at most ``ops_profile_feature_selection_max_correlation`` with a
+        kept one; ``info["feature_selection"]`` (so ``runtime.json``) then
+        names the kept and dropped features.
     :param report: called with progress lines.
     :param state: the cell state profiled (:data:`CELL_STATES`); each
         state goes through the whole recipe on its own, as Brieflow profiles
@@ -3891,6 +4062,7 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
             removed_timing = {"nuisance_s": round(time.time() - started, 1)}
         started = time.time()
         weights, weighted = profile_feature_weights(settings, list(features) if streamed else columns)
+        selection = profile_feature_selection(settings)
         genes, guides, made = cells_to_profiles(
             values, metas, recipe, whiten_epsilon=epsilon, control_prefix=prefix, control_guides=control_guides,
             min_cells=min_cells, universe=settings.get("ops_profile_gene_universe"),
@@ -3899,7 +4071,7 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
             guide_tvn=guide_tvn_options(settings), out_of_core=True if out_of_core else None,
             scratch_dir=scratch, clean=streamed,
             clean_memory_gb=clean_memory_budget(settings) if streamed else None,
-            pca_variance=profile_pca_variance(settings), column_weights=weights)
+            pca_variance=profile_pca_variance(settings), column_weights=weights, feature_selection=selection)
     finally:
         if scratch is not None:
             shutil.rmtree(scratch, ignore_errors=True)
@@ -3932,6 +4104,12 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
                  "tvn_whiten_epsilon": epsilon, "runtime": timing, **adjusted})
     if weighted is not None:
         info["feature_weights"] = weighted
+    if "feature_selection" in info:
+        names = list(features) if streamed else list(columns)
+        record = info["feature_selection"]
+        record["kept_features"] = [names[j] for j in record["kept"]]
+        record["dropped_unreproducible"] = [names[j] for j in record["unreproducible"]]
+        record["dropped_redundant"] = {names[a]: names[b] for a, b in record["redundant"].items()}
     if phase:
         info["phase_filter"] = {"phase": phase, "cells": int(sum(len(m) for m in metas)),
                                 "cells_per_gene": genes.set_index("gene")["n_cells"].to_dict()}

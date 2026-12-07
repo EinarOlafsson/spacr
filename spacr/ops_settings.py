@@ -430,6 +430,9 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_profile_pca_sample": "pooled_seed0",
     "ops_profile_pca_variance": 0.99,
     "ops_profile_feature_weights": None,
+    "ops_profile_feature_selection": False,
+    "ops_profile_feature_selection_min_agreement": 0.2,
+    "ops_profile_feature_selection_max_correlation": 0.9,
     "ops_profile_nt_grouping": "pooled",
     "ops_profile_aggregation": "cell_to_gene_trim",
     "ops_profile_guide_tvn": False,
@@ -1150,6 +1153,9 @@ OPS_TYPES: Dict[str, object] = {
     "ops_profile_pca_sample": str,
     "ops_profile_pca_variance": (float, int),
     "ops_profile_feature_weights": (dict, str, type(None)),
+    "ops_profile_feature_selection": bool,
+    "ops_profile_feature_selection_min_agreement": (float, int),
+    "ops_profile_feature_selection_max_correlation": (float, int),
     "ops_profile_nt_grouping": str,
     "ops_profile_aggregation": str,
     "ops_profile_guide_tvn": bool,
@@ -1776,6 +1782,8 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_profile_cells", "ops_profile_wells", "ops_profile_run",
         "ops_profile_recipe", "ops_profile_impute", "ops_profile_outlier_filter",
         "ops_profile_pca_sample", "ops_profile_pca_variance", "ops_profile_feature_weights",
+        "ops_profile_feature_selection", "ops_profile_feature_selection_min_agreement",
+        "ops_profile_feature_selection_max_correlation",
         "ops_profile_nt_grouping", "ops_profile_aggregation",
         "ops_profile_guide_tvn",
         "ops_profile_guide_tvn_whiten_epsilon", "ops_profile_guide_tvn_tuning", "ops_profile_min_cells",
@@ -3179,6 +3187,24 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "before the PCA and TVN of the profile phase. 0 leaves a family "
         "out. A prefix that matches no column is refused. Default None "
         "(no weights; the profiles are unchanged). Alpha.",
+    "ops_profile_feature_selection":
+        "(bool) - Choose the features of the profile without any reference "
+        "labels before the PCA: keep a feature when two halves of each "
+        "gene's guides agree on it across genes (correlation at least "
+        "ops_profile_feature_selection_min_agreement), then drop a feature "
+        "that correlates above ops_profile_feature_selection_max_correlation "
+        "with one already kept. The kept and dropped features are recorded "
+        "in runtime.json. Default False (every feature is used; the "
+        "profiles are unchanged). Alpha.",
+    "ops_profile_feature_selection_min_agreement":
+        "(float) - The guide-replicate agreement (Pearson correlation over "
+        "genes of two halves of each gene's guides, -1 to 1) a feature needs "
+        "to be kept by ops_profile_feature_selection. Default 0.2. Alpha.",
+    "ops_profile_feature_selection_max_correlation":
+        "(float) - The largest absolute correlation (over guide means, above "
+        "0 and at most 1) a feature may have with a feature already kept by "
+        "ops_profile_feature_selection; above it the feature is dropped as "
+        "redundant. Default 0.9. Alpha.",
     "ops_profile_nt_grouping":
         "(str) - Control rows: 'pooled' (four non-targeting guides per "
         "pseudo-gene) or 'per_barcode' (every non-targeting guide its own "
