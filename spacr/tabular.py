@@ -73,6 +73,12 @@ from . import schema
 #: and is not shown for :func:`write_table`.
 _FEATHER_WRITER_DEPRECATION = r'pyarrow\.feather\.write_feather is deprecated'
 
+#: The reading twin (cired10): pandas before 3.0 reads through
+#: ``pyarrow.feather.read_feather``, deprecated by pyarrow 24 in the same
+#: release. The call stays (it alone also reads Feather V1 files, which
+#: ``pyarrow.ipc`` cannot), and the warning is not shown for :func:`read_table`.
+_FEATHER_READER_DEPRECATION = r'pyarrow\.feather\.read_feather is deprecated'
+
 __all__ = [
     'TabularFormatError',
     'CSV_SUFFIXES', 'COMPRESSED_SUFFIXES', 'DATABASE_SUFFIXES', 'TABLE_SUFFIXES',
@@ -295,7 +301,9 @@ def read_table(source: Any, *, table: Optional[str] = None,
     elif kind == 'parquet':
         frame = pd.read_parquet(path, **kwargs)
     elif kind == 'feather':
-        frame = pd.read_feather(path, **kwargs)
+        with warnings.catch_warnings():
+            warnings.filterwarnings('ignore', message=_FEATHER_READER_DEPRECATION, category=FutureWarning)
+            frame = pd.read_feather(path, **kwargs)
     else:
         frame = pd.read_excel(path, **kwargs)
     return _canonicalise(frame, canonicalise, report, warn, repair_plate_ids)

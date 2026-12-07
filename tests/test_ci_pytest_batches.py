@@ -470,7 +470,12 @@ def pytest_runtest_logreport(report):
     ignored.mkdir()
     (ignored / 'test_error.py').write_text("raise RuntimeError('ignored input')\n")
     if outcome == 'collection-error':
-        (tests / 'test_fault.py').write_text("raise RuntimeError('collection stays a failure')\n")
+        # Names the marker, so the text prefilter (cired11) keeps it and its
+        # collection error still fails the job; a file naming no needed
+        # marker cannot hold a selected test and is never imported.
+        (tests / 'test_fault.py').write_text(
+            "import pytest\nraise RuntimeError('collection stays a failure')\n"
+            "@pytest.mark.slow\ndef test_never(): pass\n")
     counts = tmp_path / 'counts'
     env = dict(os.environ, PYTEST_DISABLE_PLUGIN_AUTOLOAD='1',
                PYTHONPATH=str(root), SPACR_TEST_COUNT_DIR=str(counts),
@@ -485,10 +490,18 @@ def pytest_runtest_logreport(report):
         '--workers', '1', '--batch-timeout', '30', '--ignore', str(ignored),
     ], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
     assert result.returncode == {'pass': 0, 'failure': 1, 'empty': 0, 'collection-error': 2}[outcome], result.stdout + result.stderr
+    if outcome == 'empty':
+        # No file names both slow and heavy, so the text prefilter (cired11)
+        # leaves nothing to collect and no pytest process starts at all.
+        assert not (tmp_path / 'collections.jsonl').exists()
+        assert 'pytest collection selected no files' in result.stdout
+        assert not (tmp_path / 'executed.txt').exists()
+        assert not list(counts.glob('*.jsonl'))
+        return
     records = [json.loads(line) for line in (tmp_path / 'collections.jsonl').read_text().splitlines()]
     assert all(record['worker'] is None and record['workers'] == 0 for record in records)
     assert all(record['shard'] == ['2', '7'] for record in records)
-    if outcome in ('empty', 'collection-error'):
+    if outcome == 'collection-error':
         assert len(records) == 1
         assert not (tmp_path / 'executed.txt').exists()
         assert not list(counts.glob('*.jsonl'))
@@ -662,3 +675,43 @@ def test_suite_selection_collects_in_bounded_chunks(monkeypatch, capsys):
     assert "collecting chunk 2/2 (2 files)" in capsys.readouterr().out
     assert runner._collect_selected_files(files + ["tests/test_e.py"], "slow",
                                           timeout=60) == (124, [])
+
+
+@pytest.mark.parametrize("marker, text, expected", [
+    ("(slow or heavy) and not gpu and not network", "@pytest.mark.slow", True),
+    ("(slow or heavy) and not gpu and not network", "@pytest.mark.heavy\n@pytest.mark.gpu", True),
+    ("(slow or heavy) and not gpu and not network", "def test_fast(): pass", False),
+    ("(slow or heavy) and not gpu and not network", "a slower path", False),
+    ("slow and heavy", "@pytest.mark.slow", False),
+    ("slow and heavy", "@pytest.mark.slow\n@pytest.mark.heavy", True),
+])
+def test_the_text_prefilter_keeps_every_file_that_can_hold_a_selected_test(
+        marker, text, expected):
+    """A negated marker counts as absent, so mentioning it never drops a file."""
+    assert runner._marker_prefilter(marker)(text) is expected
+
+
+@pytest.mark.parametrize("marker", [
+    "not qt and not slow",          # nothing positive to look for
+    "qt and not slow",              # qt comes from the path, not the text
+    "integration",                  # likewise
+    "not (slow or heavy)",          # negation over a group
+    "slow and not slow",            # both polarities
+    "slow and (",                   # not an expression
+])
+def test_no_prefilter_where_the_text_cannot_decide(marker):
+    assert runner._marker_prefilter(marker) is None
+
+
+def test_selection_collects_only_files_naming_a_needed_marker(tmp_path, capsys):
+    named = tmp_path / "test_named.py"
+    named.write_text("import pytest\n@pytest.mark.slow\ndef test_x(): pass\n")
+    prose = tmp_path / "test_prose.py"
+    prose.write_text("# documents the Slow job\ndef test_x(): pass\n")
+    silent = tmp_path / "test_silent.py"
+    silent.write_text("def test_x(): pass\n")
+    files = [str(named), str(silent), str(prose)]
+    assert runner._files_that_can_select(files, "slow and not gpu") == [
+        str(named), str(prose)]
+    assert "2 of 3 files name a marker" in capsys.readouterr().out
+    assert runner._files_that_can_select(files, "not slow") == files

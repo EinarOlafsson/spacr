@@ -659,6 +659,9 @@ def test_current_packaging_denominator_is_645_not_asset_generators():
         'spacr/run_dashboard/tls.py',
         'spacr/run_dashboard/tunnel.py',
         'spacr/settings_replay.py',
+        # 759 -> 760 on 2026-12-06, +1/-0, item 1190: the store's declared
+        # nullable columns (spacr/store_columns.py); recorded in cired10.
+        'spacr/store_columns.py',
         'spacr/well_outputs.py',
     }
     assert added_since_608 <= shipped
@@ -684,7 +687,7 @@ def test_current_packaging_denominator_is_645_not_asset_generators():
     assert metal_transport_arrivals <= shipped
     assert not metal_transport_arrivals & (added_since_608 | retired_since_608)
     assert (len(shipped - metal_transport_arrivals) == 608 + len(added_since_608)
-            - len(retired_since_608) == 756)
+            - len(retired_since_608) == 757)
     # 717 -> 718 on 2026-11-20: spacr/cpg_measure.py (item 998).
     # 718 -> 719 on 2026-11-21: spacr/ops_maxproj.py (item 992).
     # 719 -> 720 on 2026-11-21: spacr/ops_cell_cycle.py (item 990).
@@ -1274,8 +1277,8 @@ def test_coverage_workflow_is_sharded_artifact_safe_and_required():
     # workflow's --expected-file-count moves to 727 at landing.
     # 727 -> 758 on 2026-12-02 (release 1.6.0.0 CI): the 31 modules listed in
     # added_since_608 above; the workflow's --expected-file-count moves to 758.
-    assert len(ratchet.discover_shipped_python_files(ROOT)) == 759
-    assert "--expected-file-count 759" in combine_script
+    assert len(ratchet.discover_shipped_python_files(ROOT)) == 760
+    assert "--expected-file-count 760" in combine_script
     assert "--baseline tools/coverage_baseline.json" in combine_script
     assert "module-coverage-ratchet.json" in combine_script
     assert "module-coverage-ratchet.txt" in combine_script

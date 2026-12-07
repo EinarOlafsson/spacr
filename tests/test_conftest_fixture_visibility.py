@@ -84,6 +84,10 @@ def _interleaved_run(tmp_path, disable_canonicaliser=False):
     env[_CHILD_ENV] = "1"
     env.setdefault("QT_QPA_PLATFORM", "offscreen")
     env["CUDA_VISIBLE_DEVICES"] = ""
+    # The child names its own files; the CI job's file shard must not
+    # deselect them (cired10: shard 0/2 of 5 deselected every one).
+    env.pop("SPACR_PYTEST_FILE_SHARD_INDEX", None)
+    env.pop("SPACR_PYTEST_FILE_SHARD_COUNT", None)
     argv = [sys.executable, "-m", "pytest", _FIRST, _MIDDLE, _LAST,
             "-q", "-p", "no:randomly", "-p", "no:cacheprovider"]
     if disable_canonicaliser:

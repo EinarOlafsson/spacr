@@ -1722,6 +1722,26 @@ def _embedding_device(requested=None):
     return str(torch_device())
 
 
+def _patch_embed_is_strict(patch_embed) -> bool:
+    """Whether a timm patch embedding refuses inputs other than its ``img_size``.
+
+    timm 0.9.0 (the declared floor) has no ``strict_img_size`` flag: its
+    ``PatchEmbed`` asserts the input height and width whenever ``img_size``
+    is set. The flag arrived later, defaulting to True and turned off by
+    ``dynamic_img_size``. A ``PatchEmbed`` without the flag is therefore
+    strict when it has an ``img_size``; any other module is strict only when
+    it says so.
+
+    :param patch_embed: ``model.patch_embed``, or None.
+    :returns: True when the input must be resized to ``img_size``.
+    """
+    if patch_embed is None or getattr(patch_embed, "img_size", None) is None:
+        return False
+    if hasattr(patch_embed, "strict_img_size"):
+        return bool(patch_embed.strict_img_size)
+    return type(patch_embed).__name__ == "PatchEmbed"
+
+
 def _timm_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.ndarray]:
     """Load a headless backbone and honor a strict patch embedding size.
 
@@ -1741,7 +1761,7 @@ def _timm_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.ndarray]:
     model.eval().to(device)
     patch_embed = getattr(model, "patch_embed", None)
     strict_size = (getattr(patch_embed, "img_size", None)
-                   if getattr(patch_embed, "strict_img_size", False) else None)
+                   if _patch_embed_is_strict(patch_embed) else None)
     size, mean, std, mode = _timm_input(spec, timm, model, strict_size)
     if mean is not None:
         mean = torch.tensor(mean, dtype=torch.float32,

@@ -122,6 +122,10 @@ def _collect_interleaved(tmp_path, extra_plugins=(),
     env = dict(os.environ)
     env.setdefault("QT_QPA_PLATFORM", "offscreen")
     env["CUDA_VISIBLE_DEVICES"] = ""
+    # The child names its own files; the CI job's file shard must not
+    # deselect them (cired10: shard 0/2 of 5 deselected every one).
+    env.pop("SPACR_PYTEST_FILE_SHARD_INDEX", None)
+    env.pop("SPACR_PYTEST_FILE_SHARD_COUNT", None)
     env["PYTHONPATH"] = os.pathsep.join(
         [str(plugin_dir), env.get("PYTHONPATH", "")]).rstrip(os.pathsep)
     done = subprocess.run([*argv, *_INTERLEAVED], cwd=str(_REPO_ROOT),

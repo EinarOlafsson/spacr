@@ -89,11 +89,42 @@ def test_zero_tail_refuses_the_make_masks_reader(tmp_path):
         load_images_from_paths({"k": [bad]})
 
 
+def _cut_bytes_after_plane(path, plane):
+    """Zero every byte of ``path`` from the start of plane ``plane + 1`` to the end.
+
+    That is what a pre-allocated copy cut exactly at the end of ``plane``
+    holds: the later planes AND the TIFF directories written after the
+    pixels are zeros. (Writing zero planes with tifffile is not a cut: the
+    directories after them are written, which is what a padded stack holds;
+    see tests/test_raw_zero_run_1184b.py, cired10.)
+    """
+    with tifffile.TiffFile(path) as handle:
+        page = handle.pages[0]
+        start = page.dataoffsets[0] + (plane + 1) * page.databytecounts[0]
+    data = bytearray(Path(path).read_bytes())
+    data[start:] = bytes(len(data) - start)
+    Path(path).write_bytes(bytes(data))
+    return path
+
+
+def _assert_cut_after_plane_1(path):
+    """Both checks refuse a copy cut at the end of plane 1 and name planes 2-3."""
+    problems = check_raw_files([path], deep=True)
+    assert [p.kind for p in problems] == ["unreadable"]
+    assert "declares 4 pages but only 2 can be read" in problems[0].detail
+    with pytest.raises(RawIntegrityError,
+                       match="plane 2 rows 0-199 of 200 are all zero; plane 3 rows 0-199"):
+        refuse_zero_tail(path, tifffile.imread(path))
+
+
 def test_a_whole_zero_plane_beside_data_planes_is_caught(tmp_path):
     array = _tile(4)
-    array[2:] = 0  # a copy cut at the end of plane 1
-    scan = scan_zero_tails(_write(tmp_path / "t.tif", array))
-    assert [(t.plane, t.first_row) for t in scan.tails] == [(2, 0), (3, 0)]
+    path = _cut_bytes_after_plane(_write(tmp_path / "t.tif", array), 1)
+    _assert_cut_after_plane_1(path)
+    # The same pixels with no file behind them are judged a cut too.
+    array[2:] = 0
+    assert [(t.plane, t.first_row) for t in
+            raw_integrity.zero_tails_in_array(array).tails] == [(2, 0), (3, 0)]
 
 
 def test_dark_tile_is_not_caught(tmp_path):
@@ -229,9 +260,8 @@ def test_zero_columns_below_threshold_do_not_hide_a_cut(tmp_path):
 
 def test_cut_and_later_zero_planes_still_fail_on_a_footprint_tile(tmp_path):
     array = _footprint(_tile(14), rows=40, cols=20)
-    array[2:] = 0  # cut at the end of plane 1: later planes all zero
-    tails = scan_zero_tails(_write(tmp_path / "t.tif", array)).tails
-    assert [(t.plane, t.first_row) for t in tails] == [(2, 0), (3, 0)]
+    path = _cut_bytes_after_plane(_write(tmp_path / "t.tif", array), 1)
+    _assert_cut_after_plane_1(path)
 
 
 FUNK = (Path.home() / ".cache/spacr/example_data/ops_e2e/ops_testdata_funk2022_A1/"
