@@ -14681,6 +14681,8 @@ API_ENTRIES = (
     ('spacr.store_browse.StoreDb.tables', 'Return the tables (and, for an older file, the views) alphabetically.'),
     ('spacr.store_browse.StoreDb.validate_where', 'Let the reader parse ``where`` and raise if it is malformed.'),
     ('spacr.store_browse.bind_parameters', 'A filter with its ``?`` parameters written in as DuckDB literals.'),
+    ('spacr.store_columns', "The store's column registry: the columns a table may GAIN (item 1190)."),
+    ('spacr.store_columns.added_columns', 'The columns ``table`` may gain on a write of some of its parts.'),
     ('spacr.stream_dataset', 'Create reproducible training datasets from merged image arrays.'),
     ('spacr.stream_dataset.build_selection', 'Build and save the object-selection table.'),
     ('spacr.stream_dataset.coordinate_column', 'Return the identifier column for an object-array type.'),

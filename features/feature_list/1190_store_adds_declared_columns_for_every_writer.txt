@@ -1,0 +1,100 @@
+================================================================================
+THE STORE ADDS DECLARED NULLABLE COLUMNS FOR EVERY WRITER; UNDECLARED ONES ARE REFUSED
+================================================================================
+
+Lifecycle: new
+Status:    done (built 2026-12-06 on branch ws-1185b; not pushed). Folds in item 1185b.
+Requested: 2026-12-06 (maintainer, P1). Production failure on c075b6cc1c, the B1 refill at the
+           ph_crops phase: StoreError "crop_index/plate=20200202_6W-LaC024A/well=B1/part-1.parquet:
+           column(s) crop_key, object_key are not in the other parts of crop_index". Path: _ph_crops ->
+           _ph_write_crop_pool -> crop_store.commit -> _commit_to_index -> CropIndex.finish
+           (crop_store.py:2717, _IndexStream.finish) -> store.register -> _reconcile -> _conformed_part.
+           The third production plate blocked by this bug class (after 1185, ops_merge). Fix it ONCE at
+           the store level, for every table and writer; remove 1185's per-writer special case.
+           1185b (P2, same day, folded in): 1185 declared every column of an OPS part, so an accidental
+           column was silently added to every other well.
+Owner:     WS "spacr work"
+
+--------------------------------------------------------------------------------
+FIX
+--------------------------------------------------------------------------------
+
+spacr/store_columns.py (new, public): the store's column registry.
+  ADDED_COLUMNS  store table (a key ending "_" is a family prefix) -> columns a partial write may ADD:
+    merge        owner_status, rescue_source_field, rescue_source_label, rescue_clipped_fraction (1139h),
+                 sbs_depth_px (852/853; only when ops_ownership is not closer_match)
+    objects      rescue_biased, rescue_unclipped (1181)
+    cells_       (ops_cells_<plate><tag>) the four 1139h columns, rescue_biased, rescue_unclipped
+    cell_cycle   the four 1139h columns
+    crop_index   crop_key, object_key (1148, schema 1008)
+  added_columns(table)  the entry, or the longest matching prefix entry.
+  STORE_WRITERS  every function outside spacr/store.py that calls store.register / write_table /
+                 writer / WellWriter, with the tables it writes (audit below); a test scans the package.
+spacr/store.py _reconcile: the evolved schema takes the manifests' adds_columns AND
+  added_columns(table), for every writer; every older part gets the new columns as typed nulls in the
+  same transaction (1170 path, unchanged). _conformed_part's refusal now names the fix: "Declare <col>
+  for <table> in spacr/store_columns.py (ADDED_COLUMNS), or name it in the writer's adds_columns, or
+  drop it from the rows." A failed register rolls the pending part back (1163), so the store is
+  unchanged. Dtype conflicts are refused as before.
+spacr/ops_store.py _write_part: no longer passes adds_columns (1185's per-writer special case removed);
+  OPS tables evolve through the registry like every other table.
+
+--------------------------------------------------------------------------------
+WRITER AUDIT (store.register / write_table / writer call sites; = STORE_WRITERS)
+--------------------------------------------------------------------------------
+
+  spacr.core:_watch_merge_store                         register only
+  spacr.crop_store:_crop_index_writer                   crop_index (writer)
+  spacr.crop_store:_IndexStream.finish                  crop_index (register; the production failure)
+  spacr.crop_store:_write_crop_index                    crop_index
+  spacr.crop_store:_store_set_rows                      crop_sets
+  spacr.deep_spacr:register_model_card                  register only
+  spacr.embedding_profiles:embed_crop_shard             embedding
+  spacr.measure:_add_original_filename_columns_store    register only
+  spacr.measure:_write_measure_store                    Measure tables (any)
+  spacr.measurement_store:ensure_store                  register only
+  spacr.measurement_store:rewrite_table                 Measure tables (declares _added_columns, 1170)
+  spacr.measurement_store:spool_field                   spool tables, fields table
+  spacr.measurement_store:spooled_fields / compact / retire_legacy_database / _Session.persist  register
+  spacr.ops_clusters:write_cluster_arrays               cluster tables (one partition)
+  spacr.ops_engine:_ph_stream_well                      phenotype cell tables (declares
+                                                        _PH_OWNER_PROVENANCE, 1139h/1170)
+  spacr.ops_engine:_ph_tables                           image
+  spacr.ops_engine:_ops_store_write / _ph_reown_store   register only
+  spacr.ops_store:_write_part / _write_parts / _write_well  every OPS table (ops_<x> stored as <x>)
+  spacr.plate_measurements:_write_merged / save_merge   merged plate tables (one layout)
+  spacr.power_ops:write_ops_screen                      power-OPS screen tables
+
+--------------------------------------------------------------------------------
+JUDGEMENT
+--------------------------------------------------------------------------------
+
+- cell_cycle: its columns have been fixed since it was created (c6c62ba453, 2026-11-21) and nothing
+  writes provenance to it today; registered with the 1139h columns on the maintainer's list (1165
+  brings rescued cells to the phase). A registry column no writer writes is harmless (tested).
+- objects: rescue_biased/rescue_unclipped are on the maintainer's list; today they reach only the
+  aggregate cells_ table and the ownership parquet, not ops_objects.
+- 1185 test: the ops_objects case's invented area_px became rescue_unclipped (a registered column).
+- The registry is keyed by STORE table name (OPS tables lose ops_), since the store sees only that.
+- The refusal message text changed (tr string): i18n catalog debt, translations on hold.
+- Other tables were not proven column-stable by a full history audit; a column one gains on a partial
+  write now fails with the named fix, which is the intended signal.
+
+--------------------------------------------------------------------------------
+TESTS
+--------------------------------------------------------------------------------
+
+tests/test_store_column_registry_1190.py (14): every ADDED_COLUMNS entry backfills a 3-well old-schema
+store through a plain store.write_table writer that declares nothing; an accidental column is refused
+naming spacr/store_columns.py and the catalog and rows are unchanged, and a later clean write works; a
+writer declaration still adds a column; a type conflict is refused, store unchanged; the OPS writer
+(_replace_well_rows) refuses an accidental column; ops_cells_<plate> per-well replace backfills; the
+crop index of 3 old-schema wells takes a B1 refill through _write_crop_index and through
+_IndexStream.finish (both reproduce the production StoreError with an empty registry);
+STORE_WRITERS equals an AST scan of the package (a new writer fails until listed).
+tests/test_store_per_well_replace_adds_columns_1185.py: 6 pass through the registry.
+
+E2E: tests/test_ops_e2e_testdata.py does NOT run ph_crops (stitch, objects, phenotype, merge, ph_*
+measure, decode; one well). ph_crops is exercised by tests/test_ops_phtables_store.py
+(test_ph_crops_takes_the_owned_cells_from_the_store_ph_tables_wrote), tests/test_ops_crop_bbox_margin_986.py
+and tests/test_ops_crops_stream_0ap.py; the real check is the production B1 refill from ph_crops.

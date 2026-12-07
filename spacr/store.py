@@ -1590,9 +1590,10 @@ def _conformed_part(path: str, reference, table: str) -> None:
     if extra:
         raise StoreError(_message(
             "{path}: column(s) {names} are not in the other parts of "
-            "{table}; one table has one schema. Write every well with the "
-            "same columns.", path=path, names=", ".join(extra[:5]),
-            table=table))
+            "{table}; one table has one schema. Declare {names} for {table} "
+            "in spacr/store_columns.py (ADDED_COLUMNS), or name it in the "
+            "writer's adds_columns, or drop it from the rows.",
+            path=path, names=", ".join(extra[:5]), table=table))
     temporary = f"{path}.tmp-{uuid.uuid4().hex}"
     out = pq.ParquetWriter(temporary, reference, **_writer_options(reference))
     try:
@@ -1950,8 +1951,11 @@ def _reconcile(conn, project: str, manifests: List[tuple],
     typed nulls (the writer-derived ``field`` and ``object_key`` as the
     writer derives them) by :func:`_widen_registered`, in this same
     transaction: a failed commit puts every old part back. A row-major copy
-    is not rewritten; a float column it lacks reads as null. A column a
-    part brings that the manifest does not name is still refused.
+    is not rewritten; a float column it lacks reads as null. Item 1190: the
+    columns the store's column registry lists for the table
+    (:func:`spacr.store_columns.added_columns`) join as well, whichever
+    writer wrote the part. A column a part brings that neither the
+    manifest nor the registry names is still refused.
     """
     pq = _require("pyarrow.parquet")
     widened = [] if widened is None else widened
@@ -2007,8 +2011,11 @@ def _reconcile(conn, project: str, manifests: List[tuple],
         schemas = [pq.read_schema(os.path.join(project, e["path"]))
                    .remove_metadata() for _m, e in entries]
         if held and not name.endswith(_KEYS):
+            from .store_columns import added_columns
+
             evolved = _evolved_schema(first, schemas, {
-                c for m, _e in entries for c in (m.get("adds_columns") or ())})
+                c for m, _e in entries for c in (m.get("adds_columns") or ())}
+                | set(added_columns(name)))
             added[name] = [n for n in evolved.names if n not in first.names]
             first = evolved
         held_schemas = [pq.read_schema(os.path.join(project, rel))

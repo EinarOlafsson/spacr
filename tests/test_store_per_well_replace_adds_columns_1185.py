@@ -76,8 +76,8 @@ CASES = {
     "ops_merge": (_merge_rows, lambda w: _with_provenance(_merge_rows(w)),
                   PROVENANCE),
     "ops_objects": (_objects_rows, lambda w: _objects_rows(w).assign(
-        rescue_biased=[True, False, True], area_px=np.float32(3.5)),
-        ["rescue_biased", "area_px"]),
+        rescue_biased=[True, False, True], rescue_unclipped=False),
+        ["rescue_biased", "rescue_unclipped"]),
     "ops_cell_cycle": (_cell_cycle_rows, lambda w: _cell_cycle_rows(w).assign(
         owner_status="owned", rescue_clipped_fraction=np.float32(0.1)),
         ["owner_status", "rescue_clipped_fraction"]),
