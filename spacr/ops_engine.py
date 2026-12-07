@@ -15393,6 +15393,33 @@ def _ph_cross_field_fields(fields: Mapping[int, Mapping[str, Any]], *,
     return owned, edges, len(pairs)
 
 
+#: The columns every ``ops_cross_field_<well>.parquet`` holds after
+#: ``plate`` and ``well``; the optional ones are declared, with their types,
+#: in :data:`spacr.store_columns.ROOT_COLUMNS` (item 1192).
+_PH_CROSS_FIELD_COLUMNS = (
+    "site", "label", "area", "touches_field_edge", "component", "n_copies",
+    "owner_field", "owner_label", "is_owner", "owned_area_share", "well_y",
+    "well_x", "centre_distance_px", "owner_rule")
+
+
+def _ph_write_cross_field(table, path: str) -> None:
+    """Write an ``ops_cross_field_<well>.parquet`` table, its declared columns typed (item 1192).
+
+    :func:`spacr.store_columns.conform_root` refuses an undeclared column
+    and gives an all-null declared column its declared type, so the file
+    never holds the Parquet null type.
+
+    :param table: :func:`_ph_cross_field_table` output.
+    :param path: :func:`_ph_cross_field_path` of the well.
+    """
+    from .store_columns import conform_root
+    from .tabular import write_table
+
+    write_table(conform_root("ops_cross_field", table,
+                             ("plate", "well", *_PH_CROSS_FIELD_COLUMNS)),
+                path, canonicalise=False)
+
+
 def _ph_cross_field_table(cells, plate: str, well: str, rule: str):
     """The ``ops_cross_field_<well>.parquet`` table from owned copies.
 
@@ -15405,24 +15432,19 @@ def _ph_cross_field_table(cells, plate: str, well: str, rule: str):
     :param plate: the plate name.
     :param well: the well name.
     :param rule: the owner rule, written as ``owner_rule``.
-    :returns: the table, in its column order.
+    :returns: the table, in its column order; the optional columns are those
+        of :data:`spacr.store_columns.ROOT_COLUMNS` (item 1192).
     """
+    from .store_columns import declared
+
     attrs = dict(cells.attrs)
     cells = cells.copy()
     for column in ("well_y", "well_x", "centre_distance_px"):
         if column not in cells:
             cells[column] = np.nan
     cells["owner_rule"] = rule
-    columns = ["site", "label", "area", "touches_field_edge", "component",
-               "n_copies", "owner_field", "owner_label", "is_owner",
-               "owned_area_share", "well_y", "well_x", "centre_distance_px",
-               "owner_rule"]
-    columns += [c for c in ("nearest_field", "owner_fallback", "owner_status",
-                            "nearest_missed_reason",
-                            "nucleus_touches_field_edge",
-                            "rescue_source_field", "rescue_source_label",
-                            "rescue_failed", "rescue_clipped_fraction",
-                            "rescue_unclipped", "rescue_biased") if c in cells]
+    columns = list(_PH_CROSS_FIELD_COLUMNS)
+    columns += [c for c in declared("ops_cross_field") if c in cells]
     cells = cells[columns]
     cells.insert(0, "well", well)
     cells.insert(0, "plate", plate)
@@ -17621,7 +17643,7 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
         stored_report = None
         if not dry_run:
             _reown_phase("ownership_write")
-            write_table(table, path, canonicalise=False)
+            _ph_write_cross_field(table, path)
             stored_report = _ph_reown_store(db, plate, well, destination,
                                             run_settings, explicit=settings)
         counts = _ph_cross_field_counts(table)
@@ -18374,8 +18396,7 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
                 sorted(replaced))).sum()),
             "rows_recomputed": int(cells["site"].astype(np.int64).isin(
                 sorted(replaced)).sum())}
-    write_table(cells, _ph_cross_field_path(destination, well),
-                canonicalise=False)
+    _ph_write_cross_field(cells, _ph_cross_field_path(destination, well))
     write_table(edges, _ph_cross_field_edges_path(destination, well),
                 canonicalise=False)
     _ph_write_owner_placements(destination, well,

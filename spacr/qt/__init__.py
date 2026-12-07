@@ -842,6 +842,11 @@ def run(argv: list[str] | None = None) -> int:
 
         return check_raw_main(list(argv[1:]))
 
+    if argv and argv[0] == "check-store":
+        from ..store import check_store_main
+
+        return check_store_main(list(argv[1:]))
+
     if argv and argv[0] == "run":
         from ..cli_run import main as run_main
 

@@ -76,6 +76,11 @@ def main(argv: list[str] | None = None) -> int:
 
         return int(check_raw_main(arguments[1:]))
 
+    if arguments[:1] == ["check-store"]:
+        from .store import check_store_main
+
+        return int(check_store_main(arguments[1:]))
+
     if arguments[:1] == ["crops"]:
         from .crops import crops_main
 

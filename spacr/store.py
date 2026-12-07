@@ -1925,6 +1925,49 @@ def _widen_registered(conn, project: str, rel: str, declared, table: str,
          found["sha256"], _schema_digest(declared), rel])
 
 
+def _typed_nulls(schema, table: str, added=()):
+    """``schema`` with its added columns never of the Parquet null type (item 1192).
+
+    A column whose every part holds only nulls has the null type, which no
+    later part of real values matches in a strict comparison. A column
+    :func:`spacr.store_columns.declared` names for the table (a key table:
+    its main table) takes its declared type, and every part is then cast
+    to it. A null-typed column the registry does not type is refused when
+    it is ``added`` (new to the table, or named in a writer's
+    ``adds_columns``): the backfill would otherwise copy the null type into
+    every other well. A table's own null-typed column (a crop index's
+    ``png_path`` without PNGs) is kept; a later part of values promotes it
+    (:func:`_promoted_type`).
+
+    :param schema: a table's declared schema.
+    :param table: the table name.
+    :param added: the column names added to the table by this register.
+    :returns: the schema with declared types in place of null types.
+    :raises StoreError: for a null-typed added column the registry does
+        not type.
+    """
+    pa = _require("pyarrow")
+    if not any(pa.types.is_null(f.type) for f in schema):
+        return schema
+    from .store_columns import arrow_type, declared
+
+    main = table[:-len(_KEYS)] if table.endswith(_KEYS) else table
+    types = declared(main)
+    untyped = [f.name for f in schema if pa.types.is_null(f.type)
+               and f.name not in types and f.name in set(added)]
+    if untyped:
+        raise StoreError(_message(
+            "{table}: column(s) {names} hold only nulls and have no type "
+            "(the Parquet null type), so a later write of values would not "
+            "match. Write them in their type (a typed empty array), or "
+            "declare them with their type for {main} in "
+            "spacr/store_columns.py (ADDED_COLUMNS).",
+            table=table, names=", ".join(untyped[:5]), main=main))
+    return pa.schema([f.with_type(arrow_type(types[f.name]))
+                      if pa.types.is_null(f.type) and f.name in types else f
+                      for f in schema])
+
+
 def _reconcile(conn, project: str, manifests: List[tuple],
                widened: Optional[List[tuple]] = None) -> Dict[str, Any]:
     """Make every Parquet part of a table have the table's one schema.
@@ -1955,7 +1998,9 @@ def _reconcile(conn, project: str, manifests: List[tuple],
     columns the store's column registry lists for the table
     (:func:`spacr.store_columns.added_columns`) join as well, whichever
     writer wrote the part. A column a part brings that neither the
-    manifest nor the registry names is still refused.
+    manifest nor the registry names is still refused. Item 1192: no column
+    keeps the Parquet null type (:func:`_typed_nulls`); an all-null
+    registry column is stored, and backfilled, in its declared type.
     """
     pq = _require("pyarrow.parquet")
     widened = [] if widened is None else widened
@@ -2022,6 +2067,9 @@ def _reconcile(conn, project: str, manifests: List[tuple],
                         .remove_metadata() for rel in held]
         declared = _declared_schema(first, held_schemas + schemas,
                                     key_columns)
+        main = name[:-len(_KEYS)] if name.endswith(_KEYS) else name
+        declared = _typed_nulls(declared, name, set(added.get(main, ())) | {
+            c for m, _e in entries for c in (m.get("adds_columns") or ())})
         for (manifest, entry), schema in zip(entries, schemas):
             if not _same_columns(schema, declared):
                 full = os.path.join(project, entry["path"])
@@ -8325,3 +8373,167 @@ def drop_well_outputs(dst, plate, well, kind, only=None):
 
 
 __all__ += ["well_outputs", "drop_well_outputs"]
+
+
+def null_type_columns(project) -> List[Dict[str, Any]]:
+    """Every registered part column of the Parquet null type, read-only (item 1192).
+
+    A store written before item 1192 may hold an added column whose values
+    were all null in the null type (a B1 refill's ``owner_status``, in the
+    refilled part and in the parts it backfilled). Only the catalog (opened
+    read-only) and the Parquet footers are read; nothing is written.
+
+    :param project: the store folder (holding ``spacr.duckdb``).
+    :returns: one dict per column found, ``{"table", "path", "column",
+        "declared"}``; ``path`` is relative to the store and ``declared`` the
+        Arrow type name of :func:`spacr.store_columns.declared`, or None when
+        the column is not declared.
+    :raises StoreError: when the folder holds no store catalog.
+    """
+    pa = _require("pyarrow")
+    pq = _require("pyarrow.parquet")
+    from .store_columns import declared
+
+    project = os.path.abspath(os.fspath(project))
+    catalog = os.path.join(project, CATALOG)
+    if not os.path.isfile(catalog):
+        raise StoreError(f"{project}: no store catalog {CATALOG}")
+    conn = _connect(catalog, read_only=True)
+    try:
+        parts = conn.execute(
+            "SELECT table_name, path FROM spacr_files WHERE kind = 'parquet' "
+            "ORDER BY table_name, plate, well, path").fetchall()
+    finally:
+        conn.close()
+    found = []
+    for table, rel in parts:
+        main = table[:-len(_KEYS)] if table.endswith(_KEYS) else table
+        types = declared(main)
+        schema = pq.read_schema(os.path.join(project, rel))
+        for field in schema:
+            if pa.types.is_null(field.type):
+                found.append({"table": table, "path": rel,
+                              "column": field.name,
+                              "declared": types.get(field.name)})
+    return found
+
+
+def repair_null_types(project, *, apply: bool = False) -> Dict[str, Any]:
+    """Rewrite null-typed DECLARED columns of registered parts to their declared types (item 1192).
+
+    Without ``apply`` this only reports (:func:`null_type_columns`). With
+    ``apply`` each part holding a declared null-typed column is cast to the
+    declared type through the register's own transaction (under the
+    register lock; every rewritten part is kept beside it until the catalog
+    commits and put back when it does not), its catalog fingerprint,
+    ``spacr_columns`` and the views follow. An undeclared null-typed
+    column is reported and never rewritten.
+
+    :param project: the store folder.
+    :param apply: rewrite the declared columns; False (the default) writes
+        nothing.
+    :returns: ``{"found": [...], "repaired": [...], "undeclared": [...]}``,
+        each a list of :func:`null_type_columns` rows; ``repaired`` is empty
+        without ``apply``.
+    """
+    pa = _require("pyarrow")
+    pq = _require("pyarrow.parquet")
+    from .store_columns import arrow_type
+
+    project = os.path.abspath(os.fspath(project))
+    found = null_type_columns(project)
+    undeclared = [r for r in found if r["declared"] is None]
+    fixable = [r for r in found if r["declared"] is not None]
+    if not apply or not fixable:
+        return {"found": found, "repaired": [], "undeclared": undeclared}
+    with _register_lock(project):
+        _restore_widened(project)
+        found = null_type_columns(project)
+        undeclared = [r for r in found if r["declared"] is None]
+        fixable = [r for r in found if r["declared"] is not None]
+        by_part: Dict[tuple, Dict[str, str]] = {}
+        for row in fixable:
+            by_part.setdefault((row["table"], row["path"]), {})[
+                row["column"]] = row["declared"]
+        conn = _connect(os.path.join(project, CATALOG))
+        widened: List[tuple] = []
+        try:
+            conn.execute("BEGIN TRANSACTION")
+            schemas: Dict[str, Any] = {}
+            for (table, rel), types in by_part.items():
+                schema = pq.read_schema(os.path.join(project, rel)
+                                        ).remove_metadata()
+                target = pa.schema([
+                    f.with_type(arrow_type(types[f.name]))
+                    if f.name in types else f for f in schema])
+                _widen_registered(conn, project, rel, target, table, widened)
+                schemas[table] = target
+            for table, schema in schemas.items():
+                if table.endswith(_KEYS) or table.endswith(_ROWS):
+                    continue
+                for position, field in enumerate(schema):
+                    conn.execute(
+                        "UPDATE spacr_columns SET stored_type = ?, "
+                        "compute_type = ? WHERE table_name = ? AND "
+                        "column_name = ? AND stored_type = 'null'",
+                        [str(field.type), str(field.type), table,
+                         field.name])
+            _rebuild_views(conn, project, sorted(schemas))
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            for full, backup in reversed(widened):
+                _put_back(backup, full)
+            raise
+        finally:
+            conn.close()
+        for _full, backup in widened:
+            _remove(backup)
+    return {"found": found, "repaired": fixable, "undeclared": undeclared}
+
+
+def check_store_main(argv: Optional[Sequence[str]] = None) -> int:
+    """Run ``spacr check-store <store> --null-types [--apply]`` (item 1192).
+
+    Prints one ``NULL <table> <part> <column> -> <declared type>`` line per
+    null-typed column (``UNDECLARED`` for a column the registry does not
+    type, never rewritten). Read-only unless ``--apply`` is given; with it,
+    the declared columns are rewritten by :func:`repair_null_types`.
+
+    :param argv: arguments after ``check-store``; ``sys.argv[1:]`` when None.
+    :returns: 0 when no null-typed column is left, 1 when any is (with
+        ``--apply``: when an undeclared one is left), 2 when the folder holds
+        no store.
+    """
+    import argparse
+    import sys
+
+    parser = argparse.ArgumentParser(
+        prog="spacr check-store",
+        description="Check a spaCR store's registered parts. --null-types "
+                    "lists every column of the Parquet null type; read-only "
+                    "unless --apply.")
+    parser.add_argument("store", help="the store folder (holding spacr.duckdb)")
+    parser.add_argument("--null-types", action="store_true", required=True,
+                        help="list columns of the Parquet null type")
+    parser.add_argument("--apply", action="store_true",
+                        help="rewrite declared null-typed columns to their "
+                             "declared types (writes the store)")
+    args = parser.parse_args(list(sys.argv[1:] if argv is None else argv))
+    try:
+        result = repair_null_types(args.store, apply=args.apply)
+    except StoreError as error:
+        print(f"spacr check-store: {error}", file=sys.stderr)
+        return 2
+    for row in result["found"]:
+        target = row["declared"] or "UNDECLARED (not rewritten)"
+        print(f"NULL {row['table']} {row['path']} {row['column']} -> {target}")
+    left = result["undeclared"] if args.apply else result["found"]
+    declared = [r for r in result["found"] if r["declared"]]
+    verb = "rewrote" if args.apply else "would rewrite (--apply)"
+    print(f"{len(result['found'])} null-typed column(s); {verb} "
+          f"{len(declared)}; {len(result['undeclared'])} undeclared")
+    return 1 if left else 0
+
+
+__all__ += ["null_type_columns", "repair_null_types", "check_store_main"]

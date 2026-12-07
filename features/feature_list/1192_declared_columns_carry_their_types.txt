@@ -1,0 +1,86 @@
+================================================================================
+DECLARED ADDED COLUMNS CARRY THEIR TYPES; THE NULL TYPE NEVER REACHES A TABLE
+================================================================================
+
+Lifecycle: new
+Status:    done (built 2026-12-07 on branch ws-1192; not pushed).
+Requested: 2026-12-07 (maintainer, P1; blocks a production plate writeback). A strict compare on
+           95f6db30bf (item 1190) found that a B1 refill whose owner_status held only nulls stored
+           owner_status in the Parquet/DuckDB NULL type, in the B1 merge part AND in every part the
+           1190 backfill gave the column to. Root cause: ADDED_COLUMNS named columns without types.
+Owner:     WS "spacr work"
+
+--------------------------------------------------------------------------------
+FIX
+--------------------------------------------------------------------------------
+
+spacr/store_columns.py
+  ADDED_COLUMNS  now table -> {column: Arrow type name}:
+    merge        owner_status string, rescue_source_field int32, rescue_source_label uint32,
+                 rescue_clipped_fraction float (float32), sbs_depth_px double
+    objects      rescue_biased bool, rescue_unclipped bool
+    cells_       the four 1139h columns as merge, rescue_biased bool, rescue_unclipped bool
+    cell_cycle   the four 1139h columns as merge
+    crop_index   crop_key string, object_key int64
+    (the 1139h types are those _ph_owner_fields / the 1185 tests write: string/int32/uint32/float32)
+  ROOT_COLUMNS   OPS run-folder root tables written beside the store (one Parquet per well):
+    ops_cross_field  nearest_field int64, owner_fallback bool, owner_status string,
+                 nearest_missed_reason string, nucleus_touches_field_edge bool (1137b),
+                 rescue_source_field double, rescue_source_label double (the rescue sets them on some
+                 rows of a column the others lack, so pandas writes float64), rescue_failed string,
+                 rescue_clipped_fraction double, rescue_unclipped bool, rescue_biased bool
+  declared(table) -> {column: type name}  public lookup for a strict comparison tool (store tables,
+                 cells_<plate> by prefix, and root tables).
+  arrow_type(name), conform_root(table, frame, base): a root table's undeclared column is refused
+                 (ValueError naming ROOT_COLUMNS); an all-null declared column gets its declared dtype.
+  added_columns(table) still returns the names.
+spacr/ops_engine.py: _ph_cross_field_table takes its optional columns from ROOT_COLUMNS (base columns
+  in _PH_CROSS_FIELD_COLUMNS); both writers of ops_cross_field_<well>.parquet (the ph_ownership phase and
+  reown_cross_field) write through _ph_write_cross_field -> conform_root, so an all-null owner_status
+  etc. is written typed. The in-memory table is unchanged (the 1139e reown equality tests hold); only
+  the file is typed, so an all-null column reads back as pandas string/boolean dtype.
+  Other root tables: only ops_cross_field is covered. About 20 other write_table calls in
+  ops_engine.py write run-folder parquet (maskpass, fieldcheck, conflicts, edges, nbr/recv, ...); they
+  were not audited one by one for settings-dependent columns. OPEN: audit them and add any that gain
+  columns to ROOT_COLUMNS, writing through conform_root.
+spacr/store.py _reconcile -> _typed_nulls: after the declared schema is promoted, a null-typed column
+  the registry declares takes its declared type (new part and every backfilled old part are cast to
+  it, key tables too); a null-typed ADDED column (new to the table or in a writer's adds_columns) the
+  registry does not type is refused naming spacr/store_columns.py. A table's own original null-typed
+  column is kept (see judgement).
+Repair path (existing stores, e.g. the paper staging B1):
+  spacr check-store <store> --null-types [--apply]  (spacr.store.check_store_main, null_type_columns,
+  repair_null_types; dispatched in spacr/__main__.py and spacr/qt/__init__.py like check-raw).
+  Read-only by default: prints "NULL <table> <part> <column> -> <type|UNDECLARED>", exits 1 if any.
+  --apply rewrites declared ones under the register lock in one catalog transaction (parts kept
+  beside until commit, put back on failure; spacr_columns and views updated); undeclared ones are
+  reported and never rewritten; exits 1 only if undeclared ones are left. Also: the next register of
+  such a table types the null columns itself (the declared schema is retyped and old parts widened).
+
+--------------------------------------------------------------------------------
+JUDGEMENT
+--------------------------------------------------------------------------------
+
+A null-typed column is refused only when it is ADDED. Refusing every null-typed column broke real
+writers at once (crop_index png_path when no PNGs, tests/test_ops_fields_store_0aq.py), and an original
+null-typed column is harmless to the store: a later part of values promotes it (_promoted_type). The
+hazard was the backfill copying the null type into every other well, which is now impossible.
+Writer adds_columns stay names only; a null-typed one not in the registry is refused (the "require
+non-null-typed values" option), rather than adding a second typed declaration path.
+The store itself accepted the later string write before this fix too (null promotes); the refusal is
+in strict comparisons and in stores where a part of the null type meets a typed one in a check.
+Repair: a check plus --apply tool (master decision), not cast-on-read.
+
+--------------------------------------------------------------------------------
+TESTS
+--------------------------------------------------------------------------------
+
+tests/test_store_column_types_1192.py (15): every registry column has a type; declared() returns the
+types; each merge column all-null backfills in its declared type in B1 and in A1/A2 (Parquet schema,
+spacr_columns and the DuckDB view); a later write of strings/ints fits; an undeclared column is
+refused; a null-typed adds_columns column is refused; an undeclared root column is refused; a root
+table writes all-null declared columns typed; check-store finds planted null columns with the store
+byte-identical; --apply repairs the declared one and leaves the undeclared one.
+Also green: test_store_column_registry_1190 (prefix test now compares names), 1170, 1185, every
+tests/test_*store*.py and crop_store test (584), the cross_field/reown/rescue/ownership tests (509),
+test_one_implementation_per_operation, test_docstring_correctness, the comment gates.
