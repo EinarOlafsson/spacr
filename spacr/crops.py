@@ -4791,7 +4791,8 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
                       settings: Optional[Mapping[str, Any]] = None,
                       db: Optional[str] = None,
                       phenotype_index: Optional[Mapping[str, Any]] = None,
-                      tables: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+                      tables: Optional[Mapping[str, Any]] = None,
+                      register: bool = False) -> Dict[str, Any]:
     """Cut the cell crops of an OPS project into its crop store and crop index (item 1187).
 
     The one crop cutter of OPS: the ``ph_crops`` phase of :func:`spacr.ops_engine.run_ops`
@@ -4828,7 +4829,10 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
     :param save: write the crop pixels (``save_png``); False writes only the
         rows, cut on read; None keeps the setting.
     :param out: the crop root (``ops_merged_root``); None keeps the setting,
-        which defaults to the project.
+        which defaults to the project. A cut with ``out`` given is a scratch
+        cut (item 1187c): the crops AND their ``crop_index`` rows go under
+        ``out`` (its ``measurements`` store), and nothing is written to the
+        project's store unless ``register`` is True.
     :param plate: the plate name; None takes ``plate`` from the settings, or
         the name of the ``genotype_source`` folder.
     :param settings: the OPS settings; None reads those of the project's run
@@ -4840,6 +4844,10 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         a run) cuts from the fields already stored there.
     :param tables: the run's ``ph_tables`` report; its store's ``cell`` table
         gives the owned cells. None works ownership out from the well tables.
+    :param register: with ``out`` given, write the ``crop_index`` rows to the
+        project's store as a cut without ``out`` does (``spacr crops
+        --register``). Without ``out`` the rows always go to the project's
+        store, as the ``ph_crops`` phase writes them.
     :returns: the report: ``wells`` (per well ``crops``, ``shards``,
         ``reasons``, ``unreadable``, ``owned_cells`` and ``fields``, or
         ``resumed`` / ``skipped``), ``options`` and ``seconds``.
@@ -4929,6 +4937,10 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
     sampled = (settings.get("ops_crop_per_guide") not in (None, "")
                and bool(design_path) and os.path.isfile(str(design_path)))
     links = oe._ph_merge_links(db, plate, wells, destination, settings)
+    index_store = ((tables or {}).get("store")
+                   or os.path.join(destination, "measurements"))
+    if out is not None and not register:
+        index_store = os.path.join(root, "measurements")
     report: Dict[str, Any] = {"wells": {}, "options": options}
     for well in wells:
         done_path = os.path.join(root, "data", "cell", str(plate), str(well),
@@ -5083,8 +5095,7 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
                 crops, shard, unreadable = oe._ph_write_crop_pool(
                     root, plate, well, results, crop_channels, cap, options,
                     workers=oe._ph_crop_writers(settings), source=source,
-                    index=(tables or {}).get("store") or os.path.join(destination,
-                                                                      "measurements"))
+                    index=index_store)
                 results = ()
             for result in results:
                 unreadable.extend(result["unreadable"])
@@ -5160,14 +5171,19 @@ def build_crops_parser():
     pixels.add_argument("--stream", dest="save", action="store_false",
                         help="Write only the crop index rows; crops are cut when read.")
     parser.add_argument("--out", default=None,
-                        help="Crop root (ops_merged_root; default: the run setting).")
+                        help="Crop root (ops_merged_root; default: the run setting). A "
+                             "scratch cut: the crops and their index go under it and the "
+                             "project's store is not written.")
+    parser.add_argument("--register", action="store_true", default=False,
+                        help="With --out, also write the crop index rows to the project's "
+                             "store.")
     parser.add_argument("--plate", default=None,
                         help="Plate name (default: the run setting).")
     return parser
 
 
 def crops_main(argv: Optional[Sequence[str]] = None) -> int:
-    """Run ``spacr crops <project> [--wells A1,B2] [--fields 1,2] [--out DIR]`` (item 1187).
+    """Run ``spacr crops <project> [--wells A1,B2] [--fields 1,2] [--out DIR [--register]]`` (item 1187).
 
     Cuts through :func:`cut_project_crops` with the settings of the
     project's run record and prints one line per well.
@@ -5187,7 +5203,7 @@ def crops_main(argv: Optional[Sequence[str]] = None) -> int:
             fields=None if fields is None else [int(f) for f in fields],
             channels=_comma_list(args.channels), crop_size=args.crop_size,
             margin=args.margin, masks=args.masks, save=args.save, out=args.out,
-            plate=args.plate)
+            plate=args.plate, register=args.register)
     except ValueError as error:
         print(f"spacr crops: {error}", file=sys.stderr)
         return 2

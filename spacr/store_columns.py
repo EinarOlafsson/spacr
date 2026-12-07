@@ -29,10 +29,12 @@ package, so a new writer is reviewed for the columns it may add.
 """
 from __future__ import annotations
 
-from typing import Dict, Sequence, Tuple
+import fnmatch
+from typing import Dict, Optional, Sequence, Tuple
 
-__all__ = ["ADDED_COLUMNS", "ROOT_COLUMNS", "STORE_WRITERS", "added_columns",
-           "arrow_type", "conform_root", "declared"]
+__all__ = ["ADDED_COLUMNS", "ROOT_COLUMNS", "ROOT_OPEN", "ROOT_WRITERS",
+           "STORE_WRITERS", "added_columns", "arrow_type", "conform_root",
+           "conform_root_schema", "declared", "root_type"]
 
 #: The 1139h ownership provenance with the types the merge phase writes
 #: (item 1192): text status, int32 source field, uint32 source label and a
@@ -63,7 +65,12 @@ ADDED_COLUMNS: Dict[str, Dict[str, str]] = {
 
 #: OPS run-folder ROOT table (written beside the store, one Parquet file per
 #: well, not registered) -> the columns some runs add, with their Arrow type
-#: names (item 1192). ``ops_cross_field`` (``ops_cross_field_<well>.parquet``,
+#: names (item 1192). Item 1192b covers every root table: a column is
+#: declared when some runs write it and others do not, or when a run can
+#: write it holding only nulls (an empty well's table, a column of None),
+#: so a table's own column is declared too where an empty table would give
+#: it the null type. A key holding ``*`` is an ``fnmatch`` pattern for
+#: columns named by channel (``cell_*_g``, :func:`root_type`). ``ops_cross_field`` (``ops_cross_field_<well>.parquet``,
 #: :func:`spacr.ops_engine._ph_cross_field_table`): the centroid-rule
 #: status columns, ``nucleus_touches_field_edge`` (item 1137b) and the 1139
 #: rescue columns, in the order the table writes them. The rescue source
@@ -77,6 +84,94 @@ ROOT_COLUMNS: Dict[str, Dict[str, str]] = {
         "rescue_source_field": "double", "rescue_source_label": "double",
         "rescue_failed": "string", "rescue_clipped_fraction": "double",
         "rescue_unclipped": "bool", "rescue_biased": "bool"},
+    "ops_cross_field_edges": {"distance": "double", "inter": "int64",
+                              "score": "double"},
+    "ops_maskpass": {
+        "plate": "string", "well": "string", "site": "int64", "label": "int64",
+        "cell_px": "double", "nucleus_px": "double", "cytoplasm_px": "double",
+        "cell_cy": "double", "cell_cx": "double", "nucleus_cy": "double",
+        "nucleus_cx": "double", "cell_*_g": "double", "nucleus_*_g": "double",
+        "cytoplasm_*_g": "double", "top": "int64", "bottom": "int64",
+        "left": "int64", "right": "int64", "touches_field_edge": "bool",
+        "nucleus_touches_field_edge": "bool",
+        "rescue_source_field": "double", "rescue_source_label": "double"},
+    "ops_missing_fields": {
+        "plate": "string", "well": "string", "modality": "string",
+        "phase": "string", "channel": "string", "path": "string",
+        "reason": "string"},
+    "ops_nucleus_fragments": {
+        "well": "string", "site": "int64", "label": "int64",
+        "kept_label": "int64", "merged_label": "int64", "cell_label": "int64"},
+    "ops_fieldcheck": {
+        "plate": "string", "well": "string", "site": "int64", "cells": "int64",
+        "matched": "int64", "link_rate": "double",
+        "sbs_nuclei_under_field": "int64", "chance_rate": "double",
+        "refined": "int64", "refined_inliers": "int64",
+        "link_over_chance": "double", "dropped": "bool", "reason": "string"},
+    "ops_owner_link_conflicts": {
+        "plate": "string", "well": "string", "site": "int64", "label": "int64",
+        "object_id": "int64", "distance": "double", "refined": "int64",
+        "component": "int64", "is_owner": "bool"},
+    "ops_ownership": {
+        "plate": "string", "well": "string", "site": "int64", "label": "int64",
+        "well_y": "double", "well_x": "double", "own_depth": "double",
+        "best_other_depth": "double", "in_overlap_margin": "bool",
+        "any_match": "bool", "owned_link": "bool", "owned": "bool",
+        "ownership_rule": "string"},
+    "ops_field_placements": {
+        "site": "int64", "scale": "double", "rotation_deg": "double",
+        "a11": "double", "a12": "double", "a21": "double", "a22": "double",
+        "offset_y": "double", "offset_x": "double", "source": "string",
+        "rule": "string"},
+    "ops_phenotype_cells": {"rescue_source_field": "double",
+                            "rescue_source_label": "double"},
+    "ops_phenotype_rescued": {
+        "owner_status": "string", "rescue_source_field": "int32",
+        "rescue_source_label": "uint32", "rescue_clipped_fraction": "float"},
+    "ops_guides_tvn": {"gene": "string", "profile_excluded_reason": "string"},
+    "ops_genes_tvn": {"gene": "string", "profile_excluded_reason": "string"},
+    "ops_profile": {"gene": "string", "kind": "string"},
+}
+
+#: The :data:`ROOT_COLUMNS` tables whose other columns are measurement or
+#: profile columns named by the run's channels and settings (item 1192b):
+#: :func:`conform_root` types their declared columns and refuses no other.
+#: ``ops_phenotype_cells`` (the per-copy cell table) and
+#: ``ops_phenotype_rescued`` (its rescued cells) hold the measured
+#: features; ``ops_guides_tvn``/``ops_genes_tvn`` the aggregate's TVN
+#: profiles (``ops_<guides|genes>_<plate><tag>_tvn.parquet``); ``ops_profile``
+#: every profile-option table (``ops_<name>_<plate><tag>.parquet``,
+#: :func:`spacr.ops_engine._ph_profile_tables`). ``ops_maskpass`` is open
+#: too: a rescue or refill rewrites the mask pass of an OLDER run folder,
+#: whose columns may predate these declarations, and must not refuse it;
+#: its declared columns are still typed, so the null type is never written.
+ROOT_OPEN: Tuple[str, ...] = ("ops_phenotype_cells", "ops_phenotype_rescued",
+                              "ops_maskpass", "ops_guides_tvn", "ops_genes_tvn",
+                              "ops_profile")
+
+#: ``module:function`` -> the :data:`ROOT_COLUMNS` tables it writes into the
+#: OPS run folder (item 1192b). Each writes through :func:`conform_root` or
+#: :func:`conform_root_schema` (``spacr.ops_engine._ph_write_root`` is the
+#: one pandas route); ``tests/test_root_writers_1192b.py`` checks this map
+#: against a scan of the OPS modules, so a new root writer is reviewed for
+#: the columns it may write all-null.
+ROOT_WRITERS: Dict[str, Tuple[str, ...]] = {
+    "spacr.ops_engine:_ph_write_root": ("*",),
+    "spacr.ops_engine:_ph_conform_cells": ("ops_phenotype_cells",),
+    "spacr.ops_engine:_ph_write_cross_field": ("ops_cross_field",),
+    "spacr.ops_engine:_ph_collect_fragments": ("ops_nucleus_fragments",),
+    "spacr.ops_engine:_record_missing_rows": ("ops_missing_fields",),
+    "spacr.ops_engine:_ph_masks": ("ops_maskpass",),
+    "spacr.ops_engine:_ph_fields": ("ops_phenotype_cells",),
+    "spacr.ops_engine:_ph_merge": ("ops_fieldcheck", "ops_owner_link_conflicts",
+                                   "ops_ownership"),
+    "spacr.ops_engine:_ph_aggregate": ("ops_guides_tvn", "ops_genes_tvn"),
+    "spacr.ops_engine:_ph_drop_embedded_rescues": ("ops_phenotype_cells",),
+    "spacr.ops_engine:_ph_append_rescued_maskpass": ("ops_maskpass",),
+    "spacr.ops_engine:_ph_write_rescued_rows": ("ops_phenotype_rescued",),
+    "spacr.ops_engine:_ph_write_owner_placements": ("ops_field_placements",),
+    "spacr.ops_engine:_ph_cross_field_ownership": ("ops_cross_field_edges",),
+    "spacr.ops_engine:_ph_profile_tables": ("ops_profile",),
 }
 
 #: Arrow type name -> pandas dtype that holds all-null values in that type.
@@ -173,6 +268,50 @@ def arrow_type(name: str):
     return types[name]
 
 
+def root_type(table: str, column: str) -> Optional[str]:
+    """The declared Arrow type name of one column of an OPS root table (item 1192b).
+
+    :param table: a :data:`ROOT_COLUMNS` table name.
+    :param column: a column name.
+    :returns: the type of the column's own entry, else that of the first
+        ``fnmatch`` pattern entry (a key holding ``*``) it matches, else None.
+    """
+    types = ROOT_COLUMNS.get(table, {})
+    if column in types:
+        return types[column]
+    for key, name in types.items():
+        if "*" in key and fnmatch.fnmatchcase(column, key):
+            return name
+    return None
+
+
+def _root_undeclared(table: str, columns, base: Sequence[str]):
+    """The columns of ``columns`` neither in ``base`` nor declared for ``table``."""
+    if table in ROOT_OPEN:
+        return []
+    allowed = set(base)
+    return [c for c in columns if c not in allowed and root_type(table, c) is None]
+
+
+def _root_refuse(table: str, extra) -> None:
+    """Raise the undeclared-column error of :func:`conform_root`."""
+    if extra:
+        raise ValueError(
+            f"{table}: column(s) {', '.join(map(str, extra[:5]))} are not "
+            f"declared; add them with their type to ROOT_COLUMNS in "
+            f"spacr/store_columns.py")
+
+
+def _written_type(series):
+    """The Arrow type pandas would write ``series`` in, from its dtype alone."""
+    import pyarrow as pa
+
+    try:
+        return pa.Array.from_pandas(series.iloc[:0]).type
+    except (pa.ArrowInvalid, pa.ArrowTypeError, TypeError):
+        return pa.null()
+
+
 def conform_root(table: str, frame, base: Sequence[str]):
     """An OPS root table's rows with its declared columns in their declared types.
 
@@ -180,29 +319,63 @@ def conform_root(table: str, frame, base: Sequence[str]):
     nothing reconciles it with the other wells' files. A declared column
     all of whose values are null is given its declared dtype (a column of
     ``None`` would otherwise be written in the Parquet null type); a column
-    that holds values keeps the writer's dtype.
+    that holds values keeps the writer's dtype, and so does an all-null (or
+    empty) column whose dtype already writes the declared type (an empty
+    int64 column of a declared int64), so a frame with no such column is
+    returned as it is and writes the same bytes.
 
     :param table: a :data:`ROOT_COLUMNS` table name.
     :param frame: the pandas rows about to be written.
     :param base: the table's own columns, which need no declaration.
     :returns: ``frame``, or a copy with retyped columns.
     :raises ValueError: when ``frame`` holds a column that is neither in
-        ``base`` nor declared for ``table`` in :data:`ROOT_COLUMNS`.
+        ``base`` nor declared for ``table`` in :data:`ROOT_COLUMNS` (a
+        table of :data:`ROOT_OPEN` refuses none).
     """
-    types = ROOT_COLUMNS.get(table, {})
-    extra = [c for c in frame.columns if c not in set(base) and c not in types]
-    if extra:
-        raise ValueError(
-            f"{table}: column(s) {', '.join(map(str, extra[:5]))} are not "
-            f"declared; add them with their type to ROOT_COLUMNS in "
-            f"spacr/store_columns.py")
-    nulls = [c for c in types if c in frame.columns
-             and bool(frame[c].isna().all())
-             and str(frame[c].dtype) != _PANDAS[types[c]]]
+    _root_refuse(table, _root_undeclared(table, frame.columns, base))
+    nulls = []
+    for column in frame.columns:
+        name = root_type(table, column)
+        if (name is not None and bool(frame[column].isna().all())
+                and str(frame[column].dtype) != _PANDAS[name]
+                and _written_type(frame[column]) != arrow_type(name)):
+            nulls.append((column, name))
     if not nulls:
         return frame
     out = frame.copy()
-    for column in nulls:
+    for column, name in nulls:
         out[column] = out[column].astype(object).where(
-            out[column].notna(), None).astype(_PANDAS[types[column]])
+            out[column].notna(), None).astype(_PANDAS[name])
     return out
+
+
+def conform_root_schema(table: str, schema, base: Sequence[str]):
+    """The Arrow schema of a streamed OPS root table write, its null-typed declared columns typed.
+
+    The :func:`conform_root` of a write that streams Arrow tables
+    (:func:`spacr.tabular.write_parquet_batches`): a declared column of
+    the Parquet null type takes its declared type; every other field is
+    kept, so a schema with none is returned as it is (the same object).
+
+    :param table: a :data:`ROOT_COLUMNS` table name.
+    :param schema: the ``pyarrow.Schema`` about to be written.
+    :param base: the table's own columns, which need no declaration.
+    :returns: ``schema``, or a new schema with those fields retyped; the
+        caller casts each table it writes to it.
+    :raises ValueError: for an undeclared column, as :func:`conform_root`.
+    """
+    import pyarrow as pa
+
+    names = [n for n in schema.names if not n.startswith("__index_level_")]
+    _root_refuse(table, _root_undeclared(table, names, base))
+    fields = []
+    changed = False
+    for field in schema:
+        name = root_type(table, field.name)
+        if name is not None and pa.types.is_null(field.type):
+            field = field.with_type(arrow_type(name))
+            changed = True
+        fields.append(field)
+    if not changed:
+        return schema
+    return pa.schema(fields, metadata=schema.metadata)

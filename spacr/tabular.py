@@ -502,7 +502,9 @@ def _promoted_columns(schemas, pa) -> Optional[Dict[str, str]]:
 
 def write_table_from_parts(parts: List[str], path: Any, *,
                            leading: Optional[Dict[str, Any]] = None,
-                           buffer_bytes: int = 67108864) -> Dict[str, Any]:
+                           buffer_bytes: int = 67108864,
+                           conform: Optional[Callable[[pd.DataFrame], pd.DataFrame]] = None
+                           ) -> Dict[str, Any]:
     """Write one Parquet table that is the rows of ``parts`` in order, holding a bounded buffer.
 
     The result has the rows and the order of ``pandas.concat`` of the parts
@@ -519,6 +521,10 @@ def write_table_from_parts(parts: List[str], path: Any, *,
     :param leading: column name to constant, inserted first in the order
         given, so ``{'plate': p, 'well': w}`` gives ``plate`` then ``well``.
     :param buffer_bytes: the most stored bytes of parts held at once.
+    :param conform: applied to each joined group before it is written,
+        such as an OPS root table's
+        :func:`spacr.store_columns.conform_root` (item 1192b); None writes
+        the groups as they are.
     :returns: ``rows``, ``columns``, ``groups`` and ``peak_parts``, the most
         parts held at once.
     """
@@ -541,7 +547,7 @@ def write_table_from_parts(parts: List[str], path: Any, *,
                  else pd.DataFrame(columns=['site', 'label']))
         for name, value in reversed(list(leading.items())):
             frame.insert(0, name, value)
-        return frame
+        return frame if conform is None else conform(frame)
 
     casts = _promoted_columns(schemas, pa)
     if not kept or casts is None:

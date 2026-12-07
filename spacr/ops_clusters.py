@@ -3058,9 +3058,11 @@ def evaluate_consensus_defaults(settings: Mapping[str, Any], genes: Optional[pd.
        mean over the repeats.
     3. The best cell is chosen on the TUNING half only (ties: the default,
        then fewer draws, then the k nearest the default).
-    4. On the HELD-OUT half the best cell and the default are scored with a
-       ``ci`` percentile interval from ``resamples`` complex resamples
-       (seed 0), and so is their paired difference.
+    4. On the HELD-OUT half every grid cell is scored with a ``ci``
+       percentile interval from ``resamples`` complex resamples (seed 0;
+       the same resamples for every cell), reported in the grid as
+       ``held_out_ci_low``/``held_out_ci_high`` (item 1178b), and so is the
+       paired difference of the best cell and the default.
     5. A change is recommended only when the best is not the default, the
        paired difference's interval lies above 0 and the best's held-out
        score is above the default's interval.
@@ -3121,7 +3123,7 @@ def evaluate_consensus_defaults(settings: Mapping[str, Any], genes: Optional[pd.
     best = max(cells, key=lambda key: (round(float(cells[key]["tuning"].mean()), 9), key == default,
                                        -key[1], -abs(key[0] - default[0])))
     picks = np.random.default_rng(0).integers(0, len(split["held_out"]), (int(resamples), len(split["held_out"])))
-    scored = {key: _interval(cells[key]["held"], picks, ci) for key in (default, best)}
+    scored = {key: _interval(cells[key]["held"], picks, ci) for key in cells}
     difference = _interval(cells[best]["held"] - cells[default]["held"], picks, ci)
     change = bool(best != default and difference[1] > 0 and scored[best][0] > scored[default][2])
     grid = []
@@ -3130,6 +3132,8 @@ def evaluate_consensus_defaults(settings: Mapping[str, Any], genes: Optional[pd.
         grid.append({"k": k, "draws": n_boot, "is_default": (k, n_boot) == default, "is_best": (k, n_boot) == best,
                      "tuning_score": round(float(cell["tuning"].mean()), 6),
                      "held_out_score": round(float(cell["held"].mean()), 6),
+                     "held_out_ci_low": round(scored[(k, n_boot)][1], 6),
+                     "held_out_ci_high": round(scored[(k, n_boot)][2], 6),
                      "held_out_by_repeat": [round(v, 6) for v in cell["held_by_repeat"]],
                      "held_out_repeat_sd": round(float(np.std(cell["held_by_repeat"], ddof=1)), 6),
                      "held_out_repeat_range": round(float(np.ptp(cell["held_by_repeat"])), 6),

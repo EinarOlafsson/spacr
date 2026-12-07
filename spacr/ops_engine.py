@@ -7265,10 +7265,8 @@ def _ph_collect_fragments(mask_dir: str, destination: str, well: str,
     frames = [pd.read_parquet(p) for p in parts if os.path.isfile(p)]
     frame = (pd.concat(frames, ignore_index=True) if frames else
              pd.DataFrame(columns=_PH_FRAGMENT_COLUMNS))
-    from .tabular import write_table
-
     path = os.path.join(destination, f"ops_nucleus_fragments_{well}.parquet")
-    write_table(frame, path, canonicalise=False)
+    _ph_write_root("ops_nucleus_fragments", frame, path, _PH_FRAGMENT_COLUMNS)
     return path
 
 
@@ -7771,6 +7769,9 @@ def _missing_table(destination: str, well: str):
 
     A ledger written before item 1143 holds ``plate, well, site, reason``
     only; its rows are phenotype fields with no file named.
+    A text column the file stores typed (item 1192b: an all-empty
+    ``channel`` or ``path`` is written as text, not the null type) is read
+    back as Python strings and None, as every reader of the ledger expects.
 
     :param destination: the run folder.
     :param well: the well.
@@ -7785,6 +7786,9 @@ def _missing_table(destination: str, well: str):
     for column in _MISSING_COLUMNS:
         if column not in table.columns:
             table[column] = "phenotype" if column == "modality" else None
+        elif str(table[column].dtype) == "string":
+            table[column] = table[column].astype(object).where(
+                table[column].notna(), None)
     table["modality"] = table["modality"].fillna("phenotype")
     return table[list(_MISSING_COLUMNS)]
 
@@ -7863,6 +7867,9 @@ def _record_missing_rows(destination: str, well: str,
         subset=["modality", "site", "cycle", "channel", "path"], keep="last")
     table = table.sort_values(["modality", "site", "cycle", "channel"],
                               na_position="first", kind="stable")
+    from .store_columns import conform_root
+
+    table = conform_root("ops_missing_fields", table, _MISSING_COLUMNS)
     table.to_parquet(path + ".part", index=False)
     os.replace(path + ".part", path)
 
@@ -7954,6 +7961,27 @@ def _ph_touches_edge(values) -> np.ndarray:
     convention for every reader and writer of the column."""
     import pandas as pd
     return np.array([True if pd.isna(v) else bool(v) for v in values], bool)
+
+
+#: The columns of ``ops_fieldcheck_<well>.parquet`` (:func:`_ph_field_check`).
+_PH_FIELDCHECK_COLUMNS = (
+    "plate", "well", "site", "cells", "matched", "link_rate",
+    "sbs_nuclei_under_field", "chance_rate", "refined", "refined_inliers",
+    "link_over_chance", "dropped", "reason")
+
+#: The columns of ``ops_owner_link_conflicts_<well>.parquet``: the merge's
+#: link rows of the conflicting cells with their ``component`` and
+#: ``is_owner`` (:func:`_ph_inherit_owner_links`).
+_PH_LINK_CONFLICT_COLUMNS = (
+    "plate", "well", "site", "label", "object_id", "distance", "refined",
+    "component", "is_owner")
+
+#: The columns of ``ops_ownership_<well>.parquet``, the margin ownership
+#: record of a merge whose ``ops_ownership`` is not ``closer_match``.
+_PH_OWNERSHIP_COLUMNS = (
+    "plate", "well", "site", "label", "well_y", "well_x", "own_depth",
+    "best_other_depth", "in_overlap_margin", "any_match", "owned_link",
+    "owned", "ownership_rule")
 
 
 def _ph_maskpass_path(destination: str, well: str) -> str:
@@ -8582,7 +8610,6 @@ def _ph_masks(plate: str, well: str, settings: Mapping[str, Any],
 
     from .qt.i18n import tr
     from .resource_log import _parallel_process_executor as ProcessPoolExecutor
-    from .tabular import write_table
 
     started = time.perf_counter()
     channels = _ph_channels(settings)
@@ -8635,8 +8662,8 @@ def _ph_masks(plate: str, well: str, settings: Mapping[str, Any],
              else pd.DataFrame(columns=["site", "label"]))
     table.insert(0, "well", well)
     table.insert(0, "plate", plate)
-    write_table(table, _ph_maskpass_path(destination, well),
-                canonicalise=False)
+    _ph_write_root("ops_maskpass", table, _ph_maskpass_path(destination, well),
+                   ("plate", "well", "site", "label"))
     report = {"fields": len(sites), "passed": len(tasks),
               "resumed": len(sites) - len(tasks), "cells": int(len(table)),
               "touch_field_edge": int(table["touches_field_edge"].sum())
@@ -9571,7 +9598,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
 
         written = write_table_from_parts(
             parts, _ph_cells_path(destination, well),
-            leading={"plate": plate, "well": well})
+            leading={"plate": plate, "well": well},
+            conform=_ph_conform_cells)
         measured = [r for r in results if r["cells"] is not None]
         first = [r["seconds"] for r in measured if r.get("first_in_worker")]
         rest = [r["seconds"] for r in measured if not r.get("first_in_worker")]
@@ -10404,12 +10432,11 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
                                         "object_id", "distance", "refined"])
     check_report = None
     if bool(settings.get("ops_drop_failed_fields", False)):
-        from .tabular import write_table
-
         check = _ph_field_check(plate, well, cells, frame, refined_rows,
                                 placed, target, by_site, threshold)
-        write_table(check, _ph_fieldcheck_path(destination, well),
-                    canonicalise=False)
+        _ph_write_root("ops_fieldcheck", check,
+                       _ph_fieldcheck_path(destination, well),
+                       _PH_FIELDCHECK_COLUMNS)
         check_report = {
             "fields": int(len(check)), "dropped": check.loc[
                 check["dropped"], "site"].astype(int).tolist(),
@@ -10443,12 +10470,13 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
                         int(refined_of.get(int(s), 0))
                         for s in frame.loc[new, "site"]]
                     frame["refined"] = frame["refined"].astype(np.int64)
-            from .tabular import write_table
-
-            write_table(conflicts if conflicts is not None else frame.iloc[:0].assign(
-                component=np.empty(0, np.int64), is_owner=np.empty(0, bool)),
+            _ph_write_root(
+                "ops_owner_link_conflicts",
+                conflicts if conflicts is not None else frame.iloc[:0].assign(
+                    component=np.empty(0, np.int64),
+                    is_owner=np.empty(0, bool)),
                 _ph_owner_link_conflicts_path(destination, well),
-                canonicalise=False)
+                _PH_LINK_CONFLICT_COLUMNS)
             inherit_report["conflicts_table"] = _ph_owner_link_conflicts_path(
                 destination, well)
     else:
@@ -10503,10 +10531,9 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
         owner.insert(0, "well", well)
         owner.insert(0, "plate", plate)
         owner["ownership_rule"] = ownership
-        from .tabular import write_table
-
-        write_table(owner, _ph_ownership_path(destination, well),
-                    canonicalise=False)
+        _ph_write_root("ops_ownership", owner,
+                       _ph_ownership_path(destination, well),
+                       _PH_OWNERSHIP_COLUMNS)
         closer, _ = deduplicate_matches(candidates)
         owner_report = {
             "rule": ownership, "candidates": int(len(candidates)),
@@ -11719,11 +11746,13 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
                 destination, f"{plate}{tag}", control_prefix)
             outputs.update(profile_report["outputs"])
         for name, table in (("guides", tvn_guides), ("genes", tvn_genes)):
-            for suffix in ("csv", "parquet"):
-                target = os.path.join(destination,
-                                      f"ops_{name}_{plate}{tag}_tvn.{suffix}")
-                write_table(table, target, canonicalise=False)
-                outputs[f"{name}_tvn_{suffix}"] = target
+            target = os.path.join(destination, f"ops_{name}_{plate}{tag}_tvn.csv")
+            write_table(table, target, canonicalise=False)
+            outputs[f"{name}_tvn_csv"] = target
+            target = os.path.join(destination,
+                                  f"ops_{name}_{plate}{tag}_tvn.parquet")
+            outputs[f"{name}_tvn_parquet"] = _ph_write_root(
+                f"ops_{name}_tvn", table, target, ())
     cluster_report = None
     if settings.get("ops_cluster_benchmark"):
         from .ops_clusters import _aggregate_benchmark
@@ -15412,12 +15441,45 @@ def _ph_write_cross_field(table, path: str) -> None:
     :param table: :func:`_ph_cross_field_table` output.
     :param path: :func:`_ph_cross_field_path` of the well.
     """
+    _ph_write_root("ops_cross_field", table, path,
+                   ("plate", "well", *_PH_CROSS_FIELD_COLUMNS))
+
+
+def _ph_write_root(name: str, frame, path: str, base: Sequence[str]) -> str:
+    """Write one OPS run-folder root table through the column registry (item 1192b).
+
+    Every Parquet table a phase writes into the run folder itself (one file
+    per well or plate, beside the store, never registered) goes through
+    :func:`spacr.store_columns.conform_root`: an undeclared column is
+    refused, and a declared column that holds only nulls is written in its
+    declared type, never the Parquet null type. A frame with no such column
+    is written exactly as before.
+
+    :param name: the table's :data:`spacr.store_columns.ROOT_COLUMNS` name.
+    :param frame: the rows.
+    :param path: the ``.parquet`` file.
+    :param base: the table's own columns, which need no declaration.
+    :returns: the path written.
+    """
     from .store_columns import conform_root
     from .tabular import write_table
 
-    write_table(conform_root("ops_cross_field", table,
-                             ("plate", "well", *_PH_CROSS_FIELD_COLUMNS)),
-                path, canonicalise=False)
+    return write_table(conform_root(name, frame, base), path,
+                       canonicalise=False)
+
+
+def _ph_conform_cells(frame):
+    """One group of ``ops_phenotype_cells_<well>.parquet`` through the column registry (item 1192b).
+
+    The per-copy cell table is written from the field parts a group at a
+    time (:func:`spacr.tabular.write_table_from_parts`); each group is
+    conformed as :func:`_ph_write_root` conforms a whole table. Its feature
+    columns are named by the run's channels and options
+    (:data:`spacr.store_columns.ROOT_OPEN`).
+    """
+    from .store_columns import conform_root
+
+    return conform_root("ops_phenotype_cells", frame, ())
 
 
 def _ph_cross_field_table(cells, plate: str, well: str, rule: str):
@@ -16965,13 +17027,18 @@ def _ph_drop_embedded_rescues(path: str) -> int:
         return 0
     from .tabular import write_parquet_batches
 
+    from .store_columns import conform_root_schema
+
+    schema = conform_root_schema("ops_phenotype_cells", source.schema_arrow, ())
+
     def kept():
         """Each row group without its rescued rows."""
         for index in range(source.num_row_groups):
             group = source.read_row_group(index)
-            yield group.filter(pc.is_null(group.column("rescue_source_field")))
+            group = group.filter(pc.is_null(group.column("rescue_source_field")))
+            yield group if schema is source.schema_arrow else group.cast(schema)
 
-    write_parquet_batches(kept(), path, source.schema_arrow)
+    write_parquet_batches(kept(), path, schema)
     del pa
     return dropped
 
@@ -16999,8 +17066,11 @@ def _ph_append_rescued_maskpass(path: str, plate: str, well: str,
     extra = [pa.field(n, pa.float64()) for n in ("rescue_source_field",
                                                  "rescue_source_label")
              if n not in schema.names]
-    full = pa.schema(list(schema) + extra)
+    from .store_columns import conform_root_schema
     from .tabular import write_parquet_batches
+
+    full = conform_root_schema("ops_maskpass", pa.schema(list(schema) + extra),
+                               ("plate", "well", "site", "label"))
 
     def groups():
         """The kept row groups in the full schema, then the new rows."""
@@ -17101,6 +17171,9 @@ def _ph_write_rescued_rows(destination: str, plate: str, well: str,
             if (pa.types.is_floating(f.type) or pa.types.is_integer(f.type)
                     ) and frame[f.name].dtype == object:
                 frame[f.name] = pd.to_numeric(frame[f.name], errors="coerce")
+        from .store_columns import conform_root_schema
+
+        schema = conform_root_schema("ops_phenotype_rescued", schema, ())
         table = pa.Table.from_pandas(frame, schema=schema,
                                      preserve_index=False, safe=False)
         from .tabular import write_parquet_batches
@@ -17716,8 +17789,6 @@ def _ph_write_owner_placements(destination: str, well: str,
     """
     import pandas as pd
 
-    from .tabular import write_table
-
     rows = []
     for site in sorted(transforms):
         scale, rotation, offset = transforms[site]
@@ -17733,7 +17804,7 @@ def _ph_write_owner_placements(destination: str, well: str,
         "site", "scale", "rotation_deg", "a11", "a12", "a21", "a22",
         "offset_y", "offset_x", "source", "rule"])
     path = _ph_owner_placements_path(destination, well)
-    write_table(frame, path, canonicalise=False)
+    _ph_write_root("ops_field_placements", frame, path, list(frame.columns))
     return path
 
 
@@ -18240,7 +18311,6 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
     import pandas as pd
 
     from .qt.i18n import tr
-    from .tabular import write_table
 
     if not bool(settings.get("ops_cross_field_ownership", True)):
         return {"skipped": "ops_cross_field_ownership is off"}
@@ -18397,8 +18467,9 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
             "rows_recomputed": int(cells["site"].astype(np.int64).isin(
                 sorted(replaced)).sum())}
     _ph_write_cross_field(cells, _ph_cross_field_path(destination, well))
-    write_table(edges, _ph_cross_field_edges_path(destination, well),
-                canonicalise=False)
+    _ph_write_root("ops_cross_field_edges", edges,
+                   _ph_cross_field_edges_path(destination, well),
+                   ("site_a", "label_a", "site_b", "label_b"))
     _ph_write_owner_placements(destination, well,
                                {s: transforms[s] for s in fields}, sources)
     report = {
@@ -19624,10 +19695,11 @@ def _ph_profile_tables(name: str, table, destination: str, label: str,
     """
     from .tabular import write_table
 
-    for suffix in ("csv", "parquet"):
-        target = os.path.join(destination, f"ops_{name}_{label}.{suffix}")
-        write_table(table, target, canonicalise=False)
-        outputs[f"{name}_{suffix}"] = target
+    target = os.path.join(destination, f"ops_{name}_{label}.csv")
+    write_table(table, target, canonicalise=False)
+    outputs[f"{name}_csv"] = target
+    target = os.path.join(destination, f"ops_{name}_{label}.parquet")
+    outputs[f"{name}_parquet"] = _ph_write_root("ops_profile", table, target, ())
 
 
 def _ph_active_genes(settings: Mapping[str, Any]) -> List[str]:
