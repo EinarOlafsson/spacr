@@ -3217,8 +3217,14 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "gene similarity is written.",
     "PROFILE RUN":
         "The stored-profile path: which per-well cell tables are profiled, "
-        "the run name and recipe, the minimum cells, the cell state and "
-        "gene universe, and extra embedding or fusion blocks.",
+        "the run name, the control grouping and aggregation, the guide "
+        "normalisation, the minimum cells, the cell state and gene "
+        "universe, and extra embedding or fusion blocks.",
+    "PROFILE FEATURES & PCA":
+        "How cell features become the profile's input: the recipe, missing-"
+        "value filling and outlier removal, optional feature-family weights "
+        "and label-free feature selection, and the cells and variance share "
+        "of the PCA.",
     "PROFILE RUN: LARGE PLATES":
         "Profiles a plate too large to hold in memory: each well is read "
         "from a scratch folder on disk, so the result is the same with far "
@@ -4395,7 +4401,7 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "model's size and epochs, pre-training, few-shot labels, the "
         "missing-stain subsets, the shuffled-label control and the seed.",
     "EMBEDDING CROPS":
-        "Which cells are cut into crop shards: the plate folder and cell "
+        "Which cells are cut into crop files: the plate folder and cell "
         "table, the window, channels and per-well cap, the bit-flag masks, "
         "the flat-field correction, the seed and the output folder.",
     "EMBEDDING PROFILES":
