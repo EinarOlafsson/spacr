@@ -4409,12 +4409,58 @@ def _bench_options(settings: Mapping[str, Any]) -> SimpleNamespace:
     return options
 
 
-def _gate_record(path: str, options: SimpleNamespace, arm: str) -> Optional[pd.DataFrame]:
-    """A saved gate table that matches this run's R, jitter size and setup, or None.
+GATE_RECORD_LEGACY_DRAWS = 10
 
-    :raises ValueError: when the table has no gate of this setup, or was
-        written before item 1151 (no ``p_signflip_genes_fixed`` column), so
-        that its ``p`` is the sign-flip p with the genes fixed.
+
+def _gate_record_draws(path: str, table: pd.DataFrame) -> pd.Series:
+    """The consensus draws each row of a saved gate table was calibrated at (item 1182b).
+
+    In order: the table's own ``draws`` column; else ``consensus.n_boot`` of
+    the ``bench_test_summary.json`` beside it, when that run computed the
+    gate (``options.gate_copies > 0``); else
+    :data:`GATE_RECORD_LEGACY_DRAWS` (10, the ``ops_consensus_bootstraps``
+    default before item 1182).
+
+    :param path: the gate table file.
+    :param table: its rows.
+    :returns: one integer per row.
+    """
+    import json
+
+    if "draws" in table.columns:
+        return table["draws"].astype(int)
+    draws = GATE_RECORD_LEGACY_DRAWS
+    summary = os.path.join(os.path.dirname(os.path.abspath(str(path))), "bench_test_summary.json")
+    if os.path.isfile(summary):
+        try:
+            with open(summary, encoding="utf-8") as handle:
+                record = json.load(handle)
+        except (OSError, ValueError):
+            record = {}
+        gated = int((record.get("options") or {}).get("gate_copies") or 0) > 0
+        n_boot = (record.get("consensus") or {}).get("n_boot")
+        if gated and n_boot is not None:
+            draws = int(n_boot)
+    return pd.Series(draws, index=table.index, dtype=int)
+
+
+def _gate_record(path: str, options: SimpleNamespace, arm: str,
+                 draws: Optional[int] = None) -> Optional[pd.DataFrame]:
+    """A saved gate table that matches this run's R, jitter size, setup and consensus draws, or None.
+
+    The consensus draws (``ops_consensus_bootstraps``) are matched only for
+    the consensus arm; the PHATE + Leiden arm draws once. A record that
+    names no draws is read by :func:`_gate_record_draws`, so a record
+    without them counts as 10 draws, the default before item 1182.
+
+    :param path: the gate table file (``ops_bench_gate_record``).
+    :param options: :func:`_bench_options`.
+    :param arm: the gated arm.
+    :param draws: this run's consensus draws; None skips the draws match.
+    :raises ValueError: when the table has no gate of this setup, was
+        calibrated at other consensus draws, or was written before item
+        1151 (no ``p_signflip_genes_fixed`` column), so that its ``p`` is
+        the sign-flip p with the genes fixed.
     """
     from .tabular import read_table
 
@@ -4428,6 +4474,14 @@ def _gate_record(path: str, options: SimpleNamespace, arm: str) -> Optional[pd.D
     if not same.any():
         raise ValueError(f"ops_bench_gate_record {path} has no gate of {arm} at R = {options.replicates} and "
                          f"jitter {options.gate_noise}: run the gate (ops_bench_gate_copies > 0)")
+    if draws is not None and arm == "consensus":
+        recorded = _gate_record_draws(path, table)
+        if not (recorded[same] == int(draws)).any():
+            found = sorted(set(int(d) for d in recorded[same]))
+            raise ValueError(f"ops_bench_gate_record {path} was calibrated at {found} consensus draws, not "
+                             f"ops_consensus_bootstraps = {int(draws)}: run the gate (ops_bench_gate_copies > 0) "
+                             "or set ops_consensus_bootstraps to the recorded draws")
+        same = same & (recorded == int(draws))
     return table[same].reset_index(drop=True)
 
 
@@ -4493,7 +4547,9 @@ def cluster_bench_test_phase(settings: Mapping[str, Any], genes: Optional[pd.Dat
         ``ops_bench_cluster_seed``, ``ops_bench_gate_copies``,
         ``ops_bench_gate_noise``, ``ops_bench_gate_alpha``,
         ``ops_bench_gate_limit``, ``ops_bench_margin_quantile``,
-        ``ops_bench_gate_record``, ``ops_bench_gate_arm``,
+        ``ops_bench_gate_record`` (matched on R, jitter, arm and, for the
+        consensus arm, ``ops_consensus_bootstraps``; item 1182b),
+        ``ops_bench_gate_arm``,
         ``ops_bench_half`` (None scores every STRING pair) and
         ``ops_bench_null_permutations``.
     :param genes: the profile phase's gene table, or None.
@@ -4564,7 +4620,7 @@ def cluster_bench_test_phase(settings: Mapping[str, Any], genes: Optional[pd.Dat
         outputs["calibration_gate"] = write_table(gate, os.path.join(out_dir, "calibration_gate.csv"),
                                                   canonicalise=False)
     elif options.gate_record:
-        gate = _gate_record(options.gate_record, options, gate_arm)
+        gate = _gate_record(options.gate_record, options, gate_arm, consensus.n_boot)
         share = gate.groupby("unit").p.apply(lambda p: float((p < options.alpha).mean())).to_dict()
         passed = all(share.get(u, 1.0) <= options.limit + 1e-9 for u in ("complexes", "STRING pairs"))
     tests = pd.DataFrame(paired_replicate_test(units["consensus"], units["phate_leiden"], reference,

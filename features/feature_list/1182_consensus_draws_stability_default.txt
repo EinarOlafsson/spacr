@@ -51,3 +51,56 @@ ACCEPTANCE
 tests/test_consensus_draws_default_1182.py: default 20 on a new stamp, 10 for
 files stamped before 1159 (and unstamped), explicit values kept; tooltip shape;
 no literal second default in the readers; draw agreement values.
+
+
+================================================================================
+ITEM 1182b: A SAVED CALIBRATION GATE IS MATCHED ON THE CONSENSUS DRAWS
+================================================================================
+
+Status:    IMPLEMENTED 2026-12-07 on branch ws-batchA (from origin/nightly 284e03e8ba); not pushed.
+           spacr/ops_clusters.py, spacr/ops_settings.py (tooltip),
+           tests/test_gate_record_draws_1182b.py.
+Requested: 2026-12-07 (maintainer, P3).
+Owner:     WS lane ws-batchA.
+Related:   929 (calibrated cluster test), 1151 (two-level p), 1182 (20 draws by default).
+
+--------------------------------------------------------------------------------
+WHY
+--------------------------------------------------------------------------------
+
+ops_bench_gate_record (cluster_bench_test) was matched on R, the jitter size
+and the gated arm, but not on the number of consensus draws
+(ops_consensus_bootstraps). Since 1182 the default is 20 draws, so a gate
+calibrated at 10 draws was silently reused at 20.
+
+--------------------------------------------------------------------------------
+BUILT
+--------------------------------------------------------------------------------
+
+- spacr.ops_clusters._gate_record takes the run's draws and, for the consensus
+  arm, keeps only rows calibrated at those draws. A mismatch is refused with a
+  named ValueError ("calibrated at [10] consensus draws, not
+  ops_consensus_bootstraps = 20: run the gate ... or set
+  ops_consensus_bootstraps to the recorded draws"), the same refuse pattern as
+  the R / jitter / arm and pre-1151 checks. The PHATE + Leiden arm draws once
+  and is not matched on draws.
+- The draws of a record are read by _gate_record_draws: the table's own
+  "draws" column if present; else consensus.n_boot of the
+  bench_test_summary.json beside it, when that run computed the gate
+  (options.gate_copies > 0); else 10, the default before 1182
+  (GATE_RECORD_LEGACY_DRAWS).
+- Judgement call: no "draws" column is added to calibration_gate.csv, so the
+  default outputs stay byte-identical (master gate for batch A). The run's own
+  summary already records consensus.n_boot. A record copied away from its
+  summary counts as 10 draws and is refused at 20 (safe direction).
+- Tooltip of ops_bench_gate_record names the draws match.
+
+--------------------------------------------------------------------------------
+ACCEPTANCE
+--------------------------------------------------------------------------------
+
+tests/test_gate_record_draws_1182b.py: a record without draws counts as 10
+(accepted at 10, refused at 20 with the named message); a draws column is
+matched; the gating run's summary names the draws (ignored when that run did
+not gate); PHATE + Leiden ignores draws; a real bench phase reuses its own gate
+at 3 draws and refuses it at 4; no new column in calibration_gate.csv; tooltip.

@@ -10440,7 +10440,10 @@ crop_margin_px
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -10459,7 +10462,10 @@ crop_margin_px
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -10478,7 +10484,10 @@ crop_margin_px
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_plan_gains``
@@ -10489,7 +10498,7 @@ crop_margin_px
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``_record_ragged_crops``, ``_ph_crops``, ``ops_defaults``, ``get_measure_crop_settings``.
+Read by ``cut_project_crops``, ``_record_ragged_crops``, ``ops_defaults``, ``get_measure_crop_settings``.
 
 .. _setting-flow-crop_mask_flags:
 
@@ -10781,7 +10790,10 @@ crop_zero_outside
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -10800,7 +10812,10 @@ crop_zero_outside
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -10819,7 +10834,10 @@ crop_zero_outside
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_plan_gains``
@@ -10830,7 +10848,7 @@ crop_zero_outside
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``record_measure_field_crops``, ``_record_ragged_crops``, ``_ph_crops``, ``ops_defaults``, ``get_measure_crop_settings``.
+Read by ``record_measure_field_crops``, ``cut_project_crops``, ``_record_ragged_crops``, ``ops_defaults``, ``get_measure_crop_settings``.
 
 .. _setting-flow-crops:
 
@@ -16681,8 +16699,32 @@ fields
 |         :py:func:`~spacr.io.preprocess_img_data` **-- reads it**
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
+| ``_run_align``
+|     :py:func:`~spacr.ops_engine.run_ops`
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
+|         ``dict(...)  [UNRESOLVED]``
+|         ``prefix_decode(...)  [UNRESOLVED]``
+| ``_run_merge``
+|     ``run_ops``
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
+|         ``dict(...)  [UNRESOLVED]``
+|         ``prefix_decode(...)  [UNRESOLVED]``
+| ``_run_voyager3_phase``
+|     ``run_ops``
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
+|         ``dict(...)  [UNRESOLVED]``
+|         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``preprocess_img_data``.
+Read by ``cut_project_crops``, ``preprocess_img_data``.
 
 .. _setting-flow-figure.autolayout:
 
@@ -17280,21 +17322,30 @@ flat_mean_one
 
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_crops``.
+Read by ``cut_project_crops``.
 
 .. _setting-flow-flatfield:
 
@@ -18015,6 +18066,10 @@ The folder holding the low-magnification sequencing acquisition that carries the
 |         ``_ph_aggregate``
 |             ``_ph_profile_options``
 |                 ``_ph_neighbour_effects`` **-- reads it**
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``_resolve_replay_weights`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``isinstance(...)  [UNRESOLVED]``
@@ -18043,6 +18098,10 @@ The folder holding the low-magnification sequencing acquisition that carries the
 |         ``_ph_aggregate``
 |             ``_ph_profile_options``
 |                 ``_ph_neighbour_effects`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``_resolve_replay_weights`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``isinstance(...)  [UNRESOLVED]``
@@ -18078,6 +18137,10 @@ The folder holding the low-magnification sequencing acquisition that carries the
 |         ``_ph_aggregate``
 |             ``_ph_profile_options``
 |                 ``_ph_neighbour_effects`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``_resolve_replay_weights`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``isinstance(...)  [UNRESOLVED]``
@@ -18087,7 +18150,7 @@ The folder holding the low-magnification sequencing acquisition that carries the
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ops_admitted_run``, ``_ph_neighbour_effects``, ``_resolve_replay_weights``, ``run_ops``, ``_context``, ``_sbs_index``, ``_test_settings``, ``_well_of``, ``_sbs_files``, ``ops_defaults``.
+Read by ``cut_project_crops``, ``_ops_admitted_run``, ``_ph_neighbour_effects``, ``_resolve_replay_weights``, ``run_ops``, ``_context``, ``_sbs_index``, ``_test_settings``, ``_well_of``, ``_sbs_files``, ``ops_defaults``.
 
 .. _setting-flow-gpu:
 
@@ -29156,6 +29219,7 @@ How many parallel workers to use. More is faster until the disk becomes the limi
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| ``_ph_crop_writers`` **-- reads it**
 | ``_preview_settings`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
@@ -29175,8 +29239,6 @@ How many parallel workers to use. More is faster until the disk becomes the limi
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_decode`` **-- reads it**
-|         ``_ph_crops`` **-- reads it**
-|             ``_ph_crop_writers`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -29214,8 +29276,6 @@ How many parallel workers to use. More is faster until the disk becomes the limi
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_decode`` **-- reads it**
-|         ``_ph_crops`` **-- reads it**
-|             ``_ph_crop_writers`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -29255,8 +29315,6 @@ How many parallel workers to use. More is faster until the disk becomes the limi
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_decode`` **-- reads it**
-|         ``_ph_crops`` **-- reads it**
-|             ``_ph_crop_writers`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -29278,7 +29336,7 @@ How many parallel workers to use. More is faster until the disk becomes the limi
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``run_cpg_phases``, ``_dataset_thresholds``, ``_decode``, ``_ph_crop_writers``, ``_ph_crops``, ``_ph_flatfield``, ``_ph_flatfield_objects``, ``_ph_masks``, ``_ph_measure_workers``, ``_ph_merged``, ``_run_grid_search``, ``_preview_settings``, ``ops_defaults``, ``apply_worker_budget``.
+Read by ``run_cpg_phases``, ``_dataset_thresholds``, ``_decode``, ``_ph_crop_writers``, ``_ph_flatfield``, ``_ph_flatfield_objects``, ``_ph_masks``, ``_ph_measure_workers``, ``_ph_merged``, ``_run_grid_search``, ``_preview_settings``, ``ops_defaults``, ``apply_worker_budget``.
 
 .. _setting-flow-na_cutoff:
 
@@ -35899,8 +35957,6 @@ How a nucleus's reads become its guide. 'mapped' matches every read to the guide
 |         ``_ops_store_write``
 |             ``_ph_genotype_rule`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_genotype_rule`` **-- reads it**
 |         ``_ph_tables``
 |             ``_ph_genotype_rule`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -35928,8 +35984,6 @@ How a nucleus's reads become its guide. 'mapped' matches every read to the guide
 |         ``_ops_store_write``
 |             ``_ph_genotype_rule`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_genotype_rule`` **-- reads it**
 |         ``_ph_tables``
 |             ``_ph_genotype_rule`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -35957,8 +36011,6 @@ How a nucleus's reads become its guide. 'mapped' matches every read to the guide
 |         ``_ops_store_write``
 |             ``_ph_genotype_rule`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_genotype_rule`` **-- reads it**
 |         ``_ph_tables``
 |             ``_ph_genotype_rule`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -42108,6 +42160,7 @@ Genes whose name starts with this are the non-targeting controls every feature i
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| ``_ph_crop_targets`` **-- reads it**
 | ``_profile_genes`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops` **-- reads it**
@@ -42128,8 +42181,6 @@ Genes whose name starts with this are the non-targeting controls every feature i
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_ops_admitted_run``
 |         ``_ph_aggregate`` **-- reads it**
-|         ``_ph_crops``
-|             ``_ph_crop_targets`` **-- reads it**
 |         ``_run_cpg``
 |             :py:func:`~spacr.cpg_full.run_cpg_full`
 |                 ``dict(...)  [UNRESOLVED]``
@@ -42182,8 +42233,6 @@ Genes whose name starts with this are the non-targeting controls every feature i
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_ops_admitted_run``
 |         ``_ph_aggregate`` **-- reads it**
-|         ``_ph_crops``
-|             ``_ph_crop_targets`` **-- reads it**
 |         ``_run_cpg``
 |             ``run_cpg_full``
 |                 ``dict(...)  [UNRESOLVED]``
@@ -42241,8 +42290,6 @@ Genes whose name starts with this are the non-targeting controls every feature i
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_ops_admitted_run``
 |         ``_ph_aggregate`` **-- reads it**
-|         ``_ph_crops``
-|             ``_ph_crop_targets`` **-- reads it**
 |         ``_run_cpg``
 |             ``run_cpg_full``
 |                 ``dict(...)  [UNRESOLVED]``
@@ -42425,6 +42472,7 @@ With ops_crop_per_guide set, still cut every non-targeting cell, the control set
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| ``_ph_crop_targets`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -42441,8 +42489,10 @@ With ops_crop_per_guide set, still cut every non-targeting cell, the control set
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
-|             ``_ph_crop_targets`` **-- reads it**
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -42461,8 +42511,10 @@ With ops_crop_per_guide set, still cut every non-targeting cell, the control set
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
-|             ``_ph_crop_targets`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -42481,12 +42533,14 @@ With ops_crop_per_guide set, still cut every non-targeting cell, the control set
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
-|             ``_ph_crop_targets`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_crop_targets``, ``_ph_crops``, ``ops_defaults``.
+Read by ``cut_project_crops``, ``_ph_crop_targets``, ``ops_defaults``.
 
 .. _setting-flow-ops_crop_channels:
 
@@ -42515,7 +42569,10 @@ Which phenotype channels the crops hold, comma-separated, in that order. Empty k
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -42534,7 +42591,10 @@ Which phenotype channels the crops hold, comma-separated, in that order. Empty k
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -42553,11 +42613,14 @@ Which phenotype channels the crops hold, comma-separated, in that order. Empty k
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_crops``, ``ops_defaults``.
+Read by ``cut_project_crops``, ``ops_defaults``.
 
 .. _setting-flow-ops_crop_control_fraction:
 
@@ -42586,7 +42649,10 @@ Also cut this share of all owned, whole cells, linked or not, chosen by a stable
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -42605,7 +42671,10 @@ Also cut this share of all owned, whole cells, linked or not, chosen by a stable
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -42624,11 +42693,14 @@ Also cut this share of all owned, whole cells, linked or not, chosen by a stable
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_crops``, ``ops_defaults``.
+Read by ``cut_project_crops``, ``ops_defaults``.
 
 .. _setting-flow-ops_crop_flat_mean_one:
 
@@ -42657,7 +42729,10 @@ Scale each flat-field map to a mean of 1 over the field before the crops are cor
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -42676,7 +42751,10 @@ Scale each flat-field map to a mean of 1 over the field before the crops are cor
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -42695,11 +42773,14 @@ Scale each flat-field map to a mean of 1 over the field before the crops are cor
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_crops``, ``ops_defaults``.
+Read by ``cut_project_crops``, ``ops_defaults``.
 
 .. _setting-flow-ops_crop_flatfield:
 
@@ -42728,7 +42809,10 @@ Correct each field with the plate's flat-field maps before cutting its crops, so
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -42747,7 +42831,10 @@ Correct each field with the plate's flat-field maps before cutting its crops, so
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -42766,11 +42853,14 @@ Correct each field with the plate's flat-field maps before cutting its crops, so
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_crops``, ``ops_defaults``.
+Read by ``cut_project_crops``, ``ops_defaults``.
 
 .. _setting-flow-ops_crop_image_format:
 
@@ -42783,6 +42873,7 @@ Format for phenotype cell crops. ome-zarr keeps native pixels and optional cell/
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| ``_ph_crop_format`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -42799,8 +42890,6 @@ Format for phenotype cell crops. ome-zarr keeps native pixels and optional cell/
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_crop_format`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -42819,8 +42908,6 @@ Format for phenotype cell crops. ome-zarr keeps native pixels and optional cell/
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_crop_format`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -42839,8 +42926,6 @@ Format for phenotype cell crops. ome-zarr keeps native pixels and optional cell/
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_crop_format`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
@@ -42873,7 +42958,10 @@ Store each crop's mask with it (1 = the cell, 2 = its nucleus) as a second image
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -42892,7 +42980,10 @@ Store each crop's mask with it (1 = the cell, 2 = its nucleus) as a second image
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -42911,11 +43002,14 @@ Store each crop's mask with it (1 = the cell, 2 = its nucleus) as a second image
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_crops``, ``ops_defaults``.
+Read by ``cut_project_crops``, ``ops_defaults``.
 
 .. _setting-flow-ops_crop_per_guide:
 
@@ -42928,6 +43022,7 @@ How many cells of each targeting guide the ph_crops phase cuts per well, chosen 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| ``_ph_crop_targets`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -42944,8 +43039,10 @@ How many cells of each targeting guide the ph_crops phase cuts per well, chosen 
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
-|             ``_ph_crop_targets`` **-- reads it**
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -42964,8 +43061,10 @@ How many cells of each targeting guide the ph_crops phase cuts per well, chosen 
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
-|             ``_ph_crop_targets`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -42984,12 +43083,14 @@ How many cells of each targeting guide the ph_crops phase cuts per well, chosen 
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
-|             ``_ph_crop_targets`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_crop_targets``, ``_ph_crops``, ``ops_defaults``.
+Read by ``cut_project_crops``, ``_ph_crop_targets``, ``ops_defaults``.
 
 .. _setting-flow-ops_crop_seed:
 
@@ -43002,6 +43103,7 @@ Seed of the random choice of cells per guide (ops_crop_per_guide). The same seed
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| ``_ph_crop_targets`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -43018,8 +43120,10 @@ Seed of the random choice of cells per guide (ops_crop_per_guide). The same seed
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
-|             ``_ph_crop_targets`` **-- reads it**
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -43038,8 +43142,10 @@ Seed of the random choice of cells per guide (ops_crop_per_guide). The same seed
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
-|             ``_ph_crop_targets`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -43058,12 +43164,14 @@ Seed of the random choice of cells per guide (ops_crop_per_guide). The same seed
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
-|             ``_ph_crop_targets`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_crop_targets``, ``_ph_crops``, ``ops_defaults``.
+Read by ``cut_project_crops``, ``_ph_crop_targets``, ``ops_defaults``.
 
 .. _setting-flow-ops_crop_size:
 
@@ -43092,7 +43200,10 @@ Side of each crop in phenotype pixels, centred on the cell mask's centroid; pixe
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -43111,7 +43222,10 @@ Side of each crop in phenotype pixels, centred on the cell mask's centroid; pixe
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -43130,11 +43244,14 @@ Side of each crop in phenotype pixels, centred on the cell mask's centroid; pixe
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_crops``, ``ops_defaults``.
+Read by ``cut_project_crops``, ``ops_defaults``.
 
 .. _setting-flow-ops_cross_field_metric:
 
@@ -43430,15 +43547,6 @@ Give every cell that overlapping phenotype fields both imaged exactly one owner 
 |             ``_ph_with_owner_provenance``
 |                 ``_ph_owner_provenance``
 |                     ``_ph_uses_cross_field_table`` **-- reads it**
-|         ``_ph_crops``
-|             ``_ph_owned_cells``
-|                 ``_ph_require_cross_field_table``
-|                     ``_ph_wells_without_cross_field_table``
-|                         ``_ph_uses_cross_field_table`` **-- reads it**
-|                 ``_ph_uses_cross_field_table`` **-- reads it**
-|             ``_ph_require_cross_field_table``
-|                 ``_ph_wells_without_cross_field_table``
-|                     ``_ph_uses_cross_field_table`` **-- reads it**
 |         ``_ph_cross_field_ownership`` **-- reads it**
 |         ``_ph_merge``
 |             ``_ph_owner_link_inherit``
@@ -43505,15 +43613,6 @@ Give every cell that overlapping phenotype fields both imaged exactly one owner 
 |             ``_ph_with_owner_provenance``
 |                 ``_ph_owner_provenance``
 |                     ``_ph_uses_cross_field_table`` **-- reads it**
-|         ``_ph_crops``
-|             ``_ph_owned_cells``
-|                 ``_ph_require_cross_field_table``
-|                     ``_ph_wells_without_cross_field_table``
-|                         ``_ph_uses_cross_field_table`` **-- reads it**
-|                 ``_ph_uses_cross_field_table`` **-- reads it**
-|             ``_ph_require_cross_field_table``
-|                 ``_ph_wells_without_cross_field_table``
-|                     ``_ph_uses_cross_field_table`` **-- reads it**
 |         ``_ph_cross_field_ownership`` **-- reads it**
 |         ``_ph_merge``
 |             ``_ph_owner_link_inherit``
@@ -43579,15 +43678,6 @@ Give every cell that overlapping phenotype fields both imaged exactly one owner 
 |                     ``_ph_uses_cross_field_table`` **-- reads it**
 |             ``_ph_with_owner_provenance``
 |                 ``_ph_owner_provenance``
-|                     ``_ph_uses_cross_field_table`` **-- reads it**
-|         ``_ph_crops``
-|             ``_ph_owned_cells``
-|                 ``_ph_require_cross_field_table``
-|                     ``_ph_wells_without_cross_field_table``
-|                         ``_ph_uses_cross_field_table`` **-- reads it**
-|                 ``_ph_uses_cross_field_table`` **-- reads it**
-|             ``_ph_require_cross_field_table``
-|                 ``_ph_wells_without_cross_field_table``
 |                     ``_ph_uses_cross_field_table`` **-- reads it**
 |         ``_ph_cross_field_ownership`` **-- reads it**
 |         ``_ph_merge``
@@ -43669,14 +43759,6 @@ What the aggregate does with the copies: 'owner_only' keeps the owner copy of ea
 |                 ``_ph_owner_provenance``
 |                     ``_ph_uses_cross_field_table``
 |                         ``_ph_cross_field_policy`` **-- reads it**
-|         ``_ph_crops``
-|             ``_ph_owned_cells``
-|                 ``_ph_uses_cross_field_table``
-|                     ``_ph_cross_field_policy`` **-- reads it**
-|             ``_ph_require_cross_field_table``
-|                 ``_ph_wells_without_cross_field_table``
-|                     ``_ph_uses_cross_field_table``
-|                         ``_ph_cross_field_policy`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_cross_field_options``
 |                 ``_ph_cross_field_policy`` **-- reads it**
@@ -43752,14 +43834,6 @@ What the aggregate does with the copies: 'owner_only' keeps the owner copy of ea
 |                 ``_ph_owner_provenance``
 |                     ``_ph_uses_cross_field_table``
 |                         ``_ph_cross_field_policy`` **-- reads it**
-|         ``_ph_crops``
-|             ``_ph_owned_cells``
-|                 ``_ph_uses_cross_field_table``
-|                     ``_ph_cross_field_policy`` **-- reads it**
-|             ``_ph_require_cross_field_table``
-|                 ``_ph_wells_without_cross_field_table``
-|                     ``_ph_uses_cross_field_table``
-|                         ``_ph_cross_field_policy`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_cross_field_options``
 |                 ``_ph_cross_field_policy`` **-- reads it**
@@ -43833,14 +43907,6 @@ What the aggregate does with the copies: 'owner_only' keeps the owner copy of ea
 |                         ``_ph_cross_field_policy`` **-- reads it**
 |             ``_ph_with_owner_provenance``
 |                 ``_ph_owner_provenance``
-|                     ``_ph_uses_cross_field_table``
-|                         ``_ph_cross_field_policy`` **-- reads it**
-|         ``_ph_crops``
-|             ``_ph_owned_cells``
-|                 ``_ph_uses_cross_field_table``
-|                     ``_ph_cross_field_policy`` **-- reads it**
-|             ``_ph_require_cross_field_table``
-|                 ``_ph_wells_without_cross_field_table``
 |                     ``_ph_uses_cross_field_table``
 |                         ``_ph_cross_field_policy`` **-- reads it**
 |         ``_ph_cross_field_ownership``
@@ -47023,7 +47089,10 @@ The guide design table, with sgRNA and gene_symbol columns. The aggregate phase 
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate`` **-- reads it**
 |             ``_ph_called_guides`` **-- reads it**
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``_ph_tables``
 |             ``_ph_tables_genotype``
 |                 ``_ph_link_genotypes`` **-- reads it**
@@ -47051,7 +47120,10 @@ The guide design table, with sgRNA and gene_symbol columns. The aggregate phase 
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate`` **-- reads it**
 |             ``_ph_called_guides`` **-- reads it**
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``_ph_tables``
 |             ``_ph_tables_genotype``
 |                 ``_ph_link_genotypes`` **-- reads it**
@@ -47080,7 +47152,10 @@ The guide design table, with sgRNA and gene_symbol columns. The aggregate phase 
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate`` **-- reads it**
 |             ``_ph_called_guides`` **-- reads it**
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``_ph_tables``
 |             ``_ph_tables_genotype``
 |                 ``_ph_link_genotypes`` **-- reads it**
@@ -47089,7 +47164,7 @@ The guide design table, with sgRNA and gene_symbol columns. The aggregate phase 
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_attach_genes``, ``_ph_aggregate``, ``_ph_called_guides``, ``_ph_crops``, ``_ph_link_genotypes``, ``_test_settings``, ``ops_defaults``.
+Read by ``cut_project_crops``, ``_attach_genes``, ``_ph_aggregate``, ``_ph_called_guides``, ``_ph_link_genotypes``, ``_test_settings``, ``ops_defaults``.
 
 .. _setting-flow-ops_deterministic_blas:
 
@@ -52825,8 +52900,6 @@ The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_
 |             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate``
 |             ``_ph_flat_folder`` **-- reads it**
-|         ``_ph_crops``
-|             ``_ph_flat_folder`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -52887,8 +52960,6 @@ The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_
 |                         ``_ph_flat_folder`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate``
-|             ``_ph_flat_folder`` **-- reads it**
-|         ``_ph_crops``
 |             ``_ph_flat_folder`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
@@ -52951,8 +53022,6 @@ The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_
 |                         ``_ph_flat_folder`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate``
-|             ``_ph_flat_folder`` **-- reads it**
-|         ``_ph_crops``
 |             ``_ph_flat_folder`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
@@ -54098,8 +54167,10 @@ A table of guide calls that replaces the decode phase's calls, such as the calls
 |             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate`` **-- reads it**
 |             ``_ph_called_guides`` **-- reads it**
-|         ``_ph_crops`` **-- reads it**
-|             ``_ph_genotype_rule`` **-- reads it**
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``_ph_report`` **-- reads it**
 |         ``_ph_tables``
 |             ``_ph_genotype_rule`` **-- reads it**
@@ -54130,8 +54201,10 @@ A table of guide calls that replaces the decode phase's calls, such as the calls
 |             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate`` **-- reads it**
 |             ``_ph_called_guides`` **-- reads it**
-|         ``_ph_crops`` **-- reads it**
-|             ``_ph_genotype_rule`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``_ph_report`` **-- reads it**
 |         ``_ph_tables``
 |             ``_ph_genotype_rule`` **-- reads it**
@@ -54162,8 +54235,10 @@ A table of guide calls that replaces the decode phase's calls, such as the calls
 |             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate`` **-- reads it**
 |             ``_ph_called_guides`` **-- reads it**
-|         ``_ph_crops`` **-- reads it**
-|             ``_ph_genotype_rule`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``_ph_report`` **-- reads it**
 |         ``_ph_tables``
 |             ``_ph_genotype_rule`` **-- reads it**
@@ -54174,7 +54249,7 @@ A table of guide calls that replaces the decode phase's calls, such as the calls
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_aggregate``, ``_ph_called_guides``, ``_ph_crops``, ``_ph_genotype_rule``, ``_ph_report``, ``ops_defaults``.
+Read by ``cut_project_crops``, ``_ph_aggregate``, ``_ph_called_guides``, ``_ph_genotype_rule``, ``_ph_report``, ``ops_defaults``.
 
 .. _setting-flow-ops_gpu:
 
@@ -57259,7 +57334,10 @@ Most crops one shard holds and most files one folder of the crop store holds; mo
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -57278,7 +57356,10 @@ Most crops one shard holds and most files one folder of the crop store holds; mo
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -57297,11 +57378,14 @@ Most crops one shard holds and most files one folder of the crop store holds; mo
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_crops``, ``ops_defaults``.
+Read by ``cut_project_crops``, ``ops_defaults``.
 
 .. _setting-flow-ops_maxproj_bins:
 
@@ -59407,8 +59491,6 @@ Folder the ph_merged phase writes merged/ (one compressed array file per phenoty
 |         ``_ops_store_write``
 |             ``_ph_merged_root`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_merged_root`` **-- reads it**
 |         ``_ph_merged``
 |             ``_ph_merged_root`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
@@ -59439,8 +59521,6 @@ Folder the ph_merged phase writes merged/ (one compressed array file per phenoty
 |         ``_ops_store_write``
 |             ``_ph_merged_root`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_merged_root`` **-- reads it**
 |         ``_ph_merged``
 |             ``_ph_merged_root`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
@@ -59471,8 +59551,6 @@ Folder the ph_merged phase writes merged/ (one compressed array file per phenoty
 |         ``_ops_store_write``
 |             ``_ph_merged_root`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_merged_root`` **-- reads it**
 |         ``_ph_merged``
 |             ``_ph_merged_root`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
@@ -62464,11 +62542,6 @@ ops_owner_link_inherit
 |                 ``_ph_inherited_well_links``
 |                     ``_ph_owner_link_inherit``
 |                         ``_ph_owner_link_mode`` **-- reads it**
-|         ``_ph_crops``
-|             ``_ph_merge_links``
-|                 ``_ph_inherited_well_links``
-|                     ``_ph_owner_link_inherit``
-|                         ``_ph_owner_link_mode`` **-- reads it**
 |         ``_ph_merge``
 |             ``_ph_owner_link_inherit``
 |                 ``_ph_owner_link_mode`` **-- reads it**
@@ -62505,11 +62578,6 @@ ops_owner_link_inherit
 |                 ``_ph_inherited_well_links``
 |                     ``_ph_owner_link_inherit``
 |                         ``_ph_owner_link_mode`` **-- reads it**
-|         ``_ph_crops``
-|             ``_ph_merge_links``
-|                 ``_ph_inherited_well_links``
-|                     ``_ph_owner_link_inherit``
-|                         ``_ph_owner_link_mode`` **-- reads it**
 |         ``_ph_merge``
 |             ``_ph_owner_link_inherit``
 |                 ``_ph_owner_link_mode`` **-- reads it**
@@ -62542,11 +62610,6 @@ ops_owner_link_inherit
 |                         ``_ph_owner_link_mode`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``_ph_aggregate``
-|             ``_ph_merge_links``
-|                 ``_ph_inherited_well_links``
-|                     ``_ph_owner_link_inherit``
-|                         ``_ph_owner_link_mode`` **-- reads it**
-|         ``_ph_crops``
 |             ``_ph_merge_links``
 |                 ``_ph_inherited_well_links``
 |                     ``_ph_owner_link_inherit``
@@ -63548,8 +63611,6 @@ The phenotype channels in the order the cell table names them, separated by comm
 |             ``_ph_mitotic_inputs``
 |                 ``_ph_channels`` **-- reads it**
 |         ``_ph_channels`` **-- reads it**
-|         ``_ph_crops``
-|             ``_ph_channels`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -63608,8 +63669,6 @@ The phenotype channels in the order the cell table names them, separated by comm
 |             ``_ph_mitotic_inputs``
 |                 ``_ph_channels`` **-- reads it**
 |         ``_ph_channels`` **-- reads it**
-|         ``_ph_crops``
-|             ``_ph_channels`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -63668,8 +63727,6 @@ The phenotype channels in the order the cell table names them, separated by comm
 |             ``_ph_mitotic_inputs``
 |                 ``_ph_channels`` **-- reads it**
 |         ``_ph_channels`` **-- reads it**
-|         ``_ph_crops``
-|             ``_ph_channels`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -64217,11 +64274,6 @@ Format for phenotype masks and merged field images. ome-zarr keeps the images an
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_mask_paths``
-|                 ``mask_paths``
-|                     ``_split_paths``
-|                         ``_ph_image_format`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_mask_paths``
 |                 ``mask_paths``
@@ -64275,11 +64327,6 @@ Format for phenotype masks and merged field images. ome-zarr keeps the images an
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_mask_paths``
-|                 ``mask_paths``
-|                     ``_split_paths``
-|                         ``_ph_image_format`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_mask_paths``
 |                 ``mask_paths``
@@ -64333,11 +64380,6 @@ Format for phenotype masks and merged field images. ome-zarr keeps the images an
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_mask_paths``
-|                 ``mask_paths``
-|                     ``_split_paths``
-|                         ``_ph_image_format`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_mask_paths``
 |                 ``mask_paths``
@@ -67906,9 +67948,6 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_ops_admitted_run``
-|         ``_ph_crops``
-|             ``_ph_secondary_by_site``
-|                 ``_ph_secondary`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -67951,9 +67990,6 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_ops_admitted_run``
-|         ``_ph_crops``
-|             ``_ph_secondary_by_site``
-|                 ``_ph_secondary`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -67996,9 +68032,6 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_ops_admitted_run``
-|         ``_ph_crops``
-|             ``_ph_secondary_by_site``
-|                 ``_ph_secondary`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -68054,9 +68087,6 @@ What replaces a field's shift that lies more than 12 px from the median of the w
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_secondary_by_site``
-|                 ``_ph_secondary`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -68095,9 +68125,6 @@ What replaces a field's shift that lies more than 12 px from the median of the w
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_secondary_by_site``
-|                 ``_ph_secondary`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -68136,9 +68163,6 @@ What replaces a field's shift that lies more than 12 px from the median of the w
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_secondary_by_site``
-|                 ``_ph_secondary`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -68191,9 +68215,6 @@ How the second acquisition is put on the first: 'phase_correlation' measures a w
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_secondary_by_site``
-|                 ``_ph_secondary`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -68232,9 +68253,6 @@ How the second acquisition is put on the first: 'phase_correlation' measures a w
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_secondary_by_site``
-|                 ``_ph_secondary`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -68273,9 +68291,6 @@ How the second acquisition is put on the first: 'phase_correlation' measures a w
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_secondary_by_site``
-|                 ``_ph_secondary`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -68328,9 +68343,6 @@ Side in pixels of the centre square the registration shift is measured on. Large
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_secondary_by_site``
-|                 ``_ph_secondary`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -68369,9 +68381,6 @@ Side in pixels of the centre square the registration shift is measured on. Large
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_secondary_by_site``
-|                 ``_ph_secondary`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -68410,9 +68419,6 @@ Side in pixels of the centre square the registration shift is measured on. Large
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops``
-|             ``_ph_secondary_by_site``
-|                 ``_ph_secondary`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -92915,6 +92921,10 @@ plate
 |         ``_ph_aggregate``
 |             ``_ph_profile_options``
 |                 ``_ph_neighbour_effects`` **-- reads it**
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``_run_cpg``
 |             :py:func:`~spacr.cpg_full.run_cpg_full`
 |                 ``dict(...)  [UNRESOLVED]``
@@ -92957,6 +92967,10 @@ plate
 |         ``_ph_aggregate``
 |             ``_ph_profile_options``
 |                 ``_ph_neighbour_effects`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``_run_cpg``
 |             ``run_cpg_full``
 |                 ``dict(...)  [UNRESOLVED]``
@@ -93005,6 +93019,10 @@ plate
 |         ``_ph_aggregate``
 |             ``_ph_profile_options``
 |                 ``_ph_neighbour_effects`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``_run_cpg``
 |             ``run_cpg_full``
 |                 ``dict(...)  [UNRESOLVED]``
@@ -93027,7 +93045,7 @@ plate
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``__init__``, ``cluster_search_phase``, ``run_compare_masks``, ``_ops_admitted_run``, ``_ph_neighbour_effects``, ``run_ops``, ``run_flat_phases``, ``_run_align``, ``_profile_folder``, ``run_module_phase``, ``inspect_fields``, ``refill_fields``, ``ops_defaults``, ``_aggregate_tvn_profiles``, ``_mitotic_index_outputs``, ``profile_cell_tables``, ``run_profile_phases``.
+Read by ``__init__``, ``cut_project_crops``, ``cluster_search_phase``, ``run_compare_masks``, ``_ops_admitted_run``, ``_ph_neighbour_effects``, ``run_ops``, ``run_flat_phases``, ``_run_align``, ``_profile_folder``, ``run_module_phase``, ``inspect_fields``, ``refill_fields``, ``ops_defaults``, ``_aggregate_tvn_profiles``, ``_mitotic_index_outputs``, ``profile_cell_tables``, ``run_profile_phases``.
 
 .. _setting-flow-plateID:
 
@@ -97600,7 +97618,10 @@ save_png
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -97619,7 +97640,10 @@ save_png
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_confirm_measure_rerun``
@@ -97640,7 +97664,10 @@ save_png
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_plan_gains``
@@ -97655,7 +97682,7 @@ save_png
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``_archive_measure_store``, ``_measure_crop_core``, ``_measurement_run_archive_plan``, ``_measurement_store_archive_plan``, ``measure_crop``, ``_ph_crops``, ``ops_defaults``, ``get_measure_crop_settings``, ``_describe_outputs``, ``describe_plan``, ``describe_resources``.
+Read by ``cut_project_crops``, ``_archive_measure_store``, ``_measure_crop_core``, ``_measurement_run_archive_plan``, ``_measurement_store_archive_plan``, ``measure_crop``, ``ops_defaults``, ``get_measure_crop_settings``, ``_describe_outputs``, ``describe_plan``, ``describe_resources``.
 
 .. _setting-flow-save_stack:
 
@@ -100745,21 +100772,30 @@ streamed
 
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
-|         ``_ph_crops`` **-- reads it**
+|         ``_ph_crops``
+|             ``cut_project_crops`` **-- reads it**
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_ph_crops``.
+Read by ``cut_project_crops``.
 
 .. _setting-flow-strength:
 

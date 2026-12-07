@@ -3627,8 +3627,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "noise-floor margin). Default 0.95. Alpha.",
     "ops_bench_gate_record":
         "(str or None) - A saved calibration_gate.csv to reuse instead of "
-        "running the gate; it must match R, the jitter size and the gated "
-        "arm. Default None. Alpha.",
+        "running the gate; it must match R, the jitter size, the gated "
+        "arm and, for the consensus arm, ops_consensus_bootstraps (a record "
+        "without draws counts as 10). Default None. Alpha.",
     "ops_bench_gate_arm":
         "(str) - The clustering whose jitter copies are gated: 'consensus' "
         "or 'phate_leiden'. Gating the consensus checks the arm under test; "
