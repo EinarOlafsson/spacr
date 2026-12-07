@@ -5057,6 +5057,13 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
                           for task in tasks}}
         workers = max(1, min(int(oe.ops_setting(settings, "n_workers")),
                              len(tasks) or 1))
+        if workers > 1:
+            from .resource_log import _array_file_nbytes, _guard_workers
+
+            workers = max(1, int(_guard_workers(
+                "ph_crops", workers,
+                _array_file_nbytes(tasks[0]["mask_path"]) * (len(crop_channels) + 1),
+                settings=settings)))
         if workers == 1:
             results = map(oe._ph_crop_field, tasks)
             pool = None

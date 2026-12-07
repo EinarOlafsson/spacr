@@ -118,10 +118,21 @@ def test_known_pairs_choice_on_quiet_axes_before_and_after(monkeypatch):
 
 
 def test_blocked_tvn_still_matches_whole_array_tvn():
+    """Blocked equals whole up to the rounding of the matrix product (the rule of the 1159 block test).
+
+    BLAS takes a different kernel for a 7-row block than for the whole array on some CPUs (the hosted runners
+    differed in the last bits), so float32 is held to atol 30 eps(float32) max|x| and float64 to rtol 1e-6,
+    atol 1e-9, as in ``test_out_of_core_profiles_1159``.
+    """
     x, reference, _target, _kb = _guide_case()
-    whole, _ = T.tvn_on_controls(x.copy(), reference, None, whiten_epsilon=0.0)
-    blocked, _ = T.tvn_on_controls(np.ascontiguousarray(x.copy()), reference, None, whiten_epsilon=0.0, block=7)
-    assert np.array_equal(whole, blocked)
+    for dtype in (np.float64, np.float32):
+        y = x.astype(dtype)
+        whole, _ = T.tvn_on_controls(y.copy(), reference, None, whiten_epsilon=0.0)
+        blocked, _ = T.tvn_on_controls(np.ascontiguousarray(y.copy()), reference, None, whiten_epsilon=0.0,
+                                       block=7)
+        assert whole.dtype == blocked.dtype
+        atol = 30 * np.finfo(np.float32).eps * float(np.abs(whole).max()) if dtype is np.float32 else 1e-9
+        np.testing.assert_allclose(whole, blocked, rtol=1e-6, atol=atol)
 
 
 def _cells(seed=0, wells=3, n=150, d=12):

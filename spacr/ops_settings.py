@@ -1780,16 +1780,18 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     ],
     "Profile run": [
         "ops_profile_cells", "ops_profile_wells", "ops_profile_run",
-        "ops_profile_recipe", "ops_profile_impute", "ops_profile_outlier_filter",
-        "ops_profile_pca_sample", "ops_profile_pca_variance", "ops_profile_feature_weights",
-        "ops_profile_feature_selection", "ops_profile_feature_selection_min_agreement",
-        "ops_profile_feature_selection_max_correlation",
         "ops_profile_nt_grouping", "ops_profile_aggregation",
         "ops_profile_guide_tvn",
         "ops_profile_guide_tvn_whiten_epsilon", "ops_profile_guide_tvn_tuning", "ops_profile_min_cells",
         "ops_profile_nuisance", "ops_profile_nuisance_fit", "ops_profile_phase_filter",
         "ops_profile_active_filter", "ops_profile_cell_state",
         "ops_profile_gene_universe", "ops_profile_space", "ops_fusion_blocks",
+    ],
+    "Profile features & PCA": [
+        "ops_profile_recipe", "ops_profile_impute", "ops_profile_outlier_filter",
+        "ops_profile_pca_sample", "ops_profile_pca_variance", "ops_profile_feature_weights",
+        "ops_profile_feature_selection", "ops_profile_feature_selection_min_agreement",
+        "ops_profile_feature_selection_max_correlation",
     ],
     "Profile run: large plates": [
         "ops_profile_out_of_core", "ops_profile_scratch_dir", "ops_profile_clean_scope",

@@ -96032,6 +96032,13 @@ ram_guard
 |             ``_guard_workers``
 |                 ``_ram_guard_enabled`` **-- reads it**
 |                     ``isinstance(...)  [UNRESOLVED]``
+|         ``_ph_crops``
+|             :py:func:`~spacr.crops.cut_project_crops`
+|                 ``_guard_workers``
+|                     ``_ram_guard_enabled`` **-- reads it**
+|                         ``isinstance(...)  [UNRESOLVED]``
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``_run_cpg``
 |             ``_run_grid_search``
 |                 ``_guard_workers``
@@ -96046,6 +96053,13 @@ ram_guard
 |             ``_guard_workers``
 |                 ``_ram_guard_enabled`` **-- reads it**
 |                     ``isinstance(...)  [UNRESOLVED]``
+|         ``_ph_crops``
+|             ``cut_project_crops``
+|                 ``_guard_workers``
+|                     ``_ram_guard_enabled`` **-- reads it**
+|                         ``isinstance(...)  [UNRESOLVED]``
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``_run_cpg``
 |             ``_run_grid_search``
 |                 ``_guard_workers``
@@ -96065,6 +96079,13 @@ ram_guard
 |             ``_guard_workers``
 |                 ``_ram_guard_enabled`` **-- reads it**
 |                     ``isinstance(...)  [UNRESOLVED]``
+|         ``_ph_crops``
+|             ``cut_project_crops``
+|                 ``_guard_workers``
+|                     ``_ram_guard_enabled`` **-- reads it**
+|                         ``isinstance(...)  [UNRESOLVED]``
+|                 ``_ph_channels(...)  [UNRESOLVED]``
+|                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``_run_cpg``
 |             ``_run_grid_search``
 |                 ``_guard_workers``

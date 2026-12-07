@@ -524,8 +524,13 @@ def strict_tiff_read(path: str, read: Callable[[], Any]) -> Any:
 def deep_problems(path: str) -> List[Problem]:
     """Read every page of one TIFF once: fails to read, or cut short (items 1140, 1184).
 
-    One streamed pass (:func:`scan_zero_tails`) both decodes every page,
-    which a damaged file fails or warns on, and judges the all-zero rows of each page.
+    The page count is read from the headers first (:func:`_pages_missing`): a
+    copy cut on a plane boundary is named as such before any pixel is
+    decoded, as tifffile releases differ in how they decode the zeroed
+    directory after the cut (an empty page, or a ValueError since
+    2026.11). Then one streamed pass (:func:`scan_zero_tails`) both decodes
+    every page, which a damaged file fails or warns on, and judges the
+    all-zero rows of each page.
 
     :param path: the TIFF.
     :returns: ``[]`` when the file is whole; otherwise one :class:`Problem`
@@ -534,8 +539,8 @@ def deep_problems(path: str) -> List[Problem]:
     """
     path = str(path)
     try:
-        scan = strict_tiff_read(path, lambda: scan_zero_tails(path))
         missing = strict_tiff_read(path, lambda: _pages_missing(path))
+        scan = None if missing else strict_tiff_read(path, lambda: scan_zero_tails(path))
     except RawIntegrityError as caught:
         return [Problem(path, "unreadable", str(caught))]
     if missing:

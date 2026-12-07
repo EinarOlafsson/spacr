@@ -149,6 +149,7 @@ GUARDED = [
     ('spacr.power_ops', 'scan_ops_designs', '"ops_power_sim"'),
     ('spacr.image_store', 'run_fields', '"image_store"'),
     ('spacr.crop_store', '_writer_pool', "'crop_writer'"),
+    ('spacr.crops', 'cut_project_crops', '"ph_crops"'),
     # spacr.cluster_search is standalone (no spaCR imports, item 1123); its
     # pool is clamped by the spaCR phase that calls it.
     ('spacr.ops_cluster_search', 'cluster_search_phase', '"cluster_search"'),

@@ -104,8 +104,11 @@ def test_choice_reads_development_genes_only(auto):
     pairs = kb.pairs["CORUM"][0]
     held = ~kb.train[pairs[:, 0]] & ~kb.train[pairs[:, 1]]
     scrambled = pairs.copy()
-    scrambled[held] = rng.integers(0, len(names), (int(held.sum()), 2))
+    heldout_genes = np.flatnonzero(~kb.train[:len(names)])
+    scrambled[held] = heldout_genes[rng.integers(0, len(heldout_genes), (int(held.sum()), 2))]
     scrambled = scrambled[scrambled[:, 0] != scrambled[:, 1]]
+    dev_pairs = kb.train[pairs[:, 0]] & kb.train[pairs[:, 1]]
+    assert (kb.train[scrambled[:, 0]] & kb.train[scrambled[:, 1]]).sum() == dev_pairs.sum()
     other = KnownBiology({"CORUM": (scrambled, np.ones(len(scrambled), bool))}, {}, train=kb.train,
                          evaluate=kb.evaluate)
     _i, _m, _t, again = ocs.build_inputs(rows, features, OS.ops_defaults({}), kb=other)
