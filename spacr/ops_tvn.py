@@ -759,10 +759,12 @@ def tvn_on_controls(embedding: np.ndarray, control: np.ndarray,
         writable, C-ordered float array) is overwritten, the rotation is
         written into its buffer when it is no wider, and no second
         embedding-sized array is made. The out-of-core path of
-        :func:`cells_to_profiles` (item 1159) uses it; the result is
-        bit-identical to ``block=None``, because every step is either
-        element by element or a matrix product whose rows do not depend on
-        the other rows multiplied with them.
+        :func:`cells_to_profiles` (item 1159) uses it; the result equals
+        ``block=None`` up to the rounding of the matrix product, because
+        every step is either element by element or a matrix product whose
+        rows do not depend on the other rows multiplied with them; BLAS may
+        take a different kernel for a block of a few rows, so the last bits
+        can differ on some CPUs.
     :returns: ``(embedding, info)``. ``info`` lists the axes kept and the
         batches CORAL skipped because they had fewer control cells than
         axes or a singular covariance.
@@ -4608,7 +4610,7 @@ def run_profile_phases(settings: Mapping[str, Any], phases: Sequence[str] = ("pr
                                                           str(settings["dst_root"]), report=say)
             outputs.update(info["cluster_search"]["outputs"])
         consensus = "cluster_consensus" in phases or (
-            "cluster_sweep" in phases and bool(settings.get("ops_consensus_enabled", False)))
+            "cluster_sweep" in phases and bool(settings["ops_consensus_enabled"]))
         if consensus or "cluster_bench_test" in phases:
             from .ops_clusters import cluster_bench_test_phase, cluster_consensus_phase
 

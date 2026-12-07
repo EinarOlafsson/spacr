@@ -2374,7 +2374,8 @@ _APP_CATEGORY_PARENTS["ops"] = {
     **{title: "OPS aggregate" for title in (
         "Pooling & normalisation", "Gene tests & hits",
         "Cell cycle & mitosis", "Cell Cycle α", "Cell-cycle stages", "Penetrance, escapers & neighbours",
-        "Profile weighting & shrinkage", "Profile run", "Profile run: large plates", "Energy-distance test",
+        "Profile weighting & shrinkage", "Profile run", "Profile features & PCA",
+        "Profile run: large plates", "Energy-distance test",
         "Power simulation")},
     **{title: "OPS cluster" for title in (
         "Cluster benchmark", "Resolution sweep", "Consensus clustering",

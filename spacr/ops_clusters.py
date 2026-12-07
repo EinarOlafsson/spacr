@@ -3042,7 +3042,7 @@ def evaluate_consensus_defaults(settings: Mapping[str, Any], genes: Optional[pd.
     """Evaluate the consensus cluster count k and draws on held-out references (item 1178; an evaluation only).
 
     It NEVER changes a setting: the report says whether a change is
-    supported and the maintainer decides. The consensus is the one the
+    supported and the user decides. The consensus is the one the
     ``cluster_consensus`` phase runs (:func:`_guide_inputs`,
     :func:`_consensus_options`, :func:`_run_consensus`), with ``k`` and
     ``ops_consensus_bootstraps`` replaced per grid cell.

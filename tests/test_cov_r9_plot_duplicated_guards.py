@@ -29,8 +29,9 @@ from spacr import plot as P
 
 @pytest.fixture(autouse=True)
 def _never_block_or_leak(monkeypatch):
-    """No window opens, and no figure outlives its test."""
+    """No window opens, no figure an earlier test on this worker left open is counted, and no figure outlives its test."""
     monkeypatch.setattr(P.plt, "show", lambda *a, **k: None)
+    P.plt.close("all")
     yield
     P.plt.close("all")
 
