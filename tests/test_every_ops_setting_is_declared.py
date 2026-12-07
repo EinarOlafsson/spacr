@@ -206,6 +206,10 @@ def test_the_engine_reads_every_setting_the_panel_offers(declared):
     # 1109: auto-genotyping reads the ops_err_* and ops_auto_* settings in ops_auto_genotype.
     from spacr import ops_auto_genotype
 
+    # 1187: ph_crops hands its work to crops.cut_project_crops, which reads the
+    # ops_crop_*, crop_margin_px and save_png settings in crops.
+    from spacr import crops
+
     # 960: the prefix_grid_search phase reads the ops_grid_* settings in
     # ops_grid_search.
     # 968: the power_sim phase reads the ops_power_sim settings in power_ops.
@@ -219,7 +223,7 @@ def test_the_engine_reads_every_setting_the_panel_offers(declared):
                                ops_prefix, voyager3, ops_grid_search, power_ops,
                                ops_feature_info, ops_insitu, cpg_measure,
                                ops_cell_cycle, ops_maxproj, ops_cluster_search,
-                               ops_auto_genotype))
+                               ops_auto_genotype, crops))
     source += inspect.getsource(ome_zarr_convert.upgrade_ngff)
     # 1077/1138: the phenotype phases hand the mask store to ops_field_store,
     # which reads ops_ph_image_format there.
