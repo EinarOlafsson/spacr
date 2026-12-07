@@ -84,3 +84,93 @@ byte-identical; --apply repairs the declared one and leaves the undeclared one.
 Also green: test_store_column_registry_1190 (prefix test now compares names), 1170, 1185, every
 tests/test_*store*.py and crop_store test (584), the cross_field/reown/rescue/ownership tests (509),
 test_one_implementation_per_operation, test_docstring_correctness, the comment gates.
+
+--------------------------------------------------------------------------------
+1192b  EVERY OPS RUN-FOLDER ROOT TABLE IS WRITTEN THROUGH conform_root
+--------------------------------------------------------------------------------
+
+Status:    done (built 2026-12-07 on branch ws-1192b; not pushed). Closes the OPEN of the 1192 FIX
+           section ("about 20 other write_table calls ... audit them").
+Requested: 2026-12-07 (coordinator, P2).
+
+Writers (AST scan of spacr/ops_*.py for to_parquet / tabular.write_table / write_parquet_batches /
+write_table_from_parts / pq.write_table, store writes excluded). ROOT = a Parquet file in the OPS
+run folder itself. Root writers -> table -> declared columns (ROOT_COLUMNS):
+  ops_engine._ph_write_cross_field ........ ops_cross_field_<well>         (1192, unchanged)
+  ops_engine._ph_cross_field_ownership .... ops_cross_field_edges_<well>   distance double, inter int64,
+                                            score double (centroid vs mask metric)
+  ops_engine._ph_write_owner_placements ... ops_field_placements_<well>    all 11 columns (empty well)
+  ops_engine._ph_collect_fragments ........ ops_nucleus_fragments_<well>   all 6 columns (empty well)
+  ops_engine._record_missing_rows ......... ops_missing_fields_<well>      the 7 text columns (channel, path
+                                            all-None on field rows; site/cycle were already Int64)
+  ops_engine._ph_masks .................... ops_maskpass_<well>            plate, well, site, label, geometry
+  ops_engine._ph_append_rescued_maskpass .. ops_maskpass_<well> (Arrow)    (px/centroids double, box int64,
+                                            edge flags bool), cell_*_g / nucleus_*_g / cytoplasm_*_g double
+                                            (fnmatch patterns: gain columns are named by channel),
+                                            rescue_source_field/label double
+  ops_engine._ph_merge .................... ops_fieldcheck_<well>          all 13 columns
+                                            ops_owner_link_conflicts_<well> all 9 columns (empty table)
+                                            ops_ownership_<well>           all 13 columns (margin rules)
+  ops_engine._ph_fields (write_table_from_parts conform=_ph_conform_cells),
+  ops_engine._ph_drop_embedded_rescues (Arrow)
+                                            ops_phenotype_cells_<well>     OPEN; rescue_source_field/label double
+  ops_engine._ph_write_rescued_rows (Arrow) ops_phenotype_rescued_<well>   OPEN; 1139h provenance types
+  ops_engine._ph_aggregate ................ ops_<guides|genes>_<plate><tag>_tvn.parquet  OPEN; gene,
+                                            profile_excluded_reason string
+  ops_engine._ph_profile_tables ........... ops_<name>_<plate><tag>.parquet (every profile option)
+                                            OPEN ("ops_profile"); gene, kind string
+  OPEN (ROOT_OPEN) = the table's other columns are features/profiles named by channels and settings;
+  conform types the declared ones and refuses none. Closed tables refuse an undeclared column.
+Not root (tests/test_root_writers_1192b.py NOT_ROOT, with where each writes): per-field parts
+  (_ph_mask_field, _ph_measure_field, _ph_write_fragments), the crop shard index (_ph_write_shard),
+  the flat-field folder (_ph_flatfield_objects), results/ (_ph_report, _ph_neighbour_effects,
+  ops_decode, ops_decode_qc_panels, ops_prefix, ops_insitu, ops_auto_genotype), CSV-only writers,
+  reference/eval/profile/consensus folders of ops_reference, ops_scoring, ops_clusters, ops_tvn,
+  ops_modules, ops_maxproj, ops_large_sites, ops_flatfield, ops_cell_cycle, ops_live, ops_run_infra.
+
+Code: spacr/store_columns.py ROOT_COLUMNS (13 new tables), ROOT_OPEN, ROOT_WRITERS (module:function
+  -> tables, checked against the scan), root_type (exact or fnmatch key), conform_root (now also
+  patterns and open tables; an all-null/empty column whose dtype ALREADY writes the declared Arrow
+  type, e.g. an empty int64 column, is left alone so its bytes do not change), conform_root_schema
+  (the Arrow form for streamed writes: null-typed declared fields retyped, same schema object when
+  nothing changes). spacr/ops_engine.py _ph_write_root(name, frame, path, base) = the one pandas route;
+  _ph_conform_cells; _PH_FIELDCHECK/_LINK_CONFLICT/_OWNERSHIP_COLUMNS. spacr/tabular.py
+  write_table_from_parts(conform=...) applies a hook to every joined group. _missing_table reads a
+  typed text column back as str/None (pd.NA broke `v != v` in five readers; caught by the run below).
+  _ph_aggregate and _ph_profile_tables: the CSV twins are written as before (unconformed); only the
+  .parquet goes through conform.
+
+Byte identity: conform_root returns the SAME frame object (conform_root_schema the same schema)
+  when there is nothing to retype, and the write call is then the one it was (tabular.write_table ->
+  DataFrame.to_parquet, or the same ParquetWriter schema), so those files are byte-identical by
+  construction. Measured on the OPS tests: 114 test files run with an audit plugin that wraps
+  conform_root and records whether it returned its input (a paired base/after md5 comparison of
+  the first files gave 26 identical root files, the rest differing only by the intended retypes
+  or by tmp paths stored in the values). No-op (identical) writes: ops_cross_field_edges 125,
+  ops_field_placements 126, ops_maskpass 50, ops_missing_fields 104, ops_phenotype_cells 94,
+  ops_phenotype_rescued 24, ops_genes_tvn/ops_guides_tvn 15+15, ops_profile 9, ops_ownership 4,
+  ops_fieldcheck 1. Intended type changes (null type -> declared type; all on all-null columns):
+  - ops_owner_link_conflicts: an EMPTY table (the common case: no conflict) had plate/well in the
+    null type (61 writes), and site/label/object_id/distance/refined too on the nearest-links path;
+  - ops_missing_fields: channel and path all-None on phenotype field rows (null -> string); an
+    emptied ledger (every column);
+  - ops_nucleus_fragments: an empty well (all six columns);
+  - ops_guides/genes_tvn: profile_excluded_reason all-None (null -> string; reads back as pandas
+    string dtype, no reader in the package);
+  - ops_profile penetrance_escapers: an empty table's gene/kind;
+  - ops_maskpass / ops_phenotype_cells: a null-typed rescue_source_field (only in hand-made fixtures).
+  After the change no root file written by spacr in those runs holds the Parquet null type.
+
+Tests: tests/test_root_writers_1192b.py (11): the AST ratchet (every Parquet write in ops_*.py is
+  conformed or in NOT_ROOT; ROOT_WRITERS == the conforming functions; every root table has a writer
+  and valid types); channel patterns; undeclared refusal vs open tables; byte identity of a typed
+  frame through _ph_write_root vs write_table (md5) and the same schema object back; an empty well's
+  fragments typed; the missing ledger typed and read back as None (count, resolve); an empty
+  conflict table typed; a streamed null field retyped; the cell table's conform hook.
+
+Judgement: base columns are declared where an empty table would give them the null type (1192 said
+  "base needs no declaration unless the conform requires it"; an empty well requires it). Tables
+  whose columns are features/profiles are OPEN rather than enumerated. The maskpass is CLOSED: a
+  maskpass from an older run with a column not declared here would now be refused when a rescue
+  rewrites it (ValueError naming ROOT_COLUMNS), not silently carried; the e2e is the check.
+  The CSV twins are left unconformed so their bytes cannot change.
