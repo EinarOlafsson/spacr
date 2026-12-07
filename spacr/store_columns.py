@@ -141,9 +141,13 @@ ROOT_COLUMNS: Dict[str, Dict[str, str]] = {
 #: features; ``ops_guides_tvn``/``ops_genes_tvn`` the aggregate's TVN
 #: profiles (``ops_<guides|genes>_<plate><tag>_tvn.parquet``); ``ops_profile``
 #: every profile-option table (``ops_<name>_<plate><tag>.parquet``,
-#: :func:`spacr.ops_engine._ph_profile_tables`).
+#: :func:`spacr.ops_engine._ph_profile_tables`). ``ops_maskpass`` is open
+#: too: a rescue or refill rewrites the mask pass of an OLDER run folder,
+#: whose columns may predate these declarations, and must not refuse it;
+#: its declared columns are still typed, so the null type is never written.
 ROOT_OPEN: Tuple[str, ...] = ("ops_phenotype_cells", "ops_phenotype_rescued",
-                              "ops_guides_tvn", "ops_genes_tvn", "ops_profile")
+                              "ops_maskpass", "ops_guides_tvn", "ops_genes_tvn",
+                              "ops_profile")
 
 #: ``module:function`` -> the :data:`ROOT_COLUMNS` tables it writes into the
 #: OPS run folder (item 1192b). Each writes through :func:`conform_root` or

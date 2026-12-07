@@ -103,7 +103,7 @@ run folder itself. Root writers -> table -> declared columns (ROOT_COLUMNS):
   ops_engine._ph_collect_fragments ........ ops_nucleus_fragments_<well>   all 6 columns (empty well)
   ops_engine._record_missing_rows ......... ops_missing_fields_<well>      the 7 text columns (channel, path
                                             all-None on field rows; site/cycle were already Int64)
-  ops_engine._ph_masks .................... ops_maskpass_<well>            plate, well, site, label, geometry
+  ops_engine._ph_masks .................... ops_maskpass_<well>     OPEN;  plate, well, site, label, geometry
   ops_engine._ph_append_rescued_maskpass .. ops_maskpass_<well> (Arrow)    (px/centroids double, box int64,
                                             edge flags bool), cell_*_g / nucleus_*_g / cytoplasm_*_g double
                                             (fnmatch patterns: gain columns are named by channel),
@@ -170,7 +170,11 @@ Tests: tests/test_root_writers_1192b.py (11): the AST ratchet (every Parquet wri
 
 Judgement: base columns are declared where an empty table would give them the null type (1192 said
   "base needs no declaration unless the conform requires it"; an empty well requires it). Tables
-  whose columns are features/profiles are OPEN rather than enumerated. The maskpass is CLOSED: a
-  maskpass from an older run with a column not declared here would now be refused when a rescue
-  rewrites it (ValueError naming ROOT_COLUMNS), not silently carried; the e2e is the check.
+  whose columns are features/profiles are OPEN rather than enumerated. ops_maskpass is OPEN too
+  (coordinator, 2026-12-07, before landing): production refills (plate A, older run folders)
+  rewrite the mask pass during rescue, and a strict table could refuse a production run on an older
+  column not declared here. Its declared columns are still typed (the null type is never written);
+  an undeclared column is carried, not refused. Every other non-feature root table stays strict.
+  Test: an older maskpass with an extra undeclared column and a null-typed rescue_source_field
+  survives _ph_append_rescued_maskpass (column kept, rescue column float64, no null type).
   The CSV twins are left unconformed so their bytes cannot change.

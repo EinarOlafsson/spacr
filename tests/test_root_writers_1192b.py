@@ -196,11 +196,43 @@ def test_an_undeclared_column_is_refused_except_in_an_open_table():
     frame = pd.DataFrame({"plate": ["p"], "well": ["A1"], "site": [1],
                           "label": [2], "stray": [0.5]})
     with pytest.raises(ValueError, match="ROOT_COLUMNS"):
-        conform_root("ops_maskpass", frame, ("plate", "well", "site", "label"))
+        conform_root("ops_fieldcheck", frame, ("plate", "well", "site", "label"))
     assert conform_root("ops_phenotype_cells", frame, ()) is frame
+    assert conform_root("ops_maskpass", frame, ("plate", "well", "site", "label")) is frame
     schema = pa.schema([("site", pa.int64()), ("stray", pa.float64())])
     with pytest.raises(ValueError, match="ROOT_COLUMNS"):
-        conform_root_schema("ops_maskpass", schema, ("site",))
+        conform_root_schema("ops_field_placements", schema, ("site",))
+    assert conform_root_schema("ops_maskpass", schema, ("site",)) is schema
+
+
+def test_only_the_feature_tables_and_the_mask_pass_are_open():
+    assert set(ROOT_OPEN) == {"ops_phenotype_cells", "ops_phenotype_rescued",
+                              "ops_maskpass", "ops_guides_tvn", "ops_genes_tvn",
+                              "ops_profile"}
+
+
+def test_an_older_mask_pass_with_an_undeclared_column_survives_a_rescue_rewrite(tmp_path):
+    path = tmp_path / "ops_maskpass_A1.parquet"
+    pd.DataFrame({
+        "plate": ["P1", "P1"], "well": ["A1", "A1"], "site": [1, 2],
+        "label": [3, 4], "cell_px": [10.0, 12.0], "nucleus_px": [4.0, 5.0],
+        "touches_field_edge": [False, True],
+        "nucleus_touches_field_edge": [False, False],
+        "legacy_area_um2": [1.5, 2.5],
+        "rescue_source_field": pd.Series([None, None], dtype=object)}
+    ).to_parquet(path, index=False)
+    assert pq.read_schema(path).field("rescue_source_field").type == pa.null()
+    ops_engine._ph_append_rescued_maskpass(str(path), "P1", "A1", [
+        {"site": 2, "label": 9, "cell_px": 20.0, "nucleus_px": 6.0,
+         "source": 1, "source_label": 7}])
+    table = pq.read_table(path)
+    assert table.num_rows == 3
+    assert table.schema.field("legacy_area_um2").type == pa.float64()
+    assert table.schema.field("rescue_source_field").type == pa.float64()
+    assert _null_columns(path) == []
+    frame = table.to_pandas()
+    assert frame["legacy_area_um2"].tolist()[:2] == [1.5, 2.5]
+    assert frame.loc[2, "rescue_source_field"] == 1.0
 
 
 def _md5(path):
