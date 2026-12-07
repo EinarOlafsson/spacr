@@ -1,0 +1,53 @@
+================================================================================
+ITEM 1175: THE MEDIAN PROFILE AGGREGATIONS STREAM FROM THE EMBEDDING OUT OF CORE
+================================================================================
+
+Lifecycle: new
+Status:    IMPLEMENTED 2026-12-07 on branch ws-batchB (from ws-batchA 2ead5f39dd); not pushed.
+           spacr/ops_tvn.py, tests/test_streamed_median_1175.py.
+Requested: 2026-12-07 (maintainer, P3).
+Owner:     WS lane ws-batchB.
+Related:   1159 (out-of-core profiles; the trimmed means already streamed), 1174.
+
+--------------------------------------------------------------------------------
+WHY
+--------------------------------------------------------------------------------
+
+Out of core (ops_profile_out_of_core, or memory-mapped wells), the 'gene' and
+'guide' recipes (median of cells) still copied the whole cells x PCs embedding
+into a per-cell pandas table before grouping, so the memory saved by the
+memory-mapped embedding came back at the aggregation. Only 'gene_trim' read the
+embedding directly (item 1159).
+
+--------------------------------------------------------------------------------
+BUILT
+--------------------------------------------------------------------------------
+
+- spacr.ops_tvn._medians takes values / rows like _trimmed_means: each group's
+  rows are read from the (page-dropping) embedding one group at a time and
+  reduced exactly as pandas' groupby median reduces them (float64, NaN
+  skipped, nanmedian only when the group has a gap, result cast back to the
+  values' dtype). No per-cell table is built out of core for any aggregation.
+- Used automatically on the out-of-core path only, because there it is proven
+  byte-identical; the in-memory path is unchanged (it keeps the pandas table).
+  No setting, no schema row, no new key in any record.
+
+--------------------------------------------------------------------------------
+ACCEPTANCE (master gate: default outputs byte-identical)
+--------------------------------------------------------------------------------
+
+tests/test_streamed_median_1175.py:
+- gene and guide rows of the 'gene', 'guide' and 'gene_trim' aggregations are
+  byte-identical to ops_tvn at origin/nightly 284e03e8ba (git show), in
+  memory, out of core and out of core with the embedding on disk, at whitening
+  epsilon 0 and 0.1 (content md5 and the bytes of every column; same info keys);
+- out of core equals in memory for the medians;
+- _medians with values equals the pandas median byte for byte with gaps and an
+  all-gap group, float32 and float64;
+- spy: out of core the medians get the embedding as values and a label-only
+  table; in memory they get the per-cell table.
+
+Peak RAM, synthetic large case (4 memory-mapped wells, 3,000,000 cells x 120
+features, 119 PCs, 'gene' recipe, brieflow PCA, scratch_dir on mnt2, one
+thread): before 9.82 GB peak RSS (killed under a 6 GB cap), after 2.25 GB;
+aggregation 92 s before, 58 s after; gene and guide md5s equal.

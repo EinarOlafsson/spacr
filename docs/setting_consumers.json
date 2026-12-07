@@ -17891,7 +17891,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "dst_root",
-    "line": 4248,
+    "line": 4282,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -17900,7 +17900,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "dst_root",
-    "line": 4260,
+    "line": 4294,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -17909,7 +17909,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "dst_root",
-    "line": 4288,
+    "line": 4322,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -17918,25 +17918,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "dst_root",
-    "line": 4297,
-    "module": "spacr.ops_tvn",
-    "nested": false,
-    "qualname": "run_profile_phases"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "dst_root",
-    "line": 4309,
-    "module": "spacr.ops_tvn",
-    "nested": false,
-    "qualname": "run_profile_phases"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "dst_root",
-    "line": 4332,
+    "line": 4331,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -17954,7 +17936,25 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "dst_root",
-    "line": 4468,
+    "line": 4366,
+    "module": "spacr.ops_tvn",
+    "nested": false,
+    "qualname": "run_profile_phases"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "dst_root",
+    "line": 4377,
+    "module": "spacr.ops_tvn",
+    "nested": false,
+    "qualname": "run_profile_phases"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "dst_root",
+    "line": 4502,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "_profile_state"
@@ -41927,7 +41927,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_blas_threads",
-    "line": 4124,
+    "line": 4158,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "_blas_threads"
@@ -43178,7 +43178,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cluster_search_enabled",
-    "line": 4301,
+    "line": 4335,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -43425,7 +43425,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cluster_search_seed",
-    "line": 3996,
+    "line": 4000,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "guide_tvn_options"
@@ -44175,7 +44175,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_consensus_enabled",
-    "line": 4312,
+    "line": 4346,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -44233,7 +44233,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_consensus_guides",
-    "line": 4321,
+    "line": 4355,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -44733,7 +44733,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_control_prefix",
-    "line": 3738,
+    "line": 3742,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "profile_cell_tables"
@@ -44742,7 +44742,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_control_prefix",
-    "line": 3904,
+    "line": 3908,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "_rescue_left_out"
@@ -44751,7 +44751,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_control_prefix",
-    "line": 4388,
+    "line": 4422,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "_mitotic_index_outputs"
@@ -46139,7 +46139,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_deterministic_blas",
-    "line": 4273,
+    "line": 4307,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -46310,7 +46310,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_etest",
-    "line": 3808,
+    "line": 3812,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "profile_cell_tables"
@@ -46508,7 +46508,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_eval_covariates",
-    "line": 4106,
+    "line": 4140,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "_profile_covariates"
@@ -48631,7 +48631,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_guide_efficacy",
-    "line": 4439,
+    "line": 4473,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "_profile_state"
@@ -48678,7 +48678,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_guide_efficacy_emax",
-    "line": 4448,
+    "line": 4482,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "_profile_state"
@@ -48725,7 +48725,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_guide_efficacy_iters",
-    "line": 4447,
+    "line": 4481,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "_profile_state"
@@ -49257,7 +49257,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_maxproj_enabled",
-    "line": 4335,
+    "line": 4369,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -49785,7 +49785,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_mitotic_index_min_cells",
-    "line": 4405,
+    "line": 4439,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "_mitotic_index_outputs"
@@ -49805,7 +49805,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_mitotic_index_reference",
-    "line": 4400,
+    "line": 4434,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "_mitotic_index_outputs"
@@ -49825,7 +49825,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_mitotic_index_test",
-    "line": 4268,
+    "line": 4302,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -49834,7 +49834,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_mitotic_index_test",
-    "line": 4275,
+    "line": 4309,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -49843,7 +49843,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_mitotic_index_test",
-    "line": 4354,
+    "line": 4388,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -49899,7 +49899,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_mitotic_model",
-    "line": 4266,
+    "line": 4300,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -49908,7 +49908,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "ops_mitotic_model",
-    "line": 4271,
+    "line": 4305,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -54771,7 +54771,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_active_filter",
-    "line": 3829,
+    "line": 3833,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "profile_cell_tables"
@@ -54869,7 +54869,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_cell_state",
-    "line": 4264,
+    "line": 4298,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -54898,7 +54898,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_cells",
-    "line": 3743,
+    "line": 3747,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "profile_cell_tables"
@@ -54907,7 +54907,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_cells",
-    "line": 4253,
+    "line": 4287,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -54916,7 +54916,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_cells",
-    "line": 4390,
+    "line": 4424,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "_mitotic_index_outputs"
@@ -54956,7 +54956,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_clean_scope",
-    "line": 3755,
+    "line": 3759,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "profile_cell_tables"
@@ -55025,7 +55025,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "ops_profile_gene_universe",
-    "line": 3805,
+    "line": 3809,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "profile_cell_tables"
@@ -55034,7 +55034,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_gene_universe",
-    "line": 3807,
+    "line": 3811,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "profile_cell_tables"
@@ -55074,7 +55074,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_guide_tvn",
-    "line": 3976,
+    "line": 3980,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "guide_tvn_options"
@@ -55094,7 +55094,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_guide_tvn_tuning",
-    "line": 3981,
+    "line": 3985,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "guide_tvn_options"
@@ -55114,7 +55114,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_guide_tvn_whiten_epsilon",
-    "line": 3979,
+    "line": 3983,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "guide_tvn_options"
@@ -55181,7 +55181,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_include_biased_rescues",
-    "line": 3774,
+    "line": 3778,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "profile_cell_tables"
@@ -55190,7 +55190,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_include_biased_rescues",
-    "line": 3888,
+    "line": 3892,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "_rescue_left_out"
@@ -55264,7 +55264,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_min_cells",
-    "line": 3740,
+    "line": 3744,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "profile_cell_tables"
@@ -55273,7 +55273,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "ops_profile_min_cells",
-    "line": 4460,
+    "line": 4494,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "_profile_state"
@@ -55342,7 +55342,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_nuisance",
-    "line": 3741,
+    "line": 3745,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "profile_cell_tables"
@@ -55362,7 +55362,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_nuisance_fit",
-    "line": 3801,
+    "line": 3805,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "profile_cell_tables"
@@ -55382,7 +55382,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_out_of_core",
-    "line": 3748,
+    "line": 3752,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "profile_cell_tables"
@@ -55489,7 +55489,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_phase_filter",
-    "line": 3742,
+    "line": 3746,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "profile_cell_tables"
@@ -55585,7 +55585,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_run",
-    "line": 4254,
+    "line": 4288,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -55594,7 +55594,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "ops_profile_run",
-    "line": 4255,
+    "line": 4289,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -55623,7 +55623,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_scratch_dir",
-    "line": 3751,
+    "line": 3755,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "profile_cell_tables"
@@ -55661,7 +55661,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_shrinkage",
-    "line": 3727,
+    "line": 3731,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "profile_cell_tables"
@@ -55690,7 +55690,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_shrinkage_prior_df",
-    "line": 4073,
+    "line": 4107,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "_profile_shrink"
@@ -55719,7 +55719,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_similarity",
-    "line": 4250,
+    "line": 4284,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -55728,7 +55728,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "ops_profile_similarity",
-    "line": 4252,
+    "line": 4286,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -55786,7 +55786,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_weighting",
-    "line": 3728,
+    "line": 3732,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "profile_cell_tables"
@@ -55806,7 +55806,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_wells",
-    "line": 3744,
+    "line": 3748,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "profile_cell_tables"
@@ -55815,7 +55815,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_wells",
-    "line": 4391,
+    "line": 4425,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "_mitotic_index_outputs"
@@ -56379,7 +56379,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_reference_dir",
-    "line": 4465,
+    "line": 4499,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "_profile_state"
@@ -58313,7 +58313,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "ops_tvn_whiten_epsilon",
-    "line": 3739,
+    "line": 3743,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "profile_cell_tables"
@@ -58577,7 +58577,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_voyager3_enabled",
-    "line": 4345,
+    "line": 4379,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -58858,7 +58858,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_well_statistics",
-    "line": 3809,
+    "line": 3813,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "profile_cell_tables"
@@ -71429,7 +71429,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "plate",
-    "line": 3743,
+    "line": 3747,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "profile_cell_tables"
@@ -71438,7 +71438,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "plate",
-    "line": 4259,
+    "line": 4293,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "run_profile_phases"
@@ -71447,7 +71447,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "plate",
-    "line": 4390,
+    "line": 4424,
     "module": "spacr.ops_tvn",
     "nested": false,
     "qualname": "_mitotic_index_outputs"

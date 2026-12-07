@@ -34,7 +34,7 @@ THE TRAILING NOTES AT THE END OF EACH FILE ARE THE CURRENT STATE. The header
 often says 'not started' when it is done -- eight files have been wrong about
 themselves this week.
 
-809 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
+810 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
 BOTH LISTS ARE REQUIRED FOR RELEASE 1.5.1.5 (historical scope).
 Maintainer requirement: implement every listed item and complete its
 applicable acceptance before publication. Historical DONE headers alone
@@ -2204,6 +2204,8 @@ NEW FEATURES
        1173_guide_tvn_epsilon_tuning_without_leakage.txt
   1174  ITEM 1174: THE PROFILE PCA VARIANCE IS A SETTING (ops_profile_pca_variance)
        1174_profile_pca_variance_setting.txt
+  1175  ITEM 1175: THE MEDIAN PROFILE AGGREGATIONS STREAM FROM THE EMBEDDING OUT OF CORE
+       1175_streamed_median_aggregation.txt
   1176  ITEM 1176: WHY cell_tvn_nt PROFILES MOVED UP TO 3.4e-3 BETWEEN 0ad8e8f9c2 AND 3ed97d1be9
        1176_cell_tvn_nt_profile_drift_is_the_tvn_axes.txt
   1179  ITEM 1179: STABILITY IS NOT A SELECTOR OF k OR OF THE CONSENSUS DRAWS

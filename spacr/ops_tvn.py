@@ -3353,9 +3353,12 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
     clean runs (plate A, 1.66 million cells with ``clean_memory_gb=20``:
     25.7 GB peak). The output is bit-identical to the in-memory
     path given the same values (tests/test_out_of_core_profiles_1159.py
-    checks equal content md5s). Only the ``gene_trim`` aggregation reads
-    the embedding directly; the median aggregations still build the
-    per-cell table.
+    checks equal content md5s). Every aggregation reads the embedding
+    directly: the trimmed means since item 1159, the medians (``gene`` and
+    ``guide``) since item 1175, one group at a time
+    (:func:`_medians` with ``values``), byte-identical to the per-cell
+    table's median (tests/test_streamed_median_1175.py), so no per-cell
+    table is built out of core.
     """
     import time
 
@@ -3444,7 +3447,7 @@ def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guid
     pcs = [f"PC_{j}" for j in range(embedding.shape[1])]
     guide, gene = _profile_rows(meta, recipe, prefix, control_guides, pseudo_prefix)
     kept_cells = None
-    if streamed and recipe["agg"] == "gene_trim":
+    if streamed:
         if embedding.dtype != np.float32:
             if disk is None:
                 embedding = embedding.astype(np.float32)
@@ -3461,7 +3464,8 @@ def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guid
                           meta[kept].reset_index(drop=True))
         used = gene != "nontargeting_drop"
         cells = pd.DataFrame({"guide": guide[used], "gene": gene[used]})
-        statistic = partial(_trimmed_means, values=_paged(embedding), rows=np.flatnonzero(used))
+        statistic = partial(_trimmed_means if recipe["agg"] == "gene_trim" else _medians,
+                            values=_paged(embedding), rows=np.flatnonzero(used))
     else:
         if keep_cells:
             kept = [c for c in ("gene_symbol_0", "cell_barcode_0", "well") if c in meta]
@@ -3996,9 +4000,39 @@ def guide_tvn_options(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
             "seed": int(settings.get("ops_cluster_search_seed") or 0)}
 
 
-def _medians(grouped, cells: pd.DataFrame, pcs: Sequence[str]) -> pd.DataFrame:
-    """The median of every group's cells."""
-    return grouped[list(pcs)].median()
+def _medians(grouped, cells: pd.DataFrame, pcs: Sequence[str], *,
+             values: Optional[np.ndarray] = None, rows: Optional[np.ndarray] = None) -> pd.DataFrame:
+    """The median of every group's cells.
+
+    Without ``values`` this is ``grouped[pcs].median()`` of the per-cell
+    table. With ``values`` (the out-of-core path, item 1175) no per-cell
+    table exists: each group's rows are read from ``values`` one group at a
+    time and reduced as pandas reduces them (in float64, gaps skipped, the
+    mean of the two middle values for an even count, the result cast back
+    to the values' precision), so the output is byte-identical to the
+    per-cell table's median (tests/test_streamed_median_1175.py) while the
+    memory held is one group, not the embedding.
+
+    :param values: the cells' values when they are not columns of
+        ``cells`` (one C-ordered array or a page-dropping memory map).
+    :param rows: the row of ``values`` of every row of ``cells`` (None:
+        the same row).
+    """
+    if values is None:
+        return grouped[list(pcs)].median()
+    index = grouped.size().index
+    positions = grouped.indices
+    out = np.zeros((len(index), len(pcs)), values.dtype)
+    for row, key in enumerate(index):
+        take = positions[key] if rows is None else rows[positions[key]]
+        block = np.asarray(values[take], dtype=np.float64)
+        if np.isnan(block).any():
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)
+                out[row] = np.nanmedian(block, axis=0)
+        else:
+            out[row] = np.median(block, axis=0)
+    return pd.DataFrame(out, index=index, columns=list(pcs))
 
 
 def _trimmed_means(grouped, cells: pd.DataFrame, pcs: Sequence[str], *,
