@@ -34,7 +34,7 @@ THE TRAILING NOTES AT THE END OF EACH FILE ARE THE CURRENT STATE. The header
 often says 'not started' when it is done -- eight files have been wrong about
 themselves this week.
 
-804 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
+805 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
 BOTH LISTS ARE REQUIRED FOR RELEASE 1.5.1.5 (historical scope).
 Maintainer requirement: implement every listed item and complete its
 applicable acceptance before publication. Historical DONE headers alone
@@ -2212,6 +2212,8 @@ NEW FEATURES
        1184_raw_zero_tail_check.txt
   1185  A PER-WELL OPS REPLACE ADDS NEW NULLABLE COLUMNS; THE OTHER WELLS GET THEM AS NULLS
        1185_per_well_replace_adds_columns.txt
+  1187  ONE PUBLIC CROP CUTTER FOR OPS PROJECTS; THE PH_CROPS PHASE CALLS IT
+       1187_one_public_crop_cutter.txt
   1189  ITEM 1189: CLUSTERING RUNS CONSENSUS + K-TUNED LEIDEN BY DEFAULT
        1189_consensus_default_for_clustering.txt
   1190  THE STORE ADDS DECLARED NULLABLE COLUMNS FOR EVERY WRITER; UNDECLARED ONES ARE REFUSED

@@ -171,6 +171,8 @@ __all__ = [
     "migrate_crop_tree",
     "find_crop_folders",
     "legacy_channel_names",
+    "PROJECT_CROP_SETTINGS",
+    "cut_project_crops",
 ]
 
 
@@ -4709,3 +4711,484 @@ def apply_display_primaries(image, primaries: str = "rgb"):
         info = np.iinfo(original)
         return np.clip(mixed, info.min, info.max).astype(original)
     return mixed.astype(original)
+
+
+#: The keyword arguments of :func:`cut_project_crops` and the OPS setting each one sets.
+PROJECT_CROP_SETTINGS: Dict[str, str] = {
+    "channels": "ops_crop_channels", "crop_size": "ops_crop_size",
+    "margin": "crop_margin_px", "masks": "ops_crop_masks", "save": "save_png",
+    "out": "ops_merged_root"}
+
+
+def _project_crop_settings(project: str, settings: Optional[Mapping[str, Any]]
+                           ) -> Dict[str, Any]:
+    """The OPS settings :func:`cut_project_crops` cuts with.
+
+    :param project: the OPS run folder (``dst_root``).
+    :param settings: settings given by the caller; None reads the run record
+        of the project (``ops_run_record.json``): the settings of the latest
+        run that cut crops, else of the latest run.
+    :returns: a copy of the settings.
+    :raises ValueError: when no settings are given and the project has no run record.
+    """
+    from .ops_engine import RUN_RECORD, read_run_record
+    from .qt.i18n import tr
+
+    if settings is not None:
+        return dict(settings)
+    runs = list((read_run_record(project) or {}).get("runs") or [])
+    if not runs:
+        raise ValueError(tr(
+            "{path} has no {record}; pass the run settings to cut its crops",
+            path=project, record=RUN_RECORD))
+    cut = [run for run in runs if "ph_crops" in (run.get("phases") or [])]
+    return dict((cut or runs)[-1].get("settings") or {})
+
+
+def _project_stored_fields(project: str, plate: str, well: str,
+                           channels: Sequence[str]) -> Dict[int, str]:
+    """``site -> field name`` of the phenotype fields of a well already in ``fov.ome.zarr``.
+
+    The fields the ``ph_crops`` phase stores (:func:`spacr.ops_engine._ph_store_fields`)
+    and would not read again: committed, named as OPS names them and holding
+    the channels ``channels``.
+
+    :param project: the OPS run folder.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param channels: ``ops_ph_channels``.
+    :returns: the fields; empty when the project has no field store.
+    """
+    from .image_store import _merged_store_path, _stack_writer, field_key
+    from .ops_engine import _ph_field_name
+
+    if not (_merged_store_path(project) / "zarr.json").is_file():
+        return {}
+    committed = _stack_writer(project, plate)._committed
+    prefix = field_key(well, 0)[:-1]
+    found = {}
+    for key, entry in committed.items():
+        site = key[len(prefix):]
+        if not key.startswith(prefix) or not site.isdigit():
+            continue
+        name = _ph_field_name(plate, well, int(site))
+        if (entry.get("image") and entry.get("name") == name
+                and entry.get("source_channels") == [str(c) for c in channels]):
+            found[int(site)] = name
+    return dict(sorted(found.items()))
+
+
+def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
+                      wells: Optional[Sequence[str]] = None,
+                      fields: Optional[Iterable[int]] = None,
+                      channels: Optional[Union[str, Sequence[str]]] = None,
+                      crop_size: Optional[int] = None,
+                      margin: Optional[int] = None,
+                      masks: Optional[bool] = None,
+                      save: Optional[bool] = None,
+                      out: Optional[Union[str, "os.PathLike[str]"]] = None,
+                      plate: Optional[str] = None,
+                      settings: Optional[Mapping[str, Any]] = None,
+                      db: Optional[str] = None,
+                      phenotype_index: Optional[Mapping[str, Any]] = None,
+                      tables: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """Cut the cell crops of an OPS project into its crop store and crop index (item 1187).
+
+    The one crop cutter of OPS: the ``ph_crops`` phase of :func:`spacr.ops_engine.run_ops`
+    is this function with the run's database, tiles and ``ph_tables``
+    report, and a call on a finished project (``spacr crops <project>``)
+    writes the same crops and the same ``crop_index`` rows (with
+    ``crop_key`` and ``object_key``) for the wells and fields asked for.
+    Outside a run the phenotype fields are read from the project's
+    ``fov.ome.zarr`` (item 1138), so no tile is needed.
+
+    Which cells: owned, whole cells whose link (``ops_merge``) the crop
+    options choose, plus the ``ops_crop_control_fraction`` sample (see
+    :func:`spacr.ops_engine._ph_crops`). Which pixels: the ``ops_crop_size``
+    square centred on the cell, or with ``crop_margin_px`` the bounding box
+    plus that margin. With ``save_png`` on, the crops are written to the
+    pools of ``<ops_merged_root>/crops``; with it off (the OPS default)
+    only the rows are written and each crop is cut when read
+    (:func:`spacr.crop_store.read_crops`). A well already cut with the same
+    options is not cut again; one cut with other options, or other fields,
+    is replaced whole, so a second call adds no duplicate rows.
+
+    :param project: the OPS run folder (``dst_root``) holding ``measurements/``,
+        the phenotype masks and ``fov.ome.zarr``.
+    :param wells: the wells to cut, e.g. ``["A1", "B2"]``; None cuts every
+        placed well (``ops_phenotype``).
+    :param fields: the field (site) numbers to cut in each well; None cuts
+        every field. A subset is recorded with the well's crop options.
+    :param channels: the crop channels (``ops_crop_channels``), names or a
+        comma-separated string; None keeps the setting.
+    :param crop_size: the side of the square crop (``ops_crop_size``); None keeps the setting.
+    :param margin: cut the bounding box plus this margin (``crop_margin_px``)
+        instead of the square; None keeps the setting.
+    :param masks: store each crop's mask (``ops_crop_masks``); None keeps the setting.
+    :param save: write the crop pixels (``save_png``); False writes only the
+        rows, cut on read; None keeps the setting.
+    :param out: the crop root (``ops_merged_root``); None keeps the setting,
+        which defaults to the project.
+    :param plate: the plate name; None takes ``plate`` from the settings, or
+        the name of the ``genotype_source`` folder.
+    :param settings: the OPS settings; None reads those of the project's run
+        record (``ops_run_record.json``). The other keyword arguments
+        override them (:data:`PROJECT_CROP_SETTINGS`).
+    :param db: the run database; None is the project's (:func:`spacr.ports.run_db_path`).
+    :param phenotype_index: the run's phenotype tiles (``well -> acquisition
+        -> site -> files``), first written to ``fov.ome.zarr``; None (outside
+        a run) cuts from the fields already stored there.
+    :param tables: the run's ``ph_tables`` report; its store's ``cell`` table
+        gives the owned cells. None works ownership out from the well tables.
+    :returns: the report: ``wells`` (per well ``crops``, ``shards``,
+        ``reasons``, ``unreadable``, ``owned_cells`` and ``fields``, or
+        ``resumed`` / ``skipped``), ``options`` and ``seconds``.
+    :raises ValueError: for a crop channel the phenotype channels do not
+        hold, a negative margin, no plate, or no settings.
+    """
+    import multiprocessing
+    from collections import Counter
+
+    import pandas as pd
+
+    from . import ops_engine as oe
+    from .ports import run_db_path
+    from .qt.i18n import tr
+    from .resource_log import _parallel_process_executor as ProcessPoolExecutor
+
+    started = time.perf_counter()
+    destination = os.fspath(project)
+    settings = _project_crop_settings(destination, settings)
+    given = {"channels": (",".join(str(c) for c in channels)
+                          if channels is not None and not isinstance(channels, str)
+                          else channels),
+             "crop_size": crop_size, "margin": margin, "masks": masks, "save": save,
+             "out": None if out is None else os.fspath(out)}
+    for name, value in given.items():
+        if value is not None:
+            settings[PROJECT_CROP_SETTINGS[name]] = value
+    source_root = settings.get("genotype_source")
+    plate = str(plate or settings.get("plate") or (
+        os.path.basename(os.path.normpath(str(source_root))) if source_root else ""))
+    if not plate:
+        raise ValueError(tr("{path}: name the plate to cut crops of", path=destination))
+    db = db or run_db_path(destination)
+    wells = ([str(w) for w in wells] if wells is not None
+             else oe._placed_wells(db, plate))
+    sites_wanted = None if fields is None else sorted({int(f) for f in fields})
+
+    channels = oe._ph_channels(settings)
+    crop_channels = tuple(c.upper() for c in oe._ph_names(
+        settings.get("ops_crop_channels"))) or channels
+    absent = [c for c in crop_channels if c not in channels]
+    if absent:
+        raise ValueError(tr(
+            "ops_crop_channels names {absent}, which ops_ph_channels "
+            "{channels} does not hold", absent=absent,
+            channels=list(channels)))
+    size = int(oe._setting_number(settings.get("ops_crop_size"), "ops_crop_size", 96))
+    cap = int(oe._setting_number(settings.get("ops_max_files_per_folder"),
+                                 "ops_max_files_per_folder", 10000))
+    fraction = float(oe._setting_number(settings.get("ops_crop_control_fraction"),
+                                        "ops_crop_control_fraction", 0.01))
+    with_masks = bool(settings.get("ops_crop_masks", False))
+    margin = settings.get("crop_margin_px")
+    if margin in (None, ""):
+        margin = None
+    else:
+        margin = int(oe._setting_number(margin, "crop_margin_px", 0))
+        if margin < 0:
+            raise ValueError(tr("crop_margin_px must be 0 or more; got {value}",
+                                value=margin))
+    zero_outside = bool(settings.get("crop_zero_outside", False))
+    crop_format = oe._ph_crop_format(settings)
+    root = oe._ph_merged_root(settings, destination)
+    flat_folder = None
+    if bool(settings.get("ops_crop_flatfield", True)):
+        folder = oe._ph_flat_folder(settings, destination)
+        if os.path.isfile(os.path.join(folder, "flat_info.json")):
+            flat_folder = folder
+    options = {"channels": list(crop_channels), "size": size,
+               "per_guide": settings.get("ops_crop_per_guide"),
+               "all_nt": bool(settings.get("ops_crop_all_nt", True)),
+               "control_fraction": fraction, "masks": with_masks,
+               "seed": settings.get("ops_crop_seed") or 0,
+               "flatfield": flat_folder, "cap": cap,
+               "flat_mean_one": bool(settings.get("ops_crop_flat_mean_one",
+                                                  False)),
+               "genotype": oe._ph_genotype_rule(settings)}
+    if margin is not None:
+        options.update({"size": None, "margin_px": margin,
+                        "zero_outside": zero_outside})
+    save = crop_format != "ome-zarr" or bool(settings.get("save_png", False))
+    if not save:
+        options["streamed"] = True
+    if sites_wanted is not None:
+        options["fields"] = sites_wanted
+    design_path = settings.get("ops_design")
+    sampled = (settings.get("ops_crop_per_guide") not in (None, "")
+               and bool(design_path) and os.path.isfile(str(design_path)))
+    links = oe._ph_merge_links(db, plate, wells, destination, settings)
+    report: Dict[str, Any] = {"wells": {}, "options": options}
+    for well in wells:
+        done_path = os.path.join(root, "data", "cell", str(plate), str(well),
+                                 "CROPS_DONE.json")
+        native_commit = None
+        if crop_format == "ome-zarr":
+            from .crop_store import class_dir
+
+            done_path = str(class_dir(root, plate, well, "cell") / "CROPS_DONE.json")
+            native_commit = oe._ph_crop_commit(root, plate, well, rows=False)
+        if os.path.isfile(done_path):
+            with open(done_path, encoding="utf-8") as handle:
+                done = json.load(handle)
+            if (done.get("options") == json.loads(json.dumps(options))
+                    and (crop_format == "tiff-tar" or (
+                        native_commit is not None
+                        and native_commit["n_rows"] == done.get("crops")))):
+                report["wells"][well] = {"resumed": True,
+                                         "crops": done.get("crops")}
+                continue
+        cell_path = oe._ph_cells_path(destination, well)
+        if os.path.isfile(cell_path):
+            oe._ph_require_cross_field_table(destination, well, settings)
+        if phenotype_index is None:
+            stored_fields = _project_stored_fields(destination, plate, well, channels)
+            files = {site: None for site in stored_fields}
+        else:
+            files = (phenotype_index.get(well) or {})
+            files = files.get(min(files), {}) if files else {}
+        if sites_wanted is not None:
+            files = {site: files[site] for site in files if int(site) in sites_wanted}
+        if not os.path.isfile(cell_path) or not files:
+            report["wells"][well] = {"skipped": "no cell table or no tiles"}
+            continue
+        cells = oe._ph_read_cell_parts(oe._ph_cell_parts(destination, well),
+                                       ["site", "label"])
+        rescued_sites = oe._ph_rescued_sites(destination, well)
+        stored = oe._ph_store_owned_cells(tables, plate, well)
+        left_out: Dict[str, int] = {}
+        if stored is None:
+            owned = oe._ph_owned_cells(destination, well, cells, settings,
+                                       counts=left_out)
+        else:
+            owned = pd.MultiIndex.from_frame(cells[["site", "label"]]).isin(
+                pd.MultiIndex.from_frame(stored[["site", "label"]]))
+        cells = cells[owned]
+        link = (links[links["well"].astype(str) == str(well)]
+                if links is not None else pd.DataFrame(
+                    columns=["site", "label", "object_id"]))
+        object_of = {(int(s), int(l)): int(o) for s, l, o in
+                     zip(link["site"], link["label"], link["object_id"])}
+        targets = None
+        if sampled:
+            if settings.get("ops_genotype_table"):
+                called = oe._ph_genotype_table(str(settings["ops_genotype_table"]),
+                                               plate, [well])
+            else:
+                called = oe._well_rows(db, "ops_barcodes", plate, well)
+                called = (called[["object_id", "mapped_guide"]]
+                          if called is not None else
+                          pd.DataFrame(columns=["object_id", "mapped_guide"]))
+            guides = called["mapped_guide"].dropna().astype(str)
+            guides = guides[guides != ""]
+            length = int(guides.str.len().mode().iloc[0]) if len(guides) else 11
+            design = oe._ph_design(str(design_path), length)[0]
+            targets = oe._ph_crop_targets(plate, well, called, design, settings)
+        chosen: Dict[int, Dict[int, Tuple[str, Any]]] = {}
+        for site, label in zip(cells["site"].astype(int),
+                               cells["label"].astype(int)):
+            if sites_wanted is not None and site not in sites_wanted:
+                continue
+            object_id = object_of.get((site, label))
+            reason = None
+            if object_id is not None:
+                if targets is None:
+                    reason = "linked"
+                elif object_id in targets:
+                    reason = targets[object_id]
+            if reason is None and fraction > 0 and oe._ph_hash_fraction(
+                    plate, well, site, label) < fraction:
+                reason = "random"
+            if reason is not None:
+                chosen.setdefault(site, {})[label] = (reason, object_id)
+        secondary = oe._ph_secondary_by_site(db, plate, well, settings)
+        mask_paths = oe._ph_mask_paths(destination, plate, well, settings)
+        if phenotype_index is None:
+            from .image_store import _merged_store_path
+
+            field_report = {"store": str(_merged_store_path(destination)),
+                            "fields": {site: name for site, name in stored_fields.items()
+                                       if site in files and site in mask_paths},
+                            "written": 0, "skipped": 0, "projected": [], "unreadable": []}
+            field_report["skipped"] = len(field_report["fields"])
+        else:
+            field_report = oe._ph_store_fields(
+                destination, plate, well,
+                {site: files[site] for site in files if site in mask_paths},
+                channels, secondary, workers=int(oe.ops_setting(settings, "n_workers")))
+        store_path = field_report["store"]
+        tasks = [{"site": site, "channels": channels,
+                  "field": {"store": store_path, "name": field_report["fields"][site]},
+                  "crop_channels": crop_channels,
+                  "mask_path": mask_paths[site], "crop_format": crop_format,
+                  "labels": labels, "size": size, "flat_folder": flat_folder,
+                  "masks": with_masks, "secondary": secondary.get(site),
+                  "flat_mean_one": options["flat_mean_one"],
+                  "margin": margin, "zero_outside": zero_outside,
+                  "plate": plate, "well": well, "save": save,
+                  **({"rescue_mask_path": oe._ph_rescue_path(destination, well, site)}
+                     if site in rescued_sites else {})}
+                 for site, labels in sorted(chosen.items())
+                 if site in field_report["fields"] and site in mask_paths]
+        source = None
+        if not save:
+            source = {"read": {"channels": list(channels),
+                               "crop_channels": list(crop_channels),
+                               "flat_folder": flat_folder,
+                               "flat_mean_one": options["flat_mean_one"]},
+                      "store": oe._ph_relative(store_path, root),
+                      "sites": {str(task["site"]): {
+                          "field": task["field"]["name"], "secondary": task["secondary"],
+                          "mask_path": oe._ph_relative(task["mask_path"], root),
+                          **({"rescue_mask_path": oe._ph_relative(
+                              task["rescue_mask_path"], root)}
+                             if task.get("rescue_mask_path") else {})}
+                          for task in tasks}}
+        workers = max(1, min(int(oe.ops_setting(settings, "n_workers")),
+                             len(tasks) or 1))
+        if workers == 1:
+            results = map(oe._ph_crop_field, tasks)
+            pool = None
+        else:
+            pool = ProcessPoolExecutor(
+                workers, mp_context=multiprocessing.get_context("spawn"))
+
+            def ordered_results():
+                """Bound native result arrays to two fields per worker."""
+                return oe._ph_ordered(pool, oe._ph_crop_field, tasks, 2 * workers)
+
+            results = (ordered_results() if crop_format == "ome-zarr"
+                       else pool.map(oe._ph_crop_field, tasks))
+        shard, pending, crops, unreadable = 0, [], 0, []
+        try:
+            if crop_format == "ome-zarr":
+                crops, shard, unreadable = oe._ph_write_crop_pool(
+                    root, plate, well, results, crop_channels, cap, options,
+                    workers=oe._ph_crop_writers(settings), source=source,
+                    index=(tables or {}).get("store") or os.path.join(destination,
+                                                                      "measurements"))
+                results = ()
+            for result in results:
+                unreadable.extend(result["unreadable"])
+                pending.extend(result["members"])
+                while len(pending) >= cap:
+                    folder = oe._ph_shard_folder(root, plate, well, shard, cap)
+                    os.makedirs(folder, exist_ok=True)
+                    oe._ph_write_shard(os.path.join(folder, f"shard-{shard:04d}.tar"),
+                                       pending[:cap])
+                    crops += min(cap, len(pending))
+                    pending = pending[cap:]
+                    shard += 1
+        finally:
+            if pool is not None:
+                pool.shutdown()
+        if pending:
+            folder = oe._ph_shard_folder(root, plate, well, shard, cap)
+            os.makedirs(folder, exist_ok=True)
+            oe._ph_write_shard(os.path.join(folder, f"shard-{shard:04d}.tar"), pending)
+            crops += len(pending)
+            shard += 1
+        reasons = Counter(r for labels in chosen.values()
+                          for r, _o in labels.values())
+        well_report = {"crops": crops, "shards": shard,
+                       "reasons": dict(reasons), "unreadable": unreadable,
+                       "owned_cells": int(len(cells))}
+        oe._atomic_json(done_path, {"options": options, **well_report}, indent=1,
+                        sort_keys=False, default=str, normalize=False,
+                        ensure_ascii=True, newline=False)
+        report["wells"][well] = {**well_report, **left_out, "fields": {
+            k: v for k, v in field_report.items() if k != "fields"}}
+    report["seconds"] = round(time.perf_counter() - started, 1)
+    oe._say(tr("{plate} ph_crops: {count} crops", plate=plate, count=sum(
+        w.get("crops") or 0 for w in report["wells"].values())))
+    return report
+
+
+def _comma_list(text: Optional[str]) -> Optional[List[str]]:
+    """``'A1,B2'`` as ``['A1', 'B2']``; None or blank as None."""
+    if text is None or not str(text).strip():
+        return None
+    return [part.strip() for part in str(text).split(",") if part.strip()]
+
+
+def build_crops_parser():
+    """Build the ``spacr crops`` argument parser (item 1187).
+
+    :returns: the parser.
+    """
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        prog="spacr crops",
+        description="Cut the cell crops of a finished OPS project into its crop store "
+                    "and crop index, as the ph_crops phase does, for the wells and "
+                    "fields asked for.")
+    parser.add_argument("project", help="The OPS run folder (dst_root).")
+    parser.add_argument("--wells", default=None,
+                        help="Wells to cut, comma separated (default: every placed well).")
+    parser.add_argument("--fields", default=None,
+                        help="Field (site) numbers to cut, comma separated (default: all).")
+    parser.add_argument("--channels", default=None,
+                        help="Crop channels, comma separated (default: the run setting).")
+    parser.add_argument("--crop-size", type=int, default=None,
+                        help="Side of the square crop in pixels (default: the run setting).")
+    parser.add_argument("--margin", type=int, default=None,
+                        help="Cut the bounding box plus this margin instead of the square.")
+    parser.add_argument("--masks", action="store_true", default=None,
+                        help="Store each crop's mask.")
+    pixels = parser.add_mutually_exclusive_group()
+    pixels.add_argument("--save", dest="save", action="store_true", default=None,
+                        help="Write the crop pixels (save_png on).")
+    pixels.add_argument("--stream", dest="save", action="store_false",
+                        help="Write only the crop index rows; crops are cut when read.")
+    parser.add_argument("--out", default=None,
+                        help="Crop root (ops_merged_root; default: the run setting).")
+    parser.add_argument("--plate", default=None,
+                        help="Plate name (default: the run setting).")
+    return parser
+
+
+def crops_main(argv: Optional[Sequence[str]] = None) -> int:
+    """Run ``spacr crops <project> [--wells A1,B2] [--fields 1,2] [--out DIR]`` (item 1187).
+
+    Cuts through :func:`cut_project_crops` with the settings of the
+    project's run record and prints one line per well.
+
+    :param argv: arguments after ``crops``; ``sys.argv[1:]`` when None.
+    :returns: 0 when the crops are cut, 2 when the project is not a folder
+        or the crops cannot be cut.
+    """
+    args = build_crops_parser().parse_args(list(sys.argv[1:] if argv is None else argv))
+    if not os.path.isdir(args.project):
+        print(f"spacr crops: {args.project} is not a folder", file=sys.stderr)
+        return 2
+    fields = _comma_list(args.fields)
+    try:
+        report = cut_project_crops(
+            args.project, wells=_comma_list(args.wells),
+            fields=None if fields is None else [int(f) for f in fields],
+            channels=_comma_list(args.channels), crop_size=args.crop_size,
+            margin=args.margin, masks=args.masks, save=args.save, out=args.out,
+            plate=args.plate)
+    except ValueError as error:
+        print(f"spacr crops: {error}", file=sys.stderr)
+        return 2
+    for well, entry in report["wells"].items():
+        if entry.get("skipped"):
+            print(f"{well}: skipped ({entry['skipped']})")
+        elif entry.get("resumed"):
+            print(f"{well}: {entry.get('crops')} crops, already cut with these options")
+        else:
+            print(f"{well}: {entry['crops']} crops")
+    return 0

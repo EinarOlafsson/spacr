@@ -1,0 +1,47 @@
+================================================================================
+ONE PUBLIC CROP CUTTER FOR OPS PROJECTS; THE PH_CROPS PHASE CALLS IT
+================================================================================
+
+Lifecycle: new
+Status:    done (built 2026-12-06 on branch ws-1187; not pushed).
+Requested: 2026-12-06 (maintainer, P2, one implementation). To cut cell crops outside a full OPS
+           run (an existing project and a list of wells/fields) the paper session had to call the
+           private spacr.ops_engine._ph_crop_field / _ph_write_crop_pool. Build ONE public crop-cutter
+           API writing the run's crop store and crop_index format (crop_key, object_key; item 1190),
+           make the ph_crops phase call it, add a CLI if cheap, tests for byte identity, filters,
+           the CLI and idempotency.
+Owner:     WS "spacr work"
+
+--------------------------------------------------------------------------------
+BUILT
+--------------------------------------------------------------------------------
+
+spacr/crops.py (public):
+  cut_project_crops(project, *, wells=None, fields=None, channels=None, crop_size=None,
+                    margin=None, masks=None, save=None, out=None, plate=None, settings=None,
+                    db=None, phenotype_index=None, tables=None) -> report
+    The body of the former _ph_crops, unchanged in what it cuts and writes. Outside a run
+    (phenotype_index None) the fields are taken from fov.ome.zarr (_project_stored_fields: the
+    committed fields named and channelled as _ph_store_fields would skip), so no tile is read.
+    settings None reads ops_run_record.json (the latest run with ph_crops, else the latest run).
+    channels/crop_size/margin/masks/save/out override ops_crop_channels, ops_crop_size,
+    crop_margin_px, ops_crop_masks, save_png, ops_merged_root (PROJECT_CROP_SETTINGS).
+    fields restricts the sites and is recorded in the CROPS_DONE options ("fields"), so a
+    subset never passes for a whole well on resume; a well is replaced whole (as before).
+  build_crops_parser(), crops_main(argv): `spacr crops <project> [--wells A1,B2] [--fields 0,1]
+    [--channels ...] [--crop-size N] [--margin N] [--masks] [--save|--stream] [--out DIR]
+    [--plate P]`; dispatched in spacr/__main__.py like check-raw. Exit 0, or 2 for a missing
+    folder or a ValueError.
+spacr/ops_engine.py: _ph_crops is a thin wrapper: cut_project_crops(destination, wells=wells,
+  plate=plate, settings=settings, db=db, phenotype_index=phenotype_index, tables=tables).
+  _ph_crop_field (the per-field worker) and _ph_write_crop_pool (the pool writer) stay as the
+  private building blocks of the one cutter; nothing else cuts OPS crops.
+
+Tests: tests/test_cut_project_crops_1187.py (real two-field run with threshold segmentation,
+  saved and streamed): the phase hands its arguments to the public function; on the finished
+  project the call writes byte-identical crop files and identical crop_index rows; fields and
+  wells filters; the CLI; a second call resumes and a recut adds no rows.
+
+Judgement: named cut_project_crops, not cut_crops, because spacr.crop_store.cut_crops is the
+  in-memory cutter of item 1076 (array + labels -> crops) and one name must not mean two things.
+  save=None keeps the run's save_png (OPS default off: rows only, cut on read).

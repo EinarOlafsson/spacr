@@ -76,6 +76,11 @@ def main(argv: list[str] | None = None) -> int:
 
         return int(check_raw_main(arguments[1:]))
 
+    if arguments[:1] == ["crops"]:
+        from .crops import crops_main
+
+        return int(crops_main(arguments[1:]))
+
     if arguments[:1] == ["run"]:
         from .cli_run import main as run_main
 
