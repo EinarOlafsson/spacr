@@ -333,26 +333,6 @@ def zero_tails_in_array(array, axes: str = "", path: Optional[str] = None) -> Ze
 _AFTER_PIXELS_PROBE = 1 << 20
 
 
-def _pixel_data_end(path: str) -> int:
-    """The end, in bytes, of the pixels any page or contiguous series declares.
-
-    A contiguous series (tifffile, ImageJ) is read from its first page and
-    shape, so its later planes count even when their own directories were
-    lost to a cut.
-    """
-    import tifffile
-
-    from .tiff_io import tiff_data_end
-
-    end = tiff_data_end(path)
-    with tifffile.TiffFile(path) as handle:
-        for series in handle.series:
-            offset = getattr(series, "dataoffset", None)
-            if offset is not None:
-                end = max(end, int(offset) + int(series.nbytes))
-    return end
-
-
 def _written_after_pixels(path: str) -> Optional[bool]:
     """Whether ``path`` holds any non-zero byte after the end of its pixel data.
 
@@ -368,8 +348,10 @@ def _written_after_pixels(path: str) -> Optional[bool]:
     """
     if not str(path).lower().endswith(RAW_SUFFIXES) or not os.path.isfile(path):
         return None
+    from .tiff_io import _tiff_pixel_end
+
     try:
-        end = _pixel_data_end(path)
+        end = _tiff_pixel_end(path)
         with open(path, "rb") as handle:
             handle.seek(end)
             after = handle.read(_AFTER_PIXELS_PROBE)
@@ -563,34 +545,12 @@ def deep_problems(path: str) -> List[Problem]:
 
 
 def _pages_missing(path: str) -> Optional[Tuple[int, int]]:
-    """``(declared, found)`` when tifffile or ImageJ metadata declares more pages than the file holds.
-
-    A copy of a tifffile or ImageJ stack cut exactly at a plane boundary
-    loses the directories written after the pixels, so only the first pages
-    can be found while the shape in the first page still declares them all
-    (cired10). ImageJ stacks over 4 GB legitimately carry one directory, so a
-    file with a single page is not judged. OME and other metadata can span
-    files and are not judged either.
-
-    :param path: the TIFF.
-    :returns: the two counts, or None when nothing is missing.
-    """
-    import numpy as np
-    import tifffile
-
+    """``(declared, found)`` pages of a TIFF cut on a plane boundary, or None (:func:`spacr.tiff_io._tiff_page_shortfall`)."""
     if not str(path).lower().endswith(RAW_SUFFIXES):
         return None
-    with tifffile.TiffFile(path) as handle:
-        found = len(handle.pages)
-        if found < 2 or not (handle.is_shaped or handle.is_imagej):
-            return None
-        declared = 0
-        for series in handle.series:
-            keyframe = series.keyframe
-            per_page = int(np.prod(keyframe.shape)) if keyframe is not None else 0
-            if per_page:
-                declared += int(np.prod(series.shape)) // per_page
-    return (declared, found) if declared > found else None
+    from .tiff_io import _tiff_page_shortfall
+
+    return _tiff_page_shortfall(path)
 
 
 def _structure_problem(path: str) -> Optional[str]:

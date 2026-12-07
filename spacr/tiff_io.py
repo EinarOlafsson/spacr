@@ -96,6 +96,53 @@ def tiff_data_end(path: TiffPath) -> int:
     return end
 
 
+def _tiff_pixel_end(path: TiffPath) -> int:
+    """The end, in bytes, of the pixels any page or contiguous series declares.
+
+    Like :func:`tiff_data_end`, but a contiguous series (tifffile, ImageJ)
+    also counts the planes its shape declares, which are read from the first
+    page even when their own directories were lost to a cut (cired10).
+
+    :param path: the TIFF file.
+    :returns: the largest end over every page and contiguous series.
+    :raises Exception: whatever ``tifffile`` raises on an unreadable header.
+    """
+    end = tiff_data_end(path)
+    with tifffile.TiffFile(path) as handle:
+        for series in handle.series:
+            offset = getattr(series, "dataoffset", None)
+            if offset is not None:
+                end = max(end, int(offset) + int(series.nbytes))
+    return end
+
+
+def _tiff_page_shortfall(path: TiffPath):
+    """``(declared, found)`` when tifffile or ImageJ metadata declares more pages than the file holds.
+
+    A copy of a tifffile or ImageJ stack cut exactly at a plane boundary
+    loses the directories written after the pixels, so only the first pages
+    can be found while the shape in the first page still declares them all
+    (cired10). ImageJ stacks over 4 GB legitimately carry one directory, so a
+    file with a single page is not judged; OME and other metadata can span
+    files and are not judged either.
+
+    :param path: the TIFF file.
+    :returns: the two counts, or None when nothing is missing.
+    :raises Exception: whatever ``tifffile`` raises on an unreadable header.
+    """
+    with tifffile.TiffFile(path) as handle:
+        found = len(handle.pages)
+        if found < 2 or not (handle.is_shaped or handle.is_imagej):
+            return None
+        declared = 0
+        for series in handle.series:
+            keyframe = series.keyframe
+            per_page = int(np.prod(keyframe.shape)) if keyframe is not None else 0
+            if per_page:
+                declared += int(np.prod(series.shape)) // per_page
+    return (declared, found) if declared > found else None
+
+
 def _raster_with_axes(path, ext):
     """Read one raster file with the axis order it declares.
 
