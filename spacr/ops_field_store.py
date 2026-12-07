@@ -276,10 +276,12 @@ def detect_layout(destination: str, plate: str, well: str, settings: Mapping[str
 
 def _split_paths(destination: str, plate: str, well: str, settings: Mapping[str, Any],
                  mask_folder: str) -> Dict[int, str]:
-    """The old per-well locator (before item 1077), unchanged."""
+    """The old per-well locator (before item 1077), where the well's relocation put it (item 1187d)."""
     from .ops_engine import _ph_committed_fields, _ph_image_format
+    from .well_relocation import resolve_well_path
 
-    folder = os.path.join(destination, str(well), mask_folder)
+    folder = resolve_well_path(destination, str(well),
+                               os.path.join(destination, str(well), mask_folder))
     legacy = {}
     if os.path.isdir(folder):
         legacy = {int(name[5:-4]): os.path.join(folder, name)

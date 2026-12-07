@@ -179,49 +179,66 @@ smaller; the figures above are the upper bound. On the WS everything goes to
 ## 7. Commands Home runs
 
 `$PROJECT` is the Home OPS run folder of plate B (`dst_root`), `$WORK` a
-local scratch folder with 150 GB free, `$SSD` the mounted SSD. Step 1 runs on
-the current nightly; step 2 needs the export tool of item 1193, which lands
-on nightly with the 1193 code commit (pull first).
+local scratch folder with 150 GB free, `$SSD` the mounted SSD. Steps 0 to 2
+need the 1187d/1193c commit on nightly (`spacr relocate-record`, `spacr crops
+--settings`, the export's `--crop-out`; pull first).
 
-**Step 1: cut the crops** (every owned cell, pixels and masks, 96 px):
+**Step 0: record the well move** (item 1187d). The Home well mover put the
+A2 cell table and `A2/phenotype_masks` on the NAS; `fov.ome.zarr` and
+`measurements/` stayed in `$PROJECT`. Record the move once, so every reader
+of the cut finds the moved files (the first line is a dry run that prints
+`$PROJECT/A2.relocated.json` and what it would hold):
 
 ```bash
-export PROJECT=... WORK=... SSD=...
-python - <<'EOF'
-import os
-from spacr.ops_engine import read_run_record
-from spacr.crops import cut_project_crops
-
-project = os.environ["PROJECT"]
-runs = read_run_record(project)["runs"]
-cut = [r for r in runs if "ph_crops" in (r.get("phases") or [])]
-settings = dict((cut or runs)[-1]["settings"])
-settings.update(ops_crop_per_guide=None, ops_crop_control_fraction=1.0,
-                ops_crop_size=96, crop_margin_px=None,
-                ops_crop_channels="DAPI,GFP,A594,AF750", ops_crop_masks=True,
-                ops_crop_flatfield=True, ops_crop_flat_mean_one=False,
-                ops_crop_image_format="ome-zarr", save_png=True,
-                ops_merged_root=os.path.join(os.environ["WORK"], "1193_LaC024B_A2", "train", "crops"))
-report = cut_project_crops(project, wells=["A2"], settings=settings)
-print(report["wells"]["A2"])
-EOF
+python tools/backfill_relocation_records.py "$PROJECT" /nas_mnt/data/bmc_reanalysis/funk_plateB
+python tools/backfill_relocation_records.py "$PROJECT" /nas_mnt/data/bmc_reanalysis/funk_plateB --apply
 ```
 
-`report["wells"]["A2"]["reasons"]` counts `linked` and `random`; their sum is
-the crop count.
+New moves call `spacr relocate-record "$PROJECT" --well A2 --root DST --mode
+plate --files N --bytes B --verified-at T` themselves.
+
+**Step 1: cut the crops** (every owned cell, pixels and masks, 96 px), as a
+scratch cut under the delivery (`--out`, item 1187c), so the crops AND their
+own crop index (`<out>/measurements`) are delivered together and the project
+store is not written. The plate B run folder has no `ops_run_record.json`,
+so the OPS settings of the run come from a settings file (JSON, YAML or CSV);
+the cut refuses, naming the record and `--settings`, when neither exists.
+Write `$WORK/1193_crop_settings.json` with the run's OPS settings plus:
+
+```json
+{"ops_crop_per_guide": null, "ops_crop_control_fraction": 1.0,
+ "ops_crop_size": 96, "crop_margin_px": null,
+ "ops_crop_channels": "DAPI,GFP,A594,AF750", "ops_crop_masks": true,
+ "ops_crop_flatfield": true, "ops_crop_flat_mean_one": false,
+ "ops_crop_image_format": "ome-zarr", "save_png": true}
+```
+
+then cut:
+
+```bash
+spacr crops "$PROJECT" --wells A2 --settings "$WORK/1193_crop_settings.json" \
+    --out "$WORK/1193_LaC024B_A2/train/crops"
+```
+
+It prints `A2: <n> crops`; the well's `CROPS_DONE.json` records the
+`cut_id` and `index_sha256` of the index it wrote.
 
 **Step 2: export features, crop index, keys, manifest and checksums:**
 
 ```bash
 python tools/export_1193_training_well.py "$PROJECT" "$WORK/1193_LaC024B_A2" \
-    --well A2 --crop-root "$WORK/1193_LaC024B_A2/train/crops" \
+    --well A2 --crop-out "$WORK/1193_LaC024B_A2/train/crops" \
     --scratch "$WORK/1193_scratch" --memory-gb 8 \
     --field-height <phenotype field height, px> --field-width <phenotype field width, px>
 ```
 
-It writes everything under `train/` and `eval_keys/` except the crops,
-`manifest.json` and `MANIFEST.sha256`, and prints the cell counts (feature
-rows, crop rows, joined rows) and the kept feature count. Add
+It reads the crop index of the cut itself (`--crop-out`, item 1193c), never
+the project store's (which on Home still holds an older A2 cut), and refuses
+unless that index is the one the cut recorded in `CROPS_DONE.json`. It
+writes everything under `train/` and `eval_keys/` except the crops,
+`manifest.json` (with `crop_cut`: `cut_id`, `index_sha256`) and
+`MANIFEST.sha256`, and prints the cell counts (feature rows, crop rows,
+joined rows) and the kept feature count. Add
 `--cell-table <path to the 38 GB table>` only if the store `cell` table of A2
 is missing (the genotyped-only fallback of section 3).
 

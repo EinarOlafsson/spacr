@@ -86,6 +86,11 @@ def main(argv: list[str] | None = None) -> int:
 
         return int(crops_main(arguments[1:]))
 
+    if arguments[:1] == ["relocate-record"]:
+        from .well_relocation import relocate_record_main
+
+        return int(relocate_record_main(arguments[1:]))
+
     if arguments[:1] == ["run"]:
         from .cli_run import main as run_main
 

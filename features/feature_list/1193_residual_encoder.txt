@@ -20,3 +20,40 @@ SUMMARY
   decorrelation penalty, (c) plain reference. No gene, guide or perturbation identity in any loss,
   sampling, normalisation or stopping. Data: Funk screen A, plate A (LaC024A) held out; training
   pixels and feature rows are at Home only. Pilot about 29 WS GPU-hours. Open decisions: section 9.
+
+--------------------------------------------------------------------------------
+1193c  THE EXPORT TAKES A `spacr crops --out` CUT AND PROVES ITS CROP INDEX
+--------------------------------------------------------------------------------
+
+Status:    done (built 2026-12-07 on branch ws-1187d, with 1187d; not pushed). P1: blocks the 1193
+           pilot data prep on Home.
+Requested: 2026-12-07 (coordinator; paper: the Home project store holds an OLD A2 crop_index from a
+           different cut, so an export reading the project index would silently pair the features
+           with the wrong crops).
+
+Built:
+  spacr/crop_store.py: crop_index_digest(rows) - sha256 of a well's crop-index rows over
+    CROP_INDEX_DIGEST_COLUMNS (crop_key, plate, well, site, label, bbox, pool store/index, offsets,
+    crop_array), the same for a store DataFrame and _index_rows records.
+  spacr/crops.py: a cut (OME-Zarr crops) records cut_id and index_sha256 in the well's
+    CROPS_DONE.json and report; cut_id is derived from the options and the rows, so the same cut
+    keeps its bytes (the 1187 byte-equality tests hold).
+  spacr/architecture_training.py: training_crop_index(project, plate=, well=, crop_root=,
+    crop_out=) - the index of --crop-out DIR (DIR/measurements), else of a --crop-root holding
+    that layout, else of the project store; refuses by name unless its digest equals the
+    CROPS_DONE.json index_sha256 under the crop root; no crop root -> no index (features and keys
+    only). export_training_well(..., crop_cut=) records cut_id and index_sha256 in manifest.json.
+  tools/export_1193_training_well.py: --crop-out DIR (exclusive with --crop-root); a run folder
+    PROJECT is now located to its store (store_well_parts was given the run folder and failed).
+
+Tests: tests/test_export_crop_cut_1193c.py (the 1187 run fixture): a registered cut exported with
+  --crop-root and an --out cut exported with --crop-out give byte-identical features, crop index,
+  feature columns, clean record and keys, and the same crop_cut; a stale project index (the 96 px
+  ph_crops cut) beside a fresh 48 px --out cut: the export uses the cut's own index, and refuses
+  when only the stale project index is left; a crop root whose measurements are another cut's
+  refuses; a CROPS_DONE.json without index_sha256 or a missing one refuses; no crop root writes
+  features and keys only.
+
+Judgement: the check is a digest of the rows against the cut's own record, not a new crop_index
+  column, so the store schema is unchanged; a cut made before this commit has no index_sha256 and
+  must be cut again (named refusal).

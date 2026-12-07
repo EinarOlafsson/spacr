@@ -1354,11 +1354,90 @@ def _write_frame(frame: pd.DataFrame, path: str) -> int:
     return write_parquet_batches([table], path, table.schema, compression="zstd")
 
 
+def _crop_index_of(folder: Any, plate: Optional[str], well: str) -> Optional[pd.DataFrame]:
+    """The crop-index rows of one well in the store of ``folder``, or None when it holds none."""
+    from . import store as spacr_store
+
+    if not os.path.isdir(os.path.join(os.fspath(folder), "measurements")):
+        return None
+    where = {"well": str(well)} if plate is None else {"plate": str(plate), "well": str(well)}
+    try:
+        frame = spacr_store.read_frame(os.fspath(folder), table="crop_index", where=where)
+    except (spacr_store.StoreError, OSError, ValueError):
+        return None
+    return frame if len(frame) else None
+
+
+def training_crop_index(project: Any, *, plate: str, well: str, crop_root: Any = None,
+                        crop_out: Any = None) -> Tuple[Optional[pd.DataFrame], Optional[Dict[str, Any]]]:
+    """The crop-index rows a 1193 export pairs with its crops, proven to be those of the crop root (item 1193c).
+
+    Where the rows come from:
+
+    1. ``crop_out``, a ``spacr crops --out DIR`` cut (item 1187c): the
+       crops under ``DIR`` and their index in ``DIR/measurements``. The
+       crop root is ``DIR``.
+    2. Else ``crop_root`` when it holds that layout itself (its own
+       ``measurements`` with rows of the well).
+    3. Else the project store's ``crop_index`` (a cut that registered its
+       rows there).
+
+    Whichever it is, the rows must be the rows of the cut under the crop
+    root: their :func:`spacr.crop_store.crop_index_digest` must equal the
+    ``index_sha256`` the cut wrote to the well's ``CROPS_DONE.json`` there.
+    A project store still holding the rows of an older cut therefore
+    refuses, never pairing the features with other crops. Without any crop
+    root no crop index is used.
+
+    :param project: the OPS run folder.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param crop_root: the crop root the export delivers (``train/crops``).
+    :param crop_out: the ``--out`` folder of a ``spacr crops`` cut.
+    :returns: ``(rows, cut)``; ``cut`` holds ``cut_id``, ``index_sha256``
+        and ``index_source`` (``'cut'`` or ``'project'``). Both None
+        without a crop root.
+    :raises ValueError: when the crop root holds no cut of the well, no
+        index has rows of the well, or the index is not the crop root's.
+    """
+    from .crop_store import class_dir, crop_index_digest
+
+    root = crop_out if crop_out is not None else crop_root
+    if root is None:
+        return None, None
+    root = os.fspath(root)
+    done_path = class_dir(root, plate, well, "cell") / "CROPS_DONE.json"
+    if not done_path.is_file():
+        raise ValueError(f"{root} holds no spacr crops cut of {plate} {well} ({done_path} is missing)")
+    with open(done_path, encoding="utf-8") as handle:
+        done = json.load(handle)
+    if not done.get("index_sha256"):
+        raise ValueError(f"{done_path} records no index_sha256; cut the crops again with this spaCR "
+                         f"(spacr crops ... --out DIR) so the export can check its index")
+    rows, source = _crop_index_of(root, plate, well), "cut"
+    if crop_out is not None and rows is None:
+        raise ValueError(f"{root}/measurements holds no crop index of {plate} {well}; was {root} "
+                         f"cut with spacr crops --out?")
+    if rows is None:
+        rows, source = _crop_index_of(project, plate, well), "project"
+    if rows is None:
+        raise ValueError(f"no crop index of {plate} {well} in {root} or in {project}")
+    digest = crop_index_digest(rows)
+    if digest != done["index_sha256"]:
+        where = f"{root}/measurements" if source == "cut" else f"the project store of {project}"
+        raise ValueError(f"the crop index in {where} is not the index of the crops under {root} "
+                         f"({len(rows)} rows, sha256 {digest[:12]}; the cut recorded "
+                         f"{done.get('crops')} crops, sha256 {done['index_sha256'][:12]}); "
+                         f"export from the cut's own index with --crop-out {root}")
+    return rows, {"cut_id": done.get("cut_id"), "index_sha256": digest, "index_source": source}
+
+
 def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str, well: str,
                          scratch_dir: Any, crop_index: Optional[pd.DataFrame] = None,
                          memory_gb: float = 8.0, field_height: Optional[int] = None,
                          field_width: Optional[int] = None, cell_universe: str = "all_owned",
-                         row_block: int = 65536) -> Dict[str, Any]:
+                         row_block: int = 65536,
+                         crop_cut: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Write the training files of one well (``proposals/1193_data_spec.md``), streaming the cell table.
 
     1. The candidate features are :func:`spacr.ops_tvn.store_feature_columns`
@@ -1385,12 +1464,14 @@ def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str,
     :param plate: the plate name.
     :param well: the well name.
     :param scratch_dir: local scratch for the memory maps (deleted at the end).
-    :param crop_index: the well's crop-index rows (from the project store); None writes none.
+    :param crop_index: the well's crop-index rows (:func:`training_crop_index`); None writes none.
     :param memory_gb: the clean budget.
     :param field_height: field height in pixels, recorded for the nuisance covariates.
     :param field_width: field width in pixels.
     :param cell_universe: ``'all_owned'`` or ``'genotyped_only'``, recorded.
     :param row_block: rows read and written at a time.
+    :param crop_cut: the ``cut_id`` and ``index_sha256`` of the cut the rows
+        come from (:func:`training_crop_index`), recorded in the manifest.
     :returns: the manifest.
     :raises ValueError: when no feature column is found, or ``site``/``label`` are missing without ``object_key``.
     """
@@ -1501,6 +1582,8 @@ def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str,
                 "field_height": field_height, "field_width": field_width,
                 "crop_rows": None if crop_index is None else int(len(crop_index)),
                 "unjoined_features": unjoined_features, "unjoined_crops": unjoined_crops,
+                "crop_cut": None if crop_cut is None else {
+                    k: crop_cut.get(k) for k in ("cut_id", "index_sha256")},
                 "spacr_commit": _git_commit()}
     with open(os.path.join(out_dir, "manifest.json"), "w", encoding="utf-8") as handle:
         json.dump(manifest, handle, indent=1)

@@ -4720,26 +4720,38 @@ PROJECT_CROP_SETTINGS: Dict[str, str] = {
     "out": "ops_merged_root"}
 
 
-def _project_crop_settings(project: str, settings: Optional[Mapping[str, Any]]
+def _project_crop_settings(project: str,
+                           settings: Optional[Union[Mapping[str, Any], str, "os.PathLike[str]"]]
                            ) -> Dict[str, Any]:
     """The OPS settings :func:`cut_project_crops` cuts with.
 
     :param project: the OPS run folder (``dst_root``).
-    :param settings: settings given by the caller; None reads the run record
-        of the project (``ops_run_record.json``): the settings of the latest
-        run that cut crops, else of the latest run.
+    :param settings: settings given by the caller, or the path of a settings
+        file (JSON, YAML or CSV, read by :func:`spacr.cli.load_settings_file`;
+        item 1187d: a run folder without a run record); None reads the run
+        record of the project (``ops_run_record.json``): the settings of the
+        latest run that cut crops, else of the latest run.
     :returns: a copy of the settings.
-    :raises ValueError: when no settings are given and the project has no run record.
+    :raises ValueError: when no settings are given and the project has no
+        run record, or the settings file cannot be read.
     """
     from .ops_engine import RUN_RECORD, read_run_record
     from .qt.i18n import tr
 
+    if isinstance(settings, (str, os.PathLike)):
+        from .cli import SettingsError, load_settings_file
+
+        try:
+            return dict(load_settings_file(os.fspath(settings)))
+        except SettingsError as error:
+            raise ValueError(str(error)) from error
     if settings is not None:
         return dict(settings)
     runs = list((read_run_record(project) or {}).get("runs") or [])
     if not runs:
         raise ValueError(tr(
-            "{path} has no {record}; pass the run settings to cut its crops",
+            "{path} has no {record}; pass the run settings to cut its crops "
+            "(settings=, or spacr crops --settings FILE)",
             path=project, record=RUN_RECORD))
     cut = [run for run in runs if "ph_crops" in (run.get("phases") or [])]
     return dict((cut or runs)[-1].get("settings") or {})
@@ -4778,6 +4790,33 @@ def _project_stored_fields(project: str, plate: str, well: str,
     return dict(sorted(found.items()))
 
 
+def _cut_identity(index_store: str, plate: str, well: str,
+                  options: Mapping[str, Any]) -> Dict[str, str]:
+    """The ``cut_id`` and ``index_sha256`` a well's ``CROPS_DONE.json`` records (item 1193c).
+
+    ``index_sha256`` is :func:`spacr.crop_store.crop_index_digest` of the
+    rows the cut wrote to ``index_store``; ``cut_id`` names the cut by its
+    options and those rows, so the same cut always gets the same id and a
+    reader can tell an index of another cut from it.
+
+    :param index_store: the store folder that received the rows.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param options: the cut's options, as ``CROPS_DONE.json`` records them.
+    :returns: ``{"cut_id": ..., "index_sha256": ...}``.
+    """
+    import pandas as pd
+
+    from .crop_store import _well_index_frame, crop_index_digest
+
+    rows = _well_index_frame(index_store, plate, well, "cell")
+    digest = crop_index_digest(pd.DataFrame() if rows is None else rows)
+    named = json.dumps({"options": options, "index_sha256": digest}, sort_keys=True,
+                       default=str)
+    return {"cut_id": hashlib.sha256(named.encode("utf-8")).hexdigest()[:16],
+            "index_sha256": digest}
+
+
 def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
                       wells: Optional[Sequence[str]] = None,
                       fields: Optional[Iterable[int]] = None,
@@ -4788,7 +4827,8 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
                       save: Optional[bool] = None,
                       out: Optional[Union[str, "os.PathLike[str]"]] = None,
                       plate: Optional[str] = None,
-                      settings: Optional[Mapping[str, Any]] = None,
+                      settings: Optional[Union[Mapping[str, Any], str,
+                                               "os.PathLike[str]"]] = None,
                       db: Optional[str] = None,
                       phenotype_index: Optional[Mapping[str, Any]] = None,
                       tables: Optional[Mapping[str, Any]] = None,
@@ -4814,6 +4854,12 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
     options is not cut again; one cut with other options, or other fields,
     is replaced whole, so a second call adds no duplicate rows.
 
+    A well moved out of the run folder (item 1187d) is read where its
+    relocation record ``<project>/<well>.relocated.json`` says: every
+    reader of the well's tables and masks asks
+    :func:`spacr.well_relocation.resolve_well_path`. A moved well whose cell
+    table is in neither place is skipped with a reason naming both.
+
     :param project: the OPS run folder (``dst_root``) holding ``measurements/``,
         the phenotype masks and ``fov.ome.zarr``.
     :param wells: the wells to cut, e.g. ``["A1", "B2"]``; None cuts every
@@ -4835,9 +4881,10 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         project's store unless ``register`` is True.
     :param plate: the plate name; None takes ``plate`` from the settings, or
         the name of the ``genotype_source`` folder.
-    :param settings: the OPS settings; None reads those of the project's run
-        record (``ops_run_record.json``). The other keyword arguments
-        override them (:data:`PROJECT_CROP_SETTINGS`).
+    :param settings: the OPS settings, or the path of a settings file (JSON,
+        YAML or CSV); None reads those of the project's run record
+        (``ops_run_record.json``), and a project without one refuses. The
+        other keyword arguments override them (:data:`PROJECT_CROP_SETTINGS`).
     :param db: the run database; None is the project's (:func:`spacr.ports.run_db_path`).
     :param phenotype_index: the run's phenotype tiles (``well -> acquisition
         -> site -> files``), first written to ``fov.ome.zarr``; None (outside
@@ -4849,8 +4896,10 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         --register``). Without ``out`` the rows always go to the project's
         store, as the ``ph_crops`` phase writes them.
     :returns: the report: ``wells`` (per well ``crops``, ``shards``,
-        ``reasons``, ``unreadable``, ``owned_cells`` and ``fields``, or
-        ``resumed`` / ``skipped``), ``options`` and ``seconds``.
+        ``reasons``, ``unreadable``, ``owned_cells``, ``fields`` and, for
+        OME-Zarr crops, ``cut_id`` and ``index_sha256`` (also in the well's
+        ``CROPS_DONE.json``, item 1193c), or ``resumed`` / ``skipped``),
+        ``options`` and ``seconds``.
     :raises ValueError: for a crop channel the phenotype channels do not
         hold, a negative margin, no plate, or no settings.
     """
@@ -4941,6 +4990,8 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
                    or os.path.join(destination, "measurements"))
     if out is not None and not register:
         index_store = os.path.join(root, "measurements")
+    from .well_relocation import read_record, resolve_well_path
+
     report: Dict[str, Any] = {"wells": {}, "options": options}
     for well in wells:
         done_path = os.path.join(root, "data", "cell", str(plate), str(well),
@@ -4961,7 +5012,13 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
                 report["wells"][well] = {"resumed": True,
                                          "crops": done.get("crops")}
                 continue
-        cell_path = oe._ph_cells_path(destination, well)
+        try:
+            cell_path = resolve_well_path(
+                destination, well, oe._ph_cells_path(destination, well),
+                required=read_record(destination, well) is not None)
+        except ValueError as error:
+            report["wells"][well] = {"skipped": str(error)}
+            continue
         if os.path.isfile(cell_path):
             oe._ph_require_cross_field_table(destination, well, settings)
         if phenotype_index is None:
@@ -5049,7 +5106,8 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
                   "flat_mean_one": options["flat_mean_one"],
                   "margin": margin, "zero_outside": zero_outside,
                   "plate": plate, "well": well, "save": save,
-                  **({"rescue_mask_path": oe._ph_rescue_path(destination, well, site)}
+                  **({"rescue_mask_path": resolve_well_path(
+                      destination, well, oe._ph_rescue_path(destination, well, site))}
                      if site in rescued_sites else {})}
                  for site, labels in sorted(chosen.items())
                  if site in field_report["fields"] and site in mask_paths]
@@ -5122,6 +5180,8 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         well_report = {"crops": crops, "shards": shard,
                        "reasons": dict(reasons), "unreadable": unreadable,
                        "owned_cells": int(len(cells))}
+        if crop_format == "ome-zarr":
+            well_report.update(_cut_identity(index_store, plate, well, options))
         oe._atomic_json(done_path, {"options": options, **well_report}, indent=1,
                         sort_keys=False, default=str, normalize=False,
                         ensure_ascii=True, newline=False)
@@ -5179,6 +5239,10 @@ def build_crops_parser():
                              "store.")
     parser.add_argument("--plate", default=None,
                         help="Plate name (default: the run setting).")
+    parser.add_argument("--settings", default=None,
+                        help="A settings file (JSON, YAML or CSV) of the OPS run; needed when "
+                             "the project has no ops_run_record.json, and used instead of "
+                             "it when given.")
     return parser
 
 
@@ -5186,7 +5250,8 @@ def crops_main(argv: Optional[Sequence[str]] = None) -> int:
     """Run ``spacr crops <project> [--wells A1,B2] [--fields 1,2] [--out DIR [--register]]`` (item 1187).
 
     Cuts through :func:`cut_project_crops` with the settings of the
-    project's run record and prints one line per well.
+    project's run record, or of ``--settings FILE``, and prints one line
+    per well.
 
     :param argv: arguments after ``crops``; ``sys.argv[1:]`` when None.
     :returns: 0 when the crops are cut, 2 when the project is not a folder
@@ -5203,7 +5268,7 @@ def crops_main(argv: Optional[Sequence[str]] = None) -> int:
             fields=None if fields is None else [int(f) for f in fields],
             channels=_comma_list(args.channels), crop_size=args.crop_size,
             margin=args.margin, masks=args.masks, save=args.save, out=args.out,
-            plate=args.plate, register=args.register)
+            plate=args.plate, register=args.register, settings=args.settings)
     except ValueError as error:
         print(f"spacr crops: {error}", file=sys.stderr)
         return 2

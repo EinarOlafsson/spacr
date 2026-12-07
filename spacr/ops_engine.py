@@ -12761,7 +12761,9 @@ def _ph_owned_cells(destination: str, well: str, cells, settings,
                                       cells["label"].astype(int)])
     owned = np.ones(len(cells), bool)
     copies = unlisted_cells = cut_cells = 0
-    path = _ph_ownership_path(destination, well)
+    from .well_relocation import resolve_well_path
+
+    path = resolve_well_path(destination, well, _ph_ownership_path(destination, well))
     if os.path.isfile(path):
         table = pd.read_parquet(path, columns=["site", "label", "owned"])
         flags = {(int(s), int(l)): bool(o) for s, l, o in
@@ -12777,7 +12779,7 @@ def _ph_owned_cells(destination: str, well: str, cells, settings,
         owned &= owner
     elif os.path.isfile(path):
         copies = int((~owned).sum())
-    path = _ph_maskpass_path(destination, well)
+    path = resolve_well_path(destination, well, _ph_maskpass_path(destination, well))
     if os.path.isfile(path):
         edges = pd.read_parquet(path, columns=["site", "label",
                                                "touches_field_edge"])
@@ -16872,7 +16874,9 @@ def _ph_rescued_sites(destination: str, well: str) -> set:
     """The fields that hold rescued cells of a well (item 1165)."""
     import pyarrow.parquet as pq
 
-    path = _ph_rescued_path(destination, well)
+    from .well_relocation import resolve_well_path
+
+    path = resolve_well_path(destination, well, _ph_rescued_path(destination, well))
     if not os.path.isfile(path):
         return set()
     return {int(s) for s in pq.read_table(path, columns=["site"]).column(
@@ -16885,10 +16889,12 @@ def _ph_cell_parts(destination: str, well: str) -> List[str]:
     :returns: the paths that exist, in reading order; empty without the
         per-copy table (the rescued table alone is not a cell table).
     """
-    main = _ph_cells_path(destination, well)
+    from .well_relocation import resolve_well_path
+
+    main = resolve_well_path(destination, well, _ph_cells_path(destination, well))
     if not os.path.isfile(main):
         return []
-    rescued = _ph_rescued_path(destination, well)
+    rescued = resolve_well_path(destination, well, _ph_rescued_path(destination, well))
     return [main] + ([rescued] if os.path.isfile(rescued) else [])
 
 
@@ -18635,8 +18641,11 @@ def _ph_wells_without_cross_field_table(destination: str,
     """
     if not _ph_uses_cross_field_table(settings):
         return []
+    from .well_relocation import resolve_well_path
+
     return [str(w) for w in wells
-            if not os.path.isfile(_ph_cross_field_path(destination, w))]
+            if not os.path.isfile(resolve_well_path(
+                destination, str(w), _ph_cross_field_path(destination, w)))]
 
 
 def _ph_require_cross_field_table(destination: str, well: str,
@@ -18653,8 +18662,10 @@ def _ph_require_cross_field_table(destination: str, well: str,
     from .qt.i18n import tr
 
     if _ph_wells_without_cross_field_table(destination, [well], settings):
+        from .well_relocation import resolve_well_path
+
         copies = 0
-        cell_path = _ph_cells_path(destination, well)
+        cell_path = resolve_well_path(destination, well, _ph_cells_path(destination, well))
         if os.path.isfile(cell_path):
             import pyarrow.parquet as pq
 
@@ -18709,7 +18720,9 @@ def _ph_cross_field_owners(destination: str, well: str):
     """The well ownership table, or None when ph_ownership has not run."""
     import pandas as pd
 
-    path = _ph_cross_field_path(destination, well)
+    from .well_relocation import resolve_well_path
+
+    path = resolve_well_path(destination, well, _ph_cross_field_path(destination, well))
     if not os.path.isfile(path):
         return None
     return pd.read_parquet(path, columns=["well", "site", "label",

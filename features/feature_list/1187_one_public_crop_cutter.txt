@@ -73,3 +73,66 @@ Tests: tests/test_crops_scratch_cut_1187c.py (the 1187 run fixture, saved and st
 Judgement: the scratch index is a real store under `<out>/measurements` (the same writer, so a
   scratch cut can be read with read_crops(out, rows)), not a rows.jsonl; `--register` with `--out`
   writes ONLY to the project's store (not both), so one cut has one index.
+
+--------------------------------------------------------------------------------
+1187d  A MOVED WELL IS READ WHERE ITS RELOCATION RECORD SAYS; --settings WITHOUT A RUN RECORD
+--------------------------------------------------------------------------------
+
+Status:    done (built 2026-12-07 on branch ws-1187d; not pushed). P1: blocks the 1193 pilot data
+           prep on Home.
+Requested: 2026-12-07 (coordinator). Plate B (LaC024B) well A2 on Home: a well move put the A2
+           cell table and the A2/phenotype_masks folder on the NAS while fov.ome.zarr and
+           measurements/ stayed in the run folder, so `spacr crops` skipped A2 with "no cell table
+           or no tiles". That run folder also has no ops_run_record.json.
+
+Design (from master, 2026-12-07): spaCR does not read the dotfiles of the Home mover. It owns a
+  record of its own, written by a spaCR command the mover calls:
+  <run folder>/<well>.relocated.json =
+    {"well", "plate", "root", "mode": "plate" | "per_well", "files", "bytes", "verified", "verified_at"}
+  mode plate: run-folder files moved to root at the SAME relative paths (<run>/<rel> -> <root>/<rel>);
+  mode per_well: the well folder <run>/<well> moved to <root>/<well> (only <well>/... moved).
+
+Built:
+  spacr/well_relocation.py (new): record_path, read_record (refuses an invalid record by name),
+    resolve_well_path(destination, well, path, required=False) - THE one resolver: the run-folder
+    path when it is a file or a folder holding a file (a mover leaves emptied folders behind),
+    else the record's root when it holds the path, else the path unchanged (or, required, a
+    ValueError naming both places); write_record (atomic); `spacr relocate-record RUN --well A2
+    --root DST --mode plate|per_well [--plate P] [--files N] [--bytes B] [--verified-at T]`;
+    backfill_records(run, root, apply=False) from the older mover's
+    .plateA_move_verified_<plate>_<well> markers (one JSON line each).
+  tools/backfill_relocation_records.py RUN ROOT [--apply]: dry run by default; prints each record
+    it would write, each marker it skips (plate_rest, another plate, unreadable) and conflicts
+    (a different record already there; never overwritten; exit 1).
+  Callers (every reader of a well's tables and masks the cut touches):
+    ops_engine._ph_cell_parts (cell table + rescued table), _ph_rescued_sites,
+    _ph_wells_without_cross_field_table, _ph_require_cross_field_table, _ph_cross_field_owners,
+    _ph_owned_cells (ownership + maskpass tables), ops_field_store._split_paths (the
+    <well>/phenotype_masks folder, NPZ or <plate>.ome.zarr), crops.cut_project_crops (cell table,
+    required when the well has a record; rescue masks).
+  Settings: cut_project_crops(settings=) also takes a settings FILE path; `spacr crops --settings
+    FILE` (JSON, YAML or CSV via spacr.cli.load_settings_file, which now reads YAML). Without
+    settings and without ops_run_record.json the cut refuses, naming the record and --settings.
+  spacr/__main__.py dispatches `relocate-record`.
+
+Tests: tests/test_well_relocation_1187d.py - resolver both modes, emptied folders, named
+  refusals, invalid records, the command, backfill dry run / apply / unchanged / conflict / skips,
+  a per_well marker inside the well folder, the split mask locator, YAML settings; on the real 1187
+  run fixture: the cell, cross-field, maskpass tables and the A1 folder moved to a "NAS" folder,
+  ops_run_record.json removed: `spacr crops` refuses without --settings, finds nothing without the
+  record, and with the record (plate and per_well) cuts 8 crops whose rows and pixels equal a
+  control cut made before the move; a moved well whose cell table is in neither place is skipped
+  with a reason naming both. tests/test_cut_project_crops_options_1187d.py and
+  tests/test_cov_1187d_dispatch_and_tiff_headers.py cover the cutter's other options (margin with
+  flat maps, tiff-tar shards with a cap, two workers, per-guide sampling from barcodes and from a
+  genotype table, the plate refusal, the stored-field listing, CLI skipped/resumed lines) and the
+  check-raw / check-store / crops / relocate-record dispatch and the 1184 TIFF header reads.
+
+Judgement:
+  - per_well records name root = the folder HOLDING <well>/ (the mover's TARGET), so both modes map
+    <run>/<rel> to <root>/<rel>; the backfill, given the moved well folder itself (TARGET/<well>)
+    for a per_well marker, records its parent.
+  - a moved well whose cell table is in neither place is SKIPPED with the named reason (the report
+    line), not raised, so one bad well does not stop the other wells of a cut.
+  - the resolver does not require "verified": true; it only uses files that exist.
+  - the backfill skips a marker whose plate is not the run folder's name.

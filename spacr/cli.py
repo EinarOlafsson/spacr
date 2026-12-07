@@ -1141,10 +1141,36 @@ def _load_settings_json(path: str) -> Dict[str, Any]:
     return data
 
 
+def _load_settings_yaml(path: str) -> Dict[str, Any]:
+    """Read a YAML settings file: one mapping of setting names to values.
+
+    :param path: path to the YAML file.
+    :returns: parsed settings.
+    :raises SettingsError: when PyYAML is missing, or the file is not a
+        YAML mapping.
+    """
+    try:
+        import yaml
+    except ImportError as exc:
+        raise SettingsError(
+            f"{path} is YAML, and PyYAML is not installed; install it or give "
+            f"the settings as JSON.") from exc
+    with open(path, "r", encoding="utf-8") as handle:
+        try:
+            data = yaml.safe_load(handle)
+        except yaml.YAMLError as exc:
+            raise SettingsError(f"could not parse {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise SettingsError(
+            f"{path} holds a {type(data).__name__}, not a settings mapping.")
+    return data
+
+
 def load_settings_file(path: Any) -> Dict[str, Any]:
     """Load a settings file written by the GUI, a pipeline run or a run journal.
 
-    :param path: path to a ``.csv`` or ``.json`` settings file.
+    :param path: path to a ``.csv``, ``.json`` or ``.yaml``/``.yml``
+        settings file (a YAML file holds one mapping, item 1187d).
     :returns: the settings dict.
     :raises SettingsError: when the path is missing, unreadable or malformed.
         Never a traceback — a cluster job should fail with a sentence.
@@ -1160,7 +1186,9 @@ def load_settings_file(path: Any) -> Dict[str, Any]:
             f"--settings expects a file, but {path} is a folder.\n"
             f"  A run writes its settings to <src>/settings/*.csv — point at one of those.")
     try:
-        values = (_load_settings_json(path) if path.lower().endswith(".json")
+        lowered = path.lower()
+        values = (_load_settings_json(path) if lowered.endswith(".json")
+                  else _load_settings_yaml(path) if lowered.endswith((".yaml", ".yml"))
                   else _load_settings_csv(path))
         if "model_metadata" in values:
             from .model_zoo import ModelZooError, _validate_model_metadata

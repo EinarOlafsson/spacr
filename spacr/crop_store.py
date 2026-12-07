@@ -2482,6 +2482,60 @@ CROP_INDEX_TABLE = "crop_index"
 #: so the crop index stores its pool location under these names.
 _INDEX_RENAMES = {"crop_store": "pool_store", "crop_index": "pool_index"}
 
+#: The crop-index columns that tie a row to its crop (item 1193c): the crop,
+#: the cell, the window cut and where the pixels are, by their reader names.
+CROP_INDEX_DIGEST_COLUMNS = ("crop_key", "plate", "well", "site", "label",
+                             "bbox_y0", "bbox_x0", "bbox_y1", "bbox_x1",
+                             "crop_store", "crop_index", "offset", "mask_offset",
+                             "crop_array")
+
+
+def _digest_value(value: Any) -> Any:
+    """One crop-index value as the digest writes it: integral numbers as int, missing as None."""
+    import pandas as pd
+
+    if value is None or value is pd.NA or value is pd.NaT:
+        return None
+    if isinstance(value, (np.generic,)):
+        value = value.item()
+    if isinstance(value, float):
+        if value != value:
+            return None
+        if value.is_integer():
+            return int(value)
+    if isinstance(value, (int, float, str, bool)):
+        return value
+    return str(value)
+
+
+def crop_index_digest(rows: Any) -> str:
+    """The sha256 of a well's crop-index rows, whatever reader gave them (item 1193c).
+
+    ``spacr crops`` records it in the well's ``CROPS_DONE.json`` when it
+    cuts, so a reader of the index (the 1193 export) can prove that the
+    rows it holds are the rows of the crops under that crop root, and not
+    those of an older cut. Rows are compared on
+    :data:`CROP_INDEX_DIGEST_COLUMNS` (stored ``pool_*`` names are read as
+    ``crop_*``), in ``crop_key`` order, with integral floats as ints and
+    missing values as None, so a DataFrame from :func:`spacr.store.read_frame`
+    and the records of :func:`_index_rows` give the same digest.
+
+    :param rows: a DataFrame or an iterable of row mappings.
+    :returns: the hex digest.
+    """
+    import hashlib
+
+    import pandas as pd
+
+    frame = rows if isinstance(rows, pd.DataFrame) else pd.DataFrame(list(rows))
+    frame = frame.rename(columns={v: k for k, v in _INDEX_RENAMES.items()})
+    present = [c for c in CROP_INDEX_DIGEST_COLUMNS if c in frame.columns]
+    records = [[_digest_value(v) for v in row]
+               for row in frame[present].astype(object).itertuples(index=False)]
+    records.sort(key=lambda r: json.dumps(r, sort_keys=True, default=str))
+    text = json.dumps({"columns": present, "rows": records}, sort_keys=True, default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
 
 #: The training datasets of a project (item 0aj): ``datasets/<name>.ome.zarr``.
 DATASETS_FOLDER = "datasets"
@@ -2718,18 +2772,25 @@ class _IndexStream:
         return manifest
 
 
-def _index_rows(folder: Any, plate: str, well: str, object_type: str) -> List[Dict[str, Any]]:
-    """One well and class of the crop index of a store folder, in stored order."""
+def _well_index_frame(folder: Any, plate: str, well: str, object_type: str):
+    """One well and class of the crop index of a store folder as a frame, in stored order; None without the table."""
     from . import store
 
     with store.open(str(folder), verify="none") as opened:
         if CROP_INDEX_TABLE not in opened.tables():
-            return []
+            return None
         found = opened.sql(
             f"SELECT * FROM {CROP_INDEX_TABLE} WHERE plate = ? AND well = ? AND "
             f"object_type = ? ORDER BY {', '.join(_INDEX_ORDER)}",
             [str(plate), str(well), str(object_type)])
-    found = canonical_crop_frame(found.rename(columns={v: k for k, v in _INDEX_RENAMES.items()}))
+    return canonical_crop_frame(found.rename(columns={v: k for k, v in _INDEX_RENAMES.items()}))
+
+
+def _index_rows(folder: Any, plate: str, well: str, object_type: str) -> List[Dict[str, Any]]:
+    """One well and class of the crop index of a store folder, in stored order."""
+    found = _well_index_frame(folder, plate, well, object_type)
+    if found is None:
+        return []
     return found.astype(object).where(found.notna(), None).to_dict("records")
 
 
