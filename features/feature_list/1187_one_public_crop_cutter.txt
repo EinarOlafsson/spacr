@@ -45,3 +45,31 @@ Tests: tests/test_cut_project_crops_1187.py (real two-field run with threshold s
 Judgement: named cut_project_crops, not cut_crops, because spacr.crop_store.cut_crops is the
   in-memory cutter of item 1076 (array + labels -> crops) and one name must not mean two things.
   save=None keeps the run's save_png (OPS default off: rows only, cut on read).
+
+--------------------------------------------------------------------------------
+1187c  A SCRATCH CUT (--out) HAS NO SIDE EFFECTS ON THE PROJECT STORE
+--------------------------------------------------------------------------------
+
+Status:    done (built 2026-12-07 on branch ws-1192b, after 1192b; not pushed).
+Requested: 2026-12-07 (coordinator, P2, bug). `spacr crops <project> --out DIR` put the crops under
+           DIR but still wrote their crop_index rows into the PROJECT's measurements store.
+
+Fix (spacr/crops.py):
+  cut_project_crops(..., register=False): when `out` is given and register is False, the crop_index
+    rows go to `<out>/measurements` (a store beside the crops under `out`), so nothing is written to
+    the project's store. With register=True (`--register`) the rows go to the project's store as a
+    cut without `out` does. Without `out` nothing changed: the rows go to tables["store"] or
+    `<project>/measurements`, which is how the ph_crops phase (ops_engine._ph_crops, which never
+    passes `out`) calls it, so the phase registers exactly as before.
+  crops_main / build_crops_parser: `--register` flag; `--out` help says it is a scratch cut.
+
+Tests: tests/test_crops_scratch_cut_1187c.py (the 1187 run fixture, saved and streamed):
+  sha256 of every file of `<project>/measurements` unchanged after `spacr crops <project> --out DIR`,
+  and DIR/measurements holds the 8 crop_index rows with the project's crop keys; `register=True`
+  with `--out` writes the rows (fields [1]: 4 rows) to the project's store and creates no store
+  under out. The 1187 tests (phase bytes and rows, resume, filters, CLI, the phase's exact
+  arguments) are unchanged and pass.
+
+Judgement: the scratch index is a real store under `<out>/measurements` (the same writer, so a
+  scratch cut can be read with read_crops(out, rows)), not a rows.jsonl; `--register` with `--out`
+  writes ONLY to the project's store (not both), so one cut has one index.
