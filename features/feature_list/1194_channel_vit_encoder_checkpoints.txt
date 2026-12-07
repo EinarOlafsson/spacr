@@ -1,0 +1,48 @@
+E2 CHANNEL-VIT ENCODER CHECKPOINTS THROUGH THE SHARED EMBEDDING PATH
+===================================================================
+
+Lifecycle: new
+Status:    built 2026-12-07 on branch ws-1194 (WS), synthetic tests green; not pushed. Acceptance on
+           real data is on Home (paper), after landing.
+Priority:  P2
+Requested: 2026-12-07 (maintainer, via coordinator; paper's additions the same day). The E2 V1/V1s
+           classifiers and the PT encoder, trained in a separate bench, could not be loaded by the
+           1193 spacr_vit: prefix (another file format, another output, another transform).
+Owner:     WS "spacr work"
+
+BUILT
+  spacr/embeddings.py:
+    prefix  spacr_channel_vit_enc:<path>[#sha256=<hex>&key=value...]
+      through _backbone_encoder -> _loaded_encoder (cache keyed by spec, device and the size and
+      mtime of the checkpoint and every side file; the sha256 pins are in the backbone string)
+      -> _encode_batches, float32 by default. One implementation: no new batch loop.
+    load_channel_vit_encoder(backbone) -> (encoder, info): the public loader.
+    - Format: a classifier model.pt {state_dict: enc.* + head.*, transform, config, step,
+      hog_auroc} or a bare SpacrChannelViT state dict (PT encoder.pt). Strict load: head.* (and
+      enc.head.*) dropped and listed in info["dropped"]; any other non-enc.* key refused; every
+      encoder key must be present with its shape. A spacr_vit/1 file is pointed to spacr_vit:.
+    - Output: SpacrChannelViT.forward in eval mode, the CLS token joined with the channel
+      attention pool, 2 x dim values (768 for vit_size small); the classifier head's input
+      width is checked against it. Not the head logits, not the 1193 bottleneck.
+    - Transform: the checkpoint's own (scales, clip, mean, std; spellings scale/channel_scale/
+      clip_range/clip_min+clip_max accepted), or transform=<json>, transform_from=<model.pt>,
+      scales=<scales.json> and clip=/mean=/std= arguments. Applied on the device as
+      (clip(x / scales, lo, hi) - mean) / std. Nothing defaulted: a missing value or a key the
+      loader does not apply is refused. The spec must have normalize=False (no shared clamp),
+      the projection policy and one channel per stain.
+    - Architecture: the classifier's config, arch=<json>, arch_from=<model.pt> (its config) or
+      prefix keys stains, img, patch, vit_size, dim, depth, heads, drop_path, channel_dropout,
+      always_keep, head_dropout, bag_of_channels, eval_channel_subset. Sources must agree. A bare
+      state dict with none is refused; tensor shapes only verify a given architecture.
+    - sha256 pins: sha256= for the checkpoint, <file>_sha256= for each side file; a file that is
+      not plain tensors and values is unpickled in full only when pinned.
+    - Provenance: encoder_entry hashes the checkpoint of this prefix.
+  tools/compare_embeddings_1194.py ref.npy ours.npy: per-row cosine, max |diff|, PASS/FAIL line,
+    exit 0/1. Its docstring and the prefix docstring give paper's exact commands.
+  tests/test_channel_vit_enc_1194.py (19 tests, CPU, synthetic checkpoints in the E2 formats).
+
+ACCEPTANCE (Home, paper, after landing)
+  The same 20,480 plate A crops: ours.npy through the prefix with pinned sha256s (V1/V1s
+  model.pt; PT encoder.pt with arch_from=V1_model_for_architecture.pt and its transform), then
+  python tools/compare_embeddings_1194.py ref.npy ours.npy; pass = every row cosine >= 0.9999,
+  max |diff| about 0.

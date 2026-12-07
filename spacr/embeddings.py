@@ -459,6 +459,7 @@ def _encoded_channels(available: int, spec: EmbeddingSpec) -> Tuple[int, ...]:
         or spec.backbone in _SUBCELL_VARIANTS
         or spec.backbone.startswith(_DINO_PREFIX)
         or spec.backbone.startswith(_SPACR_VIT_PREFIX)
+        or spec.backbone.startswith(_CHANNEL_VIT_ENC_PREFIX)
         or (spec.backbone in _FOUNDATION_MODELS
             and _FOUNDATION_MODELS[spec.backbone]["in_channels"] is None))
     if (spec.channel_policy == CHANNEL_PROJECT and len(channels) > 3
@@ -1579,6 +1580,12 @@ def embed_array(crops: np.ndarray, spec: Optional[EmbeddingSpec] = None, *,
     if spec.backbone == "cell_dino" and width != _cell_dino_spec(spec)[0]:
         raise EmbeddingError(
             "Cell-DINO encoder input width differs from the declared factory")
+    if (spec.backbone.startswith(_CHANNEL_VIT_ENC_PREFIX) and width is not None
+            and len(channels) != width):
+        raise EmbeddingError(
+            f"the checkpoint reads {width} stains but {len(channels)} channels "
+            "were chosen; name one channel per stain, in its stain order, so "
+            "no stain is filled with zeros")
 
     values, per_channel = _encode_blocks(array, run, width, channels, scales,
                                          spec)
@@ -1721,17 +1728,12 @@ def _loaded_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.ndarray]:
     weights on its device, until a call asks for a different one. The key
     is the spec without its channel scale (the encoder does not use it), the
     resolved device, the loader that built it and, for a ``dino:`` or
-    ``spacr_vit:`` checkpoint, the file's size and modification time.
+    ``spacr_vit:`` checkpoint, the file's size and modification time (for a
+    ``spacr_channel_vit_enc:`` one, of the checkpoint and every side file; its
+    sha256 pins are part of the backbone string, so of the key too).
     """
     device = str(_embedding_device(spec.device))
-    stamp = None
-    prefix = next((p for p in _CHECKPOINT_PREFIXES if spec.backbone.startswith(p)), None)
-    if prefix is not None:
-        try:
-            found = os.stat(spec.backbone[len(prefix):])
-            stamp = (found.st_size, found.st_mtime_ns)
-        except OSError:
-            stamp = None
+    stamp = _checkpoint_stamp(spec.backbone)
     key = (repr(replace(spec, channel_scale=None)), device, stamp)
     loader = _backbone_encoder
     with _ENCODER_LOCK:
@@ -2029,7 +2031,7 @@ def _timm_input(spec: EmbeddingSpec, timm: Any, model: Any,
 
 def _is_timm_backbone(backbone: str) -> bool:
     """Whether ``backbone`` is loaded through timm rather than another loader."""
-    return not (backbone.startswith(_DINO_PREFIX)
+    return not (backbone.startswith(_CHECKPOINT_PREFIXES)
                 or backbone in _FOUNDATION_MODELS
                 or backbone in _SUBCELL_VARIANTS)
 
@@ -2138,12 +2140,14 @@ def _foundation_names() -> Tuple[str, ...]:
 
 def _backbone_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.ndarray]:
     """The encoder ``spec.backbone`` names: a DINO checkpoint, a spaCR
-    channel-ViT checkpoint (item 1193), a foundation model or a timm
-    backbone."""
+    channel-ViT checkpoint (item 1193), a SpacrChannelViT encoder checkpoint
+    (item 1194), a foundation model or a timm backbone."""
     if spec.backbone.startswith(_DINO_PREFIX):
         return _dino_encoder(spec)
     if spec.backbone.startswith(_SPACR_VIT_PREFIX):
         return _spacr_vit_encoder(spec)
+    if spec.backbone.startswith(_CHANNEL_VIT_ENC_PREFIX):
+        return _channel_vit_enc_encoder(spec)
     if spec.backbone in _FOUNDATION_MODELS or spec.backbone in _SUBCELL_VARIANTS:
         return _foundation_encoder(spec)
     return _timm_encoder(spec)
@@ -2716,8 +2720,37 @@ _DINO_PREFIX = "dino:"
 #: :func:`spacr.architecture_training.save_spacr_vit_checkpoint`): ``"spacr_vit:" + path``.
 _SPACR_VIT_PREFIX = "spacr_vit:"
 
+#: Backbone prefix of a SpacrChannelViT encoder checkpoint -- a classifier ``model.pt`` or a bare
+#: encoder ``encoder.pt`` -- read with its own transform (item 1194, :func:`_channel_vit_enc_encoder`):
+#: ``"spacr_channel_vit_enc:" + path + "#sha256=<hex>&..."``.
+_CHANNEL_VIT_ENC_PREFIX = "spacr_channel_vit_enc:"
+
 #: The backbone prefixes that name a checkpoint file; :func:`_loaded_encoder` keys them by the file's stamp.
-_CHECKPOINT_PREFIXES = (_DINO_PREFIX, _SPACR_VIT_PREFIX)
+_CHECKPOINT_PREFIXES = (_DINO_PREFIX, _SPACR_VIT_PREFIX, _CHANNEL_VIT_ENC_PREFIX)
+
+
+def _checkpoint_stamp(backbone: str) -> Optional[Tuple[Tuple[int, int], ...]]:
+    """Size and modification time of every file a checkpoint backbone reads, or None.
+
+    A ``spacr_channel_vit_enc:`` backbone also reads its side files (architecture, transform,
+    scales), so a change to any of them loads the encoder again.
+    """
+    prefix = next((p for p in _CHECKPOINT_PREFIXES if backbone.startswith(p)), None)
+    if prefix is None:
+        return None
+    try:
+        files = (_cve_files(backbone) if prefix == _CHANNEL_VIT_ENC_PREFIX
+                 else [backbone[len(prefix):]])
+    except EmbeddingError:
+        return None
+    stamps = []
+    for path in files:
+        try:
+            found = os.stat(path)
+        except OSError:
+            return None
+        stamps.append((found.st_size, found.st_mtime_ns))
+    return tuple(stamps)
 
 
 def _dino_planes(crops: Any, channel_policy: str,
@@ -3521,6 +3554,514 @@ def _spacr_vit_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.ndarray
     return run
 
 
+#: Arguments after ``#`` that name a side file; each may be pinned with ``<name>_sha256=<hex>``.
+_CVE_FILE_ARGS = ("arch", "arch_from", "transform", "transform_from", "scales")
+
+#: Architecture keys of :class:`spacr.channel_models.SpacrChannelViT`, with the spellings a saved
+#: config may use. ``vit_size`` is the constructor's ``size``.
+_CVE_ARCH_KEYS: Dict[str, Tuple[str, ...]] = {
+    "stains": ("stains",),
+    "img": ("img", "img_size"),
+    "patch": ("patch", "patch_size"),
+    "vit_size": ("vit_size", "size"),
+    "dim": ("dim",),
+    "depth": ("depth",),
+    "heads": ("heads",),
+    "drop_path": ("drop_path",),
+    "channel_dropout": ("channel_dropout",),
+    "always_keep": ("always_keep",),
+    "head_dropout": ("head_dropout",),
+    "bag_of_channels": ("bag_of_channels",),
+    "eval_channel_subset": ("eval_channel_subset",),
+}
+
+#: Transform keys, with the spellings a saved transform may use; any other key is refused.
+_CVE_TRANSFORM_KEYS: Dict[str, Tuple[str, ...]] = {
+    "scales": ("scales", "scale", "channel_scale", "channel_scales"),
+    "clip": ("clip", "clip_range"),
+    "mean": ("mean",),
+    "std": ("std",),
+    "stains": ("stains",),
+}
+
+
+def _cve_error(message: str) -> EmbeddingError:
+    """An :class:`EmbeddingError` naming the ``spacr_channel_vit_enc:`` loader."""
+    return EmbeddingError(f"{_CHANNEL_VIT_ENC_PREFIX} {message}")
+
+
+def _cve_parts(backbone: str) -> Tuple[str, Dict[str, str]]:
+    """Split ``spacr_channel_vit_enc:<path>[#k=v&k=v...]`` into the path and its arguments.
+
+    :raises EmbeddingError: for an empty path, an argument that is not ``key=value``, a repeated
+        or unknown key, or a ``sha256`` pin that is not 64 hexadecimal digits.
+    """
+    path, _, fragment = backbone[len(_CHANNEL_VIT_ENC_PREFIX):].partition("#")
+    if not path:
+        raise _cve_error("needs a checkpoint path")
+    allowed = ({"sha256"} | set(_CVE_FILE_ARGS) | {f"{n}_sha256" for n in _CVE_FILE_ARGS}
+               | set(_CVE_ARCH_KEYS) | {"clip", "mean", "std"})
+    args: Dict[str, str] = {}
+    for item in fragment.split("&") if fragment else ():
+        key, equals, value = item.partition("=")
+        if not equals or not key or not value:
+            raise _cve_error(f"argument {item!r} is not key=value")
+        if key in args:
+            raise _cve_error(f"argument {key!r} is given twice")
+        if key not in allowed:
+            raise _cve_error(f"unknown argument {key!r}; known: {', '.join(sorted(allowed))}")
+        if key.endswith("sha256") and not re.fullmatch(r"[0-9a-fA-F]{64}", value):
+            raise _cve_error(f"{key} must be 64 hexadecimal digits, not {value!r}")
+        args[key] = value
+    return os.path.expanduser(path), args
+
+
+def _cve_files(backbone: str) -> List[str]:
+    """Every file a ``spacr_channel_vit_enc:`` backbone reads: the checkpoint, then its side files."""
+    path, args = _cve_parts(backbone)
+    return [path] + [os.path.expanduser(args[n]) for n in _CVE_FILE_ARGS if n in args]
+
+
+def _cve_checked(path: str, pin: Optional[str], role: str) -> Optional[str]:
+    """Refuse a missing file, or one whose sha256 is not ``pin``; return the digest when pinned."""
+    if not os.path.isfile(path):
+        raise _cve_error(f"no {role} at {path}")
+    if not pin:
+        return None
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 23), b""):
+            digest.update(block)
+    if digest.hexdigest() != pin.lower():
+        raise _cve_error(f"the {role} at {path} has sha256 {digest.hexdigest()}, "
+                         f"not the pinned {pin.lower()}")
+    return digest.hexdigest()
+
+
+def _cve_torch_file(path: str, pin: Optional[str], role: str) -> Any:
+    """Load a ``.pt`` file on the CPU: tensors and plain values only, unless it is sha256-pinned.
+
+    :returns: ``(contents, sha256)``; the digest is ``None`` when the file is not pinned.
+    """
+    import torch
+
+    digest = _cve_checked(path, pin, role)
+    try:
+        return torch.load(path, map_location="cpu", weights_only=True), digest
+    except Exception as error:
+        if not pin:
+            raise _cve_error(
+                f"the {role} at {path} holds more than tensors and plain values, so it is "
+                f"unpickled in full only when pinned with its sha256 ({error})") from error
+        return torch.load(path, map_location="cpu", weights_only=False), digest
+
+
+def _cve_json_file(path: str, pin: Optional[str], role: str) -> Any:
+    """Read a JSON side file, refusing a missing, mismatched or unreadable one."""
+    import json
+
+    _cve_checked(path, pin, role)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError) as error:
+        raise _cve_error(f"the {role} at {path} is not readable JSON ({error})") from error
+
+
+def _cve_split(saved: Any, path: str) -> Tuple[str, Mapping[str, Any], Any, Any]:
+    """Tell a classifier ``model.pt`` from a bare encoder state dict.
+
+    :returns: ``(kind, state, config, transform)``; kind is ``"classifier"`` or ``"encoder"``,
+        and an encoder carries neither config nor transform.
+    """
+    import torch
+
+    if isinstance(saved, Mapping) and "state_dict" in saved:
+        config, transform = saved.get("config"), saved.get("transform")
+        if config is not None and not isinstance(config, Mapping):
+            raise _cve_error(f"{path}: 'config' is a {type(config).__name__}, not a mapping")
+        if transform is not None and not isinstance(transform, Mapping):
+            raise _cve_error(f"{path}: 'transform' is a {type(transform).__name__}, not a mapping")
+        return "classifier", saved["state_dict"], config, transform
+    if isinstance(saved, Mapping) and saved and all(torch.is_tensor(v) for v in saved.values()):
+        return "encoder", saved, None, None
+    if isinstance(saved, Mapping) and "state" in saved and "config" in saved:
+        raise _cve_error(f"{path} is a spacr_vit/1 readout checkpoint; embed it with spacr_vit:")
+    keys = sorted(map(str, saved)) if isinstance(saved, Mapping) else type(saved).__name__
+    raise _cve_error(f"{path} is neither a classifier checkpoint (state_dict, transform, config) "
+                     f"nor a bare SpacrChannelViT state dict; it holds {keys}")
+
+
+def _cve_value(key: str, value: Any) -> Any:
+    """One architecture or transform value in a comparable form (strings from the prefix parsed)."""
+    lists = ("stains", "always_keep", "eval_channel_subset")
+    try:
+        if key in lists:
+            items = value.split(",") if isinstance(value, str) else list(value)
+            return tuple(str(v) for v in items)
+        if key in ("img", "patch", "dim", "depth", "heads"):
+            number = float(value)
+            if number != int(number):
+                raise ValueError(value)
+            return int(number)
+        if key in ("drop_path", "head_dropout"):
+            return float(value)
+        if key in ("channel_dropout", "bag_of_channels"):
+            if isinstance(value, str):
+                if value.lower() not in ("true", "false", "1", "0"):
+                    raise ValueError(value)
+                return value.lower() in ("true", "1")
+            return bool(value)
+        if key == "vit_size":
+            return str(value)
+        if key in ("scales", "clip", "mean", "std"):
+            items = value.split(",") if isinstance(value, str) else (
+                list(value) if isinstance(value, (list, tuple)) else [value])
+            return tuple(float(v) for v in items)
+    except (TypeError, ValueError) as error:
+        raise _cve_error(f"{key} = {value!r} is not a valid value") from error
+    return value
+
+
+def _cve_keys(mapping: Mapping[str, Any], spellings: Mapping[str, Tuple[str, ...]],
+              source: str) -> Dict[str, Any]:
+    """The keys of ``mapping`` named in ``spellings``, under their canonical names."""
+    out: Dict[str, Any] = {}
+    for name, names in spellings.items():
+        found = {_cve_value(name, mapping[n]) for n in names if n in mapping}
+        if len(found) > 1:
+            raise _cve_error(f"{source} gives {name} two values: {sorted(found, key=repr)}")
+        if found:
+            out[name] = found.pop()
+    if (spellings is _CVE_TRANSFORM_KEYS and "clip" not in out
+            and ("clip_min" in mapping or "clip_max" in mapping)):
+        if not ("clip_min" in mapping and "clip_max" in mapping):
+            raise _cve_error(f"{source} gives only one of clip_min and clip_max")
+        out["clip"] = (float(mapping["clip_min"]), float(mapping["clip_max"]))
+    return out
+
+
+def _cve_merge(sources: Sequence[Tuple[str, Mapping[str, Any]]]) -> Dict[str, Any]:
+    """Join keys from several sources; two sources that disagree on a key are refused."""
+    merged: Dict[str, Any] = {}
+    origin: Dict[str, str] = {}
+    for source, keys in sources:
+        for name, value in keys.items():
+            if name in merged and merged[name] != value:
+                raise _cve_error(f"{name} is {merged[name]!r} in {origin[name]} but {value!r} in "
+                                 f"{source}; give one architecture and transform")
+            merged.setdefault(name, value)
+            origin.setdefault(name, source)
+    return merged
+
+
+def _cve_architecture(kind: str, config: Any, path: str,
+                      args: Mapping[str, str]) -> Tuple[Dict[str, Any], List[str]]:
+    """The SpacrChannelViT architecture: the checkpoint's own config, ``arch=``, ``arch_from=`` and
+    architecture keys in the prefix, which must agree. Never inferred from tensor shapes.
+
+    :returns: ``(arch, sources)``.
+    :raises EmbeddingError: when an encoder-only checkpoint is given no architecture, sources
+        disagree, or the required keys are missing.
+    """
+    sources: List[Tuple[str, Mapping[str, Any]]] = []
+    if kind == "classifier" and config is not None:
+        sources.append((f"the config of {path}", _cve_keys(config, _CVE_ARCH_KEYS, path)))
+    if "arch" in args:
+        found = _cve_json_file(args["arch"], args.get("arch_sha256"), "architecture file")
+        if not isinstance(found, Mapping):
+            raise _cve_error(f"the architecture file {args['arch']} is not a JSON object")
+        sources.append((args["arch"], _cve_keys(found, _CVE_ARCH_KEYS, args["arch"])))
+    if "arch_from" in args:
+        other, _ = _cve_torch_file(args["arch_from"], args.get("arch_from_sha256"),
+                                   "architecture checkpoint")
+        if not isinstance(other, Mapping) or not isinstance(other.get("config"), Mapping):
+            raise _cve_error(f"arch_from={args['arch_from']} holds no 'config' to read the "
+                             "architecture from")
+        sources.append((f"the config of {args['arch_from']}",
+                        _cve_keys(other["config"], _CVE_ARCH_KEYS, args["arch_from"])))
+    given = {k: _cve_value(k, v) for k, v in args.items() if k in _CVE_ARCH_KEYS}
+    if given:
+        sources.append(("the prefix arguments", given))
+    if not sources:
+        raise _cve_error(
+            f"{path} is an encoder-only state dict and carries no architecture; give it with "
+            "arch=<arch.json>, arch_from=<model.pt whose config describes it> or architecture keys "
+            "(stains=..&img=..&patch=..&vit_size=..). It is never inferred from tensor shapes.")
+    arch = _cve_merge(sources)
+    missing = [k for k in ("stains", "img", "patch") if k not in arch]
+    if "vit_size" not in arch:
+        missing += [k for k in ("dim", "depth", "heads") if k not in arch]
+    if missing:
+        keys = sorted(config) if isinstance(config, Mapping) else []
+        raise _cve_error(
+            f"the architecture of {path} lacks {', '.join(missing)} (vit_size, or all of dim, "
+            f"depth and heads); sources read: {', '.join(s for s, _ in sources)}"
+            + (f"; its config holds {keys}" if keys else ""))
+    from .channel_models import VIT_SIZES
+
+    if "vit_size" in arch and arch["vit_size"] not in VIT_SIZES:
+        raise _cve_error(f"vit_size {arch['vit_size']!r} is not one of {sorted(VIT_SIZES)}")
+    return arch, [s for s, _ in sources]
+
+
+def _cve_scales_file(found: Any, stains: Sequence[str], path: str) -> Tuple[float, ...]:
+    """Per-channel scales from a scales side file: a list, ``{"scales": [...]}`` or ``{stain: v}``."""
+    if isinstance(found, (list, tuple)):
+        return _cve_value("scales", found)
+    if isinstance(found, Mapping):
+        keyed = _cve_keys(found, {"scales": _CVE_TRANSFORM_KEYS["scales"]}, path)
+        if "scales" in keyed:
+            return keyed["scales"]
+        if all(s in found for s in stains):
+            return _cve_value("scales", [found[s] for s in stains])
+    raise _cve_error(f"the scales file {path} is not a list, a {{'scales': [...]}} object or one "
+                     f"value per stain {list(stains)}")
+
+
+def _cve_transform(own: Any, path: str, args: Mapping[str, str],
+                   stains: Sequence[str]) -> Tuple[Dict[str, Any], List[str]]:
+    """The input transform: the checkpoint's own, ``transform=``, ``transform_from=``, ``scales=``
+    and ``clip=``/``mean=``/``std=`` in the prefix, which must agree. Nothing is defaulted.
+
+    :returns: ``(transform, sources)`` with ``scales`` (one per stain), ``clip`` ``(lo, hi)``,
+        ``mean`` and ``std`` (one value or one per stain).
+    """
+    sources: List[Tuple[str, Mapping[str, Any]]] = []
+
+    def add(mapping: Any, source: str) -> None:
+        """Read one transform mapping, refusing keys this loader does not apply."""
+        if not isinstance(mapping, Mapping):
+            raise _cve_error(f"the transform in {source} is not a mapping")
+        known = {n for names in _CVE_TRANSFORM_KEYS.values() for n in names}
+        unknown = sorted(set(map(str, mapping)) - known - {"clip_min", "clip_max"})
+        if unknown:
+            raise _cve_error(f"the transform in {source} holds {unknown}, which this loader does "
+                             "not apply; refusing rather than guessing what they mean")
+        sources.append((source, _cve_keys(mapping, _CVE_TRANSFORM_KEYS, source)))
+
+    if own is not None:
+        add(own, path)
+    if "transform" in args:
+        add(_cve_json_file(args["transform"], args.get("transform_sha256"), "transform file"),
+            args["transform"])
+    if "transform_from" in args:
+        other, _ = _cve_torch_file(args["transform_from"], args.get("transform_from_sha256"),
+                                   "transform checkpoint")
+        if not isinstance(other, Mapping) or "transform" not in other:
+            raise _cve_error(f"transform_from={args['transform_from']} holds no 'transform'")
+        add(other["transform"], args["transform_from"])
+    if "scales" in args:
+        found = _cve_json_file(args["scales"], args.get("scales_sha256"), "scales file")
+        sources.append((args["scales"], {"scales": _cve_scales_file(found, stains, args["scales"])}))
+    given = {k: _cve_value(k, args[k]) for k in ("clip", "mean", "std") if k in args}
+    if given:
+        sources.append(("the prefix arguments", given))
+    transform = _cve_merge(sources)
+    missing = [k for k in ("scales", "clip", "mean", "std") if k not in transform]
+    if missing:
+        raise _cve_error(
+            f"no {', '.join(missing)} for the input transform of {path}; an encoder-only checkpoint "
+            "carries none, so give transform=<json>, transform_from=<model.pt>, scales=<json> and/or "
+            "clip=lo,hi&mean=..&std=.. (sources read: "
+            f"{', '.join(s for s, _ in sources) or 'none'})")
+    n = len(stains)
+    if "stains" in transform and tuple(transform["stains"]) != tuple(stains):
+        raise _cve_error(f"the transform is for stains {list(transform['stains'])}, the "
+                         f"architecture for {list(stains)}")
+    if len(transform["scales"]) != n or not all(np.isfinite(transform["scales"])) or min(
+            transform["scales"]) <= 0:
+        raise _cve_error(f"scales {list(transform['scales'])} must be {n} positive numbers, one "
+                         f"per stain {list(stains)}")
+    if len(transform["clip"]) != 2 or not transform["clip"][0] < transform["clip"][1]:
+        raise _cve_error(f"clip {list(transform['clip'])} must be (lo, hi) with lo < hi")
+    for key in ("mean", "std"):
+        if len(transform[key]) not in (1, n):
+            raise _cve_error(f"{key} {list(transform[key])} must be one value or {n}")
+    if min(transform["std"]) <= 0:
+        raise _cve_error(f"std {list(transform['std'])} must be positive")
+    return transform, [s for s, _ in sources]
+
+
+def _cve_state(kind: str, state: Mapping[str, Any], path: str
+               ) -> Tuple[Dict[str, Any], List[str], List[Any]]:
+    """The encoder's state dict, the classifier keys dropped, and the head's 2-D weights.
+
+    A classifier keeps ``enc.*`` (prefix removed) and drops ``head.*`` and ``enc.head.*``; any
+    other key is refused. A bare encoder drops ``head.*`` only.
+    """
+    kept: Dict[str, Any] = {}
+    dropped: List[str] = []
+    heads: List[Any] = []
+    stray: List[str] = []
+    for key, value in state.items():
+        if key.startswith("head.") or key.startswith("enc.head."):
+            dropped.append(key)
+            if getattr(value, "ndim", 0) == 2:
+                heads.append(value)
+        elif kind == "encoder":
+            kept[key] = value
+        elif key.startswith("enc."):
+            kept[key[len("enc."):]] = value
+        else:
+            stray.append(key)
+    if stray:
+        raise _cve_error(f"{path} holds keys that are neither enc.* nor head.*: {sorted(stray)}")
+    return kept, sorted(dropped), heads
+
+
+def load_channel_vit_encoder(backbone: str) -> Tuple[Any, Dict[str, Any]]:
+    """Build a SpacrChannelViT from a ``spacr_channel_vit_enc:`` backbone string (item 1194).
+
+    The checkpoint is a classifier ``model.pt`` (``{state_dict: enc.* + head.*, transform,
+    config, ...}``) or a bare encoder ``encoder.pt`` (a SpacrChannelViT state dict). The load is
+    strict: classifier ``head.*`` keys are dropped and listed, every remaining key must match the
+    encoder the architecture describes, with the same shapes. The architecture comes from the
+    checkpoint's config, ``arch=``, ``arch_from=`` or prefix keys and is never inferred from the
+    tensors; the shapes only verify it. See :func:`_channel_vit_enc_encoder` for the syntax and
+    for the acceptance commands, and ``tools/compare_embeddings_1194.py``.
+
+    :param backbone: ``"spacr_channel_vit_enc:<path>[#key=value&...]"``.
+    :returns: ``(encoder, info)``: the encoder on the CPU in eval mode, and a record with
+        ``path``, ``kind``, ``sha256`` (when pinned), ``arch``, ``arch_sources``, ``transform``,
+        ``transform_sources``, ``dropped`` (head keys) and ``dims``.
+    :raises EmbeddingError: on any missing, ambiguous or mismatching input.
+    """
+    from .channel_models import SpacrChannelViT
+
+    path, args = _cve_parts(backbone)
+    saved, digest = _cve_torch_file(path, args.get("sha256"), "checkpoint")
+    kind, state, config, own_transform = _cve_split(saved, path)
+    arch, arch_sources = _cve_architecture(kind, config, path, args)
+    state, dropped, heads = _cve_state(kind, state, path)
+    options = {k: v for k, v in arch.items() if k not in ("vit_size", "eval_channel_subset")}
+    for key in ("always_keep",):
+        if key in options:
+            options[key] = tuple(options[key])
+    options["stains"] = list(arch["stains"])
+    if "vit_size" in arch:
+        options["size"] = arch["vit_size"]
+    encoder = SpacrChannelViT(num_classes=0, **options)
+    if "eval_channel_subset" in arch:
+        encoder.eval_channel_subset = list(arch["eval_channel_subset"])
+    expected = set(encoder.state_dict())
+    missing, unexpected = sorted(expected - set(state)), sorted(set(state) - expected)
+    if missing or unexpected:
+        raise _cve_error(f"strict load of {path} failed: missing encoder keys {missing}, "
+                         f"unexpected keys {unexpected}")
+    try:
+        encoder.load_state_dict(state, strict=True)
+    except RuntimeError as error:
+        raise _cve_error(f"the architecture given for {path} does not match its tensors: "
+                         f"{error}") from error
+    if heads and not any(int(w.shape[1]) == encoder.num_features for w in heads):
+        raise _cve_error(
+            f"the classifier head of {path} reads {sorted({int(w.shape[1]) for w in heads})}-d "
+            f"input but the encoder's pooled output is {encoder.num_features}-d")
+    encoder.eval()
+    transform, transform_sources = _cve_transform(own_transform, path, args, arch["stains"])
+    info = {"path": path, "kind": kind, "sha256": digest, "arch": arch,
+            "arch_sources": arch_sources, "transform": transform,
+            "transform_sources": transform_sources, "dropped": dropped,
+            "dims": encoder.num_features}
+    return encoder, info
+
+
+def _channel_vit_enc_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.ndarray]:
+    """The pooled encoder embedding of a SpacrChannelViT checkpoint (item 1194), as an encoder.
+
+    Syntax: ``spacr_channel_vit_enc:<path>[#key=value&key=value...]``. Keys:
+
+    * ``sha256=<hex>`` pins the checkpoint; ``<file>_sha256=<hex>`` pins a side file.
+    * Architecture, needed for a bare ``encoder.pt`` and checked against a classifier's own
+      config: ``arch=<arch.json>``; ``arch_from=<model.pt>`` (that checkpoint's ``config``); or
+      the keys ``stains=a,b,c&img=&patch=&vit_size=&dim=&depth=&heads=&drop_path=&always_keep=
+      &channel_dropout=&head_dropout=&bag_of_channels=&eval_channel_subset=``. Sources must agree;
+      none at all for a bare state dict is refused, and the shapes are only used to verify.
+    * Transform, the checkpoint's own for a classifier: ``transform=<json>``,
+      ``transform_from=<model.pt>``, ``scales=<scales.json>`` (a list, ``{"scales": [...]}`` or
+      one value per stain) and ``clip=lo,hi&mean=..&std=..``. Applied as
+      ``(clip(x / scales, lo, hi) - mean) / std`` per channel; nothing is defaulted, and keys the
+      loader does not apply are refused.
+
+    The output is :meth:`SpacrChannelViT.forward` in eval mode: the CLS token joined with the
+    channel attention pool, ``2 * dim`` values (768 for ``vit_size=small``) -- the vector the
+    classifier head reads. Not the head's logits, not the 1193 bottleneck.
+
+    The spec must use the projection policy, ``normalize=False`` (the loader applies the
+    checkpoint's own transform to RAW intensities, never the shared ``[0, 1.5]`` or ``[0, 1]``
+    clamp) and exactly one channel per stain, in the architecture's stain order. The forward pass
+    is :func:`_encode_batches`, in float32 unless the spec asks otherwise.
+
+    Acceptance on Home (paper), after 1194 lands. A classifier V1 ``model.pt``::
+
+        import numpy as np
+        from spacr import embeddings as emb
+        crops = np.load("crops.npy", mmap_mode="r")   # (20480, h, w, 4) raw, stain order
+        spec = emb.EmbeddingSpec(
+            backbone="spacr_channel_vit_enc:/path/V1/model.pt#sha256=<model.pt sha256>",
+            channel_policy=emb.CHANNEL_PROJECT, normalize=False, device="cuda",
+            batch_size=256)
+        np.save("ours.npy", emb.embed_array(crops, spec).values)
+
+    The PT ``encoder.pt`` with its architecture from ``V1_model_for_architecture.pt`` and its
+    own transform (per-channel scales from ``crops/scales.json``; the clip, mean and std the
+    glue loop applied to PT), same spec otherwise::
+
+        backbone = ("spacr_channel_vit_enc:/path/PT/encoder.pt#sha256=<encoder.pt sha256>"
+                    "&arch_from=/path/PT/V1_model_for_architecture.pt"
+                    "&arch_from_sha256=<its sha256>"
+                    "&scales=/path/crops/scales.json&scales_sha256=<its sha256>"
+                    "&clip=0,1&mean=<mean>&std=<std>")
+
+    When PT uses exactly V1's transform, ``&transform_from=<V1 model.pt>&transform_from_sha256=``
+    replaces scales, clip, mean and std; ``transform=<transform.json>`` holding all four works too.
+    Sources that disagree on a value are refused. A crop store goes through :func:`embed_store`
+    with the same spec. Then ``python tools/compare_embeddings_1194.py ref.npy ours.npy``: it
+    prints rows/dims, the cosine summary, the largest ``|diff|`` and ``PASS`` when every row's
+    cosine is >= 0.9999 and max ``|diff|`` <= 1e-4 (about 0 for a float32 reference), exit 0;
+    otherwise ``FAIL`` with the worst rows, exit 1.
+    """
+    import torch
+
+    if spec.normalize:
+        raise _cve_error("applies the checkpoint's own transform to raw intensities; embed it "
+                         "with EmbeddingSpec(normalize=False)")
+    if spec.channel_policy != CHANNEL_PROJECT:
+        raise _cve_error("reads every stain in one pass; embed it with the projection policy")
+    encoder, info = load_channel_vit_encoder(spec.backbone)
+    stains = list(info["arch"]["stains"])
+    device = _embedding_device(spec.device)
+    encoder.to(device)
+    transform = info["transform"]
+
+    def column(values: Sequence[float]):
+        """One value per channel (or one for all) as a broadcastable tensor on the device."""
+        return torch.tensor(list(values), dtype=torch.float32, device=device).view(1, -1, 1, 1)
+
+    scales, mean, std = column(transform["scales"]), column(transform["mean"]), column(
+        transform["std"])
+    low, high = transform["clip"]
+
+    def run(stack: np.ndarray) -> np.ndarray:
+        """Encode ``(n, h, w, stains)`` raw crops in batches.
+
+        :param stack: float32 raw intensities, channels last, in stain order.
+        :returns: ``(n, 2 * dim)`` float32 pooled encoder embeddings.
+        """
+        return _encode_batches(stack, encode, batch_size=spec.batch_size,
+                               device=device, precision=spec.precision)
+
+    def encode(chunk):
+        """Apply the checkpoint's transform to one batch and pool the encoder output."""
+        chunk = ((chunk / scales).clamp(low, high) - mean) / std
+        return encoder(chunk, stains)
+
+    run.in_channels = len(stains)
+    run.checkpoint = info
+    return run
+
+
 def _backbone_scorecards(crops: Any, labels: Sequence[Any],
                          specs: Mapping[str, EmbeddingSpec], *,
                          k: int = 10) -> Any:
@@ -4198,6 +4739,8 @@ def _weights_on_disk(backbone: str, *, checkpoint_path: Optional[str] = None,
                 return path, digest.hexdigest(), size
         if backbone.startswith(_DINO_PREFIX):
             path = backbone[len(_DINO_PREFIX):]
+        elif backbone.startswith(_CHANNEL_VIT_ENC_PREFIX):
+            path = _cve_parts(backbone)[0]
         elif backbone in _FOUNDATION_MODELS or backbone in _SUBCELL_VARIANTS:
             info = (_FOUNDATION_MODELS.get(backbone)
                     or _SUBCELL_VARIANTS[backbone])
@@ -4319,6 +4862,9 @@ def encoder_entry(spec: Optional["EmbeddingSpec"] = None, *,
         trained_by = UNKNOWN
     elif spec.backbone.startswith(_DINO_PREFIX):
         uri = spec.backbone[len(_DINO_PREFIX):]
+        trained_by = UNKNOWN
+    elif spec.backbone.startswith(_CHANNEL_VIT_ENC_PREFIX):
+        uri = spec.backbone[len(_CHANNEL_VIT_ENC_PREFIX):]
         trained_by = UNKNOWN
 
     return ModelEntry(
