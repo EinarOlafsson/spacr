@@ -177,7 +177,7 @@ newer-interpreter tests passing that release.
 | [rdkit](https://pypi.org/pypi/rdkit/json) | 2026.9.1 | `unspecified` | 2026.9.1 | default, chem | `>=2023.3`. Promote runtime feature; retain floor and current API-family guard; admits latest compatible stable. |
 | [readlif](https://pypi.org/pypi/readlif/json) | 0.6.6 | `<4.0,>=3.9` | 0.6.6 | default, all, lif | `unbounded`. Remain unbounded; upstream Python/dependency metadata selects compatible stable. |
 | [readme-renderer](https://pypi.org/pypi/readme-renderer/json) | 46.0 | `>=3.10` | 46.0 | dev | `<47,>=43`. Keep dev; raise guard to <47 to admit current 46. |
-| [requests](https://pypi.org/pypi/requests/json) | 2.34.2 | `>=3.10` | 2.34.2 | default | `<3.0,>=2.28`. Retain existing floor and API-family guard admitting latest compatible stable. |
+| [requests](https://pypi.org/pypi/requests/json) | 2.34.2 | `>=3.10` | 2.34.2 | default | `<3.0,>=2.33`. Floor raised to the first release accepting chardet 7 (cired10) and API-family guard admitting latest compatible stable. |
 | [ruff](https://pypi.org/pypi/ruff/json) | 0.17.1 | `>=3.7` | 0.17.1 | dev | `<1,>=0.9`. Keep development/test/build tool; retain floor and guard admitting latest compatible stable. |
 | [s3fs](https://pypi.org/pypi/s3fs/json) | 2026.9.0 | `>=3.10` | 2026.9.0 | default, cloud | `>=2023.1`. Promote runtime feature; retain floor and current API-family guard; admits latest compatible stable. |
 | [samcell](https://pypi.org/pypi/samcell/json) | 1.2.0 | `>=3.8` | 1.2.0 | default, samcell | `<2.0,>=1.2`. Promote runtime feature; retain floor and current API-family guard; admits latest compatible stable. |
@@ -673,10 +673,12 @@ THE FLOOR LOOKS WRONG AND IS NOT. THIS IS A DRIVER NUMBER, NOT A SEMVER. nvidia-
 ### lines 664-670
 
 ```python
-'requests>=2.28,<3.0',
+'requests>=2.33,<3.0',
 ```
 
 ADDED. Module scope and unguarded at spacr/utils.py:2 and spacr/gui_utils.py:1, so `import spacr.utils` — i.e. importing almost anything — already required it. It was arriving only because huggingface-hub declares it, which is precisely the wrong package to rely on: hub 1.x replaces requests with httpx. `<3.0` because the `requests.HTTPError` / `requests.Timeout` names caught at spacr/utils.py:7865 are the whole API surface used.
+
+Floor RAISED 2.28 -> 2.33 (cired10): pycytominer -> clevercsv declares `chardet>=3.0` with no ceiling, so the resolver installs chardet 7.x, and every requests release before 2.33.0 asserts chardet < 6 (2.28.0: < 5) in `check_compatibility` and emits RequestsDependencyWarning on every import. 2.33.0 is the first release accepting chardet < 8; it needs Python >=3.10, below spaCR's own 3.11 floor.
 
 ### lines 672-675
 
