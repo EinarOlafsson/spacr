@@ -191,6 +191,133 @@ def pytest_collection_finish(session):
         Path(output).write_text(json.dumps(paths), encoding="utf-8")
 
 
+#: Markers ``tests/conftest.py`` gives a test from its file's PATH, so a
+#: file's text cannot rule them out (``_automatic_ci_markers``).
+PATH_MARKERS = frozenset({"qt", "integration"})
+
+_MARKER_TOKEN = re.compile(r"\s*(\(|\)|[A-Za-z_][A-Za-z_0-9]*)")
+
+
+def _marker_prefilter(marker: str):
+    """The test a file's text must pass to hold a test ``marker`` selects, or None.
+
+    Only for an expression whose ``not`` applies to single names: then
+    every positively named marker counts as present when its name occurs
+    as a word in the file, every negated one as absent, and the
+    expression evaluated that way is True for every file that can hold a
+    selected test (a test only carries the markers its source names; the
+    path markers in :data:`PATH_MARKERS` are not text, so an expression
+    naming one positively gets no prefilter).
+
+    :returns: a ``callable(text) -> bool``, or None when no sound prefilter
+        exists for ``marker``.
+    """
+    tokens, position = [], 0
+    while position < len(marker.rstrip()):
+        match = _MARKER_TOKEN.match(marker, position)
+        if match is None:
+            return None
+        tokens.append(match.group(1))
+        position = match.end()
+    positive, negative = set(), set()
+    for index, token in enumerate(tokens):
+        if token in ("and", "or", "not", "(", ")"):
+            if token == "not" and index + 1 < len(tokens) and tokens[index + 1] in ("(", "not"):
+                return None
+            continue
+        (negative if index and tokens[index - 1] == "not" else positive).add(token)
+    if not positive or positive & negative or positive & PATH_MARKERS:
+        return None
+    words = {name: re.compile(rf"\b{re.escape(name)}\b", re.IGNORECASE) for name in positive}
+
+    def could_select(text: str) -> bool:
+        """Evaluate ``marker`` with the markers ``text`` names, negations assumed absent."""
+        present = {name: bool(words[name].search(text)) for name in positive}
+        return _evaluate_marker(tokens, present)
+
+    try:
+        could_select("")
+    except (IndexError, ValueError):
+        return None
+    return could_select
+
+
+def _evaluate_marker(tokens, present) -> bool:
+    """Evaluate pytest's ``-m`` grammar (or / and / not / parentheses) over ``present``."""
+    position = 0
+
+    def take():
+        nonlocal position
+        position += 1
+        return tokens[position - 1]
+
+    def peek():
+        return tokens[position] if position < len(tokens) else None
+
+    def either():
+        value = both()
+        while peek() == "or":
+            take()
+            value = both() or value
+        return value
+
+    def both():
+        value = negation()
+        while peek() == "and":
+            take()
+            value = negation() and value
+        return value
+
+    def negation():
+        token = take()
+        if token == "not":
+            return not negation()
+        if token == "(":
+            value = either()
+            if take() != ")":
+                raise ValueError("unbalanced parentheses")
+            return value
+        if token in ("and", "or", ")"):
+            raise ValueError(f"unexpected {token!r}")
+        return present.get(token, False)
+
+    value = either()
+    if position != len(tokens):
+        raise ValueError("trailing tokens")
+    return value
+
+
+def _files_that_can_select(files, marker):
+    """Drop the files whose text names no marker ``marker`` needs (cired11).
+
+    The Slow job collected all ~5,900 test files to find the ~110 slow or
+    heavy tests: 12 serial chunks of 500 files at 5-7 minutes each, 76 of its
+    90 minutes on run 47718281195. A file that never names ``slow`` or
+    ``heavy`` cannot hold a test that carries either, so it is not imported
+    at all; the files left are still collected for real, so a file that
+    names the word in prose costs one import and nothing else. A file that
+    cannot be read is kept.
+
+    :returns: ``files`` in input order, filtered when :func:`_marker_prefilter`
+        has a test for ``marker``; otherwise unchanged.
+    """
+    could_select = _marker_prefilter(marker)
+    if could_select is None:
+        return list(files)
+    kept = []
+    for path in files:
+        try:
+            text = Path(path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            kept.append(path)
+            continue
+        if could_select(text):
+            kept.append(path)
+    print(f"pytest selection: {len(kept)} of {len(files)} files name a marker "
+          f"'{marker}' needs; collecting those", flush=True)
+    return kept
+
+
 def _collect_selected_files(files, marker, *, timeout=0, faulthandler_timeout=0):
     """Collect in separate serial processes of at most ``COLLECT_CHUNK`` files.
 
@@ -403,6 +530,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             faulthandler_timeout=args.faulthandler_timeout,
         )
     if args.collect_selected_files:
+        files = _files_that_can_select(files, args.marker)
         status, files = _collect_selected_files(
             files, args.marker, timeout=args.batch_timeout,
             faulthandler_timeout=args.faulthandler_timeout,
