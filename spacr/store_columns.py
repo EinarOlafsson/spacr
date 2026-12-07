@@ -174,7 +174,8 @@ ROOT_WRITERS: Dict[str, Tuple[str, ...]] = {
     "spacr.ops_engine:_ph_profile_tables": ("ops_profile",),
 }
 
-#: Arrow type name -> pandas dtype that holds all-null values in that type.
+#: Arrow type name -> pandas dtype that holds all-null values in that type
+#: (``string`` goes through :func:`_pandas_dtype`).
 _PANDAS = {"string": "string", "bool": "boolean", "int32": "Int32",
            "uint32": "UInt32", "int64": "Int64", "float": "float32",
            "double": "float64"}
@@ -312,6 +313,20 @@ def _written_type(series):
         return pa.null()
 
 
+def _pandas_dtype(name: str):
+    """The pandas dtype an all-null column takes to be written in Arrow type ``name``.
+
+    ``string`` is the python-backed ``StringDtype``: the bare ``"string"``
+    alias is pyarrow-backed under pandas 3 and writes ``large_string``,
+    not the declared ``string``.
+    """
+    if name == "string":
+        import pandas as pd
+
+        return pd.StringDtype("python")
+    return _PANDAS[name]
+
+
 def conform_root(table: str, frame, base: Sequence[str]):
     """An OPS root table's rows with its declared columns in their declared types.
 
@@ -337,7 +352,6 @@ def conform_root(table: str, frame, base: Sequence[str]):
     for column in frame.columns:
         name = root_type(table, column)
         if (name is not None and bool(frame[column].isna().all())
-                and str(frame[column].dtype) != _PANDAS[name]
                 and _written_type(frame[column]) != arrow_type(name)):
             nulls.append((column, name))
     if not nulls:
@@ -345,7 +359,7 @@ def conform_root(table: str, frame, base: Sequence[str]):
     out = frame.copy()
     for column, name in nulls:
         out[column] = out[column].astype(object).where(
-            out[column].notna(), None).astype(_PANDAS[name])
+            out[column].notna(), None).astype(_pandas_dtype(name))
     return out
 
 
