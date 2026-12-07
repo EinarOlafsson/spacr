@@ -364,11 +364,12 @@ def test_the_profile_path_runs_voyager3_only_when_asked(monkeypatch, tmp_path):
     monkeypatch.setattr(ops_clusters, "cluster_sweep_phase", lambda *a, **k: {"outputs": {}})
     monkeypatch.setattr(V, "run_voyager3", lambda settings, report=None: ran.append(1) or {
         "outputs": {"clusters": "c.csv"}})
-    T.run_profile_phases({"dst_root": str(tmp_path)}, phases=("cluster_sweep",))
+    T.run_profile_phases({"dst_root": str(tmp_path), "ops_consensus_enabled": False}, phases=("cluster_sweep",))
     record = json.loads((tmp_path / "ops_profile" / "A" / "runtime.json").read_text())
     assert not ran and not any(k.startswith("ops_voyager3_") for k in record["settings"])
     assert "voyager3" not in record
-    T.run_profile_phases({"dst_root": str(tmp_path), "ops_voyager3_enabled": True}, phases=("cluster_sweep",))
+    T.run_profile_phases({"dst_root": str(tmp_path), "ops_voyager3_enabled": True, "ops_consensus_enabled": False},
+                         phases=("cluster_sweep",))
     assert ran == [1]
     out = T.run_profile_phases({"dst_root": str(tmp_path)}, phases=("voyager3",))
     record = json.loads((tmp_path / "ops_profile" / "A" / "runtime.json").read_text())

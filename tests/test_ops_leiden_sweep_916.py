@@ -230,7 +230,7 @@ def _sweep_settings(tmp_path, names, rows, block, **extra):
             "ops_cluster_reference_dir": str(_references(tmp_path / "ref", names, block)),
             "ops_cluster_knn": 4, "ops_cluster_seeds": "42,1",
             "ops_cluster_sweep_resolutions": {"knn": [1, 2], "phate": [3]},
-            "ops_cluster_target_clusters": 8, **extra}
+            "ops_cluster_target_clusters": 8, "ops_consensus_enabled": False, **extra}
 
 
 def test_the_phase_writes_rows_summary_assignments_and_figure(monkeypatch, tmp_path):

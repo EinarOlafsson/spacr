@@ -358,20 +358,26 @@ def test_a_gene_list_with_unknown_genes_or_missing_guides_is_refused(monkeypatch
 
 
 def test_the_default_settings_leave_the_sweep_outputs_identical(monkeypatch, tmp_path):
-    """Legacy identity: with the new settings at their defaults, cluster_sweep writes the same files."""
+    """Legacy identity: with the new settings at their defaults, cluster_sweep writes the same files.
+
+    ``ops_consensus_enabled`` is held False: since item 1189 its default runs the
+    consensus after the sweep (tests/test_consensus_default_1189.py).
+    """
     from spacr.ops_settings import OPS_DEFAULTS
 
     _install(monkeypatch)
     from spacr.settings import ALPHA_FEATURES
 
     keys = [*ALPHA_FEATURES[928]["settings"], *ALPHA_FEATURES[929]["settings"]]
-    assert len(keys) == 26 and OPS_DEFAULTS["ops_consensus_enabled"] is False
+    assert len(keys) == 26 and OPS_DEFAULTS["ops_consensus_enabled"] is True
     base = _phase_settings(tmp_path, ops_cluster_knn=4, ops_cluster_seeds="42",
-                           ops_cluster_sweep_resolutions={"knn": [1], "phate": [3]}, ops_cluster_target_clusters=4)
+                           ops_cluster_sweep_resolutions={"knn": [1], "phate": [3]}, ops_cluster_target_clusters=4,
+                           ops_consensus_enabled=False)
     for key in ("ops_consensus_bootstraps", "ops_consensus_k", "ops_consensus_guides"):
         base.pop(key)
     outputs = {}
-    for tag, extra in (("legacy", {}), ("defaults", {k: OPS_DEFAULTS[k] for k in keys})):
+    defaults = {**{k: OPS_DEFAULTS[k] for k in keys}, "ops_consensus_enabled": False}
+    for tag, extra in (("legacy", {}), ("defaults", defaults)):
         settings = {**base, **extra, "dst_root": str(tmp_path / tag)}
         run_ops(settings, phases=["cluster_sweep"])
         folder = tmp_path / tag / "results" / "ops_clusters"

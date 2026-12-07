@@ -126,7 +126,8 @@ def _run_phases(monkeypatch, tmp_path, phases, **extra):
                         lambda *a, **k: {"outputs": {}, "rows": 0, "graphs": []})
     monkeypatch.setattr(ops_cluster_search, "cluster_search_phase",
                         lambda *a, **k: called.append(1) or {"outputs": {}, "info": {}})
-    ops_tvn.run_profile_phases({"dst_root": str(tmp_path), "ops_profile_run": "T", **extra}, phases)
+    ops_tvn.run_profile_phases({"dst_root": str(tmp_path), "ops_profile_run": "T",
+                                "ops_consensus_enabled": False, **extra}, phases)
     return called
 
 

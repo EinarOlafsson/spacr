@@ -4050,7 +4050,8 @@ def _guide_inputs(settings: Mapping[str, Any], genes: Optional[pd.DataFrame], gu
             guides = read_table(str(guide_source), canonicalise=False, report=None)
         if guides is None:
             raise ValueError("guide-bootstrap consensus needs the guide rows: set ops_consensus_guides (gene, "
-                             "n_cells and the profile's columns) or run the profile phase first")
+                             "n_cells and the profile's columns) or run the profile phase first; "
+                             "ops_consensus_enabled False keeps a cluster_sweep to the single-run sweep")
         if efficacy and not ops_reference.weighted_columns(columns):
             raise ValueError("ops_guide_efficacy runs in the weighted space; set ops_profile_weighting "
                              "to contrastive_wiener")
@@ -4072,7 +4073,8 @@ def _guide_inputs(settings: Mapping[str, Any], genes: Optional[pd.DataFrame], gu
         guides = read_table(str(guide_source), canonicalise=False, report=None)
     if guides is None:
         raise ValueError("guide-bootstrap consensus needs the guide rows: set ops_consensus_guides (gene, n_cells "
-                         "and the profile's columns) or run the profile phase first")
+                         "and the profile's columns) or run the profile phase first; ops_consensus_enabled "
+                         "False keeps a cluster_sweep to the single-run sweep")
     missing = [c for c in [*columns, "gene", "n_cells"] if c not in guides.columns]
     if missing:
         raise ValueError(f"the guide table lacks the profile's columns {missing[:5]}")

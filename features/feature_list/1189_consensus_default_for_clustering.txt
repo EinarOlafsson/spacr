@@ -1,0 +1,74 @@
+================================================================================
+ITEM 1189: CLUSTERING RUNS CONSENSUS + K-TUNED LEIDEN BY DEFAULT
+================================================================================
+
+Lifecycle: new
+Status:    IMPLEMENTED 2026-12-06 on branch ws-1189 (from origin/nightly fcaa33ffad); not pushed.
+           spacr/ops_settings.py, spacr/settings.py, spacr/ops_clusters.py,
+           spacr/ops_tvn.py, tests/test_consensus_default_1189.py.
+Requested: 2026-12-06 (maintainer, P2).
+Owner:     WS lane ws-1189.
+Related:   916 (cluster_sweep), 928 (guide-bootstrap consensus), 1154 (fixed
+           resolution), 1167e (paper benchmark), 1182 (20 draws, schema 1159).
+
+--------------------------------------------------------------------------------
+WHY
+--------------------------------------------------------------------------------
+
+The default OPS run (stitch, phenotype, objects, decode) does no clustering.
+Clustering runs on the opt-in profile path. A user who named cluster_sweep and
+left ops_consensus_enabled at its default (False) got the single-run Leiden
+sweep alone. The paper benchmark (item 1167e) found the single-run sweep scores
+5 to 10 points lower co-clustering excess than spaCR's consensus + k-tuned
+Leiden on both profile sets, and every paper result uses the consensus. So the
+stronger method becomes the default when clustering is asked for.
+
+--------------------------------------------------------------------------------
+BUILT
+--------------------------------------------------------------------------------
+
+- ops_consensus_enabled: default True in OPS_DEFAULTS. In
+  spacr.ops_tvn.run_profile_phases the consensus runs when cluster_consensus is
+  named, or when cluster_sweep is named and ops_consensus_enabled is on; the
+  sweep still runs and writes its own tables, the consensus is added after it.
+- "k-tuned" is already the consensus default and needs no other change: every
+  draw bisects its own Leiden resolution to the target count k
+  (match_resolution; ops_consensus_resolution empty), k = round(genes x
+  209 / 2647) (ops_consensus_k empty, ops_consensus_k_ratio), the count is then
+  matched on the profile's own rows (ops_consensus_match_count True), and 20
+  draws (ops_consensus_bootstraps, item 1182). No other key changes.
+- Settings schema row 1160 = {ops_consensus_enabled: False}: files stamped
+  before keep the single-run sweep.
+- Tooltip: the stronger default, the benchmark (single-run sweep 5 to 10
+  points lower co-clustering excess) and the measured cost.
+- The guide-rows error of the consensus now names ops_consensus_enabled False
+  as the way to keep a cluster_sweep on ready rows (ops_cluster_rows without
+  ops_consensus_guides) to the single-run sweep.
+- Tests that check sweep mechanics or sweep-output identity set
+  ops_consensus_enabled False explicitly.
+
+--------------------------------------------------------------------------------
+COST (MEASURED)
+--------------------------------------------------------------------------------
+
+Synthetic planted profiles (24 dims, 4 guides per gene, 20 controls), real
+PHATE + Leiden, one thread, default settings, warm process:
+  1,200 genes: sweep alone 17.0 / 18.1 s; consensus alone 7.9 / 9.3 s;
+               sweep with consensus 25.0 s, 1.4 times the sweep alone.
+  2,640 genes: sweep alone 46.5 / 45.5 s; consensus alone 60.3 / 63.8 s;
+               sweep with consensus 98.6 s, 2.1 times the sweep alone.
+The slowdown grows with the gene count because k grows with it (k = 208 at
+2,640 genes), so each draw's Leiden bisection does more work.
+The consensus is 20 draws, each one PHATE graph plus up to 22 Leiden runs of
+the resolution bisection, against the sweep's 2 graphs x 3 seeds x 9
+resolutions scored against CORUM, KEGG and STRING.
+
+--------------------------------------------------------------------------------
+ACCEPTANCE
+--------------------------------------------------------------------------------
+
+tests/test_consensus_default_1189.py: default True on a new stamp, False for
+files stamped before 1160 (and unstamped), explicit values kept; the default
+consensus is k-tuned (resolution bisected per draw, count matched, 20 draws);
+a cluster_sweep runs the consensus unless turned off; the default OPS run has
+no clustering phase; tooltip shape.

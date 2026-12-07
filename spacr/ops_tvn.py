@@ -4085,7 +4085,8 @@ def run_profile_phases(settings: Mapping[str, Any], phases: Sequence[str] = ("pr
         also after ``"cluster_sweep"`` when ``ops_cluster_search_enabled`` is
         on), ``"cluster_consensus"``
         (item 928, :func:`spacr.ops_clusters.cluster_consensus_phase`; also
-        after ``"cluster_sweep"`` when ``ops_consensus_enabled`` is on) and
+        after ``"cluster_sweep"`` when ``ops_consensus_enabled`` is on, the
+        default since item 1189) and
         ``"cluster_bench_test"`` (item 929,
         :func:`spacr.ops_clusters.cluster_bench_test_phase`) and
         ``"cluster_maxproj"`` (item 992,

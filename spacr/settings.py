@@ -2694,7 +2694,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1159
+SETTINGS_SCHEMA_VERSION = 1160
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2795,6 +2795,7 @@ DEFAULT_CHANGES = {
     1157: {'ops_tvn_engine': 'legacy'},
     1158: {'ops_profile_include_biased_rescues': True},
     1159: {'ops_consensus_bootstraps': 10},
+    1160: {'ops_consensus_enabled': False},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3199,6 +3200,13 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1160 is item 1189: a cluster_sweep of the OPS profile path also
+    runs the guide-bootstrap consensus with k-tuned PHATE + Leiden draws
+    (``ops_consensus_enabled`` True), the clustering every paper result
+    uses; the single-run sweep alone scored 5 to 10 points lower
+    co-clustering excess on both profile sets. Files stamped before keep
+    False, the single-run sweep.
 
     Version 1159 is item 1182: the OPS consensus clustering takes 20 guide
     bootstraps (``ops_consensus_bootstraps``) instead of 10, a stability

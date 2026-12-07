@@ -282,6 +282,12 @@ default after a higher-numbered item takes the next free number:
   centre, so registration error between copies could pick a farther field)
   and reproduce their owners. Numbers 966 to 969 belong to other items.
 
+- 1160 (item 1189, consensus by default): ``ops_consensus_enabled`` is
+  ``True``: a ``cluster_sweep`` also runs the guide-bootstrap consensus with
+  k-tuned PHATE + Leiden draws (the single-run sweep scored 5 to 10 points
+  lower co-clustering excess). Files stamped before 1160 keep ``False``, the
+  single-run sweep, as they ran.
+
 - 1159 (item 1182, consensus draws): ``ops_consensus_bootstraps`` is ``20``,
   a stability default with no accuracy claim (at 10, repeat runs moved
   benchmark scores by 1 to 2 points, up to 7). Files stamped before 1159 keep

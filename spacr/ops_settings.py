@@ -526,7 +526,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_cluster_published": None,
     "ops_cluster_published_controls": True,
     "ops_cluster_sweep_controls_background": False,
-    "ops_consensus_enabled": False,
+    "ops_consensus_enabled": True,
     "ops_consensus_bootstraps": 20,
     "ops_consensus_seed": 100,
     "ops_consensus_draw_seed": 8000,
@@ -3402,11 +3402,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "Off by default: the background is the targeting genes only. Alpha.",
     "ops_consensus_enabled":
         "(bool) - Also run guide-bootstrap consensus clustering after the "
-        "cluster_sweep phase. Each bootstrap redraws every gene's guides, "
-        "clusters the profile with PHATE + Leiden at the target count, and "
-        "the genes that keep sharing a cluster form the consensus partition, "
-        "so one guide draw or seed no longer decides the clusters. The "
-        "cluster_consensus phase runs it on its own. Default False. Alpha.",
+        "cluster_sweep phase: each draw redraws every gene's guides and tunes "
+        "PHATE + Leiden to the target count k; genes that keep sharing a "
+        "cluster form the consensus. Default True, the stronger default: in "
+        "a benchmark the single-run sweep scored 5 to 10 points lower "
+        "co-clustering excess on both profile sets. Cost: on 2,640 synthetic "
+        "genes a sweep with the consensus took about 2 times as long as the "
+        "sweep alone (99 s vs 46 s, one thread). Files saved before schema "
+        "1160 keep False. Alpha.",
     "ops_consensus_bootstraps":
         "(int) - Guide bootstraps (draws) the consensus clusters. Default "
         "20, a stability default, not an accuracy one: at 10, repeat runs "

@@ -282,7 +282,8 @@ def test_the_default_settings_leave_the_sweep_outputs_identical(monkeypatch, tmp
     keys = ALPHA_FEATURES[992]["settings"]
     assert len(keys) == 19 and OPS_DEFAULTS["ops_maxproj_enabled"] is False
     base = _phase_settings(tmp_path, ops_cluster_knn=4, ops_cluster_seeds="42",
-                           ops_cluster_sweep_resolutions={"knn": [1], "phate": [3]}, ops_cluster_target_clusters=4)
+                           ops_cluster_sweep_resolutions={"knn": [1], "phate": [3]}, ops_cluster_target_clusters=4,
+                           ops_consensus_enabled=False)
     for key in ("ops_consensus_bootstraps", "ops_consensus_k", "ops_consensus_guides"):
         base.pop(key)
     outputs = {}
