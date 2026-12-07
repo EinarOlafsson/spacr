@@ -173,6 +173,13 @@ class _ZeroTailJudge:
       zero-filled has whole zero columns as well as rows (a geometric
       footprint), and is not refused.
 
+    Whole-zero planes wait in ``_empty`` until :meth:`result`, which judges
+    each run of them by its neighbours' edges, kept in ``_edges`` as
+    ``plane -> (first row all zero, last row all zero)`` for row-shaped
+    planes only: a zero row at a plane edge is a cut edge only when the zero
+    area is row-shaped, since a footprint's zero border rows come with zero
+    columns.
+
     Two or more planes that all share one identical pattern of zero rows
     and zero columns are a footprint too (a cut or a hole is a run of bytes,
     so it never repeats in every plane), and are not refused.
@@ -186,9 +193,7 @@ class _ZeroTailJudge:
         self.planes = 0
         self.any_nonzero = False
         self._candidates: List[ZeroTail] = []
-        # Whole-zero planes, judged in result() from their neighbours' edges.
         self._empty: List[ZeroTail] = []
-        # plane -> (first row all zero, last row all zero), row-shaped planes only.
         self._edges: dict = {}
         self._first_pattern = None
         self._same_pattern = True
@@ -221,8 +226,6 @@ class _ZeroTailJudge:
         zero_columns = width - int(np.count_nonzero(cols))
         row_shaped = zero_columns < zero_tail_threshold(width)
         if row_shaped:
-            # A zero row at a plane edge is a cut edge only when the zero area
-            # is row-shaped; a footprint's zero border rows come with zero columns.
             self._edges[plane] = (not rows[0], not rows[-1])
         if length >= zero_tail_threshold(height) and row_shaped:
             self._candidates.append(ZeroTail(plane, first, first + length - 1, height))
