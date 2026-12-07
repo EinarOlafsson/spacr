@@ -135,6 +135,7 @@ def test_a_frame_written_to_excel_comes_back_canonical(tmp_path,
         "columnID", "rowID", "plateID"]
 
 
+@pytest.mark.filterwarnings("ignore:pyarrow.feather.read_feather is deprecated:FutureWarning")
 def test_a_frame_written_to_feather_comes_back_canonical(tmp_path,
                                                          legacy_frame):
     path = tmp_path / "out.feather"
