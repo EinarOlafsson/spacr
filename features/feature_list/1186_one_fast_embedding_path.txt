@@ -1,0 +1,74 @@
+ONE FAST EMBEDDING PATH: EMBED_ARRAY LOADS ONCE AND EVERY ENCODER SHARES ONE BATCH LOOP
+=====================================================================================
+
+Lifecycle: new
+Status: IMPLEMENTED AND VALIDATED on branch ws-1186 (from origin/nightly); not pushed.
+Requested: 2026-12-07, paper-session benchmark (P2, performance): embed_array
+ran OpenPhenom at 52.5 cells/s, the Home "a1_embed" script at 415 cells/s,
+and the batch size made no difference to embed_array.
+
+PROBLEM
+The bottleneck was outside the forward pass. Measured on the WS (RTX 3090 Ti,
+OpenPhenom, 3-channel 128 x 128 crops, per-channel policy, float32):
+- Model load per call: embed_array without an encoder loaded the backbone on
+  every call (about 1 s for OpenPhenom once cached on disk). Embedding 1,024
+  crops in 128-crop calls ran at 77.5 cells/s (batch 32) and 81.0 cells/s
+  (batch 128). The batch size made no difference, which matches the paper's
+  52.5 cells/s.
+- Host copies: each channel was divided and clipped into a new full-stack
+  array, repeated into a second one, and transposed into a third, batch by
+  batch. 2,048 crops took 0.14 s to scale with warm memory and 2.6 s on first
+  touch (page faults, huge-page compaction).
+- Each batch waited on the device twice: a pageable copy to the GPU, and a
+  copy of the features back.
+- The forward pass itself: 1,087 planes/s in float32 at batch 128 (about 360
+  three-channel cells/s) and 2,045 planes/s in bfloat16.
+One large call took 297 cells/s, so in that case the host overhead was about
+20 % above the forward pass alone.
+
+REQUIREMENTS
+- One implementation. spacr.embeddings._encode_batches is THE batch loop of
+  the timm, foundation (OpenPhenom, ChAda-ViT, SubCell), Cell-DINO and
+  own-DINO encoders. It copies each batch into page-locked memory and sends it
+  without waiting, turns it channels-first on the device, keeps the features
+  there until the last batch, and keeps at most two batches queued.
+- spacr.embeddings._loaded_encoder loads a backbone once per process. It is
+  used by embed_array, _embed_parallel, the worker chunks and
+  embedding_profiles. One encoder is kept, keyed by the spec without its
+  channel scale, the resolved device, the loader, and the size and mtime of
+  a dino: checkpoint.
+- embed_array scales each block (a whole number of batches, 64 Mi pixels at
+  most) into one reused float32 buffer. The input keeps its dtype until then.
+- EmbeddingSpec.precision: "float32" (the default; exact, outside the
+  fingerprint), "bfloat16" or "float16" (torch.autocast; inside the
+  fingerprint).
+- Registry operation crop_embedding_forward: a new call to _backbone_encoder
+  outside _loaded_encoder fails tests/test_one_implementation_per_operation.py.
+  measure.py keeps its own per-backbone CPU cache (baseline 1).
+- The "a1_embed" script lives on Home (/mnt/wd4tb/final_funk/a1_embed), not in
+  the repository. To share this implementation it should call
+  embed_array(crops, spec) with a channel_scale, and precision="bfloat16" if
+  it used half precision. That change is for Home.
+
+RESULTS (WS, same crops, OpenPhenom, per-channel, 3 x 128 x 128)
+| Entry point                                  | before | after fp32 | after bf16 |
+| embed_array, 128-crop calls (load per call)  |   81.0 |      347.2 |      642.9 |
+| embed_array, one call of 2,048, batch 128    |  296.7 |      350.0 |      642.0 |
+| embed_array, one call of 2,048, batch 32     |  272.0 |      329.2 |      590.9 |
+| _embed_parallel (embed_store), 512-chunks    |  332.9 |      348.6 |      640.9 |
+| forward pass alone (ceiling)                 |   ~362 |       ~362 |       ~682 |
+(cells/s). In float32 the old and new embeddings are bit-identical
+(max abs difference 0.0 at batch 32 and 128). bfloat16 against float32:
+cosine similarity at least 0.999993 per channel block, largest absolute
+difference 0.025 (0.47 % of the largest value), median relative difference
+0.26 %. Changing the batch size from 32 to 128 moves float32 values by up to
+5e-6 (cuBLAS kernel choice; unchanged by this item).
+
+TEST
+tests/test_embedding_one_fast_path_1186.py: float32 equals the pre-1186 loop
+bit for bit (both policies); results do not depend on batch or block size; the
+forward pass runs 3 x ceil(37 / batch) times; many small calls load the
+backbone once; an encoder returning a view of its input is copied; precision
+is a setting (float32 default fingerprint unchanged, bfloat16 cosine > 0.999,
+unknown value refused); every encoder loop is _encode_batches.
+tests/test_cell_dino_checkpoint_cpu.py: the field list now includes precision.

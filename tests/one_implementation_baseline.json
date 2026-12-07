@@ -45,6 +45,9 @@
    "spacr/suggest.py": 1,
    "spacr/well_set_training.py": 1
   },
+  "crop_embedding_forward": {
+   "spacr/measure.py": 1
+  },
   "cytoplasm_derivation": {
    "spacr/qt/mask_engine.py": 1
   },
@@ -326,6 +329,7 @@
   "cellpose_model_construction": 10,
   "classical_threshold": 13,
   "column_standardise": 33,
+  "crop_embedding_forward": 1,
   "cytoplasm_derivation": 1,
   "duckdb_connect": 1,
   "fdr_adjust": 0,

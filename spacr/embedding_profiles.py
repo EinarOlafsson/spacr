@@ -527,7 +527,7 @@ def embed_crop_shard(shard: Any, spec: Any, out: Any, *, masked: bool = True,
         and ``path`` (the store folder).
     """
     from . import store
-    from .embeddings import _backbone_encoder, _embed_plate, _estimate_channel_scale
+    from .embeddings import _embed_plate, _estimate_channel_scale, _loaded_encoder
 
     legacy = os.fspath(shard).endswith('.h5')
     if legacy:
@@ -540,7 +540,7 @@ def embed_crop_shard(shard: Any, spec: Any, out: Any, *, masked: bool = True,
     crops = ShardCrops(shard, masked=masked, plate=plate)
     try:
         start = time.time()
-        encoder = encoder or _backbone_encoder(spec)
+        encoder = encoder or _loaded_encoder(spec)
         record: Dict[str, Any] = {}
         n = len(crops)
         if spec.normalize and spec.channel_scale is None:

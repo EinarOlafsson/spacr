@@ -266,6 +266,15 @@
       "name_calls": ["nearest_boundaries", "_cell_mask_boundaries", "attribute_reads", "_object_owners", "_cell_mask_ids"],
       "covered_by": "item 1060a: ops_decode (reads, 1044b pixels, cell_mask, nucleus_first), the ops_engine reads table (nucleus reach and cell mask) and ops_sbs.assign_reads_to_cells; ops_sbs.attribute_reads / nearest_boundaries / _cell_mask_boundaries and ops_decode._object_owners / _cell_mask_ids stay as named wrappers for their tests and API"
     },
+    "crop_embedding_forward": {
+      "description": "Loading a crop-embedding backbone and running its batched forward pass (host to device, resize, optional autocast, features back), item 1186: a site that loads its own encoder per call or writes its own batch loop runs several times slower than embed_array and can drift from its numbers.",
+      "owners": [],
+      "owner_functions": {"spacr/embeddings.py": ["_loaded_encoder"]},
+      "owner_function": "spacr.embeddings.embed_array, through spacr.embeddings._loaded_encoder (loads a backbone once per process) and spacr.embeddings._encode_batches (THE batch loop of every encoder)",
+      "name_calls": ["_backbone_encoder"],
+      "covered_by": "item 1186: embed_array, _embed_parallel, the worker chunks and embedding_profiles go through _loaded_encoder; the timm, foundation, Cell-DINO and own-DINO encoders share _encode_batches",
+      "remaining": "spacr/measure.py keeps its own per-backbone CPU cache of image-level encoders (batch size 1)"
+    },
     "tvn_whitening": {
       "description": "Typical variation normalisation (TVN): control-cell whitening, per-batch scaling and CORAL of cell embeddings.",
       "owners": [],

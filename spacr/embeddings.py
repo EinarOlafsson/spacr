@@ -42,6 +42,7 @@ import logging
 import os
 import re
 import stat
+import threading
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from typing import (Any, Callable, Dict, List, Mapping, MutableMapping,
@@ -93,6 +94,20 @@ _INPUT_PRETRAINED = "pretrained"
 _INPUT_NONE = "none"
 _INPUT_TRANSFORMS = (_INPUT_PRETRAINED, _INPUT_NONE)
 
+#: Arithmetic the encoder's forward pass runs in. ``float32`` is exact and
+#: the default; the two half-precision choices run the forward pass under
+#: ``torch.autocast`` and are faster on a GPU (1186).
+PRECISION_FLOAT32 = "float32"
+PRECISION_BFLOAT16 = "bfloat16"
+PRECISION_FLOAT16 = "float16"
+_PRECISIONS = (PRECISION_FLOAT32, PRECISION_BFLOAT16, PRECISION_FLOAT16)
+
+#: Pixels (crops x height x width) embed_array scales into one reused host
+#: buffer before handing them to the encoder: 64 Mi float32 pixels, 256 MB a
+#: buffer. A fresh full-stack copy per channel cost more host time than the
+#: transfer to the GPU (1186).
+_EMBED_BLOCK_PIXELS = 64 * 1024 * 1024
+
 
 @dataclass(frozen=True)
 class EmbeddingSpec:
@@ -136,6 +151,11 @@ class EmbeddingSpec:
     :param input_size: side, in pixels, each crop is resized to instead of
         the pretrained input size; ``0`` keeps the crop size. A backbone
         with a fixed patch grid is always resized to that grid.
+    :param precision: arithmetic of the encoder's forward pass:
+        ``"float32"`` (exact, the default), ``"bfloat16"`` or ``"float16"``
+        (``torch.autocast``; about twice as fast on a recent GPU, and the
+        embeddings differ from float32 ones by rounding, so the choice is
+        part of the fingerprint).
     :param pixel_size_um: the crops' pixel size in micrometres, for the
         three-plane SubCell models (``subcell_rbg``, ``subcell_ybg``): each
         crop is resized by ``pixel_size_um / 0.0800885``, to whole 16-pixel
@@ -171,6 +191,7 @@ class EmbeddingSpec:
     input_std: Optional[Tuple[float, ...]] = None
     input_size: Optional[int] = None
     pixel_size_um: Optional[float] = None
+    precision: str = PRECISION_FLOAT32
 
     def __post_init__(self) -> None:
         """Reject a specification that could not produce a matrix.
@@ -186,8 +207,8 @@ class EmbeddingSpec:
             or non-finite value, or does not give one value per channel in
             ``channels``; or when the input transform is unknown, a mean or
             standard deviation is not three finite numbers (the deviations
-            positive), ``input_size`` is negative, or an override is given
-            with the transform switched off.
+            positive), ``input_size`` is negative, an override is given
+            with the transform switched off, or ``precision`` is unknown.
         """
         if self.channel_policy not in CHANNEL_POLICIES:
             raise EmbeddingError(
@@ -205,6 +226,10 @@ class EmbeddingSpec:
                 or self.pixel_size_um <= 0):
             raise EmbeddingError("pixel_size_um must be a positive number "
                                  "of micrometres")
+        if self.precision not in _PRECISIONS:
+            raise EmbeddingError(
+                f"unknown precision {self.precision!r}; expected one of "
+                f"{', '.join(_PRECISIONS)}")
 
     def fingerprint(self) -> str:
         """Return a 16-character digest of the fields that affect the values.
@@ -230,6 +255,8 @@ class EmbeddingSpec:
                 "" if self.input_size is None else str(self.input_size))))
         if self.pixel_size_um is not None:
             fields.append(f"pixel_um={self.pixel_size_um!r}")
+        if self.precision != PRECISION_FLOAT32:
+            fields.append(f"precision={self.precision}")
         if self.backbone in _SUBCELL_VARIANTS:
             fields.append("weights=" + (_subcell_digest(
                 _SUBCELL_VARIANTS[self.backbone]["url"])
@@ -394,7 +421,11 @@ def channel_of_column(column: str) -> Optional[int]:
 
 def _prepare(crops: np.ndarray, spec: EmbeddingSpec
              ) -> Tuple[np.ndarray, Tuple[int, ...]]:
-    """Validate the stack and pick the channels, before any model is loaded."""
+    """Validate the stack and pick the channels, before any model is loaded.
+
+    The stack keeps its dtype: it is converted to float32 one block at a
+    time as it is scaled, not copied whole here.
+    """
     array = np.asarray(crops)
     if array.ndim != 4:
         raise EmbeddingError(
@@ -405,7 +436,7 @@ def _prepare(crops: np.ndarray, spec: EmbeddingSpec
     if spec.backbone == "subcell_rybg":
         _subcell_rybg_spatial_size(array.shape[1], array.shape[2])
     channels = _encoded_channels(array.shape[3], spec)
-    return array.astype(np.float32, copy=False), channels
+    return array, channels
 
 
 def _encoded_channels(available: int, spec: EmbeddingSpec) -> Tuple[int, ...]:
@@ -698,20 +729,35 @@ def _dino_choice(channels: Optional[Sequence[int]], available: int, *,
                          batch_size=batch_size, device=device), note
 
 
-def _scaled(plane: np.ndarray, scale: Optional[float]) -> np.ndarray:
+def _scaled(plane: np.ndarray, scale: Optional[float],
+            out: Optional[np.ndarray] = None) -> np.ndarray:
     """One channel divided by a FIXED scale and clipped to [0, 1].
 
-    ``None`` means the spec does not normalise and the plane passes through.
-    The scale is never derived from ``plane`` here: ``plane`` is a whole
-    batch, and deriving it here is what made a crop's input depend on its
-    batch-mates (410).
+    ``None`` means the spec does not normalise and the plane passes through
+    (copied into ``out`` when one is given). The scale is never derived from
+    ``plane`` here: ``plane`` is a whole batch, and deriving it here is what
+    made a crop's input depend on its batch-mates (410).
+
+    :param plane: float32 pixels of one channel.
+    :param scale: the channel's fixed scale, or ``None``.
+    :param out: a float32 array of ``plane``'s shape to write into, so a
+        caller that scales block after block reuses one buffer instead of
+        allocating two arrays per block; ``None`` allocates.
+    :returns: the scaled plane (``out`` when given).
     """
     if scale is None:
-        return plane
+        if out is None:
+            return plane
+        out[...] = plane
+        return out
     top = float(scale)
     if not np.isfinite(top) or top <= 0:
-        return np.zeros_like(plane)
-    return np.clip(plane / top, 0.0, 1.0)
+        if out is None:
+            return np.zeros_like(plane)
+        out[...] = 0.0
+        return out
+    out = np.divide(plane, top, out=out)
+    return np.clip(out, 0.0, 1.0, out=out)
 
 
 #: How a plate's scale is estimated: this percentile of every pixel in a
@@ -1503,7 +1549,9 @@ def embed_array(crops: np.ndarray, spec: Optional[EmbeddingSpec] = None, *,
         alone under the per-channel policy, every encoded channel in one
         pass under the projection policy. Injected by the tests so the
         wiring can be exercised without downloading a backbone; production
-        callers leave it ``None``.
+        callers leave it ``None``: the backbone is then loaded once and kept
+        for the next call with the same spec, so a plate can be embedded in
+        many small calls without reloading it.
     :returns: an :class:`EmbeddingResult`.
     :raises EmbeddingError: on a shape or channel problem, before any model
         is loaded, so an invalid array does not trigger a model download.
@@ -1521,7 +1569,7 @@ def embed_array(crops: np.ndarray, spec: Optional[EmbeddingSpec] = None, *,
         spec = replace(spec, channel_scale=scale)
     scales: Tuple[Optional[float], ...] = (
         spec.channel_scale if spec.normalize else (None,) * len(channels))
-    run = encoder if encoder is not None else _backbone_encoder(spec)
+    run = encoder if encoder is not None else _loaded_encoder(spec)
     width = getattr(run, "in_channels", 3)
     if spec.backbone == "subcell_rybg" and width != 4:
         raise EmbeddingError(
@@ -1531,26 +1579,8 @@ def embed_array(crops: np.ndarray, spec: Optional[EmbeddingSpec] = None, *,
         raise EmbeddingError(
             "Cell-DINO encoder input width differs from the declared factory")
 
-    if spec.channel_policy == CHANNEL_PROJECT:
-        planes = [_scaled(array[..., c], s) for c, s in zip(channels, scales)]
-        while width is not None and len(planes) < width:
-            planes.append(np.zeros_like(planes[0]))
-        stack = np.stack(planes if width is None else planes[:width], axis=-1)
-        values = np.asarray(run(stack), dtype=np.float32)
-        per_channel = values.shape[1]
-    else:
-        blocks = []
-        for channel, scale in zip(channels, scales):
-            plane = _scaled(array[..., channel], scale)
-            stack = np.repeat(plane[..., None], width or 1, axis=-1)
-            blocks.append(np.asarray(run(stack), dtype=np.float32))
-        widths = {block.shape[1] for block in blocks}
-        if len(widths) != 1:
-            raise EmbeddingError(
-                f"the encoder returned different widths per channel: {widths}")
-        per_channel = blocks[0].shape[1]
-        values = np.concatenate(blocks, axis=1)
-
+    values, per_channel = _encode_blocks(array, run, width, channels, scales,
+                                         spec)
     columns = embedding_column_names(per_channel, channels, spec.channel_policy)
     if values.shape[1] != len(columns):
         raise EmbeddingError(
@@ -1559,6 +1589,68 @@ def embed_array(crops: np.ndarray, spec: Optional[EmbeddingSpec] = None, *,
     return EmbeddingResult(values=values, columns=columns, spec=spec,
                            n_channels=len(channels),
                            per_channel_dims=per_channel)
+
+
+def _block_size(shape: Tuple[int, ...], spec: EmbeddingSpec) -> int:
+    """Crops scaled per block: a whole number of batches within the budget.
+
+    A multiple of ``spec.batch_size`` so the encoder's batches are the ones
+    one call over the whole stack would make.
+    """
+    per_crop = max(1, int(shape[1]) * int(shape[2]))
+    batches = max(1, _EMBED_BLOCK_PIXELS // (per_crop * spec.batch_size))
+    return int(min(int(shape[0]), batches * spec.batch_size))
+
+
+def _encode_blocks(array: np.ndarray,
+                   run: Callable[[np.ndarray], np.ndarray],
+                   width: Optional[int], channels: Tuple[int, ...],
+                   scales: Tuple[Optional[float], ...],
+                   spec: EmbeddingSpec) -> Tuple[np.ndarray, int]:
+    """Scale ``array`` block by block into reused buffers and encode it.
+
+    The per-channel policy hands the encoder one plane at a time, repeated
+    to ``width`` planes (a single plane when the encoder takes any number);
+    the projection policy hands every encoded channel at once, padded with
+    zero planes to ``width``. Each block is a whole number of batches, so
+    the encoder sees the same batches as in one call over the stack. The
+    encoder's output is copied, since an encoder may return a view of the
+    buffer the next block overwrites.
+
+    :returns: ``(values, per_channel_dims)``; under the per-channel policy
+        the channels' vectors are joined in channel order.
+    :raises EmbeddingError: when the encoder returns different widths for
+        different channels.
+    """
+    n, height, width_px = (int(v) for v in array.shape[:3])
+    block = _block_size(array.shape, spec)
+    project = spec.channel_policy == CHANNEL_PROJECT
+    planes_in = (width if width is not None else len(channels)) if project \
+        else (width or 1)
+    buffer = np.empty((block, height, width_px, planes_in), dtype=np.float32)
+    parts: List[List[np.ndarray]] = [[] for _ in (
+        (0,) if project else channels)]
+    for start in range(0, n, block):
+        crops = np.asarray(array[start:start + block], dtype=np.float32)
+        size = crops.shape[0]
+        stack = buffer[:size]
+        if project:
+            for slot, (channel, scale) in enumerate(
+                    zip(channels[:planes_in], scales[:planes_in])):
+                _scaled(crops[..., channel], scale, out=stack[..., slot])
+            stack[..., len(channels):] = 0.0
+            parts[0].append(np.array(run(stack), dtype=np.float32))
+            continue
+        for index, (channel, scale) in enumerate(zip(channels, scales)):
+            _scaled(crops[..., channel], scale, out=stack[..., 0])
+            stack[..., 1:] = stack[..., :1]
+            parts[index].append(np.array(run(stack), dtype=np.float32))
+    blocks = [np.concatenate(found, axis=0) for found in parts]
+    widths = {found.shape[1] for found in blocks}
+    if len(widths) != 1:
+        raise EmbeddingError(
+            f"the encoder returned different widths per channel: {widths}")
+    return np.concatenate(blocks, axis=1), blocks[0].shape[1]
 
 
 def _available_cores() -> int:
@@ -1612,7 +1704,42 @@ def _torch_threads(threads: Optional[int]):
         torch.set_num_threads(before)
 
 
-_WORKER_ENCODERS: Dict[str, Callable[[np.ndarray], np.ndarray]] = {}
+#: The one encoder this process has loaded, keyed by what it was loaded
+#: for; see :func:`_loaded_encoder`.
+_WORKER_ENCODERS: Dict[Any, Any] = {}
+_ENCODER_LOCK = threading.Lock()
+
+
+def _loaded_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.ndarray]:
+    """The encoder ``spec`` names, loaded once and reused by later calls (1186).
+
+    Loading a backbone takes about a second (OpenPhenom on a GPU), longer
+    than encoding a few hundred crops, so a caller that embeds a plate in
+    many small calls spent most of its time loading: about 80 cells/s,
+    whatever the batch size. The last encoder loaded is kept, with its
+    weights on its device, until a call asks for a different one. The key
+    is the spec without its channel scale (the encoder does not use it), the
+    resolved device, the loader that built it and, for a ``dino:``
+    checkpoint, the file's size and modification time.
+    """
+    device = str(_embedding_device(spec.device))
+    stamp = None
+    if spec.backbone.startswith(_DINO_PREFIX):
+        try:
+            found = os.stat(spec.backbone[len(_DINO_PREFIX):])
+            stamp = (found.st_size, found.st_mtime_ns)
+        except OSError:
+            stamp = None
+    key = (repr(replace(spec, channel_scale=None)), device, stamp)
+    loader = _backbone_encoder
+    with _ENCODER_LOCK:
+        kept = _WORKER_ENCODERS.get(key)
+        if kept is not None and kept[0] is loader:
+            return kept[1]
+        _WORKER_ENCODERS.clear()
+        run = loader(spec)
+        _WORKER_ENCODERS[key] = (loader, run)
+        return run
 
 
 def _embedding_worker_start(threads: int) -> None:
@@ -1630,10 +1757,7 @@ def _embedding_worker_chunk(chunk: np.ndarray, spec: EmbeddingSpec,
                                                        np.ndarray]]):
     """Embed one chunk in a worker; the backbone is loaded once per worker."""
     if encoder is None:
-        key = spec.fingerprint() + "|" + str(spec.device)
-        if key not in _WORKER_ENCODERS:
-            _WORKER_ENCODERS[key] = _backbone_encoder(spec)
-        encoder = _WORKER_ENCODERS[key]
+        encoder = _loaded_encoder(spec)
     result = embed_array(chunk, spec, encoder=encoder)
     return result.values, result.columns, result.per_channel_dims
 
@@ -1683,7 +1807,7 @@ def _embed_parallel(crops: Any, spec: EmbeddingSpec, *,
     parts: List[Any] = []
     if workers <= 1:
         with _torch_threads(threads):
-            run = encoder if encoder is not None else _backbone_encoder(spec)
+            run = encoder if encoder is not None else _loaded_encoder(spec)
             for start in starts:
                 chunk = np.asarray(crops[start:start + chunk_size])
                 parts.append(_embedding_worker_chunk(chunk, spec, run))
@@ -1720,6 +1844,60 @@ def _embedding_device(requested=None):
     from .accelerator import torch_device
 
     return str(torch_device())
+
+
+def _encode_batches(stack: np.ndarray, encode: Callable[[Any], Any], *,
+                    batch_size: int, device: Any,
+                    precision: str = PRECISION_FLOAT32,
+                    in_flight: int = 2) -> np.ndarray:
+    """THE batched forward pass of every embedding encoder (1186).
+
+    Each batch is copied once from the host stack into page-locked memory
+    and sent to the device without waiting, turned channels-first there, and
+    handed to ``encode``; the features stay on the device until the last
+    batch, so the host never waits on the device between batches. At most
+    ``in_flight`` batches are queued ahead of the device. Under
+    ``"bfloat16"`` or ``"float16"`` the forward pass runs inside
+    ``torch.autocast``; under ``"float32"`` the arithmetic is unchanged.
+
+    A script that embeds crops should call :func:`embed_array` rather than
+    write its own loop, so it runs at this speed and gives the same numbers.
+
+    :param stack: ``(n, height, width, k)`` crops, channels last.
+    :param encode: maps a ``(b, k, height, width)`` float32 tensor on
+        ``device`` to ``(b, dims)`` features; resizing and normalising
+        belong in it.
+    :param batch_size: crops per forward pass.
+    :param device: torch device or its name.
+    :param precision: one of ``"float32"``, ``"bfloat16"``, ``"float16"``.
+    :param in_flight: batches queued ahead of the device.
+    :returns: ``(n, dims)`` float32 features.
+    """
+    import torch
+
+    device = torch.device(device)
+    pin = device.type == "cuda"
+    autocast = (contextlib.nullcontext() if precision == PRECISION_FLOAT32
+                else torch.autocast(device_type=device.type,
+                                    dtype=getattr(torch, precision)))
+    out: List[Any] = []
+    pending: List[Any] = []
+    with torch.no_grad(), autocast:
+        for start in range(0, stack.shape[0], batch_size):
+            chunk = torch.from_numpy(np.ascontiguousarray(
+                stack[start:start + batch_size], dtype=np.float32))
+            if pin:
+                chunk = chunk.pin_memory()
+            chunk = chunk.to(device, non_blocking=pin)
+            chunk = chunk.permute(0, 3, 1, 2).contiguous()
+            out.append(encode(chunk).detach().float())
+            if pin:
+                done = torch.cuda.Event()
+                done.record(torch.cuda.current_stream(device))
+                pending.append(done)
+                if len(pending) > in_flight:
+                    pending.pop(0).synchronize()
+    return torch.cat(out, dim=0).cpu().numpy()
 
 
 def _patch_embed_is_strict(patch_embed) -> bool:
@@ -1779,25 +1957,22 @@ def _timm_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.ndarray]:
         :param stack: ``(n, height, width, 3)`` float32 in [0, 1].
         :returns: ``(n, dims)`` float32 features.
         """
-        out: List[np.ndarray] = []
-        with torch.no_grad():
-            for start in range(0, stack.shape[0], spec.batch_size):
-                chunk = stack[start:start + spec.batch_size]
-                tensor = torch.from_numpy(
-                    np.ascontiguousarray(chunk.transpose(0, 3, 1, 2))
-                ).to(device)
-                if size is not None and tuple(tensor.shape[-2:]) != size:
-                    shrink = (size[0] < tensor.shape[-2]
-                              or size[1] < tensor.shape[-1])
-                    tensor = torch.nn.functional.interpolate(
-                        tensor, size=size, mode=mode, align_corners=False,
-                        antialias=shrink and mean is not None)
-                    if spec.normalize and mean is not None:
-                        tensor = tensor.clamp(0.0, 1.0)
-                if mean is not None:
-                    tensor = (tensor - mean) / std
-                out.append(model(tensor).detach().cpu().numpy())
-        return np.concatenate(out, axis=0)
+        return _encode_batches(stack, encode, batch_size=spec.batch_size,
+                               device=device, precision=spec.precision)
+
+    def encode(tensor):
+        """Resize and standardise one batch as pretrained, then encode it."""
+        if size is not None and tuple(tensor.shape[-2:]) != size:
+            shrink = (size[0] < tensor.shape[-2]
+                      or size[1] < tensor.shape[-1])
+            tensor = torch.nn.functional.interpolate(
+                tensor, size=size, mode=mode, align_corners=False,
+                antialias=shrink and mean is not None)
+            if spec.normalize and mean is not None:
+                tensor = tensor.clamp(0.0, 1.0)
+        if mean is not None:
+            tensor = (tensor - mean) / std
+        return model(tensor)
 
     return run
 
@@ -2012,21 +2187,19 @@ def _foundation_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.ndarra
             deviation after resizing, as the official evaluation transform
             does.
             """
-            out: List[np.ndarray] = []
-            with torch.no_grad():
-                for start in range(0, stack.shape[0], spec.batch_size):
-                    chunk = torch.from_numpy(np.ascontiguousarray(
-                        stack[start:start + spec.batch_size].transpose(0, 3, 1, 2)
-                    )).float().to(device)
-                    if chunk.shape[-2:] != (size, size):
-                        chunk = torch.nn.functional.interpolate(
-                            chunk, size=(size, size), mode="bilinear",
-                            align_corners=False)
-                    chunk = chunk - chunk.mean((-2, -1), keepdim=True)
-                    chunk = chunk / (chunk.std((-2, -1), unbiased=False,
-                                               keepdim=True) + 1e-7)
-                    out.append(forward(model, chunk).detach().float().cpu().numpy())
-            return np.concatenate(out, axis=0)
+            return _encode_batches(stack, encode, batch_size=spec.batch_size,
+                                   device=device, precision=spec.precision)
+
+        def encode(chunk):
+            """Resize, standardise each plane, and encode one batch."""
+            if chunk.shape[-2:] != (size, size):
+                chunk = torch.nn.functional.interpolate(
+                    chunk, size=(size, size), mode="bilinear",
+                    align_corners=False)
+            chunk = chunk - chunk.mean((-2, -1), keepdim=True)
+            chunk = chunk / (chunk.std((-2, -1), unbiased=False,
+                                       keepdim=True) + 1e-7)
+            return forward(model, chunk)
 
         run.in_channels = info["in_channels"]
         return run
@@ -2053,27 +2226,23 @@ def _foundation_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.ndarra
             native intensity values; other foundations expect [0, 1].
         :returns: ``(n, dims)`` float32 features.
         """
-        out: List[np.ndarray] = []
-        with torch.no_grad():
-            for start in range(0, stack.shape[0], spec.batch_size):
-                chunk = torch.from_numpy(np.ascontiguousarray(
-                    stack[start:start + spec.batch_size].transpose(0, 3, 1, 2)
-                )).float().to(device)
-                if variant:
-                    out.append(_subcell_passes(
-                        model, chunk, torch=torch, normalize=spec.normalize,
-                        pixel_size_um=spec.pixel_size_um
-                    ).detach().float().cpu().numpy())
-                    continue
-                if spec.backbone == "subcell_rybg":
-                    _subcell_rybg_spatial_size(*chunk.shape[-2:])
-                if (spec.backbone != "subcell_rybg"
-                        and chunk.shape[-2:] != (size, size)):
-                    chunk = torch.nn.functional.interpolate(
-                        chunk, size=(size, size), mode="bilinear",
-                        align_corners=False)
-                out.append(forward(model, chunk).detach().float().cpu().numpy())
-        return np.concatenate(out, axis=0)
+        return _encode_batches(stack, encode, batch_size=spec.batch_size,
+                               device=device, precision=spec.precision)
+
+    def encode(chunk):
+        """Resize one batch to the model's size, if it has one, and encode."""
+        if variant:
+            return _subcell_passes(model, chunk, torch=torch,
+                                   normalize=spec.normalize,
+                                   pixel_size_um=spec.pixel_size_um)
+        if spec.backbone == "subcell_rybg":
+            _subcell_rybg_spatial_size(*chunk.shape[-2:])
+        if (spec.backbone != "subcell_rybg"
+                and chunk.shape[-2:] != (size, size)):
+            chunk = torch.nn.functional.interpolate(
+                chunk, size=(size, size), mode="bilinear",
+                align_corners=False)
+        return forward(model, chunk)
 
     run.in_channels = None if variant else info["in_channels"]
     return run
@@ -3270,18 +3439,16 @@ def _dino_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.ndarray]:
         :param stack: float32 in [0, 1], channels last.
         :returns: ``(n, dims)`` float32 features.
         """
-        out: List[np.ndarray] = []
-        with torch.no_grad():
-            for begin in range(0, stack.shape[0], spec.batch_size):
-                chunk = torch.from_numpy(np.ascontiguousarray(
-                    stack[begin:begin + spec.batch_size].transpose(0, 3, 1, 2)
-                )).float().to(device)
-                if chunk.shape[-2:] != (size, size):
-                    chunk = torch.nn.functional.interpolate(
-                        chunk, size=(size, size), mode="bilinear",
-                        align_corners=False)
-                out.append(model(chunk).detach().float().cpu().numpy())
-        return np.concatenate(out, axis=0)
+        return _encode_batches(stack, encode, batch_size=spec.batch_size,
+                               device=device, precision=spec.precision)
+
+    def encode(chunk):
+        """Resize one batch to the training size and encode it."""
+        if chunk.shape[-2:] != (size, size):
+            chunk = torch.nn.functional.interpolate(
+                chunk, size=(size, size), mode="bilinear",
+                align_corners=False)
+        return model(chunk)
 
     run.in_channels = int(trained["in_chans"])
     return run
