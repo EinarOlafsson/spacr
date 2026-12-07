@@ -30,7 +30,7 @@ def test_default_is_twenty_on_a_new_stamp():
 def test_files_stamped_before_1159_keep_ten():
     assert S.SETTINGS_SCHEMA_VERSION >= 1159
     assert S.DEFAULT_CHANGES[1159] == {"ops_consensus_bootstraps": 10}
-    assert max(k for k in S.DEFAULT_CHANGES if k not in (1159, 1160)) < 1159
+    assert max(k for k in S.DEFAULT_CHANGES if k not in (1159, 1160, 1161)) < 1159
     old = {"plate": "P1"}
     S._fold_older_defaults(old, 1158)
     assert old["ops_consensus_bootstraps"] == 10

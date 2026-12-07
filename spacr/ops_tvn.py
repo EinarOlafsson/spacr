@@ -61,6 +61,7 @@ well-level profiles that pycytominer calls TVN; it is a different step.
 """
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import tempfile
@@ -3493,21 +3494,28 @@ def _guide_level_tvn(genes: pd.DataFrame, guides: pd.DataFrame, pcs: Sequence[st
     rotation ``'eigh'``), fitted on the control guide rows only, through
     :func:`spacr.ops_cluster_search.resolve_whitening` and its ``_whiten``,
     the one whitening the cluster search uses. With ``whiten_epsilon`` None
-    the epsilon and the component cap are chosen from data exactly as the
-    cluster search chooses its whitening
-    (:func:`spacr.ops_cluster_search.choose_whitening`, scored on the
-    targeting gene rows), and fall back to its cell-level default without
-    known biology. With the ``'guide'`` aggregation a gene row is then the
-    median of its whitened guide rows; otherwise the gene rows are the
-    whitened rows themselves.
+    the epsilon and the component cap are chosen from data by the
+    ``criterion`` of ``options`` (item 1173, :data:`GUIDE_TVN_CRITERIA`):
+    ``'guide_replicates'`` (the default) scores every candidate by how well
+    two guides of the same targeting gene agree
+    (:func:`spacr.ops_cluster_search.choose_whitening_by_replicates`) and
+    reads no known biology, so the CORUM and STRING metrics of the profiles
+    are not tuned on; ``'known_pairs'`` (settings before schema 1161) scores
+    them on the CORUM and STRING pairs of the targeting gene rows
+    (:func:`spacr.ops_cluster_search.choose_whitening`), the pairs the
+    metrics later score, and falls back to the cell-level default without
+    known biology. The record names the ``criterion`` used. With the
+    ``'guide'`` aggregation a gene row is then the median of its whitened
+    guide rows; otherwise the gene rows are the whitened rows themselves.
 
     :param genes: the gene rows (``gene``, ``n_cells``, ``pcs``).
     :param guides: the guide rows (``guide``, ``gene``, ``n_cells``, ``pcs``).
     :param pcs: the profile columns.
     :param recipe: a :func:`profile_recipe`.
     :param prefix: the control gene prefix.
-    :param options: ``whiten_epsilon`` (None = choose) and
-        ``known_biology`` (a callable or None), and an optional ``seed``.
+    :param options: ``whiten_epsilon`` (None = choose), ``criterion``
+        (``'guide_replicates'`` when missing), ``known_biology`` (a callable
+        or None, called only by ``'known_pairs'``) and an optional ``seed``.
     :returns: ``(genes, guides, record)``; the profile columns are
         ``PC_0`` onwards, one per component kept. With fewer than two
         control guide rows the rows are returned unchanged and the record
@@ -3526,14 +3534,32 @@ def _guide_level_tvn(genes: pd.DataFrame, guides: pd.DataFrame, pcs: Sequence[st
     reference = np.concatenate([reference_guides, np.zeros(len(genes), bool)])
     target = np.concatenate([np.zeros(len(guides), bool), ~control_genes])
     epsilon = options.get("whiten_epsilon")
-    kb = None
-    known = options.get("known_biology")
-    if epsilon is None and known is not None:
-        kb = known(genes.gene.astype(str).to_numpy()[~control_genes])
-    record = ocs.resolve_whitening(x, reference, target, kb, n_pc=len(pcs),
-                                   epsilon=None if epsilon is None else float(epsilon),
-                                   seed=int(options.get("seed", 0)))
+    criterion = guide_tvn_criterion(options.get("criterion", GUIDE_TVN_CRITERIA[0]))
+    seed = int(options.get("seed", 0))
+    if epsilon is not None:
+        record = ocs.resolve_whitening(x, reference, target, None, n_pc=len(pcs), epsilon=float(epsilon), seed=seed)
+        record["criterion"] = "fixed"
+    elif criterion == "guide_replicates":
+        targeting_guides = np.concatenate([~reference_guides, np.zeros(len(genes), bool)])
+        null_rows = np.concatenate([reference_guides, np.zeros(len(genes), bool)])
+        record = ocs.resolve_whitening(x, reference, targeting_guides, None, n_pc=len(pcs), epsilon=None, seed=seed,
+                                       groups=guides.gene.astype(str).to_numpy()[~reference_guides],
+                                       null_rows=null_rows,
+                                       null_groups=guides.gene.astype(str).to_numpy()[reference_guides])
+        record["uses_scoring_references"] = False
+    else:
+        kb = None
+        known = options.get("known_biology")
+        if known is not None:
+            kb = known(genes.gene.astype(str).to_numpy()[~control_genes])
+        record = ocs.resolve_whitening(x, reference, target, kb, n_pc=len(pcs), epsilon=None, seed=seed)
+        record["criterion"] = "known_pairs"
+        record["uses_scoring_references"] = kb is not None
+        if kb is not None:
+            record["warning"] = GUIDE_TVN_LEAKAGE_WARNING
     record["control_guides"] = int(reference_guides.sum())
+    logging.getLogger(__name__).info("guide-level TVN whitening: criterion %s, whiten_epsilon %g, %d components",
+                                     record["criterion"], record["whiten_epsilon"], record["components"])
     w = ocs._whiten(x, reference, int(record["components"]), float(record["whiten_epsilon"]))
     out = [f"PC_{j}" for j in range(w.shape[1])]
     guides = pd.concat([guides.drop(columns=list(pcs)).reset_index(drop=True),
@@ -3845,34 +3871,77 @@ def _stream_keep(frame: pd.DataFrame, *, state: str, phase: Optional[str],
     return keep
 
 
+#: The criteria the automatic guide-level whitening epsilon can be chosen on
+#: (``ops_profile_guide_tvn_tuning``, item 1173): ``'guide_replicates'``
+#: (the default since settings schema 1161) is label-free, same-gene guide
+#: agreement; ``'known_pairs'`` (files stamped before) is the CORUM and
+#: STRING pairs the profile metrics score, kept only to reproduce them.
+GUIDE_TVN_CRITERIA = ("guide_replicates", "known_pairs")
+
+#: The warning of a guide-level whitening tuned on the scoring references.
+GUIDE_TVN_LEAKAGE_WARNING = (
+    "ops_profile_guide_tvn_tuning 'known_pairs' chooses the guide-level whitening epsilon on the CORUM and STRING "
+    "pairs that the profile metrics (recall, pair AUROC, co-clustering) later score: those metrics are then "
+    "optimistically biased. Use 'guide_replicates' (the default, label-free) or a fixed number for an unbiased "
+    "evaluation; 'known_pairs' is kept to reproduce runs saved before settings schema 1161.")
+
+
+def guide_tvn_criterion(value: Any) -> str:
+    """``ops_profile_guide_tvn_tuning`` checked: one of :data:`GUIDE_TVN_CRITERIA`; empty is the first.
+
+    :param value: the setting value.
+    :raises ValueError: for any other value, including a reference name or pair file (tuning on a scoring
+        reference is ``'known_pairs'``, which warns).
+    """
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return GUIDE_TVN_CRITERIA[0]
+    text = str(value).strip().lower()
+    if text not in GUIDE_TVN_CRITERIA:
+        raise ValueError(f"ops_profile_guide_tvn_tuning must be one of {', '.join(GUIDE_TVN_CRITERIA)}; got "
+                         f"{value!r}. The epsilon is never tuned on a reference set the profiles are scored on "
+                         f"(item 1173)")
+    return text
+
+
 def guide_tvn_options(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     """The guide-level TVN options of :func:`cells_to_profiles` from the settings, or None when it is off.
 
     :param settings: read for ``ops_profile_guide_tvn`` (off by default),
         ``ops_profile_guide_tvn_whiten_epsilon`` (``'auto'`` by default:
-        chosen from data on the CORUM and STRING pairs of the reference
-        folder, :func:`spacr.ops_cluster_search.build_known_biology`) and
+        chosen from data), ``ops_profile_guide_tvn_tuning`` (the criterion
+        of ``'auto'``, :func:`guide_tvn_criterion`: ``'guide_replicates'``
+        by default, same-gene guide agreement, no known biology read;
+        ``'known_pairs'``, the CORUM and STRING pairs of the reference
+        folder through :func:`spacr.ops_cluster_search.build_known_biology`,
+        warns with :data:`GUIDE_TVN_LEAKAGE_WARNING`) and
         ``ops_cluster_search_seed``.
-    :returns: None, or ``whiten_epsilon``, ``known_biology`` and ``seed``.
+    :returns: None, or ``whiten_epsilon``, ``criterion``, ``known_biology``
+        (None unless the criterion is ``'known_pairs'`` and the epsilon is
+        chosen) and ``seed``.
     """
     from . import ops_cluster_search as ocs
+    from .ops_settings import OPS_DEFAULTS
 
     if not settings.get("ops_profile_guide_tvn"):
         return None
     epsilon = ocs.whiten_setting({"ops_profile_guide_tvn_whiten_epsilon":
                                   settings.get("ops_profile_guide_tvn_whiten_epsilon", "auto")},
                                  "ops_profile_guide_tvn_whiten_epsilon")
+    criterion = guide_tvn_criterion(settings.get("ops_profile_guide_tvn_tuning",
+                                                 OPS_DEFAULTS["ops_profile_guide_tvn_tuning"]))
 
     def known_biology(names):
         """The known biology of the targeting genes, or None when the references are not there."""
-        from .ops_settings import OPS_DEFAULTS
-
         try:
             return ocs.build_known_biology(names, {"ops_cluster_search_references":
                                                    OPS_DEFAULTS["ops_cluster_search_references"], **settings})
         except ValueError:
             return None
-    return {"whiten_epsilon": epsilon, "known_biology": known_biology,
+    leaky = epsilon is None and criterion == "known_pairs"
+    if leaky:
+        warnings.warn(GUIDE_TVN_LEAKAGE_WARNING, UserWarning, stacklevel=2)
+        logging.getLogger(__name__).warning(GUIDE_TVN_LEAKAGE_WARNING)
+    return {"whiten_epsilon": epsilon, "criterion": criterion, "known_biology": known_biology if leaky else None,
             "seed": int(settings.get("ops_cluster_search_seed") or 0)}
 
 

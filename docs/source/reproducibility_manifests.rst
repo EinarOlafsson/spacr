@@ -282,6 +282,12 @@ default after a higher-numbered item takes the next free number:
   centre, so registration error between copies could pick a farther field)
   and reproduce their owners. Numbers 966 to 969 belong to other items.
 
+- 1161 (item 1173, guide-level whitening tuning): ``ops_profile_guide_tvn_tuning``
+  is ``'guide_replicates'``: ``ops_profile_guide_tvn_whiten_epsilon``
+  ``'auto'`` is chosen on same-gene guide agreement, never on the CORUM and
+  STRING pairs the profile metrics score. Files stamped before 1161 keep
+  ``'known_pairs'`` (with a warning) and choose the epsilon they chose.
+
 - 1160 (item 1189, consensus by default): ``ops_consensus_enabled`` is
   ``True``: a ``cluster_sweep`` also runs the guide-bootstrap consensus with
   k-tuned PHATE + Leiden draws (the single-run sweep scored 5 to 10 points

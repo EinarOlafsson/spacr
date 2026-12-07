@@ -361,7 +361,7 @@ def test_guide_level_tvn_auto_choice_with_few_nt_guides():
         seen.append(list(names))
         return _known_biology(names)
     g2, u2, record = T._guide_level_tvn(genes, guides, pcs, recipe, "nontargeting",
-                                        {"whiten_epsilon": None, "known_biology": known})
+                                        {"whiten_epsilon": None, "criterion": "known_pairs", "known_biology": known})
     assert seen == [genes.gene[target].tolist()]
     assert record["mode"] == "auto" and record["reason"] == "chosen by data" and record["control_guides"] == 4
     assert 1 <= record["components"] <= 3 and record["whiten_epsilon"] in (0.0, 0.3, 1.0, 3.0, 10.0)
@@ -369,7 +369,8 @@ def test_guide_level_tvn_auto_choice_with_few_nt_guides():
     assert record["controls"]["shuffled_genes_auroc"] < record["best"]["dev_auroc"]
     assert [c for c in g2.columns if c.startswith("PC_")] == [f"PC_{j}" for j in range(record["components"])]
     assert np.isfinite(g2.filter(like="PC_").to_numpy()).all()
-    _, _, fallback = T._guide_level_tvn(genes, guides, pcs, recipe, "nontargeting", {"whiten_epsilon": None})
+    _, _, fallback = T._guide_level_tvn(genes, guides, pcs, recipe, "nontargeting",
+                                        {"whiten_epsilon": None, "criterion": "known_pairs"})
     assert fallback["whiten_epsilon"] == 3.0 and fallback["components"] == 3 and "no known biology" in fallback["reason"]
     one = guides[~guides.guide.isin(["nt1", "nt2", "nt3"])]
     g3, u3, skipped = T._guide_level_tvn(genes, one, pcs, recipe, "nontargeting", {"whiten_epsilon": 3.0})

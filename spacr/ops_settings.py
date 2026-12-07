@@ -432,6 +432,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_profile_aggregation": "cell_to_gene_trim",
     "ops_profile_guide_tvn": False,
     "ops_profile_guide_tvn_whiten_epsilon": "auto",
+    "ops_profile_guide_tvn_tuning": "guide_replicates",
     "ops_profile_min_cells": 10,
     "ops_profile_nuisance": [],
     "ops_profile_nuisance_fit": "controls",
@@ -1149,6 +1150,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_profile_aggregation": str,
     "ops_profile_guide_tvn": bool,
     "ops_profile_guide_tvn_whiten_epsilon": (str, float, int),
+    "ops_profile_guide_tvn_tuning": str,
     "ops_profile_min_cells": int,
     "ops_profile_nuisance": (list, str, type(None)),
     "ops_profile_nuisance_fit": str,
@@ -1771,7 +1773,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_profile_recipe", "ops_profile_impute", "ops_profile_outlier_filter",
         "ops_profile_pca_sample", "ops_profile_nt_grouping", "ops_profile_aggregation",
         "ops_profile_guide_tvn",
-        "ops_profile_guide_tvn_whiten_epsilon", "ops_profile_min_cells",
+        "ops_profile_guide_tvn_whiten_epsilon", "ops_profile_guide_tvn_tuning", "ops_profile_min_cells",
         "ops_profile_nuisance", "ops_profile_nuisance_fit", "ops_profile_phase_filter",
         "ops_profile_active_filter", "ops_profile_cell_state",
         "ops_profile_gene_universe", "ops_profile_space", "ops_fusion_blocks",
@@ -3179,12 +3181,20 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_profile_guide_tvn_whiten_epsilon":
         "(str or float) - Added to the control variances of the "
         "guide-level whitening (ops_profile_guide_tvn). 'auto' chooses it "
-        "and the number of directions kept from data, exactly as "
-        "ops_cluster_search_whiten_epsilon 'auto' does (known CORUM and "
-        "STRING partners of the development genes, the least regularised "
-        "setting as good as the best), and takes 3 with every direction "
-        "when the reference folder is missing. A number keeps every "
-        "direction. Default 'auto'. Alpha.",
+        "and the number of directions kept from data, on the criterion of "
+        "ops_profile_guide_tvn_tuning (the least regularised setting as "
+        "good as the best), and takes 3 with every direction when there is "
+        "too little to choose on. A number keeps every direction and is "
+        "used as given. Default 'auto'. Alpha.",
+    "ops_profile_guide_tvn_tuning":
+        "(str) - What 'auto' in ops_profile_guide_tvn_whiten_epsilon tunes "
+        "the whitening on. 'guide_replicates' (default): how well two "
+        "guides of the same gene agree, against a guide of another gene; "
+        "no CORUM, STRING or other reference is read, so the profile "
+        "metrics stay unbiased. 'known_pairs': the CORUM and STRING pairs "
+        "the metrics later score, which inflates recall and co-clustering "
+        "and warns; settings files saved before schema 1161 keep it so "
+        "they reproduce. Item 1173. Alpha.",
     "ops_profile_min_cells":
         "(int) - Genes and pseudo-genes with this many cells or fewer are left "
         "out of the profile table and the metrics; raising it drops weakly "

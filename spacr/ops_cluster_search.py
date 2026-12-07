@@ -191,6 +191,73 @@ def _known_pairs(kb: Any) -> np.ndarray:
     return np.concatenate(found) if found else np.zeros((0, 2), np.int64)
 
 
+def _grid_choice(components: np.ndarray, reference: np.ndarray, target: np.ndarray,
+                 test: Mapping[str, np.ndarray], check: Optional[Mapping[str, np.ndarray]], *, top: int, seed: int,
+                 epsilons: Sequence[float], caps: Sequence[float], boot: int, score: str,
+                 check_name: Optional[str] = None, fresh: bool = True) -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, Any], float, float]:
+    """Score every whitening candidate on ``test`` and pick one by the parsimony rule of :func:`choose_whitening`.
+
+    The one candidate grid and selection rule of both automatic whitening choices (:func:`choose_whitening`, scored
+    on known pairs, and :func:`choose_whitening_by_replicates`, scored on guide replicates).
+
+    :param components: one row per profile row.
+    :param reference: the rows the whitening is fitted on.
+    :param target: the scored rows; ``test`` and ``check`` index them in order.
+    :param test: the pairs ``P`` and decoys ``D`` the candidates are chosen on.
+    :param check: pairs and decoys recorded for every candidate but never used in the choice, or None.
+    :param top: the most components a candidate may keep.
+    :param seed: the bootstrap seed.
+    :param epsilons: the ``whiten_epsilon`` candidates.
+    :param caps: the component caps.
+    :param boot: bootstrap resamples.
+    :param score: the grid key of the ``test`` AUROC.
+    :param check_name: the grid key of the ``check`` AUROC; None leaves it out of the grid.
+    :param fresh: whiten a copy of ``components`` for every candidate. False is the behaviour of item 1141b, kept
+        so the runs it made reproduce: :func:`_whiten` at ``whiten_epsilon`` 0 scales ``components`` IN PLACE on
+        the reference rows, so every later candidate (and the caller's array) starts from the scaled values, and
+        a positive epsilon no longer shrinks the axes the controls barely vary on.
+    :returns: ``(grid, best, chosen, lower, upper)``: one dict per candidate, the best and the chosen candidate and
+        the bootstrap 95 % interval of the best.
+    """
+    from .sp_stats import _auroc
+
+    rng = np.random.default_rng(seed)
+    draws = [(rng.integers(0, len(test["P"]), len(test["P"])), rng.integers(0, len(test["D"]), len(test["D"])))
+             for _ in range(int(boot))]
+    keeps = sorted({max(1, min(top, int(round(c * top)))) for c in caps}, reverse=True)
+    grid, scores = [], {}
+    for eps in sorted(float(e) for e in epsilons):
+        for keep in keeps:
+            x = _whiten(components.copy() if fresh else components, reference, keep, eps)[target]
+            row = {"whiten_epsilon": eps, "components": int(keep), score: _test_auroc(x, test)}
+            if check_name is not None:
+                row[check_name] = _test_auroc(x, check) if check is not None else float("nan")
+            scores[(eps, keep)] = (_pair_cosine(x, test["P"]), _pair_cosine(x, test["D"]))
+            grid.append(row)
+    finite = [r for r in grid if np.isfinite(r[score])]
+    best = max(finite, key=lambda r: r[score])
+    pos, neg = scores[(best["whiten_epsilon"], best["components"])]
+    boots = np.array([_auroc(pos[i], neg[j]) for i, j in draws] or [best[score]], float)
+    lo, hi = float(np.nanpercentile(boots, 2.5)), float(np.nanpercentile(boots, 97.5))
+    chosen = next(r for r in finite if r[score] >= lo)
+    for r in grid:
+        r["best"] = r is best
+        r["chosen"] = r is chosen
+        r["within_best_interval"] = bool(np.isfinite(r[score]) and r[score] >= lo)
+    return grid, best, chosen, lo, hi
+
+
+def _shuffled_auroc(x: np.ndarray, test: Mapping[str, np.ndarray], rows: np.ndarray, seed: int) -> float:
+    """The mean AUROC of ``test`` over :data:`WHITEN_SHUFFLES` shuffles of ``rows`` (the negative control)."""
+    shuffle = np.random.default_rng(seed)
+    shuffled = []
+    for _ in range(WHITEN_SHUFFLES):
+        perm = np.arange(len(x))
+        perm[rows] = shuffle.permutation(rows)
+        shuffled.append(_test_auroc(x[perm], test))
+    return float(np.nanmean(shuffled))
+
+
 def choose_whitening(components: np.ndarray, reference: np.ndarray, target: np.ndarray, kb: Any, *,
                      n_pc: int, seed: int = 0, epsilons: Sequence[float] = WHITEN_EPSILONS,
                      caps: Sequence[float] = WHITEN_CAPS, boot: int = WHITEN_BOOT) -> Dict[str, Any]:
@@ -206,11 +273,16 @@ def choose_whitening(components: np.ndarray, reference: np.ndarray, target: np.n
     Selection rule (the most parsimonious setting that is as good as the best): the best development AUROC and its
     bootstrap interval (``boot`` resamples of the pairs and of the decoys, the same draws for every candidate) are
     found; of the candidates whose AUROC reaches the lower end of that interval, the least regularised is taken:
-    the smallest ``whiten_epsilon``, then the most components.
+    the smallest ``whiten_epsilon``, then the most components (:func:`_grid_choice`).
 
     Controls: the chosen setting is scored again with the development genes shuffled (negative control, the mean of
     :data:`WHITEN_SHUFFLES` shuffles, about 0.5)
     and the unwhitened components are scored on the same pairs (positive control: the pairs are recoverable at all).
+
+    The pairs it is scored on are the CORUM and STRING pairs the profile metrics score
+    (:func:`spacr.ops_reference.evaluate_gene_profiles`): a profile whitened with this choice has optimistic
+    metrics on the development genes. The guide-level TVN therefore chooses on guide replicates
+    (:func:`choose_whitening_by_replicates`) unless asked for this criterion (item 1173).
 
     :param components: one row per gene and control row, e.g. the PCA components.
     :param reference: the rows the whitening is fitted on.
@@ -238,40 +310,12 @@ def choose_whitening(components: np.ndarray, reference: np.ndarray, target: np.n
                 "controls": {}, "reason": (f"fewer than {WHITEN_MIN_PAIRS} development pairs (or no decoys): the "
                                            f"cell-level default whiten_epsilon {eps:g} was used")}
     test = tests["dev"]
-    rng = np.random.default_rng(seed)
-    draws = [(rng.integers(0, len(test["P"]), len(test["P"])), rng.integers(0, len(test["D"]), len(test["D"])))
-             for _ in range(int(boot))]
-    keeps = sorted({max(1, min(top, int(round(c * top)))) for c in caps}, reverse=True)
-    grid, scores = [], {}
-    for eps in sorted(float(e) for e in epsilons):
-        for keep in keeps:
-            x = _whiten(components, reference, keep, eps)[target]
-            row = {"whiten_epsilon": eps, "components": int(keep), "dev_auroc": _test_auroc(x, test),
-                   "heldout_auroc": (_test_auroc(x, tests["heldout"]) if tests["heldout"] is not None
-                                     else float("nan"))}
-            scores[(eps, keep)] = (_pair_cosine(x, test["P"]), _pair_cosine(x, test["D"]))
-            grid.append(row)
-    finite = [r for r in grid if np.isfinite(r["dev_auroc"])]
-    best = max(finite, key=lambda r: r["dev_auroc"])
-    from .sp_stats import _auroc
-
-    pos, neg = scores[(best["whiten_epsilon"], best["components"])]
-    boots = np.array([_auroc(pos[i], neg[j]) for i, j in draws] or [best["dev_auroc"]], float)
-    lo, hi = float(np.nanpercentile(boots, 2.5)), float(np.nanpercentile(boots, 97.5))
-    chosen = next(r for r in finite if r["dev_auroc"] >= lo)
-    for r in grid:
-        r["best"] = r is best
-        r["chosen"] = r is chosen
-        r["within_best_interval"] = bool(np.isfinite(r["dev_auroc"]) and r["dev_auroc"] >= lo)
+    grid, best, chosen, lo, hi = _grid_choice(components, reference, target, test, tests["heldout"], top=top,
+                                              seed=seed, epsilons=epsilons, caps=caps, boot=boot,
+                                              score="dev_auroc", check_name="heldout_auroc", fresh=False)
+    keeps = sorted({r["components"] for r in grid}, reverse=True)
     x = _whiten(components, reference, chosen["components"], chosen["whiten_epsilon"])[target]
-    rows = np.flatnonzero(dev)
-    shuffle = np.random.default_rng(seed + 2)
-    shuffled = []
-    for _ in range(WHITEN_SHUFFLES):
-        perm = np.arange(len(x))
-        perm[rows] = shuffle.permutation(rows)
-        shuffled.append(_test_auroc(x[perm], test))
-    controls = {"shuffled_genes_auroc": float(np.nanmean(shuffled)),
+    controls = {"shuffled_genes_auroc": _shuffled_auroc(x, test, np.flatnonzero(dev), seed + 2),
                 "unwhitened_auroc": _test_auroc(components[target], test),
                 "unregularised_auroc": next(r["dev_auroc"] for r in grid
                                             if r["whiten_epsilon"] == 0 and r["components"] == keeps[0])
@@ -285,8 +329,112 @@ def choose_whitening(components: np.ndarray, reference: np.ndarray, target: np.n
             "reason": "chosen by data"}
 
 
+def replicate_test(groups: Sequence[Any], seed: int = 0) -> Optional[Dict[str, np.ndarray]]:
+    """Replicate pairs (two rows of the same group) and their decoys (one row of another group), for a label-free score.
+
+    Every pair of rows that share a group (two guides of the same gene) is a replicate pair; each end of it is
+    paired once with a row of another group drawn at random (20 tries, then dropped), so every row is as often in
+    a decoy as in a replicate pair. Rows whose group is empty or None take part in neither.
+
+    :param groups: one group label per row.
+    :param seed: the decoy seed.
+    :returns: ``P`` and ``D`` (row positions), or None with fewer than :data:`WHITEN_MIN_PAIRS` replicate pairs.
+    """
+    labels = np.array(["" if g is None else str(g) for g in groups], dtype=object)
+    used = np.flatnonzero(labels != "")
+    order = used[np.argsort(labels[used], kind="stable")]
+    P = []
+    for _name, members in pd.Series(order).groupby(labels[order], sort=True):
+        members = members.to_numpy()
+        P.extend((int(members[a]), int(members[b])) for a in range(len(members)) for b in range(a + 1, len(members)))
+    if len(P) < WHITEN_MIN_PAIRS:
+        return None
+    P = np.asarray(P, np.int64)
+    rng = np.random.default_rng(seed)
+    D = []
+    for row in P.reshape(-1):
+        for _ in range(20):
+            other = int(used[rng.integers(0, len(used))])
+            if labels[other] != labels[row]:
+                D.append((int(row), other))
+                break
+    if not D:
+        return None
+    return {"P": P, "D": np.asarray(D, np.int64)}
+
+
+def choose_whitening_by_replicates(components: np.ndarray, reference: np.ndarray, target: np.ndarray,
+                                   groups: Sequence[Any], *, n_pc: int, seed: int = 0,
+                                   null_rows: Optional[np.ndarray] = None, null_groups: Optional[Sequence[Any]] = None,
+                                   epsilons: Sequence[float] = WHITEN_EPSILONS, caps: Sequence[float] = WHITEN_CAPS,
+                                   boot: int = WHITEN_BOOT) -> Dict[str, Any]:
+    """Choose the whitening from guide replicates alone, never from a reference the profiles are scored on (item 1173).
+
+    The label-free criterion of the guide-level TVN: the candidates of :func:`choose_whitening` (every
+    ``whiten_epsilon`` with every component cap) are scored by how well two guides of the same gene agree, the
+    AUROC of the cosine similarity of same-gene guide pairs over pairs of a guide with a random guide of another
+    gene (:func:`replicate_test`), and chosen by the same rule (:func:`_grid_choice`: the least regularised
+    candidate whose AUROC reaches the lower end of the bootstrap 95 % interval of the best). No CORUM, STRING,
+    KEGG or other known biology is read, so the profile metrics scored on them stay unbiased by the choice.
+
+    Controls: the chosen setting is scored again with the guide rows shuffled (negative control, about 0.5), the
+    unwhitened components are scored on the same pairs, and, when ``null_rows`` and ``null_groups`` are given, the
+    replicate AUROC of control guides grouped into pseudo-genes (a null: their groups are arbitrary, about 0.5).
+
+    :param components: one row per profile row.
+    :param reference: the rows the whitening is fitted on.
+    :param target: the guide rows scored; ``groups`` labels them in order.
+    :param groups: the gene of every target row (empty or None: not scored).
+    :param n_pc: the most components a candidate may keep.
+    :param seed: the decoy, bootstrap and shuffle seed.
+    :param null_rows: the control guide rows of the null control, or None.
+    :param null_groups: their pseudo-gene, one per ``null_rows`` row.
+    :param epsilons: the ``whiten_epsilon`` candidates.
+    :param caps: the component caps.
+    :param boot: bootstrap resamples.
+    :returns: ``criterion`` (``'guide_replicates'``), ``whiten_epsilon``, ``components``, ``rule``, ``grid``,
+        ``controls``, ``best``, ``replicate_pairs``, ``replicate_decoys`` and ``reason``; with fewer than
+        :data:`WHITEN_MIN_PAIRS` replicate pairs, the :data:`WHITEN_FALLBACK` setting and that reason.
+    """
+    components = np.asarray(components, float)
+    target = np.asarray(target, bool)
+    top = max(1, min(int(n_pc), int(np.asarray(reference, bool).sum()) - 1))
+    rule = ("least regularised (smallest whiten_epsilon, then most components) whose same-gene guide replicate "
+            "AUROC reaches the lower end of the bootstrap 95 % interval of the best")
+    test = replicate_test(groups, seed)
+    if test is None:
+        eps, cap = WHITEN_FALLBACK
+        return {"criterion": "guide_replicates", "whiten_epsilon": eps, "components": max(1, int(round(cap * top))),
+                "rule": rule, "grid": [], "controls": {},
+                "reason": (f"fewer than {WHITEN_MIN_PAIRS} same-gene guide pairs: the cell-level default "
+                           f"whiten_epsilon {eps:g} was used")}
+    grid, best, chosen, lo, hi = _grid_choice(components, reference, target, test, None, top=top, seed=seed,
+                                              epsilons=epsilons, caps=caps, boot=boot, score="replicate_auroc")
+    keeps = sorted({r["components"] for r in grid}, reverse=True)
+    whitened = _whiten(components.copy(), reference, chosen["components"], chosen["whiten_epsilon"])
+    x = whitened[target]
+    scored = np.unique(test["P"].reshape(-1))
+    controls = {"shuffled_guides_auroc": _shuffled_auroc(x, test, scored, seed + 2),
+                "unwhitened_auroc": _test_auroc(components[target], test),
+                "unregularised_auroc": next(r["replicate_auroc"] for r in grid
+                                            if r["whiten_epsilon"] == 0 and r["components"] == keeps[0])
+                if 0.0 in [float(e) for e in epsilons] else float("nan")}
+    if null_rows is not None and null_groups is not None:
+        null = replicate_test(null_groups, seed + 3)
+        controls["nontargeting_null_auroc"] = (_test_auroc(whitened[np.asarray(null_rows, bool)], null)
+                                               if null is not None else float("nan"))
+    return {"criterion": "guide_replicates", "whiten_epsilon": float(chosen["whiten_epsilon"]),
+            "components": int(chosen["components"]), "rule": rule, "grid": grid, "controls": controls,
+            "best": {"whiten_epsilon": best["whiten_epsilon"], "components": best["components"],
+                     "replicate_auroc": best["replicate_auroc"], "interval": [float(lo), float(hi)]},
+            "replicate_pairs": int(len(test["P"])), "replicate_decoys": int(len(test["D"])),
+            "reason": "chosen by data"}
+
+
 def resolve_whitening(components: np.ndarray, reference: np.ndarray, target: np.ndarray, kb: Any, *, n_pc: int,
-                      epsilon: Optional[float], seed: int = 0) -> Dict[str, Any]:
+                      epsilon: Optional[float], seed: int = 0, groups: Optional[Sequence[Any]] = None,
+                      null_rows: Optional[np.ndarray] = None, null_groups: Optional[Sequence[Any]] = None
+                      ) -> Dict[str, Any]:
     """The whitening of a profile table on its reference rows: a fixed ``epsilon``, or chosen from data.
 
     The one place a whitening setting becomes a ``whiten_epsilon`` and a component count, for the cluster search
@@ -294,18 +442,27 @@ def resolve_whitening(components: np.ndarray, reference: np.ndarray, target: np.
 
     :param components: one row per profile row.
     :param reference: the rows the whitening is fitted on.
-    :param target: the scored rows; ``kb`` indexes them in order.
+    :param target: the scored rows; ``kb`` or ``groups`` indexes them in order.
     :param kb: the :class:`spacr.cluster_search.KnownBiology` of the scored rows, or None.
     :param n_pc: the most components kept.
     :param epsilon: a fixed ``whiten_epsilon`` (all ``min(n_pc, reference rows - 1)`` components kept), or None
-        for the automatic choice (:func:`choose_whitening`; without ``kb`` the :data:`WHITEN_FALLBACK` setting).
-    :param seed: the seed of :func:`choose_whitening`.
+        for the automatic choice: on guide replicates when ``groups`` is given
+        (:func:`choose_whitening_by_replicates`, item 1173, never reading ``kb``), else on the known pairs of ``kb``
+        (:func:`choose_whitening`); with neither, the :data:`WHITEN_FALLBACK` setting.
+    :param seed: the seed of the automatic choice.
+    :param groups: the gene of every target row, for the replicate criterion, or None.
+    :param null_rows: the control rows of the replicate null control (:func:`choose_whitening_by_replicates`).
+    :param null_groups: their pseudo-gene.
     :returns: ``mode`` (``'fixed'`` or ``'auto'``), ``whiten_epsilon``, ``components`` and, for ``'auto'``, the
-        record of :func:`choose_whitening` or the fallback ``reason``.
+        record of the choice or the fallback ``reason``.
     """
     keep = max(1, min(int(n_pc), int(np.asarray(reference, bool).sum()) - 1))
     if epsilon is not None:
         return {"mode": "fixed", "whiten_epsilon": float(epsilon), "components": int(keep)}
+    if groups is not None:
+        return {"mode": "auto", **choose_whitening_by_replicates(components, reference, target, groups, n_pc=n_pc,
+                                                                 seed=seed, null_rows=null_rows,
+                                                                 null_groups=null_groups)}
     if kb is None:
         eps, cap = WHITEN_FALLBACK
         return {"mode": "auto", "whiten_epsilon": eps, "components": max(1, int(round(cap * keep))),

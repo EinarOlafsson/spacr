@@ -1607,6 +1607,9 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # NEW SETTING, not a regrouping (item 1139g/h decision c, no schema row:
     # its default None demotes nothing): the clip cut of a seam rescue.
     "ops_rescue_max_clipped",
+    # NEW SETTING, not a regrouping (item 1173, settings version 1161): the
+    # criterion the automatic guide-level whitening epsilon is tuned on.
+    "ops_profile_guide_tvn_tuning",
     # NEW SETTINGS, not a regrouping (item 1181, settings version 1158): the
     # clipped fraction that flags a rescue rescue_biased, and whether biased
     # rescues go into the profiles (off; files stamped before keep them).

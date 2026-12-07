@@ -1236,6 +1236,7 @@ SETTING_API_TARGETS = {
     'ops_profile_gene_universe': ('spacr.gene_measurement_compare', 'power_profile_rows', True),
     'ops_profile_generic_axes': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_profile_guide_tvn': ('spacr.ops_tvn', 'guide_tvn_options', True),
+    'ops_profile_guide_tvn_tuning': ('spacr.ops_tvn', 'guide_tvn_options', True),
     'ops_profile_guide_tvn_whiten_epsilon': ('spacr.ops_tvn', 'guide_tvn_options', True),
     'ops_profile_impute': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_profile_include_biased_rescues': ('spacr.ops_tvn', 'profile_rescue_keep', True),

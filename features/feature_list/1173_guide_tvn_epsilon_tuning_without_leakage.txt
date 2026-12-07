@@ -1,0 +1,131 @@
+================================================================================
+ITEM 1173: GUIDE-LEVEL TVN EPSILON 'AUTO' NO LONGER TUNES ON THE SCORING PAIRS
+================================================================================
+
+Lifecycle: new
+Status:    IMPLEMENTED 2026-12-06 on branch ws-1173 (from origin/nightly 24df22fd45); not pushed.
+           spacr/ops_cluster_search.py, spacr/ops_tvn.py, spacr/ops_settings.py,
+           spacr/settings.py, tests/test_guide_tvn_tuning_leakage_1173.py.
+Requested: 2026-12-06 (maintainer, P2, evaluation leakage).
+Owner:     WS lane ws-1173.
+Related:   1141b (automatic whitening of the cluster search), 1141d (guide-level
+           TVN), 1166 (profile recipe), 1189 (schema 1160).
+
+--------------------------------------------------------------------------------
+WHY
+--------------------------------------------------------------------------------
+
+ops_profile_guide_tvn_whiten_epsilon 'auto' chose the guide-level whitening
+epsilon and component cap on the CORUM and STRING pairs of the targeting genes
+(spacr.ops_cluster_search.choose_whitening). The profile metrics
+(spacr.ops_reference.evaluate_gene_profiles: recall, pair AUROC, co-clustering)
+then score the same profiles on the same pairs. That is evaluation leakage: the
+reported numbers are optimistically biased by the choice.
+
+--------------------------------------------------------------------------------
+CRITERION CHOSEN: (a) LABEL-FREE GUIDE REPLICATES
+--------------------------------------------------------------------------------
+
+New setting ops_profile_guide_tvn_tuning, default 'guide_replicates':
+spacr.ops_cluster_search.choose_whitening_by_replicates scores every candidate
+(the same grid: whiten_epsilon 0, 0.3, 1, 3, 10 x component caps 1, 0.5, 0.2,
+0.1) by the AUROC of the cosine similarity of same-gene guide pairs over pairs
+of a guide with a random guide of another gene (replicate_test; each end of a
+replicate pair gets one decoy, so every guide is as often in a decoy as in a
+replicate pair). The selection rule is unchanged and shared
+(_grid_choice): the least regularised candidate whose AUROC reaches the lower
+end of the bootstrap 95 % interval of the best. No known biology is read.
+
+Why (a) rather than (b), a held-out split of pairs:
+- What whitening epsilon controls is noise amplification on axes the controls
+  barely vary on. Guide-to-guide agreement of the same gene measures exactly
+  that signal-to-noise, with no annotation; it is the replicate-retrieval /
+  phenotypic-consistency criterion of image-based profiling (copairs mAP of
+  guides of one gene), not a biology claim.
+- (b) halves the pairs available to the metrics and still couples the choice to
+  the reference (CORUM/STRING pairs of held-in genes correlate with held-out
+  ones through shared complexes); every reported number would need a split
+  annotation.
+- On the planted case below the label-free choice gives the same pair recovery
+  as the (leaky) known-pairs choice, so nothing is lost.
+Limit: a guide-consistency metric computed on the same profiles is then tuned
+on (none of the scored metrics of evaluate_gene_profiles is one).
+
+Controls recorded with the choice: shuffled guides (about 0.5), the unwhitened
+components, the unregularised candidate, and the non-targeting pseudo-gene null
+(control guides grouped into NTpseudo genes; NaN with the 'barcode' NT recipe).
+Fewer than 20 same-gene guide pairs: the cell-level default (epsilon 3, every
+component) with the reason.
+
+--------------------------------------------------------------------------------
+BUILT
+--------------------------------------------------------------------------------
+
+- spacr.ops_cluster_search: _grid_choice (the one grid + selection rule,
+  shared by both criteria), _shuffled_auroc, replicate_test,
+  choose_whitening_by_replicates; resolve_whitening takes groups (and the null
+  rows) and then uses the replicate criterion. choose_whitening is unchanged in
+  result (bit-identical grid; it calls _grid_choice with fresh=False).
+- spacr.ops_tvn: GUIDE_TVN_CRITERIA, GUIDE_TVN_LEAKAGE_WARNING,
+  guide_tvn_criterion; guide_tvn_options reads ops_profile_guide_tvn_tuning and
+  builds the known-biology loader only for 'known_pairs' with 'auto';
+  _guide_level_tvn branches on the criterion.
+- Run output: info["guide_tvn"] (runtime.json of the profile run) records
+  criterion ('guide_replicates', 'known_pairs' or 'fixed'), whiten_epsilon,
+  components, uses_scoring_references, the grid, rule, controls, best and the
+  pair counts; 'known_pairs' also records the warning. A log line names the
+  criterion and value.
+- Refusal/warning: 'known_pairs' with 'auto' (the scoring references as the
+  tuning set) raises a UserWarning and logs it; any other value (a reference
+  name such as CORUM, a pair file) is refused with a ValueError. A numeric
+  epsilon is used as given, criterion 'fixed', unchanged.
+- Settings schema row 1161 = {ops_profile_guide_tvn_tuning: 'known_pairs'}:
+  files stamped before choose the epsilon they chose (with the warning).
+- Tooltips: the new setting; the epsilon tooltip no longer says it is tuned on
+  CORUM/STRING.
+
+--------------------------------------------------------------------------------
+FOUND ON THE WAY (NOT FIXED HERE; NEEDS ITS OWN ITEM)
+--------------------------------------------------------------------------------
+
+spacr.ops_cluster_search._whiten at whiten_epsilon 0 scales its input IN PLACE
+(spacr.ops_tvn._row_scaler: StandardScaler(copy=False).transform when epsilon
+<= 0). choose_whitening tries epsilon 0 first, so every later candidate (0.3 to
+10) is whitened from components already standardised on the controls, where a
+positive epsilon no longer shrinks the quiet axes; the caller's array is also
+changed (in build_inputs the 'pca99' input and map inputs of the cluster
+search are the control-standardised PCA, not the PCA). On the planted case the
+old auto therefore picked epsilon 0 in 10 of 10 seeds. The new replicate path
+whitens a copy per candidate (fresh=True). The known-pairs path keeps the
+in-place behaviour so old stamps reproduce; the cluster search
+(ops_cluster_search_whiten_epsilon 'auto') still has it and needs a schema row
+of its own to fix.
+
+--------------------------------------------------------------------------------
+SYNTHETIC CASE (MEASURED)
+--------------------------------------------------------------------------------
+
+12 planted complexes x 6 genes x 4 guides, 20 dims, 60 control guides; 8 axes
+on which controls vary 0.05 but targeting guides carry 0.6 noise; 'guide'
+aggregation; metric = AUROC of all planted gene pairs over degree-matched
+decoys (and of held-out genes). Seeds 0 to 9:
+  old auto (known_pairs, in place):  epsilon 0 in 10/10   AUROC 0.530 (held-out 0.540)
+  known_pairs on a fresh copy:       epsilon 0.3 to 10    AUROC 0.972 (held-out 0.974)
+  new auto (guide_replicates):       epsilon 0.3 to 3     AUROC 0.974 (held-out 0.977)
+  fixed 3:                                                AUROC about 0.98
+The new criterion matches the leaky one on recovery without reading a pair.
+
+--------------------------------------------------------------------------------
+ACCEPTANCE
+--------------------------------------------------------------------------------
+
+tests/test_guide_tvn_tuning_leakage_1173.py: auto never reads the scoring sets
+(build_known_biology, choose_whitening, _known_pairs, _pair_test and every
+ops_reference load_/read_ function patched to fail); planted case picks
+epsilon > 0, replicate AUROC > 0.8 > unregularised, pair AUROC > 0.9 against
+< 0.7 at epsilon 0; the replicate choice leaves its input untouched; too few
+replicates fall back; an old stamp (1160) gets 'known_pairs', warns and
+reproduces choose_whitening's value, grid and profiles; 'known_pairs' warns,
+reference names are refused; a fixed epsilon is unchanged and recorded.
+tests/test_ops_brieflow_aggregate_1141c.py: the known-pairs tests name their
+criterion.
