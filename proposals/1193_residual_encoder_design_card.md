@@ -1,8 +1,9 @@
 # Item 1193: a residual encoder that learns only what the engineered features miss
 
-Design card for sign-off. A document only: no model code, no GPU (graphics
-processing unit) training until the maintainer signs the open decisions in
-section 9.
+Design card, SIGNED by the maintainer on 2026-12-07 with one change: plate
+B (LaC024B) is the training plate, one well of it (decision 7 replaced, see
+section 9). No GPU (graphics processing unit) training until the plate B
+well arrives on the WS (data spec: `proposals/1193_data_spec.md`).
 
 Requested by the maintainer on 2026-12-07: build a spaCR image model that
 captures ONLY the image variance the engineered (CellProfiler-style) features
@@ -10,7 +11,9 @@ miss. It replaces retraining the earlier "V1" model, which (1) used gene labels
 in training, so gene identity leaked into the gene-level evaluation, and (2)
 largely repeated what the engineered features already measure.
 
-Status: design, nothing built. Checked against nightly 0cefea9073.
+Status: signed 2026-12-07; code and CPU tests on synthetic data in progress
+(branch ws-1193b); GPU pilot waits for the data. Checked against nightly
+0cefea9073.
 
 Terms used throughout:
 
@@ -124,7 +127,8 @@ Parameter counts (measured by building the modules on the CPU, nightly
 | tiny | 5.40 M | 1.85 M | 2.76 M | 384 |
 | small | 21.42 M | 1.89 M | 3.15 M | 768 |
 
-**Size against data.** Training plates hold an estimated 50-60 M segmented
+**Size against data.** (Written before the signature; round 1 now trains on
+one plate B well, about 1.3 M cells, which is the pilot size below.) Training plates would hold an estimated 50-60 M segmented
 cells (section 5). At 96 x 96 x 4 that is 50 M x 36,864 = 1.8 x 10^12 pixels and
 50 M x 256 = 1.3 x 10^10 patch tokens: about ten times the pixels of ImageNet
 (1.28 M images x 224 x 224 x 3 = 1.9 x 10^11), on which MAE trains models of 86 M
@@ -184,7 +188,7 @@ training or any training statistic.
 
 Knobs are settled by label-free criteria on the (c) arm first; the references
 are only used to choose between arms. Label-free criteria: reconstruction loss
-on held-out wells of the training plates, residual share, and plate
+on held-out fields of the training well (section 6), residual share, and plate
 prediction from z (lower is better).
 
 | Choice | Default | Alternatives | Why it matters for the residual | Pilot decides by |
@@ -198,7 +202,7 @@ prediction from z (lower is better).
 | Target normalisation | per-patch (current `ChannelMAE`) | raw | per-patch normalisation removes patch brightness and contrast and leaves texture and shape, which suits a residual model | (c) both: residual share |
 | Mask ratio | 0.75 (+ whole channel p 0.5) | 0.9 | higher is cheaper and forces more global content into z | (c) both: held-out loss and residual share |
 | Bottleneck k | 64 | 32, 128 | a narrow z cannot hold copies of 2,701 features plus the residual | (a) at 32 / 64 / 128: residual share vs reconstruction gain over shuffled-(a) |
-| Feature conditioning input | all 2,701 features, robust z per plate (median and MAD, the median absolute deviation, over all cells), clipped at +/- 10, missing = 0 plus a missing flag | the same reduced to 256 PCs fitted on training plates | raw features carry noise the decoder can overfit to | (a) both: loss gap between (a) and shuffled-(a) |
+| Feature conditioning input | ALL cleaned features (2,701 on plate A; signed 2026-12-07), robust z per plate (median and MAD, the median absolute deviation, over all cells), clipped at +/- 10, missing = 0 plus a missing flag | the same through the per-block PCA keeping 99 % of the variance, fitted once on the training well (a linear map over all columns, never a subset) | raw features carry noise the decoder can overfit to | (a) both: loss gap between (a) and shuffled-(a) |
 | Nuisance conditioning (plate, well, field position, distance to field edge) | ON in (a) | off | if the decoder is told where a cell sat, z need not encode illumination or position | (a) on vs off: plate prediction from z |
 | Crop size | 96 px (`ops_crop_size` default) | 128 px (`crop_window` default of embedding profiles) | too small cuts off cytoplasm; too large adds neighbours | label-free: share of cells whose mask touches the crop edge (mask flag) on a 10,000-cell sample |
 | Neighbours | masked crops (own cell only, `embedding_masked`) | unmasked | unmasked lets z learn local density, which is both biology and a plate artefact | (c) both: plate prediction and residual share |
@@ -208,9 +212,29 @@ prediction from z (lower is better).
 ## 5. Data
 
 Round 1 is Funk et al. 2022 screen A only. Plate A (`20200202_6W-LaC024A`) is
-held out entirely, for evaluation. Training uses the other Funk plates.
-ParaScape data is round 2, after the objective is chosen. Plate B is being
-produced on Home; its availability for evaluation is pending.
+held out entirely, for evaluation. **Signed 2026-12-07: training uses ONE
+well of plate B (LaC024B, well A2), already processed on Home.** Home cuts its
+crops with the public crop cutter (`spacr.crops.cut_project_crops`, item
+1187c) and exports the per-cell feature rows (ALL cleaned features) and a
+separate evaluation key file; they come to the WS by SSD (about 110-125 GB).
+The exact files are in `proposals/1193_data_spec.md`. The other Funk plates
+are not used in round 1. ParaScape data is round 2, after the objective is
+chosen.
+
+**Features: ALL of them (signed 2026-12-07).** Everywhere the engineered
+features enter (decoder conditioning of arm (a), the HSIC penalty of arm (b),
+the CCA and HSIC evaluation and the features-alone baseline), they are the
+full per-cell set after spaCR's standard clean
+(`spacr.ops_tvn.clean_cell_features`, rule `s13c`, missing share below 0.05,
+median fill, constant columns dropped; 2,701 columns on plate A in the s48
+parity check). No hand-picked or pre-reduced subset. Where (a) or (b) need a
+compact input for compute, it is a fitted linear map over ALL columns: the
+per-block PCA keeping 99 % of the variance
+(`spacr.residual_encoder.FeaturePreprocessor`), whose kept variance is
+reported with every run.
+
+The table below is the state before the signature (no Funk training data on
+the WS); it is kept for the record.
 
 **Where the pixels are (checked 2026-12-07).**
 
@@ -243,7 +267,7 @@ on the WS. See decision 2.
 | Plate A, all-genes profile | 2,211,265 cells x 2,701 features, 1,213 PCs | ledger, Home run |
 | Plate A well A1 (Home) | 981,160 barcode calls | Home A1 reference, as recorded on the WS |
 | Training pool, seven plates | about 50-60 M segmented cells (7 plates x 6 wells x 1.2-1.45 M) | estimate |
-| Pilot well | about 1.3-1.4 M cells | estimate from the per-well counts above |
+| Pilot (training) well, LaC024B A2 | 864,236 genotyped cells, 0 missing tiles (Home); about 1.3 M owned cells expected, all used (training is label-free) | Home record; estimate |
 | Crop store size | 96 x 96 x 4 x 2 bytes = 73.7 KB per cell; 1.3 M cells = 96 GB; plate A 2.2 M cells = 163 GB, before compression | arithmetic |
 | Feature rows | 2,701 x 4 bytes = 10.8 KB per cell; 1.3 M cells = 14 GB | arithmetic |
 
@@ -252,12 +276,24 @@ crops sit on the WS scratch disk mnt2 (2.7 TB free), not on the NAS.
 
 ## 6. Pilot
 
-**Subset.** One whole well of a training plate, plate-A-A1-like in size:
-LaC024F well A2 (1,412,559 nuclei and a library-exact barcode rate of 0.72 on the WS run), all
-cells, genotype not read. A second well from another plate (LaC025A A2,
-estimate 1.3 M cells) is used only for the held-out-plate and
-plate-prediction controls, never for training. Evaluation: plate A, the
-profile 1167f scores.
+**Subset (signed 2026-12-07).** One whole well of plate B, LaC024B A2 (every
+owned cell, genotype not read). The LaC025A A2 control well of the unsigned
+draft is dropped and no second plate B well is cut (recommendation below).
+Evaluation: plate A, the profile 1167f scores.
+
+**Controls without a second well.** The label-free checkpoint and knob
+comparisons ("held-out wells of the training plates", sections 3 and 4) use
+held-out FIELDS of A2: 5 % of the fields, chosen by a hash of (plate, well,
+site), never read in training. The held-out-plate check is plate A (training
+on B, embedding A is out-of-plate by design). Plate prediction from z is
+plate A versus plate B cells, beside the same prediction from the features.
+With one training well, plate and well are constant in training, so the
+nuisance conditioning of arm (a) carries field position, distance to the
+field edge and focus. A second plate B well would add a well-to-well
+transfer check, but plate A already tests the stronger plate-to-plate
+transfer, and it would cost another 110 GB cut on Home; it is added only if
+the plate prediction or nuisance controls (section 8) show well-level
+signal in z.
 
 **Arms and runs.** (a), (b), (c) at two seeds each; one shuffled-feature (a);
 the random-weights twin (no training); the knob screen of section 4 as short
@@ -298,7 +334,7 @@ loading, masking). Budget per pilot run: 20 M samples, about 15 passes over
 
 Pilot total: (a), (b), (c) x 2 seeds = 6 x 3.3 = 20 h; shuffled-(a) 3.3 h; knob
 screen 5 runs x 5 M samples = 5 x 0.8 = 4 h; inference of 9 models on plate A
-and the control well 9 x 0.2 = 1.8 h. **About 29 GPU-hours, 1.2 days**; double it
+(and the held-out fields of A2) 9 x 0.2 = 1.8 h. **About 29 GPU-hours, 1.2 days**; double it
 if training reaches only 30 % of the forward rate. A later round-1 run with
 ViT-small on 200 M samples: cost per sample 65 x 3 + 103 = 298 units, 1,055
 samples/s, 53 h. All WS GPU jobs go through sched; the Home GPU stays reserved
@@ -337,8 +373,8 @@ for plates and 1167f.
 |---|---|---|
 | Random-weights twin (same architecture, untrained, same readout) | how much of D comes from extra dimensions and raw pixel statistics rather than learning | twin D within the CI of the trained arm |
 | Shuffled-feature conditioning (arm a trained with feature rows permuted across cells) | whether the decoder uses the features at all | same reconstruction loss and same residual share as real (a): conditioning is idle and (a) is (c) |
-| Plate and batch prediction from z (logistic regression, cross-fitted, 7 training plates + plate A; also well, and field position) compared with the same prediction from the features | whether the "residual" is plate, illumination or position signal | z predicts plate clearly better than the features do AND D disappears after per-plate centring of z |
-| Held-out-plate check (train on one plate, embed another; train-plate vs other-plate reconstruction loss; D on plate A is out-of-plate by design) | whether z transfers beyond the plates it saw | D present on the training plate, absent on plate A |
+| Plate and batch prediction from z (logistic regression, cross-fitted, plate B training well + plate A; also field position) compared with the same prediction from the features | whether the "residual" is plate, illumination or position signal | z predicts plate clearly better than the features do AND D disappears after per-plate centring of z |
+| Held-out-plate check (train on plate B A2, embed plate A; held-out-field vs plate A reconstruction loss; D on plate A is out-of-plate by design) | whether z transfers beyond the plates it saw | D present on the training plate, absent on plate A |
 | Nuisance regression: R² of z from focus, field position, distance to field edge, local cell density | focus or vignetting learned as residual | a large nuisance R² together with a D that vanishes when those directions are projected out |
 | Added-dimension null (gene rows of the embedding permuted) | gain from any extra columns | observed D inside the null |
 | Seed-to-seed spread (2 seeds per arm) | training noise | arm differences smaller than the seed spread |
@@ -349,26 +385,30 @@ themselves); the pilot well being atypical (the second well and plate A guard
 against it); the decoder learning to ignore z when the features explain most
 pixels (watch the gap between (a) and a decoder with z set to zero).
 
-## 9. Open decisions for Einar
+## 9. Decisions (signed by Einar, 2026-12-07)
 
-1. **Base objective of all arms.** Recommended: the global-bottleneck
+1. **Base objective of all arms.** SIGNED 2026-12-07: the global-bottleneck
    autoencoder for (a), (b) and (c), so arms differ in one thing; DINO only in
    round 2. Alternative: standard `ChannelMAE` for (c) as the literature
    baseline.
-2. **Where the pilot data comes from.** Recommended: Home cuts the pilot well
-   (LaC024F A2), the control well (LaC025A A2) and plate A crops plus feature
-   rows with the public crop cutter (item 1187) and sends them by SSD (about
-   300 GB). Alternative: the WS re-downloads two wells from S-BIAD394 (about
-   15 h) and runs the OPS phenotype stage here.
-3. **Model size.** Recommended: ViT-tiny for the pilot, small only after a
+2. **Where the pilot data comes from.** SIGNED 2026-12-07, CHANGED: Home cuts
+   ONE well of plate B (LaC024B A2) with the public crop cutter (item 1187c),
+   exports its feature rows (ALL cleaned features) and a separate evaluation
+   key file, and sends them by SSD (about 110-125 GB;
+   `proposals/1193_data_spec.md`). The LaC024F A2 / LaC025A A2 plan is
+   withdrawn; the LaC025A control well is dropped (section 6).
+3. **Model size.** SIGNED 2026-12-07: ViT-tiny for the pilot, small only after a
    tiny-versus-small check on SELECT.
-4. **Joining features and embedding into one profile.** Recommended: each
+4. **Joining features and embedding into one profile.** SIGNED 2026-12-07: each
    block PCA 99 % on its own, scaled to equal total variance, weight fixed
    before the pilot (no tuning on references). Alternative: one PCA over the
    joined columns.
-5. **Nuisance conditioning in (a).** Recommended: yes (plate, well, field
+5. **Nuisance conditioning in (a).** SIGNED 2026-12-07: yes (plate, well, field
    position, distance to field edge); these are not perturbation identities.
-6. **Pilot budget.** Recommended: about 29 WS GPU-hours, two seeds per arm,
+6. **Pilot budget.** SIGNED 2026-12-07: about 29 WS GPU-hours, two seeds per arm,
    re-estimated after the first 1,000 timed steps.
-7. **When plate B is ready.** Recommended: add it as a second held-out
-   evaluation plate, never as training.
+7. **Plate B.** REPLACED 2026-12-07: plate B is TRAINING (one well, A2), not
+   a second held-out plate. Plate A stays the only held-out evaluation plate.
+8. **Features.** SIGNED 2026-12-07: ALL engineered features after spaCR's
+   standard clean, everywhere they enter (section 5); a compact input is
+   only ever a fitted linear map over all columns (per-block PCA 99 %).
