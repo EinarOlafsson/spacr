@@ -230,7 +230,7 @@ median fill, constant columns dropped; 2,701 columns on plate A in the s48
 parity check). No hand-picked or pre-reduced subset. Where (a) or (b) need a
 compact input for compute, it is a fitted linear map over ALL columns: the
 per-block PCA keeping 99 % of the variance
-(`spacr.residual_encoder.FeaturePreprocessor`), whose kept variance is
+(`spacr.architecture_training.FeaturePreprocessor`), whose kept variance is
 reported with every run.
 
 The table below is the state before the signature (no Funk training data on

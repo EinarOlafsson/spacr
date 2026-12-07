@@ -458,6 +458,7 @@ def _encoded_channels(available: int, spec: EmbeddingSpec) -> Tuple[int, ...]:
         spec.backbone in ("subcell_rybg", "cell_dino")
         or spec.backbone in _SUBCELL_VARIANTS
         or spec.backbone.startswith(_DINO_PREFIX)
+        or spec.backbone.startswith(_SPACR_VIT_PREFIX)
         or (spec.backbone in _FOUNDATION_MODELS
             and _FOUNDATION_MODELS[spec.backbone]["in_channels"] is None))
     if (spec.channel_policy == CHANNEL_PROJECT and len(channels) > 3
@@ -1719,14 +1720,15 @@ def _loaded_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.ndarray]:
     whatever the batch size. The last encoder loaded is kept, with its
     weights on its device, until a call asks for a different one. The key
     is the spec without its channel scale (the encoder does not use it), the
-    resolved device, the loader that built it and, for a ``dino:``
-    checkpoint, the file's size and modification time.
+    resolved device, the loader that built it and, for a ``dino:`` or
+    ``spacr_vit:`` checkpoint, the file's size and modification time.
     """
     device = str(_embedding_device(spec.device))
     stamp = None
-    if spec.backbone.startswith(_DINO_PREFIX):
+    prefix = next((p for p in _CHECKPOINT_PREFIXES if spec.backbone.startswith(p)), None)
+    if prefix is not None:
         try:
-            found = os.stat(spec.backbone[len(_DINO_PREFIX):])
+            found = os.stat(spec.backbone[len(prefix):])
             stamp = (found.st_size, found.st_mtime_ns)
         except OSError:
             stamp = None
@@ -2135,10 +2137,13 @@ def _foundation_names() -> Tuple[str, ...]:
 
 
 def _backbone_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.ndarray]:
-    """The encoder ``spec.backbone`` names: a DINO checkpoint, a foundation
-    model or a timm backbone."""
+    """The encoder ``spec.backbone`` names: a DINO checkpoint, a spaCR
+    channel-ViT checkpoint (item 1193), a foundation model or a timm
+    backbone."""
     if spec.backbone.startswith(_DINO_PREFIX):
         return _dino_encoder(spec)
+    if spec.backbone.startswith(_SPACR_VIT_PREFIX):
+        return _spacr_vit_encoder(spec)
     if spec.backbone in _FOUNDATION_MODELS or spec.backbone in _SUBCELL_VARIANTS:
         return _foundation_encoder(spec)
     return _timm_encoder(spec)
@@ -2706,6 +2711,13 @@ def _retrieval_scorecard(features: Any, labels: Mapping[Any, Any],
 
 
 _DINO_PREFIX = "dino:"
+
+#: Backbone prefix of a spaCR channel-ViT checkpoint (item 1193,
+#: :func:`spacr.architecture_training.save_spacr_vit_checkpoint`): ``"spacr_vit:" + path``.
+_SPACR_VIT_PREFIX = "spacr_vit:"
+
+#: The backbone prefixes that name a checkpoint file; :func:`_loaded_encoder` keys them by the file's stamp.
+_CHECKPOINT_PREFIXES = (_DINO_PREFIX, _SPACR_VIT_PREFIX)
 
 
 def _dino_planes(crops: Any, channel_policy: str,
@@ -3451,6 +3463,61 @@ def _dino_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.ndarray]:
         return model(chunk)
 
     run.in_channels = int(trained["in_chans"])
+    return run
+
+
+def _spacr_vit_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.ndarray]:
+    """The bottleneck ``z`` of a spaCR channel-ViT checkpoint (item 1193), as an encoder.
+
+    ``spec.backbone`` is ``"spacr_vit:"`` followed by the checkpoint's path
+    (:func:`spacr.architecture_training.save_spacr_vit_checkpoint`). The encoder
+    takes every stain the model was trained on in one pass (the projection
+    policy) as RAW intensities, and applies the training transform itself,
+    ``((x / scale).clip(0, 1.5) - 0.5) / 0.25`` with the checkpoint's
+    per-channel scale, so the spec must not normalise. Crops are resized to
+    the training size inside the model. Only pixels are needed: the
+    features fed the decoder in training, never the encoder.
+
+    :raises EmbeddingError: when the checkpoint is missing, the spec
+        normalises, or the policy is not the projection policy.
+    """
+    import torch
+
+    from .architecture_training import load_spacr_vit_checkpoint
+
+    path = spec.backbone[len(_SPACR_VIT_PREFIX):]
+    if not os.path.exists(path):
+        raise EmbeddingError(f"no spaCR channel-ViT checkpoint at {path}")
+    if spec.normalize:
+        raise EmbeddingError(
+            "a spacr_vit checkpoint scales intensities with its own training "
+            "scale; embed it with EmbeddingSpec(normalize=False)")
+    if spec.channel_policy != CHANNEL_PROJECT:
+        raise EmbeddingError(
+            "a spacr_vit checkpoint reads every stain in one pass; embed it "
+            "with the projection policy")
+    readout, config = load_spacr_vit_checkpoint(path)
+    stains = list(config["stains"])
+    device = _embedding_device(spec.device)
+    readout.to(device)
+    scale = torch.tensor(config["scale"], dtype=torch.float32,
+                         device=device).view(1, -1, 1, 1)
+
+    def run(stack: np.ndarray) -> np.ndarray:
+        """Encode ``(n, h, w, stains)`` raw crops in batches.
+
+        :param stack: float32 raw intensities, channels last.
+        :returns: ``(n, k)`` float32 bottleneck values.
+        """
+        return _encode_batches(stack, encode, batch_size=spec.batch_size,
+                               device=device, precision=spec.precision)
+
+    def encode(chunk):
+        """Apply the training transform to one batch and read out ``z``."""
+        chunk = ((chunk / scale).clamp(0, 1.5) - 0.5) / 0.25
+        return readout(chunk, stains)
+
+    run.in_channels = len(stains)
     return run
 
 

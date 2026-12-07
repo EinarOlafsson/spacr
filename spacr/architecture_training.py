@@ -26,17 +26,32 @@ a per-channel gain within 10%.
 
 ``spacr-run spacr_architectures`` and ``python -m
 spacr.architecture_training --settings file.csv`` run it headless.
+
+Item 1193, the residual encoder: a channel ViT that captures only the image
+variance the engineered features miss (:class:`spacr.channel_models.ResidualAE`,
+trained by :func:`pretrain_encoder` with ``method='residual_ae'``). Its leak
+guard (:data:`IDENTITY_PATTERNS`, :func:`load_training_frame`: no gene,
+guide, barcode, perturbation or control column reaches training, and the
+evaluation key file is never opened), the export Home runs
+(:func:`export_training_well`, tool ``tools/export_1193_training_well.py``,
+specified in ``proposals/1193_data_spec.md``), the feature preprocessor
+(:class:`FeaturePreprocessor`, per-block PCA keeping 99 %), the ``spacr_vit:``
+checkpoint (:func:`save_spacr_vit_checkpoint`) and the evaluation of how much
+of an embedding is new (:func:`residual_report`) are at the end of this module.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import math
 import os
+import re
+import shutil
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -56,8 +71,13 @@ APP_KEY = 'spacr_architectures'
 #: The training levels.
 TRAIN_LEVELS = ('well_set', 'cell')
 
-#: The self-supervised pre-training methods (``'none'`` trains from scratch).
+#: The self-supervised pre-training methods (``'none'`` trains from scratch). ``'residual_ae'`` is the
+#: global-bottleneck autoencoder of item 1193 (:class:`spacr.channel_models.ResidualAE`), run through
+#: :func:`pretrain_encoder` directly; the cell-classifier settings do not offer it.
 PRETRAIN_METHODS = ('none', 'mae', 'dino')
+
+#: Every method :func:`pretrain_encoder` runs.
+PRETRAIN_LOOP_METHODS = ('mae', 'dino', 'residual_ae')
 
 #: The columns of the cell-level ``summary.csv``, in order.
 CELL_SUMMARY_COLUMNS = ('arm', 'arch', 'pretrain', 'labels_per_class', 'shuffled', 'channels', 'n_train',
@@ -249,27 +269,41 @@ def fixed_channel_scale(crops: np.ndarray, rows: np.ndarray, sample: int = 2048,
 
 
 def prepare_batch(crops: np.ndarray, rows: np.ndarray, scale: np.ndarray, size: int, *,
-                  generator: Optional[torch.Generator] = None) -> torch.Tensor:
+                  generator: Optional[torch.Generator] = None, gain_jitter: bool = True,
+                  max_shift: int = 0) -> torch.Tensor:
     """Turn raw crops into model input, with augmentation when a generator is given.
 
     ``((x / scale).clip(0, 1.5) - 0.5) / 0.25``, bilinear resize to ``size``;
     with ``generator``, a random flip, a random 90-degree rotation (one per
-    batch) and a per-channel gain within 10% (per crop).
+    batch), a per-channel gain within 10% (per crop; off with
+    ``gain_jitter=False``, as the residual encoder of item 1193 trains) and,
+    with ``max_shift``, a translation of up to that many pixels per batch,
+    the uncovered border filled with zero intensity.
 
     :param crops: crops shaped ``(cells, channels, height, width)``.
     :param rows: the crops of the batch.
     :param scale: the per-channel scale (:func:`fixed_channel_scale`).
     :param size: output size.
     :param generator: torch generator of the augmentation; None for none.
+    :param gain_jitter: apply the per-channel gain.
+    :param max_shift: largest translation in pixels; 0 for none.
     :returns: the ``(len(rows), channels, size, size)`` float tensor.
     """
     x = torch.from_numpy(np.asarray(crops[np.asarray(rows)], np.float32))
-    x = x / torch.from_numpy(scale)[None, :, None, None]
+    x = x / torch.from_numpy(np.asarray(scale, np.float32))[None, :, None, None]
     if generator is not None:
         if bool(torch.rand(1, generator=generator) < 0.5):
             x = x.flip(-1)
         x = torch.rot90(x, int(torch.randint(0, 4, (1,), generator=generator)), (-2, -1))
-        x = x * (0.9 + 0.2 * torch.rand(x.shape[0], x.shape[1], 1, 1, generator=generator))
+        if gain_jitter:
+            x = x * (0.9 + 0.2 * torch.rand(x.shape[0], x.shape[1], 1, 1, generator=generator))
+        if max_shift > 0:
+            dy, dx = (int(v) for v in torch.randint(-int(max_shift), int(max_shift) + 1, (2,), generator=generator))
+            x = torch.roll(x, (dy, dx), (-2, -1))
+            if dy:
+                x[..., (slice(0, dy) if dy > 0 else slice(dy, None)), :] = 0
+            if dx:
+                x[..., (slice(0, dx) if dx > 0 else slice(dx, None))] = 0
     x = (x.clamp(0, 1.5) - 0.5) / 0.25
     if x.shape[-1] != size or x.shape[-2] != size:
         x = F.interpolate(x, size=(size, size), mode='bilinear', align_corners=False)
@@ -325,55 +359,98 @@ def _random_resized_crop(x: torch.Tensor, g: torch.Generator, lo: float = 0.6) -
 
 
 def pretrain_encoder(enc: SpacrChannelViT, crops: np.ndarray, rows: np.ndarray, scale: np.ndarray, *,
-                     method: str, epochs: int, batch: int = 64, mask_ratio: float = 0.75, lr: float = 1.5e-4,
-                     seed: int = 0, size: Optional[int] = None) -> List[float]:
+                     method: str, epochs: float, batch: int = 64, mask_ratio: float = 0.75, lr: float = 1.5e-4,
+                     seed: int = 0, size: Optional[int] = None, arm: str = 'plain', bottleneck: int = 64,
+                     features: Optional[np.ndarray] = None, nuisance: Optional[np.ndarray] = None,
+                     hsic_weight: float = 1.0, gain_jitter: Optional[bool] = None, max_shift: Optional[int] = None,
+                     trained: Optional[Dict[str, Any]] = None) -> List[float]:
     """Pre-train a channel ViT without labels, in place.
 
     MAE: the encoder's own channel dropout is off (the MAE masks whole
     stains itself). DINO: an EMA teacher (momentum 0.996 rising to 1 on a
     cosine) sees two random resized views; the student also drops stains.
-    AdamW with the reference learning rate scaled by ``batch / 256`` and
-    gradient clipping at 3.
+    ``'residual_ae'`` (item 1193): :class:`spacr.channel_models.ResidualAE`
+    with the arm ``arm`` (``'conditioned'``: the decoder is told
+    ``features`` and ``nuisance``; ``'hsic'``: the bottleneck is penalised
+    by its HSIC with ``features``; ``'plain'``), no gain jitter and a 4 px
+    translation by default (card section 4). ``features`` and ``nuisance``
+    are row-aligned with ``crops`` and carry no identity (they come through
+    :func:`spacr.architecture_training.load_training_frame` and
+    :class:`spacr.architecture_training.FeaturePreprocessor`). AdamW with the
+    reference learning rate scaled by ``batch / 256`` and gradient clipping
+    at 3.
 
     :param enc: the encoder; its weights are updated (DINO keeps the student's).
     :param crops: raw crops shaped ``(cells, channels, height, width)``.
     :param rows: the cells used (labels are never read).
     :param scale: the per-channel scale.
-    :param method: ``'mae'`` or ``'dino'``.
-    :param epochs: passes over ``rows``.
+    :param method: ``'mae'``, ``'dino'`` or ``'residual_ae'``.
+    :param epochs: passes over ``rows`` (a fraction runs part of one).
     :param batch: cells per step.
     :param mask_ratio: MAE masking ratio.
     :param lr: base learning rate for a batch of 256.
     :param seed: seed of the batches and the augmentation.
     :param size: input size; None uses the encoder's.
+    :param arm: the ``'residual_ae'`` arm, one of :data:`spacr.channel_models.RESIDUAL_ARMS`.
+    :param bottleneck: the ``'residual_ae'`` bottleneck width ``k``.
+    :param features: ``(cells, n)`` preprocessed engineered features, row-aligned with ``crops``.
+    :param nuisance: ``(cells, m)`` nuisance covariates, row-aligned with ``crops`` (arm ``'conditioned'``).
+    :param hsic_weight: weight of the HSIC penalty (arm ``'hsic'``).
+    :param gain_jitter: per-channel gain augmentation; None: on for MAE/DINO, off for ``'residual_ae'``.
+    :param max_shift: translation in pixels; None: 0 for MAE/DINO, 4 for ``'residual_ae'``.
+    :param trained: a dict that receives the trained ``model`` (for ``'residual_ae'`` its
+        ``model.readout`` is what :func:`spacr.architecture_training.save_spacr_vit_checkpoint` saves) and,
+        for ``'residual_ae'``, the per-step ``recon`` and ``hsic``.
     :returns: the loss of every step.
-    :raises ValueError: an unknown method.
+    :raises ValueError: an unknown method, or features of the wrong length.
     """
-    if method not in ('mae', 'dino'):
-        raise ValueError(f"pretrain_method={method!r} is not 'mae' or 'dino'")
+    if method not in PRETRAIN_LOOP_METHODS:
+        raise ValueError(f"pretrain_method={method!r} is not 'mae' or 'dino' (or 'residual_ae', item 1193)")
     size = int(size or enc.img)
+    residual = method == 'residual_ae'
+    gain_jitter = (not residual) if gain_jitter is None else bool(gain_jitter)
+    max_shift = (4 if residual else 0) if max_shift is None else int(max_shift)
+    feats = nz = None
     if method == 'mae':
         enc.channel_dropout = False
         model = ChannelMAE(enc, mask_ratio=mask_ratio)
+    elif residual:
+        from .channel_models import ResidualAE
+
+        for name, given in (('features', features), ('nuisance', nuisance)):
+            if given is not None and len(given) != len(crops):
+                raise ValueError(f"{name} has {len(given)} rows for {len(crops)} crops")
+        enc.channel_dropout = False
+        feats = None if features is None else torch.as_tensor(np.asarray(features, np.float32))
+        nz = None if nuisance is None or arm != 'conditioned' else torch.as_tensor(np.asarray(nuisance, np.float32))
+        model = ResidualAE(enc, arm, k=bottleneck, n_features=0 if feats is None else feats.shape[1],
+                           n_nuisance=0 if nz is None else nz.shape[1], mask_ratio=mask_ratio,
+                           hsic_weight=hsic_weight)
     else:
         teacher = SpacrChannelViT(stains=enc.stains, img=enc.img, patch=enc.patch, dim=enc.dim,
                                   depth=len(enc.blocks), heads=enc.blocks[0].heads, bag_of_channels=enc.boc)
         teacher.channel_dropout = False
         model = ChannelDINO(enc, teacher, out=1024)
     params = [p for p in model.parameters() if p.requires_grad]
-    opt = torch.optim.AdamW(params, lr=lr * batch / 256, betas=(0.9, 0.95 if method == 'mae' else 0.999),
+    opt = torch.optim.AdamW(params, lr=lr * batch / 256, betas=(0.9, 0.999 if method == 'dino' else 0.95),
                             weight_decay=0.05)
     steps = max(1, int(math.ceil(epochs * len(rows) / batch)))
     sc = cosine_schedule(opt, steps)
     rng = np.random.default_rng(seed)
     g = torch.Generator().manual_seed(seed)
     losses = []
+    parts: Dict[str, List[float]] = {'recon': [], 'hsic': []}
     model.train()
     for step in range(steps):
         b = rng.choice(rows, min(batch, len(rows)), replace=False)
-        x = prepare_batch(crops, b, scale, size, generator=g)
+        x = prepare_batch(crops, b, scale, size, generator=g, gain_jitter=gain_jitter, max_shift=max_shift)
         if method == 'mae':
             loss = model(x, enc.stains)
+        elif residual:
+            out = model(x, enc.stains, None if feats is None else feats[b], None if nz is None else nz[b])
+            loss = out['loss']
+            parts['recon'].append(float(out['recon']))
+            parts['hsic'].append(float(out['hsic']))
         else:
             loss = model(_random_resized_crop(x, g), _random_resized_crop(x, g), enc.stains)
         opt.zero_grad(set_to_none=True)
@@ -385,6 +462,10 @@ def pretrain_encoder(enc: SpacrChannelViT, crops: np.ndarray, rows: np.ndarray, 
             model.ema(1 - (1 - 0.996) * (math.cos(math.pi * step / steps) + 1) / 2)
         losses.append(float(loss.detach()))
     enc.channel_dropout = True
+    if trained is not None:
+        trained['model'] = model
+        if residual:
+            trained.update(parts)
     return losses
 
 
@@ -612,6 +693,830 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     result = run_spacr_architectures(load_settings_file(args.settings))
     logger.info('wrote %s in %.1f s', result['paths'][0], time.time() - t0)
     return 0 if len(result['summary']) else 1
+
+
+#: Column-name patterns of identity information (lower-cased names, ``re.search``): gene, guide,
+#: barcode and its read-out, perturbation, control or non-targeting status, and the crop-index columns
+#: that point at the sequencing call. No column matching one may enter training (item 1193 leak rule).
+IDENTITY_PATTERNS: Tuple[str, ...] = (
+    r"gene", r"guide", r"sgrna", r"barcode", r"perturb", r"control", r"nontarget",
+    r"^nt$", r"^nt_", r"_nt$", r"_nt_", r"mapped", r"library", r"^target", r"_target", r"^q_", r"peak",
+    r"umi", r"^reads?_", r"_reads?$", r"_reads?_", r"sequenc", r"sbs", r"fitness", r"essential",
+    r"^reason$", r"^object_id$", r"^ops_object_id$")
+
+_IDENTITY = re.compile("|".join(f"(?:{p})" for p in IDENTITY_PATTERNS))
+
+#: The folder of the evaluation keys in a delivery; training code never opens anything in it.
+EVAL_KEYS_FOLDER = "eval_keys"
+
+#: The evaluation key file's name.
+KEYS_FILE = "keys.parquet"
+
+#: The format tag of a ``spacr_vit:`` checkpoint.
+CHECKPOINT_FORMAT = "spacr_vit/1"
+
+
+class LeakError(ValueError):
+    """Identity information (gene, guide, barcode, control status) was about to reach training."""
+
+
+def identity_columns(columns: Iterable[Any]) -> List[str]:
+    """The columns whose names match :data:`IDENTITY_PATTERNS`, in the order given.
+
+    :param columns: column names.
+    :returns: the identity columns.
+    """
+    return [str(c) for c in columns if _IDENTITY.search(str(c).lower())]
+
+
+def _is_key_path(path: Any) -> bool:
+    """Whether ``path`` is, or lies in, the evaluation keys."""
+    parts = os.path.normpath(os.path.abspath(os.fspath(path))).split(os.sep)
+    return EVAL_KEYS_FOLDER in parts or parts[-1] == KEYS_FILE
+
+
+def load_training_frame(path: Any, columns: Optional[Sequence[str]] = None) -> pd.DataFrame:
+    """Read a training table (features or crop index) after checking it carries no identity.
+
+    THE reader of every table training uses (item 1193). It refuses the
+    evaluation key file and anything under :data:`EVAL_KEYS_FOLDER` before
+    opening it, and refuses a table whose schema holds a column matching
+    :data:`IDENTITY_PATTERNS`, before reading any row.
+
+    :param path: a Parquet file.
+    :param columns: the columns to read; None reads all.
+    :returns: the frame.
+    :raises LeakError: for the key file, or a table with an identity column.
+    """
+    if _is_key_path(path):
+        raise LeakError(f"{path} is the evaluation key file; training never opens it")
+    import pyarrow.parquet as pq
+
+    names = pq.ParquetFile(os.fspath(path)).schema_arrow.names
+    found = identity_columns(names)
+    if found:
+        raise LeakError(f"{path} holds identity columns {found[:10]}; training refuses it")
+    from .tabular import read_table_columns
+
+    return read_table_columns(os.fspath(path), list(columns) if columns is not None else list(names))
+
+
+def check_training_frame(frame: pd.DataFrame) -> pd.DataFrame:
+    """Refuse an in-memory training frame that holds an identity column.
+
+    :param frame: the frame.
+    :returns: the frame, unchanged.
+    :raises LeakError: when a column matches :data:`IDENTITY_PATTERNS`.
+    """
+    found = identity_columns(frame.columns)
+    if found:
+        raise LeakError(f"the training frame holds identity columns {found[:10]}")
+    return frame
+
+
+def held_out_fields(plate: Sequence[Any], well: Sequence[Any], site: Sequence[Any],
+                    share: float = 0.05) -> np.ndarray:
+    """The cells of the label-free hold-out fields: about ``share`` of the fields, chosen by hash.
+
+    Whole fields are held out (the card's checkpoint and knob comparisons,
+    section 6), by the stable hash spaCR samples cells with, so the same
+    fields are held out in every run.
+
+    :param plate: plate of each cell.
+    :param well: well of each cell.
+    :param site: field of each cell.
+    :param share: share of the fields held out.
+    :returns: booleans, True for a held-out cell.
+    """
+    from .ops_engine import _ph_hash_fraction
+
+    keys = pd.DataFrame({"p": np.asarray(plate).astype(str), "w": np.asarray(well).astype(str),
+                         "s": np.asarray(site).astype(int)})
+    fields = keys.drop_duplicates()
+    chosen = {(p, w, s) for p, w, s in fields.itertuples(index=False)
+              if _ph_hash_fraction(p, w, s, "1193_holdout") < share}
+    return np.array([(p, w, s) in chosen for p, w, s in keys.itertuples(index=False)], bool)
+
+
+def nuisance_matrix(frame: pd.DataFrame, field_height: float, field_width: float, *,
+                    y_column: str = "nucleus_centroid_y", x_column: str = "nucleus_centroid_x",
+                    focus_column: Optional[str] = None) -> np.ndarray:
+    """The nuisance covariates arm (a) conditions on: field position, distance to the field edge, focus.
+
+    No identity is read. Plate and well are constant within the one
+    training well, so they are not columns here.
+
+    :param frame: per-cell rows with the centroid columns (and ``focus_column``).
+    :param field_height: field height in pixels.
+    :param field_width: field width in pixels.
+    :param y_column: centroid row column.
+    :param x_column: centroid column column.
+    :param focus_column: a per-cell or per-field focus value; None leaves it out.
+    :returns: ``(n, 3)`` float32 (``y``, ``x`` in [-1, 1], edge distance as a share of the half field),
+        plus a robust-z focus column when given; gaps are 0.
+    """
+    check_training_frame(frame)
+    y = pd.to_numeric(frame[y_column], errors="coerce").to_numpy(np.float64)
+    x = pd.to_numeric(frame[x_column], errors="coerce").to_numpy(np.float64)
+    hy, hx = float(field_height) / 2, float(field_width) / 2
+    cols = [(y - hy) / hy, (x - hx) / hx,
+            np.minimum(np.minimum(y, 2 * hy - y) / hy, np.minimum(x, 2 * hx - x) / hx)]
+    if focus_column is not None:
+        from .sp_stats import robust_z_scores
+
+        f = pd.to_numeric(frame[focus_column], errors="coerce").to_numpy(np.float64)
+        cols.append(np.asarray(robust_z_scores(f, f[np.isfinite(f)]), np.float64))
+    out = np.stack(cols, 1)
+    return np.where(np.isfinite(out), out, 0.0).astype(np.float32)
+
+
+
+class FeaturePreprocessor:
+    """Per-block PCA keeping ``variance`` of each block, every block scaled to total variance 1.
+
+    The compact feature input of arms (a) and (b) and the joined profile of
+    decision 4 (item 1193, signed 2026-12-07): a fitted LINEAR map over ALL
+    columns, never a subset. Each block goes through
+    :class:`spacr.ops_reference._GeneEmbedding` (missing share below 5 %,
+    median fill, constant columns dropped, standardised, PCA keeping
+    ``variance``), then its components are divided by the square root of
+    their total variance, so every block weighs the same. Fitted once
+    (label-free: on all cells or a seeded sample of them), saved with
+    :meth:`save` and applied with :meth:`transform` without refitting.
+
+    :param variance: share of each block's variance kept.
+    :param seed: seed of the PCA and of the fitting sample.
+    """
+
+    def __init__(self, variance: float = 0.99, seed: int = 0):
+        """Hold the settings; :meth:`fit` builds the blocks."""
+        self.variance, self.seed = float(variance), int(seed)
+        self.blocks: Dict[str, Dict[str, Any]] = {}
+
+    def fit(self, values: Any, columns: Sequence[str], blocks: Optional[Mapping[str, Sequence[str]]] = None,
+            *, max_rows: Optional[int] = 200_000) -> "FeaturePreprocessor":
+        """Fit every block.
+
+        :param values: rows by ``columns`` (an array or memory map).
+        :param columns: the column names.
+        :param blocks: block name -> its columns; None makes one block ``'features'`` of all columns.
+        :param max_rows: fit on a seeded sample of at most this many rows; None fits on all.
+        :returns: self.
+        :raises LeakError: when a column is an identity column.
+        :raises ValueError: for a block column not in ``columns``.
+        """
+        from .ops_reference import _GeneEmbedding
+
+        columns = [str(c) for c in columns]
+        if identity_columns(columns):
+            raise LeakError(f"identity columns in the features: {identity_columns(columns)[:10]}")
+        blocks = {"features": columns} if blocks is None else {k: [str(c) for c in v] for k, v in blocks.items()}
+        where = {c: i for i, c in enumerate(columns)}
+        n = len(values)
+        rows = np.arange(n)
+        if max_rows is not None and n > max_rows:
+            rows = np.sort(np.random.default_rng(self.seed).choice(n, int(max_rows), replace=False))
+        self.blocks = {}
+        for name, cols in blocks.items():
+            missing = [c for c in cols if c not in where]
+            if missing:
+                raise ValueError(f"block {name!r} names columns not in the table: {missing[:10]}")
+            idx = np.array([where[c] for c in cols], int)
+            x = np.asarray(values[rows][:, idx], np.float64)
+            fitted = _GeneEmbedding(x, self.variance, self.seed)
+            total = float(fitted.rows.var(axis=0).sum())
+            self.blocks[name] = {
+                "columns": cols, "keep": fitted.keep, "fill": fitted.fill, "varying": fitted.varying,
+                "mean": fitted.mean, "spread": fitted.spread, "pca_mean": fitted.pca.mean_,
+                "components": fitted.pca.components_,
+                "variance_kept": float(np.sum(fitted.pca.explained_variance_ratio_)),
+                "scale": 1.0 / np.sqrt(total) if total > 0 else 1.0}
+        return self
+
+    @property
+    def width(self) -> int:
+        """Total output width: the kept components of every block."""
+        return int(sum(b["components"].shape[0] for b in self.blocks.values()))
+
+    def report(self) -> Dict[str, Dict[str, Any]]:
+        """Per block: columns in, components kept and the share of variance kept."""
+        return {k: {"columns": len(b["columns"]), "components": int(b["components"].shape[0]),
+                    "variance_kept": b["variance_kept"]} for k, b in self.blocks.items()}
+
+    def transform(self, frame_or_values: Any, columns: Optional[Sequence[str]] = None) -> np.ndarray:
+        """Rows in the fitted space, blocks side by side, float32.
+
+        :param frame_or_values: a DataFrame holding every block's columns, or an array with ``columns``.
+        :param columns: the array's column names.
+        :returns: ``(n, width)``.
+        """
+        if isinstance(frame_or_values, pd.DataFrame):
+            frame = frame_or_values
+
+            def block_values(cols):
+                return frame[cols].to_numpy(np.float64)
+        else:
+            where = {str(c): i for i, c in enumerate(columns or [])}
+            arr = frame_or_values
+
+            def block_values(cols):
+                return np.asarray(arr, np.float64)[:, [where[c] for c in cols]]
+        out = []
+        for b in self.blocks.values():
+            x = block_values(b["columns"])[:, b["keep"]]
+            x = np.where(np.isfinite(x), x, b["fill"])
+            x = (x[:, b["varying"]] - b["mean"]) / b["spread"]
+            out.append((x - b["pca_mean"]) @ b["components"].T * b["scale"])
+        return np.concatenate(out, 1).astype(np.float32)
+
+    def save(self, path: Any) -> str:
+        """Write the fitted blocks to ``path`` (``.npz``).
+
+        :param path: the file to write.
+        :returns: the path.
+        """
+        arrays: Dict[str, Any] = {}
+        meta = {"variance": self.variance, "seed": self.seed, "blocks": []}
+        for i, (name, b) in enumerate(self.blocks.items()):
+            meta["blocks"].append({"name": name, "columns": b["columns"], "variance_kept": b["variance_kept"],
+                                   "scale": float(b["scale"])})
+            for key in ("keep", "fill", "varying", "mean", "spread", "pca_mean", "components"):
+                arrays[f"b{i}_{key}"] = np.asarray(b[key])
+        arrays["meta"] = np.frombuffer(json.dumps(meta).encode(), np.uint8)
+        path = os.fspath(path)
+        with open(path, "wb") as handle:
+            np.savez(handle, **arrays)
+        return path
+
+    @classmethod
+    def load(cls, path: Any) -> "FeaturePreprocessor":
+        """A preprocessor written by :meth:`save`.
+
+        :param path: the ``.npz`` file.
+        :returns: the preprocessor, ready to transform.
+        """
+        with np.load(os.fspath(path), allow_pickle=False) as data:
+            meta = json.loads(bytes(data["meta"]).decode())
+            out = cls(meta["variance"], meta["seed"])
+            for i, b in enumerate(meta["blocks"]):
+                out.blocks[b["name"]] = {
+                    "columns": b["columns"], "variance_kept": b["variance_kept"], "scale": b["scale"],
+                    **{k: data[f"b{i}_{k}"] for k in ("keep", "fill", "varying", "mean", "spread",
+                                                       "pca_mean", "components")}}
+        return out
+
+
+
+def save_spacr_vit_checkpoint(path: Any, readout: Any, scale: Sequence[float], *,
+                              extra: Optional[Mapping[str, Any]] = None) -> str:
+    """Save a trained readout (:class:`spacr.channel_models.SpacrViTReadout`) for ``spacr_vit:`` embedding.
+
+    :param path: the ``.pt`` file.
+    :param readout: the encoder and its bottleneck projection.
+    :param scale: the per-channel intensity scale the model was trained with
+        (``((x / scale).clip(0, 1.5) - 0.5) / 0.25`` is applied on embedding).
+    :param extra: anything else to record (arm, seed, steps).
+    :returns: the path.
+    """
+    import torch
+
+    enc = readout.enc
+    config = {"format": CHECKPOINT_FORMAT, "stains": list(enc.stains), "img": int(enc.img),
+              "patch": int(enc.patch), "dim": int(enc.dim), "depth": len(enc.blocks),
+              "heads": int(enc.blocks[0].heads), "bag_of_channels": bool(enc.boc), "k": int(readout.k),
+              "scale": [float(s) for s in scale], "extra": dict(extra or {})}
+    torch.save({"config": config, "state": readout.state_dict()}, os.fspath(path))
+    return os.fspath(path)
+
+
+def load_spacr_vit_checkpoint(path: Any) -> Tuple[Any, Dict[str, Any]]:
+    """The readout and config of a :func:`save_spacr_vit_checkpoint` file, on the CPU, in eval mode.
+
+    :param path: the ``.pt`` file.
+    :returns: ``(readout, config)``.
+    :raises ValueError: for a file of another format.
+    """
+    import torch
+
+    from .channel_models import SpacrChannelViT, SpacrViTReadout
+
+    saved = torch.load(os.fspath(path), map_location="cpu", weights_only=False)
+    config = saved.get("config") or {}
+    if config.get("format") != CHECKPOINT_FORMAT:
+        raise ValueError(f"{path} is not a {CHECKPOINT_FORMAT} checkpoint")
+    enc = SpacrChannelViT(stains=config["stains"], img=config["img"], patch=config["patch"],
+                          dim=config["dim"], depth=config["depth"], heads=config["heads"],
+                          channel_dropout=False, bag_of_channels=config["bag_of_channels"])
+    readout = SpacrViTReadout(enc, config["k"])
+    readout.load_state_dict(saved["state"])
+    readout.eval()
+    return readout, config
+
+
+
+def _folds(groups: Optional[Sequence[Any]], n: int, k: int = 5, seed: int = 0) -> List[np.ndarray]:
+    """Test-row index sets: one per group, or ``k`` seeded folds when there are no groups."""
+    if groups is not None:
+        g = np.asarray(groups).astype(str)
+        return [np.flatnonzero(g == v) for v in np.unique(g)]
+    order = np.random.default_rng(seed).permutation(n)
+    return [np.sort(part) for part in np.array_split(order, k)]
+
+
+def _standardised(train: np.ndarray, *others: np.ndarray) -> List[np.ndarray]:
+    """Centre and scale by the training rows' mean and SD (constant columns kept at scale 1)."""
+    from .ops_tvn import _column_mean_sd
+
+    mean, sd = _column_mean_sd(train, zero_sd="keep")
+    sd = np.where(sd > 0, sd, 1.0)
+    return [(np.asarray(a, np.float64) - mean) / sd for a in (train, *others)]
+
+
+def _ridge_predict(x_train, y_train, x_test, alpha: float) -> np.ndarray:
+    """Ridge regression fitted on standardised training inputs, predicting ``x_test``."""
+    xs, xt = _standardised(x_train, x_test)
+    ym = y_train.mean(0)
+    yc = y_train - ym
+    n, p = xs.shape
+    if p <= n:
+        beta = np.linalg.solve(xs.T @ xs + alpha * np.eye(p), xs.T @ yc)
+    else:
+        beta = xs.T @ np.linalg.solve(xs @ xs.T + alpha * np.eye(n), yc)
+    return xt @ beta + ym
+
+
+def whiten(values: Any, eps: float = 1e-8) -> np.ndarray:
+    """Rows rotated and scaled so their covariance is the identity (directions with no variance dropped).
+
+    :param values: rows by columns.
+    :param eps: eigenvalues below ``eps`` x the largest are dropped.
+    :returns: rows by kept directions.
+    """
+    x = np.asarray(values, np.float64)
+    x = x - x.mean(0)
+    w, v = np.linalg.eigh(x.T @ x / max(len(x) - 1, 1))
+    keep = w > eps * max(float(w.max()), 1e-300)
+    return x @ v[:, keep] / np.sqrt(w[keep])
+
+
+def cross_fitted_r2(x: Any, y: Any, groups: Optional[Sequence[Any]] = None, *, alpha: float = 1.0,
+                    model: str = "ridge", seed: int = 0, hidden: Tuple[int, ...] = (128,),
+                    max_iter: int = 300) -> float:
+    """R² of predicting ``y`` from ``x``, every row predicted by a model that never saw its group.
+
+    :param x: inputs, rows by columns.
+    :param y: targets, rows by columns.
+    :param groups: the cross-fitting unit (for example the well); None takes 5 seeded folds.
+    :param alpha: ridge penalty (``model='ridge'``) or MLP L2 penalty.
+    :param model: ``'ridge'`` or ``'mlp'`` (two-layer perceptron, curved relations).
+    :param seed: seed of the folds and the MLP.
+    :param hidden: MLP hidden widths.
+    :param max_iter: MLP iterations.
+    :returns: ``1 - sum(squared error) / sum(squared deviation from the mean)`` over every column of ``y``.
+    :raises ValueError: an unknown model.
+    """
+    if model not in ("ridge", "mlp"):
+        raise ValueError(f"model={model!r} is not 'ridge' or 'mlp'")
+    x, y = np.asarray(x, np.float64), np.asarray(y, np.float64)
+    if y.ndim == 1:
+        y = y[:, None]
+    pred = np.empty_like(y)
+    for test in _folds(groups, len(x), seed=seed):
+        train = np.setdiff1d(np.arange(len(x)), test)
+        if model == "ridge":
+            pred[test] = _ridge_predict(x[train], y[train], x[test], alpha)
+        else:
+            from sklearn.neural_network import MLPRegressor
+
+            from .ops_tvn import _column_mean_sd
+
+            xs, xt = _standardised(x[train], x[test])
+            ym, ysd = _column_mean_sd(y[train], zero_sd="keep")
+            ysd = np.where(ysd > 0, ysd, 1.0)
+            ys = (y[train] - ym) / ysd
+            net = MLPRegressor(hidden_layer_sizes=hidden, alpha=alpha * 1e-4, max_iter=max_iter,
+                               random_state=seed, early_stopping=False)
+            net.fit(xs, ys)
+            pred[test] = net.predict(xt).reshape(len(test), -1) * ysd + ym
+    total = ((y - y.mean(0)) ** 2).sum()
+    return float(1.0 - ((y - pred) ** 2).sum() / total) if total > 0 else float("nan")
+
+
+def residual_share(features: Any, embedding: Any, groups: Optional[Sequence[Any]] = None, *,
+                   nonlinear: bool = False, alpha: float = 1.0, seed: int = 0, **mlp: Any) -> float:
+    """Share of the embedding NOT predictable from the features: ``1 - R²`` of features -> whitened embedding.
+
+    The embedding is whitened first, so every direction counts once, whatever
+    its variance. ``nonlinear`` uses a two-layer MLP instead of ridge.
+
+    :param features: the engineered features of the cells.
+    :param embedding: the embedding of the same cells.
+    :param groups: cross-fitting unit (well at the cell level, SELECT/REPORT at the gene level).
+    :param nonlinear: allow curved relations.
+    :param alpha: the penalty.
+    :param seed: seed of the folds and the MLP.
+    :param mlp: ``hidden`` and ``max_iter`` of the MLP.
+    :returns: the residual share; near 1 for an embedding the features do not predict.
+    """
+    target = whiten(embedding)
+    return 1.0 - cross_fitted_r2(features, target, groups, alpha=alpha, model="mlp" if nonlinear else "ridge",
+                                 seed=seed, **mlp)
+
+
+def reverse_r2(embedding: Any, features: Any, groups: Optional[Sequence[Any]] = None, *,
+               alpha: float = 1.0, seed: int = 0) -> float:
+    """How much of the (standardised) features the embedding reproduces: R² of embedding -> features.
+
+    The V1 problem of the card: a high value means the embedding repeats
+    the features.
+
+    :param embedding: the embedding of the cells.
+    :param features: their engineered features.
+    :param groups: cross-fitting unit; None takes 5 seeded folds.
+    :param alpha: ridge penalty.
+    :param seed: seed of the folds.
+    :returns: the cross-fitted R².
+    """
+    f = np.asarray(features, np.float64)
+    target, = _standardised(f)
+    return cross_fitted_r2(embedding, target, groups, alpha=alpha, model="ridge", seed=seed)
+
+
+def _cca_weights(a: np.ndarray, b: np.ndarray, ridge: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """CCA directions of centred ``a`` and ``b`` and their in-sample correlations."""
+    n = len(a)
+    caa = a.T @ a / (n - 1) + ridge * np.eye(a.shape[1])
+    cbb = b.T @ b / (n - 1) + ridge * np.eye(b.shape[1])
+    cab = a.T @ b / (n - 1)
+
+    def inv_sqrt(c):
+        w, v = np.linalg.eigh(c)
+        w = np.clip(w, 1e-12, None)
+        return v @ np.diag(1 / np.sqrt(w)) @ v.T
+
+    ia, ib = inv_sqrt(caa), inv_sqrt(cbb)
+    u, s, vt = np.linalg.svd(ia @ cab @ ib, full_matrices=False)
+    return ia @ u, ib @ vt.T, s
+
+
+def canonical_correlations(a: Any, b: Any, groups: Optional[Sequence[Any]] = None, *,
+                           ridge: float = 1e-3, seed: int = 0) -> np.ndarray:
+    """Canonical correlations of two views, cross-fitted: directions fitted without the rows they are scored on.
+
+    How many embedding directions are near-copies of feature directions
+    (card section 1: count those above 0.9). Each fold's directions are
+    fitted on the other rows and their correlations measured on the
+    fold's rows; the result is the mean over folds, per component.
+
+    :param a: one view (the embedding), rows by columns.
+    :param b: the other view (the features).
+    :param groups: cross-fitting unit; None takes 5 seeded folds.
+    :param ridge: added to each covariance diagonal (the views are standardised first).
+    :param seed: seed of the folds.
+    :returns: ``min(p, q)`` correlations, largest first.
+    """
+    a, b = np.asarray(a, np.float64), np.asarray(b, np.float64)
+    m = min(a.shape[1], b.shape[1])
+    out = []
+    for test in _folds(groups, len(a), seed=seed):
+        train = np.setdiff1d(np.arange(len(a)), test)
+        at, ae = _standardised(a[train], a[test])
+        bt, be = _standardised(b[train], b[test])
+        wa, wb, _s = _cca_weights(at, bt, ridge)
+        pa, pb = ae @ wa[:, :m], be @ wb[:, :m]
+        pa, pb = pa - pa.mean(0), pb - pb.mean(0)
+        den = np.sqrt((pa ** 2).sum(0) * (pb ** 2).sum(0))
+        out.append(np.abs((pa * pb).sum(0) / np.where(den > 0, den, 1.0)))
+    return np.sort(np.mean(out, 0))[::-1]
+
+
+def hsic_dependence(x: Any, y: Any, *, batch: int = 512, batches: int = 20, permutations: int = 0,
+                    seed: int = 0) -> Dict[str, float]:
+    """Normalised HSIC of two sets over random batches, with an optional permutation null.
+
+    The same estimator as the ``'hsic'`` training penalty
+    (:func:`spacr.channel_models.gaussian_hsic`), averaged over ``batches``
+    seeded batches of ``batch`` rows. With ``permutations``, the rows of
+    ``y`` are shuffled within each batch to give the null.
+
+    :param x: one set, rows by columns.
+    :param y: the other set, rows of the same samples.
+    :param batch: rows per batch.
+    :param batches: batches averaged.
+    :param permutations: null draws per batch; 0 for none.
+    :param seed: seed of the batches and permutations.
+    :returns: ``hsic`` (mean), ``null_mean``, ``null_sd`` and ``p`` (share of null values at or above it;
+        NaN without permutations).
+    """
+    import torch
+
+    from .channel_models import gaussian_hsic
+
+    x, y = np.asarray(x, np.float32), np.asarray(y, np.float32)
+    rng = np.random.default_rng(seed)
+    size = min(int(batch), len(x))
+    values, null = [], []
+    for _ in range(int(batches)):
+        rows = rng.choice(len(x), size, replace=False)
+        tx, ty = torch.from_numpy(x[rows]), torch.from_numpy(y[rows])
+        values.append(float(gaussian_hsic(tx, ty)))
+        for _ in range(int(permutations)):
+            null.append(float(gaussian_hsic(tx, ty[torch.from_numpy(rng.permutation(size))])))
+    value = float(np.mean(values))
+    if not null:
+        return {"hsic": value, "null_mean": float("nan"), "null_sd": float("nan"), "p": float("nan")}
+    null_a = np.asarray(null)
+    return {"hsic": value, "null_mean": float(null_a.mean()), "null_sd": float(null_a.std()),
+            "p": float((1 + (null_a >= value).sum()) / (1 + len(null_a)))}
+
+
+def residual_report(features: Any, embedding: Any, groups: Optional[Sequence[Any]] = None, *,
+                    seed: int = 0, nonlinear: bool = True, hsic_permutations: int = 20) -> Dict[str, Any]:
+    """Every quantity of the card's "how much of the embedding is new" table, for one arm.
+
+    :param features: the engineered features of the cells.
+    :param embedding: the embedding of the same cells.
+    :param groups: cross-fitting unit; None takes 5 seeded folds.
+    :param seed: seed of the folds, the MLP and the HSIC batches.
+    :param nonlinear: also fit the MLP residual share.
+    :param hsic_permutations: null draws per HSIC batch.
+    :returns: ``residual_share_linear``, ``residual_share_nonlinear`` (when asked), ``canonical_correlations``,
+        ``n_canonical_above_0_9``, ``reverse_r2`` and ``hsic`` (the :func:`hsic_dependence` record).
+    """
+    cc = canonical_correlations(embedding, features, groups, seed=seed)
+    out = {"residual_share_linear": residual_share(features, embedding, groups, seed=seed),
+           "canonical_correlations": cc.tolist(), "n_canonical_above_0_9": int((cc > 0.9).sum()),
+           "reverse_r2": reverse_r2(embedding, features, groups, seed=seed),
+           "hsic": hsic_dependence(features, embedding, permutations=hsic_permutations, seed=seed)}
+    if nonlinear:
+        out["residual_share_nonlinear"] = residual_share(features, embedding, groups, nonlinear=True, seed=seed)
+    return out
+
+
+
+class CropPoolArray:
+    """The crops of a delivery's crop index as an array ``(cells, channels, 96, 96)`` that reads on demand.
+
+    What :func:`spacr.architecture_training.pretrain_encoder` indexes with
+    batch rows: each index reads the crops through the one crop reader,
+    :func:`spacr.crop_store.read_crops`, from the crop root.
+
+    :param crop_root: the crop root (``train/crops`` of a delivery).
+    :param rows: the crop-index rows (from :func:`load_training_frame`), in training order.
+    :param context: keep neighbouring cells' pixels; False zeroes everything outside the cell.
+    """
+
+    def __init__(self, crop_root: Any, rows: pd.DataFrame, *, context: bool = True):
+        """Keep the rows; nothing is read yet."""
+        check_training_frame(rows)
+        self.root, self.context = os.fspath(crop_root), bool(context)
+        self.rows = rows.reset_index(drop=True).to_dict("records")
+        first = self._read([0])[0]
+        self.shape = (len(self.rows), *first.shape)
+
+    def _read(self, index: Sequence[int]) -> List[np.ndarray]:
+        """The pixel arrays of rows ``index``."""
+        from .crop_store import read_crops
+
+        return [p for p, _m in read_crops(self.root, [self.rows[int(i)] for i in index], context=self.context)]
+
+    def __len__(self) -> int:
+        """Number of crops."""
+        return len(self.rows)
+
+    def __getitem__(self, index: Any) -> np.ndarray:
+        """Crops of an integer, a slice or an array of rows, stacked."""
+        if isinstance(index, (int, np.integer)):
+            return self._read([int(index)])[0]
+        if isinstance(index, slice):
+            index = range(*index.indices(len(self.rows)))
+        return np.stack(self._read(list(np.asarray(index).ravel())))
+
+
+
+#: Columns carried beside the features for the join, the hold-out fields and the nuisance controls.
+WHERE_COLUMNS: Tuple[str, ...] = ("object_key", "plate", "well", "site", "label")
+
+
+def _parquet_names(path: str) -> List[str]:
+    """Column names of a Parquet file, from its schema only."""
+    import pyarrow.parquet as pq
+
+    return list(pq.ParquetFile(path).schema_arrow.names)
+
+
+def _batches(paths: Sequence[str], columns: Sequence[str], rows: int):
+    """``columns`` of every part, ``rows`` at a time (a part is never read whole)."""
+    import pyarrow.parquet as pq
+
+    for path in paths:
+        handle = pq.ParquetFile(path, buffer_size=1 << 20, pre_buffer=False)
+        yield from handle.iter_batches(batch_size=int(rows), columns=list(columns), use_threads=False)
+
+
+def _sha256(path: str) -> str:
+    """sha256 of a file, read 8 MB at a time."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 23), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def write_checksums(folder: Any, name: str = "MANIFEST.sha256") -> str:
+    """Write ``sha256sum``-format checksums of every file under ``folder`` (except the list itself).
+
+    :param folder: the delivery folder.
+    :param name: the checksum file's name, inside ``folder``.
+    :returns: the checksum file's path.
+    """
+    folder = os.fspath(folder)
+    lines = []
+    for root, _dirs, files in os.walk(folder):
+        for f in sorted(files):
+            full = os.path.join(root, f)
+            rel = os.path.relpath(full, folder)
+            if rel != name:
+                lines.append(f"{_sha256(full)}  {rel.replace(os.sep, '/')}")
+    target = os.path.join(folder, name)
+    with open(target, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(sorted(lines, key=lambda s: s[66:])) + "\n")
+    return target
+
+
+def _write_frame(frame: pd.DataFrame, path: str) -> int:
+    """One frame as a Parquet file, through the one streamed Parquet writer."""
+    import pyarrow as pa
+
+    from .tabular import write_parquet_batches
+
+    table = pa.Table.from_pandas(frame, preserve_index=False)
+    return write_parquet_batches([table], path, table.schema, compression="zstd")
+
+
+def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str, well: str,
+                         scratch_dir: Any, crop_index: Optional[pd.DataFrame] = None,
+                         memory_gb: float = 8.0, field_height: Optional[int] = None,
+                         field_width: Optional[int] = None, cell_universe: str = "all_owned",
+                         row_block: int = 65536) -> Dict[str, Any]:
+    """Write the training files of one well (``proposals/1193_data_spec.md``), streaming the cell table.
+
+    1. The candidate features are :func:`spacr.ops_tvn.store_feature_columns`
+       of the parts (compartment-prefixed float columns), minus any identity
+       column (listed in ``excluded_feature_columns.txt``).
+    2. They are read ``row_block`` rows at a time into a float32 memory map
+       under ``scratch_dir`` (infinite values written as NaN), never the
+       whole table at once.
+    3. :func:`spacr.ops_tvn.clean_cell_features` (rule ``'s13c'``, missing
+       share below 0.05, median fill, constant columns dropped) runs over
+       ALL rows. It reads only the feature matrix: no gene, guide or control
+       status enters it, so the training features are the same whatever the
+       labels say (a test checks this).
+    4. ``train/features.parquet`` gets ``object_key``, plate, well, site,
+       label, every centroid and focus column, and ALL kept features;
+       ``eval_keys/keys.parquet`` gets ``object_key`` and every identity
+       column (with the crop index's ``object_id`` and ``reason``);
+       ``train/crop_index.parquet`` the crop index without them.
+    5. ``feature_columns.txt``, ``clean_record.json``, ``manifest.json`` and
+       ``MANIFEST.sha256`` (every file under ``out_dir``, crops included).
+
+    :param cell_parts: the Parquet parts of the well's cell table, in order.
+    :param out_dir: the delivery folder (``1193_<plate>_<well>``).
+    :param plate: the plate name.
+    :param well: the well name.
+    :param scratch_dir: local scratch for the memory maps (deleted at the end).
+    :param crop_index: the well's crop-index rows (from the project store); None writes none.
+    :param memory_gb: the clean budget.
+    :param field_height: field height in pixels, recorded for the nuisance covariates.
+    :param field_width: field width in pixels.
+    :param cell_universe: ``'all_owned'`` or ``'genotyped_only'``, recorded.
+    :param row_block: rows read and written at a time.
+    :returns: the manifest.
+    :raises ValueError: when no feature column is found, or ``site``/``label`` are missing without ``object_key``.
+    """
+    import pyarrow as pa
+
+    from . import ops_tvn
+    from .tabular import write_parquet_batches
+
+    parts = [os.fspath(p) for p in cell_parts]
+    out_dir = os.fspath(out_dir)
+    train_dir, keys_dir = os.path.join(out_dir, "train"), os.path.join(out_dir, EVAL_KEYS_FOLDER)
+    os.makedirs(train_dir, exist_ok=True)
+    os.makedirs(keys_dir, exist_ok=True)
+    names = _parquet_names(parts[0])
+    identity = identity_columns(names)
+    candidates = ops_tvn.store_feature_columns({(str(plate), str(well)): parts})
+    features = [c for c in candidates if c not in identity]
+    excluded = [c for c in candidates if c in identity]
+    if not features:
+        raise ValueError("export_training_well: no feature column in the cell table")
+    lowered = {c: c.lower() for c in names}
+    where = [c for c in WHERE_COLUMNS if c in names]
+    where += [c for c in names if ("centroid" in lowered[c] or "focus" in lowered[c])
+              and c not in where and c not in features and c not in identity]
+    if "object_key" not in names and not {"site", "label"} <= set(names):
+        raise ValueError("export_training_well: the cell table needs object_key, or site and label")
+    import pyarrow.parquet as pq
+
+    n = sum(pq.ParquetFile(p).metadata.num_rows for p in parts)
+    scratch = os.path.join(os.fspath(scratch_dir), f"1193_{plate}_{well}")
+    os.makedirs(scratch, exist_ok=True)
+    try:
+        raw = np.lib.format.open_memmap(os.path.join(scratch, "raw.npy"), mode="w+", dtype=np.float32,
+                                        shape=(n, len(features)))
+        at = 0
+        for batch in _batches(parts, features, row_block):
+            block = np.empty((batch.num_rows, len(features)), np.float32)
+            for j, name in enumerate(features):
+                block[:, j] = batch.column(name).to_numpy(zero_copy_only=False)
+            block[~np.isfinite(block)] = np.nan
+            raw[at:at + len(block)] = block
+            at += len(block)
+        raw.flush()
+        meta = pd.concat([b.to_pandas() for b in _batches(parts, where, row_block)], ignore_index=True)
+        if "object_key" not in meta:
+            from . import schema
+            from .ops_run_infra import integer_cell_key
+
+            rid, cid = schema.parse_well(str(well), strict=True)
+            meta.insert(0, "object_key", integer_cell_key(int(rid[1:]), int(cid[1:]),
+                                                          meta["site"].to_numpy(), meta["label"].to_numpy()))
+        meta["plate"], meta["well"] = meta.get("plate", str(plate)), meta.get("well", str(well))
+        meta = meta[["object_key", "plate", "well"] + [c for c in meta.columns
+                                                       if c not in ("object_key", "plate", "well")]]
+        cleaned, record = ops_tvn.clean_cell_features([raw], columns=features, rule="s13c",
+                                                      max_nan=ops_tvn.CLEAN_MAX_NAN,
+                                                      out_dir=os.path.join(scratch, "clean"),
+                                                      memory_gb=float(memory_gb))
+        kept = [features[i] for i in record["columns_kept"]]
+        clean = cleaned[0]
+        meta_schema = pa.Schema.from_pandas(meta, preserve_index=False)
+        schema_out = pa.schema(list(meta_schema) + [pa.field(c, pa.float32()) for c in kept])
+
+        def tables():
+            """Row blocks of the training features."""
+            for start in range(0, n, int(row_block)):
+                stop = min(n, start + int(row_block))
+                head = pa.Table.from_pandas(meta.iloc[start:stop], schema=meta_schema, preserve_index=False)
+                cols = [pa.array(np.ascontiguousarray(clean[start:stop, j])) for j in range(len(kept))]
+                yield pa.Table.from_arrays(list(head.columns) + cols, schema=schema_out)
+
+        write_parquet_batches(tables(), os.path.join(train_dir, "features.parquet"), schema_out,
+                              compression="zstd")
+        keys = meta[["object_key"]].copy()
+        if identity:
+            ident = pd.concat([b.to_pandas() for b in _batches(parts, identity, row_block)], ignore_index=True)
+            keys = pd.concat([keys, ident], axis=1)
+        unjoined_features = unjoined_crops = None
+        if crop_index is not None:
+            from .crop_store import _INDEX_RENAMES
+
+            index = crop_index.rename(columns={v: k for k, v in _INDEX_RENAMES.items()})
+            held = [c for c in index.columns if c in identity_columns(index.columns)]
+            if held:
+                keys = keys.merge(index[["object_key"] + held].drop_duplicates("object_key"), on="object_key",
+                                  how="outer")
+            _write_frame(index.drop(columns=held), os.path.join(train_dir, "crop_index.parquet"))
+            have = set(index["object_key"].astype("int64"))
+            rows = set(meta["object_key"].astype("int64"))
+            unjoined_features, unjoined_crops = len(rows - have), len(have - rows)
+        _write_frame(keys, os.path.join(keys_dir, KEYS_FILE))
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    with open(os.path.join(train_dir, "feature_columns.txt"), "w", encoding="utf-8") as handle:
+        handle.write("".join(f"{c}\n" for c in kept))
+    with open(os.path.join(train_dir, "excluded_feature_columns.txt"), "w", encoding="utf-8") as handle:
+        handle.write("".join(f"{c}\n" for c in excluded))
+    clean_record = {k: v for k, v in record.items() if k != "paths"}
+    clean_record["column_names"] = kept
+    with open(os.path.join(train_dir, "clean_record.json"), "w", encoding="utf-8") as handle:
+        json.dump(clean_record, handle, indent=1)
+    manifest = {"item": "1193", "plate": str(plate), "well": str(well), "cell_universe": cell_universe,
+                "cells": int(n), "feature_candidates": len(candidates), "features_kept": len(kept),
+                "dropped_missing": int(record["dropped_missing"]), "dropped_constant": int(record["dropped_constant"]),
+                "excluded_identity_features": len(excluded), "identity_columns": identity,
+                "clean": {"function": "spacr.ops_tvn.clean_cell_features", "rule": "s13c",
+                          "max_nan": ops_tvn.CLEAN_MAX_NAN, "label_free": True},
+                "field_height": field_height, "field_width": field_width,
+                "crop_rows": None if crop_index is None else int(len(crop_index)),
+                "unjoined_features": unjoined_features, "unjoined_crops": unjoined_crops,
+                "spacr_commit": _git_commit()}
+    with open(os.path.join(out_dir, "manifest.json"), "w", encoding="utf-8") as handle:
+        json.dump(manifest, handle, indent=1)
+    write_checksums(out_dir)
+    return manifest
+
+
+def _git_commit() -> Optional[str]:
+    """The commit of the spaCR checkout this runs from, when it is a git checkout."""
+    import subprocess
+
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=os.path.dirname(os.path.abspath(__file__)),
+                              capture_output=True, text=True, timeout=10, check=True).stdout.strip() or None
+    except (OSError, subprocess.SubprocessError):
+        return None
 
 
 if __name__ == '__main__':

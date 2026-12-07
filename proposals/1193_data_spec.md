@@ -110,20 +110,45 @@ written, and its name is in `feature_columns.txt`. `clean_record.json` holds
 `columns_in`, `columns_kept`, `dropped_missing`, `dropped_constant` and the
 rule.
 
+**The clean and every step of the export are label-free (checked
+2026-12-07).** `clean_cell_features` takes only the feature matrices (no
+labels, no metadata argument). It calls only label-free helpers:
+`_paged`, `_phase`, `clean_column_width`, `_stack_columns`,
+`numpy.nanmedian` and a per-column SD. Its rule `s13c` is: a column is
+dropped when 5 % or more of ALL cells miss it, gaps take the median of ALL
+cells, and a column is dropped when its SD over ALL cells is 0. No
+non-targeting-referenced scaling, no control-based column filter and no
+guide-level step is in it. The control- and guide-dependent steps of the
+profile path come AFTER the clean, in `cells_to_profiles`: TVN on control
+cells, `nt_pseudo_genes`, guide-level TVN and the feature selection of item
+1183. The export does not call any of them. The export adds no
+normalisation of its own: it writes infinite values as NaN and then runs
+the clean. The standardisation and the per-block PCA of training are fitted on
+all training cells (`spacr.architecture_training.FeaturePreprocessor`),
+again without labels. A test
+(`tests/test_residual_encoder_1193.py::test_export_training_features_do_not_depend_on_labels`)
+exports the same synthetic cell table three times: with gene, guide,
+barcode and control columns, with those columns shuffled, and without
+them. It checks that `train/features.parquet` is identical in all three.
+The one label-dependent choice that remains is which cells are in the
+table. With the store `cell` table that is every owned cell. With the
+genotyped-only fallback it is the cells with a barcode call (whether a
+cell was called, never which gene), and `manifest.json` records it.
+
 ## 4. Evaluation keys (`eval_keys/keys.parquet`)
 
 `object_key` plus every column of the source table that matches the identity
 patterns (gene, guide or sgRNA, barcode and its quality and read counts,
 mapped guide, control or nontargeting flags) and, from the crop index,
 `object_id` and `reason`. Stored in its own folder. The training data loader
-(`spacr.residual_encoder.load_training_frame`) refuses any path under
+(`spacr.architecture_training.load_training_frame`) refuses any path under
 `eval_keys/` or named `keys.parquet`, and refuses any frame holding an
 identity column; a test checks both.
 
 ## 5. Identity patterns (excluded from everything under `train/`)
 
 A column is an identity column when its lower-cased name matches
-`spacr.residual_encoder.IDENTITY_PATTERNS`:
+`spacr.architecture_training.IDENTITY_PATTERNS`:
 
 ```
 gene | guide | sgrna | barcode | perturb | control | nontarget | ^nt$ | ^nt_ | _nt$ | _nt_
@@ -190,7 +215,8 @@ the crop count.
 ```bash
 python tools/export_1193_training_well.py "$PROJECT" "$WORK/1193_LaC024B_A2" \
     --well A2 --crop-root "$WORK/1193_LaC024B_A2/train/crops" \
-    --scratch "$WORK/1193_scratch" --memory-gb 8
+    --scratch "$WORK/1193_scratch" --memory-gb 8 \
+    --field-height <phenotype field height, px> --field-width <phenotype field width, px>
 ```
 
 It writes everything under `train/` and `eval_keys/` except the crops,

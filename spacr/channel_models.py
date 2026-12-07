@@ -16,7 +16,8 @@ runs.
   channel-availability mask for missing stains, and Hierarchical Channel
   Sampling (channel dropout, Bao et al. 2024) in training. It is pre-trained
   with :class:`ChannelMAE` (He et al. 2022) or :class:`ChannelDINO` (Caron et
-  al. 2021).
+  al. 2021), or, for item 1193, with :class:`ResidualAE`, a global-bottleneck
+  autoencoder whose decoder does not see the visible patches.
 * :class:`SpacrWellTransformer` is a set model over the single-cell
   embeddings of a well. Mode ``'arrayed'``: an ISAB set encoder (Lee et al.
   2019) and gated multi-head attention-MIL pooling (Ilse et al. 2018) give
@@ -695,6 +696,216 @@ class ChannelMAE(nn.Module):
         m = torch.ones(B, L, device=x.device)
         m.scatter_(1, vis, 0)
         return (((pred - tgt) ** 2).mean(-1) * m).sum() / m.sum()
+
+
+#: The arms of :class:`ResidualAE` (item 1193): the decoder told the features
+#: (``'conditioned'``), the bottleneck penalised for depending on them
+#: (``'hsic'``), or neither (``'plain'``, the reference).
+RESIDUAL_ARMS = ("conditioned", "hsic", "plain")
+
+
+def gaussian_hsic(x: torch.Tensor, y: torch.Tensor, *, normalised: bool = True) -> torch.Tensor:
+    """HSIC (Hilbert-Schmidt independence criterion) of two sets of variables over a batch.
+
+    THE one HSIC of spaCR (item 1193): the penalty of the ``'hsic'`` arm of
+    :class:`ResidualAE` and the evaluation of
+    :func:`spacr.architecture_training.hsic_dependence` both call it. Gaussian
+    kernels whose bandwidth is the median pairwise distance of each set
+    (taken without gradient), the biased estimator
+    ``trace(K H L H) / (n - 1) ** 2``. It measures any dependence, linear or
+    curved, and is 0 for independent sets in the large-batch limit.
+
+    :param x: ``(n, p)`` rows.
+    :param y: ``(n, q)`` rows of the same samples.
+    :param normalised: divide by ``sqrt(HSIC(x, x) * HSIC(y, y))``, so the
+        value lies in [0, 1] whatever the scale of either set.
+    :returns: a scalar tensor.
+    :raises ValueError: for sets of different lengths or fewer than 4 rows.
+    """
+    if x.shape[0] != y.shape[0] or x.shape[0] < 4:
+        raise ValueError(f"HSIC needs two sets of the same 4 or more rows; got {x.shape[0]} and {y.shape[0]}")
+    n = x.shape[0]
+
+    def kernel(v):
+        """Gaussian kernel matrix with the median distance as bandwidth."""
+        v = v.reshape(n, -1).float()
+        d2 = torch.cdist(v, v).pow(2)
+        off = d2.detach()[~torch.eye(n, dtype=torch.bool, device=v.device)]
+        sigma2 = off.median().clamp_min(1e-12)
+        return torch.exp(-d2 / (2 * sigma2))
+
+    h = torch.eye(n, device=x.device) - 1.0 / n
+    kc, lc = h @ kernel(x) @ h, h @ kernel(y) @ h
+    value = (kc * lc).sum() / (n - 1) ** 2
+    if not normalised:
+        return value
+    return value / torch.sqrt(((kc * kc).sum() * (lc * lc).sum()).clamp_min(1e-24)) * (n - 1) ** 2
+
+
+class SpacrViTReadout(nn.Module):
+    """A channel ViT and the linear map to its bottleneck: the embedding of item 1193.
+
+    ``forward`` takes model input (the benchmark transform already applied)
+    and gives ``z``, the ``k`` numbers the residual autoencoder's decoder
+    reads. Inference sees every patch, training only the visible ones; the
+    readout is the same map either way.
+
+    :param enc: the encoder.
+    :param k: bottleneck width.
+    """
+
+    def __init__(self, enc: SpacrChannelViT, k: int = 64):
+        """Keep the encoder and build the bottleneck projection."""
+        super().__init__()
+        self.enc, self.k = enc, int(k)
+        self.to_z = nn.Linear(enc.num_features, self.k)
+
+    def forward(self, x, stains: Optional[Sequence[str]] = None):
+        """The bottleneck of a batch of images.
+
+        :param x: images shaped ``(B, C, H, W)``, the benchmark transform applied.
+        :param stains: stain names of the channels; None uses the encoder's.
+        :returns: ``(B, k)``.
+        """
+        return self.to_z(self.enc(x, stains))
+
+
+class ResidualAE(nn.Module):
+    """Global-bottleneck masked autoencoder of item 1193: it learns what the features miss.
+
+    The encoder sees ``1 - mask_ratio`` of the channel-patch tokens (and,
+    with probability ``p_whole_channel``, one whole stain is hidden too). Its
+    CLS token and its channel attention pool over the visible tokens are
+    projected to ``z`` of ``k`` numbers (:class:`SpacrViTReadout`). The
+    decoder does NOT see the visible tokens: its input is one ``z`` token, a
+    mask token at every position (with position and stain) and, in the
+    ``'conditioned'`` arm, ``cond_tokens`` tokens made from the cell's
+    engineered features and nuisance covariates by a small MLP. Everything
+    it paints must pass through ``z`` or the features. The loss is the squared
+    error on the masked patches, each target patch normalised to zero mean
+    and unit variance (as :class:`ChannelMAE`); the ``'hsic'`` arm adds
+    ``hsic_weight`` x the normalised :func:`gaussian_hsic` of ``z`` and the
+    features. ``'plain'`` is the reference.
+
+    :param enc: the encoder (the ViT-tiny at 96 px with 12 px patches in the pilot).
+    :param arm: one of :data:`RESIDUAL_ARMS`.
+    :param k: bottleneck width.
+    :param n_features: width of the feature input (arms ``'conditioned'`` and ``'hsic'``).
+    :param n_nuisance: width of the nuisance input (arm ``'conditioned'``).
+    :param cond_tokens: decoder tokens made from the features.
+    :param cond_hidden: hidden width of the conditioning MLP.
+    :param dec_dim: decoder dimension.
+    :param dec_depth: decoder blocks.
+    :param dec_heads: decoder heads.
+    :param mask_ratio: share of tokens hidden from the encoder.
+    :param p_whole_channel: probability of hiding one whole stain too.
+    :param hsic_weight: weight of the HSIC penalty.
+    :raises ValueError: an unknown arm, or an arm that needs features given none.
+    """
+
+    def __init__(self, enc: SpacrChannelViT, arm: str = "plain", *, k: int = 64, n_features: int = 0,
+                 n_nuisance: int = 0, cond_tokens: int = 4, cond_hidden: int = 256, dec_dim: int = 192,
+                 dec_depth: int = 4, dec_heads: int = 6, mask_ratio: float = 0.75, p_whole_channel: float = 0.5,
+                 hsic_weight: float = 1.0):
+        """Build the readout, the conditioning MLP and the decoder."""
+        super().__init__()
+        if arm not in RESIDUAL_ARMS:
+            raise ValueError(f"arm={arm!r} is not one of {RESIDUAL_ARMS}")
+        if arm != "plain" and int(n_features) < 1:
+            raise ValueError(f"arm {arm!r} needs the features (n_features >= 1)")
+        self.enc, self.arm = enc, arm
+        self.readout = SpacrViTReadout(enc, k)
+        self.mask_ratio, self.p_whole, self.hsic_weight = float(mask_ratio), float(p_whole_channel), float(hsic_weight)
+        self.n_features, self.n_nuisance = int(n_features), int(n_nuisance)
+        self.cond_tokens = int(cond_tokens) if arm == "conditioned" else 0
+        self.from_z = nn.Linear(int(k), dec_dim)
+        self.cond = (nn.Sequential(nn.Linear(self.n_features + self.n_nuisance, cond_hidden), nn.GELU(),
+                                   nn.Linear(cond_hidden, self.cond_tokens * dec_dim))
+                     if self.cond_tokens else None)
+        self.mask_token = nn.Parameter(torch.zeros(1, 1, dec_dim))
+        self.dec_stain = nn.Embedding(len(STAIN_VOCAB), dec_dim)
+        self.register_buffer("dec_pos", sincos_2d(enc.n_side, dec_dim), persistent=False)
+        self.dec = nn.ModuleList([Block(dec_dim, dec_heads) for _ in range(dec_depth)])
+        self.dec_norm = nn.LayerNorm(dec_dim)
+        self.pred = nn.Linear(dec_dim, enc.patch ** 2)
+        nn.init.trunc_normal_(self.mask_token, std=0.02)
+
+    def visible_z(self, t, vis, C, N):
+        """``z`` from the visible tokens only: CLS and the channel pool, as the readout does on all tokens.
+
+        :param t: all tokens shaped ``(B, C * N, D)``.
+        :param vis: ``(B, keep)`` indices of the visible tokens.
+        :param C: channels.
+        :param N: patches per channel.
+        :returns: ``(B, k)``.
+        """
+        B, _, D = t.shape
+        tv = torch.gather(t, 1, vis[..., None].expand(-1, -1, D))
+        h = self.enc.encode(tv)
+        channel = (vis // N)[..., None].expand(-1, -1, D)
+        sums = torch.zeros(B, C, D, device=t.device, dtype=h.dtype).scatter_add(1, channel, h[:, 1:])
+        counts = torch.zeros(B, C, device=t.device, dtype=h.dtype).scatter_add(
+            1, vis // N, torch.ones_like(vis, dtype=h.dtype))
+        per_ch = sums / counts.clamp_min(1)[..., None]
+        pooled, _a = self.enc.ch_pool(per_ch, counts > 0)
+        return self.readout.to_z(torch.cat([h[:, 0], pooled], 1))
+
+    def forward(self, x, stains=None, features=None, nuisance=None) -> Dict[str, torch.Tensor]:
+        """The loss of one batch and its parts.
+
+        :param x: images shaped ``(B, C, H, W)``, the benchmark transform applied.
+        :param stains: stain names of the channels; None uses the encoder's.
+        :param features: ``(B, n_features)`` engineered features of the cells (arms ``'conditioned'`` and ``'hsic'``).
+        :param nuisance: ``(B, n_nuisance)`` nuisance covariates (arm ``'conditioned'``; zeros when None).
+        :returns: ``loss`` (what is minimised), ``recon`` (masked-patch error), ``hsic`` (the normalised HSIC
+            of ``z`` and the features, 0 without features) and ``z``.
+        :raises ValueError: when the arm needs features and none are given, or widths do not match.
+        """
+        stains = list(stains or self.enc.stains)
+        if x.shape[-1] != self.enc.img or x.shape[-2] != self.enc.img:
+            x = F.interpolate(x, size=(self.enc.img, self.enc.img), mode="bilinear", align_corners=False)
+        if self.arm != "plain":
+            if features is None or features.shape[1] != self.n_features:
+                raise ValueError(f"arm {self.arm!r} needs features of width {self.n_features}")
+            features = features.to(x.device, x.dtype)
+        t = self.enc.tokens(x, stains)
+        B, C, N, D = t.shape
+        L = C * N
+        noise = torch.rand(B, C, N, device=x.device)
+        if C > 1:
+            whole = torch.rand(B, device=x.device) < self.p_whole
+            ch = torch.randint(0, C, (B,), device=x.device)
+            noise[whole, ch[whole]] += 2.0
+        noise = noise.reshape(B, L)
+        keep = max(1, int(round(L * (1 - self.mask_ratio))))
+        vis = noise.argsort(1)[:, :keep]
+        z = self.visible_z(t.reshape(B, L, D), vis, C, N)
+        ids = stain_ids(stains).to(x.device)
+        place = (self.dec_pos[None, None] + self.dec_stain(ids)[None, :, None]).reshape(1, L, -1)
+        parts = [self.from_z(z)[:, None], (self.mask_token + place).expand(B, -1, -1)]
+        if self.cond is not None:
+            given = features
+            if self.n_nuisance:
+                nz = (torch.zeros(B, self.n_nuisance, device=x.device, dtype=x.dtype) if nuisance is None
+                      else nuisance.to(x.device, x.dtype))
+                if nz.shape[1] != self.n_nuisance:
+                    raise ValueError(f"nuisance has width {nz.shape[1]}, the model {self.n_nuisance}")
+                given = torch.cat([given, nz], 1)
+            parts.insert(1, self.cond(given).reshape(B, self.cond_tokens, -1))
+        h = torch.cat(parts, 1)
+        for b in self.dec:
+            h = b(h)
+        pred = self.pred(self.dec_norm(h)[:, 1 + self.cond_tokens:])
+        p, n = self.enc.patch, self.enc.n_side
+        tgt = x.reshape(B, C, n, p, n, p).permute(0, 1, 2, 4, 3, 5).reshape(B, L, p * p)
+        tgt = (tgt - tgt.mean(-1, keepdim=True)) / (tgt.std(-1, keepdim=True) + 1e-6)
+        m = torch.ones(B, L, device=x.device)
+        m.scatter_(1, vis, 0)
+        recon = (((pred - tgt) ** 2).mean(-1) * m).sum() / m.sum()
+        dep = (gaussian_hsic(z, features) if features is not None and B >= 4
+               else torch.zeros((), device=x.device))
+        loss = recon + self.hsic_weight * dep if self.arm == "hsic" else recon
+        return {"loss": loss, "recon": recon.detach(), "hsic": dep.detach(), "z": z}
 
 
 class DINOHead(nn.Module):

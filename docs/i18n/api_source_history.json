@@ -376,6 +376,18 @@
       "source_sha256": "ae0a3c59ee4c215ea9e15fd570a825eb92aaa9afc857866ebc16f3228416a0f5",
       "text": "End the cover by blowing the mosaic's tiles off the window.\n\nThe logo holds until two seconds after the cover first painted (at\nonce when called later than that), then blows away over four\nseconds: the black container fades from one to three seconds in and\nthe last tile has gone at four. The cover deletes itself then.\n\n:param on_finished: called once, when the cover has gone.\n:param force: play even where :func:`startup_animation_allowed` says\n    no; for the Help replay, tests and previews.\n:param plain: hold the logo, then cross-fade it and the container\n    away in one second instead of blowing it away (Reduce motion).\n:returns: ``True`` when the blow-away will play and the cover will\n    take itself down; ``False`` when it will not -- no mosaic, the\n    animation is off, or a click already asked to skip -- and the\n    caller takes the cover down as before."
     },
+    "b0cb9cd9f1db90931881476c7c14792363fb2585f55ebb53b05ed588d9f115eb": {
+      "source_blocks_sha256": [
+        "9e26699ebaabeb987453af722e326e66967f452b721441cac43210cd3a6a364a",
+        "96624e1e21028bd0794fe91c4845ca54b6a6361ef54fdb813a317bb2b41904e8",
+        "2bdacc312c5f3d6a976a05e834001d01b2a130fc901f218d48348f6ec1afd731",
+        "84b1d96f88ff77ef6752973816eb20f6fc62d92046328bd496edbd7e4490f9ef",
+        "c6f1f55c38dbed483eff9fe48e90a3a1871c3b25ddbd4ec93d3ab2a602a2f0c5",
+        "8e0064b0a7cd8b2686e394738f171946c56d62151c2bd59e61fd701a856be743"
+      ],
+      "source_sha256": "b0cb9cd9f1db90931881476c7c14792363fb2585f55ebb53b05ed588d9f115eb",
+      "text": "Train the spaCR channel-adaptive architectures from settings: well sets, cells, pre-training, missing stains.\n\nOne settings file runs one of two levels (``train_level``):\n\n* ``'well_set'``: the :class:`spacr.channel_models.SpacrWellTransformer`\n  on per-cell embeddings, scored by mechanism of action with its ablations\n  and controls (:func:`spacr.well_set_training.run_well_set_training`).\n* ``'cell'``: the channel-adaptive CNN or ViT (``train_arch``) on single-cell\n  crops (:func:`run_cell_architecture`). Optionally the ViT is first\n  pre-trained without labels (``pretrain_method``: ``'mae'``, He et al.\n  2022, or ``'dino'``, Caron et al. 2021) for ``pretrain_epochs`` epochs;\n  ``train_labels_per_class`` then keeps only that many labelled cells per\n  class (few-shot). Every model is scored on the full stain panel and on\n  each subset of ``eval_channel_subsets`` (the missing-stain evaluation),\n  beside a majority-class control and, with ``train_set_shuffle_control``, a\n  model trained on shuffled labels.\n\nCell crops come as one ``(cells, channels, height, width)`` array\n(``train_cell_crops``, ``.npy``) with a row-aligned table\n(``train_cell_table``) holding the label and the group (well) column; cells\nare split by group, so no well is in both training and test. The crops are\nraw: each channel is divided by the 99th percentile of up to 2,048 training\ncrops, clipped at 1.5 and mapped by ``(x - 0.5) / 0.25``, the transform of\nthe gene-class benchmark. Training augments by flips, 90-degree rotations and\na per-channel gain within 10%.\n\n``spacr-run spacr_architectures`` and ``python -m\nspacr.architecture_training --settings file.csv`` run it headless."
+    },
     "b3f24b5a17a04921acec1b62476d23f5f94ca9170f08353c45d24227457fb5ce": {
       "source_blocks_sha256": [
         "f36dbc465a40f36e437177b297595e1dd1a53d722fc94fb2ab001a71865805a2",
