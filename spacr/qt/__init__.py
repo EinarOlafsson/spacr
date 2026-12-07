@@ -847,6 +847,11 @@ def run(argv: list[str] | None = None) -> int:
 
         return check_store_main(list(argv[1:]))
 
+    if argv and argv[0] == "store-diff":
+        from ..store import store_diff_main
+
+        return store_diff_main(list(argv[1:]))
+
     if argv and argv[0] == "run":
         from ..cli_run import main as run_main
 

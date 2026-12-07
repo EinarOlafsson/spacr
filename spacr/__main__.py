@@ -81,6 +81,11 @@ def main(argv: list[str] | None = None) -> int:
 
         return int(check_store_main(arguments[1:]))
 
+    if arguments[:1] == ["store-diff"]:
+        from .store import store_diff_main
+
+        return int(store_diff_main(arguments[1:]))
+
     if arguments[:1] == ["crops"]:
         from .crops import crops_main
 

@@ -1,0 +1,67 @@
+================================================================================
+A REWRITE OF A REGISTERED PART KEEPS EVERY COLUMN'S STORED TYPE; STORE-DIFF AND THE DTYPE-DRIFT REPAIR
+================================================================================
+
+Lifecycle: new
+Status:    done (built 2026-12-07 on branch ws-1195; not pushed).
+Requested: 2026-12-07 (maintainer, P1; a production store is affected). A plate A well B1 refill
+           writeback on 6a9a732c6d against /nas_mnt/data/bmc_reanalysis/funk_plateA wrote B1
+           correctly, but the 1190/1192 backfill that rewrote 20 parts of OTHER wells (cell,
+           cell__keys, crop_index, crop_index__keys) to add declared columns also widened 24
+           float16 cell measurement columns (cell_dapi_median_intensity, pftas_*) to float32.
+Owner:     WS "spacr work"
+
+--------------------------------------------------------------------------------
+ROOT CAUSE
+--------------------------------------------------------------------------------
+
+spacr/store.py _reconcile built the table's declared schema with
+_declared_schema(first, held_schemas + schemas, ...), which promoted every column to hold every
+part's type (_promoted_type -> np.promote_types). A refill part holding float32 where the
+registered parts held float16 made the declared type float32, and _widen_registered then
+rewrote every registered part to it (_conformed_part casts each column to the declared type).
+Arrow-native, not a pandas round trip: the widening was the declared schema itself. Present
+since 1132b (e52de90d47, 2026-12-03); 1190 made it reach every well because the registry
+columns made every part need a backfill rewrite.
+
+--------------------------------------------------------------------------------
+FIX
+--------------------------------------------------------------------------------
+
+spacr/store.py
+  _declared_schema(first, schemas, key_columns, held=, retypes=)  the registered parts' types win:
+      a new part is cast to the stored type. A stored type changes only when _retype_allowed:
+      it is the Parquet null type (1192), an integer MEASUREMENT meets a float (1132b), or a
+      writer names the column in retypes_columns. A float never widens to a wider float.
+  write_table / WellWriter / writer: retypes_columns=() (manifest key "retypes_columns"), the
+      explicit declaration that changes a stored type in every registered part.
+  _conformed_part: a float narrowed to the stored float refuses a finite value that overflows.
+GUARD
+  _refuse_retype -> DtypeChangeError(StoreError), called by _conformed_part(retypes=...) for every
+  rewrite of a registered part (_widen_registered: the 1170/1190 backfill, 1132b widening,
+  repair_null_types, repair_dtype_drift). One implementation.
+COMPARISON (one implementation, shared)
+  compare_parts(before, after, table=None) -> report; streamed per batch over the columns before
+  holds; rows equal in order, values bit-identical (NaN = NaN), types unchanged, added columns
+  in store_columns.declared(main table). A retyped column passes its value check only when both
+  casts reproduce the other file exactly.
+REPAIR
+  repair_dtype_drift(project, reference, wells=(), apply=False, conform_others=False)
+  spacr check-store <store> --dtype-drift --reference <backup> [--well W] [--apply [--conform-others]]
+  The reference may be a partial file set at the store's relative paths. Dry run by default.
+  A part with any difference besides a type change refuses the whole apply. The refilled well's
+  own part (float32) is OTHER; --conform-others casts it to the restored type so the table
+  keeps one schema. Rewrites go through the register lock + catalog transaction with rollback;
+  each restored part is compared with its reference again before COMMIT; spacr_columns
+  stored/compute type and the views follow.
+1195b (the writeback and its check are a Home script, writeback.py)
+  store_diff(before, after, refilled_wells) -> report;  spacr store-diff <before> <after> --well W
+  exit 0 clean, 1 on any violation, 2 unreadable. Partial reference accepted.
+
+--------------------------------------------------------------------------------
+TESTS
+--------------------------------------------------------------------------------
+
+tests/test_store_keeps_stored_types_1195.py (the reproduction fails on origin/nightly).
+
+Train: ws-1195.

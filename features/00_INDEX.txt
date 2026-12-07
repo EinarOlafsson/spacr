@@ -34,7 +34,7 @@ THE TRAILING NOTES AT THE END OF EACH FILE ARE THE CURRENT STATE. The header
 often says 'not started' when it is done -- eight files have been wrong about
 themselves this week.
 
-816 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
+817 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
 BOTH LISTS ARE REQUIRED FOR RELEASE 1.5.1.5 (historical scope).
 Maintainer requirement: implement every listed item and complete its
 applicable acceptance before publication. Historical DONE headers alone
@@ -2240,3 +2240,5 @@ NEW FEATURES
        1193_residual_encoder.txt
   1194  E2 CHANNEL-VIT ENCODER CHECKPOINTS THROUGH THE SHARED EMBEDDING PATH
        1194_channel_vit_encoder_checkpoints.txt
+  1195  A REWRITE OF A REGISTERED PART KEEPS EVERY COLUMN'S STORED TYPE; STORE-DIFF AND THE DTYPE-DRIFT REPAIR
+       1195_a_rewrite_keeps_stored_column_types.txt

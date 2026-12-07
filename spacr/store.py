@@ -34,7 +34,7 @@ from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence
 
 import numpy as np
 
-__all__ = ["StoreError", "Store", "open", "writer", "WellWriter",
+__all__ = ["StoreError", "DtypeChangeError", "Store", "open", "writer", "WellWriter",
            "write_table", "write_part", "register", "cleanup", "CATALOG",
            "SCHEMA_VERSION", "edit", "journal", "EditJournal",
            "ensure_columns", "undo", "compact", "write_scores", "append_rows",
@@ -129,6 +129,15 @@ _INT_LADDER = ("uint8", "int8", "uint16", "int16", "uint32", "int32",
 
 class StoreError(ValueError):
     """A store that cannot be read or written as asked; the message says why."""
+
+
+class DtypeChangeError(StoreError):
+    """A rewrite would change the stored type of a column a registered part holds (item 1195).
+
+    A registered part keeps every column's Arrow type; only the columns its
+    caller names (``retypes_columns`` of a writer, a repair's verified
+    columns) and columns of the Parquet null type may change type.
+    """
 
 
 def _require(name: str):
@@ -387,7 +396,8 @@ def write_table(project, table: str, frame, *, plate, well,
                 row_group_rows: Optional[int] = None,
                 row_copy: bool = False, narrow: bool = False,
                 channels: Sequence[str] = (),
-                adds_columns: Sequence[str] = ()) -> Dict[str, Any]:
+                adds_columns: Sequence[str] = (),
+                retypes_columns: Sequence[str] = ()) -> Dict[str, Any]:
     """Write one well's rows of ``table``, held whole, and leave a manifest.
 
     The one-shot form of :func:`writer`: the rows are sorted by
@@ -416,6 +426,9 @@ def write_table(project, table: str, frame, *, plate, well,
     :param narrow: store numeric columns in the recorded dtypes
         (:func:`_stored_types`), guarded by the frame's own ranges.
     :param channels: the run's channel names, for the dtype families.
+    :param adds_columns: the columns this part may add to the table.
+    :param retypes_columns: the existing columns whose stored type this
+        part may change in every registered part (item 1195).
     :returns: the manifest.
     :raises StoreError: when the frame's plate or well disagree with the
         partition, or the crops do not match ``crop_rows``.
@@ -443,7 +456,8 @@ def write_table(project, table: str, frame, *, plate, well,
                       sort_by=sort_by or (), key_columns=key_columns or (),
                       crops=crops, crop_rows=position, masks=masks,
                       run_id=run_id, row_group_rows=row_group_rows,
-                      row_copy=row_copy, adds_columns=adds_columns)
+                      row_copy=row_copy, adds_columns=adds_columns,
+                      retypes_columns=retypes_columns)
     part._sorted_here = True
     with part:
         part.append(data)
@@ -703,6 +717,9 @@ class WellWriter:
         (:func:`_evolved_schema`); a column the table lacks and that is
         not named here is still refused. The columns the writer derives
         itself (``field``, ``object_key``) are always named.
+    :param retypes_columns: the existing columns whose stored type this
+        part may change (item 1195). Without it a registered part keeps
+        every column's type and this part is cast to it.
     :raises StoreError: from :meth:`append` when a batch's plate or well
         disagree with the partition, a value does not fit its column's type
         or a column is not in the schema; from :meth:`finish` when the crops
@@ -717,7 +734,8 @@ class WellWriter:
                  key_columns: Sequence[str] = (), crops=None,
                  crop_rows=None, masks=None, run_id: Optional[str] = None,
                  row_group_rows: Optional[int] = None,
-                 row_copy: bool = False, adds_columns: Sequence[str] = ()):
+                 row_copy: bool = False, adds_columns: Sequence[str] = (),
+                 retypes_columns: Sequence[str] = ()):
         """Reserve the part's names; nothing is written before :meth:`append`."""
         pa = _require("pyarrow")
         self.project = os.path.abspath(os.fspath(project))
@@ -729,6 +747,7 @@ class WellWriter:
         self.run_id = run_id
         self.row_copy = row_copy
         self.adds_columns = list(adds_columns)
+        self.retypes_columns = list(retypes_columns)
         self.rows = 0
         self._key_nulls: Dict[str, int] = {}
         self.manifest: Optional[Dict[str, Any]] = None
@@ -1134,7 +1153,8 @@ class WellWriter:
                     "schema_version": SCHEMA_VERSION, "written_at": _now(),
                     "run_id": self.run_id, "promoted": self.promoted,
                     "dtype_map_version": self.dtype_map_version,
-                    "adds_columns": self._adds()}
+                    "adds_columns": self._adds(),
+                    "retypes_columns": list(self.retypes_columns)}
         _seal(self.project, files)
         pending = os.path.join(self.project, _PENDING)
         os.makedirs(pending, exist_ok=True)
@@ -1565,7 +1585,41 @@ def _same_columns(schema, reference) -> bool:
             == [(f.name, f.type) for f in reference])
 
 
-def _conformed_part(path: str, reference, table: str) -> None:
+def _refuse_retype(path: str, schema, reference, table: str,
+                   allowed=()) -> None:
+    """Refuse a rewrite that changes the stored type of a column ``schema`` holds (item 1195).
+
+    The one guard of every rewrite of a registered part (the additive
+    backfill, the declared-schema widening, :func:`repair_null_types` and
+    :func:`repair_dtype_drift` all reach it through :func:`_conformed_part`).
+    A column the part holds keeps its Arrow type exactly; it may change
+    only when it is of the Parquet null type (it holds no value) or its
+    caller names it in ``allowed``.
+
+    :param path: the part, for the message.
+    :param schema: the part's Arrow schema as stored.
+    :param reference: the schema it is about to be rewritten to.
+    :param table: the table name, for the message.
+    :param allowed: the column names whose type may change.
+    :raises DtypeChangeError: naming every other column whose type would change.
+    """
+    pa = _require("pyarrow")
+    target = {f.name: f.type for f in reference}
+    permitted = set(allowed)
+    changed = [f"{f.name} ({f.type} -> {target[f.name]})" for f in schema
+               if f.name in target and f.type != target[f.name]
+               and not pa.types.is_null(f.type) and f.name not in permitted]
+    if changed:
+        raise DtypeChangeError(_message(
+            "{path}: rewriting this part of {table} would change the stored "
+            "type of {names}; a rewrite keeps every existing column's type. "
+            "Name the column in the writer's retypes_columns to change it on "
+            "purpose.", path=path, table=table,
+            names=", ".join(changed[:8])))
+
+
+def _conformed_part(path: str, reference, table: str, *,
+                    retypes=None) -> None:
     """Rewrite one part so its columns are ``reference``'s, losslessly.
 
     A column the part lacks becomes null (a column the writer derives,
@@ -1578,14 +1632,27 @@ def _conformed_part(path: str, reference, table: str) -> None:
     the additive schema evolution (item 1170) as well; a part holding a
     column ``reference`` lacks is refused, so it never drops a column.
 
+    Item 1195: a registered part (``retypes`` given) keeps every column's
+    stored type unless ``retypes`` names it (:func:`_refuse_retype`); the
+    rewrite is Arrow-native, so the values of the columns it keeps are
+    bit-identical and the rows keep their order. A float column cast to a
+    narrower float refuses a finite value that would turn infinite.
+
+    :param retypes: None for a new, unregistered part (each column is cast
+        to the reference type); for a registered part, the column names
+        whose type may change.
     :raises StoreError: when the part holds a column the reference lacks,
         or a value does not fit.
+    :raises DtypeChangeError: when ``retypes`` is given and a column it
+        does not name would change type.
     """
     pa = _require("pyarrow")
     pc = _require("pyarrow.compute")
     pq = _require("pyarrow.parquet")
     part = pq.ParquetFile(path)
     schema = part.schema_arrow.remove_metadata()
+    if retypes is not None:
+        _refuse_retype(path, schema, reference, table, retypes)
     extra = [n for n in schema.names if n not in set(reference.names)]
     if extra:
         raise StoreError(_message(
@@ -1616,7 +1683,12 @@ def _conformed_part(path: str, reference, table: str) -> None:
                         column = pc.if_else(pc.is_nan(column), pa.scalar(
                             None, column.type), column)
                     try:
-                        column = pc.cast(column, field.type, safe=True)
+                        cast = pc.cast(column, field.type, safe=True)
+                        if (pa.types.is_floating(column.type)
+                                and pa.types.is_floating(field.type)
+                                and _overflows(column, cast)):
+                            raise pa.ArrowInvalid("a finite value overflows")
+                        column = cast
                     except (pa.ArrowInvalid,
                             pa.ArrowNotImplementedError) as error:
                         raise StoreError(_message(
@@ -1645,8 +1717,7 @@ def _columns_rows(table: str, schema, version) -> List[tuple]:
     pa = _require("pyarrow")
     rows = []
     for position, field in enumerate(schema):
-        compute = ("float32" if pa.types.is_float16(field.type)
-                   else str(field.type))
+        compute = _compute_type(field.type)
         rows.append((table, position, field.name, _dtype_family(field.name),
                      str(field.type), compute, bool(field.nullable),
                      version))
@@ -1704,19 +1775,61 @@ def _promoted_type(declared, found, identifier: bool):
     return pa.from_numpy_dtype(out)
 
 
-def _declared_schema(first, schemas, key_columns):
-    """``first`` with each column promoted to hold every schema's type of it."""
+def _retype_allowed(stored, kind, name: str, key_columns, retypes) -> bool:
+    """Whether a registered column of type ``stored`` may become ``kind`` (item 1195).
+
+    The stored type of a registered column wins: a new part is cast to it.
+    It changes only when it is the Parquet null type (item 1192), when an
+    integer MEASUREMENT meets a float part (item 1132b: a float with NaN
+    holds every integer value the column had), when a float IDENTIFIER
+    becomes integer (item 1132b; the exact cast refuses a fractional
+    value), or when a writer names the column in ``retypes_columns``. A
+    float never widens to a wider float (a float16 column stays float16;
+    item 1195).
+    """
+    pa = _require("pyarrow")
+    if stored == kind or name in set(retypes) or pa.types.is_null(stored):
+        return True
+    identifier = _identifier_column(name, key_columns)
+    if pa.types.is_floating(stored) and pa.types.is_integer(kind):
+        return identifier
+    return (pa.types.is_integer(stored) and pa.types.is_floating(kind)
+            and not identifier)
+
+
+def _declared_schema(first, schemas, key_columns, *, held=(), retypes=()):
+    """``first`` with each column promoted to hold every schema's type of it.
+
+    Item 1195: the ``held`` schemas (the registered parts) are promoted
+    among themselves first; a column they hold then keeps its type against
+    the new ``schemas`` unless :func:`_retype_allowed`, so the new part is
+    cast to the stored type and no registered part is rewritten to a wider
+    type.
+    """
     pa = _require("pyarrow")
     fields = {f.name: f for f in first}
-    for schema in schemas:
+
+    def promote(schema, stored):
+        """Promote ``fields`` by one schema, keeping ``stored`` types."""
         for field in schema:
-            held = fields.get(field.name)
-            if held is None:
+            have = fields.get(field.name)
+            if have is None:
                 continue
-            kind = _promoted_type(held.type, field.type, _identifier_column(
+            kind = _promoted_type(have.type, field.type, _identifier_column(
                 field.name, key_columns))
-            if kind != held.type:
-                fields[field.name] = held.with_type(kind)
+            if kind == have.type:
+                continue
+            if field.name in stored and not _retype_allowed(
+                    stored[field.name], kind, field.name, key_columns,
+                    retypes):
+                continue
+            fields[field.name] = have.with_type(kind)
+
+    for schema in held:
+        promote(schema, {})
+    stored = {n: f.type for n, f in fields.items()} if held else {}
+    for schema in schemas:
+        promote(schema, stored)
     return pa.schema([fields[n] for n in first.names])
 
 
@@ -1898,7 +2011,7 @@ def _restore_widened(project: str) -> List[str]:
 
 
 def _widen_registered(conn, project: str, rel: str, declared, table: str,
-                      widened: List[tuple]) -> None:
+                      widened: List[tuple], retypes=()) -> None:
     """Rewrite one registered part to the table's declared schema (item 1132b).
 
     Only a lossless widening reaches a registered part (an int column of a
@@ -1906,6 +2019,8 @@ def _widen_registered(conn, project: str, rel: str, declared, table: str,
     needs as int16). The old file is kept beside it until the catalog
     commits; ``widened`` collects ``(path, backup)`` so a failed commit puts
     it back. Its catalog row gets the new fingerprint and schema digest.
+    Item 1195: a column it holds keeps its stored type unless ``retypes``
+    names it (:func:`_refuse_retype`).
     """
     import shutil
 
@@ -1916,7 +2031,7 @@ def _widen_registered(conn, project: str, rel: str, declared, table: str,
     except OSError:
         shutil.copy2(full, backup)
     widened.append((full, backup))
-    _conformed_part(full, declared, table)
+    _conformed_part(full, declared, table, retypes=retypes)
     found = _fingerprint(full)
     conn.execute(
         "UPDATE spacr_files SET sha256 = ?, bytes = ?, mtime_ns = ?, "
@@ -1966,6 +2081,17 @@ def _typed_nulls(schema, table: str, added=()):
     return pa.schema([f.with_type(arrow_type(types[f.name]))
                       if pa.types.is_null(f.type) and f.name in types else f
                       for f in schema])
+
+
+def _permitted_retypes(schema, declared, key_columns, retypes) -> List[str]:
+    """The columns of a registered part whose type :func:`_reconcile` may change.
+
+    Those :func:`_retype_allowed` permits; the guard :func:`_refuse_retype`
+    refuses every other type change.
+    """
+    target = {f.name: f.type for f in declared}
+    return [f.name for f in schema if f.name in target and _retype_allowed(
+        f.type, target[f.name], f.name, key_columns, retypes)]
 
 
 def _reconcile(conn, project: str, manifests: List[tuple],
@@ -2065,8 +2191,10 @@ def _reconcile(conn, project: str, manifests: List[tuple],
             first = evolved
         held_schemas = [pq.read_schema(os.path.join(project, rel))
                         .remove_metadata() for rel in held]
-        declared = _declared_schema(first, held_schemas + schemas,
-                                    key_columns)
+        retypes = {c for m, _e in entries
+                   for c in (m.get("retypes_columns") or ())}
+        declared = _declared_schema(first, schemas, key_columns,
+                                    held=held_schemas, retypes=retypes)
         main = name[:-len(_KEYS)] if name.endswith(_KEYS) else name
         declared = _typed_nulls(declared, name, set(added.get(main, ())) | {
             c for m, _e in entries for c in (m.get("adds_columns") or ())})
@@ -2079,7 +2207,9 @@ def _reconcile(conn, project: str, manifests: List[tuple],
             entry["schema_digest"] = _schema_digest(declared)
         for rel, schema in zip(held, held_schemas):
             if not _same_columns(schema, declared):
-                _widen_registered(conn, project, rel, declared, name, widened)
+                _widen_registered(conn, project, rel, declared, name, widened,
+                                  retypes=_permitted_retypes(
+                                      schema, declared, key_columns, retypes))
         reference[name] = declared
     for _path, manifest in manifests:
         if id(manifest) not in changed:
@@ -8492,13 +8622,478 @@ def repair_null_types(project, *, apply: bool = False) -> Dict[str, Any]:
     return {"found": found, "repaired": fixable, "undeclared": undeclared}
 
 
-def check_store_main(argv: Optional[Sequence[str]] = None) -> int:
-    """Run ``spacr check-store <store> --null-types [--apply]`` (item 1192).
+#: Rows per streamed batch of :func:`compare_parts`.
+_COMPARE_ROWS = 65536
 
-    Prints one ``NULL <table> <part> <column> -> <declared type>`` line per
-    null-typed column (``UNDECLARED`` for a column the registry does not
-    type, never rewritten). Read-only unless ``--apply`` is given; with it,
-    the declared columns are rewritten by :func:`repair_null_types`.
+
+def _aligned_chunks(first, second, rows: int):
+    """Yield equal-length Arrow tables of two streams of record batches.
+
+    ``first`` and ``second`` yield record batches over the same rows; a
+    batch of either may end anywhere, so each yielded pair is cut to the
+    shorter. Only one batch of each is held at a time.
+    """
+    pa = _require("pyarrow")
+    left = right = None
+    one, two = iter(first), iter(second)
+    while True:
+        if left is None or left.num_rows == 0:
+            left = next(one, None)
+        if right is None or right.num_rows == 0:
+            right = next(two, None)
+        if left is None or right is None:
+            return
+        size = min(left.num_rows, right.num_rows, rows)
+        if size == 0:
+            continue
+        yield (pa.Table.from_batches([left.slice(0, size)]),
+               pa.Table.from_batches([right.slice(0, size)]))
+        left, right = left.slice(size), right.slice(size)
+
+
+def _unequal(a, b) -> int:
+    """How many rows of two Arrow arrays of one type and length differ.
+
+    Exact: a float is compared bit for bit (NaN equals NaN, ``-0.0`` does
+    not equal ``0.0``), a null only equals a null.
+    """
+    pa = _require("pyarrow")
+    pc = _require("pyarrow.compute")
+    a = a.combine_chunks() if isinstance(a, pa.ChunkedArray) else a
+    b = b.combine_chunks() if isinstance(b, pa.ChunkedArray) else b
+    nulls = np.asarray(a.is_null()) != np.asarray(b.is_null())
+    if pa.types.is_floating(a.type):
+        x = np.asarray(a.fill_null(0).to_numpy(zero_copy_only=False))
+        y = np.asarray(b.fill_null(0).to_numpy(zero_copy_only=False))
+        width = {2: np.uint16, 4: np.uint32, 8: np.uint64}[x.dtype.itemsize]
+        differ = x.view(width) != y.view(width)
+        differ &= ~(np.isnan(x) & np.isnan(y))
+        differ &= ~(np.asarray(a.is_null()) & np.asarray(b.is_null()))
+        return int(np.count_nonzero(differ | nulls))
+    try:
+        same = pc.equal(a, b)
+    except (pa.ArrowNotImplementedError, pa.ArrowInvalid, TypeError):
+        return 0 if a.equals(b) else len(a)
+    differ = ~np.asarray(same.fill_null(True))
+    return int(np.count_nonzero(differ | nulls))
+
+
+def _main_table(path: str, table: Optional[str]) -> Optional[str]:
+    """The main table of a part (``cell`` for ``cell__keys``), from ``table`` or its path."""
+    if table is None:
+        parts = os.path.normpath(path).split(os.sep)
+        if "tables" in parts[:-1]:
+            table = parts[len(parts) - 1 - parts[::-1].index("tables") + 1]
+    if table is None:
+        return None
+    return table[:-len(_KEYS)] if table.endswith(_KEYS) else table
+
+
+def compare_parts(before, after, *, table: Optional[str] = None,
+                  declared_columns: Sequence[str] = (),
+                  rows: int = _COMPARE_ROWS) -> Dict[str, Any]:
+    """Compare one Parquet part with its earlier copy, streamed (item 1195).
+
+    The one comparison of a part with its earlier copy:
+    :func:`store_diff` and :func:`repair_dtype_drift` both use it. Both
+    files are read a batch at a time over the columns ``before`` holds,
+    never whole. A part is unchanged in the sense of the additive schema
+    evolution when it has the same rows in the same order, every column
+    ``before`` holds keeps its type and its values exactly (floats bit for
+    bit, NaN equal to NaN, null equal to null), and every column ``after``
+    adds is declared for the table
+    (:func:`spacr.store_columns.declared`, the columns the writer derives,
+    ``field`` and ``object_key``, or ``declared_columns``). A column whose type changed is
+    listed in ``retyped`` and compared after casting ``after`` back to the
+    earlier type and ``before`` up to the new one: it counts as a mismatch
+    unless both casts reproduce the other file's values exactly (a float16
+    widened to float32 passes; a float32 value that is not
+    ``float32(float16(value))`` does not).
+
+    :param before: the earlier copy of the part (a path).
+    :param after: the part now (a path).
+    :param table: the part's table; read from ``tables/<table>/`` in the
+        path when None.
+    :param declared_columns: further column names an added column may have
+        (a writer's ``adds_columns``).
+    :param rows: rows per streamed batch.
+    :returns: ``{"before", "after", "table", "rows_before", "rows_after",
+        "added", "undeclared", "removed", "retyped": {column: [before
+        type, after type]}, "mismatched": {column: rows}, "violations":
+        [...], "ok"}``. ``violations`` names every way ``after`` is not
+        ``before`` plus declared columns other than a type change;
+        ``retyped`` columns are violations too.
+    """
+    pa = _require("pyarrow")
+    pc = _require("pyarrow.compute")
+    pq = _require("pyarrow.parquet")
+    from .store_columns import declared
+
+    first, second = pq.ParquetFile(before), pq.ParquetFile(after)
+    old = first.schema_arrow.remove_metadata()
+    new = second.schema_arrow.remove_metadata()
+    main = _main_table(os.fspath(after), table)
+    allowed = (set(declared(main)) if main else set()) | set(
+        _WRITER_DERIVED) | set(declared_columns)
+    old_names, new_names = set(old.names), set(new.names)
+    added = [n for n in new.names if n not in old_names]
+    report: Dict[str, Any] = {
+        "before": os.fspath(before), "after": os.fspath(after),
+        "table": table or main, "rows_before": first.metadata.num_rows,
+        "rows_after": second.metadata.num_rows, "added": added,
+        "undeclared": [n for n in added if n not in allowed],
+        "removed": [n for n in old.names if n not in new_names],
+        "retyped": {}, "mismatched": {}}
+    shared = [n for n in old.names if n in new_names]
+    for name in shared:
+        if old.field(name).type != new.field(name).type:
+            report["retyped"][name] = [str(old.field(name).type),
+                                       str(new.field(name).type)]
+    if report["rows_before"] == report["rows_after"] and shared:
+        counts = dict.fromkeys(shared, 0)
+        for left, right in _aligned_chunks(
+                first.iter_batches(batch_size=rows, columns=shared),
+                second.iter_batches(batch_size=rows, columns=shared), rows):
+            for name in shared:
+                a, b = left.column(name), right.column(name)
+                if a.type == b.type:
+                    counts[name] += _unequal(a, b)
+                    continue
+                try:
+                    back = pc.cast(b, a.type, safe=False)
+                    up = pc.cast(a, b.type, safe=False)
+                except (pa.ArrowInvalid, pa.ArrowNotImplementedError):
+                    counts[name] += left.num_rows
+                    continue
+                counts[name] += max(_unequal(a, back), _unequal(up, b))
+        report["mismatched"] = {n: c for n, c in counts.items() if c}
+    violations = []
+    if report["rows_before"] != report["rows_after"]:
+        violations.append(f"rows {report['rows_before']} -> "
+                          f"{report['rows_after']}")
+    violations += [f"removed column {n}" for n in report["removed"]]
+    violations += [f"type of {n} changed {t[0]} -> {t[1]}"
+                   for n, t in report["retyped"].items()]
+    violations += [f"{c} value(s) of {n} changed"
+                   for n, c in report["mismatched"].items()]
+    violations += [f"undeclared added column {n}"
+                   for n in report["undeclared"]]
+    report["violations"] = violations
+    report["ok"] = not violations
+    return report
+
+
+def _part_index(root: str) -> Dict[str, tuple]:
+    """``relative path -> (table, plate, well)`` of a store's Parquet parts.
+
+    The registered parts of a store holding a catalog; otherwise (a partial
+    copy of some of its files, mirroring their paths) every
+    ``tables/<table>/plate=<P>/well=<W>/*.parquet`` file under ``root``.
+    """
+    catalog = os.path.join(root, CATALOG)
+    if os.path.isfile(catalog):
+        conn = _connect(catalog, read_only=True)
+        try:
+            return {r[0]: (r[1], str(r[2]), str(r[3])) for r in conn.execute(
+                "SELECT path, table_name, plate, well FROM spacr_files "
+                "WHERE kind = 'parquet' ORDER BY path").fetchall()}
+        finally:
+            conn.close()
+    found = {}
+    for path in sorted(glob.glob(os.path.join(
+            root, "tables", "*", "plate=*", "well=*", "*.parquet"))):
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        bits = rel.split("/")
+        found[rel] = (bits[1], bits[2][len("plate="):],
+                      bits[3][len("well="):])
+    return found
+
+
+def store_diff(before, after, refilled_wells: Sequence[str] = (), *,
+               declared_columns: Sequence[str] = ()) -> Dict[str, Any]:
+    """Compare a store with its earlier copy, part by part (item 1195b).
+
+    Checks a per-well rewrite of a store (a refill writeback): every part
+    of a well NOT in ``refilled_wells`` must have the same rows, the same
+    values and types in the columns it held, and only declared added
+    columns (:func:`compare_parts`). A refilled well's parts are compared
+    and reported but not held to that. ``before`` may be a whole store
+    (holding a catalog) or a partial copy of some of its files at the same
+    relative paths; only parts present in both are compared, and a part
+    missing from ``after`` is a violation. Without a catalog in ``before``
+    a part only ``after`` holds is listed, never a violation; with one, it
+    is a violation outside the refilled wells. Every part is streamed.
+
+    :param before: the earlier store folder, or a folder of its copied files.
+    :param after: the store folder now.
+    :param refilled_wells: the wells the rewrite replaced on purpose.
+    :param declared_columns: further column names an added column may have
+        (:func:`compare_parts`).
+    :returns: ``{"parts": [compare_parts reports, each with "plate",
+        "well", "refilled"], "missing": [...], "new": [...],
+        "violations": [...], "ok"}``.
+    """
+    before = os.path.abspath(os.fspath(before))
+    after = os.path.abspath(os.fspath(after))
+    refilled = {str(w) for w in refilled_wells}
+    old, new = _part_index(before), _part_index(after)
+    whole = os.path.isfile(os.path.join(before, CATALOG))
+    parts, missing, added, violations = [], [], [], []
+    for rel in sorted(set(old) | set(new)):
+        table, plate, well = new.get(rel) or old[rel]
+        held = well in refilled
+        if rel in old and rel in new and os.path.isfile(
+                os.path.join(after, rel)):
+            report = compare_parts(os.path.join(before, rel),
+                                   os.path.join(after, rel), table=table,
+                                   declared_columns=declared_columns)
+            report.update(path=rel, plate=plate, well=well, refilled=held)
+            parts.append(report)
+            if not held:
+                violations += [f"{plate}/{well} {table} {rel}: {v}"
+                               for v in report["violations"]]
+        elif rel in old:
+            missing.append(rel)
+            if not held:
+                violations.append(f"{plate}/{well} {table} {rel}: part "
+                                  "missing from the store")
+        else:
+            added.append(rel)
+            if whole and not held:
+                violations.append(f"{plate}/{well} {table} {rel}: part not "
+                                  "in the earlier store")
+    return {"parts": parts, "missing": missing, "new": added,
+            "violations": violations, "ok": not violations}
+
+
+def store_diff_main(argv: Optional[Sequence[str]] = None) -> int:
+    """Run ``spacr store-diff <before> <after> --well W [--declare COLUMN]`` (item 1195b).
+
+    Prints one line per compared part (``OK``, ``REFILLED`` or ``FAIL``
+    with what changed) and one per part missing or new.
+
+    :param argv: arguments after ``store-diff``; ``sys.argv[1:]`` when None.
+    :returns: 0 when every part outside the refilled wells is unchanged
+        (same rows, values and types; only declared columns added), 1 on
+        any violation, 2 when a folder cannot be read.
+    """
+    import argparse
+    import sys
+
+    parser = argparse.ArgumentParser(
+        prog="spacr store-diff",
+        description="Compare a spaCR store with its earlier copy (a whole "
+                    "store or the copied files). Every part outside the "
+                    "refilled wells must keep its rows, its values and "
+                    "types, and add only declared columns. Read-only.")
+    parser.add_argument("before", help="the earlier store, or a folder of "
+                                       "its files at the same paths")
+    parser.add_argument("after", help="the store now")
+    parser.add_argument("--well", action="append", default=[],
+                        help="a well rewritten on purpose (repeatable)")
+    parser.add_argument("--declare", action="append", default=[],
+                        help="a column the rewrite may add besides the "
+                             "registry's (repeatable)")
+    args = parser.parse_args(list(sys.argv[1:] if argv is None else argv))
+    try:
+        result = store_diff(args.before, args.after, args.well,
+                            declared_columns=args.declare)
+    except (OSError, StoreError) as error:
+        print(f"spacr store-diff: {error}", file=sys.stderr)
+        return 2
+    for part in result["parts"]:
+        state = ("REFILLED" if part["refilled"]
+                 else "OK" if part["ok"] else "FAIL")
+        detail = "; ".join(part["violations"]) or (
+            f"added {', '.join(part['added'])}" if part["added"] else
+            "identical rows, values and types")
+        print(f"{state} {part['plate']}/{part['well']} {part['table']} "
+              f"{part['path']}: {detail}")
+    for rel in result["missing"]:
+        print(f"MISSING {rel}")
+    for rel in result["new"]:
+        print(f"NEW {rel}")
+    print(f"{len(result['parts'])} part(s) compared; "
+          f"{len(result['violations'])} violation(s)")
+    return 0 if result["ok"] else 1
+
+
+def _compute_type(kind) -> str:
+    """The ``spacr_columns`` compute type of a stored type: float16 computes as float32."""
+    pa = _require("pyarrow")
+    return "float32" if pa.types.is_float16(kind) else str(kind)
+
+
+def repair_dtype_drift(project, reference, *, wells: Sequence[str] = (),
+                       apply: bool = False,
+                       conform_others: bool = False) -> Dict[str, Any]:
+    """Narrow columns a backfill widened back to their stored type (item 1195).
+
+    A register before item 1195 widened registered parts (a float16 column
+    to float32) when a new part held a wider type. ``reference`` is the
+    store before (or a folder of copies of the overwritten files at the
+    same relative paths). Each registered part with a reference copy is
+    compared (:func:`compare_parts`): it is restorable when the rows are
+    the same, every value is exactly the reference value (a widened float
+    casts back to it bit for bit), only declared columns were added, and
+    no column was removed. Its widened columns then go back to the
+    reference type, values bit-identical. The parts of ``wells`` (the
+    refilled wells) are not held to the reference. A registered part of a
+    restored table that still holds a restored column in another type (the
+    refilled well's own part) is listed in ``others``; ``conform_others``
+    casts it to the restored type (a float rounded to it, a value that
+    would overflow refuses) so the table keeps one schema; without it,
+    ``apply`` refuses while any are left.
+
+    Without ``apply`` nothing is written. With it every part is rewritten
+    through the register transaction (under the register lock; each old
+    file is kept until the catalog commits and put back when it does not),
+    each restored part is compared with its reference again before the
+    commit, and ``spacr_columns`` and the views follow.
+
+    :param project: the store folder.
+    :param reference: the earlier store, or a folder of its files.
+    :param wells: the refilled wells, not held to the reference.
+    :param apply: rewrite the store.
+    :param conform_others: also cast the ``others`` parts.
+    :returns: ``{"restore": [{"path", "table", "columns": {column:
+        [now, restored]}}], "others": [same], "refused": [compare
+        reports], "unchanged": int, "applied": bool}``.
+    :raises StoreError: with ``apply``, when a part does not verify or
+        ``others`` are left without ``conform_others``.
+    """
+    pa = _require("pyarrow")
+    pq = _require("pyarrow.parquet")
+    project = os.path.abspath(os.fspath(project))
+    reference = os.path.abspath(os.fspath(reference))
+    skip = {str(w) for w in wells}
+
+    def plan():
+        """What the repair would rewrite; read-only."""
+        live = _part_index(project)
+        restore, refused, unchanged = [], [], 0
+        targets: Dict[str, Dict[str, Any]] = {}
+        for rel, (table, _plate, well) in sorted(live.items()):
+            copy = os.path.join(reference, rel)
+            if well in skip or not os.path.isfile(copy):
+                continue
+            report = compare_parts(copy, os.path.join(project, rel),
+                                   table=table)
+            report["path"] = rel
+            bad = [v for v in report["violations"]
+                   if not v.startswith("type of ")]
+            if bad:
+                report["blocking"] = bad
+                refused.append(report)
+                continue
+            if not report["retyped"]:
+                unchanged += 1
+                continue
+            old = pq.read_schema(copy).remove_metadata()
+            columns = {n: [t[1], t[0]] for n, t in report["retyped"].items()}
+            restore.append({"path": rel, "table": table,
+                            "columns": columns})
+            for name in columns:
+                targets.setdefault(table, {})[name] = old.field(name).type
+        others = []
+        done = {r["path"] for r in restore}
+        for rel, (table, _plate, _well) in sorted(live.items()):
+            if rel in done or table not in targets:
+                continue
+            schema = pq.read_schema(os.path.join(project, rel))
+            columns = {n: [str(schema.field(n).type), str(kind)]
+                       for n, kind in targets[table].items()
+                       if n in schema.names and schema.field(n).type != kind}
+            if columns:
+                others.append({"path": rel, "table": table,
+                               "columns": columns})
+        return restore, others, refused, unchanged, targets
+
+    restore, others, refused, unchanged, targets = plan()
+    result = {"restore": restore, "others": others, "refused": refused,
+              "unchanged": unchanged, "applied": False}
+    if not apply or not (restore or others):
+        return result
+    if refused:
+        raise StoreError(_message(
+            "{n} part(s) differ from the reference beyond a type change "
+            "({first}); nothing was rewritten", n=len(refused),
+            first=f"{refused[0]['path']}: {refused[0]['blocking'][0]}"))
+    if others and not conform_others:
+        raise StoreError(_message(
+            "{n} other part(s) of {tables} hold the restored columns in "
+            "another type ({first}); give conform_others (--conform-others) "
+            "to cast them too, so the table keeps one schema; nothing was "
+            "rewritten", n=len(others),
+            tables=", ".join(sorted({o["table"] for o in others})),
+            first=others[0]["path"]))
+    with _register_lock(project):
+        _restore_widened(project)
+        restore, others, refused, unchanged, targets = plan()
+        if refused:
+            raise StoreError(f"{refused[0]['path']} changed while waiting "
+                             "for the register lock; nothing was rewritten")
+        conn = _connect(os.path.join(project, CATALOG))
+        widened: List[tuple] = []
+        try:
+            conn.execute("BEGIN TRANSACTION")
+            for item in restore + (others if conform_others else []):
+                rel, table = item["path"], item["table"]
+                schema = pq.read_schema(os.path.join(project, rel)
+                                        ).remove_metadata()
+                kinds = targets[table]
+                target = pa.schema([f.with_type(kinds[f.name])
+                                    if f.name in item["columns"] else f
+                                    for f in schema])
+                _widen_registered(conn, project, rel, target, table, widened,
+                                  retypes=list(item["columns"]))
+            for item in restore:
+                check = compare_parts(os.path.join(reference, item["path"]),
+                                      os.path.join(project, item["path"]),
+                                      table=item["table"])
+                if not check["ok"]:
+                    raise StoreError(_message(
+                        "{path}: the restored part does not equal the "
+                        "reference ({why}); nothing was rewritten",
+                        path=item["path"], why=check["violations"][0]))
+            for table, kinds in targets.items():
+                for name, kind in kinds.items():
+                    conn.execute(
+                        "UPDATE spacr_columns SET stored_type = ?, "
+                        "compute_type = ? WHERE table_name = ? AND "
+                        "column_name = ?",
+                        [str(kind), _compute_type(kind), table, name])
+            _rebuild_views(conn, project, sorted({
+                i["table"] for i in restore + others}))
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            for full, backup in reversed(widened):
+                _put_back(backup, full)
+            raise
+        finally:
+            conn.close()
+        for _full, backup in widened:
+            _remove(backup)
+    result.update(restore=restore, others=others, applied=True)
+    return result
+
+
+def check_store_main(argv: Optional[Sequence[str]] = None) -> int:
+    """Run ``spacr check-store <store> --null-types|--dtype-drift [--apply]`` (items 1192, 1195).
+
+    ``--null-types`` prints one ``NULL <table> <part> <column> -> <declared
+    type>`` line per null-typed column (``UNDECLARED`` for a column the
+    registry does not type, never rewritten); with ``--apply`` the declared
+    columns are rewritten by :func:`repair_null_types`.
+
+    ``--dtype-drift --reference <earlier store or its copied files>
+    [--well W] [--conform-others]`` prints one ``RESTORE`` line per part
+    and column a backfill widened that casts back exactly, ``OTHER`` per
+    part of a restored table holding the column in another type, and
+    ``REFUSE`` per part that differs from the reference beyond a type
+    change; with ``--apply`` :func:`repair_dtype_drift` rewrites them.
+    Read-only unless ``--apply`` is given.
 
     :param argv: arguments after ``check-store``; ``sys.argv[1:]`` when None.
     :returns: 0 when no null-typed column is left, 1 when any is (with
@@ -8514,12 +9109,27 @@ def check_store_main(argv: Optional[Sequence[str]] = None) -> int:
                     "lists every column of the Parquet null type; read-only "
                     "unless --apply.")
     parser.add_argument("store", help="the store folder (holding spacr.duckdb)")
-    parser.add_argument("--null-types", action="store_true", required=True,
-                        help="list columns of the Parquet null type")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--null-types", action="store_true",
+                      help="list columns of the Parquet null type")
+    mode.add_argument("--dtype-drift", action="store_true",
+                      help="list columns whose stored type a backfill "
+                           "widened, against --reference")
+    parser.add_argument("--reference",
+                        help="with --dtype-drift: the earlier store, or a "
+                             "folder of its files at the same paths")
+    parser.add_argument("--well", action="append", default=[],
+                        help="with --dtype-drift: a refilled well, not held "
+                             "to the reference (repeatable)")
+    parser.add_argument("--conform-others", action="store_true",
+                        help="with --dtype-drift --apply: also cast the other "
+                             "parts of a restored table to the restored type")
     parser.add_argument("--apply", action="store_true",
-                        help="rewrite declared null-typed columns to their "
-                             "declared types (writes the store)")
+                        help="rewrite the store (declared null-typed columns, "
+                             "or the widened columns)")
     args = parser.parse_args(list(sys.argv[1:] if argv is None else argv))
+    if args.dtype_drift:
+        return _dtype_drift_main(args, parser)
     try:
         result = repair_null_types(args.store, apply=args.apply)
     except StoreError as error:
@@ -8536,4 +9146,38 @@ def check_store_main(argv: Optional[Sequence[str]] = None) -> int:
     return 1 if left else 0
 
 
-__all__ += ["null_type_columns", "repair_null_types", "check_store_main"]
+def _dtype_drift_main(args, parser) -> int:
+    """``spacr check-store --dtype-drift``: print the plan, apply it when asked."""
+    import sys
+
+    if not args.reference:
+        parser.error("--dtype-drift needs --reference")
+    try:
+        result = repair_dtype_drift(args.store, args.reference,
+                                    wells=args.well)
+        if args.apply and not result["refused"]:
+            result = repair_dtype_drift(args.store, args.reference,
+                                        wells=args.well, apply=True,
+                                        conform_others=args.conform_others)
+    except StoreError as error:
+        print(f"spacr check-store: {error}", file=sys.stderr)
+        return 1 if os.path.isfile(os.path.join(args.store, CATALOG)) else 2
+    for label, items in (("RESTORE", result["restore"]),
+                         ("OTHER", result["others"])):
+        for item in items:
+            for name, (now, back) in item["columns"].items():
+                print(f"{label} {item['table']} {item['path']} {name} "
+                      f"{now} -> {back}")
+    for report in result["refused"]:
+        print(f"REFUSE {report['table']} {report['path']}: "
+              f"{'; '.join(report['blocking'])}")
+    verb = "restored" if result["applied"] else "would restore (--apply)"
+    print(f"{verb} {len(result['restore'])} part(s); "
+          f"{len(result['others'])} other part(s); "
+          f"{len(result['refused'])} refused; {result['unchanged']} unchanged")
+    return 1 if result["refused"] else 0
+
+
+__all__ += ["null_type_columns", "repair_null_types", "check_store_main",
+            "compare_parts", "store_diff", "store_diff_main",
+            "repair_dtype_drift"]

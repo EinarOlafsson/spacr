@@ -200,11 +200,11 @@ def test_a_failure_leaves_the_old_parts_and_catalog(two_wells, monkeypatch,
         real = store._conformed_part
         seen = []
 
-        def failing(path, reference, table):
+        def failing(path, reference, table, **options):
             seen.append(path)
             if len(seen) == 2:
                 raise OSError("disk full (injected)")
-            return real(path, reference, table)
+            return real(path, reference, table, **options)
 
         monkeypatch.setattr(store, "_conformed_part", failing)
     else:
