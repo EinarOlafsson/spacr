@@ -55,8 +55,20 @@ _RESCUE_BIAS: Dict[str, str] = {"rescue_biased": "bool",
 #: the 1139h provenance. ``cell_cycle``: the 1139h provenance, for the
 #: rescued cells item 1165 brings to the cell-cycle phase.
 #: ``crop_index``: ``crop_key`` and ``object_key`` (item 1148, schema 1008).
+#: ``cell``, ``nucleus``, ``cytoplasm`` and ``cell_wide`` (and so their
+#: ``__keys`` tables, which take the entry of their main table): the 1139h
+#: provenance the OPS phenotype store writer adds to every table it writes
+#: (:func:`spacr.ops_engine._ph_stream_well`, ``adds_columns``; also the
+#: re-own :func:`spacr.ops_engine._ph_reown_store`), in the types of
+#: :func:`spacr.ops_engine._ph_owner_provenance_fields`, and ``field``,
+#: the int32 field number the store writer derives from ``fieldID``
+#: (:func:`spacr.store._field_numbers`, item 1148) (item 1195c).
 ADDED_COLUMNS: Dict[str, Dict[str, str]] = {
     "merge": {**_OWNER_PROVENANCE, "sbs_depth_px": "double"},
+    "cell": {**_OWNER_PROVENANCE, "field": "int32"},
+    "nucleus": {**_OWNER_PROVENANCE, "field": "int32"},
+    "cytoplasm": {**_OWNER_PROVENANCE, "field": "int32"},
+    "cell_wide": {**_OWNER_PROVENANCE, "field": "int32"},
     "objects": dict(_RESCUE_BIAS),
     "cells_": {**_OWNER_PROVENANCE, **_RESCUE_BIAS},
     "cell_cycle": dict(_OWNER_PROVENANCE),

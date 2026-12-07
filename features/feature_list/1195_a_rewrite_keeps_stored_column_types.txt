@@ -65,3 +65,35 @@ TESTS
 tests/test_store_keeps_stored_types_1195.py (the reproduction fails on origin/nightly).
 
 Train: ws-1195.
+
+--------------------------------------------------------------------------------
+1195c/1195d (P1, from the read-only plate A dry runs)
+--------------------------------------------------------------------------------
+
+1195c  check-store --dtype-drift REFUSED 30 parts (cell, nucleus, cytoplasm and their __keys
+  tables, wells A1 A2 A3 B2 B3) for "undeclared added column owner_status; rescue_source_field;
+  rescue_source_label (+ rescue_clipped_fraction)".
+  REGISTRY  spacr/store_columns.py ADDED_COLUMNS now declares, for cell, nucleus, cytoplasm and
+  cell_wide (a __keys table takes its main table's entry, compare_parts/_main_table):
+    owner_status string, rescue_source_field int32, rescue_source_label uint32,
+    rescue_clipped_fraction float (float32)  -- the types of
+    ops_engine._ph_owner_provenance_fields(), which _ph_stream_well passes as adds_columns to
+    store.writer for every layout table (cell, nucleus, cytoplasm, cell_wide); the 1139h re-own
+    _ph_reown_store writes through the same _ph_stream_well;
+    field int32  -- store._field_numbers (fieldID -> int32), a _WRITER_DERIVED column.
+  REPORTING  a REFUSE line is followed by one DRIFT line per retyped column of that part
+    (DRIFT <table> <part> <column> <now> -> <reference> (not restored while refused)), so the
+    refusal never hides the type report. The repair compares every registered part of every
+    table with a reference copy (test: drift in cell, nucleus and cytoplasm at once).
+1195d  store-diff crashed (rc 2) on a partial backup holding a copy of spacr.duckdb: the catalog
+  lists every part, the backup holds some.
+  _reference_index(root): the parts on disk, and the catalog-listed parts that are not
+  ("absent"). store_diff and repair_dtype_drift compare only the parts on disk; absent parts are
+  printed as "ABSENT <part>: absent from reference ..." and counted, never opened, never a
+  violation.
+  ROOT  _store_root(path): a folder holding neither spacr.duckdb nor tables/ is refused; when
+  <path>/measurements holds spacr.duckdb: "no store found at <path>; did you mean
+  <path>/measurements?". check-store (both modes; also its --reference), store-diff (both
+  folders) and repair_dtype_drift; the CLIs exit 2.
+  Tests: tests/test_store_repair_partial_reference_1195c.py.
+  Train: ws-1195c.

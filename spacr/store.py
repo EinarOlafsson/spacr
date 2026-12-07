@@ -30,7 +30,8 @@ import time
 import urllib.parse
 import uuid
 from contextlib import contextmanager
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence
+from typing import (Any, Dict, Iterator, List, Mapping, Optional, Sequence,
+                    Tuple)
 
 import numpy as np
 
@@ -8783,6 +8784,29 @@ def compare_parts(before, after, *, table: Optional[str] = None,
     return report
 
 
+def _store_root(path) -> str:
+    """The absolute store folder ``path``, refused when it holds no store (item 1195d).
+
+    A store is a folder holding the catalog or a ``tables`` folder (a
+    partial copy of a store's files). A run folder is not a store: its
+    store is ``<run>/measurements``.
+
+    :param path: the folder named as a store.
+    :returns: its absolute path.
+    :raises StoreError: when it holds neither, naming ``<path>/measurements``
+        when that holds a catalog.
+    """
+    root = os.path.abspath(os.fspath(path))
+    if (os.path.isfile(os.path.join(root, CATALOG))
+            or os.path.isdir(os.path.join(root, "tables"))):
+        return root
+    child = os.path.join(root, "measurements")
+    if os.path.isfile(os.path.join(child, CATALOG)):
+        raise StoreError(f"no store found at {root}; did you mean {child}?")
+    raise StoreError(f"no store found at {root} (no {CATALOG} and no tables "
+                     "folder)")
+
+
 def _part_index(root: str) -> Dict[str, tuple]:
     """``relative path -> (table, plate, well)`` of a store's Parquet parts.
 
@@ -8809,6 +8833,23 @@ def _part_index(root: str) -> Dict[str, tuple]:
     return found
 
 
+def _reference_index(root: str) -> Tuple[Dict[str, tuple], List[str]]:
+    """The parts of a reference that exist on disk, and those its catalog lists but lacks (item 1195d).
+
+    A reference may be a partial file set holding a copy of the catalog,
+    which lists every part of the plate: only the parts present on disk
+    are compared; a listed part that is not is "absent from reference".
+
+    :param root: the reference folder.
+    :returns: ``(relative path -> (table, plate, well) of the parts on
+        disk, sorted relative paths the catalog lists that are not)``.
+    """
+    listed = _part_index(root)
+    present = {rel: where for rel, where in listed.items()
+               if os.path.isfile(os.path.join(root, rel))}
+    return present, sorted(rel for rel in listed if rel not in present)
+
+
 def store_diff(before, after, refilled_wells: Sequence[str] = (), *,
                declared_columns: Sequence[str] = ()) -> Dict[str, Any]:
     """Compare a store with its earlier copy, part by part (item 1195b).
@@ -8824,22 +8865,31 @@ def store_diff(before, after, refilled_wells: Sequence[str] = (), *,
     a part only ``after`` holds is listed, never a violation; with one, it
     is a violation outside the refilled wells. Every part is streamed.
 
+    Item 1195d: a partial ``before`` that holds a copy of the catalog
+    (which lists every part of the plate) is compared over the parts that
+    exist on disk; a part its catalog lists that is not on disk is listed
+    in ``absent`` ("absent from reference"), never opened and never a
+    violation. A folder holding no store is refused
+    (:func:`_store_root`), naming ``<folder>/measurements`` when that is
+    the store.
+
     :param before: the earlier store folder, or a folder of its copied files.
     :param after: the store folder now.
     :param refilled_wells: the wells the rewrite replaced on purpose.
     :param declared_columns: further column names an added column may have
         (:func:`compare_parts`).
     :returns: ``{"parts": [compare_parts reports, each with "plate",
-        "well", "refilled"], "missing": [...], "new": [...],
-        "violations": [...], "ok"}``.
+        "well", "refilled"], "missing": [...], "new": [...], "absent":
+        [...], "violations": [...], "ok"}``.
+    :raises StoreError: when ``before`` or ``after`` holds no store.
     """
-    before = os.path.abspath(os.fspath(before))
-    after = os.path.abspath(os.fspath(after))
+    before, after = _store_root(before), _store_root(after)
     refilled = {str(w) for w in refilled_wells}
-    old, new = _part_index(before), _part_index(after)
+    old, absent = _reference_index(before)
+    new = _part_index(after)
     whole = os.path.isfile(os.path.join(before, CATALOG))
     parts, missing, added, violations = [], [], [], []
-    for rel in sorted(set(old) | set(new)):
+    for rel in sorted((set(old) | set(new)) - set(absent)):
         table, plate, well = new.get(rel) or old[rel]
         held = well in refilled
         if rel in old and rel in new and os.path.isfile(
@@ -8863,7 +8913,7 @@ def store_diff(before, after, refilled_wells: Sequence[str] = (), *,
                 violations.append(f"{plate}/{well} {table} {rel}: part not "
                                   "in the earlier store")
     return {"parts": parts, "missing": missing, "new": added,
-            "violations": violations, "ok": not violations}
+            "absent": absent, "violations": violations, "ok": not violations}
 
 
 def store_diff_main(argv: Optional[Sequence[str]] = None) -> int:
@@ -8913,7 +8963,11 @@ def store_diff_main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"MISSING {rel}")
     for rel in result["new"]:
         print(f"NEW {rel}")
+    for rel in result["absent"]:
+        print(f"ABSENT {rel}: absent from reference (listed in its catalog, "
+              "not on disk); not compared")
     print(f"{len(result['parts'])} part(s) compared; "
+          f"{len(result['absent'])} absent from reference; "
           f"{len(result['violations'])} violation(s)")
     return 0 if result["ok"] else 1
 
@@ -8956,17 +9010,27 @@ def repair_dtype_drift(project, reference, *, wells: Sequence[str] = (),
     :param wells: the refilled wells, not held to the reference.
     :param apply: rewrite the store.
     :param conform_others: also cast the ``others`` parts.
+    Item 1195d: every table and part the store and the reference both
+    hold is compared; a reference that is a partial file set holding a
+    copy of the catalog contributes only the parts on disk, and the parts
+    its catalog lists that are not on disk are listed in ``absent``. A
+    folder holding no store is refused (:func:`_store_root`). A refused
+    part keeps its type changes in ``retyped``, so they are reported with
+    the refusal (item 1195c).
+
     :returns: ``{"restore": [{"path", "table", "columns": {column:
         [now, restored]}}], "others": [same], "refused": [compare
-        reports], "unchanged": int, "applied": bool}``.
-    :raises StoreError: with ``apply``, when a part does not verify or
-        ``others`` are left without ``conform_others``.
+        reports], "absent": [paths], "unchanged": int, "applied": bool}``.
+    :raises StoreError: when ``project`` or ``reference`` holds no store;
+        with ``apply``, when a part does not verify or ``others`` are left
+        without ``conform_others``.
     """
     pa = _require("pyarrow")
     pq = _require("pyarrow.parquet")
-    project = os.path.abspath(os.fspath(project))
-    reference = os.path.abspath(os.fspath(reference))
+    project = _store_root(project)
+    reference = _store_root(reference)
     skip = {str(w) for w in wells}
+    absent = _reference_index(reference)[1]
 
     def plan():
         """What the repair would rewrite; read-only."""
@@ -9011,7 +9075,7 @@ def repair_dtype_drift(project, reference, *, wells: Sequence[str] = (),
 
     restore, others, refused, unchanged, targets = plan()
     result = {"restore": restore, "others": others, "refused": refused,
-              "unchanged": unchanged, "applied": False}
+              "absent": absent, "unchanged": unchanged, "applied": False}
     if not apply or not (restore or others):
         return result
     if refused:
@@ -9097,8 +9161,9 @@ def check_store_main(argv: Optional[Sequence[str]] = None) -> int:
 
     :param argv: arguments after ``check-store``; ``sys.argv[1:]`` when None.
     :returns: 0 when no null-typed column is left, 1 when any is (with
-        ``--apply``: when an undeclared one is left), 2 when the folder holds
-        no store.
+        ``--apply``: when an undeclared one is left), 2 when the folder (or
+        the reference) holds no store; a run folder whose store is
+        ``<run>/measurements`` is refused naming that folder (item 1195d).
     """
     import argparse
     import sys
@@ -9128,6 +9193,13 @@ def check_store_main(argv: Optional[Sequence[str]] = None) -> int:
                         help="rewrite the store (declared null-typed columns, "
                              "or the widened columns)")
     args = parser.parse_args(list(sys.argv[1:] if argv is None else argv))
+    try:
+        _store_root(args.store)
+        if args.dtype_drift and args.reference:
+            _store_root(args.reference)
+    except StoreError as error:
+        print(f"spacr check-store: {error}", file=sys.stderr)
+        return 2
     if args.dtype_drift:
         return _dtype_drift_main(args, parser)
     try:
@@ -9171,10 +9243,18 @@ def _dtype_drift_main(args, parser) -> int:
     for report in result["refused"]:
         print(f"REFUSE {report['table']} {report['path']}: "
               f"{'; '.join(report['blocking'])}")
+        for name, (back, now) in report["retyped"].items():
+            print(f"DRIFT {report['table']} {report['path']} {name} "
+                  f"{now} -> {back} (not restored while refused)")
+    for rel in result["absent"]:
+        print(f"ABSENT {rel}: absent from reference (listed in its catalog, "
+              "not on disk); not compared")
     verb = "restored" if result["applied"] else "would restore (--apply)"
     print(f"{verb} {len(result['restore'])} part(s); "
           f"{len(result['others'])} other part(s); "
-          f"{len(result['refused'])} refused; {result['unchanged']} unchanged")
+          f"{len(result['refused'])} refused; "
+          f"{len(result['absent'])} absent from reference; "
+          f"{result['unchanged']} unchanged")
     return 1 if result["refused"] else 0
 
 
