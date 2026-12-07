@@ -394,6 +394,16 @@
       "source_sha256": "b3f24b5a17a04921acec1b62476d23f5f94ca9170f08353c45d24227457fb5ce",
       "text": "Walk ``src`` and describe every image it holds. Writes nothing.\n\nThis is the read-only half of the converter: it opens headers, not\npixels, and produces the :class:`SourceImage` list that :func:`plan`\nturns into a preview.\n\nLayouts:\n\n``'plate_well'``\n    ``src/<plate>/<well>/…`` — the user's ``run1/wt/`` case.\n``'well'``\n    ``src/<well>/…``, with ``src``'s own name as the plate.\n``'flat'``\n    images directly in ``src``; one plate, one well (``A01``), one\n    field per file.\n``'auto'`` (default)\n    chooses from how deep the images actually sit.\n\nA file whose reader is not installed, or that will not open, comes\nback as a ``SourceImage`` with ``meta['error']`` set rather than\nraising — the plan shows it, the ledger counts it and the summary\nnames it.\n\n:param src: folder to scan.\n:param layout: one of :data:`LAYOUTS`.\n:param extensions: override the scanned extensions.\n:param metadata_type: a filename convention from Mask's ``metadata_type``\n    list (``'opera_phenix'``, ``'cq1'``, ``'zeiss_zen_split_tiles'``, ...).\n    When given, plate, well, field, channel, z and t are READ FROM EACH\n    NAME by that convention's pattern, and the folders only supply what\n    the name does not carry -- the plate for a convention with no plate\n    group, the well for one whose \"well\" is a scene index or a literal\n    word. A file whose name does not follow the convention is reported\n    unreadable, with the reason, rather than guessed at. ``None``,\n    ``''`` and ``'auto'`` keep the folder-and-token inference.\n:param custom_regex: the pattern for ``metadata_type='custom'``, with\n    named groups ``wellID``, ``fieldID`` and ``chanID`` (and optionally\n    ``plateID``, ``timeID``, ``sliceID``).\n:returns: one :class:`SourceImage` per file (or per series in a file).\n:raises ConfigurationError: when ``src`` is not a directory,\n    ``layout`` is not recognised, or ``metadata_type`` names no\n    convention."
     },
+    "b47fccc599699c60bcc4a1f8a3533d3f0c87b69358b71cf5d4dfb556c4562e5f": {
+      "source_blocks_sha256": [
+        "bfa4ddb9eb4899fff735a35cec6c4c49cdc033543c23f8865f8bef53b2915402",
+        "42209a5bb0a3f77b52c9cbf29ce95fb51ec11d3d2ed50a4cf34c995268df4379",
+        "33a0e700c723c7f4c0e9fa379d83c9832e0f15cd65330f37ad559120f6ea3ab4",
+        "a98c9c75cb11b996bf912eb892824b4bf98334595786ef0f498e77d3c8bd4145"
+      ],
+      "source_sha256": "b47fccc599699c60bcc4a1f8a3533d3f0c87b69358b71cf5d4dfb556c4562e5f",
+      "text": "The cluster count matched to Brieflow's for a gene set.\n\n:param n_genes: the targeting genes clustered.\n:param ratio: ``(clusters, genes)`` of the reference clustering.\n:returns: ``round(n_genes * clusters / genes)``."
+    },
     "b4ee388c09fe5f5636b51409fa92ce792a99be065c024b9bfcf3c38b0eab0ef6": {
       "source_blocks_sha256": [
         "ebff26c8b458079570815e35318891db3647d276ae314b6c4f128699cbf4b9b3",
@@ -462,6 +472,16 @@
       ],
       "source_sha256": "c5f1b39a25030613819b91a1d14e94922cdd0f751242ec1e3f29e59c0f7891aa",
       "text": "Segment one plaque image the way both Plaque mode's preview and run do.\n\nThe image goes to Cellpose as it is, RGB or grey, and Cellpose normalises\nit. It is not sent through the run's historical loader\n(``_load_normalized_images_and_labels`` with ``background=200``): on an\n8-bit crop that loader saturated every pixel to 1.0 -- measured on\n``malnio__2.tif``, min = max = 1.0 in every channel -- so the run found\nno plaques while the preview, reading the image as it is, found 67. One\nfunction for both is what keeps them from disagreeing again.\n\n:param model: a Cellpose model.\n:param image: ``H x W`` or ``H x W x 3``.\n:param settings: ``diameter``, ``flow_threshold``, ``CP_prob`` and\n    ``minimum_object_size``. The minimum is an unrounded pixel area in\n    the input image; 0 disables small-object removal.\n:param return_flows: also hand back what the live preview's Flows and\n    Cell probability tabs show, from the same call.\n:param return_metrics: Return ``(labels, per_label_metrics)`` for saved\n    assay tables. Mutually exclusive with ``return_flows``.\n:param well_resize: the well-resize plan (:func:`_well_resize_plan`),\n    ``None`` for off, or ``\"settings\"`` to read it from ``settings``\n    without downloading the well detector. When on, each detected well\n    is resized so its longest side is ``side`` pixels (enlargement capped\n    at ``max_factor``), scaled to its 1st/99th percentiles and segmented\n    at that scale with no diameter, the way plaque model v6 was trained;\n    the plaques are mapped back to original pixels and given unique ids.\n    Thresholds the plan carries from the model replace ``CP_prob``,\n    ``flow_threshold`` and ``minimum_object_size``.\n:param whole_frame: with well resize on, treat the image as one well\n    instead of detecting wells (a Figure mode crop already is one).\n:returns: the label image; with ``return_flows``, ``(labels, flows)``\n    where ``flows`` is :func:`plaque_flow_outputs`."
+    },
+    "cf2aea3f5400f2f5aa899181a971c3f60be567657c52bcebf8c3117979ec66e8": {
+      "source_blocks_sha256": [
+        "17e2fc5bb9789fe100e5171525ad83b474a96b12d31ec412efa40f02c863dea4",
+        "1ef1d451d4c35284052048a4142127ed3f22936e9742062266438379d07fb274",
+        "9a3c38dbf28047a458dbc1b380f7de22bee79d70c3961668a506aaa386fbf9bf",
+        "e62ad1a6371680abf13c8b5391abedffaadcf2cd42a9ae594f59d62c2c61abe5"
+      ],
+      "source_sha256": "cf2aea3f5400f2f5aa899181a971c3f60be567657c52bcebf8c3117979ec66e8",
+      "text": "Each row's mean co-clustering with the other rows of its own cluster.\n\n:param cooc: from :func:`coclustering_matrix`.\n:param labels: the consensus partition.\n:returns: one value per row in [0, 1]; 1 for a row alone in its cluster."
     },
     "cf5de94818e3452ba2d34999b9bb489519a28206ea756aa195d970a77db39e6a": {
       "source_blocks_sha256": [

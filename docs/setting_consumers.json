@@ -41765,7 +41765,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_bench_gate_record",
-    "line": 4396,
+    "line": 4408,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_bench_options"
@@ -41785,7 +41785,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_bench_half",
-    "line": 4397,
+    "line": 4409,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_bench_options"
@@ -41794,7 +41794,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_bench_half",
-    "line": 4397,
+    "line": 4409,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_bench_options"
@@ -42857,7 +42857,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cluster_gene_list",
-    "line": 4079,
+    "line": 4091,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_guide_inputs"
@@ -43011,7 +43011,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cluster_reference_dir",
-    "line": 4572,
+    "line": 4584,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "cluster_bench_test_phase"
@@ -43069,7 +43069,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cluster_rows",
-    "line": 4036,
+    "line": 4048,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_guide_inputs"
@@ -44117,7 +44117,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_consensus_cells",
-    "line": 4212,
+    "line": 4224,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_pairs_inputs"
@@ -44137,7 +44137,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_consensus_draw_seed",
-    "line": 4156,
+    "line": 4168,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_consensus_options"
@@ -44146,7 +44146,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "ops_consensus_draw_seed",
-    "line": 4157,
+    "line": 4169,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_consensus_options"
@@ -44186,7 +44186,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_consensus_force_genes",
-    "line": 4161,
+    "line": 4173,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_consensus_options"
@@ -44195,7 +44195,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "ops_consensus_force_genes",
-    "line": 4162,
+    "line": 4174,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_consensus_options"
@@ -44215,7 +44215,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_consensus_guides",
-    "line": 4037,
+    "line": 4049,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_guide_inputs"
@@ -44244,7 +44244,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_consensus_k",
-    "line": 4153,
+    "line": 4165,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_consensus_options"
@@ -44264,7 +44264,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_consensus_k_ratio",
-    "line": 4152,
+    "line": 4164,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_consensus_options"
@@ -44284,7 +44284,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_consensus_knn",
-    "line": 4158,
+    "line": 4170,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_consensus_options"
@@ -44304,7 +44304,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_consensus_match_count",
-    "line": 4165,
+    "line": 4177,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_consensus_options"
@@ -44313,7 +44313,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "ops_consensus_match_count",
-    "line": 4166,
+    "line": 4178,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_consensus_options"
@@ -44333,7 +44333,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_consensus_method",
-    "line": 4149,
+    "line": 4161,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_consensus_options"
@@ -44362,7 +44362,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_consensus_min_cooc",
-    "line": 4159,
+    "line": 4171,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_consensus_options"
@@ -44382,7 +44382,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_consensus_min_stability",
-    "line": 4163,
+    "line": 4175,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_consensus_options"
@@ -44391,7 +44391,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "ops_consensus_min_stability",
-    "line": 4164,
+    "line": 4176,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_consensus_options"
@@ -44411,7 +44411,7 @@
     "form": "helper-key",
     "function_depth": 1,
     "key": "ops_consensus_mode",
-    "line": 4167,
+    "line": 4179,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_consensus_options"
@@ -44431,7 +44431,7 @@
     "form": "helper-key",
     "function_depth": 1,
     "key": "ops_consensus_pairs_search",
-    "line": 4168,
+    "line": 4180,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_consensus_options"
@@ -44451,7 +44451,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_consensus_resolution",
-    "line": 4171,
+    "line": 4183,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_consensus_options"
@@ -44491,7 +44491,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_consensus_seed",
-    "line": 4155,
+    "line": 4167,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_consensus_options"
@@ -44500,7 +44500,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "ops_consensus_seed",
-    "line": 4155,
+    "line": 4167,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_consensus_options"
@@ -44520,7 +44520,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_consensus_space",
-    "line": 4032,
+    "line": 4044,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_guide_inputs"
@@ -44540,7 +44540,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_consensus_view_columns",
-    "line": 4170,
+    "line": 4182,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_consensus_options"
@@ -44560,7 +44560,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_consensus_workers",
-    "line": 4169,
+    "line": 4181,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_consensus_options"
@@ -44625,7 +44625,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_control_prefix",
-    "line": 4031,
+    "line": 4043,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_guide_inputs"
@@ -48604,7 +48604,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_guide_efficacy",
-    "line": 4038,
+    "line": 4050,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_guide_inputs"
@@ -48651,7 +48651,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_guide_efficacy_emax",
-    "line": 4104,
+    "line": 4116,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_efficacy_inputs"
@@ -48698,7 +48698,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_guide_efficacy_iters",
-    "line": 4103,
+    "line": 4115,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_efficacy_inputs"
@@ -55228,7 +55228,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_min_cells",
-    "line": 4047,
+    "line": 4059,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "_guide_inputs"
@@ -56343,7 +56343,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_reference_dir",
-    "line": 4572,
+    "line": 4584,
     "module": "spacr.ops_clusters",
     "nested": false,
     "qualname": "cluster_bench_test_phase"

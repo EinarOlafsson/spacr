@@ -1,0 +1,51 @@
+================================================================================
+ITEM 1179: STABILITY IS NOT A SELECTOR OF k OR OF THE CONSENSUS DRAWS
+================================================================================
+
+Lifecycle: new
+Status:    IMPLEMENTED 2026-12-07 on branch ws-batchA (from origin/nightly 284e03e8ba); not pushed.
+           spacr/ops_clusters.py (docstrings), tests/test_stability_does_not_select_1179.py.
+Requested: 2026-12-07 (maintainer, P3, doc and guard).
+Owner:     WS lane ws-batchA.
+Related:   1182 (20 draws, draw_agreement), 1189 (consensus default).
+
+--------------------------------------------------------------------------------
+WHY
+--------------------------------------------------------------------------------
+
+The half-split stability S (adjusted Rand index between the clusterings of
+two halves) is about 0.03 apart between the top settings: too flat to
+auto-select the cluster count k or the number of consensus draws. Any
+auto-selector that uses S must warn, or not exist.
+
+--------------------------------------------------------------------------------
+FOUND
+--------------------------------------------------------------------------------
+
+No such selector exists in spacr/. k comes from target_cluster_count (the
+Brieflow gene-count ratio) or ops_consensus_k; the draws from
+ops_consensus_bootstraps; Leiden resolutions are matched to k by cluster
+count. The stability-like values spaCR computes (consensus_stability per gene,
+_draw_agreement per draw since 1182) are reported only. A repo-wide scan of
+functions named choose/select/pick/tune/auto/best/search that read a
+stability measure finds only unrelated ones (group_lasso stability
+selection, UMAP embedding-stability search in hyperparam, ml/regression
+selection frequencies), none of which chooses a cluster count or draws.
+The half-split S itself is not computed in spacr/ (it lives in analysis
+scripts outside the package).
+
+--------------------------------------------------------------------------------
+BUILT
+--------------------------------------------------------------------------------
+
+- Docstring notes (item 1179) on consensus_stability, _draw_agreement and
+  target_cluster_count: stability describes a partition, it never selects k
+  or draws; a selector that uses one must warn.
+- Guard: tests/test_stability_does_not_select_1179.py scans the clustering
+  modules (ops_clusters, ops_cluster_search, cluster_search, ops_maxproj):
+  a selector-named function that reads a stability measure must call
+  warnings.warn with a message naming 1179. The checker is tested on planted
+  source (silent selector caught, warning selector accepted, a describer
+  ignored) and the planted warning is checked to fire at run time.
+- Judgement call: no warning was added to product code, because no selector
+  exists to carry it ("or not exist" branch); no behaviour change.

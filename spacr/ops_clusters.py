@@ -2403,6 +2403,12 @@ def consensus_partition(cooc: np.ndarray, k: int, mask: Optional[np.ndarray] = N
 def consensus_stability(cooc: np.ndarray, labels: np.ndarray) -> np.ndarray:
     """Each row's mean co-clustering with the other rows of its own cluster.
 
+    A description of a partition, not a criterion for choosing one: no
+    stability measure (this one, :func:`_draw_agreement`, or the half-split
+    adjusted Rand index S) selects the cluster count or the number of
+    draws, because S is too flat (about 0.03 between the top settings) to
+    tell them apart (item 1179). Any selector that uses one must warn.
+
     :param cooc: from :func:`coclustering_matrix`.
     :param labels: the consensus partition.
     :returns: one value per row in [0, 1]; 1 for a row alone in its cluster.
@@ -2528,6 +2534,9 @@ def _draw_agreement(partitions: Sequence[np.ndarray], labels: np.ndarray,
     The adjusted Rand index of the partition of every draw against the final
     consensus labels, over the ``mask`` rows. A wide spread means single
     draws disagree a lot, so a consensus of few draws moves between runs.
+    It is reported, never used to choose the draws or the cluster count
+    (item 1179: stability is too flat to select either; see
+    :func:`consensus_stability`).
 
     :param partitions: one label array per draw, all over the same rows.
     :param labels: the consensus labels over those rows.
@@ -2934,6 +2943,9 @@ def single_partition(rows: np.ndarray, k: int, mask: Optional[np.ndarray] = None
 
 def target_cluster_count(n_genes: int, ratio: Sequence[int] = CONSENSUS_K_RATIO) -> int:
     """The cluster count matched to Brieflow's for a gene set.
+
+    The cluster count is set by this ratio (or ``ops_consensus_k``), never
+    chosen by a stability measure (item 1179, :func:`consensus_stability`).
 
     :param n_genes: the targeting genes clustered.
     :param ratio: ``(clusters, genes)`` of the reference clustering.
