@@ -125,7 +125,7 @@ _TOOLTIPS: Dict[str, str] = {
     'umap_min_dist': "(float) - Smallest distance UMAP allows between points in the map. Lower packs similar wells into tight clumps; higher spreads them out and shows the overall layout more evenly. Default 0.3.",
     'umap_seed': "(int) - Random state of the UMAP, run on one thread so the same seed and wells give the same map. Another seed can rotate or rearrange the map while keeping similar neighbourhoods. Default 0.",
     'umap_percentiles': "(bool) - Scale each plate's wells by the control cells' percentiles (Ljosa) before the UMAP; else the medians as they are. Default True.",
-    'embedding_out': "(str) - Folder of the shards, embeddings, well tables and UMAP. Blank writes to <src>/embeddings. Default blank.",
+    'embedding_out': "(str) - Folder of the crop files, embeddings, well tables and UMAP. Blank writes to <src>/embeddings. Default blank.",
 }
 
 _CATEGORIES: Dict[str, List[str]] = {
