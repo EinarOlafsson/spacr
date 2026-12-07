@@ -55,11 +55,24 @@ def window_sheets(qapp):
     qapp.setStyleSheet(before)
 
 
-def _shown_tip_label():
-    for widget in QApplication.topLevelWidgets():
-        if widget.objectName() == "qtooltip_label" and widget.isVisible():
-            return widget
-    return None
+def _shown_tip_label(timeout_s=5.0):
+    """The visible tooltip label, waiting up to ``timeout_s`` for Qt to show it.
+
+    QToolTip.showText shows its label from the event loop; under coverage
+    tracing three processEvents passes were not always enough (cired14,
+    hosted coverage shard 4 at 200 %), so the lookup polls instead.
+    """
+    import time
+
+    deadline = time.monotonic() + timeout_s
+    while True:
+        for widget in QApplication.topLevelWidgets():
+            if widget.objectName() == "qtooltip_label" and widget.isVisible():
+                return widget
+        if time.monotonic() >= deadline:
+            return None
+        QApplication.processEvents()
+        time.sleep(0.01)
 
 
 def _text(language):

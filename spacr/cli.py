@@ -1153,8 +1153,8 @@ def _load_settings_yaml(path: str) -> Dict[str, Any]:
         import yaml
     except ImportError as exc:
         raise SettingsError(
-            f"{path} is YAML, and PyYAML is not installed; install it or give "
-            f"the settings as JSON.") from exc
+            f"{path} is YAML, and PyYAML is not installed; install it with "
+            f"pip install 'spacr[yaml]' or give the settings as JSON.") from exc
     with open(path, "r", encoding="utf-8") as handle:
         try:
             data = yaml.safe_load(handle)

@@ -529,6 +529,9 @@ setup(
         'samcell': ['samcell>=1.2,<2.0'],
         'napari': ['napari>=0.5,<1.0'],
         'tem': ['mrcfile>=1.5,<2'],
+        # YAML settings files for `spacr <command> --settings run.yaml` (item 1187d);
+        # spacr/cli.py imports it function-local and names JSON as the fallback.
+        'yaml': ['pyyaml>=6.0.1,<7'],
         'full': ['opencv-python'],
         'sweep': ['threadpoolctl>=3.1.0,<4'],
         'qt': [
@@ -633,6 +636,7 @@ setup(
             'trimap>=1.1,<2',
             'pymde>=0.1.18,<1',
             'networkx>=3,<4',
+            'pyyaml>=6.0.1,<7',
         ],
     },
 )

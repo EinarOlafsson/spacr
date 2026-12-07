@@ -910,20 +910,15 @@ class FeaturePreprocessor:
         :param columns: the array's column names.
         :returns: ``(n, width)``.
         """
-        if isinstance(frame_or_values, pd.DataFrame):
-            frame = frame_or_values
-
-            def block_values(cols):
-                return frame[cols].to_numpy(np.float64)
-        else:
+        frame = frame_or_values if isinstance(frame_or_values, pd.DataFrame) else None
+        if frame is None:
             where = {str(c): i for i, c in enumerate(columns or [])}
-            arr = frame_or_values
-
-            def block_values(cols):
-                return np.asarray(arr, np.float64)[:, [where[c] for c in cols]]
+            arr = np.asarray(frame_or_values, np.float64)
         out = []
         for b in self.blocks.values():
-            x = block_values(b["columns"])[:, b["keep"]]
+            values = (frame[b["columns"]].to_numpy(np.float64) if frame is not None
+                      else arr[:, [where[c] for c in b["columns"]]])
+            x = values[:, b["keep"]]
             x = np.where(np.isfinite(x), x, b["fill"])
             x = (x[:, b["varying"]] - b["mean"]) / b["spread"]
             out.append((x - b["pca_mean"]) @ b["components"].T * b["scale"])
@@ -1142,19 +1137,24 @@ def reverse_r2(embedding: Any, features: Any, groups: Optional[Sequence[Any]] = 
     return cross_fitted_r2(embedding, target, groups, alpha=alpha, model="ridge", seed=seed)
 
 
+def _inv_sqrt(c: np.ndarray) -> np.ndarray:
+    """Inverse square root of a symmetric positive semi-definite matrix, eigenvalues floored at 1e-12.
+
+    :param c: a symmetric ``(k, k)`` covariance matrix.
+    :returns: ``c ** -1/2`` as a ``(k, k)`` array.
+    """
+    w, v = np.linalg.eigh(c)
+    w = np.clip(w, 1e-12, None)
+    return v @ np.diag(1 / np.sqrt(w)) @ v.T
+
+
 def _cca_weights(a: np.ndarray, b: np.ndarray, ridge: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """CCA directions of centred ``a`` and ``b`` and their in-sample correlations."""
     n = len(a)
     caa = a.T @ a / (n - 1) + ridge * np.eye(a.shape[1])
     cbb = b.T @ b / (n - 1) + ridge * np.eye(b.shape[1])
     cab = a.T @ b / (n - 1)
-
-    def inv_sqrt(c):
-        w, v = np.linalg.eigh(c)
-        w = np.clip(w, 1e-12, None)
-        return v @ np.diag(1 / np.sqrt(w)) @ v.T
-
-    ia, ib = inv_sqrt(caa), inv_sqrt(cbb)
+    ia, ib = _inv_sqrt(caa), _inv_sqrt(cbb)
     u, s, vt = np.linalg.svd(ia @ cab @ ib, full_matrices=False)
     return ia @ u, ib @ vt.T, s
 

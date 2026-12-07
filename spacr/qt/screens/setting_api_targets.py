@@ -1740,7 +1740,7 @@ SETTING_API_TARGETS = {
     'shared_cell_split_min_nucleus_px': ('spacr.measure', '', False),
     'shuffle': ('spacr.deep_spacr', 'generate_activation_map', True),
     'single_direction': ('spacr.barcode_search', 'propose_map_barcodes_settings', True),
-    'size': ('spacr.gene_class_images', 'transform_spec', True),
+    'size': ('spacr.embeddings', 'load_channel_vit_encoder', True),
     'size_calibration': ('spacr.host_pathogen', 'size_calibration', True),
     'size_calibration_reference_px': ('spacr.host_pathogen', 'size_calibration', True),
     'size_filter_inclusive': ('spacr.object', 'generate_cellpose_masks', True),

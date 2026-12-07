@@ -178,6 +178,8 @@ IMPORT_TO_DIST = {
     # different, unrelated package.
     "omero": "omero-py",
     "pynvml": "nvidia-ml-py",
+    # PyYAML (the `yaml` extra) reads YAML settings files, item 1187d.
+    "yaml": "pyyaml",
     # iconset._try_qta initialises QtPy just before QtAwesome, which requires
     # it, to skip one alias import; like shiboken6 under PySide6, it arrives
     # with the declared distribution that needs it.

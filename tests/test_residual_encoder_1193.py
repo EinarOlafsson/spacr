@@ -164,7 +164,8 @@ def test_export_writes_all_cleaned_features_and_separate_keys(tmp_path):
     assert re1193.identity_columns(frame.columns) == []
     assert {"object_key", "plate", "well", "site", "label", "nucleus_centroid_y"} <= set(frame.columns)
     raw = cells[["cell_dapi_mean_intensity", "nucleus_area", "cytoplasm_gfp_texture", "cell_mostly_missing",
-                 "cell_constant", "nucleus_with_gaps", "cell_with_inf"]].to_numpy(np.float32)
+                 "cell_constant", "nucleus_with_gaps", "cell_with_inf"]].to_numpy(np.float32, copy=True)
+    # copy=True: under pandas copy-on-write to_numpy may hand back a read-only view.
     raw[~np.isfinite(raw)] = np.nan
     expected, record = clean_cell_features([raw], rule="s13c")
     np.testing.assert_array_equal(frame[kept].to_numpy(np.float32), expected[0])
@@ -200,7 +201,12 @@ def test_export_reads_in_batches(tmp_path, monkeypatch):
 
     monkeypatch.setattr(pq, "read_table", refuse)
     monkeypatch.setattr(pd, "read_parquet", refuse)
-    _export(tmp_path, _cells(150))
+    out = _export(tmp_path, _cells(150))
+    monkeypatch.undo()
+    frame = pd.read_parquet(os.path.join(out, "train", "features.parquet"))
+    kept = open(os.path.join(out, "train", "feature_columns.txt")).read().split()
+    assert len(frame) == 150 and frame["object_key"].is_unique
+    assert set(kept) <= set(frame.columns) and np.isfinite(frame[kept].to_numpy(np.float64)).all()
 
 
 # --- preprocessor and nuisance -----------------------------------------------------------------------
