@@ -4401,7 +4401,7 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "model's size and epochs, pre-training, few-shot labels, the "
         "missing-stain subsets, the shuffled-label control and the seed.",
     "EMBEDDING CROPS":
-        "Which cells are cut into crop shards: the plate folder and cell "
+        "Which cells are cut into crop files: the plate folder and cell "
         "table, the window, channels and per-well cap, the bit-flag masks, "
         "the flat-field correction, the seed and the output folder.",
     "EMBEDDING PROFILES":
