@@ -144,7 +144,7 @@ def test_longest_run_is_reported(tmp_path):
 def test_interior_footprint_with_zero_columns_passes(tmp_path):
     array = _small(4)
     array[:, 50:150] = 0
-    array[:, :, :20] = 0  # zero columns too: a geometric footprint, not a cut
+    array[:, :, :20] = 0  # zero columns too: a masked-subset / footprint zero area, not a cut
     array[0, 10, 30] = 0
     path = str(tmp_path / "t.tif")
     tifffile.imwrite(path, array, photometric="minisblack")

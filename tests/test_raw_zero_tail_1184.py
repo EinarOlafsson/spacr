@@ -215,10 +215,13 @@ def test_cli_exits_zero_on_clean_folder_and_is_dispatched(tmp_path, capsys):
     assert module_main(["check-raw", str(tmp_path / "missing")]) == 2
 
 
-# -- 1184 follow-up: a well-edge footprint is not a cut copy -----------------
-# Funk 2022 well-edge sites (Site-1255, Site-1264) are zero-filled outside the
-# imaged footprint: whole zero rows (the last ones forming a tail) AND whole
-# zero columns, in every plane. A cut copy zeroes full-width rows only.
+# -- 1184 follow-up: a masked-subset / footprint zero area is not a cut copy --
+# In the OPS e2e subset spaCR ships (Funk 2022 plate A well A1, see its README) every
+# pixel outside each ROI is set to 0, so Site-1255 and Site-1264 have whole
+# zero rows (the last ones forming a tail) AND whole zero columns, in every
+# plane; Site-1280 is an all-zero placeholder. A cut copy zeroes full-width
+# rows only. The exemption keeps the subset spaCR ships passing; real well-edge
+# zero-filling is unverified.
 
 
 def _footprint(tile, rows, cols):
@@ -270,6 +273,6 @@ FUNK = (Path.home() / ".cache/spacr/example_data/ops_e2e/ops_testdata_funk2022_A
 
 @pytest.mark.skipif(not FUNK.is_dir(), reason="Funk OPS e2e test data not downloaded")
 @pytest.mark.parametrize("site", [1255, 1264, 1280])
-def test_real_funk_well_edge_sites_are_not_caught(site):
+def test_real_funk_masked_subset_sites_are_not_caught(site):
     for path in sorted(FUNK.glob(f"*_Site-{site}.tif")):
         assert scan_zero_tails(str(path)).tails == (), path

@@ -28,7 +28,7 @@ COLUMNS are all zero, so the zero area is row-shaped as a cut leaves it; and
 two or more planes that share one identical zero-row and zero-column pattern
 are not refused (a cut or hole is one run of bytes and never repeats in every
 plane). A plane zero everywhere still fails when another plane has data.
-Known limit: a single-plane well-edge tile whose footprint edge is a
+Known limit: a single-plane tile whose masked-subset / footprint zero edge is a
 full-width horizontal line (zero rows, no zero columns) would still be
 refused; a cut tile whose imaged area also has 16+ zero columns is missed.
 
@@ -54,9 +54,10 @@ tests/test_raw_zero_tail_1184.py (deep check, OPS reader, Make Masks reader,
 CLI with --jobs 1 and 2, dark tile, all-zero tile, tail of 15 vs 16 rows,
 marker case, cache, planar samples, axes).
 
-2026-12-06: e2e false positive. Funk 2022 well-edge sites 1255 and 1264 (2960x2960,
-4 pages) are zero-filled outside the imaged footprint: 1,760 zero rows (last 808
-a tail) AND 1,760 zero columns, identical in every plane. OPS dropped 2 of 3
+2026-12-06: e2e false positive. Sites 1255 and 1264 of the OPS e2e subset spaCR ships
+(Funk 2022 plate A A1; 2960x2960, 4 pages) have masked-subset zero areas (see
+1184c below): 1,760 zero rows (last 808 a tail) AND 1,760 zero columns,
+identical in every plane. OPS dropped 2 of 3
 fields. Rule now needs a row-shaped zero area (column check) and exempts a
 pattern shared by every plane. spacr check-raw over example_data/ops_e2e: 0 BAD,
 3 NOTE all_zero (Site-1280). Tests: zeroed corner (same and differing per
@@ -92,9 +93,9 @@ WHY AN INTERIOR RUN IS SAFE TO REFUSE
 - A camera never writes a whole row of exact zeros (offset keeps every pixel
   above 0, even in a dark field), so 16+ consecutive exact-zero full-width
   rows inside a raw plane are not an image wherever they sit.
-- A well-edge footprint, top or bottom or in the middle, zeroes columns as
-  well as rows (it is a 2-D shape), so the column rule keeps it passing; a
-  footprint whose zero rows are full width but have no zero columns (straight
+- A masked-subset / footprint zero area, top or bottom or in the middle,
+  zeroes columns as well as rows (it is a 2-D shape), so the column rule keeps
+  it passing; one whose zero rows are full width but have no zero columns (straight
   horizontal edge) is the same in every plane, so the identical-pattern rule
   keeps it passing.
 - Stitched mosaics with blank gutters or blank bands are not raw tiles and do
@@ -120,3 +121,16 @@ spacr check-raw ~/.cache/spacr/example_data/ops_e2e --recursive --jobs 2:
 0 bad tile(s), 3 NOTE all_zero (Site-1280), as before.
 Also removed the three ordinary # banner comments left by 1184 in
 spacr/raw_integrity.py (comment gates).
+
+1184c (2026-12-07, P3, docs only): the zero areas are a MASKED SUBSET, not well edges
+The 1184 and 1184b notes, the release notes, the spacr.raw_integrity docstring
+and the 1184/1184b tests called the zero areas of the OPS e2e subset tiles
+"well-edge footprints". They are masked-subset zeros: the subset README
+(example_data/ops_e2e/ops_testdata_funk2022_A1/README.md) says every pixel
+outside each file's ROI (roi_manifest.json) is 0, and Site-1280 is an all-zero
+placeholder that keeps the 1,281-field layout. Reworded everywhere to
+"masked-subset / footprint zero areas (rows AND columns zero)". The exemption
+stays: it keeps the subset spaCR ships passing, and whether real acquisitions
+zero-fill well-edge sites this way is unverified. No behaviour change. The test
+test_real_funk_well_edge_sites_are_not_caught is renamed
+test_real_funk_masked_subset_sites_are_not_caught.

@@ -169,9 +169,12 @@ class _ZeroTailJudge:
       end the plane: a parallel download can write a stray last chunk after
       the zero block (item 1184b). A camera never writes a whole row of
       exact zeros, so a run of them inside the plane is not an image either.
-      A well-edge site whose area outside the imaged footprint is
-      zero-filled has whole zero columns as well as rows (a geometric
-      footprint), and is not refused.
+      A masked-subset / footprint zero area (rows AND columns zero) is not
+      refused: the OPS e2e subset spaCR ships sets every pixel outside each
+      region of interest to 0 (its README), so its zero areas have whole
+      zero columns as well as rows. The exemption keeps that subset
+      passing; whether real acquisitions zero-fill well-edge sites this way
+      is unverified.
 
     Whole-zero planes wait in ``_empty`` until :meth:`result`, which judges
     each run of them by its neighbours' edges, kept in ``_edges`` as
@@ -181,8 +184,9 @@ class _ZeroTailJudge:
     columns.
 
     Two or more planes that all share one identical pattern of zero rows
-    and zero columns are a footprint too (a cut or a hole is a run of bytes,
-    so it never repeats in every plane), and are not refused.
+    and zero columns are a masked-subset / footprint zero area too (a cut
+    or a hole is a run of bytes, so it never repeats in every plane), and
+    are not refused.
 
     A file that is zero everywhere is reported as ``all_zero`` instead,
     never as cut short.
