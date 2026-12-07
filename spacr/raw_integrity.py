@@ -149,8 +149,19 @@ class _ZeroTailJudge:
     A plane is cut short when some plane of the same file holds a non-zero
     pixel and either
 
-    - the plane is zero everywhere (a cut early in the file leaves every
-      later page zero), or
+    - the plane is zero everywhere AND its run of whole-zero planes carries
+      the mark of unwritten bytes (cired10): the plane just before it ends
+      in an all-zero row, the plane just after it starts with one (a hole a
+      parallel download left inside the file starts and ends mid-plane), or
+      the run is the last plane(s) of the file and nothing was written after
+      them (``written_after`` is not True: the zeros run on to the end of
+      the file, over where the TIFF directories of a whole copy sit). A
+      run of whole-zero planes between planes that end and begin with data,
+      or at the end of a file whose directories after the pixels were
+      written, is padding a writer put there -- a z-stack padded to a fixed
+      depth, channels with unequal plane counts, a channel left empty -- not
+      a cut, which would have to begin AND end exactly on plane boundaries;
+      or
     - its longest run of rows that are all exactly zero, anywhere in the
       plane, is at least :func:`zero_tail_threshold` rows long AND fewer
       than ``zero_tail_threshold(width)`` of its columns are all zero: the
@@ -175,6 +186,10 @@ class _ZeroTailJudge:
         self.planes = 0
         self.any_nonzero = False
         self._candidates: List[ZeroTail] = []
+        # Whole-zero planes, judged in result() from their neighbours' edges.
+        self._empty: List[ZeroTail] = []
+        # plane -> (first row all zero, last row all zero), row-shaped planes only.
+        self._edges: dict = {}
         self._first_pattern = None
         self._same_pattern = True
 
@@ -199,20 +214,48 @@ class _ZeroTailJudge:
         if not height:
             return
         if not rows.any():
-            self._candidates.append(ZeroTail(plane, 0, height - 1, height))
+            self._empty.append(ZeroTail(plane, 0, height - 1, height))
             return
         self.any_nonzero = True
         first, length = _longest_zero_run(rows)
         zero_columns = width - int(np.count_nonzero(cols))
-        if (length >= zero_tail_threshold(height)
-                and zero_columns < zero_tail_threshold(width)):
+        row_shaped = zero_columns < zero_tail_threshold(width)
+        if row_shaped:
+            # A zero row at a plane edge is a cut edge only when the zero area
+            # is row-shaped; a footprint's zero border rows come with zero columns.
+            self._edges[plane] = (not rows[0], not rows[-1])
+        if length >= zero_tail_threshold(height) and row_shaped:
             self._candidates.append(ZeroTail(plane, first, first + length - 1, height))
 
-    def result(self) -> ZeroTailScan:
-        """The verdict over every plane added."""
+    def _cut_empty_planes(self, written_after: Optional[bool]) -> List[ZeroTail]:
+        """The whole-zero planes whose run bears a cut edge (see the class docstring)."""
+        cut: List[ZeroTail] = []
+        run: List[ZeroTail] = []
+        for index, tail in enumerate(self._empty):
+            run.append(tail)
+            following = self._empty[index + 1] if index + 1 < len(self._empty) else None
+            if following is not None and following.plane == tail.plane + 1:
+                continue
+            before = self._edges.get(run[0].plane - 1, (False, False))[1]
+            after = self._edges.get(run[-1].plane + 1, (False, False))[0]
+            at_end = run[-1].plane == self.planes - 1
+            if before or after or (at_end and written_after is not True):
+                cut.extend(run)
+            run = []
+        return cut
+
+    def result(self, written_after: Optional[bool] = None) -> ZeroTailScan:
+        """The verdict over every plane added.
+
+        :param written_after: True when the file holds written (non-zero)
+            bytes after the end of its pixel data, so whole-zero planes that
+            end the file are not an unwritten tail; None when unknown (pixels
+            with no file), which judges them as a cut.
+        """
         footprint = self.planes >= 2 and self._same_pattern
-        tails = (tuple(self._candidates)
-                 if self.any_nonzero and not footprint else ())
+        found = sorted(self._candidates + self._cut_empty_planes(written_after),
+                       key=lambda tail: tail.plane)
+        tails = tuple(found) if self.any_nonzero and not footprint else ()
         return ZeroTailScan(self.planes, tails, self.planes > 0 and not self.any_nonzero)
 
 
@@ -266,11 +309,14 @@ def _planes_yx(array, axes: str = ""):
     return (flat[i] for i in range(flat.shape[0])), 0
 
 
-def zero_tails_in_array(array, axes: str = "") -> ZeroTailScan:
+def zero_tails_in_array(array, axes: str = "", path: Optional[str] = None) -> ZeroTailScan:
     """The item 1184 check on pixels already in memory (the path the readers take).
 
     :param array: the image as read.
     :param axes: its axis letters when known (see :func:`_planes_yx`).
+    :param path: the TIFF the pixels came from, when there is one; lets
+        whole-zero planes at the end be told from an unwritten tail
+        (:func:`_written_after_pixels`).
     :returns: the scan; planes are counted in the order of the
         non-image axes of the array, flattened.
     """
@@ -278,7 +324,58 @@ def zero_tails_in_array(array, axes: str = "") -> ZeroTailScan:
     planes, _y_axis = _planes_yx(array, axes)
     for plane in planes:
         judge.add(*_plane_flags(plane))
+    if judge._empty and judge._empty[-1].plane == judge.planes - 1 and path:
+        return judge.result(_written_after_pixels(path))
     return judge.result()
+
+
+#: Bytes after the pixel data read to look for written TIFF directories.
+_AFTER_PIXELS_PROBE = 1 << 20
+
+
+def _pixel_data_end(path: str) -> int:
+    """The end, in bytes, of the pixels any page or contiguous series declares.
+
+    A contiguous series (tifffile, ImageJ) is read from its first page and
+    shape, so its later planes count even when their own directories were
+    lost to a cut.
+    """
+    import tifffile
+
+    from .tiff_io import tiff_data_end
+
+    end = tiff_data_end(path)
+    with tifffile.TiffFile(path) as handle:
+        for series in handle.series:
+            offset = getattr(series, "dataoffset", None)
+            if offset is not None:
+                end = max(end, int(offset) + int(series.nbytes))
+    return end
+
+
+def _written_after_pixels(path: str) -> Optional[bool]:
+    """Whether ``path`` holds any non-zero byte after the end of its pixel data.
+
+    A copy cut short leaves zeros from the cut to the end of the file, over
+    the TIFF directories tifffile, ImageJ and most writers put after the
+    pixels. Written directories there mean the bytes after the last plane
+    were written, so whole-zero last planes are padding, not an unwritten
+    tail (cired10). False when the pixels end the file or only zeros follow;
+    None when the file is not a readable TIFF.
+
+    :param path: the TIFF.
+    :returns: True, False or None.
+    """
+    if not str(path).lower().endswith(RAW_SUFFIXES) or not os.path.isfile(path):
+        return None
+    try:
+        end = _pixel_data_end(path)
+        with open(path, "rb") as handle:
+            handle.seek(end)
+            after = handle.read(_AFTER_PIXELS_PROBE)
+    except Exception:  # noqa: BLE001 - an unreadable header leaves the question open
+        return None
+    return any(after)
 
 
 def zero_tail_message(path: str, tails: Sequence[ZeroTail]) -> str:
@@ -304,7 +401,7 @@ def refuse_zero_tail(path: str, array, axes: str = "") -> None:
     :raises RawIntegrityError: naming the file, plane and rows, and saying
         "re-download this tile".
     """
-    scan = zero_tails_in_array(array, axes)
+    scan = zero_tails_in_array(array, axes, path=str(path))
     if scan.tails:
         raise RawIntegrityError(zero_tail_message(str(path), scan.tails))
 
@@ -318,6 +415,8 @@ def _stream_zero_tails(path: str) -> ZeroTailScan:
         planes, _y_axis = _planes_yx(page, axes)
         for plane in planes:
             judge.add(*_plane_flags(plane))
+    if judge._empty and judge._empty[-1].plane == judge.planes - 1:
+        return judge.result(_written_after_pixels(path))
     return judge.result()
 
 
@@ -447,13 +546,51 @@ def deep_problems(path: str) -> List[Problem]:
     path = str(path)
     try:
         scan = strict_tiff_read(path, lambda: scan_zero_tails(path))
+        missing = strict_tiff_read(path, lambda: _pages_missing(path))
     except RawIntegrityError as caught:
         return [Problem(path, "unreadable", str(caught))]
+    if missing:
+        declared, found = missing
+        return [Problem(path, "unreadable",
+                        f"{path}: its metadata declares {declared} pages but only {found} "
+                        f"can be read (a copy cut short: the directories of the later "
+                        f"pages are zeros); {ZERO_TAIL_HINT}")]
     if scan.tails:
         return [Problem(path, "zero_tail",
                         "; ".join(t.describe() for t in scan.tails)
                         + f" (a copy cut short and padded with zeros); {ZERO_TAIL_HINT}")]
     return []
+
+
+def _pages_missing(path: str) -> Optional[Tuple[int, int]]:
+    """``(declared, found)`` when tifffile or ImageJ metadata declares more pages than the file holds.
+
+    A copy of a tifffile or ImageJ stack cut exactly at a plane boundary
+    loses the directories written after the pixels, so only the first pages
+    can be found while the shape in the first page still declares them all
+    (cired10). ImageJ stacks over 4 GB legitimately carry one directory, so a
+    file with a single page is not judged. OME and other metadata can span
+    files and are not judged either.
+
+    :param path: the TIFF.
+    :returns: the two counts, or None when nothing is missing.
+    """
+    import numpy as np
+    import tifffile
+
+    if not str(path).lower().endswith(RAW_SUFFIXES):
+        return None
+    with tifffile.TiffFile(path) as handle:
+        found = len(handle.pages)
+        if found < 2 or not (handle.is_shaped or handle.is_imagej):
+            return None
+        declared = 0
+        for series in handle.series:
+            keyframe = series.keyframe
+            per_page = int(np.prod(keyframe.shape)) if keyframe is not None else 0
+            if per_page:
+                declared += int(np.prod(series.shape)) // per_page
+    return (declared, found) if declared > found else None
 
 
 def _structure_problem(path: str) -> Optional[str]:

@@ -164,3 +164,87 @@ def test_dark_tile_passes(tmp_path):
     path = str(tmp_path / "dark.tif")
     tifffile.imwrite(path, dark, photometric="minisblack")
     assert scan_zero_tails(path).tails == ()
+
+
+# --- cired10: whole-zero planes a writer put there are not a cut ---------------
+#
+# A stack padded to a fixed depth, channels with unequal plane counts and a
+# channel left empty all hold planes that are zero everywhere beside planes of
+# camera data. Such a run of zero planes starts and ends exactly on plane
+# boundaries with data on both sides, or ends the pixels of a file whose TIFF
+# directories after them were written. A cut is a run of unwritten bytes: it
+# starts or ends mid-plane (a zero row at the edge of the neighbouring plane)
+# or runs on to the end of the file, over the directories.
+
+def _stack(seed, z=4, c=2, h=200, w=48):
+    return np.random.default_rng(seed).integers(100, 4000, (z, c, h, w), dtype="uint16")
+
+
+def _write_stack(path, array, axes):
+    tifffile.imwrite(path, array, metadata={"axes": axes}, photometric="minisblack")
+    return str(path)
+
+
+def _assert_passes(path):
+    assert scan_zero_tails(path).tails == ()
+    assert check_raw_files([path], deep=True) == []
+    refuse_zero_tail(path, tifffile.imread(path))
+
+
+def test_z_stack_padded_to_a_fixed_depth_passes(tmp_path):
+    stack = _stack(10)
+    stack[3, 1] = 0  # channel 1 was acquired at 3 focal planes, padded to 4
+    _assert_passes(_write_stack(tmp_path / "zpad.tif", stack, "ZCYX"))
+
+
+def test_unequal_plane_counts_across_channels_pass(tmp_path):
+    stack = _stack(11).transpose(1, 0, 2, 3).copy()  # C, Z, Y, X
+    stack[0, 2:] = 0  # channel 0: 2 focal planes of 4, padded mid-file
+    stack[1, 3:] = 0  # channel 1: 3 of 4, padding ends the pixels
+    _assert_passes(_write_stack(tmp_path / "unequal.tif", stack, "CZYX"))
+
+
+def test_an_intentionally_empty_channel_passes(tmp_path):
+    stack = _stack(12, c=3)
+    stack[:, 2] = 0  # channel 2 left empty at every focal plane
+    _assert_passes(_write_stack(tmp_path / "empty_channel.tif", stack, "ZCYX"))
+
+
+def test_leading_and_interior_zero_planes_pass(tmp_path):
+    stack = _stack(13, z=3)
+    stack[0] = 0
+    stack[1, 1] = 0
+    stack[2, 0] = 0  # each channel holds data at one focal plane only
+    _assert_passes(_write_stack(tmp_path / "focal.tif", stack, "ZCYX"))
+
+
+def test_a_hole_spanning_whole_planes_is_still_a_cut(tmp_path):
+    """A parallel download hole: starts inside plane 1, ends inside plane 4."""
+    array = _small(14, pages=6)
+    array[1, 150:] = 0
+    array[2:4] = 0
+    array[4, :5] = 0  # fewer zero rows than the threshold: only an edge
+    path = str(tmp_path / "hole.tif")
+    tifffile.imwrite(path, array, photometric="minisblack")
+    tails = scan_zero_tails(path).tails
+    assert [(t.plane, t.first_row, t.last_row) for t in tails] == [
+        (1, 150, 199), (2, 0, 199), (3, 0, 199)]
+    with pytest.raises(RawIntegrityError, match="plane 2 rows 0-199"):
+        refuse_zero_tail(path, tifffile.imread(path))
+
+
+def test_a_hole_ending_inside_the_next_plane_is_a_cut(tmp_path):
+    array = _small(15, pages=5)
+    array[2] = 0  # the hole began exactly on a plane boundary ...
+    array[3, :3] = 0  # ... and ended 3 rows into plane 3
+    path = str(tmp_path / "hole_end.tif")
+    tifffile.imwrite(path, array, photometric="minisblack")
+    assert [t.plane for t in scan_zero_tails(path).tails] == [2]
+
+
+def test_zero_planes_ending_pixels_with_no_file_are_a_cut():
+    """Pixels with no file behind them: no directories to look at, judged a cut."""
+    stack = _stack(16)
+    stack[3, 1] = 0
+    with pytest.raises(RawIntegrityError, match="plane 7 rows 0-199"):
+        refuse_zero_tail("not_on_disk.tif", stack, "ZCYX")
