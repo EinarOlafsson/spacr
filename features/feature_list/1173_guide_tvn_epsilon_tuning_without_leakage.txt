@@ -129,3 +129,96 @@ reproduces choose_whitening's value, grid and profiles; 'known_pairs' warns,
 reference names are refused; a fixed epsilon is unchanged and recorded.
 tests/test_ops_brieflow_aggregate_1141c.py: the known-pairs tests name their
 criterion.
+
+================================================================================
+1173b: WHITENING NEVER WRITES INTO ITS INPUT (BUG FIX, P1)
+================================================================================
+
+Status:    IMPLEMENTED 2026-12-06 on branch ws-1173b (on top of ws-1173); not pushed.
+           spacr/ops_tvn.py, spacr/ops_cluster_search.py,
+           tests/test_whitening_never_mutates_1173b.py.
+Rule:      maintainer 2026-12-06, "bug fix beats compat": fixed on every path
+           and for every stamp; no schema row, no legacy flag.
+
+BUG. spacr.ops_tvn._row_scaler used StandardScaler(copy=False) and, at
+epsilon <= 0, returned scaler.transform, which scales the rows it is given in
+place. Every whole-array TVN (tvn_on_controls without block, _scale_rows) at
+whiten_epsilon 0 therefore overwrote the caller's array with its
+control-scaled values. Consequences:
+- spacr.ops_cluster_search.choose_whitening (known-pairs grid, item 1141b)
+  tries epsilon 0 first, so every later candidate (0.3 to 10) was whitened
+  from data already scaled on the controls, where a positive epsilon no
+  longer shrinks the axes the controls barely vary on; its 'unwhitened_auroc'
+  control was scored on the scaled values too.
+- build_inputs of the cluster search: the 'pca99' clustering input and the
+  'pca99' / 'pca99_top50' map inputs were the control-scaled PCA, not the PCA,
+  whenever epsilon 0 ran (fixed 0.0, or 'auto' with known biology).
+- Plain TVN: the TVN output was right, but a caller that reused its input
+  array got the scaled values back. No spaCR caller reused it (tvn_in_memory,
+  cells_to_profiles, gene_measurement_compare and ops_maxproj all reassign).
+
+FIX (one place). _row_scaler fits a plain StandardScaler() and, at epsilon
+<= 0, returns scaler.transform(values, copy=True): the same arithmetic, so
+the output is bit-identical, and the input is never written. The blocked,
+in-place TVN of item 1159 is unchanged (it writes each scaled block back
+itself). _grid_choice lost its 'fresh' switch and the replicate path its
+.copy() calls: no copy is needed any more.
+
+OTHER IN-PLACE SCALERS REVIEWED (left as they are, each documented and
+working on its own copy or on arrays its caller hands over to be consumed):
+- ops_tvn._centerscale_by_batch, legacy branch StandardScaler(copy=False)
+  (schema < 962 well statistics): documented "in place"; callers pass a copy
+  (the PCA sample) or tvn_in_memory's own working array.
+- ops_tvn._profile_embedding x -= mu; x /= sd, and _centerscale_by_batch on
+  the wells: documented "IN PLACE ... the caller must not reuse the arrays";
+  cells_to_profiles empties the list, its callers load the wells fresh (or
+  into an r+ scratch .npy made for the purpose).
+- ops_tvn nuisance regression values[i][rows] -= ...: documented "changed in
+  place" on the run's own well arrays.
+- gene_measurement_compare centred[rows] -= ..., y[k] -= ...: on .copy()s.
+No other StandardScaler/RobustScaler/sklearn preprocessing with copy=False in
+spacr/.
+
+NO LEGACY PATH. Old stamps get the fix too, so results of earlier runs that
+whitened at epsilon 0 change (see below). Nothing needs the old behaviour to
+work. Item 1173's schema row 1161 still sets 'known_pairs' on older stamps
+(the criterion), but no longer reproduces the in-place bug.
+
+MEASURED (synthetic, a scratch script with the old _row_scaler
+patched back in; the test does the same):
+- guide-level TVN, 'auto' with 'known_pairs' (the 1173 planted case, control-
+  quiet axes), seeds 0/1/2: legacy chose epsilon 0 (4/20/20 components),
+  planted gene-pair AUROC 0.505/0.523/0.547; fixed chose epsilon 0.3, 10
+  components, AUROC 0.968/0.962/0.957.
+- cluster search build_inputs (tests.test_cluster_search planted, 600 genes,
+  60 controls), 'auto' with known pairs: chosen epsilon 0, 27 components in
+  both; grid dev AUROC of later candidates moved by up to 0.010 (0.3 x 3
+  components 0.9402 -> 0.9304); 'whitened' identical to 1e-13; 'pca99' input
+  and maps changed by up to 3.5 (control scaling removed); KMeans ARI on
+  'pca99' 1.0 in both (the planted clusters are too well separated to move).
+  Fixed 0.0: same picture ('whitened' identical, 'pca99' changed).
+
+OUTPUTS OF OLDER RUNS THAT CHANGE ON RE-RUN
+- OPS cluster search (ops_cluster_search phase) with whiten_epsilon 0.0
+  (stamps < 1006) or 'auto' with known biology: the 'pca99' partitions, the
+  'pca99' / 'pca99_top50' maps (map_chosen.csv, figure_cluster_search), and,
+  for 'auto', the grid scores and possibly the chosen epsilon / components
+  and so every whitened input, the chosen set and chosen.json.
+- Guide-level TVN (ops_profile_guide_tvn on) with epsilon 'auto' and
+  'known_pairs' (stamps < 1161, or set explicitly): the chosen epsilon and
+  components, the guide/gene profiles and every metric scored on them.
+- Unchanged: plain cell-level TVN profiles (bit-identical output), guide-
+  level TVN with 'guide_replicates' (1173 already whitened copies) or a fixed
+  epsilon, the cluster search with no known biology (fallback epsilon 3, no
+  epsilon-0 step) or a fixed epsilon > 0.
+
+ACCEPTANCE: tests/test_whitening_never_mutates_1173b.py: _whiten,
+tvn_on_controls (with and without batches, eigh and brieflow), tvn_in_memory,
+_scale_rows, _row_scaler, fit_tvn_streamed + TVNModel.transform,
+choose_whitening, resolve_whitening and _guide_level_tvn (three criteria)
+leave their input bit-identical (float64 and float32, epsilon 0 and 3); every
+known-pairs grid candidate scores exactly what whitening a fresh copy scores;
+build_inputs' pca99 (input and maps) equals embed_profiles' PCA for 'auto'
+and 0.0; the old scaler did change later candidates; on the planted quiet-
+axes case the old known-pairs choice kept epsilon 0 (AUROC < 0.6) and the
+fix picks epsilon > 0 (AUROC > 0.9); blocked TVN still equals whole-array TVN.

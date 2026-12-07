@@ -380,12 +380,15 @@ def _row_scaler(reference: np.ndarray, epsilon: float) -> Callable[[np.ndarray],
     Fitted once, so the rows can be scaled a block at a time (the
     out-of-core TVN of item 1159) with the same arithmetic, element for
     element, as one call on all of them. ``epsilon`` shrinks weak axes.
+    The returned function never writes into the rows it is given (item
+    1173b): before, ``epsilon`` 0 scaled them in place, so a caller that
+    whitened its array kept the control-scaled values in it.
     """
     from sklearn.preprocessing import StandardScaler
 
-    scaler = StandardScaler(copy=False).fit(reference)
+    scaler = StandardScaler().fit(reference)
     if epsilon <= 0:
-        return scaler.transform
+        return lambda values: scaler.transform(values, copy=True)
     scale = np.sqrt(scaler.var_ + epsilon)
     return lambda values: ((values - scaler.mean_) / scale).astype(values.dtype, copy=False)
 
@@ -750,7 +753,8 @@ def tvn_on_controls(embedding: np.ndarray, control: np.ndarray,
         own precision, as Brieflow's ``tvn_on_controls`` does, which with
         ``whiten_epsilon`` 0 and a single-precision embedding reproduces
         Brieflow's TVN value for value.
-    :param block: None (the default) works on whole arrays. A number of rows
+    :param block: None (the default) works on whole arrays and leaves
+        ``embedding`` unchanged (item 1173b). A number of rows
         works a block of rows at a time and IN PLACE: ``embedding`` (a
         writable, C-ordered float array) is overwritten, the rotation is
         written into its buffer when it is no wider, and no second

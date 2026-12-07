@@ -134,7 +134,11 @@ def whiten_setting(settings: Mapping[str, Any], key: str = "ops_cluster_search_w
 
 
 def _whiten(components: np.ndarray, reference: np.ndarray, keep: int, eps: float) -> np.ndarray:
-    """``components`` whitened on the reference rows by :func:`spacr.ops_tvn.tvn_on_controls`."""
+    """``components`` whitened on the reference rows by :func:`spacr.ops_tvn.tvn_on_controls`; ``components`` is left unchanged.
+
+    Every candidate of :func:`_grid_choice` therefore starts from the same values (item 1173b: before, the
+    ``whiten_epsilon`` 0 candidate scaled the caller's array in place on the reference rows).
+    """
     from .ops_tvn import tvn_on_controls
 
     out, _info = tvn_on_controls(np.asarray(components, float), reference, None, components=int(keep),
@@ -194,7 +198,7 @@ def _known_pairs(kb: Any) -> np.ndarray:
 def _grid_choice(components: np.ndarray, reference: np.ndarray, target: np.ndarray,
                  test: Mapping[str, np.ndarray], check: Optional[Mapping[str, np.ndarray]], *, top: int, seed: int,
                  epsilons: Sequence[float], caps: Sequence[float], boot: int, score: str,
-                 check_name: Optional[str] = None, fresh: bool = True) -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, Any], float, float]:
+                 check_name: Optional[str] = None) -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, Any], float, float]:
     """Score every whitening candidate on ``test`` and pick one by the parsimony rule of :func:`choose_whitening`.
 
     The one candidate grid and selection rule of both automatic whitening choices (:func:`choose_whitening`, scored
@@ -212,10 +216,6 @@ def _grid_choice(components: np.ndarray, reference: np.ndarray, target: np.ndarr
     :param boot: bootstrap resamples.
     :param score: the grid key of the ``test`` AUROC.
     :param check_name: the grid key of the ``check`` AUROC; None leaves it out of the grid.
-    :param fresh: whiten a copy of ``components`` for every candidate. False is the behaviour of item 1141b, kept
-        so the runs it made reproduce: :func:`_whiten` at ``whiten_epsilon`` 0 scales ``components`` IN PLACE on
-        the reference rows, so every later candidate (and the caller's array) starts from the scaled values, and
-        a positive epsilon no longer shrinks the axes the controls barely vary on.
     :returns: ``(grid, best, chosen, lower, upper)``: one dict per candidate, the best and the chosen candidate and
         the bootstrap 95 % interval of the best.
     """
@@ -228,7 +228,7 @@ def _grid_choice(components: np.ndarray, reference: np.ndarray, target: np.ndarr
     grid, scores = [], {}
     for eps in sorted(float(e) for e in epsilons):
         for keep in keeps:
-            x = _whiten(components.copy() if fresh else components, reference, keep, eps)[target]
+            x = _whiten(components, reference, keep, eps)[target]
             row = {"whiten_epsilon": eps, "components": int(keep), score: _test_auroc(x, test)}
             if check_name is not None:
                 row[check_name] = _test_auroc(x, check) if check is not None else float("nan")
@@ -312,7 +312,7 @@ def choose_whitening(components: np.ndarray, reference: np.ndarray, target: np.n
     test = tests["dev"]
     grid, best, chosen, lo, hi = _grid_choice(components, reference, target, test, tests["heldout"], top=top,
                                               seed=seed, epsilons=epsilons, caps=caps, boot=boot,
-                                              score="dev_auroc", check_name="heldout_auroc", fresh=False)
+                                              score="dev_auroc", check_name="heldout_auroc")
     keeps = sorted({r["components"] for r in grid}, reverse=True)
     x = _whiten(components, reference, chosen["components"], chosen["whiten_epsilon"])[target]
     controls = {"shuffled_genes_auroc": _shuffled_auroc(x, test, np.flatnonzero(dev), seed + 2),
@@ -411,7 +411,7 @@ def choose_whitening_by_replicates(components: np.ndarray, reference: np.ndarray
     grid, best, chosen, lo, hi = _grid_choice(components, reference, target, test, None, top=top, seed=seed,
                                               epsilons=epsilons, caps=caps, boot=boot, score="replicate_auroc")
     keeps = sorted({r["components"] for r in grid}, reverse=True)
-    whitened = _whiten(components.copy(), reference, chosen["components"], chosen["whiten_epsilon"])
+    whitened = _whiten(components, reference, chosen["components"], chosen["whiten_epsilon"])
     x = whitened[target]
     scored = np.unique(test["P"].reshape(-1))
     controls = {"shuffled_guides_auroc": _shuffled_auroc(x, test, scored, seed + 2),
