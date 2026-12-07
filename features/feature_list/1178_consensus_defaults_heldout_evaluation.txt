@@ -65,3 +65,25 @@ tests/test_consensus_defaults_evaluation_1178.py:
   structureless profiles: nothing recommended;
 - draw-to-draw variance columns present; JSON/CSV report; CLI runs and
   rejects an unknown argument (--apply).
+
+--------------------------------------------------------------------------------
+1178b  THE HELD-OUT SCORE WITH ITS INTERVAL FOR EVERY GRID CELL (output only)
+--------------------------------------------------------------------------------
+
+Status:    done (built 2026-12-07 on branch ws-1192b, after 1192b/1187c; not pushed).
+Requested: 2026-12-07 (coordinator, P3). The report gave the held-out interval for the best cell
+           and the default only.
+
+spacr/ops_clusters.py evaluate_consensus_defaults: every grid cell is scored with _interval on the
+  SAME complex resamples (seed 0) as before; each grid row gains held_out_ci_low and
+  held_out_ci_high, so consensus_evaluation_grid.csv and the JSON's grid carry them (the CLI
+  tools/evaluate_consensus_defaults.py writes through write_consensus_evaluation, unchanged).
+  The default, the best cell, the selection rule, the recommendation and its paired difference
+  are unchanged: the best and default intervals are the same numbers as before (the resamples
+  are drawn once, before any cell is scored).
+
+Tests: tests/test_consensus_defaults_evaluation_1178.py::test_every_grid_cell_reports_its_held_out_interval
+  (planted case, 3 x 2 grid): every row has low <= score <= high; the best and default rows equal
+  report["best"/"default"] ci_low/ci_high; best k 16 still recommended; the CSV and JSON carry the
+  columns; on structureless profiles at least one interval has width > 0 (the planted complexes are
+  recovered perfectly, so their intervals have zero width).

@@ -207,3 +207,32 @@ def test_the_command_line_tool_writes_the_report(monkeypatch, tmp_path):
     assert saved["recommendation"]["change"] is True and saved["applied"] is False
     with pytest.raises(SystemExit):
         tool.main(["--settings", str(tmp_path / "settings.json"), "--complexes", "x", "--out", "y", "--apply"])
+
+
+def test_every_grid_cell_reports_its_held_out_interval(monkeypatch, tmp_path):
+    """Item 1178b: each grid cell has its held-out score's interval; best, default and the rule unchanged."""
+    _knn_graphs(monkeypatch)
+    settings, complexes = _planted(tmp_path, ops_consensus_k=4, ops_consensus_bootstraps=2)
+    report = oc.evaluate_consensus_defaults(settings, None, None, complexes, ks=[4, 8, 16], draws=[2, 3],
+                                            repeats=2, resamples=500)
+    assert len(report["grid"]) == 6
+    for row in report["grid"]:
+        assert row["held_out_ci_low"] <= row["held_out_score"] <= row["held_out_ci_high"]
+    for name in ("default", "best"):
+        cell = [r for r in report["grid"] if r["k"] == report[name]["k"] and r["draws"] == report[name]["draws"]]
+        assert len(cell) == 1
+        assert cell[0]["held_out_ci_low"] == report[name]["ci_low"]
+        assert cell[0]["held_out_ci_high"] == report[name]["ci_high"]
+    assert report["best"]["k"] == 16 and report["recommendation"]["change"] is True
+    paths = oc.write_consensus_evaluation(report, str(tmp_path / "out"))
+    grid = pd.read_csv(paths["grid"])
+    assert {"held_out_ci_low", "held_out_ci_high"} <= set(grid) and len(grid) == 6
+    assert grid[["held_out_ci_low", "held_out_ci_high"]].notna().all().all()
+    saved = json.loads(open(paths["json"], encoding="utf-8").read())
+    assert all({"held_out_ci_low", "held_out_ci_high"} <= set(row) for row in saved["grid"])
+    (tmp_path / "flat").mkdir()
+    flat, flat_complexes = _planted(tmp_path / "flat", structured=False, ops_consensus_k=8,
+                                    ops_consensus_bootstraps=2)
+    noisy = oc.evaluate_consensus_defaults(flat, None, None, flat_complexes, ks=[8, 16], draws=[2],
+                                           repeats=2, resamples=500)
+    assert any(row["held_out_ci_low"] < row["held_out_ci_high"] for row in noisy["grid"])
