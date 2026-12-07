@@ -1,0 +1,22 @@
+RESIDUAL ENCODER: AN IMAGE MODEL THAT LEARNS ONLY WHAT THE ENGINEERED FEATURES MISS
+==================================================================================
+
+Lifecycle: new
+Status:    design card written 2026-12-07, awaiting maintainer sign-off; nothing built, no GPU training.
+Requested: 2026-12-07 (maintainer). Replaces retraining the earlier "V1" model, which used gene
+           labels in training (leak into the gene-level evaluation) and largely repeated the
+           engineered features.
+Owner:     WS "spacr work"
+
+DESIGN CARD
+  proposals/1193_residual_encoder_design_card.md
+
+SUMMARY
+  Goal: on held-out genes (REPORT half), features + embedding beat features alone on CORUM and
+  STRING, retrieval and co-clustering, with CIs and permutation controls, scored as one more arm of
+  the paper comparison 1167f (evaluate_gene_profiles, evaluate_consensus_defaults). Model: the
+  channel ViT (SpacrChannelViT, img 96, patch 12, 257 tokens per crop), pilot at tiny size (5.4 M
+  parameters). Arms: (a) feature-conditioned bottleneck autoencoder, (b) the same with an HSIC
+  decorrelation penalty, (c) plain reference. No gene, guide or perturbation identity in any loss,
+  sampling, normalisation or stopping. Data: Funk screen A, plate A (LaC024A) held out; training
+  pixels and feature rows are at Home only. Pilot about 29 WS GPU-hours. Open decisions: section 9.
