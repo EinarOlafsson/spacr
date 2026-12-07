@@ -41,8 +41,24 @@ BUILT
     exit 0/1. Its docstring and the prefix docstring give paper's exact commands.
   tests/test_channel_vit_enc_1194.py (19 tests, CPU, synthetic checkpoints in the E2 formats).
 
+THE REAL E2 TRANSFORM (version 2, identical for V1 and PT; folded in 2026-12-07, second commit)
+  Applied: clip, mean, std, channels (the stain order; must equal the architecture's stains,
+    aliases resolved, DAPI GFP A594 AF750 = dna tubulin gh2ax actin; they give the order when the
+    architecture has none), the scales, and size/interpolation/antialias: crops that are not
+    size x size are resized on the device after scale+clip and before (x - mean) / std; crops of
+    crop_px = size are not resized.
+  Recorded in info["transform_recorded"], not applied: version, arch, kind, crop_px, flat_field,
+    masked, augment, freeze_backbone, channel_dropout_hcs. Any other key is refused.
+  Scales: scales= supersedes the transform's scales_file/scales_md5 (the file is a dead path and
+    its md5 2164b1f8... cannot be reproduced; paper's rebuilt file is md5 2aee671e..., the same
+    values [10000.02, 2454, 4273, 1935]). info["scales_file"] = original path + md5,
+    info["scales_override"] = path + sha256 + md5. Without scales=, the scales_file is read and
+    its md5 checked; a missing file is refused by name with the scales= suggestion.
+  Tests: 7 more in tests/test_channel_vit_enc_1194.py (26 in all).
+
 ACCEPTANCE (Home, paper, after landing)
   The same 20,480 plate A crops: ours.npy through the prefix with pinned sha256s (V1/V1s
-  model.pt; PT encoder.pt with arch_from=V1_model_for_architecture.pt and its transform), then
+  model.pt with scales=<rebuilt scales.json>; PT encoder.pt with arch_from= and transform_from=
+  V1_model_for_architecture.pt and the same scales=), then
   python tools/compare_embeddings_1194.py ref.npy ours.npy; pass = every row cosine >= 0.9999,
   max |diff| about 0.

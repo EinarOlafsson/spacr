@@ -274,7 +274,7 @@ def test_disagreeing_sources_and_unknown_keys_are_refused(tmp_path, model):
     with pytest.raises(emb.EmbeddingError, match="unknown argument"):
         emb.load_channel_vit_encoder(f"spacr_channel_vit_enc:{path}#size=mini")
     noarch = _save_classifier(tmp_path, model, config={"lr": 1e-4}, name="noarch.pt")
-    with pytest.raises(emb.EmbeddingError, match="lacks stains, img, patch"):
+    with pytest.raises(emb.EmbeddingError, match="lacks img, patch"):
         emb.load_channel_vit_encoder(f"spacr_channel_vit_enc:{noarch}")
 
 
@@ -318,3 +318,131 @@ def test_compare_tool_passes_equal_and_fails_different(tmp_path, capsys):
     assert last.startswith("FAIL: 1 rows") and "[7]" in last
     with pytest.raises(ValueError, match="shapes differ"):
         module.compare(ref, ref[:, :8])
+
+
+# --- the real E2 transform dict (version 2), identical for V1 and PT ---------------------------
+
+E2_SCALES = [10000.02, 2454.0, 4273.0, 1935.0]
+
+
+def _e2_transform(scales_file, *, size=24, crop_px=24, **extra):
+    """The E2 transform dict as saved, pointing at ``scales_file``."""
+    return {"version": 2, "arch": "spacr_channel_vit", "kind": "dataset_standardised",
+            "clip": [0.0, 1.0], "mean": [0.5, 0.5, 0.5, 0.5], "std": [0.25, 0.25, 0.25, 0.25],
+            "size": size, "interpolation": "bilinear", "antialias": True, "crop_px": crop_px,
+            "channels": ["DAPI", "GFP", "A594", "AF750"], "scales_file": str(scales_file),
+            "scales_md5": _md5(scales_file) if os.path.exists(scales_file) else "2164b1f85c51a548f80e4f3c0148ece3",
+            "flat_field": "OPS: shard index column flat_md5", "masked": True,
+            "augment": "dihedral(8) + shift +-4 px + per-channel gain U(0.9, 1.1), train only",
+            "freeze_backbone": False, "channel_dropout_hcs": False, **extra}
+
+
+def _md5(path) -> str:
+    return hashlib.md5(open(path, "rb").read()).hexdigest()
+
+
+def _e2_direct(model, crops, size=24):
+    """By hand: scale, clip [0, 1], resize (bilinear, antialias) when needed, standardise."""
+    x = torch.from_numpy(crops).permute(0, 3, 1, 2).contiguous()
+    with torch.no_grad():
+        x = (x / torch.tensor(E2_SCALES).view(1, -1, 1, 1)).clamp(0.0, 1.0)
+        if x.shape[-1] != size:
+            x = torch.nn.functional.interpolate(x, size=(size, size), mode="bilinear",
+                                                antialias=True, align_corners=False)
+        return model.enc((x - 0.5) / 0.25, STAINS).numpy()
+
+
+def _e2_crops(n=5, px=24, seed=1):
+    rng = np.random.default_rng(seed)
+    return (rng.gamma(2.0, 1.0, size=(n, px, px, 4)) * np.array(E2_SCALES) * 0.5).astype(np.float32)
+
+
+def test_e2_transform_dict_works_with_its_scales_file(tmp_path, model):
+    scales = _json(tmp_path / "scales.json", E2_SCALES)
+    path = _save_classifier(tmp_path, model, transform=_e2_transform(scales))
+    crops = _e2_crops()
+    result = _embed(f"spacr_channel_vit_enc:{path}", crops)
+    np.testing.assert_array_equal(result.values, _e2_direct(model, crops))
+    info = emb._loaded_encoder(result.spec).checkpoint
+    recorded = info["transform_recorded"][path]
+    assert recorded["kind"] == "dataset_standardised" and recorded["crop_px"] == 24
+    assert set(recorded) == {"version", "arch", "kind", "crop_px", "flat_field", "masked",
+                             "augment", "freeze_backbone", "channel_dropout_hcs"}
+    assert info["scales_file"] == {"path": scales, "md5": _md5(scales)}
+    assert info["scales_override"] is None
+    assert info["transform"]["size"] == 24 and info["transform"]["antialias"] is True
+
+
+def test_dead_scales_file_with_an_override_works_and_records_both(tmp_path, model):
+    dead = tmp_path / "gone" / "scales.json"
+    path = _save_classifier(tmp_path, model, transform=_e2_transform(dead))
+    rebuilt = _json(tmp_path / "rebuilt.json", E2_SCALES)
+    crops = _e2_crops()
+    result = _embed(f"spacr_channel_vit_enc:{path}#scales={rebuilt}&scales_sha256={_sha(rebuilt)}",
+                    crops)
+    np.testing.assert_array_equal(result.values, _e2_direct(model, crops))
+    info = emb._loaded_encoder(result.spec).checkpoint
+    assert info["scales_file"] == {"path": str(dead), "md5": "2164b1f85c51a548f80e4f3c0148ece3"}
+    assert info["scales_override"] == {"path": rebuilt, "sha256": _sha(rebuilt),
+                                       "md5": _md5(rebuilt)}
+
+
+def test_pt_encoder_with_e2_transform_from_v1_and_scales_override(tmp_path, model):
+    """Paper's PT command: arch and transform from V1_model_for_architecture.pt, scales=."""
+    enc = _save_encoder(tmp_path, model)
+    dead = tmp_path / "gone" / "scales.json"
+    v1 = _save_classifier(tmp_path, model, transform=_e2_transform(dead),
+                          name="V1_model_for_architecture.pt")
+    rebuilt = _json(tmp_path / "rebuilt.json", E2_SCALES)
+    crops = _e2_crops()
+    backbone = (f"spacr_channel_vit_enc:{enc}#sha256={_sha(enc)}&arch_from={v1}"
+                f"&arch_from_sha256={_sha(v1)}&transform_from={v1}"
+                f"&transform_from_sha256={_sha(v1)}&scales={rebuilt}&scales_sha256={_sha(rebuilt)}")
+    np.testing.assert_array_equal(_embed(backbone, crops).values, _e2_direct(model, crops))
+
+
+def test_dead_scales_file_without_an_override_is_refused(tmp_path, model):
+    path = _save_classifier(tmp_path, model, transform=_e2_transform(tmp_path / "gone.json"))
+    with pytest.raises(emb.EmbeddingError, match="scales_file .*gone.json is missing; .*scales="):
+        emb.load_channel_vit_encoder(f"spacr_channel_vit_enc:{path}")
+    scales = _json(tmp_path / "scales.json", E2_SCALES)
+    wrong = _save_classifier(tmp_path, model, name="wrong.pt",
+                             transform={**_e2_transform(scales), "scales_md5": "0" * 32})
+    with pytest.raises(emb.EmbeddingError, match="not its scales_md5"):
+        emb.load_channel_vit_encoder(f"spacr_channel_vit_enc:{wrong}")
+
+
+def test_size_different_from_crop_px_resizes_on_the_device(tmp_path, model):
+    scales = _json(tmp_path / "scales.json", E2_SCALES)
+    path = _save_classifier(tmp_path, model, transform=_e2_transform(scales, size=24, crop_px=32))
+    crops = _e2_crops(px=32)
+    values = _embed(f"spacr_channel_vit_enc:{path}", crops).values
+    np.testing.assert_array_equal(values, _e2_direct(model, crops))
+    x = torch.from_numpy(crops).permute(0, 3, 1, 2)
+    with torch.no_grad():
+        plain = ((x / torch.tensor(E2_SCALES).view(1, -1, 1, 1)).clamp(0, 1) - 0.5) / 0.25
+        unresized = model.enc(plain, STAINS).numpy()  # the model's own bilinear, no antialias
+    assert not np.allclose(values, unresized, atol=1e-5)
+
+
+def test_e2_unknown_key_and_wrong_channel_order_are_refused(tmp_path, model):
+    scales = _json(tmp_path / "scales.json", E2_SCALES)
+    extra = _save_classifier(tmp_path, model, name="extra.pt",
+                             transform=_e2_transform(scales, gamma=0.8))
+    with pytest.raises(emb.EmbeddingError, match="holds \\['gamma'\\]"):
+        emb.load_channel_vit_encoder(f"spacr_channel_vit_enc:{extra}")
+    swapped = _save_classifier(tmp_path, model, name="swapped.pt", transform=_e2_transform(
+        scales, channels=["GFP", "DAPI", "A594", "AF750"]))
+    with pytest.raises(emb.EmbeddingError, match="channels .* are not the architecture's stains"):
+        emb.load_channel_vit_encoder(f"spacr_channel_vit_enc:{swapped}")
+
+
+def test_channels_give_the_stain_order_when_the_architecture_has_none(tmp_path, model):
+    scales = _json(tmp_path / "scales.json", E2_SCALES)
+    config = {k: v for k, v in ARCH.items() if k != "stains"}
+    path = _save_classifier(tmp_path, model, transform=_e2_transform(scales), config=config)
+    encoder, info = emb.load_channel_vit_encoder(f"spacr_channel_vit_enc:{path}")
+    assert list(info["arch"]["stains"]) == ["DAPI", "GFP", "A594", "AF750"]
+    crops = _e2_crops()
+    np.testing.assert_array_equal(_embed(f"spacr_channel_vit_enc:{path}", crops).values,
+                                  _e2_direct(model, crops))

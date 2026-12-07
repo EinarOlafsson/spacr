@@ -3581,8 +3581,21 @@ _CVE_TRANSFORM_KEYS: Dict[str, Tuple[str, ...]] = {
     "clip": ("clip", "clip_range"),
     "mean": ("mean",),
     "std": ("std",),
-    "stains": ("stains",),
+    "stains": ("stains", "channels"),
+    "size": ("size",),
+    "interpolation": ("interpolation",),
+    "antialias": ("antialias",),
+    "scales_file": ("scales_file",),
+    "scales_md5": ("scales_md5",),
 }
+
+#: Transform keys accepted and recorded in the load info but not applied: they describe the
+#: training data or are used only in training (the E2 transform, version 2).
+_CVE_TRANSFORM_RECORDED = ("version", "arch", "kind", "crop_px", "flat_field", "masked",
+                           "augment", "freeze_backbone", "channel_dropout_hcs")
+
+#: Interpolation modes of a transform's resize; antialiasing exists only for the first two.
+_CVE_INTERPOLATIONS = ("bilinear", "bicubic", "nearest", "nearest-exact", "area")
 
 
 def _cve_error(message: str) -> EmbeddingError:
@@ -3712,8 +3725,16 @@ def _cve_value(key: str, value: Any) -> Any:
                     raise ValueError(value)
                 return value.lower() in ("true", "1")
             return bool(value)
-        if key == "vit_size":
+        if key in ("vit_size", "interpolation", "scales_file", "scales_md5"):
             return str(value)
+        if key == "size":
+            return _cve_value("img", value)
+        if key == "antialias":
+            if isinstance(value, str):
+                if value.lower() not in ("true", "false", "1", "0"):
+                    raise ValueError(value)
+                return value.lower() in ("true", "1")
+            return bool(value)
         if key in ("scales", "clip", "mean", "std"):
             items = value.split(",") if isinstance(value, str) else (
                 list(value) if isinstance(value, (list, tuple)) else [value])
@@ -3789,7 +3810,7 @@ def _cve_architecture(kind: str, config: Any, path: str,
             "arch=<arch.json>, arch_from=<model.pt whose config describes it> or architecture keys "
             "(stains=..&img=..&patch=..&vit_size=..). It is never inferred from tensor shapes.")
     arch = _cve_merge(sources)
-    missing = [k for k in ("stains", "img", "patch") if k not in arch]
+    missing = [k for k in ("img", "patch") if k not in arch]
     if "vit_size" not in arch:
         missing += [k for k in ("dim", "depth", "heads") if k not in arch]
     if missing:
@@ -3805,39 +3826,78 @@ def _cve_architecture(kind: str, config: Any, path: str,
     return arch, [s for s, _ in sources]
 
 
-def _cve_scales_file(found: Any, stains: Sequence[str], path: str) -> Tuple[float, ...]:
-    """Per-channel scales from a scales side file: a list, ``{"scales": [...]}`` or ``{stain: v}``."""
+def _cve_scales_file(found: Any, stains: Sequence[str], path: str,
+                     channels: Optional[Sequence[str]] = None) -> Tuple[float, ...]:
+    """Per-channel scales from a scales file: a list, ``{"scales": [...]}`` or one value per stain
+    (keyed by the stain or by the transform's channel name)."""
     if isinstance(found, (list, tuple)):
         return _cve_value("scales", found)
     if isinstance(found, Mapping):
         keyed = _cve_keys(found, {"scales": _CVE_TRANSFORM_KEYS["scales"]}, path)
         if "scales" in keyed:
             return keyed["scales"]
-        if all(s in found for s in stains):
-            return _cve_value("scales", [found[s] for s in stains])
+        for names in (stains, channels or ()):
+            if names and all(s in found for s in names):
+                return _cve_value("scales", [found[s] for s in names])
     raise _cve_error(f"the scales file {path} is not a list, a {{'scales': [...]}} object or one "
                      f"value per stain {list(stains)}")
 
 
+def _cve_same_stains(first: Sequence[str], second: Sequence[str]) -> bool:
+    """Whether two stain lists name the same stains in the same order, aliases resolved
+    (``DAPI`` is ``dna``); an unknown name matches only itself."""
+    from .channel_models import STAIN_ALIASES
+
+    def resolved(names):
+        """Lower-case names with aliases resolved."""
+        return [STAIN_ALIASES.get(str(n).lower(), str(n).lower()) for n in names]
+
+    return len(first) == len(second) and resolved(first) == resolved(second)
+
+
+def _cve_digests(path: str) -> Tuple[str, str]:
+    """``(sha256, md5)`` of a file."""
+    sha, md5 = hashlib.sha256(), hashlib.md5()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 23), b""):
+            sha.update(block)
+            md5.update(block)
+    return sha.hexdigest(), md5.hexdigest()
+
+
 def _cve_transform(own: Any, path: str, args: Mapping[str, str],
-                   stains: Sequence[str]) -> Tuple[Dict[str, Any], List[str]]:
+                   arch_stains: Optional[Sequence[str]]
+                   ) -> Tuple[Dict[str, Any], List[str], List[str], Dict[str, Any]]:
     """The input transform: the checkpoint's own, ``transform=``, ``transform_from=``, ``scales=``
     and ``clip=``/``mean=``/``std=`` in the prefix, which must agree. Nothing is defaulted.
 
-    :returns: ``(transform, sources)`` with ``scales`` (one per stain), ``clip`` ``(lo, hi)``,
-        ``mean`` and ``std`` (one value or one per stain).
+    Applied: scales, clip, mean, std, the stain order (``channels``) and, when ``size`` is given,
+    a resize with its ``interpolation`` and ``antialias``. Accepted and recorded only:
+    :data:`_CVE_TRANSFORM_RECORDED`. Any other key is refused. The per-channel scales come from
+    ``scales=`` when given (it supersedes the transform's ``scales_file`` and ``scales_md5``),
+    else from inline scales, else from ``scales_file``, whose md5 must then match ``scales_md5``.
+
+    :returns: ``(transform, sources, stains, record)``: ``transform`` holds ``scales`` (one per
+        stain), ``clip`` ``(lo, hi)``, ``mean``, ``std`` and optionally ``size``,
+        ``interpolation`` and ``antialias``; ``stains`` is the stain order; ``record`` holds the
+        recorded keys of each source and where the scales came from.
     """
     sources: List[Tuple[str, Mapping[str, Any]]] = []
+    record: Dict[str, Any] = {"recorded": {}}
+    known = {n for names in _CVE_TRANSFORM_KEYS.values() for n in names}
 
     def add(mapping: Any, source: str) -> None:
-        """Read one transform mapping, refusing keys this loader does not apply."""
+        """Read one transform mapping, refusing keys this loader neither applies nor records."""
         if not isinstance(mapping, Mapping):
             raise _cve_error(f"the transform in {source} is not a mapping")
-        known = {n for names in _CVE_TRANSFORM_KEYS.values() for n in names}
-        unknown = sorted(set(map(str, mapping)) - known - {"clip_min", "clip_max"})
+        names = set(map(str, mapping))
+        unknown = sorted(names - known - {"clip_min", "clip_max"} - set(_CVE_TRANSFORM_RECORDED))
         if unknown:
-            raise _cve_error(f"the transform in {source} holds {unknown}, which this loader does "
-                             "not apply; refusing rather than guessing what they mean")
+            raise _cve_error(f"the transform in {source} holds {unknown}, which this loader neither "
+                             "applies nor records; refusing rather than guessing what they mean")
+        kept = {k: mapping[k] for k in _CVE_TRANSFORM_RECORDED if k in mapping}
+        if kept:
+            record["recorded"][source] = kept
         sources.append((source, _cve_keys(mapping, _CVE_TRANSFORM_KEYS, source)))
 
     if own is not None:
@@ -3851,13 +3911,48 @@ def _cve_transform(own: Any, path: str, args: Mapping[str, str],
         if not isinstance(other, Mapping) or "transform" not in other:
             raise _cve_error(f"transform_from={args['transform_from']} holds no 'transform'")
         add(other["transform"], args["transform_from"])
-    if "scales" in args:
-        found = _cve_json_file(args["scales"], args.get("scales_sha256"), "scales file")
-        sources.append((args["scales"], {"scales": _cve_scales_file(found, stains, args["scales"])}))
     given = {k: _cve_value(k, args[k]) for k in ("clip", "mean", "std") if k in args}
     if given:
         sources.append(("the prefix arguments", given))
     transform = _cve_merge(sources)
+
+    channels = transform.pop("stains", None)
+    if arch_stains is not None and channels is not None and not _cve_same_stains(
+            arch_stains, channels):
+        raise _cve_error(f"the transform's channels {list(channels)} are not the architecture's "
+                         f"stains {list(arch_stains)} in the same order")
+    stains = list(arch_stains if arch_stains is not None else channels or [])
+    if not stains:
+        raise _cve_error(f"no stain order for {path}: neither the architecture (stains=) nor the "
+                         "transform (channels) gives one")
+
+    original = transform.pop("scales_file", None)
+    original_md5 = transform.pop("scales_md5", None)
+    if original is not None:
+        record["scales_file"] = {"path": original, "md5": original_md5}
+    if "scales" in args:
+        override = os.path.expanduser(args["scales"])
+        found = _cve_json_file(override, args.get("scales_sha256"), "scales file")
+        sha, md5 = _cve_digests(override)
+        record["scales_override"] = {"path": override, "sha256": sha, "md5": md5}
+        scales = _cve_scales_file(found, stains, override, channels)
+        sources.append((override, {"scales": scales}))
+        _cve_merge([s for s in sources if "scales" in s[1]])
+        transform["scales"] = scales
+    elif "scales" not in transform and original is not None:
+        if not os.path.isfile(original):
+            raise _cve_error(
+                f"the transform's scales_file {original} is missing; give the per-channel scales "
+                "with scales=<scales.json>&scales_sha256=<hex>, which supersedes it")
+        sha, md5 = _cve_digests(original)
+        if original_md5 is not None and md5 != original_md5.lower():
+            raise _cve_error(
+                f"the transform's scales_file {original} has md5 {md5}, not its scales_md5 "
+                f"{original_md5}; give scales=<scales.json>&scales_sha256=<hex> to supersede it")
+        transform["scales"] = _cve_scales_file(_cve_json_file(original, None, "scales file"),
+                                               stains, original, channels)
+        sources.append((original, {"scales": transform["scales"]}))
+
     missing = [k for k in ("scales", "clip", "mean", "std") if k not in transform]
     if missing:
         raise _cve_error(
@@ -3866,9 +3961,6 @@ def _cve_transform(own: Any, path: str, args: Mapping[str, str],
             "clip=lo,hi&mean=..&std=.. (sources read: "
             f"{', '.join(s for s, _ in sources) or 'none'})")
     n = len(stains)
-    if "stains" in transform and tuple(transform["stains"]) != tuple(stains):
-        raise _cve_error(f"the transform is for stains {list(transform['stains'])}, the "
-                         f"architecture for {list(stains)}")
     if len(transform["scales"]) != n or not all(np.isfinite(transform["scales"])) or min(
             transform["scales"]) <= 0:
         raise _cve_error(f"scales {list(transform['scales'])} must be {n} positive numbers, one "
@@ -3880,7 +3972,20 @@ def _cve_transform(own: Any, path: str, args: Mapping[str, str],
             raise _cve_error(f"{key} {list(transform[key])} must be one value or {n}")
     if min(transform["std"]) <= 0:
         raise _cve_error(f"std {list(transform['std'])} must be positive")
-    return transform, [s for s, _ in sources]
+    if "size" in transform:
+        lacking = [k for k in ("interpolation", "antialias") if k not in transform]
+        if lacking:
+            raise _cve_error(f"the transform gives size {transform['size']} without "
+                             f"{' and '.join(lacking)}")
+        if transform["interpolation"] not in _CVE_INTERPOLATIONS:
+            raise _cve_error(f"interpolation {transform['interpolation']!r} is not one of "
+                             f"{list(_CVE_INTERPOLATIONS)}")
+        if transform["antialias"] and transform["interpolation"] not in ("bilinear", "bicubic"):
+            raise _cve_error(f"antialias applies only to bilinear and bicubic, not "
+                             f"{transform['interpolation']!r}")
+    elif "interpolation" in transform or "antialias" in transform:
+        raise _cve_error("the transform gives interpolation or antialias without size")
+    return transform, [s for s, _ in sources], stains, record
 
 
 def _cve_state(kind: str, state: Mapping[str, Any], path: str
@@ -3923,8 +4028,11 @@ def load_channel_vit_encoder(backbone: str) -> Tuple[Any, Dict[str, Any]]:
 
     :param backbone: ``"spacr_channel_vit_enc:<path>[#key=value&...]"``.
     :returns: ``(encoder, info)``: the encoder on the CPU in eval mode, and a record with
-        ``path``, ``kind``, ``sha256`` (when pinned), ``arch``, ``arch_sources``, ``transform``,
-        ``transform_sources``, ``dropped`` (head keys) and ``dims``.
+        ``path``, ``kind``, ``sha256`` (when pinned), ``arch``, ``arch_sources``, ``transform``
+        (what is applied), ``transform_sources``, ``transform_recorded`` (keys accepted but not
+        applied, per source), ``scales_file`` (the transform's own path and md5),
+        ``scales_override`` (the ``scales=`` path, sha256 and md5), ``dropped`` (head keys)
+        and ``dims``.
     :raises EmbeddingError: on any missing, ambiguous or mismatching input.
     """
     from .channel_models import SpacrChannelViT
@@ -3933,12 +4041,15 @@ def load_channel_vit_encoder(backbone: str) -> Tuple[Any, Dict[str, Any]]:
     saved, digest = _cve_torch_file(path, args.get("sha256"), "checkpoint")
     kind, state, config, own_transform = _cve_split(saved, path)
     arch, arch_sources = _cve_architecture(kind, config, path, args)
+    transform, transform_sources, stains, record = _cve_transform(
+        own_transform, path, args, arch.get("stains"))
+    arch = {**arch, "stains": tuple(stains)}
     state, dropped, heads = _cve_state(kind, state, path)
     options = {k: v for k, v in arch.items() if k not in ("vit_size", "eval_channel_subset")}
     for key in ("always_keep",):
         if key in options:
             options[key] = tuple(options[key])
-    options["stains"] = list(arch["stains"])
+    options["stains"] = list(stains)
     if "vit_size" in arch:
         options["size"] = arch["vit_size"]
     encoder = SpacrChannelViT(num_classes=0, **options)
@@ -3959,10 +4070,11 @@ def load_channel_vit_encoder(backbone: str) -> Tuple[Any, Dict[str, Any]]:
             f"the classifier head of {path} reads {sorted({int(w.shape[1]) for w in heads})}-d "
             f"input but the encoder's pooled output is {encoder.num_features}-d")
     encoder.eval()
-    transform, transform_sources = _cve_transform(own_transform, path, args, arch["stains"])
     info = {"path": path, "kind": kind, "sha256": digest, "arch": arch,
             "arch_sources": arch_sources, "transform": transform,
-            "transform_sources": transform_sources, "dropped": dropped,
+            "transform_sources": transform_sources, "transform_recorded": record["recorded"],
+            "scales_file": record.get("scales_file"),
+            "scales_override": record.get("scales_override"), "dropped": dropped,
             "dims": encoder.num_features}
     return encoder, info
 
@@ -3980,9 +4092,16 @@ def _channel_vit_enc_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.n
       none at all for a bare state dict is refused, and the shapes are only used to verify.
     * Transform, the checkpoint's own for a classifier: ``transform=<json>``,
       ``transform_from=<model.pt>``, ``scales=<scales.json>`` (a list, ``{"scales": [...]}`` or
-      one value per stain) and ``clip=lo,hi&mean=..&std=..``. Applied as
-      ``(clip(x / scales, lo, hi) - mean) / std`` per channel; nothing is defaulted, and keys the
-      loader does not apply are refused.
+      one value per stain) and ``clip=lo,hi&mean=..&std=..``. Applied per channel as
+      ``clip(x / scales, lo, hi)``, then, when the transform gives ``size`` and the crops are
+      not ``size`` x ``size``, a resize on the device with its ``interpolation`` and
+      ``antialias``, then ``(x - mean) / std``. Its ``channels`` must be the architecture's
+      stains in order (aliases resolved: ``DAPI`` is ``dna``). ``version``, ``arch``, ``kind``,
+      ``crop_px``, ``flat_field``, ``masked``, ``augment``, ``freeze_backbone`` and
+      ``channel_dropout_hcs`` are recorded in the load info, not applied; any other key is
+      refused. ``scales=`` supersedes the transform's ``scales_file``/``scales_md5`` (both are
+      recorded); without it the ``scales_file`` is read, and a missing file or an md5 mismatch
+      is refused. Nothing is defaulted.
 
     The output is :meth:`SpacrChannelViT.forward` in eval mode: the CLS token joined with the
     channel attention pool, ``2 * dim`` values (768 for ``vit_size=small``) -- the vector the
@@ -3993,29 +4112,32 @@ def _channel_vit_enc_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.n
     clamp) and exactly one channel per stain, in the architecture's stain order. The forward pass
     is :func:`_encode_batches`, in float32 unless the spec asks otherwise.
 
-    Acceptance on Home (paper), after 1194 lands. A classifier V1 ``model.pt``::
+    Acceptance on Home (paper), after 1194 lands. The E2 transform names a ``scales_file`` that
+    no longer exists, so both commands give the rebuilt scales file with ``scales=``. A classifier
+    V1 or V1s ``model.pt`` (its own config and transform)::
 
         import numpy as np
         from spacr import embeddings as emb
-        crops = np.load("crops.npy", mmap_mode="r")   # (20480, h, w, 4) raw, stain order
+        crops = np.load("crops.npy", mmap_mode="r")   # (20480, 96, 96, 4) raw, DAPI GFP A594 AF750
         spec = emb.EmbeddingSpec(
-            backbone="spacr_channel_vit_enc:/path/V1/model.pt#sha256=<model.pt sha256>",
+            backbone=("spacr_channel_vit_enc:/path/V1/model.pt#sha256=<model.pt sha256>"
+                      "&scales=/path/crops/scales.json&scales_sha256=<scales.json sha256>"),
             channel_policy=emb.CHANNEL_PROJECT, normalize=False, device="cuda",
             batch_size=256)
         np.save("ours.npy", emb.embed_array(crops, spec).values)
 
-    The PT ``encoder.pt`` with its architecture from ``V1_model_for_architecture.pt`` and its
-    own transform (per-channel scales from ``crops/scales.json``; the clip, mean and std the
-    glue loop applied to PT), same spec otherwise::
+    The PT ``encoder.pt`` (a bare state dict): architecture and transform (identical to V1's)
+    from ``V1_model_for_architecture.pt``, same spec otherwise::
 
         backbone = ("spacr_channel_vit_enc:/path/PT/encoder.pt#sha256=<encoder.pt sha256>"
                     "&arch_from=/path/PT/V1_model_for_architecture.pt"
                     "&arch_from_sha256=<its sha256>"
-                    "&scales=/path/crops/scales.json&scales_sha256=<its sha256>"
-                    "&clip=0,1&mean=<mean>&std=<std>")
+                    "&transform_from=/path/PT/V1_model_for_architecture.pt"
+                    "&transform_from_sha256=<its sha256>"
+                    "&scales=/path/crops/scales.json&scales_sha256=<scales.json sha256>")
 
-    When PT uses exactly V1's transform, ``&transform_from=<V1 model.pt>&transform_from_sha256=``
-    replaces scales, clip, mean and std; ``transform=<transform.json>`` holding all four works too.
+    ``emb._loaded_encoder(spec).checkpoint`` then holds the load info, with the original
+    ``scales_file`` (path, md5) and the ``scales_override`` (path, sha256, md5).
     Sources that disagree on a value are refused. A crop store goes through :func:`embed_store`
     with the same spec. Then ``python tools/compare_embeddings_1194.py ref.npy ours.npy``: it
     prints rows/dims, the cosine summary, the largest ``|diff|`` and ``PASS`` when every row's
@@ -4042,6 +4164,10 @@ def _channel_vit_enc_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.n
     scales, mean, std = column(transform["scales"]), column(transform["mean"]), column(
         transform["std"])
     low, high = transform["clip"]
+    size = transform.get("size")
+    resize = {"mode": transform.get("interpolation"), "antialias": transform.get("antialias")}
+    if resize["mode"] in ("bilinear", "bicubic"):
+        resize["align_corners"] = False
 
     def run(stack: np.ndarray) -> np.ndarray:
         """Encode ``(n, h, w, stains)`` raw crops in batches.
@@ -4054,8 +4180,10 @@ def _channel_vit_enc_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.n
 
     def encode(chunk):
         """Apply the checkpoint's transform to one batch and pool the encoder output."""
-        chunk = ((chunk / scales).clamp(low, high) - mean) / std
-        return encoder(chunk, stains)
+        chunk = (chunk / scales).clamp(low, high)
+        if size is not None and tuple(chunk.shape[-2:]) != (size, size):
+            chunk = torch.nn.functional.interpolate(chunk, size=(size, size), **resize)
+        return encoder((chunk - mean) / std, stains)
 
     run.in_channels = len(stains)
     run.checkpoint = info
