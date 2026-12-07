@@ -1,0 +1,83 @@
+================================================================================
+ITEM 1176: WHY cell_tvn_nt PROFILES MOVED UP TO 3.4e-3 BETWEEN 0ad8e8f9c2 AND 3ed97d1be9
+================================================================================
+
+Lifecycle: new
+Status:    INVESTIGATED 2026-12-07 on branch ws-batchA (from origin/nightly 284e03e8ba); not pushed.
+           Ledger note only; no code change (not a bug).
+Requested: 2026-12-07 (maintainer, P3, investigation).
+Owner:     WS lane ws-batchA.
+Related:   1159 (out-of-core equivalence 1.9e-5), 1166 (cell_tvn_nt default),
+           1166b (one TVN engine), 1173b (whitening copy).
+
+--------------------------------------------------------------------------------
+QUESTION
+--------------------------------------------------------------------------------
+
+cell_tvn_nt profiles at 3ed97d1be9 (ws-1166b merge) differ from those at
+0ad8e8f9c2 (ws-1159 merge) by up to 3.4e-3, while the 1159 out-of-core
+equivalence was 1.9e-5 and the metrics are unchanged. Candidates: the 1166b
+one-TVN-engine change, pooled PCA sample vs per-well, epsilon handling, the
+1173b copy fix.
+
+--------------------------------------------------------------------------------
+FINDING
+--------------------------------------------------------------------------------
+
+Cause: the TVN axes. The same settings resolve to recipe tvn 'spacr' at
+0ad8e8f9c2 and tvn 'brieflow' at 3ed97d1be9. Item 1166 added the named recipe
+cell_tvn_nt (and made it the default) with PRESET_RECIPE {"tvn": "brieflow"}:
+the TVN rotation is fitted by scikit-learn PCA on the control cells
+(Brieflow's way) instead of spaCR's own eigendecomposition
+(_control_rotation). At 0ad8e8f9c2 there was no cell_tvn_nt name and no row
+setting for tvn, so the "measured recipe" rows (ops_profile_pca_sample
+pooled_seed0, ops_profile_aggregation cell_to_gene_trim, epsilon 0) ran with
+tvn 'spacr'. The two rotations find the same axes and differ only in
+rounding; with whitening epsilon 0 each axis is divided by its control
+standard deviation, so the rounding on the smallest-variance axes is
+amplified, and it grows with the number of PCs (1,213 on plate A).
+
+Not the cause (each checked):
+- 1166b one TVN engine: it changed the AGGREGATE phase tables, not
+  cells_to_profiles / the profile phase. cells_to_profiles with a fixed
+  recipe is bit-identical between the two commits (below).
+- pooled vs per-well PCA sample: both runs use pooled_seed0 ('brieflow' PCA).
+- epsilon handling: both 0; with epsilon 3 the two rotations agree exactly.
+- 1173b copy fix (53e974b0a1): not between the two commits (not an ancestor
+  of 3ed97d1be9), and it touches the guide-level / cluster-search whitening
+  only.
+
+--------------------------------------------------------------------------------
+EVIDENCE (two detached worktrees, synthetic data, OMP 1 thread)
+--------------------------------------------------------------------------------
+
+1. cells_to_profiles, 3 wells x 4,000 cells x 80 features, recipe fixed
+   ({pca brieflow, agg gene_trim, nt pseudo}, tvn 'brieflow' or 'spacr'),
+   epsilon 0, in memory and out of core: 0ad8e8f9c2 vs 3ed97d1be9 max |diff|
+   = 0.0 for all four. In-memory vs out-of-core = 0.0 at both commits.
+2. profile_cell_tables end to end (3 wells of raw_<well>.parquet, 60
+   features), in memory and out of core:
+   - rows only (pooled_seed0, cell_to_gene_trim, epsilon 0, no recipe name):
+     recipe tvn 'spacr' at 0ad8e8f9c2, tvn 'brieflow' at 3ed97d1be9;
+     max |diff| 5.19e-6;
+   - recipe mapping with tvn given ('brieflow' or 'spacr'): max |diff| 0.0
+     between the commits;
+   - 3ed97d1be9 tvn 'brieflow' vs 'spacr': 5.19e-6, exactly the cross-commit
+     difference; 0ad8e8f9c2 rows vs 3ed97d1be9 preset cell_tvn_nt: 5.19e-6.
+3. Size of the axes effect (3ed97d1be9, epsilon 0 / 3):
+   40 features, 4 PCs: 1.9e-6 / 0; 150 features, 15 PCs: 2.4e-5 / 0;
+   400 features, 38 PCs: 1.2e-5 / 0 (values up to about 2). It grows with
+   the PC count and with near-degenerate control axes; 3.4e-3 at 1,213 PCs
+   is consistent with it but was not reproduced here (no plate data on WS).
+
+--------------------------------------------------------------------------------
+VERDICT
+--------------------------------------------------------------------------------
+
+Not a bug: cell_tvn_nt deliberately uses Brieflow's TVN axes (item 1166:
+"its axes found as Brieflow finds them", the recipe measured at parity with
+Brieflow). Nothing is changed. To confirm on plate A (Home / Paper): run
+3ed97d1be9 (or nightly) with ops_profile_recipe as a mapping
+{"pca": "brieflow", "agg": "gene_trim", "nt": "pseudo", "tvn": "spacr"} and
+epsilon 0; the profiles should equal the 0ad8e8f9c2 ones bit for bit (or to
+the 1.9e-5 out-of-core level), and tvn 'brieflow' should reproduce the 3.4e-3.
