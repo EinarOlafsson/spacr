@@ -429,6 +429,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_profile_outlier_filter": "off",
     "ops_profile_pca_sample": "pooled_seed0",
     "ops_profile_pca_variance": 0.99,
+    "ops_profile_feature_weights": None,
     "ops_profile_nt_grouping": "pooled",
     "ops_profile_aggregation": "cell_to_gene_trim",
     "ops_profile_guide_tvn": False,
@@ -1148,6 +1149,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_profile_outlier_filter": str,
     "ops_profile_pca_sample": str,
     "ops_profile_pca_variance": (float, int),
+    "ops_profile_feature_weights": (dict, str, type(None)),
     "ops_profile_nt_grouping": str,
     "ops_profile_aggregation": str,
     "ops_profile_guide_tvn": bool,
@@ -1773,8 +1775,8 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Profile run": [
         "ops_profile_cells", "ops_profile_wells", "ops_profile_run",
         "ops_profile_recipe", "ops_profile_impute", "ops_profile_outlier_filter",
-        "ops_profile_pca_sample", "ops_profile_pca_variance", "ops_profile_nt_grouping",
-        "ops_profile_aggregation",
+        "ops_profile_pca_sample", "ops_profile_pca_variance", "ops_profile_feature_weights",
+        "ops_profile_nt_grouping", "ops_profile_aggregation",
         "ops_profile_guide_tvn",
         "ops_profile_guide_tvn_whiten_epsilon", "ops_profile_guide_tvn_tuning", "ops_profile_min_cells",
         "ops_profile_nuisance", "ops_profile_nuisance_fit", "ops_profile_phase_filter",
@@ -3169,6 +3171,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(faster, less detail), higher keeps more. Used by the profile "
         "phase and the aggregate phase's TVN tables; the legacy TVN engine "
         "keeps 0.99. Default 0.99. Alpha.",
+    "ops_profile_feature_weights":
+        "(dict or None) - Weights for feature families, for reproducing a "
+        "weighted profile only: {'cell_DAPI_': 0.5, 'nucleus_': 2} multiplies "
+        "every column whose name starts with that prefix (the longest "
+        "prefix wins; other columns keep 1) after the per-well scaling and "
+        "before the PCA and TVN of the profile phase. 0 leaves a family "
+        "out. A prefix that matches no column is refused. Default None "
+        "(no weights; the profiles are unchanged). Alpha.",
     "ops_profile_nt_grouping":
         "(str) - Control rows: 'pooled' (four non-targeting guides per "
         "pseudo-gene) or 'per_barcode' (every non-targeting guide its own "

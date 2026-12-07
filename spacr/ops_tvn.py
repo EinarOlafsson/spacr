@@ -2701,6 +2701,73 @@ def profile_pca_variance(settings: Mapping[str, Any]) -> float:
                          f"got {value!r}")
     return share
 
+
+def profile_feature_weights(settings: Mapping[str, Any], columns: Sequence[str]
+                            ) -> Tuple[Optional[np.ndarray], Optional[Dict[str, Any]]]:
+    """The per-column weights of ``ops_profile_feature_weights`` (item 1177), for reproducibility only.
+
+    A mapping of feature family (a column-name prefix) to a weight. Every
+    column takes the weight of the LONGEST prefix it starts with; a column
+    no prefix matches keeps 1. :func:`_profile_embedding` multiplies each
+    column by its weight after the per-well centre-scale and before the PCA
+    (so before TVN), in every recipe, in memory and out of core. A weight
+    of 0 removes a family from the embedding. It is off by default (None or
+    an empty mapping), and then nothing is multiplied and the profiles are
+    byte-identical to a run without the setting
+    (tests/test_feature_family_weights_1177.py). It exists to reproduce a
+    weighted profile, not to tune one.
+
+    :param settings: read for ``ops_profile_feature_weights``: None, a
+        mapping ``{prefix: weight}`` or its JSON text.
+    :param columns: the feature columns, in the order of the values.
+    :returns: ``(weights, record)``: None and None when off; else one float64
+        weight per column and ``{"weights": {prefix: weight}, "columns":
+        {prefix: matched column count}}``.
+    :raises ValueError: for a weight that is negative or not finite, a
+        mapping that is not one, or a prefix that matches no column.
+    """
+    import json
+
+    value = settings.get("ops_profile_feature_weights")
+    if isinstance(value, str):
+        value = json.loads(value) if value.strip() else None
+    if not value:
+        return None, None
+    if not isinstance(value, Mapping):
+        raise ValueError(f"ops_profile_feature_weights must map a feature prefix to a weight; got {value!r}")
+    weights: Dict[str, float] = {}
+    for prefix, weight in value.items():
+        try:
+            number = float(weight)
+        except (TypeError, ValueError):
+            raise ValueError(f"ops_profile_feature_weights[{prefix!r}] must be a number; got {weight!r}") from None
+        if not np.isfinite(number) or number < 0:
+            raise ValueError(f"ops_profile_feature_weights[{prefix!r}] must be finite and 0 or more; got {weight!r}")
+        weights[str(prefix)] = number
+    names = [str(c) for c in columns]
+    out = np.ones(len(names), np.float64)
+    matched = {prefix: 0 for prefix in weights}
+    by_length = sorted(weights, key=len, reverse=True)
+    for j, name in enumerate(names):
+        for prefix in by_length:
+            if name.startswith(prefix):
+                out[j] = weights[prefix]
+                matched[prefix] += 1
+                break
+    unmatched = [prefix for prefix, n in matched.items() if n == 0]
+    if unmatched:
+        raise ValueError(f"ops_profile_feature_weights: no feature column starts with {unmatched}; a weight that "
+                         f"matches nothing would be recorded but do nothing")
+    return out, {"weights": weights, "columns": matched}
+
+
+def _weighted(values: np.ndarray, weights: Optional[np.ndarray]) -> np.ndarray:
+    """``values`` (centre-scaled rows) with every column multiplied by its weight, in place; unchanged for None."""
+    if weights is None:
+        return values
+    values *= weights.astype(values.dtype, copy=False)
+    return values
+
 #: Rows centre-scaled and projected at a time by the out-of-core profile path (item 1159); the
 #: same chunk the in-memory path projects with (:func:`_project_float32`).
 PROFILE_PROJECT_ROWS = 50000
@@ -2711,13 +2778,16 @@ _SCALE_ROWS = 4096
 
 def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], recipe: Mapping[str, Any],
                        well_statistics: str = "two_pass", out_of_core: bool = False,
-                       embedding_path: Optional[str] = None, pca_variance: Optional[float] = None
-                       ) -> Tuple[np.ndarray, int]:
+                       embedding_path: Optional[str] = None, pca_variance: Optional[float] = None,
+                       column_weights: Optional[np.ndarray] = None) -> Tuple[np.ndarray, int]:
     """The per-cell PCA of every well, fitted on a 100,000-cell sample.
 
     The PCA keeps ``pca_variance`` of the variance
     (:func:`profile_pca_variance`; None is the ``ops_profile_pca_variance``
     default, 0.99), in both recipes and on both paths (item 1174).
+    ``column_weights`` (item 1177, :func:`profile_feature_weights`; None,
+    the default, multiplies nothing) multiplies each centre-scaled column
+    before the PCA fit and the projection, on both paths.
 
     ``'c0'`` standardises each well on its own cells and samples each well
     in proportion to its size (``default_rng(0)``; every cell when there
@@ -2742,7 +2812,8 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
 
     variance = profile_pca_variance({"ops_profile_pca_variance": pca_variance})
     if out_of_core:
-        return _profile_embedding_streamed(values, metas, recipe, well_statistics, embedding_path, variance)
+        return _profile_embedding_streamed(values, metas, recipe, well_statistics, embedding_path, variance,
+                                           column_weights)
     sizes = [len(m) for m in metas]
     if recipe["pca"] == "brieflow":
         np.random.seed(0)
@@ -2754,10 +2825,10 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
             sample.append(x[k])
             sample_meta.append(metas[i].iloc[k].reset_index(drop=True))
         batches = pd.concat(sample_meta, ignore_index=True)["batch_values"].to_numpy()
-        pca = PCA(n_components=variance).fit(_centerscale_by_batch(
-            np.vstack(sample), batches, method=well_statistics))
-        parts = [_project_float32(pca, _centerscale_by_batch(
-            x, m["batch_values"].to_numpy(), method=well_statistics))
+        pca = PCA(n_components=variance).fit(_weighted(_centerscale_by_batch(
+            np.vstack(sample), batches, method=well_statistics), column_weights))
+        parts = [_project_float32(pca, _weighted(_centerscale_by_batch(
+            x, m["batch_values"].to_numpy(), method=well_statistics), column_weights))
                  for x, m in zip(values, metas)]
     else:
         rng = np.random.default_rng(0)
@@ -2769,7 +2840,7 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
             mu, sd = _column_mean_sd(x, zero_sd="exact", chunk=16384)
             x -= mu.astype(x.dtype, copy=False)
             x /= sd.astype(x.dtype, copy=False)
-            scaled.append(x.astype(np.float32, copy=False))
+            scaled.append(_weighted(x.astype(np.float32, copy=False), column_weights))
         pca = PCA(n_components=variance, random_state=0).fit(
             np.vstack([z[rng.choice(len(z), k, replace=False)] for z, k in zip(scaled, take)]))
         parts = [_project_float32(pca, z) for z in scaled]
@@ -2779,7 +2850,8 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
 
 def _profile_embedding_streamed(values: Sequence[Any], metas: List[pd.DataFrame], recipe: Mapping[str, Any],
                                 well_statistics: str, embedding_path: Optional[str] = None,
-                                pca_variance: Optional[float] = None) -> Tuple[np.ndarray, int]:
+                                pca_variance: Optional[float] = None,
+                                column_weights: Optional[np.ndarray] = None) -> Tuple[np.ndarray, int]:
     """:func:`_profile_embedding` reading ``values`` (arrays or memory maps) without writing them.
 
     Every number is computed by the same call on the same values as the
@@ -2816,7 +2888,7 @@ def _profile_embedding_streamed(values: Sequence[Any], metas: List[pd.DataFrame]
             for batch in pd.unique(here):
                 for take in _row_blocks(np.flatnonzero(here == batch), _SCALE_ROWS):
                     x[take] = ((x[take].astype(np.float64) - mean[batch]) / sd[batch]).astype(x.dtype, copy=False)
-            return x
+            return _weighted(x, column_weights)
 
         _phase("pca_fit")
         sample, sample_meta = [], []
@@ -2825,8 +2897,9 @@ def _profile_embedding_streamed(values: Sequence[Any], metas: List[pd.DataFrame]
             sample.append(np.asarray(values[i][k]))
             sample_meta.append(metas[i].iloc[k].reset_index(drop=True))
         batches = pd.concat(sample_meta, ignore_index=True)["batch_values"].to_numpy()
-        pca = PCA(n_components=variance).fit(_centerscale_by_batch(np.vstack(sample), batches,
-                                                                   method=well_statistics))
+        pca = PCA(n_components=variance).fit(_weighted(_centerscale_by_batch(np.vstack(sample), batches,
+                                                                             method=well_statistics),
+                                                       column_weights))
         del sample
     else:
         rng = np.random.default_rng(0)
@@ -2840,7 +2913,7 @@ def _profile_embedding_streamed(values: Sequence[Any], metas: List[pd.DataFrame]
             for take in _row_blocks(np.arange(len(x)), _SCALE_ROWS):
                 x[take] -= stats[i][0]
                 x[take] /= stats[i][1]
-            return x.astype(np.float32, copy=False)
+            return _weighted(x.astype(np.float32, copy=False), column_weights)
 
         _phase("pca_fit")
         pca = PCA(n_components=variance, random_state=0).fit(
@@ -3246,7 +3319,8 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
                       clean_max_nan: float = CLEAN_MAX_NAN, clean_rule: str = "s13c",
                       clean_column_block: Union[int, str] = CLEAN_COLUMN_BLOCK,
                       clean_memory_gb: Optional[float] = None, tvn_fit_column: Optional[str] = None,
-                      pseudo_prefix: str = "NTpseudo_", pca_variance: Optional[float] = None
+                      pseudo_prefix: str = "NTpseudo_", pca_variance: Optional[float] = None,
+                      column_weights: Optional[np.ndarray] = None
                       ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
     """Gene and guide profiles from filtered per-cell features, one array per well.
 
@@ -3311,6 +3385,11 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
         control prefix every per-cell option looks for (item 1166b).
     :param pca_variance: the share of variance the per-cell PCA keeps
         (``ops_profile_pca_variance``, item 1174); None is its default, 0.99.
+    :param column_weights: None (the default) weights nothing. One weight
+        per column of ``values`` (before ``clean`` drops any; the kept ones
+        are taken) multiplies each centre-scaled column before the PCA
+        (``ops_profile_feature_weights``, item 1177,
+        :func:`profile_feature_weights`).
     :returns: ``(genes, guides, info)``: ``genes`` has ``gene``,
         ``n_cells`` and ``PC_*``; ``guides`` has ``guide``, ``gene``,
         ``n_cells`` and ``PC_*``; ``info`` has ``mode``
@@ -3379,7 +3458,7 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
             values, metas, recipe, epsilon, prefix, control_guides, min_cells, universe, keep_cells,
             well_statistics, guide_tvn, streamed, scratch_dir, clean, clean_max_nan, clean_rule,
             clean_column_block, clean_memory_gb, disk, timing, started, tvn_fit_column, pseudo_prefix,
-            pca_variance)
+            pca_variance, column_weights)
     finally:
         if disk is not None:
             shutil.rmtree(disk, ignore_errors=True)
@@ -3388,7 +3467,7 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
 def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guides, min_cells, universe,
                             keep_cells, well_statistics, guide_tvn, streamed, scratch_dir, clean, clean_max_nan,
                             clean_rule, clean_column_block, clean_memory_gb, disk, timing, started,
-                            tvn_fit_column=None, pseudo_prefix="NTpseudo_", pca_variance=None):
+                            tvn_fit_column=None, pseudo_prefix="NTpseudo_", pca_variance=None, column_weights=None):
     """:func:`cells_to_profiles` after its checks; ``disk`` holds the memory-mapped embedding (or is None)."""
     import time
 
@@ -3408,10 +3487,12 @@ def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guid
             values.clear()
             timing["clean_s"] = round(time.time() - started, 1)
             started = time.time()
+            if column_weights is not None:
+                column_weights = np.asarray(column_weights, np.float64)[np.asarray(clean_record["columns_kept"], int)]
         embedding, n_components = _profile_embedding(
             work, metas, recipe, well_statistics, out_of_core=streamed,
             embedding_path=None if disk is None else os.path.join(disk, "embedding.npy"),
-            pca_variance=pca_variance)
+            pca_variance=pca_variance, column_weights=column_weights)
         values.clear()
         del work
     finally:
@@ -3708,7 +3789,10 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
         of core. ``info["mode"]``, ``info["loader"]`` (``'per_well'`` or
         ``'streamed'``) and ``info["clean_scope"]`` say what ran.
         Shrinkage and weighting run on every gene before the active-gene
-        filter, as in the aggregate phase.
+        filter, as in the aggregate phase. ``ops_profile_feature_weights``
+        (item 1177, off by default; :func:`profile_feature_weights`)
+        multiplies each feature family's centre-scaled columns before the
+        PCA, recorded as ``info["feature_weights"]`` only when set.
     :param report: called with progress lines.
     :param state: the cell state profiled (:data:`CELL_STATES`); each
         state goes through the whole recipe on its own, as Brieflow profiles
@@ -3806,6 +3890,7 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
                                                                       or "controls"), prefix)
             removed_timing = {"nuisance_s": round(time.time() - started, 1)}
         started = time.time()
+        weights, weighted = profile_feature_weights(settings, list(features) if streamed else columns)
         genes, guides, made = cells_to_profiles(
             values, metas, recipe, whiten_epsilon=epsilon, control_prefix=prefix, control_guides=control_guides,
             min_cells=min_cells, universe=settings.get("ops_profile_gene_universe"),
@@ -3814,7 +3899,7 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
             guide_tvn=guide_tvn_options(settings), out_of_core=True if out_of_core else None,
             scratch_dir=scratch, clean=streamed,
             clean_memory_gb=clean_memory_budget(settings) if streamed else None,
-            pca_variance=profile_pca_variance(settings))
+            pca_variance=profile_pca_variance(settings), column_weights=weights)
     finally:
         if scratch is not None:
             shutil.rmtree(scratch, ignore_errors=True)
@@ -3845,6 +3930,8 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
     info.update({**made, "features": len(made["clean"]["columns_kept"]) if streamed else len(columns),
                  "loader": "streamed" if streamed else "per_well", "clean_scope": scope, "recipe": recipe,
                  "tvn_whiten_epsilon": epsilon, "runtime": timing, **adjusted})
+    if weighted is not None:
+        info["feature_weights"] = weighted
     if phase:
         info["phase_filter"] = {"phase": phase, "cells": int(sum(len(m) for m in metas)),
                                 "cells_per_gene": genes.set_index("gene")["n_cells"].to_dict()}

@@ -1,0 +1,56 @@
+================================================================================
+ITEM 1177: OPTIONAL FEATURE-FAMILY WEIGHTS FOR PROFILE BUILDING (ops_profile_feature_weights)
+================================================================================
+
+Lifecycle: new
+Status:    IMPLEMENTED 2026-12-07 on branch ws-batchB (from ws-batchA 2ead5f39dd); not pushed.
+           spacr/ops_tvn.py, spacr/ops_settings.py, tests/test_feature_family_weights_1177.py,
+           tests/test_settings_categories.py.
+Requested: 2026-12-07 (maintainer, low priority; for reproducibility only).
+Owner:     WS lane ws-batchB.
+Related:   1174 (PCA variance setting), 1183 (feature selection uses the same column-weight hook).
+
+--------------------------------------------------------------------------------
+WHY
+--------------------------------------------------------------------------------
+
+To reproduce a profile built with some feature families up- or down-weighted
+(for example a published recipe), without changing the default recipe.
+
+--------------------------------------------------------------------------------
+BUILT
+--------------------------------------------------------------------------------
+
+- New setting ops_profile_feature_weights (dict, JSON text or None), default
+  None; type, category (Profile run, after ops_profile_pca_variance), tooltip.
+  No schema row: None weights nothing.
+- spacr.ops_tvn.profile_feature_weights(settings, columns): {prefix: weight};
+  the longest matching prefix wins, other columns keep 1; a weight must be
+  finite and >= 0 (0 leaves a family out); a prefix that matches no column is
+  refused (a typo would otherwise be recorded but do nothing).
+- _profile_embedding / _profile_embedding_streamed take column_weights and
+  multiply each centre-scaled column before the PCA fit and the projection
+  (so before TVN), both PCA recipes, in memory and out of core. None skips the
+  multiply entirely (the default code path is untouched).
+- cells_to_profiles takes column_weights over its input columns; with the
+  plate-wide clean the kept columns' weights are taken.
+- The profile phase (profile_cell_tables) reads the setting and records
+  info["feature_weights"] ({"weights", "columns": matched counts}) in
+  runtime.json ONLY when it is set. Judgement call: wired into the profile
+  phase only, not the aggregate phase TVN tables.
+
+--------------------------------------------------------------------------------
+ACCEPTANCE (master gate: default outputs byte-identical)
+--------------------------------------------------------------------------------
+
+tests/test_feature_family_weights_1177.py:
+- default profiles byte-identical to ops_tvn at origin/nightly 284e03e8ba
+  (git show), cells_to_profiles for 'brieflow' and 'c0', in memory and out of
+  core, without and with column_weights=None; same info keys;
+- the profile phase at None / {} is byte-identical to 284e03e8ba and records
+  no feature_weights key;
+- a weight of 3 on 'nuc_' changes only the 'nuc_' columns of the matrix the
+  PCA is fitted on (spy on sklearn PCA.fit), exactly x3, on all four paths;
+  the other columns are byte-identical;
+- the profile phase applies and records weights (well and plate scope);
+  longest prefix wins; bad values and unmatched prefixes refused.
