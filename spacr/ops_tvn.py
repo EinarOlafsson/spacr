@@ -4050,6 +4050,16 @@ def _pinned_blas(pin: bool, threads: int = 1):
                 os.environ[name] = value
 
 
+#: Why a cluster_sweep's implicit consensus (``ops_consensus_enabled``) was
+#: skipped and how to get it: the ``consensus_skipped`` record of the run
+#: summary (item 1189). The run has no guide rows to redraw.
+CONSENSUS_SKIPPED_NO_GUIDES = {
+    "reason": "no ops_consensus_guides for ready rows (ops_cluster_rows) and no profile guide table; "
+              "the output is the single-run sweep alone",
+    "fix": "give ops_consensus_guides (a table with gene, n_cells and the rows' columns) or run the profile "
+           "phase first; ops_consensus_enabled False makes the sweep-only run explicit"}
+
+
 def run_profile_phases(settings: Mapping[str, Any], phases: Sequence[str] = ("profile", "evaluate"),
                        report: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
     """The OPS profile path: stored cell tables -> gene profiles -> metrics.
@@ -4086,7 +4096,11 @@ def run_profile_phases(settings: Mapping[str, Any], phases: Sequence[str] = ("pr
         on), ``"cluster_consensus"``
         (item 928, :func:`spacr.ops_clusters.cluster_consensus_phase`; also
         after ``"cluster_sweep"`` when ``ops_consensus_enabled`` is on, the
-        default since item 1189) and
+        default since item 1189; that implicit consensus is skipped, with
+        :data:`CONSENSUS_SKIPPED_NO_GUIDES` as ``consensus_skipped`` in
+        ``info`` and ``runtime.json``, a progress line and a logged warning,
+        when there are no guide rows, while a named
+        ``"cluster_consensus"`` still raises) and
         ``"cluster_bench_test"`` (item 929,
         :func:`spacr.ops_clusters.cluster_bench_test_phase`) and
         ``"cluster_maxproj"`` (item 992,
@@ -4102,6 +4116,7 @@ def run_profile_phases(settings: Mapping[str, Any], phases: Sequence[str] = ("pr
         or an ``evaluate`` with no profile table to read.
     """
     import json
+    import logging
     import time
 
     from . import ops_reference
@@ -4182,6 +4197,14 @@ def run_profile_phases(settings: Mapping[str, Any], phases: Sequence[str] = ("pr
             tables = [os.path.join(folder, f"{kind}{first}.parquet") for kind in ("genes", "guides")]
             gene_rows, guide_rows = (read_table(path, canonicalise=False, report=None)
                                      if os.path.isfile(path) else None for path in tables)
+            if (consensus and "cluster_consensus" not in phases and guide_rows is None
+                    and not settings.get("ops_consensus_guides")):
+                consensus = False
+                info["consensus_skipped"] = dict(CONSENSUS_SKIPPED_NO_GUIDES)
+                line = (f"cluster_consensus skipped: {CONSENSUS_SKIPPED_NO_GUIDES['reason']}. "
+                        f"To get it: {CONSENSUS_SKIPPED_NO_GUIDES['fix']}")
+                say(line)
+                logging.getLogger(__name__).warning(line)
             for phase, run_phase, wanted in (("cluster_consensus", cluster_consensus_phase, consensus),
                                              ("cluster_bench_test", cluster_bench_test_phase,
                                               "cluster_bench_test" in phases)):

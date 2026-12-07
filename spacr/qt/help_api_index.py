@@ -16296,7 +16296,7 @@ SETTING_CONSUMERS = {
     'ops_consensus_draw_seed': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_consensus_enabled': (('spacr.ops_settings', 'ops_defaults'), ('spacr.ops_tvn', 'run_profile_phases'),),
     'ops_consensus_force_genes': (('spacr.ops_settings', 'ops_defaults'),),
-    'ops_consensus_guides': (('spacr.ops_settings', 'ops_defaults'),),
+    'ops_consensus_guides': (('spacr.ops_settings', 'ops_defaults'), ('spacr.ops_tvn', 'run_profile_phases'),),
     'ops_consensus_k': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_consensus_k_ratio': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_consensus_knn': (('spacr.ops_settings', 'ops_defaults'),),

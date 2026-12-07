@@ -841,7 +841,7 @@ SETTING_API_TARGETS = {
     'ops_consensus_draw_seed': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_consensus_enabled': ('spacr.ops_tvn', 'run_profile_phases', True),
     'ops_consensus_force_genes': ('spacr.ops_settings', 'ops_defaults', True),
-    'ops_consensus_guides': ('spacr.ops_settings', 'ops_defaults', True),
+    'ops_consensus_guides': ('spacr.ops_tvn', 'run_profile_phases', True),
     'ops_consensus_k': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_consensus_k_ratio': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_consensus_knn': ('spacr.ops_settings', 'ops_defaults', True),

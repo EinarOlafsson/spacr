@@ -4,7 +4,7 @@ ITEM 1189: CLUSTERING RUNS CONSENSUS + K-TUNED LEIDEN BY DEFAULT
 
 Lifecycle: new
 Status:    IMPLEMENTED 2026-12-06 on branch ws-1189 (from origin/nightly fcaa33ffad); not pushed.
-           spacr/ops_settings.py, spacr/settings.py, spacr/ops_clusters.py,
+           spacr/ops_settings.py, spacr/settings.py,
            spacr/ops_tvn.py, tests/test_consensus_default_1189.py.
 Requested: 2026-12-06 (maintainer, P2).
 Owner:     WS lane ws-1189.
@@ -41,9 +41,15 @@ BUILT
   before keep the single-run sweep.
 - Tooltip: the stronger default, the benchmark (single-run sweep 5 to 10
   points lower co-clustering excess) and the measured cost.
-- The guide-rows error of the consensus now names ops_consensus_enabled False
-  as the way to keep a cluster_sweep on ready rows (ops_cluster_rows without
-  ops_consensus_guides) to the single-run sweep.
+- No guide rows (coordinator decision, approved by the master on condition it
+  is not silent): a cluster_sweep on ready rows (ops_cluster_rows) with no
+  ops_consensus_guides and no profile guide table runs the sweep as before and
+  SKIPS the implicit consensus. It is never silent: a progress line, a logged
+  WARNING (logger spacr.ops_tvn, so the GUI log and console show it) and a
+  machine-readable record consensus_skipped = {reason, fix}
+  (spacr.ops_tvn.CONSENSUS_SKIPPED_NO_GUIDES) in info and runtime.json, so a
+  sweep-only output can be told apart. Naming cluster_consensus without guide
+  rows still raises as before.
 - Tests that check sweep mechanics or sweep-output identity set
   ops_consensus_enabled False explicitly.
 
@@ -70,5 +76,7 @@ ACCEPTANCE
 tests/test_consensus_default_1189.py: default True on a new stamp, False for
 files stamped before 1160 (and unstamped), explicit values kept; the default
 consensus is k-tuned (resolution bisected per draw, count matched, 20 draws);
-a cluster_sweep runs the consensus unless turned off; the default OPS run has
-no clustering phase; tooltip shape.
+a cluster_sweep runs the consensus unless turned off; on ready rows without
+guides it skips with the warning (caplog) and consensus_skipped in runtime.json,
+while a named cluster_consensus still raises; the default OPS run has no
+clustering phase; tooltip shape.

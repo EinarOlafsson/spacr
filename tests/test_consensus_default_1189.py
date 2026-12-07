@@ -5,6 +5,9 @@
 * the default consensus is k-tuned: every draw bisects its own Leiden
   resolution to the target count, and the count is matched at the end;
 * settings schema 1160: files stamped before keep False (the single-run sweep);
+* a sweep on ready rows with no guide rows skips that implicit consensus with a
+  logged warning and a ``consensus_skipped`` record in ``runtime.json``; a
+  named cluster_consensus without guide rows still raises;
 * the tooltip calls it the stronger default, cites the benchmark and states
   the measured cost.
 """
@@ -52,10 +55,11 @@ def test_a_sweep_runs_the_consensus_unless_turned_off(monkeypatch, tmp_path):
                         lambda *a, **k: ran.append("sweep") or {"outputs": {}})
     monkeypatch.setattr(ops_clusters, "cluster_consensus_phase",
                         lambda *a, **k: ran.append("consensus") or {"outputs": {}})
-    ops_tvn.run_profile_phases({"dst_root": str(tmp_path / "a")}, phases=("cluster_sweep",))
+    guides = {"ops_consensus_guides": str(tmp_path / "guides.parquet")}
+    ops_tvn.run_profile_phases({"dst_root": str(tmp_path / "a"), **guides}, phases=("cluster_sweep",))
     assert ran == ["sweep", "consensus"]
     ran.clear()
-    ops_tvn.run_profile_phases({"dst_root": str(tmp_path / "b"), "ops_consensus_enabled": False},
+    ops_tvn.run_profile_phases({"dst_root": str(tmp_path / "b"), "ops_consensus_enabled": False, **guides},
                                phases=("cluster_sweep",))
     assert ran == ["sweep"]
 
@@ -72,3 +76,42 @@ def test_tooltip_names_the_stronger_default_and_its_cost():
     assert "Default True" in tip and "stronger default" in tip
     assert "5 to 10 points" in tip and "co-clustering excess" in tip
     assert "times" in tip and "1160" in tip and "keep False" in tip and "Alpha" in tip
+
+
+def test_a_sweep_on_ready_rows_without_guides_skips_the_consensus_and_says_so(monkeypatch, tmp_path, caplog):
+    import json
+    import logging
+
+    from spacr.ops_engine import run_ops
+    from spacr.ops_tvn import CONSENSUS_SKIPPED_NO_GUIDES
+    from tests.test_ops_leiden_sweep_916 import _blocks, _install, _sweep_settings
+
+    _install(monkeypatch)
+    names, rows, block = _blocks(n_blocks=4, size=8)
+    settings = _sweep_settings(tmp_path, names, rows, block, ops_consensus_enabled=True)
+    with caplog.at_level(logging.WARNING, logger="spacr.ops_tvn"):
+        run_ops(settings, phases=["cluster_sweep"])
+    folder = tmp_path / "run" / "results" / "ops_clusters"
+    assert (folder / "sweep_rows.csv").exists()
+    assert not any(p.name.startswith("consensus") for p in folder.iterdir())
+    warned = [r for r in caplog.records if r.levelno == logging.WARNING and "cluster_consensus skipped" in r.message]
+    assert len(warned) == 1 and "ops_consensus_guides" in warned[0].message
+    record = json.loads((tmp_path / "run" / "ops_profile" / "A" / "runtime.json").read_text())
+    assert record["consensus_skipped"] == CONSENSUS_SKIPPED_NO_GUIDES
+    assert "ops_consensus_guides" in record["consensus_skipped"]["reason"]
+    assert "ops_consensus_guides" in record["consensus_skipped"]["fix"]
+
+
+def test_a_named_consensus_without_guides_still_raises(monkeypatch, tmp_path):
+    import pytest
+
+    from spacr.ops_engine import run_ops
+    from tests.test_ops_leiden_sweep_916 import _blocks, _install, _sweep_settings
+
+    _install(monkeypatch)
+    names, rows, block = _blocks(n_blocks=4, size=8)
+    settings = _sweep_settings(tmp_path, names, rows, block, ops_consensus_enabled=True)
+    with pytest.raises(ValueError, match="guide rows"):
+        run_ops(settings, phases=["cluster_sweep", "cluster_consensus"])
+    with pytest.raises(ValueError, match="guide rows"):
+        run_ops(settings, phases=["cluster_consensus"])

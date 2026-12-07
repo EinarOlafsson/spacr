@@ -40942,6 +40942,9 @@ The guide rows of ops_cluster_rows (gene, n_cells and the same numeric columns),
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         :py:func:`~spacr.ops_tvn.run_profile_phases` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
+|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -40960,6 +40963,9 @@ The guide rows of ops_cluster_rows (gene, n_cells and the same numeric columns),
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``run_profile_phases`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
+|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -40978,10 +40984,13 @@ The guide rows of ops_cluster_rows (gene, n_cells and the same numeric columns),
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``run_profile_phases`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
+|             ``run_phase(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``_guide_inputs``, ``ops_defaults``.
+Read by ``_guide_inputs``, ``ops_defaults``, ``run_profile_phases``.
 
 .. _setting-flow-ops_consensus_k:
 
