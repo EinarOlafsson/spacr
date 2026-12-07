@@ -36411,6 +36411,8 @@ A table with a gene column: the genes the cluster_sweep phase scores, so arms ar
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
 |     ``_guide_inputs`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
+|     ``_guide_inputs`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
@@ -36978,6 +36980,8 @@ A table of ready gene-profile rows (gene plus numeric columns, used as given) fo
 |     ``_guide_inputs`` **-- reads it**
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
+|     ``_guide_inputs`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
 |     ``_guide_inputs`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -40596,6 +40600,8 @@ Guide bootstraps the consensus clusters. More give a steadier co-clustering matr
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
 |     ``_consensus_options`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
+|     ``_consensus_options`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
@@ -40760,6 +40766,8 @@ The guide-draw seed of the consensus: bootstrap b redraws the guides with seed d
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
 |     ``_consensus_options`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
+|     ``_consensus_options`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
@@ -40910,6 +40918,8 @@ Give every gene a cluster. False makes each gene whose mean co-clustering with i
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
 |     ``_consensus_options`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
+|     ``_consensus_options`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
@@ -40982,6 +40992,8 @@ The guide rows of ops_cluster_rows (gene, n_cells and the same numeric columns),
 |     ``_guide_inputs`` **-- reads it**
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
+|     ``_guide_inputs`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
 |     ``_guide_inputs`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -41065,6 +41077,8 @@ The cluster count of every bootstrap and of the consensus partition, over the ta
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
 |     ``_consensus_options`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
+|     ``_consensus_options`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
@@ -41137,6 +41151,8 @@ ops_consensus_k_ratio
 |     ``_consensus_options`` **-- reads it**
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
+|     ``_consensus_options`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
 |     ``_consensus_options`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -41211,6 +41227,8 @@ Nearest neighbours of the PHATE graph of every consensus bootstrap (cosine). Def
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
 |     ``_consensus_options`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
+|     ``_consensus_options`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
@@ -41283,6 +41301,8 @@ Split or merge the consensus partition to exactly the target count when it is mo
 |     ``_consensus_options`` **-- reads it**
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
+|     ``_consensus_options`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
 |     ``_consensus_options`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -41357,6 +41377,8 @@ How the co-clustering matrix is cut: 'average', average linkage on 1 - co-cluste
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
 |     ``_consensus_options`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
+|     ``_consensus_options`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
@@ -41429,6 +41451,8 @@ With ops_consensus_method 'leiden', only gene pairs that share a cluster in more
 |     ``_consensus_options`` **-- reads it**
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
+|     ``_consensus_options`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
 |     ``_consensus_options`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -41503,6 +41527,8 @@ The stability below which a gene is left unassigned when ops_consensus_force_gen
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
 |     ``_consensus_options`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
+|     ``_consensus_options`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
@@ -41575,6 +41601,8 @@ What each guide bootstrap clusters: 'profile', the gene profile with PHATE and L
 |     ``_consensus_options`` **-- reads it**
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
+|     ``_consensus_options`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
 |     ``_consensus_options`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -41649,6 +41677,8 @@ The cluster search of the 'pairs' mode: 'fast' searches the Leiden resolution on
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
 |     ``_consensus_options`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
+|     ``_consensus_options`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
@@ -41721,6 +41751,8 @@ ops_consensus_resolution
 |     ``_consensus_options`` **-- reads it**
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
+|     ``_consensus_options`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
 |     ``_consensus_options`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -41864,6 +41896,8 @@ The consensus clustering seed s: bootstrap b builds its PHATE graph and Leiden p
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
 |     ``_consensus_options`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
+|     ``_consensus_options`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
@@ -41936,6 +41970,8 @@ The space cluster_consensus and cluster_bench_test cluster the profile phase's o
 |     ``_guide_inputs`` **-- reads it**
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
+|     ``_guide_inputs`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
 |     ``_guide_inputs`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -42010,6 +42046,8 @@ How many TVN columns of ops_consensus_cells (PC_0 on) the interphase and mitosis
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
 |     ``_consensus_options`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
+|     ``_consensus_options`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
@@ -42083,6 +42121,8 @@ Processes for the consensus bootstraps of the 'pairs' mode. The result does not 
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
 |     ``_consensus_options`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
+|     ``_consensus_options`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
@@ -42155,6 +42195,8 @@ Genes whose name starts with this are the non-targeting controls every feature i
 |     ``_guide_inputs`` **-- reads it**
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
+|     ``_guide_inputs`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
 |     ``_guide_inputs`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -55358,6 +55400,8 @@ ops_guide_efficacy
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
 |     ``_guide_inputs`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
+|     ``_guide_inputs`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
@@ -55466,6 +55510,9 @@ The cap on a guide's efficacy before the gene's efficacies are rescaled so the b
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
 |     ``_guide_inputs``
 |         ``_efficacy_inputs`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
+|     ``_guide_inputs``
+|         ``_efficacy_inputs`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
@@ -55572,6 +55619,9 @@ The most alternations of the guide-efficacy fit per gene; it also stops when no 
 |         ``_efficacy_inputs`` **-- reads it**
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
+|     ``_guide_inputs``
+|         ``_efficacy_inputs`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
 |     ``_guide_inputs``
 |         ``_efficacy_inputs`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
@@ -77126,6 +77176,8 @@ Genes and pseudo-genes with this many cells or fewer are left out of the profile
 |     ``_guide_inputs`` **-- reads it**
 |     ``vars(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
+|     ``_guide_inputs`` **-- reads it**
+| :py:func:`~spacr.ops_clusters.evaluate_consensus_defaults`
 |     ``_guide_inputs`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``

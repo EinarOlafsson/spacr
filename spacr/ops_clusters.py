@@ -2954,6 +2954,233 @@ def target_cluster_count(n_genes: int, ratio: Sequence[int] = CONSENSUS_K_RATIO)
     return int(round(int(n_genes) * int(ratio[0]) / int(ratio[1])))
 
 
+#: The cluster counts :func:`evaluate_consensus_defaults` tries, as fractions of the current default
+#: count (item 1178); the default itself is always in the grid.
+CONSENSUS_EVALUATION_K_FRACTIONS = (0.5, 0.625, 0.75, 1.0)
+
+#: The consensus draws :func:`evaluate_consensus_defaults` tries; the current default is always added.
+CONSENSUS_EVALUATION_DRAWS = (10, 20)
+
+
+def split_reference_complexes(complexes: Mapping[str, Sequence[str]], genes: Sequence[str], seed: int = 0
+                              ) -> Dict[str, Any]:
+    """Split reference complexes into a tuning half and a held-out half, by complex (item 1178).
+
+    Only complexes with at least two members among ``genes`` count. Their
+    sorted names are permuted with ``seed`` and alternate between the
+    halves. Each half's units are its complexes, each with the index pairs
+    of its members; a held-out pair that is also a pair of a tuning complex
+    is dropped from the held-out half (and a held-out complex left with no
+    pair is dropped), so nothing scored as held out was seen in tuning.
+
+    :param complexes: ``{complex: member genes}``.
+    :param genes: the scored genes, in row order.
+    :param seed: the permutation seed.
+    :returns: ``{"tuning", "held_out"}``, each a list of ``(name, pairs)``
+        with ``pairs`` an ``n x 2`` integer array of row indices.
+    """
+    import itertools
+
+    index = {str(g): i for i, g in enumerate(genes)}
+    members = {}
+    for name, listed in complexes.items():
+        rows = sorted({index[str(m)] for m in listed if str(m) in index})
+        if len(rows) >= 2:
+            members[str(name)] = rows
+    names = sorted(members)
+    order = np.random.default_rng(int(seed)).permutation(len(names))
+    halves = {names[i]: k % 2 for k, i in enumerate(order)}
+
+    def pairs_of(name: str) -> List[Tuple[int, int]]:
+        """Every member pair of one complex."""
+        return list(itertools.combinations(members[name], 2))
+
+    tuning = [(n, np.array(pairs_of(n), int).reshape(-1, 2)) for n in names if halves[n] == 0]
+    seen = {tuple(p) for _n, pairs in tuning for p in pairs.tolist()}
+    held = []
+    for name in (n for n in names if halves[n] == 1):
+        kept = [p for p in pairs_of(name) if p not in seen]
+        if kept:
+            held.append((name, np.array(kept, int).reshape(-1, 2)))
+    return {"tuning": tuning, "held_out": held}
+
+
+def complex_coclustering_units(labels: np.ndarray, units: Sequence[Tuple[str, np.ndarray]],
+                               mask: Optional[np.ndarray] = None) -> np.ndarray:
+    """Per complex, how much more often its pairs share a cluster than size-matched chance (item 1178).
+
+    A complex's value is the share of its pairs in one cluster minus the
+    probability that two random ``mask`` rows share a cluster given the
+    cluster sizes (the pair probability of :func:`size_matched_null`),
+    in percentage points.
+
+    :param labels: one cluster per row.
+    :param units: from :func:`split_reference_complexes`.
+    :param mask: the rows counted for the cluster sizes (the targeting genes); every row when None.
+    :returns: one value per unit.
+    """
+    labels = np.asarray(labels)
+    counted = np.ones(len(labels), bool) if mask is None else np.asarray(mask, bool)
+    sizes = np.unique(labels[counted], return_counts=True)[1].astype(float)
+    n = sizes.sum()
+    chance = float((sizes * (sizes - 1)).sum() / (n * (n - 1))) if n > 1 else 0.0
+    return np.array([100.0 * (float(np.mean(labels[p[:, 0]] == labels[p[:, 1]])) - chance) for _n, p in units])
+
+
+def _interval(values: np.ndarray, resamples: np.ndarray, ci: float) -> Tuple[float, float, float]:
+    """The mean of ``values`` and the percentile interval of its means over ``resamples`` (rows of indices)."""
+    means = values[resamples].mean(axis=1)
+    tail = (1 - ci) / 2
+    return float(values.mean()), float(np.quantile(means, tail)), float(np.quantile(means, 1 - tail))
+
+
+def evaluate_consensus_defaults(settings: Mapping[str, Any], genes: Optional[pd.DataFrame],
+                                guides: Optional[pd.DataFrame], complexes: Mapping[str, Sequence[str]], *,
+                                ks: Optional[Sequence[int]] = None, draws: Optional[Sequence[int]] = None,
+                                repeats: int = 3, split_seed: int = 0, resamples: int = 2000,
+                                ci: float = 0.95, report=None) -> Dict[str, Any]:
+    """Evaluate the consensus cluster count k and draws on held-out references (item 1178; an evaluation only).
+
+    It NEVER changes a setting: the report says whether a change is
+    supported and the maintainer decides. The consensus is the one the
+    ``cluster_consensus`` phase runs (:func:`_guide_inputs`,
+    :func:`_consensus_options`, :func:`_run_consensus`), with ``k`` and
+    ``ops_consensus_bootstraps`` replaced per grid cell.
+
+    1. The reference complexes are split by complex into a tuning half and
+       a held-out half (:func:`split_reference_complexes`, ``split_seed``).
+    2. Every cell of the ``ks`` x ``draws`` grid (the current default k and
+       draws are always in it) is clustered ``repeats`` times; repeat ``r``
+       uses ``ops_consensus_seed + r`` and ``ops_consensus_draw_seed + 1000 r``
+       (repeat 0 is the phase's own run). Each partition is scored per
+       complex by :func:`complex_coclustering_units` (pairs in one cluster
+       above size-matched chance, in points), and a complex's value is its
+       mean over the repeats.
+    3. The best cell is chosen on the TUNING half only (ties: the default,
+       then fewer draws, then the k nearest the default).
+    4. On the HELD-OUT half the best cell and the default are scored with a
+       ``ci`` percentile interval from ``resamples`` complex resamples
+       (seed 0), and so is their paired difference.
+    5. A change is recommended only when the best is not the default, the
+       paired difference's interval lies above 0 and the best's held-out
+       score is above the default's interval.
+
+    The draw-to-draw variance (item 1182) is reported per cell: the
+    standard deviation of the held-out score between repeats and the
+    spread of each draw's adjusted Rand index against its consensus
+    (``draw_agreement``).
+
+    :param settings: the ``ops_consensus_*`` and row settings, as the phase reads them.
+    :param genes: the profile phase's gene table (or None with ``ops_cluster_rows``).
+    :param guides: the profile phase's guide table (or None with ``ops_consensus_guides``).
+    :param complexes: ``{complex: member genes}``, for example
+        ``spacr.ops_reference.reference_groups("CORUM", folder)``.
+    :param ks: the cluster counts; None takes
+        :data:`CONSENSUS_EVALUATION_K_FRACTIONS` of the default k.
+    :param draws: the draw counts; None takes :data:`CONSENSUS_EVALUATION_DRAWS`.
+    :param repeats: consensus runs per grid cell (2 or more).
+    :param split_seed: the seed of the complex split.
+    :param resamples: complex resamples of the intervals.
+    :param ci: the interval's coverage.
+    :param report: called with one progress line per consensus run.
+    :returns: ``{"default", "best", "recommendation", "applied", "grid",
+        "split", "settings"}``; ``applied`` is always False.
+    :raises ValueError: for fewer than two repeats or fewer than two
+        complexes in either half.
+    """
+    from types import SimpleNamespace
+
+    if int(repeats) < 2:
+        raise ValueError("evaluate_consensus_defaults needs at least two repeats to report the draw-to-draw variance")
+    say = report or (lambda text: None)
+    data = _guide_inputs(settings, genes, guides)
+    mask = np.asarray(data["mask"], bool)
+    base = _consensus_options(settings, int(mask.sum()))
+    default = (int(base.k), int(base.n_boot))
+    grid_k = sorted({default[0], *(int(k) for k in (ks if ks else
+                                                   (round(default[0] * f) for f in CONSENSUS_EVALUATION_K_FRACTIONS)))})
+    grid_d = sorted({default[1], *(int(d) for d in (draws if draws else CONSENSUS_EVALUATION_DRAWS))})
+    split = split_reference_complexes(complexes, np.asarray(data["order"]).astype(str), split_seed)
+    if len(split["tuning"]) < 2 or len(split["held_out"]) < 2:
+        raise ValueError(f"evaluate_consensus_defaults needs at least two reference complexes in each half; got "
+                         f"{len(split['tuning'])} tuning and {len(split['held_out'])} held out")
+    rows = _draw(data, None)
+    cells: Dict[Tuple[int, int], Dict[str, Any]] = {}
+    for k in grid_k:
+        for n_boot in grid_d:
+            options = SimpleNamespace(**{**vars(base), "k": int(k), "n_boot": int(n_boot)})
+            tuning, held, agreement = [], [], []
+            for r in range(int(repeats)):
+                result = _run_consensus(data, options, base.seed + r, base.draw_seed + 1000 * r, rows)
+                tuning.append(complex_coclustering_units(result["labels"], split["tuning"], mask))
+                held.append(complex_coclustering_units(result["labels"], split["held_out"], mask))
+                agreement.append(result["draw_agreement"])
+                say(f"consensus evaluation: k {k}, {n_boot} draws, repeat {r + 1}/{repeats}")
+            cells[(k, n_boot)] = {"tuning": np.mean(tuning, axis=0), "held": np.mean(held, axis=0),
+                                  "held_by_repeat": [float(np.mean(h)) for h in held], "agreement": agreement}
+    best = max(cells, key=lambda key: (round(float(cells[key]["tuning"].mean()), 9), key == default,
+                                       -key[1], -abs(key[0] - default[0])))
+    picks = np.random.default_rng(0).integers(0, len(split["held_out"]), (int(resamples), len(split["held_out"])))
+    scored = {key: _interval(cells[key]["held"], picks, ci) for key in (default, best)}
+    difference = _interval(cells[best]["held"] - cells[default]["held"], picks, ci)
+    change = bool(best != default and difference[1] > 0 and scored[best][0] > scored[default][2])
+    grid = []
+    for (k, n_boot), cell in cells.items():
+        spread = [a["sd"] for a in cell["agreement"]]
+        grid.append({"k": k, "draws": n_boot, "is_default": (k, n_boot) == default, "is_best": (k, n_boot) == best,
+                     "tuning_score": round(float(cell["tuning"].mean()), 6),
+                     "held_out_score": round(float(cell["held"].mean()), 6),
+                     "held_out_by_repeat": [round(v, 6) for v in cell["held_by_repeat"]],
+                     "held_out_repeat_sd": round(float(np.std(cell["held_by_repeat"], ddof=1)), 6),
+                     "held_out_repeat_range": round(float(np.ptp(cell["held_by_repeat"])), 6),
+                     "draw_ari_mean": round(float(np.mean([a["mean"] for a in cell["agreement"]])), 6),
+                     "draw_ari_sd": round(float(np.mean(spread)), 6)})
+
+    def summary(key: Tuple[int, int]) -> Dict[str, Any]:
+        """One grid cell's held-out score with its interval."""
+        mean, low, high = scored[key]
+        return {"k": key[0], "draws": key[1], "held_out_score": round(mean, 6), "ci_low": round(low, 6),
+                "ci_high": round(high, 6), "tuning_score": round(float(cells[key]["tuning"].mean()), 6)}
+
+    reason = ("the best tuning cell is the current default" if best == default else
+              "the held-out gain is beyond the interval" if change else
+              "the held-out gain is not beyond the interval, so the default stays")
+    return {"default": summary(default), "best": summary(best),
+            "recommendation": {"change": change, "k": best[0] if change else default[0],
+                               "draws": best[1] if change else default[1],
+                               "difference": round(difference[0], 6), "difference_ci_low": round(difference[1], 6),
+                               "difference_ci_high": round(difference[2], 6), "reason": reason,
+                               "how": ("set ops_consensus_k and ops_consensus_bootstraps by hand after review; "
+                                       "this evaluation never changes a setting")},
+            "applied": False, "grid": sorted(grid, key=lambda row: (row["k"], row["draws"])),
+            "split": {"seed": int(split_seed), "tuning_complexes": len(split["tuning"]),
+                      "held_out_complexes": len(split["held_out"]),
+                      "held_out_pairs": int(sum(len(p) for _n, p in split["held_out"]))},
+            "settings": {"repeats": int(repeats), "resamples": int(resamples), "ci": float(ci),
+                         "seed": int(base.seed), "draw_seed": int(base.draw_seed), "genes": int(mask.sum())}}
+
+
+def write_consensus_evaluation(evaluation: Mapping[str, Any], folder: str) -> Dict[str, str]:
+    """Write an :func:`evaluate_consensus_defaults` report: ``consensus_evaluation.json`` and ``_grid.csv``.
+
+    :param evaluation: the report.
+    :param folder: the output folder (made when missing).
+    :returns: ``{"json", "grid"}`` paths.
+    """
+    import json
+
+    from .tabular import write_table
+
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "consensus_evaluation.json")
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(evaluation, handle, indent=1, default=str)
+    grid = pd.DataFrame(evaluation["grid"])
+    grid["held_out_by_repeat"] = grid["held_out_by_repeat"].map(lambda v: ";".join(str(x) for x in v))
+    return {"json": path, "grid": write_table(grid, os.path.join(folder, "consensus_evaluation_grid.csv"),
+                                              canonicalise=False)}
+
+
 def calibrated_reference(genes: Sequence[str], refs: Mapping[str, Any], half: Optional[int] = 1
                          ) -> Dict[str, Any]:
     """The units the calibrated test scores on one gene set and reference half.

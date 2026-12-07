@@ -1,0 +1,67 @@
+================================================================================
+ITEM 1178: EVALUATE THE CONSENSUS DEFAULTS k AND DRAWS ON HELD-OUT REFERENCES (EVALUATION ONLY)
+================================================================================
+
+Lifecycle: new
+Status:    IMPLEMENTED 2026-12-07 on branch ws-batchB (from ws-batchA 2ead5f39dd); not pushed.
+           spacr/ops_clusters.py, tools/evaluate_consensus_defaults.py,
+           tests/test_consensus_defaults_evaluation_1178.py.
+Requested: 2026-12-07 (maintainer). Folds in the draw-to-draw variance part of 1182.
+Owner:     WS lane ws-batchB.
+Related:   1182 (20 draws, draw_agreement), 1189 (consensus default), 1179 (stability never selects).
+
+--------------------------------------------------------------------------------
+WHY
+--------------------------------------------------------------------------------
+
+A benchmark found both tools co-cluster better at k 100-150 with 20 draws than
+at the then default 198 / 10 draws, and that 10 draws move scores by 1-2
+points (up to 7) between runs. Any change of k or draws must be justified on
+references the choice was not tuned on. This is an evaluation tool, NOT a
+default change: no setting, no default and no schema row changes.
+
+--------------------------------------------------------------------------------
+BUILT
+--------------------------------------------------------------------------------
+
+- spacr.ops_clusters.split_reference_complexes: complexes (>= 2 members among
+  the targeting genes) split by complex into tuning / held-out halves
+  (permutation seed); held-out pairs that are also tuning pairs are dropped.
+- spacr.ops_clusters.complex_coclustering_units: per complex, share of its
+  pairs in one cluster minus the size-matched chance pair probability, points.
+- spacr.ops_clusters.evaluate_consensus_defaults(settings, genes, guides,
+  complexes, ks, draws, repeats, split_seed, resamples, ci): runs the phase's
+  own consensus (_guide_inputs, _consensus_options, _run_consensus) on a
+  k x draws grid that always contains the current default (ops_consensus_k or
+  the k ratio; ops_consensus_bootstraps); 'repeats' runs per cell (repeat r:
+  ops_consensus_seed + r, ops_consensus_draw_seed + 1000 r; repeat 0 is the
+  phase's own run). Best cell chosen on the TUNING half only; the held-out
+  score of best and default with a percentile CI over complex resamples, and
+  the paired difference's CI. A change is recommended only when best != default,
+  the difference CI is above 0 AND the best's held-out score is above the
+  default's CI. "applied" is always False; nothing is written into settings.
+- Draw-to-draw variance per grid cell: held-out score per repeat, its SD and
+  range, and the mean / SD of each draw's ARI to its consensus (draw_agreement).
+- write_consensus_evaluation: consensus_evaluation.json + consensus_evaluation_grid.csv.
+- CLI: python tools/evaluate_consensus_defaults.py --settings run.json
+  (--reference-dir DIR | --complexes complexes.json) --out FOLDER
+  [--genes genes.parquet --guides guides.parquet] [--ks 100,125,150,198]
+  [--draws 10,20] [--repeats 3] [--split-seed 0] [--resamples 2000] [--ci 0.95].
+  Defaults: ks = 0.5, 0.625, 0.75, 1.0 x the default k; draws 10, 20 (+ default).
+  Cost: sum over cells of repeats x draws PHATE + Leiden runs.
+
+--------------------------------------------------------------------------------
+ACCEPTANCE (master gate: default outputs byte-identical)
+--------------------------------------------------------------------------------
+
+tests/test_consensus_defaults_evaluation_1178.py:
+- the default cluster_consensus phase output (consensus_partition.csv,
+  consensus_summary.json) is byte-identical to ops_clusters at ws-batchA
+  2ead5f39dd (git show); settings and OPS_DEFAULTS untouched by the tool;
+- split by complex, no held-out pair seen in tuning; the unit is points above
+  chance;
+- planted case (16 complexes x 6 genes, default k 4): best k 16 chosen on
+  tuning, held-out win beyond the CI, recommended; planted k as default: kept;
+  structureless profiles: nothing recommended;
+- draw-to-draw variance columns present; JSON/CSV report; CLI runs and
+  rejects an unknown argument (--apply).
