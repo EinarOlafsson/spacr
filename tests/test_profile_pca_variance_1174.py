@@ -45,7 +45,7 @@ def _data(seed=0, wells=3, n=900, features=40):
         latent = rng.normal(size=(n, 8)) + np.array([effect[g] if g else np.zeros(8) for g in gene])
         x = latent @ load + rng.normal(scale=0.05, size=(n, features)) + 0.2 * w
         values.append(x.astype(np.float32))
-        metas.append(pd.DataFrame({"gene_symbol_0": np.where(is_control, "nontargeting_" + guide, gene),
+        metas.append(pd.DataFrame({"gene_symbol_0": np.where(is_control, np.char.add("nontargeting_", guide), gene),
                                    "cell_barcode_0": [f"{g}_{k % 3}" if g else "" for k, g in enumerate(gene)],
                                    "batch_values": f"W{w}"}))
     return values, metas, controls
@@ -70,7 +70,7 @@ def _module_at(commit):
         source = subprocess.run(["git", "-C", REPO, "show", f"{commit}:spacr/ops_tvn.py"], check=True,
                                 capture_output=True, text=True).stdout
     except (OSError, subprocess.CalledProcessError):
-        pytest.skip(f"git history with {commit} is not available")
+        pytest.skip(f"git history with {commit} is not available (a shallow checkout, as on GitHub CI, holds no older commit; the byte-identity check runs locally)")
     import spacr
 
     name = f"_ops_tvn_at_{commit}_1174"

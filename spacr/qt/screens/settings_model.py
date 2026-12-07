@@ -3217,8 +3217,14 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "gene similarity is written.",
     "PROFILE RUN":
         "The stored-profile path: which per-well cell tables are profiled, "
-        "the run name and recipe, the minimum cells, the cell state and "
-        "gene universe, and extra embedding or fusion blocks.",
+        "the run name, the control grouping and aggregation, the guide "
+        "normalisation, the minimum cells, the cell state and gene "
+        "universe, and extra embedding or fusion blocks.",
+    "PROFILE FEATURES & PCA":
+        "How cell features become the profile's input: the recipe, missing-"
+        "value filling and outlier removal, optional feature-family weights "
+        "and label-free feature selection, and the cells and variance share "
+        "of the PCA.",
     "PROFILE RUN: LARGE PLATES":
         "Profiles a plate too large to hold in memory: each well is read "
         "from a scratch folder on disk, so the result is the same with far "
