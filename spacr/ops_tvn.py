@@ -1426,6 +1426,10 @@ def _aggregate_tvn(sources, rows: np.ndarray, cells: pd.DataFrame, use: np.ndarr
     :returns: ``(guides, genes, info)``; ``info["engine"]`` says which engine ran.
     """
     if tvn_engine(settings) == "legacy":
+        if profile_pca_variance(settings) != TVN_DEFAULTS["pca_variance"]:
+            raise ValueError(f"ops_profile_pca_variance {settings.get('ops_profile_pca_variance')!r} is an option "
+                             "of the one TVN engine ('profiles'); the legacy engine (ops_tvn_engine='legacy') "
+                             f"replays older files and keeps {TVN_DEFAULTS['pca_variance']}")
         guides, genes, info = _aggregate_tvn_legacy(sources, rows, cells, use, control, features, settings,
                                                     read_columns, block=block, fit=fit)
         return guides, genes, {**info, "engine": "legacy"}
@@ -1546,7 +1550,8 @@ def _aggregate_tvn_profiles(sources, rows: np.ndarray, cells: pd.DataFrame, use:
             keep_cells=bool(settings.get("_keep_embedding")), well_statistics=well_statistics,
             out_of_core=mode == "streamed", scratch_dir=scratch, clean=True,
             clean_memory_gb=clean_memory_budget(settings),
-            tvn_fit_column=None if fitted is None else "_tvn_fit", pseudo_prefix=f"{prefix}_pseudo_")
+            tvn_fit_column=None if fitted is None else "_tvn_fit", pseudo_prefix=f"{prefix}_pseudo_",
+            pca_variance=profile_pca_variance(settings))
     finally:
         if scratch is not None:
             shutil.rmtree(scratch, ignore_errors=True)
@@ -1820,7 +1825,8 @@ def resolve_profile_settings(settings: Mapping[str, Any]) -> Tuple[Dict[str, Any
 #: The settings the aggregate phase's TVN tables read (:func:`_aggregate_tvn`).
 MEASURE_TVN_KEYS = ("ops_tvn_engine", "ops_tvn_mode", "ops_tvn_pca_sample", "ops_tvn_seed", "ops_tvn_components",
                     "ops_tvn_whiten_epsilon", "ops_well_statistics", "ops_aggregate_level", "ops_nt_rows",
-                    "ops_control_prefix", "ops_profile_min_cells", "ops_profile_scratch_dir", "plate")
+                    "ops_control_prefix", "ops_profile_min_cells", "ops_profile_scratch_dir", "plate",
+                    "ops_profile_pca_variance")
 
 
 def measure_tvn_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
@@ -2667,6 +2673,34 @@ def _project_float32(pca, x: np.ndarray, rows: int = 50000) -> np.ndarray:
 #: well size for ``'c0'``).
 PROFILE_PCA_SAMPLE = 100000
 
+
+def profile_pca_variance(settings: Mapping[str, Any]) -> float:
+    """The share of variance the per-cell PCA of the gene profiles keeps (``ops_profile_pca_variance``, item 1174).
+
+    Read by :func:`_profile_embedding` (in memory and out of core, both
+    PCA recipes), so by :func:`cells_to_profiles`, the profile phase and
+    the aggregate phase's TVN tables on the one TVN engine. The legacy
+    engine keeps :data:`TVN_DEFAULTS` ``pca_variance``.
+
+    :param settings: read for ``ops_profile_pca_variance``; None or empty
+        is its ``OPS_DEFAULTS`` value, 0.99.
+    :returns: the share, a float strictly between 0 and 1.
+    :raises ValueError: for a value outside (0, 1) or not a number.
+    """
+    from .ops_settings import OPS_DEFAULTS
+
+    value = settings.get("ops_profile_pca_variance")
+    if value is None or value == "":
+        value = OPS_DEFAULTS["ops_profile_pca_variance"]
+    try:
+        share = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"ops_profile_pca_variance must be a number between 0 and 1; got {value!r}") from None
+    if not 0 < share < 1:
+        raise ValueError(f"ops_profile_pca_variance must be strictly between 0 and 1 (a share of the variance); "
+                         f"got {value!r}")
+    return share
+
 #: Rows centre-scaled and projected at a time by the out-of-core profile path (item 1159); the
 #: same chunk the in-memory path projects with (:func:`_project_float32`).
 PROFILE_PROJECT_ROWS = 50000
@@ -2677,8 +2711,13 @@ _SCALE_ROWS = 4096
 
 def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], recipe: Mapping[str, Any],
                        well_statistics: str = "two_pass", out_of_core: bool = False,
-                       embedding_path: Optional[str] = None) -> Tuple[np.ndarray, int]:
+                       embedding_path: Optional[str] = None, pca_variance: Optional[float] = None
+                       ) -> Tuple[np.ndarray, int]:
     """The per-cell PCA of every well, fitted on a 100,000-cell sample.
+
+    The PCA keeps ``pca_variance`` of the variance
+    (:func:`profile_pca_variance`; None is the ``ops_profile_pca_variance``
+    default, 0.99), in both recipes and on both paths (item 1174).
 
     ``'c0'`` standardises each well on its own cells and samples each well
     in proportion to its size (``default_rng(0)``; every cell when there
@@ -2701,8 +2740,9 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
     """
     from sklearn.decomposition import PCA
 
+    variance = profile_pca_variance({"ops_profile_pca_variance": pca_variance})
     if out_of_core:
-        return _profile_embedding_streamed(values, metas, recipe, well_statistics, embedding_path)
+        return _profile_embedding_streamed(values, metas, recipe, well_statistics, embedding_path, variance)
     sizes = [len(m) for m in metas]
     if recipe["pca"] == "brieflow":
         np.random.seed(0)
@@ -2714,7 +2754,7 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
             sample.append(x[k])
             sample_meta.append(metas[i].iloc[k].reset_index(drop=True))
         batches = pd.concat(sample_meta, ignore_index=True)["batch_values"].to_numpy()
-        pca = PCA(n_components=0.99).fit(_centerscale_by_batch(
+        pca = PCA(n_components=variance).fit(_centerscale_by_batch(
             np.vstack(sample), batches, method=well_statistics))
         parts = [_project_float32(pca, _centerscale_by_batch(
             x, m["batch_values"].to_numpy(), method=well_statistics))
@@ -2730,7 +2770,7 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
             x -= mu.astype(x.dtype, copy=False)
             x /= sd.astype(x.dtype, copy=False)
             scaled.append(x.astype(np.float32, copy=False))
-        pca = PCA(n_components=0.99, random_state=0).fit(
+        pca = PCA(n_components=variance, random_state=0).fit(
             np.vstack([z[rng.choice(len(z), k, replace=False)] for z, k in zip(scaled, take)]))
         parts = [_project_float32(pca, z) for z in scaled]
         del scaled
@@ -2738,8 +2778,8 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
 
 
 def _profile_embedding_streamed(values: Sequence[Any], metas: List[pd.DataFrame], recipe: Mapping[str, Any],
-                                well_statistics: str, embedding_path: Optional[str] = None
-                                ) -> Tuple[np.ndarray, int]:
+                                well_statistics: str, embedding_path: Optional[str] = None,
+                                pca_variance: Optional[float] = None) -> Tuple[np.ndarray, int]:
     """:func:`_profile_embedding` reading ``values`` (arrays or memory maps) without writing them.
 
     Every number is computed by the same call on the same values as the
@@ -2754,6 +2794,7 @@ def _profile_embedding_streamed(values: Sequence[Any], metas: List[pd.DataFrame]
     if _check_well_statistics(well_statistics) == "legacy":
         raise ValueError("the out-of-core profile path needs well_statistics 'two_pass'; 'legacy' scales "
                          "the wells in place with scikit-learn")
+    variance = profile_pca_variance({"ops_profile_pca_variance": pca_variance})
     sizes = [len(m) for m in metas]
     step = PROFILE_PROJECT_ROWS
     values = [_paged(v) for v in values]
@@ -2784,8 +2825,8 @@ def _profile_embedding_streamed(values: Sequence[Any], metas: List[pd.DataFrame]
             sample.append(np.asarray(values[i][k]))
             sample_meta.append(metas[i].iloc[k].reset_index(drop=True))
         batches = pd.concat(sample_meta, ignore_index=True)["batch_values"].to_numpy()
-        pca = PCA(n_components=0.99).fit(_centerscale_by_batch(np.vstack(sample), batches,
-                                                               method=well_statistics))
+        pca = PCA(n_components=variance).fit(_centerscale_by_batch(np.vstack(sample), batches,
+                                                                   method=well_statistics))
         del sample
     else:
         rng = np.random.default_rng(0)
@@ -2802,7 +2843,7 @@ def _profile_embedding_streamed(values: Sequence[Any], metas: List[pd.DataFrame]
             return x.astype(np.float32, copy=False)
 
         _phase("pca_fit")
-        pca = PCA(n_components=0.99, random_state=0).fit(
+        pca = PCA(n_components=variance, random_state=0).fit(
             np.vstack([scaled(i, rng.choice(len(values[i]), k, replace=False)) for i, k in enumerate(take)]))
     _phase("projection")
     shape = (sum(sizes), int(pca.n_components_))
@@ -3205,7 +3246,7 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
                       clean_max_nan: float = CLEAN_MAX_NAN, clean_rule: str = "s13c",
                       clean_column_block: Union[int, str] = CLEAN_COLUMN_BLOCK,
                       clean_memory_gb: Optional[float] = None, tvn_fit_column: Optional[str] = None,
-                      pseudo_prefix: str = "NTpseudo_"
+                      pseudo_prefix: str = "NTpseudo_", pca_variance: Optional[float] = None
                       ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
     """Gene and guide profiles from filtered per-cell features, one array per well.
 
@@ -3268,6 +3309,8 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
     :param pseudo_prefix: the start of the ``'pseudo'`` NT row names (:func:`nt_pseudo_genes`);
         the aggregate phase passes ``<control_prefix>_pseudo_`` so its control rows keep the
         control prefix every per-cell option looks for (item 1166b).
+    :param pca_variance: the share of variance the per-cell PCA keeps
+        (``ops_profile_pca_variance``, item 1174); None is its default, 0.99.
     :returns: ``(genes, guides, info)``: ``genes`` has ``gene``,
         ``n_cells`` and ``PC_*``; ``guides`` has ``guide``, ``gene``,
         ``n_cells`` and ``PC_*``; ``info`` has ``mode``
@@ -3317,6 +3360,7 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
     import time
 
     prefix, epsilon = str(control_prefix), float(whiten_epsilon)
+    pca_variance = profile_pca_variance({"ops_profile_pca_variance": pca_variance})
     in_memory = [isinstance(v, np.ndarray) and not isinstance(v, np.memmap) for v in values]
     streamed = (not all(in_memory)) if out_of_core is None else bool(out_of_core)
     if not clean and not all(isinstance(v, np.ndarray) for v in values):
@@ -3331,7 +3375,8 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
         return _cells_to_profiles_body(
             values, metas, recipe, epsilon, prefix, control_guides, min_cells, universe, keep_cells,
             well_statistics, guide_tvn, streamed, scratch_dir, clean, clean_max_nan, clean_rule,
-            clean_column_block, clean_memory_gb, disk, timing, started, tvn_fit_column, pseudo_prefix)
+            clean_column_block, clean_memory_gb, disk, timing, started, tvn_fit_column, pseudo_prefix,
+            pca_variance)
     finally:
         if disk is not None:
             shutil.rmtree(disk, ignore_errors=True)
@@ -3340,7 +3385,7 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
 def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guides, min_cells, universe,
                             keep_cells, well_statistics, guide_tvn, streamed, scratch_dir, clean, clean_max_nan,
                             clean_rule, clean_column_block, clean_memory_gb, disk, timing, started,
-                            tvn_fit_column=None, pseudo_prefix="NTpseudo_"):
+                            tvn_fit_column=None, pseudo_prefix="NTpseudo_", pca_variance=None):
     """:func:`cells_to_profiles` after its checks; ``disk`` holds the memory-mapped embedding (or is None)."""
     import time
 
@@ -3362,7 +3407,8 @@ def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guid
             started = time.time()
         embedding, n_components = _profile_embedding(
             work, metas, recipe, well_statistics, out_of_core=streamed,
-            embedding_path=None if disk is None else os.path.join(disk, "embedding.npy"))
+            embedding_path=None if disk is None else os.path.join(disk, "embedding.npy"),
+            pca_variance=pca_variance)
         values.clear()
         del work
     finally:
@@ -3612,8 +3658,8 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
     """Gene profiles from stored per-well cell tables, without any image step.
 
     The cells of every well are filtered and imputed (:func:`_profile_well`),
-    embedded by a PCA keeping 99 % of the variance
-    (:func:`_profile_embedding`), normalised by TVN on the control cells
+    embedded by a PCA keeping ``ops_profile_pca_variance`` of the variance
+    (default 99 %, :func:`_profile_embedding`), normalised by TVN on the control cells
     with the well as batch (:func:`tvn_on_controls`, whitening epsilon
     ``ops_tvn_whiten_epsilon``; 0 is Brieflow's TVN and is computed at
     single precision as Brieflow does, a positive value at double), and
@@ -3763,7 +3809,8 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
             well_statistics=_check_well_statistics(settings.get("ops_well_statistics")),
             guide_tvn=guide_tvn_options(settings), out_of_core=True if out_of_core else None,
             scratch_dir=scratch, clean=streamed,
-            clean_memory_gb=clean_memory_budget(settings) if streamed else None)
+            clean_memory_gb=clean_memory_budget(settings) if streamed else None,
+            pca_variance=profile_pca_variance(settings))
     finally:
         if scratch is not None:
             shutil.rmtree(scratch, ignore_errors=True)

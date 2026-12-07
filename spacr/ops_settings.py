@@ -428,6 +428,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_profile_impute": "median",
     "ops_profile_outlier_filter": "off",
     "ops_profile_pca_sample": "pooled_seed0",
+    "ops_profile_pca_variance": 0.99,
     "ops_profile_nt_grouping": "pooled",
     "ops_profile_aggregation": "cell_to_gene_trim",
     "ops_profile_guide_tvn": False,
@@ -1146,6 +1147,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_profile_impute": str,
     "ops_profile_outlier_filter": str,
     "ops_profile_pca_sample": str,
+    "ops_profile_pca_variance": (float, int),
     "ops_profile_nt_grouping": str,
     "ops_profile_aggregation": str,
     "ops_profile_guide_tvn": bool,
@@ -1771,7 +1773,8 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Profile run": [
         "ops_profile_cells", "ops_profile_wells", "ops_profile_run",
         "ops_profile_recipe", "ops_profile_impute", "ops_profile_outlier_filter",
-        "ops_profile_pca_sample", "ops_profile_nt_grouping", "ops_profile_aggregation",
+        "ops_profile_pca_sample", "ops_profile_pca_variance", "ops_profile_nt_grouping",
+        "ops_profile_aggregation",
         "ops_profile_guide_tvn",
         "ops_profile_guide_tvn_whiten_epsilon", "ops_profile_guide_tvn_tuning", "ops_profile_min_cells",
         "ops_profile_nuisance", "ops_profile_nuisance_fit", "ops_profile_phase_filter",
@@ -3160,6 +3163,12 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "'pooled_seed0' (100,000 pooled cells drawn with seed 0, as "
         "Brieflow). Default pooled_seed0 (item 1166); settings files saved "
         "before schema 1156 keep per_well. Alpha.",
+    "ops_profile_pca_variance":
+        "(float) - The share of variance the per-cell PCA of the profiles "
+        "keeps before TVN, between 0 and 1: lower keeps fewer components "
+        "(faster, less detail), higher keeps more. Used by the profile "
+        "phase and the aggregate phase's TVN tables; the legacy TVN engine "
+        "keeps 0.99. Default 0.99. Alpha.",
     "ops_profile_nt_grouping":
         "(str) - Control rows: 'pooled' (four non-targeting guides per "
         "pseudo-gene) or 'per_barcode' (every non-targeting guide its own "

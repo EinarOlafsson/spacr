@@ -1248,6 +1248,7 @@ SETTING_API_TARGETS = {
     'ops_profile_out_of_core': ('spacr.ops_tvn', 'profile_cell_tables', True),
     'ops_profile_outlier_filter': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_profile_pca_sample': ('spacr.ops_settings', 'ops_defaults', True),
+    'ops_profile_pca_variance': ('spacr.ops_tvn', 'profile_pca_variance', True),
     'ops_profile_phase_filter': ('spacr.ops_tvn', 'profile_cell_tables', True),
     'ops_profile_recipe': ('spacr.ops_tvn', 'resolve_profile_settings', True),
     'ops_profile_responder_alpha': ('spacr.ops_settings', 'ops_defaults', True),

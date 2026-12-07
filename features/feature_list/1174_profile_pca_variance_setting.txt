@@ -1,0 +1,55 @@
+================================================================================
+ITEM 1174: THE PROFILE PCA VARIANCE IS A SETTING (ops_profile_pca_variance)
+================================================================================
+
+Lifecycle: new
+Status:    IMPLEMENTED 2026-12-07 on branch ws-batchA (from origin/nightly 284e03e8ba); not pushed.
+           spacr/ops_tvn.py, spacr/ops_settings.py, tests/test_profile_pca_variance_1174.py,
+           tests/test_settings_categories.py.
+Requested: 2026-12-07 (maintainer, P3).
+Owner:     WS lane ws-batchA.
+Related:   1159 (out-of-core profiles), 1166 / 1166b (cell_tvn_nt, one TVN engine).
+
+--------------------------------------------------------------------------------
+WHY
+--------------------------------------------------------------------------------
+
+The per-cell PCA of the gene profiles kept 0.99 of the variance, hard-coded in
+four places of spacr/ops_tvn.py (_profile_embedding and
+_profile_embedding_streamed, each for the 'brieflow' and 'c0' PCA recipes).
+
+--------------------------------------------------------------------------------
+BUILT
+--------------------------------------------------------------------------------
+
+- New setting ops_profile_pca_variance (float), default 0.99 in OPS_DEFAULTS,
+  type, category (Profile, after ops_profile_pca_sample), tooltip. No schema
+  row: the default is the value the code had, so every saved file gives the
+  same profiles.
+- spacr.ops_tvn.profile_pca_variance(settings): reads it (None/empty = the
+  OPS_DEFAULTS value), refuses a value outside (0, 1) (scikit-learn reads 1 as
+  "one component", so 1 is refused, not silently changed).
+- Every path takes it: _profile_embedding (in memory) and
+  _profile_embedding_streamed (out of core), both PCA recipes; cells_to_profiles
+  (keyword pca_variance, None = default); the profile phase
+  (profile_cell_tables) and the aggregate phase TVN tables on the one TVN engine
+  (_aggregate_tvn_profiles; key added to MEASURE_TVN_KEYS).
+- The legacy TVN engine (ops_tvn_engine 'legacy', replay only) keeps 0.99
+  (TVN_DEFAULTS) and refuses another value with a named message; its recorded
+  options are unchanged.
+- No new key is written into any profile record (info dicts unchanged).
+
+--------------------------------------------------------------------------------
+ACCEPTANCE (master gate: default outputs byte-identical)
+--------------------------------------------------------------------------------
+
+tests/test_profile_pca_variance_1174.py:
+- default profiles (gene and guide rows) are byte-identical to ops_tvn at
+  origin/nightly 284e03e8ba (loaded with git show), in memory and out of core,
+  for PCA recipes 'brieflow' and 'c0', at the implicit default and at an
+  explicit 0.99: equal content md5, equal float bytes per column, same PCs;
+- a custom 0.5 reaches the PCA of all four embedding paths (spy on
+  sklearn PCA n_components) and gives fewer components; cells_to_profiles and
+  the profile phase give fewer PCs at a lower share; the aggregate engine
+  passes it; legacy engine refusal; out-of-range values refused; default 0.99,
+  tooltip, no schema row.

@@ -1802,6 +1802,7 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'ops_profile_out_of_core',
     'ops_profile_outlier_filter',
     'ops_profile_pca_sample',
+    'ops_profile_pca_variance',
     'ops_profile_phase_filter',
     'ops_profile_recipe',
     'ops_profile_responder_alpha',
