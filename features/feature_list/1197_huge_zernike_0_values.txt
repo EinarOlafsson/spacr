@@ -1,0 +1,72 @@
+================================================================================
+HUGE ZERNIKE_0 VALUES: NOT A MEASUREMENT BUG; ZERNIKE_0 IS A CONSTANT 1/PI WITH ROUNDING NOISE
+================================================================================
+
+Lifecycle: new
+Status:    investigated (2026-12-08 on branch ws-1197; not pushed). The premise is not
+           confirmed: no stored cell has a large zernike_0. A regression test for degenerate
+           masks is added; no measurement code changes, so no stored value changes.
+Requested: 2026-12-08 (P2). Report: the store columns cell_zernike_0 and nucleus_zernike_0
+           (float64) hold values above about 3.4e38 for some cells.
+Owner:     WS "spacr work"
+
+--------------------------------------------------------------------------------
+WHAT WAS FOUND
+--------------------------------------------------------------------------------
+
+1. No large values in any stored table (streamed, read-only).
+   - LaC024A A1 seam run, f243 and f243_hl: the cell and nucleus store tables
+     (8,544 rows each) and ops_phenotype_cells_A1.parquet (10,719 rows). Cells with
+     |zernike_0| > 1e3: 0. Cells above 3.4e38: 0. Of all 25 zernike_* columns, the
+     largest value is 0.933.
+   - Every other ops_phenotype_cells_*.parquet and store table under mnt2 and mnt1
+     with zernike columns gives the same result: 0 values above 1e3.
+   - Home evidence for plate A well A1 (1,587,434 cells, per_column_loss_A1.csv, the
+     table behind store_dtypes.json): cell_zernike_0 ranges from 0.31830988618362044
+     to 0.31830988618409145 (SD 2.05e-14). nucleus_zernike_0 ranges from
+     0.31830988618374934 to 0.3183098861838289 (SD 7.0e-15). No NaN, no inf.
+
+2. Why the columns are float64. These are the only two float64 columns in
+   store_dtypes.json. They are not float64 because of large values. A float32 cast
+   rounds by up to 1.28e-8, which is 6.3e5 (cell) and 1.8e6 (nucleus) times the
+   between-cell SD, so the cast fails the "error below 1% of SD" rule. The large
+   numbers in that table are these error-to-SD ratios (6.25e5, 1.83e6 for float32;
+   2.4e9, 7.0e9 for float16), not cell values.
+
+3. The measurement cannot produce a large value. Each moment is (n + 1) / pi times a
+   weighted mean (weights sum to 1) of values whose modulus is at most 1, so
+   |zernike_i| <= 9 / pi = 2.865 at degree 8, and zernike_0 is exactly 1/pi for
+   every object. Mahotas 1.4.19 clamps the pixel distance to 1e-9, and spaCR sets
+   the radius to at least 1. A fuzz of 3,000 random small masks, plus one-pixel,
+   corner, line, diagonal, image-edge, ring, disconnected, 1x1 and 1xN masks, gives
+   finite values within the bound on both the Mahotas path and the torch path.
+   (spacr/measure.py _calculate_zernike, line 623, and _torch_zernike, line 5011.)
+
+--------------------------------------------------------------------------------
+THE REAL DEFECT (NOT CHANGED HERE; NEEDS A MAINTAINER DECISION)
+--------------------------------------------------------------------------------
+
+zernike_0 carries no information: it is 1/pi plus up to about 1,500 ulp of
+summation noise. The OPS feature QC (item 791) flags only columns whose control
+median absolute deviation is exactly zero, so zernike_1 is flagged but zernike_0
+is not: its deviation is about 1e-14. The robust z-score then divides noise by
+noise. In the f243 gene table, cell_zernike_0 reaches 2.33 and nucleus_zernike_0
+reaches 3.32, which is pure noise presented as a phenotype. The column also costs
+8 bytes per cell twice in the store.
+
+Options (this is item 806 again, for zernike_0):
+  a. Write zernike_0 as exactly 1/pi on both paths (stored values change in the
+     last digits for every cell; the column becomes constant, the QC flags it and
+     the store narrows it to float16).
+  b. Have feature QC also flag a column whose control spread is below a relative
+     tolerance (for example MAD < 1e-9 * |median|).
+  c. Drop zernike_0 from the output (a column change, needs a schema row).
+
+--------------------------------------------------------------------------------
+TESTS
+--------------------------------------------------------------------------------
+
+tests/test_zernike_degenerate_masks_are_bounded_1197.py: degenerate masks give finite
+moments within 9/pi and zernike_0 = 1/pi on the Mahotas path; the torch path matches
+Mahotas on the same masks (the OPS phenotype path calls the same _calculate_zernike);
+200 random small masks stay within the bound.
