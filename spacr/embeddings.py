@@ -3857,8 +3857,9 @@ def _cve_architecture(kind: str, config: Any, path: str, args: Mapping[str, str]
 
 def _cve_scales_file(found: Any, stains: Sequence[str], path: str,
                      channels: Optional[Sequence[str]] = None) -> Tuple[float, ...]:
-    """Per-channel scales from a scales file: a list, ``{"scales": [...]}`` or one value per stain
-    (keyed by the stain or by the transform's channel name)."""
+    """Per-channel scales from a scales file: a list, ``{"scales": [...]}``, one value per stain
+    (keyed by the stain or by the transform's channel name), or one plate's list keyed by the plate
+    (``{"LaC024A": [...]}``, as the E2 bench writes it); several plates are refused."""
     if isinstance(found, (list, tuple)):
         return _cve_value("scales", found)
     if isinstance(found, Mapping):
@@ -3868,8 +3869,16 @@ def _cve_scales_file(found: Any, stains: Sequence[str], path: str,
         for names in (stains, channels or ()):
             if names and all(s in found for s in names):
                 return _cve_value("scales", [found[s] for s in names])
-    raise _cve_error(f"the scales file {path} is not a list, a {{'scales': [...]}} object or one "
-                     f"value per stain {list(stains)}")
+        listed = {k: v for k, v in found.items() if isinstance(v, (list, tuple))}
+        if len(listed) == 1 and len(found) == 1:
+            ((_plate, values),) = listed.items()
+            if len(values) == len(stains):
+                return _cve_value("scales", values)
+        if len(listed) > 1:
+            raise _cve_error(f"the scales file {path} holds scales for several plates "
+                             f"{sorted(listed)}; give a scales file with one plate")
+    raise _cve_error(f"the scales file {path} is not a list, a {{'scales': [...]}} object, one "
+                     f"value per stain {list(stains)} or one plate's list")
 
 
 def _cve_same_stains(first: Sequence[str], second: Sequence[str]) -> bool:
