@@ -963,6 +963,35 @@ def _check_failed_field_share(settings: Mapping[str, Any], well: str,
                 + ". All are listed under failed_fields in ops_report.json.")
 
 
+def _absent_tiles(task: Mapping[str, Any]) -> List[Tuple[str, str]]:
+    """``(label, "absent")`` for each tile of a field that is not on disk.
+
+    :param task: a decode field task; its ``planes`` map cycle to one source
+        per channel, None where the file was never indexed.
+    :returns: one pair per absent tile, labelled like ``c2 A594 Site-14``.
+
+    An absent tile never reaches :func:`_read_plane`, so it leaves no entry
+    of its own; this gives it one, with the reason ``"absent"`` beside the
+    ``"not a file"`` or read failure reason of a tile that was there.
+    """
+    names = list(task.get("channel_names") or [])
+    return [(f"c{cycle} {names[i] if i < len(names) else i} Site-{task['site']}", "absent")
+            for cycle, sources in sorted(task["planes"].items())
+            for i, source in enumerate(sources) if source is None]
+
+
+def _decode_unreadable(results: Sequence[Mapping[str, Any]]) -> List[Any]:
+    """Every lost tile of a decode: the unreadable ones, then the absent ones.
+
+    :param results: the per-field decode results.
+    :returns: ``(path or label, reason)`` pairs. Only this report list gains
+        the absent tiles; ``failed_fields`` and its failure-share gate still
+        count read failures alone, so no field's fate changes.
+    """
+    return ([item for r in results for item in r["unreadable"]]
+            + [item for r in results for item in r.get("absent", [])])
+
+
 def _read_plane(source: Optional[Tuple[str, Optional[int]]],
                 unreadable: Optional[list] = None) -> Optional[np.ndarray]:
     """One 2-D plane, or None when the file cannot give it.
@@ -4608,6 +4637,7 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
         planes[cycle] = None if any(one is None for one in got) else got
     ticks["read"] = time.perf_counter() - tick
     base = {"site": site, "unreadable": unreadable,
+            "absent": _absent_tiles(task),
             "missing": sorted(c for c in cycles if planes.get(c) is None)}
     if planes.get(reference) is None:
         return {**base, "skipped": "the reference cycle could not be read"}
@@ -5540,7 +5570,7 @@ def _decode_rule_a_report(db, plate, well, settings, rule_a, tasks, results,
         "cycles_missing": {str(r["site"]): r["missing"] for r in decoded if r["missing"]},
         "cycles_refused": {str(r["site"]): r["refused"] for r in decoded if r["refused"]},
         "channels_refused": sum(len(r["refused_channels"]) for r in decoded),
-        "unreadable": [item for r in results for item in r["unreadable"]],
+        "unreadable": _decode_unreadable(results),
         "fields_attempted": len(tasks),
         "failed_fields": [rec for r in results
                           for rec in _failed_records("decode", r["unreadable"],
@@ -6040,7 +6070,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
                 dapi = sources.get("DAPI")
         tasks.append({
             "site": site, "planes": planes, "cycles": cycles,
-            "reference": reference,
+            "channel_names": list(channels), "reference": reference,
             "centroids": well_to_tile(np.column_stack([oy[near], ox[near]]),
                                       placements[site], origin_rule),
             "areas": areas[near], "ids": ids[near],
@@ -6238,7 +6268,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
         "cycles_missing": {str(r["site"]): r["missing"] for r in decoded if r["missing"]},
         "cycles_refused": {str(r["site"]): r["refused"] for r in decoded if r["refused"]},
         "channels_refused": sum(len(r["refused_channels"]) for r in decoded),
-        "unreadable": [item for r in results for item in r["unreadable"]],
+        "unreadable": _decode_unreadable(results),
         "fields_attempted": len(tasks),
         "failed_fields": [rec for r in results
                           for rec in _failed_records("decode", r["unreadable"],

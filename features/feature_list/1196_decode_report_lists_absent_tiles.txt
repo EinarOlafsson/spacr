@@ -1,0 +1,22 @@
+================================================================================
+THE DECODE REPORT LISTS ABSENT TILES IN unreadable, WITH A REASON
+================================================================================
+
+Lifecycle: new
+Status:    done (built 2026-12-08 on branch ws-1196; not pushed).
+Requested: 2026-12-08 (maintainer, P3). Paper plate B B3 (reference f914cb63a6): an ABSENT tile (file
+           not on disk, never indexed, source None) put its cycle in missing, its position NaN, its base N
+           and the site in cycles_missing, but NOT in the decode report unreadable list, while a truncated
+           tile is (plate A A3 decode.json: "c2 A594 Site-14"). One list should cover every lost tile.
+Owner:     WS "spacr work"
+
+--------------------------------------------------------------------------------
+FIX
+--------------------------------------------------------------------------------
+unreadable entries were already (path, reason) pairs, so no format change: an absent tile is the pair
+("c2 A594 Site-14", "absent"); a truncated or unreadable file keeps its path and its existing reason
+(raw_read_error..., "not a file", "has no plane N"). Each decode field result carries the absent pairs under
+a separate key "absent"; the well report unreadable is _decode_unreadable(results) = the old list plus the
+absent ones. The field-level unreadable, failed_fields and the ops_max_failed_field_share gate are untouched
+(they count read failures only), and no call, quality or position changes. Test:
+tests/test_the_decode_report_lists_absent_tiles_1196.py.
