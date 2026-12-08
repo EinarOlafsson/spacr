@@ -5,7 +5,9 @@
         [--plate NAME] [--cell-table raw_A2.parquet] [--field-height H --field-width W]
 
 Reads the well's cell table in batches (the project store ``cell`` table:
-every owned cell; or ``--cell-table``, the genotyped-only fallback), cleans
+every owned cell, joined on ``object_key`` to the store's ``nucleus`` and
+``cytoplasm`` tables of the well, item 1193e; or ``--cell-table``, the
+genotyped-only fallback, which holds every compartment itself), cleans
 ALL feature columns with ``spacr.ops_tvn.clean_cell_features`` (rule
 ``s13c``, label-free), and writes ``train/features.parquet``,
 ``train/crop_index.parquet``, ``train/feature_columns.txt``,
@@ -53,6 +55,7 @@ def main(argv=None):
     from spacr.ops_tvn import store_well_parts
     from spacr.architecture_training import export_training_well, training_crop_index
 
+    joined = {}
     if args.cell_table:
         if not os.path.isfile(args.cell_table):
             print(f"export_1193: no cell table at {args.cell_table}", file=sys.stderr)
@@ -69,6 +72,14 @@ def main(argv=None):
             return 2
         (plate, _well), parts = next(iter(found.items()))
         universe = "all_owned"
+        for table in ("nucleus", "cytoplasm"):
+            try:
+                more = store_well_parts(spacr_store.locate(args.project), table, [args.well])
+            except ValueError:
+                print(f"export_1193: the store holds no {table} table of {args.well}; its features are "
+                      f"not in the export", file=sys.stderr)
+                continue
+            joined[table] = more.get((plate, _well), [])
     if not plate:
         print("export_1193: name the plate with --plate", file=sys.stderr)
         return 2
@@ -90,7 +101,7 @@ def main(argv=None):
     manifest = export_training_well(parts, args.out, plate=plate, well=args.well, scratch_dir=args.scratch,
                                     crop_index=crop_index, memory_gb=args.memory_gb,
                                     field_height=args.field_height, field_width=args.field_width,
-                                    cell_universe=universe, crop_cut=cut)
+                                    cell_universe=universe, crop_cut=cut, joined_parts=joined)
     print(f"{plate} {args.well}: {manifest['cells']} cells ({universe}), {manifest['features_kept']} of "
           f"{manifest['feature_candidates']} feature columns kept, {manifest['crop_rows']} crop rows, "
           f"unjoined features {manifest['unjoined_features']}, unjoined crops {manifest['unjoined_crops']}")

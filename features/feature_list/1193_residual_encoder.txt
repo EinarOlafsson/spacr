@@ -95,3 +95,40 @@ Tests: tests/test_residual_encoder_1193.py: homogeneity (3 compartments), generi
   is_control, isControl, non_targeting, Gene, sgRNA_0, guideCount, object_id, ops_object_id,
   reason are refused (and check_training_frame raises LeakError); name_tokens splits as described.
   The earlier identity tests hold unchanged.
+
+--------------------------------------------------------------------------------
+1193e  THE EXPORT JOINS THE NUCLEUS AND CYTOPLASM TABLES: ALL ENGINEERED FEATURES
+--------------------------------------------------------------------------------
+
+Status:    done (built 2026-12-08 on branch ws-1193d; not pushed). P1: the Home A2 export read the
+           store cell table only (921 candidates, 895 kept, against about 2,700 expected).
+Requested: 2026-12-08 (coordinator; Einar requires ALL engineered features).
+
+Built:
+  spacr/architecture_training.py: export_training_well(..., joined_parts={table: parts}) - the
+    candidates are store_feature_columns of the cell parts, then of each joined table (nucleus,
+    cytoplasm), each adding only names the cell table lacks, as the store's cell_nucleus view
+    joins them. The names keep their compartment prefix, which is exactly the profile path's
+    per-cell column names (ph_tables splits the per-copy table by prefix without renaming).
+    _joined_positions reads only object_key of a joined table and maps each row to its cell row
+    (first row of a repeated key; a key no cell has is left out; a cell without a row gets NaN);
+    _fill_columns streams every table into ONE float32 memory map, so the s13c clean runs over
+    all columns together; _join_place_columns adds the nucleus table's centroid/focus columns
+    (nucleus_centroid_y/x, which nuisance_matrix reads) to the position columns. manifest.json
+    gains feature_candidates_per_table and joined_tables (rows, joined, cells_without_row,
+    rows_without_cell, repeated_keys, features, position_columns).
+  tools/export_1193_training_well.py passes the store's nucleus and cytoplasm parts of the well
+    (a missing table is named on stderr); --cell-table (genotyped-only) is read alone.
+  proposals/1193_data_spec.md section 3 says so.
+
+Expected count: the WS LaC024A A1 store (ws-seam-run/f243, the same four-channel panel; its cell
+  table gives the same 921 as Home's A2) has 921 cell + 933 nucleus + 883 cytoplasm = 2,737
+  candidates, none an identity column after 1193d, so A2 should show 2,737 before the clean.
+
+Tests: tests/test_residual_encoder_1193.py: a three-compartment per-cell table split into
+  cell/nucleus/cytoplasm (nucleus shuffled): the candidates equal store_feature_columns of the
+  combined table (the profile path's set), 3 per table, and features.parquet equals the export of
+  the combined table column for column; a missing cytoplasm row, a repeated and a stranger nucleus
+  key are counted, the first row wins and the gap takes the column median.
+  tests/test_export_crop_cut_1193c.py: the tool on the real run fixture reports candidates from
+  all three tables.

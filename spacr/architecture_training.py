@@ -1359,6 +1359,87 @@ def _batches(paths: Sequence[str], columns: Sequence[str], rows: int):
         yield from handle.iter_batches(batch_size=int(rows), columns=list(columns), use_threads=False)
 
 
+def _float32_block(batch: Any, columns: Sequence[str]) -> np.ndarray:
+    """``columns`` of an Arrow batch as one float32 block, infinite values written as NaN."""
+    block = np.empty((batch.num_rows, len(columns)), np.float32)
+    for j, name in enumerate(columns):
+        block[:, j] = batch.column(name).to_numpy(zero_copy_only=False)
+    block[~np.isfinite(block)] = np.nan
+    return block
+
+
+def _joined_positions(paths: Sequence[str], cell_keys: np.ndarray,
+                      rows: int) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """Where each row of a joined table (nucleus, cytoplasm) goes among the cell rows, by ``object_key`` (item 1193e).
+
+    The join of the store's ``cell_nucleus`` view (:meth:`spacr.store.Store.cell_nucleus`):
+    one row per cell, the first row of a key held twice; a row whose key no
+    cell has is left out. Only the ``object_key`` column is read.
+
+    :param paths: the joined table's parts.
+    :param cell_keys: the ``object_key`` of each cell row, unique.
+    :param rows: rows read at a time.
+    :returns: ``(target, report)``: the cell row of each joined row (-1 for
+        none), and the counts ``rows``, ``joined``, ``cells_without_row``,
+        ``rows_without_cell`` and ``repeated_keys``.
+    :raises ValueError: when a cell key is held twice.
+    """
+    index = pd.Index(np.asarray(cell_keys).astype(np.int64))
+    if not index.is_unique:
+        raise ValueError("export_training_well: the cell table holds an object_key twice; it cannot be joined")
+    keys = [b.column(0).to_numpy(zero_copy_only=False) for b in _batches(paths, ["object_key"], rows)]
+    keys = np.concatenate(keys).astype(np.int64) if keys else np.zeros(0, np.int64)
+    target = index.get_indexer(keys)
+    repeated = pd.Series(keys).duplicated().to_numpy()
+    unmatched = int(((target < 0) & ~repeated).sum())
+    target[repeated] = -1
+    joined = int((target >= 0).sum())
+    return target, {"rows": int(len(keys)), "joined": joined, "cells_without_row": int(len(index) - joined),
+                    "rows_without_cell": unmatched, "repeated_keys": int(repeated.sum())}
+
+
+def _fill_columns(raw: np.ndarray, paths: Sequence[str], columns: Sequence[str], at_columns: Sequence[int],
+                  target: Optional[np.ndarray], rows: int) -> None:
+    """Write ``columns`` of a table into ``raw`` at ``at_columns``, a block of rows at a time.
+
+    With ``target`` None the table's rows are the cell rows in order; else
+    row ``i`` goes to cell row ``target[i]`` (left out when -1), and a cell
+    no row reaches gets NaN.
+    """
+    if not columns:
+        return
+    cols = np.asarray(at_columns, np.int64)
+    at = 0
+    covered = None if target is None else np.zeros(raw.shape[0], bool)
+    for batch in _batches(paths, columns, rows):
+        block = _float32_block(batch, columns)
+        if target is None:
+            raw[np.ix_(np.arange(at, at + len(block)), cols)] = block
+        else:
+            dest = target[at:at + len(block)]
+            keep = dest >= 0
+            raw[np.ix_(dest[keep], cols)] = block[keep]
+            covered[dest[keep]] = True
+        at += len(block)
+    if covered is not None and not covered.all():
+        raw[np.ix_(np.flatnonzero(~covered), cols)] = np.nan
+
+
+def _join_place_columns(meta: pd.DataFrame, paths: Sequence[str], columns: Sequence[str],
+                        target: np.ndarray, rows: int) -> None:
+    """Add a joined table's centroid and focus columns to ``meta`` (NaN for a cell without a row)."""
+    values = {c: np.full(len(meta), np.nan) for c in columns}
+    at = 0
+    for batch in _batches(paths, columns, rows):
+        dest = target[at:at + batch.num_rows]
+        keep = dest >= 0
+        for c in columns:
+            values[c][dest[keep]] = batch.column(c).to_numpy(zero_copy_only=False)[keep]
+        at += batch.num_rows
+    for c in columns:
+        meta[c] = values[c]
+
+
 def _sha256(path: str) -> str:
     """sha256 of a file, read 8 MB at a time."""
     digest = hashlib.sha256()
@@ -1482,15 +1563,24 @@ def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str,
                          memory_gb: float = 8.0, field_height: Optional[int] = None,
                          field_width: Optional[int] = None, cell_universe: str = "all_owned",
                          row_block: int = 65536,
-                         crop_cut: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+                         crop_cut: Optional[Mapping[str, Any]] = None,
+                         joined_parts: Optional[Mapping[str, Sequence[Any]]] = None) -> Dict[str, Any]:
     """Write the training files of one well (``proposals/1193_data_spec.md``), streaming the cell table.
 
     1. The candidate features are :func:`spacr.ops_tvn.store_feature_columns`
-       of the parts (compartment-prefixed float columns), minus any identity
-       column (listed in ``excluded_feature_columns.txt``).
-    2. They are read ``row_block`` rows at a time into a float32 memory map
-       under ``scratch_dir`` (infinite values written as NaN), never the
-       whole table at once.
+       of the cell parts and of each table of ``joined_parts`` (the store's
+       ``nucleus`` and ``cytoplasm`` tables, item 1193e), in that order, a
+       joined table adding only names the cell table does not hold, as the
+       store's ``cell_nucleus`` view joins them. The names keep their
+       compartment prefix (``cell_``, ``nucleus_``, ``cytoplasm_``), the
+       names of the profile path's per-cell table. Identity columns are left
+       out (listed in ``excluded_feature_columns.txt``).
+    2. They are read ``row_block`` rows at a time into ONE float32 memory map
+       under ``scratch_dir`` (infinite values written as NaN), never a whole
+       table at once; a joined table's rows go to the cell row of the same
+       ``object_key`` (:func:`_joined_positions`; a cell without a row gets
+       NaN, counted in ``manifest["joined_tables"]``), and its centroid and
+       focus columns (``nucleus_centroid_y``) join the position columns.
     3. :func:`spacr.ops_tvn.clean_cell_features` (rule ``'s13c'``, missing
        share below 0.05, median fill, constant columns dropped) runs over
        ALL rows. It reads only the feature matrix: no gene, guide or control
@@ -1517,8 +1607,13 @@ def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str,
     :param row_block: rows read and written at a time.
     :param crop_cut: the ``cut_id`` and ``index_sha256`` of the cut the rows
         come from (:func:`training_crop_index`), recorded in the manifest.
+    :param joined_parts: ``{table: parts}`` of the tables joined to the cell
+        rows on ``object_key`` (``nucleus``, ``cytoplasm``); None reads the
+        cell parts alone (a per-cell table that already holds every
+        compartment, such as the genotyped-only fallback).
     :returns: the manifest.
-    :raises ValueError: when no feature column is found, or ``site``/``label`` are missing without ``object_key``.
+    :raises ValueError: when no feature column is found, ``site``/``label`` are missing without
+        ``object_key``, or a joined table or the cell table lacks ``object_key`` (or the cell table holds one twice).
     """
     import pyarrow as pa
 
@@ -1526,15 +1621,34 @@ def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str,
     from .tabular import write_parquet_batches
 
     parts = [os.fspath(p) for p in cell_parts]
+    tables = {"cell": parts}
+    tables.update({str(t): [os.fspath(p) for p in ps] for t, ps in (joined_parts or {}).items() if ps})
     out_dir = os.fspath(out_dir)
     train_dir, keys_dir = os.path.join(out_dir, "train"), os.path.join(out_dir, EVAL_KEYS_FOLDER)
     os.makedirs(train_dir, exist_ok=True)
     os.makedirs(keys_dir, exist_ok=True)
     names = _parquet_names(parts[0])
     identity = identity_columns(names)
-    candidates = ops_tvn.store_feature_columns({(str(plate), str(well)): parts})
-    features = [c for c in candidates if c not in identity]
-    excluded = [c for c in candidates if c in identity]
+    if len(tables) > 1 and "object_key" not in names:
+        raise ValueError("export_training_well: joining the nucleus and cytoplasm tables needs object_key "
+                         "in the cell table")
+    taken = set(names)
+    candidates: List[str] = []
+    per_table: Dict[str, Dict[str, Any]] = {}
+    for table, paths in tables.items():
+        held = _parquet_names(paths[0]) if table != "cell" else names
+        if table != "cell" and "object_key" not in held:
+            raise ValueError(f"export_training_well: the {table} table has no object_key to join on")
+        mine = [c for c in ops_tvn.store_feature_columns({(str(plate), str(well)): paths})
+                if table == "cell" or c not in taken]
+        lowered = {c: c.lower() for c in held}
+        place = [c for c in held if table != "cell" and c not in taken and c not in mine
+                 and ("centroid" in lowered[c] or "focus" in lowered[c]) and not identity_columns([c])]
+        taken |= set(held)
+        candidates += mine
+        per_table[table] = {"paths": paths, "candidates": mine, "place": place}
+    excluded = identity_columns(candidates)
+    features = [c for c in candidates if c not in excluded]
     if not features:
         raise ValueError("export_training_well: no feature column in the cell table")
     lowered = {c: c.lower() for c in names}
@@ -1549,17 +1663,6 @@ def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str,
     scratch = os.path.join(os.fspath(scratch_dir), f"1193_{plate}_{well}")
     os.makedirs(scratch, exist_ok=True)
     try:
-        raw = np.lib.format.open_memmap(os.path.join(scratch, "raw.npy"), mode="w+", dtype=np.float32,
-                                        shape=(n, len(features)))
-        at = 0
-        for batch in _batches(parts, features, row_block):
-            block = np.empty((batch.num_rows, len(features)), np.float32)
-            for j, name in enumerate(features):
-                block[:, j] = batch.column(name).to_numpy(zero_copy_only=False)
-            block[~np.isfinite(block)] = np.nan
-            raw[at:at + len(block)] = block
-            at += len(block)
-        raw.flush()
         meta = pd.concat([b.to_pandas() for b in _batches(parts, where, row_block)], ignore_index=True)
         if "object_key" not in meta:
             from . import schema
@@ -1571,6 +1674,20 @@ def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str,
         meta["plate"], meta["well"] = meta.get("plate", str(plate)), meta.get("well", str(well))
         meta = meta[["object_key", "plate", "well"] + [c for c in meta.columns
                                                        if c not in ("object_key", "plate", "well")]]
+        raw = np.lib.format.open_memmap(os.path.join(scratch, "raw.npy"), mode="w+", dtype=np.float32,
+                                        shape=(n, len(features)))
+        column_of = {c: j for j, c in enumerate(features)}
+        joins: Dict[str, Dict[str, Any]] = {}
+        for table, info in per_table.items():
+            cols = [c for c in info["candidates"] if c in column_of]
+            target = None
+            if table != "cell":
+                target, joins[table] = _joined_positions(info["paths"], meta["object_key"].to_numpy(), row_block)
+                joins[table].update(features=len(cols), position_columns=info["place"])
+            _fill_columns(raw, info["paths"], cols, [column_of[c] for c in cols], target, row_block)
+            if target is not None and info["place"]:
+                _join_place_columns(meta, info["paths"], info["place"], target, row_block)
+        raw.flush()
         cleaned, record = ops_tvn.clean_cell_features([raw], columns=features, rule="s13c",
                                                       max_nan=ops_tvn.CLEAN_MAX_NAN,
                                                       out_dir=os.path.join(scratch, "clean"),
@@ -1622,6 +1739,8 @@ def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str,
                 "cells": int(n), "feature_candidates": len(candidates), "features_kept": len(kept),
                 "dropped_missing": int(record["dropped_missing"]), "dropped_constant": int(record["dropped_constant"]),
                 "excluded_identity_features": len(excluded), "identity_columns": identity,
+                "feature_candidates_per_table": {t: len(i["candidates"]) for t, i in per_table.items()},
+                "joined_tables": joins,
                 "clean": {"function": "spacr.ops_tvn.clean_cell_features", "rule": "s13c",
                           "max_nan": ops_tvn.CLEAN_MAX_NAN, "label_free": True},
                 "field_height": field_height, "field_width": field_width,

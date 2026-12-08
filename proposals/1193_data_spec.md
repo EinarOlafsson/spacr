@@ -91,11 +91,25 @@ budget (8 GB, `spacr.ops_tvn.CLEAN_MEMORY_DEFAULT_GB`) plus one batch.
 | Features | ALL cleaned feature columns, in `feature_columns.txt` order | float32 |
 
 **Which features: ALL of them, after spaCR's standard clean.** The candidate
-columns are `spacr.ops_tvn.store_feature_columns(project, table="cell",
-wells=["A2"])`: the columns of `spacr.ops_engine._ph_feature_columns`
-(compartment-prefixed `nucleus_`, `cell_`, `cytoplasm_`, no centroid, bbox,
-coords, orientation, label or cell-cycle call) whose Parquet type is
-floating. Minus any column matching the identity patterns (section 5), they
+columns are `spacr.ops_tvn.store_feature_columns` of the store `cell`,
+`nucleus` AND `cytoplasm` tables of A2 (item 1193e; `cell` alone gave 921
+candidates where the profile path has about 2,700): the columns of
+`spacr.ops_engine._ph_feature_columns` (compartment-prefixed `nucleus_`,
+`cell_`, `cytoplasm_`, no centroid, bbox, coords, orientation, label or
+cell-cycle call) whose Parquet type is floating. The `nucleus` and
+`cytoplasm` rows are joined to the `cell` rows on `object_key` as the store's
+`cell_nucleus` view joins them (each table adds only names `cell` lacks; the
+first row of a key held twice; a cell without a row gets NaN, counted in
+`manifest.json` `joined_tables`), streamed into the same memory map, so the
+names are the profile path's names (the per-cell table carries the same
+prefixed columns) and all columns are cleaned together. The nucleus
+table's `nucleus_centroid_y` and `nucleus_centroid_x` join the position
+columns. On the WS LaC024A A1 store (same four-channel panel as plate B,
+`ws-seam-run/f243`) the three tables give 921 + 933 + 883 = 2,737
+candidates, none an identity column; the A2 export should show the same
+2,737 before the clean (`feature_candidates_per_table` in `manifest.json`).
+`--cell-table` (the genotyped-only fallback) already holds every
+compartment and is read alone. Minus any identity column (section 5), they
 go through **`spacr.ops_tvn.clean_cell_features(values, columns=...,
 rule="s13c", max_nan=spacr.ops_tvn.CLEAN_MAX_NAN (0.05),
 column_block="auto", memory_gb=8)`** over all cells of the well, with

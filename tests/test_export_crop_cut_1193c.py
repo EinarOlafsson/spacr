@@ -67,6 +67,10 @@ def test_a_cut_with_out_exports_the_same_files_as_a_registered_cut(run, tmp_path
     assert _export(run, first, tmp_path / "s1", "--crop-root", str(crops)) == 0
     one = json.loads((first / "manifest.json").read_text())
     assert one["crop_cut"] == {k: report["wells"]["A1"][k] for k in ("cut_id", "index_sha256")}
+    per_table = one["feature_candidates_per_table"]
+    assert set(per_table) == {"cell", "nucleus", "cytoplasm"} and min(per_table.values()) > 0
+    assert one["feature_candidates"] == sum(per_table.values())
+    assert one["joined_tables"]["nucleus"]["cells_without_row"] == 0
 
     second = tmp_path / "second"
     shutil.copytree(first, second)

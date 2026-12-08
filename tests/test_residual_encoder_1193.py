@@ -219,6 +219,83 @@ def test_export_training_features_do_not_depend_on_labels(tmp_path):
     pd.testing.assert_frame_equal(frames[0], frames[2])
 
 
+def _compartment_cells(n=240, seed=5):
+    """A per-cell table holding every compartment, as the profile path's per-cell table does."""
+    from spacr.ops_run_infra import integer_cell_key
+
+    rng = np.random.default_rng(seed)
+    site, label = rng.integers(0, 12, n), np.arange(1, n + 1)
+    frame = pd.DataFrame({"object_key": integer_cell_key(1, 2, site, label), "plate": "P", "well": "A2",
+                          "site": site, "label": label, "gene": np.array(["nontargeting", "TP53"])[site % 2],
+                          "sgRNA": [f"g{s}" for s in site]})
+    for compartment in ("cell", "nucleus", "cytoplasm"):
+        for name in ("dapi_mean_intensity", "area", "gfp_homogeneity_distance_2"):
+            frame[f"{compartment}_{name}"] = rng.normal(size=n).astype(np.float32)
+    frame["nucleus_centroid_y"], frame["nucleus_centroid_x"] = rng.uniform(0, 100, n), rng.uniform(0, 100, n)
+    return frame
+
+
+def _store_tables(frame, tmp_path):
+    """The per-cell table split into the store's cell, nucleus and cytoplasm tables, as ph_tables writes them."""
+    keys = ["object_key", "plate", "well", "site", "label", "gene", "sgRNA"]
+    paths = {}
+    for compartment in ("cell", "nucleus", "cytoplasm"):
+        own = [c for c in frame.columns if c.startswith(compartment + "_")]
+        paths[compartment] = _write(frame[keys + own], tmp_path / f"{compartment}.parquet")
+    return paths
+
+
+def test_export_joins_nucleus_and_cytoplasm_on_object_key(tmp_path):
+    """Item 1193e: features of all three tables, named and counted as the profile path's feature set."""
+    from spacr.ops_tvn import store_feature_columns
+
+    cells = _compartment_cells()
+    combined = _write(cells, tmp_path / "combined.parquet")
+    paths = _store_tables(cells, tmp_path)
+    nucleus = pd.read_parquet(paths["nucleus"]).sample(frac=1.0, random_state=1)
+    paths["nucleus"] = _write(nucleus, tmp_path / "nucleus_shuffled.parquet")
+    out = tmp_path / "joined"
+    manifest = re1193.export_training_well(
+        [paths["cell"]], out, plate="P", well="A2", scratch_dir=tmp_path / "s1", memory_gb=0.5, row_block=50,
+        joined_parts={"nucleus": [paths["nucleus"]], "cytoplasm": [paths["cytoplasm"]]})
+    profile = store_feature_columns({("P", "A2"): [combined]})
+    kept = open(out / "train" / "feature_columns.txt").read().split()
+    assert len(profile) == 9 and set(kept) == set(profile)
+    assert {c.split("_")[0] for c in kept} == {"cell", "nucleus", "cytoplasm"}
+    assert manifest["feature_candidates"] == len(profile)
+    assert manifest["feature_candidates_per_table"] == {"cell": 3, "nucleus": 3, "cytoplasm": 3}
+    assert manifest["joined_tables"]["nucleus"]["joined"] == len(cells)
+    assert manifest["joined_tables"]["nucleus"]["position_columns"] == ["nucleus_centroid_y", "nucleus_centroid_x"]
+    alone = re1193.export_training_well([combined], tmp_path / "combined_out", plate="P", well="A2",
+                                        scratch_dir=tmp_path / "s2", memory_gb=0.5, row_block=50)
+    joined = pd.read_parquet(out / "train" / "features.parquet")
+    reference = pd.read_parquet(tmp_path / "combined_out" / "train" / "features.parquet")
+    pd.testing.assert_frame_equal(joined[sorted(joined.columns)], reference[sorted(joined.columns)])
+    assert alone["feature_candidates"] == manifest["feature_candidates"]
+
+
+def test_export_join_counts_missing_and_repeated_rows(tmp_path):
+    """A cell without a cytoplasm row gets NaN before the clean; a repeated nucleus key keeps its first row."""
+    cells = _compartment_cells(n=120)
+    paths = _store_tables(cells, tmp_path)
+    cyto = pd.read_parquet(paths["cytoplasm"]).iloc[1:]
+    nucleus = pd.read_parquet(paths["nucleus"])
+    twice = nucleus.iloc[[0]].assign(nucleus_area=1e6)
+    stranger = nucleus.iloc[[1]].assign(object_key=-5)
+    paths["cytoplasm"] = _write(cyto, tmp_path / "cyto_short.parquet")
+    paths["nucleus"] = _write(pd.concat([nucleus, twice, stranger]), tmp_path / "nucleus_twice.parquet")
+    manifest = re1193.export_training_well(
+        [paths["cell"]], tmp_path / "o", plate="P", well="A2", scratch_dir=tmp_path / "s", memory_gb=0.5,
+        row_block=32, joined_parts={"nucleus": [paths["nucleus"]], "cytoplasm": [paths["cytoplasm"]]})
+    assert manifest["joined_tables"]["cytoplasm"]["cells_without_row"] == 1
+    assert manifest["joined_tables"]["nucleus"]["repeated_keys"] == 1
+    assert manifest["joined_tables"]["nucleus"]["rows_without_cell"] == 1
+    frame = pd.read_parquet(tmp_path / "o" / "train" / "features.parquet")
+    assert frame["nucleus_area"].max() < 1e5
+    first = frame.set_index("object_key").loc[cells["object_key"].iloc[0]]
+    assert first["cytoplasm_area"] == pytest.approx(float(np.median(cyto["cytoplasm_area"])), rel=1e-5)
+
+
 def test_export_reads_in_batches(tmp_path, monkeypatch):
     """The cell table is read row block by row block, never as a whole table."""
     import pyarrow.parquet as pq
