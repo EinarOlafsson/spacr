@@ -16,3 +16,43 @@
 # own.  Do NOT reach for `# pragma: no cover` instead: this repository spent an
 # item removing those, and the ratchet counts every one that comes back.
 #
+#
+# COVERAGE DEBT HELD AT THE 2026-12-08 LEVEL (item 1191, maintainer decision
+# 2026-12-08, option a).  These modules were below the floor when the ratchet
+# baseline was reset (item covreset, CI run 48050945694).  The section may only
+# shrink: tests/test_coverage_debt_section_only_shrinks.py fails if a module is
+# added here.  Remove a line once tests bring its module to 90%.
+spacr/_mask_batches.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/_mask_tracing.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/annotation_audit.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/cli_migrate.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/cli_run.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/cli_store.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/cluster_search.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/measurement_store.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/ome_zarr_convert.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/ops_auto_genotype.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/ops_cell_cycle.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/ops_cluster_search.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/ops_cycles.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/ops_decode_qc_panels.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/ops_feature_info.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/ops_live.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/ops_stitch.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/project_migrate.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/qt/job_queue.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/qt/point_annotator.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/qt/screens/batch.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/qt/voyager3_panel.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/qt/widgets/ops_live_preview.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/run_dashboard/config.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/run_dashboard/figures.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/run_dashboard/manager.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/run_dashboard/netif.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/run_dashboard/server.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/run_dashboard/service.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/run_dashboard/session.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/run_dashboard/tls.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/run_dashboard/tunnel.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/stitch_core.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
+spacr/store_browse.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%

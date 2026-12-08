@@ -75,3 +75,9 @@ DONE WHEN
 
 Every module above is at 90% or better (then remove any debt exemption and run --update-baseline),
 and the coverage job is green on nightly.
+
+1191a (Einar 12-08, option a): the 34 modules below the floor are listed in
+tools/coverage_floor_exemptions.txt under a dated section "coverage debt held
+at its 2026-12-08 level (item 1191, run 48050945694)".  The section may only
+shrink: tests/test_coverage_debt_section_only_shrinks.py fails if a module
+joins it.  Paying the debt off continues worst first (ops_live).
