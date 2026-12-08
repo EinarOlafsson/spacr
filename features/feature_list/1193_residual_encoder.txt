@@ -57,3 +57,41 @@ Tests: tests/test_export_crop_cut_1193c.py (the 1187 run fixture): a registered 
 Judgement: the check is a digest of the rows against the cut's own record, not a new crop_index
   column, so the store schema is unchanged; a cut made before this commit has no index_sha256 and
   must be cut again (named refusal).
+
+--------------------------------------------------------------------------------
+1193d  THE IDENTITY SCREEN MATCHES WHOLE WORDS, NOT SUBSTRINGS
+--------------------------------------------------------------------------------
+
+Status:    done (built 2026-12-08 on branch ws-1193d; not pushed). P1: the 1193 pilot export of
+           plate B well A2 (Home) dropped 12 texture features of the cell table.
+Requested: 2026-12-08 (coordinator, from the Home A2 export: 921 candidates, 895 kept).
+
+Built:
+  spacr/architecture_training.py: IDENTITY_PATTERNS (substring regexes) replaced by
+    IDENTITY_WORDS (whole words: gene, guide, sgrna, barcode, perturbation, control,
+    nontargeting, nt, target, mapped, library, umi, read(s), sequence/sequencing, peak, fitness,
+    essential and plurals), IDENTITY_LEADING_WORDS ("q" as the first word only, as ^q_ was) and
+    IDENTITY_COLUMNS (known names matched whole: gene, gene_symbol(_0), gene_id, sgrna(_0), guide,
+    barcode, cell_barcode_0, is_control, control_type, nontargeting, object_id, ops_object_id,
+    reason). name_tokens(name) splits at _ . - / and spaces and at camel-case humps, keeps each
+    piece whole too (sgRNA -> sgrna) and joins neighbouring words (non_targeting -> nontargeting).
+    identity_columns, load_training_frame and check_training_frame use it. "sbs" is no longer an
+    identity word (sbs_ names are kept, as asked).
+
+Scan (every old pattern against real names): the three store tables cell/nucleus/cytoplasm plus
+  merge and phenotype of the WS LaC024A A1 run (ws-seam-run/f243 and f243_hl, 2,852 names) and the
+  feature_dict.KNOWN_PROPERTIES catalogue expanded over cell/nucleus/cytoplasm/pathogen and
+  channel prefixes (4,712 names). The old screen dropped, and the new one keeps:
+    cell|nucleus|cytoplasm _ dapi|gfp|a594|af750 _homogeneity_distance_ 2|4|8 (36 real features,
+    12 per compartment; "gene" inside "homogeneity"), plus the catalogue forms
+    <compartment>[_channel]_homogeneity_distance_<d>, and sbs_site (a merge-table key, not a
+    feature). No other pattern ("nt", "target", "q_", "peak", "reads", "sequenc", "library",
+    "mapped", "reason", "umi", "fitness", "essential") hits any real name. The new screen finds
+    nothing the old one did not (gene, sgRNA, object_id in both).
+
+Tests: tests/test_residual_encoder_1193.py: homogeneity (3 compartments), generic, general,
+  sbs_site, sbs_cycle_count, heterogeneity, illumination, spread, readout, controlled, untargeted,
+  cell_q_25 are kept; gene, gene_symbol, sgRNA, guide, barcode, nontargeting, control_type,
+  is_control, isControl, non_targeting, Gene, sgRNA_0, guideCount, object_id, ops_object_id,
+  reason are refused (and check_training_frame raises LeakError); name_tokens splits as described.
+  The earlier identity tests hold unchanged.

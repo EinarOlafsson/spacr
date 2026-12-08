@@ -147,14 +147,28 @@ identity column; a test checks both.
 
 ## 5. Identity patterns (excluded from everything under `train/`)
 
-A column is an identity column when its lower-cased name matches
-`spacr.architecture_training.IDENTITY_PATTERNS`:
+A column is an identity column (`spacr.architecture_training.identity_columns`,
+item 1193d) when one of the WHOLE WORDS of its name is an identity word. The
+name is split at `_`, `.`, `-`, `/` and spaces and at camel-case humps; each
+piece is also kept whole (`sgRNA` gives `sgrna`) and neighbouring words are
+also joined (`non_targeting` gives `nontargeting`). The words
+(`IDENTITY_WORDS`):
 
 ```
-gene | guide | sgrna | barcode | perturb | control | nontarget | ^nt$ | ^nt_ | _nt$ | _nt_
-| mapped | library | ^target | _target | ^q_ | peak | umi | ^reads?_ | _reads?$ | _reads?_
-| sequenc | sbs | fitness | essential | ^reason$ | ^object_id$ | ^ops_object_id$
+gene(s) guide(s) sgrna(s) grna barcode(s) perturb perturbed perturbation(s)
+control(s) nontargeting nt target(s) targeted targeting mapped library umi(s)
+read(s) sequence(s) sequenced sequencing peak(s) fitness essential essentiality
 ```
+
+plus `q` as the first word (`Q_min`, `IDENTITY_LEADING_WORDS`) and the known
+columns matched whole (`IDENTITY_COLUMNS`): `gene`, `gene_symbol`,
+`gene_symbol_0`, `gene_id`, `sgrna`, `sgrna_0`, `guide`, `barcode`,
+`cell_barcode_0`, `is_control`, `control_type`, `nontargeting`, `object_id`,
+`ops_object_id`, `reason`. A word INSIDE a word does not count: the
+substring patterns used before item 1193d dropped the 36
+`*_homogeneity_distance_{2,4,8}` texture features of the cell, nucleus and
+cytoplasm tables ("gene" inside "homogeneity"); they are features and are
+kept. `sbs_` names are kept too.
 
 These are applied to the feature candidates too. No phenotype feature of
 the spaCR OPS profile is expected to match (the profile features are

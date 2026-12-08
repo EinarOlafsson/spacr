@@ -53,6 +53,33 @@ def test_identity_patterns_keep_features(name):
     assert re1193.identity_columns([name]) == []
 
 
+@pytest.mark.parametrize("name", ["cell_dapi_homogeneity_distance_2", "nucleus_gfp_homogeneity_distance_8",
+                                  "cytoplasm_a594_homogeneity_distance_4", "generic", "cell_general_shape",
+                                  "sbs_site", "sbs_cycle_count", "cell_dapi_heterogeneity", "cell_illumination_mean",
+                                  "cell_spread", "cell_dapi_readout", "cell_dapi_intensity", "cell_controlled_area",
+                                  "nucleus_pattern_entropy", "cytoplasm_untargeted_mean", "cell_q_25"])
+def test_identity_screen_keeps_features_holding_an_identity_word_inside_a_word(name):
+    """Item 1193d: a whole word decides, so "homogeneity" (holding "gene") and sbs_ features are kept."""
+    assert re1193.identity_columns([name]) == []
+
+
+@pytest.mark.parametrize("name", ["gene", "gene_symbol", "sgRNA", "guide", "barcode", "nontargeting",
+                                  "control_type", "is_control", "isControl", "non_targeting", "Gene",
+                                  "sgRNA_0", "guideCount", "object_id", "ops_object_id", "reason"])
+def test_identity_screen_refuses_identity_columns(name):
+    """Item 1193d: gene, guide, barcode and control columns are still refused, in any spelling."""
+    assert re1193.identity_columns([name]) == [name]
+    with pytest.raises(re1193.LeakError):
+        re1193.check_training_frame(pd.DataFrame({"cell_dapi_homogeneity_distance_2": [1.0], name: [1]}))
+
+
+def test_name_tokens_split_separators_and_camel_case():
+    """Words come from _, ., - and camel-case humps, each piece also whole, neighbours also joined."""
+    words = re1193.name_tokens("isControl.non-targeting_sgRNA")
+    assert {"iscontrol", "is", "control", "non", "targeting", "nontargeting", "sgrna", "sg", "rna"} <= set(words)
+    assert words[0] == "iscontrol"
+
+
 @pytest.mark.parametrize("bad", ["gene", "sgRNA", "cell_barcode_0", "perturbation", "is_control",
                                  "nontargeting_flag"])
 def test_loader_refuses_identity_columns(tmp_path, bad):

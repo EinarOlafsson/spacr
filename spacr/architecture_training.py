@@ -30,7 +30,7 @@ spacr.architecture_training --settings file.csv`` run it headless.
 Item 1193, the residual encoder: a channel ViT that captures only the image
 variance the engineered features miss (:class:`spacr.channel_models.ResidualAE`,
 trained by :func:`pretrain_encoder` with ``method='residual_ae'``). Its leak
-guard (:data:`IDENTITY_PATTERNS`, :func:`load_training_frame`: no gene,
+guard (:func:`identity_columns`, :func:`load_training_frame`: no gene,
 guide, barcode, perturbation or control column reaches training, and the
 evaluation key file is never opened), the export Home runs
 (:func:`export_training_well`, tool ``tools/export_1193_training_well.py``,
@@ -695,16 +695,28 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     return 0 if len(result['summary']) else 1
 
 
-#: Column-name patterns of identity information (lower-cased names, ``re.search``): gene, guide,
-#: barcode and its read-out, perturbation, control or non-targeting status, and the crop-index columns
-#: that point at the sequencing call. No column matching one may enter training (item 1193 leak rule).
-IDENTITY_PATTERNS: Tuple[str, ...] = (
-    r"gene", r"guide", r"sgrna", r"barcode", r"perturb", r"control", r"nontarget",
-    r"^nt$", r"^nt_", r"_nt$", r"_nt_", r"mapped", r"library", r"^target", r"_target", r"^q_", r"peak",
-    r"umi", r"^reads?_", r"_reads?$", r"_reads?_", r"sequenc", r"sbs", r"fitness", r"essential",
-    r"^reason$", r"^object_id$", r"^ops_object_id$")
+#: Whole words of identity information (item 1193d): gene, guide, barcode and its read-out,
+#: perturbation, control or non-targeting status. A column is an identity column when one of the
+#: words of its name (:func:`name_tokens`) is one of these, so a feature whose name merely CONTAINS
+#: one is kept (``cell_dapi_homogeneity_distance_2`` holds "gene"; the substring screen of item 1193
+#: dropped all 36 such texture features). No identity column may enter training (the leak rule).
+IDENTITY_WORDS: frozenset = frozenset({
+    "gene", "genes", "guide", "guides", "sgrna", "sgrnas", "grna", "barcode", "barcodes",
+    "perturb", "perturbed", "perturbation", "perturbations", "control", "controls", "nontargeting",
+    "nt", "target", "targets", "targeted", "targeting", "mapped", "library", "umi", "umis",
+    "read", "reads", "sequence", "sequences", "sequenced", "sequencing", "peak", "peaks",
+    "fitness", "essential", "essentiality"})
 
-_IDENTITY = re.compile("|".join(f"(?:{p})" for p in IDENTITY_PATTERNS))
+#: Words that mark identity only as the FIRST word of a name: ``q`` of the read-quality columns
+#: (``Q_min``, ``q_0``).
+IDENTITY_LEADING_WORDS: frozenset = frozenset({"q"})
+
+#: Known identity columns, matched whole (lower-cased): the gene and guide columns under their
+#: usual names and the crop-index columns that point at the sequencing call.
+IDENTITY_COLUMNS: frozenset = frozenset({
+    "gene", "gene_symbol", "gene_symbol_0", "gene_id", "sgrna", "sgrna_0", "guide", "barcode",
+    "cell_barcode_0", "is_control", "control_type", "nontargeting", "object_id", "ops_object_id",
+    "reason"})
 
 #: The folder of the evaluation keys in a delivery; training code never opens anything in it.
 EVAL_KEYS_FOLDER = "eval_keys"
@@ -720,13 +732,46 @@ class LeakError(ValueError):
     """Identity information (gene, guide, barcode, control status) was about to reach training."""
 
 
+def name_tokens(name: Any) -> List[str]:
+    """The lower-cased words of a column name, in order, for the identity screen (item 1193d).
+
+    The name is split at ``_``, ``.``, ``-``, ``/`` and spaces, and each
+    piece at its camel-case humps (``isControl`` gives ``is``, ``control``);
+    each piece is also kept whole (``sgRNA`` gives ``sgrna`` beside ``sg``
+    and ``rna``), and each pair of neighbouring words is also given joined
+    (``non_targeting`` gives ``nontargeting``).
+
+    :param name: a column name.
+    :returns: the words, the first word first.
+    """
+    words: List[str] = []
+    for piece in re.split(r"[_.\-/\s]+", str(name)):
+        if not piece:
+            continue
+        humps = [h.lower() for h in re.findall(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+", piece)]
+        words.extend(dict.fromkeys([piece.lower()] + humps))
+    pairs = [a + b for a, b in zip(words, words[1:])]
+    return words + pairs
+
+
 def identity_columns(columns: Iterable[Any]) -> List[str]:
-    """The columns whose names match :data:`IDENTITY_PATTERNS`, in the order given.
+    """The identity columns among ``columns``, in the order given (item 1193d: whole words, not substrings).
+
+    A column is one when its lower-cased name is in :data:`IDENTITY_COLUMNS`,
+    when one of its :func:`name_tokens` is in :data:`IDENTITY_WORDS`, or when
+    its first word is in :data:`IDENTITY_LEADING_WORDS`.
 
     :param columns: column names.
     :returns: the identity columns.
     """
-    return [str(c) for c in columns if _IDENTITY.search(str(c).lower())]
+    found = []
+    for column in columns:
+        name = str(column)
+        words = name_tokens(name)
+        if (name.lower() in IDENTITY_COLUMNS or any(w in IDENTITY_WORDS for w in words)
+                or (words and words[0] in IDENTITY_LEADING_WORDS)):
+            found.append(name)
+    return found
 
 
 def _is_key_path(path: Any) -> bool:
@@ -740,8 +785,8 @@ def load_training_frame(path: Any, columns: Optional[Sequence[str]] = None) -> p
 
     THE reader of every table training uses (item 1193). It refuses the
     evaluation key file and anything under :data:`EVAL_KEYS_FOLDER` before
-    opening it, and refuses a table whose schema holds a column matching
-    :data:`IDENTITY_PATTERNS`, before reading any row.
+    opening it, and refuses a table whose schema holds a column that
+    :func:`identity_columns` finds, before reading any row.
 
     :param path: a Parquet file.
     :param columns: the columns to read; None reads all.
@@ -766,7 +811,7 @@ def check_training_frame(frame: pd.DataFrame) -> pd.DataFrame:
 
     :param frame: the frame.
     :returns: the frame, unchanged.
-    :raises LeakError: when a column matches :data:`IDENTITY_PATTERNS`.
+    :raises LeakError: when :func:`identity_columns` finds a column.
     """
     found = identity_columns(frame.columns)
     if found:
