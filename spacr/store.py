@@ -9005,11 +9005,6 @@ def repair_dtype_drift(project, reference, *, wells: Sequence[str] = (),
     each restored part is compared with its reference again before the
     commit, and ``spacr_columns`` and the views follow.
 
-    :param project: the store folder.
-    :param reference: the earlier store, or a folder of its files.
-    :param wells: the refilled wells, not held to the reference.
-    :param apply: rewrite the store.
-    :param conform_others: also cast the ``others`` parts.
     Item 1195d: every table and part the store and the reference both
     hold is compared; a reference that is a partial file set holding a
     copy of the catalog contributes only the parts on disk, and the parts
@@ -9017,6 +9012,12 @@ def repair_dtype_drift(project, reference, *, wells: Sequence[str] = (),
     folder holding no store is refused (:func:`_store_root`). A refused
     part keeps its type changes in ``retyped``, so they are reported with
     the refusal (item 1195c).
+
+    :param project: the store folder.
+    :param reference: the earlier store, or a folder of its files.
+    :param wells: the refilled wells, not held to the reference.
+    :param apply: rewrite the store.
+    :param conform_others: also cast the ``others`` parts.
 
     :returns: ``{"restore": [{"path", "table", "columns": {column:
         [now, restored]}}], "others": [same], "refused": [compare
