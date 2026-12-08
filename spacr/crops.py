@@ -4932,7 +4932,10 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         --register``). Without ``out`` the rows always go to the project's
         store, as the ``ph_crops`` phase writes them.
     :returns: the report: ``wells`` (per well ``crops``, ``shards``,
-        ``reasons``, ``unreadable``, ``owned_cells``, ``fields`` and, for
+        ``reasons``, ``unreadable``, ``owned_cells``, ``counts_scope``
+        (``'cut'`` when ``fields`` chose some fields: ``owned_cells`` and the
+        left-out counts are those of ``cut_fields`` only; ``'well'`` for a
+        cut of every field, ``cut_fields`` None), ``fields`` and, for
         OME-Zarr crops, ``cut_id`` and ``index_sha256`` (also in the well's
         ``CROPS_DONE.json``, item 1193c), or ``resumed`` / ``skipped``),
         ``options`` and ``seconds``.
@@ -5215,14 +5218,17 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
                           for r, _o in labels.values())
         well_report = {"crops": crops, "shards": shard,
                        "reasons": dict(reasons), "unreadable": unreadable,
-                       "owned_cells": int(len(cells))}
+                       "owned_cells": int(len(cells)),
+                       "counts_scope": "well" if sites_wanted is None else "cut"}
         if crop_format == "ome-zarr":
             well_report.update(_cut_identity(index_store, plate, well, options))
-        oe._atomic_json(done_path, {"options": options, **well_report}, indent=1,
+        oe._atomic_json(done_path, {"options": options, **well_report,
+                                    "fields": sites_wanted}, indent=1,
                         sort_keys=False, default=str, normalize=False,
                         ensure_ascii=True, newline=False)
-        report["wells"][well] = {**well_report, **left_out, "fields": {
-            k: v for k, v in field_report.items() if k != "fields"}}
+        report["wells"][well] = {**well_report, **left_out, "cut_fields": sites_wanted,
+                                 "fields": {k: v for k, v in field_report.items()
+                                            if k != "fields"}}
     report["seconds"] = round(time.perf_counter() - started, 1)
     oe._say(tr("{plate} ph_crops: {count} crops", plate=plate, count=sum(
         w.get("crops") or 0 for w in report["wells"].values())))

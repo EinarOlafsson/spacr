@@ -199,3 +199,8 @@ Tests: tests/test_cut_project_crops_1187b.py: the constants equal 7.36 GB / 6 an
   small mask gets the measured estimate and a 12,000 x 12,000 uint32 mask the field-based one;
   cut_project_crops with n_workers 2 on the 1187 run calls the guard with ('ph_crops', 2,
   PH_CROPS_WORKER_BYTES, multiplier 1.0) and _ram_plan then plans that many bytes per worker.
+
+1187e addendum (2026-12-08, coordinator): CROPS_DONE.json records "fields" and "counts_scope"
+  ("cut" for a fields cut, whose owned_cells counts the cut fields only; "well" for a full cut,
+  fields null); the report has counts_scope and cut_fields. Built with 1193g (same commit);
+  tested in tests/test_cut_project_crops_1187e.py.

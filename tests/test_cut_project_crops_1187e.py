@@ -52,6 +52,7 @@ def test_a_fields_cut_reads_only_the_row_groups_of_those_fields(tmp_path, models
     phase_rows = base._rows(root)
     files, rows, done = _cut(root)
     assert {int(r["site"]) for r in rows} == {1} and done["crops"] == 4
+    assert done["counts_scope"] == "cut" and done["fields"] == [1]
 
     cells = ops_engine._ph_cells_path(str(root / "run"), "A1")
     total = pq.ParquetFile(cells).metadata.num_rows
@@ -79,6 +80,14 @@ def test_a_fields_cut_reads_only_the_row_groups_of_those_fields(tmp_path, models
                                            read_crops(str(root / "nas"), rows)):
         assert np.array_equal(image, expected)
     assert report["ph_crops"]["wells"]["A1"]["crops"] == 8
+    whole = report["ph_crops"]["wells"]["A1"]
+    assert whole["counts_scope"] == "well" and whole["cut_fields"] is None
+    full = crops_module.cut_project_crops(root / "run")["wells"]["A1"]
+    assert full["counts_scope"] == "well" and full["cut_fields"] is None
+    done_full = json.loads((class_dir(root / "nas", base.fixture.PLATE, "A1", "cell")
+                            / "CROPS_DONE.json").read_text())
+    assert done_full["counts_scope"] == "well" and done_full["fields"] is None
+    assert done_full["owned_cells"] > again_done["owned_cells"]
 
 
 def test_the_site_filter_gives_the_same_rows_as_reading_all_and_selecting(tmp_path):

@@ -66,7 +66,8 @@ def test_a_cut_with_out_exports_the_same_files_as_a_registered_cut(run, tmp_path
     assert not (crops / "measurements").exists()
     assert _export(run, first, tmp_path / "s1", "--crop-root", str(crops)) == 0
     one = json.loads((first / "manifest.json").read_text())
-    assert one["crop_cut"] == {k: report["wells"]["A1"][k] for k in ("cut_id", "index_sha256")}
+    assert one["crop_cut"] == {**{k: report["wells"]["A1"][k] for k in ("cut_id", "index_sha256")},
+                               "counts_scope": "well", "fields": None}
     per_table = one["feature_candidates_per_table"]
     assert set(per_table) == {"cell", "nucleus", "cytoplasm"} and min(per_table.values()) > 0
     assert one["feature_candidates"] == sum(per_table.values())
@@ -83,7 +84,8 @@ def test_a_cut_with_out_exports_the_same_files_as_a_registered_cut(run, tmp_path
     assert _export(run, second, tmp_path / "s2", "--crop-out", str(crops)) == 0
     two = json.loads((second / "manifest.json").read_text())
     assert two["crop_cut"] == one["crop_cut"] == {
-        k: again["wells"]["A1"][k] for k in ("cut_id", "index_sha256")}
+        **{k: again["wells"]["A1"][k] for k in ("cut_id", "index_sha256")},
+        "counts_scope": "well", "fields": None}
     for name in TRAINING_FILES:
         assert (first / name).read_bytes() == (second / name).read_bytes(), name
     assert two["crop_rows"] == one["crop_rows"] == 8
@@ -165,3 +167,37 @@ def test_the_digest_reads_missing_values_and_number_types_alike():
     assert crop_index_digest(plain) == crop_index_digest(typed)
     assert crop_index_digest(plain) != crop_index_digest(plain[:1])
     assert crop_index_digest([{"crop_key": "a", "site": 1.5, "label": [1]}])
+
+
+def test_the_store_export_carries_site_and_label_of_the_crop_index(run, tmp_path):
+    """Item 1193g: site and label come from fieldID and object_label, agree with the crop index, and hold out fields."""
+    import numpy as np
+    import pandas as pd
+
+    from spacr.architecture_training import held_out_fields, load_training_frame
+    from spacr.ops_run_infra import integer_cell_key
+
+    out = tmp_path / "deliver"
+    crops = out / "train" / "crops"
+    crops_module.cut_project_crops(run, out=crops)
+    assert _export(run, out, tmp_path / "s", "--crop-out", str(crops)) == 0
+    frame = load_training_frame(out / "train" / "features.parquet")
+    assert list(frame.columns[:5]) == ["object_key", "plate", "well", "site", "label"]
+    assert frame["site"].dtype == np.int64 and frame["label"].dtype == np.int64
+    assert "fieldID" not in frame and "object_label" not in frame
+    assert set(frame["site"]) == {0, 1}
+    np.testing.assert_array_equal(frame["object_key"].to_numpy(np.int64),
+                                  integer_cell_key(1, 1, frame["site"].to_numpy(), frame["label"].to_numpy()))
+    index = load_training_frame(out / "train" / "crop_index.parquet")
+    site_col = "site" if "site" in index else "field"
+    label_col = "label" if "label" in index else "object_label"
+    crop = index[["object_key", site_col, label_col]].rename(columns={site_col: "crop_site",
+                                                                       label_col: "crop_label"})
+    both = frame.merge(crop, on="object_key")
+    assert len(both) == len(index) > 0
+    assert (both["site"] == both["crop_site"].astype(np.int64)).all()
+    assert (both["label"] == both["crop_label"].astype(np.int64)).all()
+    held = held_out_fields(frame["plate"], frame["well"], frame["site"])
+    assert held.shape == (len(frame),) and held.dtype == bool
+    per_field = pd.Series(held).groupby(frame["site"].to_numpy()).nunique()
+    assert (per_field == 1).all()

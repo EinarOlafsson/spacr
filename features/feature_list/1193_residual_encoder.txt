@@ -162,3 +162,30 @@ Tests: tests/test_residual_encoder_1193.py: a float64 column with 3e39 and -5e40
   (warnings raised as errors), manifest {"cell_huge": {"count": 5, "max_abs": 5e40}}, the written
   column is finite (median-filled); out_of_range="refuse" raises naming column, count and largest
   value; an unknown rule raises.
+
+--------------------------------------------------------------------------------
+1193g  features.parquet CARRIES site AND label FROM A STORE TABLE
+--------------------------------------------------------------------------------
+
+Status:    done (built 2026-12-08 on branch ws-1193d; not pushed). P1: Paper re-exports from this
+           branch and the WS pilot needs held-out fields (held_out_fields reads plate, well, site).
+Requested: 2026-12-08 (coordinator, from the 1193d-f report: the store tables have fieldID and
+           object_label, not site and label, so the export carried neither).
+
+Built: spacr/architecture_training.py _site_label_sources / _add_site_label: when the cell table
+  lacks site, it is derived from the writer-derived integer `field` if present, else from
+  `fieldID` by spacr.store._field_numbers ('f3' -> 3, the store's own rule); label is
+  object_label. Both int64, placed after object_key, plate, well; the source columns are not
+  written. They are the integers integer_cell_key builds object_key from and the crop index's
+  site and label. Spec section 3 column list says so.
+  With it (1187e follow-up, coordinator 2026-12-08): the cut's CROPS_DONE.json records
+  "fields" (the fields cut, null for all) and "counts_scope" ("cut" or "well"), so owned_cells of
+  a fields cut is not read as a whole-well number; the cutter's report has counts_scope and
+  cut_fields; training_crop_index carries both to manifest["crop_cut"].
+
+Tests: tests/test_export_crop_cut_1193c.py: the tool on the store fixture writes site and label
+  (int64, columns 4 and 5, no fieldID/object_label), object_key == integer_cell_key(row, column,
+  site, label), site and label equal the crop index's for every object_key, and held_out_fields
+  runs on the exported file and holds out whole fields; manifest crop_cut carries
+  counts_scope "well" and fields null. tests/test_cut_project_crops_1187e.py: a field-1 cut
+  records counts_scope "cut" and fields [1]; a full cut "well" and null, with a larger owned_cells.

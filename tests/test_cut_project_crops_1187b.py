@@ -19,18 +19,21 @@ def test_the_per_worker_estimate_is_one_and_a_half_times_the_measured_peak():
     assert crops_module.PH_CROPS_WORKER_BYTES == pytest.approx(1.5 * 7.36e9 / 6, rel=1e-6)
 
 
-def test_a_small_field_gets_the_measured_estimate_and_a_large_one_more(tmp_path):
+def test_a_small_field_gets_the_measured_estimate_and_a_large_one_more(tmp_path, monkeypatch):
     """The measured floor holds for small masks; a field-based estimate above it wins."""
     small = tmp_path / "small.npy"
     np.save(small, np.zeros((64, 64), np.uint32))
     assert crops_module._ph_crops_worker_bytes(small, 4) == crops_module.PH_CROPS_WORKER_BYTES
-    large = tmp_path / "large.npy"
-    np.lib.format.open_memmap(large, mode="w+", dtype=np.uint32, shape=(12000, 12000)).flush()
-    assert crops_module._ph_crops_worker_bytes(large, 4) == 12000 * 12000 * 4 * 5 * 4
+    monkeypatch.setattr(resource_log, "_array_file_nbytes", lambda _path: 12000 * 12000 * 4)
+    assert crops_module._ph_crops_worker_bytes(small, 4) == 12000 * 12000 * 4 * 5 * 4
 
 
 def test_the_cutter_guards_its_workers_with_the_measured_estimate(tmp_path, monkeypatch):
-    """cut_project_crops hands the guard the per-worker bytes with multiplier 1 (no second factor)."""
+    """cut_project_crops hands the guard the per-worker bytes with multiplier 1 (no second factor).
+
+    The modules are looked up in ``sys.modules`` at call time, so a suite test
+    that reloaded them earlier cannot leave the spy on a stale module.
+    """
     pytest.importorskip("scipy")
     pytest.importorskip("zarr")
     from tests import test_cut_project_crops_1187 as base
@@ -45,10 +48,14 @@ def test_the_cutter_guards_its_workers_with_the_measured_estimate(tmp_path, monk
         seen.append((module, n_jobs, unit_bytes, kwargs.get("multiplier")))
         return 1
 
-    monkeypatch.setattr(resource_log, "_guard_workers", guard)
-    out = crops_module.cut_project_crops(root / "run", settings={**settings, "n_workers": 2})
+    import importlib
+
+    live_log = importlib.import_module("spacr.resource_log")
+    live_crops = importlib.import_module("spacr.crops")
+    monkeypatch.setattr(live_log, "_guard_workers", guard)
+    out = live_crops.cut_project_crops(root / "run", settings={**settings, "n_workers": 2})
     assert out["wells"]["A1"]["crops"] == 8
-    assert seen == [("ph_crops", 2, crops_module.PH_CROPS_WORKER_BYTES, 1.0)]
+    assert seen == [("ph_crops", 2, live_crops.PH_CROPS_WORKER_BYTES, 1.0)]
     plan = resource_log._ram_plan(crops_module.PH_CROPS_WORKER_BYTES, 6, module="ph_crops", multiplier=1.0)
     if plan is not None:
         assert plan["per_worker"] == crops_module.PH_CROPS_WORKER_BYTES

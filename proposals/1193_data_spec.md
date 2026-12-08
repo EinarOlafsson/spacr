@@ -84,7 +84,7 @@ budget (8 GB, `spacr.ops_tvn.CLEAN_MEMORY_DEFAULT_GB`) plus one batch.
 | Group | Columns | Type |
 |---|---|---|
 | Join key | `object_key` | int64 |
-| Where | `plate`, `well`, `site`, `label` | string, string, int64, int64 |
+| Where | `plate`, `well`, `site`, `label` (the store tables hold `fieldID` and `object_label`: `site` is the store's integer field, `spacr.store._field_numbers` of `fieldID` (`'f3'` -> 3, the writer-derived `field`), `label` is `object_label`, item 1193g; the integers `object_key` is made of and the crop index's `site` and `label`, so `held_out_fields` and the `object_key` join agree) | string, string, int64, int64 |
 | Position (nuisance, arm (a) and controls) | every column of the table whose name contains `centroid` (for example `nucleus_centroid_y`, `nucleus_centroid_x`, `cell_centroid_y`, `cell_centroid_x`) | float64 |
 | Field size | `field_height`, `field_width` in pixels, constant per well, written in `manifest.json` (distance to the field edge is computed on the WS from them) | - |
 | Focus | every column whose name contains `focus` (copied if the table has one; otherwise the WS computes a per-field DAPI focus from the crops, label-free) | float64 |

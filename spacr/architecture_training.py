@@ -1366,6 +1366,46 @@ OUT_OF_RANGE_RULES: Tuple[str, ...] = ("nan", "refuse")
 _FLOAT32_MAX = float(np.finfo(np.float32).max)
 
 
+def _site_label_sources(names: Sequence[str]) -> Dict[str, str]:
+    """The store columns ``site`` and ``label`` are derived from when a cell table lacks them (item 1193g).
+
+    A store object table keys a cell by ``fieldID`` (``'f3'``) and
+    ``object_label`` (and the writer-derived integer ``field`` where it was
+    written); the 1193 training file carries ``site`` and ``label``.
+
+    :param names: the cell table's columns.
+    :returns: ``{"site": source, "label": source}`` for the ones to derive.
+    """
+    found = {}
+    if "site" not in names:
+        source = next((c for c in ("field", "fieldID") if c in names), None)
+        if source:
+            found["site"] = source
+    if "label" not in names and "object_label" in names:
+        found["label"] = "object_label"
+    return found
+
+
+def _add_site_label(meta: pd.DataFrame, sources: Mapping[str, str]) -> None:
+    """Add ``site`` and ``label`` to ``meta`` from the store columns :func:`_site_label_sources` named.
+
+    ``site`` is the store's integer field (:func:`spacr.store._field_numbers`
+    of ``fieldID``, the writer-derived ``field``), ``label`` the
+    ``object_label``: the integers ``object_key`` is made of
+    (:func:`spacr.ops_run_infra.integer_cell_key`) and the crop index's
+    ``site`` and ``label``. The source columns are dropped.
+    """
+    import pyarrow as pa
+
+    from .store import _field_numbers
+
+    for name, source in sources.items():
+        values = meta.pop(source)
+        if name == "site" and source == "fieldID":
+            values = _field_numbers(pa.array(values.astype(str))).to_numpy(zero_copy_only=False)
+        meta[name] = pd.array(values, dtype="Int64").astype("int64")
+
+
 def _float32_block(batch: Any, columns: Sequence[str],
                    out_of_range: Optional[Dict[str, Dict[str, Any]]] = None) -> np.ndarray:
     """``columns`` of an Arrow batch as one float32 block, infinite values written as NaN.
@@ -1547,7 +1587,8 @@ def training_crop_index(project: Any, *, plate: str, well: str, crop_root: Any =
     :param crop_root: the crop root the export delivers (``train/crops``).
     :param crop_out: the ``--out`` folder of a ``spacr crops`` cut.
     :returns: ``(rows, cut)``; ``cut`` holds ``cut_id``, ``index_sha256``
-        and ``index_source`` (``'cut'`` or ``'project'``). Both None
+        ``index_source`` (``'cut'`` or ``'project'``), and the cut's
+        ``counts_scope`` and ``fields`` (item 1187e). Both None
         without a crop root.
     :raises ValueError: when the crop root holds no cut of the well, no
         index has rows of the well, or the index is not the crop root's.
@@ -1581,7 +1622,8 @@ def training_crop_index(project: Any, *, plate: str, well: str, crop_root: Any =
                          f"({len(rows)} rows, sha256 {digest[:12]}; the cut recorded "
                          f"{done.get('crops')} crops, sha256 {done['index_sha256'][:12]}); "
                          f"export from the cut's own index with --crop-out {root}")
-    return rows, {"cut_id": done.get("cut_id"), "index_sha256": digest, "index_source": source}
+    return rows, {"cut_id": done.get("cut_id"), "index_sha256": digest, "index_source": source,
+                  "counts_scope": done.get("counts_scope"), "fields": done.get("fields")}
 
 
 def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str, well: str,
@@ -1693,6 +1735,8 @@ def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str,
         raise ValueError("export_training_well: no feature column in the cell table")
     lowered = {c: c.lower() for c in names}
     where = [c for c in WHERE_COLUMNS if c in names]
+    keys_from = _site_label_sources(names)
+    where += [c for c in keys_from.values() if c not in where]
     where += [c for c in names if ("centroid" in lowered[c] or "focus" in lowered[c])
               and c not in where and c not in features and c not in identity]
     if "object_key" not in names and not {"site", "label"} <= set(names):
@@ -1711,9 +1755,10 @@ def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str,
             rid, cid = schema.parse_well(str(well), strict=True)
             meta.insert(0, "object_key", integer_cell_key(int(rid[1:]), int(cid[1:]),
                                                           meta["site"].to_numpy(), meta["label"].to_numpy()))
+        _add_site_label(meta, keys_from)
         meta["plate"], meta["well"] = meta.get("plate", str(plate)), meta.get("well", str(well))
-        meta = meta[["object_key", "plate", "well"] + [c for c in meta.columns
-                                                       if c not in ("object_key", "plate", "well")]]
+        lead = ["object_key", "plate", "well"] + [c for c in ("site", "label") if c in meta]
+        meta = meta[lead + [c for c in meta.columns if c not in lead]]
         raw = np.lib.format.open_memmap(os.path.join(scratch, "raw.npy"), mode="w+", dtype=np.float32,
                                         shape=(n, len(features)))
         column_of = {c: j for j, c in enumerate(features)}
@@ -1798,7 +1843,7 @@ def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str,
                 "crop_rows": None if crop_index is None else int(len(crop_index)),
                 "unjoined_features": unjoined_features, "unjoined_crops": unjoined_crops,
                 "crop_cut": None if crop_cut is None else {
-                    k: crop_cut.get(k) for k in ("cut_id", "index_sha256")},
+                    k: crop_cut.get(k) for k in ("cut_id", "index_sha256", "counts_scope", "fields")},
                 "spacr_commit": _git_commit()}
     with open(os.path.join(out_dir, "manifest.json"), "w", encoding="utf-8") as handle:
         json.dump(manifest, handle, indent=1)
