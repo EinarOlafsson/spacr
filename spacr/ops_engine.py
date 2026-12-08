@@ -10797,6 +10797,13 @@ _PH_PROFILE_SWITCHES: Tuple[str, ...] = (
     "ops_neighbour_effects",
 )
 
+_PH_RELATIVE_MAD = 1e-9
+_PH_SPREAD_WORDING = ("the median absolute deviation of the control cells "
+                      "is zero in every well")
+_PH_RELATIVE_WORDING = ("the median absolute deviation of the control cells "
+                        "is zero or below {tolerance:g} times their median "
+                        "in every well")
+
 _PH_DEGENERATE_CAUSES = (
     ("distance_to_nucleus",
      "the intensity centre of mass of most cells lies inside the nucleus, "
@@ -10960,14 +10967,55 @@ def _ph_read_columns(sources, columns: Sequence[str]):
     return stacked.loc[:, [c for c in columns if c in stacked.columns]]
 
 
-def _ph_degenerate_feature(feature: str, values, control, wells
-                           ) -> Dict[str, Any]:
-    """Why one feature's robust z is undefined in every well.
+def _ph_control_spread(values, control, wells):
+    """The control median and median absolute deviation of each well.
+
+    :param values: the feature over the pooled cells.
+    :param control: True for each control cell.
+    :param wells: each cell's well.
+    :returns: ``(median, mad)``, two Series keyed by well.
+    """
+    import pandas as pd
+
+    finite = pd.to_numeric(values[control], errors="coerce").dropna()
+    groups = wells[control].loc[finite.index]
+    median = finite.groupby(groups).median()
+    spread = (finite - finite.groupby(groups).transform("median")).abs(
+    ).groupby(groups).median()
+    return median, spread
+
+
+def _ph_relative_degenerate(values, control, wells) -> bool:
+    """Whether the control spread is zero or noise in every well (item 1197b).
+
+    A well is degenerate when its control MAD is zero or below
+    :data:`_PH_RELATIVE_MAD` times the absolute control median, so a column
+    that is a constant plus summation noise (``zernike_0``, 1/pi plus 1e-14)
+    is caught. A median of 0 with a nonzero MAD is not degenerate.
+
+    :param values: the feature over the pooled cells.
+    :param control: True for each control cell.
+    :param wells: each cell's well.
+    :returns: True when there is at least one well with finite controls and
+        every such well is degenerate.
+    """
+    median, spread = _ph_control_spread(values, control, wells)
+    if not len(spread):
+        return False
+    return bool(((spread == 0)
+                 | (spread < _PH_RELATIVE_MAD * median.abs())).all())
+
+
+def _ph_degenerate_feature(feature: str, values, control, wells,
+                           relative: bool = False) -> Dict[str, Any]:
+    """Why one feature's robust z is undefined, or noise, in every well.
 
     :param feature: the feature column.
     :param values: the feature over the pooled cells.
     :param control: True for each control cell.
     :param wells: each cell's well.
+    :param relative: True to word the reason for the relative rule of
+        item 1197b (zero or below :data:`_PH_RELATIVE_MAD` times the median).
     :returns: the feature QC row: the reason and the control statistics
         behind it.
     """
@@ -10985,12 +11033,11 @@ def _ph_degenerate_feature(feature: str, values, control, wells
     if not finite.size:
         row["reason"] = "no control cell has a finite value"
         return row
-    groups = wells[control].loc[finite.index]
-    spread = (finite - finite.groupby(groups).transform("median")).abs(
-    ).groupby(groups).median()
+    _median, spread = _ph_control_spread(values, control, wells)
     row["wells_with_zero_control_mad"] = int((spread == 0).sum())
-    reason = ("the median absolute deviation of the control cells is zero "
-              "in every well, so the robust z is undefined")
+    wording = (_PH_RELATIVE_WORDING.format(tolerance=_PH_RELATIVE_MAD)
+               if relative else _PH_SPREAD_WORDING)
+    reason = f"{wording}, so the robust z is undefined"
     for family, cause in _PH_DEGENERATE_CAUSES:
         if feature.endswith(family):
             reason = f"{reason}: {cause}"
@@ -11316,7 +11363,9 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
     well. With ``ops_pool_interphase`` the guides and genes summarise the
     interphase cells only, and so do the control cells of the test. With
     ``ops_feature_qc`` on, a feature whose robust z is undefined in every
-    well is left out of both tables. It is listed with its reason in
+    well is left out of both tables, and so is one whose control spread is zero
+    or below ``1e-9`` times the control median (``ops_feature_qc_relative_mad``,
+    item 1197b). It is listed with its reason in
     ``ops_feature_qc_<plate>.csv``.
 
     With ``ops_ownership`` ``'a1'`` or ``'a1b'`` the merge kept owned links
@@ -11636,6 +11685,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
             *(f"cell_{c}_mean_intensity" for c in channels[1:]))
             if c in features]
     feature_qc = bool(settings.get("ops_feature_qc", True))
+    relative_qc = bool(settings.get("ops_feature_qc_relative_mad", True))
     meta = cells.loc[:, ["well", "sgRNA", "gene", "mitotic"]]
     pool_rows = (control.to_numpy() & keep)
     control_values = pd.DataFrame(index=pd.RangeIndex(int(pool_rows.sum())))
@@ -11663,9 +11713,12 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         del frame
         if feature_qc and control.any():
             for feature in block:
-                if not normalised[feature].notna().any():
+                undefined = not normalised[feature].notna().any()
+                if undefined or (relative_qc and _ph_relative_degenerate(
+                        values[feature], control, cells["well"])):
                     degenerate.append(_ph_degenerate_feature(
-                        feature, values[feature], control, cells["well"]))
+                        feature, values[feature], control, cells["well"],
+                        relative=relative_qc))
         for feature in block:
             if feature in tested:
                 control_values[feature] = normalised.loc[

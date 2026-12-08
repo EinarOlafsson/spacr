@@ -2694,7 +2694,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1161
+SETTINGS_SCHEMA_VERSION = 1162
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2797,6 +2797,7 @@ DEFAULT_CHANGES = {
     1159: {'ops_consensus_bootstraps': 10},
     1160: {'ops_consensus_enabled': False},
     1161: {'ops_profile_guide_tvn_tuning': 'known_pairs'},
+    1162: {'ops_feature_qc_relative_mad': False},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3201,6 +3202,12 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1162 is item 1197b: the OPS feature QC (``ops_feature_qc``)
+    also leaves out a feature whose control median absolute deviation is
+    below 1e-9 times the control median (``ops_feature_qc_relative_mad``
+    True), so a constant plus summation noise such as ``zernike_0`` is
+    caught. Files stamped before keep False, the exact-zero rule.
 
     Version 1161 is item 1173: the automatic guide-level whitening epsilon
     (``ops_profile_guide_tvn_whiten_epsilon`` ``'auto'``) is tuned on
@@ -10057,6 +10064,7 @@ ALPHA_FEATURES = {
                      'ops_pvalue_null', 'ops_test_features',
                      'ops_genotype_table', 'ops_pool_wells',
                      'ops_pool_interphase', 'ops_feature_qc',
+                     'ops_feature_qc_relative_mad',
                      'ops_ownership', 'ops_flatfield', 'ops_flatfield_maps',
                      'ops_flatfield_fields', 'ops_flatfield_field_list',
                      'ops_ph_funk_features', 'ops_ph_zernike',

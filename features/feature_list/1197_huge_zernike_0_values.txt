@@ -70,3 +70,17 @@ tests/test_zernike_degenerate_masks_are_bounded_1197.py: degenerate masks give f
 moments within 9/pi and zernike_0 = 1/pi on the Mahotas path; the torch path matches
 Mahotas on the same masks (the OPS phenotype path calls the same _calculate_zernike);
 200 random small masks stay within the bound.
+
+--------------------------------------------------------------------------------
+1197b (Einar 12-08, option b)
+--------------------------------------------------------------------------------
+
+The OPS feature QC (spacr/ops_engine.py, aggregate phase) now also flags a
+feature whose control MAD is zero or below _PH_RELATIVE_MAD (1e-9) times the
+absolute control median in every well, so zernike_0 (1/pi plus ~1e-14 noise) is
+dropped like zernike_1. A median of 0 is flagged only by an exactly zero MAD.
+The reason in ops_feature_qc_<plate>.csv says "zero or below 1e-9 times their
+median in every well". New setting ops_feature_qc_relative_mad (alpha with
+ops_feature_qc, default True); schema row 1162 = {ops_feature_qc_relative_mad:
+False}, so files stamped before keep the exact-zero rule.
+Test: tests/test_feature_qc_relative_mad_1197b.py.

@@ -138,7 +138,7 @@ def test_too_few_replicates_fall_back_to_the_cell_level_default():
 def test_old_stamp_reproduces_the_old_value():
     assert S.SETTINGS_SCHEMA_VERSION >= 1161
     assert S.DEFAULT_CHANGES[1161] == {"ops_profile_guide_tvn_tuning": "known_pairs"}
-    assert max(k for k in S.DEFAULT_CHANGES if k != 1161) < 1161
+    assert max(k for k in S.DEFAULT_CHANGES if k not in (1161, 1162)) < 1161
     old = {"plate": "P1", "ops_profile_guide_tvn": True}
     S._fold_older_defaults(old, 1160)
     assert old["ops_profile_guide_tvn_tuning"] == "known_pairs"

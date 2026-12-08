@@ -16488,6 +16488,7 @@ SETTING_CONSUMERS = {
     'ops_fdr_sweep_shuffle_seeds': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_fdr_sweep_targets': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_feature_qc': (('spacr.ops_settings', 'ops_defaults'),),
+    'ops_feature_qc_relative_mad': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_feature_screen_cells': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_feature_screen_device': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_feature_screen_dst': (('spacr.ops_settings', 'ops_defaults'),),

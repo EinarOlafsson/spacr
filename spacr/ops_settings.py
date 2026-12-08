@@ -146,6 +146,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_pool_wells": None,
     "ops_pool_interphase": False,
     "ops_feature_qc": True,
+    "ops_feature_qc_relative_mad": True,
     "ops_ownership": "closer_match",
     "ops_align_model": "tile_affine",
     "ops_align_tile_min_nuclei": 200,
@@ -872,6 +873,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_pool_wells": (str, type(None)),
     "ops_pool_interphase": bool,
     "ops_feature_qc": bool,
+    "ops_feature_qc_relative_mad": bool,
     "ops_ownership": str,
     "ops_align_model": str,
     "ops_align_tile_min_nuclei": int,
@@ -1730,7 +1732,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     ],
     "Pooling & normalisation": [
         "ops_pool_wells", "ops_pool_interphase", "ops_drop_nonfinite_rows",
-        "ops_feature_qc", "ops_profile_normalisation", "ops_aggregate_level",
+        "ops_feature_qc", "ops_feature_qc_relative_mad", "ops_profile_normalisation", "ops_aggregate_level",
         "ops_nt_rows", "ops_tvn_engine", "ops_tvn_mode", "ops_tvn_fit_cells",
         "ops_tvn_pca_sample", "ops_tvn_seed", "ops_tvn_components",
         "ops_tvn_whiten_epsilon", "ops_well_statistics",
@@ -3024,6 +3026,13 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "every well, because their control cells have no spread. Such a "
         "column would be empty in both tables. Each one is listed with its "
         "reason in ops_feature_qc_<plate>.csv. Default True. Alpha.",
+    "ops_feature_qc_relative_mad":
+        "(bool) - With ops_feature_qc, also leave out a feature whose "
+        "control spread is zero or below 1e-9 times the control median in "
+        "every well. A column such as zernike_0, 1/pi plus summation noise, "
+        "has a spread that is not exactly zero, so its robust z divides "
+        "noise by noise. Default True; settings files saved before schema "
+        "1162 keep False, the exact-zero rule. Item 1197b. Alpha.",
     "ops_profile_normalisation":
         "(str) - How guide and gene profiles are normalised. 'robust_z' "
         "scales every feature against its well's non-targeting cells. "

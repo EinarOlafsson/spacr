@@ -1503,6 +1503,7 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'ops_fdr_sweep_shuffle_seeds',
     'ops_fdr_sweep_targets',
     'ops_feature_qc',
+    'ops_feature_qc_relative_mad',
     'ops_feature_screen_cells',
     'ops_feature_screen_device',
     'ops_feature_screen_dst',
