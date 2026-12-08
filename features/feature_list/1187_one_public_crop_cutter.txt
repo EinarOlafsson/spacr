@@ -172,3 +172,30 @@ Tests: tests/test_cut_project_crops_1187e.py: the 1187 run's cell table rewritte
   reader with sites equals the whole read narrowed to them, row groups are chosen by
   statistics, an absent field gives no rows, and a part without site refuses. The 1187, 1187c and
   1187d suites hold.
+
+--------------------------------------------------------------------------------
+1187b  THE ph_crops RAM GUARD USES THE MEASURED PER-WORKER PEAK (x 1.5)
+--------------------------------------------------------------------------------
+
+Status:    done (built 2026-12-08 on branch ws-1193d; not pushed).
+Requested: 2026-12-08 (coordinator, with Home's measurement of `spacr crops` on plate B A2).
+
+Measured (Home): 6 workers, total maxrss 7.36 GB; pilot 2 workers 4.71 GB.
+Derivation: 7.36 / 6 = 1.227 GB per worker (PH_CROPS_WORKER_PEAK_BYTES). This charges the parent's
+  share to the workers; the slope of the two runs, (7.36 - 4.71) / (6 - 2) = 0.66 GB per added
+  worker over a fixed 3.39 GB, is smaller, so 1.23 GB is the safer reading of the same figures.
+  Guard estimate: 1.5 x 1.227 = 1.84 GB per worker (PH_CROPS_WORKER_BYTES); 6 workers are planned
+  at 11.0 GB against the measured 7.36 GB total.
+
+Built: spacr/crops.py PH_CROPS_WORKER_PEAK_BYTES, PH_CROPS_WORKER_BYTES and
+  _ph_crops_worker_bytes(mask_path, channels) = max(1.84 GB, mask bytes x (channels + 1) x the
+  'ph_crops' multiplier 4.0), so a field larger than the measured run's still gets its own
+  estimate. cut_project_crops passes it to resource_log._guard_workers('ph_crops', ...) with
+  multiplier=1.0 (the estimate is already a per-worker peak; before, the guard used mask bytes x
+  (channels + 1) x 4.0, far below the measured peak for an A2 field). The 'ph_crops' multiplier in
+  resource_log is unchanged (it is the field-based factor).
+
+Tests: tests/test_cut_project_crops_1187b.py: the constants equal 7.36 GB / 6 and 1.5 x that; a
+  small mask gets the measured estimate and a 12,000 x 12,000 uint32 mask the field-based one;
+  cut_project_crops with n_workers 2 on the 1187 run calls the guard with ('ph_crops', 2,
+  PH_CROPS_WORKER_BYTES, multiplier 1.0) and _ram_plan then plans that many bytes per worker.

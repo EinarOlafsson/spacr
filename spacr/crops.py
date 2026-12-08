@@ -4757,6 +4757,37 @@ def _project_crop_settings(project: str,
     return dict((cut or runs)[-1].get("settings") or {})
 
 
+#: Measured peak memory of one ``ph_crops`` worker (item 1187b): Home's ``spacr crops`` of plate B
+#: well A2 with 6 workers had a total maxrss of 7.36 GB (a 2-worker pilot 4.71 GB). 7.36 / 6 =
+#: 1.23 GB per worker. That charges the parent's share to the workers: the slope between the two
+#: runs is (7.36 - 4.71) / 4 = 0.66 GB per added worker over a fixed 3.39 GB, so 1.23 GB is the
+#: larger, safer reading of the same figures.
+PH_CROPS_WORKER_PEAK_BYTES = int(7.36e9 / 6)
+
+#: The per-worker estimate the ``ph_crops`` RAM guard uses: 1.5 x :data:`PH_CROPS_WORKER_PEAK_BYTES`
+#: (1.84 GB), the margin of the measured peak (sched sizing rule, about 1.5 x).
+PH_CROPS_WORKER_BYTES = int(1.5 * PH_CROPS_WORKER_PEAK_BYTES)
+
+
+def _ph_crops_worker_bytes(mask_path: Any, channels: int) -> int:
+    """The bytes one ``ph_crops`` worker is guarded for (item 1187b).
+
+    :data:`PH_CROPS_WORKER_BYTES`, or more when the field-based estimate
+    (the mask's size times the crop channels plus the mask, times the
+    ``ph_crops`` multiplier of :mod:`spacr.resource_log`) is larger, as it
+    is for fields bigger than the measured run's.
+
+    :param mask_path: one field's mask file.
+    :param channels: the number of crop channels.
+    :returns: the bytes.
+    """
+    from .resource_log import _RAM_WORKER_MULTIPLIERS, _array_file_nbytes
+
+    field = (_array_file_nbytes(mask_path) * (int(channels) + 1)
+             * _RAM_WORKER_MULTIPLIERS["ph_crops"])
+    return int(max(PH_CROPS_WORKER_BYTES, field))
+
+
 def _project_stored_fields(project: str, plate: str, well: str,
                            channels: Sequence[str]) -> Dict[int, str]:
     """``site -> field name`` of the phenotype fields of a well already in ``fov.ome.zarr``.
@@ -5133,12 +5164,12 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         workers = max(1, min(int(oe.ops_setting(settings, "n_workers")),
                              len(tasks) or 1))
         if workers > 1:
-            from .resource_log import _array_file_nbytes, _guard_workers
+            from .resource_log import _guard_workers
 
             workers = max(1, int(_guard_workers(
                 "ph_crops", workers,
-                _array_file_nbytes(tasks[0]["mask_path"]) * (len(crop_channels) + 1),
-                settings=settings)))
+                _ph_crops_worker_bytes(tasks[0]["mask_path"], len(crop_channels)),
+                settings=settings, multiplier=1.0)))
         if workers == 1:
             results = map(oe._ph_crop_field, tasks)
             pool = None
