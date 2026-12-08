@@ -445,6 +445,8 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install --index-url https://download.pytorch.org/whl/cpu \
             "torch>=2.0" torchvision
+          ANNOY_COMPILER_ARGS="-D_CRT_SECURE_NO_WARNINGS,-fpermissive,-O3,-ffast-math,-fno-associative-math,-DANNOYLIB_MULTITHREADED_BUILD,-std=c++14" \
+            python -m pip install --no-cache-dir --no-binary annoy "annoy>=1.17,<2"
           # The optional stores (databases: DuckDB and psycopg), AnnData, timm
           # (embeddings), RDKit (chem), mrcfile (tem) and pyreadr are installed
           # here and only here: the code that only runs with them
