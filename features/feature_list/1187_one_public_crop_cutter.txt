@@ -136,3 +136,39 @@ Judgement:
     line), not raised, so one bad well does not stop the other wells of a cut.
   - the resolver does not require "verified": true; it only uses files that exist.
   - the backfill skips a marker whose plate is not the run folder's name.
+
+--------------------------------------------------------------------------------
+1187e  `spacr crops --fields` READS ONLY THE ROWS OF THOSE FIELDS (PERF)
+--------------------------------------------------------------------------------
+
+Status:    done (built 2026-12-08 on branch ws-1193d; not pushed). P1 (perf): on Home, `spacr crops`
+           of A2 spent most of its time reading the 38 GB cell table over the NAS, even for 4 fields.
+Requested: 2026-12-08 (coordinator).
+
+Built:
+  spacr/ops_engine.py: _ph_site_row_groups(reader, sites) - the row groups whose footer `site`
+    statistics can hold one of the fields (no row read; a group without statistics is kept).
+    _ph_iter_cell_parts / _ph_read_cell_parts(..., sites=) read only those row groups, only the
+    columns asked for (plus site to filter), and keep only the rows of the fields, in order; a part
+    without a site column refuses by name. sites=None is unchanged. _ph_owned_cells(...,
+    sites=) and _ph_cross_field_owners(..., sites=) read the ownership, cross-field and mask-pass
+    tables with a pyarrow `site in (...)` filter (their lookups are per cell, so no answer changes).
+  spacr/crops.py cut_project_crops passes `fields` to both, so only the fields' rows are read
+    (resolve_well_path still finds moved wells). owned_cells and the left-out counts of a
+    fields cut are now those of the fields cut (they were the whole well's); a cut of every field
+    is unchanged.
+
+Read reduction: the per-copy table is written by write_table_from_parts in groups of about 64 MB
+  of stored data, each a run of consecutive fields, so a cut of 4 fields decodes the site and
+  label chunks of the few row groups holding them instead of every row group of the 1.34 M-copy
+  table, and the ownership tables are read for the 4 fields only (before: all rows, plus a
+  Python dict over every row). On the test run (2 fields, one row group per field) a cut of field
+  1 reads 1 of 2 row groups and 2 of its columns. The footer is still read once per part.
+
+Tests: tests/test_cut_project_crops_1187e.py: the 1187 run's cell table rewritten one row group per
+  field; a cut of field 1 reads only row group 1, columns site and label (spy on
+  ParquetFile.read_row_group), and writes byte-identical crop files, rows and CROPS_DONE.json to
+  the same cut from the one-group table, the phase's rows of field 1 and the same pixels; the
+  reader with sites equals the whole read narrowed to them, row groups are chosen by
+  statistics, an absent field gives no rows, and a part without site refuses. The 1187, 1187c and
+  1187d suites hold.

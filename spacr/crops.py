@@ -4865,7 +4865,12 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
     :param wells: the wells to cut, e.g. ``["A1", "B2"]``; None cuts every
         placed well (``ops_phenotype``).
     :param fields: the field (site) numbers to cut in each well; None cuts
-        every field. A subset is recorded with the well's crop options.
+        every field. A subset is recorded with the well's crop options, and
+        only its rows are read (item 1187e): the cell table's row groups
+        whose ``site`` statistics hold none of the fields are skipped, only
+        ``site`` and ``label`` are decoded, and the ownership, cross-field
+        and mask-pass tables are read with a ``site`` filter, so
+        ``owned_cells`` and the left-out counts are those of the fields cut.
     :param channels: the crop channels (``ops_crop_channels``), names or a
         comma-separated string; None keeps the setting.
     :param crop_size: the side of the square crop (``ops_crop_size``); None keeps the setting.
@@ -5033,13 +5038,13 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
             report["wells"][well] = {"skipped": "no cell table or no tiles"}
             continue
         cells = oe._ph_read_cell_parts(oe._ph_cell_parts(destination, well),
-                                       ["site", "label"])
+                                       ["site", "label"], sites=sites_wanted)
         rescued_sites = oe._ph_rescued_sites(destination, well)
         stored = oe._ph_store_owned_cells(tables, plate, well)
         left_out: Dict[str, int] = {}
         if stored is None:
             owned = oe._ph_owned_cells(destination, well, cells, settings,
-                                       counts=left_out)
+                                       counts=left_out, sites=sites_wanted)
         else:
             owned = pd.MultiIndex.from_frame(cells[["site", "label"]]).isin(
                 pd.MultiIndex.from_frame(stored[["site", "label"]]))

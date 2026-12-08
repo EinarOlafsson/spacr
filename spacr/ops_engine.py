@@ -12734,7 +12734,8 @@ def _ph_prcfo(plate: str, row: str, column: str, site: int, label: int) -> str:
 
 
 def _ph_owned_cells(destination: str, well: str, cells, settings,
-                    counts: Optional[Dict[str, int]] = None):
+                    counts: Optional[Dict[str, int]] = None,
+                    sites: Optional[Sequence[int]] = None):
     """Which of a well's cells are owned and whole, as a boolean array.
 
     :param destination: the run folder.
@@ -12746,6 +12747,9 @@ def _ph_owned_cells(destination: str, well: str, cells, settings,
         (cells the cross-field ownership table does not list, left out by
         :func:`_ph_listed_owners`) and ``cut_at_field_edge`` (cells left
         out because they touch their field edge), or None.
+    :param sites: the fields ``cells`` come from, or None for every field:
+        the ownership, cross-field and mask-pass tables are then read for
+        those fields only (item 1187e), which changes no answer for ``cells``.
     :returns: True for a cell whose field owns it (``ops_ownership_<well>``
         and, when :func:`_ph_uses_cross_field_table`, the cross-field
         ownership table; every cell when no ownership was decided) and that
@@ -12763,15 +12767,19 @@ def _ph_owned_cells(destination: str, well: str, cells, settings,
     copies = unlisted_cells = cut_cells = 0
     from .well_relocation import resolve_well_path
 
+    chosen = (None if sites is None
+              else [("site", "in", sorted({int(s) for s in sites}))])
     path = resolve_well_path(destination, well, _ph_ownership_path(destination, well))
     if os.path.isfile(path):
-        table = pd.read_parquet(path, columns=["site", "label", "owned"])
+        table = pd.read_parquet(path, columns=["site", "label", "owned"],
+                                filters=chosen)
         flags = {(int(s), int(l)): bool(o) for s, l, o in
                  zip(table["site"], table["label"], table["owned"])}
         owned &= np.array([flags.get(key, False) for key in keys], bool)
     if _ph_uses_cross_field_table(settings):
         owner, unlisted = _ph_listed_owners(
-            _ph_cross_field_owners(destination, well), [well] * len(cells),
+            _ph_cross_field_owners(destination, well, sites=sites),
+            [well] * len(cells),
             cells["site"], cells["label"])
         unlisted_cells = int((owned & unlisted).sum())
         owned &= ~unlisted
@@ -12782,7 +12790,8 @@ def _ph_owned_cells(destination: str, well: str, cells, settings,
     path = resolve_well_path(destination, well, _ph_maskpass_path(destination, well))
     if os.path.isfile(path):
         edges = pd.read_parquet(path, columns=["site", "label",
-                                               "touches_field_edge"])
+                                               "touches_field_edge"],
+                                filters=chosen)
         cut = pd.Series(_ph_touches_edge(edges["touches_field_edge"]),
                         index=pd.MultiIndex.from_arrays(
                             [edges["site"].astype(int),
@@ -16898,35 +16907,91 @@ def _ph_cell_parts(destination: str, well: str) -> List[str]:
     return [main] + ([rescued] if os.path.isfile(rescued) else [])
 
 
+def _ph_site_row_groups(reader, sites: Optional[Sequence[int]]) -> List[int]:
+    """The row groups of a cell part that can hold a cell of ``sites`` (item 1187e).
+
+    Decided from the ``site`` column statistics in the Parquet footer, so no
+    row is read: a row group whose ``site`` range holds none of ``sites`` is
+    left out. Every row group is kept when ``sites`` is None or a row group
+    has no statistics.
+
+    :param reader: an open :class:`pyarrow.parquet.ParquetFile`.
+    :param sites: the fields wanted, or None.
+    :returns: the row-group indices, in order.
+    """
+    import bisect
+
+    groups = list(range(reader.num_row_groups))
+    if sites is None:
+        return groups
+    meta = reader.metadata
+    leaves = [meta.schema.column(i).path for i in range(meta.num_columns)]
+    if "site" not in leaves:
+        return groups
+    leaf = leaves.index("site")
+    wanted = sorted(int(s) for s in sites)
+    kept = []
+    for group in groups:
+        stats = meta.row_group(group).column(leaf).statistics
+        if stats is None or not stats.has_min_max:
+            kept.append(group)
+            continue
+        at = bisect.bisect_left(wanted, int(stats.min))
+        if at < len(wanted) and wanted[at] <= int(stats.max):
+            kept.append(group)
+    return kept
+
+
 def _ph_iter_cell_parts(paths: Sequence[str], columns: Sequence[str],
-                        chunk_rows: int = 262144):
+                        chunk_rows: int = 262144,
+                        sites: Optional[Sequence[int]] = None):
     """Some columns of a well's cell parts, a chunk of rows at a time (item 1139i).
 
     Each part is decoded one row group at a time with only the columns asked
     for, so a caller that keeps only some rows (the clipped-rescue tool) never
-    holds a whole part.
+    holds a whole part. With ``sites`` (item 1187e) only the rows of those
+    fields are given, and a row group whose ``site`` statistics hold none of
+    them is not read at all (:func:`_ph_site_row_groups`); the rows keep
+    their order.
 
     :param paths: the cell parts, in reading order.
     :param columns: the column names wanted; a part without one is skipped
         for it.
     :param chunk_rows: rows decoded per chunk.
+    :param sites: the fields wanted; None gives every row.
     :returns: a generator of frames, in reading order (a part without any
         wanted column gives a frame of its row count with no columns).
+    :raises ValueError: when ``sites`` is given and a part has no ``site``.
     """
     import pandas as pd
+    import pyarrow as pa
+    import pyarrow.compute as pc
     import pyarrow.parquet as pq
 
     for path in paths:
         reader = pq.ParquetFile(path)
         names = set(reader.schema_arrow.names)
         present = [c for c in dict.fromkeys(columns) if c in names]
-        if not present:
+        if sites is not None and "site" not in names:
+            raise ValueError(f"{path} has no site column to choose fields by")
+        if not present and sites is None:
             yield pd.DataFrame(index=pd.RangeIndex(reader.metadata.num_rows))
             continue
+        read = present + (["site"] if sites is not None and "site" not in present else [])
+        wanted = None if sites is None else sorted({int(s) for s in sites})
         seen = False
-        for group in range(reader.num_row_groups):
-            table = reader.read_row_group(group, columns=present)
+        for group in _ph_site_row_groups(reader, wanted):
+            table = reader.read_row_group(group, columns=read)
+            if wanted is not None:
+                table = table.filter(pc.is_in(table.column("site"), value_set=pa.array(
+                    wanted, type=table.schema.field("site").type)))
+                table = table.select(present)
             for start in range(0, max(table.num_rows, 1), int(chunk_rows)):
+                if not present:
+                    if table.num_rows:
+                        seen = True
+                        yield pd.DataFrame(index=pd.RangeIndex(table.num_rows))
+                    break
                 seen = True
                 yield table.slice(start, int(chunk_rows)).to_pandas()
             del table
@@ -16934,16 +16999,19 @@ def _ph_iter_cell_parts(paths: Sequence[str], columns: Sequence[str],
             yield reader.schema_arrow.empty_table().select(present).to_pandas()
 
 
-def _ph_read_cell_parts(paths: Sequence[str], columns: Sequence[str]):
+def _ph_read_cell_parts(paths: Sequence[str], columns: Sequence[str],
+                        sites: Optional[Sequence[int]] = None):
     """Some columns of a well's cell parts, stacked (a part without one gives NaN).
 
     Each part is read a row group at a time with only the columns asked for
     (:func:`_ph_iter_cell_parts`), so the columns left out of a whole-well
-    table are never brought into memory.
+    table are never brought into memory; with ``sites`` only the rows of
+    those fields, and only the row groups that can hold them, are read
+    (item 1187e).
     """
     import pandas as pd
 
-    frames = list(_ph_iter_cell_parts(paths, columns))
+    frames = list(_ph_iter_cell_parts(paths, columns, sites=sites))
     if len(frames) == 1:
         return frames[0]
     return pd.concat(frames, ignore_index=True)
@@ -18716,8 +18784,12 @@ def _ph_listed_owners(owners, wells, sites, labels):
     return values.astype(bool), unlisted
 
 
-def _ph_cross_field_owners(destination: str, well: str):
-    """The well ownership table, or None when ph_ownership has not run."""
+def _ph_cross_field_owners(destination: str, well: str,
+                           sites: Optional[Sequence[int]] = None):
+    """The well ownership table, or None when ph_ownership has not run.
+
+    With ``sites`` only the rows of those fields are read (item 1187e).
+    """
     import pandas as pd
 
     from .well_relocation import resolve_well_path
@@ -18725,9 +18797,12 @@ def _ph_cross_field_owners(destination: str, well: str):
     path = resolve_well_path(destination, well, _ph_cross_field_path(destination, well))
     if not os.path.isfile(path):
         return None
+    chosen = (None if sites is None
+              else [("site", "in", sorted({int(s) for s in sites}))])
     return pd.read_parquet(path, columns=["well", "site", "label",
                                           "component", "area", "is_owner",
-                                          "owner_field", "owner_label"])
+                                          "owner_field", "owner_label"],
+                           filters=chosen)
 
 
 def _ph_cross_field_filter(cells, destination: str, wells: Sequence[str],
