@@ -1395,6 +1395,11 @@ def test_all_extra_is_exactly_the_union_of_what_it_aggregates():
     ``cluster`` is its short name and must list the same packages
     (``test_cluster_extra_is_the_cluster_search_extra``).
 
+    ``yaml`` joined it with item 1187d: pyyaml reads YAML settings files
+    through ``spacr <command> --settings run.yaml``. It runs as pure Python
+    (its libyaml speed-up is optional) and has wheels on every platform, so
+    it constrains nothing.
+
     ``attribution`` is deliberately NOT aggregated, and that is the
     interesting entry. torchcam declares ``numpy<2.0.0``; no numpy satisfying
     that has a cp313 wheel; so putting it in ``all`` would make
@@ -1407,7 +1412,8 @@ def test_all_extra_is_exactly_the_union_of_what_it_aggregates():
     assert "all" in extras, "the `all` extra disappeared"
     aggregated = ("qt", "fractal", "tutorial", "trackastra", "ultrack",
                   "boosting", "plaque", "czi", "nd2", "lif", "zernike",
-                  "btrack", "anndata", "tem", "clustering", "cluster_search", "cluster")
+                  "btrack", "anndata", "tem", "clustering", "cluster_search", "cluster",
+                  "yaml")
     expected = set()
     for name in aggregated:
         assert name in extras, f"`all` claims to aggregate {name!r}, which is gone"
