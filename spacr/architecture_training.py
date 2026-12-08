@@ -1359,11 +1359,35 @@ def _batches(paths: Sequence[str], columns: Sequence[str], rows: int):
         yield from handle.iter_batches(batch_size=int(rows), columns=list(columns), use_threads=False)
 
 
-def _float32_block(batch: Any, columns: Sequence[str]) -> np.ndarray:
-    """``columns`` of an Arrow batch as one float32 block, infinite values written as NaN."""
+#: What the export does with a finite value float32 cannot hold (item 1193f): ``'nan'`` writes it
+#: as NaN, as an infinite value is, and reports it; ``'refuse'`` stops the export.
+OUT_OF_RANGE_RULES: Tuple[str, ...] = ("nan", "refuse")
+
+_FLOAT32_MAX = float(np.finfo(np.float32).max)
+
+
+def _float32_block(batch: Any, columns: Sequence[str],
+                   out_of_range: Optional[Dict[str, Dict[str, Any]]] = None) -> np.ndarray:
+    """``columns`` of an Arrow batch as one float32 block, infinite values written as NaN.
+
+    A finite value beyond the float32 range (a float64 column) would become
+    infinite in the cast (numpy's "overflow encountered in cast"); it is
+    written as NaN instead and counted in ``out_of_range``
+    (``{column: {"count", "max_abs"}}``, item 1193f), never cast silently.
+    """
     block = np.empty((batch.num_rows, len(columns)), np.float32)
     for j, name in enumerate(columns):
-        block[:, j] = batch.column(name).to_numpy(zero_copy_only=False)
+        values = batch.column(name).to_numpy(zero_copy_only=False)
+        if values.dtype.kind == "f" and values.dtype.itemsize > 4:
+            with np.errstate(invalid="ignore"):
+                big = np.isfinite(values) & (np.abs(values) > _FLOAT32_MAX)
+            if big.any():
+                if out_of_range is not None:
+                    entry = out_of_range.setdefault(name, {"count": 0, "max_abs": 0.0})
+                    entry["count"] += int(big.sum())
+                    entry["max_abs"] = max(entry["max_abs"], float(np.abs(values[big]).max()))
+                values = np.where(big, np.nan, values)
+        block[:, j] = values
     block[~np.isfinite(block)] = np.nan
     return block
 
@@ -1399,12 +1423,14 @@ def _joined_positions(paths: Sequence[str], cell_keys: np.ndarray,
 
 
 def _fill_columns(raw: np.ndarray, paths: Sequence[str], columns: Sequence[str], at_columns: Sequence[int],
-                  target: Optional[np.ndarray], rows: int) -> None:
+                  target: Optional[np.ndarray], rows: int,
+                  out_of_range: Optional[Dict[str, Dict[str, Any]]] = None) -> None:
     """Write ``columns`` of a table into ``raw`` at ``at_columns``, a block of rows at a time.
 
     With ``target`` None the table's rows are the cell rows in order; else
     row ``i`` goes to cell row ``target[i]`` (left out when -1), and a cell
-    no row reaches gets NaN.
+    no row reaches gets NaN. Values float32 cannot hold are counted in
+    ``out_of_range`` (:func:`_float32_block`).
     """
     if not columns:
         return
@@ -1412,7 +1438,7 @@ def _fill_columns(raw: np.ndarray, paths: Sequence[str], columns: Sequence[str],
     at = 0
     covered = None if target is None else np.zeros(raw.shape[0], bool)
     for batch in _batches(paths, columns, rows):
-        block = _float32_block(batch, columns)
+        block = _float32_block(batch, columns, out_of_range)
         if target is None:
             raw[np.ix_(np.arange(at, at + len(block)), cols)] = block
         else:
@@ -1564,7 +1590,8 @@ def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str,
                          field_width: Optional[int] = None, cell_universe: str = "all_owned",
                          row_block: int = 65536,
                          crop_cut: Optional[Mapping[str, Any]] = None,
-                         joined_parts: Optional[Mapping[str, Sequence[Any]]] = None) -> Dict[str, Any]:
+                         joined_parts: Optional[Mapping[str, Sequence[Any]]] = None,
+                         out_of_range: str = "nan") -> Dict[str, Any]:
     """Write the training files of one well (``proposals/1193_data_spec.md``), streaming the cell table.
 
     1. The candidate features are :func:`spacr.ops_tvn.store_feature_columns`
@@ -1581,6 +1608,12 @@ def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str,
        ``object_key`` (:func:`_joined_positions`; a cell without a row gets
        NaN, counted in ``manifest["joined_tables"]``), and its centroid and
        focus columns (``nucleus_centroid_y``) join the position columns.
+       A finite value float32 cannot hold (beyond about 3.4e38, from a
+       float64 column) is never cast to an infinite value: by
+       ``out_of_range`` it is written as NaN, as an infinite value is, and
+       reported per column (count, largest absolute value) in
+       ``manifest["out_of_float32_range"]`` and the log, or the export
+       refuses (item 1193f).
     3. :func:`spacr.ops_tvn.clean_cell_features` (rule ``'s13c'``, missing
        share below 0.05, median fill, constant columns dropped) runs over
        ALL rows. It reads only the feature matrix: no gene, guide or control
@@ -1611,8 +1644,11 @@ def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str,
         rows on ``object_key`` (``nucleus``, ``cytoplasm``); None reads the
         cell parts alone (a per-cell table that already holds every
         compartment, such as the genotyped-only fallback).
+    :param out_of_range: ``'nan'`` (the default) or ``'refuse'``, for values
+        beyond the float32 range (:data:`OUT_OF_RANGE_RULES`).
     :returns: the manifest.
-    :raises ValueError: when no feature column is found, ``site``/``label`` are missing without
+    :raises ValueError: for an unknown ``out_of_range``, a value beyond the float32 range under
+        ``'refuse'``, when no feature column is found, ``site``/``label`` are missing without
         ``object_key``, or a joined table or the cell table lacks ``object_key`` (or the cell table holds one twice).
     """
     import pyarrow as pa
@@ -1620,6 +1656,10 @@ def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str,
     from . import ops_tvn
     from .tabular import write_parquet_batches
 
+    if out_of_range not in OUT_OF_RANGE_RULES:
+        raise ValueError(f"export_training_well: out_of_range must be one of {OUT_OF_RANGE_RULES}; "
+                         f"got {out_of_range!r}")
+    overflow: Dict[str, Dict[str, Any]] = {}
     parts = [os.fspath(p) for p in cell_parts]
     tables = {"cell": parts}
     tables.update({str(t): [os.fspath(p) for p in ps] for t, ps in (joined_parts or {}).items() if ps})
@@ -1684,10 +1724,19 @@ def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str,
             if table != "cell":
                 target, joins[table] = _joined_positions(info["paths"], meta["object_key"].to_numpy(), row_block)
                 joins[table].update(features=len(cols), position_columns=info["place"])
-            _fill_columns(raw, info["paths"], cols, [column_of[c] for c in cols], target, row_block)
+            _fill_columns(raw, info["paths"], cols, [column_of[c] for c in cols], target, row_block,
+                          out_of_range=overflow)
             if target is not None and info["place"]:
                 _join_place_columns(meta, info["paths"], info["place"], target, row_block)
         raw.flush()
+        if overflow:
+            said = ", ".join(f"{c} ({v['count']} values, largest {v['max_abs']:.3g})"
+                             for c, v in overflow.items())
+            if out_of_range == "refuse":
+                raise ValueError(f"export_training_well: values beyond the float32 range (largest "
+                                 f"{_FLOAT32_MAX:.3g}) in {said}; the training file stores float32")
+            logger.warning("export %s %s: values beyond the float32 range written as NaN: %s",
+                           plate, well, said)
         cleaned, record = ops_tvn.clean_cell_features([raw], columns=features, rule="s13c",
                                                       max_nan=ops_tvn.CLEAN_MAX_NAN,
                                                       out_dir=os.path.join(scratch, "clean"),
@@ -1741,6 +1790,8 @@ def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str,
                 "excluded_identity_features": len(excluded), "identity_columns": identity,
                 "feature_candidates_per_table": {t: len(i["candidates"]) for t, i in per_table.items()},
                 "joined_tables": joins,
+                "out_of_range": out_of_range,
+                "out_of_float32_range": overflow,
                 "clean": {"function": "spacr.ops_tvn.clean_cell_features", "rule": "s13c",
                           "max_nan": ops_tvn.CLEAN_MAX_NAN, "label_free": True},
                 "field_height": field_height, "field_width": field_width,

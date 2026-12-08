@@ -47,6 +47,9 @@ def main(argv=None):
     parser.add_argument("--memory-gb", type=float, default=8.0, help="the clean budget in GB")
     parser.add_argument("--cell-table", default=None,
                         help="read this Parquet cell table instead of the store's cell table (genotyped only)")
+    parser.add_argument("--out-of-range", choices=("nan", "refuse"), default="nan",
+                        help="a value beyond the float32 range: write it as NaN and report it (default), "
+                             "or refuse the export")
     parser.add_argument("--field-height", type=int, default=None, help="phenotype field height in pixels")
     parser.add_argument("--field-width", type=int, default=None, help="phenotype field width in pixels")
     args = parser.parse_args(argv)
@@ -101,10 +104,14 @@ def main(argv=None):
     manifest = export_training_well(parts, args.out, plate=plate, well=args.well, scratch_dir=args.scratch,
                                     crop_index=crop_index, memory_gb=args.memory_gb,
                                     field_height=args.field_height, field_width=args.field_width,
-                                    cell_universe=universe, crop_cut=cut, joined_parts=joined)
+                                    cell_universe=universe, crop_cut=cut, joined_parts=joined,
+                                    out_of_range=args.out_of_range)
     print(f"{plate} {args.well}: {manifest['cells']} cells ({universe}), {manifest['features_kept']} of "
           f"{manifest['feature_candidates']} feature columns kept, {manifest['crop_rows']} crop rows, "
           f"unjoined features {manifest['unjoined_features']}, unjoined crops {manifest['unjoined_crops']}")
+    for column, found in manifest["out_of_float32_range"].items():
+        print(f"{column}: {found['count']} values beyond the float32 range (largest {found['max_abs']:.3g}) "
+              f"written as NaN", file=sys.stderr)
     return 0
 
 

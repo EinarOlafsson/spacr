@@ -296,6 +296,31 @@ def test_export_join_counts_missing_and_repeated_rows(tmp_path):
     assert first["cytoplasm_area"] == pytest.approx(float(np.median(cyto["cytoplasm_area"])), rel=1e-5)
 
 
+def test_export_reports_values_beyond_float32_instead_of_casting_them_to_inf(tmp_path):
+    """Item 1193f: no overflow in the cast; the value is NaN (then the median), reported by column."""
+    import warnings
+
+    cells = _cells(200, seed=2, labels="absent")
+    cells["cell_huge"] = np.where(np.arange(200) % 50 == 0, 3e39, np.arange(200, dtype=np.float64))
+    cells.loc[7, "cell_huge"] = -5e40
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        out = _export(tmp_path, cells)
+    manifest = json.load(open(os.path.join(out, "manifest.json")))
+    assert manifest["out_of_float32_range"] == {"cell_huge": {"count": 5, "max_abs": 5e40}}
+    assert manifest["out_of_range"] == "nan"
+    frame = pd.read_parquet(os.path.join(out, "train", "features.parquet"))
+    assert np.isfinite(frame["cell_huge"]).all() and frame["cell_huge"].abs().max() < 300
+    part = _write(cells, tmp_path / "refuse_cells.parquet")
+    with pytest.raises(ValueError, match=r"cell_huge \(5 values, largest 5e\+40\)"):
+        re1193.export_training_well([part], tmp_path / "refused", plate="P", well="A2",
+                                    scratch_dir=tmp_path / "rs", memory_gb=0.5, row_block=64,
+                                    out_of_range="refuse")
+    with pytest.raises(ValueError, match="out_of_range"):
+        re1193.export_training_well([part], tmp_path / "x", plate="P", well="A2", scratch_dir=tmp_path / "xs",
+                                    out_of_range="clip")
+
+
 def test_export_reads_in_batches(tmp_path, monkeypatch):
     """The cell table is read row block by row block, never as a whole table."""
     import pyarrow.parquet as pq

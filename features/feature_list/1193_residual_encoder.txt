@@ -132,3 +132,33 @@ Tests: tests/test_residual_encoder_1193.py: a three-compartment per-cell table s
   key are counted, the first row wins and the gap takes the column median.
   tests/test_export_crop_cut_1193c.py: the tool on the real run fixture reports candidates from
   all three tables.
+
+--------------------------------------------------------------------------------
+1193f  NO SILENT FLOAT32 OVERFLOW IN THE EXPORT
+--------------------------------------------------------------------------------
+
+Status:    done (built 2026-12-08 on branch ws-1193d; not pushed). P1: the Home A2 export printed
+           "RuntimeWarning: overflow encountered in cast" at architecture_training.py:1513.
+Requested: 2026-12-08 (coordinator).
+
+Found: line 1513 of nightly 82b0322a63 is the cast of each Arrow feature column into the float32
+  block (block[:, j] = batch.column(name).to_numpy(...)). The overflow is float64 -> float32, not
+  float16: float16 and float32 store columns always fit float32; the store holds a few float64
+  columns (cell_zernike_0, nucleus_zernike_0 on LaC024A). A finite value beyond about 3.4e38
+  became inf and then NaN (the inf -> NaN rule) with only numpy's warning.
+
+Built: spacr/architecture_training.py _float32_block (the one cast, used by _fill_columns) writes a
+  finite value beyond the float32 range as NaN BEFORE the cast and counts it per column (count,
+  largest absolute value). export_training_well(..., out_of_range="nan"|"refuse")
+  (OUT_OF_RANGE_RULES): "nan" (default) logs a warning and records
+  manifest["out_of_float32_range"] = {column: {count, max_abs}}; "refuse" raises naming them.
+  tools/export_1193_training_well.py --out-of-range {nan,refuse} and prints each column.
+  Spec (section 3): the training file stays float32 (no float16: the features exceed 65,504);
+  NaN equals the profile path's result for the value (cast to inf, nonfinite_to_nan); clipping is
+  not offered because the s13c float32 SD of a column holding 3.4e38 is infinite, which would
+  drop the whole column.
+
+Tests: tests/test_residual_encoder_1193.py: a float64 column with 3e39 and -5e40: no RuntimeWarning
+  (warnings raised as errors), manifest {"cell_huge": {"count": 5, "max_abs": 5e40}}, the written
+  column is finite (median-filled); out_of_range="refuse" raises naming column, count and largest
+  value; an unknown rule raises.

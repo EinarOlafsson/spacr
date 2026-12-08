@@ -108,6 +108,24 @@ columns. On the WS LaC024A A1 store (same four-channel panel as plate B,
 `ws-seam-run/f243`) the three tables give 921 + 933 + 883 = 2,737
 candidates, none an identity column; the A2 export should show the same
 2,737 before the clean (`feature_candidates_per_table` in `manifest.json`).
+**float32, and values it cannot hold (item 1193f).** The training file
+stores the features as float32 (the table above). The store keeps most
+feature columns as float16 and a few as float32 or float64 (on the LaC024A
+store `cell_zernike_0` and `nucleus_zernike_0` are float64), and every float16
+or float32 value fits float32, so float32 is kept: no float16 in the
+training file, whose range (65,504) the features exceed. A finite float64
+value beyond the float32 range (about 3.4e38) used to become an infinite
+value in the cast (numpy "RuntimeWarning: overflow encountered in cast", the
+warning of the Home A2 run) and then NaN, without a word. It is now written
+as NaN directly, the profile path's result for it
+(`stream_store_wells` casts to float32 and `nonfinite_to_nan` makes the
+infinite value NaN), and reported: `manifest.json`
+`out_of_float32_range` gives the column, the count and the largest absolute
+value, and the export logs and prints them. With `--out-of-range refuse`
+(`out_of_range="refuse"`) the export stops instead, naming them. Clipping to
+the float32 maximum is not offered: the s13c clean takes the SD of a column
+in float32, which a value at the float32 maximum makes infinite, so the
+whole column would be dropped.
 `--cell-table` (the genotyped-only fallback) already holds every
 compartment and is read alone. Minus any identity column (section 5), they
 go through **`spacr.ops_tvn.clean_cell_features(values, columns=...,
