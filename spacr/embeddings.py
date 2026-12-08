@@ -3558,12 +3558,14 @@ def _spacr_vit_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.ndarray
 _CVE_FILE_ARGS = ("arch", "arch_from", "transform", "transform_from", "scales")
 
 #: Architecture keys of :class:`spacr.channel_models.SpacrChannelViT`, with the spellings a saved
-#: config may use. ``vit_size`` is the constructor's ``size``.
+#: config may use. ``vit_size`` is the constructor's ``size``. The gene-class trainer's config
+#: spells them ``vit_img``, ``vit_patch`` and ``vit_size``; its ``size`` is the input size in
+#: pixels, never the ViT size (see :data:`_CVE_ARCH_RECORDED`).
 _CVE_ARCH_KEYS: Dict[str, Tuple[str, ...]] = {
     "stains": ("stains",),
-    "img": ("img", "img_size"),
-    "patch": ("patch", "patch_size"),
-    "vit_size": ("vit_size", "size"),
+    "img": ("img", "img_size", "vit_img"),
+    "patch": ("patch", "patch_size", "vit_patch"),
+    "vit_size": ("vit_size",),
     "dim": ("dim",),
     "depth": ("depth",),
     "heads": ("heads",),
@@ -3574,6 +3576,10 @@ _CVE_ARCH_KEYS: Dict[str, Tuple[str, ...]] = {
     "bag_of_channels": ("bag_of_channels",),
     "eval_channel_subset": ("eval_channel_subset",),
 }
+
+#: Config key recorded in the load info but not read as architecture: the trainer's input size in
+#: pixels (the crops are resized to it). When the architecture gives ``img`` the two must be equal.
+_CVE_ARCH_RECORDED = "size"
 
 #: Transform keys, with the spellings a saved transform may use; any other key is refused.
 _CVE_TRANSFORM_KEYS: Dict[str, Tuple[str, ...]] = {
@@ -3776,31 +3782,46 @@ def _cve_merge(sources: Sequence[Tuple[str, Mapping[str, Any]]]) -> Dict[str, An
     return merged
 
 
-def _cve_architecture(kind: str, config: Any, path: str,
-                      args: Mapping[str, str]) -> Tuple[Dict[str, Any], List[str]]:
+def _cve_architecture(kind: str, config: Any, path: str, args: Mapping[str, str]
+                      ) -> Tuple[Dict[str, Any], List[str], Dict[str, Dict[str, Any]]]:
     """The SpacrChannelViT architecture: the checkpoint's own config, ``arch=``, ``arch_from=`` and
     architecture keys in the prefix, which must agree. Never inferred from tensor shapes.
 
-    :returns: ``(arch, sources)``.
+    A source's ``size`` (:data:`_CVE_ARCH_RECORDED`, the trainer's input size in pixels) is
+    recorded, not read as architecture; it must be an integer equal to the architecture's ``img``.
+
+    :returns: ``(arch, sources, recorded)``: ``recorded`` maps each source to its recorded keys.
     :raises EmbeddingError: when an encoder-only checkpoint is given no architecture, sources
-        disagree, or the required keys are missing.
+        disagree, the required keys are missing, or a recorded ``size`` is not ``img``.
     """
     sources: List[Tuple[str, Mapping[str, Any]]] = []
+    recorded: Dict[str, Dict[str, Any]] = {}
+
+    def add(mapping: Mapping[str, Any], source: str, name: str) -> None:
+        """Read one saved architecture mapping and record its input ``size``."""
+        sources.append((source, _cve_keys(mapping, _CVE_ARCH_KEYS, name)))
+        if _CVE_ARCH_RECORDED in mapping:
+            value = mapping[_CVE_ARCH_RECORDED]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or value != int(value):
+                raise _cve_error(
+                    f"{source} gives size = {value!r}; size is the trainer's input size in pixels "
+                    "(an integer), the ViT size is vit_size")
+            recorded[source] = {_CVE_ARCH_RECORDED: int(value)}
+
     if kind == "classifier" and config is not None:
-        sources.append((f"the config of {path}", _cve_keys(config, _CVE_ARCH_KEYS, path)))
+        add(config, f"the config of {path}", path)
     if "arch" in args:
         found = _cve_json_file(args["arch"], args.get("arch_sha256"), "architecture file")
         if not isinstance(found, Mapping):
             raise _cve_error(f"the architecture file {args['arch']} is not a JSON object")
-        sources.append((args["arch"], _cve_keys(found, _CVE_ARCH_KEYS, args["arch"])))
+        add(found, args["arch"], args["arch"])
     if "arch_from" in args:
         other, _ = _cve_torch_file(args["arch_from"], args.get("arch_from_sha256"),
                                    "architecture checkpoint")
         if not isinstance(other, Mapping) or not isinstance(other.get("config"), Mapping):
             raise _cve_error(f"arch_from={args['arch_from']} holds no 'config' to read the "
                              "architecture from")
-        sources.append((f"the config of {args['arch_from']}",
-                        _cve_keys(other["config"], _CVE_ARCH_KEYS, args["arch_from"])))
+        add(other["config"], f"the config of {args['arch_from']}", args["arch_from"])
     given = {k: _cve_value(k, v) for k, v in args.items() if k in _CVE_ARCH_KEYS}
     if given:
         sources.append(("the prefix arguments", given))
@@ -3818,12 +3839,20 @@ def _cve_architecture(kind: str, config: Any, path: str,
         raise _cve_error(
             f"the architecture of {path} lacks {', '.join(missing)} (vit_size, or all of dim, "
             f"depth and heads); sources read: {', '.join(s for s, _ in sources)}"
-            + (f"; its config holds {keys}" if keys else ""))
+            + (f"; its config holds {keys}" if keys else "")
+            + ("; a config's size is the trainer's input size and is not read as img"
+               if recorded and "img" in missing else ""))
+    for source, keys in recorded.items():
+        if keys[_CVE_ARCH_RECORDED] != arch["img"]:
+            raise _cve_error(
+                f"{source} gives size {keys[_CVE_ARCH_RECORDED]} (the input size in pixels) but "
+                f"the architecture's img is {arch['img']}; refusing an encoder that would read "
+                "crops of another size than it was trained on")
     from .channel_models import VIT_SIZES
 
     if "vit_size" in arch and arch["vit_size"] not in VIT_SIZES:
         raise _cve_error(f"vit_size {arch['vit_size']!r} is not one of {sorted(VIT_SIZES)}")
-    return arch, [s for s, _ in sources]
+    return arch, [s for s, _ in sources], recorded
 
 
 def _cve_scales_file(found: Any, stains: Sequence[str], path: str,
@@ -4028,7 +4057,8 @@ def load_channel_vit_encoder(backbone: str) -> Tuple[Any, Dict[str, Any]]:
 
     :param backbone: ``"spacr_channel_vit_enc:<path>[#key=value&...]"``.
     :returns: ``(encoder, info)``: the encoder on the CPU in eval mode, and a record with
-        ``path``, ``kind``, ``sha256`` (when pinned), ``arch``, ``arch_sources``, ``transform``
+        ``path``, ``kind``, ``sha256`` (when pinned), ``arch``, ``arch_sources``,
+        ``arch_recorded`` (each source's input ``size``, checked equal to ``img``), ``transform``
         (what is applied), ``transform_sources``, ``transform_recorded`` (keys accepted but not
         applied, per source), ``scales_file`` (the transform's own path and md5),
         ``scales_override`` (the ``scales=`` path, sha256 and md5), ``dropped`` (head keys)
@@ -4040,7 +4070,7 @@ def load_channel_vit_encoder(backbone: str) -> Tuple[Any, Dict[str, Any]]:
     path, args = _cve_parts(backbone)
     saved, digest = _cve_torch_file(path, args.get("sha256"), "checkpoint")
     kind, state, config, own_transform = _cve_split(saved, path)
-    arch, arch_sources = _cve_architecture(kind, config, path, args)
+    arch, arch_sources, arch_recorded = _cve_architecture(kind, config, path, args)
     transform, transform_sources, stains, record = _cve_transform(
         own_transform, path, args, arch.get("stains"))
     arch = {**arch, "stains": tuple(stains)}
@@ -4071,7 +4101,7 @@ def load_channel_vit_encoder(backbone: str) -> Tuple[Any, Dict[str, Any]]:
             f"input but the encoder's pooled output is {encoder.num_features}-d")
     encoder.eval()
     info = {"path": path, "kind": kind, "sha256": digest, "arch": arch,
-            "arch_sources": arch_sources, "transform": transform,
+            "arch_sources": arch_sources, "arch_recorded": arch_recorded, "transform": transform,
             "transform_sources": transform_sources, "transform_recorded": record["recorded"],
             "scales_file": record.get("scales_file"),
             "scales_override": record.get("scales_override"), "dropped": dropped,
@@ -4089,7 +4119,11 @@ def _channel_vit_enc_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.n
       config: ``arch=<arch.json>``; ``arch_from=<model.pt>`` (that checkpoint's ``config``); or
       the keys ``stains=a,b,c&img=&patch=&vit_size=&dim=&depth=&heads=&drop_path=&always_keep=
       &channel_dropout=&head_dropout=&bag_of_channels=&eval_channel_subset=``. Sources must agree;
-      none at all for a bare state dict is refused, and the shapes are only used to verify.
+      none at all for a bare state dict is refused, and the shapes are only used to verify. A
+      saved config may spell img, patch and vit_size as ``img_size``/``vit_img``,
+      ``patch_size``/``vit_patch`` and ``vit_size`` (the gene-class trainer's spellings); its
+      ``size`` is the input size in pixels, recorded in ``arch_recorded`` and refused unless it
+      equals img.
     * Transform, the checkpoint's own for a classifier: ``transform=<json>``,
       ``transform_from=<model.pt>``, ``scales=<scales.json>`` (a list, ``{"scales": [...]}`` or
       one value per stain) and ``clip=lo,hi&mean=..&std=..``. Applied per channel as

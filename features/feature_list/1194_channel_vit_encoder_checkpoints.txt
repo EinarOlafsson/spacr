@@ -62,3 +62,25 @@ ACCEPTANCE (Home, paper, after landing)
   V1_model_for_architecture.pt and the same scales=), then
   python tools/compare_embeddings_1194.py ref.npy ours.npy; pass = every row cosine >= 0.9999,
   max |diff| about 0.
+
+1194b (P1, 2026-12-08, WS, branch ws-1194b): THE TRAINER'S CONFIG SPELLINGS
+  Home acceptance refused V1, V1s and PT: "V1/model.pt gives vit_size two values: ['96',
+  'small']". The real V1 ckpt['config'] is {'size': 96, 'arch': 'spacr_channel_vit',
+  'vit_size': 'small', 'vit_img': 96, 'vit_patch': 12}; _CVE_ARCH_KEYS read "size" as a
+  spelling of vit_size and did not know vit_img / vit_patch.
+  Writer: spaCR's gene-class trainer (spacr/gene_class_images.py image_fold_config, cfg 'size' =
+  train_input_size, the input size in px the crops are resized to; its transform 'size' is the
+  same value, crop_px separate). The E2 bench adds vit_size / vit_img / vit_patch beside it.
+  Fix (spacr/embeddings.py):
+    - img spellings img, img_size, vit_img; patch spellings patch, patch_size, vit_patch;
+      vit_size spelled only vit_size.
+    - A config's "size" (_CVE_ARCH_RECORDED) is recorded, never read as architecture (not an
+      alias of img): it must be an integer and equal the resolved img, else refused.
+      info["arch_recorded"] = {source: {"size": 96}}. With no img given, the "lacks img" refusal
+      says size is not read as img.
+    - The transform-dict "size" path (resize target) is unchanged.
+  Commands for acceptance are unchanged.
+  Tests: tests/test_channel_vit_enc_1194b.py (6): the exact real config on a real vit_size small
+    classifier (96 px, patch 12, CPU); the PT case (encoder.pt + arch=config.json + arch_from=V1
+    + transform_from=V1, and config.json alone); size != img, size 'small' and vit_img vs img_size
+    conflicts refused; size alone not read as img.
