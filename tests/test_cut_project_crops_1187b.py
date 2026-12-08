@@ -11,6 +11,9 @@ import pytest
 
 from spacr import crops as crops_module
 from spacr import resource_log
+from tests import test_cut_project_crops_1187 as _base
+
+models = _base.models
 
 
 def test_the_per_worker_estimate_is_one_and_a_half_times_the_measured_peak():
@@ -28,7 +31,7 @@ def test_a_small_field_gets_the_measured_estimate_and_a_large_one_more(tmp_path,
     assert crops_module._ph_crops_worker_bytes(small, 4) == 12000 * 12000 * 4 * 5 * 4
 
 
-def test_the_cutter_guards_its_workers_with_the_measured_estimate(tmp_path, monkeypatch):
+def test_the_cutter_guards_its_workers_with_the_measured_estimate(tmp_path, monkeypatch, models):
     """cut_project_crops hands the guard the per-worker bytes with multiplier 1 (no second factor).
 
     The modules are looked up in ``sys.modules`` at call time, so a suite test
