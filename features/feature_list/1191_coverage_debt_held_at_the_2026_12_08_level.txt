@@ -1,0 +1,77 @@
+================================================================================
+COVERAGE DEBT: 34 MODULES BELOW THE 90% FLOOR, HELD AT THEIR 2026-12-08 LEVEL
+================================================================================
+
+Lifecycle: new
+Status:    open. Baseline reset built 2026-12-08 on branch ws-covreset (not pushed).
+Requested: 2026-12-08 (maintainer + spacr master approved the reset). CI run 48050945694 on nightly
+           8e5edc562b: every test job passed and all 12 coverage shards were complete (1 lost worker
+           recovered); only "Coverage / every module at 90% and none loses coverage" (and the release
+           gate that depends on it) failed, on accumulated coverage debt: 74 modules failed the
+           ratchet against the 2026-10-19 baseline (562 modules), 34 of them below the 90% floor.
+Owner:     WS "spacr work"
+
+--------------------------------------------------------------------------------
+WHAT WAS DONE
+--------------------------------------------------------------------------------
+
+tools/coverage_baseline.json regenerated with the gate tool's own write mode:
+  python tools/verify_module_coverage.py --reset-baseline \
+      --commit 8e5edc562beb12fd02e1bf51b8eb1576d7b4e883 --reason "Item 1191 ..." \
+      (measurement: coverage.json of run 48050945694, --shard-integrity on the 12 shard records)
+The baseline now holds all 761 shipped modules (406 at 100%, 355 with gaps) at their measured counts,
+so a module may not lose anything it has today (1-point CI tolerance as before).
+
+STILL OPEN: the 90% floor is not lifted by a baseline entry, only by tools/coverage_floor_exemptions.txt
+(documented there for modules that genuinely CANNOT reach the floor). With the new baseline alone the
+gate still exits 1 on exactly the 34 floor violations below and on nothing else. Either these modules
+get tests to 90%, or the maintainer decides to list them in coverage_floor_exemptions.txt as debt
+(a trial file doing that passes the gate, exit 0).
+
+--------------------------------------------------------------------------------
+MODULES BELOW 90%, WORST FIRST (statement-and-branch coverage, uncovered statements, uncovered branches)
+--------------------------------------------------------------------------------
+
+   1. spacr/ops_live.py                       49.30 %   483 statements  (167 branches)
+   2. spacr/annotation_audit.py               66.06 %   134 statements  (88 branches)
+   3. spacr/ops_auto_genotype.py              68.98 %   125 statements  (54 branches)
+   4. spacr/_mask_tracing.py                  77.60 %    32 statements  (11 branches)
+   5. spacr/run_dashboard/tls.py              77.78 %    11 statements  (5 branches)
+   6. spacr/run_dashboard/session.py          80.41 %    22 statements  (7 branches)
+   7. spacr/ops_cycles.py                     82.06 %    62 statements  (13 branches)
+   8. spacr/qt/screens/batch.py               82.59 %   103 statements  (53 branches)
+   9. spacr/qt/job_queue.py                   82.65 %   102 statements  (54 branches)
+  10. spacr/run_dashboard/service.py          82.82 %    29 statements  (21 branches)
+  11. spacr/cli_store.py                      83.29 %    31 statements  (29 branches)
+  12. spacr/ome_zarr_convert.py               83.84 %   177 statements  (157 branches)
+  13. spacr/store_browse.py                   84.51 %    60 statements  (32 branches)
+  14. spacr/ops_decode_qc_panels.py           84.71 %    66 statements  (41 branches)
+  15. spacr/run_dashboard/tunnel.py           85.09 %    18 statements  (6 branches)
+  16. spacr/ops_feature_info.py               85.39 %    44 statements  (34 branches)
+  17. spacr/qt/point_annotator.py             86.05 %    26 statements  (21 branches)
+  18. spacr/qt/widgets/ops_live_preview.py    86.43 %   190 statements  (92 branches)
+  19. spacr/run_dashboard/manager.py          86.50 %    23 statements  (9 branches)
+  20. spacr/cli_migrate.py                    86.96 %     3 statements  (3 branches)
+  21. spacr/run_dashboard/config.py           87.18 %     8 statements  (2 branches)
+  22. spacr/run_dashboard/server.py           87.58 %    56 statements  (22 branches)
+  23. spacr/qt/voyager3_panel.py              87.69 %    46 statements  (20 branches)
+  24. spacr/cluster_search.py                 87.93 %   127 statements  (76 branches)
+  25. spacr/measurement_store.py              88.07 %    99 statements  (62 branches)
+  26. spacr/cli_run.py                        88.16 %    23 statements  (13 branches)
+  27. spacr/project_migrate.py                88.79 %    25 statements  (28 branches)
+  28. spacr/ops_cluster_search.py             89.05 %    33 statements  (28 branches)
+  29. spacr/run_dashboard/netif.py            89.09 %     5 statements  (1 branches)
+  30. spacr/_mask_batches.py                  89.12 %    75 statements  (39 branches)
+  31. spacr/ops_stitch.py                     89.12 %    15 statements  (6 branches)
+  32. spacr/run_dashboard/figures.py          89.47 %     7 statements  (3 branches)
+  33. spacr/stitch_core.py                    89.47 %    36 statements  (22 branches)
+  34. spacr/ops_cell_cycle.py                 89.71 %    75 statements  (76 branches)
+
+  Total: 34 modules, 2371 uncovered statements.
+
+--------------------------------------------------------------------------------
+DONE WHEN
+--------------------------------------------------------------------------------
+
+Every module above is at 90% or better (then remove any debt exemption and run --update-baseline),
+and the coverage job is green on nightly.

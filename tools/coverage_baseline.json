@@ -1,6 +1,6 @@
 {
   "about": "Written only by tools/verify_module_coverage.py. Do not edit: the checksum covers every other key and the gate refuses a file it did not write. Tighten with --update-baseline --reason; regenerate deliberately with --reset-baseline --reason (see the tool's docstring).",
-  "checksum": "sha256:0d85f28adfeb4e62f9c0be609228d80a531b116bac0163d3249449bfd86cfc83",
+  "checksum": "sha256:5323d0107fa51cd773eb521af575ff196a48d41ac7187feb14ea52af5dbae55c",
   "history": [
     {
       "commit": "b740c741dbf1a1154d60aa08722897bb304d03eb",
@@ -54,3940 +54,5341 @@
       "reason": "item 127: the deprecated regression_search shim was removed in 1.5.1.5",
       "retired": "spacr/regression_search.py",
       "written_at": "2026-10-19T17:22:46Z"
+    },
+    {
+      "commit": "8e5edc562beb12fd02e1bf51b8eb1576d7b4e883",
+      "coverage_timestamp": "2026-12-08T14:10:27.014565",
+      "coverage_version": "7.18.0",
+      "mode": "reset",
+      "reason": "Item 1191 coverage-debt reset (maintainer + master approved 2026-12-08): CI run 48050945694 on nightly 8e5edc562b, every test job green and all 12 coverage shards complete; only the ratchet failed on accumulated debt. Modules below 90% are held at their current level so the gate blocks only new losses.",
+      "written_at": "2026-12-08T14:19:16Z"
     }
   ],
   "modules": {
     "spacr/__init__.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/__main__.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/_gc.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/_gpu_governor.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 3,
+      "uncovered_statements": 10
+    },
+    "spacr/_lineage_measurements.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/_lineage_trees.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 9,
+      "uncovered_statements": 7
+    },
+    "spacr/_mask_array_batches.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 3,
+      "uncovered_statements": 5
+    },
+    "spacr/_mask_batches.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 39,
+      "uncovered_statements": 75
+    },
+    "spacr/_mask_tracing.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 11,
+      "uncovered_statements": 32
+    },
+    "spacr/_mask_workers.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 37,
+      "uncovered_statements": 45
+    },
+    "spacr/_merge_pairs.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 10,
+      "uncovered_statements": 10
+    },
+    "spacr/_merged_names.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/_outlier_criteria.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/_parascape.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 6,
+      "uncovered_statements": 13
+    },
+    "spacr/_segmentation_backends.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 103,
+      "uncovered_statements": 194
+    },
+    "spacr/_stream_selection.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/_v1_v2_bridge.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/_version.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/accelerator.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 18,
-      "uncovered_statements": 51
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/active_learning.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 3,
-      "uncovered_statements": 7
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 27,
+      "uncovered_statements": 63
     },
     "spacr/agreement.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 3
     },
     "spacr/align.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 13,
+      "uncovered_statements": 18
     },
     "spacr/anndata_export/__init__.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/annotation.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/annotation_audit.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 88,
+      "uncovered_statements": 134
     },
     "spacr/annotation_dataset.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 6,
+      "uncovered_statements": 26
     },
     "spacr/annotation_power.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/annotation_umap_qc.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/annotation_validation.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/api.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/architecture_training.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 30,
+      "uncovered_statements": 39
     },
     "spacr/artifacts.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/assay_panels.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 12,
+      "uncovered_statements": 15
+    },
+    "spacr/assay_report.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 5,
+      "uncovered_statements": 4
     },
     "spacr/attribution.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/attribution_columns.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/barcode_search.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
-      "uncovered_statements": 1
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/baseline.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/batch.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 39,
+      "uncovered_statements": 55
     },
     "spacr/batch_correction.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 3,
+      "uncovered_statements": 3
     },
     "spacr/benchmark.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/bystanders.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 2,
       "uncovered_statements": 2
     },
     "spacr/cancellation.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/cell_montage.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/chaining.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/channel_models.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 11,
+      "uncovered_statements": 7
+    },
+    "spacr/channel_sorting.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 26,
+      "uncovered_statements": 25
     },
     "spacr/checkpoint.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/classification_pixels.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 18,
+      "uncovered_statements": 21
     },
     "spacr/classifier_evaluation.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
       "uncovered_statements": 0
     },
     "spacr/classifier_quality.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/classify.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/classify_classes.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/cli.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 4
     },
     "spacr/cli_database.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/cli_download.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 9,
-      "uncovered_statements": 13
+      "uncovered_statements": 15
     },
     "spacr/cli_leakage.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/cli_make_masks.py": {
       "excluded_lines": 0,
-      "pragma_no_cover": 2,
-      "since": "2026-09-15T11:54:08Z",
+      "pragma_no_cover": 1,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 4,
+      "uncovered_statements": 12
+    },
+    "spacr/cli_migrate.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 3,
-      "uncovered_statements": 7
+      "uncovered_statements": 3
     },
     "spacr/cli_plugins.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/cli_remote.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/cli_repro.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 3
+    },
+    "spacr/cli_run.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 13,
+      "uncovered_statements": 23
+    },
+    "spacr/cli_store.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 29,
+      "uncovered_statements": 31
     },
     "spacr/cli_workspace.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/cluster_search.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 76,
+      "uncovered_statements": 127
     },
     "spacr/column_groups.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/columns.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/condition_annotations.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 23,
+      "uncovered_statements": 50
     },
     "spacr/confusion.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/control_names.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/convert.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
       "uncovered_statements": 0
     },
     "spacr/core.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 12,
+      "uncovered_statements": 7
     },
     "spacr/counting.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/cpa_classifiers.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 1
+    },
+    "spacr/cpg_cropped.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 5,
+      "uncovered_statements": 4
+    },
+    "spacr/cpg_full.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 2
+    },
+    "spacr/cpg_measure.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 6,
+      "uncovered_statements": 5
     },
     "spacr/crashreport.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 3,
+      "uncovered_statements": 5
+    },
+    "spacr/crop_loader.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 14,
+      "uncovered_statements": 28
     },
     "spacr/crop_source.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/crop_store.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 108,
+      "uncovered_statements": 137
     },
     "spacr/crops.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 4,
-      "uncovered_statements": 1
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 31,
+      "uncovered_statements": 54
     },
     "spacr/curation.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 1,
       "uncovered_statements": 1
     },
     "spacr/curation_queue.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 25,
-      "uncovered_statements": 37
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 24,
+      "uncovered_statements": 34
     },
     "spacr/custom_features.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/data_manager.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/database_concurrency.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
       "uncovered_statements": 0
     },
     "spacr/database_schema.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/deep_spacr.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 3,
+      "uncovered_statements": 3
     },
     "spacr/dependent_join.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/derived_tables.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/diameter.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/division_analysis.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 18,
+      "uncovered_statements": 9
+    },
+    "spacr/division_prediction.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 19,
+      "uncovered_statements": 11
     },
     "spacr/doctor.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 3,
-      "uncovered_statements": 3
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/drop_classification.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 6,
+      "uncovered_statements": 10
+    },
+    "spacr/embedding_profiles.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 19,
+      "uncovered_statements": 22
     },
     "spacr/embeddings.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 23,
-      "uncovered_statements": 48
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 32,
+      "uncovered_statements": 38
     },
     "spacr/errors.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/example_archives.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/example_data.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
-      "uncovered_statements": 1
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/example_data_manifest.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/external_masks.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 6,
+      "uncovered_statements": 4
     },
     "spacr/feature_dict.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/figure_font.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 7,
+      "uncovered_statements": 7
     },
     "spacr/figure_sink.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/figure_style.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/figures/__init__.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "uncovered_statements": 1
     },
     "spacr/figures/bundle.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 26,
+      "uncovered_statements": 22
     },
     "spacr/figures/distributions.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/figures/fast_render.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/figures/headless.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/figures/panels.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/figures/plates.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "uncovered_statements": 2
     },
     "spacr/figures/scene.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 11,
+      "uncovered_statements": 9
     },
     "spacr/figures/sheet.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 4
     },
     "spacr/figures/spread.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/figures/stats.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/figures/style.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 153,
+      "uncovered_statements": 160
     },
     "spacr/figures/summary.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/filters.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/fit_resources.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/flowview/__init__.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/flowview/_classify_stages.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/flowview/classify_blueprint.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/flowview/collector.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/flowview/events.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/flowview/export.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/flowview/feeder.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
-      "uncovered_statements": 2
+      "uncovered_statements": 0
     },
     "spacr/flowview/items.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/flowview/layout.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/flowview/model.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/flowview/panel.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 6,
       "uncovered_statements": 19
     },
     "spacr/flowview/theme.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/flowview/thumbs.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/flowview/trace.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/folder_consolidation.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 4
     },
     "spacr/foreign.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
       "uncovered_statements": 0
     },
     "spacr/fraction_calibration.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/frame_handoff.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
-      "uncovered_statements": 2
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/gate_library.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/gene_class_images.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 21,
+      "uncovered_statements": 40
+    },
+    "spacr/gene_classes.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 19,
+      "uncovered_statements": 8
     },
     "spacr/gene_facts.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/gene_function.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 29,
+      "uncovered_statements": 24
+    },
+    "spacr/gene_graph.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 54,
+      "uncovered_statements": 48
+    },
+    "spacr/gene_knowledge.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 28,
+      "uncovered_statements": 13
     },
     "spacr/gene_measurement_compare.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 35,
+      "uncovered_statements": 47
     },
     "spacr/gene_measurement_sweep.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/gene_tile.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/gpu_admission.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 0
+    },
+    "spacr/gpu_determinism.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 1
     },
     "spacr/gpu_reduce.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/graph_types.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 1,
       "uncovered_statements": 1
     },
     "spacr/group_lasso.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/guide_attribution.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 2,
       "uncovered_statements": 2
     },
     "spacr/guide_concordance.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/guide_permutation.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/hit_attribution.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/hit_investigation.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/hits.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/host_pathogen.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 15,
+      "uncovered_statements": 9
+    },
+    "spacr/host_pathogen_example.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 3,
+      "uncovered_statements": 8
+    },
+    "spacr/host_pathogen_preview.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 5,
+      "uncovered_statements": 4
     },
     "spacr/hyperparam.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/illumination.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 39,
+      "uncovered_statements": 45
     },
     "spacr/image_colors.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/image_import.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 14,
-      "uncovered_statements": 22
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 13,
+      "uncovered_statements": 20
+    },
+    "spacr/image_quality.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 20,
+      "uncovered_statements": 17
     },
     "spacr/image_stitch.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/image_store.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 85,
+      "uncovered_statements": 118
+    },
+    "spacr/import_examples.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/import_plan.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/infection.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 14,
-      "uncovered_statements": 24
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 7,
+      "uncovered_statements": 14
+    },
+    "spacr/inference_augmentation.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/install_cleanup.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 164,
+      "uncovered_statements": 376
     },
     "spacr/install_profile.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/intensity_rescale.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/io.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 2,
-      "uncovered_statements": 2
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 63,
+      "uncovered_statements": 86
     },
     "spacr/layers.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/lineage.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/localisation.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/logger.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/logging_util.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/macro.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/mask_io.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/measure.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 9,
-      "uncovered_statements": 6
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 157,
+      "uncovered_statements": 168
     },
     "spacr/measure_hooks.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/measurement_scan.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/measurement_schema.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/measurement_store.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 62,
+      "uncovered_statements": 99
     },
     "spacr/merge_tables.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 6,
+      "uncovered_statements": 8
     },
     "spacr/metadata_resolution.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/metal_cellpose.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/methods_export.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/mixed_gpu.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/ml.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 21,
+      "uncovered_statements": 32
+    },
+    "spacr/moa_benchmark.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 5,
+      "uncovered_statements": 2
+    },
+    "spacr/model_cards.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/model_check.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/model_compare.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/model_zoo.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
-      "uncovered_statements": 4
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 7,
+      "uncovered_statements": 5
+    },
+    "spacr/mps_reduce.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 12
     },
     "spacr/multi_database.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 5,
+      "uncovered_statements": 10
     },
     "spacr/multiple_testing.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/napari_bridge.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/nonparametric_fits.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/normalization.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/notebook_export.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/object.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 13,
+      "uncovered_statements": 30
+    },
+    "spacr/object_classifier.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 18,
+      "uncovered_statements": 18
     },
     "spacr/object_distances.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/object_roles.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/object_settings_table.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/ome_zarr.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 38,
+      "uncovered_statements": 38
+    },
+    "spacr/ome_zarr_convert.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 157,
+      "uncovered_statements": 177
+    },
+    "spacr/ome_zarr_registration.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "uncovered_statements": 2
     },
     "spacr/omero.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/openmp_guard.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 1,
       "uncovered_statements": 4
     },
     "spacr/ops_accel.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 17,
-      "uncovered_statements": 30
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/ops_auto_genotype.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 54,
+      "uncovered_statements": 125
+    },
+    "spacr/ops_cell_cycle.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 76,
+      "uncovered_statements": 75
+    },
+    "spacr/ops_cluster_search.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 28,
+      "uncovered_statements": 33
+    },
+    "spacr/ops_clusters.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 46,
+      "uncovered_statements": 47
     },
     "spacr/ops_compose.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 6,
-      "uncovered_statements": 5
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 0
     },
     "spacr/ops_cycles.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
-      "uncovered_statements": 1
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 13,
+      "uncovered_statements": 62
+    },
+    "spacr/ops_decode.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 95,
+      "uncovered_statements": 127
+    },
+    "spacr/ops_decode_qc_panels.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 41,
+      "uncovered_statements": 66
+    },
+    "spacr/ops_engine.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 468,
+      "uncovered_statements": 580
+    },
+    "spacr/ops_feature_info.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 34,
+      "uncovered_statements": 44
+    },
+    "spacr/ops_field_cache.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 5
+    },
+    "spacr/ops_field_store.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 9,
+      "uncovered_statements": 14
+    },
+    "spacr/ops_flatfield.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 16,
+      "uncovered_statements": 13
+    },
+    "spacr/ops_grid_search.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 15,
+      "uncovered_statements": 21
+    },
+    "spacr/ops_image_umap.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 11,
+      "uncovered_statements": 6
+    },
+    "spacr/ops_insitu.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 19,
+      "uncovered_statements": 24
+    },
+    "spacr/ops_large_sites.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 23,
+      "uncovered_statements": 14
     },
     "spacr/ops_layout.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/ops_live.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 167,
+      "uncovered_statements": 483
+    },
+    "spacr/ops_maxproj.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 9,
+      "uncovered_statements": 8
     },
     "spacr/ops_merge.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 6,
-      "uncovered_statements": 6
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 27,
+      "uncovered_statements": 23
+    },
+    "spacr/ops_mitotic.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 19,
+      "uncovered_statements": 22
+    },
+    "spacr/ops_modules.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 3
     },
     "spacr/ops_objects.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 2,
-      "uncovered_statements": 2
+      "uncovered_statements": 1
     },
     "spacr/ops_phenotype.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 15,
-      "uncovered_statements": 18
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 12,
+      "uncovered_statements": 8
+    },
+    "spacr/ops_prefix.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 78,
+      "uncovered_statements": 90
+    },
+    "spacr/ops_reference.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 4,
+      "uncovered_statements": 7
     },
     "spacr/ops_register.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 2,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 8,
-      "uncovered_statements": 19
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 5,
+      "uncovered_statements": 12
+    },
+    "spacr/ops_run_infra.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 42,
+      "uncovered_statements": 45
     },
     "spacr/ops_sample.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 5,
-      "uncovered_statements": 3
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 11,
+      "uncovered_statements": 12
     },
     "spacr/ops_sbs.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 10,
-      "uncovered_statements": 14
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 19,
+      "uncovered_statements": 18
+    },
+    "spacr/ops_scoring.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 18,
+      "uncovered_statements": 6
     },
     "spacr/ops_settings.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/ops_solve.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 2,
       "uncovered_statements": 1
     },
     "spacr/ops_stitch.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 6,
-      "uncovered_statements": 6
+      "uncovered_statements": 15
     },
     "spacr/ops_store.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 5,
-      "uncovered_statements": 14
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 13,
+      "uncovered_statements": 17
+    },
+    "spacr/ops_tvn.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 72,
+      "uncovered_statements": 88
     },
     "spacr/organelle_types.py": {
       "excluded_lines": 0,
-      "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 4,
-      "uncovered_statements": 8
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 2
+    },
+    "spacr/original_filenames.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/outlier_filter.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/parameter_sweep.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/permutation_qc.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/picture_settings.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 5,
+      "uncovered_statements": 8
     },
     "spacr/pipeline_graph.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/pipeline_v2.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 4,
+      "uncovered_statements": 3
     },
     "spacr/plaque.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/plaque_growth.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 3
+    },
+    "spacr/plaque_papers.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 67,
+      "uncovered_statements": 91
     },
     "spacr/plate_measurements.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 30,
+      "uncovered_statements": 28
     },
     "spacr/plate_qc.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "uncovered_statements": 1
     },
     "spacr/plot.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 24,
+      "uncovered_statements": 26
     },
     "spacr/plugins.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/png_list.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/point_annotation.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 4,
+      "uncovered_statements": 6
+    },
+    "spacr/point_ownership.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
       "uncovered_statements": 0
     },
     "spacr/point_patterns.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 3,
       "uncovered_statements": 2
+    },
+    "spacr/point_spread.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 13,
+      "uncovered_statements": 9
     },
     "spacr/portable_paths.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/ports.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 3
     },
     "spacr/power_model.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/power_ops.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 49,
+      "uncovered_statements": 49
     },
     "spacr/power_simulate.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/predictions.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 6,
+      "uncovered_statements": 6
     },
     "spacr/profiler.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/progress_parse.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/project_migrate.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 28,
+      "uncovered_statements": 25
     },
     "spacr/projects.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/psf_measurement.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 0
+    },
+    "spacr/psf_pipeline.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 89,
+      "uncovered_statements": 97
+    },
+    "spacr/public_datasets.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 6,
+      "uncovered_statements": 3
+    },
+    "spacr/published_reference.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 4,
+      "uncovered_statements": 2
     },
     "spacr/qc_quarantine.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/__init__.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 5,
+      "uncovered_statements": 10
     },
     "spacr/qt/__main__.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/_layout_policy.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
-      "uncovered_statements": 5
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/_magnifier_drag.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/qt/ai/__init__.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/ai/cli_install.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 1
     },
     "spacr/qt/ai/github_auth.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/ai/issue_preview.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 11,
-      "uncovered_statements": 31
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 1
     },
     "spacr/qt/ai/issue_report.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/ai/keys.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/ai/manuscript.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/ai/prompts.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/ai/providers.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 3,
+      "uncovered_statements": 4
+    },
+    "spacr/qt/ai/pty_sign_in.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 3,
+      "uncovered_statements": 6
     },
     "spacr/qt/ai/settings.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/ai/worker.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/annotate_engine.py": {
       "excluded_lines": 0,
-      "pragma_no_cover": 2,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 5,
+      "uncovered_statements": 5
     },
     "spacr/qt/app.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 56,
-      "uncovered_statements": 139
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 53,
+      "uncovered_statements": 103
     },
     "spacr/qt/app_catalog.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/ask_for_the_path.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/assay_examples.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 3,
+      "uncovered_statements": 2
     },
     "spacr/qt/bridge.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 2
     },
     "spacr/qt/button_roles.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/chaining.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 3,
-      "uncovered_statements": 9
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 7
     },
     "spacr/qt/command_palette.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
-      "uncovered_statements": 1
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/qt/comparison_grid.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/counting_tool.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/cpu_modes.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/crash_recovery.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/crop_thumbs.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 3
     },
     "spacr/qt/curation_tool.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/detect_chain.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 10,
+      "uncovered_statements": 16
     },
     "spacr/qt/dialogs.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "uncovered_statements": 3
     },
     "spacr/qt/dnd.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 19,
-      "uncovered_statements": 56
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 13,
+      "uncovered_statements": 47
     },
     "spacr/qt/dnd_handlers.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 13,
-      "uncovered_statements": 43
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 6,
+      "uncovered_statements": 27
     },
     "spacr/qt/first_run.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/folder_metadata.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/fractal_defaults.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/gc_policy.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 3,
-      "uncovered_statements": 12
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/qt/gil_priority.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/gui_scale.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 20,
+      "uncovered_statements": 63
+    },
+    "spacr/qt/help_api_index.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/help_index.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 2
+    },
+    "spacr/qt/help_search.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 5
     },
     "spacr/qt/hf_download.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 35,
-      "uncovered_statements": 149
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 6,
+      "uncovered_statements": 25
     },
     "spacr/qt/hidpi.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
-      "uncovered_statements": 2
+      "uncovered_statements": 0
     },
     "spacr/qt/i18n.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
-      "uncovered_statements": 5
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/qt/i18n_catalogs/__init__.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/i18n_catalogs/de.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/i18n_catalogs/en.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/i18n_catalogs/es.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/i18n_catalogs/fr.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/i18n_catalogs/hi.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/i18n_catalogs/is.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/i18n_catalogs/ko.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/i18n_catalogs/pt.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/i18n_catalogs/sv.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/i18n_catalogs/zh_CN.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/i18n_module_summaries.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/i18n_module_summaries_asia.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/i18n_module_summaries_other.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/i18n_module_summaries_west.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/iconset.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 1,
       "uncovered_statements": 0
     },
     "spacr/qt/imagery.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/import_demo.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/ingest_preview.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/install_consent.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/job_queue.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 54,
+      "uncovered_statements": 102
     },
     "spacr/qt/job_runner.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/laptop_mode.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/layer_viewer.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/linked_selection.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/live_zoom.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 11,
-      "uncovered_statements": 25
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 8,
+      "uncovered_statements": 15
     },
     "spacr/qt/logging_util.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/make_masks_datasets.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 2
+    },
+    "spacr/qt/make_masks_demo.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 4,
+      "uncovered_statements": 11
     },
     "spacr/qt/mask_engine.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 11,
-      "uncovered_statements": 11
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 12,
+      "uncovered_statements": 8
+    },
+    "spacr/qt/mask_thumbnail_quality.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/qt/maturity.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/memory_budget.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/menus.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 2,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/model_install.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 13,
+      "uncovered_statements": 11
     },
     "spacr/qt/module_hints.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 5,
-      "uncovered_statements": 12
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/qt/multi_format.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/night_themes.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/notify.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/ops_stitch_demo.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 5
+    },
+    "spacr/qt/organelle_modes.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/organisms.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/ortho_view.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/parascape.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 7,
+      "uncovered_statements": 9
     },
     "spacr/qt/path_probe.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 1,
       "uncovered_statements": 2
     },
     "spacr/qt/plate_queue.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 2,
-      "uncovered_statements": 5
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/point_annotator.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 21,
+      "uncovered_statements": 26
     },
     "spacr/qt/preferences.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 25,
-      "uncovered_statements": 89
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 23,
+      "uncovered_statements": 94
+    },
+    "spacr/qt/preferences_navigation.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/qt/prefs.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/prerun.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 4,
-      "uncovered_statements": 4
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 3,
+      "uncovered_statements": 2
     },
     "spacr/qt/preview_registry.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/recipes.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/regex_detect.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/regex_editor.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 1,
       "uncovered_statements": 1
+    },
+    "spacr/qt/resonance.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 8,
+      "uncovered_statements": 19
     },
     "spacr/qt/resource_cleanup.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 2,
-      "uncovered_statements": 10
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 1
     },
     "spacr/qt/roi_tool.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/run_progress.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 3,
+      "uncovered_statements": 3
     },
     "spacr/qt/safespacr.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/__init__.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/activation.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/agreement.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 1,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/align.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/annotate.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 77,
-      "uncovered_statements": 219
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 128,
+      "uncovered_statements": 307
     },
     "spacr/qt/screens/app_screen.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 3,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 64,
-      "uncovered_statements": 113
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 69,
+      "uncovered_statements": 112
     },
     "spacr/qt/screens/batch.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 53,
+      "uncovered_statements": 103
     },
     "spacr/qt/screens/classifier_evaluation.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/classify.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/control_chart.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/convert.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 5,
+      "uncovered_statements": 16
     },
     "spacr/qt/screens/curate.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/data_manager.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 3,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
       "uncovered_statements": 8
     },
     "spacr/qt/screens/db_browser.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 2,
-      "uncovered_statements": 1
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 31,
+      "uncovered_statements": 50
     },
     "spacr/qt/screens/distributed_jobs.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/dose_response.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/embeddings.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
-      "uncovered_statements": 9
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/qt/screens/experiment_design.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/feature_explorer.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/foreign.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 2,
       "uncovered_statements": 1
     },
     "spacr/qt/screens/gate_editor.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/graph_builder.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 3,
-      "uncovered_statements": 2
+      "uncovered_statements": 1
     },
     "spacr/qt/screens/hit_list.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/hyperparam.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/image_import.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 28,
-      "uncovered_statements": 64
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 15,
+      "uncovered_statements": 21
     },
     "spacr/qt/screens/image_scatter.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/image_umap.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/investigate_hit.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/lineage.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/make_masks.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 28,
-      "uncovered_statements": 59
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 25,
+      "uncovered_statements": 29
     },
     "spacr/qt/screens/map_barcodes.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 59,
-      "uncovered_statements": 99
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 54,
+      "uncovered_statements": 78
     },
     "spacr/qt/screens/mask.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 9,
-      "uncovered_statements": 16
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 1
     },
     "spacr/qt/screens/measure.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/screens/measure_inputs.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 7,
+      "uncovered_statements": 13
     },
     "spacr/qt/screens/methods_export.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/model_compare.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 1,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/model_explanation.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/model_zoo.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
-      "uncovered_statements": 2
+      "uncovered_statements": 0
+    },
+    "spacr/qt/screens/organism_screen.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 12,
+      "uncovered_statements": 7
     },
     "spacr/qt/screens/outliers.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 2,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/parameter_sweep.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/pca.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/pipeline_graph.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/plate_view.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
-      "uncovered_statements": 1
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/qt/screens/power.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 14,
+      "uncovered_statements": 47
     },
     "spacr/qt/screens/profiler.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/project_browser.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/qc_dashboard.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 3,
-      "uncovered_statements": 2
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 1
     },
     "spacr/qt/screens/queue.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/regression.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 6,
-      "uncovered_statements": 19
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 7
     },
     "spacr/qt/screens/report.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/run_compare.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/run_history.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 18,
-      "uncovered_statements": 42
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 6,
+      "uncovered_statements": 5
     },
     "spacr/qt/screens/setting_api_targets.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/settings_flow_index.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/settings_model.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 61,
-      "uncovered_statements": 137
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 62,
+      "uncovered_statements": 119
     },
     "spacr/qt/screens/tabulate.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/train_cellpose.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/train_compare.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 2,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/trellis.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screens/volcano.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/screensaver.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/secondary_masks.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/settings_diff.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/settings_pack.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
-      "uncovered_statements": 11
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/qt/settings_search.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 2
     },
     "spacr/qt/setup_screen.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/shortcuts.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 2,
-      "uncovered_statements": 1
+      "uncovered_statements": 0
     },
     "spacr/qt/shutdown.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/sound.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 30,
+      "uncovered_statements": 46
+    },
+    "spacr/qt/sound_preferences.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 5,
+      "uncovered_statements": 10
+    },
+    "spacr/qt/sound_synth.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 12,
+      "uncovered_statements": 12
     },
     "spacr/qt/space.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/spaceout.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/stall_watch.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 6,
-      "uncovered_statements": 15
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 4,
+      "uncovered_statements": 2
     },
     "spacr/qt/startup_benchmark.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
-      "uncovered_statements": 1
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/qt/synthetic.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/terms.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 2,
-      "uncovered_statements": 5
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 1
     },
     "spacr/qt/terms_i18n/__init__.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/theme.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 4,
-      "uncovered_statements": 21
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 2
     },
     "spacr/qt/thread_guard.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/timing.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/tooltip_policy.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 2,
-      "uncovered_statements": 2
+      "uncovered_statements": 8
     },
     "spacr/qt/tutorial/__init__.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/tutorial/__main__.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/tutorials.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
-      "uncovered_statements": 4
+      "uncovered_statements": 2
     },
     "spacr/qt/verbose_logger.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
-      "uncovered_statements": 3
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/voyager3_panel.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 20,
+      "uncovered_statements": 46
     },
     "spacr/qt/walkthrough.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/wand_rescue.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 1,
       "uncovered_statements": 1
     },
     "spacr/qt/widget_cleanup.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/__init__.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/activity_spinner.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/aggregation_rules.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/ai_chat_panel.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/ai_toggle_label.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/ambient.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
-      "uncovered_statements": 1
+      "uncovered_statements": 0
     },
     "spacr/qt/widgets/animation_zoom.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/annotation_strategy_panel.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/annotation_umap_tab.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/api_help_label.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 4,
       "uncovered_statements": 4
     },
     "spacr/qt/widgets/availability_panel.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/barcode_regex.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/calibration_preview.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/card.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/cell_montage_view.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 2,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/channel_mapping.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/channel_picker.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/channel_sort_dialog.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 1
     },
     "spacr/qt/widgets/class_editor.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 1,
       "uncovered_statements": 1
+    },
+    "spacr/qt/widgets/collapse_arrow.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/qt/widgets/collapsible_section.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/collapsible_splitter.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 21,
+      "uncovered_statements": 26
     },
     "spacr/qt/widgets/colour_picker.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/column_aligned_row.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 11,
-      "uncovered_statements": 16
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 6,
+      "uncovered_statements": 6
     },
     "spacr/qt/widgets/column_picker.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 3,
       "uncovered_statements": 2
     },
+    "spacr/qt/widgets/condition_annotation_dialog.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 51,
+      "uncovered_statements": 76
+    },
     "spacr/qt/widgets/console_panel.py": {
       "excluded_lines": 0,
-      "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 2,
-      "uncovered_statements": 2
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 0
     },
     "spacr/qt/widgets/control_chart.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/cursor_policy.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 3
+    },
+    "spacr/qt/widgets/cursor_zoom.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 1
     },
     "spacr/qt/widgets/data_filter_panel.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/database_set.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 6,
-      "uncovered_statements": 11
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 5,
+      "uncovered_statements": 10
+    },
+    "spacr/qt/widgets/derived_table_source.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/qt/widgets/divider.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/division_panel.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/dna_rain.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/dna_rain_settings.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/dock.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 1,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/dose_response.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 19,
-      "uncovered_statements": 18
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 4,
+      "uncovered_statements": 0
     },
     "spacr/qt/widgets/dot_link.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/drawer.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 6,
-      "uncovered_statements": 8
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 5,
+      "uncovered_statements": 7
     },
     "spacr/qt/widgets/eliding.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/empty_state.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/external_mask_inputs.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/fast_plots.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 4,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 2,
-      "uncovered_statements": 3
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 23,
+      "uncovered_statements": 25
     },
     "spacr/qt/widgets/feature_dictionary.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 1,
       "uncovered_statements": 5
     },
     "spacr/qt/widgets/feature_explorer.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 1
     },
     "spacr/qt/widgets/feature_rank.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/field_fade.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/figure_grid.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/figure_grid_view.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/figure_queue.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 7,
-      "uncovered_statements": 18
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 14,
+      "uncovered_statements": 25
     },
     "spacr/qt/widgets/figure_settings.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 1
     },
     "spacr/qt/widgets/file_list.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 5,
-      "uncovered_statements": 9
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 1
     },
     "spacr/qt/widgets/flash.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/flow.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 3,
-      "uncovered_statements": 3
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/qt/widgets/fold_strip.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 14,
-      "uncovered_statements": 20
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/qt/widgets/foldable.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/folding_summary.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 1,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/formula.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/formula_editor.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/fractal_cascade.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/fractal_mandelbrot.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/fractal_orbit_gpu.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/fractal_regions.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/fractal_space.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/fractal_travel.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 2,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 11,
-      "uncovered_statements": 19
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 3,
+      "uncovered_statements": 18
     },
     "spacr/qt/widgets/gate_canvas.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/gate_console.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/gate_editor.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/gate_search_panel.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/gate_settings.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/gate_spec.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/gene_panel.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 1,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/gene_tile.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/glass.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/graph_builder.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 3,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 5,
+      "uncovered_statements": 8
     },
     "spacr/qt/widgets/graph_spec.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/grouped_plot.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 5,
+      "uncovered_statements": 1
     },
     "spacr/qt/widgets/height_grip.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 11,
-      "uncovered_statements": 34
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 6
     },
     "spacr/qt/widgets/hint_bar.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/home.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 30,
-      "uncovered_statements": 71
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 27,
+      "uncovered_statements": 24
+    },
+    "spacr/qt/widgets/host_pathogen_preview.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 12,
+      "uncovered_statements": 9
     },
     "spacr/qt/widgets/hover_tooltip.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/image_ruler.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 4,
+      "uncovered_statements": 7
     },
     "spacr/qt/widgets/import_workbench.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 2,
-      "uncovered_statements": 8
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/qt/widgets/info_link.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/live_preview.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 32,
-      "uncovered_statements": 56
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 33,
+      "uncovered_statements": 43
     },
     "spacr/qt/widgets/loading_screen.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/make_masks_help.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/mask_comparison.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 4,
+      "uncovered_statements": 3
+    },
+    "spacr/qt/widgets/measure_input_table.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 9,
+      "uncovered_statements": 10
     },
     "spacr/qt/widgets/measure_preview.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 4,
-      "uncovered_statements": 5
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 0
     },
     "spacr/qt/widgets/measurement_compare_dialog.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
-      "uncovered_statements": 3
+      "uncovered_statements": 0
     },
     "spacr/qt/widgets/measurement_scan_panel.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 2,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/measurements_example.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/merge_tables_dialog.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 11,
       "uncovered_statements": 11
     },
     "spacr/qt/widgets/metadata_mapper.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/metadata_table.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/model_card_viewer.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/model_share.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 17,
+      "uncovered_statements": 22
+    },
+    "spacr/qt/widgets/model_share_dialog.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 3
     },
     "spacr/qt/widgets/model_zoo_picker.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 13,
-      "uncovered_statements": 37
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 10,
+      "uncovered_statements": 29
     },
     "spacr/qt/widgets/module_hint_bar.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 5,
-      "uncovered_statements": 7
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 0
     },
     "spacr/qt/widgets/motility_preview.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 11,
       "uncovered_statements": 25
     },
     "spacr/qt/widgets/object_grid_binding.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 9,
-      "uncovered_statements": 15
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/qt/widgets/object_settings_grid.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 33,
-      "uncovered_statements": 64
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 20,
+      "uncovered_statements": 37
+    },
+    "spacr/qt/widgets/ops_grid_search_panel.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 7,
+      "uncovered_statements": 14
+    },
+    "spacr/qt/widgets/ops_live_preview.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 92,
+      "uncovered_statements": 190
+    },
+    "spacr/qt/widgets/organism_diagram.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 13,
+      "uncovered_statements": 14
+    },
+    "spacr/qt/widgets/organize_for_measure.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 77,
+      "uncovered_statements": 118
     },
     "spacr/qt/widgets/outlier_model.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 1,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/pca_model.py": {
       "excluded_lines": 0,
-      "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 11,
-      "uncovered_statements": 14
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 8,
+      "uncovered_statements": 10
     },
     "spacr/qt/widgets/pca_view.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 6,
-      "uncovered_statements": 4
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 12,
+      "uncovered_statements": 6
     },
     "spacr/qt/widgets/percentile_pair.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/picture_export.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 81,
+      "uncovered_statements": 108
     },
     "spacr/qt/widgets/picture_settings_dialog.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/pipeline_details.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/pivot_builder.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/pivot_spec.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/plaque_preview.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 157,
+      "uncovered_statements": 240
     },
     "spacr/qt/widgets/plate_layout.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/plate_map_picker.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/popup_state.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/power_design.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/preview_contract.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/preview_controls.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/preview_refresh.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/preview_scale.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 22,
+      "uncovered_statements": 37
+    },
+    "spacr/qt/widgets/primary_mask_selector.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/psf_controls.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 9,
+      "uncovered_statements": 15
     },
     "spacr/qt/widgets/qc_field_browser.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 9,
-      "uncovered_statements": 30
+      "uncovered_statements": 20
     },
     "spacr/qt/widgets/qc_summary.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 4
     },
     "spacr/qt/widgets/read_view.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 6,
       "uncovered_statements": 6
     },
     "spacr/qt/widgets/refit_dialog.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/regression_results.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/restoration_controls.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 3,
+      "uncovered_statements": 6
     },
     "spacr/qt/widgets/row_exclusion.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/sample_project.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 40,
+      "uncovered_statements": 42
     },
     "spacr/qt/widgets/save_figure_dialog.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/screen_data_picker.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 2,
-      "uncovered_statements": 6
+      "uncovered_statements": 5
     },
     "spacr/qt/widgets/section.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 5,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 3,
+      "uncovered_statements": 3
+    },
+    "spacr/qt/widgets/segmentation_views.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 6,
       "uncovered_statements": 4
     },
     "spacr/qt/widgets/settings_advisor_dialog.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/setup_card.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/setup_dialog.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/setup_slides.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 8,
-      "uncovered_statements": 26
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 3
     },
     "spacr/qt/widgets/sortable_table.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 1,
-      "uncovered_statements": 1
+      "uncovered_statements": 0
     },
     "spacr/qt/widgets/sra_picker.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 10,
-      "uncovered_statements": 38
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 2
     },
     "spacr/qt/widgets/sweep_panel.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/sweep_runs.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 1,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 6,
       "uncovered_statements": 21
     },
     "spacr/qt/widgets/table_chip.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/test_data_chooser.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 1,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/tile.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/tile_chrome.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/timelapse_movie.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/timelapse_preview.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 9,
-      "uncovered_statements": 18
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/qt/widgets/toggle.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/training_monitor.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/trellis_spec.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 1,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/trellis_view.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/umap_explorer.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 1
     },
     "spacr/qt/widgets/umap_figure_settings.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/umap_search_viewer.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/usage_bar.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/qt/widgets/volcano_explorer.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/qt/widgets/volume_view.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
       "uncovered_statements": 2
+    },
+    "spacr/qt/widgets/workflow_diagram.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 14,
+      "uncovered_statements": 16
+    },
+    "spacr/qt/widgets/zoom_view.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 4,
+      "uncovered_statements": 4
+    },
+    "spacr/queue_lock.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/raw_integrity.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 8,
+      "uncovered_statements": 16
     },
     "spacr/read_background.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/recruitment_confounders.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/refit.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/regex_infer.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/regression_annotation.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 4,
       "uncovered_statements": 1
     },
     "spacr/regression_backends.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/regression_diagnostics.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 4,
-      "uncovered_statements": 3
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/regression_failure.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/regression_families.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/regression_layout.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/regression_panels.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 42,
-      "uncovered_statements": 47
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 20,
+      "uncovered_statements": 17
     },
     "spacr/regression_qc.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 2,
-      "uncovered_statements": 3
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/regression_spec.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/regression_summary.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
-      "uncovered_statements": 1
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/remote_execution.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/report.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "uncovered_statements": 2
     },
     "spacr/resource_log.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 8
     },
     "spacr/response_distribution.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/restart_state.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/resume.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "uncovered_statements": 2
     },
     "spacr/roi.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/row_exclusions.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/rra.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/run_compare.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 2
+    },
+    "spacr/run_dashboard/__init__.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/run_dashboard/auth.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 4,
+      "uncovered_statements": 6
+    },
+    "spacr/run_dashboard/config.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 8
+    },
+    "spacr/run_dashboard/events.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 2
+    },
+    "spacr/run_dashboard/figures.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 3,
+      "uncovered_statements": 7
+    },
+    "spacr/run_dashboard/manager.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 9,
+      "uncovered_statements": 23
+    },
+    "spacr/run_dashboard/netif.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 5
+    },
+    "spacr/run_dashboard/qt_bridge.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 3,
+      "uncovered_statements": 6
+    },
+    "spacr/run_dashboard/server.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 22,
+      "uncovered_statements": 56
+    },
+    "spacr/run_dashboard/service.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 21,
+      "uncovered_statements": 29
+    },
+    "spacr/run_dashboard/session.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 7,
+      "uncovered_statements": 22
+    },
+    "spacr/run_dashboard/tls.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 5,
+      "uncovered_statements": 11
+    },
+    "spacr/run_dashboard/tunnel.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 6,
+      "uncovered_statements": 18
     },
     "spacr/run_journal.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 9,
+      "uncovered_statements": 10
     },
     "spacr/run_recommendations.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/runctx.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/schema.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 4,
-      "uncovered_statements": 4
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 0
     },
     "spacr/scorecard.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 12,
       "uncovered_statements": 13
     },
     "spacr/screen_data.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 1,
+      "uncovered_statements": 1
+    },
+    "spacr/screen_staging.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 11,
       "uncovered_statements": 7
     },
     "spacr/seg_qc.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/segmentation_uncertainty.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 3,
+      "uncovered_statements": 3
     },
     "spacr/selection.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/sequencing.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
-      "uncovered_statements": 1
+      "uncovered_statements": 0
     },
     "spacr/sequencing_qc.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/setting_animations.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/settings.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 11,
-      "uncovered_statements": 13
+      "uncovered_statements": 24
     },
     "spacr/settings_advisor.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 1,
       "uncovered_statements": 1
+    },
+    "spacr/settings_replay.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
     },
     "spacr/settings_spec.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/sim.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/sp_stats.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 1
     },
     "spacr/spacr_cellpose.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/sra.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/stitch_core.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 22,
+      "uncovered_statements": 36
+    },
+    "spacr/store.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 257,
+      "uncovered_statements": 327
+    },
+    "spacr/store_browse.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 32,
+      "uncovered_statements": 60
+    },
+    "spacr/store_columns.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 3
     },
     "spacr/stream_dataset.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 2,
-      "uncovered_statements": 1
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 10,
+      "uncovered_statements": 20
     },
     "spacr/style_base.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/submodules.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 9,
+      "uncovered_statements": 3
     },
     "spacr/sudoku.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/suggest.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 10,
-      "uncovered_statements": 16
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 7,
+      "uncovered_statements": 7
     },
     "spacr/surrogate.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/sweep_child.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/tabular.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 19,
+      "uncovered_statements": 22
     },
     "spacr/thresholds.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/tiff_io.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 0,
+      "uncovered_statements": 0
+    },
+    "spacr/timeflows_baseline.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 2,
+      "uncovered_statements": 2
+    },
+    "spacr/timeflows_model.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 3,
+      "uncovered_statements": 1
+    },
+    "spacr/timeflows_qc.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 6,
+      "uncovered_statements": 4
+    },
+    "spacr/timeflows_validation.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/timelapse.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
-      "uncovered_statements": 1
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 4,
+      "uncovered_statements": 9
     },
     "spacr/torch_artifacts.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/torch_loader.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 1
     },
     "spacr/toxo.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 1,
+      "uncovered_statements": 1
     },
     "spacr/train_compare.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/training_basis.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/trial_metrics.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/umap_annotations.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "uncovered_statements": 3
     },
     "spacr/umap_search.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/uniprot.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/updater.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/utils.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 1,
-      "uncovered_statements": 1
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 20,
+      "uncovered_statements": 23
     },
     "spacr/validate.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
-      "uncovered_branches": 4,
-      "uncovered_statements": 2
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 8,
+      "uncovered_statements": 9
     },
     "spacr/version.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/volcano_style.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 7,
+      "uncovered_statements": 3
+    },
+    "spacr/voyager3.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 44,
+      "uncovered_statements": 45
+    },
+    "spacr/well_outputs.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 6,
+      "uncovered_statements": 5
+    },
+    "spacr/well_relocation.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/well_scope.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
+    },
+    "spacr/well_set_training.py": {
+      "excluded_lines": 0,
+      "pragma_no_cover": 0,
+      "since": "2026-12-08T14:19:16Z",
+      "uncovered_branches": 11,
+      "uncovered_statements": 13
     },
     "spacr/well_spec.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     },
     "spacr/workspace.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
-      "uncovered_statements": 0
+      "uncovered_statements": 2
     },
     "spacr/zstack.py": {
       "excluded_lines": 0,
       "pragma_no_cover": 0,
-      "since": "2026-09-15T11:54:08Z",
+      "since": "2026-12-08T14:19:16Z",
       "uncovered_branches": 0,
       "uncovered_statements": 0
     }
@@ -3995,11 +5396,11 @@
   "schema": "spacr.module-coverage-baseline/v1",
   "totals": {
     "excluded_lines": 0,
-    "modules": 562,
-    "modules_at_100_percent": 388,
-    "modules_with_gaps": 174,
-    "pragma_no_cover": 46,
-    "uncovered_branches": 1271,
-    "uncovered_statements": 2621
+    "modules": 761,
+    "modules_at_100_percent": 406,
+    "modules_with_gaps": 355,
+    "pragma_no_cover": 40,
+    "uncovered_branches": 6500,
+    "uncovered_statements": 9585
   }
 }

@@ -34,7 +34,7 @@ THE TRAILING NOTES AT THE END OF EACH FILE ARE THE CURRENT STATE. The header
 often says 'not started' when it is done -- eight files have been wrong about
 themselves this week.
 
-818 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
+819 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
 BOTH LISTS ARE REQUIRED FOR RELEASE 1.5.1.5 (historical scope).
 Maintainer requirement: implement every listed item and complete its
 applicable acceptance before publication. Historical DONE headers alone
@@ -2234,6 +2234,8 @@ NEW FEATURES
        1189_consensus_default_for_clustering.txt
   1190  THE STORE ADDS DECLARED NULLABLE COLUMNS FOR EVERY WRITER; UNDECLARED ONES ARE REFUSED
        1190_store_adds_declared_columns_for_every_writer.txt
+  1191  COVERAGE DEBT: 34 MODULES BELOW THE 90% FLOOR, HELD AT THEIR 2026-12-08 LEVEL
+       1191_coverage_debt_held_at_the_2026_12_08_level.txt
   1192  DECLARED ADDED COLUMNS CARRY THEIR TYPES; THE NULL TYPE NEVER REACHES A TABLE
        1192_declared_columns_carry_their_types.txt
   1193  RESIDUAL ENCODER: AN IMAGE MODEL THAT LEARNS ONLY WHAT THE ENGINEERED FEATURES MISS
