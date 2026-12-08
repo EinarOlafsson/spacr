@@ -24,14 +24,12 @@
 # added here.  Remove a line once tests bring its module to 90%.
 spacr/_mask_batches.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
 spacr/_mask_tracing.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
-spacr/annotation_audit.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
 spacr/cli_migrate.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
 spacr/cli_run.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
 spacr/cli_store.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
 spacr/cluster_search.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
 spacr/measurement_store.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
 spacr/ome_zarr_convert.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
-spacr/ops_auto_genotype.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
 spacr/ops_cell_cycle.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
 spacr/ops_cluster_search.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
 spacr/ops_cycles.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%

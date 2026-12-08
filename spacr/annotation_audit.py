@@ -187,6 +187,7 @@ class _Cutter:
         self.workdir = workdir
         self.field = None
         self.path = ""
+        self.raw = False
         self._planes: Dict[int, np.ndarray] = {}
 
     def open(self, path: str) -> Optional[str]:
@@ -219,7 +220,7 @@ class _Cutter:
 
     def cut(self, label: int, bounding_box: bool, last_plane: bool = False
             ) -> Optional[np.ndarray]:
-        """Re-cut one object and render it as the set's stored file would be."""
+        """Re-cut one object and render it as the set's stored file would be (raw array for a ``.npy`` set)."""
         from .measure import _save_object_crop
         from .stream_dataset import cut
 
@@ -229,6 +230,8 @@ class _Cutter:
                    bounding_box=bounding_box, channels=self.g.channels)
         if crop is None:
             return None
+        if self.raw:
+            return crop
         target = os.path.join(self.workdir, "recut.png")
         written = _save_object_crop(crop, self.g.channels, target,
                                     self.g.png_size)
@@ -418,6 +421,8 @@ def _audit_rows(entry: Mapping[str, Any], rows: List[Dict[str, Any]],
     from .stream_dataset import _stack_for
 
     cutter = _Cutter(g, work)
+    stored_kinds = {os.path.splitext(r["_stored"])[1] for r in rows if r["_stored"]}
+    cutter.raw = stored_kinds == {".npy"}
     results: List[Dict[str, Any]] = []
     by_field: Dict[str, List[int]] = {}
     for i, r in enumerate(rows):
