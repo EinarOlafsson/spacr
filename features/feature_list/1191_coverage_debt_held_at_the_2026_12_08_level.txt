@@ -81,3 +81,10 @@ tools/coverage_floor_exemptions.txt under a dated section "coverage debt held
 at its 2026-12-08 level (item 1191, run 48050945694)".  The section may only
 shrink: tests/test_coverage_debt_section_only_shrinks.py fails if a module
 joins it.  Paying the debt off continues worst first (ops_live).
+
+1191 status (2026-12-09, last batch): ome_zarr_convert 83.8 -> 91.9,
+ops_decode_qc_panels 84.7 -> 98.0, ops_feature_info 85.4 -> 98.5,
+qt/point_annotator 86.1 -> 99.7, qt/widgets/ops_live_preview 86.4 -> 93.1.
+All five are at or above 90%, so the debt section of
+tools/coverage_floor_exemptions.txt and HELD_2026_12_08 are empty: item 1191
+is done.  An empty section is the finished state, not an error.

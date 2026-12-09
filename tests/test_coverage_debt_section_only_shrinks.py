@@ -2,7 +2,7 @@
 
 The maintainer chose on 2026-12-08 to hold the 34 modules below the 90% floor
 at their level instead of failing the gate.  The list below is that day's
-section; a module may leave it, never join it.
+section; a module may leave it, never join it.  It is now empty (item 1191 done).
 """
 from __future__ import annotations
 
@@ -11,13 +11,7 @@ from pathlib import Path
 EXEMPTIONS = Path(__file__).resolve().parents[1] / "tools" / "coverage_floor_exemptions.txt"
 MARK = "coverage debt held at its 2026-12-08 level (item 1191"
 
-HELD_2026_12_08 = frozenset({
-    "spacr/ome_zarr_convert.py",
-    "spacr/ops_decode_qc_panels.py",
-    "spacr/ops_feature_info.py",
-    "spacr/qt/point_annotator.py",
-    "spacr/qt/widgets/ops_live_preview.py",
-})
+HELD_2026_12_08 = frozenset()
 
 
 def _debt_lines():
@@ -32,5 +26,9 @@ def test_no_module_joins_the_debt_section():
     assert not added, f"modules may leave the 2026-12-08 coverage debt, not join it: {sorted(added)}"
 
 
-def test_the_debt_section_is_not_empty_by_accident():
-    assert _debt_lines(), "the 2026-12-08 coverage debt section is missing from the exemptions file"
+def test_an_empty_debt_section_is_the_finished_state():
+    """Item 1191 is done when no module is listed; the section's heading stays as the record."""
+    text = EXEMPTIONS.read_text(encoding="utf-8")
+    assert "COVERAGE DEBT HELD AT THE 2026-12-08 LEVEL (item 1191" in text, (
+        "the 2026-12-08 coverage debt heading is missing from the exemptions file")
+    assert _debt_lines() <= HELD_2026_12_08, "the debt section may be empty, never larger"
