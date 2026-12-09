@@ -1847,6 +1847,9 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # NEW SETTING (1007 lane C, 2026-11-21): stored registration metadata.
     "ome_zarr_store_registration",
     "ome_zarr_upgrade_link",
+    # 1197b: the OPS feature QC also flags a near-zero control spread (MAD below
+    # 1e-9 times the median), in the feature QC card.
+    "ops_feature_qc_relative_mad",
 })
 
 #: Categorised keys with no default and no ``expected_types`` entry. All six
