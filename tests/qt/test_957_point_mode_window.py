@@ -126,7 +126,7 @@ def test_reopening_resumes_on_the_first_image_not_done(qtbot, qt_theme_applied, 
     assert [(p.x, p.y) for p in again.session.points] == [(3.0, 4.0)]
 
 
-def test_the_button_is_alpha_and_the_handover_opens_the_window(
+def test_the_button_shows_without_alpha_and_the_handover_opens_the_window(
         qtbot, qt_theme_applied, monkeypatch, tmp_path):
     from spacr import cli_make_masks
     from spacr.point_annotation import build_point_queue
@@ -139,7 +139,7 @@ def test_the_button_is_alpha_and_the_handover_opens_the_window(
         widget = MakeMasksScreen()
         qtbot.addWidget(widget)
         assert widget._btn_point_mode.objectName() == "MakeMasksPointModeButton"
-        assert widget._btn_point_mode.isHidden() is not shown
+        assert not widget._btn_point_mode.isHidden()
     clean, overlays = _crops(tmp_path)
     cli_make_masks._hand_over_points({"queue": build_point_queue(clean),
                                       "overlays": [str(overlays)],
