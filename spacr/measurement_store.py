@@ -1357,10 +1357,10 @@ class _Session:
                 if 'plate' not in columns or 'well' not in columns:
                     changed = self.db.execute(
                         f'SELECT COUNT(*) FROM (SELECT {listed} FROM {quoted} '
-                        f'EXCEPT ALL SELECT {old} FROM {shadow})').fetchone()[0]
+                        f'EXCEPT ALL SELECT {old} FROM {shadow})').fetchall()[0][0]
                     changed += self.db.execute(
                         f'SELECT COUNT(*) FROM (SELECT {old} FROM {shadow} '
-                        f'EXCEPT ALL SELECT {listed} FROM {quoted})').fetchone()[0]
+                        f'EXCEPT ALL SELECT {listed} FROM {quoted})').fetchall()[0][0]
                     if changed:
                         written += self._persist_new(name, quoted, shadow,
                                                      new=False)
