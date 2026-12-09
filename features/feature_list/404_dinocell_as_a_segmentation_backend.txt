@@ -3,7 +3,7 @@ DINOCELL AS A SEGMENTATION BACKEND
 ================================================================================
 
 Lifecycle: future
-Status:    BLOCKED 2026-10-02 — the PV scorecard waits on item 370's curation
+Status: CLOSED 2026-12-08 on Linux (Einar 12-08); Windows/macOS runs moved to item 729.
            (maintainer); Windows/macOS runs on maintainer machines. live_cell
            scorecard DONE 2026-10-02: DINOCell stays an alpha backend,
            cpsam_v2 stays the default, the zero-shot claim is not supported.
@@ -420,3 +420,5 @@ not registered.
 2026-10-24 — Maintainer decision: DinoCell resumes after the 1.5.1.6 release; the 2026-10-21 hold ends then.
 
 2026-11-06 — labelling pack: see /nas_mnt/data/sync/labelling_pack_20261106/.
+
+2026-12-08 — CLOSED ON LINUX (Einar 12-08, recommended option): 404 is closed on the Linux evidence above. The Windows and macOS runs move to item 729 (the real-machine platform checks). DINOCell stays an alpha backend.

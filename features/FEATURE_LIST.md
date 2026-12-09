@@ -12,14 +12,13 @@ Repeated IDs retain their separate full filenames and histories; none were merge
 
 This is a declaration-based navigation list, not a verified unfinished count. Headers can be stale. Conversely, recorded-Done items 641 and 673 contain later Mac follow-ups; item 729 separates native checks from deferred implementation. Read their linked notes before assigning work.
 
-139 records have no recorded complete declaration; 867 have a recorded complete declaration. Neither is a verification result.
+138 records have no recorded complete declaration; 868 have a recorded complete declaration. Neither is a verification result.
 
 | ID | Lifecycle | Item (full filename) | Recorded status |
 |---|---|---|---|
 | 43 | New | [GET THE GITHUB ACTIONS RUNS GREEN — 43_fix_the_failing_github_tests.txt](feature_list/43_fix_the_failing_github_tests.txt) | OPEN 2026-10-21 — corrected-source run39561748445 completes all12 |
 | 288 | Future | [ZERO ACTIONABLE ISSUES, GREEN GITHUB CI, AND 90% PER-MODULE COVERAGE — 288_zero_issues_green_ci_and_per_module_coverage.txt](feature_list/288_zero_issues_green_ci_and_per_module_coverage.txt) | OPEN 2026-10-07 — completed hosted numerical and compatibility |
 | 370 | Future | [EVERY PUBLISHED MODEL CARRIES A SCORECARD: FINETUNED AGAINST VANILLA, ON A — 370_every_published_model_carries_its_scorecard.txt](feature_list/370_every_published_model_carries_its_scorecard.txt) | BUILT 2026-10-15; the maintainer signed off the published score |
-| 404 | Future | [DINOCELL AS A SEGMENTATION BACKEND — 404_dinocell_as_a_segmentation_backend.txt](feature_list/404_dinocell_as_a_segmentation_backend.txt) | BLOCKED 2026-10-02 — the PV scorecard waits on item 370's curation |
 | 441 | New | [THE MASK MODULE KNOWS TWO MICROSCOPES, AND BOTH OF THEM ARE YOKOGAWA — 441_a_metadata_type_for_every_common_microscope.txt](feature_list/441_a_metadata_type_for_every_common_microscope.txt) | OPEN — folder/ImageXpress/Etaluma import repairs and translated artifacts are delivered; documented vendor-evidence and unsupported naming variants remain. |
 | 449 | New | [A CLASSIFICATION WRAPPER AROUND ANY CELLPOSE-SAM MODEL: PARASITES PER VACUOLE, — 449_a_classification_wrapper_around_any_cellpose_model.txt](feature_list/449_a_classification_wrapper_around_any_cellpose_model.txt) | BLOCKED 2026-09-25 — maintainer hand counts: per-PV parasite |
 | 470 | Future | [OBJECT CROPS FROM THE CROSS-CHANNEL GROUND TRUTH, TO JUDGE EVERY LABEL — 470_object_crops_from_the_cross_channel_ground_truth_to_judge_every_label.txt](feature_list/470_object_crops_from_the_cross_channel_ground_truth_to_judge_every_label.txt) | BLOCKED 2026-10-03 — maintainer annotation of the crop sample; the |
@@ -560,7 +559,7 @@ This is a declaration-based navigation list, not a verified unfinished count. He
 | 401 | New | [CUDA IS PROTECTED AND METAL IS NOT, SO ONE GPU BACKEND SURVIVES TRANSLATION — 401_the_gpu_backend_names_are_not_protected.txt](feature_list/401_the_gpu_backend_names_are_not_protected.txt) | DONE 2026-09-15 — pending the docs audit it lands with. `Metal`, |
 | 402 | New | [Status:    DONE 2026-09-14 (evidence 324524948) — `tests/conftest.py` carries an autouse fixture — 402_flowview_tracing_has_no_teardown.txt](feature_list/402_flowview_tracing_has_no_teardown.txt) | DONE 2026-09-14 (evidence 324524948) — `tests/conftest.py` carries an autouse fixture |
 | 403 | New | [MAP BARCODES IS GENERAL BEYOND THREE NAMED REFERENCES — 403_map_barcodes_is_general_beyond_three_named_references.txt](feature_list/403_map_barcodes_is_general_beyond_three_named_references.txt) | DONE 2026-09-15 — corrected, and moved from features/future/ to |
-| 404 | Future | [DINOCELL AS A SEGMENTATION BACKEND — 404_dinocell_as_a_segmentation_backend.txt](feature_list/404_dinocell_as_a_segmentation_backend.txt) | BLOCKED 2026-10-02 — the PV scorecard waits on item 370's curation |
+| 404 | Future | [DINOCELL AS A SEGMENTATION BACKEND — 404_dinocell_as_a_segmentation_backend.txt](feature_list/404_dinocell_as_a_segmentation_backend.txt) | CLOSED 2026-12-08 on Linux (Einar 12-08); Windows/macOS runs moved to item 729. |
 | 405 | Future | [SAMCELL, TRAINED ON LIVECELL, FOR TIMELAPSE — 405_samcell_and_livecell_for_timelapse.txt](feature_list/405_samcell_and_livecell_for_timelapse.txt) | CLOSED 2026-09-30 (maintainer: removed from spaCR's lists; the live- |
 | 406 | New | [THE TRANSLATION CACHE OUTLIVES A HAND FIX, AND A PLAIN BUILD PUTS THE BAD ROW — 406_the_translation_cache_regresses_what_a_hand_fix_repairs.txt](feature_list/406_the_translation_cache_regresses_what_a_hand_fix_repairs.txt) | DONE 2026-09-15 — Current committed runtime rows outrank the cache; |
 | 407 | Future | [A LIVE MAGNIFIER IN MAKE MASKS THAT SEGMENTS WHAT IS UNDER THE MOUSE — 407_a_live_magnifier_that_segments_under_the_mouse.txt](feature_list/407_a_live_magnifier_that_segments_under_the_mouse.txt) | DONE 2026-09-21 — Every point this item asked for, every |

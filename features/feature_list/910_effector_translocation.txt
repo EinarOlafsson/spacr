@@ -93,3 +93,5 @@ NOT DONE / REMAINING
   merged plane-layout sidecar, the run report and cells_translocation.csv.
 - Make Masks end to end from the saved pilot settings (Cellpose on CPU) and
   the full plate wait for the paper session (GPU masks).
+
+2026-12-08 — Einar 12-08: the full-plate GPU masks run on the WS at sched P2, below the PERISCOPE chain (P1). Data: HRMAn Dryad archive on the NAS (sync/datasets/HRMAn).

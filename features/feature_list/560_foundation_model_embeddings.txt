@@ -446,3 +446,5 @@ CPU functional run (kNN / mAP, chance mAP 0.56 on 53 PNG and 0.54 on 25 merged 4
 Remaining: BLOCKED ON MAINTAINER only for the human-label comparison (step 4 at the top).
 
 2026-11-06 — labelling pack: see /nas_mnt/data/sync/labelling_pack_20261106/.
+
+2026-12-08 — PARKED (Einar 12-08): hand labels wait until Einar is back from travel (about 2026-12-12). Nothing to build before then.
