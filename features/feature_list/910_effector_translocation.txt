@@ -95,3 +95,5 @@ NOT DONE / REMAINING
   the full plate wait for the paper session (GPU masks).
 
 2026-12-08 — Einar 12-08: the full-plate GPU masks run on the WS at sched P2, below the PERISCOPE chain (P1). Data: HRMAn Dryad archive on the NAS (sync/datasets/HRMAn).
+
+2026-12-08 — PARKED (Einar 12-08): the plate is Protein_translocation.zip (5,353,420,598 bytes, Dryad 10.5061/dryad.6vq2mp0, file id 81861). It is not on the NAS (sync/datasets/HRMAn holds only the GBP_recruitment, Interferon_titration_A549_cells and Salmonella_ubiquitination zips), and Dryad downloads need a login (HTTP 401). Einar downloads it to the NAS when back from travel; then the masks run on the WS at sched P2.
