@@ -125,6 +125,8 @@ class DashboardSession:
         """
         try:
             data = json.loads((Path(folder) / "session.json").read_text("utf-8"))
+            if not isinstance(data, dict):
+                return None
             known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
             known["root"] = str(Path(folder).parent)
             return cls(**known)
