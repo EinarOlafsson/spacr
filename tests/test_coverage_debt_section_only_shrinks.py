@@ -13,27 +13,21 @@ MARK = "coverage debt held at its 2026-12-08 level (item 1191"
 
 HELD_2026_12_08 = frozenset({
     "spacr/_mask_batches.py",
-    "spacr/_mask_tracing.py",
     "spacr/cli_migrate.py",
     "spacr/cli_run.py",
-    "spacr/cli_store.py",
     "spacr/cluster_search.py",
     "spacr/measurement_store.py",
     "spacr/ome_zarr_convert.py",
     "spacr/ops_cell_cycle.py",
     "spacr/ops_cluster_search.py",
-    "spacr/ops_cycles.py",
     "spacr/ops_decode_qc_panels.py",
     "spacr/ops_feature_info.py",
     "spacr/ops_stitch.py",
     "spacr/project_migrate.py",
-    "spacr/qt/job_queue.py",
     "spacr/qt/point_annotator.py",
-    "spacr/qt/screens/batch.py",
     "spacr/qt/voyager3_panel.py",
     "spacr/qt/widgets/ops_live_preview.py",
     "spacr/stitch_core.py",
-    "spacr/store_browse.py",
 })
 
 

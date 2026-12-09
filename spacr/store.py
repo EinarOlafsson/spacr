@@ -3780,6 +3780,14 @@ class Store:
         """
         if not self._pending or self._duck is None:
             return
+        with _BUILD_LOCK:
+            self._build_locked(names)
+
+    def _build_locked(self, names) -> None:
+        """:meth:`_build` with the build lock held, so two readers never create one view at once.
+
+        :param names: the tables a read names.
+        """
         bases = []
         for name in list(names):
             bases.append(name)
@@ -7513,6 +7521,10 @@ __all__ += ["locate", "shared", "release_shared", "fork", "distinct",
 
 #: The open store of each project this process reads, keyed by its path.
 _SHARED: Dict[str, Dict[str, Any]] = {}
+
+#: Held while a view is created on first use. Twins of one store share its
+#: connection, and two threads creating the same view collide in DuckDB.
+_BUILD_LOCK = _threading.RLock()
 
 #: Guards :data:`_SHARED`.
 _SHARED_LOCK = _threading.Lock()
