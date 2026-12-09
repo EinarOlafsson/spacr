@@ -7720,7 +7720,7 @@ categories = {
 
     "Timelapse": timelapse_settings,
 
-    "Measurements": ["save_measurements", "calculate_correlation", "profile_features", "cytoskeleton_channels", "profile_optional_families", "profile_granularity_subsample", "profile_outside_rule", "nucleus_fragment_merge", "nucleus_fragment_max_gap_px", "nucleus_fragment_min_solidity", "nucleus_fragment_max_dip", "nucleus_fragment_min_contact_px", "nucleus_fragment_max_valley_dip", "nucleus_fragment_max_area_rel", "cellless_nuclei", "cellless_nucleus_max_distance_px", "cellless_grow_min_nucleus_px", "extra_nuclei", "merge_small_nuclei_px", "shared_cell_split", "shared_cell_split_min_nucleus_px", "funk_object_features", "zernike", "channel_names", "spatial_measurements", "spatial_neighbor_radius", "bystander_measurements", "bystander_reach_in_diameters", "homogeneity", "homogeneity_distances", "radial_dist", "distance_gaussian_sigma", "tables", "parasite_table", "compartment", "channel_of_interest", "measurement", "filter_by", "exclude", "cell_min_size", "cytoplasm_min_size", "nucleus_min_size", "pathogen_min_size", "cell_max_size", "nucleus_max_size", "pathogen_max_size", "object_distances", "object_distance_maxima", "object_distance_intensity", "merge_edge_pathogen_cells", "spanning_merge", "cell_size_range", "cell_intensity_range", "nucleus_size_range", "nucleus_intensity_range", "pathogen_size_range", "pathogen_intensity_range", "cells_per_well", "target_intensity_min", "field_qc", "field_qc_mad", "field_qc_min_cells", "field_qc_min_objects", "max_vacuoles_per_cell", "control_color_by", "background_mask_channel", "merged_dir", "min_solidity", "background_filters", "exclude_edge_objects", "confounder_filter", "report", "report_tiles_per_condition", "report_tile_size", "report_tile_seed", "report_tile_channels", "report_max_conditions_per_row", "report_layout", "well_qc", "well_qc_mad", "well_qc_measures", "object_qc", "object_qc_mad", "object_qc_measures", "qc_group", "outlier_points", "outlier_points_method", "representative_crops", "representative_crops_n", "x_axis_style", "condition_factors", "factor_order", "bracket_pairs", "max_area_quantile", "bin_labels", "field_qc_max_pathogens_per_cell", "field_qc_columns", "confounder_covariates", "adjust_covariates", "adjust_log_outcome", "nuclei_limit", "pathogen_limit", "remove_highly_correlated", "remove_highly_correlated_features", "remove_low_variance_features"],
+    "Measurements": ["save_measurements", "calculate_correlation", "profile_features", "cytoskeleton_channels", "profile_optional_families", "profile_granularity_subsample", "profile_outside_rule", "nucleus_fragment_merge", "nucleus_fragment_max_gap_px", "nucleus_fragment_min_solidity", "nucleus_fragment_max_dip", "nucleus_fragment_min_contact_px", "nucleus_fragment_max_valley_dip", "nucleus_fragment_max_area_rel", "cellless_nuclei", "cellless_nucleus_max_distance_px", "cellless_grow_min_nucleus_px", "extra_nuclei", "merge_small_nuclei_px", "shared_cell_split", "shared_cell_split_min_nucleus_px", "funk_object_features", "zernike", "channel_names", "measure_gpu_check", "measure_gpu_check_rtol", "cell_cycle_field_centre", "cell_cycle_field_min_cells", "cell_cycle_fit_group", "cell_cycle_mitotic_column", "cell_cycle_s_g2_gate", "spatial_measurements", "spatial_neighbor_radius", "bystander_measurements", "bystander_reach_in_diameters", "homogeneity", "homogeneity_distances", "radial_dist", "distance_gaussian_sigma", "tables", "parasite_table", "compartment", "channel_of_interest", "measurement", "filter_by", "exclude", "cell_min_size", "cytoplasm_min_size", "nucleus_min_size", "pathogen_min_size", "cell_max_size", "nucleus_max_size", "pathogen_max_size", "object_distances", "object_distance_maxima", "object_distance_intensity", "merge_edge_pathogen_cells", "spanning_merge", "cell_size_range", "cell_intensity_range", "nucleus_size_range", "nucleus_intensity_range", "pathogen_size_range", "pathogen_intensity_range", "cells_per_well", "target_intensity_min", "field_qc", "field_qc_mad", "field_qc_min_cells", "field_qc_min_objects", "max_vacuoles_per_cell", "control_color_by", "background_mask_channel", "merged_dir", "min_solidity", "background_filters", "exclude_edge_objects", "confounder_filter", "report", "report_tiles_per_condition", "report_tile_size", "report_tile_seed", "report_tile_channels", "report_max_conditions_per_row", "report_layout", "well_qc", "well_qc_mad", "well_qc_measures", "object_qc", "object_qc_mad", "object_qc_measures", "qc_group", "outlier_points", "outlier_points_method", "representative_crops", "representative_crops_n", "x_axis_style", "condition_factors", "factor_order", "bracket_pairs", "max_area_quantile", "bin_labels", "field_qc_max_pathogens_per_cell", "field_qc_columns", "confounder_covariates", "adjust_covariates", "adjust_log_outcome", "nuclei_limit", "pathogen_limit", "remove_highly_correlated", "remove_highly_correlated_features", "remove_low_variance_features"],
 
     "Illumination Correction": ["illumination_correction", "illumination_model", "illumination_estimator", "illumination_degree", "illumination_dark", "illumination_per_plate", "illumination_max_fields", "illumination_qc", "illumination_on_missing", "illumination_vendor_profile", "illumination_vendor_channel_map", "illumination_nuclear_channel", "illumination_nuclei", "illumination_dark_per_plate", "illumination_block_px", "illumination_fit", "illumination_sigma_px", "illumination_ridge", "illumination_floor", "illumination_centre_cells", "illumination_lookup", "illumination_map_grid", "illumination_centre_offset", "illumination_holdout_n", "illumination_seed", "illumination_validate"],
 
@@ -7862,7 +7862,7 @@ categories = {
     ],
 
     "GPU Measurement α": [
-        "measure_gpu", "measure_gpu_check", "measure_gpu_check_rtol",
+        "measure_gpu",
     ],
     "GPU Memory α": [
         "gpu_memory_fraction", "gpu_memory_margin_gb", "gpu_adaptive_batch",
@@ -7888,9 +7888,7 @@ categories = {
         "cell_cycle", "cell_cycle_method", "cell_cycle_channel",
         "cell_cycle_gates", "cell_cycle_mitotic_ratio",
         "cell_cycle_fucci_channels", "cell_cycle_labels", "cell_cycle_model",
-        "cell_cycle_epochs", "cell_cycle_field_centre",
-        "cell_cycle_field_min_cells", "cell_cycle_fit_group",
-        "cell_cycle_mitotic_column", "cell_cycle_s_g2_gate",
+        "cell_cycle_epochs",
     ],
 
     "Wound Closure α": [
@@ -10607,10 +10605,6 @@ ALPHA_FEATURES = {
     940: {
         'settings': ('ops_placement_seed', 'ops_placement_seed_mode', 'ops_placement_seed_export', 'ops_placement_seed_check_pixels', 'ops_placement_seed_tolerance', 'ops_ph_placement_seed',),
     },
-    934: {
-        'settings': ('funk_object_features', 'zernike', 'channel_names',
-                     'measure_gpu_check', 'measure_gpu_check_rtol'),
-    },
     941: {
         'settings': ('profile_optional_families',
                      'ops_ph_profile_optional_families'),
@@ -10624,12 +10618,6 @@ ALPHA_FEATURES = {
     },
     947: {
         'settings': ('ops_ph_use_acquisition',),
-    },
-    951: {
-        'settings': ('ops_sites',),
-    },
-    953: {
-        'settings': ('ops_cluster_published_controls',),
     },
     959: {
         'settings': ('ops_cluster_sweep_controls_background',),
@@ -10649,15 +10637,8 @@ ALPHA_FEATURES = {
     963: {
         'widgets': ('AnnotateClassify',),
     },
-    958: {
-        'settings': ('ops_objects_resume', 'ops_objects_keep_windows',
-                     'ops_objects_windows_dir'),
-    },
     974: {
         'settings': ('ops_storage', 'ops_store_row_copy'),
-    },
-    928: {
-        'settings': ('ops_consensus_enabled', 'ops_consensus_bootstraps', 'ops_consensus_seed', 'ops_consensus_draw_seed', 'ops_consensus_knn', 'ops_consensus_k', 'ops_consensus_k_ratio', 'ops_consensus_method', 'ops_consensus_min_cooc', 'ops_consensus_force_genes', 'ops_consensus_min_stability', 'ops_consensus_match_count', 'ops_consensus_guides', 'ops_consensus_space',),
     },
     992: {
         'settings': ('ops_maxproj_enabled', 'ops_maxproj_rows', 'ops_maxproj_guides', 'ops_maxproj_views', 'ops_maxproj_pca_variance', 'ops_maxproj_similarity', 'ops_maxproj_bins', 'ops_maxproj_calibration_permutations', 'ops_maxproj_null_permutations', 'ops_maxproj_seed', 'ops_maxproj_graph', 'ops_maxproj_knn', 'ops_maxproj_edge_p', 'ops_maxproj_resolutions', 'ops_maxproj_leiden_seeds', 'ops_maxproj_k', 'ops_maxproj_consensus', 'ops_maxproj_save_views', 'ops_maxproj_workers',),
@@ -10668,12 +10649,6 @@ ALPHA_FEATURES = {
     1006: {
         'settings': ('ops_flatfield_channel_fit', 'ops_flatfield_nuclear_stains',
                      'ops_flatfield_object_fields',),
-    },
-    948: {
-        'settings': ('ops_consensus_mode', 'ops_consensus_pairs_search', 'ops_consensus_workers', 'ops_consensus_cells', 'ops_consensus_view_columns',),
-    },
-    929: {
-        'settings': ('ops_bench_replicates', 'ops_bench_replicate_seed', 'ops_bench_cluster_seed', 'ops_bench_gate_copies', 'ops_bench_gate_noise', 'ops_bench_gate_alpha', 'ops_bench_gate_limit', 'ops_bench_margin_quantile', 'ops_bench_gate_record', 'ops_bench_gate_arm', 'ops_bench_half', 'ops_bench_null_permutations',),
     },
     918: {
         'settings': ('umap_source', 'ops_umap_profiles', 'ops_umap_guide_profiles',
@@ -10703,10 +10678,6 @@ ALPHA_FEATURES = {
         'module_settings': {'ops_large_sites': (
             'seg_mask_vram_gb', 'seg_mask_device')},
     },
-    965: {
-        'module_settings': {'ops_large_sites': (
-            'seg_merge_small_nuclei_frac',)},
-    },
     973: {
         'settings': ('ops_voyager3_enabled', 'ops_voyager3_clusters', 'ops_voyager3_cluster_column',
                      'ops_voyager3_cluster_ids', 'ops_voyager3_organism', 'ops_voyager3_context',
@@ -10723,12 +10694,6 @@ ALPHA_FEATURES = {
     },
     977: {
         'settings': ('ops_phases',),
-    },
-    956: {
-        'module_settings': {'ops_large_sites': (
-            'ops_mask_agreement_split_merge', 'ops_mask_agreement_identity_control',
-            'ops_mask_agreement_displace_px', 'ops_mask_agreement_labels',
-            'ops_mask_agreement_frame')},
     },
     917: {
         'settings': ('ops_etest', 'ops_etest_cells', 'ops_etest_metric', 'ops_etest_reference_cells', 'ops_etest_null', 'ops_etest_holdout', 'ops_etest_mode', 'ops_etest_permutations', 'ops_power_cells', 'ops_power_seeds', 'ops_power_retrieval', 'ops_power_gene_list', 'ops_power_reference_rows',),
@@ -10922,34 +10887,11 @@ ALPHA_FEATURES = {
                      'ops_prefix_threshold_tuning', 'ops_prefix_fdr_target_pct',
                      'ops_prefix_tuning_grid'),
     },
-    949: {
-        'settings': ('ops_prefix_nearmiss_decoy_k',),
-    },
     1014: {
         'settings': ('ops_never_barcode_k', 'ops_never_barcode_seed', 'ops_never_barcode_sets'),
     },
-    955: {
-        'settings': ('ops_fdr_sweep_targets', 'ops_fdr_sweep_max_distance',
-                     'ops_fdr_sweep_min_reads', 'ops_fdr_sweep_rules',
-                     'ops_fdr_sweep_quality_quantiles', 'ops_fdr_sweep_bootstrap',
-                     'ops_fdr_sweep_seed', 'ops_fdr_sweep_shuffle_seeds',
-                     'ops_fdr_sweep_inputs'),
-    },
-    957: {
-        'widgets': ('MakeMasksPointModeButton',),
-    },
     967: {
         'settings': ('ops_prefix_minority_min_reads',),
-    },
-    960: {
-        'settings': ('ops_grid_search', 'ops_grid_params', 'ops_grid_tiles',
-                     'ops_grid_tile_mode', 'ops_grid_n_tiles', 'ops_grid_seed',
-                     'ops_grid_run_id'),
-    },
-    995: {
-        'settings': ('cell_cycle_field_centre', 'cell_cycle_field_min_cells',
-                     'cell_cycle_fit_group', 'cell_cycle_mitotic_column',
-                     'cell_cycle_s_g2_gate', 'ops_profile_cell_cycle_method'),
     },
     1013: {
         'settings': ('ops_prefix_bleed_in_recipe',),
@@ -10962,9 +10904,6 @@ ALPHA_FEATURES = {
                      'ops_prefix_distance_min_weight', 'ops_prefix_weighted_quality',
                      'ops_prefix_weighted_min_share', 'ops_prefix_nuclei_masks',
                      'ops_keep_multi_guide_cells', 'ops_multi_guide_min_reads'),
-    },
-    982: {
-        'settings': ('ops_prefix_tuning_min_sites',),
     },
     961: {
         'settings': ('ops_insitu_preset', 'ops_barcode_layout', 'ops_barcode_layout_file',

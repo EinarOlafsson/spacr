@@ -190,4 +190,4 @@ def test_the_new_settings_are_off_by_default_and_alpha():
             "ops_grid_n_tiles", "ops_grid_seed", "ops_grid_run_id")
     assert {key: OPS_DEFAULTS[key] for key in keys} == {key: (False if key == "ops_grid_search"
                                                                else None) for key in keys}
-    assert ALPHA_FEATURES[960]["settings"] == keys
+    assert 960 not in ALPHA_FEATURES

@@ -295,8 +295,9 @@ def test_the_new_settings_are_alpha_and_off_by_default():
     assert measure_defaults["cell_cycle_fit_group"] == "plate"
     assert measure_defaults["cell_cycle_mitotic_column"] == ""
     assert ops_settings.OPS_DEFAULTS["ops_profile_cell_cycle_method"] == ""
-    assert set(settings.ALPHA_FEATURES[995]["settings"]) == {
+    assert 995 not in settings.ALPHA_FEATURES
+    assert not any(settings._is_alpha("settings", key) for key in (
         "cell_cycle_field_centre", "cell_cycle_field_min_cells",
         "cell_cycle_fit_group", "cell_cycle_mitotic_column",
-        "cell_cycle_s_g2_gate", "ops_profile_cell_cycle_method"}
+        "cell_cycle_s_g2_gate", "ops_profile_cell_cycle_method"))
     assert measure._CELL_CYCLE_FIELD_MIN_CELLS == 50

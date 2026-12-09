@@ -2,7 +2,7 @@ OPS LARGE SITES: R2 NUCLEI BY DEFAULT (SMALL NUCLEUS PIECES MERGED, ONE CELL SEE
 =========================================================================================================
 
 Lifecycle: new
-Status: IMPLEMENTED 2026-11-16, alpha (ALPHA_FEATURES[965]; the module itself under ALPHA_FEATURES[921]). Under development per proposals/READINESS.md until the maintainer marks it Ready. spacr/ops_large_sites.py, spacr/settings.py, docs/source/reproducibility_manifests.rst, docs/notes/release_notes_1.5.1.8.md, tests/test_ops_large_site_r2_nuclei_965.py, tests/test_ops_large_sites_921.py, arrival contract tests/data/release_contracts/965_ops_large_site_r2_nuclei_api_arrivals_2026-11-16.json. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item965_proof/REPORT.md.
+Status: PROMOTED out of alpha 2026-12-08 (Einar 12-08). Earlier status: IMPLEMENTED 2026-11-16, alpha (ALPHA_FEATURES[965]; the module itself under ALPHA_FEATURES[921]). Under development per proposals/READINESS.md until the maintainer marks it Ready. spacr/ops_large_sites.py, spacr/settings.py, docs/source/reproducibility_manifests.rst, docs/notes/release_notes_1.5.1.8.md, tests/test_ops_large_site_r2_nuclei_965.py, tests/test_ops_large_sites_921.py, arrival contract tests/data/release_contracts/965_ops_large_site_r2_nuclei_api_arrivals_2026-11-16.json. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item965_proof/REPORT.md.
 Requested: maintainer decision 2026-11-16 ("R2"), against his own 1,261 point annotations on 20 PERISCOPE CP186A crops (item 957).
 Owner: master lane claude-965-1116.
 Source: proposals/bmc_paper_items/ITEM_ops_large_site_r2_nuclei.md.

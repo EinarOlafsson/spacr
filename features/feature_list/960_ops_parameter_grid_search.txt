@@ -2,7 +2,7 @@ OPS PARAMETER GRID SEARCH ON REPRESENTATIVE TILES
 =================================================
 
 Lifecycle: new
-Status: IMPLEMENTED 2026-11-17, alpha (ALPHA_FEATURES[960]). Under development per proposals/READINESS.md: not marked Ready. spacr/ops_grid_search.py, spacr/ops_prefix.py (_site_row, shared by the decode and the grid), spacr/ops_engine.py (prefix_grid_search phase), spacr/ops_settings.py, spacr/settings.py, spacr/qt/widgets/ops_grid_search_panel.py, tests/test_ops_grid_search_960.py, tests/qt/test_ops_grid_search_panel_960.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item960_proof/REPORT.md.
+Status: PROMOTED out of alpha 2026-12-08 (Einar 12-08). Earlier status: IMPLEMENTED 2026-11-17, alpha (ALPHA_FEATURES[960]). Under development per proposals/READINESS.md: not marked Ready. spacr/ops_grid_search.py, spacr/ops_prefix.py (_site_row, shared by the decode and the grid), spacr/ops_engine.py (prefix_grid_search phase), spacr/ops_settings.py, spacr/settings.py, spacr/qt/widgets/ops_grid_search_panel.py, tests/test_ops_grid_search_960.py, tests/qt/test_ops_grid_search_panel_960.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item960_proof/REPORT.md.
 Requested: maintainer, 2026-11-16 ("our live view needs to fill these functions as well"; Brieflow, Nat Commun 2026, doi 10.1038/s41467-026-73643-7, Methods, SBS module: a grid search over detection parameters on representative tiles).
 Owner: master lane claude-960-1117.
 Source: proposals/bmc_paper_items/ITEM_ops_parameter_grid_search.md.

@@ -185,7 +185,7 @@ def test_settings_files_saved_before_953_and_954_rerun_the_old_way(tmp_path):
     assert DEFAULT_CHANGES[942] == {"ops_bench_null_permutations": 200}
     assert OPS_DEFAULTS["ops_cluster_published_controls"] is True
     assert OPS_DEFAULTS["ops_bench_null_permutations"] == 1000
-    assert ALPHA_FEATURES[953]["settings"] == ("ops_cluster_published_controls",)
+    assert 953 not in ALPHA_FEATURES
     ops = resolve_module("ops")
     for stamp, controls, nperm in (("", False, 200), ("940", False, 200), ("941", True, 200),
                                    (str(SETTINGS_SCHEMA_VERSION), True, 1000)):
@@ -222,7 +222,7 @@ def test_the_new_setting_is_alpha_with_a_short_tooltip():
     from spacr.ops_settings import OPS_TOOLTIPS, OPS_TYPES
 
     for key in ("ops_cluster_published_controls", "ops_bench_null_permutations"):
-        assert len(OPS_TOOLTIPS[key]) <= 600 and OPS_TOOLTIPS[key].endswith("Alpha.")
+        assert len(OPS_TOOLTIPS[key]) <= 600 and not OPS_TOOLTIPS[key].endswith("Alpha.")
     assert OPS_TYPES["ops_cluster_published_controls"] is bool
     assert "item 953" in OPS_TOOLTIPS["ops_cluster_published_controls"]
     assert "Default 1000" in OPS_TOOLTIPS["ops_bench_null_permutations"]

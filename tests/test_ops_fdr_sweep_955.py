@@ -172,8 +172,7 @@ def test_the_phase_reads_files_and_writes_its_outputs(tmp_path):
     from spacr.settings import ALPHA_FEATURES
 
     assert _CPG_PHASES[:3] == ("cpg_index", "cpg_merged", "prefix_decode")
-    assert set(ALPHA_FEATURES[955]["settings"]) == {k for k in OPS_DEFAULTS
-                                                     if k.startswith("ops_fdr_sweep_")}
+    assert 955 not in ALPHA_FEATURES
     assert OPS_DEFAULTS["ops_fdr_sweep_inputs"] is None
     library_table(SPACERS).to_csv(tmp_path / "lib.csv", index=False)
     library, real, decoys, _ = _keys(tmp_path)

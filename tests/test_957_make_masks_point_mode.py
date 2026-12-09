@@ -214,4 +214,4 @@ def test_cli_hands_the_point_session_to_the_screen(tmp_path, monkeypatch):
 def test_point_mode_is_an_alpha_widget():
     from spacr.settings import ALPHA_FEATURES
 
-    assert ALPHA_FEATURES[957] == {"widgets": ("MakeMasksPointModeButton",)}
+    assert 957 not in ALPHA_FEATURES

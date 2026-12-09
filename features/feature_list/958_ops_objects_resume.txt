@@ -2,7 +2,7 @@ OPS OBJECTS PHASE RESUMES PER WINDOW
 ====================================
 
 Lifecycle: new
-Status: IMPLEMENTED 2026-11-16, alpha (ALPHA_FEATURES[958]). Under development per proposals/READINESS.md: not marked Ready. spacr/ops_engine.py, spacr/ops_settings.py, spacr/settings.py, tests/test_ops_objects_resume_958.py, tests/test_settings_categories.py, tests/test_alpha_deck_registry.py, tools/refresh_alpha_deck.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item958_proof/REPORT.md.
+Status: PROMOTED out of alpha 2026-12-08 (Einar 12-08). Earlier status: IMPLEMENTED 2026-11-16, alpha (ALPHA_FEATURES[958]). Under development per proposals/READINESS.md: not marked Ready. spacr/ops_engine.py, spacr/ops_settings.py, spacr/settings.py, tests/test_ops_objects_resume_958.py, tests/test_settings_categories.py, tests/test_alpha_deck_registry.py, tools/refresh_alpha_deck.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item958_proof/REPORT.md.
 Requested: paper session (PERISCOPE-on-Funk card: a whole-well objects phase on Funk plate A A1, CPU cpsam, 841 windows, stopped at 650 and rerun from window 1, about 18 CPU hours lost), 2026-11-16.
 Owner: master lane claude-958-1116.
 Source: proposals/bmc_paper_items/ITEM_ops_objects_resume.md.

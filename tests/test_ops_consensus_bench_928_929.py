@@ -368,7 +368,35 @@ def test_the_default_settings_leave_the_sweep_outputs_identical(monkeypatch, tmp
     _install(monkeypatch)
     from spacr.settings import ALPHA_FEATURES
 
-    keys = [*ALPHA_FEATURES[928]["settings"], *ALPHA_FEATURES[929]["settings"]]
+    assert 928 not in ALPHA_FEATURES and 929 not in ALPHA_FEATURES
+    keys = [
+        'ops_consensus_enabled',
+        'ops_consensus_bootstraps',
+        'ops_consensus_seed',
+        'ops_consensus_draw_seed',
+        'ops_consensus_knn',
+        'ops_consensus_k',
+        'ops_consensus_k_ratio',
+        'ops_consensus_method',
+        'ops_consensus_min_cooc',
+        'ops_consensus_force_genes',
+        'ops_consensus_min_stability',
+        'ops_consensus_match_count',
+        'ops_consensus_guides',
+        'ops_consensus_space',
+        'ops_bench_replicates',
+        'ops_bench_replicate_seed',
+        'ops_bench_cluster_seed',
+        'ops_bench_gate_copies',
+        'ops_bench_gate_noise',
+        'ops_bench_gate_alpha',
+        'ops_bench_gate_limit',
+        'ops_bench_margin_quantile',
+        'ops_bench_gate_record',
+        'ops_bench_gate_arm',
+        'ops_bench_half',
+        'ops_bench_null_permutations',
+    ]
     assert len(keys) == 26 and OPS_DEFAULTS["ops_consensus_enabled"] is True
     base = _phase_settings(tmp_path, ops_cluster_knn=4, ops_cluster_seeds="42",
                            ops_cluster_sweep_resolutions={"knn": [1], "phate": [3]}, ops_cluster_target_clusters=4,
@@ -392,10 +420,9 @@ def test_the_new_settings_are_alpha_with_short_tooltips():
     from spacr.ops_settings import OPS_DEFAULTS, OPS_TOOLTIPS
     from spacr.settings import ALPHA_FEATURES
 
-    for item, prefix in ((928, "ops_consensus_"), (929, "ops_bench_")):
-        keys = ALPHA_FEATURES[item]["settings"]
-        assert keys and all(k.startswith(prefix) for k in keys)
-        for key in keys:
-            assert key in OPS_DEFAULTS and len(OPS_TOOLTIPS[key]) <= 600 and "Alpha" in OPS_TOOLTIPS[key]
+    assert 928 not in ALPHA_FEATURES and 929 not in ALPHA_FEATURES
+    for key in ("ops_consensus_enabled", "ops_consensus_bootstraps", "ops_consensus_space",
+                "ops_bench_replicates", "ops_bench_gate_alpha", "ops_bench_half"):
+        assert key in OPS_DEFAULTS and len(OPS_TOOLTIPS[key]) <= 600 and "Alpha" not in OPS_TOOLTIPS[key]
     assert OPS_DEFAULTS["ops_bench_replicates"] == oc.GATED_REPLICATES == 20
     assert OPS_DEFAULTS["ops_consensus_bootstraps"] == 20 and OPS_DEFAULTS["ops_consensus_method"] == "average"

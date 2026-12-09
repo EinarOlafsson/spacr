@@ -87,9 +87,9 @@ def test_alpha_registration():
     from spacr.ops_settings import OPS_CATEGORIES, OPS_DEFAULTS, OPS_TOOLTIPS, OPS_TYPES
     from spacr.settings import ALPHA_FEATURES
 
-    assert ALPHA_FEATURES[982]["settings"] == ("ops_prefix_tuning_min_sites",)
+    assert 982 not in ALPHA_FEATURES
     assert OPS_DEFAULTS["ops_prefix_tuning_min_sites"] == 0
     assert OPS_TYPES["ops_prefix_tuning_min_sites"] is int
     tip = OPS_TOOLTIPS["ops_prefix_tuning_min_sites"]
-    assert tip.startswith("(int) - ") and tip.endswith("Default 0. Alpha.")
+    assert tip.startswith("(int) - ") and tip.endswith("Default 0.")
     assert any("ops_prefix_tuning_min_sites" in keys for keys in OPS_CATEGORIES.values())

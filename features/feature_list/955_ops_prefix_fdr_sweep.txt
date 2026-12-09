@@ -2,7 +2,7 @@ OPS MATCHED-FDR SWEEP FOR PREFIX DECODES (OWN AND EXTERNAL READS), WITH THE BARC
 =============================================================================================================
 
 Lifecycle: future
-Status: IMPLEMENTED 2026-11-16, alpha (ALPHA_FEATURES[955]); the new phase prefix_fdr_sweep runs only when asked for and every new setting is inert without it, so outputs are unchanged (no DEFAULT_CHANGES row, no schema bump). Under development per proposals/READINESS.md: not marked Ready.
+Status: PROMOTED out of alpha 2026-12-08 (Einar 12-08). Earlier status: IMPLEMENTED 2026-11-16, alpha (ALPHA_FEATURES[955]); the new phase prefix_fdr_sweep runs only when asked for and every new setting is inert without it, so outputs are unchanged (no DEFAULT_CHANGES row, no schema bump). Under development per proposals/READINESS.md: not marked Ready.
 Requested: maintainer rule 2026-11-15 (all analysis code ends up in spaCR); register BMCspacr/reanalysis/SCRIPT_TO_SPACR_REGISTER.md gap D1. Number assigned by master 2026-11-15.
 Owner: paper session (OPS genotyping lane).
 Source: proposals/bmc_paper_items/ITEM_ops_prefix_fdr_sweep.md. Replaces periscope_benchmark/scripts/score_s2_fdr_sweep.py, edge_ablation/scripts/reconcile.py and edge_ablation/scripts/shuffle_by_row.py.

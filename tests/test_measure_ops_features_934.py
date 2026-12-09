@@ -400,7 +400,7 @@ def test_every_ops_measurement_setting_maps_to_a_measure_setting():
         'ops_ph_profile_outside_rule'}
     assert set(OPS_TO_MEASURE_KEYS) <= set(OPS_DEFAULTS)
     assert set(OPS_TO_MEASURE_KEYS.values()) <= set(measure)
-    assert set(ALPHA_FEATURES[934]['settings']) == set(NEW_KEYS)
+    assert 934 not in ALPHA_FEATURES
     assert not {'profile_features', 'profile_granularity_subsample'} & {
         key for entry in ALPHA_FEATURES.values()
         for key in entry.get('settings', ())}

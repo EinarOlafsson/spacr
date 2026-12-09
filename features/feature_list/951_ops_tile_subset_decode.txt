@@ -2,7 +2,7 @@ OPS STITCH, OBJECTS AND DECODE ON CHOSEN SEQUENCING SITES
 =========================================================
 
 Lifecycle: new
-Status: IMPLEMENTED 2026-11-15, alpha (ALPHA_FEATURES[951]). Under development per proposals/READINESS.md: not marked Ready. spacr/ops_engine.py, spacr/ops_settings.py, spacr/settings.py, tests/test_ops_sites_951.py, tests/test_settings_categories.py, tests/test_alpha_deck_registry.py, tools/refresh_alpha_deck.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item951_proof/REPORT.md.
+Status: PROMOTED out of alpha 2026-12-08 (Einar 12-08). Earlier status: IMPLEMENTED 2026-11-15, alpha (ALPHA_FEATURES[951]). Under development per proposals/READINESS.md: not marked Ready. spacr/ops_engine.py, spacr/ops_settings.py, spacr/settings.py, tests/test_ops_sites_951.py, tests/test_settings_categories.py, tests/test_alpha_deck_registry.py, tools/refresh_alpha_deck.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item951_proof/REPORT.md.
 Requested: paper session (PERISCOPE-on-Funk card, 50 random A1 tiles plus 3 pilot tiles), 2026-11-15.
 Owner: master lane claude-951-1115.
 Source: proposals/bmc_paper_items/ITEM_ops_tile_subset_decode.md.

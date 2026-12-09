@@ -2,7 +2,7 @@ OPS PUBLISHED CLUSTER COMPARATORS KEEP THEIR CONTROL ROWS IN THE FISHER BACKGROU
 ==================================================================================
 
 Lifecycle: future
-Status: IMPLEMENTED 2026-11-15, alpha (ALPHA_FEATURES[953]), the same lifecycle as item 916. Schema 941: DEFAULT_CHANGES[941] = {'ops_cluster_published_controls': False}, so settings files stamped before rerun the old way. spacr/ops_clusters.py, spacr/ops_settings.py, spacr/settings.py, tests/test_ops_published_background_953_954.py, tests/test_ops_leiden_sweep_916.py, tests/test_settings_categories.py, tests/test_alpha_deck_registry.py, tools/refresh_alpha_deck.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item953_954_proof/REPORT.md.
+Status: PROMOTED out of alpha 2026-12-08 (Einar 12-08). Earlier status: IMPLEMENTED 2026-11-15, alpha (ALPHA_FEATURES[953]), the same lifecycle as item 916. Schema 941: DEFAULT_CHANGES[941] = {'ops_cluster_published_controls': False}, so settings files stamped before rerun the old way. spacr/ops_clusters.py, spacr/ops_settings.py, spacr/settings.py, tests/test_ops_published_background_953_954.py, tests/test_ops_leiden_sweep_916.py, tests/test_settings_categories.py, tests/test_alpha_deck_registry.py, tools/refresh_alpha_deck.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item953_954_proof/REPORT.md.
 Requested: paper session (card C, check C3), number assigned by master 2026-11-15.
 Owner: master lane claude-953-954-1115.
 Source: proposals/bmc_paper_items/ITEM_ops_published_background.md (draft with proof: BMCspacr/reanalysis/funk_published_rows/ITEM_DRAFT_published_background.md).

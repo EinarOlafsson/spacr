@@ -2200,7 +2200,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "only the listed tiles are read; listed neighbours are registered "
         "to each other and the rest are placed on the layout's grid, or by "
         "ops_placement_seed. Each nucleus belongs to the nearest placed "
-        "tile. Empty runs every site. Default None. Alpha.",
+        "tile. Empty runs every site. Default None.",
     "ops_require_versions":
         "(dict or None) - Package versions a run must be made with, such as "
         "{'cellpose': '4.2.1.1', 'torch': '2.13.0+cu130'}. Before the first "
@@ -2226,11 +2226,11 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "spaCR version) are the same; anything else segments it again. The "
         "objects are numbered the same way either way, so a resumed well's "
         "tables equal an uninterrupted run's. Uses up to one well's window "
-        "labels of extra disk during the phase. Default True. Alpha.",
+        "labels of extra disk during the phase. Default True.",
     "ops_objects_keep_windows":
         "(bool) - Keep the objects phase's window files after the well's "
         "objects are stored. Off deletes them once the well is done. "
-        "Default False. Alpha.",
+        "Default False.",
     "ops_reuse_unprovenanced_objects":
         "(bool) - Let a run without the phase that makes a mask use the stored "
         "masks (SBS nuclei, SBS cells, phenotype nuclei and cells) of a well "
@@ -2242,7 +2242,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_objects_windows_dir":
         "(str or None) - The folder that holds the objects phase's window "
         "files, one subfolder per well. Empty puts them in objects_windows "
-        "beside measurements.db. Default None. Alpha.",
+        "beside measurements.db. Default None.",
     "ops_store_raw_masks":
         "(bool) - Keep the nucleus and cell masks as segmentation made them, "
         "before nuclei and cells are paired, so pairing and object "
@@ -3461,7 +3461,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "scored them; they are never cluster members or STRING pairs. With "
         "them, Funk et al.'s published clusters score CORUM 24.3 % and KEGG "
         "13.5 %, as published. Settings files saved before item 953 rerun "
-        "with False. Default True. Alpha.",
+        "with False. Default True.",
     "ops_cluster_sweep_controls_background":
         "(bool) - Count the non-targeting control rows in the background of "
         "the CORUM and KEGG shares of the sweep rows, as comparator rows do. "
@@ -3475,51 +3475,51 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "co-clustering excess on both profile sets. Cost: on 2,640 synthetic "
         "genes a sweep with the consensus took about 2 times as long as the "
         "sweep alone (99 s vs 46 s, one thread). Files saved before schema "
-        "1160 keep False. Alpha.",
+        "1160 keep False.",
     "ops_consensus_bootstraps":
         "(int) - Guide bootstraps (draws) the consensus clusters. Default "
         "20, a stability default, not an accuracy one: at 10, repeat runs "
         "moved benchmark scores by 1 to 2 points (up to 7). Each draw is one "
         "PHATE + Leiden run, so time grows in proportion. Settings files "
-        "saved before schema 1159 keep 10. Alpha.",
+        "saved before schema 1159 keep 10.",
     "ops_consensus_seed":
         "(int) - The consensus clustering seed s: bootstrap b builds its "
         "PHATE graph and Leiden partition with seed s x 100 + b, and the "
-        "final count matching uses s. Default 100. Alpha.",
+        "final count matching uses s. Default 100.",
     "ops_consensus_draw_seed":
         "(int) - The guide-draw seed of the consensus: bootstrap b redraws "
         "the guides with seed d + b (d + 20 r + b in replicate r of the "
-        "cluster_bench_test phase). Default 8000. Alpha.",
+        "cluster_bench_test phase). Default 8000.",
     "ops_consensus_knn":
         "(int) - Nearest neighbours of the PHATE graph of every consensus "
-        "bootstrap (cosine). Default 10, as Brieflow. Alpha.",
+        "bootstrap (cosine). Default 10, as Brieflow.",
     "ops_consensus_k":
         "(int or None) - The cluster count of every bootstrap and of the "
         "consensus partition, over the targeting genes. Empty matches "
         "Brieflow's cluster size: genes x ops_consensus_k_ratio. Default "
-        "None. Alpha.",
+        "None.",
     "ops_consensus_k_ratio":
         "(list) - [clusters, genes] of the reference clustering whose "
         "cluster size ops_consensus_k matches when empty. Default [209, "
-        "2647], Brieflow's interphase clusters of its active genes. Alpha.",
+        "2647], Brieflow's interphase clusters of its active genes.",
     "ops_consensus_method":
         "(str) - How the co-clustering matrix is cut: 'average', average "
         "linkage on 1 - co-clustering cut at the target count (the benchmarked "
         "rule), or 'leiden', Leiden on the pairs above "
-        "ops_consensus_min_cooc. Default 'average'. Alpha.",
+        "ops_consensus_min_cooc. Default 'average'.",
     "ops_consensus_min_cooc":
         "(float) - With ops_consensus_method 'leiden', only gene pairs that "
         "share a cluster in more than this share of bootstraps are linked. "
-        "Default 0.0. Alpha.",
+        "Default 0.0.",
     "ops_consensus_force_genes":
         "(bool) - Give every gene a cluster. False makes each gene whose "
         "mean co-clustering with its own cluster is below "
         "ops_consensus_min_stability its own singleton (unassigned). "
-        "Benchmarks count unassigned genes as misses. Default True. Alpha.",
+        "Benchmarks count unassigned genes as misses. Default True.",
     "ops_consensus_min_stability":
         "(float) - The stability below which a gene is left unassigned when "
         "ops_consensus_force_genes is off. Every gene's stability is written "
-        "to consensus_partition.csv either way. Default 0.5. Alpha.",
+        "to consensus_partition.csv either way. Default 0.5.",
     "ops_consensus_resolution":
         "(float, 'auto' or None) - A fixed Leiden resolution for every "
         "consensus bootstrap (profile mode). Empty (default) bisects each "
@@ -3534,11 +3534,11 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(bool) - Split or merge the consensus partition to exactly the "
         "target count when it is more than 10 % off (largest cluster split "
         "by cosine 2-means, smallest merged into its nearest centroid). "
-        "Default True. Alpha.",
+        "Default True.",
     "ops_consensus_guides":
         "(str or None) - The guide rows of ops_cluster_rows (gene, n_cells "
         "and the same numeric columns), which the bootstraps redraw. Empty "
-        "uses the profile phase's guide table. Default None. Alpha.",
+        "uses the profile phase's guide table. Default None.",
     "ops_consensus_space":
         "(str) - The space cluster_consensus and cluster_bench_test cluster "
         "the profile phase's own gene and guide tables in: 'hybrid' embeds "
@@ -3546,29 +3546,29 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "that space, as the published analysis does; 'refit' fits the "
         "embedding again on every bootstrap, as spaCR did before. Ready "
         "rows (ops_cluster_rows) are clustered as given either way. Default "
-        "'hybrid'. Alpha.",
+        "'hybrid'.",
     "ops_consensus_mode":
         "(str) - What each guide bootstrap clusters: 'profile', the gene "
         "profile with PHATE and Leiden; or 'pairs', the gene profile fused "
         "with interphase and mitosis profiles of the same guide draw "
         "(similarity network fusion), then PHATE and Leiden. 'pairs' keeps "
         "more known interacting gene pairs together and needs "
-        "ops_consensus_cells. Default 'profile'. Alpha.",
+        "ops_consensus_cells. Default 'profile'.",
     "ops_consensus_pairs_search":
         "(str) - The cluster search of the 'pairs' mode: 'fast' searches "
         "the Leiden resolution once per run with short passes and fuses in "
         "single precision, about 10 times faster with the same accuracy on "
         "the test plates; 'exact' searches every bootstrap fully in double "
-        "precision, as the published analysis. Default 'fast'. Alpha.",
+        "precision, as the published analysis. Default 'fast'.",
     "ops_consensus_workers":
         "(int) - Processes for the consensus bootstraps of the 'pairs' "
         "mode. The result does not depend on it; each process needs about "
-        "2 GB. Default 1. Alpha.",
+        "2 GB. Default 1.",
     "ops_consensus_cells":
         "(str, list or None) - The per-cell table (or tables) the 'pairs' "
         "mode builds its interphase and mitosis profiles from: one row per "
         "cell with gene, sgRNA, mitotic and the TVN columns PC_0, PC_1 and "
-        "on. Default None. Alpha.",
+        "on. Default None.",
     "ops_voyager3_enabled":
         "(bool) - Run Voyager3 after the clustering phases: every cluster's "
         "genes get their reviewed UniProt facts (function, GO, pathway, "
@@ -3649,59 +3649,59 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "Alpha.",
     "ops_consensus_view_columns":
         "(int) - How many TVN columns of ops_consensus_cells (PC_0 on) the "
-        "interphase and mitosis profiles use. Default 50. Alpha.",
+        "interphase and mitosis profiles use. Default 50.",
     "ops_bench_replicates":
         "(int) - Paired replicates R of the calibrated cluster test: each a "
         "guide bootstrap plus its own clustering seed. 20 is the value whose "
         "calibration gate passed; another R needs a new gate "
         "(ops_bench_gate_copies) or ops_bench_gate_record. Default 20. "
-        "Alpha.",
+        "",
     "ops_bench_replicate_seed":
         "(int) - Replicate r of the calibrated test draws its guides with "
-        "seed s + r. Default 7000. Alpha.",
+        "seed s + r. Default 7000.",
     "ops_bench_cluster_seed":
         "(int) - Replicate r of the calibrated test clusters with seed c + "
         "r, the same in both arms so replicates are paired. Default 100. "
-        "Alpha.",
+        "",
     "ops_bench_gate_copies":
         "(int) - Jitter copies of the calibration gate: each copy adds tiny "
         "row noise and is tested against the original, so every rejection "
         "is a false positive. 0 skips the gate and marks the test 'not "
-        "gated'. Default 40. Alpha.",
+        "gated'. Default 40.",
     "ops_bench_gate_noise":
         "(float) - The gate's row noise, relative to each row's norm. "
-        "Changing it needs a new gate. Default 0.0017. Alpha.",
+        "Changing it needs a new gate. Default 0.0017.",
     "ops_bench_gate_alpha":
         "(float) - The level of the calibrated test, of its gate and of the "
-        "Holm-corrected calls. Default 0.05. Alpha.",
+        "Holm-corrected calls. Default 0.05.",
     "ops_bench_gate_limit":
         "(float) - The largest false-positive share of the gate that passes "
-        "(complexes and STRING pairs). Default 0.05. Alpha.",
+        "(complexes and STRING pairs). Default 0.05.",
     "ops_bench_margin_quantile":
         "(float) - When the gate fails, an effect is called only if it also "
         "exceeds this quantile of the absolute jitter effects (the "
-        "noise-floor margin). Default 0.95. Alpha.",
+        "noise-floor margin). Default 0.95.",
     "ops_bench_gate_record":
         "(str or None) - A saved calibration_gate.csv to reuse instead of "
         "running the gate; it must match R, the jitter size, the gated "
         "arm and, for the consensus arm, ops_consensus_bootstraps (a record "
-        "without draws counts as 10). Default None. Alpha.",
+        "without draws counts as 10). Default None.",
     "ops_bench_gate_arm":
         "(str) - The clustering whose jitter copies are gated: 'consensus' "
         "or 'phate_leiden'. Gating the consensus checks the arm under test; "
         "gating PHATE + Leiden checks the comparator and is faster, since "
         "each copy then needs one clustering per replicate instead of one per "
-        "bootstrap. Default 'consensus'. Alpha.",
+        "bootstrap. Default 'consensus'.",
     "ops_bench_half":
         "(int) - The reference half the calibrated test scores: 0 for "
         "SELECT (used for choices) or 1 for REPORT (reported only); empty "
-        "scores every STRING pair. Default 1. Alpha.",
+        "scores every STRING pair. Default 1.",
     "ops_bench_null_permutations":
         "(int) - Label permutations of the size-matched null, cluster sizes "
         "kept, that every metric is an excess over. At 200 the null's Monte "
         "Carlo error left shuffled-label controls about 0.2 points below "
         "zero on complexes; the first 200 of the 1000 are the same. Settings "
-        "files saved before item 954 rerun with 200. Default 1000. Alpha.",
+        "files saved before item 954 rerun with 200. Default 1000.",
     "ops_maxproj_enabled":
         "(bool) - Run the cluster_maxproj phase: cluster the genes on the "
         "strongest calibrated similarity of every gene pair over several "
@@ -4842,7 +4842,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "'measure_fc' uses Measure's DNA-content fit instead: every site is "
         "centred on its own G1 peak, one G1/S/G2 histogram is fitted per "
         "well on the non-mitotic cells, and the mitotic call gives M; S, G2 "
-        "and >4N count as S/G2 and subG1 as G1. Default blank. Alpha.",
+        "and >4N count as S/G2 and subG1 as G1. Default blank.",
     "ops_mitotic_source":
         "(str) - Where the M phase of cell-cycle profiles comes from: "
         "'rule' (the DNA rule of ops_mitotic_dna_z, or the classifier when "
@@ -5332,7 +5332,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "base from a guide; near-miss decoys catch them, and their calls are "
         "reported apart (cells_decoy_nearmiss and fdr_nearmiss_pct in "
         "site_summary.csv). Needs ops_prefix_decoy_k above 0. 0 adds none. "
-        "Default 0. Alpha.",
+        "Default 0.",
     "ops_prefix_fdr_calibration":
         "(str) - Set the spacer-prefix FDR scale. 'never' measures substitution-built controls through the production matcher and votes; distance-two controls set the scale and distance-one controls provide a check. Fixed thresholds stay fixed. 'none' keeps the earlier uncalibrated tables and reports no shuffles. 'shuffle' only raises the scale; 'never+shuffle' takes the larger control-based scale. Never and shuffle methods report shuffle rates. Without decoys, never methods keep the entered scale. Default 'never'.",
     "ops_prefix_minority_min_reads":
@@ -5414,48 +5414,48 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "the floor at 0.1; the run log names each such well. Below 4 sites "
         "the tuner has fewer than 2 tuning sites, does not tune and takes the "
         "strictest value of every setting, which lost a third of the cells "
-        "on Funk A1. 4 is the tested value; 0 is off. Default 0. Alpha.",
+        "on Funk A1. 4 is the tested value; 0 is off. Default 0.",
     "ops_fdr_sweep_targets":
         "(list) - The decoy FDR targets, in %, of the prefix_fdr_sweep phase. "
         "For each target, every method gets the configuration with the most "
         "genotyped cells at a pooled decoy FDR no higher than the target, so "
         "methods are compared at the same error rate; the lowest FDR every "
         "method reaches is added as a last target. Needs ops_prefix_decoy_k "
-        "above 0. Default 0.5, 1, 2, 5. Alpha.",
+        "above 0. Default 0.5, 1, 2, 5.",
     "ops_fdr_sweep_max_distance":
         "(list) - The largest read distances the prefix_fdr_sweep phase "
         "tries: 0 keeps exact matches only, 1 also keeps reads corrected over "
-        "one mismatch. Default 0, 1. Alpha.",
+        "one mismatch. Default 0, 1.",
     "ops_fdr_sweep_min_reads":
         "(list) - The fewest reads of a cell's top barcode that the "
-        "prefix_fdr_sweep phase tries. Default 1, 2, 3. Alpha.",
+        "prefix_fdr_sweep phase tries. Default 1, 2, 3.",
     "ops_fdr_sweep_rules":
         "(list) - The cell rules the prefix_fdr_sweep phase tries. "
         "'maxcount' calls the barcode with the most matched reads when no "
         "other barcode has as many; 'purity50' also needs at least half of "
         "the cell's matched reads on it; 'purity100' needs all of them on "
-        "one barcode. Default maxcount, purity50, purity100. Alpha.",
+        "one barcode. Default maxcount, purity50, purity100.",
     "ops_fdr_sweep_quality_quantiles":
         "(list) - The read-quality cuts the prefix_fdr_sweep phase tries for "
         "a method whose reads carry a quality, as quantiles of that method's "
         "reads in cells; no cut is always tried too. Default 0.1 to 0.9 in "
-        "steps of 0.1. Alpha.",
+        "steps of 0.1.",
     "ops_fdr_sweep_bootstrap":
         "(int) - Site-bootstrap resamples of the prefix_fdr_sweep phase's 95 % "
         "intervals: the genotyped share, the decoy FDR and the difference "
-        "between methods. Default 2000. Alpha.",
+        "between methods. Default 2000.",
     "ops_fdr_sweep_seed":
         "(int) - Seed of the prefix_fdr_sweep phase's site bootstrap. The "
         "same seed gives the same 95 % intervals on the same reads; another "
         "seed draws other resampled sites, so the interval ends move "
         "slightly while the chosen configurations and counts stay the same. "
-        "Default 0. Alpha.",
+        "Default 0.",
     "ops_fdr_sweep_shuffle_seeds":
         "(list) - Seeds of the shuffled whitelists the prefix_fdr_sweep phase "
         "matches every read against. Each chosen configuration reports its "
         "barcode-shuffle call rate (shuffle-called cells per 100 cells), the "
         "mean over these seeds, next to its decoy FDR. Default 0, 1, 2. "
-        "Alpha.",
+        "",
     "ops_fdr_sweep_inputs":
         "(dict) - The reads the prefix_fdr_sweep phase scores, as "
         "{'methods': {name: read file, glob or path with {site}}, 'cells': "
@@ -5464,7 +5464,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "quality column. With selection_sites the configurations are chosen "
         "on those sites and reported on the others. Empty scores this run's "
         "spaCR reads (results/ops_prefix/reads_*.parquet) over the cells "
-        "that have reads. Default empty. Alpha.",
+        "that have reads. Default empty.",
     "ops_grid_search":
         "(bool) - Before a full spacer-prefix run, score a grid of spot and "
         "decode settings on a few representative tiles instead of decoding "
@@ -5472,7 +5472,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "the read mapping rate, the cells assigned to a guide, the decoy FDR "
         "and the barcode-shuffle call rate, with its time. The table, a plot "
         "of yield against the shuffle rate and the Pareto front go to "
-        "ops_grid_<run id>.csv beside the settings. Default False. Alpha.",
+        "ops_grid_<run id>.csv beside the settings. Default False.",
     "ops_grid_params":
         "(str or dict) - The grid: each setting with the values to try, as "
         "ops_read_threshold=40,80,160; ops_read_mode=log,raw. It can vary "
@@ -5481,31 +5481,33 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "ops_call_sort (none is the decode's own rule) and "
         "ops_read_compartment; every other setting stays at the default "
         "point, which with per-well tuning is each well's own choice. Empty "
-        "scores the default point alone. Default None. Alpha.",
+        "scores the default point alone. Default None.",
     "ops_grid_tiles":
         "(str or list) - The grid search's tiles, as plate:well:site, "
         "comma-separated (W1:29 or 29 when the layout has one plate or "
         "well). Applying a grid point saves the tiles it used here, so the "
         "grid can be run again on the same tiles. Empty picks them with "
-        "ops_grid_tile_mode. Default None. Alpha.",
+        "ops_grid_tile_mode. Default None.",
     "ops_grid_tile_mode":
         "(str or None) - How the grid search picks its tiles: stratified "
         "(the wells in turn, a seeded random site of each), edge_centre "
         "(in each well, alternately the site furthest from and nearest to "
         "the well's centre) or user (the tiles in ops_grid_tiles). Empty "
-        "is stratified. Default None. Alpha.",
+        "is stratified. Default None.",
     "ops_grid_n_tiles":
         "(int or None) - How many tiles the grid search picks. More tiles "
         "give steadier pooled rates and take longer, since each tile's spots "
         "are found once and every grid point is scored on every tile. Empty "
-        "picks 8. Default None. Alpha.",
+        "picks 8. Default None.",
     "ops_grid_seed":
         "(int or None) - The random seed of the grid search's tile pick. "
-        "Empty is 0. Default None. Alpha.",
+        "Another seed picks other tiles, so the same grid can score "
+        "differently; the same seed picks the same tiles on every rerun. "
+        "Empty is 0. Default None.",
     "ops_grid_run_id":
         "(str or None) - The grid search run whose point was applied to "
         "these settings; written by Apply to settings, with the tiles and "
-        "seed. Default None. Alpha.",
+        "seed. Default None.",
     "ops_insitu_preset":
         "(str or None) - A named in situ sequencing setup for the spacer-prefix "
         "decode. t7 assigns reads to the nucleus, calls each cell by its "

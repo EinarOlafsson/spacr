@@ -136,7 +136,7 @@ def test_the_settings_are_checked_and_listed_as_alpha():
     from spacr.settings import ALPHA_FEATURES
     from spacr.validate import _APP_EXTRA_KEYS
 
-    assert set(KEYS) == set(ALPHA_FEATURES[956]["module_settings"]["ops_large_sites"])
+    assert 956 not in ALPHA_FEATURES
     assert set(KEYS) == set(ols.MASK_AGREEMENT_DEFAULTS) <= set(ols.LARGE_SITE_TOOLTIPS)
     assert set(KEYS) == set(ols.LARGE_SITE_CATEGORIES["Mask agreement report"])
     assert set(KEYS) <= _APP_EXTRA_KEYS["ops_large_sites"]

@@ -2,7 +2,7 @@ MAKE MASKS POINT MODE: ONE POINT PER OBJECT, SAVED AS X/Y CSV FOR SCORING
 ========================================================================
 
 Lifecycle: new
-Status: IMPLEMENTED 2026-11-15, alpha (ALPHA_FEATURES[957], widget MakeMasksPointModeButton). Under development per proposals/READINESS.md: not marked Ready. spacr/point_annotation.py, spacr/qt/point_annotator.py, spacr/cli_make_masks.py, spacr/qt/screens/make_masks.py, spacr/settings.py, tools/refresh_alpha_deck.py, tests/test_957_make_masks_point_mode.py, tests/qt/test_957_point_mode_window.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item957_proof/REPORT.md.
+Status: PROMOTED out of alpha 2026-12-08 (Einar 12-08). Earlier status: IMPLEMENTED 2026-11-15, alpha (ALPHA_FEATURES[957], widget MakeMasksPointModeButton). Under development per proposals/READINESS.md: not marked Ready. spacr/point_annotation.py, spacr/qt/point_annotator.py, spacr/cli_make_masks.py, spacr/qt/screens/make_masks.py, spacr/settings.py, tools/refresh_alpha_deck.py, tests/test_957_make_masks_point_mode.py, tests/qt/test_957_point_mode_window.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item957_proof/REPORT.md.
 Requested: maintainer 2026-11-15, "I should be able to use spaCR for this task" (the PERISCOPE S3 nuclei hand-check of 20 crops, planned in Fiji until then).
 Owner: master lane claude-957-1115.
 Source: proposals/bmc_paper_items/ITEM_make_masks_point_mode.md.
