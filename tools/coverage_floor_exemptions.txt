@@ -35,7 +35,6 @@ spacr/ops_cluster_search.py: coverage debt held at its 2026-12-08 level (item 11
 spacr/ops_cycles.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
 spacr/ops_decode_qc_panels.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
 spacr/ops_feature_info.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
-spacr/ops_live.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
 spacr/ops_stitch.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
 spacr/project_migrate.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%
 spacr/qt/job_queue.py: coverage debt held at its 2026-12-08 level (item 1191, run 48050945694); lift when tests reach 90%

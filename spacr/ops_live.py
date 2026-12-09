@@ -665,6 +665,26 @@ def _rows(db: str, table: str, plate: str, well: str):
     return _well_rows(db, table, plate, well)
 
 
+def _forget_placement(db: str, plate: str, well: str) -> None:
+    """Drop the phenotype placement an earlier pass left in the workspace.
+
+    The workspace is shared by every pass on the same folders, so after a
+    pass placed the phenotype fields, a later pass whose placement fails (for
+    example because the placement seed was cleared) would still find those
+    fields in the database and show them as placed. This leaves the well with
+    none, which is what the failed placement means.
+
+    :param db: the workspace database.
+    :param plate: the plate.
+    :param well: the well.
+    """
+    from .ops_engine import _replace_well_rows
+
+    stale = _rows(db, "ops_phenotype", plate, well)
+    if stale is not None and not stale.empty:
+        _replace_well_rows(db, "ops_phenotype", stale.iloc[0:0], plate, well)
+
+
 def _downsample(plane: np.ndarray, step: int) -> np.ndarray:
     """``plane`` block-averaged by ``step`` with the engine's own reduction."""
     from .ops_engine import _ph_downscale
@@ -714,6 +734,9 @@ def _run_align(ctx: _Context, cancelled=None) -> Dict[str, Any]:
             raise
         notes.append(f"phenotype placement: {error}")
         report = run_ops(settings, wells=[ctx.well], phases=["stitch"])
+        _forget_placement(str(report["db"]), str(report.get("plate")
+                                                 or settings.get("plate") or ""),
+                          ctx.well)
     _check(cancelled)
     db = str(report["db"])
     plate = str(report.get("plate") or settings.get("plate") or "")

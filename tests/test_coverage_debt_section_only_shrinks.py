@@ -25,7 +25,6 @@ HELD_2026_12_08 = frozenset({
     "spacr/ops_cycles.py",
     "spacr/ops_decode_qc_panels.py",
     "spacr/ops_feature_info.py",
-    "spacr/ops_live.py",
     "spacr/ops_stitch.py",
     "spacr/project_migrate.py",
     "spacr/qt/job_queue.py",
