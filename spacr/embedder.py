@@ -524,10 +524,12 @@ def _spacrem_spec(choice: EmbedderChoice, project: Any) -> EmbeddingSpec:
 def embedder_spec(choice: EmbedderChoice, project: Any = None) -> EmbeddingSpec:
     """Map a choice onto the :class:`spacr.embeddings.EmbeddingSpec` of an existing loader.
 
-    Nothing is loaded or downloaded: the spec names the backbone
-    (``dinov3:...``, ``subcell*``, ``cell_dino`` or
-    ``spacr_channel_vit_enc:...``), and :func:`spacr.embeddings.embed_array`
-    loads it once per process when crops are embedded.
+    No model is loaded: the spec names the backbone (``dinov3:...``,
+    ``subcell*``, ``cell_dino`` or ``spacr_channel_vit_enc:...``), and
+    :func:`spacr.embeddings.embed_array` loads it once per process when
+    crops are embedded. Stock spaCRem is the one exception to "nothing is
+    downloaded": its pinned files are fetched (and cached) here through
+    :func:`spacrem_stock_files`, because the spec names their local paths.
 
     :param choice: the embedder, variant, weights and channels.
     :param project: the project folder, for a trained spaCRem file given
