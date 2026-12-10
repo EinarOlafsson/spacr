@@ -284,3 +284,54 @@ PLATES A/B/C  stay on frozen f914cb63a6 and get (c) afterwards, one pass per pla
   row 1 (its single field would now be refused whole): the 1201 and 1201d repairs now
   patch every cell (inf after = none); the 1201 plan unit test checks a missing cell
   refuses its field.
+
+1201f  COMPARE AT THE DTYPE EACH VALUE WAS WRITTEN WITH (P1, built 2026-12-10 on branch ws-1201f;
+  not pushed, landings paused for the release CI)
+  Found on Home: plate A dry run "MEASURE CHECK FAILED A3 field 180: 0 of 47 cells", 25-68 of
+  ~900 columns per cell; paper checked np.float16(measured) == np.float16(stored) for every
+  printed pair (10 of 10). Those columns were WRITTEN float16 by f914 and widened to float32
+  today (check-store --dtype-drift --apply / the 1201 register widening), so they hold
+  float16 values in float32 columns; 1201e compared at the current dtype.
+  Fix: store_inf_repair._written_dtypes resolves, PER PART and per float column, the type it
+  was written with, and _reproduces casts BOTH the new value and the stored value to it and
+  asks for equality (or the relative --tolerance when > 0). Sources, in order:
+    1. the part's catalog `promoted` record (spacr_files.promoted, written by the store writer
+       since 2026-11-23 when the part's values moved a column up from the map): exact;
+    2. the measuring commit's own writer dtype map, read IN THE MEASURING PROCESS from the old
+       checkout (spacr/resources/data/store_dtypes.json at that SHA, raised by its
+       store_columns.least_float when the commit has it, item 1201 / 2026-12-09; f914 does not):
+       code.json writer_map / writer_map_source;
+    3. a copy an earlier repair took before patching (<work>/before/<part>) when it held the
+       column narrower than now;
+    4. else the part's current type, reported "written dtype unknown".
+  A written type is never wider than the part holds now or than such a copy held (columns are
+  only widened); a record naming a wider type gives way, with both named in the source.
+  Not usable as sources, checked: the 1203b spacr_pending_conform table and the check-store
+  WIDEN / KEEP records name only the type a column was widened TO; the register widening
+  (_widen_registered) keeps only a transient hard-linked backup and rewrites the schema
+  digest; the shipped/manifest `promoted` entries are source 1. No pre-widening schema
+  snapshot is recorded anywhere else.
+  Records: <work>/remeasured/code.json (and <work>/dry_run/code.json) hold writer_map,
+  writer_map_source and written {part: {column: {dtype, source}}}. The report (and
+  measure_check) gain `written` {narrower: {table: {column: {written, now, source, parts}}},
+  unknown: {table: [columns]}, sources: {source: part columns}}; the CLI prints
+  "WRITTEN <table>: n column(s) written as float16, stored as float32 now, compared as
+  float16 (<source>): ..." and "WRITTEN <table>: written dtype unknown for n column(s) ...";
+  each mismatch line ends "compared as <dtype> (<source>)".
+  nucleus_zernike_4: the dtype map holds it as float16 (kind float, err_sd 0.0091) at
+  cab0c7676b, at 4845ed4f79 and at HEAD (store_dtypes.json unchanged since 2026-11-23), and it
+  is not an intensity statistic (INTENSITY_STATISTICS / least_float -> None), so the f914
+  writer stored it float16 unless the part's promoted record says otherwise: a widened
+  float16 column like the others, compared at float16. The WRITTEN lines of the dry run on
+  Home show it per table. (The map holds cell/nucleus_dapi_max_intensity as float32 and
+  cell_dapi_mean_intensity as float16; least_float lifts the intensity statistics to
+  float32 only from item 1201 on, which f914 predates.)
+  Tests: tests/test_store_repair_inf_written_dtype_1201f.py on the 1201c store, a nucleus
+  column the writer stored float16 widened to float32 in every nucleus part: dry run m of m,
+  WRITTEN line, code.json names float16 with its source per part, apply patches every cell;
+  a stored value changed beyond float16 precision still fails, compared as float16; a float32
+  column never widened changed by one float32 ulp (same float16) still fails, compared as
+  float32; the source order per part (promoted record, map, earlier copy, unknown, cap).
+  Home, plates A/B/C (after landing): the same dry run and apply commands with
+  --code-sha f914cb63a6; check the WRITTEN lines name float16 from "the store_dtypes.json of
+  the measuring commit" and that "written dtype unknown" lists no column the plate holds.

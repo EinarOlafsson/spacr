@@ -338,6 +338,7 @@ def _repair_inf_report(args, result) -> int:
                       + "; ".join(diff["violations"][:5]))
                      + f" ({diff['parts']} part(s); {' '.join(diff['command'])})")
     check = result.get("measure_check")
+    lines += _written_lines((check or {}).get("written") or result.get("written"))
     if check:
         field = check["field"]
         where = (f"{field['plate']}/{field['well']} "
@@ -389,7 +390,38 @@ def _mismatch_lines(head: str, entry) -> list:
         lines.append(f"  {found['column']}: stored {found['stored']!r}, "
                      f"measured {found['measured']!r}, |diff| "
                      f"{found['diff']:.6g} (max |diff| in the field "
-                     f"{entry['max_diff'].get(found['column'], found['diff']):.6g})")
+                     f"{entry['max_diff'].get(found['column'], found['diff']):.6g})"
+                     + (f", compared as {found['dtype']} ({found['source']})"
+                        if found.get("dtype") else ""))
+    return lines
+
+
+def _written_lines(written) -> list:
+    """The lines saying at which written type the columns were compared (item 1201f).
+
+    :param written: :func:`spacr.store_inf_repair._written_summary`, or None.
+    :returns: one WRITTEN line per table and written type naming the
+        columns now stored wider (with their source), one per table naming
+        the columns whose written type is unknown.
+    """
+    if not written:
+        return []
+    lines = []
+    for table, columns in written["narrower"].items():
+        groups = {}
+        for name, entry in columns.items():
+            groups.setdefault((entry["written"], entry["now"], entry["source"]),
+                              []).append(name)
+        for (kind, now, source), names in sorted(groups.items()):
+            lines.append(f"WRITTEN {table}: {len(names)} column(s) written as "
+                         f"{kind}, stored as {now} now, compared as {kind} "
+                         f"({source}): {', '.join(sorted(names)[:8])}"
+                         + (", ..." if len(names) > 8 else ""))
+    for table, names in written["unknown"].items():
+        lines.append(f"WRITTEN {table}: written dtype unknown for "
+                     f"{len(names)} column(s), compared at their current "
+                     f"type: {', '.join(names[:8])}"
+                     + (", ..." if len(names) > 8 else ""))
     return lines
 
 

@@ -33,7 +33,8 @@ values in place:
    rescued cell whose commit has no seam rescue is left, with why;
 5. a field is patched whole or not at all: every inf cell of it must
    reproduce the values the store holds in ALL its finite columns, the
-   new value cast to the column's stored dtype EQUAL to the stored one
+   new value and the stored one cast to the dtype the column was WRITTEN
+   with (:func:`_written_dtypes`, item 1201f) EQUAL
    (or within a relative ``tolerance`` when one is given); one cell that
    does not refuses the field, with the columns it differs in (item
    1201e). Only infinite values are replaced; a cell whose images give
@@ -642,6 +643,47 @@ def _left(target: str, why: str) -> None:
         json.dump({"why": why}, handle)
 
 
+def _writer_dtypes(spacr_dir: str, columns: Sequence[str]) -> Tuple[Dict[str, str], str]:
+    """The float type the commit's store writer started each column at: its dtype map, read in the measuring process.
+
+    The commit's ``spacr/resources/data/store_dtypes.json`` names the type
+    its writer chose for a measured float column, before the part's own
+    values could move it up (a move the writer records in the part's
+    ``promoted`` list, read by :func:`_written_records`). A commit that has
+    ``spacr.store_columns.least_float`` (item 1201) starts an intensity
+    statistic at float32 at least, as its writer did.
+
+    :param spacr_dir: the commit's ``spacr`` folder.
+    :param columns: the float columns wanted.
+    :returns: ``({column: dtype}, source)``: the columns the map holds as
+        floats, and a text naming where the types came from (empty when
+        the commit has no map).
+    """
+    path = os.path.join(spacr_dir, "resources", "data", "store_dtypes.json")
+    if not os.path.isfile(path):
+        return {}, ""
+    with open(path, encoding="utf-8") as handle:
+        recorded = json.load(handle).get("columns") or {}
+    try:
+        from spacr.store_columns import least_float
+    except ImportError:
+        least_float = None
+    ladder = ("float16", "float32", "float64")
+    found: Dict[str, str] = {}
+    for name in columns:
+        entry = recorded.get(name) or {}
+        if entry.get("kind") != "float" or entry.get("dtype") not in ladder:
+            continue
+        chosen = entry["dtype"]
+        least = least_float(name) if least_float else None
+        if least in ladder and ladder.index(least) > ladder.index(chosen):
+            chosen = least
+        found[name] = chosen
+    source = ("the store_dtypes.json of the measuring commit"
+              + (" with its least_float" if least_float else ""))
+    return found, source
+
+
 def remeasure_fields(job_path: str) -> None:
     """Measure the fields of a repair job with the spaCR on the path; the measuring process runs it.
 
@@ -682,9 +724,11 @@ def remeasure_fields(job_path: str) -> None:
     out = job["out"]
     os.makedirs(out, exist_ok=True)
     missing = [name for name in ENGINE_HELPERS if not hasattr(engine, name)]
+    here = os.path.dirname(os.path.abspath(spacr.__file__))
+    writer, source = _writer_dtypes(here, job.get("columns") or ())
     with open(os.path.join(out, "code.json"), "w", encoding="utf-8") as handle:
-        json.dump({"spacr": os.path.dirname(os.path.abspath(spacr.__file__)),
-                   "missing": missing}, handle)
+        json.dump({"spacr": here, "missing": missing,
+                   "writer_map": writer, "writer_map_source": source}, handle)
     lacking = [name for name in _REQUIRED_HELPERS if name in missing]
     if lacking:
         raise SystemExit(f"the spaCR at {spacr.__file__} has no "
@@ -755,7 +799,8 @@ def remeasure_fields(job_path: str) -> None:
 
 
 def _measure(fields, runs, found, code: str, work: str, run_folder: str,
-             out_name: str = "remeasured") -> Tuple[Dict[tuple, Any], List[str]]:
+             out_name: str = "remeasured",
+             columns: Sequence[str] = ()) -> Tuple[Dict[tuple, Any], Dict[str, Any]]:
     """Run :func:`remeasure_fields` against the checkout ``code``.
 
     :param fields: ``(plate, well, site, rescued) -> labels`` to measure.
@@ -766,9 +811,13 @@ def _measure(fields, runs, found, code: str, work: str, run_folder: str,
     :param work: the work folder.
     :param run_folder: the run folder the store belongs to.
     :param out_name: the folder under ``work`` the measured fields go to.
-    :returns: ``(measured, missing)``: ``measured`` maps each field to its
-        table, or to the text saying why it was not measured;
-        ``missing`` lists the ``ENGINE_HELPERS`` the commit lacks.
+    :param columns: the float columns of the inf parts, whose type the
+        commit's writer started them at is read (:func:`_writer_dtypes`).
+    :returns: ``(measured, code)``: ``measured`` maps each field to its
+        table, or to the text saying why it was not measured; ``code`` is
+        the measuring process's ``code.json``: ``missing`` (the
+        ``ENGINE_HELPERS`` the commit lacks), ``writer_map`` and
+        ``writer_map_source``.
     :raises spacr.store.StoreError: when the measuring process fails or imports another spaCR.
     """
     import pandas as pd
@@ -790,6 +839,7 @@ def _measure(fields, runs, found, code: str, work: str, run_folder: str,
     job = {"run_folder": run_folder, "db": run_db_path(run_folder),
            "plate_store": plate_store_path(run_folder),
            "settings": settings, "out": out,
+           "columns": sorted(columns),
            "fields": [{"plate": p, "well": w, "site": s, "rescued": r,
                        "labels": sorted(labels)}
                       for (p, w, s, r), labels in sorted(fields.items())]}
@@ -820,7 +870,7 @@ def _measure(fields, runs, found, code: str, work: str, run_folder: str,
         else:
             with open(target + ".left.json", encoding="utf-8") as handle:
                 measured[key] = json.load(handle)["why"]
-    return measured, list(used.get("missing", []))
+    return measured, used
 
 
 def _stored_rows(path: str, rows: Sequence[int], columns: Sequence[str]):
@@ -843,31 +893,37 @@ def _stored_rows(path: str, rows: Sequence[int], columns: Sequence[str]):
 
 def _reproduces(stored: float, value: float, kind: np.dtype,
                 tolerance: float) -> Tuple[bool, float, float]:
-    """Whether a new value reproduces a stored finite one, at the stored dtype.
+    """Whether a new value reproduces a stored finite one, at the dtype the value was WRITTEN with.
 
-    The new value is cast to the column's stored dtype first (a float16
-    column holds about 3 significant digits, float32 about 7), and then:
-    with ``tolerance`` 0 (the default) the two must be EQUAL, the honest
-    test, since the same code on the same pixels gives the same float
-    after the same cast; with ``tolerance`` above 0, ``|cast - stored|``
-    may be at most ``tolerance * |stored|``.
+    Both the new value and the stored one are cast to ``kind``, the type
+    the column was written with (:func:`_written_dtypes`; a float16 column
+    holds about 3 significant digits, float32 about 7): a column written as
+    float16 and widened to float32 later still holds float16 values, so
+    comparing at float32 would fail every cell (item 1201f). Then, with
+    ``tolerance`` 0 (the default) the two must be EQUAL, the honest test,
+    since the same code on the same pixels gives the same float after the
+    same cast; with ``tolerance`` above 0, the difference may be at most
+    ``tolerance`` times the stored value.
 
     :param stored: the stored finite value.
     :param value: the new measurement.
-    :param kind: the column's stored dtype.
+    :param kind: the dtype the column was written with.
     :param tolerance: the relative difference allowed; 0 for equality.
-    :returns: ``(reproduced, cast, |cast - stored|)``.
+    :returns: ``(reproduced, measured cast, |measured cast - stored cast|)``.
     """
     with np.errstate(over="ignore", invalid="ignore"):
         cast = float(np.asarray(value, dtype=kind))
-        diff = abs(cast - stored)
+        held = float(np.asarray(stored, dtype=kind))
+        diff = abs(cast - held)
     if tolerance > 0:
-        return bool(diff <= tolerance * abs(stored)), cast, diff
-    return bool(cast == stored), cast, diff
+        return bool(diff <= tolerance * abs(held)), cast, diff
+    return bool(cast == held), cast, diff
 
 
 def _cell_verdict(cell, table, stored, index: int, schema, floats,
-                  tolerance: float) -> Dict[str, Any]:
+                  tolerance: float,
+                  written: Optional[Mapping[str, Tuple[str, str]]] = None
+                  ) -> Dict[str, Any]:
     """One inf cell's check against its field's new measurement.
 
     :param cell: the cell (:func:`_targets`).
@@ -878,11 +934,15 @@ def _cell_verdict(cell, table, stored, index: int, schema, floats,
     :param schema: the part's schema.
     :param floats: the part's floating columns.
     :param tolerance: see :func:`_reproduces`.
+    :param written: the part's ``column -> (written dtype, source)``
+        (:func:`_written_dtypes`); a column it does not name is compared at
+        the part's own type.
     :returns: ``{"ok", "why", "new", "diffs", "checked"}`` (and
         ``"unmeasured": True`` for a field not measured): ``diffs`` lists
         every finite stored column the new value does not reproduce, each
-        ``{"column", "stored", "measured", "diff"}``; ``checked`` maps each
-        compared column to its ``|diff|``.
+        ``{"column", "stored", "measured", "diff", "dtype", "source"}``
+        (``dtype`` the type compared at, ``source`` where it came from);
+        ``checked`` maps each compared column to its ``|diff|``.
     """
     if isinstance(table, str):
         return {"ok": False, "unmeasured": True, "why": f"not measured again: {table}",
@@ -900,11 +960,14 @@ def _cell_verdict(cell, table, stored, index: int, schema, floats,
         if old is None or not np.isfinite(old):
             continue
         kind = np.dtype(schema.field(name).type.to_pandas_dtype())
+        source = "the part's own type"
+        if written and name in written:
+            kind, source = np.dtype(written[name][0]), written[name][1]
         same, cast, diff = _reproduces(old, float(new[name]), kind, tolerance)
         checked[name] = diff
         if not same:
             diffs.append({"column": name, "stored": old, "measured": cast,
-                          "diff": diff})
+                          "diff": diff, "dtype": kind.name, "source": source})
     why = (f"the new measurement differs from the stored value in "
            f"{len(diffs)} of {len(checked)} columns (first: "
            f"{diffs[0]['column']})" if diffs else "")
@@ -913,12 +976,13 @@ def _cell_verdict(cell, table, stored, index: int, schema, floats,
 
 
 def _check_and_plan(cells, measured, project: str, tolerance: float = 0.0,
-                    refused_fields: Optional[List[Dict[str, Any]]] = None):
+                    refused_fields: Optional[List[Dict[str, Any]]] = None,
+                    written: Optional[Mapping[str, Mapping[str, Tuple[str, str]]]] = None):
     """Which inf values to replace, after checking each field's new measurement against the store.
 
     A field is patched whole or not at all (item 1201e): every inf cell of
     the field must reproduce ALL of its finite stored columns
-    (:func:`_reproduces` at the column's stored dtype). One cell that does
+    (:func:`_reproduces` at the dtype it was written with). One cell that does
     not, or is missing from the new measurement, refuses the whole field:
     none of its cells is patched, each is left with why, and the field is
     added to ``refused_fields`` with the columns its first mismatching cell
@@ -930,7 +994,10 @@ def _check_and_plan(cells, measured, project: str, tolerance: float = 0.0,
         text was not measured, and its cells are left with that reason.
     :param project: the store folder.
     :param tolerance: see :func:`_reproduces`; 0 asks for equality after
-        the cast to the stored dtype.
+        the cast to the written dtype.
+    :param written: ``part -> {column: (written dtype, source)}``
+        (:func:`_written_dtypes`): each column is compared at the type it
+        was written with; None compares at each part's own types.
     :param refused_fields: filled, when given, with one record per refused
         field: ``plate``, ``well``, ``site``, ``rescued``, ``cells`` (the
         inf cells checked), ``reproduced``, ``table`` and ``label`` of the
@@ -961,7 +1028,7 @@ def _check_and_plan(cells, measured, project: str, tolerance: float = 0.0,
                                   cell["rescued"]))
             verdicts.append((cell, _cell_verdict(
                 cell, table, stored, order.index(cell["row"]), schema,
-                floats, tolerance), schema))
+                floats, tolerance, (written or {}).get(rel)), schema))
     by_field: Dict[tuple, List[Tuple[Dict[str, Any], Dict[str, Any]]]] = {}
     for cell, verdict, _schema in verdicts:
         by_field.setdefault((cell["plate"], cell["well"], cell["site"],
@@ -1060,6 +1127,169 @@ def _rewritten(project: str, patches, widen,
     return sorted(out)
 
 
+def _float_columns(project: str, paths: Sequence[str]) -> List[str]:
+    """The floating columns of the parts ``paths``, sorted."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    names = set()
+    for rel in paths:
+        names |= {f.name for f in pq.read_schema(os.path.join(project, rel))
+                  if pa.types.is_floating(f.type)}
+    return sorted(names)
+
+
+def _written_records(project: str) -> Dict[str, Dict[str, str]]:
+    """``part -> {column: dtype}`` the store writer recorded in each part's ``promoted`` list.
+
+    The writer starts a column at its dtype map's type and moves it up when
+    the part's own values do not fit; each move is recorded in the catalog
+    (``spacr_files.promoted``, ``{"column", "recorded", "stored"}``), so
+    ``stored`` is the type that part's column was written with. A catalog
+    without the column gives no records.
+    """
+    from .store import CATALOG, _connect
+
+    conn = _connect(os.path.join(project, CATALOG), read_only=True)
+    try:
+        columns = {r[0] for r in conn.execute(
+            "SELECT column_name FROM information_schema.columns WHERE "
+            "table_name = 'spacr_files'").fetchall()}
+        if "promoted" not in columns:
+            return {}
+        rows = conn.execute("SELECT path, promoted FROM spacr_files WHERE "
+                            "promoted IS NOT NULL").fetchall()
+    finally:
+        conn.close()
+    found: Dict[str, Dict[str, str]] = {}
+    for path, text in rows:
+        try:
+            entries = json.loads(text) or []
+        except ValueError:
+            continue
+        for entry in entries:
+            if isinstance(entry, dict) and entry.get("column") and entry.get("stored"):
+                found.setdefault(path, {})[entry["column"]] = str(entry["stored"])
+    return found
+
+
+#: The text a column whose written type no record gives is reported with.
+UNKNOWN_WRITTEN = "written dtype unknown"
+
+
+def _written_dtypes(project: str, paths: Sequence[str], writer: Mapping[str, str],
+                    writer_source: str, work: str) -> Dict[str, Dict[str, Tuple[str, str]]]:
+    """``part -> {column: (dtype, source)}``: the type each float column of each part was WRITTEN with (item 1201f).
+
+    A column written as float16 and widened later (``check-store
+    --dtype-drift --apply``, a register widening the table, a repair) is
+    float32 now but holds float16 values; a measurement is compared with it
+    at float16. Per part, the first of:
+
+    1. the part's ``promoted`` record (:func:`_written_records`), what its
+       writer stored when the part's values moved the column up;
+    2. the measuring commit's own writer dtype map (:func:`_writer_dtypes`,
+       read from that commit's checkout), the type its writer started the
+       column at (a move up from it is in the promoted record);
+    3. the copy of the part an earlier repair took before patching it
+       (``<work>/before/<part>``), when it held the column narrower than
+       the part does now;
+    4. else the part's own type, reported as :data:`UNKNOWN_WRITTEN`.
+
+    The widening records the store keeps elsewhere (the pending conform
+    table of item 1203b, the check-store WIDEN and KEEP lines) name only
+    the type a column was widened TO, so they cannot say what it was
+    written with. A column is only ever widened, so a written type is never
+    wider than the part holds now, nor than an earlier repair's copy held
+    it; a record naming a wider one gives way to that narrower type.
+
+    :param project: the store folder.
+    :param paths: the parts.
+    :param writer: the commit's writer types.
+    :param writer_source: where ``writer`` came from.
+    :param work: the repair's work folder.
+    """
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    records = _written_records(project)
+    found: Dict[str, Dict[str, Tuple[str, str]]] = {}
+    for rel in sorted(set(paths)):
+        schema = pq.read_schema(os.path.join(project, rel))
+        copy = os.path.join(work, "before", rel)
+        before = pq.read_schema(copy) if os.path.isfile(copy) else None
+        mine = found.setdefault(rel, {})
+        for field in schema:
+            if not pa.types.is_floating(field.type):
+                continue
+            now = np.dtype(field.type.to_pandas_dtype()).name
+            old = (before.field(field.name) if before is not None
+                   and field.name in before.names else None)
+            cap, held = now, "the part's own type"
+            if old is not None and pa.types.is_floating(old.type):
+                then = np.dtype(old.type.to_pandas_dtype()).name
+                if np.dtype(then).itemsize < np.dtype(now).itemsize:
+                    cap = then
+                    held = f"the copy taken before an earlier repair ({copy})"
+            if field.name in records.get(rel, {}):
+                kind, source = records[rel][field.name], "the part's promoted record"
+            elif field.name in writer:
+                kind, source = writer[field.name], writer_source
+            elif cap != now:
+                kind, source = cap, held
+            else:
+                kind, source = now, UNKNOWN_WRITTEN
+            if np.dtype(kind).itemsize > np.dtype(cap).itemsize:
+                kind, source = cap, f"{held} ({source} names {kind})"
+            mine[field.name] = (kind, source)
+    return found
+
+
+def _written_summary(project: str, written) -> Dict[str, Any]:
+    """What :func:`_written_dtypes` found, per table: the columns compared narrower than they are stored, and those of unknown written type.
+
+    :returns: ``{"narrower": {table: {column: {"written", "now", "source",
+        "parts"}}}, "unknown": {table: [columns]}, "sources": {source:
+        part columns}}``.
+    """
+    import pyarrow.parquet as pq
+
+    from .store import _part_index
+
+    tables = {rel: entry[0] for rel, entry in _part_index(project).items()}
+    narrower: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    unknown: Dict[str, set] = {}
+    sources: Dict[str, int] = {}
+    for rel, columns in sorted(written.items()):
+        table = tables.get(rel, rel)
+        schema = pq.read_schema(os.path.join(project, rel))
+        for name, (kind, source) in columns.items():
+            sources[source] = sources.get(source, 0) + 1
+            now = np.dtype(schema.field(name).type.to_pandas_dtype()).name
+            if source == UNKNOWN_WRITTEN:
+                unknown.setdefault(table, set()).add(name)
+            elif kind != now:
+                entry = narrower.setdefault(table, {}).setdefault(
+                    name, {"written": kind, "now": now, "source": source,
+                           "parts": 0})
+                entry["parts"] += 1
+    return {"narrower": narrower,
+            "unknown": {t: sorted(v) for t, v in sorted(unknown.items())},
+            "sources": dict(sorted(sources.items()))}
+
+
+def _record_written(folder: str, written) -> None:
+    """Add the written type of each part column, and its source, to ``<folder>/code.json``."""
+    path = os.path.join(folder, "code.json")
+    with open(path, encoding="utf-8") as handle:
+        code = json.load(handle)
+    code["written"] = {rel: {n: {"dtype": k, "source": src}
+                             for n, (k, src) in cols.items()}
+                       for rel, cols in written.items()}
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(code, handle, indent=1)
+
+
 def _missing_notes(sha: str, missing: Sequence[str]) -> List[str]:
     """A note naming the ``ENGINE_HELPERS`` commit ``sha`` lacks, or none.
 
@@ -1103,8 +1333,9 @@ def _measure_check(fields, cells, runs, found, repo: str, sha: str,
         ``diffs``), ``first`` (the refusal record of
         :func:`_check_and_plan` with the first mismatching cell's columns,
         or None), ``rescued`` (the rescued cells of the same site, not
-        checked), ``missing`` (the ``ENGINE_HELPERS`` the commit lacks)
-        and ``folder``.
+        checked), ``missing`` (the ``ENGINE_HELPERS`` the commit lacks),
+        ``written`` (:func:`_written_summary`; the per-part types with
+        their sources go to ``<folder>/code.json``) and ``folder``.
     """
     from .store import StoreError
 
@@ -1123,22 +1354,29 @@ def _measure_check(fields, cells, runs, found, repo: str, sha: str,
         "field": {"plate": key[0], "well": key[1], "site": int(key[2]),
                   "rescued": bool(key[3])}}
     shutil.rmtree(folder, ignore_errors=True)
+    paths = sorted({c["path"] for c in mine})
     try:
         os.makedirs(work, exist_ok=True)
         code = _checkout(repo, sha, work)
         try:
-            measured, check["missing"] = _measure(
+            measured, used = _measure(
                 {key: fields[key]}, runs, found, code, work,
-                os.path.dirname(project), out_name="dry_run")
+                os.path.dirname(project), out_name="dry_run",
+                columns=_float_columns(project, paths))
         finally:
             if not keep_code:
                 _git(repo, "worktree", "remove", "--force", code, check=False)
     except StoreError as error:
         check["why"] = str(error)
         return check
+    check["missing"] = list(used.get("missing", []))
+    written = _written_dtypes(project, paths, used.get("writer_map") or {},
+                              used.get("writer_map_source") or "", work)
+    _record_written(folder, written)
+    check["written"] = _written_summary(project, written)
     refused: List[Dict[str, Any]] = []
     unreproduced = _check_and_plan(mine, measured, project, tolerance,
-                                   refused_fields=refused)[3]
+                                   refused_fields=refused, written=written)[3]
     own = [c for c in unreproduced if not c.get("field_refused")]
     check["left"] = own
     check["reproduced"] = len(mine) - len(own)
@@ -1175,7 +1413,7 @@ def repair_inf(store_path, *, dry_run: bool = False,
     :param repo: the git checkout holding the commit; the one spaCR runs
         from by default.
     :param tolerance: 0 (the default) asks each new value, cast to its
-        column's stored dtype, to EQUAL the stored finite value; above 0,
+        column's written dtype with the stored value, to EQUAL it; above 0,
         the relative difference allowed (:func:`_reproduces`).
     :param keep_code: keep the checkout after the repair.
     :param wells: scan and repair only the parts of these wells (spelled
@@ -1187,6 +1425,9 @@ def repair_inf(store_path, *, dry_run: bool = False,
         ``patched``, ``unreproduced``, ``still_inf``, ``refused``,
         ``refused_fields`` (the fields not patched at all because one of
         their cells did not reproduce, :func:`_check_and_plan`),
+        ``written`` (the type each column was written with, compared at:
+        :func:`_written_summary`; per part with its source in
+        ``<work>/remeasured/code.json``),
         ``layouts`` (``table -> {key layout: parts}``, how each table's
         rows were matched to their cells), ``widened``, ``diff`` (the store-diff summary), ``work`` and
         ``dry_run``, ``pending_conform`` (the columns widened in ``wells``
@@ -1212,6 +1453,7 @@ def repair_inf(store_path, *, dry_run: bool = False,
         "cells": 0, "fields": 0, "code_sha": None, "code_differs": [],
         "notes": [], "patched": [], "unreproduced": [], "still_inf": [],
         "refused": [], "refused_fields": [], "layouts": {}, "widened": {},
+        "written": None,
         "diff": None,
         "pending_conform": []}
     if not found:
@@ -1237,18 +1479,24 @@ def repair_inf(store_path, *, dry_run: bool = False,
         return report
     os.makedirs(work, exist_ok=True)
     code = _checkout(repo, sha, work)
+    paths = sorted({c["path"] for c in cells})
     try:
-        measured, missing = _measure(fields, runs, found, code, work,
-                                     os.path.dirname(project))
+        measured, used = _measure(fields, runs, found, code, work,
+                                  os.path.dirname(project),
+                                  columns=_float_columns(project, paths))
     finally:
         if not keep_code:
             _git(repo, "worktree", "remove", "--force", code, check=False)
-    report["notes"] += _missing_notes(sha, missing)
+    report["notes"] += _missing_notes(sha, used.get("missing", []))
+    written = _written_dtypes(project, paths, used.get("writer_map") or {},
+                              used.get("writer_map_source") or "", work)
+    _record_written(os.path.join(work, "remeasured"), written)
+    report["written"] = _written_summary(project, written)
     store.check_parts(project, snapshot)
     try:
         patches, widen, patched, unreproduced, still_inf = _check_and_plan(
             cells, measured, project, tolerance,
-            refused_fields=report["refused_fields"])
+            refused_fields=report["refused_fields"], written=written)
     except OSError:
         store.check_parts(project, snapshot)
         raise
