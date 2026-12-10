@@ -154,7 +154,7 @@ This is a declaration-based navigation list, not a verified unfinished count. He
 | 1197 | New | [HUGE ZERNIKE_0 VALUES: NOT A MEASUREMENT BUG; ZERNIKE_0 IS A CONSTANT 1/PI WITH ROUNDING NOISE — 1197_huge_zernike_0_values.txt](feature_list/1197_huge_zernike_0_values.txt) | investigated (2026-12-08 on branch ws-1197; not pushed). The premise is not |
 | 1199 | New | [THE HOME LAYOUT ICON TEST FAILS ONCE AT DEVICE PIXEL RATIO 2.0 — 1199_home_layout_icon_test_at_dpr_2.txt](feature_list/1199_home_layout_icon_test_at_dpr_2.txt) | not started |
 | 1200 | New | [GENE AND GUIDE PROFILES FROM AN EXTERNAL PER-CELL EMBEDDING, AT PLATE SCALE — 1200_profiles_from_an_external_per_cell_embedding.txt](feature_list/1200_profiles_from_an_external_per_cell_embedding.txt) | in progress (2026-12-09, WS) |
-| 1204 | New | [ONE EMBEDDING MODULE: FOUR EMBEDDERS, ONE PATH, ONE STORE TABLE EACH — 1204_embedding_module.txt](feature_list/1204_embedding_module.txt) | step 1 built (2026-12-10 on branch ws-1204a, WS; not pushed). Steps 2-5 open. |
+| 1204 | New | [ONE EMBEDDING MODULE: FOUR EMBEDDERS, ONE PATH, ONE STORE TABLE EACH — 1204_embedding_module.txt](feature_list/1204_embedding_module.txt) | step 2 built (2026-12-10 on branch ws-1204b, WS; not pushed). Step 1 on nightly. Steps 3-5 open. |
 
 ## All feature items
 
@@ -1172,7 +1172,7 @@ This is a declaration-based navigation list, not a verified unfinished count. He
 | 1201 | New | [THE STORE WRITER SILENTLY TURNS LARGE INTENSITIES INTO +INF (FLOAT16 OVERFLOW) — 1201_store_writer_turns_large_intensities_into_inf.txt](feature_list/1201_store_writer_turns_large_intensities_into_inf.txt) | done (built 2026-12-09 on branch ws-1201; not pushed). |
 | 1202 | New | [WEIGHTED HU MOMENTS BLOW UP ON DEGENERATE OBJECTS (1E39 TO 1E68 INSTEAD OF NAN) — 1202_weighted_hu_moments_blow_up_on_degenerate_objects.txt](feature_list/1202_weighted_hu_moments_blow_up_on_degenerate_objects.txt) | done (built 2026-12-10 on branch ws-1202; 1202b narrowed rule built 2026-12-10 on branch ws-1202b; not pushed). |
 | 1203 | New | [REPAIR-INF AND CHECK-STORE ON A STORE THAT IS STILL BEING WRITTEN — 1203_repair_inf_and_check_store_on_a_store_still_being_written.txt](feature_list/1203_repair_inf_and_check_store_on_a_store_still_being_written.txt) | DONE |
-| 1204 | New | [ONE EMBEDDING MODULE: FOUR EMBEDDERS, ONE PATH, ONE STORE TABLE EACH — 1204_embedding_module.txt](feature_list/1204_embedding_module.txt) | step 1 built (2026-12-10 on branch ws-1204a, WS; not pushed). Steps 2-5 open. |
+| 1204 | New | [ONE EMBEDDING MODULE: FOUR EMBEDDERS, ONE PATH, ONE STORE TABLE EACH — 1204_embedding_module.txt](feature_list/1204_embedding_module.txt) | step 2 built (2026-12-10 on branch ws-1204b, WS; not pushed). Step 1 on nightly. Steps 3-5 open. |
 | 1205 | New | [AN EXPLICIT PRINCIPAL-COMPONENT COUNT FOR THE EMBEDDING PROFILE STEP — 1205_explicit_pc_count_for_embedding_profiles.txt](feature_list/1205_explicit_pc_count_for_embedding_profiles.txt) | done (built 2026-12-10 on branch ws-1205; not pushed). Embedding default to be |
 
 ## Unnumbered feature documents

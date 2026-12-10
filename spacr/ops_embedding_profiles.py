@@ -117,20 +117,105 @@ def _source_keys(keys: pd.DataFrame, where: str) -> pd.DataFrame:
     return out
 
 
+def _batch_block(batch: Any) -> np.ndarray:
+    """The scalar columns of one Arrow record batch as one float32 block, cells by columns."""
+    block = np.empty((batch.num_rows, batch.num_columns), np.float32)
+    for j in range(batch.num_columns):
+        block[:, j] = batch.column(j).to_numpy(zero_copy_only=False)
+    return block
+
+
+def store_table_source(store: Any, table: str, columns: Optional[Sequence[str]] = None,
+                       wells: Optional[Sequence[Any]] = None) -> Dict[str, Any]:
+    """A store table as an embedding source of :func:`profile_from_embedding` (item 1204).
+
+    :param store: the store project folder (or an open :class:`spacr.store.Store`).
+    :param table: the table, for example ``embedding_dinov3`` (written by
+        :func:`spacr.embedder.write_embedding_table`) or ``cells`` with its
+        measured feature columns.
+    :param columns: the columns read as the embedding; None takes every
+        floating column that is not a key.
+    :param wells: the wells read, as for :func:`spacr.ops_tvn.store_well_parts`; None reads all.
+    :returns: the source mapping :func:`open_embedding_source` reads.
+    """
+    return {"store": store, "table": str(table), "columns": None if columns is None else list(columns),
+            "wells": None if wells is None else list(wells)}
+
+
+#: The key columns of an embedding table that are never embedding dimensions (item 1204).
+_TABLE_KEYS = EMBEDDING_KEYS + ("object_key", "crop_key", "crop_row", "object_label", "field")
+
+
+def _open_store_table(source: Mapping[str, Any], embedding_columns: Optional[Sequence[str]]
+                      ) -> Dict[str, Any]:
+    """A store table opened like a Parquet source: its parts read in the store's order, a block at a time.
+
+    The keys come from every part's ``site`` and ``label`` and from its
+    ``plate`` and ``well`` columns, or from the part's partition when the
+    part does not store them. Every part must hold every embedding column.
+
+    :raises ValueError: when no store is named, a part lacks an embedding
+        column, or no embedding column is found.
+    """
+    import pyarrow.parquet as pq
+    import pyarrow.types as types
+
+    if source.get("store") is None:
+        raise ValueError("a store-table embedding source names its store: {'store': ..., 'table': ...}")
+    table = str(source["table"])
+    parts = ops_tvn.store_well_parts(source["store"], table, source.get("wells"))
+    paths = [(plate, well, path) for (plate, well), found in parts.items() for path in found]
+    names = source.get("columns") if source.get("columns") is not None else embedding_columns
+    first = pq.ParquetFile(paths[0][2]).schema_arrow
+    if names is None:
+        names = [f.name for f in first if f.name not in _TABLE_KEYS and types.is_floating(f.type)]
+    names = [str(c) for c in names]
+    if not names:
+        raise ValueError(f"the store table {table!r} has no embedding column")
+    absent = [c for c in names if c not in _present_in_every_part(parts, names)]
+    if absent:
+        raise ValueError(f"the store table {table!r} lacks the embedding column(s) {absent[:5]} in some part")
+    frames = []
+    for plate, well, path in paths:
+        have = set(pq.ParquetFile(path).schema_arrow.names)
+        frame = pq.read_table(path, columns=[c for c in EMBEDDING_KEYS if c in have]).to_pandas()
+        frame["plate"] = frame["plate"] if "plate" in frame else plate
+        frame["well"] = frame["well"] if "well" in frame else well
+        frames.append(frame)
+    keys = _source_keys(pd.concat(frames, ignore_index=True), f"store table {table}")
+
+    def blocks(row_block: int):
+        """``(start, float32 rows)`` of every part of the table, ``row_block`` rows at a time."""
+        start = 0
+        for _plate, _well, path in paths:
+            reader = pq.ParquetFile(path, buffer_size=1 << 20, pre_buffer=False)
+            for batch in reader.iter_batches(batch_size=int(row_block), columns=names, use_threads=False):
+                yield start, _batch_block(batch)
+                start += batch.num_rows
+
+    return {"keys": keys, "dims": len(names), "dtype": str(first.field(names[0]).type), "rows": len(keys),
+            "blocks": blocks, "kind": "store_table", "path": f"{table}"}
+
+
 def open_embedding_source(source: Any, embedding_columns: Optional[Sequence[str]] = None
                           ) -> Dict[str, Any]:
     """An embedding source opened for reading a block of rows at a time.
 
     :param source: one of: the path of a Parquet file with ``plate``,
         ``well``, ``site``, ``label`` and the embedding columns (scalar
-        columns, or one list column holding the whole vector); a mapping
+        columns, or one list column holding the whole vector); a store
+        table ``{"store": ..., "table": ..., "columns": ..., "wells": ...}``
+        (:func:`store_table_source`, item 1204: the ``embedding_<embedder>``
+        table :func:`spacr.embedder.write_embedding_table` writes, or any
+        other table with ``site`` and ``label``); a mapping
         ``{"values": ..., "keys": ...}`` or a pair ``(values, keys)``, where
         ``values`` is a ``.npy`` path (opened as a read-only memory map) or
         an array, cells by dimensions, and ``keys`` a DataFrame or a table
         path with the four key columns, row for row.
-    :param embedding_columns: the embedding columns of a Parquet source;
-        None takes every floating column that is not a key (or the one list
-        column when there is no floating column).
+    :param embedding_columns: the embedding columns of a Parquet source or
+        a store table (the table source's own ``columns`` win); None takes
+        every floating column that is not a key (or the one list column
+        when there is no floating column).
     :returns: ``{"keys", "dims", "dtype", "rows", "blocks", "kind"}``:
         ``keys`` the key columns as text, ``blocks(row_block)`` a generator
         of ``(start, float32 block)`` in row order.
@@ -171,14 +256,14 @@ def open_embedding_source(source: Any, embedding_columns: Optional[Sequence[str]
                     flat = batch.column(0).flatten().to_numpy(zero_copy_only=False)
                     block = np.asarray(flat, np.float32).reshape(batch.num_rows, -1)
                 else:
-                    block = np.empty((batch.num_rows, len(names)), np.float32)
-                    for j in range(len(names)):
-                        block[:, j] = batch.column(j).to_numpy(zero_copy_only=False)
+                    block = _batch_block(batch)
                 yield start, block
                 start += batch.num_rows
 
         return {"keys": keys, "dims": int(dims), "dtype": dtype, "rows": len(keys), "blocks": blocks,
                 "kind": "parquet", "path": path}
+    if isinstance(source, Mapping) and "table" in source:
+        return _open_store_table(source, embedding_columns)
     if isinstance(source, Mapping):
         values, keys = source.get("values"), source.get("keys")
     elif isinstance(source, (tuple, list)) and len(source) == 2:
@@ -362,8 +447,9 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
         whose ``table`` has ``gene``, ``sgRNA``, ``site``, ``label`` and
         ``mitotic`` (for the interphase state).
     :param embedding_source: a Parquet file keyed by ``plate``, ``well``,
-        ``site`` and ``label``, or a ``.npy`` matrix with a keys table, as
-        :func:`open_embedding_source` takes.
+        ``site`` and ``label``, a store table (:func:`store_table_source`;
+        without a ``store`` it is a table of ``store``), or a ``.npy``
+        matrix with a keys table, as :func:`open_embedding_source` takes.
     :param recipe: the profile recipe: a name of
         :data:`spacr.ops_tvn.PROFILE_PRESETS` (default ``'cell_tvn_nt'``) or
         a mapping, resolved with ``settings`` by
@@ -446,6 +532,9 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
     if fuse_with_features:
         measured = [str(c) for c in (features if features is not None else
                                      ops_tvn.store_feature_columns(parts, table=table))]
+    if isinstance(embedding_source, Mapping) and "table" in embedding_source \
+            and embedding_source.get("store") is None:
+        embedding_source = {**embedding_source, "store": store}
     opened = open_embedding_source(embedding_source, embedding_columns)
     say(f"embedding: {opened['rows']} rows x {opened['dims']} dimensions ({opened['dtype']}); components: "
         f"{components['mode']} {components['k'] or components['grid'] or components['variance']}")

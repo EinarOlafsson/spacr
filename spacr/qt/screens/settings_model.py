@@ -1506,6 +1506,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
         )),
         ("GPU Memory α", ("@GPU Memory α",)),
         ("Profiling α", ("@Profiling α",)),
+        ("Per-cell embedding α", ("@Per-cell embedding α",)),
         ("Measurement Backend α", ("@Measurement Backend α",)),
     ),
     "timelapse": (
@@ -2342,7 +2343,7 @@ _APP_CATEGORY_PARENTS["measure"] = {
         "CellProfiler α", "GPU Measurement α", "Time To Event α")},
     **{title: "Postprocessing" for title in (
         "Runtime & Reliability", "GPU Memory α", "Profiling α",
-        "Measurement Backend α")},
+        "Per-cell embedding α", "Measurement Backend α")},
 }
 for _cellpose_app in ('cellpose_masks', 'cellpose_all'):
     _APP_CATEGORY_PARENTS[_cellpose_app] = {
@@ -3192,6 +3193,12 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "What the ph_crops phase cuts: how many cells per guide, the crop "
         "size, channels and correction, the controls kept, the masks stored "
         "and how the crop store is sharded.",
+    "PER-CELL EMBEDDING Α":
+        "Turn every cut cell crop into a vector with a pretrained model "
+        "(spaCRem, SubCell, Cell-DINO or DINOv3): which model and weights, "
+        "the crop channels in the model's stain order, and how the forward "
+        "pass runs. The vectors are stored with the weights' digest and "
+        "licence, and can be profiled alone or beside the measured features.",
     "FIELD ALIGNMENT":
         "How each phenotype field is placed on the sequencing well: the "
         "route, the stitch source, the pattern-match votes and fallback, "

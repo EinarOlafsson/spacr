@@ -364,6 +364,8 @@ def convert_settings_dict_for_gui(settings):
         'measurement_backend': ('combo', ['spacr_store'], 'spacr_store'),
         'profiling_normalization': ('combo', ['mad_robustize', 'standardize', 'robustize', 'ljosa_percentile', 'tvn', 'none'], 'mad_robustize'),
         'per_cell_nucleus': ('combo', ['largest', 'mean', 'median'], 'largest'),
+        'embedder': ('combo', ['none', 'spacrem', 'subcell', 'cell_dino', 'dinov3'], 'none'),
+        'embedder_precision': ('combo', ['float32', 'bfloat16', 'float16'], 'float32'),
         'cell_cycle_method': ('combo', ['measurements', 'xgboost', 'torch', 'all'], 'measurements'),
         'wound_source': ('combo', ['texture', 'intensity', 'masks'], 'texture'),
         'intensity_calibration_statistic': ('combo', ['foreground', 'median'], 'foreground'),

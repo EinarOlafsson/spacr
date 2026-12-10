@@ -1616,6 +1616,13 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # NEW SETTING, not a regrouping (item 1205, no schema row: its default
     # None keeps the variance rule the code had): the profile PCA count.
     "ops_profile_pca_components",
+    # NEW SETTINGS, not a regrouping (item 1204 step 2, 2026-12-10, no schema
+    # row: embedder 'none' embeds nothing): the per-cell embedding of OPS and
+    # Measure under their own "Per-cell embedding α" heading; embedder_evaluate
+    # is OPS only.
+    "embedder", "embedder_variant", "embedder_weights", "embedder_weights_sha256",
+    "embedder_channels", "embedder_stains", "embedder_precision",
+    "embedder_batch_size", "embedder_device", "embedder_evaluate",
     # NEW SETTING, not a regrouping (item 1177, no schema row: its default
     # None weights nothing): feature-family weights for reproducibility.
     "ops_profile_feature_weights",
@@ -2593,6 +2600,9 @@ def _rendered_sections(app_key):
             "Time To Event α", "Lineage Trees α",
             "Object Filtering", "Crop Output", "3D Calibration (Beta)",
             "Runtime & Reliability", "GPU Memory α", "Profiling α",
+            # Item 1204 step 2 (2026-12-10): the per-cell embedding runs
+            # after the measurements, beside the profiles.
+            "Per-cell embedding α",
             "Measurement Backend α",
         ]),
             ("timelapse", [

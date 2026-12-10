@@ -15101,6 +15101,31 @@ def _ops_store_crops(root: str, plate: str, well: str, prcfo):
     return crops, np.asarray(rows, dtype=np.int64), masks
 
 
+def _ops_embedding_step(destination: str, plate: str, wells: Sequence[str],
+                        settings: Mapping[str, Any], phases: Sequence[str]
+                        ) -> Optional[Dict[str, Any]]:
+    """The per-cell embedding of a plate's crops, after ``ph_crops`` (alpha, item 1204).
+
+    Runs :func:`spacr.embedder.run_embedding_step` (and so
+    :func:`spacr.embedder.embed_project`) only when ``embedder`` names an
+    embedder (not ``'none'``) and this run cut the crops; the table ``embedding_<embedder>``
+    goes to the run's store, ``<destination>/measurements``.
+
+    :param destination: the run folder (``dst_root``), the crop store's root.
+    :param plate: the plate name.
+    :param wells: the wells of this run.
+    :param settings: the OPS settings, read for the ``embedder*`` keys.
+    :param phases: the phases of this run.
+    :returns: the step's report, or None when it did not run.
+    """
+    if "ph_crops" not in phases or str(settings.get("embedder") or "").strip().lower() in ("", "none"):
+        return None
+    from .embedder import run_embedding_step
+
+    return run_embedding_step(destination, settings, plates=[plate], wells=list(wells),
+                              report=lambda line: LOG.info("%s", line))
+
+
 def _ops_store_write(db: str, plate: str, wells: Sequence[str],
                      settings: Mapping[str, Any], destination: str,
                      genotype_path: Optional[str] = None) -> Dict[str, Any]:
@@ -21076,6 +21101,9 @@ def run_ops(settings: Mapping[str, Any], *,
             db, plate, chosen, settings, destination,
             ((out.get("aggregate") or {}).get("outputs") or {}).get(
                 "cells_table"))
+    embedded = _ops_embedding_step(destination, plate, chosen, settings, phases)
+    if embedded is not None:
+        out["embedding"] = embedded
     if "report" in phases:
         out["report"] = _ph_report(db, plate, chosen, settings, destination,
                                    out.get("aggregate"))
@@ -21088,7 +21116,7 @@ def run_ops(settings: Mapping[str, Any], *,
                                               or "nontargeting"))
         out["stress"] = {"csv": write_stress_report(destination, rows),
                          "rows": len(rows)}
-    for phase in ("ph_tables", "ph_crops", "store", "report", "stress"):
+    for phase in ("ph_tables", "ph_crops", "store", "embedding", "report", "stress"):
         if phase in out:
             with open(os.path.join(destination, f"ops_{phase}_{plate}.json"),
                       "w", encoding="utf-8") as handle:

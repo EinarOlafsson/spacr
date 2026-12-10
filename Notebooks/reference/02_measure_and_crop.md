@@ -486,6 +486,23 @@ This linked reference contains the full generated setting descriptions. Return t
 </details>
 
 <details>
+<summary>Per-cell embedding α (9 settings)</summary>
+
+#### Per-cell embedding α
+
+- **`embedder`** *(optional)* — (str) - The model that turns every cell crop into a vector once the crops are cut: none (no embedding), spacrem (spaCR's own channel ViT), subcell (SubCell, MIT licence), cell_dino (Cell-DINO; weights you obtained from Meta under its non-commercial licence, never downloaded) or dinov3 (DINOv3, downloaded once after a licence notice). The vectors go to the store table embedding_&lt;embedder&gt; with the weights' SHA-256 and licence, ready for profiles alone or beside the measured features. Default 'none'. Alpha. Default: `'none'`.
+- **`embedder_variant`** *(optional)* — (str) - Which version of the embedder: dinov3 vits16, vits16plus, vitb16, vitl16 or vithplus16 (empty is vitb16); subcell dna_protein, rybg, rbg or ybg (required); cell_dino the factory of your checkpoint, for example cell_dino_hpa_vitl16 (required); spacrem stock or trained. A larger model gives wider vectors and runs slower. Default empty. Alpha. Default: `''`.
+- **`embedder_weights`** *(optional)* — (str) - A local weights file for the embedder. cell_dino and spacrem need one (a trained spaCRem file named without a folder is looked for in &lt;project&gt;/models/spacrem); dinov3 and the subcell rbg and ybg variants otherwise download their pinned copy. Empty uses the pinned download. Default empty. Alpha. Default: `''`.
+- **`embedder_weights_sha256`** *(optional)* — (str) - The SHA-256 digest of embedder_weights, 64 hexadecimal characters. A file whose digest differs is refused before any cell is embedded, and the digest goes into the table's record. Needed with a local weights file. Default empty. Alpha. Default: `''`.
+- **`embedder_channels`** *(optional)* — (str) - The crop channels the embedder reads, by index and in the model's stain order, for example 0, 1. Nothing is guessed: subcell dna_protein reads DNA then protein, rybg four channels, spacrem one per stain of its encoder. Empty feeds every channel, which only dinov3 accepts (each channel encoded alone, the vectors joined). Default empty. Alpha. Default: `''`.
+- **`embedder_stains`** *(optional)* — (str) - The stain names of embedder_channels, in the same order, for example DNA, tubulin. They are recorded with the table so a reader knows what each channel was; they do not change the vectors. Default empty. Alpha. Default: `''`.
+- **`embedder_precision`** *(optional)* — (str) - The arithmetic of the embedder's forward pass: float32, or bfloat16 or float16 on a GPU, which run faster and use less memory but give slightly different vectors. The stored vectors are float32 whatever is chosen. Default 'float32'. Alpha. Default: `'float32'`.
+- **`embedder_batch_size`** *(optional)* — (int) - Crops encoded per forward pass. Larger batches run faster on a GPU and need more of its memory; lower it when the GPU runs out of memory. It does not change the vectors. Default 64. Alpha. Default: `64`.
+- **`embedder_device`** *(optional)* — (str) - The torch device the embedder runs on, for example cuda, cuda:1 or cpu. Empty uses spaCR's accelerator, the GPU when there is one. It does not change what is computed, only where. Default empty. Alpha. Default: `''`.
+
+</details>
+
+<details>
 <summary>Measurement Backend α (2 settings)</summary>
 
 #### Measurement Backend α

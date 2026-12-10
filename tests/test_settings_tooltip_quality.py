@@ -1633,6 +1633,19 @@ if app_key == "mask":
     for app, key in split_1107:
         assert resolve_default_settings(app)[key] == split_defaults[key]
     recognized_arrivals |= split_1107
+    # Item 1204 step 2 (2026-12-10): the nine embedder* settings, resolved by
+    # Measure and External Masks (which builds on Measure's defaults): 18 new
+    # claims, each the resolved default (none is in `variants`), so the
+    # census of everything else stays 1005.
+    from spacr.ops_settings import EMBEDDER_DEFAULTS
+    embedder_1204 = {(app, key) for app in ("measure", "external_masks")
+                     for key in EMBEDDER_DEFAULTS}
+    assert embedder_1204 <= compared_pairs
+    assert not embedder_1204 & recognized_arrivals
+    assert not embedder_1204 & set(variants)
+    for app, key in embedder_1204:
+        assert resolve_default_settings(app)[key] == EMBEDDER_DEFAULTS[key]
+    recognized_arrivals |= embedder_1204
     assert comparisons - len(recognized_arrivals) == 1005
     census_508 = json.loads((Path(__file__).parent / 'data' / 'release_contracts' /
                              '508_default_claim_census_2026-09-25.json').read_text(encoding="utf-8"))

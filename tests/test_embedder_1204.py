@@ -542,11 +542,12 @@ def test_the_writer_records_spacrem_training_and_a_loaded_digest(tmp_path):
 
 # --- the alpha gate ----------------------------------------------------------------------------
 
-def test_step_1_registers_no_alpha_setting_until_a_form_shows_one():
+def test_the_alpha_settings_arrive_with_their_form_in_step_2():
     from spacr.settings import ALPHA_FEATURES, _alpha_names
 
-    assert 1204 not in ALPHA_FEATURES
-    assert not {name for name in _alpha_names("settings") if name.startswith("embedder")}
+    embedder_settings = {name for name in _alpha_names("settings") if name.startswith("embedder")}
+    assert embedder_settings == set(ALPHA_FEATURES[1204]["settings"])
+    assert embedder_settings == set(E.EMBEDDER_SETTINGS) | {E.EMBEDDER_EVALUATE_SETTING}
 
 
 # --- the verification -------------------------------------------------------------------------------

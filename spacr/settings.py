@@ -2099,6 +2099,9 @@ def get_measure_crop_settings(settings=None):
     settings.setdefault('feature_qc_drop', False)
     settings.setdefault('per_cell_export', False)
     settings.setdefault('per_cell_nucleus', 'largest')
+    from .ops_settings import EMBEDDER_DEFAULTS
+    for _key, _value in EMBEDDER_DEFAULTS.items():
+        settings.setdefault(_key, _value)
     settings.setdefault('profiling', False)
     settings.setdefault('profiling_metadata', '')
     settings.setdefault('profiling_treatment_column', 'columnID')
@@ -9757,6 +9760,12 @@ ALPHA_KINDS = ('settings', 'choices', 'widgets', 'apps', 'models',
 
 
 ALPHA_FEATURES = {
+    1204: {
+        'settings': ('embedder', 'embedder_variant', 'embedder_weights',
+                     'embedder_weights_sha256', 'embedder_channels', 'embedder_stains',
+                     'embedder_precision', 'embedder_batch_size', 'embedder_device',
+                     'embedder_evaluate'),
+    },
     1181: {
         'settings': ('ops_rescue_bias_threshold', 'ops_profile_include_biased_rescues'),
     },

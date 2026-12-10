@@ -44,6 +44,7 @@ import numpy as np
 from . import embeddings as _emb
 from .embeddings import (CHANNEL_PER_CHANNEL, CHANNEL_POLICIES, CHANNEL_PROJECT,
                          EmbeddingError, EmbeddingResult, EmbeddingSpec, embed_array)
+from .ops_settings import EMBEDDER_DEFAULTS as _EMBEDDER_DEFAULTS
 
 __all__ = [
     "EMBEDDERS", "EmbedderError", "EmbedderChoice", "embedder_spec",
@@ -53,6 +54,9 @@ __all__ = [
     "embedding_table", "weights_record", "provenance_record",
     "write_embedding_table", "read_embedding_record",
     "compare_embeddings", "agreement_report", "verify_embeddings",
+    "EMBEDDER_SETTINGS", "EMBEDDER_OFF", "EMBEDDER_EVALUATE_SETTING", "EMBEDDER_PRECISIONS",
+    "choice_from_settings", "embed_project", "S_PLUS_E_SCORER", "evaluate_s_plus_e",
+    "run_embedding_step",
 ]
 
 LOG = logging.getLogger("spacr.embedder")
@@ -1015,3 +1019,491 @@ def verify_embeddings(crops: Any, reference: Any, choice: Optional[EmbedderChoic
     found.update(values=result.values, fingerprint=result.spec.fingerprint(),
                  channel_scale=result.spec.channel_scale, lines=agreement_report(found))
     return found
+
+
+#: The embedder settings OPS and Measure offer (alpha, item 1204), with their
+#: defaults (:data:`spacr.ops_settings.EMBEDDER_DEFAULTS`); ``embedder``
+#: 'none' or empty means no embedding step.
+EMBEDDER_SETTINGS: Dict[str, Any] = dict(_EMBEDDER_DEFAULTS)
+
+#: The ``embedder`` values that mean no embedding step.
+EMBEDDER_OFF: Tuple[str, ...] = ("", "none")
+
+#: The OPS-only switch that scores S, E and S+E after the embedding step.
+EMBEDDER_EVALUATE_SETTING = "embedder_evaluate"
+
+#: The arithmetic a forward pass may use; the stored values are float32 whatever it is.
+EMBEDDER_PRECISIONS: Tuple[str, ...] = ("float32", "bfloat16", "float16")
+
+
+def _listed(value: Any) -> List[str]:
+    """Items of a comma-separated string or a sequence, blanks dropped."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [part.strip() for part in value.split(",") if part.strip()]
+    return [str(part).strip() for part in value if str(part).strip()]
+
+
+def choice_from_settings(settings: Mapping[str, Any]) -> Optional[EmbedderChoice]:
+    """The embedder choice the ``embedder*`` settings describe, or ``None`` when off.
+
+    :param settings: a settings mapping; missing keys take
+        :data:`EMBEDDER_SETTINGS`.
+    :returns: the choice, or ``None`` when ``embedder`` is empty or ``'none'``.
+    :raises spacr.embedder.EmbedderError: when the settings name an unknown
+        embedder or precision, or channels that are not crop channel indices.
+    """
+    settings = {**EMBEDDER_SETTINGS, **{k: v for k, v in dict(settings or {}).items()
+                                        if v is not None}}
+    name = str(settings["embedder"] or "").strip()
+    if name.lower() in EMBEDDER_OFF:
+        return None
+    try:
+        channels = tuple(int(c) for c in _listed(settings["embedder_channels"]))
+    except ValueError as error:
+        raise EmbedderError("embedder_channels must be crop channel indices, "
+                            "for example 0, 1") from error
+    precision = str(settings["embedder_precision"] or "float32").strip()
+    if precision not in EMBEDDER_PRECISIONS:
+        raise EmbedderError(f"embedder_precision must be one of {', '.join(EMBEDDER_PRECISIONS)}")
+    return EmbedderChoice(
+        name=name, variant=str(settings["embedder_variant"] or "").strip() or None,
+        weights=str(settings["embedder_weights"] or "").strip() or None,
+        weights_sha256=str(settings["embedder_weights_sha256"] or "").strip() or None,
+        channels=channels, stains=tuple(_listed(settings["embedder_stains"])),
+        precision=precision, batch_size=int(settings["embedder_batch_size"] or 64),
+        device=str(settings["embedder_device"] or "").strip() or None)
+
+
+class _CropStack:
+    """Crop rows as one ``(n, height, width, channels)`` float32 stack, read on demand.
+
+    Indexable by a slice or a sorted integer array, as
+    :func:`spacr.embeddings._estimate_channel_scale` reads it. Every crop is
+    read by :func:`spacr.crop_store.read_crops`, the one crop reader. Crops of
+    different sizes are resized to ``size`` when it is given; otherwise each
+    is placed in the middle of a zero frame as large as the largest crop, so
+    a pixel keeps its size.
+
+    :param project: the project folder holding the crop store.
+    :param rows: the crop-index rows, in the order the stack gives them.
+    :param size: ``(height, width)`` to resize every crop to, or None.
+    :param context: keep the pixels around each object; False zeroes them.
+    """
+
+    def __init__(self, project: Any, rows: Sequence[Mapping[str, Any]], *,
+                 size: Optional[Tuple[int, int]] = None, context: bool = True) -> None:
+        """Hold the rows and read the first crop for the channel count."""
+        from . import crop_store
+
+        self.project = project
+        self.rows = list(rows)
+        self.size = None if size is None else (int(size[0]), int(size[1]))
+        self.context = bool(context)
+        first = crop_store.read_crops(project, self.rows[:1], context=self.context, size=self.size)
+        channels = int(first[0][0].shape[0])
+        height, width = self.size or (max(int(r["height"]) for r in self.rows),
+                                      max(int(r["width"]) for r in self.rows))
+        self.shape = (len(self.rows), int(height), int(width), channels)
+
+    def __len__(self) -> int:
+        """The number of crops."""
+        return self.shape[0]
+
+    def __getitem__(self, index: Any) -> np.ndarray:
+        """The crops at ``index`` (a slice or integers), float32, channels last."""
+        from . import crop_store
+
+        chosen = (self.rows[index] if isinstance(index, slice)
+                  else [self.rows[int(i)] for i in np.asarray(index).ravel()])
+        out = np.zeros((len(chosen),) + self.shape[1:], np.float32)
+        pairs = crop_store.read_crops(self.project, chosen, context=self.context, size=self.size)
+        for k, (pixels, _mask) in enumerate(pairs):
+            h, w = int(pixels.shape[1]), int(pixels.shape[2])
+            y, x = (self.shape[1] - h) // 2, (self.shape[2] - w) // 2
+            out[k, y:y + h, x:x + w] = np.moveaxis(pixels, 0, -1)
+        return out
+
+
+def _row_keys(rows: Sequence[Mapping[str, Any]]):
+    """The table keys of crop rows: plate, well, site (the field), label, object and crop keys."""
+    import pandas as pd
+
+    def first(row: Mapping[str, Any], *names: str) -> Any:
+        """The first of ``names`` the row has a value for."""
+        for name in names:
+            if row.get(name) is not None:
+                return row[name]
+        return None
+
+    return pd.DataFrame({
+        "plate": [str(r["plate"]) for r in rows], "well": [str(r["well"]) for r in rows],
+        "site": [first(r, "site", "field") for r in rows],
+        "label": [first(r, "label", "object_label") for r in rows],
+        "object_key": [first(r, "object_key") for r in rows],
+        "crop_key": [first(r, "crop_key") for r in rows]})
+
+
+def _embedding_store(project: Any, store: Any) -> Path:
+    """The store an embedding table goes to: ``store``, else the project's ``measurements`` store.
+
+    :raises spacr.embedder.EmbedderError: when ``store`` names a legacy
+        SQLite ``measurements.db`` rather than a spaCR store.
+    """
+    from .measurement_store import store_folder
+
+    if store is not None:
+        root = _store_root(store)
+        if root.suffix == ".db":
+            raise EmbedderError(f"{store} is a legacy SQLite database, not a spaCR store; "
+                                "embedding tables are written to a spaCR store only")
+        return root
+
+    from .ports import measurements_db_path
+
+    found = store_folder(measurements_db_path(os.fspath(project)))
+    return Path(found) if found else _store_root(project)
+
+
+def embed_project(project: Any, choice: EmbedderChoice, *, store: Any = None,
+                  plates: Optional[Sequence[str]] = None, wells: Optional[Sequence[str]] = None,
+                  object_type: str = "cell", context: bool = True,
+                  crop_size: Optional[Tuple[int, int]] = None, chunk: int = 1024,
+                  resume: bool = True, encoder: Optional[Callable[[np.ndarray], np.ndarray]] = None,
+                  recipe: str = "stock", scope: str = "plate", members: Sequence[str] = (),
+                  training_run_id: Optional[str] = None,
+                  report: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
+    """Embed the stored crops of a project and write the table ``embedding_<embedder>`` (item 1204).
+
+    The ONE embedding step of OPS and Measure. The committed crop rows of
+    ``object_type`` (:func:`spacr.crop_store.committed_rows`) are read by
+    :func:`spacr.crop_store.read_crops`, ``chunk`` at a time, encoded by
+    :func:`spacr.embeddings.embed_array` with the choice's spec (the encoder
+    is loaded once, :func:`spacr.embeddings._loaded_encoder`) and written
+    well by well by :func:`write_embedding_table`, keyed ``plate``,
+    ``well``, ``site`` (the crop's field), ``label`` (its object label),
+    ``object_key`` and ``crop_key``, in crop-index order. Embedders that
+    scale crops to [0, 1] use one scale per channel for the whole run: the
+    choice's ``channel_scale``, else the one the table's record already
+    holds (a resume), else the 99th percentile of a sample of the chosen
+    crops (seed 0). With ``resume`` the wells the table's record lists are
+    skipped; a choice that makes vectors another way is refused by
+    :func:`write_embedding_table`.
+
+    :param project: the project folder holding the crop store.
+    :param choice: the embedder choice.
+    :param store: the store the table goes to (a store folder or its
+        ``measurements.db`` locator); None is ``<project>/measurements``
+        when that is a store, else the project folder.
+    :param plates: the plates to embed; None embeds all.
+    :param wells: the wells to embed (names); None embeds all.
+    :param object_type: the crop class.
+    :param context: keep the pixels around each object.
+    :param crop_size: ``(height, width)`` every crop is resized to; None
+        keeps the pixel size and pads each crop to the largest of the run.
+    :param chunk: crops read and encoded at a time.
+    :param resume: skip the wells already written.
+    :param encoder: a ready encoder (tests); None loads the backbone.
+    :param recipe: one of :data:`RECIPES`.
+    :param scope: one of :data:`SCOPES`.
+    :param members: the plates (or wells) of the scope.
+    :param training_run_id: the training run of a trained encoder.
+    :param report: called with progress lines.
+    :returns: the table's record with ``embedded_wells`` (written now),
+        ``skipped_wells`` (already written) and ``rows_written``.
+    :raises spacr.embedder.EmbedderError: when no crop is found, or the
+        choice cannot be mapped or stored.
+    """
+    from dataclasses import replace
+
+    from . import crop_store
+
+    say = report or (lambda text: LOG.info("%s", text))
+    if int(chunk) < 1:
+        raise EmbedderError("chunk must be at least 1")
+    spec = embedder_spec(choice, project)
+    root = _embedding_store(project, store)
+    wanted_plates = None if plates is None else {str(p) for p in plates}
+    wanted_wells = None if wells is None else {str(w) for w in wells}
+    rows = [r for r in crop_store.committed_rows(project)
+            if str(r.get("object_type")) == str(object_type)
+            and (wanted_plates is None or str(r["plate"]) in wanted_plates)
+            and (wanted_wells is None or str(r["well"]) in wanted_wells)]
+    if not rows:
+        raise EmbedderError(f"{project} holds no committed {object_type} crops to embed")
+    earlier = read_embedding_record(root, choice.name)
+    done = set(earlier.get("wells", [])) if (resume and earlier) else set()
+    stack = _CropStack(project, rows, size=crop_size, context=context)
+    if spec.normalize and spec.channel_scale is None:
+        if earlier and earlier.get("channel_scale"):
+            spec = replace(spec, channel_scale=tuple(float(v) for v in earlier["channel_scale"]))
+        else:
+            spec = _emb._plate_spec(stack, spec, record=None, sample_size=_emb._SCALE_SAMPLE_SIZE,
+                                    seed=_emb._SCALE_SEED, read_batch=_emb._SCALE_READ_BATCH)
+    run = encoder if encoder is not None else _emb._loaded_encoder(spec)
+    loaded = getattr(run, "weights", None)
+    order: Dict[Tuple[str, str], List[int]] = {}
+    for index, row in enumerate(rows):
+        order.setdefault((str(row["plate"]), str(row["well"])), []).append(index)
+    embedded, skipped, written, record = [], [], 0, dict(earlier or {})
+    for (plate, well), members_here in sorted(order.items()):
+        if f"{plate}/{well}" in done:
+            skipped.append(f"{plate}/{well}")
+            continue
+        parts = []
+        for start in range(0, len(members_here), int(chunk)):
+            picked = np.asarray(members_here[start:start + int(chunk)])
+            parts.append(embed_array(stack[picked], spec, encoder=run))
+        result = EmbeddingResult(values=np.concatenate([p.values for p in parts]),
+                                 columns=parts[0].columns, spec=parts[0].spec,
+                                 n_channels=parts[0].n_channels,
+                                 per_channel_dims=parts[0].per_channel_dims)
+        record = write_embedding_table(
+            root, choice, result, _row_keys([rows[i] for i in members_here]), recipe=recipe,
+            scope=scope, members=members, training_run_id=training_run_id, loaded=loaded)
+        embedded.append(f"{plate}/{well}")
+        written += len(members_here)
+        say(f"embedding {choice.name}: {plate} {well}: {len(members_here)} crops")
+    record.update(embedded_wells=embedded, skipped_wells=skipped, rows_written=written,
+                  table=embedding_table(choice.name), store=str(root))
+    return record
+
+
+def _gene_folds(folds: Any) -> Dict[str, int]:
+    """A gene-fold split as ``{gene: fold}``: from such a mapping or from a list of gene lists.
+
+    :raises spacr.embedder.EmbedderError: when a gene is in two folds.
+    """
+    if isinstance(folds, Mapping):
+        return {str(gene): int(fold) for gene, fold in folds.items()}
+    out: Dict[str, int] = {}
+    for fold, genes in enumerate(folds):
+        for gene in genes:
+            if str(gene) in out:
+                raise EmbedderError(f"gene {gene} is in two folds")
+            out[str(gene)] = fold
+    return out
+
+
+def _reference_pairs(reference: str, reference_dir: Any, pairs: Any) -> Tuple[Any, Dict[str, Any]]:
+    """The scored pairs and their record: given pairs, or a reference of :mod:`spacr.ops_reference`."""
+    from . import ops_reference
+
+    if pairs is not None:
+        found = frozenset(tuple(sorted((str(a), str(b)))) for a, b in pairs)
+        return found, {"reference": "given pairs", "pairs": len(found)}
+    if reference_dir is None or reference_dir == "":
+        raise EmbedderError("give reference_dir (ops_reference_dir, the folder of the reference "
+                            "files) or the pairs to score against")
+    found = ops_reference.reference_pairs(reference, reference_dir)
+    return found, {"reference": reference,
+                   **ops_reference.reference_record([reference], reference_dir)[reference]}
+
+
+def _settings_reference(settings: Mapping[str, Any]) -> Tuple[str, Any]:
+    """The reference an OPS run scores against and the folder of its files.
+
+    :param settings: read for ``ops_eval_references`` (the first is taken,
+        its ``@`` half dropped; CORUM when empty) and ``ops_reference_dir``.
+    :returns: ``(reference, reference_dir)``.
+    """
+    references = settings.get("ops_eval_references") or ["CORUM"]
+    first = references if isinstance(references, str) else list(references)[0]
+    return str(first).split("@")[0], settings.get("ops_reference_dir")
+
+
+def _per_gene_ap(genes: Any, pairs: Any) -> Any:
+    """Per-gene retrieval AP of gene profiles: the scorer of :func:`spacr.ops_reference.evaluate_gene_profiles`."""
+    from . import ops_reference, sp_stats
+
+    names = genes["gene"].astype(str).to_numpy()
+    pcs = genes[[c for c in genes.columns if str(c).startswith("PC_")]].to_numpy(float)
+    sims = sp_stats.profile_cosine(pcs)
+    np.fill_diagonal(sims, -np.inf)
+    positives = ops_reference.positive_matrix(names, pairs)
+    return sp_stats.pair_map(sims, names, positives, controls=ops_reference.is_control(names),
+                             pvalues=False)[["gene", "ap", "n_pos", "n_total"]]
+
+
+#: How :func:`evaluate_s_plus_e` scores an arm, as written into its record.
+S_PLUS_E_SCORER = {
+    "function": "spacr.sp_stats.pair_map",
+    "similarity": "cosine of the gene profiles (spacr.sp_stats.profile_cosine)",
+    "statistic": "per-gene average precision of the reference partners, controls never ranked",
+    "as_in": "spacr.ops_reference.evaluate_gene_profiles (retrieval rows)",
+}
+
+
+def evaluate_s_plus_e(project: Any, choice: EmbedderChoice, *, recipe: Any = "cell_tvn_nt",
+                      genes: Optional[Sequence[str]] = None, folds: Any = None,
+                      memory_gb: Optional[float] = 20, pca_components: Any = None,
+                      reference: str = "CORUM", reference_dir: Any = None, pairs: Any = None,
+                      settings: Optional[Mapping[str, Any]] = None, table: str = "cells",
+                      features: Optional[Sequence[str]] = None,
+                      wells: Optional[Sequence[Any]] = None, scratch_dir: Optional[str] = None,
+                      n_boot: int = 1000, seed: int = 0,
+                      report: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
+    """Does the embedding add gene signal to the measured features? S, E and S+E scored alike (item 1204).
+
+    Three arms are profiled from the same cells of the store by the same
+    call, :func:`spacr.ops_embedding_profiles.profile_from_embedding`, with
+    the same recipe and principal-component rule: S, the measured features
+    (``features`` of ``table``, read as a store table); E, the embedder's
+    table ``embedding_<embedder>``; and S+E, both fused
+    (``fuse_with_features=True``, each block scaled to the same total
+    variance). Each arm's gene profiles are scored by the retrieval scorer
+    of the profile benchmark (:data:`S_PLUS_E_SCORER`): cosine similarity,
+    then the average precision with which each gene retrieves its
+    reference partners (:func:`spacr.sp_stats.pair_map`, controls never
+    ranked). The effect is the mean over genes of the paired difference
+    S+E minus S (and E minus S), with a percentile bootstrap interval over
+    genes (:func:`spacr.sp_stats.bootstrap_ci`). No threshold decides: the
+    effect and its interval are reported.
+
+    With ``folds`` only the genes of the folds are scored (held-out genes):
+    a gene's AP is kept only when it is in a fold, and the per-fold means
+    are reported too. Cross-fitted embeddings (item 1204 step 4) give each
+    fold's genes from a model that never saw them; here any gene-fold split
+    is accepted.
+
+    :param project: the project or store folder (its ``measurements``
+        store when it has one).
+    :param choice: the embedder whose table is scored.
+    :param recipe: the profile recipe, as
+        :func:`spacr.ops_embedding_profiles.profile_from_embedding` takes it.
+    :param genes: score only these genes; None scores every gene with a partner.
+    :param folds: a gene-fold split, ``{gene: fold}`` or a list of gene
+        lists; None scores every gene.
+    :param memory_gb: the memory budget of each profile, in GB.
+    :param pca_components: the principal-component rule of all three arms
+        (item 1205); None is each arm's default rule, the same for all.
+    :param reference: the reference of :mod:`spacr.ops_reference` scored.
+    :param reference_dir: the folder of the reference files; None takes
+        ``ops_reference_dir`` from ``settings``.
+    :param pairs: the gene pairs to score against instead of a reference.
+    :param settings: further profile settings (``ops_*``).
+    :param table: the store table of the cells and their measured features.
+    :param features: the measured features; None takes
+        :func:`spacr.ops_tvn.store_feature_columns`.
+    :param wells: the wells profiled; None takes all.
+    :param scratch_dir: the scratch folder of the profiles.
+    :param n_boot: bootstrap resamples over genes.
+    :param seed: the bootstrap seed.
+    :param report: called with progress lines.
+    :returns: ``arms`` (per arm ``mAP``, its interval, the genes scored,
+        the PCA record), ``effect`` (``s_plus_e_minus_s`` and
+        ``e_minus_s``, each with ``mean``, ``ci_low``, ``ci_high`` and
+        ``genes``), ``folds`` (per fold mean paired difference, when given),
+        ``per_gene`` (a DataFrame of the APs) and ``provenance`` (the
+        embedder record, the PCA records, the scorer and the reference).
+    :raises spacr.embedder.EmbedderError: when the store has no table of
+        this embedder, no reference is given, or no gene can be scored.
+    """
+    import pandas as pd
+
+    from . import ops_embedding_profiles as oep
+    from . import ops_tvn, sp_stats
+
+    say = report or (lambda text: LOG.info("%s", text))
+    settings = dict(settings or {})
+    root = _embedding_store(project, None)
+    embedded = read_embedding_record(root, choice.name)
+    if not embedded:
+        raise EmbedderError(f"{root} has no {embedding_table(choice.name)} table to evaluate; "
+                            "run embed_project first")
+    scored_pairs, reference_record = _reference_pairs(
+        reference, reference_dir if reference_dir is not None else _settings_reference(settings)[1],
+        pairs)
+    measured = [str(c) for c in (features if features is not None else
+                                 ops_tvn.store_feature_columns(str(root), table=table, wells=wells))]
+    common = dict(recipe=recipe, memory_gb=memory_gb, settings=settings, table=table, wells=wells,
+                  scratch_dir=scratch_dir, pca_components=pca_components, report=report)
+    sources = {
+        "S": (oep.store_table_source(str(root), table, measured, wells), False),
+        "E": (oep.store_table_source(str(root), embedding_table(choice.name), None, wells), False),
+        "S+E": (oep.store_table_source(str(root), embedding_table(choice.name), None, wells), True),
+    }
+    fold_of = _gene_folds(folds) if folds is not None else None
+    keep = None if genes is None else {str(g) for g in genes}
+    arms, per_gene, pca = {}, {}, {}
+    for arm, (source, fuse) in sources.items():
+        say(f"S+E evaluation: profiling arm {arm}")
+        profiles, _guides, info = oep.profile_from_embedding(
+            str(root), source, fuse_with_features=fuse, features=measured if fuse else None, **common)
+        ap = _per_gene_ap(profiles, scored_pairs)
+        if keep is not None:
+            ap = ap[ap.gene.isin(keep)]
+        if fold_of is not None:
+            ap = ap[ap.gene.isin(set(fold_of))]
+        per_gene[arm] = ap.set_index("gene")["ap"]
+        pca[arm] = info.get("pca")
+        low, high = sp_stats.bootstrap_ci(ap.ap.to_numpy(), n_boot, seed)
+        arms[arm] = {"mAP": float(ap.ap.mean()) if len(ap) else float("nan"), "ci_low": low,
+                     "ci_high": high, "genes": int(len(ap)), "pcs": info.get("pcs"),
+                     "features": info.get("features"), "cells": info.get("cells")}
+    table_ap = pd.DataFrame(per_gene).dropna()
+    if table_ap.empty:
+        raise EmbedderError("no gene has a reference partner among the profiled genes; nothing to score")
+    effect = {}
+    for name, arm in (("s_plus_e_minus_s", "S+E"), ("e_minus_s", "E")):
+        diff = (table_ap[arm] - table_ap["S"]).to_numpy()
+        low, high = sp_stats.bootstrap_ci(diff, n_boot, seed)
+        effect[name] = {"mean": float(diff.mean()), "ci_low": low, "ci_high": high,
+                        "genes": int(len(diff))}
+    by_fold = None
+    if fold_of is not None:
+        fold = table_ap.index.map(fold_of)
+        by_fold = {int(f): {"genes": int((fold == f).sum()),
+                            "s_plus_e_minus_s": float((table_ap["S+E"] - table_ap["S"])[fold == f].mean())}
+                   for f in sorted(set(fold))}
+    provenance = {"item": 1204, "embedding": embedded, "pca": pca, "scorer": dict(S_PLUS_E_SCORER),
+                  "reference": reference_record, "recipe": recipe if isinstance(recipe, str) else dict(recipe),
+                  "pca_components": pca_components, "features": len(measured), "table": table,
+                  "n_boot": int(n_boot), "seed": int(seed), "folds": None if fold_of is None else
+                  {"genes": len(fold_of), "folds": len(set(fold_of.values()))}}
+    return {"arms": arms, "effect": effect, "folds": by_fold,
+            "per_gene": table_ap.reset_index().rename(columns={"index": "gene"}),
+            "provenance": provenance}
+
+
+def run_embedding_step(project: Any, settings: Mapping[str, Any], *, store: Any = None,
+                       plates: Optional[Sequence[str]] = None, wells: Optional[Sequence[str]] = None,
+                       object_type: str = "cell", table: str = "cells",
+                       report: Optional[Callable[[str], None]] = None) -> Optional[Dict[str, Any]]:
+    """The embedding step of an OPS or Measure run: :func:`embed_project` when an embedder is chosen.
+
+    Nothing runs when ``embedder`` is ``'none'`` (the default) or empty. With
+    ``embedder_evaluate`` (OPS) the three arms are then scored by
+    :func:`evaluate_s_plus_e` against ``ops_eval_references``' first
+    reference in ``ops_reference_dir``, and the result (without the per-gene
+    table) is written to ``<store>/embeddings/embedding_<embedder>_evaluation.json``.
+
+    :param project: the run's project folder (the crop store's root).
+    :param settings: the run settings, read for the ``embedder*`` keys.
+    :param store: the store the table goes to; see :func:`embed_project`.
+    :param plates: the plates of this run.
+    :param wells: the wells of this run.
+    :param object_type: the crop class.
+    :param table: the store table of the cells, for the evaluation.
+    :param report: called with progress lines.
+    :returns: ``None`` when no embedder is chosen, else ``{"embedding": ...}``
+        with ``"evaluation"`` when it ran.
+    :raises spacr.embedder.EmbedderError: on an invalid choice.
+    """
+    choice = choice_from_settings(settings)
+    if choice is None:
+        return None
+    record = embed_project(project, choice, store=store, plates=plates, wells=wells,
+                           object_type=object_type, report=report)
+    out: Dict[str, Any] = {"embedding": record}
+    if settings.get(EMBEDDER_EVALUATE_SETTING):
+        reference, _folder = _settings_reference(settings)
+        found = evaluate_s_plus_e(record["store"], choice, reference=reference,
+                                  settings=settings, table=table, report=report)
+        found.pop("per_gene")
+        path = _record_path(Path(record["store"]), f"{embedding_table(choice.name)}_evaluation")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(found, indent=1, default=str), encoding="utf-8")
+        out["evaluation"] = {**found, "path": str(path)}
+    return out

@@ -238,6 +238,16 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_crop_all_nt": True,
     "ops_crop_control_fraction": 0.01,
     "ops_crop_masks": False,
+    "embedder": "none",
+    "embedder_variant": "",
+    "embedder_weights": "",
+    "embedder_weights_sha256": "",
+    "embedder_channels": "",
+    "embedder_stains": "",
+    "embedder_precision": "float32",
+    "embedder_batch_size": 64,
+    "embedder_device": "",
+    "embedder_evaluate": False,
     "crop_margin_px": None,
     "crop_zero_outside": False,
     "save_png": False,
@@ -966,6 +976,16 @@ OPS_TYPES: Dict[str, object] = {
     "ops_crop_all_nt": bool,
     "ops_crop_control_fraction": (float, int),
     "ops_crop_masks": bool,
+    "embedder": str,
+    "embedder_variant": str,
+    "embedder_weights": str,
+    "embedder_weights_sha256": str,
+    "embedder_channels": (str, list),
+    "embedder_stains": (str, list),
+    "embedder_precision": str,
+    "embedder_batch_size": int,
+    "embedder_device": str,
+    "embedder_evaluate": bool,
     "ops_max_files_per_folder": int,
     "ops_ph_secondary_channels": (str, type(None)),
     "ops_ph_secondary_registration": str,
@@ -1465,6 +1485,16 @@ OPS_TYPES: Dict[str, object] = {
 #: the etest phase still reads them, but the panel shows them in the Power
 #: module's OPS power curve section; ``_APP_HIDDEN_KEYS['ops']`` in
 #: :mod:`spacr.qt.screens.settings_model` hides them here.
+#: The per-cell embedding settings OPS and Measure share (alpha, item 1204),
+#: with their OPS defaults: :func:`spacr.embedder.run_embedding_step` reads
+#: them, and ``embedder`` 'none' means no embedding step. Measure takes the
+#: same defaults; ``embedder_evaluate`` is OPS only.
+EMBEDDER_DEFAULTS: Dict[str, object] = {
+    key: OPS_DEFAULTS[key] for key in (
+        "embedder", "embedder_variant", "embedder_weights", "embedder_weights_sha256",
+        "embedder_channels", "embedder_stains", "embedder_precision",
+        "embedder_batch_size", "embedder_device")}
+
 OPS_CATEGORIES: Dict[str, List[str]] = {
     "GPU Memory α": ["mask_eval_batch_cap", "mask_batch_seed", "gpu_vram_budget_gb"],
     "OPS input": [
@@ -1709,6 +1739,11 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_crop_all_nt", "ops_crop_control_fraction", "ops_crop_masks",
         "ops_max_files_per_folder",
     ],
+    "Per-cell embedding α": [
+        "embedder", "embedder_variant", "embedder_weights", "embedder_weights_sha256",
+        "embedder_channels", "embedder_stains", "embedder_precision",
+        "embedder_batch_size", "embedder_device", "embedder_evaluate",
+    ],
     "Field alignment": [
         "ops_merge_threshold", "ops_merge_strategy", "ops_merge_stitch_source",
         "ops_merge_stage_positions", "ops_merge_min_votes",
@@ -1913,6 +1948,68 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
 #: worse than none: the reader gets a different explanation depending on which
 #: panel they are looking at, for the same key.
 OPS_TOOLTIPS: Dict[str, str] = {
+    "embedder":
+        "(str) - The model that turns every cell crop into a vector once the "
+        "crops are cut: none (no embedding), spacrem (spaCR's own channel ViT), "
+        "subcell (SubCell, MIT licence), cell_dino (Cell-DINO; weights you "
+        "obtained from Meta under its non-commercial licence, never "
+        "downloaded) or dinov3 (DINOv3, downloaded once after a licence "
+        "notice). The vectors go to the store table embedding_<embedder> "
+        "with the weights' SHA-256 and licence, ready for profiles alone or "
+        "beside the measured features. Default 'none'. Alpha.",
+    "embedder_variant":
+        "(str) - Which version of the embedder: dinov3 vits16, vits16plus, "
+        "vitb16, vitl16 or vithplus16 (empty is vitb16); subcell dna_protein, "
+        "rybg, rbg or ybg (required); cell_dino the factory of your "
+        "checkpoint, for example cell_dino_hpa_vitl16 (required); spacrem "
+        "stock or trained. A larger model gives wider vectors and runs "
+        "slower. Default empty. Alpha.",
+    "embedder_weights":
+        "(str) - A local weights file for the embedder. cell_dino and "
+        "spacrem need one (a trained spaCRem file named without a folder is "
+        "looked for in <project>/models/spacrem); dinov3 and the subcell rbg "
+        "and ybg variants otherwise download their pinned copy. Empty uses "
+        "the pinned download. Default empty. Alpha.",
+    "embedder_weights_sha256":
+        "(str) - The SHA-256 digest of embedder_weights, 64 hexadecimal "
+        "characters. A file whose digest differs is refused before any cell "
+        "is embedded, and the digest goes into the table's record. Needed "
+        "with a local weights file. Default empty. Alpha.",
+    "embedder_channels":
+        "(str) - The crop channels the embedder reads, by index and in the "
+        "model's stain order, for example 0, 1. Nothing is guessed: subcell "
+        "dna_protein reads DNA then protein, rybg four channels, spacrem one "
+        "per stain of its encoder. Empty feeds every channel, which only "
+        "dinov3 accepts (each channel encoded alone, the vectors joined). "
+        "Default empty. Alpha.",
+    "embedder_stains":
+        "(str) - The stain names of embedder_channels, in the same order, "
+        "for example DNA, tubulin. They are recorded with the table so a "
+        "reader knows what each channel was; they do not change the "
+        "vectors. Default empty. Alpha.",
+    "embedder_precision":
+        "(str) - The arithmetic of the embedder's forward pass: float32, or "
+        "bfloat16 or float16 on a GPU, which run faster and use less memory "
+        "but give slightly different vectors. The stored vectors are "
+        "float32 whatever is chosen. Default 'float32'. Alpha.",
+    "embedder_batch_size":
+        "(int) - Crops encoded per forward pass. Larger batches run faster "
+        "on a GPU and need more of its memory; lower it when the GPU runs "
+        "out of memory. It does not change the vectors. Default 64. Alpha.",
+    "embedder_device":
+        "(str) - The torch device the embedder runs on, for example cuda, "
+        "cuda:1 or cpu. Empty uses spaCR's accelerator, the GPU when there "
+        "is one. It does not change what is computed, only where. Default "
+        "empty. Alpha.",
+    "embedder_evaluate":
+        "(bool) - After the embedding, profile the plate three ways from the "
+        "same cells (measured features, embedding, both together) with the "
+        "profile recipe and score each by how well genes find their "
+        "partners in the first of ops_eval_references (ops_reference_dir). "
+        "The gain of features plus embedding over features alone, with an "
+        "interval over genes, goes to "
+        "embeddings/embedding_<embedder>_evaluation.json in the store. Costs "
+        "three profile runs. Default False. Alpha.",
     "cellpose_diameter":
         "(float or None) - Expected nucleus diameter in pixels for the "
         "segmentation of each stitched well. When set, each window is "
@@ -3195,17 +3292,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "keeps 0.99. Default 0.99. Alpha.",
     "ops_profile_pca_components":
         "(int, str, list or None) - How many components the per-cell PCA "
-        "of the profiles keeps before TVN. Empty keeps the share of "
-        "variance ops_profile_pca_variance sets. A whole number such as "
-        "126 keeps exactly that many; 'up to 126' keeps the variance share "
-        "but never more than 126; a list such as [64, 128, 256] makes the "
-        "profiles at each count and keeps the count whose guides of one "
-        "gene agree best; 'up to 64, 128, 256' keeps the variance share "
-        "unless it needs more than 256, and only then tries the list. "
-        "Fewer components help a wide embedding, whose "
-        "small directions TVN would otherwise scale up to the weight of "
-        "the large ones. The chosen count and the variance it explains go "
-        "into the run record. Default None. Alpha.",
+        "of the profiles keeps before TVN. Empty keeps the variance share "
+        "of ops_profile_pca_variance. 126 keeps exactly 126; 'up to 126' "
+        "keeps the variance share but at most 126; [64, 128, 256] keeps the "
+        "count whose guides of one gene agree best; 'up to 64, 128, 256' "
+        "tries the list only when the share needs more than 256. Fewer "
+        "components help a wide embedding, whose small directions TVN "
+        "would scale up to the weight of the large ones. The count and its "
+        "variance go into the run record. Default None. Alpha.",
     "ops_profile_feature_weights":
         "(dict or None) - Weights for feature families, for reproducing a "
         "weighted profile only: {'cell_DAPI_': 0.5, 'nucleus_': 2} multiplies "

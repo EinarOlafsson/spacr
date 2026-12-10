@@ -3,7 +3,7 @@ ONE EMBEDDING MODULE: FOUR EMBEDDERS, ONE PATH, ONE STORE TABLE EACH
 ================================================================================
 
 Lifecycle: new
-Status:    step 1 built (2026-12-10 on branch ws-1204a, WS; not pushed). Steps 2-5 open.
+Status:    step 2 built (2026-12-10 on branch ws-1204b, WS; not pushed). Step 1 on nightly. Steps 3-5 open.
 Requested: 2026-12-10 (P1), design approved by master; paper item 1167f is blocked on
            the DINOv3 loader.
 Owner:     WS "spacr work"
@@ -194,10 +194,99 @@ synthetic data. spacr/embedder.py coverage 99.05 % (tests/test_embedder_1204.py 
 Coverage ratchet: 764 -> 765 shipped files (tests/test_module_coverage_ratchet.py,
 dated); the workflow needs --expected-file-count 765 (not edited here).
 
+STEP 2 BUILT (2026-12-10, WS, branch ws-1204b from origin/nightly 75fb965cec; not pushed)
+--------------------------------------------------------------------------------
+Master decisions applied: float32 store; S+E > S judged by an effect size with a
+bootstrap interval over genes, no threshold; the evaluation API takes a gene-fold split
+(cross-fitting is step 4); one implementation for OPS and Measure.
+
+(1) Store-table adapter (spacr/ops_embedding_profiles.py, the 1200 join reused):
+  store_table_source(store, table, columns=None, wells=None) -> {"store", "table",
+  "columns", "wells"}; open_embedding_source reads it (kind "store_table"): parts in the
+  store's order (ops_tvn.store_well_parts), keys from site/label and plate/well (or the
+  partition), float32 blocks of row_block rows (one Arrow-batch copy, _batch_block,
+  shared with the Parquet path). profile_from_embedding(store, {"table": ...}) reads a
+  table of its own store. Any store table with site and label works, so the S arm reads
+  the measured features of "cells" the same way.
+(2) evaluate_s_plus_e(project, choice, *, recipe="cell_tvn_nt", genes=None, folds=None,
+  memory_gb=20, pca_components=None, reference="CORUM", reference_dir=None, pairs=None,
+  settings=None, table="cells", features=None, wells=None, scratch_dir=None,
+  n_boot=1000, seed=0, report=None). Three arms from the same cells, each through
+  profile_from_embedding with the same recipe and PC rule: S (measured features of
+  `table`, ops_tvn.store_feature_columns), E (embedding_<embedder>), S+E
+  (fuse_with_features=True). Scorer = the retrieval scorer of the profile benchmark
+  (ops_reference.evaluate_gene_profiles retrieval rows): cosine of the gene profiles
+  (sp_stats.profile_cosine), per-gene AP of the reference partners
+  (sp_stats.pair_map, controls never ranked), reference CORUM by default
+  (ops_reference.reference_pairs; or explicit pairs). Effect = mean over genes of the
+  paired difference S+E - S (and E - S), percentile bootstrap CI over genes
+  (sp_stats.bootstrap_ci). folds = {gene: fold} or a list of gene lists: only fold
+  genes are scored, per-fold means reported. Returns arms (mAP, CI, genes, pcs),
+  effect, folds, per_gene and provenance (embedder record, the 1205 PCA record of each
+  arm, scorer S_PLUS_E_SCORER, reference file/md5/version/pairs, recipe, n_boot, seed).
+(3) embed_project(project, choice, *, store=None, plates=None, wells=None,
+  object_type="cell", context=True, crop_size=None, chunk=1024, resume=True,
+  encoder=None, recipe="stock", scope="plate", members=(), training_run_id=None,
+  report=None): committed crop rows (crop_store.committed_rows) read through
+  crop_store.read_crops only (_CropStack: crops of different sizes padded to the largest,
+  or resized to crop_size), encoder loaded once (embeddings._loaded_encoder), crops
+  encoded by embed_array `chunk` at a time, one write_embedding_table per well (keys
+  plate, well, site = field, label = object_label, object_key, crop_key). One channel
+  scale for the run: the choice's, else the table's recorded one (resume), else the
+  plate-sample estimate (embeddings._plate_spec, seed 0). resume skips wells already in
+  the record; another fingerprint/sha is refused by the writer. Store: `store`, else
+  <project>/measurements when it is a store, else the project; a legacy SQLite
+  measurements.db is refused.
+  run_embedding_step(project, settings, ...) = choice_from_settings + embed_project
+  (+ evaluate_s_plus_e with embedder_evaluate, result in
+  <store>/embeddings/embedding_<embedder>_evaluation.json).
+(4) Settings (ALPHA_FEATURES[1204], same commit): embedder ('none' | spacrem | subcell |
+  cell_dino | dinov3, combo, default 'none'), embedder_variant, embedder_weights,
+  embedder_weights_sha256, embedder_channels, embedder_stains, embedder_precision
+  (combo float32 | bfloat16 | float16), embedder_batch_size (64), embedder_device, and
+  OPS-only embedder_evaluate (False). Declared once in spacr/ops_settings.py
+  (OPS_DEFAULTS/OPS_TYPES/OPS_TOOLTIPS literal rows; EMBEDDER_DEFAULTS derived);
+  Measure (and External Masks, which builds on Measure's defaults) take
+  EMBEDDER_DEFAULTS in get_measure_crop_settings. Heading "Per-cell embedding α" in
+  OPS_CATEGORIES (after Single-cell crops) and in Measure's section map (Postprocessing,
+  after Profiling α), with a section hint; combos in settings_spec; KEYS_ADDED_BY_REGROUP;
+  the tooltip census (+18 Measure/External Masks claims, all the resolved default);
+  resume COSMETIC_SETTINGS (the embedding never changes a measured number);
+  tests/test_every_ops_setting_is_declared.py reads embedder. Regenerated: setting
+  consumer map (docs/setting_consumers.json, setting_api_targets.py), settings flow
+  (rst + index), help index, Notebooks/reference/02_measure_and_crop.md.
+  Also shortened the 1205 ops_profile_pca_components tooltip (719 -> 566 chars; the
+  600-char tooltip test was red on nightly).
+(5) Wiring: OPS ops_engine._ops_embedding_step after ph_crops (and the store write),
+  only when embedder is set and ph_crops ran, writes ops_embedding_<plate>.json; Measure
+  measure._run_embedder_step at the end of a complete run (per-cell, new; the whole-image
+  _image_embedding is untouched); a failure is reported, never fails the run. Headless
+  runs follow the setting; the GUI hides it until Show alpha features.
+
+SYNTHETIC RESULT (tests/test_embedder_step2_1204.py; 40 genes in 10 complexes of 4,
+4 guides each, 16 NT guides, 3 wells x 4000 cells; S = 12 features carrying complexes
+0-4, E = 16 dims; CORUM-like pairs within complexes; n_boot 400):
+  planted (E carries complexes 5-9): mAP S 0.606, E 0.651, S+E 1.000;
+    S+E - S = +0.394, 95 % CI [0.267, 0.513] (40 genes) -> excludes 0.
+  null (E pure noise, 16 PCs): mAP S 0.606, E 0.125, S+E 0.601;
+    S+E - S = -0.005, 95 % CI [-0.042, 0.042] -> covers 0.
+
+TESTS tests/test_embedder_step2_1204.py (13): adapter round trip of a
+write_embedding_table table (keys and values, wells/columns narrowing, refusals);
+profile_from_embedding on a store table; planted and null S+E; CORUM file reference,
+genes filter, no-reference and no-table refusals, gene folds; embed_project on real
+crop pools (crop-index order, padding, channel scale, resume, wells, refusal of another
+channel set, crop_size, object_type, chunk); store choice and the SQLite refusal;
+choice_from_settings; settings on both forms; OPS and Measure steps call embed_project
+only when enabled. tests/test_embedder_1204.py: the step-1 "no alpha setting" test now
+checks that step 2 registers them. Coverage (1200 + 1204 + 1205 tests):
+spacr/embedder.py 99 %, spacr/ops_embedding_profiles.py 99 %. No new module.
+
 OPEN
   - Home: run the verification above against the 2026-11-24 references.
   - Workflow: --expected-file-count 764 -> 765 in .github/workflows/tests.yml.
-  - Step 2 also brings ALPHA_FEATURES[1204] with the settings and their form.
-  - Steps 2-5 (above). Open questions 1, 2, 3, 5, 6 of the design note stand;
+  - Step 2 brought ALPHA_FEATURES[1204] with the settings and their form (done).
+  - Run evaluate_s_plus_e on the 1167f Stage B plates (Home) once the DINOv3 table is written.
+  - Steps 3-5 (above). Open questions 1, 2, 3, 5, 6 of the design note stand;
     4 answered (float32); 7 answered for the default (ViT-B/16, per channel).
   - 6 SubCell files still unpinned (needs ~2 GB of downloads; not done on the shared box).

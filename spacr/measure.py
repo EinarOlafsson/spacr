@@ -18823,6 +18823,8 @@ def measure_crop(settings):
                     _emit_feature_qc(settings, db_path)
                     if settings.get('per_cell_export'):
                         _emit_per_cell_export(settings, db_path)
+                    if str(settings.get('embedder') or '').strip().lower() not in ('', 'none'):
+                        _run_embedder_step(settings, db_path)
                     if settings.get('profiling'):
                         _emit_profiles(settings, db_path)
                     if _measurement_export_backend(settings):
@@ -20435,6 +20437,41 @@ def _emit_feature_qc(settings, db_path):
         print(console_safe(f"Feature QC: removed {len(dropped)} column(s) "
                            f"from measurements.db (feature_qc_drop)"))
     print(console_safe(f"Feature QC report: {written['csv']}"))
+
+
+def _run_embedder_step(settings, db_path):
+    """Embed every cell crop of a finished run with the chosen embedder (alpha, item 1204).
+
+    The per-cell embedding is :func:`spacr.embedder.run_embedding_step`, the
+    step OPS runs too: the run's committed cell crops are read from the
+    crop store beside ``measurements/`` and written to the store table
+    ``embedding_<embedder>``. It is separate from the whole-image overview
+    embedding. A failure is reported and never turns a finished run into a
+    failure.
+
+    :param settings: the run's settings, read for the ``embedder*`` keys.
+    :param db_path: the ``measurements.db`` the run produced.
+    :returns: the step's report, or None when it did not run or failed.
+    """
+    from .embeddings import EmbeddingError
+    from .utils import console_safe
+
+    if not _measurements_exist(db_path):
+        return None
+    from .embedder import run_embedding_step
+
+    project = os.path.dirname(os.path.dirname(os.path.abspath(db_path)))
+    try:
+        done = run_embedding_step(project, settings, store=db_path, object_type='cell',
+                                  report=lambda line: print(console_safe(line)))
+    except (EmbeddingError, OSError, ValueError, RuntimeError) as exc:
+        print(console_safe(f"Per-cell embedding could not run: {exc}"))
+        return None
+    if done is not None:
+        record = done['embedding']
+        print(console_safe(f"Per-cell embedding: {record['rows_written']} cells written to "
+                           f"{record['table']}"))
+    return done
 
 
 def _emit_per_cell_export(settings, db_path):
