@@ -175,6 +175,13 @@ DECISIONS
   scale path: a cell whose float64 input sits within float32 rounding of the
   threshold can be called differently than before 1207. It is declared with
   LEAST_FLOAT_RULES[1207] and is what makes the stored flag reproducible.
+  MEASURED (2026-12-10) on the real L6 fixture tests/data/ops_e2e_l6
+  (ops_phenotype_cells, Funk plate 20200202_6W-LaC024A, well A1, 490 cells):
+  float64 (nightly) vs float32-cast inputs, same scale and each own fresh
+  scale, dna_z 3, 2, 1 and 0.5 (24, 36, 57, 100 calls): 0 flips (0->1 and
+  1->0) of 490 at every threshold; the DAPI mean and nucleus area there are
+  already exact in float32, so the cast changes no value. Kept as
+  test_measurement_the_float32_cast_flips_no_call_on_real_cells.
 
 --------------------------------------------------------------------------------
 PROOF

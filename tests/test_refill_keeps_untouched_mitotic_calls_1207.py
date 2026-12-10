@@ -478,3 +478,33 @@ def test_the_seam_report_counts_nothing_when_every_owner_is_linked(tmp_path):
     report = ops_engine._ph_seam_gap_report(str(tmp_path), "A1", links)
     assert report["owners_without_link"] == 0
     assert report["other_field"]["owners"] == report["same_field"]["owners"] == 0
+
+
+#: The real-data fixture of the measurement below: the L6 phenotype cells of
+#: tests/test_ops_e2e_testdata.py (Funk plate 20200202_6W-LaC024A, well A1).
+L6_CELLS = os.path.join(os.path.dirname(__file__), "data", "ops_e2e_l6", "tables",
+                        "ops_phenotype_cells", "plate=20200202_6W-LaC024A",
+                        "well=A1", "part-0.parquet")
+
+
+@pytest.mark.skipif(not os.path.isfile(L6_CELLS), reason="no L6 fixture")
+@pytest.mark.parametrize("dna_z", [3.0, 2.0, 1.0, 0.5])
+def test_measurement_the_float32_cast_flips_no_call_on_real_cells(dna_z):
+    """MEASUREMENT (item 1207): the call on float64 inputs (nightly) and on float32-cast ones (1207).
+
+    Same rows, same scale (the float64 one) and also each with its own fresh
+    scale. Measured 2026-12-10 on 490 cells: 0 flips at every threshold;
+    the stored DAPI mean and nucleus area are already exact in float32, so
+    the cast changes no value. Deterministic: a fixed file.
+    """
+    cells = pd.read_parquet(L6_CELLS)
+    cells["well"] = "A1"
+    cast = cells.astype({DNA: np.float32, "nucleus_area": np.float32})
+    nightly, scale = mitotic_calls(cells, dna=DNA, area="nucleus_area",
+                                   dna_z=dna_z, return_scale=True)
+    same_scale = mitotic_calls(cast, dna=DNA, area="nucleus_area",
+                               dna_z=dna_z, scale=scale)
+    own_scale = mitotic_calls(cast, dna=DNA, area="nucleus_area", dna_z=dna_z)
+    assert len(cells) == 490 and nightly.any()
+    assert int((nightly != same_scale).sum()) == 0
+    assert int((nightly != own_scale).sum()) == 0
