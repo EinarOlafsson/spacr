@@ -666,6 +666,11 @@ def test_current_packaging_denominator_is_645_not_asset_generators():
         # 760 -> 761 on 2026-12-07, +1/-0, item 1187d: the well relocation
         # record (spacr/well_relocation.py); workflow f187fd5e71, cired14.
         'spacr/well_relocation.py',
+        # 761 -> 764 on 2026-12-10, +3/-0: item 1200 (spacr/ops_embedding_profiles.py),
+        # item 1201 (spacr/store_inf_repair.py) and cired17 (spacr/sklearn_compat.py).
+        'spacr/ops_embedding_profiles.py',
+        'spacr/sklearn_compat.py',
+        'spacr/store_inf_repair.py',
     }
     assert added_since_608 <= shipped
     # 664 -> 662 on 2026-10-12, +0/-2: spacr-tutorial opens the online
@@ -690,7 +695,7 @@ def test_current_packaging_denominator_is_645_not_asset_generators():
     assert metal_transport_arrivals <= shipped
     assert not metal_transport_arrivals & (added_since_608 | retired_since_608)
     assert (len(shipped - metal_transport_arrivals) == 608 + len(added_since_608)
-            - len(retired_since_608) == 758)
+            - len(retired_since_608) == 761)
     # 717 -> 718 on 2026-11-20: spacr/cpg_measure.py (item 998).
     # 718 -> 719 on 2026-11-21: spacr/ops_maxproj.py (item 992).
     # 719 -> 720 on 2026-11-21: spacr/ops_cell_cycle.py (item 990).
@@ -1282,8 +1287,10 @@ def test_coverage_workflow_is_sharded_artifact_safe_and_required():
     # added_since_608 above; the workflow's --expected-file-count moves to 758.
     # 760 -> 761 on 2026-12-07 (item 1187d): spacr/well_relocation.py; the
     # workflow's --expected-file-count moved to 761 in f187fd5e71.
-    assert len(ratchet.discover_shipped_python_files(ROOT)) == 761
-    assert "--expected-file-count 761" in combine_script
+    # 761 -> 764 on 2026-12-10: items 1200 and 1201 and cired17 (see above); the
+    # workflow's --expected-file-count moves to 764 with them.
+    assert len(ratchet.discover_shipped_python_files(ROOT)) == 764
+    assert "--expected-file-count 764" in combine_script
     assert "--baseline tools/coverage_baseline.json" in combine_script
     assert "module-coverage-ratchet.json" in combine_script
     assert "module-coverage-ratchet.txt" in combine_script

@@ -342,11 +342,12 @@ def test_an_older_measurements_db_folder_still_opens(tmp_path):
 
 
 def test_the_part_writer_refuses_values_its_types_cannot_hold(tmp_path):
+    """A float too large for float16 widens the column (item 1201); an int that does not fit is refused."""
     schema = pa.schema([("x", pa.float16()), ("n", pa.int8())])
     writer = store.writer(tmp_path, "t", plate="P", well="A1",
                           schema=schema)
-    with pytest.raises(store.StoreError, match="beyond the range"):
-        writer.append(pd.DataFrame({"x": [1.0e6], "n": [1]}))
+    writer.append(pd.DataFrame({"x": [1.0e6], "n": [1]}))
+    assert writer._schema.field("x").type == pa.float32()
     with pytest.raises(store.StoreError, match="field 7: .*does not fit"):
         writer.append(pd.DataFrame({"x": [1.0], "n": [300]}), field=7)
     with pytest.raises(store.StoreError, match="not in the part's schema"):
@@ -489,9 +490,12 @@ def test_the_map_tool_judges_every_column_on_its_own(tmp_path):
         ("cell_gfp_mean_intensity", pa.float64()),
         ("cell_area", pa.float64())]),
         {"cell_dapi_mean_intensity": (300.0, 1800.0)}, path=str(path))
+    # The map judges cell_dapi_mean_intensity float16 on its own data, but the
+    # writer stores every intensity statistic at least float32 (item 1201:
+    # intensities have no upper bound after flat-field correction).
     assert [str(types[n]) for n in ("cell_dapi_mean_intensity",
                                     "cell_gfp_mean_intensity", "cell_area")] \
-        == ["halffloat", "double", "double"]
+        == ["float", "double", "double"]
 
 
 def test_the_shipped_map_is_the_per_column_a1_map_the_writer_applies():
@@ -536,8 +540,14 @@ def test_the_shipped_map_is_the_per_column_a1_map_the_writer_applies():
     ranges = {name: (0.0, 1.0) for name in columns}
     types, promoted = store._stored_types(schema, ranges, path=path)
     assert not promoted
+    from spacr.store_columns import least_float
+
+    def applied(name, dtype):
+        """The map dtype, raised to float32 for an intensity statistic (item 1201)."""
+        return "float32" if dtype == "float16" and least_float(name) else dtype
+
     assert {n: np.dtype(t.to_pandas_dtype()).name for n, t in types.items()} \
-        == {n: e["dtype"] for n, e in columns.items()}
+        == {n: applied(n, e["dtype"]) for n, e in columns.items()}
 
 
 def test_the_writer_arrivals_are_exactly_the_new_public_store_api():

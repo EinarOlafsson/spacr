@@ -9,10 +9,6 @@ re-hashes every channel plane of ``<project>/fov.ome.zarr`` against the
 sha256 recorded when it was written and, when the original images are still
 in the project folder or ``orig/``, compares each stored plane with its
 original, value, dtype and shape. It exits 0 only when every plane matches.
-
-``spacr-store repair-inf <store>`` measures again the cells a store holds as
-inf because an older writer kept a too-large value as float16 (item 1201;
-:func:`spacr.store_inf_repair.repair_inf`).
 """
 from __future__ import annotations
 
