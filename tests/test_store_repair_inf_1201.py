@@ -126,7 +126,9 @@ def test_a_dry_run_counts_and_writes_nothing(planted, tmp_path):
     assert report["inf_before"]["cell"][MAX] == infinite
     assert report["inf_before"]["cell"][MEAN] == 2
     assert report["code_sha"] == _head() and report["fields"] >= 1
-    assert not os.path.exists(work)
+    check = report["measure_check"]
+    assert check["ok"] and check["reproduced"] >= 1 and not check["missing"]
+    assert sorted(os.listdir(work)) == ["dry_run", "job-dry_run.json"]
     assert pq.read_table(os.path.join(project, rel)).equals(table)
 
 
@@ -191,7 +193,11 @@ def test_the_command_prints_the_counts(planted, tmp_path, capsys):
     assert code
     subprocess.run(["git", "-C", REPO, "worktree", "remove", "--force",
                     code[0]], capture_output=True)
-    assert store_main(["repair-inf", project, "--dry-run", "--json"]) == 0
+    capsys.readouterr()
+    assert store_main(["repair-inf", project, "--dry-run"]) == 1
+    out = capsys.readouterr().out
+    assert "MEASURE CHECK FAILED" in out
+    assert "no cell of the field reproduces its stored values" in out
 
 
 def _small_store(tmp_path, values, kind="float32"):
@@ -265,6 +271,8 @@ def test_the_measuring_step_runs_in_this_process_too(planted, tmp_path):
     job = tmp_path / "job.json"
     job.write_text(json.dumps({
         "run_folder": os.path.dirname(project), "settings": settings,
+        "db": os.path.join(os.path.dirname(project), "measurements.db"),
+        "plate_store": os.path.join(os.path.dirname(project), "fov.ome.zarr"),
         "out": out, "fields": [
             {"plate": p, "well": w, "site": s, "rescued": r,
              "labels": sorted(labels)} for (p, w, s, r), labels in fields.items()]},

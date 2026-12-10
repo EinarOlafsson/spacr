@@ -179,3 +179,72 @@ PLATES A/B/C  stay on frozen f914cb63a6 and get (c) afterwards, one pass per pla
   Home, plate B: spacr-store repair-inf <plateB run>/measurements --code-sha f914cb63a6
   --dry-run (check every KEYS line says ops_fieldID and no LEFT ... row lines), then the
   same without --dry-run.
+
+1201d  REPAIR-INF MEASURES WITH THE ENGINE OF THE COMMIT IT IS GIVEN (P1, built 2026-12-10 on
+  branch ws-1201d; not pushed)
+  Found on Home: plate A `spacr-store repair-inf ... --code-sha f914cb63a6` APPLY failed
+  (nothing written, store md5-identical to the snapshot): remeasure_fields called
+  ops_engine._ph_rescue_files, which f914cb63a6 does not have. The dry run passed because
+  it never measured.
+  Every ops_engine attribute the measuring process touches, and the nightly commit that
+  added it (git log -S 'def <name>(' -- spacr/ops_engine.py):
+    _ph_channels 2026-11-05, _ph_flatfield_mode/_ph_flat_folder 11-08,
+    _ph_measure_table/_ph_secondary_by_site/_ph_secondary/_ph_acquisitions/
+    _ph_acquisition_index 11-09, _ph_profile_features/_ph_granularity_subsample 11-12,
+    _ph_use_acquisition 11-14, _ph_object_roles 11-17, _ph_mask_paths 11-20 (mask_folder
+    argument by 11-27), _cached_tile_index 11-24, _ph_pairing_options/_ph_fragments_path
+    and _ph_outside_rule_option 11-25, _ph_store_source 11-29 (on nightly by 12-03),
+    and item 1139 stage B (46b45d9521, 2026-12-03): _ph_rescue_files, _ph_measure_options,
+    _ph_measure_task, _ph_rescue_path. Also outside ops_engine: ports.run_db_path and
+    ops_field_store.plate_store_path (11-29; now computed by the calling nightly and passed
+    in the job as db and plate_store), image_store.field_key (11-19), tabular.write_table
+    (always). 4845ed4f79 (12-06) has them all; f914cb63a6 lacks at
+    least _ph_rescue_files, and the plate stores predate item 1148 (no `field` column), so
+    it is before 12-03: the four 1139 helpers are the version-dependent ones for it.
+  Compat (store_inf_repair.ENGINE_HELPERS, the measuring process only): each helper the
+  commit has is called; one it lacks is replaced by the path its ph_measure phase took
+  before the helper existed, using only that commit's own lower helpers (getattr/hasattr,
+  inspect.signature for the argument counts that changed):
+    files      _ph_rescue_files, else the run's phenotype index (_ph_acquisition_index for
+               several acquisitions, else _cached_tile_index or _index_tiles, uncycled then
+               cycled), the well's first cycle;
+    options    _ph_measure_options, else the phase's inline dict (profile features,
+               granularity subsample, outside rule, secondary when the commit has them);
+    task       _ph_measure_task, else the phase's measure_task() dict (same keys);
+    masks      _ph_mask_paths (with mask_folder when it takes one), else the plate store
+               field when it exists, else phenotype_masks/site-<n>.npz;
+    store source, pairing, fragments, object roles, secondary, flat field: only when the
+               commit has the helper.
+  The measuring itself is always that commit's own _ph_measure_table; no nightly measure
+  code is substituted. _ph_channels and _ph_measure_table are required (refused otherwise).
+  code.json records the helpers the commit lacks; the report notes "commit <sha> predates
+  ops_engine.<names>; the field inputs were built the way its own ph_measure phase built
+  them".
+  Rescued cells: measured only when the commit has _ph_rescue_path (item 1139) and the
+  field's phenotype_rescue/site-<n>.npz exists; otherwise the field gets
+  <field>.left.json and each of its cells is LEFT "not measured again: the commit has no
+  seam rescue ..." (or "its rescue masks <path> are not there"); the other cells are
+  measured and patched as before.
+  Dry run: measures ONE field, the first holding inf cells (a non-rescued field first),
+  with the commit into <work>/dry_run (emptied first; the worktree removed after unless
+  --keep-code), and checks its cells exactly as the repair does (_check_and_plan:
+  every finite stored column reproduced within --tolerance). Report key measure_check
+  {ok, why, field, cells, reproduced, left, missing, folder}; CLI line
+  "MEASURE CHECK <plate>/<well> field <n>: k of m cell(s) reproduce their stored values"
+  or "MEASURE CHECK FAILED ...: <why>" (exit 1; also when the commit is not in the
+  checkout, the store has no run settings, or the measuring process fails). ok = at least
+  one cell of the field reproduced. Nothing is written to the store.
+  Tests: tests/test_store_repair_inf_old_engine_1201d.py: the real nightly commit
+  cab0c7676b (parent of 46b45d9521, without the four 1139 helpers) dry-runs (one field
+  measured, store bytes unchanged, missing = the four helpers) and applies the
+  test_store_repair_inf_1201 synthetic repair exactly; an ops_engine double with only
+  _ph_channels and _ph_measure_table measures through the old task layout and leaves the
+  rescued field with why; an engine without _ph_measure_table is refused; a field left
+  unmeasured leaves its cells. 1201 and 1201c dry-run tests now expect the dry_run folder.
+  Home, plates A, B, C (after this lands on nightly and is pulled; f914cb63a6 fetched):
+    git cat-file -e f914cb63a6^{commit}
+    spacr-store repair-inf <plate run>/measurements --code-sha f914cb63a6 --dry-run
+      (expect: KEYS ... ops_fieldID, note "commit f914cb63a6 predates ops_engine....",
+       MEASURE CHECK <plate>/<well> field <n>: k of m cell(s) reproduce; exit 0)
+    spacr-store repair-inf <plate run>/measurements --code-sha f914cb63a6
+      (expect: store-diff: only the patched cells and widened columns changed)

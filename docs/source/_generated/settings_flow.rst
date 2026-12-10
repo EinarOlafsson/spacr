@@ -12509,8 +12509,10 @@ cytoskeleton_channels
 |     ``get_measure_crop_settings`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
+| ``_measure_task`` **-- reads it**
+|     ``_ph_measure_task(...)  [UNRESOLVED]``
 
-Read by ``_intensity_measurements``, ``_ph_fields``, ``_ph_measure_task``, ``get_measure_crop_settings``.
+Read by ``_intensity_measurements``, ``_ph_fields``, ``_ph_measure_task``, ``get_measure_crop_settings``, ``_measure_task``.
 
 .. _setting-flow-cytoskeleton_object_support:
 
@@ -18596,8 +18598,10 @@ funk_features
 |                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
+| ``_measure_task`` **-- reads it**
+|     ``_ph_measure_task(...)  [UNRESOLVED]``
 
-Read by ``_ph_fields``, ``_ph_measure_task``.
+Read by ``_ph_fields``, ``_ph_measure_task``, ``_measure_task``.
 
 .. _setting-flow-funk_object_features:
 
@@ -20395,8 +20399,10 @@ granularity_subsample
 |                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
+| ``_measure_task`` **-- reads it**
+|     ``_ph_measure_task(...)  [UNRESOLVED]``
 
-Read by ``_ph_fields``, ``_ph_measure_task``.
+Read by ``_ph_fields``, ``_ph_measure_task``, ``_measure_task``.
 
 .. _setting-flow-graph_name:
 
@@ -26762,9 +26768,11 @@ measure_gpu
 |     ``get_measure_crop_settings`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
+| ``_measure_task`` **-- reads it**
+|     ``_ph_measure_task(...)  [UNRESOLVED]``
 | :py:func:`~spacr.store_inf_repair.remeasure_fields` **-- reads it**
 
-Read by ``_gpu_check_before_run``, ``_measure_crop_core``, ``_measure_pool_context``, ``_measurement_device``, ``measure_crop``, ``_ph_fields``, ``_ph_measure_rescues``, ``_ph_measure_task``, ``get_measure_crop_settings``, ``remeasure_fields``.
+Read by ``_gpu_check_before_run``, ``_measure_crop_core``, ``_measure_pool_context``, ``_measurement_device``, ``measure_crop``, ``_ph_fields``, ``_ph_measure_rescues``, ``_ph_measure_task``, ``get_measure_crop_settings``, ``_measure_task``, ``remeasure_fields``.
 
 .. _setting-flow-measure_gpu_check:
 
@@ -65064,8 +65072,11 @@ Image channel indices or names from ops_ph_channels for the cell-only cytoskelet
 |                         ``_ph_measure_options`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
+| ``_measure_options`` **-- reads it**
+|     ``_ph_measure_options(...)  [UNRESOLVED]``
+|     ``helper(...)  [UNRESOLVED]``
 
-Read by ``_ph_measure_options``, ``ops_defaults``.
+Read by ``_ph_measure_options``, ``ops_defaults``, ``_measure_options``.
 
 .. _setting-flow-ops_ph_downsample:
 
@@ -65317,8 +65328,11 @@ Also measure Funk et al. 2022's features: the mass displacement of every channel
 |                 ``measure_settings`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
+| ``_measure_options`` **-- reads it**
+|     ``_ph_measure_options(...)  [UNRESOLVED]``
+|     ``helper(...)  [UNRESOLVED]``
 
-Read by ``measure_settings``, ``_ph_measure_options``, ``_run_objects``, ``ops_defaults``.
+Read by ``measure_settings``, ``_ph_measure_options``, ``_run_objects``, ``ops_defaults``, ``_measure_options``.
 
 .. _setting-flow-ops_ph_granularity_subsample:
 
@@ -65721,8 +65735,11 @@ Measure the intensity and texture features on the CUDA card. It is faster; the v
 |                         ``_ph_measure_options`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
+| ``_measure_options`` **-- reads it**
+|     ``_ph_measure_options(...)  [UNRESOLVED]``
+|     ``helper(...)  [UNRESOLVED]``
 
-Read by ``_ph_measure_options``, ``_run_objects``, ``ops_defaults``.
+Read by ``_ph_measure_options``, ``_run_objects``, ``ops_defaults``, ``_measure_options``.
 
 .. _setting-flow-ops_ph_measure_gpu_check:
 
@@ -70558,8 +70575,10 @@ Add the GLCM homogeneity texture block to every channel of every compartment. It
 |                 ``measure_settings`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
+| ``_measure_task`` **-- reads it**
+|     ``_ph_measure_task(...)  [UNRESOLVED]``
 
-Read by ``measure_settings``, ``_ph_measure_task``, ``_run_objects``, ``ops_defaults``.
+Read by ``measure_settings``, ``_ph_measure_task``, ``_run_objects``, ``ops_defaults``, ``_measure_task``.
 
 .. _setting-flow-ops_ph_tile_batch:
 
@@ -70829,8 +70848,11 @@ Also measure the Zernike moments of degree 8 of the cell and the nucleus (zernik
 |                 ``measure_settings`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
+| ``_measure_options`` **-- reads it**
+|     ``_ph_measure_options(...)  [UNRESOLVED]``
+|     ``helper(...)  [UNRESOLVED]``
 
-Read by ``measure_settings``, ``_ph_measure_options``, ``_run_objects``, ``ops_defaults``.
+Read by ``measure_settings``, ``_ph_measure_options``, ``_run_objects``, ``ops_defaults``, ``_measure_options``.
 
 .. _setting-flow-ops_phase_null:
 
@@ -92078,8 +92100,10 @@ outside_rule
 |                         ``_ph_measure_task`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
+| ``_measure_task`` **-- reads it**
+|     ``_ph_measure_task(...)  [UNRESOLVED]``
 
-Read by ``_ph_fields``, ``_ph_measure_task``.
+Read by ``_ph_fields``, ``_ph_measure_task``, ``_measure_task``.
 
 .. _setting-flow-outside_threshold:
 
@@ -94127,8 +94151,11 @@ The folder holding the high-magnification phenotype acquisition of the same well
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_easy_specialized_inputs`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
+| ``_tile_files`` **-- reads it**
+|     ``_ph_rescue_files(...)  [UNRESOLVED]``
+|     ``_ph_acquisitions(...)  [UNRESOLVED]``
 
-Read by ``_ph_rescue_files``, ``run_ops``, ``_ph_index``, ``_run_align``, ``_test_settings``, ``_phenotype_files``, ``ops_defaults``, ``_easy_specialized_inputs``.
+Read by ``_ph_rescue_files``, ``run_ops``, ``_ph_index``, ``_run_align``, ``_test_settings``, ``_phenotype_files``, ``ops_defaults``, ``_easy_specialized_inputs``, ``_tile_files``.
 
 .. _setting-flow-photometric:
 
@@ -95934,8 +95961,10 @@ profile_features
 |     ``get_measure_crop_settings`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
+| ``_measure_task`` **-- reads it**
+|     ``_ph_measure_task(...)  [UNRESOLVED]``
 
-Read by ``_intensity_measurements``, ``_morphological_measurements``, ``_ph_fields``, ``_ph_measure_task``, ``get_measure_crop_settings``.
+Read by ``_intensity_measurements``, ``_morphological_measurements``, ``_ph_fields``, ``_ph_measure_task``, ``get_measure_crop_settings``, ``_measure_task``.
 
 .. _setting-flow-profile_granularity_subsample:
 
@@ -110216,8 +110245,10 @@ zernike
 |     ``get_measure_crop_settings`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
+| ``_measure_task`` **-- reads it**
+|     ``_ph_measure_task(...)  [UNRESOLVED]``
 
-Read by ``_measure_field_objects``, ``measure_crop``, ``_ph_fields``, ``_ph_measure_task``, ``get_measure_crop_settings``.
+Read by ``_measure_field_objects``, ``measure_crop``, ``_ph_fields``, ``_ph_measure_task``, ``get_measure_crop_settings``, ``_measure_task``.
 
 .. _setting-flow-zero_outside:
 

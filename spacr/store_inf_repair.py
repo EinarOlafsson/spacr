@@ -26,7 +26,11 @@ values in place:
    separate Python process (:func:`remeasure_fields`, which this file
    holds and that process runs against the old code), each field's table
    kept in the work folder so an interrupted repair picks up where it
-   stopped;
+   stopped. A field's inputs are built the way that commit's own
+   ``ph_measure`` phase built them: the engine helpers it has are used,
+   and a helper added after it (``ENGINE_HELPERS``) is replaced by the
+   path its phase took before the helper existed (item 1201d). A
+   rescued cell whose commit has no seam rescue is left, with why;
 5. a cell is patched only when the new measurement reproduces the values
    the store holds for that cell in its finite columns (within
    ``tolerance``), and only its infinite values are replaced; a cell whose
@@ -39,6 +43,13 @@ values in place:
    columns), which must show that nothing else changed.
 
 Running it again finds no inf it can repair and changes nothing.
+
+A dry run writes nothing to the store, but it does measure one field:
+the first field holding inf cells (a field of cells that were not
+rescued first) is measured again by the commit in the work folder, and
+the new values are checked against the stored finite columns, so a
+commit that cannot measure the store is found before a repair is
+applied (``measure_check`` in the report, item 1201d).
 """
 from __future__ import annotations
 
@@ -64,6 +75,39 @@ MEASURE_FILES = ("spacr/measure.py", "spacr/ops_sample.py",
 #: path, then :func:`remeasure_fields` of this file, given the job file.
 _BOOT = ("import runpy, sys; sys.path.insert(0, sys.argv[1]); "
          "runpy.run_path(sys.argv[2])['remeasure_fields'](sys.argv[3])")
+
+#: The ``spacr.ops_engine`` helpers the measuring process can call, with
+#: the item (and nightly date) that added each. A commit older than one of
+#: them builds that input the way its ``ph_measure`` phase did before the
+#: helper existed (item 1201d); the commit always does the measuring.
+ENGINE_HELPERS = {
+    "_ph_channels": "OPS phenotype path, 2026-11-05 (required)",
+    "_ph_measure_table": "item 872, 2026-11-09 (required)",
+    "_ph_secondary_by_site": "item 871, 2026-11-09",
+    "_ph_flatfield_mode": "items 852/853/857, 2026-11-08",
+    "_ph_flat_folder": "items 852/853/857, 2026-11-08",
+    "_ph_secondary": "item 871, 2026-11-09",
+    "_ph_acquisitions": "2026-11-09",
+    "_ph_acquisition_index": "2026-11-09",
+    "_index_tiles": "item 372, 2026-09-15",
+    "_ph_object_roles": "item 970, 2026-11-17",
+    "_ph_use_acquisition": "2026-11-14",
+    "_ph_profile_features": "2026-11-12",
+    "_ph_granularity_subsample": "2026-11-12",
+    "_ph_mask_paths": "OME-Zarr masks, 2026-11-20",
+    "_ph_pairing_options": "item 1024, 2026-11-25",
+    "_ph_fragments_path": "item 1024, 2026-11-25",
+    "_ph_outside_rule_option": "2026-11-25",
+    "_cached_tile_index": "item 0ap, 2026-11-24",
+    "_ph_store_source": "item 1077, 2026-11-29",
+    "_ph_rescue_files": "item 1139, 2026-12-03",
+    "_ph_measure_options": "item 1139, 2026-12-03",
+    "_ph_measure_task": "item 1139, 2026-12-03",
+    "_ph_rescue_path": "item 1139, 2026-12-03",
+}
+
+#: The helpers without which no field can be measured by the commit.
+_REQUIRED_HELPERS = ("_ph_channels", "_ph_measure_table")
 
 
 def inf_counts(found: Sequence[Mapping[str, Any]]) -> Dict[str, Dict[str, int]]:
@@ -416,30 +460,216 @@ def _field_file(out: str, plate: str, well: str, site: int,
     return os.path.join(out, str(plate), str(well), f"{kind}-{site}.parquet")
 
 
+def _takes(function, count: int) -> bool:
+    """Whether ``function`` accepts ``count`` positional arguments.
+
+    :param function: a callable of the commit measured with.
+    :param count: the number of positional arguments.
+    """
+    import inspect
+
+    try:
+        inspect.signature(function).bind(*([None] * count))
+    except TypeError:
+        return False
+    except ValueError:
+        return True
+    return True
+
+
+def _tile_index(engine, destination: str, root: str, scheme: str,
+                chosen: Optional[str]):
+    """The tile index of ``root`` the way the commit's run walked it.
+
+    :param engine: the commit's ``spacr.ops_engine``.
+    :param destination: the run folder.
+    :param root: the phenotype folder.
+    :param scheme: ``'uncycled'`` or ``'cycled'``.
+    :param chosen: the acquisition chosen, or None.
+    :returns: ``{well: {cycle: {site: files}}}``, empty when nothing is found.
+    """
+    cached = getattr(engine, "_cached_tile_index", None)
+    if cached is not None:
+        return (cached(destination, root, scheme, chosen) if _takes(cached, 4)
+                else cached(destination, root, scheme))
+    walk = getattr(engine, "_index_tiles", None)
+    if walk is None:
+        return {}
+    return walk(root, scheme, chosen) if _takes(walk, 3) else walk(root, scheme)
+
+
+def _tile_files(engine, settings: Mapping[str, Any], destination: str,
+                well: str) -> Dict[int, Any]:
+    """``{site: tile files}`` of one well, as the commit's ``ph_measure`` phase found them.
+
+    The commit's ``_ph_rescue_files`` (item 1139) when it has it; before
+    that, the phenotype index its run built (``_ph_acquisition_index`` for
+    several acquisitions, else ``_cached_tile_index`` or ``_index_tiles``
+    over the uncycled and then the cycled layout), the well's first cycle.
+
+    :param engine: the commit's ``spacr.ops_engine``.
+    :param settings: the run settings.
+    :param destination: the run folder.
+    :param well: the well.
+    """
+    if hasattr(engine, "_ph_rescue_files"):
+        return engine._ph_rescue_files(settings, destination, well)
+    root = settings.get("phenotype_source")
+    if not root or not os.path.isdir(str(root)):
+        return {}
+    acquisitions = (engine._ph_acquisitions(settings)
+                    if hasattr(engine, "_ph_acquisitions") else None)
+    if acquisitions is not None:
+        indexer = engine._ph_acquisition_index
+        found = (indexer(str(root), acquisitions, destination)
+                 if _takes(indexer, 3) else indexer(str(root), acquisitions))
+        index = found[0] if isinstance(found, tuple) else found
+    else:
+        chosen = (engine._ph_use_acquisition(settings)
+                  if hasattr(engine, "_ph_use_acquisition") else None)
+        index = (_tile_index(engine, destination, str(root), "uncycled", chosen)
+                 or _tile_index(engine, destination, str(root), "cycled",
+                                chosen))
+    per_well = (index or {}).get(well) or {}
+    return dict(per_well.get(min(per_well), {})) if per_well else {}
+
+
+def _measure_options(engine, settings: Mapping[str, Any],
+                     secondary: bool) -> Dict[str, Any]:
+    """The ``ph_measure`` options of the commit: its ``_ph_measure_options``, or what its phase read before that helper.
+
+    :param engine: the commit's ``spacr.ops_engine``.
+    :param settings: the run settings.
+    :param secondary: the well has a second acquisition.
+    """
+    if hasattr(engine, "_ph_measure_options"):
+        return dict(engine._ph_measure_options(settings, secondary))
+
+    def read(name: str, default):
+        """The commit's ``name(settings)``, or ``default`` when it has no such helper."""
+        helper = getattr(engine, name, None)
+        return default if helper is None else helper(settings)
+
+    return {
+        "flatfield": None,
+        "funk_features": bool(settings.get("ops_ph_funk_features", False)),
+        "zernike": bool(settings.get("ops_ph_zernike", False)),
+        "profile_features": read("_ph_profile_features", None),
+        "cytoskeleton_channels": settings.get("ops_ph_cytoskeleton_channels"),
+        "granularity_subsample": read("_ph_granularity_subsample", None),
+        "measure_gpu": bool(settings.get("ops_ph_measure_gpu", False)),
+        **read("_ph_outside_rule_option", {}),
+        "secondary": read("_ph_secondary", None) if secondary else None}
+
+
+def _measure_task(engine, settings: Mapping[str, Any],
+                  options: Mapping[str, Any], **field: Any) -> Dict[str, Any]:
+    """One field's ``ph_measure`` task: the commit's ``_ph_measure_task``, or the task its phase built before that helper.
+
+    :param engine: the commit's ``spacr.ops_engine``.
+    :param settings: the run settings, read for ``ops_ph_texture``.
+    :param options: :func:`_measure_options`.
+    :param field: ``site``, ``files``, ``channels``, ``mask_path``,
+        ``cell_path``, ``store_source``, ``flat_folder``, ``secondary``,
+        ``objects``, ``fragments_path`` and ``one_row_per_cell``.
+    """
+    if hasattr(engine, "_ph_measure_task"):
+        return engine._ph_measure_task(settings, options, **field)
+    return {"site": field["site"], "files": field["files"],
+            "channels": field["channels"], "mask_path": field["mask_path"],
+            "cell_path": field["cell_path"], **field["store_source"],
+            "texture": bool(settings.get("ops_ph_texture", True)),
+            "flat_folder": field["flat_folder"],
+            "funk_features": options["funk_features"],
+            "zernike": options["zernike"],
+            "profile_features": options["profile_features"],
+            "cytoskeleton_channels": options["cytoskeleton_channels"],
+            "granularity_subsample": options["granularity_subsample"],
+            "outside_rule": options.get("outside_rule"),
+            "measure_gpu": options["measure_gpu"],
+            "secondary": field["secondary"],
+            "objects": field["objects"],
+            **({"fragments_path": field["fragments_path"]}
+               if field["fragments_path"] else {}),
+            **({"one_row_per_cell": True} if field["one_row_per_cell"]
+               else {})}
+
+
+def _mask_path(engine, settings: Mapping[str, Any], destination: str,
+               plate: str, well: str, site: int, plate_store: str) -> str:
+    """The phenotype masks of one field, where the commit's ``ph_measure`` phase read them.
+
+    Its ``_ph_mask_paths`` when it has it (with the mask folder when it
+    takes one); a field it does not list is read from the plate store
+    (``<run>/fov.ome.zarr``, :func:`spacr.image_store.field_key`) when that
+    holds it, else from the NPZ ``phenotype_masks/site-<n>.npz``.
+
+    :param engine: the commit's ``spacr.ops_engine``.
+    :param settings: the run settings.
+    :param destination: the run folder.
+    :param plate: the plate.
+    :param well: the well.
+    :param site: the field.
+    :param plate_store: the run's plate store.
+    """
+    paths = getattr(engine, "_ph_mask_paths", None)
+    stored = {}
+    if paths is not None:
+        stored = (paths(destination, plate, well, settings, "phenotype_masks")
+                  if _takes(paths, 5)
+                  else paths(destination, plate, well, settings))
+    if stored.get(site):
+        return stored[site]
+    try:
+        from spacr.image_store import field_key
+    except ImportError:
+        field_key = None
+    npz = os.path.join(destination, well, "phenotype_masks", f"site-{site}.npz")
+    if field_key is not None:
+        in_store = os.path.join(plate_store, field_key(well, site))
+        if os.path.exists(in_store) or not os.path.isfile(npz):
+            return in_store
+    return npz
+
+
+def _left(target: str, why: str) -> None:
+    """Record that a field was not measured, and why, beside where its table would be."""
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target + ".left.json", "w", encoding="utf-8") as handle:
+        json.dump({"why": why}, handle)
+
+
 def remeasure_fields(job_path: str) -> None:
     """Measure the fields of a repair job with the spaCR on the path; the measuring process runs it.
 
     This runs in a separate Python process whose path starts with the
     checkout of the commit that wrote the store, so ``spacr`` here is that
-    commit's code: only its phenotype measurement
-    (``spacr.ops_engine._ph_measure_table``) and the helpers that build a
-    field's task as its ``ph_measure`` phase does are used. A field whose
+    commit's code. Its phenotype measurement
+    (``spacr.ops_engine._ph_measure_table``) measures every field, from a
+    task built the way its ``ph_measure`` phase built one: each helper of
+    ``ENGINE_HELPERS`` the commit has is called, and one it lacks (added
+    after it) is replaced by the path the phase took before (item 1201d).
+    A rescued field is measured only when the commit has the seam rescue
+    (``_ph_rescue_path``, item 1139) and its rescue masks exist; otherwise
+    ``<field>.left.json`` says why and its cells are left. A field whose
     table is already written is skipped, so a job interrupted part way
     goes on where it stopped. Measured on the CPU.
 
-    :param job_path: a JSON file: ``run_folder``, ``settings``, ``out``
-        and ``fields``, each ``{"plate", "well", "site", "labels",
+    :param job_path: a JSON file: ``run_folder``, ``db`` (the run's
+        :func:`spacr.ports.run_db_path`), ``plate_store``
+        (:func:`spacr.ops_field_store.plate_store_path`), ``settings``,
+        ``out`` and ``fields``, each ``{"plate", "well", "site", "labels",
         "rescued"}``. Each field's rows of those labels go to
         ``<out>/<plate>/<well>/<site|rescue>-<n>.parquet``; ``spacr``'s
-        location goes to ``<out>/code.json``.
+        location and the helpers the commit lacks go to
+        ``<out>/code.json``.
+    :raises SystemExit: when the commit has no ``_ph_channels`` or
+        ``_ph_measure_table``, so it cannot measure a phenotype field.
     """
     import pandas as pd
 
     import spacr
     from spacr import ops_engine as engine
-    from spacr.image_store import field_key
-    from spacr.ops_field_store import plate_store_path
-    from spacr.ports import run_db_path
     from spacr.tabular import write_table
 
     with open(job_path, encoding="utf-8") as handle:
@@ -448,49 +678,68 @@ def remeasure_fields(job_path: str) -> None:
     destination = job["run_folder"]
     out = job["out"]
     os.makedirs(out, exist_ok=True)
+    missing = [name for name in ENGINE_HELPERS if not hasattr(engine, name)]
     with open(os.path.join(out, "code.json"), "w", encoding="utf-8") as handle:
-        json.dump({"spacr": os.path.dirname(os.path.abspath(spacr.__file__))},
-                  handle)
-    db = run_db_path(destination)
+        json.dump({"spacr": os.path.dirname(os.path.abspath(spacr.__file__)),
+                   "missing": missing}, handle)
+    lacking = [name for name in _REQUIRED_HELPERS if name in missing]
+    if lacking:
+        raise SystemExit(f"the spaCR at {spacr.__file__} has no "
+                         f"ops_engine.{', '.join(lacking)}, so it cannot "
+                         "measure a phenotype field")
+    db = job["db"]
+    plate_store = job["plate_store"]
     channels = engine._ph_channels(settings)
-    plate_store = plate_store_path(destination)
+    has = set(ENGINE_HELPERS) - set(missing)
     for field in job["fields"]:
         plate, well = str(field["plate"]), str(field["well"])
         site, rescued = int(field["site"]), bool(field["rescued"])
         target = _field_file(out, plate, well, site, rescued)
-        if os.path.isfile(target):
+        if os.path.isfile(target) or os.path.isfile(target + ".left.json"):
             continue
-        files = engine._ph_rescue_files(settings, destination, well)
+        if rescued and "_ph_rescue_path" not in has:
+            _left(target, "the commit has no seam rescue "
+                          "(ops_engine._ph_rescue_path, item 1139), so it "
+                          "cannot rebuild a rescued cell's masks")
+            continue
+        mask_path = (engine._ph_rescue_path(destination, well, site) if rescued
+                     else _mask_path(engine, settings, destination, plate,
+                                     well, site, plate_store))
+        if rescued and not os.path.isfile(mask_path):
+            _left(target, f"its rescue masks {mask_path} are not there")
+            continue
+        files = _tile_files(engine, settings, destination, well)
         secondary = (engine._ph_secondary_by_site(db, plate, well, settings)
-                     if os.path.isfile(db) else {})
-        options = engine._ph_measure_options(settings, bool(secondary))
+                     if "_ph_secondary_by_site" in has and os.path.isfile(db)
+                     else {})
+        options = _measure_options(engine, settings, bool(secondary))
         options["measure_gpu"] = False
         flat_folder = (engine._ph_flat_folder(settings, destination)
-                       if engine._ph_flatfield_mode(settings) == "exact"
+                       if "_ph_flatfield_mode" in has
+                       and engine._ph_flatfield_mode(settings) == "exact"
                        else None)
-        if rescued:
-            mask_path = engine._ph_rescue_path(destination, well, site)
-            extra: Dict[str, Any] = {}
-        else:
-            stored = engine._ph_mask_paths(destination, plate, well, settings,
-                                           "phenotype_masks")
-            mask_path = stored.get(site) or os.path.join(
-                plate_store, field_key(well, site))
-            pairing = engine._ph_pairing_options(settings)
-            mask_dir = os.path.join(destination, well, "phenotype_masks")
-            extra = {"secondary": secondary.get(site),
-                     "objects": engine._ph_object_roles(settings),
-                     "fragments_path": (engine._ph_fragments_path(mask_dir, site)
-                                        if pairing else None),
-                     "one_row_per_cell": (pairing or {}).get(
-                         "extra_nuclei") == "keep_all"}
-        task = engine._ph_measure_task(
-            settings, options, site=site, files=files.get(site),
+        pairing = (engine._ph_pairing_options(settings)
+                   if "_ph_pairing_options" in has else None)
+        roles = (engine._ph_object_roles(settings)
+                 if "_ph_object_roles" in has else None)
+        mask_dir = os.path.join(destination, well, "phenotype_masks")
+        task = _measure_task(
+            engine, settings, options, site=site, files=files.get(site),
             channels=channels, mask_path=mask_path,
-            cell_path=target + ".cells", store_source=engine._ph_store_source(
-                plate_store, plate, well, site, mask_path),
-            flat_folder=flat_folder, **extra)
-        table = engine._ph_measure_table(task)[0]
+            cell_path=target + ".cells",
+            store_source=(engine._ph_store_source(
+                plate_store, plate, well, site, mask_path)
+                if "_ph_store_source" in has else {}),
+            flat_folder=flat_folder,
+            secondary=None if rescued else secondary.get(site),
+            objects=None if rescued else roles,
+            fragments_path=(engine._ph_fragments_path(mask_dir, site)
+                            if pairing and not rescued
+                            and "_ph_fragments_path" in has else None),
+            one_row_per_cell=bool(not rescued and (pairing or {}).get(
+                "extra_nuclei") == "keep_all"))
+        measured = engine._ph_measure_table(task)
+        table = measured[0] if isinstance(measured, tuple) else measured
         os.makedirs(os.path.dirname(target), exist_ok=True)
         if table is None:
             table = pd.DataFrame({"label": []})
@@ -502,10 +751,21 @@ def remeasure_fields(job_path: str) -> None:
         os.replace(temporary, target)
 
 
-def _measure(fields, runs, found, code: str, work: str,
-             run_folder: str) -> Dict[tuple, Any]:
-    """Run :func:`remeasure_fields` against the checkout ``code``; ``(plate, well, site, rescued) -> table``.
+def _measure(fields, runs, found, code: str, work: str, run_folder: str,
+             out_name: str = "remeasured") -> Tuple[Dict[tuple, Any], List[str]]:
+    """Run :func:`remeasure_fields` against the checkout ``code``.
 
+    :param fields: ``(plate, well, site, rescued) -> labels`` to measure.
+    :param runs: :func:`_runs`.
+    :param found: :func:`spacr.store.find_inf`, whose parts' run settings
+        are used.
+    :param code: the checkout of the commit.
+    :param work: the work folder.
+    :param run_folder: the run folder the store belongs to.
+    :param out_name: the folder under ``work`` the measured fields go to.
+    :returns: ``(measured, missing)``: ``measured`` maps each field to its
+        table, or to the text saying why it was not measured;
+        ``missing`` lists the ``ENGINE_HELPERS`` the commit lacks.
     :raises spacr.store.StoreError: when the measuring process fails or imports another spaCR.
     """
     import pandas as pd
@@ -520,13 +780,19 @@ def _measure(fields, runs, found, code: str, work: str,
     if not settings:
         raise StoreError("the store records no run settings for the parts "
                          "holding inf, so their fields cannot be measured again")
-    out = os.path.join(work, "remeasured")
-    job = {"run_folder": run_folder, "settings": settings, "out": out,
+    out = os.path.join(work, out_name)
+    from .ops_field_store import plate_store_path
+    from .ports import run_db_path
+
+    job = {"run_folder": run_folder, "db": run_db_path(run_folder),
+           "plate_store": plate_store_path(run_folder),
+           "settings": settings, "out": out,
            "fields": [{"plate": p, "well": w, "site": s, "rescued": r,
                        "labels": sorted(labels)}
                       for (p, w, s, r), labels in sorted(fields.items())]}
     os.makedirs(work, exist_ok=True)
-    job_path = os.path.join(work, "job.json")
+    job_path = os.path.join(work, f"job-{out_name}.json"
+                            if out_name != "remeasured" else "job.json")
     with open(job_path, "w", encoding="utf-8") as handle:
         json.dump(job, handle, indent=1, default=str)
     env = dict(os.environ, PYTHONPATH=code, OMP_NUM_THREADS="1",
@@ -538,12 +804,20 @@ def _measure(fields, runs, found, code: str, work: str,
         raise StoreError("measuring the fields again failed: "
                          + (done.stderr.strip()[-1500:] or done.stdout[-500:]))
     with open(os.path.join(out, "code.json"), encoding="utf-8") as handle:
-        used = json.load(handle)["spacr"]
-    if os.path.commonpath([os.path.realpath(used), os.path.realpath(code)]) \
-            != os.path.realpath(code):
-        raise StoreError(f"the measuring process imported spaCR from {used}, "
-                         f"not from the checkout {code}")
-    return {key: pd.read_parquet(_field_file(out, *key)) for key in fields}
+        used = json.load(handle)
+    if os.path.commonpath([os.path.realpath(used["spacr"]),
+                           os.path.realpath(code)]) != os.path.realpath(code):
+        raise StoreError(f"the measuring process imported spaCR from "
+                         f"{used['spacr']}, not from the checkout {code}")
+    measured: Dict[tuple, Any] = {}
+    for key in fields:
+        target = _field_file(out, *key)
+        if os.path.isfile(target):
+            measured[key] = pd.read_parquet(target)
+        else:
+            with open(target + ".left.json", encoding="utf-8") as handle:
+                measured[key] = json.load(handle)["why"]
+    return measured, list(used.get("missing", []))
 
 
 def _stored_rows(path: str, rows: Sequence[int], columns: Sequence[str]):
@@ -567,6 +841,11 @@ def _stored_rows(path: str, rows: Sequence[int], columns: Sequence[str]):
 def _check_and_plan(cells, measured, project: str, tolerance: float):
     """Which inf values to replace, after checking each cell's new measurement against the store.
 
+    :param cells: the inf cells of :func:`_targets`.
+    :param measured: :func:`_measure`'s field tables; a field mapped to a
+        text was not measured, and its cells are left with that reason.
+    :param project: the store folder.
+    :param tolerance: the relative difference allowed in finite columns.
     :returns: ``(patches, widen, patched, unreproduced, still_inf)``:
         ``patches`` is part -> ``{column: (rows, values)}``; ``widen`` table
         -> ``{column: "float32"}`` for a float16 column a new value does
@@ -591,6 +870,10 @@ def _check_and_plan(cells, measured, project: str, tolerance: float):
         for cell in mine:
             table = measured.get((cell["plate"], cell["well"], cell["site"],
                                   cell["rescued"]))
+            if isinstance(table, str):
+                unreproduced.append({**cell, "why": f"not measured again: "
+                                                    f"{table}"})
+                continue
             hit = (None if table is None else
                    table[table["label"].astype(int) == cell["label"]])
             if hit is None or not len(hit):
@@ -674,6 +957,83 @@ def _rewritten(project: str, patches, widen,
     return sorted(out)
 
 
+def _missing_notes(sha: str, missing: Sequence[str]) -> List[str]:
+    """A note naming the ``ENGINE_HELPERS`` commit ``sha`` lacks, or none.
+
+    :param sha: the commit measured with.
+    :param missing: the helpers it lacks.
+    """
+    if not missing:
+        return []
+    return [f"commit {sha[:10]} predates ops_engine.{', '.join(missing)}; "
+            "the field inputs were built the way its own ph_measure phase "
+            "built them, and its own _ph_measure_table measured them"]
+
+
+def _measure_check(fields, cells, runs, found, repo: str, sha: str,
+                   work: str, project: str, tolerance: float,
+                   keep_code: bool) -> Dict[str, Any]:
+    """The dry run's measure check: one field measured again by the commit and compared with the store.
+
+    The first field holding inf cells, a field of cells that were not
+    rescued first, is measured by :func:`_measure` into
+    ``<work>/dry_run`` (emptied first) and its cells are checked as the
+    repair checks them (:func:`_check_and_plan`); the store is only read.
+
+    :param fields: :func:`_targets`' fields.
+    :param cells: :func:`_targets`' cells.
+    :param runs: :func:`_runs`.
+    :param found: :func:`spacr.store.find_inf`.
+    :param repo: the checkout holding the commit.
+    :param sha: the commit.
+    :param work: the work folder.
+    :param project: the store folder.
+    :param tolerance: the relative difference allowed in finite columns.
+    :param keep_code: keep the commit's worktree afterwards.
+    :returns: ``ok``, ``why`` (when not ok), ``field`` (``plate``,
+        ``well``, ``site``, ``rescued``), ``cells``, ``reproduced`` (the
+        cells whose finite columns the new measurement gives within
+        ``tolerance``), ``left`` (the others, each with ``why``),
+        ``missing`` (the ``ENGINE_HELPERS`` the commit lacks) and
+        ``folder``.
+    """
+    from .store import StoreError
+
+    key = min(fields, key=lambda k: (bool(k[3]), str(k[0]), str(k[1]),
+                                     int(k[2])))
+    mine = [c for c in cells if (c["plate"], c["well"], c["site"],
+                                 c["rescued"]) == key]
+    folder = os.path.join(work, "dry_run")
+    check: Dict[str, Any] = {
+        "ok": False, "why": "", "cells": len(mine), "reproduced": 0,
+        "left": [], "missing": [], "folder": folder,
+        "field": {"plate": key[0], "well": key[1], "site": int(key[2]),
+                  "rescued": bool(key[3])}}
+    shutil.rmtree(folder, ignore_errors=True)
+    try:
+        os.makedirs(work, exist_ok=True)
+        code = _checkout(repo, sha, work)
+        try:
+            measured, check["missing"] = _measure(
+                {key: fields[key]}, runs, found, code, work,
+                os.path.dirname(project), out_name="dry_run")
+        finally:
+            if not keep_code:
+                _git(repo, "worktree", "remove", "--force", code, check=False)
+    except StoreError as error:
+        check["why"] = str(error)
+        return check
+    unreproduced = _check_and_plan(mine, measured, project, tolerance)[3]
+    check["left"] = unreproduced
+    check["reproduced"] = len(mine) - len(unreproduced)
+    check["ok"] = check["reproduced"] > 0
+    if not check["ok"]:
+        check["why"] = ("no cell of the field reproduces its stored values"
+                        + (f" ({unreproduced[0]['why']})" if unreproduced
+                           else ""))
+    return check
+
+
 def repair_inf(store_path, *, dry_run: bool = False,
                code_sha: Optional[str] = None, work: Optional[str] = None,
                repo: Optional[str] = None, tolerance: float = 1e-4,
@@ -686,8 +1046,9 @@ def repair_inf(store_path, *, dry_run: bool = False,
 
     :param store_path: the store folder (``<run>/measurements`` of an OPS
         run).
-    :param dry_run: count and plan only; nothing is checked out, measured
-        or written.
+    :param dry_run: count and plan, and measure one field into the work
+        folder to check the commit reproduces the store
+        (``measure_check``); nothing is written to the store.
     :param code_sha: the commit to measure with, in place of the one the
         store recorded.
     :param work: the folder for the checkout, the measured fields, the
@@ -709,7 +1070,8 @@ def repair_inf(store_path, *, dry_run: bool = False,
         ``layouts`` (``table -> {key layout: parts}``, how each table's
         rows were matched to their cells), ``widened``, ``diff`` (the store-diff summary), ``work`` and
         ``dry_run``, ``pending_conform`` (the columns widened in ``wells``
-        only while other wells hold them narrower, item 1203b).
+        only while other wells hold them narrower, item 1203b), and for a
+        dry run with inf cells ``measure_check`` (:func:`_measure_check`).
     :raises spacr.store.StoreError: when the folder holds no store, the store records
         no commit and none is given, the commit is not in the checkout, the
         measurement fails, or a part changed or disappeared after the
@@ -744,16 +1106,23 @@ def repair_inf(store_path, *, dry_run: bool = False,
         spacr.__file__)))
     report["code_sha"] = sha
     report["code_differs"] = _code_differs(repo, sha)
-    if dry_run or not cells:
+    if not cells:
+        return report
+    if dry_run:
+        report["measure_check"] = _measure_check(
+            fields, cells, runs, found, repo, sha, work, project, tolerance,
+            keep_code)
+        report["notes"] += _missing_notes(sha, report["measure_check"]["missing"])
         return report
     os.makedirs(work, exist_ok=True)
     code = _checkout(repo, sha, work)
     try:
-        measured = _measure(fields, runs, found, code, work,
-                            os.path.dirname(project))
+        measured, missing = _measure(fields, runs, found, code, work,
+                                     os.path.dirname(project))
     finally:
         if not keep_code:
             _git(repo, "worktree", "remove", "--force", code, check=False)
+    report["notes"] += _missing_notes(sha, missing)
     store.check_parts(project, snapshot)
     try:
         patches, widen, patched, unreproduced, still_inf = _check_and_plan(

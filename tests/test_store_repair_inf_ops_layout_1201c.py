@@ -135,7 +135,8 @@ def test_the_dry_run_names_each_table_layout(ops_store, tmp_path, capsys):
         assert list(report["layouts"][table]) == [
             "ops_fieldID: fieldID and object_label, each row its cell's "
             "(parent_cell_key)"]
-    assert not os.path.exists(work)
+    assert report["measure_check"]["ok"]
+    assert sorted(os.listdir(work)) == ["dry_run", "job-dry_run.json"]
     for table, data in planted.items():
         rel = next(r for r, (t, _p, _w) in store._part_index(project).items()
                    if t == table)

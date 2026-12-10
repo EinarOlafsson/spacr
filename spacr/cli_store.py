@@ -121,8 +121,10 @@ def build_parser() -> argparse.ArgumentParser:
              "for float16) and put the finite values in place")
     repair.add_argument("project", help="the store folder (<run>/measurements)")
     repair.add_argument("--dry-run", action="store_true",
-                        help="count the inf values and the fields to measure; "
-                             "write nothing")
+                        help="count the inf values and the fields to measure, "
+                             "and measure the first field into the work "
+                             "folder to check the commit reproduces the "
+                             "store; write nothing to the store")
     repair.add_argument("--code-sha", default=None,
                         help="the spaCR commit to measure with; by default the "
                              "one the store recorded for the run")
@@ -287,7 +289,7 @@ def _run_other(args) -> int:
 
 
 def _repair_inf_report(args, result) -> int:
-    """Print what ``spacr-store repair-inf`` found and did; 1 when the store-diff found another change."""
+    """Print what ``spacr-store repair-inf`` found and did; 1 when the store-diff found another change or the dry run's measure check failed."""
 
     def total(counts):
         """The inf values of :func:`spacr.store_inf_repair.inf_counts`."""
@@ -334,12 +336,28 @@ def _repair_inf_report(args, result) -> int:
                       "changed" if diff["ok"] else "store-diff FAILED: "
                       + "; ".join(diff["violations"][:5]))
                      + f" ({diff['parts']} part(s); {' '.join(diff['command'])})")
+    check = result.get("measure_check")
+    if check:
+        field = check["field"]
+        where = (f"{field['plate']}/{field['well']} "
+                 f"{'rescue ' if field['rescued'] else ''}field {field['site']}")
+        if check["ok"]:
+            lines.append(f"MEASURE CHECK {where}: {check['reproduced']} of "
+                         f"{check['cells']} cell(s) reproduce their stored "
+                         f"values (measured in {check['folder']})")
+        else:
+            lines.append(f"MEASURE CHECK FAILED {where}: {check['why']}")
+        for cell in check["left"]:
+            lines.append(f"MEASURE CHECK LEFT {cell['table']} label "
+                         f"{cell['label']}: {cell['why']}")
     verb = "would measure" if result["dry_run"] else "measured"
     lines.append(f"{total(result['inf_before'])} inf value(s) in "
                  f"{result['cells']} cell(s); {verb} {result['fields']} "
                  f"field(s); patched {len(result['patched'])} cell(s); "
                  f"{total(result['inf_after'])} inf value(s) left")
     _emit(args, result, lines)
+    if check and not check["ok"]:
+        return 1
     return 0 if not diff or diff["ok"] else 1
 
 
