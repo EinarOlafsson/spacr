@@ -50,6 +50,7 @@ __all__ = [
     "EMBEDDERS", "EmbedderError", "EmbedderChoice", "embedder_spec",
     "DINOV3_VARIANTS", "DINOV3_DEFAULT_VARIANT", "DINOV3_LICENCE_NOTICE",
     "SUBCELL_VARIANTS", "CELL_DINO_REQUEST_URL", "SPACREM_VARIANTS",
+    "SPACREM_STOCK_REPO", "SPACREM_STOCK_REVISION", "SPACREM_STOCK_SHA256", "spacrem_stock_files",
     "TABLE_PREFIX", "KEY_COLUMNS", "RECIPES", "SCOPES", "STORE_DTYPE",
     "embedding_table", "weights_record", "provenance_record",
     "write_embedding_table", "read_embedding_record",
@@ -154,9 +155,37 @@ CELL_DINO_REQUEST_URL = ("https://ai.meta.com/resources/models-and-libraries/"
 #: project (``<project>/models/spacrem/``).
 SPACREM_VARIANTS: Tuple[str, ...] = ("stock", "trained")
 
-#: Where stock spaCRem weights are published, with their SHA-256; empty until
-#: the host and licence are decided (item 1204 open question 1).
-SPACREM_STOCK: Dict[str, str] = {}
+#: The Hugging Face model repository of the stock spaCRem weights: the
+#: label-free PT encoder (Einar, 2026-12-10), under spaCR's licence. None until
+#: ``tools/upload_spacrem_stock.py --push`` has run, which waits for Einar's
+#: explicit OK; the script prints the values to paste here.
+SPACREM_STOCK_REPO: Optional[str] = None
+
+#: The pinned commit of :data:`SPACREM_STOCK_REPO` the stock weights are read from.
+SPACREM_STOCK_REVISION: Optional[str] = None
+
+#: The SHA-256 of the stock ``encoder.pt``.
+SPACREM_STOCK_SHA256: Optional[str] = None
+
+#: The SHA-256 of each side file of the stock encoder, by file name
+#: (``arch.json``, ``transform.json``, ``scales.json``, ``LICENSE``).
+SPACREM_STOCK_FILE_SHA256: Optional[Dict[str, str]] = None
+
+#: The stock encoder file in :data:`SPACREM_STOCK_REPO`.
+SPACREM_STOCK_WEIGHTS = "encoder.pt"
+
+#: The side files of the stock encoder; each fills the item 1194 loader option of its stem.
+SPACREM_STOCK_SIDE_FILES: Tuple[str, ...] = ("arch.json", "transform.json", "scales.json")
+
+#: The licence the stock spaCRem weights are published under, as recorded with every table.
+SPACREM_STOCK_LICENCE = "spaCR licence (LicenseRef-spaCR-BSD-3-Clause-Additional-Terms)"
+
+#: The step that publishes the stock spaCRem weights, named when they are asked for before it ran.
+SPACREM_STOCK_UPLOAD_STEP = (
+    "stock spaCRem weights are not published yet: the upload step "
+    "(tools/upload_spacrem_stock.py --push, run once Einar gives the OK) has not run, so "
+    "SPACREM_STOCK_REPO, SPACREM_STOCK_REVISION and SPACREM_STOCK_SHA256 in spacr/embedder.py "
+    "are unset. Until then give a local encoder file and its SHA-256")
 
 #: Every store table this module writes starts with it.
 TABLE_PREFIX = "embedding_"
@@ -380,17 +409,97 @@ def _spacrem_path(choice: EmbedderChoice, project: Any) -> str:
     return os.path.abspath(path)
 
 
+def _stock_pins() -> Dict[str, Any]:
+    """The pinned stock spaCRem repository, revision and digests; refused, naming the upload step, while unset."""
+    pins = {"repo": SPACREM_STOCK_REPO, "revision": SPACREM_STOCK_REVISION,
+            "sha256": SPACREM_STOCK_SHA256, "files": SPACREM_STOCK_FILE_SHA256}
+    if any(not value for value in pins.values()):
+        raise EmbedderError(SPACREM_STOCK_UPLOAD_STEP)
+    missing = [name for name in [*SPACREM_STOCK_SIDE_FILES, "LICENSE"] if name not in pins["files"]]
+    if missing:
+        raise EmbedderError(f"SPACREM_STOCK_FILE_SHA256 has no digest for {', '.join(missing)}")
+    return pins
+
+
+def spacrem_stock_files(downloader: Optional[Callable[..., str]] = None) -> Dict[str, Any]:
+    """The stock spaCRem encoder and its side files, fetched at the pinned revision and checked.
+
+    The files of :data:`SPACREM_STOCK_REPO` at :data:`SPACREM_STOCK_REVISION`
+    (``encoder.pt``, ``arch.json``, ``transform.json``, ``scales.json`` and
+    ``LICENSE``) are fetched into the Hugging Face cache once and each
+    file's SHA-256 is checked against its pin.
+
+    :param downloader: an ``hf_hub_download``-compatible callable; None uses
+        :func:`huggingface_hub.hf_hub_download`.
+    :returns: ``weights`` (the local encoder path), ``sha256``, ``options``
+        (the item 1194 loader keys of the side files, each with its
+        ``<key>_sha256`` pin), ``repo``, ``revision``, ``source`` (the URL
+        of the encoder at that revision), ``licence`` and ``licence_file``.
+    :raises spacr.embedder.EmbedderError: while the pins are unset (naming
+        the upload step), when a download fails, or when a file's digest
+        differs from its pin.
+    """
+    pins = _stock_pins()
+    if downloader is None:
+        from huggingface_hub import hf_hub_download as downloader
+    wanted = {SPACREM_STOCK_WEIGHTS: pins["sha256"], **dict(pins["files"])}
+    local: Dict[str, str] = {}
+    for name, expected in wanted.items():
+        try:
+            path = downloader(pins["repo"], name, revision=pins["revision"])
+        except OSError as error:
+            raise EmbedderError(f"could not download {name} of {pins['repo']}: {error}") from error
+        digest = _file_sha256(path)
+        if digest != str(expected).lower():
+            raise EmbedderError(f"stock spaCRem {name} has SHA-256 {digest}, not the pinned "
+                                f"{str(expected).lower()}")
+        local[name] = path
+    options: Dict[str, str] = {}
+    for name in SPACREM_STOCK_SIDE_FILES:
+        stem = name.removesuffix(".json")
+        options.update({stem: local[name], stem + "_sha256": str(wanted[name]).lower()})
+    return {"weights": local[SPACREM_STOCK_WEIGHTS], "sha256": str(pins["sha256"]).lower(),
+            "options": options, "repo": pins["repo"], "revision": pins["revision"],
+            "source": f"https://huggingface.co/{pins['repo']}/blob/{pins['revision']}/{SPACREM_STOCK_WEIGHTS}",
+            "licence": SPACREM_STOCK_LICENCE, "licence_file": local["LICENSE"]}
+
+
+def _stock_choice(choice: EmbedderChoice) -> EmbedderChoice:
+    """A stock spaCRem choice without weights, with the fetched encoder and side files filled in.
+
+    The choice's own options win over the stock side files they name (for
+    example the plate's ``scales``); the stock pin of such a file is then dropped.
+    """
+    from dataclasses import replace
+
+    stock = spacrem_stock_files()
+    own = choice.option_map
+    options = {key: value for key, value in stock["options"].items()
+               if key not in own and key.removesuffix("_sha256") not in own}
+    return replace(choice, weights=stock["weights"], weights_sha256=stock["sha256"],
+                   options={**options, **own})
+
+
+def _stock_without_weights(choice: EmbedderChoice) -> bool:
+    """Whether the choice asks for the stock spaCRem weights without giving a file."""
+    return choice.name == "spacrem" and (choice.variant or "stock") == "stock" and not choice.weights
+
+
 def _spacrem_spec(choice: EmbedderChoice, project: Any) -> EmbeddingSpec:
-    """spaCRem: the item 1194 ``spacr_channel_vit_enc:`` loader with a pinned digest."""
+    """spaCRem: the item 1194 ``spacr_channel_vit_enc:`` loader with a pinned digest.
+
+    Stock without a file takes the pinned download (:func:`spacrem_stock_files`).
+    """
     variant = choice.variant or "stock"
     if variant not in SPACREM_VARIANTS:
         raise EmbedderError(f"unknown spaCRem variant {variant!r}; expected "
                             f"{' or '.join(SPACREM_VARIANTS)}")
+    if _stock_without_weights(choice):
+        if choice.weights_sha256:
+            raise EmbedderError("the stock spaCRem digest is pinned; give weights_sha256 only with a "
+                                "local encoder file")
+        choice = _stock_choice(choice)
     if not choice.weights:
-        if variant == "stock":
-            raise EmbedderError(
-                "stock spaCRem weights are not published yet; give a local encoder "
-                "file and its SHA-256")
         raise EmbedderError("give the trained spaCRem encoder file (under "
                             "<project>/models/spacrem/) and its SHA-256")
     if not choice.weights_sha256:
@@ -755,10 +864,17 @@ def weights_record(choice: EmbedderChoice, spec: Optional[EmbeddingSpec] = None,
         found = {"weights_sha256": choice.weights_sha256, "weights_source": choice.weights,
                  "licence": "FAIR Noncommercial Research License",
                  "revision": _emb._CELL_DINO_REVISION}
+    elif _stock_without_weights(choice):
+        pins = _stock_pins()
+        found = {"weights_sha256": str(pins["sha256"]).lower(),
+                 "weights_source": f"https://huggingface.co/{pins['repo']}/blob/{pins['revision']}/"
+                                   f"{SPACREM_STOCK_WEIGHTS}",
+                 "revision": pins["revision"], "licence": SPACREM_STOCK_LICENCE}
     else:
         found = {"weights_sha256": choice.weights_sha256,
                  "weights_source": spec.backbone[len(_CHANNEL_VIT_ENC_PREFIX):].split("#")[0],
-                 "licence": "spaCR (to be decided)"}
+                 "licence": SPACREM_STOCK_LICENCE if (choice.variant or "stock") == "stock"
+                 else "spaCR (to be decided)"}
     if loaded:
         found.update({key: loaded[key] for key in ("licence_file", "licence_file_sha256",
                                                    "licence_notice_shown_at") if key in loaded})
@@ -1343,7 +1459,8 @@ def evaluate_s_plus_e(project: Any, choice: EmbedderChoice, *, recipe: Any = "ce
                       features: Optional[Sequence[str]] = None,
                       wells: Optional[Sequence[Any]] = None, scratch_dir: Optional[str] = None,
                       n_boot: int = 1000, seed: int = 0,
-                      report: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
+                      report: Optional[Callable[[str], None]] = None, cells: Any = None,
+                      on_missing_rows: str = "refuse") -> Dict[str, Any]:
     """Does the embedding add gene signal to the measured features? S, E and S+E scored alike (item 1204).
 
     Three arms are profiled from the same cells of the store by the same
@@ -1391,6 +1508,15 @@ def evaluate_s_plus_e(project: Any, choice: EmbedderChoice, *, recipe: Any = "ce
     :param n_boot: bootstrap resamples over genes.
     :param seed: the bootstrap seed.
     :param report: called with progress lines.
+    :param cells: an explicit cell list for every arm, the parity and check
+        path of :func:`spacr.ops_embedding_profiles.profile_from_embedding`
+        (item 1200b); None (the default) is the store's own selection.
+    :param on_missing_rows: ``'refuse'`` (the default) or
+        ``'drop_and_report'``, as the profile takes it. When cells are
+        dropped, the S arm drops the same cells (it must also have a row
+        in the embedding table), so the three arms stay paired. The
+        plate-wide clean always runs: the S and S+E arms need it to fill
+        the measured features' gaps.
     :returns: ``arms`` (per arm ``mAP``, its interval, the genes scored,
         the PCA record), ``effect`` (``s_plus_e_minus_s`` and
         ``e_minus_s``, each with ``mean``, ``ci_low``, ``ci_high`` and
@@ -1418,7 +1544,9 @@ def evaluate_s_plus_e(project: Any, choice: EmbedderChoice, *, recipe: Any = "ce
     measured = [str(c) for c in (features if features is not None else
                                  ops_tvn.store_feature_columns(str(root), table=table, wells=wells))]
     common = dict(recipe=recipe, memory_gb=memory_gb, settings=settings, table=table, wells=wells,
-                  scratch_dir=scratch_dir, pca_components=pca_components, report=report)
+                  scratch_dir=scratch_dir, pca_components=pca_components, report=report, cells=cells,
+                  on_missing_rows=on_missing_rows)
+    embedded_source = oep.store_table_source(str(root), embedding_table(choice.name), None, wells)
     sources = {
         "S": (oep.store_table_source(str(root), table, measured, wells), False),
         "E": (oep.store_table_source(str(root), embedding_table(choice.name), None, wells), False),
@@ -1426,11 +1554,14 @@ def evaluate_s_plus_e(project: Any, choice: EmbedderChoice, *, recipe: Any = "ce
     }
     fold_of = _gene_folds(folds) if folds is not None else None
     keep = None if genes is None else {str(g) for g in genes}
-    arms, per_gene, pca = {}, {}, {}
+    arms, per_gene, pca, missing = {}, {}, {}, {}
     for arm, (source, fuse) in sources.items():
         say(f"S+E evaluation: profiling arm {arm}")
         profiles, _guides, info = oep.profile_from_embedding(
-            str(root), source, fuse_with_features=fuse, features=measured if fuse else None, **common)
+            str(root), source, fuse_with_features=fuse, features=measured if fuse else None,
+            require_rows_in=[embedded_source] if arm == "S" and on_missing_rows != "refuse" else None,
+            **common)
+        missing[arm] = info.get("missing_rows")
         ap = _per_gene_ap(profiles, scored_pairs)
         if keep is not None:
             ap = ap[ap.gene.isin(keep)]
@@ -1460,7 +1591,10 @@ def evaluate_s_plus_e(project: Any, choice: EmbedderChoice, *, recipe: Any = "ce
     provenance = {"item": 1204, "embedding": embedded, "pca": pca, "scorer": dict(S_PLUS_E_SCORER),
                   "reference": reference_record, "recipe": recipe if isinstance(recipe, str) else dict(recipe),
                   "pca_components": pca_components, "features": len(measured), "table": table,
-                  "n_boot": int(n_boot), "seed": int(seed), "folds": None if fold_of is None else
+                  "n_boot": int(n_boot), "seed": int(seed),
+                  "selection": "store" if cells is None else "cell_list",
+                  "on_missing_rows": on_missing_rows, "missing_rows": missing,
+                  "folds": None if fold_of is None else
                   {"genes": len(fold_of), "folds": len(set(fold_of.values()))}}
     return {"arms": arms, "effect": effect, "folds": by_fold,
             "per_gene": table_ap.reset_index().rename(columns={"index": "gene"}),

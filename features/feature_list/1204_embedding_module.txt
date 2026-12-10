@@ -290,3 +290,40 @@ OPEN
   - Steps 3-5 (above). Open questions 1, 2, 3, 5, 6 of the design note stand;
     4 answered (float32); 7 answered for the default (ViT-B/16, per channel).
   - 6 SubCell files still unpinned (needs ~2 GB of downloads; not done on the shared box).
+
+--------------------------------------------------------------------------------
+STOCK spaCRem (2026-12-10, WS, branch ws-1200b; not pushed)
+--------------------------------------------------------------------------------
+EINAR DECISION (2026-12-10; answers design-note open question 1)
+  - The stock spaCRem weights are the label-free PT encoder, hosted on Einar's Hugging
+    Face account under spaCR's licence (LICENSE: LicenseRef-spaCR-BSD-3-Clause-
+    Additional-Terms, with LICENSE-BSD-3-Clause).
+  - V1 (the gene fine-tune) stays a per-experiment option and does not ship.
+
+WIRED (spacr/embedder.py), pinned like SubCell and DINOv3:
+  SPACREM_STOCK_REPO, SPACREM_STOCK_REVISION, SPACREM_STOCK_SHA256 (encoder.pt) and
+  SPACREM_STOCK_FILE_SHA256 ({arch.json, transform.json, scales.json, LICENSE}) are
+  None: PENDING THE UPLOAD. SPACREM_STOCK_WEIGHTS = encoder.pt,
+  SPACREM_STOCK_SIDE_FILES = arch.json/transform.json/scales.json (each fills the 1194 loader key of its stem),
+  SPACREM_STOCK_LICENCE. (The step-1 placeholder SPACREM_STOCK = {} is gone.)
+  - While unset, spacrem variant stock with no weights refuses with
+    SPACREM_STOCK_UPLOAD_STEP (names tools/upload_spacrem_stock.py --push and the
+    constants); nothing is downloaded.
+  - Once set, spacrem_stock_files() fetches each file with hf_hub_download(repo, name,
+    revision=<pinned>) and checks its SHA-256 against the pin; the spec is the 1194
+    loader with sha256= and arch=/transform=/scales= each with its <key>_sha256 pin.
+    The choice's own options win over a stock side file (e.g. the plate's scales=),
+    whose pin is then dropped. weights_record gives the HF URL at the revision, the
+    revision and the spaCR licence.
+UPLOAD PREPARED, NOT RUN: tools/upload_spacrem_stock.py (dry run by default; --push
+  with --repo uploads through huggingface_hub and prints the revision) and the model
+  card template tools/spacrem_stock_model_card.md (training data: E2 label-free PT
+  recipe on the 1167f plates; MAE/DINO choice, hyperparameters, crop count and run id
+  not yet recorded; intended use; licence; loading; provenance digests).
+  THE UPLOAD WAITS FOR EINAR'S EXPLICIT OK. After it: paste the printed constants into
+  spacr/embedder.py and land them.
+TESTS (tests/test_embedder_1204.py, 3 new): stock refuses while the constants are None
+  (no download); a monkeypatched download of a tiny fake repository is checked file by
+  file (pinned revision, every digest, tampered file and offline refused, own options
+  win, weights_record); the upload dry run stages card + LICENSE + SHA256SUMS +
+  manifest.json in a tmp folder with the Hub calls forbidden.

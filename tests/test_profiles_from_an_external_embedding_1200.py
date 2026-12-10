@@ -268,3 +268,148 @@ def test_the_store_loader_reads_labels_alone(plate):
     assert metas[0]["site"].tolist() == frame["site"].tolist()
     assert metas[0]["label"].tolist() == frame["label"].tolist()
     assert record["cells"][0] == len(frame)
+
+
+def interphase_keys(frames):
+    """The keys of the cells the store's own selection profiles (interphase; every fixture cell has a guide)."""
+    return pd.concat([pd.DataFrame({"plate": "P1", "well": well, "site": f.loc[~f.mitotic, "site"].to_numpy(),
+                                    "label": f.loc[~f.mitotic, "label"].to_numpy()})
+                      for well, f in frames.items()], ignore_index=True)
+
+
+def test_1200b_defaults_are_the_store_selection_and_record_every_option(plate, tmp_path):
+    keys, values = feature_embedding(plate["frames"])
+    source = write_parquet_source(tmp_path / "e.parquet", keys, values)
+    plain = oep.profile_from_embedding(plate["store"], source, scratch_dir=str(tmp_path / "a"))
+    spelled = oep.profile_from_embedding(plate["store"], source, scratch_dir=str(tmp_path / "b"), cells=None,
+                                         on_missing_rows="refuse", clean=True, require_rows_in=None)
+    genes_m, guides_m, _ = measured_profile(plate, tmp_path)
+    for a, b in ((plain[0], spelled[0]), (plain[1], spelled[1]), (plain[0], genes_m), (plain[1], guides_m)):
+        assert content_md5(a) == content_md5(b)
+    info = plain[2]
+    assert info["selection"] == {"mode": "store", "cells_listed": None, "cell_state": "interphase_rule",
+                                 "genotyped_only": True}
+    assert info["on_missing_rows"] == "refuse" and info["plate_clean"] is True and info["require_rows_in"] == 0
+    assert info["missing_rows"] == {"mode": "refuse", "dropped": 0, "per_well": {}, "sample": []}
+    assert "clean" in info
+
+
+def test_1200b_an_explicit_cell_list_profiles_exactly_those_cells(plate, tmp_path):
+    keys, values = feature_embedding(plate["frames"])
+    source = (values, keys)
+    default = oep.profile_from_embedding(plate["store"], source, scratch_dir=str(tmp_path / "d"))
+    every = interphase_keys(plate["frames"])
+    listed = oep.profile_from_embedding(plate["store"], source, cells=every.sample(frac=1, random_state=3),
+                                        scratch_dir=str(tmp_path / "l"))
+    assert content_md5(listed[0]) == content_md5(default[0]) and content_md5(listed[1]) == content_md5(default[1])
+    assert listed[2]["selection"]["mode"] == "cell_list" and listed[2]["selection"]["cells_listed"] == len(every)
+
+    frames = plate["frames"]
+    chosen = pd.concat([every[every.well == "A1"].iloc[::2],
+                        pd.DataFrame({"plate": "P1", "well": "A2", "site": frames["A2"].site.to_numpy(),
+                                      "label": frames["A2"].label.to_numpy()})], ignore_index=True)
+    genes, guides, info = oep.profile_from_embedding(plate["store"], source, cells=chosen,
+                                                     scratch_dir=str(tmp_path / "c"), cell_state="all",
+                                                     genotyped_only=False)
+    assert info["cells"] == len(chosen) and info["selection"]["cells_listed"] == len(chosen)
+    assert info["selection"]["cell_state"] is None and info["embedding"]["rows_used"] == len(chosen)
+    assert info["embedding"]["rows_not_profiled"] == len(keys) - len(chosen)
+    assert int(guides.n_cells.sum()) <= len(chosen) and not genes.empty
+    tuples = list(chosen.itertuples(index=False, name=None))
+    again = oep.profile_from_embedding(plate["store"], source, cells=tuples, scratch_dir=str(tmp_path / "t"))
+    assert content_md5(again[0]) == content_md5(genes) and content_md5(again[1]) == content_md5(guides)
+
+    with pytest.raises(ValueError, match="names 1 cells more than once"):
+        oep.profile_from_embedding(plate["store"], source, cells=pd.concat([chosen, chosen.iloc[:1]]))
+    with pytest.raises(ValueError, match=r"has 2 of the 3 listed cells.*'label': '9999'"):
+        oep.profile_from_embedding(plate["store"], source, cells=[("P1", "A1", 0, 1), ("P1", "A1", 1, 1),
+                                                                  ("P1", "A1", 0, 9999)])
+    with pytest.raises(ValueError, match="by object_key"):
+        oep.profile_from_embedding(plate["store"], source, cells=pd.DataFrame({"cell": [1]}))
+    with pytest.raises(ValueError, match="is empty"):
+        oep.profile_from_embedding(plate["store"], source, cells=[])
+
+
+def test_1200b_a_cell_list_by_object_key(tmp_path):
+    frame = make_frames(cells=(900,))["A1"].drop(columns=["well"])
+    frame["object_key"] = np.arange(len(frame), dtype=np.int64) * 7 + 100
+    spacr_store.write_table(str(tmp_path / "st"), "cells", frame, plate="P1", well="A1", sort_by=())
+    spacr_store.register(str(tmp_path / "st"))
+    keys = pd.DataFrame({"plate": "P1", "well": "A1", "site": frame.site, "label": frame.label})
+    values = np.random.default_rng(2).standard_normal((len(frame), 6)).astype(np.float32)
+    pick = frame.iloc[::3]
+    by_key = oep.profile_from_embedding(str(tmp_path / "st"), (values, keys), cells=pick.object_key.tolist(),
+                                        scratch_dir=str(tmp_path / "k"))
+    by_cell = oep.profile_from_embedding(str(tmp_path / "st"), (values, keys),
+                                         cells=keys.iloc[::3], scratch_dir=str(tmp_path / "c"))
+    assert content_md5(by_key[0]) == content_md5(by_cell[0]) and by_key[2]["cells"] == len(pick)
+
+
+def test_1200b_drop_and_report_drops_and_reports_while_refuse_refuses(plate, tmp_path):
+    keys, values = feature_embedding(plate["frames"])
+    every = interphase_keys(plate["frames"])
+    gone = every.iloc[[3, 50, 2500, 5000]]
+    lost = keys.merge(gone.assign(_gone=True), on=list(oep.EMBEDDING_KEYS), how="left")["_gone"].isna().to_numpy()
+    source = (values[lost], keys[lost].reset_index(drop=True))
+    with pytest.raises(ValueError, match="no row for 4 of the cells to profile"):
+        oep.profile_from_embedding(plate["store"], source)
+    with pytest.raises(ValueError, match="on_missing_rows"):
+        oep.profile_from_embedding(plate["store"], source, on_missing_rows="ignore")
+    genes, guides, info = oep.profile_from_embedding(plate["store"], source, on_missing_rows="drop_and_report",
+                                                     scratch_dir=str(tmp_path / "d"))
+    record = info["missing_rows"]
+    assert record["mode"] == "drop_and_report" and record["dropped"] == 4
+    assert sum(record["per_well"].values()) == 4 and info["cells"] == len(every) - 4
+    sample = pd.DataFrame(record["sample"]).astype(str)
+    assert sorted(map(tuple, sample.to_numpy())) == sorted(map(tuple, gone.astype(str).to_numpy()))
+    kept = every.drop(index=gone.index)
+    listed = oep.profile_from_embedding(plate["store"], source, cells=kept, scratch_dir=str(tmp_path / "l"))
+    assert content_md5(listed[0]) == content_md5(genes) and content_md5(listed[1]) == content_md5(guides)
+    with pytest.raises(ValueError, match="no row for 4"):
+        oep.profile_from_embedding(plate["store"], source, cells=every)
+    from_list = oep.profile_from_embedding(plate["store"], source, cells=every, on_missing_rows="drop_and_report",
+                                           scratch_dir=str(tmp_path / "f"))
+    assert from_list[2]["missing_rows"]["dropped"] == 4 and content_md5(from_list[0]) == content_md5(genes)
+    whole = (values, keys)
+    narrowed = oep.profile_from_embedding(plate["store"], whole, on_missing_rows="drop_and_report",
+                                          require_rows_in=[source], scratch_dir=str(tmp_path / "r"))
+    assert narrowed[2]["missing_rows"]["dropped"] == 4 and narrowed[2]["require_rows_in"] == 1
+    assert content_md5(narrowed[0]) == content_md5(genes)
+
+
+def test_1200b_clean_off_differs_from_clean_on_and_matches_a_manual_two_pass_run(plate, tmp_path):
+    """Column 5 is constant and column 7 so small that its float32 SD is 0: the clean drops both, while
+    without it the two-pass well scaling blows column 7 up to unit variance, so the profiles differ."""
+    keys = pd.concat([pd.DataFrame({"plate": "P1", "well": w, "site": f.site.to_numpy(), "label": f.label.to_numpy()})
+                      for w, f in plate["frames"].items()], ignore_index=True)
+    rng = np.random.default_rng(4)
+    values = rng.standard_normal((len(keys), 12)).astype(np.float32)
+    values[:, 5] = 2.0
+    values[:, 7] = (rng.standard_normal(len(values)) * 1e-30).astype(np.float32)
+    source = (values, keys)
+    on = oep.profile_from_embedding(plate["store"], source, scratch_dir=str(tmp_path / "on"), pca_components=8)
+    off = oep.profile_from_embedding(plate["store"], source, scratch_dir=str(tmp_path / "off"), clean=False,
+                                     pca_components=8)
+    assert off[2]["plate_clean"] is False and "clean" not in off[2]
+    assert on[2]["clean"]["columns_kept"] == [j for j in range(12) if j not in (5, 7)]
+    assert content_md5(on[0]) != content_md5(off[0])
+    _, metas, loaded = ops_tvn.stream_store_wells(
+        plate["store"], [], None, carry=("site", "label"), filter_columns=["mitotic"], batch_column="plate_well",
+        row_filter=lambda f: ~f["mitotic"].to_numpy(bool))
+    index = pd.MultiIndex.from_frame(keys.astype(str))
+    arrays = [np.ascontiguousarray(values[index.get_indexer(pd.MultiIndex.from_frame(
+        m[["plate", "well", "site", "label"]].astype(str)))]) for m in metas]
+    controls = sorted({str(g) for f in plate["frames"].values() for g in f.sgRNA[f.gene == "nontargeting"]})
+    resolved_recipe, resolved = ops_tvn.resolve_profile_settings({"ops_profile_recipe": "cell_tvn_nt"})
+    genes, guides, made = ops_tvn.cells_to_profiles(
+        arrays, metas, resolved_recipe, whiten_epsilon=float(resolved["ops_tvn_whiten_epsilon"]),
+        control_guides=controls, min_cells=10, well_statistics="two_pass", out_of_core=False, clean=False,
+        pca_variance=ops_tvn.profile_pca_variance(resolved),
+        pca_components=ops_tvn.profile_pca_components({**resolved, "ops_profile_pca_components": 8}))
+    assert made["pcs"] == off[2]["pcs"] == 8
+    pd.testing.assert_frame_equal(genes.reset_index(drop=True), off[0].reset_index(drop=True), check_exact=False,
+                                  rtol=1e-5, atol=1e-6)
+    pd.testing.assert_frame_equal(guides.reset_index(drop=True), off[1].reset_index(drop=True), check_exact=False,
+                                  rtol=1e-5, atol=1e-6)
+    with pytest.raises(ValueError, match="fusion needs the plate-wide clean"):
+        oep.profile_from_embedding(plate["store"], source, fuse_with_features=True, clean=False)

@@ -69,3 +69,66 @@ md5-equal, Parquet and npy; fusion weights, shape, determinism; bad keys refused
 read block honoured and result independent of it. Synthetic 500k cells (460k
 interphase) x 768 float16 under MemoryMax=3G, memory_gb=2: peak RSS 1.36 GB
 (255 s); fused with 300 features: 2.47 GB (304 s).
+
+--------------------------------------------------------------------------------
+1200b EXACT PARITY WITH THE REFERENCE SCRIPT (2026-12-10, WS, branch ws-1200b; not pushed)
+--------------------------------------------------------------------------------
+Status:    built (P2). The parity run itself waits for Home (paper session).
+Requested: 2026-12-10, relayed by master after the paper's 1200 acceptance FAILED exact
+           parity while the mAP was close (V1 0.1002 vs 0.1007; SubCell 0.1138 vs 0.1166).
+
+WHY THE PROFILES DIFFERED (paper session)
+ (i)  cells: 1200 takes the store's mitotic flag + genotyped_only (2,236,130 cells);
+      the reference s62 takes an explicit matched cell list plus the mitotic_calls
+      interphase rule (2,185,826 cells);
+ (ii) 2,687 store cells have no embedding row, so 1200 refused;
+ (iii) 1200 runs the plate-wide clean (clean=True); s62 runs the two-pass PCA without
+      it (614 vs 609 PCs).
+
+DECISION (Einar, 2026-12-10)
+The DEFAULT stays the store's own mitotic flag + genotyped_only, the selection Measure
+and OPS share. The explicit cell list is the parity/check path only.
+
+BUILT (spacr/ops_embedding_profiles.py profile_from_embedding, new keywords; defaults
+unchanged and byte-identical to nightly 596f6cca78)
+  - cells=None | a keys table (plate, well, site, label) or object_key column | an
+    iterable of (plate, well, site, label) tuples or of object keys. When given,
+    EXACTLY those cells are profiled (store order), in place of cell_state,
+    genotyped_only and the biased-rescue rule; a listed cell the store lacks or one
+    listed twice is refused with the count and an example. Their control guides make
+    the pseudo-gene pool.
+  - on_missing_rows="refuse" (default, the 1200 behaviour) | "drop_and_report": the
+    cells without an embedding row are left out and info["missing_rows"] records
+    mode, dropped count, per-well counts and a sample of 20 keys.
+  - clean=True (default) | False: False skips the plate-wide clean, so the per-cell
+    PCA sees the embedding as it is (two-pass well statistics); fusion refuses it.
+  - require_rows_in=[sources]: under drop_and_report a cell must also have a row in
+    these sources (keeps the S arm of evaluate_s_plus_e paired with E and S+E).
+  - info records every option: selection {mode store|cell_list, cells_listed,
+    cell_state, genotyped_only}, on_missing_rows, missing_rows, plate_clean,
+    require_rows_in.
+spacr.embedder.evaluate_s_plus_e(cells=None, on_missing_rows="refuse"): passed to all
+three arms; under drop_and_report the S arm drops the same cells (require_rows_in the
+embedding table); provenance records selection, on_missing_rows and missing_rows per
+arm. clean is not passed: the S and S+E arms need the clean to fill measured gaps.
+
+PARITY RECIPE FOR HOME (s62 numbers)
+  profile_from_embedding(store, source, cells=<s62 matched + interphase cell list>,
+                         on_missing_rows="drop_and_report", clean=False,
+                         pca_components=<s62's rule>)
+
+EVIDENCE (tests/test_profiles_from_an_external_embedding_1200.py, 5 new tests)
+  - defaults spelled out == defaults == the measured profile (md5); nightly's module
+    and this branch give the same md5 on the 1200 fixture, plain and fused;
+  - a cell list equal to the store selection gives the default profile; a subset
+    gives exactly those cells (info cells, rows_used); tuples == table; object keys
+    == keys; refusals (twice, absent, no key columns, empty);
+  - drop_and_report drops 4 removed rows and reports them (count, per well, sample ==
+    the removed keys) and equals the cell list without them; refuse refuses; the same
+    from a cell list; require_rows_in narrows a whole source the same way;
+  - clean off differs from clean on (a constant column and one whose float32 SD
+    underflows to 0: the clean drops both, the well scaling without it blows the
+    second up) and equals a manual cells_to_profiles(clean=False, two_pass) run.
+tests/test_embedder_step2_1204.py: evaluate_s_plus_e passes the cell list and the
+missing-row rule to every arm (5 rows short: refuse refuses, drop keeps the 3 arms on
+the same cells).

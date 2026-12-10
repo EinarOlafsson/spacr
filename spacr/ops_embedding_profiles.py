@@ -395,6 +395,146 @@ def _present_in_every_part(parts: Mapping[Tuple[str, str], List[str]], names: Se
     return [c for c in names if c in (have or set())]
 
 
+#: What :func:`profile_from_embedding` does with a profiled cell that has no embedding row: refuse
+#: (the default) or leave it out and report it in ``info["missing_rows"]`` (item 1200b).
+EMBEDDING_ON_MISSING_ROWS = ("refuse", "drop_and_report")
+
+#: How many keys of the left-out cells ``info["missing_rows"]`` lists as a sample.
+EMBEDDING_MISSING_SAMPLE = 20
+
+
+def _cell_list_frame(cells: Any) -> pd.DataFrame:
+    """An explicit cell list as a table: its four key columns, its ``object_key``, or both.
+
+    :param cells: a DataFrame (or anything ``pandas.DataFrame`` takes) with
+        ``plate``, ``well``, ``site`` and ``label`` or with ``object_key``;
+        or an iterable of ``(plate, well, site, label)`` tuples or of
+        whole-number object keys.
+    :returns: the table.
+    :raises ValueError: for an empty list, or a list that names cells neither way.
+    """
+    if isinstance(cells, pd.DataFrame):
+        frame = cells.reset_index(drop=True)
+    elif isinstance(cells, Mapping):
+        frame = pd.DataFrame(dict(cells))
+    else:
+        items = list(cells)
+        if items and all(isinstance(i, (tuple, list)) for i in items):
+            if any(len(i) != len(EMBEDDING_KEYS) for i in items):
+                raise ValueError(f"every cell of the cell list is a tuple {EMBEDDING_KEYS}")
+            frame = pd.DataFrame([tuple(i) for i in items], columns=list(EMBEDDING_KEYS))
+        else:
+            frame = pd.DataFrame({"object_key": items})
+    if frame.empty:
+        raise ValueError("the cell list is empty; give the cells to profile or leave cells=None")
+    if not set(EMBEDDING_KEYS) <= set(frame.columns) and "object_key" not in frame.columns:
+        raise ValueError(f"the cell list names cells by {list(EMBEDDING_KEYS)} or by object_key; it has "
+                         f"the columns {list(frame.columns)[:8]}")
+    return frame
+
+
+def _listed_cells(cells: Any, parts: Mapping[Tuple[str, str], List[str]]
+                  ) -> Dict[Tuple[str, str], pd.DataFrame]:
+    """The store's ``site`` and ``label`` of every cell of an explicit cell list, per well, in store order.
+
+    Each key frame holds the store's own values (so the loader's join finds
+    them) of the listed cells, in the order the store holds them. Cells are
+    named by ``plate``, ``well``, ``site`` and ``label`` or, when those are
+    absent, by ``object_key``.
+
+    :param cells: the cell list, as :func:`_cell_list_frame` takes it.
+    :param parts: ``{(plate, well): [parquet paths]}`` of the store table.
+    :returns: ``{(plate, well): DataFrame(site, label)}`` of the wells with a listed cell.
+    :raises ValueError: when the list names a cell twice, or names cells or
+        wells the store does not have (counted, with an example).
+    """
+    import pyarrow.parquet as pq
+
+    frame = _cell_list_frame(cells)
+    by_keys = set(EMBEDDING_KEYS) <= set(frame.columns)
+    names = list(EMBEDDING_KEYS) if by_keys else ["object_key"]
+    wanted = pd.DataFrame({c: _key_values(frame[c].reset_index(drop=True), c) for c in names})
+    if wanted.duplicated().any():
+        raise ValueError(f"the cell list names {int(wanted.duplicated().sum())} cells more than once "
+                         f"(for example {wanted[wanted.duplicated()].iloc[0].to_dict()})")
+    wanted["_listed"] = True
+    chosen: Dict[Tuple[str, str], pd.DataFrame] = {}
+    matched = []
+    for (plate, well), paths in parts.items():
+        read = []
+        need = ["site", "label"] + ([] if by_keys else ["object_key"])
+        for path in paths:
+            absent = [c for c in need if c not in set(pq.ParquetFile(path).schema_arrow.names)]
+            if absent:
+                raise ValueError(f"the store part {path} has no column {absent} to find the listed cells by")
+            read.append(pq.read_table(path, columns=need).to_pandas())
+        native = pd.concat(read, ignore_index=True)
+        if by_keys:
+            text = pd.DataFrame({"plate": str(plate), "well": str(well),
+                                 "site": _key_values(native["site"], "site").to_numpy(),
+                                 "label": _key_values(native["label"], "label").to_numpy()})
+        else:
+            text = pd.DataFrame({"object_key": _key_values(native["object_key"], "object_key").to_numpy()})
+        hit = text.merge(wanted, on=names, how="left", sort=False)["_listed"].notna().to_numpy()
+        if hit.any():
+            chosen[(str(plate), str(well))] = native.loc[hit, ["site", "label"]].reset_index(drop=True)
+            matched.append(text[hit])
+    found = sum(len(m) for m in matched)
+    if found != len(wanted):
+        seen = pd.concat(matched, ignore_index=True) if matched else pd.DataFrame(columns=names)
+        seen["_seen"] = True
+        left = wanted.merge(seen, on=names, how="left", sort=False)
+        example = left.loc[left["_seen"].isna(), names].iloc[0].to_dict()
+        raise ValueError(f"the store table has {found} of the {len(wanted)} listed cells; "
+                         f"{len(wanted) - found} are not in it (for example {example}); every listed cell "
+                         f"must be in the profiled wells")
+    return chosen
+
+
+def _listed_cell(frame: pd.DataFrame, *, prefix: str, controls: set) -> np.ndarray:
+    """Every cell of an explicit cell list is profiled; its control guides join the pseudo-gene pool."""
+    gene, guide = frame["gene"], frame["sgRNA"]
+    controls.update(guide[gene.astype(str).str.startswith(prefix) & guide.notna()].astype(str))
+    return np.ones(len(frame), bool)
+
+
+def _text_keys(frame: pd.DataFrame) -> pd.MultiIndex:
+    """The four key columns of a well's cells as text, the form the embedding keys are compared in."""
+    return pd.MultiIndex.from_arrays([frame["plate"].astype(str).to_numpy(), frame["well"].astype(str).to_numpy(),
+                                      _key_values(frame["site"], "site").to_numpy(),
+                                      _key_values(frame["label"], "label").to_numpy()])
+
+
+def _with_embedding_row(frame: pd.DataFrame, *, choose: Callable[[pd.DataFrame], Any], present: pd.MultiIndex,
+                        dropped: List[pd.DataFrame]) -> np.ndarray:
+    """The cells ``choose`` keeps that have an embedding row; the others are added to ``dropped``.
+
+    :param frame: a well's narrow columns, with ``plate``, ``well``, ``site`` and ``label``.
+    :param choose: the selection the cells pass first.
+    :param present: the text keys of every embedding row.
+    :param dropped: the left-out cells' text keys, one table per well, appended to.
+    :returns: the cells to profile.
+    """
+    keep = np.asarray(choose(frame), bool)
+    keys = _text_keys(frame)
+    has = np.asarray(keys.isin(present), bool)
+    lost = keep & ~has
+    if lost.any():
+        dropped.append(pd.DataFrame(list(keys[lost]), columns=list(EMBEDDING_KEYS)))
+    return keep & has
+
+
+def _missing_rows_record(mode: str, dropped: Sequence[pd.DataFrame]) -> Dict[str, Any]:
+    """``info["missing_rows"]``: the mode, how many cells were left out, per well, and a sample of their keys."""
+    if not dropped:
+        return {"mode": mode, "dropped": 0, "per_well": {}, "sample": []}
+    lost = pd.concat(dropped, ignore_index=True)
+    per_well = lost.groupby(["plate", "well"], sort=True).size()
+    return {"mode": mode, "dropped": int(len(lost)),
+            "per_well": {f"{p} {w}": int(n) for (p, w), n in per_well.items()},
+            "sample": lost.head(EMBEDDING_MISSING_SAMPLE).to_dict("records")}
+
+
 def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str, Mapping[str, Any], None] = "cell_tvn_nt",
                            fuse_with_features: bool = False, memory_gb: Optional[float] = EMBEDDING_MEMORY_GB, *,
                            settings: Optional[Mapping[str, Any]] = None, table: str = "cells",
@@ -403,7 +543,9 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
                            cell_state: str = "interphase_rule", genotyped_only: bool = True,
                            scratch_dir: Optional[str] = None, row_block: int = ops_tvn.STREAM_ROWS,
                            report: Optional[Callable[[str], None]] = None, pca_components: Any = None,
-                           pca_grid_score: Optional[Callable[[pd.DataFrame, pd.DataFrame], float]] = None
+                           pca_grid_score: Optional[Callable[[pd.DataFrame, pd.DataFrame], float]] = None,
+                           cells: Any = None, on_missing_rows: str = "refuse", clean: bool = True,
+                           require_rows_in: Optional[Sequence[Any]] = None
                            ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
     """Gene and guide profiles from a per-cell embedding made outside the store, at plate scale (item 1200).
 
@@ -492,6 +634,31 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
     :param pca_grid_score: the criterion of a list of counts, as
         :func:`spacr.ops_tvn.cells_to_profiles` takes it; None is
         :func:`spacr.ops_tvn.guide_agreement`.
+    :param cells: the parity and check path (item 1200b): an explicit cell
+        list, a table with ``plate``, ``well``, ``site`` and ``label`` or
+        with ``object_key``, or an iterable of ``(plate, well, site,
+        label)`` tuples or of object keys. Exactly these cells are
+        profiled, in the store's order, in place of the selection by
+        ``cell_state``, ``genotyped_only`` and the biased-rescue rule
+        (those three are then not read); a listed cell the store does not
+        have, or one listed twice, is refused. Their control guides make
+        the pseudo-gene pool. None (the default) is the store's own
+        selection, the one Measure and OPS share (Einar, 2026-12-10). Use
+        it to reproduce a reference profile made from a matched cell list.
+    :param on_missing_rows: what a profiled cell without an embedding row
+        does: ``'refuse'`` (the default) raises; ``'drop_and_report'``
+        leaves it out and ``info["missing_rows"]`` records how many, per
+        well, and a sample of their keys.
+    :param clean: run the plate-wide clean first (the default, as the
+        measured features). False profiles the embedding as it is, the
+        per-cell PCA centred and scaled by well with the two-pass
+        statistics and nothing dropped or filled, as a reference script
+        without the clean does; a non-finite value then stops the PCA.
+        Fusion needs the clean (the measured features have gaps).
+    :param require_rows_in: further embedding sources (as
+        ``embedding_source`` takes them) whose rows a cell must also have
+        under ``'drop_and_report'``, so that arms profiled from different
+        sources keep the same cells (:func:`spacr.embedder.evaluate_s_plus_e`).
     :returns: ``(genes, guides, info)`` with the columns and row order of
         :func:`spacr.ops_tvn.profile_cell_tables`: ``genes`` has ``gene``,
         ``n_cells`` and ``PC_*``; ``guides`` has ``guide``, ``gene``,
@@ -500,9 +667,15 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
         ``tvn_whiten_epsilon``, ``embedding`` (source, dimensions, dtype,
         rows used and not profiled, the most rows read at once),
         ``features`` (fused measured features, 0 without fusion),
-        ``memory_gb`` and ``peak_rss_gb`` (the process peak so far).
+        ``memory_gb`` and ``peak_rss_gb`` (the process peak so far), and
+        the options of item 1200b: ``selection`` (``'store'`` or
+        ``'cell_list'``, the cells listed, ``cell_state`` and
+        ``genotyped_only``), ``on_missing_rows``, ``missing_rows``,
+        ``plate_clean`` and ``require_rows_in`` (how many further sources).
     :raises ValueError: for missing or repeated keys, an unknown cell state,
-        a recipe that cannot run plate-wide, or a budget that is not positive.
+        a recipe that cannot run plate-wide, a budget that is not positive,
+        an unknown ``on_missing_rows``, a cell list the store does not hold,
+        or fusion without the clean.
     """
     say = report or (lambda text: None)
     if cell_state not in EMBEDDING_CELL_STATES:
@@ -511,6 +684,12 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
         raise ValueError(f"memory_gb must be a positive number of GB or None; got {memory_gb!r}")
     if int(row_block) < 1:
         raise ValueError(f"row_block must be 1 or more; got {row_block!r}")
+    if on_missing_rows not in EMBEDDING_ON_MISSING_ROWS:
+        raise ValueError(f"on_missing_rows must be one of {list(EMBEDDING_ON_MISSING_ROWS)}; "
+                         f"got {on_missing_rows!r}")
+    if fuse_with_features and not clean:
+        raise ValueError("fusion needs the plate-wide clean (clean=True): the measured features have gaps "
+                         "it fills")
     resolved_recipe, resolved = ops_tvn.resolve_profile_settings({**dict(settings or {}),
                                                                   "ops_profile_recipe": recipe})
     if not ops_tvn._streams(resolved_recipe, cell_state, ()):
@@ -526,8 +705,14 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
     min_cells = resolved.get("ops_profile_min_cells")
     min_cells = 10 if min_cells is None or min_cells == "" else int(min_cells)
     parts = ops_tvn._well_sources(store, wells, table)
-    filters = (["mitotic"] if cell_state == "interphase_rule" else []) + _present_in_every_part(
-        parts, ops_tvn.RESCUE_BIAS_COLUMNS)
+    listed = None
+    if cells is not None:
+        listed = _listed_cells(cells, parts)
+        parts = {k: v for k, v in parts.items() if tuple(map(str, k)) in listed}
+        filters = []
+    else:
+        filters = (["mitotic"] if cell_state == "interphase_rule" else []) + _present_in_every_part(
+            parts, ops_tvn.RESCUE_BIAS_COLUMNS)
     measured = []
     if fuse_with_features:
         measured = [str(c) for c in (features if features is not None else
@@ -536,6 +721,8 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
             and embedding_source.get("store") is None:
         embedding_source = {**embedding_source, "store": store}
     opened = open_embedding_source(embedding_source, embedding_columns)
+    extra = ([require_rows_in] if isinstance(require_rows_in, (str, os.PathLike, Mapping))
+             else list(require_rows_in or ()))
     say(f"embedding: {opened['rows']} rows x {opened['dims']} dimensions ({opened['dtype']}); components: "
         f"{components['mode']} {components['k'] or components['grid'] or components['variance']}")
     if scratch_dir:
@@ -543,11 +730,20 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
     scratch = tempfile.mkdtemp(prefix="spacr_embedding_profile_", dir=scratch_dir or None)
     try:
         controls: set = set()
+        dropped: List[pd.DataFrame] = []
+        choose = (partial(_listed_cell, prefix=prefix, controls=controls) if listed is not None else
+                  partial(_profiled_cell, state=cell_state, settings=resolved, prefix=prefix,
+                          genotyped_only=genotyped_only, controls=controls))
+        if on_missing_rows == "drop_and_report":
+            present = pd.MultiIndex.from_frame(opened["keys"])
+            for other in extra:
+                if isinstance(other, Mapping) and "table" in other and other.get("store") is None:
+                    other = {**other, "store": store}
+                present = present.intersection(pd.MultiIndex.from_frame(open_embedding_source(other)["keys"]))
+            choose = partial(_with_embedding_row, choose=choose, present=present, dropped=dropped)
         stored, metas, loaded = ops_tvn.stream_store_wells(
             parts, measured, os.path.join(scratch, "features") if measured else None, table=table,
-            control_prefix=prefix, row_filter=partial(_profiled_cell, state=cell_state, settings=resolved,
-                                                      prefix=prefix, genotyped_only=genotyped_only,
-                                                      controls=controls),
+            control_prefix=prefix, keys=listed, row_filter=choose,
             filter_columns=filters, nonfinite_to_nan=True, row_block=row_block, batch_column="plate_well",
             carry=("site", "label"))
         for (plate, well), n in zip(loaded["wells"], loaded["cells"]):
@@ -558,7 +754,7 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
         del target_well, target_row
         values = ([_ColumnStack([f, e]) for f, e in zip(stored, embedded)] if measured else embedded)
         excluded = []
-        if not resolved.get("ops_profile_include_biased_rescues"):
+        if listed is None and not resolved.get("ops_profile_include_biased_rescues"):
             for paths in (parts[tuple(w)] for w in loaded["wells"]):
                 for path in paths:
                     left = ops_tvn._rescue_left_out(path, resolved, cell_state, None, None)
@@ -568,7 +764,7 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
             values, metas, resolved_recipe, whiten_epsilon=epsilon, control_prefix=prefix,
             control_guides=sorted(controls), min_cells=min_cells,
             well_statistics=ops_tvn._check_well_statistics(resolved.get("ops_well_statistics")),
-            out_of_core=True, scratch_dir=os.path.join(scratch, "profile"), clean=True,
+            out_of_core=True, scratch_dir=os.path.join(scratch, "profile"), clean=bool(clean),
             clean_memory_gb=None if memory_gb is None else EMBEDDING_CLEAN_SHARE * float(memory_gb),
             pca_variance=ops_tvn.profile_pca_variance(resolved), pca_components=components,
             pca_grid_score=pca_grid_score,
@@ -584,5 +780,11 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
             "features": len(measured), "memory_gb": memory_gb, "peak_rss_gb": round(peak, 3),
             "embedding": {"kind": opened["kind"], "path": opened["path"], "dims": int(opened["dims"]),
                           "dtype": opened["dtype"], "largest_read_rows": int(largest),
-                          "row_block": int(row_block), **joined}}
+                          "row_block": int(row_block), **joined},
+            "selection": {"mode": "store" if listed is None else "cell_list",
+                          "cells_listed": None if listed is None else int(sum(len(k) for k in listed.values())),
+                          "cell_state": cell_state if listed is None else None,
+                          "genotyped_only": bool(genotyped_only) if listed is None else None},
+            "on_missing_rows": on_missing_rows, "missing_rows": _missing_rows_record(on_missing_rows, dropped),
+            "plate_clean": bool(clean), "require_rows_in": len(extra)}
     return genes, guides, info

@@ -609,3 +609,135 @@ def test_the_1194_compare_tool_uses_the_shared_comparison(tmp_path, capsys):
     ref = np.random.default_rng(0).normal(size=(20, 8))
     assert tool.compare(ref, ref)["passed"]
     assert tool.report(tool.compare(ref, ref))[-1].startswith("PASS")
+
+
+def _stock_repo(tmp_path):
+    """A tiny fake stock repository: the files the stock spaCRem pins name, and their digests."""
+    folder = tmp_path / "hub"
+    folder.mkdir()
+    contents = {"encoder.pt": b"not really an encoder", "arch.json": b'{"vit_size": "small"}',
+                "transform.json": b'{"version": 2}', "scales.json": b"[1, 2, 3, 4]", "LICENSE": b"spaCR licence"}
+    for name, data in contents.items():
+        (folder / name).write_bytes(data)
+    return folder, {name: hashlib.sha256(data).hexdigest() for name, data in contents.items()}
+
+
+def _pin(monkeypatch, digests, repo="someone/spacrem-stock", revision="a" * 40):
+    """Set the stock spaCRem constants as an upload would."""
+    monkeypatch.setattr(E, "SPACREM_STOCK_REPO", repo)
+    monkeypatch.setattr(E, "SPACREM_STOCK_REVISION", revision)
+    monkeypatch.setattr(E, "SPACREM_STOCK_SHA256", digests["encoder.pt"])
+    monkeypatch.setattr(E, "SPACREM_STOCK_FILE_SHA256", {n: d for n, d in digests.items() if n != "encoder.pt"})
+
+
+def test_stock_spacrem_refuses_while_the_pins_are_unset_naming_the_upload_step(monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("nothing may be downloaded while the stock pins are unset")
+
+    import huggingface_hub
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", forbidden)
+    assert E.SPACREM_STOCK_REPO is None and E.SPACREM_STOCK_REVISION is None and E.SPACREM_STOCK_SHA256 is None
+    for choice in (E.EmbedderChoice("spacrem", channels=(0, 1)),
+                   E.EmbedderChoice("spacrem", variant="stock", channels=(0, 1))):
+        with pytest.raises(E.EmbedderError, match=r"not published yet.*upload_spacrem_stock\.py --push"):
+            E.embedder_spec(choice)
+        with pytest.raises(E.EmbedderError, match="SPACREM_STOCK_REPO"):
+            E.spacrem_stock_files()
+
+
+def test_stock_spacrem_downloads_at_the_pinned_revision_and_checks_every_digest(tmp_path, monkeypatch):
+    folder, digests = _stock_repo(tmp_path)
+    asked = []
+
+    def download(repo, filename, revision=None):
+        """Stand-in for hf_hub_download: the fake repository's file."""
+        asked.append((repo, filename, revision))
+        return str(folder / filename)
+
+    import huggingface_hub
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
+    _pin(monkeypatch, digests)
+    choice = E.EmbedderChoice("spacrem", channels=(0, 1, 2, 3))
+    spec = E.embedder_spec(choice)
+    assert {(r, v) for r, _, v in asked} == {("someone/spacrem-stock", "a" * 40)}
+    assert {f for _, f, _ in asked} == set(digests)
+    path, args = emb._cve_parts(spec.backbone)
+    assert path == str(folder / "encoder.pt") and args["sha256"] == digests["encoder.pt"]
+    for key, name in (("arch", "arch.json"), ("transform", "transform.json"), ("scales", "scales.json")):
+        assert args[key] == str(folder / name) and args[f"{key}_sha256"] == digests[name]
+    record = E.weights_record(choice, spec)
+    assert record["weights_sha256"] == digests["encoder.pt"] and record["revision"] == "a" * 40
+    assert record["weights_source"] == "https://huggingface.co/someone/spacrem-stock/blob/" + "a" * 40 + "/encoder.pt"
+    assert record["licence"] == E.SPACREM_STOCK_LICENCE
+    own = E.embedder_spec(E.EmbedderChoice("spacrem", channels=(0, 1, 2, 3), options={"scales": "/plate/s.json"}))
+    _, own_args = emb._cve_parts(own.backbone)
+    assert own_args["scales"] == "/plate/s.json" and "scales_sha256" not in own_args and "arch" in own_args
+    with pytest.raises(E.EmbedderError, match="digest is pinned"):
+        E.embedder_spec(E.EmbedderChoice("spacrem", channels=(0,), weights_sha256="f" * 64))
+
+    (folder / "scales.json").write_bytes(b"[9, 9, 9, 9, 9]")
+    with pytest.raises(E.EmbedderError, match="scales.json has SHA-256 .* not the pinned"):
+        E.embedder_spec(choice)
+    (folder / "scales.json").write_bytes(b"[1, 2, 3, 4]")
+    (folder / "encoder.pt").write_bytes(b"tampered")
+    with pytest.raises(E.EmbedderError, match="encoder.pt has SHA-256"):
+        E.spacrem_stock_files(downloader=download)
+
+    def offline(repo, filename, revision=None):
+        """A download that fails as the Hub does offline."""
+        raise OSError("offline")
+
+    with pytest.raises(E.EmbedderError, match="could not download encoder.pt"):
+        E.spacrem_stock_files(downloader=offline)
+    monkeypatch.setattr(E, "SPACREM_STOCK_FILE_SHA256", {"arch.json": "0" * 64})
+    with pytest.raises(E.EmbedderError, match="no digest for transform.json, scales.json, LICENSE"):
+        E.spacrem_stock_files(downloader=download)
+
+
+def _upload_tool():
+    """tools/upload_spacrem_stock.py as a module."""
+    spec = importlib.util.spec_from_file_location("upload_spacrem_stock",
+                                                  os.path.join(ROOT, "tools", "upload_spacrem_stock.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_upload_script_dry_run_stages_the_card_licence_and_digests_without_network(tmp_path, monkeypatch,
+                                                                                         capsys):
+    import huggingface_hub
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("the dry run must not touch the network")
+
+    monkeypatch.setattr(huggingface_hub, "HfApi", forbidden)
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", forbidden)
+    folder, _ = _stock_repo(tmp_path)
+    tool = _upload_tool()
+    out = tmp_path / "stage"
+    args = ["--encoder", str(folder / "encoder.pt"), "--transform", str(folder / "transform.json"),
+            "--scales", str(folder / "scales.json"), "--config", str(folder / "arch.json"),
+            "--stains", "dna,gfp", "--out", str(out), "--repo", "someone/spacrem-stock"]
+    assert tool.main(args) == 0
+    printed = capsys.readouterr().out
+    assert "dry run: nothing was uploaded" in printed
+    staged = sorted(p.name for p in out.iterdir())
+    assert staged == sorted(["encoder.pt", "arch.json", "transform.json", "scales.json", "LICENSE",
+                             "LICENSE-BSD-3-Clause", "README.md", "SHA256SUMS", "manifest.json"])
+    assert (out / "LICENSE").read_bytes() == open(os.path.join(ROOT, "LICENSE"), "rb").read()
+    manifest = json.loads((out / "manifest.json").read_text())
+    for name, digest in manifest["files"].items():
+        assert _sha(out / name) == digest and f"{digest}  {name}" in (out / "SHA256SUMS").read_text()
+    card = (out / "README.md").read_text()
+    assert manifest["files"]["encoder.pt"] in card and "someone/spacrem-stock" in card and "$" not in card
+    assert "label-free PT" in card and "1167f" in card and "dna, gfp" in card
+    assert f"SPACREM_STOCK_SHA256: Optional[str] = {manifest['files']['encoder.pt']!r}" in printed
+    assert "SPACREM_STOCK_REVISION: Optional[str] = '<the commit --push prints>'" in printed
+    with pytest.raises(SystemExit):
+        tool.main(args)
+    with pytest.raises(SystemExit):
+        tool.main(args[:-2] + ["--push", "--out", str(tmp_path / "other")])
+    with pytest.raises(SystemExit):
+        tool.main(args + ["--unknown"])

@@ -50,8 +50,8 @@ def _cells(seed=3, per_well=4000):
     return cells, latent, first_half, rng
 
 
-def _store(root, *, planted, seed=3):
-    """A store with ``cells`` (S: signal of complexes 0-4) and ``embedding_dinov3`` (E)."""
+def _store(root, *, planted, seed=3, drop_rows=0):
+    """A store with ``cells`` (S: signal of complexes 0-4) and ``embedding_dinov3`` (E, ``drop_rows`` cells short)."""
     cells, latent, first_half, rng = _cells(seed)
     s_signal = latent * first_half[:, None]
     s_load = rng.standard_normal((6, len(S_COLUMNS)))
@@ -70,7 +70,7 @@ def _store(root, *, planted, seed=3):
     spec = E.embedder_spec(choice)
     result = EmbeddingResult(values=values.astype(np.float32), columns=tuple(f"emb_{i}" for i in range(16)),
                              spec=spec, n_channels=1, per_channel_dims=16)
-    order = rng.permutation(len(cells))
+    order = rng.permutation(len(cells))[drop_rows:]
     keys = cells[["plate", "well", "site", "label"]].iloc[order].reset_index(drop=True)
     shuffled = EmbeddingResult(values=result.values[order], columns=result.columns, spec=spec,
                                n_channels=1, per_channel_dims=16)
@@ -341,3 +341,25 @@ def test_the_measure_step_calls_embed_project_only_when_an_embedder_is_chosen(tm
     assert "could not run" in capsys.readouterr().out
     monkeypatch.setattr(measure, "_measurements_exist", lambda db: False)
     assert measure._run_embedder_step({"embedder": "dinov3"}, str(db)) is None and len(calls) == 1
+
+
+def test_the_evaluation_passes_the_cell_list_and_the_missing_row_rule_to_every_arm(tmp_path):
+    project, choice, cells = _store(tmp_path, planted=True, drop_rows=5)[:3]
+    with pytest.raises(ValueError, match="no row for 5 of the cells"):
+        E.evaluate_s_plus_e(project, choice, pairs=PAIRS, memory_gb=1.0, scratch_dir=str(tmp_path / "r"),
+                            n_boot=50, features=S_COLUMNS)
+    found = E.evaluate_s_plus_e(project, choice, pairs=PAIRS, memory_gb=1.0, scratch_dir=str(tmp_path / "d"),
+                                n_boot=50, features=S_COLUMNS, on_missing_rows="drop_and_report")
+    provenance = found["provenance"]
+    assert provenance["on_missing_rows"] == "drop_and_report" and provenance["selection"] == "store"
+    assert {arm: m["dropped"] for arm, m in provenance["missing_rows"].items()} == {"S": 5, "E": 5, "S+E": 5}
+    assert len({arm["cells"] for arm in found["arms"].values()}) == 1
+    assert found["arms"]["S"]["cells"] == len(cells) - 5
+    listed = cells[["plate", "well", "site", "label"]].iloc[:6000]
+    opened = oep.open_embedding_source(oep.store_table_source(str(project), E.embedding_table("dinov3")))
+    present = pd.MultiIndex.from_frame(opened["keys"])
+    listed = listed[pd.MultiIndex.from_frame(listed.astype(str)).isin(present)]
+    chosen = E.evaluate_s_plus_e(project, choice, pairs=PAIRS, memory_gb=1.0, scratch_dir=str(tmp_path / "c"),
+                                 n_boot=50, features=S_COLUMNS, cells=listed)
+    assert chosen["provenance"]["selection"] == "cell_list"
+    assert {arm["cells"] for arm in chosen["arms"].values()} == {len(listed)}

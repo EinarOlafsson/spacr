@@ -1780,6 +1780,7 @@ API_ENTRIES = (
     ('spacr.embedder.provenance_record', 'The record stored with an embedding table: how every vector in it was made.'),
     ('spacr.embedder.read_embedding_record', "The provenance record of an embedder's table, or ``None`` when none is written."),
     ('spacr.embedder.run_embedding_step', 'The embedding step of an OPS or Measure run: :func:`embed_project` when an embedder is chosen.'),
+    ('spacr.embedder.spacrem_stock_files', 'The stock spaCRem encoder and its side files, fetched at the pinned revision and checked.'),
     ('spacr.embedder.verify_embeddings', "Embed ``crops`` with spaCR's path and compare them with a reference matrix."),
     ('spacr.embedder.weights_record', 'Where the weights come from, their SHA-256 and their licence, without loading them.'),
     ('spacr.embedder.write_embedding_table', 'Write embeddings as the store table ``embedding_<embedder>`` with their provenance.'),
