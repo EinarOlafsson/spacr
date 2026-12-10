@@ -15,7 +15,6 @@ scaled to the same total variance (:func:`spacr.ops_tvn.block_scaling_weights`).
 from __future__ import annotations
 
 import os
-import resource
 import shutil
 import tempfile
 from functools import partial
@@ -775,7 +774,9 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
     guides, genes = ops_tvn.profiled_counts(guides, genes,
                                             pd.concat(excluded, ignore_index=True) if excluded else None)
     made.pop("kept_cells", None)
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024 ** 2
+    from .ops_engine import _peak_rss_gb
+
+    peak = _peak_rss_gb()
     info = {**made, "recipe": resolved_recipe, "tvn_whiten_epsilon": epsilon, "cell_state": cell_state,
             "features": len(measured), "memory_gb": memory_gb, "peak_rss_gb": round(peak, 3),
             "embedding": {"kind": opened["kind"], "path": opened["path"], "dims": int(opened["dims"]),

@@ -2,13 +2,13 @@
 
 spaCR can turn each cell crop into a vector with four embedders:
 
-  ``spacrem``    spaCR's own channel ViT encoder (item 1194 checkpoints).
-  ``subcell``    SubCell (CZI / Lundberg lab), MIT licence (item 560).
-  ``cell_dino``  Cell-DINO (Meta FAIR), weights under the FAIR non-commercial
-                 research licence: only a local file the user obtained, with its
-                 SHA-256 digest, is used; nothing is downloaded.
-  ``dinov3``     DINOv3 (Meta), DINOv3 License, loaded into timm from the
-                 ungated ``timm/`` Hugging Face copies after a one-time notice.
+- ``spacrem``: spaCR's own channel ViT encoder (item 1194 checkpoints).
+- ``subcell``: SubCell (CZI / Lundberg lab), MIT licence (item 560).
+- ``cell_dino``: Cell-DINO (Meta FAIR), weights under the FAIR non-commercial
+  research licence; only a local file the user obtained, with its SHA-256
+  digest, is used, and nothing is downloaded.
+- ``dinov3``: DINOv3 (Meta), DINOv3 License, loaded into timm from the
+  ungated ``timm/`` Hugging Face copies after a one-time notice.
 
 This module is thin on purpose. An :class:`EmbedderChoice` names the embedder,
 its variant, its weights and the crop channels in model order;
