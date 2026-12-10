@@ -2902,7 +2902,7 @@ def guide_agreement(guides: pd.DataFrame, pcs: Sequence[str], control_prefix: st
     """
     genes = guides["gene"].astype(str)
     rows = guides[pcs].to_numpy(np.float64)
-    usable = (~genes.str.lower().str.startswith((str(control_prefix).lower(), "ntpseudo"))).to_numpy()
+    usable = (~genes.str.lower().str.startswith((str(control_prefix).lower(), "ntpseudo"))).to_numpy(copy=True)
     usable &= np.isfinite(rows).all(axis=1) & (np.linalg.norm(rows, axis=1) > 0)
     counts = genes[usable].value_counts()
     chosen = counts.index[counts >= 2].to_numpy()
@@ -3249,7 +3249,7 @@ def _profile_embedding_streamed(values: Sequence[Any], metas: List[pd.DataFrame]
 
         def scaled(i: int, rows) -> np.ndarray:
             """Rows ``rows`` of well ``i``, centred and scaled as ``_centerscale_by_batch`` writes them."""
-            x = np.asarray(values[i][rows])
+            x = np.array(values[i][rows])
             batches, mean, sd = stats[i]
             here = batches[rows]
             for batch in pd.unique(here):

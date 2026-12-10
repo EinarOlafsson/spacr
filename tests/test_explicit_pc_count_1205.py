@@ -15,6 +15,7 @@
 """
 from __future__ import annotations
 
+import contextlib
 import inspect
 
 import numpy as np
@@ -169,6 +170,45 @@ def test_guide_agreement_is_one_for_identical_siblings_and_near_chance_for_noise
     assert abs(T.guide_agreement(noise, [f"PC_{j}" for j in range(6)]) - 0.5) < 0.1
     controls = planted.assign(gene="nontargeting_1")
     assert np.isnan(T.guide_agreement(controls, [f"PC_{j}" for j in range(6)]))
+
+
+def _pandas_copy_on_write():
+    """pandas 3 copy-on-write on pandas 2, where it is the opt-in ``mode.copy_on_write``.
+
+    Under it ``Series.to_numpy()`` is a read-only view; CI (pandas 3.1.2)
+    failed the grid tests on an in-place ``&=`` into one while the
+    workstation (pandas 2.3.3) passed them.
+    """
+    if int(pd.__version__.split(".")[0]) >= 3:
+        return contextlib.nullcontext()
+    return pd.option_context("mode.copy_on_write", True)
+
+
+def test_guide_agreement_does_not_write_into_a_read_only_pandas_view():
+    rng = np.random.default_rng(1)
+    pcs = [f"PC_{j}" for j in range(4)]
+    guides = pd.DataFrame(np.repeat(rng.normal(size=(10, 4)), 2, axis=0), columns=pcs)
+    guides["gene"] = np.repeat([f"G{i}" for i in range(10)], 2)
+    with _pandas_copy_on_write():
+        assert not guides["gene"].str.startswith("x").to_numpy().flags.writeable
+        assert T.guide_agreement(guides, pcs) == 1.0
+
+
+@pytest.mark.parametrize("pca", RECIPES)
+@pytest.mark.parametrize("out_of_core", [False, True])
+def test_the_grid_leaves_read_only_cell_values_untouched(pca, out_of_core, tmp_path):
+    values, metas, controls = _data()
+    for x in values:
+        x.setflags(write=False)
+    before = [x.copy() for x in values]
+    recipe = T.profile_recipe({"pca": pca, "agg": "gene_trim", "tvn": "brieflow"})
+    with _pandas_copy_on_write():
+        _genes, _guides, info = T.cells_to_profiles(
+            values, metas, recipe, whiten_epsilon=0.0, control_guides=controls, out_of_core=out_of_core,
+            pca_components=[3, 6], scratch_dir=str(tmp_path) if out_of_core else None)
+    assert info["pca"]["mode"] == "grid"
+    for x, old in zip(values, before):
+        np.testing.assert_array_equal(x, old)
 
 
 def test_both_phases_pass_the_setting_and_the_legacy_engine_refuses_it(tmp_path):

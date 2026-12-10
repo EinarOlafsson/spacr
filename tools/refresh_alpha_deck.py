@@ -82,7 +82,7 @@ GROUPS = (
     )),
     ("Cells and machine\nlearning", (
         ("Embeddings: foundation models, DINO pretraining, similarity search",
-         (560, 561, 565)),
+         (560, 561, 565, 1204)),
         ("Well labels to responding cells, anomalies vs controls", (562, 563)),
         ("Blind scoring and point counts, label checks from cross-channel ground truth",
          (544, 470)),
@@ -104,7 +104,7 @@ GROUPS = (
          (936, 940, 915)),
         ("Phenotype store and crops, two acquisitions, yield funnel", (871, 947, 875)),
         ("Runs resume, run chosen sites, skip missing fields, add controls, count cells once",
-         (872, 874, 977, 1181)),
+         (872, 874, 977, 1181, 1209)),
         ("Flat-field map per channel, from pixels, nuclei or cells", (912, 1006)),
         ("Merge routes: tile pattern, well mosaic, automatic fallback", (962,)),
         ("Pathogen and organelle objects per cell, carried into gene profiles", (970,)),

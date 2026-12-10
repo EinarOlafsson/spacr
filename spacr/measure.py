@@ -5961,7 +5961,7 @@ def _weighted_hu_reasons(labels, image):
         for name, holds in _hu_degenerate_criteria(
                 broken, mu00, moments, hu).items():
             reason[holds] = name
-        out[f'channel_{c}_weighted_hu_reason'] = reason
+        out[f'channel_{c}_weighted_hu_reason'] = pd.Series(reason, dtype=object)
     return pd.DataFrame(out)
 
 
@@ -11405,7 +11405,7 @@ def _field_centred_dna_phases(content, *, groups, fields=None, mitotic=None,
             fits[name]["diagnostics"] = diagnostics
     frame = pd.DataFrame({
         'field_offset_log2': offsets, 'dna_content_centred': centred,
-        'phase': phases, 'confidence': confidence,
+        'phase': pd.Series(phases, dtype=object), 'confidence': confidence,
         'posterior_G1': posterior[:, 0], 'posterior_S': posterior[:, 1],
         'posterior_G2': posterior[:, 2]})
     return frame, fits

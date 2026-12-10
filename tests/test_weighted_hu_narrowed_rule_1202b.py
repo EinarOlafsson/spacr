@@ -21,6 +21,7 @@ import pandas as pd
 import pytest
 
 from spacr import measure as M
+from tests.test_weighted_hu_degenerate_objects_1202 import _pandas_three_strings
 
 
 @pytest.fixture(autouse=True)
@@ -116,6 +117,9 @@ def test_the_absurd_case_is_nan_with_the_flag():
     np.testing.assert_array_equal(table.loc[0, HU].to_numpy(float), old[0])
     reasons = M._weighted_hu_reasons(labels, image[..., None])
     assert reasons[REASON].tolist() == [None, "beyond_float32"]
+    with _pandas_three_strings():
+        reasons = M._weighted_hu_reasons(labels, image[..., None])
+        assert reasons[REASON].tolist() == [None, "beyond_float32"]
 
 
 def test_the_flag_is_true_exactly_where_the_values_are_nan():

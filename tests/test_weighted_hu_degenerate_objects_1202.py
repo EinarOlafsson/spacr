@@ -14,6 +14,8 @@ before it.
 """
 from __future__ import annotations
 
+import contextlib
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -125,6 +127,28 @@ def test_the_reason_of_each_degenerate_object():
     assert reasons["channel_0_weighted_hu_reason"].to_dict() == {
         1: None, 2: "net_weight_not_positive", 3: None, 4: "beyond_float32",
         5: None, 6: "weight_not_finite"}
+
+
+def _pandas_three_strings():
+    """pandas 3 string inference on pandas 2, where it is the opt-in ``future.infer_string``.
+
+    pandas 3 reads an object array of strings and None as its ``str`` dtype
+    and turns the None into NaN; CI (pandas 3.1.2) failed the test above that
+    way while the workstation (pandas 2.3.3) passed it.
+    """
+    if int(pd.__version__.split(".")[0]) >= 3:
+        return contextlib.nullcontext()
+    return pd.option_context("future.infer_string", True)
+
+
+def test_a_kept_object_has_the_reason_none_under_pandas_three_strings():
+    labels, image = _degenerate_field()
+    with _pandas_three_strings():
+        reasons = M._weighted_hu_reasons(labels, image).set_index("label")
+        column = reasons["channel_0_weighted_hu_reason"]
+        assert column.dtype == object
+        assert [column.loc[label] for label in (1, 3, 5)] == [None, None, None]
+        assert column.loc[4] == "beyond_float32"
 
 
 def test_mass_displacement_is_nan_only_where_the_centre_is_undefined():
