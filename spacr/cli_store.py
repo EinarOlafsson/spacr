@@ -135,10 +135,11 @@ def build_parser() -> argparse.ArgumentParser:
     repair.add_argument("--repo", default=None,
                         help="the git checkout holding that commit; the one "
                              "spaCR runs from by default")
-    repair.add_argument("--tolerance", type=float, default=1e-4,
+    repair.add_argument("--tolerance", type=float, default=0.0,
                         help="the relative difference allowed between a new "
                              "value and the stored one in the cell's other "
-                             "columns (default 1e-4)")
+                             "columns; 0 (the default) asks the new value, "
+                             "cast to the column's stored type, to equal it")
     repair.add_argument("--well", action="append", default=[],
                         help="scan and repair only this well, e.g. B3 "
                              "(repeatable); leaves wells still being "
@@ -289,7 +290,7 @@ def _run_other(args) -> int:
 
 
 def _repair_inf_report(args, result) -> int:
-    """Print what ``spacr-store repair-inf`` found and did; 1 when the store-diff found another change or the dry run's measure check failed."""
+    """Print what ``spacr-store repair-inf`` found and did; 1 when the store-diff found another change, the dry run's measure check failed or a field was refused."""
 
     def total(counts):
         """The inf values of :func:`spacr.store_inf_repair.inf_counts`."""
@@ -347,18 +348,49 @@ def _repair_inf_report(args, result) -> int:
                          f"values (measured in {check['folder']})")
         else:
             lines.append(f"MEASURE CHECK FAILED {where}: {check['why']}")
+        if check.get("first"):
+            lines += _mismatch_lines("MEASURE CHECK", check["first"])
         for cell in check["left"]:
             lines.append(f"MEASURE CHECK LEFT {cell['table']} label "
                          f"{cell['label']}: {cell['why']}")
+        if check.get("rescued"):
+            lines.append(f"MEASURE CHECK {where}: {check['rescued']} rescued "
+                         "cell(s) of this site not checked (a field of their own)")
+    for entry in result.get("refused_fields", []):
+        lines.append(f"REFUSED {entry['plate']}/{entry['well']} "
+                     f"{'rescue ' if entry['rescued'] else ''}field "
+                     f"{entry['site']}: {entry['reproduced']} of "
+                     f"{entry['cells']} cell(s) reproduce; nothing in this "
+                     "field was patched")
+        lines += _mismatch_lines("REFUSED", entry)
     verb = "would measure" if result["dry_run"] else "measured"
     lines.append(f"{total(result['inf_before'])} inf value(s) in "
                  f"{result['cells']} cell(s); {verb} {result['fields']} "
                  f"field(s); patched {len(result['patched'])} cell(s); "
                  f"{total(result['inf_after'])} inf value(s) left")
     _emit(args, result, lines)
-    if check and not check["ok"]:
+    if (check and not check["ok"]) or result.get("refused_fields"):
         return 1
     return 0 if not diff or diff["ok"] else 1
+
+
+def _mismatch_lines(head: str, entry) -> list:
+    """The lines naming each column a refused field's first mismatching cell differs in.
+
+    :param head: the line prefix (``REFUSED`` or ``MEASURE CHECK``).
+    :param entry: a refused field of :func:`spacr.store_inf_repair.repair_inf`.
+    :returns: one line for the cell, then one per differing column with the
+        stored and measured values, their absolute difference and the
+        largest absolute difference of that column in the field.
+    """
+    lines = [f"{head} first mismatch: {entry['table']} label {entry['label']}"
+             f" ({entry['why'] or 'not in the new measurement'})"]
+    for found in entry["diffs"]:
+        lines.append(f"  {found['column']}: stored {found['stored']!r}, "
+                     f"measured {found['measured']!r}, |diff| "
+                     f"{found['diff']:.6g} (max |diff| in the field "
+                     f"{entry['max_diff'].get(found['column'], found['diff']):.6g})")
+    return lines
 
 
 def _compare_report(args, result) -> int:

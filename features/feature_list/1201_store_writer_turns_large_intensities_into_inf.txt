@@ -248,3 +248,39 @@ PLATES A/B/C  stay on frozen f914cb63a6 and get (c) afterwards, one pass per pla
        MEASURE CHECK <plate>/<well> field <n>: k of m cell(s) reproduce; exit 0)
     spacr-store repair-inf <plate run>/measurements --code-sha f914cb63a6
       (expect: store-diff: only the patched cells and widened columns changed)
+
+1201e  STRICT REPRODUCTION: A FIELD IS PATCHED WHOLE OR NOT AT ALL (P1, built 2026-12-10 on
+  branch ws-1201e; not pushed)
+  Master: the 1201d dry-run gate "k of m reproduce, k >= 1" was too weak.
+  Tolerance (store_inf_repair._reproduces): the new value is CAST TO THE COLUMN'S STORED
+  DTYPE (float16 / float32 / float64, as the part's schema holds it) and must EQUAL the
+  stored finite value. Same code + same pixels + same cast gives the same float, so this
+  is the honest test; it holds on the HEAD synthetic stores (1201, 1201c) and through the
+  real old commit cab0c7676b (1201d). --tolerance (default now 0) > 0 instead allows
+  |cast - stored| <= tolerance * |stored|. Stored inf/NaN columns are not compared.
+  Per field (plate, well, site, rescued), store_inf_repair._check_and_plan:
+    every inf cell of the field must reproduce ALL its finite stored columns; a cell that
+    does not, or is missing from the new measurement, REFUSES THE WHOLE FIELD: none of its
+    cells is patched (LEFT, the mismatching ones with their diffs, the others "its field
+    is refused: label L of table T does not reproduce"). A field not measured at all (the
+    1201d left.json reason, e.g. no seam rescue) leaves its cells with that reason and is
+    not a refusal. report["refused_fields"]: plate, well, site, rescued, cells,
+    reproduced, table and label of the first mismatching cell, why, diffs ({column,
+    stored, measured, diff}) and max_diff (column -> largest |diff| in the field).
+  Dry run (measure_check): ok only when k == m over the checked field's cells (a
+  non-rescued field first; rescued cells of the same site are their own field, counted
+  in `rescued`, reported "not checked"). CLI on failure:
+    MEASURE CHECK FAILED <plate>/<well> field <n>: k of m cell(s) reproduce ...
+    MEASURE CHECK first mismatch: <table> label <L> (...)
+      <column>: stored <x>, measured <y>, |diff| <d> (max |diff| in the field <M>)
+  exit 1.
+  Apply: REFUSED <plate>/<well> field <n>: k of m cell(s) reproduce; nothing in this field
+  was patched, the same first-mismatch lines, other fields patched, exit 1.
+  Tests: tests/test_store_repair_inf_strict_fields_1201e.py on the 1201c two-field store
+  (unperturbed: dry run k == m; one cell_gfp_mean_intensity of an inf cell of the first
+  field x1.5: dry run exit 1 naming that column with stored/measured/|diff|, store bytes
+  unchanged; apply refuses that field, every cell of it unchanged, the other field patched
+  to the measured values, CLI exit 1 with REFUSED). The 1201 fixture no longer perturbs
+  row 1 (its single field would now be refused whole): the 1201 and 1201d repairs now
+  patch every cell (inf after = none); the 1201 plan unit test checks a missing cell
+  refuses its field.

@@ -31,10 +31,13 @@ values in place:
    and a helper added after it (``ENGINE_HELPERS``) is replaced by the
    path its phase took before the helper existed (item 1201d). A
    rescued cell whose commit has no seam rescue is left, with why;
-5. a cell is patched only when the new measurement reproduces the values
-   the store holds for that cell in its finite columns (within
-   ``tolerance``), and only its infinite values are replaced; a cell whose
-   images give inf again stays as it is;
+5. a field is patched whole or not at all: every inf cell of it must
+   reproduce the values the store holds in ALL its finite columns, the
+   new value cast to the column's stored dtype EQUAL to the stored one
+   (or within a relative ``tolerance`` when one is given); one cell that
+   does not refuses the field, with the columns it differs in (item
+   1201e). Only infinite values are replaced; a cell whose images give
+   inf again stays as it is;
 6. the parts are rewritten in one register transaction
    (:func:`spacr.store.patch_values`), a float16 column first widened to
    float32 for the whole table when a new value does not fit it;
@@ -47,7 +50,7 @@ Running it again finds no inf it can repair and changes nothing.
 A dry run writes nothing to the store, but it does measure one field:
 the first field holding inf cells (a field of cells that were not
 rescued first) is measured again by the commit in the work folder, and
-the new values are checked against the stored finite columns, so a
+every one of its cells must reproduce all its stored finite columns, so a
 commit that cannot measure the store is found before a repair is
 applied (``measure_check`` in the report, item 1201d).
 """
@@ -838,14 +841,102 @@ def _stored_rows(path: str, rows: Sequence[int], columns: Sequence[str]):
     return pa.concat_tables(pieces) if pieces else None
 
 
-def _check_and_plan(cells, measured, project: str, tolerance: float):
-    """Which inf values to replace, after checking each cell's new measurement against the store.
+def _reproduces(stored: float, value: float, kind: np.dtype,
+                tolerance: float) -> Tuple[bool, float, float]:
+    """Whether a new value reproduces a stored finite one, at the stored dtype.
+
+    The new value is cast to the column's stored dtype first (a float16
+    column holds about 3 significant digits, float32 about 7), and then:
+    with ``tolerance`` 0 (the default) the two must be EQUAL, the honest
+    test, since the same code on the same pixels gives the same float
+    after the same cast; with ``tolerance`` above 0, ``|cast - stored|``
+    may be at most ``tolerance * |stored|``.
+
+    :param stored: the stored finite value.
+    :param value: the new measurement.
+    :param kind: the column's stored dtype.
+    :param tolerance: the relative difference allowed; 0 for equality.
+    :returns: ``(reproduced, cast, |cast - stored|)``.
+    """
+    with np.errstate(over="ignore", invalid="ignore"):
+        cast = float(np.asarray(value, dtype=kind))
+        diff = abs(cast - stored)
+    if tolerance > 0:
+        return bool(diff <= tolerance * abs(stored)), cast, diff
+    return bool(cast == stored), cast, diff
+
+
+def _cell_verdict(cell, table, stored, index: int, schema, floats,
+                  tolerance: float) -> Dict[str, Any]:
+    """One inf cell's check against its field's new measurement.
+
+    :param cell: the cell (:func:`_targets`).
+    :param table: its field's new table, or the text saying why the field
+        was not measured.
+    :param stored: the part's stored rows of the inf cells.
+    :param index: the cell's row among ``stored``.
+    :param schema: the part's schema.
+    :param floats: the part's floating columns.
+    :param tolerance: see :func:`_reproduces`.
+    :returns: ``{"ok", "why", "new", "diffs", "checked"}`` (and
+        ``"unmeasured": True`` for a field not measured): ``diffs`` lists
+        every finite stored column the new value does not reproduce, each
+        ``{"column", "stored", "measured", "diff"}``; ``checked`` maps each
+        compared column to its ``|diff|``.
+    """
+    if isinstance(table, str):
+        return {"ok": False, "unmeasured": True, "why": f"not measured again: {table}",
+                "new": None, "diffs": [], "checked": {}}
+    hit = (None if table is None else
+           table[table["label"].astype(int) == cell["label"]])
+    if hit is None or not len(hit):
+        return {"ok": False, "why": "the cell was not found in its field's "
+                                    "new measurement",
+                "new": None, "diffs": [], "checked": {}}
+    new = hit.iloc[0]
+    diffs, checked = [], {}
+    for name in [n for n in floats if n in hit.columns]:
+        old = stored.column(name)[index].as_py()
+        if old is None or not np.isfinite(old):
+            continue
+        kind = np.dtype(schema.field(name).type.to_pandas_dtype())
+        same, cast, diff = _reproduces(old, float(new[name]), kind, tolerance)
+        checked[name] = diff
+        if not same:
+            diffs.append({"column": name, "stored": old, "measured": cast,
+                          "diff": diff})
+    why = (f"the new measurement differs from the stored value in "
+           f"{len(diffs)} of {len(checked)} columns (first: "
+           f"{diffs[0]['column']})" if diffs else "")
+    return {"ok": not diffs, "why": why, "new": new, "diffs": diffs,
+            "checked": checked}
+
+
+def _check_and_plan(cells, measured, project: str, tolerance: float = 0.0,
+                    refused_fields: Optional[List[Dict[str, Any]]] = None):
+    """Which inf values to replace, after checking each field's new measurement against the store.
+
+    A field is patched whole or not at all (item 1201e): every inf cell of
+    the field must reproduce ALL of its finite stored columns
+    (:func:`_reproduces` at the column's stored dtype). One cell that does
+    not, or is missing from the new measurement, refuses the whole field:
+    none of its cells is patched, each is left with why, and the field is
+    added to ``refused_fields`` with the columns its first mismatching cell
+    differs in. A field that was not measured (a text in ``measured``)
+    leaves its cells with that reason and is not a refusal.
 
     :param cells: the inf cells of :func:`_targets`.
     :param measured: :func:`_measure`'s field tables; a field mapped to a
         text was not measured, and its cells are left with that reason.
     :param project: the store folder.
-    :param tolerance: the relative difference allowed in finite columns.
+    :param tolerance: see :func:`_reproduces`; 0 asks for equality after
+        the cast to the stored dtype.
+    :param refused_fields: filled, when given, with one record per refused
+        field: ``plate``, ``well``, ``site``, ``rescued``, ``cells`` (the
+        inf cells checked), ``reproduced``, ``table`` and ``label`` of the
+        first mismatching cell, ``why``, ``diffs`` (its differing columns,
+        ``{"column", "stored", "measured", "diff"}``) and ``max_diff``
+        (``column -> largest |diff|`` over the field's cells).
     :returns: ``(patches, widen, patched, unreproduced, still_inf)``:
         ``patches`` is part -> ``{column: (rows, values)}``; ``widen`` table
         -> ``{column: "float32"}`` for a float16 column a new value does
@@ -855,9 +946,7 @@ def _check_and_plan(cells, measured, project: str, tolerance: float):
     import pyarrow as pa
     import pyarrow.parquet as pq
 
-    patches: Dict[str, Dict[str, tuple]] = {}
-    widen: Dict[str, Dict[str, str]] = {}
-    patched, unreproduced, still_inf = [], [], []
+    verdicts: List[Tuple[Dict[str, Any], Dict[str, Any], Any]] = []
     by_part: Dict[str, List[Dict[str, Any]]] = {}
     for cell in cells:
         by_part.setdefault(cell["path"], []).append(cell)
@@ -870,56 +959,70 @@ def _check_and_plan(cells, measured, project: str, tolerance: float):
         for cell in mine:
             table = measured.get((cell["plate"], cell["well"], cell["site"],
                                   cell["rescued"]))
-            if isinstance(table, str):
-                unreproduced.append({**cell, "why": f"not measured again: "
-                                                    f"{table}"})
-                continue
-            hit = (None if table is None else
-                   table[table["label"].astype(int) == cell["label"]])
-            if hit is None or not len(hit):
-                unreproduced.append({**cell, "why": "the cell was not found "
-                                                    "in its field's new measurement"})
-                continue
-            new = hit.iloc[0]
-            index = order.index(cell["row"])
-            shared = [n for n in floats if n in hit.columns]
-            differ = []
-            for name in shared:
-                old = stored.column(name)[index].as_py()
-                if old is None or not np.isfinite(old):
-                    continue
-                kind = np.dtype(schema.field(name).type.to_pandas_dtype())
-                value = float(new[name])
-                with np.errstate(over="ignore", invalid="ignore"):
-                    cast = float(np.asarray(value, dtype=kind))
-                if not np.isclose(cast, old, rtol=tolerance,
-                                  atol=float(np.finfo(kind).resolution)):
-                    differ.append(name)
-            if differ:
-                unreproduced.append({
-                    **cell, "why": f"the new measurement differs from the "
-                                   f"stored value in {len(differ)} of "
-                                   f"{len(shared)} columns (first: {differ[0]})"})
-                continue
-            values = {n: float(new[n]) for n in cell["columns"] if n in hit.columns}
-            fixed = {n: v for n, v in values.items() if np.isfinite(v)}
-            if len(fixed) < len(cell["columns"]):
-                still_inf.append({**cell, "columns": sorted(
-                    set(cell["columns"]) - set(fixed))})
-            if not fixed:
-                continue
-            for name, value in fixed.items():
-                rows, got = patches.setdefault(rel, {}).setdefault(
-                    name, ([], []))
-                rows.append(cell["row"])
-                got.append(value)
-                kind = np.dtype(schema.field(name).type.to_pandas_dtype())
-                if abs(value) > float(np.finfo(kind).max):
-                    from .store import _float_holding
+            verdicts.append((cell, _cell_verdict(
+                cell, table, stored, order.index(cell["row"]), schema,
+                floats, tolerance), schema))
+    by_field: Dict[tuple, List[Tuple[Dict[str, Any], Dict[str, Any]]]] = {}
+    for cell, verdict, _schema in verdicts:
+        by_field.setdefault((cell["plate"], cell["well"], cell["site"],
+                             cell["rescued"]), []).append((cell, verdict))
+    refused: Dict[tuple, Dict[str, Any]] = {}
+    for key, members in sorted(by_field.items(), key=lambda k: str(k[0])):
+        bad = [(c, v) for c, v in members
+               if not v["ok"] and not v.get("unmeasured")]
+        if not bad:
+            continue
+        first_cell, first = bad[0]
+        largest: Dict[str, float] = {}
+        for _cell, verdict in members:
+            for name, diff in verdict["checked"].items():
+                if not np.isnan(diff):
+                    largest[name] = max(largest.get(name, 0.0), diff)
+        refused[key] = {
+            "plate": key[0], "well": key[1], "site": key[2],
+            "rescued": key[3], "cells": len(members),
+            "reproduced": sum(1 for _c, v in members if v["ok"]),
+            "table": first_cell["table"], "label": first_cell["label"],
+            "why": first["why"], "diffs": first["diffs"],
+            "max_diff": {d["column"]: largest.get(d["column"], d["diff"])
+                         for d in first["diffs"]}}
+    if refused_fields is not None:
+        refused_fields.extend(refused.values())
+    patches: Dict[str, Dict[str, tuple]] = {}
+    widen: Dict[str, Dict[str, str]] = {}
+    patched, unreproduced, still_inf = [], [], []
+    for cell, verdict, schema in verdicts:
+        key = (cell["plate"], cell["well"], cell["site"], cell["rescued"])
+        if not verdict["ok"]:
+            unreproduced.append({**cell, "why": verdict["why"],
+                                 "diffs": verdict["diffs"]})
+            continue
+        if key in refused:
+            unreproduced.append({**cell, "why": (
+                f"its field is refused: label {refused[key]['label']} of "
+                f"table {refused[key]['table']} does not reproduce"),
+                "diffs": [], "field_refused": True})
+            continue
+        new = verdict["new"]
+        values = {n: float(new[n]) for n in cell["columns"] if n in new.index}
+        fixed = {n: v for n, v in values.items() if np.isfinite(v)}
+        if len(fixed) < len(cell["columns"]):
+            still_inf.append({**cell, "columns": sorted(
+                set(cell["columns"]) - set(fixed))})
+        if not fixed:
+            continue
+        for name, value in fixed.items():
+            rows, got = patches.setdefault(cell["path"], {}).setdefault(
+                name, ([], []))
+            rows.append(cell["row"])
+            got.append(value)
+            kind = np.dtype(schema.field(name).type.to_pandas_dtype())
+            if abs(value) > float(np.finfo(kind).max):
+                from .store import _float_holding
 
-                    widen.setdefault(cell["table"], {})[name] = \
-                        _float_holding(kind.name, abs(value))
-            patched.append({**cell, "columns": sorted(fixed)})
+                widen.setdefault(cell["table"], {})[name] = \
+                    _float_holding(kind.name, abs(value))
+        patched.append({**cell, "columns": sorted(fixed)})
     return patches, widen, patched, unreproduced, still_inf
 
 
@@ -979,6 +1082,9 @@ def _measure_check(fields, cells, runs, found, repo: str, sha: str,
     rescued first, is measured by :func:`_measure` into
     ``<work>/dry_run`` (emptied first) and its cells are checked as the
     repair checks them (:func:`_check_and_plan`); the store is only read.
+    The check passes only when EVERY inf cell of the field reproduces all
+    its finite stored columns (item 1201e); rescued cells of the same
+    site are a field of their own, counted in ``rescued`` and not checked.
 
     :param fields: :func:`_targets`' fields.
     :param cells: :func:`_targets`' cells.
@@ -988,14 +1094,17 @@ def _measure_check(fields, cells, runs, found, repo: str, sha: str,
     :param sha: the commit.
     :param work: the work folder.
     :param project: the store folder.
-    :param tolerance: the relative difference allowed in finite columns.
+    :param tolerance: see :func:`_reproduces`.
     :param keep_code: keep the commit's worktree afterwards.
-    :returns: ``ok``, ``why`` (when not ok), ``field`` (``plate``,
-        ``well``, ``site``, ``rescued``), ``cells``, ``reproduced`` (the
-        cells whose finite columns the new measurement gives within
-        ``tolerance``), ``left`` (the others, each with ``why``),
-        ``missing`` (the ``ENGINE_HELPERS`` the commit lacks) and
-        ``folder``.
+    :returns: ``ok`` (every cell reproduced), ``why`` (when not ok),
+        ``field`` (``plate``, ``well``, ``site``, ``rescued``), ``cells``,
+        ``reproduced`` (the cells whose finite columns the new measurement
+        reproduces), ``left`` (the others, each with ``why`` and
+        ``diffs``), ``first`` (the refusal record of
+        :func:`_check_and_plan` with the first mismatching cell's columns,
+        or None), ``rescued`` (the rescued cells of the same site, not
+        checked), ``missing`` (the ``ENGINE_HELPERS`` the commit lacks)
+        and ``folder``.
     """
     from .store import StoreError
 
@@ -1003,9 +1112,13 @@ def _measure_check(fields, cells, runs, found, repo: str, sha: str,
                                      int(k[2])))
     mine = [c for c in cells if (c["plate"], c["well"], c["site"],
                                  c["rescued"]) == key]
+    rescued = 0 if key[3] else sum(
+        1 for c in cells if c["rescued"]
+        and (c["plate"], c["well"], c["site"]) == key[:3])
     folder = os.path.join(work, "dry_run")
     check: Dict[str, Any] = {
         "ok": False, "why": "", "cells": len(mine), "reproduced": 0,
+        "rescued": rescued, "first": None,
         "left": [], "missing": [], "folder": folder,
         "field": {"plate": key[0], "well": key[1], "site": int(key[2]),
                   "rescued": bool(key[3])}}
@@ -1023,20 +1136,24 @@ def _measure_check(fields, cells, runs, found, repo: str, sha: str,
     except StoreError as error:
         check["why"] = str(error)
         return check
-    unreproduced = _check_and_plan(mine, measured, project, tolerance)[3]
-    check["left"] = unreproduced
-    check["reproduced"] = len(mine) - len(unreproduced)
-    check["ok"] = check["reproduced"] > 0
+    refused: List[Dict[str, Any]] = []
+    unreproduced = _check_and_plan(mine, measured, project, tolerance,
+                                   refused_fields=refused)[3]
+    own = [c for c in unreproduced if not c.get("field_refused")]
+    check["left"] = own
+    check["reproduced"] = len(mine) - len(own)
+    check["ok"] = not own
+    if refused:
+        check["first"] = refused[0]
     if not check["ok"]:
-        check["why"] = ("no cell of the field reproduces its stored values"
-                        + (f" ({unreproduced[0]['why']})" if unreproduced
-                           else ""))
+        check["why"] = (f"{check['reproduced']} of {len(mine)} cell(s) "
+                        f"reproduce their stored values; first: {own[0]['why']}")
     return check
 
 
 def repair_inf(store_path, *, dry_run: bool = False,
                code_sha: Optional[str] = None, work: Optional[str] = None,
-               repo: Optional[str] = None, tolerance: float = 1e-4,
+               repo: Optional[str] = None, tolerance: float = 0.0,
                keep_code: bool = False,
                wells: Sequence[str] = ()) -> Dict[str, Any]:
     """Measure again the cells a store holds as inf and patch them in place (item 1201).
@@ -1057,8 +1174,9 @@ def repair_inf(store_path, *, dry_run: bool = False,
         it stopped.
     :param repo: the git checkout holding the commit; the one spaCR runs
         from by default.
-    :param tolerance: the relative difference allowed between a new value
-        and the stored one in a cell's finite columns.
+    :param tolerance: 0 (the default) asks each new value, cast to its
+        column's stored dtype, to EQUAL the stored finite value; above 0,
+        the relative difference allowed (:func:`_reproduces`).
     :param keep_code: keep the checkout after the repair.
     :param wells: scan and repair only the parts of these wells (spelled
         ``B3``, as in ``well=B3`` of a part path); every well when empty.
@@ -1067,6 +1185,8 @@ def repair_inf(store_path, *, dry_run: bool = False,
         ``cells``, ``fields``, ``code_sha``, ``code_differs`` (the measure
         files that differ from the current checkout), ``notes``,
         ``patched``, ``unreproduced``, ``still_inf``, ``refused``,
+        ``refused_fields`` (the fields not patched at all because one of
+        their cells did not reproduce, :func:`_check_and_plan`),
         ``layouts`` (``table -> {key layout: parts}``, how each table's
         rows were matched to their cells), ``widened``, ``diff`` (the store-diff summary), ``work`` and
         ``dry_run``, ``pending_conform`` (the columns widened in ``wells``
@@ -1091,7 +1211,8 @@ def repair_inf(store_path, *, dry_run: bool = False,
         "inf_before": inf_counts(found), "inf_after": inf_counts(found),
         "cells": 0, "fields": 0, "code_sha": None, "code_differs": [],
         "notes": [], "patched": [], "unreproduced": [], "still_inf": [],
-        "refused": [], "layouts": {}, "widened": {}, "diff": None,
+        "refused": [], "refused_fields": [], "layouts": {}, "widened": {},
+        "diff": None,
         "pending_conform": []}
     if not found:
         return report
@@ -1126,7 +1247,8 @@ def repair_inf(store_path, *, dry_run: bool = False,
     store.check_parts(project, snapshot)
     try:
         patches, widen, patched, unreproduced, still_inf = _check_and_plan(
-            cells, measured, project, tolerance)
+            cells, measured, project, tolerance,
+            refused_fields=report["refused_fields"])
     except OSError:
         store.check_parts(project, snapshot)
         raise

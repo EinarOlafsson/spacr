@@ -85,7 +85,7 @@ def test_the_dry_run_measures_one_field_and_writes_nothing(planted, tmp_path,
     check = report["measure_check"]
     assert check["ok"], check
     assert check["field"]["rescued"] is False and check["cells"] >= 1
-    assert check["reproduced"] >= 1
+    assert check["reproduced"] == check["cells"] and not check["left"]
     assert sorted(check["missing"]) == sorted(ADDED_BY_1139)
     assert any("predates ops_engine._ph_rescue_files" in n
                for n in report["notes"])
@@ -111,14 +111,14 @@ def test_the_repair_applies_through_the_old_engine(planted, tmp_path):
     assert any("predates ops_engine._ph_rescue_files" in n
                for n in report["notes"])
     assert report["widened"] == {"cell": {MAX: "float32"}}
-    assert report["inf_after"] == {"cell": {MAX: 1, MEAN: 1}}
-    assert [c["row"] for c in report["unreproduced"]] == [1]
+    assert report["inf_after"] == {}
+    assert not report["unreproduced"] and not report["refused_fields"]
     assert report["diff"]["ok"], report["diff"]["violations"]
     now = pq.read_table(os.path.join(project, rel))
-    keep = np.arange(now.num_rows) != 1
-    assert np.array_equal(now.column(MAX).to_numpy()[keep],
-                          original.column(MAX).to_numpy()[keep])
-    assert now.column(MEAN)[0].as_py() == original.column(MEAN)[0].as_py()
+    assert np.array_equal(now.column(MAX).to_numpy(),
+                          original.column(MAX).to_numpy())
+    assert np.array_equal(now.column(MEAN).to_numpy()[:2],
+                          original.column(MEAN).to_numpy()[:2])
 
 
 def _engine_double(seen):

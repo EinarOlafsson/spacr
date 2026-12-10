@@ -3,15 +3,14 @@
 A synthetic OPS well is run end to end with DAPI discs at 65,520, above the
 float16 maximum of 65,504. The overflow is then planted as the old writer
 left it: ``cell_dapi_max_intensity`` rewritten as float16 for the whole
-part (65,520 becomes +inf) and one ``cell_dapi_mean_intensity`` set to
-inf. The store's run stamp is the current commit.
+part (65,520 becomes +inf) and two ``cell_dapi_mean_intensity`` values
+set to inf. The store's run stamp is the current commit.
 
 RATCHET: a dry run counts and writes nothing; a store recording no commit
 is refused naming ``--code-sha``; the repair measures the cells again with
 the stamped commit (a detached worktree, a separate process), widens the
 float16 column to float32 for the whole table, puts back exactly the values
-the run measured, leaves a cell whose other values the new measurement does
-not reproduce as it is, shows in a store-diff that nothing else changed,
+the run measured, shows in a store-diff that nothing else changed,
 reports no inf left, removes its worktree, and changes nothing when run
 again.
 """
@@ -103,13 +102,9 @@ def planted(tmp_path, monkeypatch, models):
         pa.field(MAX, pa.float16()), original.column(MAX).cast(pa.float16()))
     mean = table.column(MEAN).to_numpy().copy()
     mean[0] = np.inf
-    other = table.column(OTHER).to_numpy().copy()
     mean[1] = np.inf
-    other[1] *= 1.5
     table = table.set_column(table.schema.get_field_index(MEAN), MEAN,
                              pa.array(mean, table.schema.field(MEAN).type))
-    table = table.set_column(table.schema.get_field_index(OTHER), OTHER,
-                             pa.array(other, table.schema.field(OTHER).type))
     assert np.isinf(table.column(MAX).to_numpy().astype("float64")).sum() > 2
     _rewrite(project, rel, table)
     _catalog(project, "UPDATE spacr_columns SET stored_type = 'halffloat' "
@@ -127,7 +122,8 @@ def test_a_dry_run_counts_and_writes_nothing(planted, tmp_path):
     assert report["inf_before"]["cell"][MEAN] == 2
     assert report["code_sha"] == _head() and report["fields"] >= 1
     check = report["measure_check"]
-    assert check["ok"] and check["reproduced"] >= 1 and not check["missing"]
+    assert check["ok"] and not check["missing"] and not check["left"]
+    assert check["reproduced"] == check["cells"] >= 1
     assert sorted(os.listdir(work)) == ["dry_run", "job-dry_run.json"]
     assert pq.read_table(os.path.join(project, rel)).equals(table)
 
@@ -146,18 +142,16 @@ def test_the_repair_puts_back_the_measured_values(planted, tmp_path, capsys):
     work = str(tmp_path / "work")
     report = store_inf_repair.repair_inf(project, work=work)
     assert report["widened"] == {"cell": {MAX: "float32"}}
-    assert report["inf_after"] == {"cell": {MAX: 1, MEAN: 1}}
-    assert [c["row"] for c in report["unreproduced"]] == [1]
+    assert report["inf_after"] == {}
+    assert not report["unreproduced"] and not report["refused_fields"]
     assert report["diff"]["ok"], report["diff"]["violations"]
     assert not report["code_differs"]
     now = pq.read_table(os.path.join(project, rel))
     assert now.schema.field(MAX).type == pa.float32()
-    keep = np.arange(now.num_rows) != 1
-    assert np.array_equal(now.column(MAX).to_numpy()[keep],
-                          original.column(MAX).to_numpy()[keep])
-    assert np.isinf(now.column(MAX)[1].as_py())
-    assert now.column(MEAN)[0].as_py() == original.column(MEAN)[0].as_py()
-    assert np.isinf(now.column(MEAN)[1].as_py())
+    assert np.array_equal(now.column(MAX).to_numpy(),
+                          original.column(MAX).to_numpy())
+    assert np.array_equal(now.column(MEAN).to_numpy()[:2],
+                          original.column(MEAN).to_numpy()[:2])
     for part, (table, _p, _w) in store._part_index(project).items():
         if table == "cell":
             assert pq.read_schema(os.path.join(project, part)).field(
@@ -176,7 +170,7 @@ def test_the_repair_puts_back_the_measured_values(planted, tmp_path, capsys):
     assert "patched" in capsys.readouterr().out
     assert main(["store-diff", os.path.join(work, "before"), project]) == 1
     again = store_inf_repair.repair_inf(project, work=work)
-    assert again["inf_before"] == {"cell": {MAX: 1, MEAN: 1}}
+    assert again["inf_before"] == {}
     assert not again["patched"] and again["diff"] is None
     assert pq.read_table(os.path.join(project, rel)).equals(now)
 
@@ -186,18 +180,17 @@ def test_the_command_prints_the_counts(planted, tmp_path, capsys):
     assert store_main(["repair-inf", project, "--work",
                        str(tmp_path / "work"), "--keep-code"]) == 0
     out = capsys.readouterr().out
-    assert f"INF cell {MAX}:" in out and "before, 1 after" in out
+    assert f"INF cell {MAX}:" in out and "before, 0 after" in out
     assert f"WIDEN cell {MAX} -> float32" in out
-    assert "LEFT cell" in out and "store-diff: only the patched" in out
+    assert "LEFT" not in out and "REFUSED" not in out
+    assert "store-diff: only the patched" in out
     code = glob.glob(str(tmp_path / "work" / "code-*"))
     assert code
     subprocess.run(["git", "-C", REPO, "worktree", "remove", "--force",
                     code[0]], capture_output=True)
     capsys.readouterr()
-    assert store_main(["repair-inf", project, "--dry-run"]) == 1
-    out = capsys.readouterr().out
-    assert "MEASURE CHECK FAILED" in out
-    assert "no cell of the field reproduces its stored values" in out
+    assert store_main(["repair-inf", project, "--dry-run"]) == 0
+    assert "MEASURE CHECK" not in capsys.readouterr().out
 
 
 def _small_store(tmp_path, values, kind="float32"):
@@ -221,11 +214,21 @@ def test_the_plan_leaves_cells_the_images_do_not_fix(tmp_path):
     assert list(fields) == [("P", "A1", 0, False)] and not refused
     measured = {("P", "A1", 0, False): pd.DataFrame(
         {"label": [1], "x": [np.inf], "y": [5.0]})}
+    refused = []
     patches, widen, patched, unreproduced, still = \
-        store_inf_repair._check_and_plan(cells, measured, project, 1e-4)
-    assert not patches and not widen and not patched
-    assert [c["label"] for c in still] == [1]
-    assert [c["label"] for c in unreproduced] == [2]
+        store_inf_repair._check_and_plan(cells, measured, project, 0.0,
+                                         refused_fields=refused)
+    assert not patches and not widen and not patched and not still
+    assert [(c["label"], c.get("field_refused", False))
+            for c in unreproduced] == [(1, True), (2, False)]
+    assert [(f["site"], f["label"], f["reproduced"], f["cells"])
+            for f in refused] == [(0, 2, 1, 2)]
+    measured[("P", "A1", 0, False)] = pd.DataFrame(
+        {"label": [1, 2], "x": [np.inf, np.inf], "y": [5.0, 6.0]})
+    _p, _w, patched, unreproduced, still = store_inf_repair._check_and_plan(
+        cells, measured, project)
+    assert not patched and not unreproduced
+    assert [c["label"] for c in still] == [1, 2]
 
 
 def test_a_value_beyond_float32_widens_to_float64(tmp_path):
