@@ -84,3 +84,5 @@ ACCEPTANCE (Home, paper, after landing)
     classifier (96 px, patch 12, CPU); the PT case (encoder.pt + arch=config.json + arch_from=V1
     + transform_from=V1, and config.json alone); size != img, size 'small' and vit_img vs img_size
     conflicts refused; size alone not read as img.
+
+2026-12-09 — HOME ACCEPTANCE PASSED (paper session, nightly 910980bda3, contains 1194c f3ff2b9fda): V1, V1s and PT load through spacr_channel_vit_enc: with the plate-keyed scales.json and the real config.json/transform.json, 20,480 x 768 float32 each; cosine min 1.00000000 and max |diff| 0 against the float32 reference embeddings of the paper session on the same crops; 0 rows below 0.9999.
