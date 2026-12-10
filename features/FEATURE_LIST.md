@@ -12,7 +12,7 @@ Repeated IDs retain their separate full filenames and histories; none were merge
 
 This is a declaration-based navigation list, not a verified unfinished count. Headers can be stale. Conversely, recorded-Done items 641 and 673 contain later Mac follow-ups; item 729 separates native checks from deferred implementation. Read their linked notes before assigning work.
 
-138 records have no recorded complete declaration; 870 have a recorded complete declaration. Neither is a verification result.
+137 records have no recorded complete declaration; 871 have a recorded complete declaration. Neither is a verification result.
 
 | ID | Lifecycle | Item (full filename) | Recorded status |
 |---|---|---|---|
@@ -152,7 +152,6 @@ This is a declaration-based navigation list, not a verified unfinished count. He
 | 1193 | New | [RESIDUAL ENCODER: AN IMAGE MODEL THAT LEARNS ONLY WHAT THE ENGINEERED FEATURES MISS — 1193_residual_encoder.txt](feature_list/1193_residual_encoder.txt) | design card written 2026-12-07, awaiting maintainer sign-off; nothing built, no GPU training. |
 | 1194 | New | [E2 CHANNEL-VIT ENCODER CHECKPOINTS THROUGH THE SHARED EMBEDDING PATH — 1194_channel_vit_encoder_checkpoints.txt](feature_list/1194_channel_vit_encoder_checkpoints.txt) | built 2026-12-07 on branch ws-1194 (WS), synthetic tests green; not pushed. Acceptance on |
 | 1197 | New | [HUGE ZERNIKE_0 VALUES: NOT A MEASUREMENT BUG; ZERNIKE_0 IS A CONSTANT 1/PI WITH ROUNDING NOISE — 1197_huge_zernike_0_values.txt](feature_list/1197_huge_zernike_0_values.txt) | investigated (2026-12-08 on branch ws-1197; not pushed). The premise is not |
-| 1198 | New | [THE BATCH JOB EDITOR REFUSES SETTING KEYS THE MODULE DOES NOT HAVE — 1198_batch_job_editor_refuses_unknown_setting_keys.txt](feature_list/1198_batch_job_editor_refuses_unknown_setting_keys.txt) | not started |
 | 1199 | New | [THE HOME LAYOUT ICON TEST FAILS ONCE AT DEVICE PIXEL RATIO 2.0 — 1199_home_layout_icon_test_at_dpr_2.txt](feature_list/1199_home_layout_icon_test_at_dpr_2.txt) | not started |
 
 ## All feature items
@@ -1165,7 +1164,7 @@ This is a declaration-based navigation list, not a verified unfinished count. He
 | 1195 | New | [A REWRITE OF A REGISTERED PART KEEPS EVERY COLUMN'S STORED TYPE; STORE-DIFF AND THE DTYPE-DRIFT REPAIR — 1195_a_rewrite_keeps_stored_column_types.txt](feature_list/1195_a_rewrite_keeps_stored_column_types.txt) | done (built 2026-12-07 on branch ws-1195; not pushed). |
 | 1196 | New | [THE DECODE REPORT LISTS ABSENT TILES IN unreadable, WITH A REASON — 1196_decode_report_lists_absent_tiles.txt](feature_list/1196_decode_report_lists_absent_tiles.txt) | done (built 2026-12-08 on branch ws-1196; not pushed). |
 | 1197 | New | [HUGE ZERNIKE_0 VALUES: NOT A MEASUREMENT BUG; ZERNIKE_0 IS A CONSTANT 1/PI WITH ROUNDING NOISE — 1197_huge_zernike_0_values.txt](feature_list/1197_huge_zernike_0_values.txt) | investigated (2026-12-08 on branch ws-1197; not pushed). The premise is not |
-| 1198 | New | [THE BATCH JOB EDITOR REFUSES SETTING KEYS THE MODULE DOES NOT HAVE — 1198_batch_job_editor_refuses_unknown_setting_keys.txt](feature_list/1198_batch_job_editor_refuses_unknown_setting_keys.txt) | not started |
+| 1198 | New | [THE BATCH JOB EDITOR REFUSES SETTING KEYS THE MODULE DOES NOT HAVE — 1198_batch_job_editor_refuses_unknown_setting_keys.txt](feature_list/1198_batch_job_editor_refuses_unknown_setting_keys.txt) | DONE 2026-12-09: the job editor refuses a key the module does not have, reports it in the console and writes nothing; test_the_job_editor_refuses_a_key_the_module_does_not_have. |
 | 1199 | New | [THE HOME LAYOUT ICON TEST FAILS ONCE AT DEVICE PIXEL RATIO 2.0 — 1199_home_layout_icon_test_at_dpr_2.txt](feature_list/1199_home_layout_icon_test_at_dpr_2.txt) | not started |
 
 ## Unnumbered feature documents

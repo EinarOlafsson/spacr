@@ -506,3 +506,18 @@ def test_the_editing_strip_goes_back_to_the_queue_and_stops_editing(window, qtbo
     plain = type("NoLayout", (), {"layout": lambda self: None})()
     editor.show_on(plain)
     editor.stop(window)
+
+
+def test_the_job_editor_refuses_a_key_the_module_does_not_have(window, qtbot, tmp_path):
+    """Item 1198: an unknown setting key is reported and never written into the job file."""
+    import json
+    ctl = window.job_queue()
+    job = _ready_job(ctl, tmp_path)
+    screen, editor = _editor_screen(window, ctl, job)
+    lines = []
+    ctl.console_text.connect(lambda jid, text, err: lines.append((text, err)))
+    assert editor.setting_committed(screen, "no_such_key") is False
+    assert any("no_such_key" in text and err for text, err in lines)
+    stored = (json.loads(Path(job.settings_path).read_text(encoding="utf-8"))
+              if job.settings_path else dict(job.settings))
+    assert "no_such_key" not in stored

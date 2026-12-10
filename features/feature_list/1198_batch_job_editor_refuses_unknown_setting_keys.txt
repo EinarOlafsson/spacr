@@ -3,7 +3,7 @@ THE BATCH JOB EDITOR REFUSES SETTING KEYS THE MODULE DOES NOT HAVE
 ================================================================================
 
 Lifecycle: new
-Status:    not started
+Status:    DONE 2026-12-09: the job editor refuses a key the module does not have, reports it in the console and writes nothing; test_the_job_editor_refuses_a_key_the_module_does_not_have.
 Requested: 2026-12-09 (P2), master ruling on a finding from the item 1191 coverage work.
 Owner:     WS "spacr work"
 

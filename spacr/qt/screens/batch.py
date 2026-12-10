@@ -1162,7 +1162,8 @@ class _JobEditor:
 
         :param screen: the module screen the edit was made on.
         :param key: the setting that changed, or None for the whole form.
-        :returns: True when the job settings file changed.
+        :returns: True when the job settings file changed; False when the
+            edit is refused, including a key the module does not have.
         """
         if str(getattr(screen, "app_key", "")) != self.app_key:
             return False
@@ -1175,6 +1176,12 @@ class _JobEditor:
                 self.job_id, tr(LOCKED_TIP), True)
             return False
         self.show_on(screen)
+        if key and key not in getattr(model, "_widgets", {}) \
+                and key not in getattr(model, "_defaults", {}):
+            self.controller.console_text.emit(
+                self.job_id, tr("{key} is not a setting of this module, so it was "
+                                "not saved to {job}.", key=key, job=self.job_id), True)
+            return False
         try:
             if key:
                 values = {key: model._valid_committed_value(key)}
