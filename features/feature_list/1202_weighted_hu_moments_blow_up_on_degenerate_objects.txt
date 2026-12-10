@@ -123,3 +123,6 @@ GATES (2026-12-10, after the last edit)  the 13 named gate files; every test fil
   hu_, moments, weighted_hu, intensity_moments or the store column registry (2,121 tests,
   of which the 15 new ones, plus the 11 machine-dependent skips); build_instruction_index
   --check. The help API index gains spacr.store_columns.declared_type.
+
+REFERENCE CHECK (2026-12-10, master question)
+For non-degenerate objects the weighted Hu values stay intensity-scale dependent (they grow as mean weight^-k). This is the same as the reference: skimage.measure.moments_hu(moments_normalized(moments_central(weighted image, order=3), order=3)) gives the same values as spacr.measure._weighted_moments to a relative difference of 3.9e-12 (image scale 1.0) and 1.8e-11 (scale 0.01) on a 22 x 18 object, and skimage hu_4 itself grows about 1e6-fold when the image is scaled by 0.01 ((1/0.01)^3). So spaCR matches the reference implementation; intensity normalisation of weighted Hu is a convention question, not a bug, and no P3 is opened.
