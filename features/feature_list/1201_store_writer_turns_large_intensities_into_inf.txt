@@ -438,3 +438,8 @@ PLATES A/B/C  stay on frozen f914cb63a6 and get (c) afterwards, one pass per pla
   acquisitions still read; run_ops records "order"; repair-inf ordering). 11 of 13 fail on
   the 1201h commit (the two that pass show the sorted catalog order and that old ordered
   settings read).
+
+- P3 follow-up (from 1207, master 2026-12-10): a future widening should record
+  from -> to per part and column (the stored type before and after, in the
+  part's catalog row or the repair record), because 1201f found no record of
+  the from-dtype of earlier widenings.

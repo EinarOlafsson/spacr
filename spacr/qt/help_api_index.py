@@ -2633,7 +2633,6 @@ API_ENTRIES = (
     ('spacr.gene_measurement_compare.remove_generic_axes', 'Regress fitness and arrest out of gene profiles.'),
     ('spacr.gene_measurement_compare.render_comparison', 'Render a grouped measurement comparison.'),
     ('spacr.gene_measurement_compare.responder_profiles', "Per gene: which of its cells respond, how they differ, and how far its cell distribution is from the controls'."),
-    ('spacr.gene_measurement_compare.robust_scale', "The centre and spread of each feature over each group's control cells (item 1207)."),
     ('spacr.gene_measurement_compare.robust_z_to_controls', 'Each feature as a robust z against the control cells of its own group.'),
     ('spacr.gene_measurement_compare.save', 'Save a comparison and its supporting data in one folder.'),
     ('spacr.gene_measurement_compare.shrink_gene_profiles', "Gene profiles shrunk toward the controls by their guides' reliability."),

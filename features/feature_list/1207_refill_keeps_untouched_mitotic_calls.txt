@@ -55,11 +55,15 @@ BUILT
 --------------------------------------------------------------------------------
 
 (1) FROZEN SCALE
-- gene_measurement_compare.robust_scale (new) makes the per-group centre and
-  spread (ROBUST_SCALE_COLUMNS: group, feature, centre, spread,
-  reference_cells), read as float64. robust_z_to_controls(scale=,
-  return_scale=) applies a given scale or a fresh one through the SAME code
-  (fresh = robust_scale then apply), so frozen and fresh are one path.
+- robust_z_to_controls(scale=, return_scale=): WITHOUT a given scale it runs
+  nightly's arithmetic unchanged (median and 1.4826 * MAD in the cells' own
+  float type), so every existing caller (ops_live, the aggregate, ...) gets
+  byte-identical z; return_scale only records the centre and spread as float64
+  rows (ROBUST_SCALE_COLUMNS: group, feature, centre, spread,
+  reference_cells). A GIVEN scale is applied in float64
+  (_apply_robust_scale); it agrees with the fresh z to float precision, and
+  only writebacks use it, where every row is scored against the same stored
+  scale. Master decision 2026-12-10 (amendment commit).
 - mitotic_calls(scale=, return_scale=) returns MITOTIC_SCALE_COLUMNS (group,
   term, feature, centre, spread, reference_cells, threshold, rule); a given
   scale whose rule, term columns or thresholds differ is refused
@@ -146,15 +150,41 @@ DECISIONS
   inputs with mask-pass gains the store does not hold, and a store that
   already keeps a column in float16 keeps that type for new parts (1195), so
   neither reproduces from the store alone.
-- The scale is applied in float64 for every caller of robust_z_to_controls
-  (ops_live, the aggregate): z values of float32 inputs can differ from before
-  in the last bits.
+- DECLARED AGGREGATE REBUILD: the aggregate phase (alone or in ph_rebuild)
+  rewrites every well's frozen scale from its genotyped cells and lists the
+  wells in mitotic_scale_rebuilt. This is the only full-well recompute of the
+  scale besides a whole-well ph_measure (which removes it); a re-own or refill
+  writeback never makes one.
+- LEGACY CARRY, PLATE A B1: B1's store has calls, a refill record and no
+  scale table, so every writeback of B1 carries the stored call of each cell
+  outside the refilled and seam fields and freezes nothing. Rebuilding B1's
+  scale (and so recalling its untouched cells) is a later Home/Einar call.
+- ANALYTIC FLAT-FIELD LIMIT: with ops_flatfield analytic the call corrects
+  its inputs with mask-pass gains the store does not hold, so the flag cannot
+  be recomputed from the store alone; the frozen scale still keeps writebacks
+  byte-identical.
+- FLOAT32 DECLARATION (master, 2026-12-10: the measured-loss exception):
+  store_columns.LEAST_FLOAT_RULES[1207] = ("float32", MITOTIC_INPUTS), beside
+  [1201] (intensity statistics). The dtype rule is not a setting, so this
+  registry, not a DEFAULT_CHANGES row, is its declaration; 1201 had no
+  declaration besides least_float and its ledger. NEW stores and new parts of
+  a store without those columns get float32; an existing store keeps its
+  stored type (1195), so plate A-C stores do not change.
+- The rule's inputs are scored as float32 in _ph_mitotic (aggregate and store
+  alike, so they still agree). This is the one arithmetic change outside the
+  scale path: a cell whose float64 input sits within float32 rounding of the
+  threshold can be called differently than before 1207. It is declared with
+  LEAST_FLOAT_RULES[1207] and is what makes the stored flag reproducible.
 
 --------------------------------------------------------------------------------
 PROOF
 --------------------------------------------------------------------------------
 
-tests/test_refill_keeps_untouched_mitotic_calls_1207.py (14 tests): frozen =
+tests/test_refill_keeps_untouched_mitotic_calls_1207.py (17 tests): without a
+given scale, z and mitotic calls on float32 inputs are byte-identical to a
+copy of nightly c395fee3bf's formula (also with return_scale); a frozen scale
+agrees with the fresh z within 1e-5; the classifier probabilities are
+unchanged by returning or re-applying its statistics; frozen =
 fresh when nothing changed (read, deleted and rebuilt: same digest, same
 calls); the store run is stamped with the digest; a refill writeback via
 ph_tables and via the re-own store writer keeps every untouched call
@@ -178,6 +208,11 @@ passed, 2 skipped, 1 failed (the 1078 assertion above, then fixed: 4 passed);
 passed. Gates (the 13 listed, 0aj, 1190, 1192b and this file): 548 passed, 2
 skipped; build_instruction_index --check. Settings flow, settings-flow RST,
 consumer map and help index regenerated (no setting added).
+Amendment (master decisions 2026-12-10), after the last edit: 135 related files
+(mitotic, cell_cycle, reown, refill, rescue, ownership, store, aggregate,
+owner-link, ops_live, gene-measurement, seam, ph_tables, phenotype run, 1137,
+1209): 1787 passed, 2 skipped. Gates as above plus this file: 551 passed, 2
+skipped; build_instruction_index --check.
 
 --------------------------------------------------------------------------------
 OPEN

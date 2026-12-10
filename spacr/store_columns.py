@@ -33,7 +33,7 @@ import fnmatch
 from typing import Dict, Optional, Sequence, Tuple
 
 __all__ = ["ADDED_COLUMNS", "ADDED_PATTERNS", "INTENSITY_STATISTICS",
-           "MITOTIC_INPUTS", "ROOT_COLUMNS",
+           "LEAST_FLOAT_RULES", "MITOTIC_INPUTS", "ROOT_COLUMNS",
            "ROOT_OPEN", "ROOT_WRITERS", "STORE_WRITERS", "added_columns",
            "arrow_type", "conform_root", "conform_root_schema", "declared",
            "declared_type", "least_float", "root_type"]
@@ -288,19 +288,33 @@ MITOTIC_INPUTS: Tuple[str, ...] = (
     "nucleus_area", "nucleus_solidity", "nucleus_*_cv_intensity",
     "nucleus_*_homogeneity_distance_*")
 
+#: The declared exceptions to the recorded dtype map, by the item that made
+#: each (the store's equivalent of a settings ``DEFAULT_CHANGES`` row, since
+#: the rule is not a setting): ``item -> (float type, column patterns)``.
+#: A new part stores a matching float column in that type at least; a part
+#: already registered keeps its stored type (item 1195), so an existing
+#: store does not change. 1201: the intensity statistics, whose float16
+#: overflowed to inf. 1207: the mitotic call's inputs, the measured-loss
+#: exception approved 2026-12-10, so the stored flag can be recomputed
+#: from the stored table and the frozen scale.
+LEAST_FLOAT_RULES: Dict[int, Tuple[str, Tuple[str, ...]]] = {
+    1201: ("float32", INTENSITY_STATISTICS),
+    1207: ("float32", MITOTIC_INPUTS),
+}
+
 
 def least_float(column: str) -> Optional[str]:
     """The narrowest float type the store may keep ``column`` in, or None when any (item 1201).
 
     :param column: a store column name.
-    :returns: ``"float32"`` for an intensity statistic
-        (:data:`INTENSITY_STATISTICS`) or an input of the mitotic call
-        (:data:`MITOTIC_INPUTS`, item 1207), else None.
+    :returns: the type of the first :data:`LEAST_FLOAT_RULES` rule whose
+        patterns match (``"float32"`` for an intensity statistic or an input
+        of the mitotic call), else None.
     """
     name = str(column).lower()
-    if any(fnmatch.fnmatchcase(name, pattern)
-           for pattern in INTENSITY_STATISTICS + MITOTIC_INPUTS):
-        return "float32"
+    for kind, patterns in LEAST_FLOAT_RULES.values():
+        if any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns):
+            return kind
     return None
 
 

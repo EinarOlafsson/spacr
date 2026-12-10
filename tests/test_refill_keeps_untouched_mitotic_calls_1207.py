@@ -9,7 +9,8 @@ store's ``spacr_runs`` settings; a writeback calls every cell against it.
 
 Checked, on a small run folder built by hand (four fields, then a fifth
 "refilled" one whose cells shift the well's DNA median): the frozen scale
-equals a fresh one when nothing changed; a refill writeback (``ph_tables``
+equals a fresh one when nothing changed, and without a given scale the z
+and calls are byte-identical to nightly's arithmetic; a refill writeback (``ph_tables``
 and the re-own store writer) keeps every untouched call byte-identical
 although a fresh scale flips some, and the refill record counts the
 changes by field kind; a well stored before the frozen scale carries its
@@ -244,6 +245,96 @@ def test_a_well_stored_before_the_frozen_scale_carries_its_calls(tmp_path):
         assert json.load(handle)["refills"][-1]["mitotic"]["scale"] == "carried"
 
 
+def _nightly_robust_z(cells, features, *, control, group="well"):
+    """``robust_z_to_controls`` exactly as nightly c395fee3bf computed it, before item 1207."""
+    from spacr.batch_correction import _center, _scale
+    from spacr.gene_measurement_compare import MAD_TO_SD
+
+    control = pd.Series(control, index=cells.index).fillna(False).astype(bool)
+    values = cells.loc[:, list(features)].apply(pd.to_numeric, errors="coerce")
+    out = pd.DataFrame(np.nan, index=cells.index, columns=list(features))
+    for _key, rows in cells.groupby(group, sort=False).groups.items():
+        rows = pd.Index(rows)
+        reference = values.loc[rows[control.loc[rows].to_numpy()]]
+        if reference.empty:
+            continue
+        centre = _center(reference, True)
+        spread = _scale(reference, True, centre=centre, constant=MAD_TO_SD,
+                        zero_scale="nan")
+        out.loc[rows] = ((values.loc[rows] - centre) / spread).to_numpy()
+    return out
+
+
+def _float32_cells(seed=5):
+    """Two wells of float32 measurements, a few NaN, and a control mask."""
+    rng = np.random.default_rng(seed)
+    count = 400
+    cells = pd.DataFrame({
+        "well": np.where(np.arange(count) < 250, "A1", "B2"),
+        "dna": rng.gamma(4, 250, count).astype(np.float32),
+        "area": rng.uniform(100, 400, count).astype(np.float32),
+        "cv": rng.normal(0.3, 0.05, count).astype(np.float32)})
+    cells.loc[[3, 300], "dna"] = np.nan
+    control = pd.Series(np.arange(count) % 3 == 0, index=cells.index)
+    return cells, control
+
+
+def test_without_a_scale_z_and_calls_are_byte_identical_to_nightly():
+    from spacr.gene_measurement_compare import robust_z_to_controls
+
+    cells, control = _float32_cells()
+    features = ["dna", "area", "cv"]
+    old = _nightly_robust_z(cells, features, control=control)
+    new = robust_z_to_controls(cells, features, control=control)
+    assert new.to_numpy().tobytes() == old.to_numpy().tobytes()
+    assert list(new.dtypes) == list(old.dtypes)
+    recorded, scale = robust_z_to_controls(cells, features, control=control,
+                                           return_scale=True)
+    assert recorded.to_numpy().tobytes() == old.to_numpy().tobytes()
+    assert set(scale["group"]) == {"A1", "B2"}
+
+    z = _nightly_robust_z(cells, ["dna", "area"], control=control)
+    expected = (z["dna"] > 0.5) & (z["area"] <= 0.0)
+    for kwargs in ({}, {"return_scale": True}):
+        calls = mitotic_calls(cells, dna="dna", area="area", dna_z=0.5,
+                              reference=control, **kwargs)
+        calls = calls[0] if kwargs else calls
+        assert calls.to_numpy().tobytes() == expected.to_numpy().tobytes()
+
+
+def test_a_frozen_scale_agrees_with_the_fresh_z_to_float_precision():
+    from spacr.gene_measurement_compare import robust_z_to_controls
+
+    cells, control = _float32_cells()
+    fresh, scale = robust_z_to_controls(cells, ["dna", "area"], control=control,
+                                        return_scale=True)
+    frozen = robust_z_to_controls(cells, ["dna", "area"], scale=scale)
+    np.testing.assert_allclose(frozen.to_numpy(), fresh.to_numpy(),
+                               rtol=1e-5, atol=1e-5, equal_nan=True)
+
+
+def test_a_classifier_call_is_unchanged_by_returning_its_statistics():
+    from sklearn.linear_model import LogisticRegression
+
+    from spacr.ops_mitotic import predict_mitotic
+
+    cells, _control = _float32_cells()
+    cells = cells.fillna(0.0)
+    labels = cells["dna"] > cells["dna"].median()
+    model = LogisticRegression().fit(cells[["dna", "area"]].to_numpy(), labels)
+    bundle = {"features": ["dna", "area"], "normalise_by": "well",
+              "threshold": 0.5, "model": model}
+    plain = predict_mitotic(bundle, cells, probability=True,
+                            reference_cells=cells)
+    again, stats = predict_mitotic(bundle, cells, probability=True,
+                                   reference_cells=cells,
+                                   return_normalization=True)
+    assert plain.to_numpy().tobytes() == again.to_numpy().tobytes()
+    frozen = predict_mitotic(bundle, cells, probability=True,
+                             normalization=stats)
+    assert frozen.to_numpy().tobytes() == plain.to_numpy().tobytes()
+
+
 def test_a_scale_made_with_another_rule_is_refused():
     rng = np.random.default_rng(2)
     cells = pd.DataFrame({"well": "A1", "dna": rng.gamma(4, 250, 200),
@@ -280,11 +371,14 @@ def test_the_mitotic_flag_is_recomputed_from_the_store(tmp_path):
 def test_the_store_keeps_the_mitotic_inputs_at_float32():
     from spacr.store_columns import least_float
 
+    from spacr.store_columns import LEAST_FLOAT_RULES, MITOTIC_INPUTS
+
     for column in (DNA, "nucleus_area", "nucleus_dapi_cv_intensity",
                    "nucleus_dapi_homogeneity_distance_2", "nucleus_solidity",
                    "cytoplasm_dapi_mean_intensity"):
         assert least_float(column) == "float32", column
     assert least_float("cell_area") is None
+    assert LEAST_FLOAT_RULES[1207] == ("float32", MITOTIC_INPUTS)
 
 
 def test_a_classifier_scale_round_trips_its_statistics():

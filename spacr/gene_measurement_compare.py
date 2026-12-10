@@ -1230,47 +1230,11 @@ def render_comparison(comparison: Comparison, style: "ComparisonStyle" = None,
 MAD_TO_SD: float = MAD_SCALE_ROUNDED
 
 
-#: The columns of a robust scale (:func:`robust_scale`, item 1207): one row
+#: The columns of a robust scale (:func:`robust_z_to_controls`, item 1207): one row
 #: per group and feature, the centre and spread every row of the group is
 #: scored against and how many reference cells set them.
 ROBUST_SCALE_COLUMNS: Tuple[str, ...] = ("group", "feature", "centre",
                                          "spread", "reference_cells")
-
-
-def robust_scale(cells: pd.DataFrame, features: Sequence[str], *,
-                 control: pd.Series, group: str = "well") -> pd.DataFrame:
-    """The centre and spread of each feature over each group's control cells (item 1207).
-
-    :param cells: one row per cell.
-    :param features: the numeric columns.
-    :param control: a boolean Series over ``cells``; True marks a reference
-        cell.
-    :param group: the column whose groups get their own scale.
-    :returns: :data:`ROBUST_SCALE_COLUMNS`: per group (as text) and feature,
-        the median of the control cells, ``1.4826 * MAD`` of them (NaN for
-        zero spread) and the number of control cells. Values are read as
-        float64, so the scale is the same whatever float type the cells
-        arrive in. A group without control cells has no rows.
-    """
-    control = pd.Series(control, index=cells.index).fillna(False).astype(bool)
-    features = list(dict.fromkeys(features))
-    values = cells.loc[:, features].apply(pd.to_numeric, errors="coerce"
-                                          ).astype(np.float64)
-    rows: List[Dict[str, Any]] = []
-    for key, members in cells.groupby(group, sort=False).groups.items():
-        members = pd.Index(members)
-        reference = values.loc[members[control.loc[members].to_numpy()]]
-        if reference.empty:
-            continue
-        centre = _center(reference, True)
-        spread = _scale(reference, True, centre=centre, constant=MAD_TO_SD,
-                        zero_scale="nan")
-        rows += [{"group": str(key), "feature": name,
-                  "centre": float(centre[name]), "spread": float(spread[name]),
-                  "reference_cells": int(len(reference))} for name in features]
-    return pd.DataFrame(rows, columns=list(ROBUST_SCALE_COLUMNS)).astype(
-        {"group": object, "feature": object, "centre": np.float64,
-         "spread": np.float64, "reference_cells": np.int64})
 
 
 def robust_z_to_controls(cells: pd.DataFrame, features: Sequence[str], *,
@@ -1286,9 +1250,10 @@ def robust_z_to_controls(cells: pd.DataFrame, features: Sequence[str], *,
         (non-targeting) cell. Needed unless ``scale`` is given.
     :param group: the column whose groups are normalised separately, the
         well in an optical pooled screen.
-    :param scale: a given scale (:func:`robust_scale`'s columns) to score
-        against instead of one made from ``control`` (item 1207: a frozen
-        per-well scale). A group it has no rows for is NaN.
+    :param scale: a given scale (:data:`ROBUST_SCALE_COLUMNS`, item 1207: a
+        frozen per-well scale) to score against instead of one made from
+        ``control`` (:func:`_apply_robust_scale`). A group it has no rows
+        for is NaN.
     :param return_scale: also return the scale used.
     :returns: a frame of the same index and ``features`` columns:
         ``(x - median_control) / (1.4826 * MAD_control)`` within the group;
@@ -1301,15 +1266,55 @@ def robust_z_to_controls(cells: pd.DataFrame, features: Sequence[str], *,
     phenotype. A group whose controls have zero spread, or no controls at
     all, is NaN rather than infinite.
 
-    ONE PATH (item 1207): a fresh scale is made by :func:`robust_scale` and
-    then applied exactly as a given one is, in float64, so scoring against
-    a stored copy of the scale gives the same bits as scoring against the
-    scale made from the cells.
+    WITHOUT A GIVEN SCALE THE ARITHMETIC IS UNCHANGED (item 1207): the
+    centre and spread are made and applied in the cells' own float type,
+    as before, so every caller's z is byte-identical to earlier runs;
+    ``return_scale`` only records them, as float64, in
+    :data:`ROBUST_SCALE_COLUMNS`. A given scale is applied in float64; it
+    agrees with the fresh z to float precision, and a writeback scores
+    every row against the same stored scale.
     """
-    if scale is None:
-        if control is None:
-            raise ValueError("robust_z_to_controls needs control or scale")
-        scale = robust_scale(cells, features, control=control, group=group)
+    if scale is not None:
+        return _apply_robust_scale(cells, features, scale, group, return_scale)
+    if control is None:
+        raise ValueError("robust_z_to_controls needs control or scale")
+    control = pd.Series(control, index=cells.index).fillna(False).astype(bool)
+    values = cells.loc[:, list(features)].apply(pd.to_numeric, errors="coerce")
+    out = pd.DataFrame(np.nan, index=cells.index, columns=list(features))
+    made: List[Dict[str, Any]] = []
+    for key, rows in cells.groupby(group, sort=False).groups.items():
+        rows = pd.Index(rows)
+        reference = values.loc[rows[control.loc[rows].to_numpy()]]
+        if reference.empty:
+            continue
+        centre = _center(reference, True)
+        spread = _scale(reference, True, centre=centre, constant=MAD_TO_SD,
+                        zero_scale="nan")
+        out.loc[rows] = ((values.loc[rows] - centre) / spread).to_numpy()
+        if return_scale:
+            made += [{"group": str(key), "feature": name,
+                      "centre": float(centre[name]),
+                      "spread": float(spread[name]),
+                      "reference_cells": int(len(reference))}
+                     for name in dict.fromkeys(features)]
+    if not return_scale:
+        return out
+    return out, pd.DataFrame(made, columns=list(ROBUST_SCALE_COLUMNS)).astype(
+        {"group": object, "feature": object, "centre": np.float64,
+         "spread": np.float64, "reference_cells": np.int64})
+
+
+def _apply_robust_scale(cells: pd.DataFrame, features: Sequence[str],
+                        scale: pd.DataFrame, group: str, return_scale: bool):
+    """Score every row against a given per-group scale, in float64 (item 1207).
+
+    :param cells: one row per cell.
+    :param features: the numeric columns.
+    :param scale: :data:`ROBUST_SCALE_COLUMNS` rows.
+    :param group: the grouping column.
+    :param return_scale: return ``(frame, scale)``.
+    :returns: the robust z frame, NaN for a group the scale lacks.
+    """
     names = list(features)
     values = cells.loc[:, names].apply(pd.to_numeric, errors="coerce"
                                        ).astype(np.float64)
