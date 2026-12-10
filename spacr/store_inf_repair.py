@@ -652,17 +652,19 @@ def _copy_before(project: str, work: str, paths: Sequence[str]) -> str:
     return before
 
 
-def _rewritten(project: str, patches, widen) -> List[str]:
-    """The parts :func:`spacr.store.patch_values` will rewrite: the patched ones and those it widens."""
+def _rewritten(project: str, patches, widen,
+               wells: Sequence[str] = ()) -> List[str]:
+    """The parts :func:`spacr.store.patch_values` will rewrite: the patched ones and those it widens (of ``wells`` only, when given)."""
     import pyarrow as pa
     import pyarrow.parquet as pq
 
+    from . import store
     from .store import _part_index
 
     out = set(patches)
-    for rel, (table, _plate, _well) in _part_index(project).items():
+    for rel, (table, _plate, well) in _part_index(project).items():
         kinds = widen.get(table) or {}
-        if not kinds:
+        if not kinds or not store._in_wells(well, wells):
             continue
         schema = pq.read_schema(os.path.join(project, rel))
         if any(n in schema.names and pa.types.is_floating(schema.field(n).type)
@@ -675,7 +677,8 @@ def _rewritten(project: str, patches, widen) -> List[str]:
 def repair_inf(store_path, *, dry_run: bool = False,
                code_sha: Optional[str] = None, work: Optional[str] = None,
                repo: Optional[str] = None, tolerance: float = 1e-4,
-               keep_code: bool = False) -> Dict[str, Any]:
+               keep_code: bool = False,
+               wells: Sequence[str] = ()) -> Dict[str, Any]:
     """Measure again the cells a store holds as inf and patch them in place (item 1201).
 
     See the module text for the steps. Safe to run again: a cell already
@@ -696,6 +699,9 @@ def repair_inf(store_path, *, dry_run: bool = False,
     :param tolerance: the relative difference allowed between a new value
         and the stored one in a cell's finite columns.
     :param keep_code: keep the checkout after the repair.
+    :param wells: scan and repair only the parts of these wells (spelled
+        ``B3``, as in ``well=B3`` of a part path); every well when empty.
+        The list of parts is snapshotted once at the start (item 1203).
     :returns: ``inf_before`` and ``inf_after`` (:func:`inf_counts`),
         ``cells``, ``fields``, ``code_sha``, ``code_differs`` (the measure
         files that differ from the current checkout), ``notes``,
@@ -704,8 +710,10 @@ def repair_inf(store_path, *, dry_run: bool = False,
         rows were matched to their cells), ``widened``, ``diff`` (the store-diff summary), ``work`` and
         ``dry_run``.
     :raises spacr.store.StoreError: when the folder holds no store, the store records
-        no commit and none is given, the commit is not in the checkout, or
-        the measurement fails.
+        no commit and none is given, the commit is not in the checkout, the
+        measurement fails, or a part changed or disappeared after the
+        snapshot (``store changed during scan: <part>``); no part changed
+        after the snapshot is ever patched.
     """
     import spacr
 
@@ -713,7 +721,8 @@ def repair_inf(store_path, *, dry_run: bool = False,
 
     project = store._store_root(store_path)
     work = os.path.abspath(work or project.rstrip(os.sep) + ".repair_inf")
-    found = store.find_inf(project)
+    snapshot = store.snapshot_parts(project, wells=wells)
+    found = store.find_inf(project, wells=wells, snapshot=snapshot)
     report: Dict[str, Any] = {
         "store": project, "work": work, "dry_run": bool(dry_run),
         "inf_before": inf_counts(found), "inf_after": inf_counts(found),
@@ -743,13 +752,19 @@ def repair_inf(store_path, *, dry_run: bool = False,
     finally:
         if not keep_code:
             _git(repo, "worktree", "remove", "--force", code, check=False)
-    patches, widen, patched, unreproduced, still_inf = _check_and_plan(
-        cells, measured, project, tolerance)
+    store.check_parts(project, snapshot)
+    try:
+        patches, widen, patched, unreproduced, still_inf = _check_and_plan(
+            cells, measured, project, tolerance)
+    except OSError:
+        store.check_parts(project, snapshot)
+        raise
+    store.check_parts(project, snapshot)
     report.update(patched=patched, unreproduced=unreproduced,
                   still_inf=still_inf, widened=widen)
     if not patches:
         return report
-    before = _copy_before(project, work, _rewritten(project, patches, widen))
+    before = _copy_before(project, work, _rewritten(project, patches, widen, wells))
     plan = {"parts": {rel: {n: [int(r) for r in rows]
                             for n, (rows, _v) in cols.items()}
                       for rel, cols in patches.items()},
@@ -757,14 +772,15 @@ def repair_inf(store_path, *, dry_run: bool = False,
     with open(os.path.join(work, "patched.json"), "w",
               encoding="utf-8") as handle:
         json.dump(plan, handle, indent=1)
-    store.patch_values(project, patches, widen=widen)
+    store.patch_values(project, patches, widen=widen, snapshot=snapshot,
+                       wells=wells)
     diff = store.store_diff(before, project, patched=plan)
     report["diff"] = {"ok": diff["ok"], "parts": len(diff["parts"]),
                       "violations": diff["violations"],
                       "command": ["spacr", "store-diff", before, project,
                                   "--patched",
                                   os.path.join(work, "patched.json")]}
-    report["inf_after"] = inf_counts(store.find_inf(project))
+    report["inf_after"] = inf_counts(store.find_inf(project, wells=wells))
     with open(os.path.join(work, "report.json"), "w",
               encoding="utf-8") as handle:
         json.dump(report, handle, indent=1, default=str)

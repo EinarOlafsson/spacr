@@ -12,7 +12,7 @@ Repeated IDs retain their separate full filenames and histories; none were merge
 
 This is a declaration-based navigation list, not a verified unfinished count. Headers can be stale. Conversely, recorded-Done items 641 and 673 contain later Mac follow-ups; item 729 separates native checks from deferred implementation. Read their linked notes before assigning work.
 
-139 records have no recorded complete declaration; 873 have a recorded complete declaration. Neither is a verification result.
+138 records have no recorded complete declaration; 874 have a recorded complete declaration. Neither is a verification result.
 
 | ID | Lifecycle | Item (full filename) | Recorded status |
 |---|---|---|---|
@@ -154,7 +154,6 @@ This is a declaration-based navigation list, not a verified unfinished count. He
 | 1197 | New | [HUGE ZERNIKE_0 VALUES: NOT A MEASUREMENT BUG; ZERNIKE_0 IS A CONSTANT 1/PI WITH ROUNDING NOISE — 1197_huge_zernike_0_values.txt](feature_list/1197_huge_zernike_0_values.txt) | investigated (2026-12-08 on branch ws-1197; not pushed). The premise is not |
 | 1199 | New | [THE HOME LAYOUT ICON TEST FAILS ONCE AT DEVICE PIXEL RATIO 2.0 — 1199_home_layout_icon_test_at_dpr_2.txt](feature_list/1199_home_layout_icon_test_at_dpr_2.txt) | not started |
 | 1200 | New | [GENE AND GUIDE PROFILES FROM AN EXTERNAL PER-CELL EMBEDDING, AT PLATE SCALE — 1200_profiles_from_an_external_per_cell_embedding.txt](feature_list/1200_profiles_from_an_external_per_cell_embedding.txt) | in progress (2026-12-09, WS) |
-| 1203 | New | [REPAIR-INF AND CHECK-STORE ON A STORE THAT IS STILL BEING WRITTEN — 1203_repair_inf_and_check_store_on_a_store_still_being_written.txt](feature_list/1203_repair_inf_and_check_store_on_a_store_still_being_written.txt) | not started |
 
 ## All feature items
 
@@ -1171,7 +1170,7 @@ This is a declaration-based navigation list, not a verified unfinished count. He
 | 1200 | New | [GENE AND GUIDE PROFILES FROM AN EXTERNAL PER-CELL EMBEDDING, AT PLATE SCALE — 1200_profiles_from_an_external_per_cell_embedding.txt](feature_list/1200_profiles_from_an_external_per_cell_embedding.txt) | in progress (2026-12-09, WS) |
 | 1201 | New | [THE STORE WRITER SILENTLY TURNS LARGE INTENSITIES INTO +INF (FLOAT16 OVERFLOW) — 1201_store_writer_turns_large_intensities_into_inf.txt](feature_list/1201_store_writer_turns_large_intensities_into_inf.txt) | done (built 2026-12-09 on branch ws-1201; not pushed). |
 | 1202 | New | [WEIGHTED HU MOMENTS BLOW UP ON DEGENERATE OBJECTS (1E39 TO 1E68 INSTEAD OF NAN) — 1202_weighted_hu_moments_blow_up_on_degenerate_objects.txt](feature_list/1202_weighted_hu_moments_blow_up_on_degenerate_objects.txt) | done (built 2026-12-10 on branch ws-1202; not pushed). |
-| 1203 | New | [REPAIR-INF AND CHECK-STORE ON A STORE THAT IS STILL BEING WRITTEN — 1203_repair_inf_and_check_store_on_a_store_still_being_written.txt](feature_list/1203_repair_inf_and_check_store_on_a_store_still_being_written.txt) | not started |
+| 1203 | New | [REPAIR-INF AND CHECK-STORE ON A STORE THAT IS STILL BEING WRITTEN — 1203_repair_inf_and_check_store_on_a_store_still_being_written.txt](feature_list/1203_repair_inf_and_check_store_on_a_store_still_being_written.txt) | DONE |
 
 ## Unnumbered feature documents
 

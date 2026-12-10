@@ -8778,7 +8778,9 @@ def drop_well_outputs(dst, plate, well, kind, only=None):
 __all__ += ["well_outputs", "drop_well_outputs"]
 
 
-def null_type_columns(project) -> List[Dict[str, Any]]:
+def null_type_columns(project, *, wells: Sequence[str] = (),
+                      snapshot: Optional[Mapping[str, tuple]] = None
+                      ) -> List[Dict[str, Any]]:
     """Every registered part column of the Parquet null type, read-only (item 1192).
 
     A store written before item 1192 may hold an added column whose values
@@ -8787,11 +8789,17 @@ def null_type_columns(project) -> List[Dict[str, Any]]:
     read-only) and the Parquet footers are read; nothing is written.
 
     :param project: the store folder (holding ``spacr.duckdb``).
+    :param wells: only the parts of these wells (spelled ``B3``); every well
+        when empty (item 1203).
+    :param snapshot: :func:`snapshot_parts` the parts are checked against
+        before each is read; taken here when None (item 1203).
     :returns: one dict per column found, ``{"table", "path", "column",
         "declared"}``; ``path`` is relative to the store and ``declared`` the
         Arrow type name of :func:`spacr.store_columns.declared`, or None when
         the column is not declared.
-    :raises StoreError: when the folder holds no store catalog.
+    :raises spacr.store.StoreError: when the folder holds no store catalog,
+        or a part changed or disappeared during the scan (``store changed
+        during scan: <part>``).
     """
     pa = _require("pyarrow")
     pq = _require("pyarrow.parquet")
@@ -8804,14 +8812,23 @@ def null_type_columns(project) -> List[Dict[str, Any]]:
     conn = _connect(catalog, read_only=True)
     try:
         parts = conn.execute(
-            "SELECT table_name, path FROM spacr_files WHERE kind = 'parquet' "
-            "ORDER BY table_name, plate, well, path").fetchall()
+            "SELECT table_name, path, well FROM spacr_files WHERE kind = "
+            "'parquet' ORDER BY table_name, plate, well, path").fetchall()
     finally:
         conn.close()
+    parts = [(t, r) for t, r, w in parts if _in_wells(str(w), wells)]
+    if snapshot is None:
+        snapshot = snapshot_parts(project, wells=wells)
     found = []
     for table, rel in parts:
         main = table[:-len(_KEYS)] if table.endswith(_KEYS) else table
-        schema = pq.read_schema(os.path.join(project, rel))
+        _before_read(project, rel)
+        check_parts(project, snapshot, [rel])
+        try:
+            schema = pq.read_schema(os.path.join(project, rel))
+        except (OSError, pa.ArrowException):
+            check_parts(project, snapshot, [rel])
+            raise
         for field in schema:
             if pa.types.is_null(field.type):
                 found.append({"table": table, "path": rel,
@@ -8820,7 +8837,8 @@ def null_type_columns(project) -> List[Dict[str, Any]]:
     return found
 
 
-def repair_null_types(project, *, apply: bool = False) -> Dict[str, Any]:
+def repair_null_types(project, *, apply: bool = False,
+                      wells: Sequence[str] = ()) -> Dict[str, Any]:
     """Rewrite null-typed DECLARED columns of registered parts to their declared types (item 1192).
 
     Without ``apply`` this only reports (:func:`null_type_columns`). With
@@ -8834,23 +8852,29 @@ def repair_null_types(project, *, apply: bool = False) -> Dict[str, Any]:
     :param project: the store folder.
     :param apply: rewrite the declared columns; False (the default) writes
         nothing.
+    :param wells: only the parts of these wells (spelled ``B3``) are
+        scanned and rewritten; every well when empty (item 1203).
     :returns: ``{"found": [...], "repaired": [...], "undeclared": [...]}``,
         each a list of :func:`null_type_columns` rows; ``repaired`` is empty
         without ``apply``.
+    :raises spacr.store.StoreError: when a part changed or disappeared during
+        the scan (``store changed during scan: <part>``).
     """
     pa = _require("pyarrow")
     pq = _require("pyarrow.parquet")
     from .store_columns import arrow_type
 
     project = os.path.abspath(os.fspath(project))
-    found = null_type_columns(project)
+    snapshot = snapshot_parts(project, wells=wells)
+    found = null_type_columns(project, wells=wells, snapshot=snapshot)
     undeclared = [r for r in found if r["declared"] is None]
     fixable = [r for r in found if r["declared"] is not None]
     if not apply or not fixable:
         return {"found": found, "repaired": [], "undeclared": undeclared}
     with _register_lock(project):
         _restore_widened(project)
-        found = null_type_columns(project)
+        check_parts(project, snapshot)
+        found = null_type_columns(project, wells=wells, snapshot=snapshot)
         undeclared = [r for r in found if r["declared"] is None]
         fixable = [r for r in found if r["declared"] is not None]
         by_part: Dict[tuple, Dict[str, str]] = {}
@@ -9517,60 +9541,152 @@ _INF_KEYS = ("object_key", "field", "fieldID", "object_label", "site",
              "label", "parent_cell_key", "prcfo", "rescue_source_field")
 
 
-def find_inf(project, *, tables: Sequence[str] = ()) -> List[Dict[str, Any]]:
+def _in_wells(well: str, wells: Sequence[str]) -> bool:
+    """True when ``wells`` is empty or names ``well`` (compared without case or blanks)."""
+    return not wells or str(well).strip().upper() in {
+        str(w).strip().upper() for w in wells}
+
+
+def snapshot_parts(project, *, wells: Sequence[str] = ()) -> Dict[str, tuple]:
+    """``part path -> (bytes, mtime_ns)`` of the registered Parquet parts, taken once (item 1203).
+
+    A store may hold finished wells and wells still being written. A scan or
+    repair takes this snapshot first and checks it again (:func:`check_parts`)
+    before each part is read and before any part is patched.
+
+    :param project: the store folder.
+    :param wells: only the parts of these wells (spelled ``B3``); every part
+        when empty.
+    :returns: the snapshot, ordered by path.
+    :raises spacr.store.StoreError: when the folder holds no store, or a
+        registered part is already missing.
+    """
+    project = _store_root(project)
+    out: Dict[str, tuple] = {}
+    for rel, (_table, _plate, well) in sorted(_part_index(project).items()):
+        if not _in_wells(well, wells):
+            continue
+        try:
+            info = os.stat(os.path.join(project, rel))
+        except OSError:
+            raise StoreError(f"store changed during scan: {rel}") from None
+        out[rel] = (int(info.st_size), int(info.st_mtime_ns))
+    return out
+
+
+def check_parts(project, snapshot: Mapping[str, tuple],
+                paths: Optional[Sequence[str]] = None) -> None:
+    """Refuse when a part of ``snapshot`` was rewritten or removed since it was taken (item 1203).
+
+    :param project: the store folder.
+    :param snapshot: what :func:`snapshot_parts` returned.
+    :param paths: only these parts; every part of the snapshot when None.
+    :raises spacr.store.StoreError: ``store changed during scan: <part>``
+        for the first part whose size or modification time differs, that is
+        gone, or (for a part asked for) that the snapshot does not hold.
+    """
+    project = os.path.abspath(os.fspath(project))
+    for rel in sorted(snapshot if paths is None else paths):
+        try:
+            info = os.stat(os.path.join(project, rel))
+        except OSError:
+            raise StoreError(f"store changed during scan: {rel}") from None
+        if rel not in snapshot or (int(info.st_size),
+                                   int(info.st_mtime_ns)) != tuple(snapshot[rel]):
+            raise StoreError(f"store changed during scan: {rel}")
+
+
+def _before_read(project: str, rel: str) -> None:
+    """The point between the snapshot and the read of one part; does nothing (a test hook)."""
+    return None
+
+
+def find_inf(project, *, tables: Sequence[str] = (),
+             wells: Sequence[str] = (),
+             snapshot: Optional[Mapping[str, tuple]] = None
+             ) -> List[Dict[str, Any]]:
     """Every registered part row holding +inf or -inf in a float column (item 1201).
 
     Each part is read a row group at a time, over its float columns only.
+    The list of parts is taken once (:func:`snapshot_parts`) and each part
+    is checked against it before and after it is read (item 1203).
 
     :param project: the store folder.
     :param tables: only these tables; every main table when empty.
+    :param wells: only the parts of these wells (spelled ``B3``); every well
+        when empty.
+    :param snapshot: the parts to scan, from :func:`snapshot_parts`; taken
+        here when None.
     :returns: one entry per part holding an inf: ``{"path", "table",
         "plate", "well", "columns": {column: [part rows]}, "keys": {part
         row: {key column: value}}}`` with the :data:`_INF_KEYS` it holds.
-    :raises StoreError: when the folder holds no store.
+    :raises spacr.store.StoreError: when the folder holds no store, or a part
+        changed or disappeared during the scan (``store changed during scan:
+        <part>``).
     """
     pa = _require("pyarrow")
     pq = _require("pyarrow.parquet")
     project = _store_root(project)
     wanted = set(tables)
+    if snapshot is None:
+        snapshot = snapshot_parts(project, wells=wells)
     found: List[Dict[str, Any]] = []
     for rel, (table, plate, well) in sorted(_part_index(project).items()):
+        if rel not in snapshot:
+            if _in_wells(well, wells):
+                raise StoreError(f"store changed during scan: {rel}")
+            continue
         if table.endswith(_KEYS) or (wanted and table not in wanted):
             continue
-        part = pq.ParquetFile(os.path.join(project, rel))
-        schema = part.schema_arrow
-        floats = [f.name for f in schema if pa.types.is_floating(f.type)]
-        if not floats:
-            continue
-        columns: Dict[str, List[int]] = {}
-        start = 0
-        for group in range(part.metadata.num_row_groups):
-            block = part.read_row_group(group, columns=floats)
-            for name in floats:
-                values = np.asarray(block.column(name).to_numpy(),
-                                    dtype="float64")
-                rows = np.flatnonzero(np.isinf(values))
-                if rows.size:
-                    columns.setdefault(name, []).extend(
-                        int(r) + start for r in rows)
-            start += block.num_rows
-        if not columns:
-            continue
-        rows = sorted({r for v in columns.values() for r in v})
-        keys = [n for n in _INF_KEYS if n in schema.names]
-        held = part.read(columns=keys).take(pa.array(rows)) if keys else None
-        found.append({
-            "path": rel, "table": table, "plate": plate, "well": well,
-            "columns": columns,
-            "keys": {row: ({n: held.column(n)[i].as_py() for n in keys}
-                           if held is not None else {})
-                     for i, row in enumerate(rows)}})
+        _before_read(project, rel)
+        check_parts(project, snapshot, [rel])
+        try:
+            entry = _inf_in_part(project, rel, table, plate, well, pa, pq)
+        except (OSError, pa.ArrowException):
+            check_parts(project, snapshot, [rel])
+            raise
+        check_parts(project, snapshot, [rel])
+        if entry is not None:
+            found.append(entry)
     return found
 
 
+def _inf_in_part(project, rel, table, plate, well, pa, pq):
+    """The :func:`find_inf` entry of one part, None when it holds no inf."""
+    part = pq.ParquetFile(os.path.join(project, rel))
+    schema = part.schema_arrow
+    floats = [f.name for f in schema if pa.types.is_floating(f.type)]
+    if not floats:
+        return None
+    columns: Dict[str, List[int]] = {}
+    start = 0
+    for group in range(part.metadata.num_row_groups):
+        block = part.read_row_group(group, columns=floats)
+        for name in floats:
+            values = np.asarray(block.column(name).to_numpy(),
+                                dtype="float64")
+            rows = np.flatnonzero(np.isinf(values))
+            if rows.size:
+                columns.setdefault(name, []).extend(
+                    int(r) + start for r in rows)
+        start += block.num_rows
+    if not columns:
+        return None
+    rows = sorted({r for v in columns.values() for r in v})
+    keys = [n for n in _INF_KEYS if n in schema.names]
+    held = part.read(columns=keys).take(pa.array(rows)) if keys else None
+    return {
+        "path": rel, "table": table, "plate": plate, "well": well,
+        "columns": columns,
+        "keys": {row: ({n: held.column(n)[i].as_py() for n in keys}
+                       if held is not None else {})
+                 for i, row in enumerate(rows)}}
+
+
 def patch_values(project, patches: Mapping[str, Mapping[str, tuple]], *,
-                 widen: Optional[Mapping[str, Mapping[str, str]]] = None
-                 ) -> Dict[str, Any]:
+                 widen: Optional[Mapping[str, Mapping[str, str]]] = None,
+                 snapshot: Optional[Mapping[str, tuple]] = None,
+                 wells: Sequence[str] = ()) -> Dict[str, Any]:
     """Put values in place in registered parts, in one register transaction (item 1201).
 
     ``spacr store repair-inf`` writes the values it measured again through
@@ -9588,11 +9704,17 @@ def patch_values(project, patches: Mapping[str, Mapping[str, tuple]], *,
     :param patches: part path (relative) -> ``{column: (part rows,
         values)}``.
     :param widen: table -> ``{column: float type name}``.
+    :param snapshot: :func:`snapshot_parts` taken before the values were
+        measured; every part this call would rewrite is checked against it
+        under the lock (item 1203).
+    :param wells: widen only the parts of these wells, leaving the other
+        wells untouched (item 1203); every well when empty.
     :returns: ``{"patched": [paths], "widened": [paths], "row_copies":
         [paths]}``.
-    :raises StoreError: when a part is not registered, a patched column is
-        not a float column, or a value does not fit its type; nothing is
-        then changed.
+    :raises spacr.store.StoreError: when a part is not registered, a patched
+        column is not a float column, a value does not fit its type, or a
+        part changed after the snapshot (``store changed during scan:
+        <part>``); nothing is then changed.
     """
     pa = _require("pyarrow")
     pq = _require("pyarrow.parquet")
@@ -9608,12 +9730,19 @@ def patch_values(project, patches: Mapping[str, Mapping[str, tuple]], *,
             raise StoreError(_message(
                 "{path} is not a registered part of {project}; nothing was "
                 "changed", path=missing[0], project=project))
+        if snapshot is not None:
+            check_parts(project, snapshot, sorted(patches))
         conn = _connect(os.path.join(project, CATALOG))
         backups: List[tuple] = []
         copies: List[tuple] = []
         try:
             conn.execute("BEGIN TRANSACTION")
-            for rel, (table, _plate, _well) in sorted(live.items()):
+            for rel, (table, _plate, well) in sorted(live.items()):
+                if rel not in patches and not _in_wells(well, wells):
+                    continue
+                if snapshot is not None and (rel in patches
+                                             or widen.get(table)):
+                    check_parts(project, snapshot, [rel])
                 schema = pq.read_schema(os.path.join(project, rel)
                                         ).remove_metadata()
                 kinds = {n: _arrow_float(k)
@@ -9767,7 +9896,10 @@ def check_store_main(argv: Optional[Sequence[str]] = None) -> int:
     part of a restored table holding the column in another type, and
     ``REFUSE`` per part that differs from the reference beyond a type
     change; with ``--apply`` :func:`repair_dtype_drift` rewrites them.
-    Read-only unless ``--apply`` is given.
+    Read-only unless ``--apply`` is given. ``--null-types --well W``
+    (repeatable) scans and rewrites only the named wells; a part that
+    changes or disappears during the scan stops it with ``store changed
+    during scan: <part>`` (item 1203).
 
     :param argv: arguments after ``check-store``; ``sys.argv[1:]`` when None.
     :returns: 0 when no null-typed column is left, 1 when any is (with
@@ -9794,8 +9926,10 @@ def check_store_main(argv: Optional[Sequence[str]] = None) -> int:
                         help="with --dtype-drift: the earlier store, or a "
                              "folder of its files at the same paths")
     parser.add_argument("--well", action="append", default=[],
-                        help="with --dtype-drift: a refilled well, not held "
-                             "to the reference (repeatable)")
+                        help="with --null-types: scan and rewrite only this "
+                             "well, e.g. B3 (repeatable); with --dtype-drift: "
+                             "a refilled well, not held to the reference "
+                             "(repeatable)")
     parser.add_argument("--conform-others", action="store_true",
                         help="with --dtype-drift --apply: also cast the other "
                              "parts of a restored table to the restored type")
@@ -9813,7 +9947,8 @@ def check_store_main(argv: Optional[Sequence[str]] = None) -> int:
     if args.dtype_drift:
         return _dtype_drift_main(args, parser)
     try:
-        result = repair_null_types(args.store, apply=args.apply)
+        result = repair_null_types(args.store, apply=args.apply,
+                                   wells=args.well)
     except StoreError as error:
         print(f"spacr check-store: {error}", file=sys.stderr)
         return 2
@@ -9878,6 +10013,7 @@ def _dtype_drift_main(args, parser) -> int:
     return 1 if result["refused"] else 0
 
 
-__all__ += ["null_type_columns", "repair_null_types", "check_store_main",
+__all__ += ["snapshot_parts", "check_parts", "null_type_columns",
+            "repair_null_types", "check_store_main",
             "compare_parts", "store_diff", "store_diff_main",
             "repair_dtype_drift", "find_inf", "patch_values"]

@@ -137,6 +137,10 @@ def build_parser() -> argparse.ArgumentParser:
                         help="the relative difference allowed between a new "
                              "value and the stored one in the cell's other "
                              "columns (default 1e-4)")
+    repair.add_argument("--well", action="append", default=[],
+                        help="scan and repair only this well, e.g. B3 "
+                             "(repeatable); leaves wells still being "
+                             "written alone")
     repair.add_argument("--keep-code", action="store_true",
                         help="keep the checkout of the commit afterwards")
     repair.add_argument("--json", action="store_true",
@@ -199,7 +203,7 @@ def _run_other(args) -> int:
                 result = repair_inf(args.project, dry_run=args.dry_run,
                                     code_sha=args.code_sha, work=args.work,
                                     repo=args.repo, tolerance=args.tolerance,
-                                    keep_code=args.keep_code)
+                                    keep_code=args.keep_code, wells=args.well)
             elif command == "reown-fields":
                 from .ops_engine import reown_cross_field
 

@@ -3,7 +3,7 @@ REPAIR-INF AND CHECK-STORE ON A STORE THAT IS STILL BEING WRITTEN
 ================================================================================
 
 Lifecycle: new
-Status:    not started
+Status:    DONE
 Requested: 2026-12-10 (P3), master, after the plate B dry run of item 1201c.
 Owner:     WS "spacr work"
 
@@ -23,3 +23,13 @@ WANTED
 DONE WHEN
 Both options are tested on a synthetic store where a part is rewritten and one
 removed mid-scan, and --well limits the scan and the repair to the named wells.
+
+DONE
+2026-12-10: repair-inf takes a repeatable --well (check-store --null-types
+already had --well for --dtype-drift and now also limits the null-type scan
+and rewrite). store.snapshot_parts takes the part list once (size and mtime_ns
+per part, filtered by well); store.check_parts and find_inf, null_type_columns
+and patch_values check it before and after each read and under the register
+lock before each patch, refusing with "store changed during scan: <part>"
+(exit non-zero, no traceback). With --well, widening touches only the named
+wells. Tests: tests/test_store_scan_snapshot_well_1203.py.
