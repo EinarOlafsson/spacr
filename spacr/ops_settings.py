@@ -269,6 +269,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_profile_include_biased_rescues": False,
     "ops_owner_link_inherit": 'inherit_nn',
     "ops_cross_field_radius_px": 24.0,
+    "ops_cross_field_whole_margin_px": 0,
     "ops_reference_counts": None,
     "ops_reference_counts_level": 'sbs',
     "ops_reference_shuffles": 1000,
@@ -1004,6 +1005,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_profile_include_biased_rescues": bool,
     "ops_owner_link_inherit": str,
     "ops_cross_field_radius_px": (float, int),
+    "ops_cross_field_whole_margin_px": int,
     "ops_reference_counts": (str, type(None)),
     "ops_reference_counts_level": str,
     "ops_reference_shuffles": int,
@@ -1755,7 +1757,8 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_ownership", "ops_cross_field_ownership", "ops_cross_field_metric",
         "ops_cross_field_min_overlap", "ops_cross_field_policy",
         "ops_cross_field_rule", "ops_cross_field_owner_centroid",
-        "ops_cross_field_radius_px", "ops_owner_link_inherit",
+        "ops_cross_field_radius_px", "ops_cross_field_whole_margin_px",
+        "ops_owner_link_inherit",
         "ops_label_prefetch", "ops_rescue_max_clipped",
         "ops_rescue_bias_threshold", "ops_profile_include_biased_rescues",
         "ops_drop_failed_fields",
@@ -4229,6 +4232,16 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "default) demotes nothing: every rescue stays a rescue and its "
         "rescue_clipped_fraction is still recorded. 0.05 is the 20-cell "
         "pilot value of item 1139g, not yet validated. Alpha.",
+    "ops_cross_field_whole_margin_px":
+        "(int) - How many field pixels a cell copy must keep clear of its "
+        "field's edge to count as whole, and so be able to own its cell. A "
+        "segmentation often leaves the last row or column of a field "
+        "unlabelled, so a cut edge sliver can stop 1 or 2 px short of the "
+        "edge and still count as whole; 2 or 3 makes such a copy a cut one, "
+        "and a whole copy in a neighbouring field owns the cell instead. "
+        "The distance is cell_edge_distance_px of the mask pass and the "
+        "ownership table. Default 0, the rule before it: only a copy that "
+        "touches the edge is cut. Item 1209. Alpha.",
     "ops_rescue_bias_threshold":
         "(float) - The clipped fraction (rescue_clipped_fraction, 1 - rescued "
         "area / source area) above which a rescued seam cell is flagged "

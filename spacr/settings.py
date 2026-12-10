@@ -9760,6 +9760,9 @@ ALPHA_KINDS = ('settings', 'choices', 'widgets', 'apps', 'models',
 
 
 ALPHA_FEATURES = {
+    1209: {
+        'settings': ('ops_cross_field_whole_margin_px',),
+    },
     1204: {
         'settings': ('embedder', 'embedder_variant', 'embedder_weights',
                      'embedder_weights_sha256', 'embedder_channels', 'embedder_stains',

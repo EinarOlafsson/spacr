@@ -65,13 +65,20 @@ def _digest(table):
     return h.hexdigest()
 
 
+#: Item 1209 appends the field-edge distances to the mask pass; the columns
+#: before them are pinned unchanged.
+ITEM_1209_COLUMNS = ("cell_edge_distance_px", "nucleus_edge_distance_px")
+
+
 def test_the_default_mask_pass_is_byte_identical_to_nightly():
     from tests.test_ops_ownership_flatfield_funk import _blocky_field
 
     nuclei, cells, _image, flat, _offset = _blocky_field()
-    got = (_digest(mask_pass(nuclei, cells)),
-           _digest(mask_pass(nuclei, cells,
-                             {"DAPI": 1.0 / flat.astype(np.float64)})))
+    tables = (mask_pass(nuclei, cells),
+              mask_pass(nuclei, cells, {"DAPI": 1.0 / flat.astype(np.float64)}))
+    assert all(list(t.columns[-2:]) == list(ITEM_1209_COLUMNS) for t in tables)
+    got = tuple(_digest(t.drop(columns=list(ITEM_1209_COLUMNS)))
+                for t in tables)
     assert got == NIGHTLY_MASK_PASS_DIGESTS
 
 

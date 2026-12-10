@@ -15550,16 +15550,256 @@ _PH_CROSS_FIELD_COLUMNS = (
     "well_x", "centre_distance_px", "owner_rule")
 
 
-def _ph_write_cross_field(table, path: str) -> None:
+#: Item 1209: the per-copy distances, in field pixels, from the cell and
+#: the nucleus box to the field's nearest edge
+#: (:func:`spacr.ops_flatfield.field_edge_distance`), carried from the mask
+#: pass into the ownership table.
+_PH_EDGE_DISTANCES = ("cell_edge_distance_px", "nucleus_edge_distance_px")
+
+#: Item 1209: a copy whose nucleus box lies this many field pixels or fewer
+#: from the field's edge is ``nucleus_near_field_edge``. Informative only:
+#: an edge sliver that stops 1 to 3 px short of the edge counts as whole, so
+#: on the owners (whose nucleus never touches the edge) this flag is where
+#: such slivers show.
+_PH_NUCLEUS_NEAR_EDGE_PX = 3
+
+#: Item 1209: the layout version of ``ops_cross_field_<well>.parquet``
+#: recorded in its ``ownership_stamp`` (:func:`_ph_cross_field_stamp`). A
+#: table without a stamp predates it.
+_PH_CROSS_FIELD_SCHEMA = 1209
+
+#: Item 1209: the ownership-table columns a later step of this code reads
+#: unconditionally (the aggregate, ph_tables, the crops and the overlap
+#: report through :func:`_ph_cross_field_owners`, the re-own and the field
+#: refill): a table without one of them is stale and is never used. Every
+#: other column (``owner_status``, ``nucleus_touches_field_edge``, the
+#: rescue columns, the edge distances ...) is read only where present, and
+#: a table that lacks it is used with a warning.
+_PH_CROSS_FIELD_REQUIRED = (
+    "plate", "well", "site", "label", "area", "touches_field_edge",
+    "component", "is_owner", "owner_field", "owner_label", "well_y",
+    "well_x")
+
+
+def _ph_cross_field_stamp(options: Optional[Mapping[str, Any]]
+                          ) -> Dict[str, Any]:
+    """The ``ownership_stamp`` an ownership table records about the code and settings that made it (item 1209).
+
+    :param options: :func:`_ph_cross_field_options`, or None.
+    :returns: ``schema_version`` (:data:`_PH_CROSS_FIELD_SCHEMA`),
+        ``code_sha`` (the whole commit with ``+dirty`` for an edited tree,
+        as the store's run stamp, :func:`spacr.store._code_sha`; None
+        outside a checkout) and, with ``options``, ``metric``,
+        ``radius_px`` (the whole-copy radius), ``cut_radius_px`` (1.5 times
+        it, :func:`spacr.ops_merge._match_copies_by_centroid`), ``rule``,
+        ``owner_centroid`` and ``whole_margin_px``.
+    """
+    from .store import _code_sha
+
+    stamp: Dict[str, Any] = {"schema_version": _PH_CROSS_FIELD_SCHEMA,
+                             "code_sha": _code_sha()}
+    if options:
+        radius = float(options["radius"])
+        stamp.update({"metric": options["metric"], "radius_px": radius,
+                      "cut_radius_px": 1.5 * radius, "rule": options["rule"],
+                      "owner_centroid": options["centroid"],
+                      "whole_margin_px": int(options.get("whole_margin_px", 0))})
+    return stamp
+
+
+def _ph_read_cross_field_stamp(path: str) -> Optional[Dict[str, Any]]:
+    """The ``ownership_stamp`` of an ownership table, or None when it has none (item 1209).
+
+    :param path: the ``ops_cross_field_<well>.parquet`` file.
+    :returns: the stamp :func:`_ph_cross_field_stamp` wrote; None for a
+        table written before item 1209.
+    """
+    import pyarrow.parquet as pq
+
+    metadata = pq.read_schema(path).metadata or {}
+    raw = metadata.get(b"PANDAS_ATTRS")
+    if not raw:
+        return None
+    try:
+        stamp = json.loads(raw).get("ownership_stamp")
+    except (ValueError, AttributeError):
+        return None
+    return stamp if isinstance(stamp, dict) else None
+
+
+def _ph_stale_cross_field(path: str,
+                          options: Optional[Mapping[str, Any]] = None
+                          ) -> Dict[str, Any]:
+    """How an existing ownership table differs from what this code writes (item 1209).
+
+    :param path: the ``ops_cross_field_<well>.parquet`` file.
+    :param options: the run's :func:`_ph_cross_field_options`; with them the
+        settings the stamp records are compared too.
+    :returns: ``missing_required`` (:data:`_PH_CROSS_FIELD_REQUIRED`
+        columns the table lacks: stale, never used), ``missing_optional``
+        (declared ``ops_cross_field`` columns it lacks, informative; with
+        a current stamp, only columns the code always writes, the edge
+        distances, are listed), ``schema_version`` (the stamp's, 0 without
+        one), ``older`` (True when that is below
+        :data:`_PH_CROSS_FIELD_SCHEMA`) and ``settings_differ`` (the stamp's
+        settings that differ from ``options``).
+    """
+    import pyarrow.parquet as pq
+
+    from .store_columns import declared
+
+    names = set(pq.read_schema(path).names)
+    stamp = _ph_read_cross_field_stamp(path) or {}
+    version = int(stamp.get("schema_version") or 0)
+    missing_required = [c for c in _PH_CROSS_FIELD_REQUIRED if c not in names]
+    if version >= _PH_CROSS_FIELD_SCHEMA:
+        missing_optional = [c for c in (*_PH_EDGE_DISTANCES,
+                                        "nucleus_near_field_edge")
+                            if c not in names]
+    else:
+        missing_optional = [c for c in declared("ops_cross_field")
+                            if c not in names]
+    differ: Dict[str, Any] = {}
+    if options and stamp:
+        current = _ph_cross_field_stamp(options)
+        for key in ("metric", "radius_px", "rule", "owner_centroid",
+                    "whole_margin_px"):
+            if key in stamp and stamp[key] != current[key]:
+                differ[key] = {"table": stamp[key], "run": current[key]}
+    return {"missing_required": missing_required,
+            "missing_optional": missing_optional,
+            "schema_version": version,
+            "older": version < _PH_CROSS_FIELD_SCHEMA,
+            "settings_differ": differ}
+
+
+def _ph_check_cross_field_table(destination: str, well: str,
+                                settings: Mapping[str, Any]) -> Dict[str, Any]:
+    """Refuse a stale ownership table that an implicit ownership pass would keep (item 1209).
+
+    The merge and the table phases run ``ph_ownership`` on their own only
+    for a well with no ownership table (:func:`_ph_ownership_with_merge`,
+    :func:`_ph_ownership_before_tables`); a table an older code wrote was
+    kept silently. Now a table without a column this code reads
+    (:data:`_PH_CROSS_FIELD_REQUIRED`) is refused, naming the well, the
+    columns and the two ways to rebuild it; a table that only lacks
+    informative columns, is older than :data:`_PH_CROSS_FIELD_SCHEMA` or
+    was made with other ``ops_cross_field_*`` settings is used, with a
+    warning that says so. A run that names ``ph_ownership`` rebuilds the
+    table and never comes here.
+
+    :param destination: the run folder.
+    :param well: the well name.
+    :param settings: the OPS settings (:func:`_ph_cross_field_options`).
+    :returns: :func:`_ph_stale_cross_field` of the table; empty when the
+        well has none.
+    :raises ValueError: when the table lacks a required column.
+    """
+    from .qt.i18n import tr
+
+    path = _ph_cross_field_path(destination, well)
+    if not os.path.isfile(path):
+        return {}
+    found = _ph_stale_cross_field(path, _ph_cross_field_options(settings))
+    fix = f"spacr store reown-fields {destination} --well {well}"
+    if found["missing_required"]:
+        raise ValueError(tr(
+            "the cross-field ownership table of well {well} ({path}) is stale: "
+            "it lacks {columns}, which this version of spaCR reads, so it was "
+            "written by older code and is not used. Rebuild it with `{fix}`, "
+            "or run the ph_ownership phase for the well.",
+            well=well, path=path,
+            columns=", ".join(found["missing_required"]), fix=fix))
+    if found["older"] or found["missing_optional"] or found["settings_differ"]:
+        _say(tr(
+            "{well}: the cross-field ownership table {path} was kept as it is "
+            "(schema {version}, this code writes {current}); it lacks "
+            "{columns}{settings}. Rebuild it with `{fix}` or a run that names "
+            "ph_ownership to get them.",
+            well=well, path=path, version=found["schema_version"],
+            current=_PH_CROSS_FIELD_SCHEMA,
+            columns=", ".join(found["missing_optional"]) or tr("no column"),
+            settings=(tr(", and was made with other settings ({names})",
+                         names=", ".join(sorted(found["settings_differ"])))
+                      if found["settings_differ"] else ""),
+            fix=fix))
+    return found
+
+
+def _ph_whole_copies(touches, distances, margin: int, *, well: str = "",
+                     path: str = "") -> np.ndarray:
+    """Which copies count as whole for ownership (item 1209).
+
+    :param touches: ``touches_field_edge`` per copy (a missing value
+        touches, :func:`_ph_touches_edge`).
+    :param distances: ``cell_edge_distance_px`` per copy, or None when the
+        mask pass predates item 1209.
+    :param margin: ``ops_cross_field_whole_margin_px``; 0 keeps the rule
+        before it (whole = not touching) and reads no distance.
+    :param well: the well, for the message.
+    :param path: the mask pass, for the message.
+    :returns: a bool array, True where the copy does not touch the field
+        edge and, with a margin, its cell box lies more than ``margin``
+        field pixels from it (a missing distance is not whole).
+    :raises ValueError: when ``margin`` is above 0 and ``distances`` is None.
+    """
+    import pandas as pd
+
+    from .qt.i18n import tr
+
+    whole = ~_ph_touches_edge(touches)
+    if margin <= 0:
+        return whole
+    if distances is None:
+        raise ValueError(tr(
+            "ops_cross_field_whole_margin_px {margin} needs "
+            "cell_edge_distance_px in the mask pass of well {well} at {path}; "
+            "rerun the ph_masks phase", margin=margin, well=well, path=path))
+    values = pd.to_numeric(pd.Series(distances), errors="coerce").to_numpy(
+        float)
+    return whole & (values > margin)
+
+
+def _ph_mask_edge_distance(mask: np.ndarray, box, shape) -> Optional[int]:
+    """The field-edge distance of a mask cut out of a field (item 1209).
+
+    :param mask: the object's pixels within ``box``.
+    :param box: ``(y0, y1, x0, x1)``, where ``mask`` sits in the field.
+    :param shape: the field ``(height, width)``.
+    :returns: :func:`spacr.ops_flatfield.field_edge_distance` of the mask's
+        box, or None for an empty mask.
+    """
+    from .ops_flatfield import field_edge_distance
+
+    rows = np.flatnonzero(np.asarray(mask).any(axis=1))
+    cols = np.flatnonzero(np.asarray(mask).any(axis=0))
+    if not rows.size:
+        return None
+    return int(field_edge_distance(
+        int(box[0]) + int(rows[0]), int(box[2]) + int(cols[0]),
+        int(box[0]) + int(rows[-1]) + 1, int(box[2]) + int(cols[-1]) + 1,
+        shape[0], shape[1]))
+
+
+def _ph_write_cross_field(table, path: str,
+                          options: Optional[Mapping[str, Any]] = None) -> None:
     """Write an ``ops_cross_field_<well>.parquet`` table, its declared columns typed (item 1192).
 
     :func:`spacr.store_columns.conform_root` refuses an undeclared column
     and gives an all-null declared column its declared type, so the file
-    never holds the Parquet null type.
+    never holds the Parquet null type. The table's ``attrs`` (kept in the
+    Parquet metadata beside ``refused_edges``) get
+    ``ownership_stamp`` (item 1209, :func:`_ph_cross_field_stamp`), which
+    :func:`_ph_stale_cross_field` reads back.
 
     :param table: :func:`_ph_cross_field_table` output.
     :param path: :func:`_ph_cross_field_path` of the well.
+    :param options: the :func:`_ph_cross_field_options` the table was made
+        with, recorded in the stamp; None records the stamp without them.
     """
+    table = table.copy(deep=False)
+    table.attrs = {**dict(table.attrs),
+                   "ownership_stamp": _ph_cross_field_stamp(options)}
     _ph_write_root("ops_cross_field", table, path,
                    ("plate", "well", *_PH_CROSS_FIELD_COLUMNS))
 
@@ -15614,12 +15854,27 @@ def _ph_cross_field_table(cells, plate: str, well: str, rule: str):
     :param well: the well name.
     :param rule: the owner rule, written as ``owner_rule``.
     :returns: the table, in its column order; the optional columns are those
-        of :data:`spacr.store_columns.ROOT_COLUMNS` (item 1192).
+        of :data:`spacr.store_columns.ROOT_COLUMNS` (item 1192). With
+        ``nucleus_edge_distance_px`` the copies also get
+        ``nucleus_near_field_edge`` (item 1209), True where the nucleus box
+        lies :data:`_PH_NUCLEUS_NEAR_EDGE_PX` field pixels or fewer from the
+        field's edge: informative, read on the owner rows (whose nucleus is
+        whole by construction, so ``nucleus_touches_field_edge`` is always
+        False there); it changes no owner.
     """
+    import pandas as pd
+
     from .store_columns import declared
 
     attrs = dict(cells.attrs)
     cells = cells.copy()
+    for column in _PH_EDGE_DISTANCES:
+        if column in cells:
+            cells[column] = pd.to_numeric(cells[column]).astype("Int32")
+    if "nucleus_edge_distance_px" in cells:
+        cells["nucleus_near_field_edge"] = (
+            cells["nucleus_edge_distance_px"] <= _PH_NUCLEUS_NEAR_EDGE_PX
+        ).fillna(False).astype(bool)
     for column in ("well_y", "well_x", "centre_distance_px"):
         if column not in cells:
             cells[column] = np.nan
@@ -16688,12 +16943,17 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                      else np.argwhere(body)).mean(axis=0) + np.array(
                          [box[0], box[2]])
             well_y, well_x = _ph_to_well(point[None, :], transforms[target])[0]
+            shape = reader.shape(target)
             new_rows.append({"component": component, "site": target,
                              "label": new, "area": float(body.sum()),
                              "well_y": well_y, "well_x": well_x,
                              "source": source, "source_label": label,
                              "cell_px": int(body.sum()),
-                             "nucleus_px": int(core.sum())})
+                             "nucleus_px": int(core.sum()),
+                             "cell_edge_distance_px": _ph_mask_edge_distance(
+                                 body, box, shape),
+                             "nucleus_edge_distance_px":
+                                 _ph_mask_edge_distance(core, box, shape)})
 
     if failed:
         reasons = cells["component"].map(failed)
@@ -16712,14 +16972,21 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
         for item in added.itertuples(index=False):
             base = first_of.loc[item.component]
             row = base.to_dict()
+            cell_distance = item.cell_edge_distance_px
+            nucleus_distance = item.nucleus_edge_distance_px
+            nucleus_edge = bool(pd.notna(nucleus_distance)
+                                and int(nucleus_distance) == 0)
             row.update({"site": item.site, "label": item.label,
                         "area": item.area, "well_y": item.well_y,
-                        "well_x": item.well_x, "touches_field_edge": False,
-                        "whole": True})
+                        "well_x": item.well_x,
+                        "touches_field_edge": bool(cell_distance == 0),
+                        "whole": True,
+                        "cell_edge_distance_px": cell_distance,
+                        "nucleus_edge_distance_px": nucleus_distance})
             if "nucleus_whole" in row:
-                row["nucleus_whole"] = True
+                row["nucleus_whole"] = not nucleus_edge
             if "nucleus_touches_field_edge" in row:
-                row["nucleus_touches_field_edge"] = False
+                row["nucleus_touches_field_edge"] = nucleus_edge
             rows.append(row)
         cells = pd.concat([cells, pd.DataFrame(rows, columns=cells.columns)],
                           ignore_index=True)
@@ -17274,8 +17541,12 @@ def _ph_append_rescued_maskpass(path: str, plate: str, well: str,
                 "label": [r["label"] for r in new_rows],
                 "cell_px": [r["cell_px"] for r in new_rows],
                 "nucleus_px": [r["nucleus_px"] for r in new_rows],
-                "touches_field_edge": [False] * count,
-                "nucleus_touches_field_edge": [False] * count,
+                "touches_field_edge": [
+                    r.get("cell_edge_distance_px") == 0 for r in new_rows],
+                "nucleus_touches_field_edge": [
+                    r.get("nucleus_edge_distance_px") == 0 for r in new_rows],
+                **{c: [r.get(c) for r in new_rows]
+                   for c in _PH_EDGE_DISTANCES},
                 "rescue_source_field": [r["source"] for r in new_rows],
                 "rescue_source_label": [r["source_label"] for r in new_rows],
                 "plate": [plate] * count, "well": [well] * count}
@@ -17816,7 +18087,13 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
                             ].reset_index(drop=True)
         copies = stored[["site", "label", "area", "well_y", "well_x",
                          "touches_field_edge"]].copy()
-        copies["whole"] = ~_ph_touches_edge(copies["touches_field_edge"])
+        for column, values in _ph_stored_edge_distances(
+                stored, destination, well).items():
+            copies[column] = values
+        copies["whole"] = _ph_whole_copies(
+            copies["touches_field_edge"], copies.get("cell_edge_distance_px"),
+            options["whole_margin_px"], well=well,
+            path=_ph_maskpass_path(destination, well))
         nucleus = None
         if "nucleus_touches_field_edge" in stored:
             nucleus = stored["nucleus_touches_field_edge"]
@@ -17872,6 +18149,9 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
                                       labels=labels)
             owned["touches_field_edge"] = copies[
                 "touches_field_edge"].to_numpy()
+            for column in _PH_EDGE_DISTANCES:
+                if column in copies:
+                    owned[column] = copies[column].to_numpy()
             if "nucleus_whole" in owned:
                 owned["nucleus_touches_field_edge"] = ~owned[
                     "nucleus_whole"].astype(bool)
@@ -17900,7 +18180,7 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
         stored_report = None
         if not dry_run:
             _reown_phase("ownership_write")
-            _ph_write_cross_field(table, path)
+            _ph_write_cross_field(table, path, options)
             stored_report = _ph_reown_store(db, plate, well, destination,
                                             run_settings, explicit=settings)
         counts = _ph_cross_field_counts(table)
@@ -17916,11 +18196,44 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
             "owners_changed": int(sum(p["owners_changed"] for p in parts))}
 
 
+def _ph_stored_edge_distances(stored, destination: str, well: str
+                              ) -> Dict[str, np.ndarray]:
+    """The field-edge distances of an ownership table's copies, for the re-own (item 1209).
+
+    :param stored: the ownership table's rows.
+    :param destination: the run folder.
+    :param well: the well name.
+    :returns: column -> values in ``stored`` row order for
+        :data:`_PH_EDGE_DISTANCES`: from the table when it holds them, else
+        from ``ops_maskpass_<well>``; a column neither holds is left out.
+    """
+    import pandas as pd
+    import pyarrow.parquet as pq
+
+    out = {c: stored[c].to_numpy() for c in _PH_EDGE_DISTANCES if c in stored}
+    wanted = [c for c in _PH_EDGE_DISTANCES if c not in out]
+    maskpass = _ph_maskpass_path(destination, well)
+    if wanted and os.path.isfile(maskpass):
+        names = set(pq.ParquetFile(maskpass).schema_arrow.names)
+        wanted = [c for c in wanted if c in names]
+        if wanted:
+            found = pd.read_parquet(maskpass, columns=["site", "label",
+                                                       *wanted])
+            found = found.drop_duplicates(["site", "label"], keep="last")
+            keys = pd.MultiIndex.from_frame(stored[["site", "label"]])
+            for column in wanted:
+                out[column] = found.set_index(["site", "label"])[
+                    column].reindex(keys).to_numpy()
+    return out
+
+
 def _ph_cross_field_options(settings: Mapping[str, Any]) -> Dict[str, Any]:
     """The checked ``ops_cross_field_*`` settings of a ph_ownership pass.
 
     :returns: ``metric``, ``min_overlap``, ``rule``, ``centroid``,
-        ``radius`` and ``policy``.
+        ``radius``, ``policy`` and ``whole_margin_px`` (item 1209,
+        ``ops_cross_field_whole_margin_px``, a whole number of field pixels,
+        0 when empty).
     :raises ValueError: naming the setting that is out of range.
     """
     from .ops_merge import _field_owner_centroid, _field_owner_rule
@@ -17945,7 +18258,14 @@ def _ph_cross_field_options(settings: Mapping[str, Any]) -> Dict[str, Any]:
         raise ValueError(tr(
             "ops_cross_field_radius_px must be above 0; got {value}",
             value=radius))
+    margin = _setting_number(settings.get("ops_cross_field_whole_margin_px"),
+                             "ops_cross_field_whole_margin_px", 0.0)
+    if float(margin) < 0 or float(margin) != int(float(margin)):
+        raise ValueError(tr(
+            "ops_cross_field_whole_margin_px must be a whole number of pixels "
+            "of 0 or more; got {value}", value=margin))
     return {"metric": metric, "min_overlap": min_overlap, "radius": radius,
+            "whole_margin_px": int(float(margin)),
             "rule": _field_owner_rule(settings.get("ops_cross_field_rule")),
             "centroid": _field_owner_centroid(
                 settings.get("ops_cross_field_owner_centroid")),
@@ -18510,7 +18830,8 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
     names = set(pq.ParquetFile(maskpass).schema_arrow.names)
     passed = pd.read_parquet(maskpass, columns=[
         c for c in ("site", "label", "cell_px", "touches_field_edge",
-                    "nucleus_touches_field_edge", "rescue_source_field")
+                    "nucleus_touches_field_edge", *_PH_EDGE_DISTANCES,
+                    "rescue_source_field")
         if c in names])
     if "rescue_source_field" in passed:
         passed = passed[passed["rescue_source_field"].isna()].drop(
@@ -18566,8 +18887,11 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
             "transform": _ph_owner_transform(record),
             "shape": (int(record["field_height"]), int(record["field_width"])),
             "areas": pd.Series(table["cell_px"].to_numpy(), index=labels),
-            "whole": pd.Series(~_ph_touches_edge(table["touches_field_edge"]),
-                               index=labels, dtype=bool),
+            "whole": pd.Series(_ph_whole_copies(
+                table["touches_field_edge"],
+                table.get("cell_edge_distance_px"),
+                options["whole_margin_px"], well=well, path=maskpass),
+                index=labels, dtype=bool),
             "nucleus_whole": (pd.Series(~_ph_touches_edge(
                 table["nucleus_touches_field_edge"]), index=labels, dtype=bool)
                 if "nucleus_touches_field_edge" in table else None),
@@ -18611,6 +18935,11 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
         if "nucleus_whole" in cells:
             cells["nucleus_touches_field_edge"] = ~cells[
                 "nucleus_whole"].astype(bool)
+        keys = pd.MultiIndex.from_arrays([cells["site"], cells["label"]])
+        for column in _PH_EDGE_DISTANCES:
+            if column in passed:
+                cells[column] = passed.set_index(["site", "label"])[
+                    column].reindex(keys).to_numpy()
         cells = _ph_rescue_and_check(
             cells, destination, plate, well, settings, transforms,
             options["radius"], labels=labels, centres=centres,
@@ -18650,7 +18979,8 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
                 sorted(replaced))).sum()),
             "rows_recomputed": int(cells["site"].astype(np.int64).isin(
                 sorted(replaced)).sum())}
-    _ph_write_cross_field(cells, _ph_cross_field_path(destination, well))
+    _ph_write_cross_field(cells, _ph_cross_field_path(destination, well),
+                          options)
     _ph_write_root("ops_cross_field_edges", edges,
                    _ph_cross_field_edges_path(destination, well),
                    ("site_a", "label_a", "site_b", "label_b"))
@@ -18738,12 +19068,20 @@ def _ph_ownership_with_merge(settings: Mapping[str, Any],
 
     True when ``ops_cross_field_ownership`` is on, the merge runs without
     ``ph_ownership`` named, the well has a mask pass and no ownership table
-    yet, so a run that names ``merge`` keeps one copy per cell.
+    yet, so a run that names ``merge`` keeps one copy per cell. An existing
+    table is checked (:func:`_ph_check_cross_field_table`, item 1209): a
+    stale one is refused, never kept silently.
+
+    :raises ValueError: for a stale ownership table.
     """
-    return ("merge" in phases and "ph_ownership" not in phases
+    if not ("merge" in phases and "ph_ownership" not in phases
             and bool(settings.get("ops_cross_field_ownership", True))
-            and _ph_can_decide_ownership(destination, well)
-            and not os.path.isfile(_ph_cross_field_path(destination, well)))
+            and _ph_can_decide_ownership(destination, well)):
+        return False
+    if os.path.isfile(_ph_cross_field_path(destination, well)):
+        _ph_check_cross_field_table(destination, well, settings)
+        return False
+    return True
 
 
 def _ph_can_decide_ownership(destination: str, well: str) -> bool:
@@ -18781,16 +19119,21 @@ def _ph_ownership_before_tables(db: str, plate: str, wells: Sequence[str],
         ownership table gets one before the aggregate, ph_tables and the
         crops read it, so they keep one copy per cell. A merge that ran
         before it kept the closer match; ``ph_rebuild`` redoes the merge
-        with the owner first.
+        with the owner first. An existing table is checked
+        (:func:`_ph_check_cross_field_table`, item 1209).
+    :raises ValueError: for a stale ownership table.
     """
     if "ph_ownership" in phases or not _ph_uses_cross_field_table(settings):
         return {}
     out = {}
     for well in wells:
-        if (_ph_can_decide_ownership(destination, well)
-                and not os.path.isfile(_ph_cross_field_path(destination, well))):
-            out[well] = _ph_cross_field_ownership(db, plate, well, settings,
-                                                  destination)
+        if not _ph_can_decide_ownership(destination, well):
+            continue
+        if os.path.isfile(_ph_cross_field_path(destination, well)):
+            _ph_check_cross_field_table(destination, well, settings)
+            continue
+        out[well] = _ph_cross_field_ownership(db, plate, well, settings,
+                                              destination)
     return out
 
 

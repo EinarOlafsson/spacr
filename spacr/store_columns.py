@@ -100,7 +100,11 @@ ADDED_PATTERNS: Dict[str, Dict[str, str]] = {
 #: status columns, ``nucleus_touches_field_edge`` (item 1137b) and the 1139
 #: rescue columns, in the order the table writes them. The rescue source
 #: field and label are float64 there: the rescue sets them on some rows of
-#: a column the other rows lack.
+#: a column the other rows lack. Item 1209 adds ``cell_edge_distance_px``
+#: and ``nucleus_edge_distance_px`` (int32 field pixels to the field's
+#: nearest edge, null where the copy has no nucleus) to both the mask pass
+#: and the ownership table, and ``nucleus_near_field_edge`` (bool) to the
+#: ownership table, after the columns before them.
 ROOT_COLUMNS: Dict[str, Dict[str, str]] = {
     "ops_cross_field": {
         "nearest_field": "int64", "owner_fallback": "bool",
@@ -108,7 +112,9 @@ ROOT_COLUMNS: Dict[str, Dict[str, str]] = {
         "nucleus_touches_field_edge": "bool",
         "rescue_source_field": "double", "rescue_source_label": "double",
         "rescue_failed": "string", "rescue_clipped_fraction": "double",
-        "rescue_unclipped": "bool", "rescue_biased": "bool"},
+        "rescue_unclipped": "bool", "rescue_biased": "bool",
+        "cell_edge_distance_px": "int32", "nucleus_edge_distance_px": "int32",
+        "nucleus_near_field_edge": "bool"},
     "ops_cross_field_edges": {"distance": "double", "inter": "int64",
                               "score": "double"},
     "ops_maskpass": {
@@ -119,7 +125,8 @@ ROOT_COLUMNS: Dict[str, Dict[str, str]] = {
         "cytoplasm_*_g": "double", "top": "int64", "bottom": "int64",
         "left": "int64", "right": "int64", "touches_field_edge": "bool",
         "nucleus_touches_field_edge": "bool",
-        "rescue_source_field": "double", "rescue_source_label": "double"},
+        "rescue_source_field": "double", "rescue_source_label": "double",
+        "cell_edge_distance_px": "int32", "nucleus_edge_distance_px": "int32"},
     "ops_missing_fields": {
         "plate": "string", "well": "string", "modality": "string",
         "phase": "string", "channel": "string", "path": "string",

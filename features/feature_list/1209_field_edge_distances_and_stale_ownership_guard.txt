@@ -1,0 +1,140 @@
+================================================================================
+ITEM 1209: FIELD-EDGE DISTANCES, A WHOLE-COPY MARGIN AND A STALE OWNERSHIP-TABLE GUARD
+================================================================================
+
+Lifecycle: new
+Status:    IMPLEMENTED 2026-12-10 on branch ws-1209 (from origin/nightly 596f6cca78); not pushed.
+           spacr/ops_flatfield.py, spacr/ops_engine.py, spacr/store_columns.py,
+           spacr/ops_settings.py, spacr/settings.py, regenerated settings-flow,
+           consumer-map and help-index artefacts,
+           tests/test_field_edge_distances_1209.py, tests/test_settings_categories.py.
+Requested: 2026-12-10 (maintainer via master, P2; approved 2026-12-10). Part 5
+           (stale-table guard) and the ownership stamp added by master the same day.
+Owner:     WS lane ws-1209.
+Related:   874 (cross-field ownership), 1137b (nucleus_touches_field_edge, owner_status),
+           1139/1139g (seam rescue, clipped rescues), 1192 (root column registry),
+           1201 (code_sha stamp), 1210 (ownership-rule investigation).
+Evidence:  /media/carruthers/mnt2/spacr/evidence/1209_1210_investigation.md, (a) and (b).
+
+--------------------------------------------------------------------------------
+WHY
+--------------------------------------------------------------------------------
+
+(a) nucleus_touches_field_edge reads 0 on every owner of plates B and C. This is
+by construction: only a whole copy can own (ops_merge._assign_field_owners), and
+a whole cell holds a whole nucleus. Whole means "box touches row/column 0 or
+H/W" with no margin, so an edge sliver whose mask stops 1 or 2 px short of the
+edge counts as whole and can own. Rescued seam cells had both flags hard-coded
+False.
+(b) Plate B well B2 lacks nucleus_touches_field_edge while A2 and B1 have it.
+The merge and table phases run ownership implicitly only for wells WITHOUT a
+table, so a table from older code survived a later run silently.
+
+--------------------------------------------------------------------------------
+BUILT
+--------------------------------------------------------------------------------
+
+- spacr.ops_flatfield.field_edge_distance (THE rule): min(top, left, H - bottom,
+  W - right) of a box with exclusive ends; 0 touching, 2 with two free pixels.
+  The box extremes are mask pixels, so it is also the mask's distance.
+- mask_pass writes cell_edge_distance_px (int32) and nucleus_edge_distance_px
+  (nullable Int32, null for a cell without a nucleus); nucleus-only rows (1024)
+  use the nucleus box for both. touches_field_edge and
+  nucleus_touches_field_edge are now "distance == 0" (same values).
+- Declared in store_columns.ROOT_COLUMNS: ops_maskpass and ops_cross_field get
+  both distances as int32; ops_cross_field gets nucleus_near_field_edge (bool),
+  appended after the existing optional columns so their order is unchanged.
+  "The store" here is the run-folder root tables of the registry; the store's
+  cell/nucleus/cytoplasm tables are not changed (no store format change).
+- Ownership (ph_ownership and spacr store reown-fields) carries both distances
+  from the mask pass (re-own: from the stored table, else the mask pass) into
+  the per-copy frame and the ownership table.
+- Setting ops_cross_field_whole_margin_px (int, default 0, "Cell ownership",
+  alpha, ALPHA_FEATURES[1209]): with margin m > 0 a copy is whole only when it
+  does not touch the edge AND cell_edge_distance_px > m. 0 reads no distance and
+  keeps the rule before. m > 0 on a mask pass without distances is refused
+  ("rerun the ph_masks phase"); a negative or fractional m is refused. No schema
+  row: the default changes nothing.
+- nucleus_near_field_edge = nucleus_edge_distance_px <= _PH_NUCLEUS_NEAR_EDGE_PX
+  (3, a named constant), per copy, read on the owners; informative only, no
+  owner changes.
+- Rescued seam cells: both distances computed from the rescued body and core in
+  the target field (_ph_mask_edge_distance, through field_edge_distance), and
+  touches_field_edge / nucleus_touches_field_edge / nucleus_whole follow them
+  instead of a hard-coded False, in the ownership table and in the rescued
+  ops_maskpass rows (only where that mask pass has the distance columns).
+- Ownership stamp (master's addition): every ops_cross_field write records
+  attrs["ownership_stamp"] in the Parquet PANDAS_ATTRS beside refused_edges:
+  schema_version (_PH_CROSS_FIELD_SCHEMA = 1209; no stamp = older), code_sha
+  (full commit, "+dirty" for an edited tree, spacr.store._code_sha as 1201),
+  metric, radius_px, cut_radius_px (1.5 x radius), rule, owner_centroid,
+  whole_margin_px.
+- Stale-table guard (_ph_check_cross_field_table, called by
+  _ph_ownership_with_merge and _ph_ownership_before_tables when a table exists):
+  * REQUIRED (refuse): the columns later steps of this code read
+    unconditionally: plate, well, site, label, area, touches_field_edge,
+    component, is_owner, owner_field, owner_label, well_y, well_x
+    (_PH_CROSS_FIELD_REQUIRED; readers: _ph_cross_field_owners for the
+    aggregate/ph_tables/crops, the overlap report, reown_cross_field, the
+    refill). Message: "the cross-field ownership table of well B2 (<path>) is
+    stale: it lacks <columns>, which this version of spaCR reads, so it was
+    written by older code and is not used. Rebuild it with `spacr store
+    reown-fields <run folder> --well B2`, or run the ph_ownership phase for the
+    well."
+  * INFORMATIVE (warn, keep): every declared optional column (nearest_field,
+    owner_fallback, owner_status, nearest_missed_reason,
+    nucleus_touches_field_edge, the rescue_* columns, the two distances,
+    nucleus_near_field_edge), all read only where present; also a table with
+    no stamp / an older schema_version, and a stamp whose metric, radius, rule,
+    centroid or margin differ from the run's settings. The warning names the
+    columns and the same two fixes. With a current stamp only the always-written
+    1209 columns count as missing, so conditionally written columns
+    (owner_status only with a linked centroid, rescue columns) never warn.
+  * A frozen f914-era 17-column table therefore is NOT refused by nightly code
+    (it has every required column); it is used with a warning.
+  * A run naming ph_ownership rebuilds the table as before (the guard is not
+    reached); spacr store reown-fields rebuilds and stamps it.
+
+--------------------------------------------------------------------------------
+PROOF
+--------------------------------------------------------------------------------
+
+tests/test_field_edge_distances_1209.py (17 tests): the distance on boxes
+(touching 0, two free pixels 2); mask_pass distances, nulls and dtypes; the
+ownership table types; margin 0 (default and explicit) gives exactly the columns
+a mask pass without distances gives (old columns and edges identical); margin 3
+demotes a sliver 2 px from the edge to cut_single and changes nothing else;
+setting checks and registration; the near-edge owner flag; a rescued cell gets
+43/50 px computed from its masks in the table and the mask pass; the stamp; a
+table without well_y/well_x is refused by both implicit gates with the message;
+a table lacking only informative columns is kept with a warning, unchanged;
+naming ph_ownership replaces the stale table; reown brings an informative-stale
+table up to date; a current table passes quietly and a missing one is owned;
+other settings warn.
+Byte identity at the defaults, against origin/nightly 596f6cca78 on the same
+synthetic run (with and without a seam rescue): every nightly column of
+ops_cross_field, ops_maskpass, the edges, placements, per-copy and rescued
+tables is identical (values and dtypes); the edges, placements, per-copy and
+rescued files are byte-identical; ops_cross_field and ops_maskpass differ only
+by the appended 1209 columns and the stamp.
+tests/test_nucleus_fragments_1024b.py: the nightly mask-pass digest is now
+taken without the two appended 1209 columns (still byte-identical).
+Runs 2026-12-10: 50 cross-field / ownership / reown / rescue / mask-pass /
+flatfield / store-registry files, 939 passed, 7 skipped (data at Home), 3
+failed, of which 1024b is fixed above and 937 (weighted_hu_degenerate) and
+1190 (embedder writer) fail the same on origin/nightly. Gates: 687 passed,
+3 skipped (docs build, translations on hold); build_instruction_index --check.
+
+--------------------------------------------------------------------------------
+OPEN
+--------------------------------------------------------------------------------
+
+- A rescued cell whose clipped body reaches the field edge now records
+  touches_field_edge True (was a hard-coded False); no reader of an owner row
+  depends on it (re-own and refill leave rescued rows out).
+- The distances are not carried into the store's cell tables; add them to the
+  ownership provenance (_PH_OWNER_PROVENANCE) if the paper needs them per cell.
+- The near-edge threshold is a constant (3 px); make it a setting if plates
+  need another value.
+- i18n: the new tooltip and messages are tr()-wrapped; catalogs are not rebuilt
+  (translations on hold, logged as debt).

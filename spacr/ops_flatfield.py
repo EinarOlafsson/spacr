@@ -443,10 +443,14 @@ def mask_pass(nuclei: np.ndarray, cells: np.ndarray,
     :returns: one row per cell label: ``label``; ``<c>_px`` per compartment
         (cell, nucleus, cytoplasm); ``cell_cy``/``cell_cx`` and
         ``nucleus_cy``/``nucleus_cx``, the pixel centroids; ``top``,
-        ``bottom``, ``left``, ``right``, the cell's box; and
-        ``touches_field_edge`` and ``nucleus_touches_field_edge``. With
-        planes, also ``<c>_<CH>_g``, the mean of ``1 / flat`` over the
-        compartment's pixels.
+        ``bottom``, ``left``, ``right``, the cell's box;
+        ``touches_field_edge`` and ``nucleus_touches_field_edge``; and
+        ``cell_edge_distance_px`` and ``nucleus_edge_distance_px``
+        (item 1209, :func:`field_edge_distance`), the fewest field pixels
+        between the cell or nucleus box and the field's nearest edge, 0 for
+        an object that touches it (int32; the nucleus distance is null for
+        a cell without a nucleus). With planes, also ``<c>_<CH>_g``, the
+        mean of ``1 / flat`` over the compartment's pixels.
 
     A cell touching the field's edge is cut: part of it lies outside the
     field, so its area and integrated intensities are too small. Where a
@@ -502,21 +506,51 @@ def mask_pass(nuclei: np.ndarray, cells: np.ndarray,
     left = np.array([cell_boxes[l - 1][1].start for l in labels])
     right = np.array([cell_boxes[l - 1][1].stop for l in labels])
     record.update(top=top, bottom=bottom, left=left, right=right)
-    record["touches_field_edge"] = ((top == 0) | (left == 0)
-                                    | (bottom == height) | (right == width))
-    edge = np.zeros(len(labels), bool)
+    distance = field_edge_distance(top, left, bottom, right, height, width)
+    record["touches_field_edge"] = distance == 0
+    nucleus_distance = np.full(len(labels), -1, np.int64)
     for i, label in enumerate(labels):
         box = nucleus_boxes[label - 1] if label - 1 < len(nucleus_boxes) \
             else None
         if box is not None:
-            edge[i] = (box[0].start == 0 or box[1].start == 0
-                       or box[0].stop == height or box[1].stop == width)
-    record["nucleus_touches_field_edge"] = edge
+            nucleus_distance[i] = field_edge_distance(
+                box[0].start, box[1].start, box[0].stop, box[1].stop,
+                height, width)
+    record["nucleus_touches_field_edge"] = nucleus_distance == 0
+    record["cell_edge_distance_px"] = distance.astype(np.int32)
+    record["nucleus_edge_distance_px"] = pd.array(
+        np.where(nucleus_distance < 0, None, nucleus_distance).tolist(),
+        dtype="Int32")
     table = pd.DataFrame(record)
     if alone.size:
         table = _with_nucleus_only(table, nuclei, alone, nucleus_boxes,
                                    inverse_planes, height, width)
     return table
+
+
+def field_edge_distance(top, left, bottom, right, height, width):
+    """The fewest field pixels between an object's box and the field's nearest edge (item 1209).
+
+    ``min(top, left, height - bottom, width - right)`` with ``bottom`` and
+    ``right`` the exclusive box ends (a ``find_objects`` slice's ``stop``):
+    0 for an object that touches the edge, 2 for one whose nearest pixel
+    has two free rows or columns between it and the edge. The box's
+    extreme rows and columns are mask pixels, so this is also the distance
+    of the mask. The one rule of :func:`mask_pass` and of a rescued seam
+    cell (:func:`spacr.ops_engine._ph_rescue_and_check`).
+
+    :param top: the first row of the box (scalar or array).
+    :param left: the first column.
+    :param bottom: one past the last row.
+    :param right: one past the last column.
+    :param height: the field height.
+    :param width: the field width.
+    :returns: the distance in field pixels, int64, of the inputs' shape.
+    """
+    return np.minimum.reduce([
+        np.asarray(top, np.int64), np.asarray(left, np.int64),
+        int(height) - np.asarray(bottom, np.int64),
+        int(width) - np.asarray(right, np.int64)])
 
 
 def _nucleus_only_labels(nuclei, cells, size):
@@ -551,7 +585,8 @@ def _with_nucleus_only(table, nuclei, alone, nucleus_boxes, inverse_planes,
         object centre), its box in the cell box columns and
         ``touches_field_edge`` and ``nucleus_touches_field_edge`` both from
         the NUCLEUS mask, so a nucleus at the field edge is cut and one in
-        the interior is whole.
+        the interior is whole; ``cell_edge_distance_px`` and
+        ``nucleus_edge_distance_px`` are both the nucleus box's distance.
     """
     import pandas as pd
 
@@ -563,7 +598,8 @@ def _with_nucleus_only(table, nuclei, alone, nucleus_boxes, inverse_planes,
     bottom = np.array([b[0].stop for b in boxes])
     left = np.array([b[1].start for b in boxes])
     right = np.array([b[1].stop for b in boxes])
-    edge = (top == 0) | (left == 0) | (bottom == height) | (right == width)
+    distance = field_edge_distance(top, left, bottom, right, height, width)
+    edge = distance == 0
     flat = nuclei.ravel()
     record = {"label": alone.astype(np.int64),
               "cell_px": np.zeros(alone.size), "nucleus_px": counts[alone],
@@ -582,7 +618,10 @@ def _with_nucleus_only(table, nuclei, alone, nucleus_boxes, inverse_planes,
     record["cell_cy"] = record["nucleus_cy"]
     record["cell_cx"] = record["nucleus_cx"]
     record.update(top=top, bottom=bottom, left=left, right=right,
-                  touches_field_edge=edge, nucleus_touches_field_edge=edge)
+                  touches_field_edge=edge, nucleus_touches_field_edge=edge,
+                  cell_edge_distance_px=distance.astype(np.int32),
+                  nucleus_edge_distance_px=pd.array(distance.tolist(),
+                                                    dtype="Int32"))
     extra = pd.DataFrame(record)
     if table is None:
         return extra

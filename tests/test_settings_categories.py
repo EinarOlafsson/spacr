@@ -1635,6 +1635,10 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # clipped fraction that flags a rescue rescue_biased, and whether biased
     # rescues go into the profiles (off; files stamped before keep them).
     "ops_rescue_bias_threshold", "ops_profile_include_biased_rescues",
+    # NEW SETTING, not a regrouping (item 1209, 2026-12-10, no schema row:
+    # its default 0 keeps the whole-copy rule the code had): the field-edge
+    # margin a whole copy must keep.
+    "ops_cross_field_whole_margin_px",
     # NEW SETTINGS, not a regrouping (item 541, 2026-09-26): Measure's
     # confluency switch, its source, channel, texture window and monolayer
     # QC cut, under their own "Confluency α" heading.
