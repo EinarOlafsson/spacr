@@ -1,0 +1,467 @@
+"""Gene and guide profiles from a per-cell embedding made outside the store (item 1200).
+
+An embedding of every cell made by another model (SubCell, OpenPhenom,
+Cell-DINO, a ViT) is turned into gene and guide profiles by THE profile
+recipe of the measured features, at plate scale and out of core:
+:func:`profile_from_embedding` joins the embedding to the store's cells
+(their ``plate``, ``well``, ``site`` and ``label``) and to the store's cell
+state (interphase by default), then hands it to
+:func:`spacr.ops_tvn.cells_to_profiles`, the same call the measured
+features go through (the plate-wide clean, the per-cell PCA, TVN on the
+non-targeting cells, the trimmed means). With ``fuse_with_features`` the
+measured features and the embedding are profiled side by side, each block
+scaled to the same total variance (:func:`spacr.ops_tvn.block_scaling_weights`).
+"""
+from __future__ import annotations
+
+import os
+import resource
+import shutil
+import tempfile
+from functools import partial
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
+
+import numpy as np
+import pandas as pd
+
+from . import ops_tvn
+
+#: The columns that name a cell, in the embedding and in the store.
+EMBEDDING_KEYS = ("plate", "well", "site", "label")
+
+#: The memory budget of :func:`profile_from_embedding` in GB when none is given.
+EMBEDDING_MEMORY_GB = 20.0
+
+#: The share of the memory budget the plate-wide clean may use (its column block).
+EMBEDDING_CLEAN_SHARE = 0.5
+
+#: The cell states an embedding can be profiled on: those whose cells are chosen row by row.
+EMBEDDING_CELL_STATES = ("interphase_rule", "all")
+
+
+class _ColumnStack:
+    """Two or more per-cell matrices of one well side by side, read a block at a time.
+
+    The reader :func:`spacr.ops_tvn.clean_cell_features` takes for the
+    fused profile: ``shape`` and 2-D slicing with slices. Each part is read
+    through :func:`spacr.ops_tvn._paged`, so a memory map's pages are
+    released after every read, and every block is returned as float32.
+    """
+
+    def __init__(self, parts: Sequence[Any]):
+        """Hold the parts, which must have the same number of rows.
+
+        :param parts: matrices (arrays or memory maps), cells by columns.
+        :raises ValueError: when the parts have different numbers of rows.
+        """
+        rows = {int(p.shape[0]) for p in parts}
+        if len(rows) != 1:
+            raise ValueError(f"the blocks of a fused well have different numbers of cells: {sorted(rows)}")
+        self.parts = [ops_tvn._paged(p) for p in parts]
+        self.widths = [int(p.shape[1]) for p in parts]
+        self.offsets = np.cumsum([0] + self.widths)
+        self.shape = (rows.pop(), int(self.offsets[-1]))
+        self.dtype = np.dtype(np.float32)
+
+    def __len__(self) -> int:
+        """The number of cells."""
+        return self.shape[0]
+
+    def __getitem__(self, key):
+        """Rows (and a slice of columns) of all parts together, as one float32 block."""
+        rows, cols = key if isinstance(key, tuple) else (key, slice(None))
+        if not isinstance(rows, slice) or not isinstance(cols, slice) or cols.step not in (None, 1):
+            raise TypeError("a fused well is read with slices of rows and of columns")
+        start, stop, _ = cols.indices(self.shape[1])
+        pieces = []
+        for part, lo, width in zip(self.parts, self.offsets[:-1], self.widths):
+            a, b = max(start - int(lo), 0), min(stop - int(lo), width)
+            if a < b:
+                pieces.append(np.asarray(part[rows, a:b], dtype=np.float32))
+        if not pieces:
+            return np.empty((len(range(*rows.indices(self.shape[0]))), 0), np.float32)
+        return np.hstack(pieces)
+
+
+def _key_values(column: pd.Series, name: str) -> pd.Series:
+    """One key column as text, whole numbers written without a decimal point, so both sides compare equal."""
+    if column.isna().any():
+        raise ValueError(f"the embedding key column {name!r} has {int(column.isna().sum())} missing values")
+    if pd.api.types.is_numeric_dtype(column) and not pd.api.types.is_bool_dtype(column):
+        values = column.to_numpy()
+        if np.all(np.mod(values, 1) == 0):
+            return pd.Series(values.astype(np.int64).astype(str), index=column.index)
+    return column.astype(str)
+
+
+def _source_keys(keys: pd.DataFrame, where: str) -> pd.DataFrame:
+    """The four key columns of an embedding, as text, refused when any is absent or repeated."""
+    missing = [c for c in EMBEDDING_KEYS if c not in keys.columns]
+    if missing:
+        raise ValueError(f"the embedding keys ({where}) have no column {missing}; every row needs "
+                         f"{list(EMBEDDING_KEYS)}")
+    out = pd.DataFrame({c: _key_values(keys[c].reset_index(drop=True), c) for c in EMBEDDING_KEYS})
+    repeated = out.duplicated(keep=False)
+    if repeated.any():
+        first = out[repeated].iloc[0].to_dict()
+        raise ValueError(f"the embedding names {int(out.duplicated().sum())} cells more than once "
+                         f"(for example {first}); each (plate, well, site, label) must appear once")
+    return out
+
+
+def open_embedding_source(source: Any, embedding_columns: Optional[Sequence[str]] = None
+                          ) -> Dict[str, Any]:
+    """An embedding source opened for reading a block of rows at a time.
+
+    :param source: one of: the path of a Parquet file with ``plate``,
+        ``well``, ``site``, ``label`` and the embedding columns (scalar
+        columns, or one list column holding the whole vector); a mapping
+        ``{"values": ..., "keys": ...}`` or a pair ``(values, keys)``, where
+        ``values`` is a ``.npy`` path (opened as a read-only memory map) or
+        an array, cells by dimensions, and ``keys`` a DataFrame or a table
+        path with the four key columns, row for row.
+    :param embedding_columns: the embedding columns of a Parquet source;
+        None takes every floating column that is not a key (or the one list
+        column when there is no floating column).
+    :returns: ``{"keys", "dims", "dtype", "rows", "blocks", "kind"}``:
+        ``keys`` the key columns as text, ``blocks(row_block)`` a generator
+        of ``(start, float32 block)`` in row order.
+    :raises ValueError: for a source of another kind, missing or repeated
+        keys, keys and values of different lengths, or no embedding column.
+    """
+    import pyarrow.parquet as pq
+    import pyarrow.types as types
+
+    from .tabular import read_table_columns
+
+    if isinstance(source, (str, os.PathLike)):
+        path = os.fspath(source)
+        schema = pq.ParquetFile(path).schema_arrow
+        if embedding_columns is None:
+            names = [f.name for f in schema if f.name not in EMBEDDING_KEYS and types.is_floating(f.type)]
+            if not names:
+                names = [f.name for f in schema if f.name not in EMBEDDING_KEYS
+                         and (types.is_list(f.type) or types.is_fixed_size_list(f.type))][:1]
+        else:
+            names = [str(c) for c in embedding_columns]
+        absent = [c for c in names if c not in schema.names]
+        if absent or not names:
+            raise ValueError(f"the embedding {path} has no embedding column {absent or '(none found)'}")
+        listed = len(names) == 1 and not types.is_floating(schema.field(names[0]).type)
+        keys = _source_keys(read_table_columns(path, list(EMBEDDING_KEYS)), path)
+        handle = pq.ParquetFile(path)
+        first = handle.read_row_group(0, columns=names[:1]) if listed and handle.num_row_groups else None
+        dims = (len(first.column(0)[0]) if first is not None and first.num_rows else 0) if listed else len(names)
+        dtype = str(schema.field(names[0]).type.value_type if listed else schema.field(names[0]).type)
+
+        def blocks(row_block: int):
+            """``(start, float32 rows)`` of the Parquet file, ``row_block`` rows at a time."""
+            reader = pq.ParquetFile(path, buffer_size=1 << 20, pre_buffer=False)
+            start = 0
+            for batch in reader.iter_batches(batch_size=int(row_block), columns=names, use_threads=False):
+                if listed:
+                    flat = batch.column(0).flatten().to_numpy(zero_copy_only=False)
+                    block = np.asarray(flat, np.float32).reshape(batch.num_rows, -1)
+                else:
+                    block = np.empty((batch.num_rows, len(names)), np.float32)
+                    for j in range(len(names)):
+                        block[:, j] = batch.column(j).to_numpy(zero_copy_only=False)
+                yield start, block
+                start += batch.num_rows
+
+        return {"keys": keys, "dims": int(dims), "dtype": dtype, "rows": len(keys), "blocks": blocks,
+                "kind": "parquet", "path": path}
+    if isinstance(source, Mapping):
+        values, keys = source.get("values"), source.get("keys")
+    elif isinstance(source, (tuple, list)) and len(source) == 2:
+        values, keys = source
+    else:
+        raise ValueError("embedding_source must be a Parquet path, {'values': ..., 'keys': ...} or "
+                         "(values, keys)")
+    path = os.fspath(values) if isinstance(values, (str, os.PathLike)) else None
+    matrix = np.load(path, mmap_mode="r") if path is not None else values
+    if getattr(matrix, "ndim", 0) != 2:
+        raise ValueError("the embedding values must be one matrix, cells by dimensions")
+    where = os.fspath(keys) if isinstance(keys, (str, os.PathLike)) else "the keys table"
+    frame = (read_table_columns(where, list(EMBEDDING_KEYS)) if isinstance(keys, (str, os.PathLike))
+             else pd.DataFrame(keys))
+    keys = _source_keys(frame, where)
+    if len(keys) != len(matrix):
+        raise ValueError(f"the embedding has {len(matrix)} rows but its keys table {len(keys)}; they must "
+                         f"match row for row")
+    reader = ops_tvn._paged(matrix)
+
+    def blocks(row_block: int):
+        """``(start, float32 rows)`` of the matrix, ``row_block`` rows at a time."""
+        for start in range(0, len(matrix), int(row_block)):
+            yield start, np.asarray(reader[start:start + int(row_block)], dtype=np.float32)
+
+    return {"keys": keys, "dims": int(matrix.shape[1]), "dtype": str(matrix.dtype), "rows": len(keys),
+            "blocks": blocks, "kind": "npy", "path": path}
+
+
+def _join_targets(opened: Mapping[str, Any], metas: Sequence[pd.DataFrame]
+                  ) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+    """Which well and row of the profiled cells every embedding row fills; refused when a cell has none."""
+    wells = [(str(m["plate"].iloc[0]), str(m["well"].iloc[0])) for m in metas]
+    keys = opened["keys"]
+    code = pd.MultiIndex.from_tuples(wells).get_indexer(pd.MultiIndex.from_arrays([keys["plate"], keys["well"]]))
+    target_well = np.full(len(keys), -1, np.int64)
+    target_row = np.full(len(keys), -1, np.int64)
+    lost: Dict[str, int] = {}
+    example = None
+    for i, meta in enumerate(metas):
+        here = np.flatnonzero(code == i)
+        cells = pd.DataFrame({"site": _key_values(meta["site"], "site").to_numpy(),
+                              "label": _key_values(meta["label"], "label").to_numpy()})
+        if cells.duplicated().any():
+            raise ValueError(f"the store repeats {int(cells.duplicated().sum())} cells of {wells[i][0]} "
+                             f"{wells[i][1]} (the same site and label); each cell must appear once")
+        cells["_row"] = np.arange(len(cells))
+        found = pd.DataFrame({"site": keys["site"].to_numpy()[here], "label": keys["label"].to_numpy()[here],
+                              "_source": here})
+        joined = cells.merge(found, on=["site", "label"], how="left", sort=False, validate="one_to_one")
+        absent = joined["_source"].isna().to_numpy()
+        if absent.any():
+            lost[f"{wells[i][0]} {wells[i][1]}"] = int(absent.sum())
+            if example is None:
+                example = {"plate": wells[i][0], "well": wells[i][1],
+                           **joined.loc[absent, ["site", "label"]].iloc[0].to_dict()}
+            continue
+        source = joined["_source"].to_numpy(np.int64)
+        target_well[source] = i
+        target_row[source] = joined["_row"].to_numpy(np.int64)
+    if lost:
+        raise ValueError(f"the embedding has no row for {sum(lost.values())} of the cells to profile "
+                         f"(per well: {lost}; for example {example}); every profiled cell needs one")
+    used = int((target_well >= 0).sum())
+    return target_well, target_row, {"rows_in_source": int(len(keys)), "rows_used": used,
+                                     "rows_not_profiled": int(len(keys) - used)}
+
+
+def _scatter_embedding(opened: Mapping[str, Any], target_well: np.ndarray, target_row: np.ndarray,
+                       sizes: Sequence[int], folder: str, row_block: int) -> Tuple[List[np.ndarray], int]:
+    """Write the embedding rows of every well, in the profiled cells' order, to float32 ``.npy`` memory maps.
+
+    The source is read ``row_block`` rows at a time and each row is written to
+    its cell's place; non-finite values become NaN, as the measured features'
+    loader writes them. Returns the read-only maps and the most rows read at once.
+    """
+    os.makedirs(folder, exist_ok=True)
+    dims = int(opened["dims"])
+    outs = [np.lib.format.open_memmap(os.path.join(folder, f"embedding_{i:04d}.npy"), mode="w+",
+                                      dtype=np.float32, shape=(int(n), dims)) for i, n in enumerate(sizes)]
+    filled = np.zeros(len(sizes), np.int64)
+    largest = 0
+    for start, block in opened["blocks"](row_block):
+        largest = max(largest, len(block))
+        if block.shape[1] != dims:
+            raise ValueError(f"the embedding rows from {start} have {block.shape[1]} dimensions, not {dims}")
+        where = target_well[start:start + len(block)]
+        rows = target_row[start:start + len(block)]
+        block[~np.isfinite(block)] = np.nan
+        for i in np.unique(where[where >= 0]):
+            take = where == i
+            outs[i][rows[take]] = block[take]
+            filled[i] += int(take.sum())
+            outs[i].flush()
+            ops_tvn._drop_pages(outs[i])
+    if not np.array_equal(filled, np.asarray(sizes, np.int64)):
+        raise ValueError("the embedding changed while it was read: some cells got no row")
+    paths = [o.filename for o in outs]
+    del outs
+    return [np.load(p, mmap_mode="r") for p in paths], largest
+
+
+def _profiled_cell(frame: pd.DataFrame, *, state: str, settings: Mapping[str, Any], prefix: str,
+                   genotyped_only: bool, controls: set) -> np.ndarray:
+    """The cells of one whole well to profile, as the measured-feature profile chooses them.
+
+    The cell state and the biased-rescue rule of :func:`spacr.ops_tvn._stream_keep`; with
+    ``genotyped_only`` also only cells with a gene and a guide. Every control guide of the
+    well, profiled or not, is added to ``controls`` (the pseudo-gene pool).
+    """
+    gene, guide = frame["gene"], frame["sgRNA"]
+    controls.update(guide[gene.astype(str).str.startswith(prefix) & guide.notna()].astype(str))
+    keep = ops_tvn._stream_keep(frame, state=state, phase=None, settings=settings)
+    if genotyped_only:
+        keep = keep & gene.notna().to_numpy() & guide.notna().to_numpy()
+        keep = keep & (gene.astype(str).str.len() > 0).to_numpy() & (guide.astype(str).str.len() > 0).to_numpy()
+    return keep
+
+
+def _present_in_every_part(parts: Mapping[Tuple[str, str], List[str]], names: Sequence[str]) -> List[str]:
+    """The ``names`` every Parquet part of every well has."""
+    import pyarrow.parquet as pq
+
+    have = None
+    for paths in parts.values():
+        for path in paths:
+            columns = set(pq.ParquetFile(path).schema_arrow.names)
+            have = columns if have is None else have & columns
+    return [c for c in names if c in (have or set())]
+
+
+def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str, Mapping[str, Any], None] = "cell_tvn_nt",
+                           fuse_with_features: bool = False, memory_gb: Optional[float] = EMBEDDING_MEMORY_GB, *,
+                           settings: Optional[Mapping[str, Any]] = None, table: str = "cells",
+                           wells: Optional[Sequence[Any]] = None, features: Optional[Sequence[str]] = None,
+                           embedding_columns: Optional[Sequence[str]] = None,
+                           cell_state: str = "interphase_rule", genotyped_only: bool = True,
+                           scratch_dir: Optional[str] = None, row_block: int = ops_tvn.STREAM_ROWS,
+                           report: Optional[Callable[[str], None]] = None
+                           ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
+    """Gene and guide profiles from a per-cell embedding made outside the store, at plate scale (item 1200).
+
+    The cells are the store's: every cell of ``table`` in ``cell_state``
+    (interphase by the store's ``mitotic`` call by default), without the
+    biased seam rescues unless ``ops_profile_include_biased_rescues`` is
+    set, and with ``genotyped_only`` only cells with a gene and a guide.
+    Each is joined to its embedding row by ``plate``, ``well``, ``site``
+    and ``label``; a cell with no row, or a cell named twice, is refused
+    with the count and an example. Embedding rows of other cells (mitotic
+    cells, other wells) are left out and counted. Then the SAME call as the
+    measured features, :func:`spacr.ops_tvn.cells_to_profiles` with the
+    plate-wide clean, runs the recipe: for ``'cell_tvn_nt'`` the PCA keeping
+    99 % of the variance fitted on 100,000 pooled cells (seed 0) centred and
+    scaled by well, TVN on the non-targeting cells with the well as batch
+    (epsilon 0, Brieflow's rotation), and the 10 % trimmed mean of the
+    cells of each guide and of each gene, the non-targeting guides pooled
+    into pseudo-genes. An embedding that IS the measured feature matrix
+    gives the measured-feature profile value for value
+    (tests/test_profiles_from_an_external_embedding_1200.py).
+
+    Everything runs out of core: the embedding is read ``row_block`` rows
+    at a time (float16 is read as it is stored and computed in float32) and
+    written to per-well float32 memory maps in a new folder under
+    ``scratch_dir``, deleted at the end, as are the cleaned wells and the
+    cells-by-components embedding of the recipe.
+
+    With ``fuse_with_features`` the store's measured features (``features``)
+    and the embedding are profiled side by side (S+E): the two blocks are
+    put next to each other, cleaned together, centred and scaled by well
+    column by column as the recipe does, and then every column of a block
+    is multiplied by 1 over the square root of the number of its columns
+    the clean kept (:func:`spacr.ops_tvn.block_scaling_weights`), so each
+    block's variances sum to 1 within each well and the two blocks weigh
+    the same in the PCA whatever their widths; ``info["column_blocks"]``
+    records the widths, kept columns and weights.
+
+    :param store: a spaCR store project folder (or an open :class:`spacr.store.Store`)
+        whose ``table`` has ``gene``, ``sgRNA``, ``site``, ``label`` and
+        ``mitotic`` (for the interphase state).
+    :param embedding_source: a Parquet file keyed by ``plate``, ``well``,
+        ``site`` and ``label``, or a ``.npy`` matrix with a keys table, as
+        :func:`open_embedding_source` takes.
+    :param recipe: the profile recipe: a name of
+        :data:`spacr.ops_tvn.PROFILE_PRESETS` (default ``'cell_tvn_nt'``) or
+        a mapping, resolved with ``settings`` by
+        :func:`spacr.ops_tvn.resolve_profile_settings`. A recipe that needs
+        each well whole first (``knn`` impute, ``lof``) is refused.
+    :param fuse_with_features: profile the measured features and the embedding together (S+E).
+    :param memory_gb: the memory budget in GB (default 20); the plate-wide
+        clean takes half of it for its column block, the rest is for the
+        PCA sample, the cell labels and one block of rows. None lets the
+        clean take half of the free memory less 8 GB.
+    :param settings: further profile settings, as for
+        :func:`spacr.ops_tvn.profile_cell_tables`: ``ops_profile_min_cells``,
+        ``ops_control_prefix``, ``ops_profile_pca_variance``,
+        ``ops_well_statistics``, ``ops_profile_include_biased_rescues`` and
+        the recipe rows.
+    :param table: the store table of the cells.
+    :param wells: the wells to profile, as for :func:`spacr.ops_tvn.store_well_parts`; None takes all.
+    :param features: the measured features fused with the embedding; None
+        takes :func:`spacr.ops_tvn.store_feature_columns`.
+    :param embedding_columns: the embedding columns of a Parquet source.
+    :param cell_state: ``'interphase_rule'`` (the default) or ``'all'``.
+    :param genotyped_only: leave out cells without a gene or a guide.
+    :param scratch_dir: the folder the per-well files go in (a new
+        subfolder, deleted at the end); None is the system temporary
+        folder. Put it on a large local disk.
+    :param row_block: rows read at a time from the store and the embedding.
+    :param report: called with progress lines.
+    :returns: ``(genes, guides, info)`` with the columns and row order of
+        :func:`spacr.ops_tvn.profile_cell_tables`: ``genes`` has ``gene``,
+        ``n_cells`` and ``PC_*``; ``guides`` has ``guide``, ``gene``,
+        ``n_cells`` and ``PC_*``; ``info`` has what
+        :func:`spacr.ops_tvn.cells_to_profiles` records plus ``recipe``,
+        ``tvn_whiten_epsilon``, ``embedding`` (source, dimensions, dtype,
+        rows used and not profiled, the most rows read at once),
+        ``features`` (fused measured features, 0 without fusion),
+        ``memory_gb`` and ``peak_rss_gb`` (the process peak so far).
+    :raises ValueError: for missing or repeated keys, an unknown cell state,
+        a recipe that cannot run plate-wide, or a budget that is not positive.
+    """
+    say = report or (lambda text: None)
+    if cell_state not in EMBEDDING_CELL_STATES:
+        raise ValueError(f"cell_state must be one of {list(EMBEDDING_CELL_STATES)}; got {cell_state!r}")
+    if memory_gb is not None and not float(memory_gb) > 0:
+        raise ValueError(f"memory_gb must be a positive number of GB or None; got {memory_gb!r}")
+    if int(row_block) < 1:
+        raise ValueError(f"row_block must be 1 or more; got {row_block!r}")
+    resolved_recipe, resolved = ops_tvn.resolve_profile_settings({**dict(settings or {}),
+                                                                  "ops_profile_recipe": recipe})
+    if not ops_tvn._streams(resolved_recipe, cell_state, ()):
+        raise ValueError("this recipe needs each well whole before the plate-wide clean (knn impute or the lof "
+                         "filter), which an embedding profile cannot follow; use a recipe with "
+                         "ops_profile_impute 'median' and ops_profile_outlier_filter 'off'")
+    prefix = str(resolved.get("ops_control_prefix") or "nontargeting")
+    epsilon = float(resolved["ops_tvn_whiten_epsilon"])
+    min_cells = resolved.get("ops_profile_min_cells")
+    min_cells = 10 if min_cells is None or min_cells == "" else int(min_cells)
+    parts = ops_tvn._well_sources(store, wells, table)
+    filters = (["mitotic"] if cell_state == "interphase_rule" else []) + _present_in_every_part(
+        parts, ops_tvn.RESCUE_BIAS_COLUMNS)
+    measured = []
+    if fuse_with_features:
+        measured = [str(c) for c in (features if features is not None else
+                                     ops_tvn.store_feature_columns(parts, table=table))]
+    opened = open_embedding_source(embedding_source, embedding_columns)
+    say(f"embedding: {opened['rows']} rows x {opened['dims']} dimensions ({opened['dtype']})")
+    if scratch_dir:
+        os.makedirs(str(scratch_dir), exist_ok=True)
+    scratch = tempfile.mkdtemp(prefix="spacr_embedding_profile_", dir=scratch_dir or None)
+    try:
+        controls: set = set()
+        stored, metas, loaded = ops_tvn.stream_store_wells(
+            parts, measured, os.path.join(scratch, "features") if measured else None, table=table,
+            control_prefix=prefix, row_filter=partial(_profiled_cell, state=cell_state, settings=resolved,
+                                                      prefix=prefix, genotyped_only=genotyped_only,
+                                                      controls=controls),
+            filter_columns=filters, nonfinite_to_nan=True, row_block=row_block, batch_column="plate_well",
+            carry=("site", "label"))
+        for (plate, well), n in zip(loaded["wells"], loaded["cells"]):
+            say(f"embedding profile: {plate} {well}: {n} {cell_state} cells")
+        target_well, target_row, joined = _join_targets(opened, metas)
+        embedded, largest = _scatter_embedding(opened, target_well, target_row, loaded["cells"],
+                                               os.path.join(scratch, "embedding"), row_block)
+        del target_well, target_row
+        values = ([_ColumnStack([f, e]) for f, e in zip(stored, embedded)] if measured else embedded)
+        excluded = []
+        if not resolved.get("ops_profile_include_biased_rescues"):
+            for paths in (parts[tuple(w)] for w in loaded["wells"]):
+                for path in paths:
+                    left = ops_tvn._rescue_left_out(path, resolved, cell_state, None, None)
+                    if left is not None:
+                        excluded.append(left)
+        genes, guides, made = ops_tvn.cells_to_profiles(
+            values, metas, resolved_recipe, whiten_epsilon=epsilon, control_prefix=prefix,
+            control_guides=sorted(controls), min_cells=min_cells,
+            well_statistics=ops_tvn._check_well_statistics(resolved.get("ops_well_statistics")),
+            out_of_core=True, scratch_dir=os.path.join(scratch, "profile"), clean=True,
+            clean_memory_gb=None if memory_gb is None else EMBEDDING_CLEAN_SHARE * float(memory_gb),
+            pca_variance=ops_tvn.profile_pca_variance(resolved),
+            column_blocks=[len(measured), int(opened["dims"])] if measured else None)
+        del values, stored, embedded
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    guides, genes = ops_tvn.profiled_counts(guides, genes,
+                                            pd.concat(excluded, ignore_index=True) if excluded else None)
+    made.pop("kept_cells", None)
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024 ** 2
+    info = {**made, "recipe": resolved_recipe, "tvn_whiten_epsilon": epsilon, "cell_state": cell_state,
+            "features": len(measured), "memory_gb": memory_gb, "peak_rss_gb": round(peak, 3),
+            "embedding": {"kind": opened["kind"], "path": opened["path"], "dims": int(opened["dims"]),
+                          "dtype": opened["dtype"], "largest_read_rows": int(largest),
+                          "row_block": int(row_block), **joined}}
+    return genes, guides, info

@@ -225,14 +225,20 @@ def _pkg_version(name: str) -> str:
         return "not installed"
 
 
-def _git_hash() -> Optional[str]:
-    """If spaCR is installed as an editable checkout, return the current
-    commit hash + a dirty-tree marker; else None."""
+def _git_hash(full: bool = False) -> Optional[str]:
+    """The commit of an editable spaCR checkout with a dirty-tree marker, or None.
+
+    :param full: the whole 40-character hash (the store's run stamp, item
+        1201, which a repair checks out again) in place of the short one.
+    :returns: ``<hash>`` or ``<hash>+dirty``; None when spaCR is not a
+        checkout or git does not run.
+    """
     try:
         import spacr
         pkg_dir = Path(spacr.__file__).resolve().parent.parent
         head = subprocess.run(
-            ["git", "-C", str(pkg_dir), "rev-parse", "--short", "HEAD"],
+            ["git", "-C", str(pkg_dir), "rev-parse",
+             *([] if full else ["--short"]), "HEAD"],
             capture_output=True, text=True, timeout=3,
         )
         if head.returncode != 0:

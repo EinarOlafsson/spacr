@@ -548,9 +548,12 @@ def _float_evidence(values) -> Optional[Dict[str, Any]]:
     """What a float column's own values say about the 16- and 32-bit stores.
 
     :param values: the column as a float64 array, NaN included.
-    :returns: ``{"sd", "integral", "error": {dtype: max abs rounding error}}``
-        over the finite values, or None when there are none. A value too big
-        for the dtype rounds to inf and counts as an infinite error.
+    :returns: ``{"sd", "integral", "abs_max", "error": {dtype: max abs
+        rounding error}}`` over the finite values, or None when there are
+        none. ``abs_max`` is the largest finite magnitude, so a column that
+        also holds a real inf is sized by its finite values (item 1201). A
+        value too big for the dtype rounds to inf and counts as an infinite
+        error.
     """
     finite = values[np.isfinite(values)]
     if not finite.size:
@@ -562,6 +565,7 @@ def _float_evidence(values) -> Optional[Dict[str, Any]]:
                 finite - finite.astype(name).astype("float64"))))
     return {"sd": float(np.std(finite)),
             "integral": bool(np.all(finite == np.round(finite))),
+            "abs_max": float(np.max(np.abs(finite))),
             "error": error}
 
 
@@ -830,7 +834,12 @@ class WellWriter:
             self.abort()
 
     def _conform(self, data):
-        """``data`` cast to the part's schema, each value checked to fit."""
+        """``data`` cast to the part's schema, each value checked to fit.
+
+        Item 1201, overflow is loss: a float column whose type cannot hold a
+        finite value of ``data`` is widened first (:meth:`_widen`), never
+        written as inf.
+        """
         pa = _require("pyarrow")
         pc = _require("pyarrow.compute")
         if self._schema is None:
@@ -841,6 +850,9 @@ class WellWriter:
             raise StoreError(f"{self.table}: column {extra[:5]} is not in "
                              f"the part's schema")
         present = {n: i for i, n in enumerate(data.column_names)}
+        wider = _overflowing_columns(data, self._schema)
+        if wider:
+            self._widen(wider)
         arrays = []
         for field in self._schema:
             if field.name not in present:
@@ -868,6 +880,56 @@ class WellWriter:
                     f"beyond the range of {field.type}")
             arrays.append(cast)
         return pa.Table.from_arrays(arrays, schema=self._schema)
+
+    def _widen(self, wider: Mapping[str, Any]) -> None:
+        """Give the columns of ``wider`` their wider float type, in the rows written so far too (item 1201).
+
+        Widening a float is exact, so the rows already written keep their
+        values: the held batches are cast, and a part already open is
+        copied row group by row group into a new temporary file of the
+        wider schema, which this writer then goes on writing. Each change
+        is logged and recorded in :attr:`promoted` with the reason
+        ``range``.
+
+        :param wider: column name -> its new Arrow float type.
+        """
+        pa = _require("pyarrow")
+        pq = _require("pyarrow.parquet")
+        for name, kind in wider.items():
+            old = self._schema.field(name).type
+            _log.warning(_message(
+                "{table} {plate}/{well}: column {column} holds finite values "
+                "beyond the range of {old}; stored as {new} instead, because "
+                "an overflow would be written as inf (item 1201)",
+                table=self.table, plate=self.plate, well=self.well,
+                column=name, old=str(old), new=str(kind)))
+            self.promoted = [p for p in self.promoted
+                             if p.get("column") != name] + [{
+                "column": name, "recorded": _numpy_name(old),
+                "stored": _numpy_name(kind), "reason": "range"}]
+
+        def retyped(schema):
+            """``schema`` with the widened columns."""
+            return pa.schema([f.with_type(wider[f.name]) if f.name in wider
+                              else f for f in schema])
+
+        self._schema = retyped(self._schema)
+        if self._full is None:
+            return
+        self._full = retyped(self._full)
+        self._pending = [table.cast(self._full) for table in self._pending]
+        self._writer.close()
+        self._writer = None
+        old = self._temporary
+        self._temporary = f"{self._final}.tmp-w{uuid.uuid4().hex[:8]}-{self.uid}"
+        written = pq.ParquetFile(old)
+        self._writer = pq.ParquetWriter(self._temporary, self._full,
+                                        **_writer_options(self._full))
+        for group in range(written.metadata.num_row_groups):
+            block = written.read_row_group(group).cast(self._full)
+            self._writer.write_table(block, row_group_size=max(
+                1, block.num_rows))
+        _remove(old)
 
     def append(self, frame, *, field=None, crops=None, crop_rows=None,
                masks=None) -> int:
@@ -1203,6 +1265,49 @@ def _rebuild(project, tables: Sequence[str], *, plate=None,
     return _drop_tables(project, tables, plate=plate, wells=wells)
 
 
+def _numpy_name(kind) -> str:
+    """The NumPy dtype name of an Arrow numeric type (``halffloat`` is ``float16``)."""
+    return np.dtype(kind.to_pandas_dtype()).name
+
+
+def _overflowing_columns(data, schema) -> Dict[str, Any]:
+    """The float columns of ``data`` whose ``schema`` type cannot hold every finite value (item 1201).
+
+    :param data: an Arrow table.
+    :param schema: the types it is about to be cast to.
+    :returns: column name -> the narrowest float type up
+        :data:`_FLOAT_LADDER` that holds its finite values; empty when
+        every column fits.
+    """
+    pa = _require("pyarrow")
+    out: Dict[str, Any] = {}
+    present = set(data.column_names)
+    for field in schema:
+        if (field.name not in present or not pa.types.is_floating(field.type)
+                or pa.types.is_float64(field.type)):
+            continue
+        column = data.column(field.name)
+        if not (pa.types.is_floating(column.type)
+                or pa.types.is_integer(column.type)):
+            continue
+        limit = _finite_abs_max(column)
+        target = _numpy_name(field.type)
+        if limit is not None and limit > float(np.finfo(target).max):
+            out[field.name] = pa.from_numpy_dtype(np.dtype(
+                _float_holding(target, limit)))
+    return out
+
+
+def _finite_abs_max(column) -> Optional[float]:
+    """The largest finite magnitude of an Arrow numeric column, or None when it holds none."""
+    pa = _require("pyarrow")
+    pc = _require("pyarrow.compute")
+    values = np.asarray(pc.cast(column, pa.float64()).to_numpy(
+        zero_copy_only=False), dtype="float64")
+    finite = values[np.isfinite(values)]
+    return float(np.max(np.abs(finite))) if finite.size else None
+
+
 def _overflows(original, cast) -> bool:
     """Whether a float cast turned a finite value infinite."""
     pc = _require("pyarrow.compute")
@@ -1365,6 +1470,7 @@ _REGISTRY_DDL = (
     "mtime_ns BIGINT, written_at VARCHAR, run_id VARCHAR)",
     "CREATE TABLE IF NOT EXISTS spacr_runs (run_id VARCHAR PRIMARY KEY, "
     "started_at VARCHAR, spacr_version VARCHAR, settings VARCHAR)",
+    "ALTER TABLE spacr_runs ADD COLUMN IF NOT EXISTS code_sha VARCHAR",
     "CREATE TABLE IF NOT EXISTS spacr_columns (table_name VARCHAR, "
     "ordinal INTEGER, column_name VARCHAR, family VARCHAR, "
     "stored_type VARCHAR, compute_type VARCHAR, nullable BOOLEAN, "
@@ -1620,7 +1726,7 @@ def _refuse_retype(path: str, schema, reference, table: str,
 
 
 def _conformed_part(path: str, reference, table: str, *,
-                    retypes=None) -> None:
+                    retypes=None, patches=None) -> None:
     """Rewrite one part so its columns are ``reference``'s, losslessly.
 
     A column the part lacks becomes null (a column the writer derives,
@@ -1642,6 +1748,10 @@ def _conformed_part(path: str, reference, table: str, *,
     :param retypes: None for a new, unregistered part (each column is cast
         to the reference type); for a registered part, the column names
         whose type may change.
+    :param patches: ``column -> (rows, values)``, values to put in place of
+        the part's own at those part rows (``spacr store repair-inf``,
+        item 1201); every other value is kept. A value the column's type
+        cannot hold refuses.
     :raises StoreError: when the part holds a column the reference lacks,
         or a value does not fit.
     :raises DtypeChangeError: when ``retypes`` is given and a column it
@@ -1664,6 +1774,7 @@ def _conformed_part(path: str, reference, table: str, *,
             path=path, names=", ".join(extra[:5]), table=table))
     temporary = f"{path}.tmp-{uuid.uuid4().hex}"
     out = pq.ParquetWriter(temporary, reference, **_writer_options(reference))
+    start = 0
     try:
         for index in range(part.metadata.num_row_groups):
             data = part.read_row_group(index)
@@ -1699,8 +1810,11 @@ def _conformed_part(path: str, reference, table: str, *,
                             found=str(column.type), expected=str(field.type),
                             table=table)) from error
                 arrays.append(column)
-            out.write_table(pa.Table.from_arrays(arrays, schema=reference),
-                            row_group_size=max(1, data.num_rows))
+            block = _patched_rows(pa.Table.from_arrays(arrays,
+                                                       schema=reference),
+                                  patches or {}, start, path)
+            start += data.num_rows
+            out.write_table(block, row_group_size=max(1, data.num_rows))
         out.close()
     except BaseException:
         try:
@@ -1711,6 +1825,46 @@ def _conformed_part(path: str, reference, table: str, *,
         raise
     _fsync(temporary)
     os.replace(temporary, path)
+
+
+def _patched_rows(data, patches, start: int, path: str):
+    """``data`` (the part rows from ``start``) with the ``patches`` that fall in it put in place.
+
+    :param data: one row group of a part, an Arrow table.
+    :param patches: ``column -> (rows, values)``, part rows and values.
+    :param start: the part row of ``data``'s first row.
+    :param path: the part, for the message.
+    :raises StoreError: when a patched column is not a float column of the
+        part, or a value is beyond the range of its type.
+    """
+    pa = _require("pyarrow")
+    for name, (rows, values) in patches.items():
+        rows = np.asarray(rows, dtype=np.int64)
+        here = (rows >= start) & (rows < start + data.num_rows)
+        if not here.any():
+            continue
+        if (name not in data.column_names
+                or not pa.types.is_floating(data.column(name).type)):
+            raise StoreError(f"{path}: {name} is not a float column of the "
+                             "part; only float values are patched")
+        column = data.column(name)
+        kind = column.type
+        array = np.array(column.to_numpy(), dtype="float64")
+        nulls = np.array(column.is_null())
+        new = np.asarray(values, dtype="float64")[here]
+        array[rows[here] - start] = new
+        nulls[rows[here] - start] = False
+        target = np.dtype(kind.to_pandas_dtype())
+        finite = new[np.isfinite(new)]
+        if finite.size and np.max(np.abs(finite)) > float(np.finfo(target).max):
+            raise StoreError(_message(
+                "{path}: a patched value of {column} is beyond the range of "
+                "{kind}; widen the column first", path=path, column=name,
+                kind=str(kind)))
+        data = data.set_column(data.schema.get_field_index(name),
+                               data.schema.field(name), pa.array(
+                                   array.astype(target), kind, mask=nulls))
+    return data
 
 
 def _columns_rows(table: str, schema, version) -> List[tuple]:
@@ -1786,7 +1940,9 @@ def _retype_allowed(stored, kind, name: str, key_columns, retypes) -> bool:
     becomes integer (item 1132b; the exact cast refuses a fractional
     value), or when a writer names the column in ``retypes_columns``. A
     float never widens to a wider float (a float16 column stays float16;
-    item 1195).
+    item 1195), unless the new part's values do not fit it, which
+    :func:`_reconcile` passes in ``retypes`` (:func:`_half_overflow`, item
+    1201).
     """
     pa = _require("pyarrow")
     if stored == kind or name in set(retypes) or pa.types.is_null(stored):
@@ -2012,7 +2168,7 @@ def _restore_widened(project: str) -> List[str]:
 
 
 def _widen_registered(conn, project: str, rel: str, declared, table: str,
-                      widened: List[tuple], retypes=()) -> None:
+                      widened: List[tuple], retypes=(), patches=None) -> None:
     """Rewrite one registered part to the table's declared schema (item 1132b).
 
     Only a lossless widening reaches a registered part (an int column of a
@@ -2021,7 +2177,8 @@ def _widen_registered(conn, project: str, rel: str, declared, table: str,
     commits; ``widened`` collects ``(path, backup)`` so a failed commit puts
     it back. Its catalog row gets the new fingerprint and schema digest.
     Item 1195: a column it holds keeps its stored type unless ``retypes``
-    names it (:func:`_refuse_retype`).
+    names it (:func:`_refuse_retype`). Item 1201: ``patches`` are values
+    put in place in the same rewrite (:func:`_conformed_part`).
     """
     import shutil
 
@@ -2032,7 +2189,7 @@ def _widen_registered(conn, project: str, rel: str, declared, table: str,
     except OSError:
         shutil.copy2(full, backup)
     widened.append((full, backup))
-    _conformed_part(full, declared, table, retypes=retypes)
+    _conformed_part(full, declared, table, retypes=retypes, patches=patches)
     found = _fingerprint(full)
     conn.execute(
         "UPDATE spacr_files SET sha256 = ?, bytes = ?, mtime_ns = ?, "
@@ -2194,6 +2351,8 @@ def _reconcile(conn, project: str, manifests: List[tuple],
                         .remove_metadata() for rel in held]
         retypes = {c for m, _e in entries
                    for c in (m.get("retypes_columns") or ())}
+        retypes |= set(_half_overflow(project, name, entries, schemas,
+                                      held_schemas))
         declared = _declared_schema(first, schemas, key_columns,
                                     held=held_schemas, retypes=retypes)
         main = name[:-len(_KEYS)] if name.endswith(_KEYS) else name
@@ -2230,6 +2389,58 @@ def _reconcile(conn, project: str, manifests: List[tuple],
                 main_entry["path"], manifest.get("key_columns") or (),
                 uuid.uuid4().hex)
     return reference
+
+
+def _half_overflow(project: str, table: str, entries, schemas,
+                   held_schemas) -> Dict[str, str]:
+    """The float16 columns of registered parts a new part's values do not fit (item 1201).
+
+    The stored type of a registered column wins (item 1195), so a new part
+    is cast to it; for a float16 column that cast is refused when a new
+    value is beyond its range, and rounds the values when they fit. A
+    column whose new values are beyond the float16 range, or whose rounding
+    to float16 would exceed 1 % of their standard deviation
+    (:func:`_float_fits`, the compact-format rule), is widened instead, in
+    every registered part of the table: widening a float16 is exact, the
+    old values stay as they were, and the change is logged.
+
+    :param project: the store folder.
+    :param table: the table being registered.
+    :param entries: its new ``(manifest, entry)`` parts.
+    :param schemas: their schemas.
+    :param held_schemas: the schemas of its registered parts.
+    :returns: column name -> the reason, for each column to widen.
+    """
+    pa = _require("pyarrow")
+    pq = _require("pyarrow.parquet")
+    half = {f.name for schema in held_schemas for f in schema
+            if pa.types.is_float16(f.type)}
+    found: Dict[str, str] = {}
+    for (_manifest, entry), schema in zip(entries, schemas):
+        names = [f.name for f in schema if f.name in half
+                 and f.name not in found and pa.types.is_floating(f.type)
+                 and not pa.types.is_float16(f.type)]
+        if not names:
+            continue
+        part = pq.read_table(os.path.join(project, entry["path"]),
+                             columns=names)
+        for name in names:
+            values = np.asarray(part.column(name).to_numpy(), dtype="float64")
+            evidence = _float_evidence(values)
+            if evidence is None:
+                continue
+            reason = _float_fits("float16", -evidence["abs_max"],
+                                 evidence["abs_max"], evidence)
+            if reason is None:
+                continue
+            found[name] = reason
+            _log.warning(_message(
+                "{table}: column {column} is stored as float16, and the new "
+                "part {path} holds values it cannot keep ({reason}); every "
+                "registered part of {table} stores it wider from now on "
+                "(item 1201)", table=table, column=name, path=entry["path"],
+                reason=reason))
+    return found
 
 
 def _stage(manifests: List[tuple]) -> tuple:
@@ -2459,6 +2670,19 @@ def _rollback_pending(project: str, manifests, why: str) -> None:
                      removed)
 
 
+@functools.lru_cache(maxsize=1)
+def _code_sha() -> Optional[str]:
+    """The commit of the spaCR checkout this process runs, for the ``spacr_runs`` stamp (item 1201).
+
+    The whole hash, ``+dirty`` when the tree has edits, None outside a
+    checkout (:func:`spacr.run_journal._git_hash`); read once per process.
+    ``spacr store repair-inf`` measures again with the code of this commit.
+    """
+    from .run_journal import _git_hash
+
+    return _git_hash(full=True)
+
+
 def _commit_manifests(project: str, run, manifests, tables) -> Dict[str, Any]:
     """The catalog transaction of :func:`register`."""
     pa = _require("pyarrow")
@@ -2476,10 +2700,12 @@ def _commit_manifests(project: str, run, manifests, tables) -> Dict[str, Any]:
             from . import __version__ as version
 
             conn.execute(
-                "INSERT OR REPLACE INTO spacr_runs VALUES (?, ?, ?, ?)",
+                "INSERT OR REPLACE INTO spacr_runs (run_id, started_at, "
+                "spacr_version, settings, code_sha) VALUES (?, ?, ?, ?, ?)",
                 [str(run.get("run_id")), str(run.get("started_at") or _now()),
                  str(version), json.dumps(run.get("settings") or {},
-                                          default=str, sort_keys=True)])
+                                          default=str, sort_keys=True),
+                 run.get("code_sha") or _code_sha()])
         reference = _reconcile(conn, project, manifests, widened)
         keep, dropped = _stage(manifests)
         superseded.extend(dropped)
@@ -4550,14 +4776,16 @@ def _fitted_dtype(dtype: str, kind: str, low, high) -> str:
     :returns: the dtype to store the column in.
     """
     if kind == "float":
-        if dtype != "float16":
+        if dtype not in _FLOAT_LADDER or dtype == "float64":
             return dtype
         if low is None or high is None:
-            return "float32"
+            return "float32" if dtype == "float16" else dtype
         if np.isnan(low) and np.isnan(high):
             return dtype
         limit = max(abs(float(low)), abs(float(high)))
-        return dtype if limit <= float(np.finfo(np.float16).max) else "float32"
+        if not np.isfinite(limit):
+            return "float32" if dtype == "float16" else dtype
+        return _float_holding(dtype, limit)
     if low is None or high is None:
         return "int64"
     if np.isnan(low) and np.isnan(high):
@@ -4638,6 +4866,23 @@ def _file_ranges(path, *, dtype_map: Optional[str] = None) -> Dict[str, tuple]:
 _FLOAT_LADDER = ("float16", "float32", "float64")
 
 
+def _float_holding(dtype: str, limit: float) -> str:
+    """``dtype``, or the first float up :data:`_FLOAT_LADDER` whose range holds ``limit`` (item 1201).
+
+    Overflow is loss: a finite value beyond a float type's range would be
+    stored as inf, so the type that holds it is chosen instead.
+
+    :param dtype: the float type to start from.
+    :param limit: the largest finite magnitude to hold.
+    :returns: the type name.
+    """
+    start = _FLOAT_LADDER.index(dtype) if dtype in _FLOAT_LADDER else 0
+    for name in _FLOAT_LADDER[start:]:
+        if limit <= float(np.finfo(name).max):
+            return name
+    return "float64"
+
+
 def _float_fits(name: str, low, high, evidence) -> Optional[str]:
     """Why the column's own values do not fit ``name``, or None when they do.
 
@@ -4653,7 +4898,10 @@ def _float_fits(name: str, low, high, evidence) -> Optional[str]:
     """
     if name == "float64":
         return None
-    if max(abs(float(low)), abs(float(high))) > float(np.finfo(name).max):
+    limit = evidence.get("abs_max")
+    if limit is None:
+        limit = max(abs(float(low)), abs(float(high)))
+    if limit > float(np.finfo(name).max):
         return "range"
     error = evidence["error"][name]
     if evidence["integral"] and error > 0:
@@ -4678,7 +4926,10 @@ def _stored_types(schema, ranges, channels: Sequence[str] = (), *,
     map does not hold keeps its type; an integer column the map measured
     as floats takes the narrowest integer type its range fits, and a float
     column it measured as integers keeps its type. Readers get float16
-    columns back as float32 (:meth:`Store.query`).
+    columns back as float32 (:meth:`Store.query`). Item 1201: an intensity
+    statistic (:func:`spacr.store_columns.least_float`) starts at float32
+    whatever the map recorded, because its values have no fixed upper
+    bound, and no float is chosen whose range a finite value exceeds.
 
     :param schema: the source table's Arrow schema.
     :param ranges: :func:`_column_ranges` of the source.
@@ -4688,6 +4939,8 @@ def _stored_types(schema, ranges, channels: Sequence[str] = (), *,
         names the column, the recorded dtype and the one used.
     """
     pa = _require("pyarrow")
+    from .store_columns import least_float
+
     recorded = _dtype_map(path).get("columns") or {}
     types: Dict[str, Any] = {}
     promoted: List[Dict[str, Any]] = []
@@ -4705,6 +4958,10 @@ def _stored_types(schema, ranges, channels: Sequence[str] = (), *,
             chosen = entry["dtype"]
         elif entry and kind == "int":
             chosen = _INT_LADDER[0]
+        least = least_float(field.name) if kind == "float" else None
+        if (least and chosen in _FLOAT_LADDER and _FLOAT_LADDER.index(chosen)
+                < _FLOAT_LADDER.index(least)):
+            chosen = least
         if np.dtype(chosen).itemsize > np.dtype(source).itemsize:
             chosen = source
         found = tuple(ranges.get(field.name, (None, None)))
@@ -8665,7 +8922,12 @@ def _aligned_chunks(first, second, rows: int):
 
 
 def _unequal(a, b) -> int:
-    """How many rows of two Arrow arrays of one type and length differ.
+    """How many rows of two Arrow arrays of one type and length differ (:func:`_differing`)."""
+    return int(np.count_nonzero(_differing(a, b)))
+
+
+def _differing(a, b) -> np.ndarray:
+    """Which rows of two Arrow arrays of one type and length differ, a boolean array.
 
     Exact: a float is compared bit for bit (NaN equals NaN, ``-0.0`` does
     not equal ``0.0``), a null only equals a null.
@@ -8682,13 +8944,12 @@ def _unequal(a, b) -> int:
         differ = x.view(width) != y.view(width)
         differ &= ~(np.isnan(x) & np.isnan(y))
         differ &= ~(np.asarray(a.is_null()) & np.asarray(b.is_null()))
-        return int(np.count_nonzero(differ | nulls))
+        return differ | nulls
     try:
         same = pc.equal(a, b)
     except (pa.ArrowNotImplementedError, pa.ArrowInvalid, TypeError):
-        return 0 if a.equals(b) else len(a)
-    differ = ~np.asarray(same.fill_null(True))
-    return int(np.count_nonzero(differ | nulls))
+        return np.full(len(a), not a.equals(b))
+    return ~np.asarray(same.fill_null(True)) | nulls
 
 
 def _main_table(path: str, table: Optional[str]) -> Optional[str]:
@@ -8704,7 +8965,9 @@ def _main_table(path: str, table: Optional[str]) -> Optional[str]:
 
 def compare_parts(before, after, *, table: Optional[str] = None,
                   declared_columns: Sequence[str] = (),
-                  rows: int = _COMPARE_ROWS) -> Dict[str, Any]:
+                  rows: int = _COMPARE_ROWS,
+                  patched: Optional[Mapping[str, Sequence[int]]] = None,
+                  widened: Sequence[str] = ()) -> Dict[str, Any]:
     """Compare one Parquet part with its earlier copy, streamed (item 1195).
 
     The one comparison of a part with its earlier copy:
@@ -8730,12 +8993,19 @@ def compare_parts(before, after, *, table: Optional[str] = None,
     :param declared_columns: further column names an added column may have
         (a writer's ``adds_columns``).
     :param rows: rows per streamed batch.
+    :param patched: ``column -> part rows`` a repair put new values in
+        (``spacr store repair-inf``, item 1201): a change there is counted
+        in ``patched``, not a violation; a change anywhere else still is.
+    :param widened: columns a repair widened on purpose (item 1201): their
+        type change is not a violation, their values still must cast back
+        exactly.
     :returns: ``{"before", "after", "table", "rows_before", "rows_after",
         "added", "undeclared", "removed", "retyped": {column: [before
-        type, after type]}, "mismatched": {column: rows}, "violations":
-        [...], "ok"}``. ``violations`` names every way ``after`` is not
-        ``before`` plus declared columns other than a type change;
-        ``retyped`` columns are violations too.
+        type, after type]}, "mismatched": {column: rows}, "patched":
+        {column: rows}, "violations": [...], "ok"}``. ``violations`` names
+        every way ``after`` is not ``before`` plus declared columns other
+        than a type change; ``retyped`` columns are violations too, unless
+        named in ``widened``.
     """
     pa = _require("pyarrow")
     pc = _require("pyarrow.compute")
@@ -8756,7 +9026,9 @@ def compare_parts(before, after, *, table: Optional[str] = None,
         "rows_after": second.metadata.num_rows, "added": added,
         "undeclared": [n for n in added if n not in allowed],
         "removed": [n for n in old.names if n not in new_names],
-        "retyped": {}, "mismatched": {}}
+        "retyped": {}, "mismatched": {}, "patched": {}}
+    allowed_rows = {n: np.asarray(sorted(r), dtype=np.int64)
+                    for n, r in (patched or {}).items()}
     shared = [n for n in old.names if n in new_names]
     for name in shared:
         if old.field(name).type != new.field(name).type:
@@ -8764,29 +9036,41 @@ def compare_parts(before, after, *, table: Optional[str] = None,
                                        str(new.field(name).type)]
     if report["rows_before"] == report["rows_after"] and shared:
         counts = dict.fromkeys(shared, 0)
+        fixed = dict.fromkeys(shared, 0)
+        start = 0
         for left, right in _aligned_chunks(
                 first.iter_batches(batch_size=rows, columns=shared),
                 second.iter_batches(batch_size=rows, columns=shared), rows):
             for name in shared:
                 a, b = left.column(name), right.column(name)
                 if a.type == b.type:
-                    counts[name] += _unequal(a, b)
-                    continue
-                try:
-                    back = pc.cast(b, a.type, safe=False)
-                    up = pc.cast(a, b.type, safe=False)
-                except (pa.ArrowInvalid, pa.ArrowNotImplementedError):
-                    counts[name] += left.num_rows
-                    continue
-                counts[name] += max(_unequal(a, back), _unequal(up, b))
+                    differ = _differing(a, b)
+                else:
+                    try:
+                        back = pc.cast(b, a.type, safe=False)
+                        up = pc.cast(a, b.type, safe=False)
+                    except (pa.ArrowInvalid, pa.ArrowNotImplementedError):
+                        counts[name] += left.num_rows
+                        continue
+                    differ = _differing(a, back) | _differing(up, b)
+                if name in allowed_rows and differ.any():
+                    here = np.flatnonzero(differ) + start
+                    known = np.isin(here, allowed_rows[name])
+                    fixed[name] += int(np.count_nonzero(known))
+                    counts[name] += int(np.count_nonzero(~known))
+                else:
+                    counts[name] += int(np.count_nonzero(differ))
+            start += left.num_rows
         report["mismatched"] = {n: c for n, c in counts.items() if c}
+        report["patched"] = {n: c for n, c in fixed.items() if c}
     violations = []
     if report["rows_before"] != report["rows_after"]:
         violations.append(f"rows {report['rows_before']} -> "
                           f"{report['rows_after']}")
     violations += [f"removed column {n}" for n in report["removed"]]
     violations += [f"type of {n} changed {t[0]} -> {t[1]}"
-                   for n, t in report["retyped"].items()]
+                   for n, t in report["retyped"].items()
+                   if n not in set(widened)]
     violations += [f"{c} value(s) of {n} changed"
                    for n, c in report["mismatched"].items()]
     violations += [f"undeclared added column {n}"
@@ -8863,7 +9147,8 @@ def _reference_index(root: str) -> Tuple[Dict[str, tuple], List[str]]:
 
 
 def store_diff(before, after, refilled_wells: Sequence[str] = (), *,
-               declared_columns: Sequence[str] = ()) -> Dict[str, Any]:
+               declared_columns: Sequence[str] = (),
+               patched: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Compare a store with its earlier copy, part by part (item 1195b).
 
     Checks a per-well rewrite of a store (a refill writeback): every part
@@ -8890,6 +9175,11 @@ def store_diff(before, after, refilled_wells: Sequence[str] = (), *,
     :param refilled_wells: the wells the rewrite replaced on purpose.
     :param declared_columns: further column names an added column may have
         (:func:`compare_parts`).
+    :param patched: what a repair changed on purpose (``spacr store
+        repair-inf`` writes it, item 1201): ``{"parts": {path: {column:
+        [part rows]}}, "widened": {table: [columns]}}``. Those values may
+        differ and those columns may be wider (:func:`compare_parts`);
+        everything else must be as it was.
     :returns: ``{"parts": [compare_parts reports, each with "plate",
         "well", "refilled"], "missing": [...], "new": [...], "absent":
         [...], "violations": [...], "ok"}``.
@@ -8906,9 +9196,11 @@ def store_diff(before, after, refilled_wells: Sequence[str] = (), *,
         held = well in refilled
         if rel in old and rel in new and os.path.isfile(
                 os.path.join(after, rel)):
-            report = compare_parts(os.path.join(before, rel),
-                                   os.path.join(after, rel), table=table,
-                                   declared_columns=declared_columns)
+            report = compare_parts(
+                os.path.join(before, rel), os.path.join(after, rel),
+                table=table, declared_columns=declared_columns,
+                patched=((patched or {}).get("parts") or {}).get(rel),
+                widened=((patched or {}).get("widened") or {}).get(table, ()))
             report.update(path=rel, plate=plate, well=well, refilled=held)
             parts.append(report)
             if not held:
@@ -8956,11 +9248,19 @@ def store_diff_main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--declare", action="append", default=[],
                         help="a column the rewrite may add besides the "
                              "registry's (repeatable)")
+    parser.add_argument("--patched", default=None,
+                        help="the patched.json a repair-inf wrote: the "
+                             "values it changed and the columns it widened "
+                             "on purpose")
     args = parser.parse_args(list(sys.argv[1:] if argv is None else argv))
     try:
+        patched = None
+        if args.patched:
+            with builtins.open(args.patched, encoding="utf-8") as handle:
+                patched = json.load(handle)
         result = store_diff(args.before, args.after, args.well,
-                            declared_columns=args.declare)
-    except (OSError, StoreError) as error:
+                            declared_columns=args.declare, patched=patched)
+    except (OSError, ValueError, StoreError) as error:
         print(f"spacr store-diff: {error}", file=sys.stderr)
         return 2
     for part in result["parts"]:
@@ -8968,6 +9268,10 @@ def store_diff_main(argv: Optional[Sequence[str]] = None) -> int:
                  else "OK" if part["ok"] else "FAIL")
         detail = "; ".join(part["violations"]) or (
             f"added {', '.join(part['added'])}" if part["added"] else
+            "patched " + ", ".join(f"{n} ({c} row(s))" for n, c in
+                                   part["patched"].items())
+            if part["patched"] else
+            "widened " + ", ".join(part["retyped"]) if part["retyped"] else
             "identical rows, values and types")
         print(f"{state} {part['plate']}/{part['well']} {part['table']} "
               f"{part['path']}: {detail}")
@@ -9011,6 +9315,13 @@ def repair_dtype_drift(project, reference, *, wells: Sequence[str] = (),
     would overflow refuses) so the table keeps one schema; without it,
     ``apply`` refuses while any are left.
 
+    Item 1201: a column the repair would narrow back to float16 is kept
+    as wide as it is, for the whole table, when any registered part holds
+    a value float16 cannot keep (beyond its range, which float16 would
+    store as inf, or rounded by more than 1 % of the values' SD); it is
+    listed in ``kept``, and the parts still holding it as float16 are
+    widened (``widen``), exactly, so the table keeps one schema.
+
     Without ``apply`` nothing is written. With it every part is rewritten
     through the register transaction (under the register lock; each old
     file is kept until the catalog commits and put back when it does not),
@@ -9033,7 +9344,9 @@ def repair_dtype_drift(project, reference, *, wells: Sequence[str] = (),
 
     :returns: ``{"restore": [{"path", "table", "columns": {column:
         [now, restored]}}], "others": [same], "refused": [compare
-        reports], "absent": [paths], "unchanged": int, "applied": bool}``.
+        reports], "absent": [paths], "unchanged": int, "kept": [{"table",
+        "column", "type", "reason", "path"}], "widen": [same as restore],
+        "applied": bool}``.
     :raises StoreError: when ``project`` or ``reference`` holds no store;
         with ``apply``, when a part does not verify or ``others`` are left
         without ``conform_others``.
@@ -9084,12 +9397,32 @@ def repair_dtype_drift(project, reference, *, wells: Sequence[str] = (),
             if columns:
                 others.append({"path": rel, "table": table,
                                "columns": columns})
-        return restore, others, refused, unchanged, targets
+        kept, widen = _kept_wide(project, live, targets)
+        if kept:
+            gone = {(k["table"], k["column"]) for k in kept}
 
-    restore, others, refused, unchanged, targets = plan()
+            def trimmed(items):
+                """``items`` without the kept columns, dropping those left empty."""
+                out = []
+                for item in items:
+                    columns = {n: t for n, t in item["columns"].items()
+                               if (item["table"], n) not in gone}
+                    if columns:
+                        out.append({**item, "columns": columns})
+                return out
+
+            unchanged += sum(1 for item in restore if not trimmed([item]))
+            restore, others = trimmed(restore), trimmed(others)
+            for table, name in gone:
+                targets[table].pop(name, None)
+            targets = {t: k for t, k in targets.items() if k}
+        return restore, others, refused, unchanged, targets, kept, widen
+
+    restore, others, refused, unchanged, targets, kept, widen = plan()
     result = {"restore": restore, "others": others, "refused": refused,
-              "absent": absent, "unchanged": unchanged, "applied": False}
-    if not apply or not (restore or others):
+              "absent": absent, "unchanged": unchanged, "kept": kept,
+              "widen": widen, "applied": False}
+    if not apply or not (restore or others or widen):
         return result
     if refused:
         raise StoreError(_message(
@@ -9106,7 +9439,7 @@ def repair_dtype_drift(project, reference, *, wells: Sequence[str] = (),
             first=others[0]["path"]))
     with _register_lock(project):
         _restore_widened(project)
-        restore, others, refused, unchanged, targets = plan()
+        restore, others, refused, unchanged, targets, kept, widen = plan()
         if refused:
             raise StoreError(f"{refused[0]['path']} changed while waiting "
                              "for the register lock; nothing was rewritten")
@@ -9114,6 +9447,15 @@ def repair_dtype_drift(project, reference, *, wells: Sequence[str] = (),
         widened: List[tuple] = []
         try:
             conn.execute("BEGIN TRANSACTION")
+            for item in widen:
+                rel, table = item["path"], item["table"]
+                schema = pq.read_schema(os.path.join(project, rel)
+                                        ).remove_metadata()
+                target = pa.schema([f.with_type(_arrow_float(
+                    item["columns"][f.name][1])) if f.name in item["columns"]
+                    else f for f in schema])
+                _widen_registered(conn, project, rel, target, table, widened,
+                                  retypes=list(item["columns"]))
             for item in restore + (others if conform_others else []):
                 rel, table = item["path"], item["table"]
                 schema = pq.read_schema(os.path.join(project, rel)
@@ -9124,24 +9466,31 @@ def repair_dtype_drift(project, reference, *, wells: Sequence[str] = (),
                                     for f in schema])
                 _widen_registered(conn, project, rel, target, table, widened,
                                   retypes=list(item["columns"]))
+            wide = {(k["table"], k["column"]) for k in kept}
             for item in restore:
                 check = compare_parts(os.path.join(reference, item["path"]),
                                       os.path.join(project, item["path"]),
                                       table=item["table"])
-                if not check["ok"]:
+                left = [v for v in check["violations"] if not any(
+                    v.startswith(f"type of {n} changed")
+                    for t, n in wide if t == item["table"])]
+                if left:
                     raise StoreError(_message(
                         "{path}: the restored part does not equal the "
                         "reference ({why}); nothing was rewritten",
-                        path=item["path"], why=check["violations"][0]))
-            for table, kinds in targets.items():
-                for name, kind in kinds.items():
-                    conn.execute(
-                        "UPDATE spacr_columns SET stored_type = ?, "
-                        "compute_type = ? WHERE table_name = ? AND "
-                        "column_name = ?",
-                        [str(kind), _compute_type(kind), table, name])
+                        path=item["path"], why=left[0]))
+            stored = [(t, n, k) for t, kinds in targets.items()
+                      for n, k in kinds.items()]
+            stored += [(k["table"], k["column"], _arrow_float(k["type"]))
+                       for k in kept]
+            for table, name, kind in stored:
+                conn.execute(
+                    "UPDATE spacr_columns SET stored_type = ?, "
+                    "compute_type = ? WHERE table_name = ? AND "
+                    "column_name = ?",
+                    [str(kind), _compute_type(kind), table, name])
             _rebuild_views(conn, project, sorted({
-                i["table"] for i in restore + others}))
+                i["table"] for i in restore + others + widen}))
             conn.execute("COMMIT")
         except BaseException:
             conn.execute("ROLLBACK")
@@ -9152,8 +9501,250 @@ def repair_dtype_drift(project, reference, *, wells: Sequence[str] = (),
             conn.close()
         for _full, backup in widened:
             _remove(backup)
-    result.update(restore=restore, others=others, applied=True)
+    result.update(restore=restore, others=others, kept=kept, widen=widen,
+                  applied=True)
     return result
+
+
+#: The key columns :func:`find_inf` returns for each row holding an inf.
+_INF_KEYS = ("object_key", "field", "fieldID", "object_label",
+             "rescue_source_field")
+
+
+def find_inf(project, *, tables: Sequence[str] = ()) -> List[Dict[str, Any]]:
+    """Every registered part row holding +inf or -inf in a float column (item 1201).
+
+    Each part is read a row group at a time, over its float columns only.
+
+    :param project: the store folder.
+    :param tables: only these tables; every main table when empty.
+    :returns: one entry per part holding an inf: ``{"path", "table",
+        "plate", "well", "columns": {column: [part rows]}, "keys": {part
+        row: {key column: value}}}`` with the :data:`_INF_KEYS` it holds.
+    :raises StoreError: when the folder holds no store.
+    """
+    pa = _require("pyarrow")
+    pq = _require("pyarrow.parquet")
+    project = _store_root(project)
+    wanted = set(tables)
+    found: List[Dict[str, Any]] = []
+    for rel, (table, plate, well) in sorted(_part_index(project).items()):
+        if table.endswith(_KEYS) or (wanted and table not in wanted):
+            continue
+        part = pq.ParquetFile(os.path.join(project, rel))
+        schema = part.schema_arrow
+        floats = [f.name for f in schema if pa.types.is_floating(f.type)]
+        if not floats:
+            continue
+        columns: Dict[str, List[int]] = {}
+        start = 0
+        for group in range(part.metadata.num_row_groups):
+            block = part.read_row_group(group, columns=floats)
+            for name in floats:
+                values = np.asarray(block.column(name).to_numpy(),
+                                    dtype="float64")
+                rows = np.flatnonzero(np.isinf(values))
+                if rows.size:
+                    columns.setdefault(name, []).extend(
+                        int(r) + start for r in rows)
+            start += block.num_rows
+        if not columns:
+            continue
+        rows = sorted({r for v in columns.values() for r in v})
+        keys = [n for n in _INF_KEYS if n in schema.names]
+        held = part.read(columns=keys).take(pa.array(rows)) if keys else None
+        found.append({
+            "path": rel, "table": table, "plate": plate, "well": well,
+            "columns": columns,
+            "keys": {row: ({n: held.column(n)[i].as_py() for n in keys}
+                           if held is not None else {})
+                     for i, row in enumerate(rows)}})
+    return found
+
+
+def patch_values(project, patches: Mapping[str, Mapping[str, tuple]], *,
+                 widen: Optional[Mapping[str, Mapping[str, str]]] = None
+                 ) -> Dict[str, Any]:
+    """Put values in place in registered parts, in one register transaction (item 1201).
+
+    ``spacr store repair-inf`` writes the values it measured again through
+    this. Under the register lock, each part named is rewritten with the
+    values put in place (:func:`_conformed_part`, row group by row group,
+    rows, order and every other value kept); each column of ``widen`` is
+    first given its wider float type in every registered part of its table
+    that holds it narrower (widening is exact), so the table keeps one
+    schema and a value beyond float16 fits. The old parts are kept until
+    the catalog commits and are put back when it does not; a part's
+    row-major copy is written again from the new part. ``spacr_columns``
+    and the views follow.
+
+    :param project: the store folder.
+    :param patches: part path (relative) -> ``{column: (part rows,
+        values)}``.
+    :param widen: table -> ``{column: float type name}``.
+    :returns: ``{"patched": [paths], "widened": [paths], "row_copies":
+        [paths]}``.
+    :raises StoreError: when a part is not registered, a patched column is
+        not a float column, or a value does not fit its type; nothing is
+        then changed.
+    """
+    pa = _require("pyarrow")
+    pq = _require("pyarrow.parquet")
+    project = _store_root(project)
+    widen = {t: dict(k) for t, k in (widen or {}).items() if k}
+    done: Dict[str, List[str]] = {"patched": [], "widened": [],
+                                  "row_copies": []}
+    with _register_lock(project):
+        _restore_widened(project)
+        live = _part_index(project)
+        missing = sorted(set(patches) - set(live))
+        if missing:
+            raise StoreError(_message(
+                "{path} is not a registered part of {project}; nothing was "
+                "changed", path=missing[0], project=project))
+        conn = _connect(os.path.join(project, CATALOG))
+        backups: List[tuple] = []
+        copies: List[tuple] = []
+        try:
+            conn.execute("BEGIN TRANSACTION")
+            for rel, (table, _plate, _well) in sorted(live.items()):
+                schema = pq.read_schema(os.path.join(project, rel)
+                                        ).remove_metadata()
+                kinds = {n: _arrow_float(k)
+                         for n, k in widen.get(table, {}).items()
+                         if n in schema.names
+                         and pa.types.is_floating(schema.field(n).type)
+                         and schema.field(n).type.bit_width
+                         < _arrow_float(k).bit_width}
+                if rel not in patches and not kinds:
+                    continue
+                target = pa.schema([f.with_type(kinds[f.name])
+                                    if f.name in kinds else f for f in schema])
+                _widen_registered(conn, project, rel, target, table, backups,
+                                  retypes=list(kinds),
+                                  patches=dict(patches.get(rel) or {}))
+                done["patched" if rel in patches else "widened"].append(rel)
+                copy = _row_copy_path(rel)
+                if not conn.execute("SELECT 1 FROM spacr_files WHERE path = ?",
+                                    [copy]).fetchone():
+                    continue
+                full = os.path.join(project, copy)
+                aside = f"{full}{_WIDEN_BACKUP}{uuid.uuid4().hex}"
+                if os.path.isdir(full):
+                    os.replace(full, aside)
+                    copies.append((full, aside))
+                entry = _write_row_copy(project, table, pq.ParquetFile(
+                    os.path.join(project, rel)), rel, json.loads(
+                    (conn.execute("SELECT key_columns FROM spacr_tables WHERE "
+                                  "name = ?", [table]).fetchone()
+                     or ["[]"])[0] or "[]"), uuid.uuid4().hex)
+                conn.execute(
+                    "UPDATE spacr_files SET sha256 = ?, bytes = ?, "
+                    "mtime_ns = ?, content_digest = ? WHERE path = ?",
+                    [entry["sha256"], int(entry["bytes"]),
+                     int(entry["mtime_ns"]), entry["sha256"], copy])
+                done["row_copies"].append(copy)
+            for table, kinds in widen.items():
+                for name, kind in kinds.items():
+                    conn.execute(
+                        "UPDATE spacr_columns SET stored_type = ?, "
+                        "compute_type = ? WHERE table_name = ? AND "
+                        "column_name = ?",
+                        [str(_arrow_float(kind)),
+                         _compute_type(_arrow_float(kind)), table, name])
+            _rebuild_views(conn, project, sorted(
+                {live[r][0] for r in done["patched"] + done["widened"]}))
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            for full, backup in reversed(backups):
+                _put_back(backup, full)
+            for full, aside in reversed(copies):
+                _remove(full)
+                os.replace(aside, full)
+            raise
+        finally:
+            conn.close()
+        for _full, backup in backups:
+            _remove(backup)
+        for _full, aside in copies:
+            _remove(aside)
+    return done
+
+
+def _arrow_float(name: str):
+    """The Arrow type of a float type name (``float16``, ``float32``, ``float64``, or Arrow's ``halffloat``, ``float``, ``double``)."""
+    pa = _require("pyarrow")
+    return pa.from_numpy_dtype(np.dtype({"halffloat": "float16",
+                                         "float": "float32",
+                                         "double": "float64"}.get(name, name)))
+
+
+def _kept_wide(project: str, live, targets):
+    """The columns a dtype-drift repair keeps wide because float16 cannot hold their values (item 1201).
+
+    A column the repair would narrow back to float16 stays as wide as its
+    widest registered part when any part holds a value float16 cannot keep
+    (:func:`_float_fits`: beyond its range, or rounded by more than 1 % of
+    the values' SD), for the whole table, so the table keeps one schema:
+    the parts that still hold it as float16 are widened (exactly).
+
+    :param project: the store folder.
+    :param live: :func:`_part_index` of the store.
+    :param targets: ``table -> {column: the type the repair restores}``.
+    :returns: ``(kept, widen)``: ``kept`` is ``[{"table", "column",
+        "type", "reason", "path"}]`` (``path`` the first part that does not
+        fit), ``widen`` the parts to widen, ``[{"path", "table", "columns":
+        {column: [now, kept type]}}]``.
+    """
+    pa = _require("pyarrow")
+    pq = _require("pyarrow.parquet")
+    kept: List[Dict[str, Any]] = []
+    for table, kinds in sorted(targets.items()):
+        parts = [rel for rel, where in sorted(live.items())
+                 if where[0] == table]
+        schemas = {rel: pq.read_schema(os.path.join(project, rel))
+                   for rel in parts}
+        for name, kind in sorted(kinds.items()):
+            if not pa.types.is_float16(kind):
+                continue
+            wide = [rel for rel in parts if name in schemas[rel].names
+                    and pa.types.is_floating(schemas[rel].field(name).type)
+                    and not pa.types.is_float16(schemas[rel].field(name).type)]
+            for rel in wide:
+                values = np.asarray(pq.read_table(
+                    os.path.join(project, rel), columns=[name]).column(
+                    0).to_numpy(), dtype="float64")
+                evidence = _float_evidence(values)
+                reason = None if evidence is None else _float_fits(
+                    "float16", -evidence["abs_max"], evidence["abs_max"],
+                    evidence)
+                if reason is None:
+                    continue
+                widest = max((schemas[r].field(name).type for r in wide),
+                             key=lambda t: t.bit_width)
+                kept.append({"table": table, "column": name,
+                             "type": _numpy_name(widest), "reason": reason,
+                             "path": rel})
+                break
+    widen: List[Dict[str, Any]] = []
+    for item in kept:
+        for rel, where in sorted(live.items()):
+            if where[0] != item["table"]:
+                continue
+            schema = pq.read_schema(os.path.join(project, rel))
+            if (item["column"] in schema.names
+                    and _numpy_name(schema.field(item["column"]).type)
+                    != item["type"]):
+                found = next((w for w in widen if w["path"] == rel), None)
+                if found is None:
+                    found = {"path": rel, "table": item["table"],
+                             "columns": {}}
+                    widen.append(found)
+                found["columns"][item["column"]] = [
+                    _numpy_name(schema.field(item["column"]).type),
+                    item["type"]]
+    return kept, widen
 
 
 def check_store_main(argv: Optional[Sequence[str]] = None) -> int:
@@ -9253,6 +9844,15 @@ def _dtype_drift_main(args, parser) -> int:
             for name, (now, back) in item["columns"].items():
                 print(f"{label} {item['table']} {item['path']} {name} "
                       f"{now} -> {back}")
+    for item in result["kept"]:
+        print(f"KEEP {item['table']} {item['column']} {item['type']}: "
+              f"{item['path']} holds values float16 cannot keep "
+              f"({item['reason']}), so the column stays {item['type']} "
+              "for the whole table")
+    for item in result["widen"]:
+        for name, (now, wide) in item["columns"].items():
+            print(f"WIDEN {item['table']} {item['path']} {name} "
+                  f"{now} -> {wide}")
     for report in result["refused"]:
         print(f"REFUSE {report['table']} {report['path']}: "
               f"{'; '.join(report['blocking'])}")
@@ -9265,6 +9865,7 @@ def _dtype_drift_main(args, parser) -> int:
     verb = "restored" if result["applied"] else "would restore (--apply)"
     print(f"{verb} {len(result['restore'])} part(s); "
           f"{len(result['others'])} other part(s); "
+          f"{len(result['kept'])} column(s) kept wide; "
           f"{len(result['refused'])} refused; "
           f"{len(result['absent'])} absent from reference; "
           f"{result['unchanged']} unchanged")
@@ -9273,4 +9874,4 @@ def _dtype_drift_main(args, parser) -> int:
 
 __all__ += ["null_type_columns", "repair_null_types", "check_store_main",
             "compare_parts", "store_diff", "store_diff_main",
-            "repair_dtype_drift"]
+            "repair_dtype_drift", "find_inf", "patch_values"]

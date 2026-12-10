@@ -17125,6 +17125,8 @@ def _ph_cell_ranges(paths: Sequence[str]) -> Dict[str, tuple]:
                 evidence = {
                     "sd": first["sd"],
                     "integral": bool(first["integral"] and second["integral"]),
+                    **({"abs_max": max(first["abs_max"], second["abs_max"])}
+                       if "abs_max" in first and "abs_max" in second else {}),
                     "error": {k: max(first["error"].get(k, 0.0),
                                      second["error"].get(k, 0.0))
                               for k in set(first["error"])

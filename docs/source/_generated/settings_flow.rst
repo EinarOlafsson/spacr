@@ -25932,8 +25932,9 @@ measure_gpu
 |     ``get_measure_crop_settings`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
+| :py:func:`~spacr.store_inf_repair.remeasure_fields` **-- reads it**
 
-Read by ``_gpu_check_before_run``, ``_measure_crop_core``, ``_measure_pool_context``, ``_measurement_device``, ``measure_crop``, ``_ph_fields``, ``_ph_measure_rescues``, ``_ph_measure_task``, ``get_measure_crop_settings``.
+Read by ``_gpu_check_before_run``, ``_measure_crop_core``, ``_measure_pool_context``, ``_measurement_device``, ``measure_crop``, ``_ph_fields``, ``_ph_measure_rescues``, ``_ph_measure_task``, ``get_measure_crop_settings``, ``remeasure_fields``.
 
 .. _setting-flow-measure_gpu_check:
 

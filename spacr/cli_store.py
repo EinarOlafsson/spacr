@@ -9,6 +9,10 @@ re-hashes every channel plane of ``<project>/fov.ome.zarr`` against the
 sha256 recorded when it was written and, when the original images are still
 in the project folder or ``orig/``, compares each stored plane with its
 original, value, dtype and shape. It exits 0 only when every plane matches.
+
+``spacr-store repair-inf <store>`` measures again the cells a store holds as
+inf because an older writer kept a too-large value as float16 (item 1201;
+:func:`spacr.store_inf_repair.repair_inf`).
 """
 from __future__ import annotations
 
@@ -115,6 +119,32 @@ def build_parser() -> argparse.ArgumentParser:
                             "that would be rescued (from the stored masks only); write nothing")
     reown.add_argument("--json", action="store_true",
                        help="print one machine-readable JSON document")
+    repair = commands.add_parser(
+        "repair-inf",
+        help="measure again the cells a store holds as inf (a value too big "
+             "for float16) and put the finite values in place")
+    repair.add_argument("project", help="the store folder (<run>/measurements)")
+    repair.add_argument("--dry-run", action="store_true",
+                        help="count the inf values and the fields to measure; "
+                             "write nothing")
+    repair.add_argument("--code-sha", default=None,
+                        help="the spaCR commit to measure with; by default the "
+                             "one the store recorded for the run")
+    repair.add_argument("--work", default=None,
+                        help="the folder for the checkout, the measured fields "
+                             "and the copies taken before; <store>.repair_inf "
+                             "by default, kept so a stopped repair goes on")
+    repair.add_argument("--repo", default=None,
+                        help="the git checkout holding that commit; the one "
+                             "spaCR runs from by default")
+    repair.add_argument("--tolerance", type=float, default=1e-4,
+                        help="the relative difference allowed between a new "
+                             "value and the stored one in the cell's other "
+                             "columns (default 1e-4)")
+    repair.add_argument("--keep-code", action="store_true",
+                        help="keep the checkout of the commit afterwards")
+    repair.add_argument("--json", action="store_true",
+                        help="print one machine-readable JSON document")
     return parser
 
 
@@ -167,6 +197,13 @@ def _run_other(args) -> int:
 
                 result = backfill_mitotic(args.project, dry_run=args.dry_run,
                                           destination=args.run_folder, db=args.db)
+            elif command == "repair-inf":
+                from .store_inf_repair import repair_inf
+
+                result = repair_inf(args.project, dry_run=args.dry_run,
+                                    code_sha=args.code_sha, work=args.work,
+                                    repo=args.repo, tolerance=args.tolerance,
+                                    keep_code=args.keep_code)
             elif command == "reown-fields":
                 from .ops_engine import reown_cross_field
 
@@ -236,6 +273,8 @@ def _run_other(args) -> int:
             for p in result["wells"]:
                 print(p["summary"], file=sys.stderr)
         return _emit(args, result, lines)
+    if command == "repair-inf":
+        return _repair_inf_report(args, result)
     if command == "ui":
         text = " ".join(result["command"])
         if args.show or shutil.which("duckdb") is None:
@@ -245,6 +284,52 @@ def _run_other(args) -> int:
 
         return subprocess.call(result["command"])
     return _compare_report(args, result)
+
+
+def _repair_inf_report(args, result) -> int:
+    """Print what ``spacr-store repair-inf`` found and did; 1 when the store-diff found another change."""
+
+    def total(counts):
+        """The inf values of :func:`spacr.store_inf_repair.inf_counts`."""
+        return sum(n for columns in counts.values() for n in columns.values())
+
+    lines = []
+    for table, columns in result["inf_before"].items():
+        for name, count in columns.items():
+            after = result["inf_after"].get(table, {}).get(name, 0)
+            lines.append(f"INF {table} {name}: {count} before, {after} after")
+    if result["code_sha"]:
+        lines.append(f"measured with commit {result['code_sha']}")
+        lines.append("measure code differs from this checkout in: "
+                     + ", ".join(result["code_differs"])
+                     if result["code_differs"] else
+                     "measure code is the same as this checkout's")
+    lines += [f"note: {n}" for n in result["notes"]]
+    for table, columns in result["widened"].items():
+        for name, kind in columns.items():
+            lines.append(f"WIDEN {table} {name} -> {kind} for the whole table")
+    for cell in result["unreproduced"]:
+        lines.append(f"LEFT {cell['table']} {cell['plate']}/{cell['well']} "
+                     f"field {cell['site']} label {cell['label']}: {cell['why']}")
+    for cell in result["still_inf"]:
+        lines.append(f"STILL INF {cell['table']} {cell['plate']}/{cell['well']} "
+                     f"field {cell['site']} label {cell['label']}: the images "
+                     f"give inf too ({', '.join(cell['columns'])})")
+    for cell in result["refused"]:
+        lines.append(f"LEFT {cell['path']} row {cell['row']}: {cell['why']}")
+    diff = result["diff"]
+    if diff:
+        lines.append(("store-diff: only the patched cells and widened columns "
+                      "changed" if diff["ok"] else "store-diff FAILED: "
+                      + "; ".join(diff["violations"][:5]))
+                     + f" ({diff['parts']} part(s); {' '.join(diff['command'])})")
+    verb = "would measure" if result["dry_run"] else "measured"
+    lines.append(f"{total(result['inf_before'])} inf value(s) in "
+                 f"{result['cells']} cell(s); {verb} {result['fields']} "
+                 f"field(s); patched {len(result['patched'])} cell(s); "
+                 f"{total(result['inf_after'])} inf value(s) left")
+    _emit(args, result, lines)
+    return 0 if not diff or diff["ok"] else 1
 
 
 def _compare_report(args, result) -> int:

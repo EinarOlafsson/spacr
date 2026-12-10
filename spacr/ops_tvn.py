@@ -2459,7 +2459,7 @@ def stream_store_wells(source: Any, features: Sequence[str], scratch_dir: Option
                        key_columns: Sequence[str] = ("site", "label"),
                        row_filter: Optional[Callable[[pd.DataFrame], Any]] = None,
                        filter_columns: Sequence[str] = (), nonfinite_to_nan: bool = False,
-                       row_block: int = STREAM_ROWS, batch_column: str = "well"
+                       row_block: int = STREAM_ROWS, batch_column: str = "well", carry: Sequence[str] = ()
                        ) -> Tuple[List[np.ndarray], List[pd.DataFrame], Dict[str, Any]]:
     """Stream the cells of every well from Parquet into one float32 matrix per well.
 
@@ -2528,6 +2528,11 @@ def stream_store_wells(source: Any, features: Sequence[str], scratch_dir: Option
         key frame or the parts. The labels follow :func:`metas_from_keys`
         column by column; ``'well'`` refuses wells of the same name on
         different plates.
+    :param carry: further part columns read with the labels and kept, as
+        they are, in each well's label table (for example ``site`` and
+        ``label``, which say which cell each row is; item 1200). With no
+        ``features`` (an empty list) only these labels are read and every
+        matrix has no column.
     :returns: ``(values, metas, record)``: one float32 matrix (a read-only
         memory map with ``scratch_dir``) and one label table (``plate``,
         ``well``, ``gene_symbol_0``, ``cell_barcode_0``, ``batch_values``
@@ -2577,7 +2582,8 @@ def stream_store_wells(source: Any, features: Sequence[str], scratch_dir: Option
         narrow = list(dict.fromkeys(
             ([c for c in (gene_column, guide_column) if c not in carried])
             + [c for c in filter_columns if c not in carried] + (key_columns if given is not None else [])
-            + ([batch_column] if batch_column not in ("well", "plate_well", *carried) else [])))
+            + ([batch_column] if batch_column not in ("well", "plate_well", *carried) else [])
+            + [str(c) for c in carry if c not in carried]))
         for path in paths:
             have = set(pq.ParquetFile(path).schema_arrow.names)
             missing = [c for c in narrow + features if c not in have]
@@ -2620,8 +2626,8 @@ def stream_store_wells(source: Any, features: Sequence[str], scratch_dir: Option
         target = None if scratch_dir is None else os.path.join(scratch_dir, f"well_{len(values):04d}.npy")
         out = (np.empty((n, len(features)), np.float32) if target is None else
                np.lib.format.open_memmap(target, mode="w+", dtype=np.float32, shape=(n, len(features))))
-        read, written = 0, 0
-        for path in paths:
+        read, written = (0, 0) if features else (rows_in, n)
+        for path in (paths if features else []):
             for batch in batches(path, features):
                 rows = batch.num_rows
                 where = position[read:read + rows]
@@ -2654,7 +2660,9 @@ def stream_store_wells(source: Any, features: Sequence[str], scratch_dir: Option
         values.append(out)
         metas.append(metas_from_keys(
             frame, plate, well, gene_column=gene_column, guide_column=guide_column, batch_column=batch_column,
-            control_prefix=control_prefix, carry=[c for c in carried if c not in (gene_column, guide_column)]))
+            control_prefix=control_prefix,
+            carry=list(dict.fromkeys([c for c in carried if c not in (gene_column, guide_column)]
+                                     + [str(c) for c in carry]))))
         record["wells"].append([plate, well])
         record["cells"].append(n)
         record["paths"].append(target)
@@ -3463,7 +3471,8 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
                       clean_memory_gb: Optional[float] = None, tvn_fit_column: Optional[str] = None,
                       pseudo_prefix: str = "NTpseudo_", pca_variance: Optional[float] = None,
                       column_weights: Optional[np.ndarray] = None,
-                      feature_selection: Optional[Mapping[str, float]] = None
+                      feature_selection: Optional[Mapping[str, float]] = None,
+                      column_blocks: Optional[Sequence[int]] = None
                       ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
     """Gene and guide profiles from filtered per-cell features, one array per well.
 
@@ -3541,6 +3550,14 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
         no variance, so it is left out of the PCA and the TVN);
         ``info["feature_selection"]`` then records it, with column positions
         in ``values``.
+    :param column_blocks: None (the default) scales no block. The widths of
+        consecutive column blocks of ``values`` (before ``clean``; they sum
+        to its width), for example the measured features and an embedding
+        side by side (item 1200). Each block's columns that the clean keeps
+        get the weight :func:`block_scaling_weights` gives (1 over the
+        square root of the block's kept columns), on top of
+        ``column_weights``, so each block carries the same total variance
+        into the PCA; ``info["column_blocks"]`` records it.
     :returns: ``(genes, guides, info)``: ``genes`` has ``gene``,
         ``n_cells`` and ``PC_*``; ``guides`` has ``guide``, ``gene``,
         ``n_cells`` and ``PC_*``; ``info`` has ``mode``
@@ -3609,7 +3626,7 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
             values, metas, recipe, epsilon, prefix, control_guides, min_cells, universe, keep_cells,
             well_statistics, guide_tvn, streamed, scratch_dir, clean, clean_max_nan, clean_rule,
             clean_column_block, clean_memory_gb, disk, timing, started, tvn_fit_column, pseudo_prefix,
-            pca_variance, column_weights, feature_selection)
+            pca_variance, column_weights, feature_selection, column_blocks)
     finally:
         if disk is not None:
             shutil.rmtree(disk, ignore_errors=True)
@@ -3619,7 +3636,7 @@ def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guid
                             keep_cells, well_statistics, guide_tvn, streamed, scratch_dir, clean, clean_max_nan,
                             clean_rule, clean_column_block, clean_memory_gb, disk, timing, started,
                             tvn_fit_column=None, pseudo_prefix="NTpseudo_", pca_variance=None, column_weights=None,
-                            feature_selection=None):
+                            feature_selection=None, column_blocks=None):
     """:func:`cells_to_profiles` after its checks; ``disk`` holds the memory-mapped embedding (or is None)."""
     import time
 
@@ -3641,6 +3658,10 @@ def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guid
             started = time.time()
             if column_weights is not None:
                 column_weights = np.asarray(column_weights, np.float64)[np.asarray(clean_record["columns_kept"], int)]
+        if column_blocks is not None:
+            scaled, timing["column_blocks"] = block_scaling_weights(
+                column_blocks, None if clean_record is None else clean_record["columns_kept"])
+            column_weights = scaled if column_weights is None else np.asarray(column_weights, np.float64) * scaled
         if feature_selection is not None:
             keep, selected = select_profile_features(work, metas, control_prefix=prefix,
                                                      block=PROFILE_PROJECT_ROWS, **feature_selection)
@@ -3758,7 +3779,43 @@ def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guid
         made["guide_tvn"] = guide_record
     if "feature_selection" in timing:
         made["feature_selection"] = timing.pop("feature_selection")
+    if "column_blocks" in timing:
+        made["column_blocks"] = timing.pop("column_blocks")
     return genes, guides, made
+
+
+def block_scaling_weights(widths: Sequence[int], kept: Optional[Sequence[int]] = None
+                          ) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """The per-column weights that give every column block the same total variance (item 1200).
+
+    The profile recipe centres and scales every column by well before the
+    PCA, so each column then has variance 1 within each well. Multiplying
+    the columns of a block of ``k`` kept columns by ``1 / sqrt(k)`` makes
+    the block's variances sum to 1 within each well, whatever its width: a
+    block of 900 measured features and a block of 768 embedding dimensions
+    then weigh the same in the PCA, instead of in proportion to their
+    widths. A block with no kept column gets no weight.
+
+    :param widths: the widths of consecutive blocks, in column order.
+    :param kept: the positions of the columns kept (the clean's
+        ``columns_kept``), or None for every column.
+    :returns: ``(weights, record)``: one float64 weight per kept column, and
+        ``{"widths", "kept", "weights"}`` per block.
+    :raises ValueError: for a width below 1, or a kept position outside the blocks.
+    """
+    widths = [int(w) for w in widths]
+    if not widths or min(widths) < 1:
+        raise ValueError(f"column_blocks must be widths of 1 or more; got {widths}")
+    edges = np.cumsum([0] + widths)
+    kept = np.arange(edges[-1]) if kept is None else np.asarray(kept, np.int64)
+    if len(kept) and (kept.min() < 0 or kept.max() >= edges[-1]):
+        raise ValueError(f"a kept column lies outside the {int(edges[-1])} columns of the blocks")
+    block = np.searchsorted(edges, kept, side="right") - 1
+    counts = np.bincount(block, minlength=len(widths))
+    scale = np.zeros(len(widths), np.float64)
+    scale[counts > 0] = 1.0 / np.sqrt(counts[counts > 0])
+    return scale[block], {"widths": widths, "kept": counts.astype(int).tolist(),
+                          "weights": [float(w) for w in scale]}
 
 
 def _profile_rows(meta: pd.DataFrame, recipe: Mapping[str, Any], prefix: str,

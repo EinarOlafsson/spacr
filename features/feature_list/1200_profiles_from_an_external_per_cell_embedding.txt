@@ -1,0 +1,71 @@
+================================================================================
+GENE AND GUIDE PROFILES FROM AN EXTERNAL PER-CELL EMBEDDING, AT PLATE SCALE
+================================================================================
+
+Lifecycle: new
+Status:    in progress (2026-12-09, WS)
+Requested: 2026-12-09 (P1), paper session for item 1167f, filed at the request of master.
+Owner:     WS "spacr work"
+
+PROBLEM
+spaCR cannot build gene/guide profiles from an embedding made outside the store
+(SubCell, OpenPhenom, Cell-DINO, the E2 ViTs V1/V1s/PT) at plate scale: plate A
+A1-A3, 2.38 M cells x 768 dims (float16 stored, float32 compute), keyed by
+(plate, well, site, label) like the cell table. The profile entry
+clean_cell_features(X, columns=...) reads only measured cell-table columns
+(_ph_feature_columns); the out-of-core pieces exist (_profile_embedding
+out_of_core, tvn_on_controls block, _profile_rows, _trimmed_means) but no public
+function takes an embedding source, and there is no option to fuse measured
+features with an embedding (S+E).
+
+WANTED
+A public entry, e.g. profile_from_embedding(store, embedding_source,
+recipe='cell_tvn_nt', fuse_with_features=False|True, memory_gb=...), that
+- joins the embedding to the cell keys and the interphase mask of the store;
+- runs the cell_tvn_nt recipe exactly as on measured features: PCA 99 % on 100k
+  pooled cells (seed 0), centre-scaled by well; TVN on the NT cells with the well
+  as batch, epsilon 0, the Brieflow rotation; 10 % trimmed mean cell->guide and
+  cell->gene, NT pseudo-genes, interphase cells;
+- for fusion, concatenates measured features and embedding after per-block
+  scaling (S+E);
+- runs out of core at 2.38 M x 768 (+ ~900 features with fusion) within ~20 GB RAM;
+- returns the same outputs in the same order as the measured-feature profile, so
+  the scorers take either.
+
+DONE WHEN
+A test with a small synthetic embedding gives the same profile as the
+measured-feature path when the embedding IS the feature matrix; fusion is tested;
+a memory-bounded run is shown; the paper script s62 (1167f) numbers are matched
+when its pilot is available.
+
+--------------------------------------------------------------------------------
+1200 BUILT (2026-12-09, WS, branch ws-1200; not pushed)
+--------------------------------------------------------------------------------
+Status:    done (built 2026-12-09 on branch ws-1200; not pushed). The s62 (1167f)
+           number match waits for its pilot.
+
+WHAT
+spacr.ops_embedding_profiles.profile_from_embedding(store, embedding_source,
+recipe='cell_tvn_nt', fuse_with_features=False, memory_gb=20, ...): the store's
+cells of the state (interphase by its mitotic call, biased rescues out, genotyped
+only) are read by stream_store_wells (new carry= for site/label, and a labels-only
+mode with no features), joined to the embedding by (plate, well, site, label)
+(Parquet, scalar or one list column, or .npy + keys table; float16 read, float32
+written), refused with counts and an example when a cell has no row or a key is
+repeated, scattered into per-well float32 memory maps a row_block at a time, then
+profiled by THE measured-feature call, cells_to_profiles(clean=True, out of core),
+and profiled_counts. Same outputs and order as profile_cell_tables.
+
+FUSION (S+E)
+cells_to_profiles has a new column_blocks=[widths]; after the clean, each block's
+kept columns are multiplied by 1/sqrt(kept columns of the block)
+(ops_tvn.block_scaling_weights) after the per-well centre-scale and before the PCA,
+so each block's variances sum to 1 within each well.
+
+EVIDENCE
+tests/test_profiles_from_an_external_embedding_1200.py: an embedding that IS the
+feature matrix gives profile_cell_tables (plate clean, out of core) frame-equal and
+md5-equal, Parquet and npy; fusion weights, shape, determinism; bad keys refused;
+read block honoured and result independent of it. Synthetic 500k cells (460k
+interphase) x 768 float16 under MemoryMax=3G, memory_gb=2: peak RSS 1.36 GB
+(255 s); fused with 300 features: 2.47 GB (304 s).

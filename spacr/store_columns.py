@@ -32,9 +32,10 @@ from __future__ import annotations
 import fnmatch
 from typing import Dict, Optional, Sequence, Tuple
 
-__all__ = ["ADDED_COLUMNS", "ROOT_COLUMNS", "ROOT_OPEN", "ROOT_WRITERS",
-           "STORE_WRITERS", "added_columns", "arrow_type", "conform_root",
-           "conform_root_schema", "declared", "root_type"]
+__all__ = ["ADDED_COLUMNS", "INTENSITY_STATISTICS", "ROOT_COLUMNS",
+           "ROOT_OPEN", "ROOT_WRITERS", "STORE_WRITERS", "added_columns",
+           "arrow_type", "conform_root", "conform_root_schema", "declared",
+           "least_float", "root_type"]
 
 #: The 1139h ownership provenance with the types the merge phase writes
 #: (item 1192): text status, int32 source field, uint32 source label and a
@@ -224,6 +225,39 @@ STORE_WRITERS: Dict[str, Tuple[str, ...]] = {
     "spacr.plate_measurements:save_merge": ("register",),
     "spacr.power_ops:write_ops_screen": ("*",),
 }
+
+
+#: The intensity statistics, stored as float32 at least (item 1201): the
+#: column name patterns (:mod:`fnmatch`, lower case) of the per-object
+#: statistics measured in image intensity units. Their values have no fixed
+#: upper bound (a flat-field correction divides by maps below one, so a
+#: corrected 16-bit value can exceed 65,535), so the half-precision float
+#: the recorded dtype map chose on one plate turned the brightest
+#: (mitotic) nuclei of the next plates into +inf. A store already holding
+#: one of them as float16 stays readable; a new part that does not fit
+#: float16 widens it (:func:`spacr.store._reconcile`), and
+#: ``spacr store repair-inf`` measures the lost values again.
+INTENSITY_STATISTICS: Tuple[str, ...] = (
+    "*_mean_intensity", "*_median_intensity", "*_max_intensity",
+    "*_min_intensity", "*_mode_intensity", "*_std_intensity",
+    "*_iqr_intensity", "*_range_intensity", "*_integrated_intensity",
+    "*_percentile_*", "*_outside_mean", "*_periphery_mean",
+    "*_mean_edge", "*_max_edge", "*_min_edge", "*_std_edge",
+    "*_integrated_edge", "*_rad_dist_*")
+
+
+def least_float(column: str) -> Optional[str]:
+    """The narrowest float type the store may keep ``column`` in, or None when any (item 1201).
+
+    :param column: a store column name.
+    :returns: ``"float32"`` for an intensity statistic
+        (:data:`INTENSITY_STATISTICS`), else None.
+    """
+    name = str(column).lower()
+    if any(fnmatch.fnmatchcase(name, pattern)
+           for pattern in INTENSITY_STATISTICS):
+        return "float32"
+    return None
 
 
 def _entry(table: str) -> Dict[str, str]:

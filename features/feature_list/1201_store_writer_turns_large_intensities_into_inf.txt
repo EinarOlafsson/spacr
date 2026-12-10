@@ -1,0 +1,139 @@
+================================================================================
+THE STORE WRITER SILENTLY TURNS LARGE INTENSITIES INTO +INF (FLOAT16 OVERFLOW)
+================================================================================
+
+Lifecycle: new
+Status:    done (built 2026-12-09 on branch ws-1201; not pushed).
+Requested: 2026-12-09 (P1, data loss), found by the paper session, relayed by master.
+           Ahead of 1200, behind the PERISCOPE wells.
+Owner:     WS "spacr work"
+
+FINDING
+The smallest-dtype choice of the store writer picks float16 for DAPI intensity
+statistics (percentile_95, periphery_percentile_95, max, rad_dist..., in the cell,
+cytoplasm and nucleus tables). Corrected intensities above 65504 (seen up to 74,187)
+are written as +inf without a warning. Plate A (f914 originals): 334 inf over 10
+columns (A3 290, B2 31, B3 13). Plate B: 52 inf over 22 DAPI columns (A3 25, B1 18,
+A2 9). These are the brightest-DAPI (mitotic, condensed) cells, which the cell-cycle
+calls depend on. The 1195 conform correctly refused to narrow B1 refill rows
+("does not fit halffloat"). Evidence on Home:
+/mnt/wd4tb/scratch/plateA_refill_B1/repair_1195/{fit_check,inf_check,inf_check_plateB}.json.
+Possibly the source of the 1193f out_of_float32_range report.
+
+WANTED
+(a) Writer: overflow is loss. Any finite value outside the float16 range forces
+    float32 for that column; inf is never written from a finite input. Guard test.
+    (The compact-formats rule, error < 1 % SD and range kept, already requires this.)
+(b) Intensity statistics declared float32 in the registry, or the dtype chosen from
+    the measured plate-wide range; choose and justify.
+(c) Targeted repair tool: find inf cells in a store whose masks and images give
+    finite values, re-measure only those cells with the shared measure code, patch
+    them in place; report inf counts before/after and a store-diff showing only the
+    patched cells and columns changed.
+(d) check-store --apply (dtype-drift repair) keeps an overflowing column float32
+    plate-wide instead of refusing.
+Plates A/B/C stay on frozen f914 and get (c) afterwards, one pass per plate.
+
+1201 BUILT (2026-12-09, WS, branch ws-1201)
+--------------------------------------------------------------------------------
+
+(a) WRITER: OVERFLOW IS LOSS. Every place a float column's type is chosen or kept now
+  widens instead of writing inf; a real +inf or -inf input stays inf.
+  FIRST WRITE  store._stored_types: _float_fits sizes a column by its largest FINITE
+    magnitude (_float_evidence "abs_max"), so a column that also holds a real inf is no
+    longer pushed to float64; _fitted_dtype (ranges without value evidence) walks the float
+    ladder (_float_holding) instead of stopping at float32. ops_engine._ph_cell_ranges merges
+    abs_max over a well's parts.
+  APPEND  WellWriter._conform: a batch whose finite values a float column's type cannot hold
+    widens that column (WellWriter._widen) before the cast: the held batches are cast and a
+    part already open is copied row group by row group into a new temporary file of the
+    wider schema (exact), logged and recorded in the manifest's "promoted" (reason range).
+    Before, the cast was refused (loud, but the well was lost).
+  REGISTER (conform, refill)  store._half_overflow: a registered float16 column whose new
+    part holds values float16 cannot keep (beyond its range, or rounded by more than 1 % of
+    the values' SD: the compact-format rule) is widened in EVERY registered part of the table
+    through the existing 1195 retype path (_widen_registered, exact, rolled back with the
+    transaction), logged. Before, the 1195 conform refused ("does not fit halffloat"). A new
+    part whose values do fit float16 is still cast to the stored float16 (1195 holds).
+  REWRITE  _conformed_part keeps its overflow refusal; it also takes "patches" (values put
+    in place, used by (c)), refused when a value does not fit the column type.
+  Tests: tests/test_store_overflow_is_loss_1201.py (70000 stays float32 and round-trips
+    exactly; real +-inf kept; streamed append widens after rows are written; register widens
+    a stored float16 column; ladder helpers).
+
+(b) DECISION: intensity statistics are declared float32 in the registry.
+  store_columns.INTENSITY_STATISTICS (fnmatch patterns: *_mean/median/max/min/mode/std/iqr/
+  range/integrated_intensity, *_percentile_* (also periphery_ and outside_), *_outside_mean,
+  *_periphery_mean, *_mean/max/min/std/integrated_edge, *_rad_dist_*) and
+  store_columns.least_float(column); _stored_types starts such a column at float32 whatever
+  the recorded dtype map says (the map file is unchanged; it stays the evidence record).
+  WHY not the measured plate-wide range: intensities have no fixed upper bound (the
+  flat-field correction divides by maps below one, so a corrected 16-bit value can exceed
+  65,535); a choice made from one batch can be wrong for the next, and the 1195 rule that
+  stored dtypes win would then lock the wrong one into every later write.
+  OLD STORES  stores holding float16 intensity columns stay readable (readers already upcast
+    float16 to float32). New writes to them never lose data: when the new values do not fit
+    float16 the register widens the column for the whole table (the explicit, logged
+    migration in (a)); when they fit, the 1195 rule keeps float16. Chosen over a refusal
+    because widening float16 is exact and needs no repair run, so a refill can never be
+    blocked by a value; the widening is logged and shows in store-diff as a type change only.
+
+(c) REPAIR TOOL  spacr-store repair-inf <store> [--dry-run] [--code-sha SHA] [--work DIR]
+      [--repo CHECKOUT] [--tolerance 1e-4] [--keep-code] [--json]
+  (spacr/store_inf_repair.py; store.find_inf, store.patch_values)
+  1. finds every registered part row holding +-inf (counts per table and column, before and
+     after);
+  2. SAME CODE THAT WROTE THE STORE (master's decision): the register now stamps
+     spacr_runs.code_sha (full commit, +dirty when the tree had edits; column added with
+     ALTER TABLE ... IF NOT EXISTS, old catalogs stay readable). The repair measures with the
+     stamped commit of the runs that wrote the affected parts, or --code-sha; a store with no
+     stamp and no --code-sha is refused naming --code-sha; parts written by several commits
+     are refused (repair one plate at a time). The commit is checked out as a detached git
+     worktree in the work folder (refused, naming git fetch, when the checkout lacks it) and
+     removed afterwards unless --keep-code. The report lists the measure files that differ
+     between that commit and the current checkout (spacr/measure.py, ops_sample.py,
+     ops_engine.py, ops_flatfield.py, ops_field_store.py) or says they are the same.
+  3. only the fields holding inf cells are measured, in a separate Python process whose path
+     starts with that checkout: store_inf_repair.remeasure_fields builds each field's
+     ph_measure task with the old code's own helpers and calls its
+     ops_engine._ph_measure_table (CPU); rescued cells use their rescue masks. Each field's
+     rows are kept in <work>/remeasured, so a stopped repair goes on where it stopped.
+  4. a cell is patched only when the new measurement reproduces its stored finite columns
+     (relative --tolerance); otherwise it is LEFT and reported. Only its inf values are
+     replaced; a value the images give as inf again stays (STILL INF).
+  5. store.patch_values rewrites the parts in one register transaction (backups put back on
+     failure, row-major copies rewritten), first widening a float16 column to float32 (or
+     float64 past float32) for the whole table when a new value does not fit it; spacr_columns
+     and the views follow.
+  6. store-diff of <work>/before (copies of every rewritten part) against the store with
+     <work>/patched.json (new: compare_parts/store_diff "patched" rows and "widened" columns;
+     CLI store-diff --patched) must show only the patched cells and widened columns changed.
+  Idempotent: a second run finds only the cells it left and changes nothing.
+  Work folder: <store>.repair_inf by default (job.json, remeasured/, before/, patched.json,
+  report.json).
+  Tests: tests/test_store_repair_inf_1201.py (a synthetic OPS run end to end with DAPI discs at
+  65,520 and the old float16 overflow planted, stamp = current HEAD: dry run, refusal without
+  a stamp, repair, widening, unreproduced cell left, store-diff with and without --patched,
+  rerun changes nothing, worktree removed).
+
+(d) check-store --dtype-drift --apply: store._kept_wide keeps a column the repair would
+  narrow back to float16 as wide as it is for the whole table when any registered part holds
+  a value float16 cannot keep; KEEP <table> <column> <type> line, parts still float16 are
+  widened (WIDEN lines), the restored-part check ignores that column's type. Before it
+  refused (conform of the refilled part overflowed). Test in
+  tests/test_store_overflow_is_loss_1201.py.
+
+OTHER OVERFLOW RISKS FOUND
+  Same code path, now covered by (a): every column the shipped dtype map stores as float16 on
+  unbounded data, not only intensities: ratios {c}_{c}_lstsq_slope_ij/ji, raw_k1/raw_k2,
+  {c}_kurtosis_intensity, morphology in pixels (area, area_bbox, area_filled, convex_area,
+  perimeter, feret_diameter_max, major/minor_axis_length), zernike. They keep the map's
+  float16 when their values fit and widen when they do not.
+  Not the store path (reported, not changed): spacr/timelapse.py writes track crops as
+  float16 from raw intensities (a 16-bit image above 65,504 becomes inf in the crop);
+  spacr/ops_decode.py stores pix_score (filtered intensity) as float16 in the field cache;
+  spacr/well_set_training.py returns whitened PCA scores as float16 (bounded in practice).
+
+PLATES A/B/C  stay on frozen f914cb63a6 and get (c) afterwards, one pass per plate:
+  spacr-store repair-inf <plate>/measurements --code-sha f914cb63a6 --dry-run, then without
+  --dry-run (the old stores carry no stamp; f914cb63a6 must be fetched into the checkout).
