@@ -315,10 +315,16 @@ def import_plate(settings: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 def _numeric(frame: pd.DataFrame, keep: Sequence[str]) -> pd.DataFrame:
-    """The kept key columns beside every numeric feature, as float32."""
+    """The kept key columns beside every numeric feature, as float32.
+
+    A boolean flag column (``*_weighted_hu_degenerate``, items 1202 and
+    1202b) counts as numeric and is written as 0 or 1 (NaN where null),
+    as a SQLite database already stores it.
+    """
     drop = [column for column in (*_META_COLUMNS, 'object_label', 'cell_id')
             if column in frame.columns]
-    values = frame.drop(columns=drop).select_dtypes(include=[np.number]).astype('float32')
+    values = frame.drop(columns=drop).select_dtypes(
+        include=[np.number, 'bool', 'boolean']).astype('float32')
     return pd.concat([frame[list(keep)].reset_index(drop=True),
                       values.reset_index(drop=True)], axis=1)
 

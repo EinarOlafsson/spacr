@@ -5762,8 +5762,10 @@ def _mass_displacement_columns(flat, rows, cols, size, present, values):
     from each object's centroid to its intensity-weighted centroid, as
     :func:`measure_mass_displacement`, :func:`measure_intensity_moments` and
     the OPS phenotype path (``spacr.ops_sample.funk_object_features``)
-    write it. An object whose weighted centre is undefined
-    (:func:`_degenerate_weights`) gets NaN.
+    write it. A distance that is not finite or lies beyond the float32
+    range (:func:`_numerically_unstable`) is NaN: the weighted centre is
+    then undefined (the weights sum to exactly 0, or a weight is not
+    finite). Every other object keeps the value of the formula (item 1202b).
     """
     with np.errstate(invalid='ignore', divide='ignore'):
         area = np.bincount(flat, None, size).astype(np.float64)
@@ -5773,63 +5775,82 @@ def _mass_displacement_columns(flat, rows, cols, size, present, values):
     for c, weights in enumerate(values):
         centre_r, centre_c, _mass = _weighted_centre(
             flat, rows, cols, weights, size)
-        undefined, _degenerate = _degenerate_weights(flat, weights, size)
+        with np.errstate(invalid='ignore', over='ignore'):
+            distance = np.hypot(centre_r[present] - shape_r[present],
+                                centre_c[present] - shape_c[present])
         out[f'channel_{c}_mass_displacement'] = np.where(
-            undefined[present], np.nan,
-            np.hypot(centre_r[present] - shape_r[present],
-                     centre_c[present] - shape_c[present]))
+            _numerically_unstable([distance]), np.nan, distance)
     return out
 
 
-#: The least mean weight per pixel an object needs for its weighted Hu
-#: invariants (item 1202): one grey level of a 16-bit image on the 0..1
-#: scale, and a small fraction of one count on the camera scale, so an
-#: object below it carries no measurable intensity on either scale.
-_HU_MIN_MEAN_WEIGHT = 2.0 ** -16
+#: The largest magnitude a weighted moment, Hu invariant or mass
+#: displacement may take (item 1202b): the largest finite float32. The
+#: object tables store features as float32, so a larger value cannot be
+#: stored, and on paper plate B every value above it (1e39 to 1e68) came
+#: from a net weight close to 0, never from a real object.
+_HU_LARGEST = float(np.finfo(np.float32).max)
 
-#: The least share of an object's absolute weight its net weight must keep
-#: (item 1202): at 0.5 the negative weights are at most a third of the
-#: positive ones, and the normalisation by the net weight can grow a moment
-#: by at most a factor of 2 per order over that of the absolute weights.
-_HU_MIN_NET_SHARE = 0.5
+#: The reasons :func:`_hu_degenerate_criteria` gives, in the order it tests
+#: them; an object takes the first that holds.
+_HU_DEGENERATE_REASONS = ('weight_not_finite', 'net_weight_not_positive',
+                          'moment_not_finite', 'beyond_float32')
 
 
-def _degenerate_weights(flat, weights, size):
-    """Which labels have no defined weighted centre, and which no weighted Hu invariants (item 1202).
+def _numerically_unstable(arrays):
+    """Where any of ``arrays`` is not finite or lies beyond :data:`_HU_LARGEST` (item 1202b).
 
-    The scale normalisation of the central moments,
-    ``eta_pq = mu_pq / mu00 ** (1 + (p + q) / 2)``, divides by a power of
-    the net weight ``mu00`` of up to 3.5, and Hu's invariants 4 to 6 take
-    the third and fourth powers of those ratios, so an object whose net
-    weight is close to 0 (a near-empty channel, or positive and negative
-    weights that cancel) gave finite values of 1e39 and more. Such an
-    object is degenerate, and every invariant computed from its weights is
-    NaN.
-
-    :param flat: the label of every foreground pixel.
-    :param weights: the weight (intensity) of every foreground pixel.
-    :param size: the bincount size (largest label plus one).
-    :returns: ``(undefined, degenerate)``, boolean arrays indexed by label.
-        ``undefined``: a weight is not finite, the net weight is not above
-        0, or it is less than :data:`_HU_MIN_NET_SHARE` of the absolute
-        weight; the weighted centre is then undefined. ``degenerate``:
-        ``undefined``, or the net weight per pixel is below
-        :data:`_HU_MIN_MEAN_WEIGHT`, or fewer than two pixels carry a
-        positive weight (all central moments of one point are 0, so its
-        invariants are 0 / 0).
+    :param arrays: equal-length float arrays, one value per object each.
+    :returns: a boolean array over the objects, True where any array holds
+        NaN, an infinity or a magnitude above the float32 range.
     """
-    weights = np.asarray(weights, dtype=np.float64)
-    finite = np.isfinite(weights)
-    clean = np.where(finite, weights, 0.0)
-    pixels = np.bincount(flat, None, size)
-    broken = np.bincount(flat, ~finite, size) > 0
-    net = np.bincount(flat, clean, size)
-    absolute = np.bincount(flat, np.abs(clean), size)
-    carrying = np.bincount(flat, clean > 0, size)
-    undefined = broken | ~(net > 0) | ~(net >= _HU_MIN_NET_SHARE * absolute)
-    degenerate = (undefined | ~(net >= _HU_MIN_MEAN_WEIGHT * pixels)
-                  | (carrying < 2))
-    return undefined, degenerate
+    if not len(arrays):
+        return np.zeros(0, dtype=bool)
+    values = np.vstack([np.asarray(a, dtype=np.float64) for a in arrays])
+    finite = np.isfinite(values)
+    beyond = np.abs(np.where(finite, values, 0.0)) > _HU_LARGEST
+    return (~finite | beyond).any(axis=0)
+
+
+def _hu_degenerate_criteria(broken, mu00, moments, hu):
+    """Which criterion makes each object's weighted Hu invariants NaN (item 1202b).
+
+    An object's invariants are NaN only where the arithmetic itself fails:
+    ``eta_pq = mu_pq / mu00 ** (1 + (p + q) / 2)`` is undefined when the
+    net weight ``mu00`` is not above 0 (NaN under a fractional power,
+    division by 0), and grows as ``mu00 ** -k`` when ``mu00`` is close to
+    0, so a near-empty channel gave finite values of 1e39 and more. A dim
+    object, or a background-subtracted one with some negative pixels, whose
+    moments and invariants stay finite within the float32 range keeps its
+    values exactly as the formula gives them.
+
+    :param broken: per object, True where a weight is not finite.
+    :param mu00: per object, the net weight.
+    :param moments: the seven normalised central moments ``eta_pq`` in
+        :data:`_CENTRAL_MOMENT_ORDERS` order, arrays over the objects.
+    :param hu: the seven Hu invariants, arrays over the objects.
+    :returns: ``{reason: boolean array}`` over the objects for each of
+        :data:`_HU_DEGENERATE_REASONS`, at most one True per object (the
+        first that holds): ``weight_not_finite``; ``net_weight_not_positive``
+        (``mu00 <= 0``, the guard spaCR had before item 1202);
+        ``moment_not_finite`` (a moment or invariant is NaN or infinite);
+        ``beyond_float32`` (a moment or invariant exceeds
+        :data:`_HU_LARGEST` in magnitude).
+    """
+    broken = np.asarray(broken, dtype=bool)
+    with np.errstate(invalid='ignore'):
+        not_positive = ~(np.asarray(mu00, dtype=np.float64) > 0)
+    values = [*moments, *hu]
+    finite = np.ones(broken.size, dtype=bool)
+    for value in values:
+        finite &= np.isfinite(value)
+    unstable = _numerically_unstable(values)
+    found = {}
+    taken = np.zeros(broken.size, dtype=bool)
+    for reason, holds in zip(_HU_DEGENERATE_REASONS,
+                             (broken, not_positive, ~finite, unstable)):
+        found[reason] = holds & ~taken
+        taken |= holds
+    return found
 
 
 #: The ``(p, q)`` orders of :func:`_central_moments_kernel`, in its row order.
@@ -5860,12 +5881,19 @@ def _central_moments_kernel(flat, rows, cols, weights, centre_r, centre_c,
         sums[6, label] += w * dr * dc2
 
 
-def _weighted_moments(flat, rows, cols, weights, size, present):
-    """Centre, ``mu00`` and Hu invariants of each label under ``weights``.
+def _weighted_moment_parts(flat, rows, cols, weights, size, present):
+    """The weighted centre, normalised moments and Hu invariants of each label, unguarded.
 
-    :returns: ``(centre_r, centre_c, mu00, hu, degenerate)`` indexed by
-        ``present``; ``hu`` is a list of seven arrays, NaN for a label
-        ``degenerate`` marks (:func:`_degenerate_weights`).
+    :param flat: the label of every foreground pixel.
+    :param rows: the row of every foreground pixel.
+    :param cols: the column of every foreground pixel.
+    :param weights: the weight of every foreground pixel.
+    :param size: the bincount size (largest label plus one).
+    :param present: the labels to report, ascending.
+    :returns: ``(centre_r, centre_c, mu00, broken, moments, hu)`` indexed by
+        ``present``: ``broken`` is True where a weight is not finite,
+        ``moments`` the seven ``eta_pq`` in :data:`_CENTRAL_MOMENT_ORDERS`
+        order and ``hu`` Hu's seven invariants, as the formula gives them.
     """
     centre_r, centre_c, mu00 = _weighted_centre(flat, rows, cols, weights, size)
     sums = np.zeros((7, size))
@@ -5874,14 +5902,67 @@ def _weighted_moments(flat, rows, cols, weights, size, present):
         np.ascontiguousarray(cols),
         np.ascontiguousarray(weights, dtype=np.float64), centre_r, centre_c,
         sums)
-    with np.errstate(invalid='ignore', divide='ignore'):
+    broken = np.bincount(flat, ~np.isfinite(weights), size) > 0
+    with np.errstate(invalid='ignore', divide='ignore', over='ignore'):
         m = [[None] * 4 for _ in range(4)]
+        moments = []
         for k, (p, q) in enumerate(_CENTRAL_MOMENT_ORDERS):
             m[p][q] = (sums[k] / mu00 ** ((p + q) / 2 + 1))[present]
+            moments.append(m[p][q])
         hu = _hu_from_moments(m)
-    bad = _degenerate_weights(flat, weights, size)[1][present]
+    return (centre_r[present], centre_c[present], mu00[present],
+            broken[present], moments, hu)
+
+
+def _weighted_moments(flat, rows, cols, weights, size, present):
+    """Centre, ``mu00`` and Hu invariants of each label under ``weights``.
+
+    :param flat: the label of every foreground pixel.
+    :param rows: the row of every foreground pixel.
+    :param cols: the column of every foreground pixel.
+    :param weights: the weight of every foreground pixel.
+    :param size: the bincount size (largest label plus one).
+    :param present: the labels to report, ascending.
+    :returns: ``(centre_r, centre_c, mu00, hu, degenerate)`` indexed by
+        ``present``; ``hu`` is a list of seven arrays, all seven NaN for a
+        label ``degenerate`` marks (any criterion of
+        :func:`_hu_degenerate_criteria`), the formula's values otherwise.
+    """
+    centre_r, centre_c, mu00, broken, moments, hu = _weighted_moment_parts(
+        flat, rows, cols, weights, size, present)
+    criteria = _hu_degenerate_criteria(broken, mu00, moments, hu)
+    bad = np.zeros(mu00.size, dtype=bool)
+    for holds in criteria.values():
+        bad |= holds
     hu = [np.where(bad, np.nan, h) for h in hu]
-    return centre_r[present], centre_c[present], mu00[present], hu, bad
+    return centre_r, centre_c, mu00, hu, bad
+
+
+def _weighted_hu_reasons(labels, image):
+    """Which degenerate criterion, if any, each object meets in each channel (item 1202b).
+
+    A debugging aid for the rule of :func:`_hu_degenerate_criteria`: the
+    same computation :func:`measure_intensity_moments` runs, reported by
+    reason instead of applied.
+
+    :param labels: 2-D label mask.
+    :param image: ``(H, W, C)`` (or ``(H, W)``) intensities.
+    :returns: ``label`` and, per channel, ``channel_<i>_weighted_hu_reason``:
+        the name of the first criterion of :data:`_HU_DEGENERATE_REASONS`
+        that holds, or None where none does and the values are kept.
+    """
+    labels, image, present = _profile_inputs(labels, image)
+    flat, rows, cols, inside, size = _foreground(labels)
+    out = {'label': present}
+    for c, weights in enumerate(_channel_values(image, inside)):
+        _r, _c, mu00, broken, moments, hu = _weighted_moment_parts(
+            flat, rows, cols, weights, size, present)
+        reason = np.full(present.size, None, dtype=object)
+        for name, holds in _hu_degenerate_criteria(
+                broken, mu00, moments, hu).items():
+            reason[holds] = name
+        out[f'channel_{c}_weighted_hu_reason'] = reason
+    return pd.DataFrame(out)
 
 
 #: The foregrounds :func:`_foreground` has found inside a
@@ -5985,12 +6066,11 @@ def measure_intensity_moments(labels, image):
         the intensity-weighted central moments, as
         :func:`skimage.measure.moments_hu` of the masked object), and
         ``channel_<i>_weighted_hu_degenerate``, True where the object's
-        weights give no invariants (item 1202, :func:`_degenerate_weights`:
-        a weight not finite, a net weight near 0 or cancelled by negative
-        weights, a mean weight below one 16-bit grey level on the 0..1
-        scale, or fewer than two pixels with a positive weight) and its
-        seven ``weighted_hu`` values are NaN, so a filter can tell such an
-        object from a missing value.
+        invariants are numerically unstable and its seven ``weighted_hu``
+        values are NaN (items 1202 and 1202b, :func:`_hu_degenerate_criteria`:
+        a weight not finite, a net weight not above 0, or a normalised
+        moment or invariant that is not finite or exceeds the float32
+        range), so a filter can tell such an object from a missing value.
 
     Positions in the field or the bounding box (CellProfiler's
     ``Location_CenterMassIntensity`` and ``MaxIntensity``) are left out:
@@ -6027,10 +6107,8 @@ def measure_mass_displacement(labels, image):
     ``ops/cp_emulator.py``), which define it the same way. The values are
     those of the ``intensity_moments`` family
     (:func:`measure_intensity_moments`), from the same code. An object whose
-    weighted centre is undefined gets NaN: an intensity not finite, the
-    intensities summing to 0 or less, or negative intensities cancelling
-    more than half of the absolute sum (item 1202,
-    :func:`_degenerate_weights`).
+    weighted centre is undefined (the intensities sum to exactly 0, or one
+    is not finite) gets NaN (item 1202b, :func:`_mass_displacement_columns`).
     """
     labels, image, present = _profile_inputs(labels, image)
     flat, rows, cols, inside, size = _foreground(labels)
@@ -6168,7 +6246,7 @@ def measure_shape_extended(labels):
     :param labels: 2-D label mask.
     :returns: ``label``, ``form_factor`` (``4 pi area / perimeter^2``),
         ``compactness`` (``2 pi (mu20 + mu02) / area^2``, 1 for a disc),
-        ``hu_0`` .. ``hu_6`` (Hu's invariants of the mask, NaN for a
+        ``hu_0`` .. ``hu_6`` (Hu's invariants of the mask; 0 for a
         one-pixel object, whose central moments are all 0), and
         ``max_radius``, ``median_radius``, ``mean_radius`` (the distance of
         each pixel to the nearest pixel outside the object, CellProfiler's

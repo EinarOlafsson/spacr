@@ -780,7 +780,11 @@ def _measure_phenotype_field(nuclei, cells, image, channel_names, *,
         cytoplasm: the cytoplasm is Measure's
         (:func:`spacr.measure._derive_cytoplasm`), the cell minus its
         nucleus and every further object, under the cell's label.
-    :returns: as :func:`measure_phenotype_field`.
+    :returns: as :func:`measure_phenotype_field`. A boolean column of a
+        compartment table (``*_weighted_hu_degenerate``) is kept as pandas'
+        nullable ``boolean``, null where that compartment has no row for
+        the cell (a cell without cytoplasm), so the left join does not turn
+        it into ``object`` and the numeric filter keeps it (item 1202b).
     """
     import pandas as pd
 
@@ -814,6 +818,7 @@ def _measure_phenotype_field(nuclei, cells, image, channel_names, *,
     out = pd.DataFrame({"label": centres["label"],
                         "centroid_row": centres["y"],
                         "centroid_col": centres["x"]})
+    flags = []
     for prefix in ("cell", "nucleus", "cytoplasm"):
         frame = tables.get(prefix)
         if frame is None:
@@ -830,7 +835,10 @@ def _measure_phenotype_field(nuclei, cells, image, channel_names, *,
                               if c == "label" or c not in out.columns]]
         frame = frame.assign(label=frame["label"].astype(np.int64))
         frame = frame.drop_duplicates(subset=["label"])
+        flags += [c for c in frame.columns
+                  if pd.api.types.is_bool_dtype(frame[c].dtype)]
         out = out.merge(frame, on="label", how="left")
+    out = out.astype({c: "boolean" for c in flags})
     keep = [c for c in out.columns if pd.api.types.is_numeric_dtype(out[c])]
     return out.loc[:, keep].reset_index(drop=True)
 

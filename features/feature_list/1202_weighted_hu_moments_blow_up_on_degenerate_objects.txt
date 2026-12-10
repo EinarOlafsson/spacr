@@ -3,7 +3,7 @@ WEIGHTED HU MOMENTS BLOW UP ON DEGENERATE OBJECTS (1E39 TO 1E68 INSTEAD OF NAN)
 ================================================================================
 
 Lifecycle: new
-Status:    done (built 2026-12-10 on branch ws-1202; not pushed).
+Status:    done (built 2026-12-10 on branch ws-1202; 1202b narrowed rule built 2026-12-10 on branch ws-1202b; not pushed).
 Requested: 2026-12-10 (P2, measurement bug), found by the paper session, relayed by master.
 Owner:     WS "spacr work"
 
@@ -126,3 +126,101 @@ GATES (2026-12-10, after the last edit)  the 13 named gate files; every test fil
 
 REFERENCE CHECK (2026-12-10, master question)
 For non-degenerate objects the weighted Hu values stay intensity-scale dependent (they grow as mean weight^-k). This is the same as the reference: skimage.measure.moments_hu(moments_normalized(moments_central(weighted image, order=3), order=3)) gives the same values as spacr.measure._weighted_moments to a relative difference of 3.9e-12 (image scale 1.0) and 1.8e-11 (scale 0.01) on a 22 x 18 object, and skimage hu_4 itself grows about 1e6-fold when the image is scaled by 0.01 ((1/0.01)^3). So spaCR matches the reference implementation; intensity normalisation of weighted Hu is a convention question, not a bug, and no P3 is opened.
+
+1202b BUILT (2026-12-10, WS, branch ws-1202b; P2 follow-up from the Home acceptance check)
+--------------------------------------------------------------------------------
+
+HOME CHECK (plate B, read-only, frozen f914)  the f914 baseline reproduced the stored values
+  bit for bit; the 7 absurd values became NaN; 434,245 neighbouring values stayed
+  bit-identical. Three problems:
+
+1. THE CYTOPLASM FLAG NEVER REACHED THE OPS TABLES.  Cause: ops_sample._measure_phenotype_field
+  left-joins the cell, nucleus and cytoplasm tables onto the nucleus rows and then keeps only
+  is_numeric_dtype columns. A cell with no cytoplasm row (a cell its nucleus fills) leaves a
+  missing value in the bool column, pandas turns it into object dtype, and the filter dropped
+  cytoplasm_*_weighted_hu_degenerate. Fix: a bool column of any compartment table is cast to
+  pandas' nullable "boolean" after the joins (null where the compartment has no row), which
+  is numeric to pandas and writes as Arrow bool, so the flag survives. Same-kind filters
+  grepped (select_dtypes(include=number), is_numeric_dtype): screen_staging._numeric (the
+  per-cell screen export) dropped bool columns too and now keeps them as 0/1 float32 (NaN
+  where null), as SQLite already stores them. The rest (profiler, hit_attribution,
+  surrogate, suggest, deep_spacr, ml, gene_classes, ops_live, ops_maxproj, columns,
+  measurement_scan, merge_tables aggregation) choose analysis feature matrices or read
+  numbers, not write object tables, so dropping a flag there is intended; io.py's legacy
+  roll-up keeps non-numeric columns with "first".
+
+2. MASK HU AND MASS DISPLACEMENT CHANGED.  Cause: rule (e) (fewer than two positive pixels)
+  fired on unit weights, so the mask Hu of a one-pixel object went from 0 to NaN (17
+  objects: A2 4, B1 10, B2 3); and mass displacement took NaN under rules (b)-(c), which
+  fire on one-pixel (or symmetric) objects with a negative net weight, whose old value is
+  exactly 0.0 (the weighted centre of one pixel is that pixel whatever the sign), about 60
+  per well. These were exactly the declared cases, but the declared cases were wrong to
+  include: the old values were finite and meaningful. Fix: both are back on the pre-1202
+  formula. Mask Hu: unit weights can meet none of the 1202b criteria (mu00 = area >= 1,
+  all moments bounded), so a one-pixel object is 0 again. Mass displacement: the formula's
+  value, NaN only where that value is not finite or beyond float32 (the weights sum to
+  exactly 0, or one is not finite: the centre is then truly undefined). A negative net
+  weight is NOT treated as undefined: the centre is a ratio of two finite numbers with a
+  nonzero denominator, and treating it as undefined is what turned the ~60 zeros into NaN.
+  So both keep their old values bit for bit; no behaviour change remains for them.
+
+3. THE DEGENERATE SET WAS TOO BROAD.  Cause: rules (c) (net weight under half the absolute
+  weight) and (d) (mean weight under 2^-16) fire on background-subtracted images, whose
+  objects have many negative pixels and small means but ordinary invariants (1e-6 to 0.7);
+  only 3 objects (the 7 values) were absurd. Fix: the hard scale thresholds and the
+  pixel-count rule are gone (_HU_MIN_MEAN_WEIGHT, _HU_MIN_NET_SHARE, _degenerate_weights
+  removed). The rule now judges the arithmetic, not the scale.
+
+FINAL RULE  measure._hu_degenerate_criteria, per object and channel, on the moments the
+  formula actually computed (measure._weighted_moment_parts). The first that holds is the
+  reason:
+    weight_not_finite         a weight is NaN or infinite;
+    net_weight_not_positive   mu00 <= 0 (the guard spaCR had before 1202; the fractional
+                              powers mu00^2.5, mu00^3.5 are undefined);
+    moment_not_finite         a normalised moment eta_pq or a Hu invariant is NaN or inf;
+    beyond_float32            a normalised moment or invariant exceeds the largest finite
+                              float32 (3.4028235e38, _HU_LARGEST) in magnitude.
+  Any reason: all seven weighted_hu values are NaN and weighted_hu_degenerate is True; the
+  flag is True exactly where the values are NaN. Otherwise the values are the formula's,
+  bit for bit, whatever the scale or the sign of the pixels. Justification: the object
+  tables store features as float32, so a value beyond its range cannot be stored and is the
+  symptom of a net weight close to 0 (hu_4 grows as mean weight^-6); every absurd plate B
+  value (1e39 to 1e68) is above 3.4e38 and every ordinary one is far below, so the
+  threshold separates them by meaningful effect, with no setting and no image-scale
+  assumption. Compared with pre-1202 code, the only change is objects with a value beyond
+  float32 (all seven of their values go NaN, flag True); objects NaN before stay NaN (now
+  flagged). measure._weighted_hu_reasons(labels, image) reports the reason per object and
+  channel (None where the values are kept): a debugging aid the tests use.
+
+EXPECTED ON THE HOME RE-CHECK  the 7 absurd values NaN with the flag (reason
+  beyond_float32); every other weighted Hu value, all 17 mask Hu values and all ~60 mass
+  displacements identical to f914; cytoplasm_*_weighted_hu_degenerate present in the OPS
+  tables (nullable bool, null for a cell without cytoplasm). The other six values of the 3
+  flagged objects also go NaN (one flag per object and channel covers all seven).
+  Deterministic: no randomness, no setting, no machine dependence.
+
+SCHEMA / DEFAULT_CHANGES ROW: none, for the reasons of 1202; 1202b only narrows the set.
+
+TESTS  tests/test_weighted_hu_narrowed_rule_1202b.py (background-subtracted objects with
+  negative pixels and positive net, including nets under half the absolute weight, equal to
+  the pre-1202 formula bit for bit; dim objects at 1e-3, 2^-18 and 1e-7 kept bit for bit;
+  the 1e-21 object NaN with the flag and reason beyond_float32; flag True exactly where NaN;
+  each criterion reported; mask Hu and mass displacement equal to pre-1202 (one-pixel 0,
+  negative-net and cancelling objects kept, zero sum NaN); deterministic; the cytoplasm flag
+  reaches the OPS table as nullable bool, null for a cell without cytoplasm, and agrees with
+  Measure; the screen export keeps a bool flag). tests/test_weighted_hu_degenerate_objects_
+  1202.py updated to the narrowed rule (one bright pixel and positive-net signed weights are
+  kept; one-pixel mask Hu is 0; mass displacement NaN only for the zero-sum and NaN-pixel
+  objects).
+  tests/test_measure_ops_parity_1008.py: the ops_profiling base gains the nine flag names
+  (1588 -> 1597 columns, new names hash); its values hash is unchanged, and without the
+  flags the output equals the old base exactly.
+
+GATES (2026-12-10, after the last code edit)  every hu, moments, measure and ops_sample test
+  file with the 13 repo gates and test_omezarr_api_0aj (165 files): 2,771 passed, 15
+  skipped; the 23 failures were all environment ones and passed on rerun (18 subtests of
+  test_measured_channel_identity needed the offline translation-review fetch; 3 workers
+  OOM-killed by the 6G scope) except the 1008 parity base, updated above. Final run of the
+  13 gates, test_omezarr_api_0aj, the 1008 parity, screen staging and OPS phenotype files:
+  544 passed, 3 skipped. tools/build_instruction_index.py --check clean. No public API
+  changed (all new names private), so the help index is unchanged.

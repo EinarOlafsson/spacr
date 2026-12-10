@@ -33,11 +33,14 @@ from test_measure_ops_features_934 import (_measured, _object_tables,  # noqa: E
 #: (:data:`DIGITS`): item 0ab's compiled per-object kernels sum in another
 #: order, which moves some of their values in the last few of 9 digits but
 #: within float32 rounding (the maintainer's rule for development changes);
-#: at 6 digits the base and the new code write the same text.
+#: at 6 digits the base and the new code write the same text. Item 1202b:
+#: ``ops_profiling`` gains the nine ``<compartment>_<channel>_weighted_hu_
+#: degenerate`` flags the left join used to drop (1588 -> 1597 names); its
+#: values hash is unchanged.
 BASE = {
     "ops_default": (315, "9779178d604d142a71d1086fa6c033717aaacc5e14abfe76add619d2fd507da3",
                     "14e49928b33dc4f2b8f533ebdf01393d1250e3db1fe2d28eefca4b15ecb3df59"),
-    "ops_profiling": (1588, "be63d33d3382b80b5f9f478e71e776a137b0755b2955e38acf620a9d3e5127db",
+    "ops_profiling": (1597, "3a9c18bc919cc98567202266696a7049993725f24fca9d6ec0b50de037d6e2cd",
                       "8445bd9c1948aaef258685414fb52d9d34482742ee903e5401700718594228f1"),
     "measure_cell": (221, "cd9bcd120f81d9c8d3c92bfee676b1d907b412b82dc9664b9540ab4a0c54a0f5",
                      "734d8d732d197c84391fe146c3d86bb8dc85cdc8f17e385ed251aa078cabdcc5"),

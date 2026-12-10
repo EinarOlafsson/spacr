@@ -4,11 +4,13 @@ Production failure (paper plate B, code f914): the intensity-weighted Hu
 invariants 4 to 6 of the AF750 channel came out finite but as large as
 3.4e68 in seven objects, beyond float32, because the scale normalisation
 ``eta_pq = mu_pq / mu00 ** (1 + (p + q) / 2)`` divides by a power of a net
-weight close to 0. RATCHET: an all-zero object, a single bright pixel in a
-zero object, near-zero weights, cancelling signed weights and a non-finite
-weight give NaN and ``weighted_hu_degenerate`` True; a normal object keeps
-its exact values; Measure and the OPS phenotype path agree; the store
-accepts the new flag column into a table written before it.
+weight close to 0. RATCHET: an all-zero object, near-zero weights and a
+non-finite weight give NaN and ``weighted_hu_degenerate`` True; a normal
+object, a single bright pixel and positive-net signed weights keep their
+exact values (item 1202b narrowed the rule to numerical instability, see
+``test_weighted_hu_narrowed_rule_1202b.py``); Measure and the OPS phenotype
+path agree; the store accepts the new flag column into a table written
+before it.
 """
 from __future__ import annotations
 
@@ -79,7 +81,7 @@ def test_near_zero_weights_blew_up_before_the_fix():
     assert np.nanmax(np.abs(old[3])) > 1e30
 
 
-@pytest.mark.parametrize("label", [2, 3, 4, 5, 6])
+@pytest.mark.parametrize("label", [2, 4, 6])
 def test_a_degenerate_object_gets_nan_and_the_flag(label):
     labels, image = _degenerate_field()
     table = M.measure_intensity_moments(labels, image).set_index("label")
@@ -95,12 +97,15 @@ def test_no_weighted_hu_value_is_huge():
     assert not (np.abs(values[np.isfinite(values)]) > 1e30).any()
 
 
-def test_a_normal_object_keeps_its_exact_values():
+@pytest.mark.parametrize("label", [1, 3, 5])
+def test_a_normal_object_keeps_its_exact_values(label):
+    """1 ordinary, 3 one bright pixel (all 0), 5 signed weights with a positive net."""
     labels, image = _degenerate_field()
     table = M.measure_intensity_moments(labels, image).set_index("label")
     old = _pre_1202_hu(labels, image)
-    np.testing.assert_array_equal(table.loc[1, HU].to_numpy(float), old[0])
-    assert not bool(table.loc[1, FLAG])
+    np.testing.assert_array_equal(table.loc[label, HU].to_numpy(float),
+                                  old[label - 1])
+    assert not bool(table.loc[label, FLAG])
     assert table[FLAG].dtype == bool
 
 
@@ -114,24 +119,20 @@ def test_a_dim_but_real_object_is_kept():
     assert not table[FLAG].any()
 
 
-def test_the_rule_thresholds():
-    flat = np.array([1, 1, 1, 1, 2, 2, 2, 2, 3, 3])
-    floor = M._HU_MIN_MEAN_WEIGHT
-    weights = np.array([floor] * 4 + [floor * 0.99] * 4 + [1.0, -0.33])
-    undefined, degenerate = M._degenerate_weights(flat, weights, 4)
-    assert not degenerate[1] and degenerate[2]
-    assert not undefined[3] and degenerate[3]
-    weights[-1] = -0.34
-    undefined, _degenerate = M._degenerate_weights(flat, weights, 4)
-    assert undefined[3]
+def test_the_reason_of_each_degenerate_object():
+    labels, image = _degenerate_field()
+    reasons = M._weighted_hu_reasons(labels, image).set_index("label")
+    assert reasons["channel_0_weighted_hu_reason"].to_dict() == {
+        1: None, 2: "net_weight_not_positive", 3: None, 4: "beyond_float32",
+        5: None, 6: "weight_not_finite"}
 
 
 def test_mass_displacement_is_nan_only_where_the_centre_is_undefined():
     labels, image = _degenerate_field()
     shift = M.measure_mass_displacement(labels, image).set_index("label")
     values = shift["channel_0_mass_displacement"]
-    assert values.loc[[2, 5, 6]].isna().all()
-    assert values.loc[[1, 3, 4]].notna().all()
+    assert values.loc[[2, 6]].isna().all()
+    assert values.loc[[1, 3, 4, 5]].notna().all()
     flat, rows, cols, _inside, _size = M._foreground(labels)
     pixels = flat == 3
     assert values.loc[3] == pytest.approx(np.hypot(
@@ -139,14 +140,14 @@ def test_mass_displacement_is_nan_only_where_the_centre_is_undefined():
         cols[pixels][13] - cols[pixels].mean()))
 
 
-def test_shape_hu_of_a_one_pixel_object_is_nan_and_others_unchanged():
+def test_shape_hu_of_a_one_pixel_object_is_0_and_others_unchanged():
     from skimage.measure import moments_central, moments_hu, moments_normalized
 
     labels = _squares(2)
     labels[1, 1] = 3
     table = M.measure_shape_extended(labels).set_index("label")
     shape = [f"hu_{k}" for k in range(7)]
-    assert table.loc[3, shape].isna().all()
+    assert (table.loc[3, shape].to_numpy(float) == 0.0).all()
     for label in (1, 2):
         want = moments_hu(moments_normalized(moments_central(
             (labels == label).astype(float))))
