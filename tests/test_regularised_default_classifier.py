@@ -7,6 +7,7 @@ from sklearn.preprocessing import StandardScaler
 
 from spacr.classify import ML_MODEL_TYPES, resolve_ml_model_type
 from spacr.ml import _regularised_linear_model
+from spacr.sklearn_compat import logistic_C
 from spacr.settings import set_default_analyze_screen
 
 
@@ -17,7 +18,7 @@ def test_default_is_standardised_logistic_regression():
     assert isinstance(model, Pipeline)
     assert isinstance(model[0], StandardScaler)
     assert isinstance(model[-1], LogisticRegression)
-    assert model[-1].C == 1.0  # default L2 strength, not C=inf
+    assert logistic_C(model[-1]) == 1.0  # default L2 strength, not C=inf
 
 
 def test_shrinkage_lda_selectable_and_old_choices_kept():

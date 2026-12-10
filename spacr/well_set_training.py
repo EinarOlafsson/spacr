@@ -485,11 +485,11 @@ def _mean_profile_fold(arm: str, M: np.ndarray, y: np.ndarray, labelled: pd.Data
                        te: np.ndarray, n_cls: int, C: float) -> np.ndarray:
     """Test-well probabilities of the mean-profile baselines on one fold."""
     if arm == 'mean_lr':
-        from sklearn.linear_model import LogisticRegression
+        from .sklearn_compat import logistic_regression
         from sklearn.preprocessing import StandardScaler
 
         ss = StandardScaler().fit(M[tr])
-        clf = LogisticRegression(C=C, max_iter=3000).fit(ss.transform(M[tr]), y[tr])
+        clf = logistic_regression(C=C, max_iter=3000).fit(ss.transform(M[tr]), y[tr])
         P = np.zeros((len(te), n_cls))
         P[:, clf.classes_] = clf.predict_proba(ss.transform(M[te]))
         return P

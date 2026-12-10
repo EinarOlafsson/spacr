@@ -701,7 +701,7 @@ def fit_surrogate(frame: pd.DataFrame, *, test_size: float = 0.3,
 
     labels = list(pd.unique(pd.concat([y_train, y_test], ignore_index=True)))
     precision, recall, f1, support = precision_recall_fscore_support(
-        y_test, predicted, labels=labels, zero_division=0)
+        y_test, predicted, labels=labels, average=None, zero_division=0)
     class_metrics = pd.DataFrame({
         "class": labels, "precision": precision, "recall": recall,
         "f1": f1, "support": support,

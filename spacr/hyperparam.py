@@ -3491,11 +3491,11 @@ def build_sklearn_model(model_type: str, params: Mapping[str, Any],
                                     max_depth=max_depth,
                                     random_state=seed, n_jobs=n_jobs)
     if mt == "logistic_regression":
-        from sklearn.linear_model import LogisticRegression
         from sklearn.pipeline import make_pipeline
         from sklearn.preprocessing import StandardScaler
-        return make_pipeline(StandardScaler(), LogisticRegression(
-            max_iter=1000, C=1.0 / max(reg_lambda, 1e-9), random_state=seed))
+        from .sklearn_compat import logistic_regression
+        return make_pipeline(StandardScaler(), logistic_regression(
+            C=1.0 / max(reg_lambda, 1e-9), max_iter=1000, random_state=seed))
     if mt == "shrinkage_lda":
         from .ml import _regularised_linear_model
         return _regularised_linear_model("shrinkage_lda", random_state=seed)

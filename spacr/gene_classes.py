@@ -735,7 +735,7 @@ def train_gene_class_baseline(features: pd.DataFrame, tables: str, out_dir: str,
     :param report: called with one line per fold.
     :returns: the run configuration.
     """
-    from sklearn.linear_model import LogisticRegression
+    from .sklearn_compat import logistic_regression
     from sklearn.preprocessing import StandardScaler
 
     say = report or (lambda text: None)
@@ -795,7 +795,7 @@ def train_gene_class_baseline(features: pd.DataFrame, tables: str, out_dir: str,
             if y[keep].sum() < 2:
                 scores[c] = np.full(int(te.sum()), np.nan)
                 continue
-            model = LogisticRegression(C=1.0, class_weight="balanced", max_iter=2000).fit(Xtr[keep], y[keep])
+            model = logistic_regression(C=1.0, class_weight="balanced", max_iter=2000).fit(Xtr[keep], y[keep])
             scores[c] = model.predict_proba(Xte)[:, 1]
         S = pd.DataFrame(scores, index=genes[te], columns=classes, dtype=float)
         S["n_cells"] = 999

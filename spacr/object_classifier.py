@@ -640,7 +640,7 @@ def _train_real_classifier(frame, object_type: str, *,
     :raises ValueError: an unknown object type, one class only, or fewer
         than two wells.
     """
-    from sklearn.linear_model import LogisticRegression
+    from .sklearn_compat import logistic_regression
     from sklearn.model_selection import GroupShuffleSplit
     from sklearn.pipeline import make_pipeline
     from sklearn.preprocessing import StandardScaler
@@ -658,7 +658,7 @@ def _train_real_classifier(frame, object_type: str, *,
 
     def estimator():
         """A fresh scaled, class-balanced logistic regression."""
-        return make_pipeline(StandardScaler(), LogisticRegression(
+        return make_pipeline(StandardScaler(), logistic_regression(
             C=0.1, max_iter=2000, class_weight="balanced"))
 
     split = GroupShuffleSplit(n_splits=1, test_size=test_fraction,

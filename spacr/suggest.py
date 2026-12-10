@@ -855,7 +855,7 @@ def _cross_validated_scorecard(x: np.ndarray, labels: Sequence[int], *,
     predicted = oof.argmax(axis=1)
     labels_idx = list(range(len(classes)))
     precision, recall, f1, _ = precision_recall_fscore_support(
-        y, predicted, labels=labels_idx, zero_division=0)
+        y, predicted, labels=labels_idx, average=None, zero_division=0)
     majority = int(np.argmax(support))
     baseline = np.full(len(y), majority)
     card.update({

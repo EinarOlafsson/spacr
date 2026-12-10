@@ -22,6 +22,7 @@ import pytest
 
 import spacr.io as io_module
 from spacr import hyperparam as hp
+from spacr.sklearn_compat import logistic_C
 from spacr.hyperparam import SearchSpace
 
 
@@ -326,7 +327,7 @@ def test_build_sklearn_model_builds_the_estimator_the_real_run_fits(subtests):
             model = hp.build_sklearn_model("logistic_regression", p, seed=5)
             assert [type(step).__name__ for step in model] == [
                 "StandardScaler", "LogisticRegression"]
-            assert model[-1].C == pytest.approx(c_value)
+            assert logistic_C(model[-1]) == pytest.approx(c_value)
             assert (model[-1].max_iter, model[-1].random_state) == (1000, 5)
 
     with subtests.test(case="shrinkage-lda-is-a-pipeline"):

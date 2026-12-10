@@ -6207,11 +6207,11 @@ class _Logistic:
 
     def __init__(self):
         """Build the scaler and the model."""
-        from sklearn.linear_model import LogisticRegression
+        from .sklearn_compat import logistic_regression
         from sklearn.preprocessing import StandardScaler
 
         self.scaler = StandardScaler()
-        self.model = LogisticRegression(C=1.0, max_iter=2000)
+        self.model = logistic_regression(C=1.0, max_iter=2000)
 
     def fit(self, x, y, sample_weight=None):
         """Fit on ``x``.

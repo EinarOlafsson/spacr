@@ -427,9 +427,9 @@ def _make_model(model: str, seed: int) -> Any:
     from sklearn.preprocessing import StandardScaler
 
     if model == 'logistic':
-        from sklearn.linear_model import LogisticRegression
+        from .sklearn_compat import logistic_regression
 
-        return make_pipeline(StandardScaler(), LogisticRegression(C=LOGISTIC_C, max_iter=5000))
+        return make_pipeline(StandardScaler(), logistic_regression(C=LOGISTIC_C, max_iter=5000))
     if model in ('lda', 'shrinkage_lda'):
         from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 

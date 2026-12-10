@@ -9920,7 +9920,7 @@ def classifier_metrics(y_true, y_pred, classes, name, y_score=None) -> dict:
         except ValueError:
             out['auroc'] = np.nan
     precision, recall, _, support = precision_recall_fscore_support(
-        y_true, y_pred, labels=classes, zero_division=0)
+        y_true, y_pred, labels=classes, average=None, zero_division=0)
     for i, c in enumerate(classes):
         out[f'{c} precision'] = precision[i]
         out[f'{c} recall'] = recall[i]

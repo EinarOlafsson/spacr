@@ -2605,7 +2605,7 @@ class _Penetrance:
         :returns: ``(u, z)``: each gene cell's percentile among, and z score
             against, the held-out control cells of its fold.
         """
-        from sklearn.linear_model import LogisticRegression
+        from .sklearn_compat import logistic_regression
 
         xg, xn = self.x[gene_rows], self.x[reference]
         fg, fn = self.fold[gene_rows], self.fold[reference]
@@ -2615,8 +2615,8 @@ class _Penetrance:
             train_g, train_n = fg != k, fn != k
             if (fg == k).sum() == 0 or train_g.sum() < 10:
                 continue
-            model = LogisticRegression(C=0.1, class_weight="balanced",
-                                       max_iter=300)
+            model = logistic_regression(C=0.1, class_weight="balanced",
+                                        max_iter=300)
             model.fit(np.vstack([xg[train_g], xn[train_n]]),
                       np.r_[np.ones(train_g.sum()), np.zeros(train_n.sum())])
             held = np.sort(model.decision_function(xn[fn == k]))
