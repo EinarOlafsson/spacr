@@ -2824,6 +2824,15 @@ def _categories_for_app_uncached(app_key, categories, plugin_app):
             if name == "Cell cycle & mitosis":
                 reordered["Cell Cycle α"] = shared
         result = reordered
+    if app_key == "ops" and "Cell cycle & mitosis" in result:
+        gate = "cell_cycle_s_g2_gate"
+        for name, keys in result.items():
+            if name != "Cell cycle & mitosis":
+                while gate in keys:
+                    keys.remove(gate)
+        if gate not in result["Cell cycle & mitosis"]:
+            result["Cell cycle & mitosis"].append(gate)
+        result = {name: keys for name, keys in result.items() if keys}
     if app_key == "ops" and "Single-cell crops" in result:
         shared_crop_keys = ("save_png", "crop_margin_px", "crop_zero_outside")
         for keys in result.values():

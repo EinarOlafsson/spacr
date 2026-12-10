@@ -89,3 +89,34 @@ def test_benjamini_hochberg_keeps_the_input_order_and_an_empty_input():
     q = cs._bh([0.04, 0.001, 0.03])
     assert q[1] < q[2] <= q[0] and np.all(q <= 1.0)
     assert len(cs._bh([])) == 0
+
+
+def _grid_config(**grid):
+    """The search configuration for two whitened inputs with the given grid overrides."""
+    inputs = {"whitened": None, "top50": None}
+    return cs._config(grid, inputs), inputs
+
+
+def test_the_grid_names_each_set_once_and_adds_hdbscan_and_brieflow_sets():
+    cfg, inputs = _grid_config(methods=["leiden", "sbm", "hdbscan", "brieflow_phate"], knn=[10, 5],
+                               brieflow_param=2.0, brieflow_extra_param=3.0, phate_knn=(5,))
+    cfg["hdbscan_input"] = cfg["brieflow_input"] = "whitened"
+    grid = cs._make_grid(cfg, inputs)
+    names = [s["set"] for s in grid]
+    assert len(names) == len(set(names))
+    kinds = {s["kind"] for s in grid}
+    assert kinds == {"graph", "hdb", "phate"}
+    hdb = [s for s in grid if s["kind"] == "hdb"]
+    assert len(hdb) == len(cs.HDB_MCS) * len(cs.HDB_MS)
+    phate = [s for s in grid if s["kind"] == "phate"]
+    assert {s["knn"] for s in phate} == {5, cs.PHATE_GRAPH_KNN}
+    assert {s["param"] for s in phate} >= {2.0, 3.0}
+    assert all(s["method"] == "sbm" for s in grid if s["method"] == "sbm" and s["knn"] in cs.SBM_KNN)
+    assert cs._brieflow_recipe(cfg) == cs._set_name("whitened", "brieflow_phate", cs.PHATE_GRAPH_KNN, 2.0)
+
+
+def test_the_grid_has_no_brieflow_recipe_without_the_method_or_its_parameter():
+    cfg, _inputs = _grid_config(methods=["leiden"])
+    assert cs._brieflow_recipe(cfg) is None
+    cfg, _inputs = _grid_config(methods=["brieflow_phate"], brieflow_param=None)
+    assert cs._brieflow_recipe(cfg) is None

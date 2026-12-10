@@ -32,6 +32,7 @@ from scipy import ndimage
 
 from spacr import ops_engine, ops_live, ops_settings
 from spacr.ops_layout import round_well_layout
+from tests.test_voyager3_973 import fake_uniprot  # noqa: F401  (a fixture)
 from tests.test_the_ops_engine_runs_a_well_end_to_end import (
     OLD_CALL_SETTINGS, OVERLAP, TILE, _plate)
 
@@ -1060,6 +1061,7 @@ def clustered(world, aligned, merged):
 
 
 def test_the_clustering_tab_embeds_the_genes_and_groups_them(world, merged, clustered):
+    pytest.importorskip("leidenalg", reason="the clustering extra (spacr[clustering]) groups the genes")
     genes = clustered["genes"]
     assert 5 <= len(genes) <= len(merged["genes"])
     assert not any(name.lower().startswith("nontargeting") for name in genes)
@@ -1122,7 +1124,19 @@ def test_a_list_setting_gives_its_first_entry_cast_or_the_fallback():
     assert first(6, int, 9) == 6
 
 
-def test_the_voyager3_tab_annotates_the_largest_clusters(world, aligned, clustered):
+@pytest.fixture
+def offline_voyager3(monkeypatch, fake_uniprot):
+    """Voyager3 with a stub chat provider and a canned UniProt, so no account or network is needed."""
+    from spacr import voyager3
+    from tests.test_voyager3_973 import StubProvider
+
+    pytest.importorskip("leidenalg", reason="Voyager3 names clusters, which need the clustering extra")
+
+    monkeypatch.setattr(voyager3, "_resolve_provider", lambda _name: StubProvider())
+    return fake_uniprot
+
+
+def test_the_voyager3_tab_annotates_the_largest_clusters(world, aligned, clustered, offline_voyager3):
     _result, cache = aligned
     out = ops_live._run_step({**world.form, "ops_live_voyager3_clusters": 1}, "voyager3", cache)
     assert out["annotated"] == 1 and out["total_clusters"] >= 1
@@ -1150,7 +1164,7 @@ def test_the_voyager3_tab_needs_clusters_to_name(world, aligned, clustered):
     assert singletons.value.reason == "clusters", "every cluster holds one gene"
 
 
-def test_a_cancelled_voyager3_stops_at_its_first_progress_line(world, aligned, clustered):
+def test_a_cancelled_voyager3_stops_at_its_first_progress_line(world, aligned, clustered, offline_voyager3):
     _result, shared = aligned
     cache = dict(shared)
     cache.pop("voyager3", None)

@@ -262,7 +262,7 @@ def _partitions(frame) -> List[tuple]:
         plates, wells = [], []
         for value in (frame[source] if source is not None
                       else [None] * len(frame)):
-            if value is None:
+            if value is None or value != value:
                 plates.append(RUN_PARTITION[0])
                 wells.append(RUN_PARTITION[1])
                 continue
@@ -355,9 +355,9 @@ def _clean(frame):
         kinds = {type(v) for v in column if v is not None
                  and not (isinstance(v, float) and v != v)}
         if len(kinds) > 1 and not kinds <= {int, float, bool}:
-            frame[name] = column.map(
-                lambda v: None if v is None or (isinstance(v, float)
-                                                and v != v) else str(v))
+            frame[name] = pd.Series(
+                [None if v is None or (isinstance(v, float) and v != v)
+                 else str(v) for v in column], dtype=object, index=column.index)
         elif kinds and kinds <= {bytes}:
             continue
         elif not kinds:

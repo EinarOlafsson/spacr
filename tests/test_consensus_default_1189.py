@@ -75,7 +75,7 @@ def test_tooltip_names_the_stronger_default_and_its_cost():
     assert tip.startswith("(bool) - ") and len(tip) <= 600
     assert "Default True" in tip and "stronger default" in tip
     assert "5 to 10 points" in tip and "co-clustering excess" in tip
-    assert "times" in tip and "1160" in tip and "keep False" in tip and "Alpha" in tip
+    assert "times" in tip and "1160" in tip and "keep False" in tip and "Alpha" not in tip
 
 
 def test_a_sweep_on_ready_rows_without_guides_skips_the_consensus_and_says_so(monkeypatch, tmp_path, caplog):

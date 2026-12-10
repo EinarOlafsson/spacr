@@ -206,7 +206,7 @@ This linked reference contains the full generated setting descriptions. Return t
 </details>
 
 <details>
-<summary>Features (35 settings)</summary>
+<summary>Features (42 settings)</summary>
 
 #### Features
 
@@ -234,6 +234,13 @@ This linked reference contains the full generated setting descriptions. Return t
 - **`funk_object_features`** *(optional)* — (bool) - Add the object features of Funk et al. 2022 (optical pooled screens) to every 2-D object: the mass displacement of every channel (the distance from the object's centroid to its intensity-weighted centroid), Pearson's r of every channel pair over the object's pixels (correlation_&lt;a&gt;_&lt;b&gt;), and the form factor (4 pi area / perimeter squared). The OPS setting ops_ph_funk_features gives the same values from the same functions. Mass displacement and form factor are not repeated when profile_features already writes them. Default False. Default: `False`.
 - **`zernike`** *(optional)* — (bool or None) - Zernike moments of each object's shape (zernike_0 to zernike_24), which need the mahotas package (spacr[zernike]). None computes them when mahotas is installed and skips them otherwise, so the same settings file can give different columns on two computers. True always computes them and stops the run when mahotas is missing; False never computes them. The OPS setting ops_ph_zernike is the same switch. Default None. Default: `None`.
 - **`channel_names`** *(optional)* — (list or None) - One short name per entry of channels, for example ['dapi', 'gfp', 'a594', 'af750']. The measurement columns then carry these names in place of channel_&lt;i&gt; (cell_dapi_mean_intensity instead of cell_channel_0_mean_intensity), as the OPS phenotype tables (ops_ph_channels) do. Names are lowercased and must be unique, without spaces. Plots and analyses that ask for channel_&lt;i&gt; columns do not find renamed ones. Empty keeps the channel_&lt;i&gt; names. Default None. Default: `None`.
+- **`measure_gpu_check`** *(optional)* — (bool) - Before a measure_gpu run, measure the first field on the CPU and on the GPU and compare every column; when a column differs by more than measure_gpu_check_rtol, the run stops before any field is measured and lists the columns. Only read with measure_gpu on and a CUDA device visible. The OPS setting ops_ph_measure_gpu_check runs the same check. Default True. Default: `True`.
+- **`measure_gpu_check_rtol`** *(optional)* — (float) - The relative tolerance of measure_gpu_check: a column passes when every value is within this fraction of its CPU value, or both are missing. Default 0.0001. Default: `0.0001`.
+- **`cell_cycle_field_centre`** *(optional)* — (bool) - Centre every field on its own G1 peak before the DNA-content fit, so differences in DNA-stain brightness between fields do not broaden the G1 and G2 peaks. Each field's G1 peak is found on its non-mitotic nuclei and shifted onto the median peak of its plate or well (cell_cycle_fit_group); a field with fewer than cell_cycle_field_min_cells such nuclei is not shifted. Writes field_offset_log2 and dna_content_centred per nucleus and the fitted peaks per group to measurements.db:cell_cycle_fit. Default False. Default: `False`.
+- **`cell_cycle_field_min_cells`** *(optional)* — (int) - The non-mitotic nuclei a field needs before cell_cycle_field_centre shifts it; fields with fewer keep their DNA content as measured. Default 50. Default: `50`.
+- **`cell_cycle_fit_group`** *(optional)* — (str) - Which nuclei share one DNA-content fit: plate fits each plate (and time point) once; well fits every well on its own, which follows staining differences between wells. Default plate. Default: `'plate'`.
+- **`cell_cycle_mitotic_column`** *(optional)* — (str) - A True/False column of the nucleus table that marks mitotic nuclei, for example the call of a trained mitotic classifier. These nuclei are called M and are left out of the field peaks and the DNA-content fit, and cell_cycle_mitotic_ratio is then not used. Blank calls M from chromatin condensation as before. Default blank. Default: `''`.
+- **`cell_cycle_s_g2_gate`** *(optional)* — (str) - How the S/G2 cut of the DNA-content fit is placed. local_g2 counts G2 with a local fit of its peak on the late-S plateau and puts the cut above that many nuclei; crossing puts it where the fitted G2 density reaches the S density (the rule before settings version 997, which falls to the far tail when it never does). Check S6b flags unreliable cuts. Default local_g2. Default: `'local_g2'`.
 - **`spatial_measurements`** *(optional)* — (bool) - Measure each object's neighbourhood: the number of neighbours within a radius, first and second nearest-neighbour distances, and the fraction of its border contacting another object. These measurements can be used to model density-associated variation in morphology and intensity. They are not produced for cytoplasm, which is defined as one object per cell. Computation requires one KD-tree and one boundary pass per field. Default True. Default: `True`.
 - **`spatial_neighbor_radius`** *(optional)* — (int) - Radius used by spatial_measurements when counting neighbouring objects. The value is expressed in the units recorded for the measurement table: pixels for two-dimensional data and micrometres for calibrated three-dimensional data. The radius is included in the output column name, so use one value consistently across plates that will be combined. Ignored unless spatial_measurements is enabled. Default 50. Default: `50`.
 - **`bystander_measurements`** *(optional)* — (bool) - Split uninfected cells into bystanders and distal cells. A bystander is an uninfected cell within the reach set by bystander_reach_in_diameters of an infected one; everything else uninfected is distal. Without this the two are the same row, so a bystander phenotype cannot be found and the uninfected control is a mixture of two populations whose variance hides the effect being looked for. Adds three columns per cell and costs one distance transform and one KD-tree per field. Default False. Default: `False`.
@@ -275,7 +282,7 @@ This linked reference contains the full generated setting descriptions. Return t
 </details>
 
 <details>
-<summary>Cell Cycle α (14 settings)</summary>
+<summary>Cell Cycle α (9 settings)</summary>
 
 #### Cell Cycle α
 
@@ -288,11 +295,6 @@ This linked reference contains the full generated setting descriptions. Return t
 - **`cell_cycle_labels`** *(optional)* — (str) - A png_list column holding Annotate labels the xgboost and torch methods learn from: 1 to 4 for G1, S, G2 and M, or the phase names. Labels are matched to nuclei through their cell. Blank trains on the confident gate calls instead, so the learned methods reproduce the gate calls; annotated prophase and anaphase nuclei add information the gates do not provide. Default blank. Default: `''`.
 - **`cell_cycle_model`** *(optional)* — (str) - A torch model this step trained earlier, with its cell_cycle_phases.json beside it, applied to the nucleus crops instead of training a new one. Use it to call a second plate with the model trained on the first. Ignored unless cell_cycle_method is torch or all. Default blank. Default: `''`.
 - **`cell_cycle_epochs`** *(optional)* — (int) - Training epochs of the torch phase classifier. It is a ResNet-18 trained from scratch on crops as small as 32 pixels, so each epoch is quick on a GPU and slow on a busy CPU. Ignored when cell_cycle_model names a trained model. Default 20. Default: `20`.
-- **`cell_cycle_field_centre`** *(optional)* — (bool) - Centre every field on its own G1 peak before the DNA-content fit, so differences in DNA-stain brightness between fields do not broaden the G1 and G2 peaks. Each field's G1 peak is found on its non-mitotic nuclei and shifted onto the median peak of its plate or well (cell_cycle_fit_group); a field with fewer than cell_cycle_field_min_cells such nuclei is not shifted. Writes field_offset_log2 and dna_content_centred per nucleus and the fitted peaks per group to measurements.db:cell_cycle_fit. Default False. Default: `False`.
-- **`cell_cycle_field_min_cells`** *(optional)* — (int) - The non-mitotic nuclei a field needs before cell_cycle_field_centre shifts it; fields with fewer keep their DNA content as measured. Default 50. Default: `50`.
-- **`cell_cycle_fit_group`** *(optional)* — (str) - Which nuclei share one DNA-content fit: plate fits each plate (and time point) once; well fits every well on its own, which follows staining differences between wells. Default plate. Default: `'plate'`.
-- **`cell_cycle_mitotic_column`** *(optional)* — (str) - A True/False column of the nucleus table that marks mitotic nuclei, for example the call of a trained mitotic classifier. These nuclei are called M and are left out of the field peaks and the DNA-content fit, and cell_cycle_mitotic_ratio is then not used. Blank calls M from chromatin condensation as before. Default blank. Default: `''`.
-- **`cell_cycle_s_g2_gate`** *(optional)* — (str) - How the S/G2 cut of the DNA-content fit is placed. local_g2 counts G2 with a local fit of its peak on the late-S plateau and puts the cut above that many nuclei; crossing puts it where the fitted G2 density reaches the S density (the rule before settings version 997, which falls to the far tail when it never does). Check S6b flags unreliable cuts. Default local_g2. Default: `'local_g2'`.
 
 </details>
 
@@ -336,13 +338,11 @@ This linked reference contains the full generated setting descriptions. Return t
 </details>
 
 <details>
-<summary>GPU Measurement α (3 settings)</summary>
+<summary>GPU Measurement α (1 settings)</summary>
 
 #### GPU Measurement α
 
 - **`measure_gpu`** *(optional)* — (bool) - Compute the per-object intensity statistics, GLCM homogeneity and Zernike moments on a CUDA GPU through PyTorch, all objects of a field at once instead of one at a time. With cuCIM installed (the 'gpu' extra), the per-object morphology table is computed on the GPU too; without it, morphology stays on the CPU. Values match the CPU run within float tolerance. Covers 2-D masks without voxel spacing; anything else, a missing PyTorch or no visible CUDA device measures on the CPU as usual. Default False. Default: `False`.
-- **`measure_gpu_check`** *(optional)* — (bool) - Before a measure_gpu run, measure the first field on the CPU and on the GPU and compare every column; when a column differs by more than measure_gpu_check_rtol, the run stops before any field is measured and lists the columns. Only read with measure_gpu on and a CUDA device visible. The OPS setting ops_ph_measure_gpu_check runs the same check. Default True. Default: `True`.
-- **`measure_gpu_check_rtol`** *(optional)* — (float) - The relative tolerance of measure_gpu_check: a column passes when every value is within this fraction of its CPU value, or both are missing. Default 0.0001. Default: `0.0001`.
 
 </details>
 
