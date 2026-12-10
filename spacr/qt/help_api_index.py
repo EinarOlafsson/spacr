@@ -14761,6 +14761,7 @@ API_ENTRIES = (
     ('spacr.store_columns.conform_root', "An OPS root table's rows with its declared columns in their declared types."),
     ('spacr.store_columns.conform_root_schema', 'The Arrow schema of a streamed OPS root table write, its null-typed declared columns typed.'),
     ('spacr.store_columns.declared', 'The declared added columns of a table and their types (item 1192).'),
+    ('spacr.store_columns.declared_type', 'The declared Arrow type name of one added column of a table (items 1192, 1202).'),
     ('spacr.store_columns.least_float', 'The narrowest float type the store may keep ``column`` in, or None when any (item 1201).'),
     ('spacr.store_columns.root_type', 'The declared Arrow type name of one column of an OPS root table (item 1192b).'),
     ('spacr.store_inf_repair', '``spacr-store repair-inf``: measure again the values a float16 store turned into inf (item 1201).'),

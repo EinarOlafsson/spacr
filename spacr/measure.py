@@ -5762,7 +5762,8 @@ def _mass_displacement_columns(flat, rows, cols, size, present, values):
     from each object's centroid to its intensity-weighted centroid, as
     :func:`measure_mass_displacement`, :func:`measure_intensity_moments` and
     the OPS phenotype path (``spacr.ops_sample.funk_object_features``)
-    write it.
+    write it. An object whose weighted centre is undefined
+    (:func:`_degenerate_weights`) gets NaN.
     """
     with np.errstate(invalid='ignore', divide='ignore'):
         area = np.bincount(flat, None, size).astype(np.float64)
@@ -5772,10 +5773,63 @@ def _mass_displacement_columns(flat, rows, cols, size, present, values):
     for c, weights in enumerate(values):
         centre_r, centre_c, _mass = _weighted_centre(
             flat, rows, cols, weights, size)
-        out[f'channel_{c}_mass_displacement'] = np.hypot(
-            centre_r[present] - shape_r[present],
-            centre_c[present] - shape_c[present])
+        undefined, _degenerate = _degenerate_weights(flat, weights, size)
+        out[f'channel_{c}_mass_displacement'] = np.where(
+            undefined[present], np.nan,
+            np.hypot(centre_r[present] - shape_r[present],
+                     centre_c[present] - shape_c[present]))
     return out
+
+
+#: The least mean weight per pixel an object needs for its weighted Hu
+#: invariants (item 1202): one grey level of a 16-bit image on the 0..1
+#: scale, and a small fraction of one count on the camera scale, so an
+#: object below it carries no measurable intensity on either scale.
+_HU_MIN_MEAN_WEIGHT = 2.0 ** -16
+
+#: The least share of an object's absolute weight its net weight must keep
+#: (item 1202): at 0.5 the negative weights are at most a third of the
+#: positive ones, and the normalisation by the net weight can grow a moment
+#: by at most a factor of 2 per order over that of the absolute weights.
+_HU_MIN_NET_SHARE = 0.5
+
+
+def _degenerate_weights(flat, weights, size):
+    """Which labels have no defined weighted centre, and which no weighted Hu invariants (item 1202).
+
+    The scale normalisation of the central moments,
+    ``eta_pq = mu_pq / mu00 ** (1 + (p + q) / 2)``, divides by a power of
+    the net weight ``mu00`` of up to 3.5, and Hu's invariants 4 to 6 take
+    the third and fourth powers of those ratios, so an object whose net
+    weight is close to 0 (a near-empty channel, or positive and negative
+    weights that cancel) gave finite values of 1e39 and more. Such an
+    object is degenerate, and every invariant computed from its weights is
+    NaN.
+
+    :param flat: the label of every foreground pixel.
+    :param weights: the weight (intensity) of every foreground pixel.
+    :param size: the bincount size (largest label plus one).
+    :returns: ``(undefined, degenerate)``, boolean arrays indexed by label.
+        ``undefined``: a weight is not finite, the net weight is not above
+        0, or it is less than :data:`_HU_MIN_NET_SHARE` of the absolute
+        weight; the weighted centre is then undefined. ``degenerate``:
+        ``undefined``, or the net weight per pixel is below
+        :data:`_HU_MIN_MEAN_WEIGHT`, or fewer than two pixels carry a
+        positive weight (all central moments of one point are 0, so its
+        invariants are 0 / 0).
+    """
+    weights = np.asarray(weights, dtype=np.float64)
+    finite = np.isfinite(weights)
+    clean = np.where(finite, weights, 0.0)
+    pixels = np.bincount(flat, None, size)
+    broken = np.bincount(flat, ~finite, size) > 0
+    net = np.bincount(flat, clean, size)
+    absolute = np.bincount(flat, np.abs(clean), size)
+    carrying = np.bincount(flat, clean > 0, size)
+    undefined = broken | ~(net > 0) | ~(net >= _HU_MIN_NET_SHARE * absolute)
+    degenerate = (undefined | ~(net >= _HU_MIN_MEAN_WEIGHT * pixels)
+                  | (carrying < 2))
+    return undefined, degenerate
 
 
 #: The ``(p, q)`` orders of :func:`_central_moments_kernel`, in its row order.
@@ -5809,9 +5863,9 @@ def _central_moments_kernel(flat, rows, cols, weights, centre_r, centre_c,
 def _weighted_moments(flat, rows, cols, weights, size, present):
     """Centre, ``mu00`` and Hu invariants of each label under ``weights``.
 
-    :returns: ``(centre_r, centre_c, mu00, hu)`` indexed by ``present``;
-        ``hu`` is a list of seven arrays. A label whose weights sum to 0
-        gets NaN.
+    :returns: ``(centre_r, centre_c, mu00, hu, degenerate)`` indexed by
+        ``present``; ``hu`` is a list of seven arrays, NaN for a label
+        ``degenerate`` marks (:func:`_degenerate_weights`).
     """
     centre_r, centre_c, mu00 = _weighted_centre(flat, rows, cols, weights, size)
     sums = np.zeros((7, size))
@@ -5825,9 +5879,9 @@ def _weighted_moments(flat, rows, cols, weights, size, present):
         for k, (p, q) in enumerate(_CENTRAL_MOMENT_ORDERS):
             m[p][q] = (sums[k] / mu00 ** ((p + q) / 2 + 1))[present]
         hu = _hu_from_moments(m)
-    bad = ~(mu00[present] > 0)
+    bad = _degenerate_weights(flat, weights, size)[1][present]
     hu = [np.where(bad, np.nan, h) for h in hu]
-    return centre_r[present], centre_c[present], mu00[present], hu
+    return centre_r[present], centre_c[present], mu00[present], hu, bad
 
 
 #: The foregrounds :func:`_foreground` has found inside a
@@ -5929,7 +5983,14 @@ def measure_intensity_moments(labels, image):
         centroid, CellProfiler's ``MassDisplacement``) and
         ``channel_<i>_weighted_hu_<k>`` for ``k`` 0..6 (Hu's invariants of
         the intensity-weighted central moments, as
-        :func:`skimage.measure.moments_hu` of the masked object).
+        :func:`skimage.measure.moments_hu` of the masked object), and
+        ``channel_<i>_weighted_hu_degenerate``, True where the object's
+        weights give no invariants (item 1202, :func:`_degenerate_weights`:
+        a weight not finite, a net weight near 0 or cancelled by negative
+        weights, a mean weight below one 16-bit grey level on the 0..1
+        scale, or fewer than two pixels with a positive weight) and its
+        seven ``weighted_hu`` values are NaN, so a filter can tell such an
+        object from a missing value.
 
     Positions in the field or the bounding box (CellProfiler's
     ``Location_CenterMassIntensity`` and ``MaxIntensity``) are left out:
@@ -5942,12 +6003,13 @@ def measure_intensity_moments(labels, image):
     displacement = _mass_displacement_columns(
         flat, rows, cols, size, present, values)
     for c, weights in enumerate(values):
-        _r, _c, _mass, hu = _weighted_moments(
+        _r, _c, _mass, hu, degenerate = _weighted_moments(
             flat, rows, cols, weights, size, present)
         name = f'channel_{c}_mass_displacement'
         out[name] = displacement[name]
         for k, values in enumerate(hu):
             out[f'channel_{c}_weighted_hu_{k}'] = values
+        out[f'channel_{c}_weighted_hu_degenerate'] = degenerate
     return pd.DataFrame(out)
 
 
@@ -5965,7 +6027,10 @@ def measure_mass_displacement(labels, image):
     ``ops/cp_emulator.py``), which define it the same way. The values are
     those of the ``intensity_moments`` family
     (:func:`measure_intensity_moments`), from the same code. An object whose
-    intensities sum to 0 gets NaN.
+    weighted centre is undefined gets NaN: an intensity not finite, the
+    intensities summing to 0 or less, or negative intensities cancelling
+    more than half of the absolute sum (item 1202,
+    :func:`_degenerate_weights`).
     """
     labels, image, present = _profile_inputs(labels, image)
     flat, rows, cols, inside, size = _foreground(labels)
@@ -6103,7 +6168,8 @@ def measure_shape_extended(labels):
     :param labels: 2-D label mask.
     :returns: ``label``, ``form_factor`` (``4 pi area / perimeter^2``),
         ``compactness`` (``2 pi (mu20 + mu02) / area^2``, 1 for a disc),
-        ``hu_0`` .. ``hu_6`` (Hu's invariants of the mask), and
+        ``hu_0`` .. ``hu_6`` (Hu's invariants of the mask, NaN for a
+        one-pixel object, whose central moments are all 0), and
         ``max_radius``, ``median_radius``, ``mean_radius`` (the distance of
         each pixel to the nearest pixel outside the object, CellProfiler's
         MeasureObjectSizeShape radii).
@@ -6116,7 +6182,7 @@ def measure_shape_extended(labels):
     labels, _image, present = _profile_inputs(labels, None)
     out = {'label': present}
     flat, rows, cols, _inside, size = _foreground(labels)
-    _r, _c, area, hu = _weighted_moments(
+    _r, _c, area, hu, _point = _weighted_moments(
         flat, rows, cols, np.ones(flat.size), size, present)
     with np.errstate(invalid='ignore', divide='ignore'):
         mean_r = np.bincount(flat, rows, size) / np.bincount(flat, None, size)

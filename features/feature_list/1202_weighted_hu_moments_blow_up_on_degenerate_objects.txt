@@ -1,0 +1,125 @@
+================================================================================
+WEIGHTED HU MOMENTS BLOW UP ON DEGENERATE OBJECTS (1E39 TO 1E68 INSTEAD OF NAN)
+================================================================================
+
+Lifecycle: new
+Status:    done (built 2026-12-10 on branch ws-1202; not pushed).
+Requested: 2026-12-10 (P2, measurement bug), found by the paper session, relayed by master.
+Owner:     WS "spacr work"
+
+FINDING
+On paper plate B (f914 code) the intensity-weighted Hu moments 4 to 6 of the AF750
+channel are finite float64 values in the range 1e39 to 1e68, one value per column per
+well, 7 values in all:
+  - A2 cell hu_4: 4.6e46.
+  - B1 cytoplasm hu_4/5/6: 3.4e68, 3.1e45, 3.0e57.
+  - B2 cytoplasm hu_4/5/6: 9.9e58, 1.3e39, 4.1e49.
+They are stored as float64 and lie outside the float32 range: this is the item 1193f
+"out_of_float32_range" report. Likely cause: degenerate or near-zero intensity-weighted
+objects, where the weighted mu00 is about 0 or the weights are tiny, so the scale
+normalisation (dividing by mu00^(1+(p+q)/2)) explodes. Hu 4 to 6 combine high powers of
+these normalised moments.
+
+WANTED
+- Find the weighted Hu moment code shared by Measure and OPS (one implementation).
+- Make it numerically sound: handle the sign and the zero of mu00; a degenerate object
+  (zero or near-zero total weight, a single pixel, constant, or non-finite) gets NaN, not
+  a huge number. Choose a principled threshold and document it.
+- A degenerate-object flag column if it fits the store conventions, else NaN alone.
+  Master decided 2026-12-10: BOTH (a per-channel flag beside the NaN, declared in the
+  store registry in the same commit). Plates already written stay on f914; a repair pass
+  for the 7 plate B values comes later, like 1201, and is not built here.
+- Check every other place that computes normalised moments (weighted or not, Zernike,
+  central moments) for the same blow-up; one rule everywhere.
+- Unit tests: all-zero object, one bright pixel in a zero object, near-zero nonzero
+  weights give NaN (never |x| > 1e30); a normal object keeps its exact values; Measure
+  and OPS (CPU and GPU path if present) agree.
+- Decide whether new runs need a schema/DEFAULT_CHANGES row, and justify.
+
+DONE WHEN
+Degenerate objects give NaN and the flag, normal objects are unchanged bit for bit,
+Measure and OPS agree, the flag column is declared for the object tables, the gates are
+green, and this card records the rule, the threshold and the decisions.
+
+1202 BUILT (2026-12-10, WS, branch ws-1202)
+--------------------------------------------------------------------------------
+
+ROOT CAUSE  spacr/measure.py _weighted_moments (the one implementation, used by
+  measure_intensity_moments for the weighted Hu columns and by measure_shape_extended for
+  the mask Hu columns; Measure and the OPS phenotype path both reach it through
+  _measure_profile_features, and no GPU twin exists: the GPU path covers intensity
+  statistics, homogeneity and Zernike only):
+      m[p][q] = (sums[k] / mu00 ** ((p + q) / 2 + 1))[present]
+  i.e. eta_pq = mu_pq / mu00^(1+(p+q)/2). Writing the weights as mu00 times a
+  distribution gives eta_pq ~ E[d^(p+q)] / mu00^((p+q)/2): the invariants are not
+  intensity-scale invariant and grow as (mean weight per pixel)^-k, with k = 3 for hu_2,
+  hu_3 and k = 6 for hu_4, hu_6. The old guard set NaN only where mu00 was not above 0.
+  A near-empty channel (mean weight ~1e-21 gives hu_4 ~ 1e68 on a cell-sized object) or
+  signed weights that cancel (net weight near 0 while the absolute weight is not) therefore
+  gave finite values of 1e39 and more. The probe in the new test reproduces it: the
+  pre-1202 formula gives |hu| > 1e30 on an object of weights ~1e-21.
+
+DEGENERATE RULE  measure._degenerate_weights, per object and channel:
+  centre undefined  (a) a weight is not finite, (b) the net weight mu00 = sum(w) is not
+    above 0, or (c) mu00 < 0.5 * sum(|w|) (_HU_MIN_NET_SHARE): negative weights cancel more
+    than a third of the positive ones. With (c) the normalisation by mu00 can grow a moment
+    by at most a factor 2 per order over that of the absolute weights.
+  Hu degenerate  centre undefined, or (d) mu00 / pixels < 2^-16 (_HU_MIN_MEAN_WEIGHT): the
+    mean weight per pixel is below one grey level of a 16-bit image on the 0..1 scale (and
+    a tiny fraction of one count on the camera scale), so the object carries no measurable
+    intensity on either scale, or (e) fewer than two pixels carry a positive weight: one
+    point has all central moments 0, so its invariants are 0/0 (a single bright pixel in a
+    zero object; a one-pixel object).
+  A constant object is NOT degenerate: its weighted invariants equal the mask invariants,
+  which are well defined. A dim but real object (mean weight 3e-3 on the 0..1 scale) keeps
+  its values (test). Why an absolute floor and not one relative to the field: a channel
+  that is near zero everywhere (the AF750 case) has no bright pixel to be relative to.
+
+FLAG AND NaN (master: both)  measure_intensity_moments writes all seven
+  channel_<i>_weighted_hu_<k> as NaN and channel_<i>_weighted_hu_degenerate = True for a
+  Hu-degenerate object (bool, the smallest store type); OPS names it
+  <compartment>_<channel>_weighted_hu_degenerate (cell_af750_weighted_hu_degenerate).
+  Declared in spacr/store_columns.py: ADDED_PATTERNS {"*_weighted_hu_degenerate": "bool"}
+  for cell, nucleus, cytoplasm, cell_wide and pathogen (the column is named by channel, so
+  it is an fnmatch pattern like ROOT_COLUMNS' cell_*_g); store_columns.declared_type and
+  added_columns(table, names) match it, and the store register (_evolved_schema input),
+  _typed_nulls, null_type_columns and store-diff's undeclared check use them. A store
+  written before 1202 takes the column on a later part, old parts read null (test).
+  mass_displacement gets NaN where the centre is undefined ((a)-(c)) and no flag: the
+  centroid is intensity-scale invariant, so (d) and (e) do not apply to it. The mask Hu
+  columns hu_0..hu_6 (shape_extended) are NaN for a one-pixel object only (rule (e); (a)-(d)
+  cannot fire on unit weights) and get no flag: the area column already says it.
+
+SCHEMA / DEFAULT_CHANGES ROW: none. No setting governs the rule, and the change only turns
+  values that carried no information (1e39-1e68, or 0 for a single point) into NaN; every
+  object outside the rule keeps its value bit for bit (regression test against the
+  pre-1202 formula). The settings schema version is unchanged, so old stamped settings
+  replay as before; the repo convention of keeping old stamps on old behaviour applies to
+  behaviour a setting chooses. The new flag column is a store schema addition, declared in
+  ADDED_PATTERNS (above), not a settings row.
+
+OTHER PLACES CHECKED
+  - measure_shape_extended mask Hu: same function, same rule (one-pixel objects -> NaN).
+  - mass displacement (_mass_displacement_columns, also OPS funk_object_features): signed
+    cancellation could move the weighted centre arbitrarily far; now NaN under (a)-(c).
+  - compactness 2 pi (mu20 + mu02) / area^2: unit weights, area >= 1, bounded.
+  - Zernike (_calculate_zernike, mahotas and GPU): normalised by the mask, |zernike_i| <=
+    (n + 1) / pi; item 1197 showed no blow-up. Unchanged.
+  - No other normalised or central moment code in spacr/ (grep moments_hu,
+    moments_normalized, moments_central, weighted_moments).
+
+TESTS  tests/test_weighted_hu_degenerate_objects_1202.py (the pre-1202 blow-up reproduced;
+  all-zero, one bright pixel, near-zero, cancelling and NaN-pixel objects give NaN and the
+  flag; no |hu| > 1e30; a normal object equal to the pre-1202 formula bit for bit; a dim
+  real object kept; threshold edges; mass displacement NaN only where the centre is
+  undefined; one-pixel mask Hu NaN, others equal skimage; Measure and the OPS phenotype
+  path agree on NaN, flag and values; the flag declared for the object tables; a store
+  written before the flag takes it).
+
+PLATES A/B/C  stay on frozen f914. The 7 plate B values are repaired later in a separate
+  pass (like 1201), not here.
+
+GATES (2026-12-10, after the last edit)  the 13 named gate files; every test file naming
+  hu_, moments, weighted_hu, intensity_moments or the store column registry (2,121 tests,
+  of which the 15 new ones, plus the 11 machine-dependent skips); build_instruction_index
+  --check. The help API index gains spacr.store_columns.declared_type.

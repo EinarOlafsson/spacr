@@ -2203,8 +2203,8 @@ def _typed_nulls(schema, table: str, added=()):
 
     A column whose every part holds only nulls has the null type, which no
     later part of real values matches in a strict comparison. A column
-    :func:`spacr.store_columns.declared` names for the table (a key table:
-    its main table) takes its declared type, and every part is then cast
+    :func:`spacr.store_columns.declared_type` types for the table (a key
+    table: its main table) takes its declared type, and every part is then cast
     to it. A null-typed column the registry does not type is refused when
     it is ``added`` (new to the table, or named in a writer's
     ``adds_columns``): the backfill would otherwise copy the null type into
@@ -2222,10 +2222,12 @@ def _typed_nulls(schema, table: str, added=()):
     pa = _require("pyarrow")
     if not any(pa.types.is_null(f.type) for f in schema):
         return schema
-    from .store_columns import arrow_type, declared
+    from .store_columns import arrow_type, declared_type
 
     main = table[:-len(_KEYS)] if table.endswith(_KEYS) else table
-    types = declared(main)
+    types = {f.name: declared_type(main, f.name) for f in schema
+             if pa.types.is_null(f.type)}
+    types = {name: kind for name, kind in types.items() if kind is not None}
     untyped = [f.name for f in schema if pa.types.is_null(f.type)
                and f.name not in types and f.name in set(added)]
     if untyped:
@@ -2344,7 +2346,8 @@ def _reconcile(conn, project: str, manifests: List[tuple],
 
             evolved = _evolved_schema(first, schemas, {
                 c for m, _e in entries for c in (m.get("adds_columns") or ())}
-                | set(added_columns(name)))
+                | set(added_columns(name, [n for schema in schemas
+                                           for n in schema.names])))
             added[name] = [n for n in evolved.names if n not in first.names]
             first = evolved
         held_schemas = [pq.read_schema(os.path.join(project, rel))
@@ -8792,7 +8795,7 @@ def null_type_columns(project) -> List[Dict[str, Any]]:
     """
     pa = _require("pyarrow")
     pq = _require("pyarrow.parquet")
-    from .store_columns import declared
+    from .store_columns import declared_type
 
     project = os.path.abspath(os.fspath(project))
     catalog = os.path.join(project, CATALOG)
@@ -8808,13 +8811,12 @@ def null_type_columns(project) -> List[Dict[str, Any]]:
     found = []
     for table, rel in parts:
         main = table[:-len(_KEYS)] if table.endswith(_KEYS) else table
-        types = declared(main)
         schema = pq.read_schema(os.path.join(project, rel))
         for field in schema:
             if pa.types.is_null(field.type):
                 found.append({"table": table, "path": rel,
                               "column": field.name,
-                              "declared": types.get(field.name)})
+                              "declared": declared_type(main, field.name)})
     return found
 
 
@@ -9010,7 +9012,7 @@ def compare_parts(before, after, *, table: Optional[str] = None,
     pa = _require("pyarrow")
     pc = _require("pyarrow.compute")
     pq = _require("pyarrow.parquet")
-    from .store_columns import declared
+    from .store_columns import declared, declared_type
 
     first, second = pq.ParquetFile(before), pq.ParquetFile(after)
     old = first.schema_arrow.remove_metadata()
@@ -9024,7 +9026,8 @@ def compare_parts(before, after, *, table: Optional[str] = None,
         "before": os.fspath(before), "after": os.fspath(after),
         "table": table or main, "rows_before": first.metadata.num_rows,
         "rows_after": second.metadata.num_rows, "added": added,
-        "undeclared": [n for n in added if n not in allowed],
+        "undeclared": [n for n in added if n not in allowed
+                       and not (main and declared_type(main, n))],
         "removed": [n for n in old.names if n not in new_names],
         "retyped": {}, "mismatched": {}, "patched": {}}
     allowed_rows = {n: np.asarray(sorted(r), dtype=np.int64)

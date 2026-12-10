@@ -32,10 +32,10 @@ from __future__ import annotations
 import fnmatch
 from typing import Dict, Optional, Sequence, Tuple
 
-__all__ = ["ADDED_COLUMNS", "INTENSITY_STATISTICS", "ROOT_COLUMNS",
+__all__ = ["ADDED_COLUMNS", "ADDED_PATTERNS", "INTENSITY_STATISTICS", "ROOT_COLUMNS",
            "ROOT_OPEN", "ROOT_WRITERS", "STORE_WRITERS", "added_columns",
            "arrow_type", "conform_root", "conform_root_schema", "declared",
-           "least_float", "root_type"]
+           "declared_type", "least_float", "root_type"]
 
 #: The 1139h ownership provenance with the types the merge phase writes
 #: (item 1192): text status, int32 source field, uint32 source label and a
@@ -75,6 +75,18 @@ ADDED_COLUMNS: Dict[str, Dict[str, str]] = {
     "cell_cycle": dict(_OWNER_PROVENANCE),
     "crop_index": {"crop_key": "string", "object_key": "int64"},
 }
+
+#: Store table -> ``fnmatch`` patterns of added columns named by channel,
+#: with their Arrow type names (item 1202). ``*_weighted_hu_degenerate``:
+#: the flag :func:`spacr.measure.measure_intensity_moments` writes per
+#: channel beside the weighted Hu invariants (``cell_channel_3_weighted_hu_
+#: degenerate`` in an OPS table), True where the object's weights give no
+#: invariants and they are NaN. A store written before it lacks the column,
+#: so a later part that brings it adds it (old parts read null). Matched by
+#: :func:`declared_type` and :func:`added_columns`.
+ADDED_PATTERNS: Dict[str, Dict[str, str]] = {
+    table: {"*_weighted_hu_degenerate": "bool"}
+    for table in ("cell", "nucleus", "cytoplasm", "cell_wide", "pathogen")}
 
 #: OPS run-folder ROOT table (written beside the store, one Parquet file per
 #: well, not registered) -> the columns some runs add, with their Arrow type
@@ -271,14 +283,43 @@ def _entry(table: str) -> Dict[str, str]:
     return ADDED_COLUMNS[max(prefixes, key=len)] if prefixes else {}
 
 
-def added_columns(table: str) -> Tuple[str, ...]:
+def added_columns(table: str, names: Sequence[str] = ()) -> Tuple[str, ...]:
     """The columns ``table`` may gain on a write of some of its parts.
 
     :param table: a store table name.
+    :param names: column names of the new parts; those an
+        :data:`ADDED_PATTERNS` pattern of ``table`` matches are added to
+        the result (item 1202).
     :returns: the names of its :data:`ADDED_COLUMNS` entry, or that of the
-        longest ``<prefix>_`` key it starts with; empty when there is none.
+        longest ``<prefix>_`` key it starts with, then the matching
+        ``names``; empty when there is none.
     """
-    return tuple(_entry(table))
+    entry = _entry(table)
+    matched = [n for n in dict.fromkeys(names)
+               if n not in entry and _pattern_type(table, n) is not None]
+    return tuple(entry) + tuple(matched)
+
+
+def _pattern_type(table: str, column: str) -> Optional[str]:
+    """The type of the first :data:`ADDED_PATTERNS` pattern of ``table`` that ``column`` matches, or None."""
+    for pattern, name in ADDED_PATTERNS.get(table, {}).items():
+        if fnmatch.fnmatchcase(str(column), pattern):
+            return name
+    return None
+
+
+def declared_type(table: str, column: str) -> Optional[str]:
+    """The declared Arrow type name of one added column of a table (items 1192, 1202).
+
+    :param table: as :func:`declared`.
+    :param column: a column name.
+    :returns: the type :func:`declared` gives the column, else that of the
+        :data:`ADDED_PATTERNS` pattern it matches, else None.
+    """
+    types = _entry(table)
+    if column in types:
+        return types[column]
+    return _pattern_type(table, column)
 
 
 def declared(table: str) -> Dict[str, str]:
