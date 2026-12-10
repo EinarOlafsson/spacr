@@ -2697,7 +2697,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1162
+SETTINGS_SCHEMA_VERSION = 1163
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2801,6 +2801,7 @@ DEFAULT_CHANGES = {
     1160: {'ops_consensus_enabled': False},
     1161: {'ops_profile_guide_tvn_tuning': 'known_pairs'},
     1162: {'ops_feature_qc_relative_mad': False},
+    1163: {'ops_crop_size': 96, 'crop_margin_px': None, 'ops_crop_masks': False},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3206,6 +3207,15 @@ def _fold_older_defaults(settings, version, known=None):
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
 
+    Version 1163 is the release rule for saved crops (2026-12-10, "save
+    the bbox, not bbox and padding"): an OPS crop (``ph_crops``, ``spacr
+    crops``) is the cell's bounding box at its own size
+    (``crop_margin_px`` 0, ``ops_crop_size`` None) with its mask stored
+    beside it (``ops_crop_masks`` True); a fixed window is an opt-in. OPS
+    files stamped before keep the 96-pixel window (``ops_crop_size`` 96,
+    ``crop_margin_px`` None) and no mask. ``crop_margin_px`` is folded only
+    for the OPS pipeline: Measure's default was and is 0.
+
     Version 1162 is item 1197b: the OPS feature QC (``ops_feature_qc``)
     also leaves out a feature whose control median absolute deviation is
     below 1e-9 times the control median (``ops_feature_qc_relative_mad``
@@ -3557,6 +3567,9 @@ def _fold_older_defaults(settings, version, known=None):
                 continue
             if (changed == 955 and key == 'randomize'
                     and (known is None or 'ops_ph_tile_batch' not in known)):
+                continue
+            if (changed == 1163 and key == 'crop_margin_px'
+                    and (known is None or 'ops_crop_size' not in known)):
                 continue
             owner = _RECORD_ONLY_OWNERS.get(key)
             if owner is not None and known is not None and owner not in known:
@@ -7068,8 +7081,8 @@ tooltips = {
     "mask_image_format": "(str) - Where Mask Generation keeps the fields Measure reads. 'ome-zarr' stores each field in fov.ome.zarr in the project folder: the acquired channels in their own dtype (no stack/ folder) and the masks of every stage as label images (no masks/ folder); no merged/*.npy is written. 'npy' writes stack/*.npy and merged/*.npy as before; 'tiff' adds merged_tiff/<field>.tif and <field>_<object>_mask.tif. Timelapse frames go on a t axis, z slices on a z axis (projected when read). Older layouts (stack/, masks/, merged/*.npy, images/<plate>.ome.zarr) still read. Default 'ome-zarr'. Alpha.",
     "crop_image_format": "(str) - The format Measure writes object crops in. 'ome-zarr' keeps each object's bounding box plus crop_margin_px at full bit depth, with every channel, every object class's labels cut to the same box and the object's ID: in crop.ome.zarr when save_png is on, streamed from fov.ome.zarr when it is off. The crop index is the spacr store table crop_index (mirrored to measurements.db table ssCell_Crops for Annotate). Intensities are not stretched. 'png' writes the legacy PNG folders. Default 'ome-zarr'; older saved settings keep their recorded format. Alpha.",
     "crops_per_shard": "(int) - How many crops go into one stored shard when crop_image_format is 'ome-zarr'. Larger values mean fewer files; each shard is held in RAM before it is written. Lowered automatically, with a log line, when free RAM is short. Default 4096. Alpha.",
-    "crop_margin_px": "(int or None) - Pixels kept around each object's bounding box in OME-Zarr crops, clipped at the image edge. Default 0. In OPS, a number cuts each ph_crops crop the same way, the cell's bounding box plus this margin, and ops_crop_size is then not used; empty (the OPS default) keeps the fixed ops_crop_size square centred on the cell. Alpha.",
-    "crop_zero_outside": "(bool) - Store OME-Zarr crops with every pixel outside the object set to 0. Off by default: the pixels around the object are kept, and a reader can still hide them with the stored mask. In OPS it applies to the bounding-box crops that crop_margin_px selects; the fixed ops_crop_size square always has 0 outside the cell. Alpha.",
+    "crop_margin_px": "(int or None) - Pixels kept around each object's bounding box in saved crops, clipped at the image edge. Default 0: the crop is the object's bounding box at its own size. In OPS, a number cuts each ph_crops crop the same way, and ops_crop_size is then not used; empty with ops_crop_size set cuts the fixed ops_crop_size window instead (an opt-in, recorded on each crop row). OPS settings saved before schema 1163 keep empty and their 96-pixel windows. Alpha.",
+    "crop_zero_outside": "(bool) - Store OME-Zarr crops with every pixel outside the object set to 0. Off by default: the pixels around the object are kept, and a reader can still hide them with the stored mask. In OPS it applies to the bounding-box crops (the default); the fixed ops_crop_size window, an opt-in, always has 0 outside the cell. Alpha.",
     "export_vvvv": "(bool) - Also write every processed 2-D field for vvvv gamma, one folder per field and object type: <stem>_labels.png (16-bit labels, 0 is background), <stem>_outlines.png, <stem>_image.png, <stem>_objects.csv (label, centroid, area, bounding box and mean intensity per channel in pixel coordinates; Measure appends its own per-object measurements), manifest.json, README.txt and <stem>.vl, a vvvv gamma project that shows them. Mask Generation writes to <src>/vvvv/mask/<object>, Measure to vvvv/measure/<object> beside merged/. Images and masks are only read. Default False.",
     "save_png": "(bool) - Save crops. Off (the default): no crop pixels are saved; Annotate, Classify, the image UMAP and the crop views cut each crop on the fly from fov.ome.zarr, and training uses datasets/<name>.ome.zarr. On: Measure also saves every crop in crop.ome.zarr while the field is in memory, so repeated reads are faster and the crops stand alone. The crops are the same either way. With crop_image_format 'png', on writes one PNG per object into <crop_mode>_png/ (png_list table). External Masks saves crops by default and checks they were indexed. Default False.",
     "Signal_to_noise": "(int) - Background multiplier used as the Cellpose normalization threshold (background * Signal_to_noise). Per channel, spaCR selects the first of the 98th, 99th, 99.9th, 99.99th and 99.999th percentiles above it and rescales to that value. Higher values reduce clipping and make output dimmer; lower values reveal faint signal but can saturate bright objects. If no percentile qualifies, the range collapses to the 2nd percentile, indicating that this value is too high. Ignored when percentiles is set. Default 10 (5 in check_cellpose_models).",

@@ -602,7 +602,9 @@ def write_medoid_crops(dst: str, group: Any, items: Sequence[Tuple[str, np.ndarr
         writer.add([dict(pixels=np.ascontiguousarray(crop.transpose(2, 0, 1)),
                          mask=np.zeros((h, w), bool), object_label=k, cell_id=str(cell_id),
                          object_id=str(cell_id), bbox_y0=0, bbox_y1=h, bbox_x0=0, bbox_x1=w,
-                         margin_px=0, clipped_at_edge=False)])
+                         margin_px=0, clipped_at_edge=False,
+                         geometry=crop_store.CropGeometry(box="window", size=(h, w),
+                                                          edge="pad").to_json())])
     writer.commit()
 
 

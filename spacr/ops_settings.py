@@ -230,14 +230,14 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_merged_dtype": 'uint16',
     "ops_merged_save_sbs": False,
     "ops_crop_per_guide": None,
-    "ops_crop_size": 96,
+    "ops_crop_size": None,
     "ops_crop_image_format": "ome-zarr",
     "ops_crop_channels": None,
     "ops_crop_flatfield": True,
     "ops_crop_seed": 0,
     "ops_crop_all_nt": True,
     "ops_crop_control_fraction": 0.01,
-    "ops_crop_masks": False,
+    "ops_crop_masks": True,
     "embedder": "none",
     "embedder_variant": "",
     "embedder_weights": "",
@@ -248,7 +248,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "embedder_batch_size": 64,
     "embedder_device": "",
     "embedder_evaluate": False,
-    "crop_margin_px": None,
+    "crop_margin_px": 0,
     "crop_zero_outside": False,
     "save_png": False,
     "ops_max_files_per_folder": 10000,
@@ -969,7 +969,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_merged_dtype": str,
     "ops_merged_save_sbs": bool,
     "ops_crop_per_guide": (int, type(None)),
-    "ops_crop_size": int,
+    "ops_crop_size": (int, type(None)),
     "ops_crop_image_format": str,
     "ops_crop_channels": (str, type(None)),
     "ops_crop_flatfield": bool,
@@ -4111,9 +4111,13 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "pools; tiff-tar keeps the legacy TIFF tar archives. Saved settings from "
         "before schema 949 retain tiff-tar. Default ome-zarr. Alpha.",
     "ops_crop_size":
-        "(int) - Side of each crop in phenotype pixels, centred on the cell "
-        "mask's centroid; pixels outside the cell are 0. Larger crops show "
-        "more context and take more disk. Default 96. Alpha.",
+        "(int or None) - Empty (the default) saves each cell's bounding box "
+        "at its own size, plus crop_margin_px. A number cuts a fixed square "
+        "window of that side instead, centred on the cell mask's centroid, "
+        "with the pixels outside the cell set to 0; it is used only when "
+        "crop_margin_px is empty, and each crop row records it. Settings "
+        "saved before schema 1163 keep their 96-pixel windows. Default None. "
+        "Alpha.",
     "ops_crop_channels":
         "(str or None) - Which phenotype channels the crops hold, "
         "comma-separated, in that order. Empty keeps every channel of "
@@ -4138,7 +4142,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "Default 0.01. Alpha.",
     "ops_crop_masks":
         "(bool) - Store each crop's mask with it (1 = the cell, 2 = its "
-        "nucleus) as a second image page. Default False. Alpha.",
+        "nucleus) as a separate mask channel, so a reader can tell the "
+        "cell from its neighbours in a bounding-box crop. Settings saved "
+        "before schema 1163 keep False. Default True. Alpha.",
     "ops_max_files_per_folder":
         "(int) - Most crops one shard holds and most files one folder of "
         "the crop store holds; more go to the next shard or to a part-NNNN "

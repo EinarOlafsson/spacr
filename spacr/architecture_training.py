@@ -1335,7 +1335,9 @@ class CropPoolArray:
             return self._read([int(index)])[0]
         if isinstance(index, slice):
             index = range(*index.indices(len(self.rows)))
-        return np.stack(self._read(list(np.asarray(index).ravel())))
+        from .crop_store import stack_crops
+
+        return stack_crops(self._read(list(np.asarray(index).ravel())), reader="CropPoolArray")
 
 
 

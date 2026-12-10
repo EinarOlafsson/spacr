@@ -282,6 +282,15 @@ default after a higher-numbered item takes the next free number:
   centre, so registration error between copies could pick a farther field)
   and reproduce their owners. Numbers 966 to 969 belong to other items.
 
+- 1163 (saved crops are the bounding box, 2026-12-10): an OPS crop
+  (``ph_crops``, ``spacr crops``) is the cell's bounding box at its own size,
+  ``crop_margin_px`` 0 and ``ops_crop_size`` None, with the cell mask stored
+  beside it (``ops_crop_masks`` True). A fixed window is an opt-in
+  (``ops_crop_size`` set and ``crop_margin_px`` empty), and every crop row
+  records its ``geometry``. OPS files stamped before 1163 keep the 96-pixel
+  window (``ops_crop_size`` 96, ``crop_margin_px`` None) and no mask;
+  Measure files keep ``crop_margin_px`` 0.
+
 - 1161 (item 1173, guide-level whitening tuning): ``ops_profile_guide_tvn_tuning``
   is ``'guide_replicates'``: ``ops_profile_guide_tvn_whiten_epsilon``
   ``'auto'`` is chosen on same-gene guide agreement, never on the CORUM and

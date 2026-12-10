@@ -212,7 +212,7 @@ def test_the_schema_row_replays_the_legacy_recipe():
     assert S.SETTINGS_SCHEMA_VERSION >= 1156
     assert S.DEFAULT_CHANGES[1156] == {"ops_profile_recipe": "legacy_median", "ops_profile_pca_sample": "per_well",
                                        "ops_profile_aggregation": "guide_then_gene"}
-    assert max(k for k in S.DEFAULT_CHANGES if k not in (1156, 1157, 1158, 1159, 1160, 1161, 1162)) < 1156  # 1162: 1197b; 1157: 1166b; 1158: 1181; 1159: 1182; 1161: 1173
+    assert max(k for k in S.DEFAULT_CHANGES if k not in (1156, 1157, 1158, 1159, 1160, 1161, 1162, 1163)) < 1156  # 1163: bbox crops; 1162: 1197b; 1157: 1166b; 1158: 1181; 1159: 1182; 1161: 1173
     missing = {"plate": "P1"}
     applied = S._fold_older_defaults(missing, 1155)
     assert missing["ops_profile_recipe"] == "legacy_median" and missing["ops_profile_pca_sample"] == "per_well"

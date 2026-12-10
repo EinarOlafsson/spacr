@@ -14443,6 +14443,25 @@ def _ph_pool_crop(record: Mapping[str, Any], box: Tuple[int, int, int, int],
 OPS_CROP_SOURCE = "ops_crop_source.json"
 
 
+def _ph_crop_geometry(size: Any, margin: Optional[int], zero_outside: bool) -> str:
+    """The ``geometry`` an OPS crop row records: its box, margin and size (schema 1163).
+
+    :param size: the side of the fixed window, used when ``margin`` is None.
+    :param margin: the bounding-box margin; None cuts the fixed window.
+    :param zero_outside: the bounding box's ``crop_zero_outside``.
+    :returns: the :class:`spacr.crop_store.CropGeometry` JSON text: a
+        ``'bbox'`` (clipped at the field edge) or a ``'window'`` of
+        ``(size, size)`` (padded with 0, the pixels off the cell 0).
+    """
+    from .crop_store import CropGeometry
+
+    if margin is not None:
+        return CropGeometry(box="bbox", margin=int(margin), edge="clip",
+                            keep="object" if zero_outside else "all").to_json()
+    return CropGeometry(box="window", size=(int(size), int(size)), edge="pad",
+                        keep="object").to_json()
+
+
 def _ph_crop_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     """Cut one field's chosen cells; the ``ph_crops`` worker.
 
@@ -14490,6 +14509,7 @@ def _ph_crop_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     zero_outside = bool(task.get("zero_outside"))
     with_mask = bool(task["masks"])
     cuts = {}
+    geometry = _ph_crop_geometry(task.get("size"), margin, zero_outside)
     if margin is not None:
         from .crop_store import cut_crops
 
@@ -14497,7 +14517,7 @@ def _ph_crop_field(task: Mapping[str, Any]) -> Dict[str, Any]:
                   if label - 1 < len(boxes) and boxes[label - 1] is not None]
         cuts = {cut["object_label"]: cut for cut in cut_crops(
             None, cells, margin=int(margin), objects=wanted)}
-    size = int(task["size"])
+    size = None if margin is not None else int(task["size"])
     for label in sorted(task["labels"]):
         if label - 1 >= len(boxes) or boxes[label - 1] is None:
             continue
@@ -14524,7 +14544,7 @@ def _ph_crop_field(task: Mapping[str, Any]) -> Dict[str, Any]:
                   "well": task["well"], "site": int(task["site"]),
                   "label": int(label), "object_id": object_id,
                   "cy": cy, "cx": cx, "window_edge": edge,
-                  "reason": reason}
+                  "reason": reason, "geometry": geometry}
         if cut_box is not None:
             record.update(cut_box)
         if not save and native:
@@ -14592,7 +14612,7 @@ _PH_CROP_INDEX_TYPES: Dict[str, str] = {
     **{name: "bool" for name in ("clipped_at_edge", "has_mask", "ops_crop", "zero_outside")},
     **{name: "string" for name in (
         "coordinate_transformations", "pool_store", "crop_array", "crop_key",
-        "object_type", "png_path", "prcfo", "reason", "row", "source_field")}}
+        "object_type", "png_path", "prcfo", "reason", "row", "source_field", "geometry")}}
 
 
 def _ph_crop_index_schema():
@@ -14964,12 +14984,14 @@ def _ph_crops(db: str, plate: str, wells: Sequence[str], phenotype_index,
     ``hash(plate, well, site, label)`` falls below it, linked or not, so a
     cell a later decoder calls is still represented.
 
-    Which pixels: by default the fixed ``ops_crop_size`` square centred on
-    the cell, 0 outside it. With ``crop_margin_px`` set, the cell's bounding
-    box plus that margin, clipped at the field edge, with the pixels outside
-    the cell kept unless ``crop_zero_outside`` (the cut Measure makes, via
-    :func:`spacr.crop_store.cut_crops`); ``ops_crop_size`` is then unused,
-    as nothing here resizes. The bounding box is stored with each crop.
+    Which pixels: by default (schema 1163) the cell's bounding box plus
+    ``crop_margin_px`` (0), at its own size and clipped at the field edge,
+    with the pixels outside the cell kept unless ``crop_zero_outside`` (the
+    cut Measure makes, via :func:`spacr.crop_store.cut_crops`) and the cell
+    mask stored beside it (``ops_crop_masks``). Only with ``ops_crop_size``
+    set and ``crop_margin_px`` empty, an opt-in, the fixed square window
+    centred on the cell, 0 outside it. Nothing here resizes. Each crop row
+    stores its box and its ``geometry`` (:func:`_ph_crop_geometry`).
 
     New runs commit crops to per-well OME-Zarr pools through
     :class:`spacr.crop_store.CropPoolWriter`, preserving uint16 images and

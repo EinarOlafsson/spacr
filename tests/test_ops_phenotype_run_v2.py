@@ -177,7 +177,7 @@ FULL = ("ph_masks", "merge", "ph_merged", "aggregate", "ph_tables",
 def test_a_settings_file_run_writes_merged_tables_and_crops(measured):
     out = _run(measured, FULL, ops_merged_root=str(measured / "nas"),
                ops_crop_control_fraction=0.0, ops_crop_masks=True,
-               ops_ph_measure_gpu=False)
+               ops_ph_measure_gpu=False, ops_crop_size=96, crop_margin_px=None)
     run, nas = measured / "run", measured / "nas"
     layout = ops_engine._ph_merged_layout(str(nas))
     assert layout["layout"] == "ops_merged_v1"
@@ -450,7 +450,7 @@ def test_crops_can_divide_by_flats_scaled_to_mean_one(measured):
     maps, offsets, _info = load_flat_maps(str(folder), list(channels))
     out = _run(measured, ("ph_masks", "merge", "ph_crops"),
                ops_flatfield_maps=str(folder), ops_crop_flat_mean_one=True,
-               ops_crop_control_fraction=0.0)
+               ops_crop_control_fraction=0.0, ops_crop_size=96, crop_margin_px=None)
     assert out["ph_crops"]["options"]["flat_mean_one"] is True
     shard = run / "data" / "cell" / PLATE / "A1" / "shard-0000.tar"
     first = pd.read_parquet(str(shard)[:-4] + ".index.parquet").iloc[0]

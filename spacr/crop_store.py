@@ -45,7 +45,7 @@ __all__ = ["CROP_COLUMNS", "CropPoolWriter", "CropSink", "cut_crops",
            "composite_crop", "load_channel_presets", "save_channel_preset",
            "parse_channel_roles", "format_channel_roles", "legacy_png_view",
            "read_commit", "discard_uncommitted", "pool_attributes", "committed_rows",
-           "class_dir", "read_crops"]
+           "class_dir", "read_crops", "stack_crops"]
 
 #: The crop-index columns, in order (items 984 and 1148: ``crop_key`` is the
 #: text crop key, ``object_id`` the integer sequencing id, ``object_key`` the
@@ -2096,6 +2096,31 @@ def _crop_ranges(starts: Sequence[int], sizes: Sequence[int], chunk_size: int
         else:
             ranges.append((start, stop, [index]))
     return ranges
+
+
+def stack_crops(crops: Sequence[Any], *, reader: str) -> np.ndarray:
+    """Crops that must share one size as one array, or a plain refusal when they do not.
+
+    Saved crops are each object's bounding box at its own size (schema
+    1163), so a reader that needs one shape gets crops of several. It is
+    refused here with the cause and the fix, not by a bare ``np.stack``
+    error.
+
+    :param crops: the crop arrays, all ``(C, h, w)`` or all ``(h, w, C)``.
+    :param reader: what needs the stack, named in the refusal.
+    :returns: ``np.stack(crops)``.
+    :raises ValueError: when the crops have more than one shape.
+    """
+    arrays = [np.asarray(crop) for crop in crops]
+    shapes = sorted({tuple(int(v) for v in crop.shape) for crop in arrays})
+    if len(shapes) > 1:
+        raise ValueError(
+            f"{reader} needs crops of one size, but these crops have {len(shapes)} sizes "
+            f"(for example {shapes[0]} and {shapes[-1]}). Saved crops are each cell's "
+            f"bounding box at its own size. Cut the crops as a fixed window instead "
+            f"(ops_crop_size with crop_margin_px empty, or spacr crops --crop-size N), "
+            f"or make them one size where they enter the network.")
+    return np.stack(arrays)
 
 
 def read_crops(project: Any, rows: Iterable[Mapping[str, Any]], *, context: bool = True,

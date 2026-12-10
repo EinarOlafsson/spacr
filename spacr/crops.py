@@ -4876,9 +4876,12 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
 
     Which cells: owned, whole cells whose link (``ops_merge``) the crop
     options choose, plus the ``ops_crop_control_fraction`` sample (see
-    :func:`spacr.ops_engine._ph_crops`). Which pixels: the ``ops_crop_size``
-    square centred on the cell, or with ``crop_margin_px`` the bounding box
-    plus that margin. With ``save_png`` on, the crops are written to the
+    :func:`spacr.ops_engine._ph_crops`). Which pixels: the cell's bounding
+    box plus ``crop_margin_px`` (default 0), at its own size; the fixed
+    ``ops_crop_size`` window centred on the cell only when ``ops_crop_size``
+    is set and ``crop_margin_px`` is empty (an opt-in; settings stamped
+    before schema 1163 keep their 96-pixel window). Each crop row records
+    its ``geometry``. With ``save_png`` on, the crops are written to the
     pools of ``<ops_merged_root>/crops``; with it off (the OPS default)
     only the rows are written and each crop is cut when read
     (:func:`spacr.crop_store.read_crops`). A well already cut with the same
@@ -4904,10 +4907,13 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         ``owned_cells`` and the left-out counts are those of the fields cut.
     :param channels: the crop channels (``ops_crop_channels``), names or a
         comma-separated string; None keeps the setting.
-    :param crop_size: the side of the square crop (``ops_crop_size``); None keeps the setting.
-    :param margin: cut the bounding box plus this margin (``crop_margin_px``)
-        instead of the square; None keeps the setting.
-    :param masks: store each crop's mask (``ops_crop_masks``); None keeps the setting.
+    :param crop_size: cut a fixed square window of this side instead of the
+        bounding box (``ops_crop_size``, an opt-in); given without ``margin``
+        it also clears ``crop_margin_px``. None keeps the setting.
+    :param margin: cut the bounding box plus this margin (``crop_margin_px``);
+        it wins over a window. None keeps the setting.
+    :param masks: store each crop's mask (``ops_crop_masks``, on by default);
+        None keeps the setting.
     :param save: write the crop pixels (``save_png``); False writes only the
         rows, cut on read; None keeps the setting.
     :param out: the crop root (``ops_merged_root``); None keeps the setting,
@@ -4963,6 +4969,8 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
     for name, value in given.items():
         if value is not None:
             settings[PROJECT_CROP_SETTINGS[name]] = value
+    if crop_size is not None and margin is None:
+        settings["crop_margin_px"] = None
     source_root = settings.get("genotype_source")
     plate = str(plate or settings.get("plate") or (
         os.path.basename(os.path.normpath(str(source_root))) if source_root else ""))
@@ -4982,15 +4990,19 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
             "ops_crop_channels names {absent}, which ops_ph_channels "
             "{channels} does not hold", absent=absent,
             channels=list(channels)))
-    size = int(oe._setting_number(settings.get("ops_crop_size"), "ops_crop_size", 96))
+    size = settings.get("ops_crop_size")
+    size = None if size in (None, "") else int(oe._setting_number(size, "ops_crop_size", 96))
+    if size is not None and size <= 0:
+        raise ValueError(tr("ops_crop_size must be above 0 or empty; got {value}",
+                            value=size))
     cap = int(oe._setting_number(settings.get("ops_max_files_per_folder"),
                                  "ops_max_files_per_folder", 10000))
     fraction = float(oe._setting_number(settings.get("ops_crop_control_fraction"),
                                         "ops_crop_control_fraction", 0.01))
-    with_masks = bool(settings.get("ops_crop_masks", False))
+    with_masks = bool(settings.get("ops_crop_masks", True))
     margin = settings.get("crop_margin_px")
     if margin in (None, ""):
-        margin = None
+        margin = None if size is not None else 0
     else:
         margin = int(oe._setting_number(margin, "crop_margin_px", 0))
         if margin < 0:
@@ -5262,11 +5274,16 @@ def build_crops_parser():
     parser.add_argument("--channels", default=None,
                         help="Crop channels, comma separated (default: the run setting).")
     parser.add_argument("--crop-size", type=int, default=None,
-                        help="Side of the square crop in pixels (default: the run setting).")
+                        help="Opt in to a fixed square window of this side in pixels, "
+                             "centred on the cell, instead of the bounding box; recorded "
+                             "on each crop row (default: the run setting; a run since "
+                             "schema 1163 saves the bounding box).")
     parser.add_argument("--margin", type=int, default=None,
-                        help="Cut the bounding box plus this margin instead of the square.")
+                        help="Pixels kept around each cell's bounding box (default: the "
+                             "run setting, 0 since schema 1163); wins over --crop-size.")
     parser.add_argument("--masks", action="store_true", default=None,
-                        help="Store each crop's mask.")
+                        help="Store each crop's mask (default: the run setting, on "
+                             "since schema 1163).")
     pixels = parser.add_mutually_exclusive_group()
     pixels.add_argument("--save", dest="save", action="store_true", default=None,
                         help="Write the crop pixels (save_png on).")

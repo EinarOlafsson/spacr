@@ -10423,7 +10423,7 @@ Read by ``_resolve_crop_intensity``, ``_legacy_png_contract``, ``get_measure_cro
 crop_margin_px
 --------------
 
-(int or None) - Pixels kept around each object's bounding box in OME-Zarr crops, clipped at the image edge. Default 0. In OPS, a number cuts each ph_crops crop the same way, the cell's bounding box plus this margin, and ops_crop_size is then not used; empty (the OPS default) keeps the fixed ops_crop_size square centred on the cell. Alpha.
+(int or None) - Pixels kept around each object's bounding box in saved crops, clipped at the image edge. Default 0: the crop is the object's bounding box at its own size. In OPS, a number cuts each ph_crops crop the same way, and ops_crop_size is then not used; empty with ops_crop_size set cuts the fixed ops_crop_size window instead (an opt-in, recorded on each crop row). OPS settings saved before schema 1163 keep empty and their 96-pixel windows. Alpha.
 
 | ``_measure_crop_queued``
 |     ``_measure_crop_core``
@@ -10770,7 +10770,7 @@ Read by ``run_embedding_profiles``.
 crop_zero_outside
 -----------------
 
-(bool) - Store OME-Zarr crops with every pixel outside the object set to 0. Off by default: the pixels around the object are kept, and a reader can still hide them with the stored mask. In OPS it applies to the bounding-box crops that crop_margin_px selects; the fixed ops_crop_size square always has 0 outside the cell. Alpha.
+(bool) - Store OME-Zarr crops with every pixel outside the object set to 0. Off by default: the pixels around the object are kept, and a reader can still hide them with the stored mask. In OPS it applies to the bounding-box crops (the default); the fixed ops_crop_size window, an opt-in, always has 0 outside the cell. Alpha.
 
 | :py:func:`~spacr.crop_store.record_measure_crops`
 |     :py:func:`~spacr.crop_store.record_measure_field_crops` **-- reads it**

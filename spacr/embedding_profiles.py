@@ -461,9 +461,11 @@ class ShardCrops:
         pairs = crop_store.read_crops(self.project, chosen)
         if not pairs:
             return np.zeros((0,) + self.shape[1:], np.float32)
-        values = np.stack([p.transpose(1, 2, 0) for p, _ in pairs]).astype(np.float32)
+        values = crop_store.stack_crops([p.transpose(1, 2, 0) for p, _ in pairs],
+                                        reader="embedding_profiles").astype(np.float32)
         if self.masked:
-            values *= np.stack([m & 1 for _, m in pairs])[..., None]
+            values *= crop_store.stack_crops([m & 1 for _, m in pairs],
+                                             reader="embedding_profiles")[..., None]
         return values
 
     def close(self) -> None:

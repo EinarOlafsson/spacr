@@ -91,12 +91,15 @@ def test_the_pool_records_the_cut_box(tmp_path, monkeypatch):
             int(row["bbox_x1"]), int(row["margin_px"])) == (8, 18, 18, 30, 2)
 
 
-def test_ops_defaults_keep_the_fixed_square():
-    """The OPS default is no margin, so existing runs cut what they cut before."""
+def test_ops_defaults_cut_the_bounding_box():
+    """Since schema 1163 the OPS default is the bounding box (margin 0); files stamped before keep the square."""
     from spacr.ops_settings import OPS_DEFAULTS
+    from spacr.settings import DEFAULT_CHANGES
 
-    assert OPS_DEFAULTS["crop_margin_px"] is None
+    assert OPS_DEFAULTS["crop_margin_px"] == 0 and OPS_DEFAULTS["ops_crop_size"] is None
     assert OPS_DEFAULTS["crop_zero_outside"] is False
+    assert DEFAULT_CHANGES[1163]["crop_margin_px"] is None
+    assert DEFAULT_CHANGES[1163]["ops_crop_size"] == 96
 
 
 def test_a_negative_margin_is_refused(tmp_path):
