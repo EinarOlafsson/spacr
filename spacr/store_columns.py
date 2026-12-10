@@ -215,6 +215,7 @@ STORE_WRITERS: Dict[str, Tuple[str, ...]] = {
     "spacr.crop_store:_write_crop_index": ("crop_index",),
     "spacr.crop_store:_store_set_rows": ("crop_sets",),
     "spacr.deep_spacr:register_model_card": ("register",),
+    "spacr.embedder:write_embedding_table": ("*",),
     "spacr.embedding_profiles:embed_crop_shard": ("embedding",),
     "spacr.measure:_add_original_filename_columns_store": ("register",),
     "spacr.measure:_write_measure_store": ("*",),

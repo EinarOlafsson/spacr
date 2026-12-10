@@ -121,7 +121,7 @@ PER_FEATURE_AGGREGATION_RULES: Tuple[Tuple[str, str], ...] = (
     (r"(^|_)(fraction|frac_at_d_\d+|frac_high\d+|frac_low\d+|"
      r"percent_touching)(_|$)", MEAN),
     (r"(^|_)is_[a-z0-9_]+$|^(mitotic|touches_field_edge|owned|enclosed|"
-     r"infected|monolayer_ok)$", MEAN),
+     r"infected|monolayer_ok)$|(^|_)weighted_hu_degenerate$", MEAN),
     (r"^n_[a-z]+$", SUM),
     (r"(^|_)(neighbors_within_\d+|touching_neighbors)$", MEAN),
     (r"(^|_)(haralick|pftas|lbp|gabor|granularity|homogeneity|blur|"
@@ -431,7 +431,7 @@ SUMMARY_AGGREGATION_RULES: Tuple[Tuple[str, str, str], ...] = (
      "but average to 0. The axial circular mean does not, and the coherence "
      "says whether the cells share a direction at all."),
     (r"(^|_)is_[a-z0-9_]+$|(^|_)(mitotic|mitotic_noflat|touches_field_edge|"
-     r"owned|enclosed|infected|monolayer_ok)$", "fraction",
+     r"owned|enclosed|infected|monolayer_ok|weighted_hu_degenerate)$", "fraction",
      "A yes/no flag: its mean is the share of cells with it, where a median "
      "gives only 0 or 1."),
     (r"(^|_)(neighbors_within_\d+|neighbours_within_\d+|touching_neighbors|"
