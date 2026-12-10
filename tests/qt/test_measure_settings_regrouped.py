@@ -65,7 +65,7 @@ def test_features_keeps_its_rows_and_nests_the_assays(qtbot):
 def test_postprocessing_nests_runtime_and_profiling(qtbot):
     assert _children(_tree(qtbot)["Postprocessing"]) == [
         "Runtime & Reliability", "GPU Memory α", "Profiling α",
-        "Measurement Backend α"]
+        "Per-cell embedding α", "Measurement Backend α"]
 
 
 def test_other_modules_keep_their_own_groups(qtbot):

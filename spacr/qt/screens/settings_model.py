@@ -2373,7 +2373,7 @@ _APP_CATEGORY_PARENTS["ops"] = {
         "Nucleus pairing α", "Phenotype acquisitions",
         "Feature families", "Cytoskeleton measurements", "Flat-field correction", "Flat-field map fit",
         "Flat-field validation", "Merged images & tables",
-        "Single-cell crops")},
+        "Single-cell crops", "Per-cell embedding α")},
     **{title: "OPS merge" for title in (
         "Field alignment", "Cell ownership", "Yield report")},
     **{title: "OPS aggregate" for title in (
