@@ -1,0 +1,198 @@
+================================================================================
+ONE EMBEDDING MODULE: FOUR EMBEDDERS, ONE PATH, ONE STORE TABLE EACH
+================================================================================
+
+Lifecycle: new
+Status:    step 1 built (2026-12-10 on branch ws-1204a, WS; not pushed). Steps 2-5 open.
+Requested: 2026-12-10 (P1), design approved by master; paper item 1167f is blocked on
+           the DINOv3 loader.
+Owner:     WS "spacr work"
+
+Abbreviations: OPS = optical pooled screen; ViT = vision transformer; PT =
+self-supervised pretraining on the plate crops, no labels; V1 = fine-tune on gene
+labels; U-eval = scoring on genes the fine-tune never saw; S = profile from measured
+spaCR features; E = profile from the embedding; S+E = both fused; HF = Hugging Face;
+NC = non-commercial; sha = SHA-256 digest of a weights file.
+
+WANTED (design note /media/carruthers/mnt2/spacr/evidence/1204_design_note.md)
+A thin public module spacr/embedder.py over the existing embedding path:
+  - EMBEDDERS = spacrem, subcell, cell_dino, dinov3; an EmbedderChoice (name, variant,
+    weights, weights_sha256, channels/stains in model order, precision, batch size,
+    device) mapped onto the EmbeddingSpec of an existing loader;
+  - embed_project / train_spacrem (PT, PT+V1) / scope_ready / evaluate_s_plus_e;
+  - one store table per embedder (embedding_spacrem, embedding_subcell,
+    embedding_cell_dino, embedding_dinov3), keyed plate, well, site, label,
+    object_key, crop_key, columns emb_0000..., with a run record (weights sha and
+    source, licence, recipe, scope and members, training run, channel scale,
+    stains, precision, spaCR version and commit, incomplete plates); a rerun with
+    another fingerprint or sha is refused, never mixed;
+  - weights per licence: spaCRem stock auto-download sha-pinned (host undecided);
+    spaCRem trained from <project>/models/spacrem/; SubCell (MIT) sha-pinned
+    download; DINOv3 (DINOv3 License) via the ungated timm/ HF copies after a
+    one-time notice; Cell-DINO (FAIR NC research licence) local path + sha only,
+    never downloaded, never mirrored;
+  - ALPHA_FEATURES[1204], hidden until Preferences -> Show alpha features;
+    promotion when 1167f Stage B shows S+E > S.
+
+MASTER DECISIONS 2026-12-10 (override the note where they differ)
+  - Step 1 includes the DINOv3 loader. No new transformers: the weights go into
+    timm vit_*_patch16_dinov3 (timm 1.0.30), no environment change. Ungated
+    timm/vit_*_patch16_dinov3.lvd1689m copies; a one-time licence notice whose text is
+    in the module (the Agreement copy goes with the weights; publications acknowledge
+    DINOv3). Facebook HF safetensors mapped onto timm when that is what is at hand.
+    The weights' sha in provenance. Default variant ViT-B/16.
+  - Verify against the 2026-11-24 reference DINOv3 embeddings (cosine 1.0 within float
+    tolerance) on Home with a reusable script; locally, prove the timm path equals the
+    transformers DINOv3 implementation if that needs no env change.
+  - Store float32 by default (open question 4 answered).
+  - Step 1 scope: module shell, choice -> spec for spacrem (stock), subcell, cell_dino,
+    dinov3; DINOv3 loader; SubCell pins reused; Cell-DINO by user path + sha only; the
+    store-table writer with its provenance record; ALPHA_FEATURES[1204]. Reuse the
+    1186 fast path, embed_array, the 1194 channel-ViT loader and the 560 loaders; no
+    second embedding implementation.
+  - Steps 2-5 are separate tasks: (2) store-table adapter for profile_from_embedding,
+    evaluate_s_plus_e, OPS and Measure settings calling embed_project; (3)
+    train_spacrem PT; (4) V1 with gene folds and cross-fitted embedding; (5) collapse
+    embed_store / embed_crop_shard / the OPS embedding:<folder> route and the two DINO
+    pretrainers into thin wrappers.
+
+STEP 1 BUILT (2026-12-10, WS, branch ws-1204a)
+--------------------------------------------------------------------------------
+spacr/embedder.py (new, public):
+  EMBEDDERS; EmbedderError (an EmbeddingError); EmbedderChoice(name, variant, weights,
+  weights_sha256, channels, stains, channel_scale, channel_policy, precision,
+  batch_size, device, options); embedder_spec(choice, project=None) -> EmbeddingSpec;
+  DINOV3_VARIANTS / DINOV3_DEFAULT_VARIANT ("vitb16") / DINOV3_LICENCE_NOTICE;
+  SUBCELL_VARIANTS; CELL_DINO_REQUEST_URL; SPACREM_VARIANTS; embedding_table(name);
+  weights_record; provenance_record; write_embedding_table(project, choice, result,
+  keys, recipe=, scope=, members=, training_run_id=, incomplete_plates=, loaded=);
+  read_embedding_record; compare_embeddings; agreement_report; verify_embeddings;
+  EMBEDDER_SETTINGS; choice_from_settings.
+
+Mapping (nothing loaded or downloaded by the mapping):
+  dinov3     -> "dinov3:<variant>#pool=cls|patch_mean&size=224&sha256=<pinned>"
+                [&path=<local file>&sha256=<its digest>], per-channel policy by default
+                (each stain alone as a grey 3-plane image, vectors joined in channel
+                order), crops / channel_scale clipped to [0, 1]. Every value of the
+                string is in the spec fingerprint.
+  subcell    -> the existing backbones: dna_protein -> subcell (DNA, protein),
+                rybg -> subcell_rybg (4, raw), rbg -> subcell_rbg and ybg ->
+                subcell_ybg (2 references + >=1 protein, raw); projection policy;
+                exact channel counts; a local copy only for rbg/ybg (the 560 loader
+                reads checkpoint_path only there). Pins: the existing _SUBCELL_WEIGHTS
+                (2 of 8 pinned; the 6 others still unpinned, recorded as the choice's
+                digest or None).
+  cell_dino  -> backbone cell_dino with the factory, the local path and its sha; no
+                path or no sha refuses with the request URL
+                https://ai.meta.com/resources/models-and-libraries/cell-dino-downloads/
+                before anything is loaded; the 560 _cell_dino_spec check runs at
+                mapping time.
+  spacrem    -> "spacr_channel_vit_enc:<path>#sha256=<hex>[&1194 keys]" (the 1194
+                loader), projection policy, normalize=False; a trained file given
+                relative resolves under <project>/models/spacrem/. Stock weights are
+                not published (SPACREM_STOCK empty, open question 1): stock needs a
+                local file + sha until then.
+
+DINOv3 loader (spacr/embedder.py _dinov3_encoder, reached ONLY through
+spacr.embeddings._backbone_encoder -> _loaded_encoder; new prefix
+spacr.embeddings._DINOV3_PREFIX = "dinov3:", excluded from _is_timm_backbone):
+  - weights: hf_hub_download("timm/<model>", "model.safetensors", revision=<pinned
+    commit>) plus LICENSE.md (the Agreement) into the HF cache; SHA-256 checked against
+    the pin; a mismatch refuses. Or a local file (path + sha required): a timm file,
+    a Meta original checkpoint (timm's eva checkpoint_filter_fn renames it) or a
+    facebook/dinov3-* transformers file (spaCR's key map _dinov3_hf_state: q/k/v ->
+    qkv, o_proj -> proj, layer_scale -> gamma, up/down(/gate) -> fc1/fc2(/fc1_g);
+    q/v biases must be zero unless the timm model has them). Strict load.
+  - model: timm.create_model("vit_*_patch16_dinov3", pretrained=False, num_classes=0,
+    global_pool="token" (CLS, upstream) or "avg" (patch mean, registers excluded)).
+  - input: [0, 1] planes, resized to 224 (bilinear, antialiased when shrinking, as the
+    official DINOv3ViTImageProcessorFast), ImageNet mean/std; forward through
+    _encode_batches (1186), float32 unless the spec asks otherwise.
+  - pins (from the Hub file metadata 2026-12-10; ViT-B downloaded and hashed):
+      vitb16  timm/vit_base_patch16_dinov3.lvd1689m @ c6a5fb7d12bb...
+              model.safetensors 342,579,728 B sha256
+              1f9ed8a2378d65e24bb710ba522ac9fa7be4e036d7aefb4384ce022833926332
+              LICENSE.md sha256 25d122eb8f5b880fd23c736fb6ea8018ee45c12237e00b8a86d14c653904999e
+      vits16  2a1ec16ae28ffa07bc0ead0241ee7df9fc26451fe6f9f839b7b3afa0a906b040
+      vits16plus 423e7b4b1103de4100a5c19a436cc00f1a994d82835ed51623b209ccfd1e9615
+      vitl16  45172f209c9583c40538afc26b60a07033e6fcc2e8c30228338e6b2e932e7941
+      vithplus16 0d54131c846c91a78ec7641482f32e45b27cb4895f83653c038f305f18c7e61c
+  - licence notice: DINOV3_LICENCE_NOTICE (module text, not a comment), logged the
+    first time on a machine; the time is kept in <spaCR model cache>/dinov3/
+    licence_notice.json and goes into every record (licence, LICENSE.md path and sha,
+    licence_notice_shown_at). The notice names the Agreement copy beside the weights,
+    the duty to pass it on with the weights or derivatives, and the duty to acknowledge
+    DINOv3 in publications (Simeoni et al. 2025, arXiv:2508.10104). No refusal without
+    acceptance (master asked for a notice).
+
+Store writer write_embedding_table: table embedding_<embedder>, one part per well
+(store.write_table, run_id stamped), keys plate, well + those of KEY_COLUMNS the caller
+has, emb_0000... float32; store.register with run={"run_id", "settings": record}
+(spacr_runs row, code_sha from the store's own stamp); the record also in
+<store>/embeddings/embedding_<embedder>.json with the wells written. Same fingerprint,
+weights sha, recipe, training run and dtype resume (a well written again is replaced);
+any difference refuses. Record fields: item, embedder, variant, backbone, fingerprint,
+channel_policy, channels, stains, normalize, channel_scale, precision, dtype, dims,
+per_channel_dims, columns_source, recipe (stock | PT | PT+V1), scope (plate | well |
+experiment), members, training_run_id, incomplete_plates, spacr_version,
+spacr_commit (full hash, +dirty), written_at, weights_sha256, weights_source, licence,
+revision, and the DINOv3 licence fields.
+
+ALPHA_FEATURES[1204] settings: embedder, embedder_variant, embedder_weights,
+embedder_weights_sha256, embedder_channels, embedder_stains, embedder_precision,
+embedder_batch_size (= EMBEDDER_SETTINGS; choice_from_settings maps them). They are not
+on a form yet: step 2 puts them on OPS and Measure.
+
+One implementation: no new _backbone_encoder caller and no batch loop (the
+crop_embedding_forward registry is unchanged); the row-cosine comparison of
+tools/compare_embeddings_1194.py moved into spacr.embedder.compare_embeddings /
+agreement_report and the 1194 tool now calls them (same output, plus the mean cosine).
+
+LOCAL EQUIVALENCE (timm path vs the transformers DINOv3 implementation)
+Environment finding: the WS spacr env already has transformers 4.57.6 (installed
+2026-09-18, not 4.48.3), whose DINOv3ViTModel imports; so no venv was needed. The
+venv /media/carruthers/mnt2/spacr/venv_dinov3 was created as instructed but pip
+installed nothing into it (requirement already satisfied); it holds only pip. No conda
+env was changed. Script and result:
+/media/carruthers/mnt2/spacr/evidence/1204_dinov3_equivalence/{equivalence.py,result.json}.
+48 random 96x96 two-channel crops, per-channel scale = 99th percentile; reference =
+official AutoImageProcessor (resize 224, ImageNet norm, do_rescale=False) + DINOv3ViTModel
+from facebook/dinov3-vitb16-pretrain-lvd1689m (pooler_output = CLS; patch mean =
+last_hidden_state[:, 5:].mean); ours = embed_array through embedder_spec, CPU float32:
+  CLS        timm hub weights           cosine min 0.99999999999716, mean 0.99999999999895, max |diff| 9.4e-06
+  CLS        facebook file, key-mapped  identical to the line above
+  patch mean timm hub weights           cosine min 0.99999999999788, mean 0.99999999999963, max |diff| 4.6e-06
+  patch mean facebook file, key-mapped  identical to the line above
+facebook model.safetensors sha256 9a21ac3df0c63839d62612dda6f454d816c25611cc7a52966ed5a5a94921dc8b.
+
+HOME VERIFICATION (against the 2026-11-24 reference DINOv3 embeddings, item 1167f)
+Run in a spaCR checkout at this commit, with the crops the reference was made from in
+the reference's row order (n, h, w, c raw) and the per-channel scale that run used:
+  python tools/verify_dinov3_embeddings.py crops.npy ref_dinov3_vitb16_cls.npy \
+      --channels 0,1,2,3 --scale <s0>,<s1>,<s2>,<s3> --variant vitb16 --pool cls \
+      --device cuda --batch-size 256 --out ours_dinov3_vitb16_cls.npy
+PASS (exit 0) = every row cosine >= 0.9999; the lines give cosine min/mean/median and
+max |diff| (add --max-abs 1e-3 to judge it too). The patch-mean reference: --pool
+patch_mean; ViT-S/L: --variant vits16 / vitl16 (L downloads 1.2 GB). If the reference
+encoded a 3-channel image in one pass: --policy project. Python:
+spacr.embedder.verify_embeddings(crops, reference, EmbedderChoice("dinov3", ...)).
+
+TESTS tests/test_embedder_1204.py (56, functional): mapping per embedder and every
+refusal; Cell-DINO refuses without path and sha and never calls hf_hub_download /
+torch.hub; dispatch of the dinov3 prefix; offline loader on a random ViT-S/16 saved as
+timm safetensors, transformers safetensors (key map) and .pth, equal to the model's
+own CLS output; wrong sha / missing file / non-zero bias / wrong variant refused;
+notice once per machine and when the marker cannot be written; the real pinned
+ViT-B/16 on CPU (network marker; ran here, not skipped); the store writer (float32
+per well, spacr_runs row, record JSON, resume, refusal of another fingerprint or
+recipe, bad keys/recipe/scope); the alpha gate; verify_embeddings and both tools on
+synthetic data. spacr/embedder.py coverage 99.05 % (tests/test_embedder_1204.py alone).
+Coverage ratchet: 764 -> 765 shipped files (tests/test_module_coverage_ratchet.py,
+dated); the workflow needs --expected-file-count 765 (not edited here).
+
+OPEN
+  - Home: run the verification above against the 2026-11-24 references.
+  - Workflow: --expected-file-count 764 -> 765 in .github/workflows/tests.yml.
+  - Steps 2-5 (above). Open questions 1, 2, 3, 5, 6 of the design note stand;
+    4 answered (float32); 7 answered for the default (ViT-B/16, per channel).
+  - 6 SubCell files still unpinned (needs ~2 GB of downloads; not done on the shared box).

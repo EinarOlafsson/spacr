@@ -2032,6 +2032,7 @@ def _timm_input(spec: EmbeddingSpec, timm: Any, model: Any,
 def _is_timm_backbone(backbone: str) -> bool:
     """Whether ``backbone`` is loaded through timm rather than another loader."""
     return not (backbone.startswith(_CHECKPOINT_PREFIXES)
+                or backbone.startswith(_DINOV3_PREFIX)
                 or backbone in _FOUNDATION_MODELS
                 or backbone in _SUBCELL_VARIANTS)
 
@@ -2141,7 +2142,11 @@ def _foundation_names() -> Tuple[str, ...]:
 def _backbone_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.ndarray]:
     """The encoder ``spec.backbone`` names: a DINO checkpoint, a spaCR
     channel-ViT checkpoint (item 1193), a SpacrChannelViT encoder checkpoint
-    (item 1194), a foundation model or a timm backbone."""
+    (item 1194), a DINOv3 ViT (item 1204), a foundation model or a timm backbone."""
+    if spec.backbone.startswith(_DINOV3_PREFIX):
+        from .embedder import _dinov3_encoder
+
+        return _dinov3_encoder(spec)
     if spec.backbone.startswith(_DINO_PREFIX):
         return _dino_encoder(spec)
     if spec.backbone.startswith(_SPACR_VIT_PREFIX):
@@ -2724,6 +2729,10 @@ _SPACR_VIT_PREFIX = "spacr_vit:"
 #: encoder ``encoder.pt`` -- read with its own transform (item 1194, :func:`_channel_vit_enc_encoder`):
 #: ``"spacr_channel_vit_enc:" + path + "#sha256=<hex>&..."``.
 _CHANNEL_VIT_ENC_PREFIX = "spacr_channel_vit_enc:"
+
+#: Backbone prefix of a DINOv3 ViT loaded into timm (item 1204, :func:`spacr.embedder._dinov3_encoder`):
+#: ``"dinov3:" + variant + "#pool=...&size=...&sha256=<hex>[&path=<file>]"``.
+_DINOV3_PREFIX = "dinov3:"
 
 #: The backbone prefixes that name a checkpoint file; :func:`_loaded_encoder` keys them by the file's stamp.
 _CHECKPOINT_PREFIXES = (_DINO_PREFIX, _SPACR_VIT_PREFIX, _CHANNEL_VIT_ENC_PREFIX)

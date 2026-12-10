@@ -48,7 +48,7 @@ embedding path through the ``spacr_channel_vit_enc:`` prefix with sha256 pins.
    (about 0 for a float32 reference). Expected output on a pass::
 
        rows 20480, dims 768
-       cosine: min 0.99999994 median 1.00000000 rows below 0.9999: 0
+       cosine: min 0.99999994 mean 1.00000000 median 1.00000000 rows below 0.9999: 0
        max |diff|: 1.2e-06 (row 1234, dim 56); mean |diff| 1.1e-07
        PASS: every row cosine >= 0.9999 and max |diff| <= 0.0001
 
@@ -67,6 +67,8 @@ def compare(ref: np.ndarray, ours: np.ndarray, *, min_cosine: float = 0.9999,
             max_abs: float = 1e-4) -> Dict[str, object]:
     """Per-row cosine and absolute differences of two ``(n, d)`` matrices.
 
+    The one implementation is :func:`spacr.embedder.compare_embeddings` (item 1204).
+
     :param ref: the reference embeddings.
     :param ours: spaCR's embeddings of the same crops, in the same order.
     :param min_cosine: the smallest per-row cosine that passes.
@@ -75,44 +77,16 @@ def compare(ref: np.ndarray, ours: np.ndarray, *, min_cosine: float = 0.9999,
         (row, dim), ``mean_abs``, ``below`` (rows under ``min_cosine``) and ``passed``.
     :raises ValueError: when the shapes differ or a matrix is not 2-D.
     """
-    ref = np.asarray(ref, dtype=np.float64)
-    ours = np.asarray(ours, dtype=np.float64)
-    if ref.ndim != 2 or ref.shape != ours.shape:
-        raise ValueError(f"shapes differ or are not (n, d): ref {ref.shape}, ours {ours.shape}")
-    norms = np.linalg.norm(ref, axis=1) * np.linalg.norm(ours, axis=1)
-    dots = np.einsum("ij,ij->i", ref, ours)
-    cosine = np.where(norms > 0, dots / np.where(norms > 0, norms, 1.0),
-                      np.where(np.all(ref == ours, axis=1), 1.0, 0.0))
-    diff = np.abs(ref - ours)
-    flat = int(np.argmax(diff)) if diff.size else 0
-    worst = float(diff.max()) if diff.size else 0.0
-    below = np.flatnonzero(~(cosine >= min_cosine))
-    return {"rows": ref.shape[0], "dims": ref.shape[1], "cosine": cosine,
-            "max_abs": worst, "argmax": divmod(flat, max(ref.shape[1], 1)),
-            "mean_abs": float(diff.mean()) if diff.size else 0.0,
-            "below": below, "min_cosine": min_cosine, "max_abs_limit": max_abs,
-            "passed": bool(below.size == 0 and worst <= max_abs and np.isfinite(worst))}
+    from spacr.embedder import compare_embeddings
+
+    return compare_embeddings(ref, ours, min_cosine=min_cosine, max_abs=max_abs)
 
 
 def report(found: Dict[str, object]) -> List[str]:
     """The printed lines for one :func:`compare` result, the pass/fail line last."""
-    cosine = found["cosine"]
-    below = found["below"]
-    row, dim = found["argmax"]
-    lines = [f"rows {found['rows']}, dims {found['dims']}",
-             f"cosine: min {np.min(cosine):.8f} median {np.median(cosine):.8f} "
-             f"rows below {found['min_cosine']}: {below.size}",
-             f"max |diff|: {found['max_abs']:.2g} (row {row}, dim {dim}); "
-             f"mean |diff| {found['mean_abs']:.2g}"]
-    if found["passed"]:
-        lines.append(f"PASS: every row cosine >= {found['min_cosine']} and max |diff| <= "
-                     f"{found['max_abs_limit']}")
-    else:
-        order = below[np.argsort(cosine[below])][:10]
-        lines.append(f"FAIL: {below.size} rows with cosine < {found['min_cosine']} "
-                     f"(worst rows {order.tolist()}); max |diff| {found['max_abs']:.2g} "
-                     f"(limit {found['max_abs_limit']})")
-    return lines
+    from spacr.embedder import agreement_report
+
+    return agreement_report(found)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
