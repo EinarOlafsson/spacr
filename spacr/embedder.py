@@ -53,7 +53,6 @@ __all__ = [
     "embedding_table", "weights_record", "provenance_record",
     "write_embedding_table", "read_embedding_record",
     "compare_embeddings", "agreement_report", "verify_embeddings",
-    "EMBEDDER_SETTINGS", "choice_from_settings",
 ]
 
 LOG = logging.getLogger("spacr.embedder")
@@ -1016,52 +1015,3 @@ def verify_embeddings(crops: Any, reference: Any, choice: Optional[EmbedderChoic
     found.update(values=result.values, fingerprint=result.spec.fingerprint(),
                  channel_scale=result.spec.channel_scale, lines=agreement_report(found))
     return found
-
-
-#: The embedder settings OPS and Measure will offer (alpha, item 1204), with
-#: their defaults; ``embedder`` empty means no embedding.
-EMBEDDER_SETTINGS: Dict[str, Any] = {
-    "embedder": "",
-    "embedder_variant": "",
-    "embedder_weights": "",
-    "embedder_weights_sha256": "",
-    "embedder_channels": "",
-    "embedder_stains": "",
-    "embedder_precision": "float32",
-    "embedder_batch_size": 64,
-}
-
-
-def _listed(value: Any) -> List[str]:
-    """Items of a comma-separated string or a sequence, blanks dropped."""
-    if value is None:
-        return []
-    if isinstance(value, str):
-        return [part.strip() for part in value.split(",") if part.strip()]
-    return [str(part).strip() for part in value if str(part).strip()]
-
-
-def choice_from_settings(settings: Mapping[str, Any]) -> Optional[EmbedderChoice]:
-    """The embedder choice the ``embedder*`` settings describe, or ``None`` when off.
-
-    :param settings: a settings mapping; missing keys take
-        :data:`EMBEDDER_SETTINGS`.
-    :returns: the choice, or ``None`` when ``embedder`` is empty.
-    :raises spacr.embedder.EmbedderError: when the settings name an unknown
-        embedder or invalid channels.
-    """
-    merged = {**EMBEDDER_SETTINGS, **dict(settings or {})}
-    name = str(merged["embedder"] or "").strip()
-    if not name:
-        return None
-    try:
-        channels = tuple(int(c) for c in _listed(merged["embedder_channels"]))
-    except ValueError as error:
-        raise EmbedderError("embedder_channels must be crop channel indices") from error
-    return EmbedderChoice(
-        name=name, variant=str(merged["embedder_variant"] or "").strip() or None,
-        weights=str(merged["embedder_weights"] or "").strip() or None,
-        weights_sha256=str(merged["embedder_weights_sha256"] or "").strip() or None,
-        channels=channels, stains=tuple(_listed(merged["embedder_stains"])),
-        precision=str(merged["embedder_precision"] or "float32"),
-        batch_size=int(merged["embedder_batch_size"] or 64))

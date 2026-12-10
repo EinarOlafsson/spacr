@@ -9757,11 +9757,6 @@ ALPHA_KINDS = ('settings', 'choices', 'widgets', 'apps', 'models',
 
 
 ALPHA_FEATURES = {
-    1204: {
-        'settings': ('embedder', 'embedder_variant', 'embedder_weights',
-                     'embedder_weights_sha256', 'embedder_channels', 'embedder_stains',
-                     'embedder_precision', 'embedder_batch_size'),
-    },
     1181: {
         'settings': ('ops_rescue_bias_threshold', 'ops_profile_include_biased_rescues'),
     },

@@ -138,10 +138,14 @@ experiment), members, training_run_id, incomplete_plates, spacr_version,
 spacr_commit (full hash, +dirty), written_at, weights_sha256, weights_source, licence,
 revision, and the DINOv3 licence fields.
 
-ALPHA_FEATURES[1204] settings: embedder, embedder_variant, embedder_weights,
-embedder_weights_sha256, embedder_channels, embedder_stains, embedder_precision,
-embedder_batch_size (= EMBEDDER_SETTINGS; choice_from_settings maps them). They are not
-on a form yet: step 2 puts them on OPS and Measure.
+ALPHA_FEATURES: nothing registered in step 1 (coordinator 2026-12-10, option a). The
+alpha gate requires every registered setting to be declared (expected_types, defaults,
+category, tooltip) and shown on a settings screen, and step 1 has no form; an entry
+that names nothing is refused. Step 2 adds the embedder settings (embedder,
+embedder_variant, embedder_weights, embedder_weights_sha256, embedder_channels,
+embedder_stains, embedder_precision, embedder_batch_size) to OPS and Measure and
+registers them as ALPHA_FEATURES[1204] in the same commit. The first step-1 commit
+registered them without a form and was rebuilt before landing.
 
 One implementation: no new _backbone_encoder caller and no batch loop (the
 crop_embedding_forward registry is unchanged); the row-cosine comparison of
@@ -185,7 +189,7 @@ own CLS output; wrong sha / missing file / non-zero bias / wrong variant refused
 notice once per machine and when the marker cannot be written; the real pinned
 ViT-B/16 on CPU (network marker; ran here, not skipped); the store writer (float32
 per well, spacr_runs row, record JSON, resume, refusal of another fingerprint or
-recipe, bad keys/recipe/scope); the alpha gate; verify_embeddings and both tools on
+recipe, bad keys/recipe/scope); no alpha setting registered before its form; verify_embeddings and both tools on
 synthetic data. spacr/embedder.py coverage 99.05 % (tests/test_embedder_1204.py alone).
 Coverage ratchet: 764 -> 765 shipped files (tests/test_module_coverage_ratchet.py,
 dated); the workflow needs --expected-file-count 765 (not edited here).
@@ -193,6 +197,7 @@ dated); the workflow needs --expected-file-count 765 (not edited here).
 OPEN
   - Home: run the verification above against the 2026-11-24 references.
   - Workflow: --expected-file-count 764 -> 765 in .github/workflows/tests.yml.
+  - Step 2 also brings ALPHA_FEATURES[1204] with the settings and their form.
   - Steps 2-5 (above). Open questions 1, 2, 3, 5, 6 of the design note stand;
     4 answered (float32); 7 answered for the default (ViT-B/16, per channel).
   - 6 SubCell files still unpinned (needs ~2 GB of downloads; not done on the shared box).

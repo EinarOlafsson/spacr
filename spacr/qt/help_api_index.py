@@ -1771,7 +1771,6 @@ API_ENTRIES = (
     ('spacr.embedder.EmbedderChoice.option_map', 'The options as a dict.'),
     ('spacr.embedder.EmbedderError', 'Raised when an embedder choice cannot be mapped, loaded, checked or stored.'),
     ('spacr.embedder.agreement_report', 'The printed lines of one :func:`compare_embeddings` result, the pass or fail line last.'),
-    ('spacr.embedder.choice_from_settings', 'The embedder choice the ``embedder*`` settings describe, or ``None`` when off.'),
     ('spacr.embedder.compare_embeddings', 'Per-row cosine and absolute differences of two ``(n, d)`` embedding matrices.'),
     ('spacr.embedder.embedder_spec', 'Map a choice onto the :class:`spacr.embeddings.EmbeddingSpec` of an existing loader.'),
     ('spacr.embedder.embedding_table', 'The store table of an embedder, ``embedding_<name>``.'),

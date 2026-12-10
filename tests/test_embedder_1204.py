@@ -540,22 +540,13 @@ def test_the_writer_records_spacrem_training_and_a_loaded_digest(tmp_path):
         E.embedding_table("clip")
 
 
-# --- the alpha gate and the settings -----------------------------------------------------------
+# --- the alpha gate ----------------------------------------------------------------------------
 
-def test_the_embedder_settings_are_alpha_but_still_reach_a_run():
-    from spacr.settings import ALPHA_FEATURES, _is_alpha
+def test_step_1_registers_no_alpha_setting_until_a_form_shows_one():
+    from spacr.settings import ALPHA_FEATURES, _alpha_names
 
-    assert ALPHA_FEATURES[1204]["settings"] == tuple(E.EMBEDDER_SETTINGS)
-    assert all(_is_alpha("settings", key) for key in E.EMBEDDER_SETTINGS)
-    assert E.choice_from_settings({}) is None
-    choice = E.choice_from_settings({"embedder": "dinov3", "embedder_channels": "0, 2",
-                                     "embedder_stains": ["DNA", "GFP"],
-                                     "embedder_batch_size": "16"})
-    assert choice == E.EmbedderChoice("dinov3", channels=(0, 2), stains=("DNA", "GFP"),
-                                      batch_size=16)
-    with pytest.raises(E.EmbedderError, match="embedder_channels"):
-        E.choice_from_settings({"embedder": "dinov3", "embedder_channels": "a"})
-    assert E._listed(None) == []
+    assert 1204 not in ALPHA_FEATURES
+    assert not {name for name in _alpha_names("settings") if name.startswith("embedder")}
 
 
 # --- the verification -------------------------------------------------------------------------------
