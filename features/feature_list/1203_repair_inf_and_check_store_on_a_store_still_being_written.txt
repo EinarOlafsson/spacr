@@ -1,0 +1,25 @@
+================================================================================
+REPAIR-INF AND CHECK-STORE ON A STORE THAT IS STILL BEING WRITTEN
+================================================================================
+
+Lifecycle: new
+Status:    not started
+Requested: 2026-12-10 (P3), master, after the plate B dry run of item 1201c.
+Owner:     WS "spacr work"
+
+FINDING
+The plate B dry run (spacr-store repair-inf on 8e03532b98) failed with a raw
+ENOENT on tables/phenotype/plate=.../well=B3/part-1.parquet: B3 was a live well
+that rewrote its tables during the scan. An OPS plate store can hold finished
+wells and wells still being written at the same time.
+
+WANTED
+(a) A repeatable --well option on repair-inf (and check-store if it lacks one)
+    to scan or repair only finished wells.
+(b) The list of parts is taken once at the start; a part that changes or
+    disappears during the run is refused with "store changed during scan: <part>"
+    instead of a traceback.
+
+DONE WHEN
+Both options are tested on a synthetic store where a part is rewritten and one
+removed mid-scan, and --well limits the scan and the repair to the named wells.
