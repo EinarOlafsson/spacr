@@ -34,7 +34,7 @@ THE TRAILING NOTES AT THE END OF EACH FILE ARE THE CURRENT STATE. The header
 often says 'not started' when it is done -- eight files have been wrong about
 themselves this week.
 
-820 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
+822 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
 BOTH LISTS ARE REQUIRED FOR RELEASE 1.5.1.5 (historical scope).
 Maintainer requirement: implement every listed item and complete its
 applicable acceptance before publication. Historical DONE headers alone
@@ -2248,3 +2248,7 @@ NEW FEATURES
        1196_decode_report_lists_absent_tiles.txt
   1197  HUGE ZERNIKE_0 VALUES: NOT A MEASUREMENT BUG; ZERNIKE_0 IS A CONSTANT 1/PI WITH ROUNDING NOISE
        1197_huge_zernike_0_values.txt
+  1198  THE BATCH JOB EDITOR REFUSES SETTING KEYS THE MODULE DOES NOT HAVE
+       1198_batch_job_editor_refuses_unknown_setting_keys.txt
+  1199  THE HOME LAYOUT ICON TEST FAILS ONCE AT DEVICE PIXEL RATIO 2.0
+       1199_home_layout_icon_test_at_dpr_2.txt

@@ -1,0 +1,16 @@
+================================================================================
+THE BATCH JOB EDITOR REFUSES SETTING KEYS THE MODULE DOES NOT HAVE
+================================================================================
+
+Lifecycle: new
+Status:    not started
+Requested: 2026-12-09 (P2), master ruling on a finding from the item 1191 coverage work.
+Owner:     WS "spacr work"
+
+FINDING
+_JobEditor.setting_committed(screen, "no_such_key") in spacr/qt/screens/batch.py
+returns True and writes a key the module does not have into the job file.
+
+DONE WHEN
+A key the module does not declare is refused with a plain message and is not
+written to the job file, and a functional test pins that behaviour.

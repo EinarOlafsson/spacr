@@ -1,0 +1,17 @@
+================================================================================
+THE HOME LAYOUT ICON TEST FAILS ONCE AT DEVICE PIXEL RATIO 2.0
+================================================================================
+
+Lifecycle: new
+Status:    not started
+Requested: 2026-12-09 (P3), master ruling on a finding from the item 1191 coverage work.
+Owner:     WS "spacr work"
+
+FINDING
+tests/qt/test_home_layout.py::test_app_tile_icon_tracks_live_bounds_and_dpr[2.0-shape3]
+failed once in a full-suite run on the WS (2026-12-08), before any 1191 change.
+Not reproduced or investigated yet.
+
+DONE WHEN
+The cause is found (test order, timing or a real layout bug), fixed, and the test passes
+in the full suite and alone.
