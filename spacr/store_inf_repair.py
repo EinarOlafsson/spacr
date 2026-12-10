@@ -935,7 +935,11 @@ def _cell_verdict(cell, table, stored, index: int, schema, floats,
     :param floats: the part's floating columns.
     :param tolerance: see :func:`_reproduces`.
     :param written: the part's ``column -> (written dtype, source)``
-        (:func:`_written_dtypes`); a column it does not name is compared at
+        (:func:`_written_dtypes`), the narrowest type a value of the column
+        can have been written with; a stored value that is not exact in it
+        was written wider, and is compared at the part's own type. A
+        column it does not name is not compared (a column the store
+        registry adds, not measured again); None compares every column at
         the part's own type.
     :returns: ``{"ok", "why", "new", "diffs", "checked"}`` (and
         ``"unmeasured": True`` for a field not measured): ``diffs`` lists
@@ -959,10 +963,18 @@ def _cell_verdict(cell, table, stored, index: int, schema, floats,
         old = stored.column(name)[index].as_py()
         if old is None or not np.isfinite(old):
             continue
-        kind = np.dtype(schema.field(name).type.to_pandas_dtype())
-        source = "the part's own type"
+        if written is not None and name not in written:
+            continue
+        own = np.dtype(schema.field(name).type.to_pandas_dtype())
+        kind, source = own, "the part's own type"
         if written and name in written:
             kind, source = np.dtype(written[name][0]), written[name][1]
+            with np.errstate(over="ignore", invalid="ignore"):
+                exact = float(np.asarray(old, dtype=kind)) == old
+            if not exact:
+                kind, source = own, (f"the part's own type: the stored value "
+                                     f"is not exact in {kind.name}, so it was "
+                                     f"not written as {kind.name}")
         same, cast, diff = _reproduces(old, float(new[name]), kind, tolerance)
         checked[name] = diff
         if not same:
@@ -1139,14 +1151,20 @@ def _float_columns(project: str, paths: Sequence[str]) -> List[str]:
     return sorted(names)
 
 
-def _written_records(project: str) -> Dict[str, Dict[str, str]]:
-    """``part -> {column: dtype}`` the store writer recorded in each part's ``promoted`` list.
+def _written_records(project: str) -> Dict[str, Dict[str, List[str]]]:
+    """``part -> {column: [FROM dtypes]}`` of each part's ``promoted`` records.
 
-    The writer starts a column at its dtype map's type and moves it up when
-    the part's own values do not fit; each move is recorded in the catalog
-    (``spacr_files.promoted``, ``{"column", "recorded", "stored"}``), so
-    ``stored`` is the type that part's column was written with. A catalog
-    without the column gives no records.
+    A record (catalog ``spacr_files.promoted``, a JSON list of
+    ``{"column", "recorded", "stored", "reason"}``, no time) is written in
+    two cases: the writer's dtype map started a column at ``recorded`` and
+    the part's own values moved it up to ``stored`` before writing
+    (:func:`spacr.store._stored_types`), or a writer that reopened the part
+    to append rows (a refill, item 1195) widened a column the part already
+    held as ``recorded`` to ``stored`` (``WellWriter._widen``, reason
+    ``range``). In the second case the rows written before hold
+    ``recorded`` values, so the FROM type is what they are compared at
+    (item 1201g); ``stored`` is never the written type of those rows. A
+    catalog without the column gives no records.
     """
     from .store import CATALOG, _connect
 
@@ -1161,16 +1179,22 @@ def _written_records(project: str) -> Dict[str, Dict[str, str]]:
                             "promoted IS NOT NULL").fetchall()
     finally:
         conn.close()
-    found: Dict[str, Dict[str, str]] = {}
+    found: Dict[str, Dict[str, List[str]]] = {}
     for path, text in rows:
         try:
             entries = json.loads(text) or []
         except ValueError:
             continue
         for entry in entries:
-            if isinstance(entry, dict) and entry.get("column") and entry.get("stored"):
-                found.setdefault(path, {})[entry["column"]] = str(entry["stored"])
+            if (isinstance(entry, dict) and entry.get("column")
+                    and str(entry.get("recorded")) in _FLOATS):
+                found.setdefault(path, {}).setdefault(
+                    entry["column"], []).append(str(entry["recorded"]))
     return found
+
+
+#: The float types, narrowest first.
+_FLOATS = ("float16", "float32", "float64")
 
 
 #: The text a column whose written type no record gives is reported with.
@@ -1178,23 +1202,35 @@ UNKNOWN_WRITTEN = "written dtype unknown"
 
 
 def _written_dtypes(project: str, paths: Sequence[str], writer: Mapping[str, str],
-                    writer_source: str, work: str) -> Dict[str, Dict[str, Tuple[str, str]]]:
+                    writer_source: str, work: str,
+                    measured: Optional[Sequence[str]] = None
+                    ) -> Dict[str, Dict[str, Tuple[str, str]]]:
     """``part -> {column: (dtype, source)}``: the type each float column of each part was WRITTEN with (item 1201f).
 
     A column written as float16 and widened later (``check-store
     --dtype-drift --apply``, a register widening the table, a repair) is
     float32 now but holds float16 values; a measurement is compared with it
-    at float16. Per part, the first of:
+    at float16. Per part, the written type is the NARROWEST of (item
+    1201g):
 
-    1. the part's ``promoted`` record (:func:`_written_records`), what its
-       writer stored when the part's values moved the column up;
-    2. the measuring commit's own writer dtype map (:func:`_writer_dtypes`,
-       read from that commit's checkout), the type its writer started the
-       column at (a move up from it is in the promoted record);
-    3. the copy of the part an earlier repair took before patching it
-       (``<work>/before/<part>``), when it held the column narrower than
-       the part does now;
-    4. else the part's own type, reported as :data:`UNKNOWN_WRITTEN`.
+    * the measuring commit's own writer dtype map (:func:`_writer_dtypes`,
+      read from that commit's checkout), the type its writer started the
+      column at;
+    * the FROM type (``recorded``) of every ``promoted`` record the part
+      holds for the column (:func:`_written_records`), never its TO type:
+      a reopened part widened on append holds its earlier rows at the FROM
+      type;
+    * the type a copy of the part, taken by an earlier repair before
+      patching (``<work>/before/<part>``), held the column at, when
+      narrower than the part holds it now;
+
+    then capped at the part's own type. With none of them, the part's own
+    type is used and reported as :data:`UNKNOWN_WRITTEN`. A column the
+    store registry adds to a table (:func:`spacr.store_columns.added_columns`:
+    ownership provenance such as ``rescue_clipped_fraction``, ``field``)
+    and, when ``measured`` is given, a column the new measurement does not
+    hold is not measured again: it is left out, so it is neither compared
+    nor reported.
 
     The widening records the store keeps elsewhere (the pending conform
     table of item 1203b, the check-store WIDEN and KEEP lines) name only
@@ -1208,41 +1244,65 @@ def _written_dtypes(project: str, paths: Sequence[str], writer: Mapping[str, str
     :param writer: the commit's writer types.
     :param writer_source: where ``writer`` came from.
     :param work: the repair's work folder.
+    :param measured: the columns the new measurement holds; None keeps
+        every float column but the registry's.
     """
     import pyarrow as pa
     import pyarrow.parquet as pq
 
+    from .store import _part_index
+    from .store_columns import added_columns
+
     records = _written_records(project)
+    tables = {rel: entry[0] for rel, entry in _part_index(project).items()}
+    wanted = None if measured is None else set(measured)
     found: Dict[str, Dict[str, Tuple[str, str]]] = {}
     for rel in sorted(set(paths)):
         schema = pq.read_schema(os.path.join(project, rel))
+        skip = set(added_columns(str(tables.get(rel, "")), schema.names))
         copy = os.path.join(work, "before", rel)
         before = pq.read_schema(copy) if os.path.isfile(copy) else None
         mine = found.setdefault(rel, {})
         for field in schema:
-            if not pa.types.is_floating(field.type):
+            if (not pa.types.is_floating(field.type) or field.name in skip
+                    or (wanted is not None and field.name not in wanted)):
                 continue
             now = np.dtype(field.type.to_pandas_dtype()).name
+            offers: List[Tuple[str, str]] = []
+            if field.name in writer:
+                offers.append((writer[field.name], writer_source))
+            for kind in records.get(rel, {}).get(field.name, []):
+                offers.append((kind, f"the FROM type of the part's promoted "
+                                     f"record ({kind})"))
             old = (before.field(field.name) if before is not None
                    and field.name in before.names else None)
-            cap, held = now, "the part's own type"
-            if old is not None and pa.types.is_floating(old.type):
-                then = np.dtype(old.type.to_pandas_dtype()).name
-                if np.dtype(then).itemsize < np.dtype(now).itemsize:
-                    cap = then
-                    held = f"the copy taken before an earlier repair ({copy})"
-            if field.name in records.get(rel, {}):
-                kind, source = records[rel][field.name], "the part's promoted record"
-            elif field.name in writer:
-                kind, source = writer[field.name], writer_source
-            elif cap != now:
-                kind, source = cap, held
-            else:
-                kind, source = now, UNKNOWN_WRITTEN
-            if np.dtype(kind).itemsize > np.dtype(cap).itemsize:
-                kind, source = cap, f"{held} ({source} names {kind})"
+            if (old is not None and pa.types.is_floating(old.type)
+                    and _FLOATS.index(np.dtype(old.type.to_pandas_dtype()).name)
+                    < _FLOATS.index(now)):
+                offers.append((np.dtype(old.type.to_pandas_dtype()).name,
+                               f"the copy taken before an earlier repair "
+                               f"({copy})"))
+            if not offers:
+                mine[field.name] = (now, UNKNOWN_WRITTEN)
+                continue
+            kind, source = min(offers, key=lambda o: _FLOATS.index(o[0]))
+            if _FLOATS.index(kind) > _FLOATS.index(now):
+                kind, source = now, f"the part's own type ({source} names {kind})"
             mine[field.name] = (kind, source)
     return found
+
+
+def _measured_columns(measured) -> List[str]:
+    """Every column the new measurement of any field holds.
+
+    :param measured: :func:`_measure`'s field tables (a text for a field
+        not measured).
+    """
+    names = set()
+    for table in measured.values():
+        if not isinstance(table, str) and table is not None:
+            names |= set(table.columns)
+    return sorted(names)
 
 
 def _written_summary(project: str, written) -> Dict[str, Any]:
@@ -1371,7 +1431,8 @@ def _measure_check(fields, cells, runs, found, repo: str, sha: str,
         return check
     check["missing"] = list(used.get("missing", []))
     written = _written_dtypes(project, paths, used.get("writer_map") or {},
-                              used.get("writer_map_source") or "", work)
+                              used.get("writer_map_source") or "", work,
+                              measured=_measured_columns(measured))
     _record_written(folder, written)
     check["written"] = _written_summary(project, written)
     refused: List[Dict[str, Any]] = []
@@ -1489,7 +1550,8 @@ def repair_inf(store_path, *, dry_run: bool = False,
             _git(repo, "worktree", "remove", "--force", code, check=False)
     report["notes"] += _missing_notes(sha, used.get("missing", []))
     written = _written_dtypes(project, paths, used.get("writer_map") or {},
-                              used.get("writer_map_source") or "", work)
+                              used.get("writer_map_source") or "", work,
+                              measured=_measured_columns(measured))
     _record_written(os.path.join(work, "remeasured"), written)
     report["written"] = _written_summary(project, written)
     store.check_parts(project, snapshot)

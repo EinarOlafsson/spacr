@@ -23,6 +23,7 @@ written type is never wider than the part holds.
 """
 from __future__ import annotations
 
+import glob
 import json
 import os
 
@@ -58,14 +59,26 @@ def _set(project, rel, name, values, kind=None):
     _rewrite(project, rel, data)
 
 
-def _widen(project):
-    """The first nucleus column the writer stored as float16 by its dtype map, widened to float32 in every nucleus part as check-store --dtype-drift --apply leaves it; its name."""
+def _measured_names(project, folder):
+    """The columns the measurement gives, from one dry run into ``folder``."""
+    store_inf_repair.repair_inf(project, dry_run=True, work=str(folder))
+    names = set()
+    for path in glob.glob(os.path.join(str(folder), "dry_run", "*", "*",
+                                       "*.parquet")):
+        names |= set(pq.read_schema(path).names)
+    assert names
+    return names
+
+
+def _widen(project, folder):
+    """The first measured nucleus column the writer stored as float16 by its dtype map, widened to float32 in every nucleus part as check-store --dtype-drift --apply leaves it; its name."""
     recorded = store._dtype_map().get("columns") or {}
+    measured = _measured_names(project, folder)
     parts = _parts(project, "nucleus")
     schema = pq.read_schema(os.path.join(project, parts[0]))
     name = next(f.name for f in schema if f.type == pa.float16()
                 and (recorded.get(f.name) or {}).get("dtype") == "float16"
-                and f.name.startswith("nucleus_dapi"))
+                and f.name.startswith("nucleus_dapi") and f.name in measured)
     for rel in parts:
         data = pq.read_table(os.path.join(project, rel))
         assert data.schema.field(name).type == pa.float16()
@@ -88,7 +101,7 @@ def _first_field_cell(project, table):
 def test_a_widened_float16_column_is_compared_as_written(ops_store, tmp_path,
                                                          capsys):
     project = ops_store[0]
-    widened = _widen(project)
+    widened = _widen(project, tmp_path / "probe")
     work = str(tmp_path / "work")
     report = store_inf_repair.repair_inf(project, dry_run=True, work=work)
     check = report["measure_check"]
@@ -111,8 +124,11 @@ def test_a_widened_float16_column_is_compared_as_written(ops_store, tmp_path,
     assert store_main(["repair-inf", project, "--dry-run", "--work",
                        work]) == 0
     out = capsys.readouterr().out
-    assert (f"WRITTEN nucleus: 1 column(s) written as float16, stored as "
-            f"float32 now, compared as float16 ({SOURCE}): {widened}") in out
+    line = next(text for text in out.splitlines()
+                if text.startswith("WRITTEN nucleus: ")
+                and "written as float16, stored as float32 now, compared as "
+                    f"float16 ({SOURCE}): " in text)
+    assert widened in line
     applied = store_inf_repair.repair_inf(project, work=str(tmp_path / "w"))
     assert not applied["refused_fields"] and not applied["unreproduced"]
     assert applied["inf_after"] == {}
@@ -121,11 +137,11 @@ def test_a_widened_float16_column_is_compared_as_written(ops_store, tmp_path,
 
 def test_a_value_beyond_float16_precision_still_fails(ops_store, tmp_path):
     project = ops_store[0]
-    widened = _widen(project)
+    widened = _widen(project, tmp_path / "probe")
     cell = _first_field_cell(project, "nucleus")
     data = pq.read_table(os.path.join(project, cell["path"]))
     values = data.column(widened).to_numpy().copy()
-    values[cell["row"]] = values[cell["row"]] * 1.5 + 0.25
+    values[cell["row"]] = np.float16(values[cell["row"]] * 1.5 + 0.25)
     _set(project, cell["path"], widened, values)
     report = store_inf_repair.repair_inf(project, dry_run=True,
                                          work=str(tmp_path / "work"))
@@ -162,12 +178,10 @@ def _two_wells(tmp_path):
     for well in ("A1", "B3"):
         store.write_table(project, "cell", pa.table({
             "object_key": pa.array([1], pa.int64()),
-            "a": pa.array([1.0], pa.float32()),
-            "b": pa.array([1.0], pa.float32()),
-            "c": pa.array([1.0], pa.float32()),
-            "d": pa.array([1.0], pa.float32()),
-            "e": pa.array([1.0], pa.float32())}), plate="P", well=well,
-            sort_by=())
+            **{name: pa.array([1.0], pa.float32())
+               for name in ("a", "b", "c", "d", "e", "f",
+                            "rescue_clipped_fraction")}}),
+            plate="P", well=well, sort_by=())
     store.register(project)
     return project
 
@@ -177,7 +191,9 @@ def test_the_written_dtype_sources_are_taken_in_order_per_part(tmp_path):
     first, second = _parts(project, "cell")
     _catalog(project, "UPDATE spacr_files SET promoted = ? WHERE path = ?",
              [json.dumps([{"column": "a", "recorded": "float16",
-                           "stored": "float32", "reason": "range"}]), first])
+                           "stored": "float32", "reason": "range"},
+                          {"column": "c", "recorded": "float32",
+                           "stored": "float64", "reason": "range"}]), first])
     work = str(tmp_path / "work")
     copy = os.path.join(work, "before", first)
     os.makedirs(os.path.dirname(copy))
@@ -186,19 +202,26 @@ def test_the_written_dtype_sources_are_taken_in_order_per_part(tmp_path):
                            pa.field("b", pa.float16()),
                            data.column("b").cast(pa.float16()))
     pq.write_table(data, copy)
-    writer = {"a": "float16", "c": "float16", "e": "float64"}
-    written = store_inf_repair._written_dtypes(project, [first, second],
-                                               writer, "the map", work)
+    writer = {"a": "float32", "c": "float16", "e": "float64"}
+    measured = ["a", "b", "c", "d", "e", "rescue_clipped_fraction"]
+    written = store_inf_repair._written_dtypes(
+        project, [first, second], writer, "the map", work, measured=measured)
     mine = written[first]
-    assert mine["a"] == ("float32", "the part's promoted record")
+    assert mine["a"] == ("float16", "the FROM type of the part's promoted "
+                                    "record (float16)")
     assert mine["b"][0] == "float16" and mine["b"][1].startswith(
         "the copy taken before an earlier repair")
     assert mine["c"] == ("float16", "the map")
     assert mine["d"] == ("float32", store_inf_repair.UNKNOWN_WRITTEN)
     assert mine["e"] == ("float32", "the part's own type (the map names float64)")
+    assert "f" not in mine and "rescue_clipped_fraction" not in mine
     other = written[second]
-    assert other["a"] == ("float16", "the map")
+    assert other["a"] == ("float32", "the map")
     assert other["b"] == ("float32", store_inf_repair.UNKNOWN_WRITTEN)
     summary = store_inf_repair._written_summary(project, written)
     assert summary["unknown"] == {"cell": ["b", "d"]}
     assert summary["narrower"]["cell"]["c"]["parts"] == 2
+    assert summary["narrower"]["cell"]["a"]["parts"] == 1
+    everything = store_inf_repair._written_dtypes(
+        project, [first], writer, "the map", work)[first]
+    assert "f" in everything and "rescue_clipped_fraction" not in everything

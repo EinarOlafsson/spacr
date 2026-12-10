@@ -335,3 +335,44 @@ PLATES A/B/C  stay on frozen f914cb63a6 and get (c) afterwards, one pass per pla
   Home, plates A/B/C (after landing): the same dry run and apply commands with
   --code-sha f914cb63a6; check the WRITTEN lines name float16 from "the store_dtypes.json of
   the measuring commit" and that "written dtype unknown" lists no column the plate holds.
+
+1201g  A PROMOTED RECORD GIVES ITS FROM TYPE, NEVER ITS TO TYPE (P1, built 2026-12-10 on branch
+  ws-1201g; not pushed, landings paused for the release CI)
+  Found on Home (nightly 6be45e2f50): plate A dry run still failed on 5-11 of ~930 columns per
+  cell, every one "compared as float32 (the part's promoted record)" (cell_dapi_median_intensity
+  58656 vs 58646.01, dapi_periphery_p75 64224 vs 64239.87, af750_max 1485 vs 1484.81, ...), all
+  float16-identical: exactly the columns today's 1195 refill widened halffloat -> float.
+  What the promoted records hold (catalog spacr_files.promoted, a JSON list per part, copied
+  from the writer manifest at register): {"column", "recorded", "stored", "reason"} and NO
+  time. Two writers fill it: store._stored_types at write time (the map started the column at
+  `recorded`, the part's values moved it to `stored`; reason "range", "rounding error over 1 %
+  of SD" or "integers not exact") and WellWriter._widen when a reopened part (the 1195 refill
+  appends to registered parts) widens a column the part already held as `recorded` to
+  `stored` (reason "range"; the earlier rows hold `recorded` values). 1201f took `stored`.
+  Rule now (store_inf_repair._written_dtypes): the written type is the NARROWEST of the
+  measuring commit's map type, the FROM (`recorded`) type of every promoted record of that
+  part and column, and an earlier repair copy's type when narrower than now; capped at the
+  part's type; none of them -> "written dtype unknown". Because a record has no time, the
+  narrowest type is only a lower bound, so PER VALUE (_cell_verdict): a stored value that is
+  not exact in that type was not written with it and is compared at the part's own type
+  ("the stored value is not exact in float16, so it was not written as float16"). A value
+  written float16 and widened is always float16-exact, so it is compared at float16; a column
+  the writer itself promoted at write time holds float32 values and is still compared at
+  float32 (no loosening). Both values are cast to the chosen type and must be equal.
+  Bookkeeping columns: a column the store registry adds to the table
+  (store_columns.added_columns: the ownership provenance owner_status, rescue_source_field,
+  rescue_source_label, rescue_clipped_fraction, field, rescue_biased/unclipped, the
+  *_weighted_hu_degenerate patterns) and any column the new measurement does not hold are left
+  out of the written map: neither compared nor reported as unknown.
+  Found while testing: the HEAD writer promotes many morphology and centroid columns
+  float16 -> float32/float64 at write time (promoted records, reason "rounding error over 1 %
+  of SD"); the narrowest rule alone would compare those at float16, the per-value rule keeps
+  them at their stored type.
+  Tests: tests/test_store_repair_inf_promoted_from_1201g.py (1201c store; a float32 cell
+  intensity statistic made float16-precise with a promoted record float16 -> float32 in every
+  cell part: dry run m of m compared as float16 by the FROM type, code.json names it, no
+  rescue_clipped_fraction in written or unknown, apply patches all; a float16-exact different
+  value fails as float16; a value one float32 step off, not float16-exact, fails as float32).
+  test_store_repair_inf_written_dtype_1201f.py: source rule per part (narrowest, FROM type,
+  copy only when narrower, cap, registry and unmeasured columns left out); its widened column
+  is chosen among the measured columns.
