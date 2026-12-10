@@ -311,6 +311,14 @@ def _repair_inf_report(args, result) -> int:
     for table, columns in result["widened"].items():
         for name, kind in columns.items():
             lines.append(f"WIDEN {table} {name} -> {kind} for the whole table")
+    from .store import pending_conform_text
+
+    for entry in result.get("pending_conform", []):
+        lines.append("WARNING: " + pending_conform_text(entry)
+                     + "; check-store fails until they match: run "
+                     "spacr check-store <store> --dtype-drift --reference "
+                     "<earlier store> --conform-others --apply once all wells "
+                     "are finished")
     for cell in result["unreproduced"]:
         lines.append(f"LEFT {cell['table']} {cell['plate']}/{cell['well']} "
                      f"field {cell['site']} label {cell['label']}: {cell['why']}")

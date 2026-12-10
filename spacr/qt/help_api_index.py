@@ -14713,6 +14713,8 @@ API_ENTRIES = (
     ('spacr.store.null_type_columns', 'Every registered part column of the Parquet null type, read-only (item 1192).'),
     ('spacr.store.open', 'Open a spaCR store, or an older SQLite project, for reading.'),
     ('spacr.store.patch_values', 'Put values in place in registered parts, in one register transaction (item 1201).'),
+    ('spacr.store.pending_conform', 'The columns a ``--well`` repair widened that other wells still hold narrower (item 1203b).'),
+    ('spacr.store.pending_conform_text', 'One sentence naming a pending conform: table, column, widened wells and still-narrow wells (item 1203b).'),
     ('spacr.store.read_frame', 'Rows of a project as a DataFrame, whichever kind of project it is.'),
     ('spacr.store.register', 'Register every waiting manifest in one transaction.'),
     ('spacr.store.release_shared', 'Close the shared store of ``project``, or of every project.'),

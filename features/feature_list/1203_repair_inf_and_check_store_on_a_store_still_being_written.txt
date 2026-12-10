@@ -33,3 +33,35 @@ and patch_values check it before and after each read and under the register
 lock before each patch, refusing with "store changed during scan: <part>"
 (exit non-zero, no traceback). With --well, widening touches only the named
 wells. Tests: tests/test_store_scan_snapshot_well_1203.py.
+
+================================================================================
+1203b  A --well WIDENING THAT LEAVES OTHER WELLS NARROWER IS RECORDED
+================================================================================
+
+Status:    DONE
+Requested: 2026-12-10, master (follow-up to 1203).
+
+FINDING
+repair-inf --well B3 widens a column only in the named wells, so the same
+column can be float32 in one well and float16 in others. Plate A spent two
+days in that mixed-dtype state (the 1195 conform-others repair).
+
+DONE
+2026-12-10:
+- store.patch_values, when it widens a column in named wells while other wells
+  of the table hold it narrower, records a pending conform in the catalog
+  table spacr_pending_conform (table_name, column_name, dtype, wells JSON,
+  recorded_at; made on the first entry, so an old store has none and reads
+  fine) and returns it as "pending_conform". repair-inf prints a WARNING line
+  naming table, column, widened wells and still-narrow wells.
+- store.pending_conform(project) reads the entries (with the live narrow wells).
+- spacr check-store (--null-types and --dtype-drift alike) exits 1 while any
+  entry exists, printing "pending conform: <table>.<column> was widened to
+  <dtype> in well(s) ... but is still narrower in well(s) ..." and the command
+  to run: spacr check-store <store> --dtype-drift --reference <earlier store>
+  --conform-others --apply.
+- --dtype-drift --conform-others --apply now also widens the parts still
+  narrower than an entry, which clears it. Entries also clear when a later
+  full repair-inf, a register or a dtype-drift repair leaves the column with
+  one type, or no part narrower than the entry, in the table.
+Tests: tests/test_store_pending_conform_1203b.py.

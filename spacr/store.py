@@ -2777,6 +2777,7 @@ def _commit_manifests(project: str, run, manifests, tables) -> Dict[str, Any]:
             conn.executemany(
                 "INSERT INTO spacr_columns VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 _columns_rows(name, schema, version))
+        _sync_pending_conform(conn, project, {}, ())
         _rebuild_views(conn, project, tables)
         conn.execute("COMMIT")
     except BaseException:
@@ -9321,6 +9322,37 @@ def _compute_type(kind) -> str:
     return "float32" if pa.types.is_float16(kind) else str(kind)
 
 
+def _widen_pending(project: str, live, targets, widen: List[Dict[str, Any]]) -> None:
+    """Add to ``widen`` the parts still narrower than a pending conform's type (item 1203b).
+
+    :param project: the store folder.
+    :param live: :func:`_part_index` of the store.
+    :param targets: ``table -> {column: type}`` the repair narrows back;
+        those columns are left alone.
+    :param widen: the parts to widen (:func:`repair_dtype_drift`), extended.
+    """
+    pq = _require("pyarrow.parquet")
+    pa = _require("pyarrow")
+    for entry in pending_conform(project):
+        table, name = entry["table"], entry["column"]
+        if name in targets.get(table, {}):
+            continue
+        wide = _arrow_float(entry["dtype"])
+        for rel, where in sorted(live.items()):
+            if where[0] != table:
+                continue
+            schema = pq.read_schema(os.path.join(project, rel))
+            kind = schema.field(name).type if name in schema.names else None
+            if (kind is None or not pa.types.is_floating(kind)
+                    or kind.bit_width >= wide.bit_width):
+                continue
+            found = next((w for w in widen if w["path"] == rel), None)
+            if found is None:
+                found = {"path": rel, "table": table, "columns": {}}
+                widen.append(found)
+            found["columns"][name] = [_numpy_name(kind), entry["dtype"]]
+
+
 def repair_dtype_drift(project, reference, *, wells: Sequence[str] = (),
                        apply: bool = False,
                        conform_others: bool = False) -> Dict[str, Any]:
@@ -9367,7 +9399,9 @@ def repair_dtype_drift(project, reference, *, wells: Sequence[str] = (),
     :param reference: the earlier store, or a folder of its files.
     :param wells: the refilled wells, not held to the reference.
     :param apply: rewrite the store.
-    :param conform_others: also cast the ``others`` parts.
+    :param conform_others: also cast the ``others`` parts, and widen the
+        parts still narrower than a pending conform (:func:`pending_conform`,
+        item 1203b), which clears it.
 
     :returns: ``{"restore": [{"path", "table", "columns": {column:
         [now, restored]}}], "others": [same], "refused": [compare
@@ -9443,6 +9477,8 @@ def repair_dtype_drift(project, reference, *, wells: Sequence[str] = (),
             for table, name in gone:
                 targets[table].pop(name, None)
             targets = {t: k for t, k in targets.items() if k}
+        if conform_others:
+            _widen_pending(project, live, targets, widen)
         return restore, others, refused, unchanged, targets, kept, widen
 
     restore, others, refused, unchanged, targets, kept, widen = plan()
@@ -9516,6 +9552,7 @@ def repair_dtype_drift(project, reference, *, wells: Sequence[str] = (),
                     "compute_type = ? WHERE table_name = ? AND "
                     "column_name = ?",
                     [str(kind), _compute_type(kind), table, name])
+            _sync_pending_conform(conn, project, {}, ())
             _rebuild_views(conn, project, sorted({
                 i["table"] for i in restore + others + widen}))
             conn.execute("COMMIT")
@@ -9710,7 +9747,9 @@ def patch_values(project, patches: Mapping[str, Mapping[str, tuple]], *,
     :param wells: widen only the parts of these wells, leaving the other
         wells untouched (item 1203); every well when empty.
     :returns: ``{"patched": [paths], "widened": [paths], "row_copies":
-        [paths]}``.
+        [paths], "pending_conform": [entries]}``; ``pending_conform`` lists
+        the columns this call widened in ``wells`` only, while other wells
+        of the table hold them narrower (item 1203b, :func:`pending_conform`).
     :raises spacr.store.StoreError: when a part is not registered, a patched
         column is not a float column, a value does not fit its type, or a
         part changed after the snapshot (``store changed during scan:
@@ -9720,8 +9759,8 @@ def patch_values(project, patches: Mapping[str, Mapping[str, tuple]], *,
     pq = _require("pyarrow.parquet")
     project = _store_root(project)
     widen = {t: dict(k) for t, k in (widen or {}).items() if k}
-    done: Dict[str, List[str]] = {"patched": [], "widened": [],
-                                  "row_copies": []}
+    done: Dict[str, Any] = {"patched": [], "widened": [], "row_copies": [],
+                            "pending_conform": []}
     with _register_lock(project):
         _restore_widened(project)
         live = _part_index(project)
@@ -9787,6 +9826,8 @@ def patch_values(project, patches: Mapping[str, Mapping[str, tuple]], *,
                         "column_name = ?",
                         [str(_arrow_float(kind)),
                          _compute_type(_arrow_float(kind)), table, name])
+            done["pending_conform"] = _sync_pending_conform(
+                conn, project, widen, wells)
             _rebuild_views(conn, project, sorted(
                 {live[r][0] for r in done["patched"] + done["widened"]}))
             conn.execute("COMMIT")
@@ -9805,6 +9846,158 @@ def patch_values(project, patches: Mapping[str, Mapping[str, tuple]], *,
         for _full, aside in copies:
             _remove(aside)
     return done
+
+
+#: The catalog table of the columns a ``--well`` repair widened while other
+#: wells of the table still hold them narrower (item 1203b). Made on the
+#: first entry; a store without it has none.
+_PENDING_DDL = ("CREATE TABLE IF NOT EXISTS spacr_pending_conform "
+                "(table_name VARCHAR, column_name VARCHAR, dtype VARCHAR, "
+                "wells VARCHAR, recorded_at VARCHAR, "
+                "PRIMARY KEY (table_name, column_name))")
+
+
+def _column_types(conn, project: str, table: str, name: str) -> Dict[str, set]:
+    """``well -> {float types}`` of column ``name`` in the registered parts of ``table`` (item 1203b)."""
+    pa = _require("pyarrow")
+    pq = _require("pyarrow.parquet")
+    found: Dict[str, set] = {}
+    for rel, well in conn.execute(
+            "SELECT path, well FROM spacr_files WHERE table_name = ? AND "
+            "kind = 'parquet' ORDER BY path", [table]).fetchall():
+        full = os.path.join(project, rel)
+        if not os.path.isfile(full):
+            continue
+        schema = pq.read_schema(full)
+        if name in schema.names and pa.types.is_floating(
+                schema.field(name).type):
+            found.setdefault(str(well), set()).add(
+                _numpy_name(schema.field(name).type))
+    return found
+
+
+def _sync_pending_conform(conn, project: str, widen, wells) -> List[Dict[str, Any]]:
+    """Record the columns ``widen`` left narrower in other wells, and clear the entries that no longer hold (item 1203b).
+
+    Run inside the catalog transaction of a register, a patch or a
+    dtype-drift repair, after the parts were rewritten. An entry is
+    cleared when no part holding its column is narrower than its type or
+    the column has one type in every part.
+
+    :param conn: the open catalog connection, in a transaction.
+    :param project: the store folder.
+    :param widen: table -> ``{column: float type name}`` just widened.
+    :param wells: the wells the widening was limited to; empty for all.
+    :returns: the entries recorded or kept that still have narrower wells,
+        ``[{"table", "column", "dtype", "wells", "narrow"}]`` (``wells``
+        the widened wells, ``narrow`` the wells still narrower).
+    """
+    exists = conn.execute(
+        "SELECT 1 FROM information_schema.tables WHERE table_name = "
+        "'spacr_pending_conform'").fetchone()
+    if not exists and not (wells and widen):
+        return []
+    named = {str(w).strip().upper() for w in wells}
+    for table, kinds in widen.items():
+        for name, kind in kinds.items():
+            types = _column_types(conn, project, table, name)
+            width = np.dtype(kind if kind in ("float16", "float32",
+                                              "float64") else _numpy_name(
+                _arrow_float(kind))).itemsize
+            wide = sorted(w for w, t in types.items()
+                          if w.strip().upper() in named
+                          and min(np.dtype(x).itemsize for x in t) >= width)
+            narrow = [w for w, t in types.items()
+                      if min(np.dtype(x).itemsize for x in t) < width]
+            if not wells or not wide or not narrow:
+                continue
+            conn.execute(_PENDING_DDL)
+            old = conn.execute(
+                "SELECT dtype, wells FROM spacr_pending_conform WHERE "
+                "table_name = ? AND column_name = ?", [table, name]).fetchone()
+            dtype = _numpy_name(_arrow_float(kind))
+            if old:
+                wide = sorted(set(wide) | set(json.loads(old[1])))
+                dtype = max((dtype, old[0]), key=lambda t: np.dtype(t).itemsize)
+            conn.execute(
+                "INSERT OR REPLACE INTO spacr_pending_conform VALUES "
+                "(?, ?, ?, ?, ?)", [table, name, dtype, json.dumps(wide),
+                                    _now()])
+    live: List[Dict[str, Any]] = []
+    if not conn.execute(
+            "SELECT 1 FROM information_schema.tables WHERE table_name = "
+            "'spacr_pending_conform'").fetchone():
+        return live
+    for table, name, dtype, held in conn.execute(
+            "SELECT table_name, column_name, dtype, wells FROM "
+            "spacr_pending_conform ORDER BY table_name, column_name"
+    ).fetchall():
+        types = _column_types(conn, project, table, name)
+        width = np.dtype(dtype).itemsize
+        narrow = sorted(w for w, t in types.items()
+                        if min(np.dtype(x).itemsize for x in t) < width)
+        if not narrow or len({x for t in types.values() for x in t}) <= 1:
+            conn.execute("DELETE FROM spacr_pending_conform WHERE "
+                         "table_name = ? AND column_name = ?", [table, name])
+            continue
+        live.append({"table": table, "column": name, "dtype": dtype,
+                     "wells": json.loads(held), "narrow": narrow})
+    return live
+
+
+def pending_conform(project) -> List[Dict[str, Any]]:
+    """The columns a ``--well`` repair widened that other wells still hold narrower (item 1203b).
+
+    ``spacr-store repair-inf --well B3`` widens a column only in the named
+    wells, so the table briefly holds it in two types. Each such column is
+    recorded in the catalog table ``spacr_pending_conform`` until a later
+    full repair, a register or ``spacr check-store --dtype-drift
+    --conform-others`` widens it everywhere. A store without the table has
+    no entries.
+
+    :param project: the store folder.
+    :returns: ``[{"table", "column", "dtype", "wells", "narrow"}]``;
+        ``dtype`` is the wider type, ``wells`` the widened wells, ``narrow``
+        the wells that still hold it narrower.
+    :raises spacr.store.StoreError: when ``project`` holds no store.
+    """
+    project = _store_root(project)
+    catalog = os.path.join(project, CATALOG)
+    conn = _connect(catalog, read_only=True)
+    try:
+        if not conn.execute(
+                "SELECT 1 FROM information_schema.tables WHERE table_name = "
+                "'spacr_pending_conform'").fetchone():
+            return []
+        rows = conn.execute(
+            "SELECT table_name, column_name, dtype, wells FROM "
+            "spacr_pending_conform ORDER BY table_name, column_name"
+        ).fetchall()
+        out = []
+        for table, name, dtype, held in rows:
+            types = _column_types(conn, project, table, name)
+            width = np.dtype(dtype).itemsize
+            out.append({"table": table, "column": name, "dtype": dtype,
+                        "wells": json.loads(held), "narrow": sorted(
+                            w for w, t in types.items()
+                            if min(np.dtype(x).itemsize for x in t) < width)})
+        return out
+    finally:
+        conn.close()
+
+
+def pending_conform_text(entry: Mapping[str, Any]) -> str:
+    """One sentence naming a pending conform: table, column, widened wells and still-narrow wells (item 1203b).
+
+    :param entry: one item of :func:`pending_conform`.
+    :returns: the sentence.
+    """
+    return _message(
+        "{table}.{column} was widened to {dtype} in well(s) {wells} but is "
+        "still narrower in well(s) {narrow}", table=entry["table"],
+        column=entry["column"], dtype=entry["dtype"],
+        wells=", ".join(entry["wells"]), narrow=", ".join(entry["narrow"]))
+
 
 
 def _arrow_float(name: str):
@@ -9945,7 +10138,33 @@ def check_store_main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"spacr check-store: {error}", file=sys.stderr)
         return 2
     if args.dtype_drift:
-        return _dtype_drift_main(args, parser)
+        return _pending_conform_exit(args.store, _dtype_drift_main(args, parser))
+    return _pending_conform_exit(args.store, _null_types_main(args))
+
+
+def _pending_conform_exit(store: str, code: int) -> int:
+    """``code``, or 1 with the pending conforms printed when any is left (item 1203b)."""
+    import sys
+
+    if code == 2:
+        return code
+    left = pending_conform(store)
+    for entry in left:
+        print("spacr check-store: " + _message(
+            "pending conform: {what}", what=pending_conform_text(entry)),
+            file=sys.stderr)
+    if left:
+        print("spacr check-store: " + _message(
+            "the store is not finished; once all wells are finished run: "
+            "spacr check-store {store} --dtype-drift --reference <earlier "
+            "store> --conform-others --apply", store=store), file=sys.stderr)
+    return 1 if left else code
+
+
+def _null_types_main(args) -> int:
+    """``spacr check-store --null-types``: print the null-typed columns, rewrite the declared ones when asked."""
+    import sys
+
     try:
         result = repair_null_types(args.store, apply=args.apply,
                                    wells=args.well)
@@ -10013,7 +10232,7 @@ def _dtype_drift_main(args, parser) -> int:
     return 1 if result["refused"] else 0
 
 
-__all__ += ["snapshot_parts", "check_parts", "null_type_columns",
+__all__ += ["pending_conform", "pending_conform_text", "snapshot_parts", "check_parts", "null_type_columns",
             "repair_null_types", "check_store_main",
             "compare_parts", "store_diff", "store_diff_main",
             "repair_dtype_drift", "find_inf", "patch_values"]

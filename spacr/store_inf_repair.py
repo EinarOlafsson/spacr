@@ -708,7 +708,8 @@ def repair_inf(store_path, *, dry_run: bool = False,
         ``patched``, ``unreproduced``, ``still_inf``, ``refused``,
         ``layouts`` (``table -> {key layout: parts}``, how each table's
         rows were matched to their cells), ``widened``, ``diff`` (the store-diff summary), ``work`` and
-        ``dry_run``.
+        ``dry_run``, ``pending_conform`` (the columns widened in ``wells``
+        only while other wells hold them narrower, item 1203b).
     :raises spacr.store.StoreError: when the folder holds no store, the store records
         no commit and none is given, the commit is not in the checkout, the
         measurement fails, or a part changed or disappeared after the
@@ -728,7 +729,8 @@ def repair_inf(store_path, *, dry_run: bool = False,
         "inf_before": inf_counts(found), "inf_after": inf_counts(found),
         "cells": 0, "fields": 0, "code_sha": None, "code_differs": [],
         "notes": [], "patched": [], "unreproduced": [], "still_inf": [],
-        "refused": [], "layouts": {}, "widened": {}, "diff": None}
+        "refused": [], "layouts": {}, "widened": {}, "diff": None,
+        "pending_conform": []}
     if not found:
         return report
     layouts: Dict[str, Any] = {}
@@ -772,8 +774,9 @@ def repair_inf(store_path, *, dry_run: bool = False,
     with open(os.path.join(work, "patched.json"), "w",
               encoding="utf-8") as handle:
         json.dump(plan, handle, indent=1)
-    store.patch_values(project, patches, widen=widen, snapshot=snapshot,
-                       wells=wells)
+    done = store.patch_values(project, patches, widen=widen,
+                              snapshot=snapshot, wells=wells)
+    report["pending_conform"] = done["pending_conform"]
     diff = store.store_diff(before, project, patched=plan)
     report["diff"] = {"ok": diff["ok"], "parts": len(diff["parts"]),
                       "violations": diff["violations"],
