@@ -301,6 +301,9 @@ def _repair_inf_report(args, result) -> int:
                      if result["code_differs"] else
                      "measure code is the same as this checkout's")
     lines += [f"note: {n}" for n in result["notes"]]
+    for table, layouts in result.get("layouts", {}).items():
+        for text, parts in layouts.items():
+            lines.append(f"KEYS {table}: {text} ({parts} part(s) with inf)")
     for table, columns in result["widened"].items():
         for name, kind in columns.items():
             lines.append(f"WIDEN {table} {name} -> {kind} for the whole table")

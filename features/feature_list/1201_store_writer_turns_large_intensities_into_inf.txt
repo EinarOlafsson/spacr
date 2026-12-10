@@ -137,3 +137,45 @@ OTHER OVERFLOW RISKS FOUND
 PLATES A/B/C  stay on frozen f914cb63a6 and get (c) afterwards, one pass per plate:
   spacr-store repair-inf <plate>/measurements --code-sha f914cb63a6 --dry-run, then without
   --dry-run (the old stores carry no stamp; f914cb63a6 must be fetched into the checkout).
+
+1201c  REPAIR-INF ON AN OPS PLATE STORE (P1, built 2026-12-10 on branch ws-1201c; not pushed)
+  Found on Home: the dry run on plate B refused all 18 rows holding inf ("no field and
+  object_label keys"): 52 inf values (14 cell, 17 cytoplasm, 21 nucleus) in wells A2, A3 and
+  B1. Plate B's store comes from the f914 code (layout inferred from nightly's writer
+  history; the real store and f914cb63a6 are on Home): per-well cell, cytoplasm and nucleus parts
+  written by ops_engine._ph_stream_well, keyed by prcfo, object_key, rowID, columnID, fieldID
+  ('f<n>'), timeID and object_label, nucleus and cytoplasm also by parent_cell_key. The
+  integer `field` column is derived by the store writer only since item 1148 (2026-12-04),
+  and 1201 read only `field`.
+  Layout per part, from its columns (never from the table name), store_inf_repair._key_layout:
+    measure      field + object_label (Measure, and every store table since 1148)
+    ops_fieldID  fieldID + object_label (OPS ph_tables before 1148: plate A/B/C)
+    ops_site     site + label (the OPS cell keys of ops_tvn / profile code)
+    object_key   no field/label column: the integer cell key read back
+                 (integer_cell_key: ((row*100+col)*2**24 + field)*2**20 + label), its row
+                 and column checked against the part's well
+    prcfo        no field/label column and no object_key: the '..._rR_cC_fF_oL' tail, row and
+                 column checked against the well
+  Every field column a part holds (field, fieldID, site) must give the same number in a row,
+  and every label column (object_label, label); a part where they disagree is AMBIGUOUS and
+  refused whole ("ambiguous keys in table <t>: ..."). The nucleus and cytoplasm tables hold
+  ONE ROW PER CELL keyed to the cell label (object_label = the cell's label,
+  parent_cell_key = the cell's object_key, _ph_table_frames): a part with parent_cell_key is
+  measured again as that cell (its field must match, otherwise ambiguous). A field is the OPS
+  site: _ph_measure_task(site=...), its masks from _ph_mask_paths(...)[site] or
+  field_key(well, site) in the plate store; re-measuring is unchanged from 1201 (stamped
+  code_sha or --code-sha, detached worktree, separate process).
+  store.find_inf also returns site, label, parent_cell_key and prcfo of each inf row.
+  The report gains `layouts` (table -> {layout: parts}); the CLI prints
+  "KEYS <table>: <layout>: <columns> (<n> part(s) with inf)", and a refusal names its table
+  and why.
+  Tests: tests/test_store_repair_inf_ops_layout_1201c.py (a synthetic OPS run end to end with
+  `field` dropped from its cell, nucleus and cytoplasm parts and their key tables, float16
+  overflow in the cell and nucleus DAPI maxima and one inf cell and cytoplasm DAPI mean,
+  stamp = HEAD: dry run counts and names ops_fieldID for every table; repair puts back
+  exactly the measured values in all three tables, adds no column, store-diff --patched
+  clean and plain store-diff fails; rerun changes nothing; site/label, object_key, prcfo
+  and parent_cell_key resolution; ambiguous keys refuse the table by name).
+  Home, plate B: spacr-store repair-inf <plateB run>/measurements --code-sha f914cb63a6
+  --dry-run (check every KEYS line says ops_fieldID and no LEFT ... row lines), then the
+  same without --dry-run.

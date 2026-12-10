@@ -14,20 +14,27 @@ values in place:
    ``code_sha`` given here), checked out as a detached git worktree, so
    the new values match their neighbours; a store that records no commit
    is refused unless one is given;
-3. only the fields holding those cells are measured, by that commit's
+3. each inf row is matched to its cell by the key columns its part
+   holds, the layout read from the columns: Measure's ``field`` and
+   ``object_label``, the OPS ``fieldID`` and ``object_label`` or ``site``
+   and ``label``, else the integer ``object_key`` or the ``prcfo`` text
+   key; a row of the OPS ``nucleus`` and ``cytoplasm`` tables is its
+   cell's (``parent_cell_key``). A part whose key columns name different
+   cells is refused whole, naming its table;
+4. only the fields holding those cells are measured, by that commit's
    own phenotype measurement (``spacr.ops_engine._ph_measure_table``) in a
    separate Python process (:func:`remeasure_fields`, which this file
    holds and that process runs against the old code), each field's table
    kept in the work folder so an interrupted repair picks up where it
    stopped;
-4. a cell is patched only when the new measurement reproduces the values
+5. a cell is patched only when the new measurement reproduces the values
    the store holds for that cell in its finite columns (within
    ``tolerance``), and only its infinite values are replaced; a cell whose
    images give inf again stays as it is;
-5. the parts are rewritten in one register transaction
+6. the parts are rewritten in one register transaction
    (:func:`spacr.store.patch_values`), a float16 column first widened to
    float32 for the whole table when a new value does not fit it;
-6. the rewritten parts are compared with copies taken before
+7. the rewritten parts are compared with copies taken before
    (:func:`spacr.store.store_diff` with the patched cells and widened
    columns), which must show that nothing else changed.
 
@@ -37,6 +44,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -173,37 +181,231 @@ def _code_differs(repo: str, sha: str) -> List[str]:
     return [line for line in changed.splitlines() if line]
 
 
-def _targets(found, project: str):
+#: The columns that can name a cell's field: Measure's integer ``field``
+#: (which the store writer derives from ``fieldID`` since item 1148), the
+#: OPS ``ph_tables`` text ``fieldID`` (``'f<n>'``) and the OPS ``site``.
+_FIELD_KEYS = ("field", "fieldID", "site")
+
+#: The columns that can name a cell's label in its field: Measure's and
+#: ``ph_tables``' ``object_label``, the OPS ``label``.
+_LABEL_KEYS = ("object_label", "label")
+
+#: The integer cell key's bits below the field and below the well
+#: (:func:`spacr.ops_run_infra.integer_cell_key`).
+_LABEL_BITS, _FIELD_BITS = 20, 24
+
+
+def _cell_key_parts(value, well: str) -> Optional[Tuple[int, int]]:
+    """``(field, label)`` of an integer cell key of ``well``, or None when ``value`` is not one.
+
+    The inverse of :func:`spacr.ops_run_infra.integer_cell_key`,
+    ``((row * 100 + column) * 2**24 + field) * 2**20 + label``: the row
+    and column it holds must be the well's.
+    """
+    from .schema import parse_well
+
+    if (isinstance(value, bool) or not isinstance(value, (int, np.integer))
+            or value < 0):
+        return None
+    value = int(value)
+    try:
+        row, column = parse_well(well, strict=True)
+    except (ValueError, TypeError):
+        return None
+    if value >> (_LABEL_BITS + _FIELD_BITS) != int(row[1:]) * 100 + int(column[1:]):
+        return None
+    return ((value >> _LABEL_BITS) & (2 ** _FIELD_BITS - 1),
+            value & (2 ** _LABEL_BITS - 1))
+
+
+def _prcfo_parts(value, well: str) -> Optional[Tuple[int, int]]:
+    """``(field, label)`` of a ``prcfo`` text key of ``well`` (``..._r1_c1_f3_o7``), or None when it is not one."""
+    from .schema import parse_well
+
+    found = re.search(r"_r(\d+)_c(\d+)_f(\d+)(?:_t\d+)?_o(\d+)$", str(value or ""))
+    try:
+        row, column = parse_well(well, strict=True)
+    except (ValueError, TypeError):
+        return None
+    if not found or (int(found[1]), int(found[2])) != (int(row[1:]),
+                                                         int(column[1:])):
+        return None
+    return int(found[3]), int(found[4])
+
+
+def _key_number(name: str, value) -> Optional[int]:
+    """The whole number a field or label key holds (``'f3'`` is 3 in ``fieldID``), or None."""
+    if value is None:
+        return None
+    if name == "fieldID":
+        found = re.fullmatch(r"[fF]?(\d+)", str(value).strip())
+        return int(found[1]) if found else None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return int(number) if np.isfinite(number) and number == int(number) else None
+
+
+def _key_layout(names: Sequence[str]) -> Dict[str, Any]:
+    """Which columns of a part name each row's field and label: its key layout.
+
+    Read from the part's columns, never from a table name:
+
+    * ``measure``: ``field`` and ``object_label``, Measure's layout and
+      every store table written since item 1148 (``fieldID`` and ``site``
+      beside them must agree with them);
+    * ``ops_fieldID``: ``fieldID`` (``'f<n>'``) and ``object_label``, the
+      OPS ``ph_tables`` layout before item 1148 derived ``field``;
+    * ``ops_site``: ``site`` and ``label``, the OPS cell keys;
+    * ``object_key``: no field or label column, so the integer cell key
+      (:func:`spacr.ops_run_infra.integer_cell_key`) is read back, its row
+      and column checked against the well;
+    * ``prcfo``: no field or label column and no ``object_key``, so the
+      ``prcfo`` text key (``..._r1_c1_f3_o7``) is read back the same way.
+
+    Every field column a part holds (and every label column) must give the
+    same number in a row; a part where they disagree is ambiguous and is
+    refused (``_resolve_cell``). A part with ``parent_cell_key`` (the
+    OPS ``nucleus`` and ``cytoplasm`` tables) holds one row per cell, the
+    cell's ``object_key`` there: the row is measured again as that cell.
+
+    :param names: the part's column names.
+    :returns: ``{"layout", "fields", "labels", "parent", "keys"}``:
+        ``layout`` one of the names above or None when the part has no key
+        to find a cell by; ``fields`` and ``labels`` the field and label
+        columns it holds; ``parent`` whether it has ``parent_cell_key``;
+        ``keys`` a description of the key columns used.
+    """
+    names = set(names)
+    fields = [n for n in _FIELD_KEYS if n in names]
+    labels = [n for n in _LABEL_KEYS if n in names]
+    parent = "parent_cell_key" in names
+    if fields and labels:
+        layout = ("measure" if "field" in fields and "object_label" in labels
+                  else "ops_fieldID" if "fieldID" in fields
+                  and "object_label" in labels
+                  else "ops_site" if "site" in fields and "label" in labels
+                  else "mixed")
+        used = f"{' = '.join(fields)} and {' = '.join(labels)}"
+    elif "object_key" in names:
+        layout, used = "object_key", "the integer object_key"
+    elif "prcfo" in names:
+        layout, used = "prcfo", "the prcfo text key"
+    else:
+        layout, used = None, "none"
+    if layout and parent:
+        used += ", each row its cell's (parent_cell_key)"
+    return {"layout": layout, "fields": fields, "labels": labels,
+            "parent": parent, "keys": used}
+
+
+def _resolve_cell(keys: Mapping[str, Any], layout: Mapping[str, Any],
+                  table: str, well: str) -> Tuple[Optional[Tuple[int, int]], str, bool]:
+    """``((field, label), "", False)`` of one row's cell, or ``(None, why, ambiguous)``.
+
+    :param keys: the row's key values (:func:`spacr.store.find_inf`).
+    :param layout: ``_key_layout`` of its part.
+    :param table: the table, named in the reason.
+    :param well: the part's well, which an integer or text key must name.
+    """
+    if layout["layout"] is None:
+        return None, (f"no field and object_label keys: table {table} holds "
+                      f"none of {', '.join(_FIELD_KEYS)} with "
+                      f"{' or '.join(_LABEL_KEYS)}, and no object_key or "
+                      "prcfo"), False
+    if layout["fields"] and layout["labels"]:
+        found = []
+        for names in (layout["fields"], layout["labels"]):
+            values = {n: _key_number(n, keys.get(n)) for n in names}
+            empty = [n for n, v in values.items() if v is None]
+            if empty:
+                return None, (f"table {table}: no whole number in "
+                              f"{', '.join(empty)} ({keys.get(empty[0])!r})"), False
+            if len(set(values.values())) > 1:
+                return None, (f"ambiguous keys in table {table}: "
+                              + " and ".join(f"{n} {keys.get(n)!r}"
+                                             for n in names)
+                              + " name different cells"), True
+            found.append(next(iter(values.values())))
+        cell = (found[0], found[1])
+    else:
+        name = layout["layout"]
+        reader = _cell_key_parts if name == "object_key" else _prcfo_parts
+        cell = reader(keys.get(name), well)
+        if cell is None:
+            return None, (f"no field and object_label keys: table {table} "
+                          f"has no field or label column, and its {name} "
+                          f"{keys.get(name)!r} is not a cell key of well "
+                          f"{well}"), False
+    if layout["parent"]:
+        owner = _cell_key_parts(keys.get("parent_cell_key"), well)
+        if owner is None or owner[0] != cell[0]:
+            return None, (f"ambiguous keys in table {table}: parent_cell_key "
+                          f"{keys.get('parent_cell_key')!r} is not a cell of "
+                          f"field {cell[0]} of well {well}"), True
+        cell = owner
+    return cell, "", False
+
+
+def _targets(found, project: str, layouts: Optional[Dict[str, Any]] = None):
     """The fields to measure again and, for each inf cell, where it is.
 
+    Each part's key layout is read from its columns (``_key_layout``).
+    A part whose keys are ambiguous (two field columns, or two label
+    columns, naming different cells in a row) is refused whole.
+
+    :param found: :func:`spacr.store.find_inf`.
+    :param project: the store folder.
+    :param layouts: filled, when given, with ``table -> {key layout
+        description: parts}``.
     :returns: ``(fields, cells, refused)``: ``fields`` maps ``(plate,
         well, site, rescued)`` to the labels to measure; ``cells`` lists
         ``{"path", "table", "row", "site", "label", "rescued", "columns"}``;
-        ``refused`` the cells without the ``field`` and ``object_label``
-        keys.
+        ``refused`` the rows whose cell the keys do not name, each with
+        ``why``.
     """
+    import pyarrow.parquet as pq
+
     fields: Dict[tuple, set] = {}
     cells: List[Dict[str, Any]] = []
     refused: List[Dict[str, Any]] = []
     for part in found:
+        layout = _key_layout(pq.read_schema(os.path.join(
+            project, part["path"])).names)
+        if layouts is not None:
+            mine = layouts.setdefault(part["table"], {})
+            text = f"{layout['layout'] or 'none'}: {layout['keys']}"
+            mine[text] = mine.get(text, 0) + 1
         by_row: Dict[int, List[str]] = {}
         for name, rows in part["columns"].items():
             for row in rows:
                 by_row.setdefault(int(row), []).append(name)
+        here, out, ambiguous = [], [], None
         for row, names in sorted(by_row.items()):
             keys = part["keys"].get(row) or part["keys"].get(str(row)) or {}
-            site, label = keys.get("field"), keys.get("object_label")
-            if site is None or label is None:
-                refused.append({"path": part["path"], "row": row,
-                                "why": "no field and object_label keys"})
+            cell, why, unclear = _resolve_cell(keys, layout, part["table"],
+                                               str(part["well"]))
+            if unclear and ambiguous is None:
+                ambiguous = f"{why} (row {row}); the part is refused whole"
+            if cell is None:
+                out.append({"path": part["path"], "table": part["table"],
+                            "row": row, "why": why})
                 continue
-            rescued = keys.get("rescue_source_field") is not None
-            key = (part["plate"], part["well"], int(site), rescued)
-            fields.setdefault(key, set()).add(int(label))
-            cells.append({"path": part["path"], "table": part["table"],
-                          "plate": part["plate"], "well": part["well"],
-                          "row": row, "site": int(site), "label": int(label),
-                          "rescued": rescued, "columns": sorted(names)})
+            here.append({"path": part["path"], "table": part["table"],
+                         "plate": part["plate"], "well": part["well"],
+                         "row": row, "site": cell[0], "label": cell[1],
+                         "rescued": keys.get("rescue_source_field") is not None,
+                         "columns": sorted(names)})
+        if ambiguous is not None:
+            refused += [{"path": part["path"], "table": part["table"],
+                         "row": row, "why": ambiguous} for row in sorted(by_row)]
+            continue
+        refused += out
+        for cell in here:
+            key = (cell["plate"], cell["well"], cell["site"], cell["rescued"])
+            fields.setdefault(key, set()).add(cell["label"])
+            cells.append(cell)
     return fields, cells, refused
 
 
@@ -498,7 +700,8 @@ def repair_inf(store_path, *, dry_run: bool = False,
         ``cells``, ``fields``, ``code_sha``, ``code_differs`` (the measure
         files that differ from the current checkout), ``notes``,
         ``patched``, ``unreproduced``, ``still_inf``, ``refused``,
-        ``widened``, ``diff`` (the store-diff summary), ``work`` and
+        ``layouts`` (``table -> {key layout: parts}``, how each table's
+        rows were matched to their cells), ``widened``, ``diff`` (the store-diff summary), ``work`` and
         ``dry_run``.
     :raises spacr.store.StoreError: when the folder holds no store, the store records
         no commit and none is given, the commit is not in the checkout, or
@@ -516,11 +719,13 @@ def repair_inf(store_path, *, dry_run: bool = False,
         "inf_before": inf_counts(found), "inf_after": inf_counts(found),
         "cells": 0, "fields": 0, "code_sha": None, "code_differs": [],
         "notes": [], "patched": [], "unreproduced": [], "still_inf": [],
-        "refused": [], "widened": {}, "diff": None}
+        "refused": [], "layouts": {}, "widened": {}, "diff": None}
     if not found:
         return report
-    fields, cells, refused = _targets(found, project)
-    report.update(cells=len(cells), fields=len(fields), refused=refused)
+    layouts: Dict[str, Any] = {}
+    fields, cells, refused = _targets(found, project, layouts)
+    report.update(cells=len(cells), fields=len(fields), refused=refused,
+                  layouts=layouts)
     runs = _runs(project)
     sha, notes = _resolve_code(found, runs, code_sha)
     report["notes"] += notes

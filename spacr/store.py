@@ -9506,9 +9506,12 @@ def repair_dtype_drift(project, reference, *, wells: Sequence[str] = (),
     return result
 
 
-#: The key columns :func:`find_inf` returns for each row holding an inf.
-_INF_KEYS = ("object_key", "field", "fieldID", "object_label",
-             "rescue_source_field")
+#: The key columns :func:`find_inf` returns for each row holding an inf:
+#: those of Measure's layout and of the OPS layouts (``site`` and
+#: ``label``, ``parent_cell_key`` of a nucleus or cytoplasm row, the
+#: ``prcfo`` text key), item 1201c.
+_INF_KEYS = ("object_key", "field", "fieldID", "object_label", "site",
+             "label", "parent_cell_key", "prcfo", "rescue_source_field")
 
 
 def find_inf(project, *, tables: Sequence[str] = ()) -> List[Dict[str, Any]]:
