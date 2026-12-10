@@ -327,3 +327,5 @@ TESTS (tests/test_embedder_1204.py, 3 new): stock refuses while the constants ar
   file (pinned revision, every digest, tampered file and offline refused, own options
   win, weights_record); the upload dry run stages card + LICENSE + SHA256SUMS +
   manifest.json in a tmp folder with the Hub calls forbidden.
+
+2026-12-10 cired21: DINOv3 needs a timm with the *_dinov3 architectures (tested with timm 1.0.30; the minimum-dependencies pin predates them). spacr.embedder refuses with a clear message naming that timm version when the installed timm lacks the model; the DINOv3 tests skip there; other embedders are unaffected. The global timm floor is not raised.

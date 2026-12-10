@@ -743,6 +743,28 @@ def _dinov3_hf_state(state: Mapping[str, Any], model: Any, torch: Any) -> Dict[s
     return out
 
 
+#: The timm release spaCR's DINOv3 loader is tested with; older releases
+#: may lack the ``*_dinov3`` architectures, which :func:`_require_timm_dinov3`
+#: checks for in the installed timm rather than by version number.
+DINOV3_TIMM_TESTED = "1.0.30"
+
+
+def _require_timm_dinov3(timm: Any, architecture: str) -> None:
+    """Refuse plainly when the installed timm has no DINOv3 architecture.
+
+    :param timm: the imported timm module.
+    :param architecture: the timm model name, e.g. ``vit_base_patch16_dinov3``.
+    :raises spacr.embedder.EmbedderError: when timm does not know the model.
+    """
+    if timm.is_model(architecture):
+        return
+    raise EmbedderError(
+        f"the DINOv3 embedder needs a timm that includes the DINOv3 models; the "
+        f"installed timm {getattr(timm, '__version__', '?')} does not know "
+        f"{architecture!r}. Install timm {DINOV3_TIMM_TESTED} or newer "
+        f"(pip install -U timm). The other embedders do not need it.")
+
+
 def _dinov3_model(variant: str, parts: Mapping[str, str], path: str) -> Any:
     """Build the timm DINOv3 ViT and load ``path`` into it strictly.
 
@@ -759,8 +781,10 @@ def _dinov3_model(variant: str, parts: Mapping[str, str], path: str) -> Any:
     from timm.models.eva import checkpoint_filter_fn
 
     pool = "token" if parts.get("pool", "cls") == "cls" else "avg"
-    model = timm.create_model(DINOV3_VARIANTS[variant]["timm"].split(".")[0],
-                              pretrained=False, num_classes=0, global_pool=pool)
+    architecture = DINOV3_VARIANTS[variant]["timm"].split(".")[0]
+    _require_timm_dinov3(timm, architecture)
+    model = timm.create_model(architecture, pretrained=False, num_classes=0,
+                              global_pool=pool)
     if path.endswith(".safetensors"):
         from safetensors.torch import load_file
 

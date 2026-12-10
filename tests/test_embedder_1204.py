@@ -296,6 +296,8 @@ def small_dinov3(tmp_path_factory):
     torch = pytest.importorskip("torch")
     from safetensors.torch import save_file
 
+    if not timm.is_model("vit_small_patch16_dinov3"):
+        pytest.skip(f"timm {timm.__version__} has no DINOv3 models")
     torch.manual_seed(0)
     model = timm.create_model("vit_small_patch16_dinov3", pretrained=False, num_classes=0,
                               global_pool="token").eval()
@@ -390,6 +392,8 @@ def test_dinov3_refuses_a_wrong_digest_a_missing_file_and_a_bias_it_cannot_hold(
 def test_the_hf_key_map_fills_query_and_value_biases_when_the_model_has_them():
     timm = pytest.importorskip("timm")
     torch = pytest.importorskip("torch")
+    if not timm.is_model("vit_small_patch16_dinov3_qkvb"):
+        pytest.skip(f"timm {timm.__version__} has no DINOv3 models")
 
     torch.manual_seed(1)
     plain = timm.create_model("vit_small_patch16_dinov3", pretrained=False, num_classes=0)
@@ -741,3 +745,11 @@ def test_the_upload_script_dry_run_stages_the_card_licence_and_digests_without_n
         tool.main(args[:-2] + ["--push", "--out", str(tmp_path / "other")])
     with pytest.raises(SystemExit):
         tool.main(args + ["--unknown"])
+
+
+def test_dinov3_refuses_plainly_when_timm_lacks_the_model(monkeypatch):
+    """An older timm without DINOv3 gives a clear refusal, not timm's own error."""
+    timm = pytest.importorskip("timm")
+    monkeypatch.setattr(timm, "is_model", lambda name: False)
+    with pytest.raises(E.EmbedderError, match="needs a timm that includes the DINOv3"):
+        E._require_timm_dinov3(timm, "vit_base_patch16_dinov3")
