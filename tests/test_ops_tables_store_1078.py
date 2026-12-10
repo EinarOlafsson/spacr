@@ -31,9 +31,12 @@ def test_the_aggregate_tables_are_in_the_catalog_with_the_pooled_values(tmp_path
     names = {out[f"{k}_table"] for k in ("funnel", "cells", "guides", "genes")}
     assert names == {f"ops_{k}_{PLATE}" for k in ("funnel", "cells", "guides", "genes")}
     assert {n[4:] for n in names} <= _catalog(db)
-    # No Parquet beside the run any more; the CSV export stays and equals the table.
+    # No Parquet beside the run any more but each well's frozen mitotic scale
+    # (item 1207); the CSV export stays and equals the table.
     assert not [f for f in os.listdir(tmp_path) if f.startswith("ops_")
-                and f.endswith(".parquet") and "phenotype_cells" not in f]
+                and f.endswith(".parquet") and "phenotype_cells" not in f
+                and not f.startswith("ops_mitotic_scale_")]
+    assert sorted(report["mitotic_scale_rebuilt"]) == sorted(wells)
     for kind in ("guides", "genes"):
         frame = read_ops_output(out, kind)
         exported = pd.read_csv(out[f"{kind}_csv"])

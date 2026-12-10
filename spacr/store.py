@@ -9340,9 +9340,98 @@ def _reference_index(root: str) -> Tuple[Dict[str, tuple], List[str]]:
     return present, sorted(rel for rel in listed if rel not in present)
 
 
+def _key_columns_of(root: str, table: str) -> Optional[List[str]]:
+    """The key columns the catalog of ``root`` records for ``table``, or None without one."""
+    catalog = os.path.join(root, CATALOG)
+    if not os.path.isfile(catalog):
+        return None
+    conn = _connect(catalog, read_only=True)
+    try:
+        found = conn.execute("SELECT key_columns FROM spacr_tables WHERE name = ?",
+                             [str(table)]).fetchone()
+    finally:
+        conn.close()
+    return None if found is None else list(json.loads(found[0] or "[]"))
+
+
+def compare_fields(before, after, rewritten: Sequence[int], *,
+                   key_columns: Optional[Sequence[str]] = None) -> Dict[str, Any]:
+    """Compare the key columns of a part's rows outside the rewritten fields (item 1207).
+
+    A refill writeback rewrites a whole well's part, but only the refilled
+    and seam fields may change: every other field's rows must keep their
+    ``object_key`` and their key columns (``mitotic``, the genotype, the
+    ownership status). Rows are matched by ``object_key``; a row's field is
+    its ``field`` column, else ``(object_key >> 20) & (2**24 - 1)``.
+
+    :param before: the earlier copy of the part (a path).
+    :param after: the part now (a path).
+    :param rewritten: the fields the writeback rewrote on purpose.
+    :param key_columns: the columns compared; by default every column of
+        ``before`` that is not a float, ``object_key`` aside.
+    :returns: ``{"rows_compared", "removed", "added", "changed": {column:
+        rows}, "fields": {field: {column or "removed"/"added": rows}},
+        "violations"}``; a part without ``object_key`` gives
+        ``{"skipped": reason, "violations": []}``.
+    """
+    pa = _require("pyarrow")
+    pq = _require("pyarrow.parquet")
+    old = pq.ParquetFile(before).schema_arrow
+    new = pq.ParquetFile(after).schema_arrow
+    if "object_key" not in old.names or "object_key" not in new.names:
+        return {"skipped": "no object_key column", "violations": []}
+    if key_columns is None:
+        key_columns = [f.name for f in old if not pa.types.is_floating(f.type)]
+    columns = [c for c in dict.fromkeys(["object_key", *key_columns])
+               if c in old.names and c in new.names]
+    with_field = "field" in columns
+    first = pq.read_table(before, columns=columns).to_pandas()
+    second = pq.read_table(after, columns=columns).to_pandas()
+    skip = {int(f) for f in rewritten}
+
+    def kept(frame):
+        """The rows outside the rewritten fields, indexed by object_key."""
+        keys = frame["object_key"].to_numpy(np.int64)
+        field = (frame["field"].to_numpy(np.int64) if with_field
+                 else (keys >> 20) & (2 ** 24 - 1))
+        out = frame.assign(_field=field)[~np.isin(field, list(skip))]
+        return out.set_index("object_key")
+
+    first, second = kept(first), kept(second)
+    shared = first.index.intersection(second.index)
+    fields: Dict[int, Dict[str, int]] = {}
+    for name, keys, frame in (("removed", first.index.difference(second.index), first),
+                              ("added", second.index.difference(first.index), second)):
+        for field in frame.loc[keys, "_field"]:
+            entry = fields.setdefault(int(field), {})
+            entry[name] = entry.get(name, 0) + 1
+    changed: Dict[str, int] = {}
+    left, right = first.loc[shared], second.loc[shared]
+    for column in columns:
+        if column in ("object_key", "field"):
+            continue
+        x = left[column].astype(object)
+        y = right[column].astype(object)
+        differs = ~((x == y) | (x.isna() & y.isna())).to_numpy(bool)
+        if differs.any():
+            changed[column] = int(differs.sum())
+            for field in left["_field"].to_numpy()[differs]:
+                entry = fields.setdefault(int(field), {})
+                entry[column] = entry.get(column, 0) + 1
+    violations = [f"field {field} {what} in {rows} row(s)"
+                  for field, entry in sorted(fields.items())
+                  for what, rows in sorted(entry.items())]
+    return {"rows_compared": int(len(shared)),
+            "removed": int(len(first.index.difference(second.index))),
+            "added": int(len(second.index.difference(first.index))),
+            "changed": changed, "fields": {str(k): v for k, v in sorted(fields.items())},
+            "violations": violations}
+
+
 def store_diff(before, after, refilled_wells: Sequence[str] = (), *,
                declared_columns: Sequence[str] = (),
-               patched: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+               patched: Optional[Mapping[str, Any]] = None,
+               fields: Optional[Sequence[int]] = None) -> Dict[str, Any]:
     """Compare a store with its earlier copy, part by part (item 1195b).
 
     Checks a per-well rewrite of a store (a refill writeback): every part
@@ -9374,6 +9463,12 @@ def store_diff(before, after, refilled_wells: Sequence[str] = (), *,
         [part rows]}}, "widened": {table: [columns]}}``. Those values may
         differ and those columns may be wider (:func:`compare_parts`);
         everything else must be as it was.
+    :param fields: the fields the writeback rewrote in the refilled wells
+        (the refilled and seam fields, item 1207). Given, every main-table
+        part of a refilled well is also held, row by row, outside them: a
+        row added, removed or with a changed key column (the catalog's key
+        columns of the table) in another field is a violation
+        (:func:`compare_fields`, ``"fields"`` in the part's report).
     :returns: ``{"parts": [compare_parts reports, each with "plate",
         "well", "refilled"], "missing": [...], "new": [...], "absent":
         [...], "violations": [...], "ok"}``.
@@ -9400,6 +9495,12 @@ def store_diff(before, after, refilled_wells: Sequence[str] = (), *,
             if not held:
                 violations += [f"{plate}/{well} {table} {rel}: {v}"
                                for v in report["violations"]]
+            elif fields is not None and "__" not in table:
+                report["fields"] = compare_fields(
+                    os.path.join(before, rel), os.path.join(after, rel),
+                    fields, key_columns=_key_columns_of(after, table))
+                violations += [f"{plate}/{well} {table} {rel}: {v}"
+                               for v in report["fields"]["violations"]]
         elif rel in old:
             missing.append(rel)
             if not held:
@@ -9415,10 +9516,12 @@ def store_diff(before, after, refilled_wells: Sequence[str] = (), *,
 
 
 def store_diff_main(argv: Optional[Sequence[str]] = None) -> int:
-    """Run ``spacr store-diff <before> <after> --well W [--declare COLUMN]`` (item 1195b).
+    """Run ``spacr store-diff <before> <after> --well W [--fields F,G] [--declare COLUMN]`` (item 1195b).
 
     Prints one line per compared part (``OK``, ``REFILLED`` or ``FAIL``
-    with what changed) and one per part missing or new.
+    with what changed) and one per part missing or new. With ``--fields``
+    (item 1207) each part of a refilled well also gets a ``FIELDS`` line:
+    the key-column changes in the fields not named, each a violation.
 
     :param argv: arguments after ``store-diff``; ``sys.argv[1:]`` when None.
     :returns: 0 when every part outside the refilled wells is unchanged
@@ -9442,6 +9545,11 @@ def store_diff_main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--declare", action="append", default=[],
                         help="a column the rewrite may add besides the "
                              "registry's (repeatable)")
+    parser.add_argument("--fields", action="append", default=None,
+                        help="fields of the refilled wells the rewrite "
+                             "changed on purpose, refilled and seam "
+                             "(\"12,57\", repeatable): every other field's "
+                             "rows must keep their key columns")
     parser.add_argument("--patched", default=None,
                         help="the patched.json a repair-inf wrote: the "
                              "values it changed and the columns it widened "
@@ -9452,8 +9560,12 @@ def store_diff_main(argv: Optional[Sequence[str]] = None) -> int:
         if args.patched:
             with builtins.open(args.patched, encoding="utf-8") as handle:
                 patched = json.load(handle)
+        fields = None if args.fields is None else sorted({
+            int(f) for text in args.fields for f in str(text).split(",")
+            if f.strip()})
         result = store_diff(args.before, args.after, args.well,
-                            declared_columns=args.declare, patched=patched)
+                            declared_columns=args.declare, patched=patched,
+                            fields=fields)
     except (OSError, ValueError, StoreError) as error:
         print(f"spacr store-diff: {error}", file=sys.stderr)
         return 2
@@ -9469,6 +9581,12 @@ def store_diff_main(argv: Optional[Sequence[str]] = None) -> int:
             "identical rows, values and types")
         print(f"{state} {part['plate']}/{part['well']} {part['table']} "
               f"{part['path']}: {detail}")
+        checked = part.get("fields")
+        if checked is not None:
+            print(f"FIELDS {part['plate']}/{part['well']} {part['table']}: "
+                  + ("; ".join(checked["violations"]) or
+                     f"{checked.get('rows_compared', 0)} row(s) outside the "
+                     "rewritten fields unchanged"))
     for rel in result["missing"]:
         print(f"MISSING {rel}")
     for rel in result["new"]:

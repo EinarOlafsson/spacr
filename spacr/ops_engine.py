@@ -9224,6 +9224,12 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
         maps are built from before ``ph_segment`` corrects (item 1035).
     :returns: the report.
 
+    A WHOLE-WELL MEASUREMENT CLEARS THE FROZEN MITOTIC SCALE (item 1207):
+    when fields are measured and the pass is neither a refill nor a run of
+    named or missing fields, ``ops_mitotic_scale_<well>.parquet`` is
+    removed (:func:`_ph_clear_mitotic_scale`, ``mitotic_scale_cleared``),
+    so the next mitotic call makes the scale from the new measurements.
+
     FLAT-FIELD CORRECTED SEGMENTATION (item 1035). With
     ``ops_ph_segment_flatfield`` and complete maps (:func:`_ph_segment_flat`),
     the DNA and cell channels are divided by the plate's maps before
@@ -9747,10 +9753,16 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             leading={"plate": plate, "well": well},
             conform=_ph_conform_cells)
         measured = [r for r in results if r["cells"] is not None]
+        whole_well = (_REFILL_SITES.get() is None
+                      and not settings.get("ops_retry_missing")
+                      and not settings.get("ops_ph_sites"))
+        scale_cleared = bool(measured and whole_well
+                             and _ph_clear_mitotic_scale(destination, well))
         first = [r["seconds"] for r in measured if r.get("first_in_worker")]
         rest = [r["seconds"] for r in measured if not r.get("first_in_worker")]
         report["ph_measure"] = {
             "measured": len(measured), "resumed": len(parts) - len(measured),
+            "mitotic_scale_cleared": scale_cleared,
             "workers": workers, "cells": int(written["rows"]),
             "features": len(_ph_feature_columns(written["columns"])),
             "measure_seconds_per_field": (
@@ -10423,6 +10435,9 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
         ``refined_nulled`` lists the merge-owned ``ops_phenotype`` columns
         an earlier merge filled and this one wrote null
         (:func:`_ph_merge_owned_columns`, item 1211).
+        With that table the report's ``seam_gap`` counts the owners left
+        without a link beside a linked cell (:func:`_ph_seam_gap_report`,
+        item 1208 report mode; nothing is changed).
 
     Per field: the nucleus centroids are moved into the well frame with the
     stored transform, the transform is re-solved on the field's own nuclei
@@ -10732,6 +10747,7 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
             "table": _ph_ownership_path(destination, well),
         }
     _ph_one_link_per_cell(frame.assign(well=well), "ops_merge")
+    seam_gap = _ph_seam_gap_report(destination, well, frame)
     frame = _ph_with_owner_provenance(frame.assign(well=well), destination,
                                       [well], settings)
     _replace_well_rows(db, "ops_merge", frame, plate, well)
@@ -10770,6 +10786,7 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
         "ownership": owner_report or {"rule": ownership},
         **({"owner_link": inherit_report} if inherit_report is not None
            else {}),
+        **({"seam_gap": seam_gap} if seam_gap is not None else {}),
         "field_check": check_report,
         **({"refined_nulled": nulled} if nulled else {}),
         **({"align": {
@@ -11378,7 +11395,7 @@ def _ph_mitotic(cells, settings: Mapping[str, Any], *, db: str, plate: str,
                 wells: Sequence[str], dna_column: str, model=None,
                 flat_offsets: Optional[Mapping[str, float]] = None,
                 gain_columns: Sequence[str] = (), read_inputs=None,
-                reference=None) -> Optional[np.ndarray]:
+                reference=None, scale=None, return_scale: bool = False):
     """The mitotic call of every row of ``cells``: the one place OPS calls it (item 1136).
 
     The aggregate phase and the store's tables (``ph_tables``) both call
@@ -11407,8 +11424,23 @@ def _ph_mitotic(cells, settings: Mapping[str, Any], *, db: str, plate: str,
         classifier correction inputs ``cells`` lacks.
     :param reference: a boolean mask over ``cells``: the population that
         sets the scale (the aggregate's genotyped cells); None is every row.
+    :param scale: a frozen per-well scale
+        (:data:`spacr.gene_measurement_compare.MITOTIC_SCALE_COLUMNS`, item
+        1207) to call every row against instead of one made from
+        ``reference``; the same code path calls both.
+    :param return_scale: also return the scale used (None for the
+        cell-cycle source, and for a classifier normalised without an
+        explicit reference).
     :returns: a boolean array over ``cells``, or None when no call can be
-        made (no cell-cycle source, no classifier and no DNA or area column).
+        made (no cell-cycle source, no classifier and no DNA or area
+        column); with ``return_scale``, ``(calls, scale)``.
+
+    THE RULE READS FLOAT32 (item 1207): the DNA rule's inputs are scored as
+    float32, the precision the store keeps them in
+    (:data:`spacr.store_columns.MITOTIC_INPUTS`), so a call recomputed from
+    the stored table and the frozen scale equals the stored call bit for
+    bit. The analytic flat-field correction is applied first, from gains
+    the store does not hold.
     """
     import pandas as pd
 
@@ -11427,8 +11459,9 @@ def _ph_mitotic(cells, settings: Mapping[str, Any], *, db: str, plate: str,
         staged["well"] = staged["well"].astype(str)
         joined = cells[["well", "site", "label"]].astype({"well": str}).merge(
             staged, on=["well", "site", "label"], how="left")
-        return joined["cell_cycle_stage"].isin(
+        staged_calls = joined["cell_cycle_stage"].isin(
             (*MITOTIC_STAGES, "mitotic")).to_numpy()
+        return (staged_calls, None) if return_scale else staged_calls
     if model is not None:
         from .ops_mitotic import predict_mitotic
         model_cells = cells
@@ -11446,12 +11479,22 @@ def _ph_mitotic(cells, settings: Mapping[str, Any], *, db: str, plate: str,
                                          model_features, flat_offsets)
             model_cells = model_cells.copy()
             model_cells[model_features] = corrected.to_numpy()
-        if reference is None:
-            return predict_mitotic(model, model_cells).to_numpy()
-        return predict_mitotic(model, model_cells, reference_cells=model_cells[
-            np.asarray(reference, bool)]).to_numpy()
+        from .ops_mitotic import normalization_scale, scale_normalization
+
+        fitted = None if scale is None else scale_normalization(scale, model)
+        chosen = None if reference is None else model_cells[
+            np.asarray(reference, bool)]
+        model_calls, fitted = predict_mitotic(
+            model, model_cells, reference_cells=chosen, normalization=fitted,
+            return_normalization=True)
+        if not return_scale:
+            return model_calls.to_numpy()
+        return model_calls.to_numpy(), (
+            None if fitted is None else
+            scale if scale is not None else
+            normalization_scale(fitted, model["threshold"]))
     if not dna_column or dna_column not in cells or "nucleus_area" not in cells:
-        return None
+        return (None, None) if return_scale else None
     from .gene_measurement_compare import mitotic_term_columns
 
     method, terms, thresholds = _ph_mitotic_rule(settings)
@@ -11471,11 +11514,15 @@ def _ph_mitotic(cells, settings: Mapping[str, Any], *, db: str, plate: str,
         for column in read:
             if column != "nucleus_area":
                 rule[column] = corrected[column].to_numpy()
-    return mitotic_calls(rule, dna=dna_column, area="nucleus_area",
-                         dna_z=_ph_mitotic_z(settings),
-                         reference=reference, method=method,
-                         term_z=thresholds,
-                         term_columns=term_columns).to_numpy()
+    rule = rule.astype({c: np.float32 for c in ("nucleus_area", *read)})
+    rule_calls, used = mitotic_calls(
+        rule, dna=dna_column, area="nucleus_area",
+        dna_z=_ph_mitotic_z(settings), reference=reference, method=method,
+        term_z=thresholds, term_columns=term_columns, scale=scale,
+        return_scale=True)
+    if return_scale:
+        return rule_calls.to_numpy(), used
+    return rule_calls.to_numpy()
 
 
 def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
@@ -11517,6 +11564,14 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
     (:func:`spacr.gene_measurement_compare.bootstrap_gene_pvalues`). The
     mitotic index is the share of a gene's cells
     :func:`~spacr.gene_measurement_compare.mitotic_calls` calls mitotic.
+
+    THE AGGREGATE REBUILDS THE FROZEN MITOTIC SCALE (item 1207): the scale
+    each well's genotyped cells give is written as
+    ``ops_mitotic_scale_<well>.parquet`` (:func:`_ph_write_mitotic_scale`),
+    replacing the one before and named in ``mitotic_scale_rebuilt``, so the
+    store's tables (``ph_tables``, a re-own) call every cell as the
+    aggregate did. This is the deliberate whole-well recompute; a re-own or
+    refill writeback reads the scale and never makes one.
 
     THE FEATURES ARE REDUCED A BLOCK OF COLUMNS AT A TIME
     (``_PH_POOL_BLOCK``). Only the keys and the two mitotic-call columns of
@@ -11802,12 +11857,19 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
             control_prefix=control_prefix,
             pseudo_prefix=f"{control_prefix}_pseudo_")
     mitotic_z = _ph_mitotic_z(settings)
-    called_mitotic = _ph_mitotic(
+    called_mitotic, mitotic_scale = _ph_mitotic(
         cells, settings, db=db, plate=plate, wells=pooled,
         dna_column=dna_column, model=mitotic_model, flat_offsets=flat_offsets,
         gain_columns=gain_columns,
         read_inputs=lambda needed: _ph_read_columns(sources, needed).iloc[
-            cells["_row"].to_numpy()].reset_index(drop=True))
+            cells["_row"].to_numpy()].reset_index(drop=True),
+        return_scale=True)
+    rebuilt_scales = {}
+    if mitotic_scale is not None:
+        for scale_well in sorted(set(mitotic_scale["group"].astype(str))):
+            rebuilt_scales[scale_well] = _ph_write_mitotic_scale(
+                destination, plate, scale_well, mitotic_scale,
+                "genotyped cells")[1]
     cells["mitotic"] = (called_mitotic if called_mitotic is not None
                         else False)
     funnel.calls(cells, control)
@@ -12062,6 +12124,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         "flatfield_flagged_features": flagged,
         "mitotic_fraction_all": round(float(cells["mitotic"].mean()), 4)
         if len(cells) else None,
+        "mitotic_scale_rebuilt": rebuilt_scales,
         "mitotic_fraction_controls": round(float(
             cells.loc[control, "mitotic"].mean()), 4) if control.any() else None,
         "bootstrap": boot, "bootstrap_features": tested,
@@ -13419,7 +13482,8 @@ def _ph_mitotic_gains(destination: str, plate: str, well: str,
 
 def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
                      destination: str, settings: Mapping[str, Any], genotype,
-                     cell_path: str, sites, labels, owned):
+                     cell_path: str, sites, labels, owned,
+                     freeze: bool = True):
     """The mitotic call of every row of one well's cell table (item 1136).
 
     :func:`_ph_mitotic`, the aggregate phase's own call, on the well table's
@@ -13427,6 +13491,15 @@ def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
     ``genotype``, which after the aggregate phase are exactly the cells it
     called, so the calls equal its calls -- or, when the well has none, by
     its owned cells. Every row is called against that scale.
+
+    FROZEN (item 1207): the scale is the well's, made once. When the run
+    folder holds ``ops_mitotic_scale_<well>.parquet`` every row is called
+    against it, so a re-own or refill writeback calls an untouched row
+    exactly as before, whatever cells it added; otherwise the scale is made
+    from the reference as above and, with ``freeze``, written there on this
+    first use (:func:`_ph_write_mitotic_scale`). The aggregate phase
+    rebuilds it on purpose, and a whole-well ``ph_measure`` removes it
+    (:func:`_ph_clear_mitotic_scale`).
 
     :param db: the run's OPS database, or None.
     :param plate: the plate name.
@@ -13439,10 +13512,16 @@ def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
     :param sites: its ``site`` column.
     :param labels: its ``label`` column.
     :param owned: :func:`_ph_owned_cells` of its rows.
+    :param freeze: write the scale when the well has none yet; False when a
+        writeback carries the stored calls of a well that predates item
+        1207 (:func:`_ph_mitotic_writeback_plan`).
     :returns: ``(calls, note)``: a float array over the table's rows (1.0
         or 0.0; NaN only when the cell tables hold no nuclear DNA and area
         column to call from, which the note says) and a dict saying how it
-        was called, or why not.
+        was called, or why not; ``frozen_scale`` is ``'read'``,
+        ``'written'`` or ``'fresh'`` (made and not written), with
+        ``scale_table`` and ``scale_digest`` when a table was read or
+        written.
     :raises MitoticCallError: item 1211: when an input the call needs is
         missing or does not read (the flat-field maps, the mask pass gains,
         the cell-cycle table, a classifier's columns), naming the well,
@@ -13452,8 +13531,11 @@ def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
     import pandas as pd
     import pyarrow.parquet as pq
 
+    from .gene_measurement_compare import MITOTIC_SCALE_COLUMNS
+
     count = len(sites)
     none = np.full(count, np.nan)
+    frozen = _ph_read_mitotic_scale(destination, well)
     try:
         paths = [cell_path] if isinstance(cell_path, str) else list(cell_path)
         names = pq.ParquetFile(paths[0]).schema_arrow.names
@@ -13502,13 +13584,15 @@ def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
         if reference is None:
             reference = np.asarray(owned, bool)
             source = "owned cells"
-        calls = _ph_mitotic(
+        calls, used = _ph_mitotic(
             cells, settings, db=db, plate=plate, wells=[well],
             dna_column=dna_column, model=model, flat_offsets=flat_offsets,
             gain_columns=gain_columns,
             read_inputs=lambda needed: _ph_read_cell_parts(
                 paths, needed).reset_index(drop=True),
-            reference=reference)
+            reference=reference, return_scale=True,
+            scale=(None if frozen is None
+                   else frozen[list(MITOTIC_SCALE_COLUMNS)]))
     except MitoticCallError:
         raise
     except (ValueError, KeyError, OSError) as error:
@@ -13524,9 +13608,297 @@ def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
     if calls is None:
         return none, {"called": False, "reason": "no nuclear DNA and area columns"}
     calls = np.asarray(calls, bool).astype(float)
-    return calls, {"called": True, "scale": source,
-                   "reference_cells": int(np.asarray(reference, bool).sum()),
-                   "mitotic_owned": int(calls[np.asarray(owned, bool)].sum())}
+    note = {"called": True, "scale": source,
+            "reference_cells": int(np.asarray(reference, bool).sum()),
+            "mitotic_owned": int(calls[np.asarray(owned, bool)].sum()),
+            "frozen_scale": "fresh"}
+    if frozen is not None:
+        note.update(scale=str(frozen["source"].iloc[0]),
+                    reference_cells=int(frozen["reference_cells"].max()),
+                    frozen_scale="read",
+                    scale_table=_ph_mitotic_scale_path(destination, well),
+                    scale_digest=_ph_mitotic_scale_digest(frozen))
+    elif used is not None and freeze:
+        path, digest = _ph_write_mitotic_scale(destination, plate, well,
+                                               used, source)
+        note.update(frozen_scale="written", scale_table=path,
+                    scale_digest=digest)
+    return calls, note
+
+
+#: Item 1207: the columns of ``ops_mitotic_scale_<well>.parquet``, one
+#: well's frozen mitotic scale, in their order:
+#: :data:`spacr.gene_measurement_compare.MITOTIC_SCALE_COLUMNS` between the
+#: plate and well and the reference it was made from (``source``).
+_PH_MITOTIC_SCALE_COLUMNS = (
+    "plate", "well", "group", "term", "feature", "centre", "spread",
+    "reference_cells", "threshold", "rule", "source")
+
+
+def _ph_mitotic_scale_path(destination: str, well: str) -> str:
+    """Where one well's frozen mitotic scale is written (item 1207)."""
+    return os.path.join(destination, f"ops_mitotic_scale_{well}.parquet")
+
+
+def _ph_read_mitotic_scale(destination: str, well: str):
+    """One well's frozen mitotic scale, or None when it has none (item 1207)."""
+    import pandas as pd
+
+    path = _ph_mitotic_scale_path(destination, well)
+    if not os.path.isfile(path):
+        return None
+    return pd.read_parquet(path)
+
+
+def _ph_mitotic_scale_digest(scale) -> str:
+    """A sha256 of a mitotic scale's rows, the floats bit for bit (item 1207).
+
+    The rows are taken sorted by group, term and feature and every float
+    as its hexadecimal form, so the same scale always gives the same
+    digest, however its rows are ordered or its file is encoded.
+    """
+    import hashlib
+
+    floats = ("centre", "spread", "threshold")
+    order = scale.sort_values(["group", "term", "feature"], kind="stable")
+    lines = []
+    for row in order[[c for c in _PH_MITOTIC_SCALE_COLUMNS[2:]
+                      if c in order]].to_dict("records"):
+        lines.append("|".join(float(v).hex() if k in floats else str(v)
+                              for k, v in row.items()))
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+
+
+def _ph_write_mitotic_scale(destination: str, plate: str, well: str, scale,
+                            source: str):
+    """Write one well's mitotic scale as ``ops_mitotic_scale_<well>.parquet`` (item 1207).
+
+    :param destination: the run folder.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param scale: the scale the call used
+        (:data:`spacr.gene_measurement_compare.MITOTIC_SCALE_COLUMNS`); only
+        the rows of ``well`` are written.
+    :param source: the reference it was made from (``'genotyped cells'``
+        or ``'owned cells'``).
+    :returns: ``(path, digest)``.
+    """
+    frame = scale[scale["group"].astype(str) == str(well)].copy()
+    frame.insert(0, "well", str(well))
+    frame.insert(0, "plate", str(plate))
+    frame["source"] = str(source)
+    frame = frame[list(_PH_MITOTIC_SCALE_COLUMNS)].reset_index(drop=True)
+    path = _ph_mitotic_scale_path(destination, well)
+    _ph_write_root("ops_mitotic_scale", frame, path, ())
+    return path, _ph_mitotic_scale_digest(frame)
+
+
+def _ph_clear_mitotic_scale(destination: str, well: str) -> bool:
+    """Remove one well's frozen mitotic scale; True when there was one (item 1207).
+
+    A whole-well ``ph_measure`` measures every cell again, so the scale
+    made from the earlier measurements no longer describes the well; the
+    next call makes and freezes a new one.
+    """
+    path = _ph_mitotic_scale_path(destination, well)
+    if not os.path.isfile(path):
+        return False
+    os.remove(path)
+    return True
+
+
+def _ph_stored_mitotic(project: str, plate: str, well: str):
+    """``object_key, mitotic`` of one well's stored ``cell`` part, or None (item 1207).
+
+    :param project: the store folder (the run's ``measurements``).
+    :param plate: the plate name.
+    :param well: the well name.
+    :returns: a frame with int64 ``object_key`` and float ``mitotic``
+        (1.0, 0.0 or NaN), or None when the store holds no ``cell`` part
+        of the well with both columns.
+    """
+    import pandas as pd
+    import pyarrow.parquet as pq
+
+    from . import store
+
+    catalog = os.path.join(project, store.CATALOG)
+    if not os.path.isfile(catalog):
+        return None
+    conn = store._connect(catalog, read_only=True)
+    try:
+        paths = [str(p) for (p,) in conn.execute(
+            "SELECT path FROM spacr_files WHERE table_name = 'cell' AND "
+            "kind = 'parquet' AND plate = ? AND well = ? ORDER BY path",
+            [str(plate), str(well)]).fetchall()]
+    finally:
+        conn.close()
+    frames = []
+    for path in paths:
+        full = os.path.join(project, path)
+        if not os.path.isfile(full):
+            continue
+        names = pq.ParquetFile(full).schema_arrow.names
+        if "object_key" not in names or "mitotic" not in names:
+            continue
+        frames.append(pq.read_table(full, columns=["object_key", "mitotic"]
+                                    ).to_pandas())
+    if not frames:
+        return None
+    out = pd.concat(frames, ignore_index=True)
+    return pd.DataFrame({
+        "object_key": out["object_key"].to_numpy(np.int64),
+        "mitotic": pd.to_numeric(out["mitotic"], errors="coerce").astype(
+            float).to_numpy()})
+
+
+def _ph_mitotic_writeback_plan(destination: str, plate: str, well: str,
+                               project: str) -> Optional[Dict[str, Any]]:
+    """How a store writeback of a refilled well treats ``mitotic`` (item 1207).
+
+    A well the run record lists no refill of gets None: it is called as
+    any well is (:func:`_ph_well_mitotic`). For a refilled well the stored
+    calls are read before the write, to compare (:func:`_ph_carry_mitotic`),
+    and the fields are sorted into kinds: ``refilled`` (the ``fields`` of
+    every refill of the well) and ``seam`` (the other fields of its
+    ``seams_reowned`` pairs). When the well has no frozen scale but the
+    store holds its calls (a well stored before item 1207, such as plate A
+    B1), ``carry`` is the rewritten fields, refilled and seam: every other
+    stored call is carried as it is, and no scale is frozen.
+
+    :param destination: the run folder.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param project: the store folder.
+    :returns: ``{"previous", "refilled", "seam", "carry"}`` or None.
+    """
+    record = read_run_record(destination) or {}
+    refills = [entry for entry in record.get("refills") or []
+               if str(entry.get("well") or "").upper() == str(well).upper()
+               and entry.get("fields")]
+    if not refills:
+        return None
+    refilled = {int(f) for entry in refills for f in entry["fields"]}
+    seam = {int(f) for entry in refills
+            for pair in entry.get("seams_reowned") or [] for f in pair}
+    seam -= refilled
+    previous = _ph_stored_mitotic(project, plate, well)
+    carry = None
+    if (previous is not None and previous["mitotic"].notna().any()
+            and _ph_read_mitotic_scale(destination, well) is None):
+        carry = sorted(refilled | seam)
+    return {"previous": previous, "refilled": sorted(refilled),
+            "seam": sorted(seam), "carry": carry}
+
+
+def _ph_carry_mitotic(well: str, sites, labels, owned, calls, note,
+                      plan: Mapping[str, Any]):
+    """Carry stored calls and compare the new ones with them, by field kind (item 1207).
+
+    :param well: the well name.
+    :param sites: the well table's ``site`` column.
+    :param labels: its ``label`` column.
+    :param owned: :func:`_ph_owned_cells` of its rows.
+    :param calls: :func:`_ph_well_mitotic`'s calls over the rows.
+    :param note: its note.
+    :param plan: :func:`_ph_mitotic_writeback_plan` of the well.
+    :returns: ``(calls, note)``. With ``plan["carry"]`` every row outside
+        those fields whose ``object_key`` the store holds a call of takes
+        that call, and ``frozen_scale`` becomes ``'carried'``
+        (``carried_rows``, ``rewritten_fields``). ``note["writeback"]`` is
+        the refill record's mitotic block: ``scale``, ``compared`` (owned
+        rows the store held), ``added``, ``removed`` and ``changed`` per
+        field kind (``refilled``, ``seam``, ``untouched``) with the
+        ``0->1`` and ``1->0`` counts.
+    """
+    import pandas as pd
+
+    from . import schema as names
+    from .ops_run_infra import integer_cell_key
+
+    row, column = names.parse_well(well)
+    sites = np.asarray(sites, np.int64)
+    keys = integer_cell_key(int(row[1:]), int(column[1:]), sites,
+                            np.asarray(labels, np.int64))
+    note = dict(note)
+    calls = np.asarray(calls, float).copy()
+    previous = plan.get("previous")
+    stored = (pd.Series(dtype=float) if previous is None else
+              pd.Series(previous["mitotic"].to_numpy(float),
+                        index=previous["object_key"].to_numpy(np.int64)))
+    stored = stored[~stored.index.duplicated(keep="last")]
+    where = stored.index.get_indexer(keys)
+    if plan.get("carry") is not None:
+        outside = ~np.isin(sites, np.asarray(plan["carry"], np.int64))
+        take = outside & (where >= 0)
+        take[take] = np.isfinite(stored.to_numpy()[where[take]])
+        calls[take] = stored.to_numpy()[where[take]]
+        note.update(frozen_scale="carried", carried_rows=int(take.sum()),
+                    rewritten_fields=list(plan["carry"]))
+    mine = np.asarray(owned, bool)
+    held = mine & (where >= 0)
+    before = stored.to_numpy()[where[held]] if held.any() else np.empty(0)
+    after = calls[held]
+    kinds = np.full(len(sites), "untouched", dtype=object)
+    kinds[np.isin(sites, np.asarray(plan.get("seam") or [], np.int64))] = "seam"
+    kinds[np.isin(sites, np.asarray(plan.get("refilled") or [],
+                                    np.int64))] = "refilled"
+    kind_held = kinds[held]
+    differs = ~((before == after) | (np.isnan(before) & np.isnan(after)))
+    changed = {}
+    for kind in ("refilled", "seam", "untouched"):
+        here = differs & (kind_held == kind)
+        changed[kind] = {"changed": int(here.sum()),
+                         "0->1": int((here & (before == 0) & (after == 1)).sum()),
+                         "1->0": int((here & (before == 1) & (after == 0)).sum())}
+    owned_keys = keys[mine]
+    note["writeback"] = {
+        "scale": note.get("frozen_scale"), "compared": int(held.sum()),
+        "added": int((where[mine] < 0).sum()),
+        "removed": int((~stored.index.isin(owned_keys)).sum()),
+        "changed": changed}
+    return calls, note
+
+
+def _ph_mitotic_stamp(settings: Mapping[str, Any], notes: Mapping[str, Any],
+                      run_id: str) -> Dict[str, Any]:
+    """The settings a store write registers, stamped with each well's frozen mitotic scale (item 1207).
+
+    :param settings: the settings registered with the run.
+    :param notes: ``well -> mitotic note`` (:func:`_ph_well_mitotic`).
+    :param run_id: the store run.
+    :returns: a copy of ``settings`` whose ``mitotic_scale_stamp`` maps each
+        well called against a frozen scale to ``{"digest", "run_id",
+        "table", "state"}``; ``settings`` as it is when none was.
+    """
+    stamps = {str(well): {"digest": note["scale_digest"], "run_id": str(run_id),
+                          "table": os.path.basename(note["scale_table"]),
+                          "state": note.get("frozen_scale")}
+              for well, note in notes.items()
+              if isinstance(note, Mapping) and note.get("scale_digest")}
+    out = {k: v for k, v in dict(settings).items()
+           if k != _PH_MITOTIC_STAMP_KEY}
+    if stamps:
+        out[_PH_MITOTIC_STAMP_KEY] = stamps
+    return out
+
+
+def _record_refill_mitotic(destination: str, well: str,
+                           note: Mapping[str, Any]) -> None:
+    """Put a writeback's mitotic block in the well's latest refill record (item 1207).
+
+    :func:`spacr.ops_run_infra.record_refill_mitotic`, when the note has
+    one (:func:`_ph_carry_mitotic`); nothing otherwise.
+    """
+    if isinstance(note, Mapping) and note.get("writeback"):
+        from .ops_run_infra import record_refill_mitotic
+
+        record_refill_mitotic(destination, well, note)
+
+
+#: The key of the store's ``spacr_runs`` settings that stamps the frozen
+#: mitotic scale of every well a run wrote (item 1207).
+_PH_MITOTIC_STAMP_KEY = "mitotic_scale_stamp"
 
 
 def _ph_prior_values(project: str, plate: str, well: str
@@ -13600,7 +13972,8 @@ def _ph_stream_well(plate: str, well: str, destination: str,
                     layouts: Mapping[str, Sequence[str]],
                     options: Optional[Mapping[str, Mapping[str, Any]]] = None,
                     db: Optional[str] = None,
-                    prior: Optional[Mapping[str, Mapping[str, tuple]]] = None
+                    prior: Optional[Mapping[str, Mapping[str, tuple]]] = None,
+                    plan: Optional[Mapping[str, Any]] = None
                     ) -> Dict[str, Any]:
     """Stream one well's owned, whole cells into the store, through :func:`spacr.store.writer`.
 
@@ -13632,10 +14005,16 @@ def _ph_stream_well(plate: str, well: str, destination: str,
         (crops, row copy).
     :param db: the run's OPS database, for the mitotic call's
         ``ops_cell_cycle`` source.
+    :param plan: :func:`_ph_mitotic_writeback_plan` of a refilled well, or
+        None.
 
     ``mitotic`` is called here (:func:`_ph_well_mitotic`, item 1136), for
     every owned cell, so the tables carry it whether or not the aggregate
-    phase ran.
+    phase ran. Against the well's frozen scale when it has one (item
+    1207). A refilled well that predates the frozen scale carries the
+    stored call of every cell outside the rewritten fields
+    (:func:`_ph_carry_mitotic`), and the calls of a refilled well are
+    compared with the stored ones by field kind (``mitotic.writeback``).
 
     After the keys (and ``parent_cell_key``) every table gets the ownership
     provenance :data:`_PH_OWNER_PROVENANCE` of each cell from the
@@ -13679,9 +14058,13 @@ def _ph_stream_well(plate: str, well: str, destination: str,
     left_out: Dict[str, int] = {}
     owned = _ph_owned_cells(destination, well, pd.DataFrame(
         {"site": sites, "label": labels}), settings, counts=left_out)
+    carry = None if plan is None else plan.get("carry")
     mitotic_all, mitotic_note = _ph_well_mitotic(
         db, plate, well, destination, settings, genotype, parts,
-        sites, labels, owned)
+        sites, labels, owned, freeze=carry is None)
+    if plan is not None:
+        mitotic_all, mitotic_note = _ph_carry_mitotic(
+            well, sites, labels, owned, mitotic_all, mitotic_note, plan)
     ranges = _ph_cell_ranges(parts)
     key_fields = _ph_key_fields(integer_keys)
     provenance = _ph_owner_provenance(destination, [well], settings)
@@ -13887,6 +14270,8 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
         layouts["cell_wide"] = _PH_TABLE_COMPARTMENTS
     run_id = _ph_tables_run_id(settings, plate, chosen)
     prior = {w: _ph_prior_values(folder, plate, w) for w in chosen}
+    plans = {well: _ph_mitotic_writeback_plan(destination, plate, well, folder)
+             for well in chosen}
     store._rebuild(folder, [], plate=plate, wells=[])
     for _well in dict.fromkeys(str(w) for w in wells):
         store.drop_well_outputs(destination, plate, _well, "ph_tables",
@@ -13902,7 +14287,9 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
         streamed = _ph_stream_well(plate, well, destination, settings,
                                    links, genotype, rule, integer_keys,
                                    folder, run_id, layouts, db=db,
-                                   prior=prior.get(well))
+                                   prior=prior.get(well),
+                                   plan=plans.get(well))
+        _record_refill_mitotic(destination, well, streamed["mitotic"])
         for table in layouts:
             counts[table] = counts.get(table, 0) + streamed["rows"]
         total += streamed["owned"]
@@ -13944,8 +14331,10 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
                               sort_by=(),
                               key_columns=("file_name", "prcf"))
             counts["image"] = counts.get("image", 0) + len(image_rows)
-    registered = store.register(folder, run={"run_id": run_id,
-                                             "settings": dict(settings)})
+    registered = store.register(folder, run={
+        "run_id": run_id, "settings": _ph_mitotic_stamp(
+            settings, {w: r["mitotic"] for w, r in wells_report.items()},
+            run_id)})
     report = {"store": folder, "tables": sorted(counts),
               "rows": counts, "owned_cells": total,
               "copies_owned_elsewhere": copies,
@@ -15535,11 +15924,14 @@ def _ops_store_write(db: str, plate: str, wells: Sequence[str],
     root = _ph_merged_root(settings, destination)
     report: Dict[str, Any] = {"project": project, "run_id": run_id,
                               "wells": {}}
+    notes: Dict[str, Any] = {}
     report["wells"] = _ops_store_wells(db, plate, wells, settings,
                                        destination, project, run_id, links,
-                                       genotype, rule, integer_keys, root)
+                                       genotype, rule, integer_keys, root,
+                                       notes=notes)
     report["registered"] = store.register(project, run={
-        "run_id": run_id, "settings": dict(settings)})
+        "run_id": run_id, "settings": _ph_mitotic_stamp(settings, notes,
+                                                        run_id)})
     report["seconds"] = round(time.perf_counter() - started, 1)
     _say(tr("{plate} spaCR store: {count} cells registered in {project}",
             plate=plate, count=sum(w.get("cell", 0)
@@ -15551,10 +15943,25 @@ def _ops_store_write(db: str, plate: str, wells: Sequence[str],
 def _ops_store_wells(db: str, plate: str, wells: Sequence[str],
                      settings: Mapping[str, Any], destination: str,
                      project: str, run_id: str, links, genotype, rule: str,
-                     integer_keys: bool,
-                     root: str) -> Dict[str, Dict[str, int]]:
+                     integer_keys: bool, root: str,
+                     notes: Optional[Dict[str, Any]] = None
+                     ) -> Dict[str, Dict[str, int]]:
     """Each well's tables of :func:`_ops_store_write`, through the store's writer.
 
+    :param db: the run's OPS database.
+    :param plate: the plate name.
+    :param wells: the wells written.
+    :param settings: the OPS settings.
+    :param destination: the run folder.
+    :param project: the store folder.
+    :param run_id: the store run.
+    :param links: ``ops_merge`` rows, or None.
+    :param genotype: the per-cell genotype, or None.
+    :param rule: :func:`_ph_genotype_rule`.
+    :param integer_keys: add ``cell_key``.
+    :param root: the merged-field root the crops are read from.
+    :param notes: filled with ``well -> mitotic note`` of every well whose
+        ``cell`` part is written again (item 1207), when given.
     :returns: ``well -> {table: rows}``.
     """
     links = _ph_one_link_per_cell(links)
@@ -15592,7 +15999,13 @@ def _ops_store_wells(db: str, plate: str, wells: Sequence[str],
                     plate, well, destination, settings, links, genotype,
                     rule, integer_keys, project, run_id, {"cell": ("cell",)},
                     {"cell": {"crops": crops, "crop_rows": crop_rows,
-                              "masks": masks, "row_copy": row_copy}}, db=db)
+                              "masks": masks, "row_copy": row_copy}}, db=db,
+                    plan=_ph_mitotic_writeback_plan(destination, plate,
+                                                    well, project))
+                _record_refill_mitotic(destination, well,
+                                      streamed["mitotic"])
+                if notes is not None:
+                    notes[well] = streamed["mitotic"]
                 counts["cell"] = int(streamed["rows"])
             counts["crops"] = 0 if crop_rows is None else int(len(crop_rows))
         from .ops_store import _store_project, _stored
@@ -18290,10 +18703,16 @@ def _ph_reown_store(db: str, plate: str, well: str, destination: str,
     :param settings: the re-own's settings, used when the catalog recorded
         none for the run.
     :param explicit: the settings the caller passed, over the recorded ones.
-    :returns: ``{"store", "tables", "rows", "run_id", "registered"}``, or
-        ``{"skipped": reason}`` when the store holds no ``cell`` part of
-        the well (``ph_tables`` has not run; it reads the new ownership
-        table when it does).
+    :returns: ``{"store", "tables", "rows", "run_id", "mitotic",
+        "registered"}``, or ``{"skipped": reason}`` when the store holds no
+        ``cell`` part of the well (``ph_tables`` has not run; it reads the
+        new ownership table when it does).
+
+    ``mitotic`` (item 1207): every cell is called against the well's
+    frozen scale, so a cell the re-own did not touch keeps its call; a
+    refilled well without one carries its stored calls outside the
+    rewritten fields (:func:`_ph_mitotic_writeback_plan`). The registered
+    run is stamped with the scale's digest (:func:`_ph_mitotic_stamp`).
     """
     from . import store
 
@@ -18317,6 +18736,7 @@ def _ph_reown_store(db: str, plate: str, well: str, destination: str,
         return {"skipped": f"the store holds no cell table of {plate}/{well}"}
     recorded = json.loads(runs.get(str(held["cell"][0])) or "null")
     chosen = dict(recorded) if isinstance(recorded, dict) else dict(settings)
+    chosen.pop(_PH_MITOTIC_STAMP_KEY, None)
     chosen.update(dict(explicit or {}))
     chosen = ops_defaults(chosen)
     import pyarrow.parquet as pq
@@ -18329,16 +18749,19 @@ def _ph_reown_store(db: str, plate: str, well: str, destination: str,
     genotype, links, _source = _ph_tables_genotype(db, plate, [well],
                                                    destination, chosen)
     run_id = _ph_tables_run_id(chosen, plate, [well])
-    streamed = _ph_stream_well(plate, well, destination, chosen, links,
-                               genotype, _ph_genotype_rule(chosen),
-                               integer_keys, folder, run_id, layouts, db=db,
-                               prior=_ph_prior_values(folder, plate, well))
+    streamed = _ph_stream_well(
+        plate, well, destination, chosen, links, genotype,
+        _ph_genotype_rule(chosen), integer_keys, folder, run_id, layouts,
+        db=db, prior=_ph_prior_values(folder, plate, well),
+        plan=_ph_mitotic_writeback_plan(destination, plate, well, folder))
+    _record_refill_mitotic(destination, well, streamed["mitotic"])
     _reown_phase("store_register")
-    registered = store.register(folder, run={"run_id": run_id,
-                                             "settings": dict(chosen)})
+    registered = store.register(folder, run={
+        "run_id": run_id, "settings": _ph_mitotic_stamp(
+            chosen, {well: streamed["mitotic"]}, run_id)})
     return {"store": folder, "tables": sorted(layouts),
             "rows": int(streamed["rows"]), "run_id": run_id,
-            "registered": registered}
+            "mitotic": streamed["mitotic"], "registered": registered}
 
 
 def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
@@ -19175,6 +19598,10 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
     item 1137) and
     ``ops_cross_field_edges_<well>.parquet``. Only sites with mask-pass
     rows and a placement take part, and with a mask metric a label image.
+    The report's ``refused_same_field_edges`` counts the copy edges refused
+    because they would join two labels of one field (item 1208 report
+    mode); the merge phase counts the owners this leaves without a link
+    beside a linked cell (:func:`_ph_seam_gap_report`, ``seam_gap``).
     """
     import pandas as pd
 
@@ -19285,6 +19712,7 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
         fields, metric=options["metric"], min_overlap=options["min_overlap"],
         rule=options["rule"], radius=options["radius"], load=load, log=log,
         centroid=options["centroid"])
+    refused_edges = cells.attrs.get("refused_edges")
     from .ops_merge import _field_centre
 
     centres = {s: _field_centre(f["transform"], f["shape"])
@@ -19356,6 +19784,8 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
         "min_overlap": options["min_overlap"], "radius_px": options["radius"],
         "policy": options["policy"],
         "fields": len(fields), "field_pairs": pairs, "edges": int(len(edges)),
+        "refused_same_field_edges": (None if refused_edges is None
+                                     else int(refused_edges)),
         **_ph_cross_field_counts(cells),
         "table": _ph_cross_field_path(destination, well),
         **({"refill": refill_report} if refill_report is not None else {}),
@@ -19773,6 +20203,123 @@ def _ph_owner_link_inherit(settings: Mapping[str, Any]) -> bool:
 def _ph_owner_link_conflicts_path(destination: str, well: str) -> str:
     """Where the merge lists the physical cells whose copies carry different links."""
     return os.path.join(destination, f"ops_owner_link_conflicts_{well}.parquet")
+
+
+#: Item 1208 report mode: how far, in stitched phenotype pixels, a linked
+#: copy may lie from an owner without a link to be counted beside it (the
+#: cut-copy radius, 1.5 times the default 24 px).
+_PH_SEAM_GAP_RADIUS_PX = 36.0
+
+#: The distance bins of the seam-gap report, in stitched phenotype pixels.
+_PH_SEAM_GAP_BINS = (0.0, 4.0, 8.0, 12.0, 24.0, 36.0)
+
+#: An owner without a link whose cell is below this area (phenotype px²)
+#: is counted as small: a fragment rather than a cell.
+_PH_SEAM_GAP_SMALL_AREA = 600
+
+
+def _ph_seam_gap_report(destination: str, well: str, links
+                        ) -> Optional[Dict[str, Any]]:
+    """Count the owners left without a link beside a linked cell (item 1208, report mode).
+
+    Report only: nothing is changed. Ownership joins the copies of a cell
+    on their seed placements and the merge links them on re-solved ones,
+    so a physical cell can end as two owners, one holding the sequencing
+    nucleus and one with none (items 1207 and 1208). For every owner of the
+    ownership table with no link in ``links``, the nearest linked copy of
+    another physical cell within :data:`_PH_SEAM_GAP_RADIUS_PX` is found in
+    the stitched seed frame (``well_y``, ``well_x``), once in another field
+    and once in the owner's own field.
+
+    :param destination: the run folder.
+    :param well: the well name.
+    :param links: the merge's final links (``site``, ``label``,
+        ``object_id``), one per cell.
+    :returns: None when the well has no ownership table; else ``mode``
+        (``'report'``), ``radius_px``, ``owners``, ``owners_without_link``,
+        ``refused_same_field_edges`` (the copy edges ownership refused
+        because they would join two labels of one field, from the table's
+        ``refused_edges``) and, under ``other_field`` and ``same_field``,
+        ``owners`` (owners without a link with such a neighbour),
+        ``distance_px`` (counts per bin of :data:`_PH_SEAM_GAP_BINS`,
+        right-closed) and ``area_below_600`` (of them, cells under
+        :data:`_PH_SEAM_GAP_SMALL_AREA` px²); ``other_field`` also has
+        ``refused_same_field``, the owners whose neighbour's cell already
+        holds a copy in the owner's field (the rule that refuses the
+        edge).
+    """
+    import pandas as pd
+    from scipy.spatial import cKDTree
+
+    path = _ph_cross_field_path(destination, well)
+    if not os.path.isfile(path):
+        return None
+    table = pd.read_parquet(path)
+    refused = table.attrs.get("refused_edges")
+    table = table[[c for c in ("site", "label", "component", "is_owner",
+                               "well_y", "well_x", "area") if c in table]]
+    table = table.reset_index(drop=True)
+    keys = pd.MultiIndex.from_arrays([table["site"].astype(np.int64),
+                                      table["label"].astype(np.int64)])
+    held = links[links["object_id"].notna()] if len(links) else links
+    linked = keys.isin(pd.MultiIndex.from_arrays([
+        pd.Series(held["site"]).astype(np.int64),
+        pd.Series(held["label"]).astype(np.int64)])) if len(held) else (
+        np.zeros(len(table), bool))
+    owner = table["is_owner"].fillna(False).astype(bool).to_numpy()
+    orphan = np.flatnonzero(owner & ~linked)
+    points = table[["well_y", "well_x"]].to_numpy(float)
+    finite = np.isfinite(points).all(axis=1)
+    sites = table["site"].to_numpy(np.int64)
+    components = table["component"].to_numpy(np.int64)
+    areas = (table["area"].to_numpy(float) if "area" in table
+             else np.full(len(table), np.nan))
+    fields_of: Dict[int, set] = {}
+    for component, site in zip(components, sites):
+        fields_of.setdefault(int(component), set()).add(int(site))
+    targets = np.flatnonzero(linked & finite)
+    labels = [f"{int(a)}-{int(b)}" for a, b in zip(_PH_SEAM_GAP_BINS[:-1],
+                                                   _PH_SEAM_GAP_BINS[1:])]
+
+    def empty() -> Dict[str, Any]:
+        """One side's counts, all zero."""
+        return {"owners": 0, "distance_px": dict.fromkeys(labels, 0),
+                "area_below_600": 0}
+
+    out = {"other_field": {**empty(), "refused_same_field": 0},
+           "same_field": empty()}
+    if orphan.size and targets.size:
+        tree = cKDTree(points[targets])
+        for index in orphan:
+            if not finite[index]:
+                continue
+            near = [int(targets[j]) for j in tree.query_ball_point(
+                points[index], _PH_SEAM_GAP_RADIUS_PX)]
+            near = [j for j in near if components[j] != components[index]]
+            for side, chosen in (
+                    ("other_field", [j for j in near if sites[j] != sites[index]]),
+                    ("same_field", [j for j in near if sites[j] == sites[index]])):
+                if not chosen:
+                    continue
+                distance = np.hypot(*(points[chosen] - points[index]).T)
+                best = chosen[int(np.argmin(distance))]
+                gap = float(distance.min())
+                block = out[side]
+                block["owners"] += 1
+                where = int(np.searchsorted(_PH_SEAM_GAP_BINS, gap,
+                                            side="left"))
+                block["distance_px"][labels[max(where - 1, 0)]] += 1
+                if areas[index] < _PH_SEAM_GAP_SMALL_AREA:
+                    block["area_below_600"] += 1
+                if side == "other_field" and int(sites[index]) in fields_of[
+                        int(components[best])]:
+                    block["refused_same_field"] += 1
+    return {"mode": "report", "radius_px": _PH_SEAM_GAP_RADIUS_PX,
+            "owners": int(owner.sum()),
+            "owners_without_link": int(orphan.size),
+            "refused_same_field_edges": (None if refused is None
+                                         else int(refused)),
+            **out}
 
 
 def _ph_inherit_owner_links(links, owners, counts: Optional[Dict[str, Any]] = None):

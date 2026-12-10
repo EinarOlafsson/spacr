@@ -1230,39 +1230,102 @@ def render_comparison(comparison: Comparison, style: "ComparisonStyle" = None,
 MAD_TO_SD: float = MAD_SCALE_ROUNDED
 
 
+#: The columns of a robust scale (:func:`robust_scale`, item 1207): one row
+#: per group and feature, the centre and spread every row of the group is
+#: scored against and how many reference cells set them.
+ROBUST_SCALE_COLUMNS: Tuple[str, ...] = ("group", "feature", "centre",
+                                         "spread", "reference_cells")
+
+
+def robust_scale(cells: pd.DataFrame, features: Sequence[str], *,
+                 control: pd.Series, group: str = "well") -> pd.DataFrame:
+    """The centre and spread of each feature over each group's control cells (item 1207).
+
+    :param cells: one row per cell.
+    :param features: the numeric columns.
+    :param control: a boolean Series over ``cells``; True marks a reference
+        cell.
+    :param group: the column whose groups get their own scale.
+    :returns: :data:`ROBUST_SCALE_COLUMNS`: per group (as text) and feature,
+        the median of the control cells, ``1.4826 * MAD`` of them (NaN for
+        zero spread) and the number of control cells. Values are read as
+        float64, so the scale is the same whatever float type the cells
+        arrive in. A group without control cells has no rows.
+    """
+    control = pd.Series(control, index=cells.index).fillna(False).astype(bool)
+    features = list(dict.fromkeys(features))
+    values = cells.loc[:, features].apply(pd.to_numeric, errors="coerce"
+                                          ).astype(np.float64)
+    rows: List[Dict[str, Any]] = []
+    for key, members in cells.groupby(group, sort=False).groups.items():
+        members = pd.Index(members)
+        reference = values.loc[members[control.loc[members].to_numpy()]]
+        if reference.empty:
+            continue
+        centre = _center(reference, True)
+        spread = _scale(reference, True, centre=centre, constant=MAD_TO_SD,
+                        zero_scale="nan")
+        rows += [{"group": str(key), "feature": name,
+                  "centre": float(centre[name]), "spread": float(spread[name]),
+                  "reference_cells": int(len(reference))} for name in features]
+    return pd.DataFrame(rows, columns=list(ROBUST_SCALE_COLUMNS)).astype(
+        {"group": object, "feature": object, "centre": np.float64,
+         "spread": np.float64, "reference_cells": np.int64})
+
+
 def robust_z_to_controls(cells: pd.DataFrame, features: Sequence[str], *,
-                         control: pd.Series, group: str = "well"
-                         ) -> pd.DataFrame:
+                         control: Optional[pd.Series] = None,
+                         group: str = "well",
+                         scale: Optional[pd.DataFrame] = None,
+                         return_scale: bool = False):
     """Each feature as a robust z against the control cells of its own group.
 
     :param cells: one row per cell.
     :param features: the numeric columns to normalise.
     :param control: a boolean Series over ``cells``; True marks a control
-        (non-targeting) cell.
+        (non-targeting) cell. Needed unless ``scale`` is given.
     :param group: the column whose groups are normalised separately, the
         well in an optical pooled screen.
+    :param scale: a given scale (:func:`robust_scale`'s columns) to score
+        against instead of one made from ``control`` (item 1207: a frozen
+        per-well scale). A group it has no rows for is NaN.
+    :param return_scale: also return the scale used.
     :returns: a frame of the same index and ``features`` columns:
-        ``(x - median_control) / (1.4826 * MAD_control)`` within the group.
+        ``(x - median_control) / (1.4826 * MAD_control)`` within the group;
+        with ``return_scale``, ``(frame, scale)``.
+    :raises ValueError: when neither ``control`` nor ``scale`` is given.
 
     THE CONTROLS SET THE SCALE, as in Funk et al. 2022: each well's
     non-targeting cells are that well's reference, so a well-to-well shift
     in staining moves the reference with it rather than reading as a
     phenotype. A group whose controls have zero spread, or no controls at
     all, is NaN rather than infinite.
+
+    ONE PATH (item 1207): a fresh scale is made by :func:`robust_scale` and
+    then applied exactly as a given one is, in float64, so scoring against
+    a stored copy of the scale gives the same bits as scoring against the
+    scale made from the cells.
     """
-    control = pd.Series(control, index=cells.index).fillna(False).astype(bool)
-    values = cells.loc[:, list(features)].apply(pd.to_numeric, errors="coerce")
-    out = pd.DataFrame(np.nan, index=cells.index, columns=list(features))
-    for _key, rows in cells.groupby(group, sort=False).groups.items():
-        rows = pd.Index(rows)
-        reference = values.loc[rows[control.loc[rows].to_numpy()]]
-        if reference.empty:
+    if scale is None:
+        if control is None:
+            raise ValueError("robust_z_to_controls needs control or scale")
+        scale = robust_scale(cells, features, control=control, group=group)
+    names = list(features)
+    values = cells.loc[:, names].apply(pd.to_numeric, errors="coerce"
+                                       ).astype(np.float64)
+    out = pd.DataFrame(np.nan, index=cells.index, columns=names)
+    table = scale.set_index(["group", "feature"])[["centre", "spread"]]
+    held = set(table.index.get_level_values(0))
+    for key, members in cells.groupby(group, sort=False).groups.items():
+        if str(key) not in held:
             continue
-        centre = _center(reference, True)
-        spread = _scale(reference, True, centre=centre, constant=MAD_TO_SD,
-                        zero_scale="nan")
-        out.loc[rows] = ((values.loc[rows] - centre) / spread).to_numpy()
-    return out
+        here = table.loc[str(key)].reindex(names)
+        centre = here["centre"].to_numpy(np.float64)
+        spread = here["spread"].to_numpy(np.float64)
+        members = pd.Index(members)
+        out.loc[members] = (values.loc[members].to_numpy(np.float64)
+                            - centre) / spread
+    return (out, scale) if return_scale else out
 
 
 #: The condensation terms a mitotic rule may add to the DNA and area rule
@@ -1354,8 +1417,9 @@ def mitotic_calls(cells: pd.DataFrame, *, dna: str, area: str,
                   reference: Optional[pd.Series] = None,
                   method: str = "dna_area",
                   term_z: Optional[Mapping[str, float]] = None,
-                  term_columns: Optional[Mapping[str, str]] = None
-                  ) -> pd.Series:
+                  term_columns: Optional[Mapping[str, str]] = None,
+                  scale: Optional[pd.DataFrame] = None,
+                  return_scale: bool = False):
     """Mitotic cells, called from nuclear DNA intensity and nuclear area.
 
     :param cells: one row per cell.
@@ -1377,8 +1441,14 @@ def mitotic_calls(cells: pd.DataFrame, *, dna: str, area: str,
         :data:`MITOTIC_TERM_Z`.
     :param term_columns: per term, the column it reads; a term not given
         takes :func:`mitotic_term_columns` of ``dna``.
-    :returns: a boolean Series over ``cells``.
-    :raises ValueError: for an unknown method or an absent term column.
+    :param scale: a frozen scale (:data:`MITOTIC_SCALE_COLUMNS`, item 1207)
+        to call every row against instead of one made from ``reference``;
+        its rule, terms, columns and thresholds must be this call's.
+    :param return_scale: also return the scale used.
+    :returns: a boolean Series over ``cells``; with ``return_scale``,
+        ``(calls, scale)``, the scale in :data:`MITOTIC_SCALE_COLUMNS`.
+    :raises ValueError: for an unknown method or an absent term column, or
+        a ``scale`` made with another rule, column or threshold.
 
     A mitotic nucleus is condensed chromatin: its DNA is packed into a
     smaller area, so its MEAN DNA intensity is far above an interphase
@@ -1403,12 +1473,63 @@ def mitotic_calls(cells: pd.DataFrame, *, dna: str, area: str,
     columns.update({t: c for t, c in (term_columns or {}).items() if t in terms})
     thresholds = {**MITOTIC_TERM_Z, **dict(term_z or {})}
     features = list(dict.fromkeys([dna, area, *columns.values()]))
-    z = robust_z_to_controls(cells, features, control=every, group=group)
+    roles = pd.DataFrame(
+        [("dna", dna, float(dna_z)), ("area", area, float(area_z))]
+        + [(t, columns[t], float(thresholds[t])) for t in terms],
+        columns=["term", "feature", "threshold"])
+    rule = "+".join(terms) or "dna_area"
+    given = None
+    if scale is not None:
+        _check_mitotic_scale(scale, roles, rule)
+        given = scale[list(ROBUST_SCALE_COLUMNS)].drop_duplicates(
+            ["group", "feature"])
+    z, used = robust_z_to_controls(cells, features, control=every,
+                                   group=group, scale=given,
+                                   return_scale=True)
     called = (z[dna] > float(dna_z)) & (z[area] <= float(area_z))
     for term in terms:
         sign = MITOTIC_TERMS[term][0]
         called &= sign * z[columns[term]] > sign * float(thresholds[term])
-    return called
+    if not return_scale:
+        return called
+    if scale is None:
+        scale = roles.merge(used, on="feature", how="inner").assign(rule=rule)
+        scale = scale.sort_values(["group", "term"], kind="stable")[
+            list(MITOTIC_SCALE_COLUMNS)].reset_index(drop=True)
+    return called, scale
+
+
+#: The columns of a mitotic scale (item 1207): :data:`ROBUST_SCALE_COLUMNS`
+#: per group and term (``dna``, ``area`` or a condensation term), with the
+#: robust-z threshold the term is held to and the rule name.
+MITOTIC_SCALE_COLUMNS: Tuple[str, ...] = (
+    "group", "term", "feature", "centre", "spread", "reference_cells",
+    "threshold", "rule")
+
+
+def _check_mitotic_scale(scale: pd.DataFrame, roles: pd.DataFrame,
+                         rule: str) -> None:
+    """Refuse a frozen mitotic scale made with another rule, column or threshold (item 1207).
+
+    :param scale: the given scale (:data:`MITOTIC_SCALE_COLUMNS`).
+    :param roles: ``term, feature, threshold`` of this call.
+    :param rule: this call's rule name.
+    :raises ValueError: when the scale's rule or its ``(term, feature,
+        threshold)`` set differs from this call's.
+    """
+    absent = [c for c in MITOTIC_SCALE_COLUMNS if c not in scale]
+    if absent:
+        raise ValueError(f"the mitotic scale lacks columns {absent}")
+    rules = sorted(set(scale["rule"].astype(str)))
+    wanted = {(str(t), str(f), float(v)) for t, f, v in roles.itertuples(
+        index=False)}
+    held = {(str(t), str(f), float(v)) for t, f, v in zip(
+        scale["term"], scale["feature"], scale["threshold"])}
+    if rules != [rule] or held != wanted:
+        raise ValueError(
+            f"the frozen mitotic scale was made with rule {rules} and terms "
+            f"{sorted(held)}; this call is rule {rule!r} with terms "
+            f"{sorted(wanted)}; rebuild the scale on purpose to change them")
 
 
 def aggregate_guides(cells: pd.DataFrame, features: Sequence[str], *,

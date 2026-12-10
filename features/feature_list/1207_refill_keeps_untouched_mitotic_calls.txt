@@ -1,0 +1,191 @@
+================================================================================
+ITEM 1207: A REFILL WRITEBACK KEEPS EVERY UNTOUCHED CELL'S MITOTIC CALL
+================================================================================
+
+Lifecycle: new
+Status:    IMPLEMENTED 2026-12-10 on branch ws-1207 (from origin/nightly c395fee3bf); not pushed
+           (landings paused for the release CI run).
+           spacr/gene_measurement_compare.py, spacr/ops_mitotic.py, spacr/ops_engine.py,
+           spacr/ops_run_infra.py, spacr/store.py, spacr/store_columns.py,
+           tests/test_ops_tables_store_1078.py, regenerated help index, settings-flow
+           RST and consumer map,
+           tests/test_refill_keeps_untouched_mitotic_calls_1207.py.
+Requested: 2026-12-10 (maintainer via master, P2; scope approved 2026-12-10).
+Owner:     WS lane ws-1207.
+Related:   1136 (mitotic in the store), 1143d/1168 (refill-fields, frozen placements),
+           1195b (store-diff), 1201 (float32 intensity statistics), 1208 (seam merge gap,
+           report mode built here), 1209/1210 (ownership rule).
+Evidence:  /media/carruthers/mnt2/spacr/evidence/1207_investigation.md,
+           1207_part3_verdict.md, 1208_design_sketch.md, 1209_1210_investigation.md (c).
+
+--------------------------------------------------------------------------------
+FINDINGS
+--------------------------------------------------------------------------------
+
+- Plate A B1, after a refill: 6 mitotic 0->1 flips in UNTOUCHED fields. All six
+  have nucleus_dapi_mean_intensity = 8880.0 exactly, at z_dna about 3.0 with
+  z_area < 0: an edge crossing caused by recomputing the well-level scale.
+- Cause: robust_z_to_controls takes a per-well median and 1.4826 * MAD over the
+  well's genotyped cells (mitotic_calls group="well"; _ph_well_mitotic), and
+  _ph_stream_well rewrites and recalls the whole well. The refill changed the
+  reference (refilled cells added, seam twins swapped), so the scale moved.
+  Nothing declared it: _record_refill recorded no mitotic change and store_diff
+  exempted the refilled well.
+- The stored flags could NOT be reproduced from the stored table (73,139 stored
+  vs 69,254 / 73,476 recomputed): the writer called on full-precision values
+  while the table stores the DNA mean in float16.
+- Branch A ran (genotypes follow the cell); no branch-B fix is needed.
+- Seam merge gap (1207 part 3): possible in a normal run; the montages show
+  fragments, not duplicates, so 1208 was downgraded to P3 report mode.
+
+--------------------------------------------------------------------------------
+APPROVED SCOPE (master, 2026-12-10)
+--------------------------------------------------------------------------------
+
+(1) Freeze and stamp the per-well mitotic scale; writebacks call every row
+    against it; legacy wells carry stored calls; the refill record gains a
+    mitotic block; store_diff checks fields inside a refilled well; a whole-well
+    recompute only as a deliberate, declared rebuild.
+(2) The inputs of the call stored at a precision that reproduces the flag, with
+    a test that recomputes the flag from the store bit for bit.
+(3) The 1208 report mode: diagnostics only, no behaviour change.
+
+--------------------------------------------------------------------------------
+BUILT
+--------------------------------------------------------------------------------
+
+(1) FROZEN SCALE
+- gene_measurement_compare.robust_scale (new) makes the per-group centre and
+  spread (ROBUST_SCALE_COLUMNS: group, feature, centre, spread,
+  reference_cells), read as float64. robust_z_to_controls(scale=,
+  return_scale=) applies a given scale or a fresh one through the SAME code
+  (fresh = robust_scale then apply), so frozen and fresh are one path.
+- mitotic_calls(scale=, return_scale=) returns MITOTIC_SCALE_COLUMNS (group,
+  term, feature, centre, spread, reference_cells, threshold, rule); a given
+  scale whose rule, term columns or thresholds differ is refused
+  (_check_mitotic_scale): changing them needs a deliberate rebuild.
+- Classifier path: predict_mitotic(normalization=, return_normalization=);
+  ops_mitotic.normalization_scale / scale_normalization store its fitted
+  per-well statistics in the same table (term 'model', rule
+  'model:<normalise_by>').
+- ops_engine._ph_mitotic(scale=, return_scale=) threads it for the rule and the
+  classifier (the cell-cycle source has no scale).
+- The table: <run>/ops_mitotic_scale_<well>.parquet, written by
+  _ph_write_mitotic_scale through _ph_write_root (conform_root), declared in
+  store_columns.ROOT_COLUMNS["ops_mitotic_scale"] and ROOT_WRITERS. Columns:
+  plate, well, MITOTIC_SCALE_COLUMNS, source ('genotyped cells' or 'owned
+  cells'). Digest: sha256 over the rows sorted by group/term/feature, floats as
+  hex (_ph_mitotic_scale_digest).
+- When it is written: _ph_well_mitotic writes it on first use (ph_tables, the
+  store phase, reown store writer, backfill-mitotic) when the well has none and
+  is not in carry mode; the aggregate phase REBUILDS it for every well it
+  calls (report: mitotic_scale_rebuilt) so the store equals the aggregate; a
+  whole-well ph_measure (not a refill, not ops_ph_sites/ops_retry_missing)
+  removes it (report: ph_measure.mitotic_scale_cleared).
+- When it is read: every _ph_well_mitotic call. Note fields: frozen_scale
+  'read' | 'written' | 'fresh' | 'carried', scale_table, scale_digest.
+- The stamp: ph_tables, the store phase and _ph_reown_store register their run
+  with settings["mitotic_scale_stamp"] = {well: {digest, run_id, table, state}}
+  (_ph_mitotic_stamp); _ph_reown_store drops an inherited stamp before reuse.
+- Writebacks: _ph_tables, _ops_store_wells and _ph_reown_store build
+  _ph_mitotic_writeback_plan for a well the run record lists a refill of
+  (read BEFORE ph_tables drops the well's parts): the stored calls, the
+  refilled fields (every refill's fields) and seam fields (the other members
+  of seams_reowned).
+- Legacy carry: a refilled well with no frozen scale whose store holds calls
+  carries the stored mitotic of every object_key outside the rewritten
+  (refilled + seam) fields (_ph_carry_mitotic) and freezes nothing, so the
+  next writeback carries again until a declared rebuild.
+- Refill record: refill_fields records seams_reowned and mitotic_scale
+  ('frozen' | 'carried' | 'none') in the entry; each writeback adds the
+  entry's mitotic block (record_refill_mitotic, run record and well report):
+  scale, compared, added, removed, changed per field kind (refilled, seam,
+  untouched) with 0->1 and 1->0 counts, carried_rows, rewritten_fields,
+  scale_digest.
+- store_diff(fields=) / `spacr store-diff --fields 40,41`: every main-table
+  part of a refilled well is compared row by row (object_key) outside the
+  named fields over the catalog's key columns of the table (compare_fields);
+  a row added, removed or with a changed key column there is a violation and
+  a FIELDS line is printed.
+
+(2) REPRODUCIBILITY
+- _ph_mitotic scores the rule inputs as float32 (nucleus_area, the DNA mean,
+  the term columns), the precision the store keeps.
+- store_columns.MITOTIC_INPUTS (nucleus_area, nucleus_solidity,
+  nucleus_*_cv_intensity, nucleus_*_homogeneity_distance_*) join the 1201
+  intensity statistics in least_float: stored at float32 at least. The
+  shipped dtype map held nucleus_area and the DNA mean, CV and texture in
+  float16.
+- The frozen scale is stored (float64), so stored table + scale = stored flag.
+
+(3) SEAM REPORT (1208 report mode; no behaviour change)
+- ph_ownership report: refused_same_field_edges (the _copy_components
+  refusals, attrs refused_edges).
+- merge report: seam_gap (_ph_seam_gap_report), computed after the links are
+  final because ownership runs before the merge and has no links: mode
+  'report', radius_px 36, owners, owners_without_link,
+  refused_same_field_edges, and for other_field and same_field: owners (owners
+  without a link with a linked copy of another cell within 36 px in the seed
+  well frame), distance_px bins 0-4, 4-8, 8-12, 12-24, 24-36, area_below_600;
+  other_field also refused_same_field (the neighbour's cell already holds a
+  copy in the owner's field).
+
+--------------------------------------------------------------------------------
+DECISIONS
+--------------------------------------------------------------------------------
+
+- One table per well, no new setting. The deliberate rebuild is the aggregate
+  phase (ph_rebuild includes it) or a whole-well ph_measure; deleting the
+  table also rebuilds on the next write. No settings changed, so no schema row
+  and no settings-flow change.
+- The carry state is derived (refill record + no scale table + stored calls),
+  not a marker file, so a writeback by code older than 1207 followed by one by
+  this code still carries.
+- Field kinds use the union of every refill of the well.
+- Reproducibility covers the DNA rule. The analytic flat field corrects the
+  inputs with mask-pass gains the store does not hold, and a store that
+  already keeps a column in float16 keeps that type for new parts (1195), so
+  neither reproduces from the store alone.
+- The scale is applied in float64 for every caller of robust_z_to_controls
+  (ops_live, the aggregate): z values of float32 inputs can differ from before
+  in the last bits.
+
+--------------------------------------------------------------------------------
+PROOF
+--------------------------------------------------------------------------------
+
+tests/test_refill_keeps_untouched_mitotic_calls_1207.py (14 tests): frozen =
+fresh when nothing changed (read, deleted and rebuilt: same digest, same
+calls); the store run is stamped with the digest; a refill writeback via
+ph_tables and via the re-own store writer keeps every untouched call
+byte-identical while a fresh scale flips some, and the refill record counts 0
+untouched changes; a borderline called cell keeps its call that a fresh scale
+drops; a legacy well carries its stored calls and freezes nothing; a scale
+made with another threshold is refused; the stored DNA mean and area are
+float32 and the flag recomputed from the stored nucleus part and the frozen
+scale matches bit for bit; the mitotic inputs are float32 in least_float; the
+classifier statistics round-trip; store_diff --fields passes the frozen
+writeback and fails the fresh one on mitotic in untouched fields; the CLI
+prints FIELDS lines; the seam report counts (other field 4-8 px, small,
+refused same field; same field 8-12 px) and is all zero when every owner is
+linked.
+tests/test_ops_tables_store_1078.py: the aggregate now leaves one
+ops_mitotic_scale_<well>.parquet per well beside the run (asserted).
+Runs 2026-12-10: 113 mitotic / cell_cycle / reown / refill / rescue /
+ownership / store files plus ph_tables, phenotype-run, 1137 and 1209: 1528
+passed, 2 skipped, 1 failed (the 1078 assertion above, then fixed: 4 passed);
+22 aggregate / owner-link / ops_live / gene-measurement / seam files: 410
+passed. Gates (the 13 listed, 0aj, 1190, 1192b and this file): 548 passed, 2
+skipped; build_instruction_index --check. Settings flow, settings-flow RST,
+consumer map and help index regenerated (no setting added).
+
+--------------------------------------------------------------------------------
+OPEN
+--------------------------------------------------------------------------------
+
+- Plate A B1 itself: its store has no frozen scale and a refill record, so the
+  next writeback carries. A declared rebuild (the aggregate phase, as in
+  ph_rebuild) is Home's decision.
+- 1208 demote mode is not built; switch only after Home compares the seam_gap
+  rates of plates B and C with B1.
+- i18n: no new user-facing strings.

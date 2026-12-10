@@ -1350,7 +1350,9 @@ def refill_fields(run_folder: str, well: str, *, fields=None, sbs_fields=None,
     :returns: ``{"well", "dry_run", "code_stamp", "run_code_stamp",
         "code_mismatch", "fields", "sbs_fields", "inspect", ...}``; a real
         refill adds ``rows`` (per table: added, replaced, removed),
-        ``missing_fields`` (what the ledger lists afterwards) and ``phases``.
+        ``missing_fields`` (what the ledger lists afterwards), ``phases``,
+        ``seams_reowned`` and ``mitotic_scale`` (item 1207: how the store
+        writeback that follows will call ``mitotic``, :func:`_record_refill`).
     :raises CodeStampMismatch: when the stamps differ and
         ``allow_code_mismatch`` is not set.
     :raises ValueError: when the run folder has no run record and no
@@ -1467,8 +1469,69 @@ def refill_fields(run_folder: str, well: str, *, fields=None, sbs_fields=None,
                        for s in set(cells_before))}
     out["missing_fields"] = engine._ph_missing_fields(destination, well)
     out["seams_reowned"] = out["inspect"]["seams"] if "ph_ownership" in later else []
+    out["mitotic_scale"] = _refill_mitotic_scale(destination, plate, well)
     _record_refill(destination, out)
     return out
+
+
+def _refill_mitotic_scale(destination: str, plate: str, well: str) -> str:
+    """``'frozen'``, ``'carried'`` or ``'none'``: how a writeback of a refilled well calls ``mitotic`` (item 1207)."""
+    from . import ops_engine as engine
+
+    if engine._ph_read_mitotic_scale(destination, well) is not None:
+        return "frozen"
+    project = os.path.join(destination, "measurements")
+    stored = engine._ph_stored_mitotic(project, plate, well)
+    if stored is not None and stored["mitotic"].notna().any():
+        return "carried"
+    return "none"
+
+
+def record_refill_mitotic(destination: str, well: str,
+                          note: Mapping[str, Any]) -> None:
+    """Add a store writeback's mitotic block to the well's latest refill entry (item 1207).
+
+    The run record's last ``refills`` entry of ``well``, and the same entry
+    of the well's report, gain ``mitotic``: how the calls were made
+    (``scale``: ``'read'`` against the frozen scale, ``'carried'``,
+    ``'written'`` or ``'fresh'``) and how many changed per field kind
+    (:func:`spacr.ops_engine._ph_carry_mitotic`). A well the record lists
+    no refill of is left alone.
+
+    :param destination: the run folder.
+    :param well: the well name.
+    :param note: the writeback's mitotic note, holding ``writeback``.
+    """
+    import json
+
+    from . import ops_engine as engine
+    from .checkpoint import _atomic_json
+
+    block = dict(note["writeback"])
+    for key in ("carried_rows", "rewritten_fields", "scale_digest"):
+        if key in note:
+            block[key] = note[key]
+
+    def stamp(entries) -> bool:
+        """Put the block in the last entry of the well; True when there was one."""
+        for entry in reversed(entries or []):
+            if str(entry.get("well") or "").upper() == str(well).upper():
+                entry["mitotic"] = block
+                return True
+        return False
+
+    path = os.path.join(destination, engine.RUN_RECORD)
+    record = engine.read_run_record(destination) or {}
+    if not stamp(record.get("refills")):
+        return
+    _atomic_json(path, record, indent=1, sort_keys=False, default=str,
+                 normalize=False, ensure_ascii=True, newline=False)
+    report_path = _paths(destination, well)["report"]
+    if os.path.isfile(report_path):
+        with open(report_path, encoding="utf-8") as handle:
+            report = json.load(handle)
+        if stamp(report.get("refills")):
+            engine._write_well_report(report_path, report, merge=False)
 
 
 def _merge_decode_report(path: str, earlier: Mapping[str, Any], fresh: Mapping[str, Any],
@@ -1497,7 +1560,16 @@ def _merge_decode_report(path: str, earlier: Mapping[str, Any], fresh: Mapping[s
 
 
 def _record_refill(destination: str, result: Mapping[str, Any]) -> None:
-    """Add the refill to the run record and to the well's report."""
+    """Add the refill to the run record and to the well's report.
+
+    Item 1207: the entry also holds ``seams_reowned`` (the field pairs
+    whose ownership was made again, which a store writeback counts as
+    seam fields) and ``mitotic_scale``: ``'frozen'`` when the well has a
+    frozen mitotic scale, so the writeback calls every cell against it;
+    ``'carried'`` when it has none but the store holds its calls, so the
+    writeback carries the stored call of every cell outside the rewritten
+    fields; ``'none'`` otherwise.
+    """
     import json
 
     from . import ops_engine as engine
@@ -1507,6 +1579,9 @@ def _record_refill(destination: str, result: Mapping[str, Any]) -> None:
              **{k: result[k] for k in ("well", "fields", "sbs_fields", "code_stamp",
                                        "run_code_stamp", "code_mismatch",
                                        "allow_code_mismatch", "phases", "rows", "record")}}
+    entry["seams_reowned"] = [list(map(int, pair)) for pair in
+                              result.get("seams_reowned") or []]
+    entry["mitotic_scale"] = result.get("mitotic_scale", "none")
     entry["allow_code_mismatch_used"] = bool(result["code_mismatch"])
     path = os.path.join(destination, engine.RUN_RECORD)
     record = engine.read_run_record(destination) or {}

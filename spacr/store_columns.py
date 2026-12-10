@@ -32,7 +32,8 @@ from __future__ import annotations
 import fnmatch
 from typing import Dict, Optional, Sequence, Tuple
 
-__all__ = ["ADDED_COLUMNS", "ADDED_PATTERNS", "INTENSITY_STATISTICS", "ROOT_COLUMNS",
+__all__ = ["ADDED_COLUMNS", "ADDED_PATTERNS", "INTENSITY_STATISTICS",
+           "MITOTIC_INPUTS", "ROOT_COLUMNS",
            "ROOT_OPEN", "ROOT_WRITERS", "STORE_WRITERS", "added_columns",
            "arrow_type", "conform_root", "conform_root_schema", "declared",
            "declared_type", "least_float", "root_type"]
@@ -105,6 +106,9 @@ ADDED_PATTERNS: Dict[str, Dict[str, str]] = {
 #: nearest edge, null where the copy has no nucleus) to both the mask pass
 #: and the ownership table, and ``nucleus_near_field_edge`` (bool) to the
 #: ownership table, after the columns before them.
+#: ``ops_mitotic_scale`` (``ops_mitotic_scale_<well>.parquet``, item 1207,
+#: :func:`spacr.ops_engine._ph_write_mitotic_scale`): one well's frozen
+#: mitotic scale, every column declared, so an empty scale is typed too.
 ROOT_COLUMNS: Dict[str, Dict[str, str]] = {
     "ops_cross_field": {
         "nearest_field": "int64", "owner_fallback": "bool",
@@ -163,6 +167,11 @@ ROOT_COLUMNS: Dict[str, Dict[str, str]] = {
     "ops_guides_tvn": {"gene": "string", "profile_excluded_reason": "string"},
     "ops_genes_tvn": {"gene": "string", "profile_excluded_reason": "string"},
     "ops_profile": {"gene": "string", "kind": "string"},
+    "ops_mitotic_scale": {
+        "plate": "string", "well": "string", "group": "string",
+        "term": "string", "feature": "string", "centre": "double",
+        "spread": "double", "reference_cells": "int64",
+        "threshold": "double", "rule": "string", "source": "string"},
 }
 
 #: The :data:`ROOT_COLUMNS` tables whose other columns are measurement or
@@ -204,6 +213,7 @@ ROOT_WRITERS: Dict[str, Tuple[str, ...]] = {
     "spacr.ops_engine:_ph_write_owner_placements": ("ops_field_placements",),
     "spacr.ops_engine:_ph_cross_field_ownership": ("ops_cross_field_edges",),
     "spacr.ops_engine:_ph_profile_tables": ("ops_profile",),
+    "spacr.ops_engine:_ph_write_mitotic_scale": ("ops_mitotic_scale",),
 }
 
 #: Arrow type name -> pandas dtype that holds all-null values in that type
@@ -266,16 +276,30 @@ INTENSITY_STATISTICS: Tuple[str, ...] = (
     "*_integrated_edge", "*_rad_dist_*")
 
 
+#: The inputs of the mitotic call, stored as float32 at least (item 1207):
+#: the nuclear area and the nuclear terms of
+#: :data:`spacr.gene_measurement_compare.MITOTIC_TERMS` (the DNA mean and
+#: the cytoplasm halo are intensity statistics already). The call scores
+#: them as float32 (:func:`spacr.ops_engine._ph_mitotic`), so the stored
+#: table and the frozen scale give the stored call again bit for bit; the
+#: recorded dtype map held ``nucleus_area`` and the DNA texture and CV
+#: terms in float16, which does not.
+MITOTIC_INPUTS: Tuple[str, ...] = (
+    "nucleus_area", "nucleus_solidity", "nucleus_*_cv_intensity",
+    "nucleus_*_homogeneity_distance_*")
+
+
 def least_float(column: str) -> Optional[str]:
     """The narrowest float type the store may keep ``column`` in, or None when any (item 1201).
 
     :param column: a store column name.
     :returns: ``"float32"`` for an intensity statistic
-        (:data:`INTENSITY_STATISTICS`), else None.
+        (:data:`INTENSITY_STATISTICS`) or an input of the mitotic call
+        (:data:`MITOTIC_INPUTS`, item 1207), else None.
     """
     name = str(column).lower()
     if any(fnmatch.fnmatchcase(name, pattern)
-           for pattern in INTENSITY_STATISTICS):
+           for pattern in INTENSITY_STATISTICS + MITOTIC_INPUTS):
         return "float32"
     return None
 

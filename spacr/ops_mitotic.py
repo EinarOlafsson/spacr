@@ -591,7 +591,9 @@ def train_mitotic_classifier(cells: pd.DataFrame, labels: Sequence[bool],
 
 def predict_mitotic(bundle: Mapping[str, Any], cells: pd.DataFrame, *,
                     probability: bool = False,
-                    reference_cells: Optional[pd.DataFrame] = None) -> pd.Series:
+                    reference_cells: Optional[pd.DataFrame] = None,
+                    normalization: Optional[Mapping[str, Any]] = None,
+                    return_normalization: bool = False):
     """Call cells mitotic with a trained classifier.
 
     :param bundle: :func:`train_mitotic_classifier` or
@@ -605,7 +607,14 @@ def predict_mitotic(bundle: Mapping[str, Any], cells: pd.DataFrame, *,
         always takes precedence, including groups with names seen during
         training. When omitted, normalize the complete wells in ``cells``.
         Saved training statistics are never used to transform predictions.
-    :returns: a Series over ``cells``: booleans, or probabilities.
+    :param normalization: fitted per-group statistics to apply instead of
+        fitting them (item 1207: a frozen per-well scale,
+        :func:`scale_normalization`); takes precedence over
+        ``reference_cells``.
+    :param return_normalization: also return the statistics applied (None
+        when the wells were normalised without an explicit reference).
+    :returns: a Series over ``cells``: booleans, or probabilities; with
+        ``return_normalization``, ``(series, statistics)``.
     :raises ValueError: when required features or explicit reference groups
         are missing.
     """
@@ -615,15 +624,73 @@ def predict_mitotic(bundle: Mapping[str, Any], cells: pd.DataFrame, *,
         missing.append(group)
     if missing:
         raise ValueError(f"the cell table lacks columns the mitotic model needs: {missing}")
-    if reference_cells is None or group is None:
+    reference = normalization
+    if reference is None and reference_cells is not None and group is not None:
+        reference = _fit_population_normalization(reference_cells, bundle["features"], group)
+    if reference is None:
         x = _well_robust_z(cells, bundle["features"], group)
     else:
-        reference = _fit_population_normalization(reference_cells, bundle["features"], group)
         x = _apply_population_normalization(cells, reference)
     p = bundle["model"].predict_proba(x)[:, 1] if len(x) else np.zeros(0)
     if probability:
-        return pd.Series(p, index=cells.index, name="mitotic_probability")
-    return pd.Series(p >= float(bundle["threshold"]), index=cells.index, name="mitotic")
+        out = pd.Series(p, index=cells.index, name="mitotic_probability")
+    else:
+        out = pd.Series(p >= float(bundle["threshold"]), index=cells.index, name="mitotic")
+    return (out, reference) if return_normalization else out
+
+
+def normalization_scale(reference: Mapping[str, Any], threshold: float) -> pd.DataFrame:
+    """A classifier's fitted per-group statistics as a mitotic scale table (item 1207).
+
+    :param reference: :func:`_fit_population_normalization` output.
+    :param threshold: the classifier's probability threshold.
+    :returns: :data:`spacr.gene_measurement_compare.MITOTIC_SCALE_COLUMNS`
+        rows, one per group and feature, ``term`` ``'model'`` and ``rule``
+        ``'model:<normalise_by>'``.
+    """
+    from .gene_measurement_compare import MITOTIC_SCALE_COLUMNS
+
+    rows = []
+    for key, stats in reference["groups"].items():
+        for j, feature in enumerate(reference["features"]):
+            rows.append({"group": str(key), "term": "model", "feature": str(feature),
+                         "centre": float(stats["median"][j]),
+                         "spread": float(stats["scale"][j]),
+                         "reference_cells": int(stats["cells"]),
+                         "threshold": float(threshold),
+                         "rule": f"model:{reference['group']}"})
+    return pd.DataFrame(rows, columns=list(MITOTIC_SCALE_COLUMNS))
+
+
+def scale_normalization(scale: pd.DataFrame, bundle: Mapping[str, Any]) -> Dict[str, Any]:
+    """The per-group statistics :func:`predict_mitotic` applies, from a frozen scale table (item 1207).
+
+    :param scale: :func:`normalization_scale` output, as stored.
+    :param bundle: the classifier.
+    :returns: the statistics, in the classifier's feature order.
+    :raises ValueError: when the scale was not made for this classifier's
+        features, grouping and threshold.
+    """
+    features = [str(f) for f in bundle["features"]]
+    group = bundle.get("normalise_by")
+    held = sorted(set(scale["feature"].astype(str)))
+    rules = sorted(set(scale["rule"].astype(str)))
+    thresholds = sorted(set(float(t) for t in scale["threshold"]))
+    if (held != sorted(features) or rules != [f"model:{group}"]
+            or thresholds != [float(bundle["threshold"])]):
+        raise ValueError(
+            f"the frozen mitotic scale was made for features {held}, rule {rules} "
+            f"and threshold {thresholds}, not this classifier's; rebuild the "
+            "scale on purpose to change them")
+    groups = {}
+    for key, rows in scale.groupby("group", sort=False):
+        rows = rows.set_index("feature").reindex(features)
+        groups[str(key)] = {"median": rows["centre"].to_numpy(np.float64),
+                            "scale": rows["spread"].to_numpy(np.float64),
+                            "cells": int(rows["reference_cells"].iloc[0])}
+    return {"schema": 1, "group": group, "features": features,
+            "reference_cells": int(sum(g["cells"] for g in groups.values())),
+            "groups": groups}
 
 
 def save_mitotic_classifier(bundle: Mapping[str, Any], path: str) -> str:
