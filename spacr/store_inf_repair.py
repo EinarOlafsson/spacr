@@ -75,7 +75,7 @@ def inf_counts(found: Sequence[Mapping[str, Any]]) -> Dict[str, Dict[str, int]]:
 def _git(repo: str, *args: str, check: bool = True) -> str:
     """The stripped output of ``git -C repo args``.
 
-    :raises StoreError: when ``check`` and git fails.
+    :raises spacr.store.StoreError: when ``check`` and git fails.
     """
     from .store import StoreError
 
@@ -111,7 +111,7 @@ def _runs(project: str) -> Dict[str, Dict[str, Any]]:
 def _resolve_code(found, runs, code_sha: Optional[str]) -> Tuple[str, List[str]]:
     """The one commit that measures every part again, and notes about it.
 
-    :raises StoreError: when a part's run records no commit and none is
+    :raises spacr.store.StoreError: when a part's run records no commit and none is
         given, or the parts were written by different commits.
     """
     from .store import StoreError
@@ -145,7 +145,7 @@ def _resolve_code(found, runs, code_sha: Optional[str]) -> Tuple[str, List[str]]
 def _checkout(repo: str, sha: str, work: str) -> str:
     """A detached worktree of ``sha`` in ``work``, made once and reused.
 
-    :raises StoreError: when ``repo`` does not hold the commit.
+    :raises spacr.store.StoreError: when ``repo`` does not hold the commit.
     """
     from .store import StoreError
 
@@ -304,7 +304,7 @@ def _measure(fields, runs, found, code: str, work: str,
              run_folder: str) -> Dict[tuple, Any]:
     """Run :func:`remeasure_fields` against the checkout ``code``; ``(plate, well, site, rescued) -> table``.
 
-    :raises StoreError: when the measuring process fails or imports another spaCR.
+    :raises spacr.store.StoreError: when the measuring process fails or imports another spaCR.
     """
     import pandas as pd
 
@@ -500,7 +500,7 @@ def repair_inf(store_path, *, dry_run: bool = False,
         ``patched``, ``unreproduced``, ``still_inf``, ``refused``,
         ``widened``, ``diff`` (the store-diff summary), ``work`` and
         ``dry_run``.
-    :raises StoreError: when the folder holds no store, the store records
+    :raises spacr.store.StoreError: when the folder holds no store, the store records
         no commit and none is given, the commit is not in the checkout, or
         the measurement fails.
     """
