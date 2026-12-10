@@ -53,9 +53,16 @@ def test_the_owner_table_equals_the_implementation_before(tmp_path, name,
     assert table["rescue_biased"].to_numpy(bool).tolist() == biased.tolist()
     assert table.attrs["nearest_missed_rescue"].pop("rescue_biased") == int(biased.sum())
     table = table.drop(columns="rescue_biased")
+    # Item 1209 added one attr to the owner table, its ownership_stamp (schema
+    # version, code sha, rule); the "before" fixture predates it. pandas 3
+    # carries it through to_parquet (pandas 2 dropped it on the way), so it is
+    # checked and set aside here; everything else must be byte-identical.
+    stamp = table.attrs.pop("ownership_stamp", None)
+    assert stamp is None or stamp["schema_version"] == 1209
     table.to_parquet(tmp_path / "table.parquet")
     table = pd.read_parquet(tmp_path / "table.parquet")
     pd.testing.assert_frame_equal(table, expected)
+    assert table.attrs == expected.attrs
     write_table(table, str(tmp_path / "new.parquet"), canonicalise=False)
     write_table(expected, str(tmp_path / "old.parquet"), canonicalise=False)
     assert (tmp_path / "new.parquet").read_bytes() == (
