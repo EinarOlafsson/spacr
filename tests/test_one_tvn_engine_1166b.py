@@ -298,7 +298,8 @@ def test_the_default_path_reaches_only_the_one_engine():
     assert {"cells_to_profiles", "stream_store_wells", "resolve_profile_settings"} <= used
     assert not used & {"fit_tvn_streamed", "tvn_in_memory", "_fit_control_stage", "_aggregate_tvn_legacy",
                        "tvn_profiles", "_matrix_power"}
-    assert "tvn_on_controls" in _calls(T._cells_to_profiles_body)
+    assert "_profiles_from_components" in _calls(T._cells_to_profiles_body)
+    assert "tvn_on_controls" in _calls(T._profiles_from_components)
     assert "_aggregate_tvn" in _calls(ops_engine._ph_aggregate)
     assert T.TVN_ENGINES[0] == "profiles"
     from spacr.ops_settings import OPS_DEFAULTS

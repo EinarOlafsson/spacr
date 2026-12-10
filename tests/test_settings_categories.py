@@ -1613,6 +1613,9 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # NEW SETTING, not a regrouping (item 1174, no schema row: its default
     # 0.99 is the value the code had hard-coded): the profile PCA variance.
     "ops_profile_pca_variance",
+    # NEW SETTING, not a regrouping (item 1205, no schema row: its default
+    # None keeps the variance rule the code had): the profile PCA count.
+    "ops_profile_pca_components",
     # NEW SETTING, not a regrouping (item 1177, no schema row: its default
     # None weights nothing): feature-family weights for reproducibility.
     "ops_profile_feature_weights",

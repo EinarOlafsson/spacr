@@ -1,0 +1,142 @@
+================================================================================
+AN EXPLICIT PRINCIPAL-COMPONENT COUNT FOR THE EMBEDDING PROFILE STEP
+================================================================================
+
+Lifecycle: new
+Status:    done (built 2026-12-10 on branch ws-1205; not pushed). Embedding default to be
+           confirmed by 1167f Stage B on Home.
+Requested: 2026-12-10 (P2), paper item 1167f, relayed by master.
+Owner:     WS "spacr work"
+Related:   1174 (ops_profile_pca_variance), 1200 (profile_from_embedding), 1166b (one TVN engine).
+
+FINDING (paper item 1167f)
+The embedding profile step (item 1200, profile_from_embedding in
+spacr/ops_embedding_profiles.py) runs the cell_tvn_nt recipe: PCA at 99 % variance on
+100k pooled cells, then TVN, then trimmed means. 99 % variance penalises
+high-dimensional embeddings: Cell-DINO scores CORUM half-1 mAP 0.032 with its native
+2,111 PCs but 0.050 at a fixed 126 PCs (last place to first). The measured-feature
+path shares the code (ops_tvn.cells_to_profiles, setting ops_profile_pca_variance,
+item 1174).
+
+WANTED
+- An explicit PC-count parameter: a fixed K (int), the variance share (float, current
+  behaviour) or a tuned grid (1167f Stage B "d-grid" style), through
+  profile_from_embedding and the shared cells_to_profiles path; the measured path gets
+  the same option through its setting. Record K, the variance it explains and the mode
+  in the provenance/info dict and the output metadata.
+- Default from evidence (synthetic study; real data may need Home). Keep 99 % for
+  measured features (stored results unchanged); embedding entry defaults to a fixed K
+  or min(K_fixed, variance-rule K), justified here; "to be confirmed by 1167f Stage B
+  on Home" if the synthetic evidence is weak. Schema/DEFAULT_CHANGES row only if a
+  default changes for existing settings files.
+- Tests: fixed K gives exactly K; variance mode bit for bit versus nightly; grid
+  records its choice; provenance holds K; the 1200 identity test still holds.
+
+--------------------------------------------------------------------------------
+1205 BUILT (2026-12-10, WS, branch ws-1205 from origin/nightly 306b6d318f; not pushed)
+--------------------------------------------------------------------------------
+
+SETTING  ops_profile_pca_components (OPS_DEFAULTS None; type None/int/float/str/list;
+  category "Profile features & PCA" after ops_profile_pca_variance; tooltip; Alpha).
+  Read ONLY by spacr.ops_tvn.profile_pca_components(settings), which returns
+  {"mode", "k", "grid", "variance", "requested"}. Forms:
+    empty / None / 'variance'  -> 'variance': keep ops_profile_pca_variance (default 0.99)
+    a share in (0, 1)          -> 'variance' with that share
+    a whole number K           -> 'fixed': exactly K (all of them if fewer exist)
+    'up to K' (or '<=K')       -> 'capped': min(K, variance-rule count)
+    a list / '64, 128, 256'    -> 'grid': profile at each count, keep the best
+    'up to 64, 128, 256'       -> 'capped_grid': the variance rule while its count is
+                                  <= the largest count, else the grid
+  Anything else (0, negative, 2.5, a one-count list, a word, a bool) is refused with
+  the setting name.
+
+API
+- cells_to_profiles(..., pca_components=None, pca_grid_score=None): pca_components is
+  any form above or a profile_pca_components result; pca_grid_score(genes, guides) ->
+  float, higher better, None = ops_tvn.guide_agreement.
+- profile_from_embedding(..., pca_components=None, pca_grid_score=None): None takes
+  ops_profile_pca_components from the settings passed when set there, else
+  ops_embedding_profiles.EMBEDDING_PCA_COMPONENTS = "up to 32, 64, 128, 256, 512".
+- ops_tvn.guide_agreement(guides, pcs, control_prefix): label-free grid criterion. For
+  every guide of a targeting gene with >= 2 guides, the share of other-gene guides its
+  mean sibling cosine beats (0.5 chance, 1 perfect); at most 2,000 genes (seed 0), in
+  blocks of 512 guides. Ranks, so comparable across counts; reads no CORUM/STRING, so
+  a count chosen on it is not tuned on the pairs a benchmark scores (as 1173 did for
+  the guide-level TVN). A CORUM-based criterion can be passed as pca_grid_score.
+- ONE implementation: _fit_profile_pca does every per-cell profile PCA fit (the four
+  sites of _profile_embedding / _profile_embedding_streamed, both recipes, in memory
+  and out of core). 'variance', 'capped' and 'capped_grid' fit PCA(n_components=share)
+  exactly as before and keep the first k where a cap bites, so below the cap they are
+  bit-identical to the variance rule; 'fixed' and 'grid' fit every component
+  (scikit-learn picks the same solver for None as for a share) and keep k.
+- The grid: one PCA at the largest count; each count profiles a copy of the first k
+  columns (a memory map in the embedding folder out of core, deleted after) through the
+  TVN and aggregation (_profiles_from_components, the moved tail of
+  _cells_to_profiles_body; the array is handed over in a one-item list so the pre-TVN
+  embedding is freed as before). Highest score wins; the smaller count on a tie.
+  Cost: one TVN + aggregation per count (synthetic 2048 dims: 29 s grid of 6 against
+  18-20 s for one fixed count and 42-44 s for the 99 % rule at ~2,000 components).
+- Wired through: profile phase (profile_cell_tables), aggregate phase TVN tables
+  (_aggregate_tvn_profiles; key added to MEASURE_TVN_KEYS), profile_from_embedding.
+  The legacy TVN engine refuses any mode but 'variance' with a named message.
+
+PROVENANCE  info["pca"] of cells_to_profiles, profile_cell_tables (so the profile
+  phase runtime.json), the aggregate TVN info and profile_from_embedding:
+    mode, requested, k, variance_explained (share of the PCA-sample variance the kept
+    components explain), variance_share (the rule share), variance_rule_k (count the
+    rule gives), components_available (None where the share was fitted), and for a
+    grid criterion ("guide_agreement" or the callable name) and grid: one
+    {"k", "variance_explained", "score"} per count. info["pcs"] stays the kept count.
+
+DEFAULTS AND EVIDENCE
+- Measured features: unchanged (None = the 0.99 rule). No schema / DEFAULT_CHANGES row:
+  no saved settings file changes behaviour; the new key defaults to the old behaviour.
+- Embedding entry: "up to 32, 64, 128, 256, 512" (capped grid). profile_from_embedding
+  is an API, not a settings-file path, so no schema row either; a caller gets the old
+  behaviour with pca_components="variance".
+- Synthetic study (script and raw rows: /media/carruthers/mnt2/spacr/ws-1205-study/
+  pc_count_study.py, results.jsonl; WS). 300 targeting genes in 60 complexes of 5
+  (shared rank-20 signal), 4 guides x ~25 cells, 40 NT guides x ~100 cells, 3 wells;
+  D dims with a power-law cell-to-cell spectrum (lambda_j = j^-1 + 0.02) over all D
+  dims. "aligned": the signal lies in the top-50 variance directions (cell-state axes);
+  "random": in random directions of the whole space. cell_tvn_nt recipe in memory.
+  Score: CORUM-like complex mAP of the gene rows. Mean of 2 seeds:
+
+    D     signal   99 % rule (k)    best fixed k (mAP)   grid choice (mAP)   up to 128
+    64    aligned  0.492 (62)       64: 0.498            64: 0.498           0.492 (=rule)
+    64    random   0.745 (62)       64: 0.751            64: 0.751           0.745 (=rule)
+    768   aligned  0.051 (755)      64: 0.136            64: 0.136           0.098
+    768   random   0.165 (755)      512: 0.143           512: 0.143          0.057
+    2048  aligned  0.039 (2011)     64: 0.103            64: 0.103           0.083
+    2048  random   0.068 (2011)     512: 0.065           512: 0.065          0.044
+
+  Reading: at measured-feature width the 99 % rule is as good as anything (keep it).
+  At embedding width the rule keeps nearly every dimension and, when the signal sits
+  in the large directions (the 1167f Cell-DINO pattern), loses 2.6-2.7x mAP to a small
+  count; a fixed cap (128) helps there but costs 3x when the signal is spread
+  (768 random: 0.057 against 0.165). The grid (guide_agreement) picked the mAP-best
+  count of its list in all 12 runs (6 settings x 2 seeds). Hence a capped GRID, not a fixed K or min(K, rule): it keeps the rule where the
+  rule needs <= 512 components (so the 1200 identity holds and measured-width inputs
+  are untouched) and tunes only wide inputs. Known loss: spread signal on a wide
+  embedding (768 random: 0.143 against 0.165 for the rule; 2048 random: 0.065 against
+  0.068), because the grid stops at 512. The synthetic evidence is moderate (one generative model): the default is TO BE
+  CONFIRMED BY 1167f STAGE B ON HOME (does guide_agreement pick the CORUM-best count of
+  the d-grid on the real embeddings, Cell-DINO in particular?).
+
+TESTS  tests/test_explicit_pc_count_1205.py: default None + tooltip + no schema row;
+  every form read and the refusals; variance rule byte-identical (md5 and float bytes)
+  to ops_tvn at origin/nightly 306b6d318f, in memory and out of core, both recipes;
+  fixed K gives exactly K PCs (profiles and _profile_embedding, all four paths); K
+  above the available components keeps them all; fixed K at the rule count = the same
+  decomposition; 'up to K'; the capped grid is the rule bit for bit below its cap and a
+  grid above it; the grid records every count, its scores and the choice (in memory
+  and out of core, no grid files left); custom criterion and tie rule; guide_agreement
+  planted/noise/controls; both phases pass the setting, legacy engine refuses it;
+  profile phase records the count; profile_from_embedding default (capped grid, rule
+  below the cap, = 'variance' md5), the setting and the explicit argument. The 1200
+  identity test passes unchanged. tests/test_profile_pca_variance_1174.py: its
+  temporary module name now carries the process id (two xdist workers raced on one
+  file name; seen as a FileNotFoundError in c0-True).
+  Older byte-identity tests (1175, 1177, 1183) compared the info key set with nightly;
+  they now allow the one new key "pca" (profiles still byte-identical). 1166b checks
+  tvn_on_controls in _profiles_from_components, where the TVN call moved.

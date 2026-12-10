@@ -117,7 +117,7 @@ def test_the_default_profiles_are_byte_identical_to_nightly_before_1177(before, 
         for column in genes.columns:
             if genes[column].dtype.kind in "fiu":
                 assert genes[column].to_numpy().tobytes() == genes_old[column].to_numpy().tobytes()
-        assert sorted(info) == sorted(info_old)
+        assert sorted(set(info) - {"pca"}) == sorted(info_old)
 
 
 def test_the_default_profile_phase_is_byte_identical_and_records_nothing(before, tmp_path):
@@ -131,7 +131,7 @@ def test_the_default_profile_phase_is_byte_identical_and_records_nothing(before,
         assert _md5(genes) == _md5(genes_old)
         assert _md5(guides) == _md5(guides_old)
         assert "feature_weights" not in info
-        assert sorted(info) == sorted(info_old)
+        assert sorted(set(info) - {"pca"}) == sorted(info_old)
 
 
 def test_longest_prefix_wins_and_unmatched_keep_one():

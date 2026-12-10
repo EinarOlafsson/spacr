@@ -73,7 +73,7 @@ def _module_at(commit):
         pytest.skip(f"git history with {commit} is not available (a shallow checkout, as on GitHub CI, holds no older commit; the byte-identity check runs locally)")
     import spacr
 
-    name = f"_ops_tvn_at_{commit}_1174"
+    name = f"_ops_tvn_at_{commit}_1174_{os.getpid()}"
     path = os.path.join(os.path.dirname(spacr.__file__), name + ".py")
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(source)

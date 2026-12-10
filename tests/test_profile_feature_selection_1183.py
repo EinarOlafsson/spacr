@@ -148,7 +148,7 @@ def test_the_default_profiles_are_byte_identical_to_nightly_before_1183(before, 
     old = results[0]
     for genes, guides, info in results[1:]:
         assert _md5(genes) == _md5(old[0]) and _md5(guides) == _md5(old[1])
-        assert sorted(info) == sorted(old[2])
+        assert sorted(set(info) - {"pca"}) == sorted(old[2])
 
 
 def test_the_default_profile_phase_is_byte_identical_and_records_nothing(before, tmp_path):
@@ -158,7 +158,7 @@ def test_the_default_profile_phase_is_byte_identical_and_records_nothing(before,
     for settings in (base, {**base, "ops_profile_feature_selection": False}):
         genes, guides, info = T.profile_cell_tables(dict(settings))
         assert _md5(genes) == _md5(old[0]) and _md5(guides) == _md5(old[1])
-        assert "feature_selection" not in info and sorted(info) == sorted(old[2])
+        assert "feature_selection" not in info and sorted(set(info) - {"pca"}) == sorted(old[2])
 
 
 def test_the_planted_features_are_kept_and_dropped():

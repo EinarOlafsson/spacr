@@ -114,7 +114,7 @@ def test_every_aggregation_is_byte_identical_to_nightly_before_1175(before, agg,
     _same(guides, guides_old)
     for key in ("mode", "cells", "pcs", "tvn_dims", "embedding_on_disk"):
         assert info[key] == info_old[key]
-    assert sorted(info) == sorted(info_old)
+    assert sorted(set(info) - {"pca"}) == sorted(info_old)
 
 
 @pytest.mark.parametrize("agg", ["gene", "guide"])

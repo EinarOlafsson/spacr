@@ -430,6 +430,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_profile_outlier_filter": "off",
     "ops_profile_pca_sample": "pooled_seed0",
     "ops_profile_pca_variance": 0.99,
+    "ops_profile_pca_components": None,
     "ops_profile_feature_weights": None,
     "ops_profile_feature_selection": False,
     "ops_profile_feature_selection_min_agreement": 0.2,
@@ -1154,6 +1155,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_profile_outlier_filter": str,
     "ops_profile_pca_sample": str,
     "ops_profile_pca_variance": (float, int),
+    "ops_profile_pca_components": (type(None), int, float, str, list),
     "ops_profile_feature_weights": (dict, str, type(None)),
     "ops_profile_feature_selection": bool,
     "ops_profile_feature_selection_min_agreement": (float, int),
@@ -1791,7 +1793,8 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     ],
     "Profile features & PCA": [
         "ops_profile_recipe", "ops_profile_impute", "ops_profile_outlier_filter",
-        "ops_profile_pca_sample", "ops_profile_pca_variance", "ops_profile_feature_weights",
+        "ops_profile_pca_sample", "ops_profile_pca_variance", "ops_profile_pca_components",
+        "ops_profile_feature_weights",
         "ops_profile_feature_selection", "ops_profile_feature_selection_min_agreement",
         "ops_profile_feature_selection_max_correlation",
     ],
@@ -3190,6 +3193,19 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(faster, less detail), higher keeps more. Used by the profile "
         "phase and the aggregate phase's TVN tables; the legacy TVN engine "
         "keeps 0.99. Default 0.99. Alpha.",
+    "ops_profile_pca_components":
+        "(int, str, list or None) - How many components the per-cell PCA "
+        "of the profiles keeps before TVN. Empty keeps the share of "
+        "variance ops_profile_pca_variance sets. A whole number such as "
+        "126 keeps exactly that many; 'up to 126' keeps the variance share "
+        "but never more than 126; a list such as [64, 128, 256] makes the "
+        "profiles at each count and keeps the count whose guides of one "
+        "gene agree best; 'up to 64, 128, 256' keeps the variance share "
+        "unless it needs more than 256, and only then tries the list. "
+        "Fewer components help a wide embedding, whose "
+        "small directions TVN would otherwise scale up to the weight of "
+        "the large ones. The chosen count and the variance it explains go "
+        "into the run record. Default None. Alpha.",
     "ops_profile_feature_weights":
         "(dict or None) - Weights for feature families, for reproducing a "
         "weighted profile only: {'cell_DAPI_': 0.5, 'nucleus_': 2} multiplies "

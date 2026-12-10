@@ -1432,6 +1432,10 @@ def _aggregate_tvn(sources, rows: np.ndarray, cells: pd.DataFrame, use: np.ndarr
             raise ValueError(f"ops_profile_pca_variance {settings.get('ops_profile_pca_variance')!r} is an option "
                              "of the one TVN engine ('profiles'); the legacy engine (ops_tvn_engine='legacy') "
                              f"replays older files and keeps {TVN_DEFAULTS['pca_variance']}")
+        if profile_pca_components(settings)["mode"] != "variance":
+            raise ValueError(f"ops_profile_pca_components {settings.get('ops_profile_pca_components')!r} is an "
+                             "option of the one TVN engine ('profiles'); the legacy engine "
+                             "(ops_tvn_engine='legacy') replays older files and keeps the variance rule")
         guides, genes, info = _aggregate_tvn_legacy(sources, rows, cells, use, control, features, settings,
                                                     read_columns, block=block, fit=fit)
         return guides, genes, {**info, "engine": "legacy"}
@@ -1553,7 +1557,7 @@ def _aggregate_tvn_profiles(sources, rows: np.ndarray, cells: pd.DataFrame, use:
             out_of_core=mode == "streamed", scratch_dir=scratch, clean=True,
             clean_memory_gb=clean_memory_budget(settings),
             tvn_fit_column=None if fitted is None else "_tvn_fit", pseudo_prefix=f"{prefix}_pseudo_",
-            pca_variance=profile_pca_variance(settings))
+            pca_variance=profile_pca_variance(settings), pca_components=profile_pca_components(settings))
     finally:
         if scratch is not None:
             shutil.rmtree(scratch, ignore_errors=True)
@@ -1563,7 +1567,7 @@ def _aggregate_tvn_profiles(sources, rows: np.ndarray, cells: pd.DataFrame, use:
         "axes": made["tvn_dims"], "recipe": recipe, "whiten_epsilon": epsilon,
         "well_statistics": well_statistics, "min_cells": min_cells, "features": len(present),
         "features_missing": [str(c) for c in features if str(c) not in set(present)],
-        "columns_kept": made["clean"]["columns_kept"], "runtime": made["runtime"]}
+        "columns_kept": made["clean"]["columns_kept"], "runtime": made["runtime"], "pca": made["pca"]}
     if fitted is not None:
         info["fitted_cells"] = int(fitted.sum())
     if settings.get("_keep_embedding"):
@@ -1828,7 +1832,7 @@ def resolve_profile_settings(settings: Mapping[str, Any]) -> Tuple[Dict[str, Any
 MEASURE_TVN_KEYS = ("ops_tvn_engine", "ops_tvn_mode", "ops_tvn_pca_sample", "ops_tvn_seed", "ops_tvn_components",
                     "ops_tvn_whiten_epsilon", "ops_well_statistics", "ops_aggregate_level", "ops_nt_rows",
                     "ops_control_prefix", "ops_profile_min_cells", "ops_profile_scratch_dir", "plate",
-                    "ops_profile_pca_variance")
+                    "ops_profile_pca_variance", "ops_profile_pca_components")
 
 
 def measure_tvn_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
@@ -2712,6 +2716,216 @@ def profile_pca_variance(settings: Mapping[str, Any]) -> float:
     return share
 
 
+#: How :func:`profile_pca_components` can choose the number of principal components (item 1205).
+PCA_COMPONENT_MODES = ("variance", "fixed", "capped", "grid", "capped_grid")
+
+#: Targeting genes :func:`guide_agreement` scores at most (a seeded sample of the genes with two or
+#: more guides), so one grid step stays seconds long on a genome-wide screen.
+GUIDE_AGREEMENT_GENES = 2000
+
+
+def _whole_number(value: Any, what: str) -> int:
+    """``value`` as a component count of 1 or more, refused with ``what`` in the message otherwise."""
+    if isinstance(value, (bool, np.bool_)):
+        raise ValueError(f"{what} must be a whole number of components; got {value!r}")
+    try:
+        number = float(str(value).strip()) if isinstance(value, str) else float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{what} must be a whole number of components; got {value!r}") from None
+    if not np.isfinite(number) or number != int(number) or number < 1:
+        raise ValueError(f"{what} must be a whole number of components, 1 or more; got {value!r}")
+    return int(number)
+
+
+def profile_pca_components(settings: Mapping[str, Any]) -> Dict[str, Any]:
+    """How many components the per-cell PCA of the gene profiles keeps (``ops_profile_pca_components``, item 1205).
+
+    THE one reading of the setting, for the profile phase, the aggregate
+    phase TVN tables (one TVN engine) and
+    :func:`spacr.ops_embedding_profiles.profile_from_embedding`; it is
+    passed to :func:`cells_to_profiles` as ``pca_components``. The value
+    can be:
+
+    * empty (None, ``''`` or ``'variance'``, the default): keep
+      ``ops_profile_pca_variance`` of the variance (:func:`profile_pca_variance`),
+      the behaviour before item 1205;
+    * a share between 0 and 1 (a float such as 0.95): keep that share of
+      the variance;
+    * a whole number K (126, or ``'126'``): keep exactly K components
+      (fewer only when the PCA sample has fewer);
+    * ``'up to K'`` (or ``'<=K'``): the variance rule, but at most K
+      components;
+    * two or more whole numbers (a list, or ``'64, 128, 256'``): profile at
+      each count and keep the one whose guides agree best
+      (:func:`guide_agreement`), the way a tuned grid chooses it;
+    * ``'up to'`` two or more whole numbers (``'up to 64, 128, 256'``,
+      ``'capped_grid'``): the variance rule while it needs no more than the
+      largest count, else the grid of those counts, so only an input that
+      needs many components (a wide embedding) is tuned.
+
+    :param settings: read for ``ops_profile_pca_components`` and ``ops_profile_pca_variance``.
+    :returns: ``{"mode", "k", "grid", "variance", "requested"}``: ``mode``
+        one of :data:`PCA_COMPONENT_MODES`; ``k`` the count (``'fixed'``,
+        ``'capped'``) or None; ``grid`` the sorted counts (``'grid'``) or
+        None; ``variance`` the share the variance rule uses; ``requested``
+        the value as given.
+    :raises ValueError: for a value none of these forms reads.
+    """
+    value = settings.get("ops_profile_pca_components")
+    share = profile_pca_variance(settings)
+    if isinstance(value, Mapping) and value.get("mode") in PCA_COMPONENT_MODES:
+        return {"mode": value["mode"], "k": value.get("k"), "grid": value.get("grid"),
+                "variance": float(value.get("variance", share)), "requested": value.get("requested")}
+    made = {"mode": "variance", "k": None, "grid": None, "variance": share, "requested": value}
+    what = "ops_profile_pca_components"
+    if value is None or (isinstance(value, str) and value.strip().lower() in ("", "variance")):
+        return made
+    capped = False
+    if isinstance(value, str):
+        text = value.strip().lower()
+        for start in ("up to", "<="):
+            if text.startswith(start):
+                capped, value = True, text[len(start):]
+                if "," not in value:
+                    return {**made, "mode": "capped", "k": _whole_number(value, f"{what} ('up to K')")}
+    if isinstance(value, (list, tuple, np.ndarray)) or (isinstance(value, str) and "," in value):
+        items = value.split(",") if isinstance(value, str) else list(value)
+        grid = sorted({_whole_number(item, f"{what} (each count of a grid)") for item in items if str(item).strip()})
+        if len(grid) < 2:
+            raise ValueError(f"{what} as a grid needs two or more different counts; got {value!r}")
+        return {**made, "mode": "capped_grid" if capped else "grid", "grid": tuple(grid)}
+    if isinstance(value, (float, np.floating)) and 0 < float(value) < 1:
+        return {**made, "variance": float(value)}
+    if isinstance(value, str):
+        try:
+            number = float(value)
+        except ValueError:
+            raise ValueError(f"{what} must be empty, a share between 0 and 1, a whole number K, 'up to K' or "
+                             f"a list of whole numbers; got {value!r}") from None
+        if 0 < number < 1:
+            return {**made, "variance": number}
+    return {**made, "mode": "fixed", "k": _whole_number(value, what)}
+
+
+def _pca_choice(pca_components: Any, pca_variance: Optional[float]) -> Dict[str, Any]:
+    """The :func:`profile_pca_components` choice of an argument pair ``pca_components`` / ``pca_variance``."""
+    return profile_pca_components({"ops_profile_pca_variance": pca_variance,
+                                   "ops_profile_pca_components": pca_components})
+
+
+def _fit_profile_pca(sample: np.ndarray, choice: Mapping[str, Any], record: Optional[Dict[str, Any]],
+                     **options: Any):
+    """THE per-cell PCA fit of the gene profiles, keeping the components ``choice`` asks for (item 1205).
+
+    The ``'variance'``, ``'capped'`` and ``'capped_grid'`` modes fit
+    ``PCA(n_components=share)`` exactly as before item 1205, so where the
+    cap does not bite the output is unchanged bit for bit; past the cap
+    they keep the first components of that fit: ``'capped'`` the smaller of
+    ``k`` and the count of the variance rule, ``'capped_grid'`` the largest
+    count of the grid (then compared as ``'grid'``). ``'fixed'`` and ``'grid'``
+    fit every component with the same solver (scikit-learn chooses it the
+    same way for no count as for a share) and keep ``k``, or the largest
+    count of the grid (each count is then the first columns of that projection).
+
+    :param sample: the centred and scaled cells the PCA is fitted on.
+    :param choice: a :func:`profile_pca_components` result.
+    :param record: None, or a dict filled with ``k``, ``variance_explained``
+        (the share of the sample variance the kept components explain),
+        ``variance_rule_k`` (the count the variance rule gives),
+        ``components_available`` (None where the share was fitted),
+        ``grid_used`` (whether the counts of a grid are to be compared) and
+        ``_explained`` (the variance share of each kept component).
+    :param options: further :class:`sklearn.decomposition.PCA` arguments (``random_state``).
+    :returns: the fitted PCA, holding the kept components.
+    """
+    from sklearn.decomposition import PCA
+
+    if choice["mode"] in ("variance", "capped", "capped_grid"):
+        pca = PCA(n_components=choice["variance"], **options).fit(sample)
+        rule = int(pca.n_components_)
+        widest = max(choice["grid"] or (rule,))
+        grid_used = choice["mode"] == "capped_grid" and rule > widest
+        k = {"variance": rule, "capped": min(int(choice["k"] or rule), rule),
+             "capped_grid": widest if grid_used else rule}[choice["mode"]]
+        explained = np.asarray(pca.explained_variance_ratio_, np.float64)
+        if k < rule:
+            _keep_components(pca, k)
+        available = None
+    else:
+        pca = PCA(n_components=None, **options).fit(sample)
+        explained = np.asarray(pca.explained_variance_ratio_, np.float64)
+        available = len(explained)
+        rule = min(int(np.searchsorted(np.cumsum(pca.explained_variance_ratio_), choice["variance"],
+                                       side="right") + 1), available)
+        grid_used = choice["mode"] == "grid"
+        k = max(1, min(int(choice["k"] if choice["mode"] == "fixed" else max(choice["grid"])), available))
+        _keep_components(pca, k)
+    if record is not None:
+        record.update({"k": k, "variance_explained": float(explained[:k].sum()), "variance_rule_k": rule,
+                       "components_available": available, "grid_used": grid_used, "_explained": explained[:k]})
+    return pca
+
+
+def _keep_components(pca, k: int) -> None:
+    """Keep the first ``k`` components of a fitted PCA (its transform then gives those ``k`` columns)."""
+    every = np.asarray(pca.explained_variance_)
+    pca.noise_variance_ = float(every[k:].mean()) if k < len(every) else 0.0
+    pca.components_ = np.ascontiguousarray(pca.components_[:k])
+    pca.explained_variance_ = np.ascontiguousarray(every[:k])
+    pca.explained_variance_ratio_ = np.ascontiguousarray(pca.explained_variance_ratio_[:k])
+    pca.singular_values_ = np.ascontiguousarray(pca.singular_values_[:k])
+    pca.n_components_ = k
+    pca.n_components = k
+
+
+def guide_agreement(guides: pd.DataFrame, pcs: Sequence[str], control_prefix: str = "nontargeting", *,
+                    max_genes: int = GUIDE_AGREEMENT_GENES, seed: int = 0, block: int = 512) -> float:
+    """How well two guides of one gene find each other among the guides of other genes (item 1205).
+
+    For every guide of a targeting gene with two or more guides, the
+    cosine to its sibling guides (their mean) is ranked against its
+    cosines to the guides of every other gene; the score is the mean
+    share of other-gene guides it beats (0.5 is chance, 1 is every sibling
+    closer than every other gene). Ranks, not cosines, so the score is
+    comparable across component counts, and no reference set (CORUM,
+    STRING) is read, so a count chosen on it is not tuned on the pairs a
+    benchmark scores. The criterion of the ``'grid'`` mode of
+    :func:`profile_pca_components`.
+
+    :param guides: guide rows with ``gene`` and the ``pcs`` columns.
+    :param pcs: the profile columns.
+    :param control_prefix: genes starting with it (and ``NTpseudo``) are left out.
+    :param max_genes: at most this many genes are scored (a sample drawn with ``seed``).
+    :param seed: the sample seed.
+    :param block: guides compared at a time.
+    :returns: the score, NaN when no gene has two scorable guides.
+    """
+    genes = guides["gene"].astype(str)
+    rows = guides[pcs].to_numpy(np.float64)
+    usable = (~genes.str.lower().str.startswith((str(control_prefix).lower(), "ntpseudo"))).to_numpy()
+    usable &= np.isfinite(rows).all(axis=1) & (np.linalg.norm(rows, axis=1) > 0)
+    counts = genes[usable].value_counts()
+    chosen = counts.index[counts >= 2].to_numpy()
+    if len(chosen) > max_genes:
+        chosen = np.random.default_rng(seed).choice(np.sort(chosen), max_genes, replace=False)
+    keep = usable & genes.isin(set(chosen)).to_numpy()
+    if not keep.any():
+        return float("nan")
+    names = genes[keep].to_numpy()
+    unit = rows[keep] / np.linalg.norm(rows[keep], axis=1, keepdims=True)
+    scores = np.empty(len(unit))
+    for start in range(0, len(unit), block):
+        similarity = unit[start:start + block] @ unit.T
+        same = names[start:start + block, None] == names[None, :]
+        own = np.zeros_like(same)
+        own[np.arange(len(same)), np.arange(start, start + len(same))] = True
+        sibling = same & ~own
+        target = (similarity * sibling).sum(axis=1) / sibling.sum(axis=1)
+        other = ~same
+        scores[start:start + block] = ((similarity < target[:, None]) & other).sum(axis=1) / other.sum(axis=1)
+    return float(scores.mean())
+
+
 def profile_feature_weights(settings: Mapping[str, Any], columns: Sequence[str]
                             ) -> Tuple[Optional[np.ndarray], Optional[Dict[str, Any]]]:
     """The per-column weights of ``ops_profile_feature_weights`` (item 1177), for reproducibility only.
@@ -2929,12 +3143,17 @@ def select_profile_features(values: Sequence[Any], metas: Sequence[pd.DataFrame]
 def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], recipe: Mapping[str, Any],
                        well_statistics: str = "two_pass", out_of_core: bool = False,
                        embedding_path: Optional[str] = None, pca_variance: Optional[float] = None,
-                       column_weights: Optional[np.ndarray] = None) -> Tuple[np.ndarray, int]:
+                       column_weights: Optional[np.ndarray] = None,
+                       pca_components: Optional[Mapping[str, Any]] = None,
+                       record: Optional[Dict[str, Any]] = None) -> Tuple[np.ndarray, int]:
     """The per-cell PCA of every well, fitted on a 100,000-cell sample.
 
     The PCA keeps ``pca_variance`` of the variance
     (:func:`profile_pca_variance`; None is the ``ops_profile_pca_variance``
-    default, 0.99), in both recipes and on both paths (item 1174).
+    default, 0.99), in both recipes and on both paths (item 1174), or the
+    components ``pca_components`` asks for (a :func:`profile_pca_components`
+    result, item 1205; :func:`_fit_profile_pca` fits it and fills
+    ``record``).
     ``column_weights`` (item 1177, :func:`profile_feature_weights`; None,
     the default, multiplies nothing) multiplies each centre-scaled column
     before the PCA fit and the projection, on both paths.
@@ -2958,12 +3177,10 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
 
     :returns: ``(components, n_components)``; single precision.
     """
-    from sklearn.decomposition import PCA
-
-    variance = profile_pca_variance({"ops_profile_pca_variance": pca_variance})
+    choice = _pca_choice(pca_components, pca_variance)
     if out_of_core:
-        return _profile_embedding_streamed(values, metas, recipe, well_statistics, embedding_path, variance,
-                                           column_weights)
+        return _profile_embedding_streamed(values, metas, recipe, well_statistics, embedding_path,
+                                           choice["variance"], column_weights, choice, record)
     sizes = [len(m) for m in metas]
     if recipe["pca"] == "brieflow":
         np.random.seed(0)
@@ -2975,8 +3192,8 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
             sample.append(x[k])
             sample_meta.append(metas[i].iloc[k].reset_index(drop=True))
         batches = pd.concat(sample_meta, ignore_index=True)["batch_values"].to_numpy()
-        pca = PCA(n_components=variance).fit(_weighted(_centerscale_by_batch(
-            np.vstack(sample), batches, method=well_statistics), column_weights))
+        pca = _fit_profile_pca(_weighted(_centerscale_by_batch(
+            np.vstack(sample), batches, method=well_statistics), column_weights), choice, record)
         parts = [_project_float32(pca, _weighted(_centerscale_by_batch(
             x, m["batch_values"].to_numpy(), method=well_statistics), column_weights))
                  for x, m in zip(values, metas)]
@@ -2991,8 +3208,8 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
             x -= mu.astype(x.dtype, copy=False)
             x /= sd.astype(x.dtype, copy=False)
             scaled.append(_weighted(x.astype(np.float32, copy=False), column_weights))
-        pca = PCA(n_components=variance, random_state=0).fit(
-            np.vstack([z[rng.choice(len(z), k, replace=False)] for z, k in zip(scaled, take)]))
+        pca = _fit_profile_pca(np.vstack([z[rng.choice(len(z), k, replace=False)] for z, k in zip(scaled, take)]),
+                               choice, record, random_state=0)
         parts = [_project_float32(pca, z) for z in scaled]
         del scaled
     return np.vstack(parts), int(pca.n_components_)
@@ -3001,7 +3218,9 @@ def _profile_embedding(values: List[np.ndarray], metas: List[pd.DataFrame], reci
 def _profile_embedding_streamed(values: Sequence[Any], metas: List[pd.DataFrame], recipe: Mapping[str, Any],
                                 well_statistics: str, embedding_path: Optional[str] = None,
                                 pca_variance: Optional[float] = None,
-                                column_weights: Optional[np.ndarray] = None) -> Tuple[np.ndarray, int]:
+                                column_weights: Optional[np.ndarray] = None,
+                                pca_components: Optional[Mapping[str, Any]] = None,
+                                record: Optional[Dict[str, Any]] = None) -> Tuple[np.ndarray, int]:
     """:func:`_profile_embedding` reading ``values`` (arrays or memory maps) without writing them.
 
     Every number is computed by the same call on the same values as the
@@ -3011,12 +3230,10 @@ def _profile_embedding_streamed(values: Sequence[Any], metas: List[pd.DataFrame]
     element, the PCA fit on the same sample, the projection in the same
     blocks of :data:`PROFILE_PROJECT_ROWS` rows.
     """
-    from sklearn.decomposition import PCA
-
     if _check_well_statistics(well_statistics) == "legacy":
         raise ValueError("the out-of-core profile path needs well_statistics 'two_pass'; 'legacy' scales "
                          "the wells in place with scikit-learn")
-    variance = profile_pca_variance({"ops_profile_pca_variance": pca_variance})
+    choice = _pca_choice(pca_components, pca_variance)
     sizes = [len(m) for m in metas]
     step = PROFILE_PROJECT_ROWS
     values = [_paged(v) for v in values]
@@ -3047,9 +3264,9 @@ def _profile_embedding_streamed(values: Sequence[Any], metas: List[pd.DataFrame]
             sample.append(np.asarray(values[i][k]))
             sample_meta.append(metas[i].iloc[k].reset_index(drop=True))
         batches = pd.concat(sample_meta, ignore_index=True)["batch_values"].to_numpy()
-        pca = PCA(n_components=variance).fit(_weighted(_centerscale_by_batch(np.vstack(sample), batches,
-                                                                             method=well_statistics),
-                                                       column_weights))
+        pca = _fit_profile_pca(_weighted(_centerscale_by_batch(np.vstack(sample), batches,
+                                                               method=well_statistics),
+                                         column_weights), choice, record)
         del sample
     else:
         rng = np.random.default_rng(0)
@@ -3066,8 +3283,9 @@ def _profile_embedding_streamed(values: Sequence[Any], metas: List[pd.DataFrame]
             return _weighted(x.astype(np.float32, copy=False), column_weights)
 
         _phase("pca_fit")
-        pca = PCA(n_components=variance, random_state=0).fit(
-            np.vstack([scaled(i, rng.choice(len(values[i]), k, replace=False)) for i, k in enumerate(take)]))
+        pca = _fit_profile_pca(
+            np.vstack([scaled(i, rng.choice(len(values[i]), k, replace=False)) for i, k in enumerate(take)]),
+            choice, record, random_state=0)
     _phase("projection")
     shape = (sum(sizes), int(pca.n_components_))
     out = (np.empty(shape, dtype=np.float32) if embedding_path is None else
@@ -3472,7 +3690,8 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
                       pseudo_prefix: str = "NTpseudo_", pca_variance: Optional[float] = None,
                       column_weights: Optional[np.ndarray] = None,
                       feature_selection: Optional[Mapping[str, float]] = None,
-                      column_blocks: Optional[Sequence[int]] = None
+                      column_blocks: Optional[Sequence[int]] = None, pca_components: Any = None,
+                      pca_grid_score: Optional[Callable[[pd.DataFrame, pd.DataFrame], float]] = None
                       ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
     """Gene and guide profiles from filtered per-cell features, one array per well.
 
@@ -3558,11 +3777,25 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
         square root of the block's kept columns), on top of
         ``column_weights``, so each block carries the same total variance
         into the PCA; ``info["column_blocks"]`` records it.
+    :param pca_components: how many components the per-cell PCA keeps
+        (item 1205): any value :func:`profile_pca_components` reads (None,
+        the default, keeps ``pca_variance`` of the variance; a whole number
+        K keeps K; ``'up to K'`` caps the variance rule at K; a list of
+        counts profiles at each and keeps the best by ``pca_grid_score``),
+        or its result.
+    :param pca_grid_score: the grid criterion, called with ``(genes,
+        guides)`` of each count and returning a number, higher better; None
+        (the default) is :func:`guide_agreement` of the guide rows, which
+        reads no reference set.
     :returns: ``(genes, guides, info)``: ``genes`` has ``gene``,
         ``n_cells`` and ``PC_*``; ``guides`` has ``guide``, ``gene``,
         ``n_cells`` and ``PC_*``; ``info`` has ``mode``
         (``'in_memory'`` or ``'out_of_core'``), ``embedding_on_disk``, ``cells``, ``pcs``,
-        ``tvn_dims``, ``runtime`` and ``kept_cells`` (``(components,
+        ``tvn_dims``, ``runtime``, ``pca`` (item 1205: ``mode``,
+        ``requested``, ``k``, ``variance_explained``, ``variance_share``,
+        ``variance_rule_k``, ``components_available`` and, for a grid,
+        ``criterion`` and ``grid``, one ``{"k", "variance_explained",
+        "score"}`` per count) and ``kept_cells`` (``(components,
         meta)`` or None), ``clean`` when it ran and ``guide_tvn`` when
         that stage ran.
     :raises TypeError: for a reader that is not an array without ``clean``.
@@ -3611,6 +3844,7 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
 
     prefix, epsilon = str(control_prefix), float(whiten_epsilon)
     pca_variance = profile_pca_variance({"ops_profile_pca_variance": pca_variance})
+    choice = _pca_choice(pca_components, pca_variance)
     in_memory = [isinstance(v, np.ndarray) and not isinstance(v, np.memmap) for v in values]
     streamed = (not all(in_memory)) if out_of_core is None else bool(out_of_core)
     if not clean and not all(isinstance(v, np.ndarray) for v in values):
@@ -3626,7 +3860,7 @@ def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recip
             values, metas, recipe, epsilon, prefix, control_guides, min_cells, universe, keep_cells,
             well_statistics, guide_tvn, streamed, scratch_dir, clean, clean_max_nan, clean_rule,
             clean_column_block, clean_memory_gb, disk, timing, started, tvn_fit_column, pseudo_prefix,
-            pca_variance, column_weights, feature_selection, column_blocks)
+            pca_variance, column_weights, feature_selection, column_blocks, choice, pca_grid_score)
     finally:
         if disk is not None:
             shutil.rmtree(disk, ignore_errors=True)
@@ -3636,12 +3870,12 @@ def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guid
                             keep_cells, well_statistics, guide_tvn, streamed, scratch_dir, clean, clean_max_nan,
                             clean_rule, clean_column_block, clean_memory_gb, disk, timing, started,
                             tvn_fit_column=None, pseudo_prefix="NTpseudo_", pca_variance=None, column_weights=None,
-                            feature_selection=None, column_blocks=None):
+                            feature_selection=None, column_blocks=None, choice=None, grid_score=None):
     """:func:`cells_to_profiles` after its checks; ``disk`` holds the memory-mapped embedding (or is None)."""
     import time
 
-    from .tabular import read_table
-
+    choice = _pca_choice(choice, pca_variance)
+    fitted_pca: Dict[str, Any] = {}
     clean_record, scratch = None, None
     try:
         work = values
@@ -3677,12 +3911,123 @@ def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guid
         embedding, n_components = _profile_embedding(
             work, metas, recipe, well_statistics, out_of_core=streamed,
             embedding_path=None if disk is None else os.path.join(disk, "embedding.npy"),
-            pca_variance=pca_variance, column_weights=column_weights)
+            pca_variance=pca_variance, column_weights=column_weights, pca_components=choice, record=fitted_pca)
         values.clear()
         del work
     finally:
         if scratch is not None:
             shutil.rmtree(scratch, ignore_errors=True)
+    explained = fitted_pca.pop("_explained")
+    grid_used = fitted_pca.pop("grid_used")
+    pca_record = {"mode": choice["mode"], "requested": _plain(choice["requested"]), **fitted_pca,
+                  "variance_share": choice["variance"]}
+    rows = (metas, recipe, epsilon, prefix, control_guides, min_cells, universe, keep_cells, guide_tvn, streamed,
+            disk, timing, tvn_fit_column, pseudo_prefix)
+    holder = [embedding]
+    del embedding
+    if not grid_used:
+        genes, guides, made = _profiles_from_components(holder, *rows, started)
+    else:
+        genes, guides, made, pca_record = _profiles_on_a_grid(holder, rows, started, choice, explained,
+                                                              pca_record, grid_score)
+        n_components = pca_record["k"]
+    made["pcs"] = n_components
+    made["pca"] = pca_record
+    guide_record = made.pop("guide_tvn", None)
+    if clean_record is not None:
+        made["clean"] = {**clean_record, "paths": None}
+    if guide_record is not None:
+        made["guide_tvn"] = guide_record
+    if "feature_selection" in timing:
+        made["feature_selection"] = timing.pop("feature_selection")
+    if "column_blocks" in timing:
+        made["column_blocks"] = timing.pop("column_blocks")
+    return genes, guides, made
+
+
+def _plain(value: Any) -> Any:
+    """``value`` as JSON can hold it: a tuple or array as a list, a NumPy number as a Python one."""
+    if isinstance(value, (tuple, list, np.ndarray)):
+        return [_plain(v) for v in value]
+    return value.item() if isinstance(value, np.generic) else value
+
+
+def _profiles_on_a_grid(holder, rows, started, choice, explained, pca_record, grid_score):
+    """The ``'grid'`` mode of :func:`cells_to_profiles` (and ``'capped_grid'`` past its cap), the best count kept.
+
+    Each count ``k`` (up to the components the PCA could give) profiles a
+    copy of the first ``k`` columns of the embedding (``holder``, a list of
+    one array, emptied here) through
+    :func:`_profiles_from_components` (a memory map in the embedding's
+    folder when it is on disk, deleted after); ``grid_score`` (or
+    :func:`guide_agreement`) scores it, and the highest score wins, the
+    smaller count on a tie.
+
+    :returns: ``(genes, guides, made, pca_record)``; ``pca_record`` gains ``k``,
+        ``variance_explained``, ``criterion`` and ``grid``.
+    """
+    import time
+
+    prefix, disk = rows[3], rows[10]
+    embedding = holder.pop()
+    available = embedding.shape[1]
+    counts = sorted({min(int(k), available) for k in choice["grid"]})
+    best, steps = None, []
+    for k in counts:
+        genes, guides, made = _profiles_from_components([_first_columns(embedding, k, disk, f"grid{k}")], *rows,
+                                                        started if best is None else time.time())
+        if disk is not None:
+            for name in (f"grid{k}.npy", f"grid{k}64.npy", f"grid{k}32.npy"):
+                if os.path.exists(os.path.join(disk, name)):
+                    os.remove(os.path.join(disk, name))
+        pcs = [c for c in guides.columns if str(c).startswith("PC_")]
+        score = float(grid_score(genes, guides) if grid_score is not None else guide_agreement(guides, pcs, prefix))
+        steps.append({"k": int(k), "variance_explained": float(explained[:k].sum()),
+                      "score": None if not np.isfinite(score) else round(score, 6)})
+        if best is None or (np.isfinite(score) and not score <= best[0]):
+            best = (score if np.isfinite(score) else -np.inf, k, genes, guides, made)
+        else:
+            del genes, guides, made
+    _score, k, genes, guides, made = best
+    del embedding
+    record = {**pca_record, "k": int(k), "variance_explained": float(explained[:k].sum()),
+              "criterion": "guide_agreement" if grid_score is None else getattr(grid_score, "__name__", "custom"),
+              "grid": steps}
+    return genes, guides, made, record
+
+
+def _first_columns(embedding: np.ndarray, k: int, disk: Optional[str], stem: str) -> np.ndarray:
+    """A copy of the first ``k`` columns of ``embedding``: in memory, or ``<stem>.npy`` in ``disk``."""
+    if disk is None:
+        return np.ascontiguousarray(embedding[:, :k])
+    out = np.lib.format.open_memmap(os.path.join(disk, f"{stem}.npy"), mode="w+", dtype=embedding.dtype,
+                                    shape=(len(embedding), k))
+    for a in range(0, len(embedding), PROFILE_PROJECT_ROWS):
+        out[a:a + PROFILE_PROJECT_ROWS] = embedding[a:a + PROFILE_PROJECT_ROWS, :k]
+        _drop_pages(out)
+    return out
+
+
+def _profiles_from_components(holder, metas, recipe, epsilon, prefix, control_guides, min_cells, universe,
+                              keep_cells, guide_tvn, streamed, disk, timing, tvn_fit_column, pseudo_prefix,
+                              started, stem=None):
+    """The TVN and the guide and gene rows of :func:`cells_to_profiles`, from the per-cell components.
+
+    ``holder`` is a list of one array, the cells x components embedding (a
+    float32 memory map in ``disk`` named ``<stem>.npy`` when it is on disk;
+    ``stem`` None reads the name of the map, or ``embedding``); it is
+    emptied here, so the array is freed as soon as the TVN replaces it.
+    Returns ``(genes, guides, made)``, ``made`` without the records the
+    caller adds.
+    """
+    import time
+
+    from .tabular import read_table
+
+    embedding = holder.pop()
+    if stem is None:
+        name = getattr(embedding, "filename", None)
+        stem = os.path.splitext(os.path.basename(name))[0] if name else "embedding"
     block = PROFILE_PROJECT_ROWS if streamed else None
     _phase("labels")
     meta = pd.concat(metas, ignore_index=True)
@@ -3694,13 +4039,13 @@ def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guid
         if disk is None:
             embedding = embedding.astype(np.float64)
         else:
-            wide = np.lib.format.open_memmap(os.path.join(disk, "embedding64.npy"), mode="w+",
+            wide = np.lib.format.open_memmap(os.path.join(disk, f"{stem}64.npy"), mode="w+",
                                              dtype=np.float64, shape=embedding.shape)
             for a in range(0, len(embedding), block):
                 wide[a:a + block] = embedding[a:a + block]
                 _drop_pages(wide)
             del embedding
-            os.remove(os.path.join(disk, "embedding.npy"))
+            os.remove(os.path.join(disk, f"{stem}.npy"))
             embedding = wide
         embedding = tvn_on_controls(embedding, fitted, batches, whiten_epsilon=epsilon,
                                     rotation=rotation, block=block)[0]
@@ -3718,7 +4063,7 @@ def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guid
             if disk is None:
                 embedding = embedding.astype(np.float32)
             else:
-                narrow = np.lib.format.open_memmap(os.path.join(disk, "embedding32.npy"), mode="w+",
+                narrow = np.lib.format.open_memmap(os.path.join(disk, f"{stem}32.npy"), mode="w+",
                                                    dtype=np.float32, shape=embedding.shape)
                 for a in range(0, len(embedding), block):
                     narrow[a:a + block] = embedding[a:a + block]
@@ -3769,18 +4114,12 @@ def _cells_to_profiles_body(values, metas, recipe, epsilon, prefix, control_guid
         guides = guides[guides.gene.isin(set(order))].reset_index(drop=True)
     timing["aggregate_s"] = round(time.time() - started, 1)
     _phase("done")
-    made = {"mode": "out_of_core" if streamed else "in_memory", "cells": int(len(cells)), "pcs": n_components,
+    made = {"mode": "out_of_core" if streamed else "in_memory", "cells": int(len(cells)), "pcs": None,
             "tvn_dims": int(embedding.shape[1]), "runtime": timing, "kept_cells": kept_cells,
             "embedding_on_disk": disk is not None}
     del embedding, cells
-    if clean_record is not None:
-        made["clean"] = {**clean_record, "paths": None}
     if guide_record is not None:
         made["guide_tvn"] = guide_record
-    if "feature_selection" in timing:
-        made["feature_selection"] = timing.pop("feature_selection")
-    if "column_blocks" in timing:
-        made["column_blocks"] = timing.pop("column_blocks")
     return genes, guides, made
 
 
@@ -3967,7 +4306,9 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
 
     The cells of every well are filtered and imputed (:func:`_profile_well`),
     embedded by a PCA keeping ``ops_profile_pca_variance`` of the variance
-    (default 99 %, :func:`_profile_embedding`), normalised by TVN on the control cells
+    (default 99 %, :func:`_profile_embedding`) or the components
+    ``ops_profile_pca_components`` asks for (:func:`profile_pca_components`,
+    recorded in ``info["pca"]``), normalised by TVN on the control cells
     with the well as batch (:func:`tvn_on_controls`, whitening epsilon
     ``ops_tvn_whiten_epsilon``; 0 is Brieflow's TVN and is computed at
     single precision as Brieflow does, a positive value at double), and
@@ -4130,7 +4471,8 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
             guide_tvn=guide_tvn_options(settings), out_of_core=True if out_of_core else None,
             scratch_dir=scratch, clean=streamed,
             clean_memory_gb=clean_memory_budget(settings) if streamed else None,
-            pca_variance=profile_pca_variance(settings), column_weights=weights, feature_selection=selection)
+            pca_variance=profile_pca_variance(settings), column_weights=weights, feature_selection=selection,
+            pca_components=profile_pca_components(settings))
     finally:
         if scratch is not None:
             shutil.rmtree(scratch, ignore_errors=True)

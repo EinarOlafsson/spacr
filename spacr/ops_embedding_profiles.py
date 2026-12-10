@@ -38,6 +38,14 @@ EMBEDDING_CLEAN_SHARE = 0.5
 #: The cell states an embedding can be profiled on: those whose cells are chosen row by row.
 EMBEDDING_CELL_STATES = ("interphase_rule", "all")
 
+#: The components :func:`profile_from_embedding` keeps when neither its ``pca_components`` nor
+#: ``ops_profile_pca_components`` in its settings names a count (item 1205): the variance rule while it
+#: needs at most 512 components, else the count of 32, 64, 128, 256 or 512 whose guides agree best
+#: (:func:`spacr.ops_tvn.guide_agreement`). Evidence in
+#: features/feature_list/1205_explicit_pc_count_for_embedding_profiles.txt; to be confirmed by
+#: 1167f Stage B on Home.
+EMBEDDING_PCA_COMPONENTS = "up to 32, 64, 128, 256, 512"
+
 
 class _ColumnStack:
     """Two or more per-cell matrices of one well side by side, read a block at a time.
@@ -309,7 +317,8 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
                            embedding_columns: Optional[Sequence[str]] = None,
                            cell_state: str = "interphase_rule", genotyped_only: bool = True,
                            scratch_dir: Optional[str] = None, row_block: int = ops_tvn.STREAM_ROWS,
-                           report: Optional[Callable[[str], None]] = None
+                           report: Optional[Callable[[str], None]] = None, pca_components: Any = None,
+                           pca_grid_score: Optional[Callable[[pd.DataFrame, pd.DataFrame], float]] = None
                            ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
     """Gene and guide profiles from a per-cell embedding made outside the store, at plate scale (item 1200).
 
@@ -322,9 +331,11 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
     with the count and an example. Embedding rows of other cells (mitotic
     cells, other wells) are left out and counted. Then the SAME call as the
     measured features, :func:`spacr.ops_tvn.cells_to_profiles` with the
-    plate-wide clean, runs the recipe: for ``'cell_tvn_nt'`` the PCA keeping
-    99 % of the variance fitted on 100,000 pooled cells (seed 0) centred and
-    scaled by well, TVN on the non-targeting cells with the well as batch
+    plate-wide clean, runs the recipe: for ``'cell_tvn_nt'`` the PCA fitted
+    on 100,000 pooled cells (seed 0) centred and scaled by well, keeping
+    the components ``pca_components`` asks for (by default 99 % of the
+    variance while that needs at most 512 components, else the best of
+    the counts of :data:`EMBEDDING_PCA_COMPONENTS`), TVN on the non-targeting cells with the well as batch
     (epsilon 0, Brieflow's rotation), and the 10 % trimmed mean of the
     cells of each guide and of each gene, the non-targeting guides pooled
     into pseudo-genes. An embedding that IS the measured feature matrix
@@ -380,6 +391,21 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
         folder. Put it on a large local disk.
     :param row_block: rows read at a time from the store and the embedding.
     :param report: called with progress lines.
+    :param pca_components: how many components the per-cell PCA keeps
+        (item 1205), any value
+        :func:`spacr.ops_tvn.profile_pca_components` reads: a whole number
+        K, ``'up to K'``, a share, ``'variance'`` (the
+        ``ops_profile_pca_variance`` rule, the measured-feature default) or
+        a list of counts to choose from. None (the default) takes
+        ``ops_profile_pca_components`` from ``settings`` when it is set
+        there, else :data:`EMBEDDING_PCA_COMPONENTS`: a high-dimensional
+        embedding needs many components to reach 99 % of its variance, and
+        the TVN then whitens the low-variance ones up to the weight of the
+        rest. ``info["pca"]`` records the count, the variance it explains
+        and the mode.
+    :param pca_grid_score: the criterion of a list of counts, as
+        :func:`spacr.ops_tvn.cells_to_profiles` takes it; None is
+        :func:`spacr.ops_tvn.guide_agreement`.
     :returns: ``(genes, guides, info)`` with the columns and row order of
         :func:`spacr.ops_tvn.profile_cell_tables`: ``genes`` has ``gene``,
         ``n_cells`` and ``PC_*``; ``guides`` has ``guide``, ``gene``,
@@ -405,6 +431,10 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
         raise ValueError("this recipe needs each well whole before the plate-wide clean (knn impute or the lof "
                          "filter), which an embedding profile cannot follow; use a recipe with "
                          "ops_profile_impute 'median' and ops_profile_outlier_filter 'off'")
+    if pca_components is None:
+        given = dict(settings or {}).get("ops_profile_pca_components")
+        pca_components = EMBEDDING_PCA_COMPONENTS if given is None or given == "" else given
+    components = ops_tvn.profile_pca_components({**resolved, "ops_profile_pca_components": pca_components})
     prefix = str(resolved.get("ops_control_prefix") or "nontargeting")
     epsilon = float(resolved["ops_tvn_whiten_epsilon"])
     min_cells = resolved.get("ops_profile_min_cells")
@@ -417,7 +447,8 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
         measured = [str(c) for c in (features if features is not None else
                                      ops_tvn.store_feature_columns(parts, table=table))]
     opened = open_embedding_source(embedding_source, embedding_columns)
-    say(f"embedding: {opened['rows']} rows x {opened['dims']} dimensions ({opened['dtype']})")
+    say(f"embedding: {opened['rows']} rows x {opened['dims']} dimensions ({opened['dtype']}); components: "
+        f"{components['mode']} {components['k'] or components['grid'] or components['variance']}")
     if scratch_dir:
         os.makedirs(str(scratch_dir), exist_ok=True)
     scratch = tempfile.mkdtemp(prefix="spacr_embedding_profile_", dir=scratch_dir or None)
@@ -450,7 +481,8 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
             well_statistics=ops_tvn._check_well_statistics(resolved.get("ops_well_statistics")),
             out_of_core=True, scratch_dir=os.path.join(scratch, "profile"), clean=True,
             clean_memory_gb=None if memory_gb is None else EMBEDDING_CLEAN_SHARE * float(memory_gb),
-            pca_variance=ops_tvn.profile_pca_variance(resolved),
+            pca_variance=ops_tvn.profile_pca_variance(resolved), pca_components=components,
+            pca_grid_score=pca_grid_score,
             column_blocks=[len(measured), int(opened["dims"])] if measured else None)
         del values, stored, embedded
     finally:
