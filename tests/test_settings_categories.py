@@ -662,6 +662,15 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # Second-acquisition acceptance by NCC (item 1212, schema 1164).
     "ops_ph_secondary_accept",
     "ops_ph_secondary_min_ncc",
+    # Registration of every phenotype file (item 1212, schema 1165).
+    "ops_ph_register_files",
+    "ops_ph_register_target",
+    "ops_ph_register_sources",
+    "ops_ph_register_never",
+    "ops_ph_register_riders",
+    "ops_ph_reimage_measure",
+    "ops_ph_register_bandpass_sigmas",
+    "ops_ph_register_min_ncc_bandpass",
     # The in-field warp of the phenotype files (item 1212, schema 1166).
     "ops_ph_secondary_warp",
     "ops_ph_secondary_warp_order",

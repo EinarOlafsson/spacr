@@ -258,6 +258,14 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_secondary_fallback": 'well_median',
     "ops_ph_secondary_accept": 'ncc',
     "ops_ph_secondary_min_ncc": 0.8,
+    "ops_ph_register_files": 'ncc',
+    "ops_ph_register_target": 'DAPI',
+    "ops_ph_register_sources": None,
+    "ops_ph_register_never": ['AF750'],
+    "ops_ph_register_riders": {'AF750': 'A594'},
+    "ops_ph_reimage_measure": [],
+    "ops_ph_register_bandpass_sigmas": [1.0, 8.0],
+    "ops_ph_register_min_ncc_bandpass": 0.5,
     "ops_ph_secondary_warp": 'affine',
     "ops_ph_secondary_warp_order": 1,
     "ops_ph_measure_gpu": False,
@@ -998,6 +1006,14 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ph_secondary_fallback": str,
     "ops_ph_secondary_accept": str,
     "ops_ph_secondary_min_ncc": float,
+    "ops_ph_register_files": str,
+    "ops_ph_register_target": str,
+    "ops_ph_register_sources": (dict, str, type(None)),
+    "ops_ph_register_never": (list, str),
+    "ops_ph_register_riders": (dict, str, type(None)),
+    "ops_ph_reimage_measure": (list, str, type(None)),
+    "ops_ph_register_bandpass_sigmas": (list, str),
+    "ops_ph_register_min_ncc_bandpass": float,
     "ops_ph_secondary_warp": str,
     "ops_ph_secondary_warp_order": int,
     "ops_ph_measure_gpu": bool,
@@ -1701,6 +1717,10 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_ph_secondary_channels", "ops_ph_secondary_registration",
         "ops_ph_secondary_window", "ops_ph_secondary_fallback",
         "ops_ph_secondary_accept", "ops_ph_secondary_min_ncc",
+        "ops_ph_register_files", "ops_ph_register_target",
+        "ops_ph_register_sources", "ops_ph_register_never",
+        "ops_ph_register_riders", "ops_ph_reimage_measure",
+        "ops_ph_register_bandpass_sigmas", "ops_ph_register_min_ncc_bandpass",
         "ops_ph_secondary_warp", "ops_ph_secondary_warp_order",
     ],
     "Feature families": [
@@ -4188,7 +4208,58 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "the registration pair at a field's own shift for that shift to be "
         "kept under ops_ph_secondary_accept 'ncc'. On Funk plate B correct "
         "shifts give 0.96 to 0.99 and wrong ones 0.23 or less. Default 0.8. "
-        "Alpha.",
+        "Also the threshold of one-stain file pairs under "
+        "ops_ph_register_files 'ncc'. Alpha.",
+    "ops_ph_register_files":
+        "(str) - 'ncc' registers every phenotype file of a field to the file "
+        "holding ops_ph_register_target: each other file by its source "
+        "channel, one transform per file, kept per field when the NCC "
+        "passes, else the per-well model's. Results are in the table "
+        "ops_phenotype_registration; a well that fails the registration QC "
+        "stops the run. 'none' stacks the files of one acquisition as "
+        "acquired (schema 1164). Default 'ncc'; settings saved before schema "
+        "1165 keep 'none'. Item 1212. Alpha.",
+    "ops_ph_register_target":
+        "(str) - The channel whose file every other phenotype file is "
+        "registered to under ops_ph_register_files 'ncc'. Exactly one file "
+        "of a field holds it. Default 'DAPI'. Alpha.",
+    "ops_ph_register_sources":
+        "(dict) - File token to the channel registered for that file, for "
+        "example {\"A594\": \"A594\"}. The file's other channels take its "
+        "transform. Unset: the first channel of the file not in "
+        "ops_ph_register_never. Default None. Alpha.",
+    "ops_ph_register_never":
+        "(list) - Channels never used to register a file, because they show "
+        "too little structure. A file holding only these takes the transform "
+        "of another file of its acquisition (ops_ph_register_riders), or "
+        "the run stops naming it. Default ['AF750']. Alpha.",
+    "ops_ph_reimage_measure":
+        "(list) - Channels measured from a re-image folder (the reimage "
+        "entry of ops_ph_acquisitions) instead of from the earlier file that "
+        "also holds them, for example ['GFP'] for the GFP re-image of Funk "
+        "plates D, F and 025A. Either file is registered to the target file "
+        "under ops_ph_register_files 'ncc'. Default [] (the earlier, "
+        "in-stack plane is measured). Alpha.",
+    "ops_ph_register_riders":
+        "(dict) - Channel of ops_ph_register_never to the channel whose file "
+        "a file holding only such channels takes its transform from, within "
+        "the same acquisition. AF750 shows no registrable structure on the "
+        "Funk plates, so its own file takes the transform of the A594 file. "
+        "A file with no such partner stops the run, naming the file. Default "
+        "{'AF750': 'A594'}. Alpha.",
+    "ops_ph_register_bandpass_sigmas":
+        "(list) - The two Gaussian widths, in pixels, of the difference of "
+        "Gaussians applied to both planes of a pair of two different stains "
+        "before the phase correlation and the NCC. The small width removes "
+        "pixel noise, the large one the illumination. Default [1.0, 8.0] "
+        "(20X). Alpha.",
+    "ops_ph_register_min_ncc_bandpass":
+        "(float) - Smallest NCC, from 0 to 1, on band-passed planes of a "
+        "pair of two different stains for a field to keep its own shift; "
+        "other fields take the per-well model's. Band-passed NCC of two "
+        "stains is lower than one-stain NCC. Funk CI crops: 0.66 to 0.80 at "
+        "the correct shift, at most 0.33 at shifts 15 px or more away. "
+        "Default 0.5. Alpha.",
     "ops_ph_secondary_warp":
         "(str) - How a phenotype file's transform in ops_phenotype_registration "
         "is applied when its channels are read. 'affine' resamples the file "

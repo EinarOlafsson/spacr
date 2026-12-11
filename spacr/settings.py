@@ -2803,6 +2803,7 @@ DEFAULT_CHANGES = {
     1162: {'ops_feature_qc_relative_mad': False},
     1163: {'ops_crop_size': 96, 'crop_margin_px': None, 'ops_crop_masks': False},
     1164: {'ops_ph_secondary_accept': 'running_median'},
+    1165: {'ops_ph_register_files': 'none'},
     1166: {'ops_ph_secondary_warp': 'translation'},
 }
 _DEFAULT_CHANGE_EARLIER = {
@@ -3209,19 +3210,26 @@ def _fold_older_defaults(settings, version, known=None):
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
 
-    Version 1164 is item 1212: the second phenotype acquisition keeps a
-    field's own registration shift when its normalised cross-correlation
-    reaches ``ops_ph_secondary_min_ncc`` (``ops_ph_secondary_accept``
-    ``'ncc'``), and every other field takes the shift of a per-well affine
-    model. Files stamped before keep ``'running_median'``, the 12 px rule
-    against the median of the earlier fields.
-
     Version 1166 is item 1212: a phenotype file's transform in
     ``ops_phenotype_registration`` is applied with its linear part
     (``ops_ph_secondary_warp`` ``'affine'``, interpolation order
     ``ops_ph_secondary_warp_order``, default 1) after the file's flat-field
     correction in its own frame. Files stamped before keep
     ``'translation'``: the translation only, rounded to whole pixels.
+
+    Version 1165 is item 1212, files: every phenotype file of a field is
+    registered to the file holding ``ops_ph_register_target``
+    (``ops_ph_register_files`` ``'ncc'``) and the transforms are stored in
+    ``ops_phenotype_registration``. Files stamped before keep ``'none'``:
+    the files of one acquisition are stacked as acquired, and only a second
+    acquisition is registered, by the rule of version 1164.
+
+    Version 1164 is item 1212: the second phenotype acquisition keeps a
+    field's own registration shift when its normalised cross-correlation
+    reaches ``ops_ph_secondary_min_ncc`` (``ops_ph_secondary_accept``
+    ``'ncc'``), and every other field takes the shift of a per-well affine
+    model. Files stamped before keep ``'running_median'``, the 12 px rule
+    against the median of the earlier fields.
 
     Version 1163 is the release rule for saved crops (2026-12-10, "save
     the bbox, not bbox and padding"): an OPS crop (``ph_crops``, ``spacr
@@ -10130,7 +10138,12 @@ ALPHA_FEATURES = {
                      'ops_max_files_per_folder', 'ops_ph_secondary_channels',
                      'ops_ph_secondary_registration', 'ops_ph_secondary_window',
                      'ops_ph_secondary_fallback', 'ops_ph_secondary_accept',
-                     'ops_ph_secondary_min_ncc', 'ops_ph_secondary_warp',
+                     'ops_ph_secondary_min_ncc', 'ops_ph_register_files',
+                     'ops_ph_register_target', 'ops_ph_register_sources',
+                     'ops_ph_register_never', 'ops_ph_register_riders',
+                     'ops_ph_reimage_measure',
+                     'ops_ph_register_bandpass_sigmas',
+                     'ops_ph_register_min_ncc_bandpass', 'ops_ph_secondary_warp',
                      'ops_ph_secondary_warp_order', 'ops_ph_measure_gpu',
                      'ops_crop_flat_mean_one'),
     },
