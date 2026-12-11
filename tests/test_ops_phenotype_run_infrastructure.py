@@ -244,7 +244,7 @@ def test_missing_fields_are_recorded_once_and_not_retried(tmp_path,
     settings = {"dst_root": str(tmp_path), "plate": "P1", "ops_gpu": False,
                 "phenotype_source": str(tiles), "ops_ph_downsample": 1,
                 "ops_ph_channels": "DAPI,AF750", "n_workers": 1,
-                "ops_max_failed_field_share": 1.0}
+                "ops_max_failed_field_share": 1.0, "ops_ph_register_files": "none"}
     first = ops_engine.run_ops(settings, phases=("ph_segment",))
     segment = first["wells"]["A1"]["ph_fields"]["ph_segment"]
     assert segment["segmented"] == 1 and segment["missing_recorded"] == [1, 2, 3]

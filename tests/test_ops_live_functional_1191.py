@@ -130,13 +130,15 @@ def world(tmp_path_factory, request):
         for i in range(len(out.library))]})
     design.to_csv(root / "design.csv", index=False)
     out.design = design
+    # ops_ph_register_files 'none': a well of 5 fields is below the 6 accepted
+    # fields the item 1212 file registration QC needs.
     base = {"genotype_source": str(out.raw), "phenotype_source": str(out.ph),
             "plate": PLATE, "ops_gpu": False, "n_workers": 1,
             "ops_decode_threshold_mode": "manual", "ops_decode_preset": "none",
             "ops_decoy_library_k": 0, "ops_max_failed_field_share": 1.0,
             "ops_flatfield": "none", "ops_library": str(root / "library.csv"),
             "ops_design": str(root / "design.csv"), "ops_profile_min_cells": 1,
-            **OLD_CALL_SETTINGS}
+            "ops_ph_register_files": "none", **OLD_CALL_SETTINGS}
     run = root / "finished"
     first = {**base, "dst_root": str(run), "phenotype_source": None}
     ops_engine.run_ops(first, phases=("stitch",), library=out.library)

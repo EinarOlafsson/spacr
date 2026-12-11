@@ -31,8 +31,11 @@ SIZE = 96
 OFFSET = 100.0
 #: Disc centres; the last sits in the dim corner of the vignette.
 CENTRES = ((48, 48), (30, 66), (66, 30), (10, 10))
+#: ops_ph_register_files is 'none': the DAPI and AF750 tiles are one image each, with no
+#: A594 file for AF750 to take a transform from (item 1212).
 SETTINGS = {"ops_ph_channels": "DAPI,AF750", "ops_ph_downsample": 1, "ops_flatfield": "none",
-            "ops_ph_texture": False, "n_workers": 1, "ops_ph_image_format": "npz"}
+            "ops_ph_texture": False, "n_workers": 1, "ops_ph_image_format": "npz",
+            "ops_ph_register_files": "none"}
 
 
 class _ThresholdModel:
