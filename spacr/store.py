@@ -2890,6 +2890,9 @@ def _refuse_nulled(project: str, replaced, staged, allow_nulled=()
     :returns: the columns whose share of nulls grew without becoming
         all-null, ``{"table", "plate", "well", "column", "before",
         "after"}`` with ``(rows, non-null)`` counts; reported, not refused.
+        A column the new parts do not write at all is the writer's schema
+        change (a rerun with other features); it is reported with
+        ``"after": None``, not refused.
     :raises NulledColumnError: naming the table, well, parts, column and
         counts of each column that held values and is now all-null.
     """
@@ -2915,8 +2918,6 @@ def _refuse_nulled(project: str, replaced, staged, allow_nulled=()
             if not values or name in exempt:
                 continue
             if name not in after:
-                # A column the new parts do not write is the writer's
-                # schema change (a rerun with other features), reported.
                 grew.append({"table": key[0], "plate": key[1],
                              "well": key[2], "column": name,
                              "before": [rows, values], "after": None})

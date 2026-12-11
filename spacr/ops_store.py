@@ -296,12 +296,17 @@ def _write_part(project: str, table: str, frame, plate: str, well: str,
     return written if manifest else int(written["files"][0]["rows"])
 
 
-def _write_parts(project: str, table: str, parts) -> None:
+def _write_parts(project: str, table: str, parts,
+                 allow_nulled: Sequence[str] = ()) -> None:
     """Write ``(plate, well) -> frame`` parts, then register them together.
 
     A part that fails takes the parts this call already wrote with it:
     their waiting manifests and files are removed, so a later registration
     cannot make half of the write visible.
+
+    :param allow_nulled: columns the parts may hold all-null where the parts
+        they replace held values, passed to :func:`spacr.store.register`
+        (item 1211); the caller names why each is legitimately empty.
     """
     from . import store
 
@@ -317,7 +322,7 @@ def _write_parts(project: str, table: str, parts) -> None:
                                       f"{manifest['uuid']}.json"),
                 manifest, f"writing {table} failed")
         raise
-    store.register(project)
+    store.register(project, allow_nulled=tuple(allow_nulled))
 
 
 def _empty_schema(project: str, name: str):
@@ -428,7 +433,7 @@ def write_table(db_path: str, table: str, frame, *,
 
 
 def _write_well(db_path: str, table: str, frame, plate: str,
-                well: str) -> int:
+                well: str, allow_nulled: Sequence[str] = ()) -> int:
     """Write one well's rows of ``table``, replacing that well's earlier rows.
 
     Only the well's part is written; the catalog supersedes its earlier
@@ -439,6 +444,8 @@ def _write_well(db_path: str, table: str, frame, plate: str,
     :param frame: this well's rows.
     :param plate: the plate name.
     :param well: the well name.
+    :param allow_nulled: columns this well's new part may hold all-null
+        where its earlier part held values (:func:`_write_parts`).
     :returns: the rows the table holds afterwards.
     """
     from . import store
@@ -466,9 +473,9 @@ def _write_well(db_path: str, table: str, frame, plate: str,
                 parts[where] = frame.iloc[:0]
     if schema is not None:
         _write_part(project, table, frame, plate, well, schema=schema)
-        store.register(project)
+        store.register(project, allow_nulled=tuple(allow_nulled))
     else:
-        _write_parts(project, table, parts)
+        _write_parts(project, table, parts, allow_nulled)
     return row_count(db_path, table) or 0
 
 

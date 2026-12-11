@@ -3570,8 +3570,14 @@ def read_crop_set(project: Any, name: str) -> List[Dict[str, Any]]:
     return _set_rows(project, "set_name = ?", [str(name)])
 
 
-def _store_set_rows(project: Any, plate_wells: Iterable[Tuple[str, str]], rows: Sequence[Mapping[str, Any]]) -> None:
-    """Replace the ``crop_sets`` rows of some wells with ``rows`` (every set's rows of those wells)."""
+def _store_set_rows(project: Any, plate_wells: Iterable[Tuple[str, str]], rows: Sequence[Mapping[str, Any]],
+                    allow_nulled: Sequence[str] = ()) -> None:
+    """Replace the ``crop_sets`` rows of some wells with ``rows`` (every set's rows of those wells).
+
+    :param allow_nulled: ``crop_sets`` columns the new parts may hold all-null where the replaced
+        parts held values (:func:`spacr.store.register`, item 1211); :func:`_cleared_columns`
+        names them.
+    """
     from . import store
 
     folder = _index_folder(project, write=True)
@@ -3584,7 +3590,31 @@ def _store_set_rows(project: Any, plate_wells: Iterable[Tuple[str, str]], rows: 
         with store.writer(str(folder), CROP_SETS_TABLE, plate=plate, well=well,
                           sort_by=_SET_ORDER, key_columns=_SET_KEYS) as writer:
             writer.append(frame.reset_index(drop=True))
-    store.register(str(folder))
+    store.register(str(folder), allow_nulled=tuple(allow_nulled))
+
+
+def _cleared_columns(before: Sequence[Mapping[str, Any]], edited, wells) -> Tuple[str, ...]:
+    """The ``crop_sets`` columns whose every value in ``wells`` sits in a row this write replaces or edits (item 1211).
+
+    A crop set written again under its name replaces that set's rows, and
+    :func:`annotate_crop_set` with ``None`` withdraws a label or verdict. A
+    column whose values in the rewritten wells all belong to such rows may
+    become all-null there. A column with a value in any other row (another
+    set, or an object the call does not name) is not listed, so a write
+    that drops that value raises :class:`spacr.store.NulledColumnError`.
+
+    :param before: the stored ``crop_sets`` rows before the write.
+    :param edited: ``row -> bool``, True for a row the write replaces or edits.
+    :param wells: the ``(plate, well)`` parts rewritten.
+    :returns: the column names, sorted.
+    """
+    held, kept = set(), set()
+    for row in before:
+        if (str(row["plate"]), str(row["well"])) not in wells:
+            continue
+        filled = {k for k, v in row.items() if v is not None}
+        (held if edited(row) else kept).update(filled)
+    return tuple(sorted(held - kept))
 
 
 LEGACY_DATABASE_MESSAGE = (
@@ -3661,10 +3691,12 @@ def write_crop_set(project: Any, name: str, rows: Sequence[Mapping[str, Any]], g
         row.update(set_name=str(name), pooled=bool(pooled))
         if not row.get("geometry"):
             row["geometry"] = text
-    kept = [r for r in _set_rows(project) if str(r["set_name"]) != str(name)]
-    old_wells = {(str(r["plate"]), str(r["well"])) for r in _set_rows(project, "set_name = ?", [str(name)])}
-    wells = {(str(r["plate"]), str(r["well"])) for r in rows}
-    _store_set_rows(project, wells | old_wells, kept + rows)
+    before = _set_rows(project)
+    kept = [r for r in before if str(r["set_name"]) != str(name)]
+    old_wells = {(str(r["plate"]), str(r["well"])) for r in before if str(r["set_name"]) == str(name)}
+    wells = {(str(r["plate"]), str(r["well"])) for r in rows} | old_wells
+    cleared = _cleared_columns(before, lambda r: str(r["set_name"]) == str(name), wells)
+    _store_set_rows(project, wells, kept + rows, allow_nulled=cleared)
     return rows
 
 
@@ -3677,6 +3709,10 @@ def annotate_crop_set(project: Any, name: str, annotations: Mapping[str, Any], c
     :param column: ``annotate`` (the label) or ``annotate_verdict`` (item 1099: the judgement of a suggestion,
         ``+c`` / ``-c``, as in the legacy ``<column>_verdict`` column).
     :returns: how many rows changed.
+
+    A ``None`` value withdraws the label or verdict: the column is written null for that row, also
+    where it was the last value of its well (``allow_nulled`` for ``column`` only, through
+    :func:`_cleared_columns`).
     """
     rows = _set_rows(project)
     if column != "annotate" and not any(column in r for r in rows):
@@ -3692,7 +3728,10 @@ def annotate_crop_set(project: Any, name: str, annotations: Mapping[str, Any], c
             wells.add((str(row["plate"]), str(row["well"])))
             changed += 1
     if changed:
-        _store_set_rows(project, wells, rows)
+        named = {str(k) for k in annotations}
+        edited = (lambda r: str(r["set_name"]) == str(name) and str(r["crop_key"]) in named)
+        cleared = tuple(c for c in _cleared_columns(_set_rows(project), edited, wells) if c == column)
+        _store_set_rows(project, wells, rows, allow_nulled=cleared)
     return changed
 
 

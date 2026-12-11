@@ -157,8 +157,13 @@ class Prepared:
         :param db: the measurements database.
         :param well: the engine well name.
         :returns: the phenotype report.
+
+        No anchor is aligned, so ``alignment_residual_px`` and
+        ``raster_residual_px`` are null, also over an earlier aligned
+        placement of the well (item 1211).
         """
-        from .ops_engine import _placements, _ph_transform_columns, _replace_well_rows
+        from .ops_engine import (_PH_UNALIGNED_RESIDUALS, _placements,
+                                 _ph_transform_columns, _replace_well_rows)
 
         if ("phenotype", well) in self._placed:
             return self._placed[("phenotype", well)]
@@ -177,7 +182,8 @@ class Prepared:
                          "raster_residual_px": float("nan")})
         frame = _ph_transform_columns(pd.DataFrame(rows), 1.0, 0.0, shape)
         frame["transform_source"] = "cpg_cropped"
-        _replace_well_rows(db, "ops_phenotype", frame, self.plate, well)
+        _replace_well_rows(db, "ops_phenotype", frame, self.plate, well,
+                           allow_nulled=_PH_UNALIGNED_RESIDUALS)
         self._placed[("phenotype", well)] = {
             "placement": "cpg_cropped", "fields": len(rows), "fields_mapped": len(rows),
             "painting_shift_px": {str(k): list(v) for k, v in shifts.items()},

@@ -158,9 +158,17 @@ class ParaScapeInstallDialog(QDialog):
         self.details.appendPlainText(text)
 
     def _finished(self):
-        """Offer retry after failure or close once installation/cancellation ends."""
+        """Offer retry after failure or close once installation/cancellation ends.
+
+        ``finished`` is emitted from the worker thread before that thread
+        ends; the worker is waited for here. The worker is a child of the
+        dialog and is destroyed with it, not by ``deleteLater``: a deferred
+        delete of the worker during the dialog teardown ends the process
+        with "shared QObject was deleted directly" and a segmentation fault.
+        """
         worker = self._thread
         self._thread = None
+        worker.wait()
         self.progress.hide()
         self.source.setEnabled(True)
         self.browse.setEnabled(True)
@@ -176,7 +184,6 @@ class ParaScapeInstallDialog(QDialog):
             self.status.setText(tr("ParaScape installation failed. Review the details and try again."))
             self.details.appendPlainText(worker.error)
             self.start_button.setText(tr("Try again"))
-        worker.deleteLater()
         if self._closing:
             super().reject()
         elif self.installed:
@@ -235,10 +242,16 @@ class ParaScapeUpdateCheckDialog(QDialog):
         QTimer.singleShot(0, self._thread.start)
 
     def _finished(self):
-        """Read worker results only after the subprocess runner has stopped."""
+        """Read worker results only after the subprocess runner has stopped.
+
+        The worker emits ``finished`` before its thread ends; it is
+        waited for here and then left to be destroyed with the dialog, its
+        parent, not by ``deleteLater`` (see
+        :meth:`ParaScapeInstallDialog._finished`).
+        """
         worker, self._thread = self._thread, None
+        worker.wait()
         self.error = worker.error
-        worker.deleteLater()
         if self._closing:
             super().reject()
         else:

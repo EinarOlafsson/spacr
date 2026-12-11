@@ -384,3 +384,29 @@ def test_failed_upgrade_retry_repairs_existing_environment_without_recreation(
     assert parascape.service._record(env)['version'] == '0.0.3.0'
     assert len(commands) == 2
     assert '--upgrade' in commands[0] and all('venv' not in argv for argv in commands)
+
+
+@pytest.mark.parametrize('dialog_kind', ['check', 'install'])
+def test_a_finished_worker_has_ended_and_goes_with_its_dialog(qtbot, tmp_path, dialog_kind):
+    """The worker thread has fully ended when ``_finished`` returns, and only the dialog deletes it.
+
+    A deferred delete of the worker raced the teardown of its dialog and
+    crashed the process ("shared QObject was deleted directly") within
+    3,000 open-and-close cycles on one CPU; a CI Qt worker hung in the
+    update check of the same dialog.
+    """
+    from PySide6.QtCore import QCoreApplication, QEvent
+
+    if dialog_kind == 'check':
+        dialog = parascape.ParaScapeUpdateCheckDialog(root=tmp_path)
+    else:
+        dialog = parascape.ParaScapeInstallDialog(
+            root=tmp_path, job=lambda *args, **kwargs: None)
+        dialog.start()
+    qtbot.addWidget(dialog)
+    worker = dialog.findChild(parascape._InstallThread)
+    qtbot.waitUntil(lambda: dialog._thread is None)
+    assert worker.isFinished()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    qtbot.wait(20)
+    assert dialog.findChildren(parascape._InstallThread) == [worker]

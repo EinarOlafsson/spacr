@@ -1094,7 +1094,8 @@ def _components(edges: Mapping[Tuple[int, int], object],
     return list(groups.values())
 
 
-def _replace_well_rows(db: str, table: str, frame, plate: str, well: str) -> int:
+def _replace_well_rows(db: str, table: str, frame, plate: str, well: str,
+                       allow_nulled: Sequence[str] = ()) -> int:
     """Write one well's rows into ``table``, replacing that well's old rows.
 
     :param db: the run's OPS database path (the store beside it).
@@ -1102,6 +1103,9 @@ def _replace_well_rows(db: str, table: str, frame, plate: str, well: str) -> int
     :param frame: this well's rows, with ``plate`` and ``well`` columns.
     :param plate: the plate name.
     :param well: the well name.
+    :param allow_nulled: columns the new rows may hold all-null where the
+        old rows held values; any other such column refuses the write
+        (:class:`spacr.store.NulledColumnError`, item 1211).
     :returns: the rows the table holds afterwards.
 
     Item 0an: the well is its own part in the run's spaCR store
@@ -1111,7 +1115,7 @@ def _replace_well_rows(db: str, table: str, frame, plate: str, well: str) -> int
     """
     from .ops_store import _write_well
 
-    return _write_well(db, table, frame, plate, well)
+    return _write_well(db, table, frame, plate, well, allow_nulled)
 
 
 def _refill_rows(db: str, table: str, frame, plate: str, well: str, kept_ids):
@@ -2414,6 +2418,10 @@ def _phenotype(db: str, plate: str, well: str, cycle_files, reference: int,
     return report
 
 
+#: Placement residuals a placement without an anchor alignment (seeded, CPG cropped) does not measure (item 1211).
+_PH_UNALIGNED_RESIDUALS = ("alignment_residual_px", "raster_residual_px")
+
+
 def _phenotype_seeded(db: str, plate: str, well: str, sources, sites,
                       fields: int, placements, sbs_centres, shape,
                       settings: Mapping[str, Any], started: float
@@ -2441,6 +2449,12 @@ def _phenotype_seeded(db: str, plate: str, well: str, sources, sites,
     :returns: the phenotype report, marked ``placement: seeded``.
     :raises ValueError: when the seed does not belong to this run or its
         field size differs from this run's fields.
+
+    ``alignment_residual_px`` and ``raster_residual_px`` measure an anchor
+    alignment and a raster fit, which a seeded placement does not run, so
+    they are written null even where an earlier aligned placement of the
+    well filled them (``allow_nulled``, item 1211); those residuals describe
+    the placement this one replaces.
     """
     import pandas as pd
 
@@ -2479,7 +2493,8 @@ def _phenotype_seeded(db: str, plate: str, well: str, sources, sites,
     frame = _ph_transform_columns(frame, placed["scale"],
                                   placed["rotation_deg"], placed["field_shape"])
     frame["transform_source"] = "seed"
-    _replace_well_rows(db, "ops_phenotype", frame, plate, well)
+    _replace_well_rows(db, "ops_phenotype", frame, plate, well,
+                       allow_nulled=_PH_UNALIGNED_RESIDUALS)
     report = {
         "placement": "seeded", "seed_file": seed["path"],
         "seed_sha256": seed["sha256"],
@@ -10249,6 +10264,41 @@ def _ph_refinement_frame(keep: pd.DataFrame, refinements: pd.DataFrame) -> pd.Da
     return merged
 
 
+def _ph_merge_owned_columns(columns) -> Tuple[str, ...]:
+    """The ``ops_phenotype`` columns each merge re-derives from its own transform (item 1211).
+
+    ``refined``, ``refined_*`` and ``align_*`` describe the transform THIS
+    merge solved for a field: the route that ran (item 962's tile or stitch,
+    or 'current'), its re-solve and, with ``tile_affine``, its tile groups.
+    A rerun that solves differently -- 'auto' falling back from the tile
+    route to the stitch route on a sparse well, another strategy, another
+    threshold -- replaces them all. Where the new route gives no value (the
+    stitch route re-solve finds too few agreeing nuclei and returns no
+    residual, :func:`spacr.ops_merge.refine_field_transform`), the earlier
+    value describes a transform that is no longer stored. These columns are
+    therefore written null and may go all-null on a merge rewrite
+    (``allow_nulled``); the merge report lists them under
+    ``refined_nulled``.
+
+    :param columns: the columns of the rows being written.
+    :returns: the merge-owned columns among them.
+    """
+    return tuple(c for c in columns if str(c) == "refined"
+                 or str(c).startswith(("refined_", "align_")))
+
+
+def _ph_merge_nulled(placed, written, owned) -> List[str]:
+    """Merge-owned columns that held values before this merge and none after (item 1211).
+
+    :param placed: the well's ``ops_phenotype`` rows before the merge.
+    :param written: the rows the merge writes.
+    :param owned: :func:`_ph_merge_owned_columns` of ``written``.
+    :returns: the column names, sorted.
+    """
+    return sorted(c for c in owned if c in placed.columns
+                  and placed[c].notna().any() and not written[c].notna().any())
+
+
 def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
               destination: str, gpu: bool,
               stage_files=None) -> Dict[str, Any]:
@@ -10269,6 +10319,9 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
     :returns: the merge report. The ``ops_merge`` rows carry the ownership
         provenance :data:`_PH_OWNER_PROVENANCE` of their copy when the
         well has a cross-field ownership table that is read (item 1139h).
+        ``refined_nulled`` lists the merge-owned ``ops_phenotype`` columns
+        an earlier merge filled and this one wrote null
+        (:func:`_ph_merge_owned_columns`, item 1211).
 
     Per field: the nucleus centroids are moved into the well frame with the
     stored transform, the transform is re-solved on the field's own nuclei
@@ -10586,8 +10639,20 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
         keep = placed.drop(columns=[c for c in placed.columns if c != "site"
                                     and (c in refinements.columns
                                          or str(c).startswith("align_"))])
-        _replace_well_rows(db, "ops_phenotype",
-                           _ph_refinement_frame(keep, refinements), plate, well)
+        refined_frame = _ph_refinement_frame(keep, refinements)
+        owned = _ph_merge_owned_columns(refined_frame.columns)
+        nulled = _ph_merge_nulled(placed, refined_frame, owned)
+        if nulled:
+            LOG.info("OPS merge %s/%s: %s held values from an earlier merge "
+                     "and this merge's route (%s) gives none; written null, "
+                     "not kept stale (item 1211)", plate, well,
+                     ", ".join(nulled),
+                     routed["row"]["strategy_used"] if routed is not None
+                     else "current")
+        _replace_well_rows(db, "ops_phenotype", refined_frame, plate, well,
+                           allow_nulled=owned)
+    else:
+        nulled = []
     report = {
         "cells": int(len(cells)), "merged": int(len(frame)),
         "match_rate": round(len(frame) / max(1, len(cells)), 4),
@@ -10605,6 +10670,7 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
         **({"owner_link": inherit_report} if inherit_report is not None
            else {}),
         "field_check": check_report,
+        **({"refined_nulled": nulled} if nulled else {}),
         **({"align": {
             "model": "tile_affine", "device": "cpu",
             "tile_min_nuclei": tile_min,
@@ -15339,6 +15405,11 @@ def _ops_store_write(db: str, plate: str, wells: Sequence[str],
     field at a time (:func:`_ph_stream_well`), so a well never has to fit
     in memory.
 
+    The genotype is the one ``ph_tables`` joins (the aggregate's cells, else
+    the run's own links and guide calls), so a store pass after a run
+    without the aggregate phase keeps sgRNA, gene and the genotyped mitotic
+    scale instead of writing them null over ``ph_tables``' values (item 1210).
+
     :param db: the run's measurements database.
     :param plate: the plate name.
     :param wells: the wells run.
@@ -15356,10 +15427,6 @@ def _ops_store_write(db: str, plate: str, wells: Sequence[str],
     started = time.perf_counter()
     run_id = uuid.uuid4().hex
     project = os.path.join(destination, "measurements")
-    # Item 1210: the genotype ph_tables joins (the aggregate's cells, else
-    # the run's own links and guide calls), so a store pass after a run
-    # without the aggregate phase keeps sgRNA, gene and the genotyped
-    # mitotic scale instead of writing them null over ph_tables' values.
     genotype, links, _source = _ph_tables_genotype(
         db, plate, wells, destination, settings, genotype_path)
     rule = _ph_genotype_rule(settings)

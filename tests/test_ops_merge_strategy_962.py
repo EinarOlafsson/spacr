@@ -322,3 +322,82 @@ def test_the_route_settings_are_alpha():
                     "ops_merge_fallback_share"}
     gui = convert_settings_dict_for_gui({"ops_merge_strategy": "current"})
     assert "auto" in str(gui["ops_merge_strategy"])
+
+
+def test_a_fallback_nulls_the_abandoned_routes_residual_not_stale(tmp_path):
+    """Item 1211: the stitch fallback writes its own refined_*, null where it has none.
+
+    The tile run's ``refined_residual_px`` measured the tile route's
+    transform; the auto run falls back to the stitch route, whose re-solve
+    returns no residual on this sparse well. Keeping the tile values next to
+    the stitch transform would describe a placement no longer in use, so
+    the column is written null and the report names it; every other
+    ``refined_*`` column holds the stitch route's own values.
+    """
+    db, _truth_pairs = _well(tmp_path, keep=0.02)
+    _merge(db, tmp_path, ops_merge_strategy="tile", ops_merge_min_votes=10)
+    before = read_table(db, "ops_phenotype").set_index("site")
+    report, _auto = _merge(db, tmp_path, ops_merge_strategy="auto",
+                           ops_merge_stitch_source="registered",
+                           ops_merge_min_votes=10)
+    after = read_table(db, "ops_phenotype").set_index("site")
+    assert report["strategy"]["strategy_used"] == "stitch"
+    assert before["refined_residual_px"].notna().any()
+    assert after["refined_residual_px"].isna().all()
+    assert report["refined_nulled"] == ["refined_residual_px"]
+    assert after["refined_scale"].notna().all()
+    assert after["refined_scale"].nunique() == 1
+    assert not np.allclose(after["refined_offset_y"],
+                           before["refined_offset_y"].reindex(after.index),
+                           equal_nan=True)
+
+
+def test_a_rerun_on_the_same_route_reports_nothing_nulled(tmp_path):
+    db, _truth_pairs = _well(tmp_path, keep=0.02)
+    settings = {"ops_merge_strategy": "auto",
+                "ops_merge_stitch_source": "registered",
+                "ops_merge_min_votes": 10}
+    _merge(db, tmp_path, **settings)
+    report, _again = _merge(db, tmp_path, **settings)
+    assert "refined_nulled" not in report
+
+
+def test_only_merge_owned_columns_may_be_nulled_by_the_merge():
+    """Negative control: the exemption names refined/refined_*/align_* only."""
+    owned = ops_engine._ph_merge_owned_columns(
+        ["site", "scale", "offset_y", "inliers", "alignment_residual_px",
+         "refined", "refined_residual_px", "align_a11", "secondary_dy"])
+    assert owned == ("refined", "refined_residual_px", "align_a11")
+
+
+def test_a_non_owned_column_nulled_on_ops_phenotype_is_still_refused(tmp_path):
+    from spacr.store import NulledColumnError
+
+    db, _truth_pairs = _well(tmp_path)
+    _merge(db, tmp_path, ops_merge_strategy="tile")
+    frame = read_table(db, "ops_phenotype")
+    frame["offset_y"] = np.nan
+    with pytest.raises(NulledColumnError, match="offset_y"):
+        ops_engine._replace_well_rows(
+            db, "ops_phenotype", frame, PLATE, WELL,
+            allow_nulled=ops_engine._ph_merge_owned_columns(frame.columns))
+
+
+def test_an_unaligned_placement_may_null_the_alignment_residuals(tmp_path):
+    """Item 1211: seeded and CPG-cropped placements measure no alignment."""
+    from spacr.store import NulledColumnError
+
+    db, _truth_pairs = _well(tmp_path)
+    frame = read_table(db, "ops_phenotype")
+    frame["alignment_residual_px"] = 0.5
+    frame["raster_residual_px"] = 0.25
+    ops_engine._replace_well_rows(db, "ops_phenotype", frame, PLATE, WELL)
+    seeded = frame.assign(alignment_residual_px=np.nan,
+                          raster_residual_px=np.nan)
+    with pytest.raises(NulledColumnError):
+        ops_engine._replace_well_rows(db, "ops_phenotype", seeded, PLATE,
+                                      WELL)
+    ops_engine._replace_well_rows(
+        db, "ops_phenotype", seeded, PLATE, WELL,
+        allow_nulled=ops_engine._PH_UNALIGNED_RESIDUALS)
+    assert read_table(db, "ops_phenotype")["raster_residual_px"].isna().all()

@@ -88,10 +88,10 @@ newer-interpreter tests passing that release.
 | [anndata](https://pypi.org/pypi/anndata/json) | 0.13.4 | `>=3.12` | 0.11.4 | default, all, anndata | `<0.14,>=0.10`. Promote; raise minor-family cap to <0.14 after 0.13 export/HDF5 round-trips with pandas 3. |
 | [biopython](https://pypi.org/pypi/biopython/json) | 1.88 | `>=3.10` | 1.88 | default | `<2.0,>=1.80`. Retain existing floor and API-family guard admitting latest compatible stable. |
 | [botocore](https://pypi.org/pypi/botocore/json) | 1.43.116 | `>=3.10` | 1.43.116 | default, cloud | `<2,>=1.29`. Promote; keep broad <2; aiobotocore/s3fs select compatible botocore. No duplicate spaCR pin. |
-| [bottleneck](https://pypi.org/pypi/bottleneck/json) | 1.6.0 | `>=3.10` | 1.6.0 | default | `<2.0,>=1.3.6`. Retain existing floor and API-family guard admitting latest compatible stable. |
+| [bottleneck](https://pypi.org/pypi/bottleneck/json) | 1.6.0 | `>=3.10` | 1.6.0 | default | `<2.0,>=1.4.0`. Floor raised to the first NumPy 2-built release (GitHub #191); guard admits latest compatible stable. |
 | [btrack](https://pypi.org/pypi/btrack/json) | 0.7.0 | `>=3.9` | 0.7.0 | default, all, btrack | `<1.0,>=0.7.0`. Promote; on Mac Python 3.14 require Darwin >=24 (macOS 15): transitive CVXOPT has no older-system cp314 wheel. Other default platforms/interpreters unchanged. |
 | [captum](https://pypi.org/pypi/captum/json) | 0.9.0 | `>=3.10` | 0.9.0 | default | `<1.0,>=0.7.0`. Retain existing floor and API-family guard admitting latest compatible stable. |
-| [catboost](https://pypi.org/pypi/catboost/json) | 1.2.10 | `unspecified` | 1.2.10 | default, all, boosting | `<2.0,>=1.2`. Promote runtime feature; retain floor and current API-family guard; admits latest compatible stable. |
+| [catboost](https://pypi.org/pypi/catboost/json) | 1.2.10 | `unspecified` | 1.2.10 | default, all, boosting | `<2.0,>=1.2.8`. Promote runtime feature; floor raised to the first NumPy 2-built release (GitHub #191); admits latest compatible stable. |
 | [cellpose](https://pypi.org/pypi/cellpose/json) | 4.2.1.1 | `unspecified` | 4.2.1.1 | default | `<5.0,>=4.0.7`. Retain existing floor and API-family guard admitting latest compatible stable. |
 | [cloudpickle](https://pypi.org/pypi/cloudpickle/json) | 3.1.2 | `>=3.8` | 3.1.2 | default | `<4,>=3.1.2`. Retain existing floor and API-family guard admitting latest compatible stable. |
 | [cucim-cu12](https://pypi.org/pypi/cucim-cu12/json) | 26.10.0 | `>=3.11` | 26.2.1 | gpu | `>=24.0`. Keep CUDA extra: CUDA 12 native stack; RAPIDS 26.10 also requires Numba <0.65, conflicting with newest 0.68. |
@@ -104,7 +104,7 @@ newer-interpreter tests passing that release.
 | [docutils](https://pypi.org/pypi/docutils/json) | 0.23 | `>=3.9` | 0.23 | dev | `<0.24,>=0.20.1`. Keep development/test/build tool; retain floor and guard admitting latest compatible stable. |
 | [duckdb](https://pypi.org/pypi/duckdb/json) | 2.0.0 | `>=3.11.0` | 1.5.6 | default, databases | `<3,>=1.1`. Promote; raise API-family guard to <3 after DuckDB 2 Parquet/backend comparisons. |
 | [faiss-cpu](https://pypi.org/pypi/faiss-cpu/json) | 1.15.1 | `>=3.10` | 1.15.1 | default, search | `<2,>=1.7.4`. Promote; on Mac Python 3.14 require Darwin >=23 (macOS 14), matching available cp314 wheel deployment tags. Other default platforms/interpreters unchanged. |
-| [fastremap](https://pypi.org/pypi/fastremap/json) | 1.21.0 | `<4.0,>=3.9` | 1.21.0 | default | `>=1.14.1`. Retain existing floor and API-family guard admitting latest compatible stable. |
+| [fastremap](https://pypi.org/pypi/fastremap/json) | 1.21.0 | `<4.0,>=3.9` | 1.21.0 | default | `>=1.14.2`. Floor raised to the first NumPy 2-built release (GitHub #191); admits latest compatible stable. |
 | [fsspec](https://pypi.org/pypi/fsspec/json) | 2026.9.0 | `>=3.10` | 2026.9.0 | default, cloud | `>=2023.1`. Promote runtime feature; retain floor and current API-family guard; admits latest compatible stable. |
 | [gcsfs](https://pypi.org/pypi/gcsfs/json) | 2026.10.1 | `>=3.10` | 2026.10.1 | default, cloud | `>=2023.1`. Promote runtime feature; retain floor and current API-family guard; admits latest compatible stable. |
 | [glcontext](https://pypi.org/pypi/glcontext/json) | 3.1.0 | `unspecified` | 3.1.0 ARM / 3.0.0 Intel Mac | conditional default; ModernGL dependency | `>=3.0,<3.1` on Darwin/x86_64 only; latest has ARM Mac wheels but no Intel Mac wheels. |
@@ -139,13 +139,13 @@ newer-interpreter tests passing that release.
 | [nd2reader](https://pypi.org/pypi/nd2reader/json) | 3.3.1 | `>=3.6` | 3.3.1 | default, all, nd2 | `<4.0,>=3.3.0`. Retain existing floor and API-family guard admitting latest compatible stable. |
 | [numba](https://pypi.org/pypi/numba/json) | 0.68.0 | `>=3.10` | 0.68.0 | default | `<0.63,>=0.60` / `<1.0,>=0.60`. Retain Intel Mac <0.63 wheel boundary; normal profile admits 0.68. |
 | [numcodecs](https://pypi.org/pypi/numcodecs/json) | 0.17.1 | `>=3.12` | 0.13.1 | default, zarr | `<1,>=0.12`. Promote runtime feature; retain floor and current API-family guard; admits latest compatible stable. |
-| [numexpr](https://pypi.org/pypi/numexpr/json) | 2.14.2 | `>=3.11` | 2.14.1 | default | `<3.0,>=2.8.4`. Retain existing floor and API-family guard admitting latest compatible stable. |
+| [numexpr](https://pypi.org/pypi/numexpr/json) | 2.14.2 | `>=3.11` | 2.14.1 | default | `<3.0,>=2.10.0`. Floor raised to the first NumPy 2-built release (GitHub #191); guard admits latest compatible stable. |
 | [numpy](https://pypi.org/pypi/numpy/json) | 2.5.4 | `>=3.12` | 2.2.6 | default | `<2.0,>=1.26.4` / `<3.0,>=1.26.4`. Retain <3 API-family guard; Intel Mac <2 below Python 3.13 is coupled to available Torch/OpenCV wheels. Latest 2.5.4 exercised. |
 | [numpyro](https://pypi.org/pypi/numpyro/json) | 0.22.0 | `>=3.11` | 0.20.0 | default, numpyro | `<1.0,>=0.13`. Promote runtime feature; retain floor and current API-family guard; admits latest compatible stable. |
 | [nvidia-ml-py](https://pypi.org/pypi/nvidia-ml-py/json) | 13.615.71 | `unspecified` | 13.615.71 | default | `<14,>=11.450.51`. Retain existing floor and API-family guard admitting latest compatible stable. |
 | [omero-py](https://pypi.org/pypi/omero-py/json) | 5.23.0 | `>=3.10` | 5.23.0 | omero | `<6,>=5.17`. Keep extra: ZeroC Ice <3.7 builds fail on CPython 3.12 (removed eval.h); not an installable modern default. |
 | [opencv-python](https://pypi.org/pypi/opencv-python/json) | 5.0.0.93 | `>=3.6` | 5.0.0.93 | full | `unbounded`. Keep alternate full extra: owns the same cv2 files as core headless OpenCV; upstream forbids co-installation. |
-| [opencv-python-headless](https://pypi.org/pypi/opencv-python-headless/json) | 5.0.0.93 | `>=3.6` | 5.0.0.93 | default, headless | `<4.12,>=4.9.0.80` / `<6.0,>=4.9.0.80`. Raise normal cap to <6 after OpenCV 5 imports/behavior; retain Intel Mac <4.12 to avoid NumPy 2-only wheel dependency. |
+| [opencv-python-headless](https://pypi.org/pypi/opencv-python-headless/json) | 5.0.0.93 | `>=3.6` | 5.0.0.93 | default, headless | `<4.12,>=4.9.0.80` (Intel Mac) / `<6.0,>=4.10.0.84`. Normal floor raised to the first NumPy 2-built release (GitHub #191). Raise normal cap to <6 after OpenCV 5 imports/behavior; retain Intel Mac <4.12 to avoid NumPy 2-only wheel dependency. |
 | [openpyxl](https://pypi.org/pypi/openpyxl/json) | 3.1.5 | `>=3.8` | 3.1.5 | default | `<4.0,>=3.1`. Retain existing floor and API-family guard admitting latest compatible stable. |
 | [packaging](https://pypi.org/pypi/packaging/json) | 26.3 | `>=3.9` | 26.3 | default | `>=21.3`. Retain existing floor and API-family guard admitting latest compatible stable. |
 | [pandas](https://pypi.org/pypi/pandas/json) | 3.0.6 | `>=3.11` | 2.3.3 | default | `<4.0,>=2.2.1`. Retain existing floor and API-family guard admitting latest compatible stable. |
@@ -182,14 +182,14 @@ newer-interpreter tests passing that release.
 | [ruff](https://pypi.org/pypi/ruff/json) | 0.17.1 | `>=3.7` | 0.17.1 | dev | `<1,>=0.9`. Keep development/test/build tool; retain floor and guard admitting latest compatible stable. |
 | [s3fs](https://pypi.org/pypi/s3fs/json) | 2026.9.0 | `>=3.10` | 2026.9.0 | default, cloud | `>=2023.1`. Promote runtime feature; retain floor and current API-family guard; admits latest compatible stable. |
 | [samcell](https://pypi.org/pypi/samcell/json) | 1.2.0 | `>=3.8` | 1.2.0 | default, samcell | `<2.0,>=1.2`. Promote runtime feature; retain floor and current API-family guard; admits latest compatible stable. |
-| [scikit-image](https://pypi.org/pypi/scikit-image/json) | 0.26.0 | `>=3.11` | 0.25.2 | default | `<0.28,>=0.22.0`. Retain existing floor and API-family guard admitting latest compatible stable. |
+| [scikit-image](https://pypi.org/pypi/scikit-image/json) | 0.26.0 | `>=3.11` | 0.25.2 | default | `<0.28,>=0.23.2`. Floor raised to the first NumPy 2-built release (GitHub #191); guard admits latest compatible stable. |
 | [scikit-learn](https://pypi.org/pypi/scikit-learn/json) | 1.9.1 | `>=3.11` | 1.7.2 | default | `<2.0,>=1.5.0`. Retain existing floor and API-family guard admitting latest compatible stable. |
 | [scikit-posthocs](https://pypi.org/pypi/scikit-posthocs/json) | 0.17.1 | `>=3.9` | 0.17.1 | default | `<0.20,>=0.10.0`. Retain existing floor and API-family guard admitting latest compatible stable. |
 | [scipy](https://pypi.org/pypi/scipy/json) | 1.18.1 | `>=3.12` | 1.15.3 | default | `<2.0,>=1.12.0`. Retain existing floor and API-family guard admitting latest compatible stable. |
 | [seaborn](https://pypi.org/pypi/seaborn/json) | 0.13.2 | `>=3.8` | 0.13.2 | default | `<1.0,>=0.13.2`. Retain existing floor and API-family guard admitting latest compatible stable. |
 | [shap](https://pypi.org/pypi/shap/json) | 0.54.1 | `>=3.12` | 0.49.1 | default | `<1.0,>=0.47.0`. Retain existing floor and API-family guard admitting latest compatible stable. |
 | [statsmodels](https://pypi.org/pypi/statsmodels/json) | 0.15.0 | `>=3.10` | 0.15.0 | default | `<0.16,>=0.14.0`. Raise minor-family cap to <0.16 after actual 0.15 OLS/WLS and alternate-backend numeric comparisons. |
-| [tables](https://pypi.org/pypi/tables/json) | 3.11.1 | `>=3.11` | 3.10.1 | default | `<4.0,>=3.8.0`. Retain existing floor and API-family guard admitting latest compatible stable. |
+| [tables](https://pypi.org/pypi/tables/json) | 3.11.1 | `>=3.11` | 3.10.1 | default | `<4.0,>=3.10.1`. Floor raised to the first NumPy 2-built release (GitHub #191); guard admits latest compatible stable. |
 | [tensorboard](https://pypi.org/pypi/tensorboard/json) | 2.21.0 | `>=3.9` | 2.21.0 | default | `<3.0,>=2.21`. Retain existing floor and API-family guard admitting latest compatible stable. |
 | [threadpoolctl](https://pypi.org/pypi/threadpoolctl/json) | 3.7.0 | `>=3.9` | 3.7.0 | default, sweep | `<4,>=3.0`. Promote runtime feature; retain floor and current API-family guard; admits latest compatible stable. |
 | [tifffile](https://pypi.org/pypi/tifffile/json) | 2026.10.15 | `>=3.12` | 2025.5.10 | default | `>=2023.4.12`. Retain existing floor and API-family guard admitting latest compatible stable. |
@@ -347,6 +347,8 @@ It is now `<3.0`, and every one of the three blockers that held it was closed ra
 
 The floor stays at 1.26.4 rather than moving up with the ceiling: it is the oldest release with cp312 wheels, it costs nothing on 3.13 (where pip picks 2.3+ regardless), and dropping it would gratuitously break anyone pinned to the 1.x line who is happy there. On 3.10 this resolves numpy 2.2.6 (the last line with cp310 wheels); on 3.13, 2.3+.
 
+FLOORS RAISED FOR NUMPY 2 (GitHub #191, item 709). A floor that admits a wheel built against NumPy 1 leaves that build installed next to NumPy 2, and its import raises "A module that was compiled using NumPy 1.x cannot be run in NumPy 2". The floors of the compiled dependencies are their first releases built against NumPy 2: opencv-python-headless 4.10.0.84, fastremap 1.14.2, bottleneck 1.4.0, numexpr 2.10.0, tables 3.10.1, scikit-image 0.23.2, catboost 1.2.8 and h5py 3.11 (`embeddings` extra). The Intel macOS opencv-python-headless requirement keeps 4.9.0.80, because NumPy is below 2 there. tests/test_numpy2_floors_and_compiled_imports_709.py checks the floors and imports each compiled dependency under NumPy 2. torch below 2.3 has the same incompatibility with NumPy 2; the torch floor is 2.0 on every platform, because the last torch release for Intel macOS is 2.2.2.
+
 ### lines 213-221
 
 ```python
@@ -376,7 +378,7 @@ NOT SPLIT BY PYTHON VERSION, though that was considered: cellpose declares no `r
 ### lines 256-264
 
 ```python
-'scikit-image>=0.22.0,<0.28',
+'scikit-image>=0.23.2,<0.28',
 ```
 
 `segment-anything` removed: PyPI's `segment-anything` has exactly one release (1.0, 2023-04-06) with empty author, homepage and summary — Meta never published SAM to PyPI. spaCR imports it in zero files, and cellpose already depends on segment_anything itself. It was an unpinned, unattributed name in the supply chain for no benefit. spaCR uses the replacement APIs introduced before 0.27: `footprint_rectangle`, `max_size`, `opening`, `closing` and `dilation`. Compatibility fallbacks retain 0.22-0.24 support without importing the aliases removed in 0.27. Keep the next minor as the explicit audit gate.
@@ -552,7 +554,7 @@ The shipped backdrop defaults to the Mandelbrot deep zoom, whose shader is imple
 ### lines 484-492
 
 ```python
-'bottleneck>=1.3.6,<2.0',
+'bottleneck>=1.4.0,<2.0',
 ```
 
 KEPT despite zero imports, and deliberately so. Both are pandas' optional acceleration backends, and pandas picks them up by *presence*, never by an import spaCR could write: bottleneck accelerates the nan-aware reductions (`mean`/`sum`/`std`/`median` with skipna, which is every per-object aggregation on the measure path) and numexpr backs `pd.eval`/`DataFrame.query` and large elementwise ops. Declaring them is the only way to make the fast path reproducible rather than a property of whichever machine happens to have them. An import census will always report these as unused; that is the nature of a plugin, not a finding.
@@ -560,7 +562,7 @@ KEPT despite zero imports, and deliberately so. Both are pandas' optional accele
 ### lines 495-503
 
 ```python
-'opencv-python-headless>=4.9.0.80,<5.0',
+'opencv-python-headless>=4.10.0.84,<6.0',
 ```
 
 Both bounds are weaker than they look. The real API floor is 4.0.0 — spacr/plot.py:110 and :457 unpack `cv2.findContours` as a 2-tuple, which is the OpenCV 4 signature. 4.9.0.80 is a *wheel* floor (first tag cut after cp312 support), not an API one. `<5.0` used to be dead text — opencv-python-headless 4.12+ declares `numpy>=2`, so the old `numpy<2.0` capped the resolve at 4.11.0.86 by itself. With numpy widened, 4.12+ is now genuinely reachable and this ceiling starts doing work. OpenCV 5's Python surface was checked against all 57 cv2 symbols spaCR uses and removes none of them, so the cap is precautionary, not a known break.
@@ -650,7 +652,7 @@ THE FLOOR LOOKS WRONG AND IS NOT. THIS IS A DRIVER NUMBER, NOT A SEMVER. nvidia-
 ### lines 626-633
 
 ```python
-'tables>=3.8.0,<4.0',
+'tables>=3.10.1,<4.0',
 ```
 
 `gpustat` REMOVED: zero imports. GPU state is read through GPUtil, nvidia-ml-py (imported as pynvml) and torch.cuda, all declared above. KEPT despite zero imports: PyTables is what backs `pd.HDFStore` at spacr/sequencing.py:77, which is how annotated_reads.h5 is written. The `comp_type` setting documented in spacr/settings.py:2070 is passed straight through to it as `complib`. Without this package that call is an ImportError, so it is a hard requirement that simply has no import statement — pandas owns the import.
@@ -658,7 +660,7 @@ THE FLOOR LOOKS WRONG AND IS NOT. THIS IS A DRIVER NUMBER, NOT A SEMVER. nvidia-
 ### lines 635-653
 
 ```python
-'fastremap>=1.14.1',
+'fastremap>=1.14.2',
 ```
 
 `rapidfuzz` REMOVED: zero imports. No fuzzy matching exists in spaCR; the name-matching that does exist is exact or regex. `keyring` REMOVED: zero imports. The docstring at spacr/qt/ai/__init__.py still describes an OS-keyring flow, but no code implements it — all three providers in spacr/qt/ai/providers.py shell out to the vendor CLIs (`claude`, `codex`, `gemini`) and never handle an API key. Shipping a credential-storage package for a code path that does not exist is strictly worse than not shipping it. `screeninfo` REMOVED: zero imports. It answered one question -- how big is the monitor -- for the Tkinter interface, and that interface is gone; the Qt interface asks Qt instead. Nothing else in the graph brings it in, so every headless cluster install was carrying it for nothing. Verified by walking the AST of every file under spacr/, so function-local and `try:`-guarded imports counted too, and re-checked with a raw grep for the string form the way `umap-learn` needs. KEPT despite zero imports: cellpose imports fastremap directly (as does fill_voids underneath it), and spaCR's cellpose floor is `>=4.0`. It is declared here so a cellpose that ever stops declaring it does not silently break mask relabelling.
@@ -930,7 +932,7 @@ The outside reference for spaCR's own Welch ANOVA. Was a core dependency until 2
 ### lines 904-907
 
 ```python
-'headless': ['opencv-python-headless>=4.9.0.80,<5.0'],
+'headless': ['opencv-python-headless>=4.10.0.84,<6.0'],
 ```
 
 Pinned identically to the core dependency. Unpinned, this extra silently widened the core `<5.0` cap to "any opencv", so `pip install spacr[headless]` could resolve a different opencv than `pip install spacr`.
@@ -938,7 +940,7 @@ Pinned identically to the core dependency. Unpinned, this extra silently widened
 ### lines 909-918
 
 ```python
-'embeddings': ['timm>=0.9,<2.0'],
+'embeddings': ['timm>=0.9,<2.0', 'safetensors>=0.4,<1', 'h5py>=3.11,<4'],
 ```
 
 `pip install spacr[embeddings]` — the self-supervised feature source in `spacr/embeddings.py`. timm is the backbone registry the encoder resolves `DEFAULT_BACKBONE` through; torch is already a core dependency, so this extra is one package.
@@ -1012,7 +1014,7 @@ Linux and Windows only: there is no Intel discrete GPU on macOS, where an Intel 
 ### lines 1028-1036
 
 ```python
-'boosting': ['catboost>=1.2,<2.0', 'lightgbm>=4.0,<5.0'],
+'boosting': ['catboost>=1.2.8,<2.0', 'lightgbm>=4.6.0,<5.0'],
 ```
 
 `pip install spacr[boosting]` — the two gradient-boosting backends reachable through `model_type='lightgbm'` and `model_type='catboost'` (spacr/ml.py:2477,2483 and spacr/hyperparam.py:1855,1866). Both are already imported inside the `elif` that selects them and both already raise an actionable ImportError naming the package, so an extra is what that guard was always describing. Not core because catboost alone is a ~100 MB wheel for a backend most runs never select, and because xgboost and scikit-learn's HistGradientBoosting — the two defaults — are core already.
