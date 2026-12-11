@@ -4,6 +4,8 @@ ONE EMBEDDING MODULE: FOUR EMBEDDERS, ONE PATH, ONE STORE TABLE EACH
 
 Lifecycle: new
 Status:    step 2 built (2026-12-10 on branch ws-1204b, WS; not pushed). Step 1 on nightly. Steps 3-5 open.
+           DECISION 2026-12-10 (Einar): spaCRem is TUNED PER RUN; the stock upload is cancelled (see
+           EINAR DECISION at the end).
 Requested: 2026-12-10 (P1), design approved by master; paper item 1167f is blocked on
            the DINOv3 loader.
 Owner:     WS "spacr work"
@@ -329,3 +331,20 @@ TESTS (tests/test_embedder_1204.py, 3 new): stock refuses while the constants ar
   manifest.json in a tmp folder with the Hub calls forbidden.
 
 2026-12-10 cired21: DINOv3 needs a timm with the *_dinov3 architectures (tested with timm 1.0.30; the minimum-dependencies pin predates them). spacr.embedder refuses with a clear message naming that timm version when the installed timm lacks the model; the DINOv3 tests skip there; other embedders are unaffected. The global timm floor is not raised.
+
+EINAR DECISION 2026-12-10 (via AskUserQuestion, WS): spaCRem TUNED PER RUN
+  - Each run trains its own spaCRem (variant "trained", <project>/models/spacrem/),
+    STARTING FROM the plate A PT encoder (pretrain_dino_vit_s 2026-11-11), on the run's own
+    bounding-box crops (crop rule, schema 1163), standardised at the network input and recorded.
+  - Do NOT upload stock spaCRem to Hugging Face now. tools/upload_spacrem_stock.py --push stays
+    unrun. The paper archives its exact plate A weights with the paper (sha-pinned), not as
+    spaCR's default.
+  - Why: Einar wants a model tuned for each spaCR run. The plate A encoder saw 96 px windows,
+    not bbox crops, so it is the wrong general default anyway. Small runs may have too few
+    crops to train a ViT from nothing, so the plate A weights are the starting point.
+  - Work (post-release; 1204 is alpha): step 3 train_spacrem becomes a spaCR step (today
+    training lives outside spaCR in pretrain_dino_vit_s; the GUI "Pretrain on these crops"
+    trains a ResNet-18, not spaCRem); init from the plate A weights by full path + sha;
+    record recipe/scope/init weights; refuse silent fallback to random init.
+  - Open: where the plate A starting weights live for users who are not on the WS (a private
+    pinned copy, or the paper archive), and the default number of tuning steps per run.
