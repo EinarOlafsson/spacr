@@ -5110,8 +5110,7 @@ FLOW_THRESHOLD = 0.4
 RECROP_TOOLTIP = (
     "Drag a box round one object and that region of the image and the mask "
     "becomes a field of its own, queued straight after this one. Objects "
-    "the box cuts through are dropped. The field you cut them from is "
-    "moved into recropped_originals/ when you move on, not deleted."
+    "the box cuts through are dropped. The field they were cut from is moved into recropped_originals/ when the next field opens, not deleted."
 )
 
 #: What the probability and flow panes say before Cellpose has run. They
@@ -5174,8 +5173,7 @@ def cellprob_heatmap(cellprob: np.ndarray) -> np.ndarray:
     """Cellpose's probability map as an RGB heatmap, ``(H, W, 3)`` uint8.
 
     A greyscale probability map beside a greyscale image is two pictures
-    that look alike and mean different things. A colour ramp says at a
-    glance which pixels the network was confident about, which is the
+    that look alike and mean different things. A colour ramp shows which pixels the network was confident about, which is the
     whole reason to look at this map before moving a threshold.
 
     Matplotlib's ``magma`` is used where it is importable, and a plain
@@ -9260,7 +9258,7 @@ class _LiveMagnifier(QObject):
 
         Nothing is added on the press. A release that has not moved is a
         click -- :meth:`click` -- except that with only
-        objects touching the mouse it adds just the object under the cursor.
+        objects touching the mouse it adds only the object under the cursor.
         A press that pulls is a drag; what a drag adds is
         :mod:`spacr.qt._magnifier_drag`'s to say. Under Whole image a drag
         reads the objects already found and asks no model; before they are
@@ -10764,7 +10762,7 @@ class NapariBridgeScreen(QWidget):
         outer.addWidget(title)
         intro = QLabel(
             "Open an image and label mask in napari for manual correction. "
-            "When you import the corrected labels, spaCR validates the mask "
+            "When the corrected labels are imported, spaCR validates the mask "
             "and records the change in the curation ledger.", self)
         intro.setObjectName("Muted")
         intro.setWordWrap(True)
@@ -13579,7 +13577,7 @@ class _VolumeStage(QWidget):
         base = origin + inverse @ (np.array([x, y, 0.0]) - screen0)
         slope = inverse[:, 2]
         if abs(slope[2]) < VOLUME_EDGE_ON * np.linalg.norm(slope):
-            self._say(tr('Turn the view so the slice plane faces you to paint on it.'))
+            self._say(tr('Turn the view so the slice plane faces the viewer to paint on it.'))
             return None
         spacing = self.session.xyz_spacing
         z = (self._cursor[2] + 0.5) * spacing[2]
@@ -14153,11 +14151,11 @@ class MakeMasksScreen(QWidget):
         if self._btn_save_on_navigation.isChecked() and not stage.busy:
             return stage.save()
         buttons = QMessageBox.Discard | QMessageBox.Cancel
-        message = tr('An edit is still running. Discard the completed unsaved edits and cancel this operation?')
+        message = tr('An edit is still running. Cancelling the operation discards the completed unsaved edits.')
         if not stage.busy:
             buttons |= QMessageBox.Save
-            message = tr('Save the edited volume before closing?')
-        choice = QMessageBox.question(self, tr('Save 3D mask?'), message, buttons, QMessageBox.Cancel)
+            message = tr('Save the edited volume before closing.')
+        choice = QMessageBox.question(self, tr('Save 3D mask'), message, buttons, QMessageBox.Cancel)
         if choice == QMessageBox.Save:
             return stage.save()
         if choice == QMessageBox.Discard:
@@ -15105,7 +15103,7 @@ class MakeMasksScreen(QWidget):
         self._layer_target_combo.setToolTip(tr(
             "Where the curated overlay is saved: a new mask folder (the "
             "default), or one of the layer folders, which is overwritten "
-            "field by field after you confirm."))
+            "field by field after confirmation."))
         self._layer_target_combo.currentIndexChanged.connect(self._on_layer_target_chosen)
         form.addRow(tr("Save to"), self._layer_target_combo)
         self._layer_name_edit = QLineEdit(section)
@@ -15121,7 +15119,7 @@ class MakeMasksScreen(QWidget):
         self._layer_only_flagged_box.setObjectName("MakeMasksLayerOnlyFlagged")
         self._layer_only_flagged_box.setToolTip(tr(
             "Draw only the flagged layers, and fill only the curated objects "
-            "that overlap a flagged object or that you edited on this field. "
+            "that overlap a flagged object or that were edited on this field. "
             "Hidden objects are saved unchanged. Pick: click a flagged object "
             "to remove the curated object under it, again to restore it; a "
             "flagged object over background is added."))
@@ -17514,11 +17512,11 @@ class MakeMasksScreen(QWidget):
             def ask():
                 """Confirm revealing field paths and recording the unblind event."""
                 return self._confirm(
-                    tr("Unblind?"),
+                    tr("Unblind"),
                     tr("Unblinding shows every field's file name and folder "
                        "again, and the run journal records who unblinded and "
                        "when. An analysis lock on this folder treats any "
-                       "later change as post-hoc. Unblind now?"))
+                       "later change as post-hoc. Confirm to unblind."))
         if not ask():
             return False
         if not self._save_boxes_if_needed():
@@ -17719,8 +17717,7 @@ class MakeMasksScreen(QWidget):
             return names[0]
         chosen, accepted = QInputDialog.getItem(
             self, tr("Import ROIs"),
-            tr("The file holds several object types. Which one goes on "
-               "this field?"), names, 0, False)
+            tr("The file holds several object types. Select the one for this field."), names, 0, False)
         return chosen if accepted else None
 
     def import_field_rois(self, path: str, fmt: Optional[str] = None,
@@ -17927,8 +17924,7 @@ class MakeMasksScreen(QWidget):
                 self, tr("Folder of ROI files"), start)
         if not source or not self._confirm(
                 tr("Import ROIs"),
-                tr("Replace the saved mask of every field that has ROIs in "
-                   "{path}?", path=os.path.basename(source))):
+                tr("The saved mask of every field that has ROIs in {path} is replaced.", path=os.path.basename(source))):
             return
         try:
             done = self.import_all_rois(source, fmt)
@@ -18447,8 +18443,7 @@ class MakeMasksScreen(QWidget):
         self._wand_salvage.setChecked(True)
         self._wand_salvage.setToolTip(
             "On: a flood over the budget is trimmed back to the pixels "
-            "reachable nearest the click, which leaves a bounded object you "
-            "can edit. Off: an over-budget flood is refused outright and the "
+            "reachable nearest the click, which leaves a bounded object that can be edited. Off: an over-budget flood is refused outright and the "
             "mask is untouched, so a tolerance that is far too high says so "
             "instead of handing back a piece of the field."
         )
@@ -18475,7 +18470,7 @@ class MakeMasksScreen(QWidget):
         self._wand_runaway_ratio.setSingleStep(0.1)
         self._wand_runaway_ratio.setValue(2.0)
         self._wand_runaway_ratio.setToolTip(
-            "How much wider than the object a scanline must be to count as a "
+            "How many times wider than the object a scanline must be to count as a "
             "leak. Lower it if leaks are getting through; raise it if a "
             "genuinely lobed object is being cut."
         )
@@ -18701,7 +18696,7 @@ class MakeMasksScreen(QWidget):
         filter_card = self._settings_category(
             "Filter",
             tr("Add a filter for any regionprop scikit-image measures. "
-               "The list applies as you edit it and when a field opens; "
+               "The list applies as it is edited and when a field opens; "
                "each object it hides is listed below, and removing a row "
                "brings back what it hid."),
         )
@@ -18797,8 +18792,7 @@ class MakeMasksScreen(QWidget):
         self._btn_dilate.setToolTip(
             "Grow every object by that many pixels, into background only: an "
             "object never takes a pixel from its neighbour and two objects "
-            "never become one, so the ids and the object count are the ones "
-            "you had. One undo step.")
+            "never become one, so the ids and the object count are unchanged. One undo step.")
         self._btn_dilate.clicked.connect(self._on_dilate)
         size_row.addWidget(self._btn_dilate)
         self._btn_shrink = QPushButton("Shrink")
@@ -19097,12 +19091,12 @@ class MakeMasksScreen(QWidget):
                     "Time uses a queue of 2D frames and is unavailable for 3D volumes."))
             return
         if enabled and not self._time_label_enabled:
-            if not self._confirm(tr("Enable Time?"), tr(
+            if not self._confirm(tr("Enable Time"), tr(
                     "Masks saved in Time mode use 32-bit TIFFs with embedded cell lineage. "
                     "Names and ancestry are stored inside the TIFF; existing files change only "
                     "when saved. Each wheel step gives the selected label to the object under "
                     "the pointer and saves edits before moving to the adjacent frame; moving "
-                    "the pointer alone changes nothing. Enable Time?")):
+                    "the pointer alone changes nothing. Confirm to enable Time")):
                 blocked = self._btn_label_time.blockSignals(True)
                 self._btn_label_time.setChecked(False)
                 self._btn_label_time.blockSignals(blocked)
@@ -19667,9 +19661,8 @@ class MakeMasksScreen(QWidget):
         changed = engine.canonical_labels(mask, preserve_ids=True).astype(np.uint32)
         try:
             if holders or np.any(mask == label):
-                if not self._confirm(tr("Relabel another cell?"), tr(
-                        "Label {label} already belongs to another cell. Give that cell a new "
-                        "label in every frame of the time-lapse?", label=label)):
+                if not self._confirm(tr("Relabel another cell"), tr(
+                        "Label {label} already belongs to another cell. That cell receives a new label in every frame of the time-lapse.", label=label)):
                     return False
                 used = set(map(int, np.unique(mask))) | {label}
                 fresh = engine._unused_movie_label(state, used)
@@ -22460,8 +22453,7 @@ class MakeMasksScreen(QWidget):
         self._cp_invert = self._invert_display
 
         inverts = QLabel(
-            "Detecting dark objects? Turn on Invert image, in the Display "
-            "category. It inverts the picture you see AND the pixels these "
+            "For dark objects, turn on Invert image, in the Display category. It inverts the displayed picture AND the pixels these "
             "buttons and the Live magnifier read, because those were two "
             "switches until 2026-09-20 and a curator could have either one "
             "without the other.")
@@ -22606,9 +22598,7 @@ class MakeMasksScreen(QWidget):
             "How many brightness bands to cut the field into. 2 is Otsu's "
             "own split, one level between background and objects. Raise it "
             "where a field holds more than two populations — background, a "
-            "dim halo and bright nuclei — and the cut moves off the one "
-            "compromise level between all three onto the boundary you "
-            "actually want, chosen below. Multi-Otsu uses this count in both "
+            "dim halo and bright nuclei — and the cut moves off the one compromise level between all three onto the intended boundary, chosen below. Multi-Otsu uses this count in both "
             "magnifier scopes and whole-image detection. Each scope estimates "
             "thresholds from its own pixels; a small region may contain too "
             "few distinct intensities for the requested class count. In plain "
@@ -22624,7 +22614,7 @@ class MakeMasksScreen(QWidget):
             "halo AROUND them without the nuclei inside it — exactly that "
             "band, which is what more than two classes is for. With more "
             "than two classes this replaces 'Objects are brighter than "
-            "background': the number says which side you mean.")
+            "background': the number selects the side.")
         more.addRow("Foreground class", self._otsu_foreground)
 
         self._otsu_window = QSpinBox()
@@ -23065,7 +23055,7 @@ class MakeMasksScreen(QWidget):
         note.setToolTip(tr(
             "A third-party model, listed under Third-party in the Model "
             "Zoo. The weights are cached in the Model Zoo's download folder "
-            "and checked against their published checksum before use."))
+            "and checked against their published hash before use."))
         card.body_layout.addWidget(note)
         return card
 
@@ -23481,7 +23471,7 @@ class MakeMasksScreen(QWidget):
             "Rolling ball fits a surface of the radius below and takes it "
             "away, which is what flattens uneven illumination; Top-hat "
             "keeps only what is brighter than its surroundings within that "
-            "radius and is much faster. Set the radius comfortably LARGER "
+            "radius and is considerably faster. Set the radius comfortably LARGER "
             "than the largest object: a radius under the object size eats "
             "the objects with the background. The background is ESTIMATED "
             "on a smaller copy, at the scale below, because a background is "
@@ -23510,7 +23500,7 @@ class MakeMasksScreen(QWidget):
             "full-size image, so only the ESTIMATE is smaller. On one "
             "1,994 px field a rolling ball at radius 50 takes 14.5 s at "
             "1.00 and about 1 s at 0.50. 1.00 is scikit-image's own answer "
-            "exactly, for when you want it and will wait; lower it further "
+            "exactly, at the cost of waiting; lower it further "
             "on a very large field, and raise it if the surface is missing "
             "illumination that changes over a short distance.")
         form.addRow("Background scale", self._enh_background_scale)
@@ -23532,7 +23522,7 @@ class MakeMasksScreen(QWidget):
             "Smooth the noise before the contrast step amplifies it. "
             "Gaussian is a blur and softens edges with the noise; Median "
             "removes speckle and keeps edges; Bilateral and Non-local means "
-            "keep edges better still and are much slower. HEAVY: non-local "
+            "keep edges better still and are considerably slower. HEAVY: non-local "
             "means is minutes on a whole 2,000 px field, and seconds on a "
             "magnifier box.")
         form.addRow("Denoise", self._enh_denoise)
@@ -23721,7 +23711,7 @@ class MakeMasksScreen(QWidget):
             "them, on the distance to the background. It is the Otsu "
             "category's own split offered to every other method. The Otsu "
             "mode is not affected by this box and keeps using its own: "
-            "applying both would join what Otsu had just separated and cut "
+            "applying both would join what Otsu had already separated and cut "
             "it again.")
         card.body_layout.addWidget(self._enh_split)
 
@@ -24223,8 +24213,8 @@ class MakeMasksScreen(QWidget):
         folder the Model zoo picker uses, so either route finds the file the
         other fetched. The bar under the Model row shows the bytes as they
         arrive, and the screen stays usable. A model that publishes no
-        checksum is downloaded only after the user has been told spaCR
-        cannot then check it.
+        hash is downloaded only after the user has been told that spaCR
+        cannot verify it.
 
         :param entry: the zoo's record of the model.
         :returns: True when a download was started.
@@ -24242,13 +24232,13 @@ class MakeMasksScreen(QWidget):
         folder = remembered_model_dir()
         size = human_bytes(getattr(entry, "size_bytes", 0))
         unverified = not str(getattr(entry, "sha256", "") or "")
-        text = tr("Download {name}{size} into {folder}?", name=name,
+        text = tr("Download {name}{size} into {folder}.", name=name,
                   size=f" ({size})" if size else "", folder=folder)
         if unverified:
             text += "\n\n" + tr(
-                "This model publishes no checksum, so spaCR cannot tell a "
+                "This model publishes no hash, so spaCR cannot tell a "
                 "truncated or substituted file from the real one.")
-        if not self._confirm(tr("Download {name}?", name=name), text):
+        if not self._confirm(tr("Download {name}", name=name), text):
             return False
         try:
             os.makedirs(folder, exist_ok=True)
@@ -24375,8 +24365,8 @@ class MakeMasksScreen(QWidget):
 
         The two panes are filled BEFORE the mask is touched, and they are
         filled even when the run found nothing at all. A run that returns
-        an empty mask is exactly the run whose probability map you need to
-        see: it says whether the network found nothing, or found plenty
+        an empty mask is exactly the run whose probability map must be
+        inspected: it says whether the network found nothing, or found plenty
         and the threshold threw it away.
 
         This programmatic method is synchronous and returns the object
@@ -24600,8 +24590,7 @@ class MakeMasksScreen(QWidget):
         self._mag_size.setToolTip(
             "Side of the square box, in image pixels, up to the open image's "
             "own height or width. Under Region under the mouse it is also the "
-            "region the model segments, so make it wider than the largest "
-            "object you want to add. Shift + mouse wheel changes it while the "
+            "region the model segments, so make it wider than the largest object to be added. Shift + mouse wheel changes it while the "
             "magnifier is on.")
         self._mag_size.valueChanged.connect(magnifier.set_size)
         magnifier.size_changed.connect(self._mag_size.setValue)
@@ -24629,8 +24618,7 @@ class MakeMasksScreen(QWidget):
         self._mag_zoom.setValue(_MAGNIFIER_ZOOM)
         self._mag_zoom.setToolTip(
             "How many times larger than the canvas the box draws its region. "
-            "The mouse wheel changes it while the magnifier is on. It changes "
-            "only what you see: the model always segments the region at the "
+            "The mouse wheel changes it while the magnifier is on. It changes only what is displayed: the model always segments the region at the "
             "image's own resolution.")
         self._mag_zoom.valueChanged.connect(magnifier.set_zoom)
         magnifier.zoom_changed.connect(self._mag_zoom.setValue)
@@ -24741,7 +24729,7 @@ class MakeMasksScreen(QWidget):
         box.setToolTip(
             "Which objects a click or a drag adds. All objects in the zoom "
             "area adds every object the box outlines. Only objects touching "
-            "the mouse adds just the object under the cursor and leaves the "
+            "the mouse adds only the object under the cursor and leaves the "
             "rest of the box out. Press and drag to keep adding along the "
             "path: the objects the cursor passes over become one object, "
             "joined from the pieces found in each box where they lie in the "
@@ -25805,11 +25793,10 @@ class MakeMasksScreen(QWidget):
         if not files:
             return False
         if not self._confirm(
-                tr("Consolidate folders?"),
+                tr("Consolidate folders"),
                 tr("{folder} has {n} image(s) in {m} subfolder(s). Copy them "
                    "into one new folder, each named after the folders it was "
-                   "in (for example exp_nucleus_2.tif)? The originals are not "
-                   "touched. No opens the folder as it is.",
+                   "in (for example exp_nucleus_2.tif). The originals are not touched. No opens the folder as it is.",
                    folder=folder, n=files, m=folders)):
             return False
         return self._start_consolidation(folder)
@@ -26299,9 +26286,9 @@ class MakeMasksScreen(QWidget):
             self._warn(tr("Busy"), tr("A folder job is still running."))
             return False
         if not self._confirm(
-                tr("Create a Make Masks copy?"),
+                tr("Create a Make Masks copy"),
                 tr("Copy {n} matched image/mask pair(s) into images/ and masks/ "
-                   "inside a new Make Masks folder? Choose its parent folder next. "
+                   "inside a new Make Masks folder. Choose its parent folder next. "
                    "The originals stay unchanged. Cancel changes nothing.", n=len(pairs))):
             return False
         parent = QFileDialog.getExistingDirectory(
@@ -26392,10 +26379,10 @@ class MakeMasksScreen(QWidget):
                 copies.append((mask, target))
         kept = [target for _mask, target in copies if os.path.exists(target)]
         if copies and self._confirm(
-                tr("Use the dropped masks?"),
+                tr("Use the dropped masks"),
                 tr("{n} dropped mask(s) belong to dropped images. Copy them "
                    "into masks/ beside their images, named as Make Masks "
-                   "names masks, so they open with them? {k} image(s) already "
+                   "names masks, so they open with them. {k} image(s) already "
                    "have a mask there, which is kept. No opens the images "
                    "without them.", n=len(copies), k=len(kept))):
             copied = 0
@@ -27240,7 +27227,7 @@ class MakeMasksScreen(QWidget):
             f"Recrop {name}: {box[2] - box[0]}x{box[3] - box[1]} px, "
             f"{written.n_objects} whole object(s), queued next "
             f"({len(self._recrop_children)} so far). "
-            f"{filename} is retired when you move on."
+            f"{filename} is retired when the next field opens."
         )
         return written.name
 
@@ -27743,8 +27730,7 @@ class MakeMasksScreen(QWidget):
         count = self._objects_now()
         if not self._confirm(
                 tr("Clear mask"),
-                tr("Remove all {count} object(s) from this field? The field "
-                   "itself is untouched, and Undo brings the objects back.", count=count)):
+                tr("All {count} object(s) are removed from this field. The field itself is untouched, and Undo brings the objects back.", count=count)):
             return
         self.clear_mask()
 
