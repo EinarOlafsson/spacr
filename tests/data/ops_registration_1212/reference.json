@@ -1,8 +1,8 @@
 {
- "spec_version": 1,
+ "spec_version": 2,
  "sign_convention": "_ph_shift_plane: out[y+dy, x+dx] = moving[y, x]; applying (reference_dy, reference_dx) to moving aligns it to target",
  "crop_size": 512,
- "origin_rule": "origin (y0, x0) on a 64-px grid (multiples of 64) within [max(0, dy_r), H-512+min(0, dy_r)] x [max(0, dx_r), W-512+min(0, dx_r)], (dy_r, dx_r) = rounded reference shift; chosen to maximise the count of target-crop pixels above the 99th percentile of the whole target plane; ties -> smallest (y0, x0)",
+ "origin_rule": "origin (y0, x0) on a 64-px grid (multiples of 64) within [max(0, dy_r), H-512+min(0, dy_r)] x [max(0, dx_r), W-512+min(0, dx_r)], (dy_r, dx_r) = rounded reference shift; chosen to maximise the count of target-crop pixels above the 99th percentile of the whole target plane; ties -> smallest (y0, x0) | Reference shifts are CROP-LOCAL (estimated on the 512x512 crop pair itself); whole-field values are kept as field_reference_dy/dx. Plate B carries a ~1.75 mrad rotation between acquisitions, which changes the local shift by ~1.5 px at ~840 px from the field centre.",
  "pairs": [
   {
    "id": "B_A2_x1",
@@ -31,15 +31,19 @@
     1152,
     1472
    ],
-   "reference_dy": 52.2,
-   "reference_dx": 21.3,
-   "reference_method": "phase_correlation full-res",
+   "reference_dy": 51.3,
+   "reference_dx": 21.1,
+   "reference_method": "crop-local phase_correlation full-res raw, upsample 10, normalization=None",
    "reference_ncc": 0.9815,
    "fallback_in_f914": false,
    "md5": {
     "target": "844bbef7235d1ca1eb04dc9bcb073aa0",
     "moving": "06d0c7e6a18b72aeb95856b63d0ca62c"
-   }
+   },
+   "field_reference_dy": 52.2,
+   "field_reference_dx": 21.3,
+   "field_reference_method": "phase_correlation full-res",
+   "field_reference_ncc": 0.9815
   },
   {
    "id": "B_A2_x2",
@@ -68,15 +72,19 @@
     1088,
     384
    ],
-   "reference_dy": -113.5,
-   "reference_dx": -32.4,
-   "reference_method": "phase_correlation full-res",
-   "reference_ncc": 0.977,
+   "reference_dy": -111.4,
+   "reference_dx": -32.1,
+   "reference_method": "crop-local phase_correlation full-res raw, upsample 10, normalization=None",
+   "reference_ncc": 0.9875,
    "fallback_in_f914": true,
    "md5": {
     "target": "7a85d699371939c4b4e56d293b958d96",
     "moving": "7f2f662b7c9091ad4bfdc19210275ec5"
-   }
+   },
+   "field_reference_dy": -113.5,
+   "field_reference_dx": -32.4,
+   "field_reference_method": "phase_correlation full-res",
+   "field_reference_ncc": 0.977
   },
   {
    "id": "B_A1_w823",
@@ -105,15 +113,19 @@
     1344,
     1408
    ],
-   "reference_dy": -18.7,
-   "reference_dx": 3.1,
-   "reference_method": "bandpass cross-correlation",
-   "reference_ncc": 0.9307,
+   "reference_dy": -18.0,
+   "reference_dx": 2.0,
+   "reference_method": "crop-local bandpass (log1p, DoG sigma 3/30) phase_correlation, upsample 10, normalization=None",
+   "reference_ncc": 0.9305,
    "fallback_in_f914": false,
    "md5": {
     "target": "b96354d4648e2f64545f258ef773ff0e",
     "moving": "eee76f1468edb458517c712c7ab69f23"
-   }
+   },
+   "field_reference_dy": -18.7,
+   "field_reference_dx": 3.1,
+   "field_reference_method": "bandpass cross-correlation",
+   "field_reference_ncc": 0.9307
   },
   {
    "id": "A_A1_w99",
@@ -142,15 +154,19 @@
     2112,
     896
    ],
-   "reference_dy": -29.0,
+   "reference_dy": -28.9,
    "reference_dx": 13.8,
-   "reference_method": "bandpass cross-correlation",
+   "reference_method": "crop-local bandpass (log1p, DoG sigma 3/30) phase_correlation, upsample 10, normalization=None",
    "reference_ncc": 0.9278,
    "fallback_in_f914": false,
    "md5": {
     "target": "3228f886ce534a2e11ecd6d02e49efde",
     "moving": "f0b0864fe804f9450db003446c5c9c06"
-   }
+   },
+   "field_reference_dy": -29.0,
+   "field_reference_dx": 13.8,
+   "field_reference_method": "bandpass cross-correlation",
+   "field_reference_ncc": 0.9278
   }
  ]
 }

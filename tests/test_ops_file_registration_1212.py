@@ -520,15 +520,18 @@ REFERENCE = os.path.join(DATA, "reference.json")
 def test_the_funk_ci_crops_are_recovered_with_sign_and_an_ncc_gain():
     """Each crop pair is estimated as the run estimates it: raw planes for one stain, band-passed for two.
 
-    The reference shift is the full-field estimate; a crop away from the
-    field centre has its own local shift, which on plate B differs from the
-    field's by the rotation between acquisitions (about 1.75 mrad, 1.5 px at
-    840 px from the centre). A pair more than 2 px from the reference passes
-    only within 3 px and when the NCC at its own estimate exceeds the NCC at
-    the reference shift on the same planes.
+    ``reference.json`` spec_version 2: ``reference_dy``/``reference_dx`` are
+    crop-local references (an independent full-resolution phase correlation
+    of the crop pair, upsample 10, band-passed for two stains); the
+    whole-field values are ``field_reference_dy``/``field_reference_dx``. Every
+    pair lies within 2 px of the crop-local reference on both axes, with its
+    sign on each axis over 2 px, gains NCC and reaches the threshold of its
+    stains. The difference from the whole-field reference is printed, not
+    asserted: a crop away from the field centre has its own local shift.
     """
     with open(REFERENCE, encoding="utf-8") as handle:
         reference = json.load(handle)
+    assert reference["spec_version"] == 2
     spec = ops_engine._ph_register_spec({})
     for pair in reference["pairs"]:
         target = tifffile.imread(os.path.join(DATA, pair["target"]["tif"])).astype(np.float32)
@@ -540,15 +543,16 @@ def test_the_funk_ci_crops_are_recovered_with_sign_and_an_ncc_gain():
             moving = ops_engine._ph_bandpass(moving, spec["sigmas"])
         found = ops_engine._ph_pair_estimate(target, moving, reference["crop_size"])
         truth = np.array([pair["reference_dy"], pair["reference_dx"]])
+        field = np.array([pair["field_reference_dy"], pair["field_reference_dx"]])
         estimate = np.array([found["raw_dy"], found["raw_dx"]])
+        print(f"{pair['id']}: estimate {estimate.round(1).tolist()}, crop reference "
+              f"{truth.tolist()}, field reference {field.tolist()}, from the field "
+              f"reference {(estimate - field).round(1).tolist()} px, NCC "
+              f"{found['ncc_before']:.3f} -> {found['ncc_after']:.3f}")
         for axis in range(2):
             if abs(truth[axis]) > 2:
                 assert np.sign(estimate[axis]) == np.sign(truth[axis]), pair["id"]
-        error = float(np.abs(estimate - truth).max())
-        if error > 2.0:
-            at_reference = ops_engine._ph_shift_ncc(
-                target, moving, *(int(round(v)) for v in truth), reference["crop_size"])
-            assert error <= 3.0 and found["ncc_after"] > at_reference, pair["id"]
+        assert np.abs(estimate - truth).max() <= 2.0, (pair["id"], estimate, truth)
         assert found["ncc_after"] > found["ncc_before"], pair["id"]
         threshold = spec["min_ncc"] if same else spec["min_ncc_bandpass"]
         assert found["ncc_after"] >= threshold, pair["id"]
