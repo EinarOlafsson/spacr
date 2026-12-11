@@ -239,7 +239,7 @@ jobs:
             /usr/sbin/runuser -u "$(id -un)" -- /usr/bin/env \
             "PATH=$PATH" "HOME=$HOME" "PYTHONPATH=$GITHUB_WORKSPACE" \
             "CUDA_VISIBLE_DEVICES=" "QT_QPA_PLATFORM=offscreen" \
-            "OMP_NUM_THREADS=1" "MKL_NUM_THREADS=1" "OPENBLAS_NUM_THREADS=1" "HF_HUB_OFFLINE=1" \
+            "OMP_NUM_THREADS=1" "MKL_NUM_THREADS=1" "OPENBLAS_NUM_THREADS=1" \
             python tools/build_documentation_i18n.py --assemble
 
       - name: Run fast tests
@@ -485,7 +485,7 @@ jobs:
             /usr/sbin/runuser -u "$(id -un)" -- /usr/bin/env \
             "PATH=$PATH" "HOME=$HOME" "PYTHONPATH=$GITHUB_WORKSPACE" \
             "CUDA_VISIBLE_DEVICES=" "QT_QPA_PLATFORM=offscreen" \
-            "OMP_NUM_THREADS=1" "MKL_NUM_THREADS=1" "OPENBLAS_NUM_THREADS=1" "HF_HUB_OFFLINE=1" \
+            "OMP_NUM_THREADS=1" "MKL_NUM_THREADS=1" "OPENBLAS_NUM_THREADS=1" \
             python tools/build_documentation_i18n.py --assemble
 
       - name: Bind coverage artifact to this run and source
@@ -981,7 +981,7 @@ jobs:
             /usr/sbin/runuser -u "$(id -un)" -- /usr/bin/env \
             "PATH=$PATH" "HOME=$HOME" "PYTHONPATH=$GITHUB_WORKSPACE" \
             "CUDA_VISIBLE_DEVICES=" "QT_QPA_PLATFORM=offscreen" \
-            "OMP_NUM_THREADS=1" "MKL_NUM_THREADS=1" "OPENBLAS_NUM_THREADS=1" "HF_HUB_OFFLINE=1" \
+            "OMP_NUM_THREADS=1" "MKL_NUM_THREADS=1" "OPENBLAS_NUM_THREADS=1" \
             python tools/build_documentation_i18n.py --assemble
 
       - name: Memory accounting before the min-deps tests (fork ENOMEM diagnosis, 12-05)

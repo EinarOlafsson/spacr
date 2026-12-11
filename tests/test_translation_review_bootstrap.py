@@ -404,15 +404,10 @@ def test_api_catalog_preparation_precedes_pytest_without_bypassing_readers(job, 
             "  /usr/sbin/runuser -u \"$(id -un)\" -- /usr/bin/env \\",
             "  \"PATH=$PATH\" \"HOME=$HOME\" \"PYTHONPATH=$GITHUB_WORKSPACE\" \\",
             "  \"CUDA_VISIBLE_DEVICES=\" \"QT_QPA_PLATFORM=offscreen\" \\",
-            "  \"OMP_NUM_THREADS=1\" \"MKL_NUM_THREADS=1\" \"OPENBLAS_NUM_THREADS=1\" "
-            "\"HF_HUB_OFFLINE=1\" \\",
+            "  \"OMP_NUM_THREADS=1\" \"MKL_NUM_THREADS=1\" \"OPENBLAS_NUM_THREADS=1\" \\",
             "  python tools/build_documentation_i18n.py --assemble",
         )) + "\n",
     }
-    # The catalogs come from pinned inputs; the step reads no Hugging Face Hub
-    # file, so it runs with the Hub offline (an unauthenticated Hub request cost
-    # the fast job about 9 minutes before pytest started).
-    assert "\"HF_HUB_OFFLINE=1\"" in steps[index]["run"]
 
 
 def test_isolated_review_directories_bypass_canonical_bootstrap(tmp_path, monkeypatch):
