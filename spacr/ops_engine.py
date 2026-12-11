@@ -18,6 +18,8 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import functools
+import datetime
+import glob
 from contextlib import ExitStack, contextmanager
 import hashlib
 import json
@@ -24711,3 +24713,464 @@ def _measurements_exist(db):
     from .measurement_store import exists
 
     return exists(db)
+
+
+#: The tables of the OPS phenotype store that carry ``mitotic``.
+_RECOVER_TABLES = ("cell", "nucleus", "cytoplasm", "cell_wide")
+
+#: The nuclear geometry compared besides the call's inputs, where held.
+RECOVER_MITOTIC_GEOMETRY = ("nucleus_area", "cell_area", "nucleus_centroid_0",
+            "nucleus_centroid_1", "cell_centroid_0", "cell_centroid_1",
+            "nucleus_bbox_0", "nucleus_bbox_1", "nucleus_bbox_2",
+            "nucleus_bbox_3", "nucleus_perimeter", "nucleus_eccentricity")
+
+_RECOVER_BACKFILL_DDL = (
+    "CREATE TABLE IF NOT EXISTS spacr_backfills (recorded_at VARCHAR, plate VARCHAR, "
+    "well VARCHAR, column_name VARCHAR, method VARCHAR, rule VARCHAR, "
+    "rule_digest VARCHAR, code_sha VARCHAR, record VARCHAR)")
+
+
+class MitoticRecoveryError(ValueError):
+    """The recovery cannot be made as asked; nothing was written."""
+
+
+def _recover_well_parts(root: str, table: str, plate: Optional[str], well: str
+                ) -> List[str]:
+    """The Parquet parts of one table and well under ``root`` (a store or a folder of its copied files)."""
+    plates = f"plate={plate}" if plate else "plate=*"
+    return sorted(glob.glob(os.path.join(glob.escape(root), "tables", table,
+                                         plates, f"well={well}", "*.parquet")))
+
+
+def _recover_registered_parts(project: str, table: str, plate: Optional[str],
+                      well: str) -> List[str]:
+    """The registered parts of the live store (never an unregistered file)."""
+    from . import store
+
+    conn = store._connect(os.path.join(project, store.CATALOG),
+                          read_only=True)
+    try:
+        sql = ("SELECT path FROM spacr_files WHERE table_name = ? AND "
+               "well = ? AND kind = 'parquet'")
+        args: List[Any] = [table, well]
+        if plate:
+            sql += " AND plate = ?"
+            args.append(plate)
+        rows = conn.execute(sql + " ORDER BY path", args).fetchall()
+    finally:
+        conn.close()
+    return [os.path.join(project, r[0]) for r in rows]
+
+
+def _recover_read(paths: Sequence[str], wanted: Sequence[str]):
+    """``wanted`` columns (those held) of ``paths``, stacked, as pandas."""
+    import pandas as pd
+    import pyarrow.parquet as pq
+
+    frames = []
+    for path in paths:
+        names = pq.ParquetFile(path).schema_arrow.names
+        frames.append(pq.read_table(path, columns=[c for c in wanted
+                                                   if c in names]).to_pandas())
+    if not frames:
+        return None
+    return pd.concat(frames, ignore_index=True)
+
+
+def _recover_settings(project: str, backup: str, plate: Optional[str], well: str,
+              given: Optional[Mapping[str, Any]]) -> tuple:
+    """``(settings, source)``: the run settings the rule is read from."""
+    if given is not None:
+        return dict(given), "given"
+    from . import store
+
+    for root, label in ((backup, "backup"), (project, "live")):
+        catalog = os.path.join(root, store.CATALOG)
+        if not os.path.isfile(catalog):
+            continue
+        conn = store._connect(catalog, read_only=True)
+        try:
+            sql = ("SELECT r.settings FROM spacr_files f JOIN spacr_runs r "
+                   "USING (run_id) WHERE f.table_name = 'nucleus' AND "
+                   "f.well = ?")
+            args: List[Any] = [well]
+            if plate:
+                sql += " AND f.plate = ?"
+                args.append(plate)
+            row = conn.execute(sql, args).fetchone()
+        except Exception:
+            row = None
+        finally:
+            conn.close()
+        if row and row[0]:
+            found = json.loads(row[0])
+            if isinstance(found, dict) and found:
+                return found, f"{label} spacr_runs"
+    raise MitoticRecoveryError(f"{well}: no recorded run settings in the backup or "
+                        "the live store; pass settings (--settings JSON)")
+
+
+def _recover_rule(settings: Mapping[str, Any], columns: Sequence[str]) -> Dict[str, Any]:
+    """The run's mitotic rule as data: source, method, terms, thresholds, columns."""
+    from .gene_measurement_compare import mitotic_term_columns
+
+    source = str(ops_setting(settings, "ops_mitotic_source")).strip().lower()
+    if source == "cell_cycle" or settings.get("ops_mitotic_model"):
+        raise MitoticRecoveryError(
+            "the run calls mitotic from the cell-cycle table or a classifier; "
+            "this recovery applies the DNA rule only")
+    if _ph_flatfield_mode(settings) == "analytic":
+        raise MitoticRecoveryError(
+            "the run used the analytic flat field, whose gains the store does "
+            "not hold; the stored features would not give the run's calls")
+    method, terms, thresholds = _ph_mitotic_rule(settings)
+    dna, inputs, _model = _ph_mitotic_inputs(list(columns), settings)
+    if not dna or "nucleus_area" not in columns:
+        raise MitoticRecoveryError("the nucleus table holds no DNA mean and area "
+                            "columns to call from")
+    rule = {"source": source, "method": method, "terms": list(terms),
+            "term_z": {k: float(v) for k, v in sorted(thresholds.items())},
+            "dna_z": float(_ph_mitotic_z(settings)), "area_z": 0.0,
+            "dna": dna, "area": "nucleus_area",
+            "term_columns": dict(mitotic_term_columns(dna, list(columns),
+                                                      terms)),
+            "inputs": list(dict.fromkeys(inputs))}
+    rule["digest"] = hashlib.sha256(json.dumps(
+        rule, sort_keys=True).encode()).hexdigest()[:16]
+    return rule
+
+
+def _recover_call(cells, rule: Mapping[str, Any], reference) -> np.ndarray:
+    """The rule's calls (0/1) of ``cells`` against ``reference``'s scale."""
+    from .gene_measurement_compare import mitotic_calls
+
+    frame = cells.copy()
+    frame["well"] = "w"
+    for column in rule["inputs"]:
+        frame[column] = frame[column].astype("float32")
+    called = mitotic_calls(frame, dna=rule["dna"], area=rule["area"],
+                           group="well", dna_z=rule["dna_z"],
+                           area_z=rule["area_z"], reference=reference,
+                           method=rule["method"], term_z=rule["term_z"],
+                           term_columns=rule["term_columns"])
+    return np.asarray(called, bool).astype(float)
+
+
+def _recover_reference(frame) -> tuple:
+    """``(mask, label)``: the genotyped cells, else every cell."""
+    for column in ("gene", "sgRNA"):
+        if column in frame:
+            mask = frame[column].notna().to_numpy()
+            if mask.any():
+                return mask, f"genotyped cells ({column} set)"
+    return np.ones(len(frame), bool), "every cell"
+
+
+def _recover_equal(left, right) -> np.ndarray:
+    """Row-wise exact equality of two aligned frames, NaN equal to NaN."""
+    same = np.ones(len(left), bool)
+    for column in left.columns:
+        a = left[column].to_numpy()
+        b = right[column].to_numpy()
+        try:
+            both_nan = (np.isnan(a.astype(float)) & np.isnan(b.astype(float)))
+        except (TypeError, ValueError):
+            both_nan = np.zeros(len(a), bool)
+        same &= (a == b) | both_nan
+    return same
+
+
+def _recover_scale_table(path: Optional[str], rule: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """The item 1207 frozen scale table, checked against the rule; None when not given."""
+    if not path:
+        return None
+    import pandas as pd
+
+    table = pd.read_parquet(path)
+    rules = {str(r) for r in table.get("rule", pd.Series([], dtype=str))}
+    if rules and rules != {str(rule["method"])}:
+        raise MitoticRecoveryError(f"{path}: the frozen scale is of rule "
+                            f"{sorted(rules)}, the run's is {rule['method']}")
+    digest = hashlib.sha256(table.sort_values(
+        [c for c in ("group", "term", "feature") if c in table]
+    ).to_csv(index=False).encode()).hexdigest()[:16]
+    return {"path": path, "rows": int(len(table)), "digest": digest}
+
+
+def _recover_earlier(project: str, plate: Optional[str]) -> List[Dict[str, Any]]:
+    """The recorded backfills of ``mitotic`` on ``plate`` (every plate when None)."""
+    from . import store
+
+    conn = store._connect(os.path.join(project, store.CATALOG),
+                          read_only=True)
+    try:
+        held = conn.execute(
+            "SELECT 1 FROM information_schema.tables WHERE table_name = "
+            "'spacr_backfills'").fetchone()
+        if not held:
+            return []
+        sql = ("SELECT plate, well, method, rule_digest, rule, recorded_at FROM "
+               "spacr_backfills WHERE column_name = 'mitotic'")
+        args: List[Any] = []
+        if plate:
+            sql += " AND plate = ?"
+            args.append(plate)
+        rows = conn.execute(sql, args).fetchall()
+    finally:
+        conn.close()
+    return [{"plate": p, "well": w, "method": m, "rule_digest": d,
+             "rule": json.loads(r or "{}"), "at": a}
+            for p, w, m, d, r, a in rows]
+
+
+def recover_mitotic(project, backup: Optional[str] = None, *,
+                    wells: Sequence[str], plate: Optional[str] = None,
+                    mode: str = "restore", apply: bool = False,
+                    settings: Optional[Mapping[str, Any]] = None,
+                    scale: Optional[str] = None,
+                    compare: Optional[Sequence[str]] = None,
+                    allow_rule_mix: bool = False) -> Dict[str, Any]:
+    """Plan, and with ``apply`` make, the recovery of one plate's nulled ``mitotic`` (item 1211).
+
+    Plate A wells A1 and A2 lost every ``mitotic`` call when a whole-well rebuild
+    by code older than item 1136 replaced their parts (2026-12-04/05). The
+    pre-refill backup stores still hold the calls. This function puts them back
+    without recomputing a whole well:
+
+    * ``restore`` (the default): a cell of the live well whose ``object_key``
+      is in the backup, and whose compared columns (the call's inputs and the
+      nuclear geometry) are equal there, takes the backup's stored call. Every
+      other live cell (added by the refill, or changed by it) is called with the
+      rule of the run, against the ORIGINAL per-well scale: the backup well's
+      reference cells (its genotyped cells, else all of them) set the median and
+      spread, exactly as the writer's ``reference`` does
+      (:func:`spacr.gene_measurement_compare.mitotic_calls`), so the new calls
+      sit on the scale the restored ones were made on. When the frozen scale of
+      item 1207 (``ops_mitotic_scale_<well>.parquet``) is passed, its rule must
+      match; the backup's reference cells are still what is applied, and the
+      digest is recorded.
+    * ``recompute``: every live cell is called again against the live well's own
+      reference cells, consistent with wells that were never refilled.
+
+    Nothing is written without ``apply``. With it, only the null rows of
+    ``mitotic`` change, through :func:`spacr.store.fill_key_column`, which
+    checks every other column of every rewritten part and registers in one
+    transaction. Each applied recovery is recorded in the catalog table
+    ``spacr_backfills`` (rule, settings digest, code commit, counts, scale
+    source), and a plate whose earlier backfill used another rule is refused
+    unless ``allow_rule_mix``.
+
+    :param project: the live store project (``measurements``) or its folder.
+    :param backup: the pre-refill backup store (or a folder of its files at
+        their store paths); needed for ``mode='restore'``.
+    :param wells: the wells to recover, e.g. ``['A1', 'A2']``.
+    :param plate: the plate, when the store holds more than one.
+    :param mode: ``'restore'`` or ``'recompute'`` (see above).
+    :param apply: write; otherwise nothing is written (the dry run).
+    :param settings: the run settings; else the backup's, then the live
+        store's ``spacr_runs`` row of the well's nucleus part.
+    :param scale: an item 1207 ``ops_mitotic_scale_<well>.parquet``; checked
+        against the rule and recorded.
+    :param compare: the columns that must be equal for a cell to count as
+        unchanged; the call's inputs and :data:`RECOVER_MITOTIC_GEOMETRY` by default.
+    :param allow_rule_mix: let a plate hold backfills of different rules.
+    :returns: ``{"mode", "applied", "wells": {well: {...}}, "fill"}``; each
+        well has ``live_rows``, ``backup_rows``, ``restored``, ``computed``
+        (``added`` + ``changed``), ``mismatched`` with the columns that
+        differ most, ``restored_mitotic``, ``computed_mitotic``,
+        ``scale_check`` (the backup's own calls recomputed against its
+        scale: agree / disagree), ``rule``, ``settings_source``,
+        ``reference``.
+    :raises MitoticRecoveryError: for a missing input, an unsupported rule, or a
+        rule that would mix with an earlier backfill.
+    """
+    from . import store
+
+    if mode not in ("restore", "recompute"):
+        raise MitoticRecoveryError(f"mode must be restore or recompute, not {mode!r}")
+    if mode == "restore" and not backup:
+        raise MitoticRecoveryError("restore needs the pre-refill backup (--backup)")
+    project = store.locate(project)
+    report: Dict[str, Any] = {"mode": mode, "applied": False, "wells": {},
+                              "project": project, "backup": backup}
+    values: Dict[str, Any] = {}
+    rules = set()
+    for well in [str(w) for w in wells]:
+        live_paths = _recover_registered_parts(project, "nucleus", plate, well)
+        if not live_paths:
+            raise MitoticRecoveryError(f"{well}: the live store holds no nucleus part")
+        import pyarrow.parquet as pq
+
+        columns = pq.ParquetFile(live_paths[0]).schema_arrow.names
+        chosen, source = _recover_settings(project, backup or project, plate, well,
+                                   settings)
+        rule = _recover_rule(chosen, columns)
+        rules.add(rule["digest"])
+        checks = list(compare) if compare else list(dict.fromkeys(
+            [*rule["inputs"], *RECOVER_MITOTIC_GEOMETRY]))
+        wanted = list(dict.fromkeys(["object_key", "mitotic", "gene",
+                                     "sgRNA", *rule["inputs"], *checks]))
+        live = _recover_read(live_paths, wanted)
+        if live["object_key"].duplicated().any():
+            raise MitoticRecoveryError(f"{well}: the live object_key is not unique")
+        entry: Dict[str, Any] = {"live_rows": int(len(live)), "rule": rule,
+                                 "settings_source": source,
+                                 "live_null_before": int(live["mitotic"].isna().sum())}
+        found = _recover_scale_table(scale, rule)
+        if found:
+            entry["frozen_scale"] = found
+        calls = np.full(len(live), np.nan)
+        if mode == "recompute":
+            mask, label = _recover_reference(live)
+            calls = _recover_call(live, rule, mask)
+            entry.update(reference=f"live {label}", restored=0,
+                         computed=int(len(live)), added=0, changed=0,
+                         mismatched=0)
+        else:
+            back_paths = _recover_well_parts(backup, "nucleus", plate, well)
+            if not back_paths:
+                raise MitoticRecoveryError(f"{well}: the backup holds no nucleus part "
+                                    f"under {backup}/tables/nucleus")
+            back = _recover_read(back_paths, wanted)
+            entry["backup_rows"] = int(len(back))
+            entry["backup_mitotic"] = int((back["mitotic"] == 1).sum())
+            entry["backup_null"] = int(back["mitotic"].isna().sum())
+            if entry["backup_null"] == len(back):
+                raise MitoticRecoveryError(f"{well}: the backup's mitotic is all "
+                                    "null too; nothing to restore")
+            mask, label = _recover_reference(back)
+            entry["reference"] = f"backup {label}: {int(mask.sum())} cells"
+            again = _recover_call(back, rule, mask)
+            held = back["mitotic"].notna().to_numpy()
+            entry["scale_check"] = {
+                "agree": int((again[held] == back["mitotic"].to_numpy(float)[held]).sum()),
+                "disagree": int((again[held] != back["mitotic"].to_numpy(float)[held]).sum())}
+            index = back.set_index("object_key")
+            if not index.index.is_unique:
+                raise MitoticRecoveryError(f"{well}: the backup object_key is not unique")
+            where = index.index.get_indexer(live["object_key"])
+            matched = where >= 0
+            usable = [c for c in checks if c in live and c in back]
+            entry["compared_columns"] = usable
+            same = np.zeros(len(live), bool)
+            if matched.any():
+                left = live.loc[matched, usable].reset_index(drop=True)
+                right = back.iloc[where[matched]][usable].reset_index(drop=True)
+                same[matched] = _recover_equal(left, right)
+                differ = {}
+                for column in usable:
+                    one = ~_recover_equal(left[[column]], right[[column]])
+                    if one.any():
+                        differ[column] = int(one.sum())
+                entry["mismatch_columns"] = dict(sorted(
+                    differ.items(), key=lambda kv: -kv[1])[:8])
+            stored = np.full(len(live), np.nan)
+            stored[matched] = back["mitotic"].to_numpy(float)[where[matched]]
+            restore = matched & same & ~np.isnan(stored)
+            calls[restore] = stored[restore]
+            todo = ~restore
+            if todo.any():
+                frame = __import__("pandas").concat(
+                    [back[rule["inputs"]], live.loc[todo, rule["inputs"]]],
+                    ignore_index=True)
+                reference = np.r_[mask, np.zeros(int(todo.sum()), bool)]
+                calls[todo] = _recover_call(frame, rule, reference)[len(back):]
+            entry.update(restored=int(restore.sum()),
+                         computed=int(todo.sum()),
+                         added=int((~matched).sum()),
+                         changed=int((matched & ~same).sum()),
+                         mismatched=int((matched & ~same).sum()),
+                         restored_mitotic=int((calls[restore] == 1).sum()),
+                         computed_mitotic=int((calls[todo] == 1).sum()))
+        entry["mitotic_after"] = int((calls == 1).sum())
+        report["wells"][well] = entry
+        values[well] = (live["object_key"].to_numpy(np.int64), calls)
+    earlier = _recover_earlier(project, plate)
+    others = sorted({e["rule_digest"] for e in earlier} - rules)
+    report["earlier_backfills"] = earlier
+    if (len(rules) > 1 or others) and not allow_rule_mix:
+        report["refused"] = (f"the plate's backfills would mix rules "
+                             f"{sorted(rules | set(others))}; pass "
+                             "allow_rule_mix (--allow-rule-mix) to accept")
+    if not apply:
+        report["fill"] = _recover_fill(project, values, plate, dry_run=True)
+        return report
+    if report.get("refused"):
+        raise MitoticRecoveryError(report["refused"])
+    report["fill"] = _recover_fill(project, values, plate, dry_run=False)
+    _recover_record(project, plate, report)
+    report["applied"] = True
+    return report
+
+
+def _recover_fill(project: str, values, plate: Optional[str], *, dry_run: bool):
+    """:func:`spacr.store.fill_key_column` of ``mitotic`` over the wells' parts."""
+    from . import store
+
+    def values_of(part, keys):
+        """The recovered calls of the part's rows, by ``object_key``."""
+        import pandas as pd
+
+        if part["well"] not in values or (plate and part["plate"] != plate):
+            return np.full(len(keys), np.nan)
+        known, calls = values[part["well"]]
+        where = pd.Index(known).get_indexer(keys["object_key"].to_numpy(np.int64))
+        out = np.full(len(keys), np.nan)
+        out[where >= 0] = calls[where[where >= 0]]
+        return out
+
+    return store.fill_key_column(project, "mitotic", values_of,
+                                 tables=_RECOVER_TABLES, dry_run=dry_run,
+                                 wells=sorted(values), plate=plate)
+
+
+def _recover_record(project: str, plate: Optional[str], report: Mapping[str, Any]) -> None:
+    """One ``spacr_backfills`` row per recovered well: rule, digest, code, counts."""
+    from . import store
+
+    sha = store._code_sha()
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    with store._register_lock(project):
+        conn = store._connect(os.path.join(project, store.CATALOG))
+        try:
+            conn.execute(_RECOVER_BACKFILL_DDL)
+            for well, entry in report["wells"].items():
+                kept = {k: v for k, v in entry.items() if k != "rule"}
+                conn.execute(
+                    "INSERT INTO spacr_backfills VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [now, plate, well, "mitotic", report["mode"],
+                     json.dumps(entry["rule"], sort_keys=True),
+                     entry["rule"]["digest"], sha,
+                     json.dumps({**kept, "backup": report.get("backup")},
+                                default=str, sort_keys=True)])
+        finally:
+            conn.close()
+
+
+def recover_mitotic_lines(report: Mapping[str, Any]) -> List[str]:
+    """The text form of :func:`recover_mitotic`'s report, one line per well and part."""
+    verb = "restored" if report["applied"] else "would restore"
+    lines = []
+    for well, e in report["wells"].items():
+        lines.append(
+            f"{well}: {verb} {e.get('restored', 0)} calls "
+            f"({e.get('restored_mitotic', 0)} mitotic), computed "
+            f"{e.get('computed', 0)} ({e.get('added', 0)} added, "
+            f"{e.get('changed', 0)} changed; {e.get('computed_mitotic', 0)} "
+            f"mitotic) of {e['live_rows']} live rows; mismatched "
+            f"{e.get('mismatched', 0)} {e.get('mismatch_columns', {})}; "
+            f"scale check {e.get('scale_check')}; reference "
+            f"{e.get('reference')}; rule {e['rule']['method']} "
+            f"dna_z {e['rule']['dna_z']} ({e['rule']['digest']}, from "
+            f"{e['settings_source']})")
+    for p in report.get("fill", {}).get("parts", []):
+        lines.append(f"  {p['table']} {p['plate']}/{p['well']}: fill "
+                     f"{p['filled']} of {p['null_before']} null rows; "
+                     f"{p['null_after']} left null; {p['disagree']} disagree")
+    if report.get("refused"):
+        lines.append("REFUSED: " + report["refused"])
+    if not report["applied"]:
+        lines.append("dry run: nothing was written (--apply writes)")
+    return lines
+
+

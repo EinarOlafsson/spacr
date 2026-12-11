@@ -35,7 +35,17 @@ WHAT WAS BUILT (cc2fa239bd)
 OPEN (post-release, branch ws-mitnull)
   - Assessment of the all-null crop_index crop_key/object_key (plate A A1-A3, B2, B3) and
     ops_object_id (B1).
-  - recover-mitotic tool: dry run by default; recompute or restore unchanged cells from a backup;
-    records rule + code SHA in the store; refuses mixing rules within a plate.
+  - recover-mitotic tool: BUILT on ws-mitnull (ceb9806abd), landed with batch 1. ops_engine.recover_mitotic
+    and `spacr store recover-mitotic <store> --backup <pre-refill store> --wells A1,A2 [--plate P]
+    [--mode restore|recompute] [--settings JSON] [--scale ops_mitotic_scale_<well>.parquet]
+    [--allow-rule-mix] [--apply] [--json]`. Dry run by default; restore keeps unchanged cells'
+    backup calls and calls the rest on the backup well's scale; recompute calls every cell on the
+    live well. Writes only null `mitotic` rows through fill_key_column (now limited to the asked
+    wells and plate) and records a spacr_backfills row per well (rule, digest, code commit, counts,
+    scale source); refuses a rule mix within a plate unless --allow-rule-mix.
+    Tests: tests/test_recover_mitotic_1211.py.
+  - recover-mitotic still open: refuses the cell-cycle and classifier mitotic sources and the
+    analytic flat field (supported only by the stored-input rules); not yet run on the real
+    plate A A1/A2 backup (Home: dry run -> apply -> null gate + keyed diff).
   - Applying backfill-mitotic on plate A A1/A2, B and C: Einar approved recompute (via master,
     2026-12-10); Home runs it (dry run -> apply -> null gate + keyed diff).

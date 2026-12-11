@@ -2961,8 +2961,9 @@ def _refuse_nulled(project: str, replaced, staged, allow_nulled=()
 
 
 def fill_key_column(project, column: str, values_of, *,
-                    tables: Sequence[str], dry_run: bool = False
-                    ) -> Dict[str, Any]:
+                    tables: Sequence[str], dry_run: bool = False,
+                    wells: Sequence[str] = (),
+                    plate: Optional[str] = None) -> Dict[str, Any]:
     """Fill the null rows of one key column of registered parts; nothing else changes (item 1136).
 
     For each registered part of ``tables`` holding ``column``,
@@ -2990,6 +2991,9 @@ def fill_key_column(project, column: str, values_of, *,
         an array over those rows, NaN where unknown.
     :param tables: the tables to fill.
     :param dry_run: count only; write nothing.
+    :param wells: only the parts of these wells (item 1211); every well
+        when empty. A part of another well is neither read nor rewritten.
+    :param plate: only the parts of this plate; every plate when None.
     :returns: ``{"parts": [...], "filled", "still_null", "disagree",
         "registered"}``; each part entry has ``table``, ``plate``,
         ``well``, ``rows``, ``null_before``, ``filled``, ``null_after``
@@ -3026,7 +3030,9 @@ def fill_key_column(project, column: str, values_of, *,
                   ).fetchall()}
     finally:
         conn.close()
-    parts = [f for f in files if f[1] in names and f[5] == "parquet"]
+    parts = [f for f in files if f[1] in names and f[5] == "parquet"
+             and (not wells or str(f[3]) in {str(w) for w in wells})
+             and (plate is None or str(f[2]) == str(plate))]
     others = {(f[1], f[2], f[3]): f[0] for f in files if f[1] not in names}
     report: Dict[str, Any] = {"parts": [], "filled": 0, "still_null": 0,
                               "disagree": 0, "registered": None}

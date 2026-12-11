@@ -85,6 +85,39 @@ def build_parser() -> argparse.ArgumentParser:
                           help="the run's OPS database; <run folder>/measurements.db by default")
     backfill.add_argument("--json", action="store_true",
                           help="print one machine-readable JSON document")
+    recover = commands.add_parser(
+        "recover-mitotic",
+        help="put back the mitotic calls a rebuild nulled: restore unchanged "
+             "cells from a backup store, call the rest against the backup "
+             "well's scale (item 1211); a dry run unless --apply")
+    recover.add_argument("project", help="the live store project or its run folder")
+    recover.add_argument("--backup", default=None,
+                         help="the pre-refill backup store, or a folder of its "
+                              "files at their store paths (needed for --mode restore)")
+    recover.add_argument("--wells", required=True,
+                         help="the wells, comma separated, e.g. A1,A2")
+    recover.add_argument("--plate", default=None,
+                         help="the plate, when the store holds more than one")
+    recover.add_argument("--mode", choices=("restore", "recompute"),
+                         default="restore",
+                         help="restore (default): backup calls for unchanged "
+                              "cells, the backup scale for the rest; recompute: "
+                              "every cell against the live well")
+    recover.add_argument("--settings", default=None,
+                         help="a JSON file of the run settings; the backup's, "
+                              "then the live store's recorded ones by default")
+    recover.add_argument("--scale", default=None,
+                         help="an item 1207 ops_mitotic_scale_<well>.parquet, "
+                              "checked against the rule and recorded")
+    recover.add_argument("--allow-rule-mix", action="store_true",
+                         help="let the plate hold backfills of different rules")
+    how = recover.add_mutually_exclusive_group()
+    how.add_argument("--dry-run", action="store_true", default=True,
+                     help="report only; the default")
+    how.add_argument("--apply", action="store_true",
+                     help="fill the null mitotic rows and record the backfill")
+    recover.add_argument("--json", action="store_true",
+                         help="print one machine-readable JSON document")
     reown = commands.add_parser(
         "reown-fields",
         help="name the cross-field owners of a finished OPS run again from "
@@ -200,6 +233,19 @@ def _run_other(args) -> int:
 
                 result = backfill_mitotic(args.project, dry_run=args.dry_run,
                                           destination=args.run_folder, db=args.db)
+            elif command == "recover-mitotic":
+                from .ops_engine import recover_mitotic
+
+                given = None
+                if args.settings:
+                    with open(args.settings, encoding="utf-8") as handle:
+                        given = json.load(handle)
+                result = recover_mitotic(
+                    args.project, args.backup,
+                    wells=[w.strip() for w in args.wells.split(",") if w.strip()],
+                    plate=args.plate, mode=args.mode, apply=args.apply,
+                    settings=given, scale=args.scale,
+                    allow_rule_mix=args.allow_rule_mix)
             elif command == "repair-inf":
                 from .store_inf_repair import repair_inf
 
@@ -254,6 +300,11 @@ def _run_other(args) -> int:
         lines.append(f"{verb} {result['filled']} rows; {result['still_null']} "
                      f"still null; nothing else changed")
         return _emit(args, result, lines)
+    if command == "recover-mitotic":
+        from .ops_engine import recover_mitotic_lines
+
+        _emit(args, result, recover_mitotic_lines(result))
+        return 1 if result.get("refused") else 0
     if command == "reown-fields":
         verb = "would change" if result["dry_run"] else "changed"
         lines = []
