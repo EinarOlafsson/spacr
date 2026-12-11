@@ -376,3 +376,34 @@ PLATES A/B/C  stay on frozen f914cb63a6 and get (c) afterwards, one pass per pla
   test_store_repair_inf_written_dtype_1201f.py: source rule per part (narrowest, FROM type,
   copy only when narrower, cap, registry and unmeasured columns left out); its widened column
   is chosen among the measured columns.
+
+1201h  A SECOND ACQUISITION IS MEASURED AT ITS STORED SHIFT (P1, built 2026-12-11 on branch
+  ws-1201h; not pushed; to Home as a format-patch, lands after the 1.6.0.0 release)
+  Found on Home (plate B, LaC024B/A2 field 601, label 463): remeasure_fields read the stored
+  cross-acquisition shift only `if "_ph_secondary_by_site" in has and os.path.isfile(db)`
+  (store_inf_repair.py:759-761 at 859194b374), db = ports.run_db_path(run). In a store-backed
+  run that path is a pointer that need not exist (ports.py:544-555), so secondary = {}: AF750
+  was read unshifted AND _measure_options got secondary=False (the options of a plate of one
+  acquisition). Plate B: 207/900 cytoplasm and 206/956 nucleus columns differed; with the
+  stored shift (A2/601: dy 56, dx 24, secondary_fallback 1) only the 5/4 DAPI inf columns
+  being repaired differ (cytoplasm_af750_mean_intensity stored 733.5, shifted 733.59,
+  unshifted 1799.8). Plate A has one acquisition, which is why it passed. The old engine (f914)
+  itself resolves the pointer to the store (_read_rows), so only the gate was wrong.
+  Fix: the calling process reads the stored secondary_dy/secondary_dx of every field through the
+  store (store_inf_repair._stored_secondary_shifts -> ops_store._read_rows, which resolves the
+  pointer) and passes them in the job (`secondary`). In the measuring process, when
+  _ph_secondary(settings) of the commit is set, the field is measured with its stored shift
+  (_secondary_by_site, the shape ops_engine._ph_secondary_by_site returns); a field without a
+  finite stored shift is LEFT (.left.json: "site <n> of <plate>/<well> has no stored
+  secondary shift ..."), never measured at (0, 0); when _ph_secondary_by_site of the
+  commit itself reads a different shift, the field is left with both named. The
+  options and shift each field was measured with go to <out>/options.json and
+  <out>/secondary.json. Whole-field-or-nothing (1201e/f/g) unchanged.
+  Tests: tests/test_store_repair_inf_secondary_shift_1201h.py: a two-acquisition run
+  (DAPI-GFP-A594 + A594-AF750, register_on A594, phase_correlation, AF750 moved by (5, -4)),
+  no measurements.db in the run folder, stored secondary_dy/dx/fallback; the dry run
+  reproduces every non-inf value, the measure options (secondary) equal the run's
+  part_options.json, secondary.json holds the stored shift; the repair puts back the run's
+  values exactly; a site whose stored dy is NaN is left with "no stored secondary shift";
+  the store reader equals ops_engine._ph_secondary_by_site for finite shifts. All four fail
+  on 859194b374 (the dry run: 21 of 123 columns differ, first cell_af750_centroid_weighted-0).

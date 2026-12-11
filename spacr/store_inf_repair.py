@@ -643,6 +643,89 @@ def _left(target: str, why: str) -> None:
         json.dump({"why": why}, handle)
 
 
+def _stored_secondary_shifts(run_folder: str, plate: str,
+                             wells: Sequence[str]) -> Dict[str, Dict[int, Optional[Tuple[int, int]]]]:
+    """The second-acquisition shift each field of ``wells`` was stored with, read through the store.
+
+    The ``ops_phenotype`` rows of the run hold ``secondary_dy`` and
+    ``secondary_dx`` (item 871), the whole-pixel shift every reader of a
+    field of a two-acquisition plate applies to the second acquisition.
+    They are read with :func:`spacr.ops_store._read_rows`, which resolves
+    the ``measurements.db`` pointer of the run to its store (or the
+    SQLite file of an older run); the pointer itself need not exist (item 1201h).
+
+    :param run_folder: the run folder the store belongs to.
+    :param plate: the plate name.
+    :param wells: the wells wanted.
+    :returns: ``{well: {site: (dy, dx) or None}}``: None for a field whose
+        stored shift is missing or not a finite number. A well without
+        ``ops_phenotype`` rows, or rows without the shift columns, is
+        absent.
+    """
+    from .ops_store import _read_rows
+    from .ports import run_db_path
+
+    found: Dict[str, Dict[int, Optional[Tuple[int, int]]]] = {}
+    for well in wells:
+        rows = _read_rows(run_db_path(run_folder), "ops_phenotype",
+                          str(plate), [str(well)])
+        if rows is None or rows.empty or "site" not in rows.columns:
+            continue
+        found[str(well)] = _shifts_of(rows)
+    return found
+
+
+def _shifts_of(rows) -> Dict[int, Optional[Tuple[int, int]]]:
+    """``{site: (dy, dx) or None}`` of the ``ops_phenotype`` rows of one well (:func:`_stored_secondary_shifts`)."""
+    found: Dict[int, Optional[Tuple[int, int]]] = {}
+    for record in rows.to_dict("records"):
+        shift = []
+        for name in ("secondary_dy", "secondary_dx"):
+            value = record.get(name)
+            try:
+                value = float(value)
+            except (TypeError, ValueError):
+                value = float("nan")
+            shift.append(value)
+        found[int(record["site"])] = (
+            (int(shift[0]), int(shift[1]))
+            if all(np.isfinite(v) for v in shift) else None)
+    return found
+
+
+def _secondary_by_site(spec: Optional[Mapping[str, Any]],
+                       shifts: Mapping[Any, Any]) -> Dict[int, Dict[str, Any]]:
+    """``site -> secondary`` of one well, the shape ``ops_engine._ph_secondary_by_site`` returns, from stored shifts.
+
+    :param spec: ``ops_engine._ph_secondary(settings)`` of the commit; None
+        for a plate of one acquisition.
+    :param shifts: ``{site: (dy, dx) or None}`` of
+        :func:`_stored_secondary_shifts` (site keys may be JSON text).
+    :returns: ``{site: {"channels", "dy", "dx"}}`` for every site with a
+        finite stored shift; empty when ``spec`` is None. A site without
+        one is absent: it is not measured at (0, 0), as the engine's
+        reader would.
+    """
+    if not spec:
+        return {}
+    return {int(site): {"channels": list(spec["channels"]),
+                        "dy": int(shift[0]), "dx": int(shift[1])}
+            for site, shift in shifts.items() if shift is not None}
+
+
+def _record_field(path: str, key: str, value: Any) -> None:
+    """Add ``key: value`` to the JSON record at ``path``, keeping earlier keys."""
+    found: Dict[str, Any] = {}
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as handle:
+            found = json.load(handle)
+    found[key] = value
+    temporary = f"{path}.tmp-{os.getpid()}"
+    with open(temporary, "w", encoding="utf-8") as handle:
+        json.dump(found, handle, indent=1, sort_keys=True, default=str)
+    os.replace(temporary, path)
+
+
 def _writer_dtypes(spacr_dir: str, columns: Sequence[str]) -> Tuple[Dict[str, str], str]:
     """The float type the commit's store writer started each column at: its dtype map, read in the measuring process.
 
@@ -700,14 +783,27 @@ def remeasure_fields(job_path: str) -> None:
     table is already written is skipped, so a job interrupted part way
     goes on where it stopped. Measured on the CPU.
 
+    A plate of two acquisitions (``_ph_secondary(settings)`` of the commit
+    is set) is measured with the STORED shift of each field, read through the
+    store in the calling process; whether the ``db`` pointer exists as a
+    file plays no part (item 1201h). A field whose stored shift is missing
+    or not finite is left, with ``no stored secondary shift`` and its site
+    named; it is never measured at (0, 0). When ``_ph_secondary_by_site`` of the
+    commit itself reads a different shift for the field, the
+    field is left too, with both shifts named.
+
     :param job_path: a JSON file: ``run_folder``, ``db`` (the run's
         :func:`spacr.ports.run_db_path`), ``plate_store``
         (:func:`spacr.ops_field_store.plate_store_path`), ``settings``,
-        ``out`` and ``fields``, each ``{"plate", "well", "site", "labels",
-        "rescued"}``. Each field's rows of those labels go to
+        ``out``, ``secondary`` (``{"<plate>/<well>": {site: [dy, dx] or
+        null}}``, :func:`_stored_secondary_shifts`) and ``fields``, each
+        ``{"plate", "well", "site", "labels", "rescued"}``. Each field's
+        rows of those labels go to
         ``<out>/<plate>/<well>/<site|rescue>-<n>.parquet``; ``spacr``'s
         location and the helpers the commit lacks go to
-        ``<out>/code.json``.
+        ``<out>/code.json``; the measure options and the second-acquisition
+        shift each field was measured with go to ``<out>/options.json`` and
+        ``<out>/secondary.json`` (keyed ``<plate>/<well>/<site|rescue>-<n>``).
     :raises SystemExit: when the commit has no ``_ph_channels`` or
         ``_ph_measure_table``, so it cannot measure a phenotype field.
     """
@@ -756,11 +852,33 @@ def remeasure_fields(job_path: str) -> None:
             _left(target, f"its rescue masks {mask_path} are not there")
             continue
         files = _tile_files(engine, settings, destination, well)
-        secondary = (engine._ph_secondary_by_site(db, plate, well, settings)
-                     if "_ph_secondary_by_site" in has and os.path.isfile(db)
-                     else {})
+        spec = engine._ph_secondary(settings) if "_ph_secondary" in has else None
+        secondary: Dict[int, Any] = {}
+        if spec:
+            stored = (job.get("secondary") or {}).get(f"{plate}/{well}") or {}
+            secondary = _secondary_by_site(spec, stored)
+            if not rescued and site not in secondary:
+                _left(target, f"site {site} of {plate}/{well} has no stored "
+                              "secondary shift (secondary_dy and secondary_dx "
+                              "of its ops_phenotype row are missing or not "
+                              "finite), so its second acquisition "
+                              f"{', '.join(spec['channels'])} cannot be placed")
+                continue
+            if "_ph_secondary_by_site" in has:
+                theirs = engine._ph_secondary_by_site(db, plate, well, settings)
+                if (theirs and not rescued
+                        and theirs.get(site) != secondary.get(site)):
+                    _left(target, f"site {site} of {plate}/{well}: the "
+                                  "commit reads the secondary shift "
+                                  f"{theirs.get(site)}, the store holds "
+                                  f"{secondary.get(site)}")
+                    continue
         options = _measure_options(engine, settings, bool(secondary))
         options["measure_gpu"] = False
+        name = f"{plate}/{well}/{'rescue' if rescued else 'site'}-{site}"
+        _record_field(os.path.join(out, "options.json"), name, options)
+        _record_field(os.path.join(out, "secondary.json"), name,
+                      None if rescued else secondary.get(site))
         flat_folder = (engine._ph_flat_folder(settings, destination)
                        if "_ph_flatfield_mode" in has
                        and engine._ph_flatfield_mode(settings) == "exact"
@@ -836,7 +954,16 @@ def _measure(fields, runs, found, code: str, work: str, run_folder: str,
     from .ops_field_store import plate_store_path
     from .ports import run_db_path
 
+    secondary: Dict[str, Any] = {}
+    for plate in sorted({str(p) for p, _w, _s, _r in fields}):
+        wells = sorted({str(w) for p, w, _s, _r in fields if str(p) == plate})
+        for well, shifts in _stored_secondary_shifts(run_folder, plate,
+                                                     wells).items():
+            secondary[f"{plate}/{well}"] = {
+                str(site): (list(shift) if shift is not None else None)
+                for site, shift in sorted(shifts.items())}
     job = {"run_folder": run_folder, "db": run_db_path(run_folder),
+           "secondary": secondary,
            "plate_store": plate_store_path(run_folder),
            "settings": settings, "out": out,
            "columns": sorted(columns),
