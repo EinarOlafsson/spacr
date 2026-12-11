@@ -10400,6 +10400,31 @@ def _ph_merge_owned_columns(columns) -> Tuple[str, ...]:
                  or str(c).startswith(("refined_", "align_")))
 
 
+def _ph_merge_without_placement(placed: pd.DataFrame) -> pd.DataFrame:
+    """The well's ``ops_phenotype`` rows with the merge-owned columns cleared (item 1213).
+
+    A merge that places no field solves no transform, so ``refined``,
+    ``refined_*`` and ``align_*`` of an earlier merge describe a route that
+    no longer stands. ``refined`` becomes 0, which makes readers use the
+    stored seed (:func:`_ph_field_record_transform`), and the other
+    merge-owned columns become null.
+
+    :param placed: the well's ``ops_phenotype`` rows.
+    :returns: a copy with the merge-owned columns cleared.
+    """
+    import pandas as pd
+
+    cleared = placed.copy()
+    for name in _ph_merge_owned_columns(cleared.columns):
+        if name == "refined":
+            cleared[name] = np.zeros(len(cleared), dtype="float64")
+        elif pd.api.types.is_numeric_dtype(cleared[name]):
+            cleared[name] = cleared[name].astype("float64") * np.nan
+        else:
+            cleared[name] = None
+    return cleared
+
+
 def _ph_merge_nulled(placed, written, owned) -> List[str]:
     """Merge-owned columns that held values before this merge and none after (item 1211).
 
@@ -10769,7 +10794,20 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
         _replace_well_rows(db, "ops_phenotype", refined_frame, plate, well,
                            allow_nulled=owned)
     else:
-        nulled = []
+        cleared = _ph_merge_without_placement(placed)
+        owned = _ph_merge_owned_columns(cleared.columns)
+        nulled = _ph_merge_nulled(placed, cleared, owned)
+        reset = ("refined" in placed.columns
+                 and bool((placed["refined"].fillna(0) != 0).any()))
+        if nulled or reset:
+            LOG.info("OPS merge %s/%s: the route (%s) placed no field; %s "
+                     "held values from an earlier merge and are written "
+                     "null, refined set to 0 (item 1213)", plate, well,
+                     routed["row"]["strategy_used"] if routed is not None
+                     else "current",
+                     ", ".join(nulled + (["refined"] if reset else [])))
+            _replace_well_rows(db, "ops_phenotype", cleared, plate, well,
+                               allow_nulled=owned)
     report = {
         "cells": int(len(cells)), "merged": int(len(frame)),
         "match_rate": round(len(frame) / max(1, len(cells)), 4),

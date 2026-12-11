@@ -1,0 +1,23 @@
+================================================================================
+A MERGE THAT PLACES NO FIELD CLEARS THE EARLIER MERGE PLACEMENT
+================================================================================
+
+Lifecycle: built, not landed
+Status:    built on branch ws-1213 (base c200827792); not pushed.
+Requested: 2026-12-11 (P2 correctness bug), follow-up to item 1211.
+Owner:     WS "spacr work"
+
+WHAT HAPPENED
+  - _ph_merge wrote ops_phenotype only when at least one field was placed. A merge on a
+    route that placed no field (tile, stitch or auto) left refined, refined_* and align_* of an
+    earlier merge in the table. ome_zarr_registration and _ph_field_record_transform read
+    refined_* whenever refined == 1, so the well showed a placement no merge had solved last.
+
+WHAT WAS BUILT
+  - _ph_merge_without_placement: a copy of the well rows with refined = 0 and every other
+    merge-owned column (refined_*, align_*) null.
+  - _ph_merge writes it through allow_nulled (_ph_merge_owned_columns), logs INFO naming the
+    columns, and records them under refined_nulled in the merge report, as for item 1211.
+  - A well with no earlier merge values is not rewritten. Readers use the stored seed.
+  - Tests: tests/test_ops_merge_strategy_962.py (no-placement clearing with the
+    ome_zarr_registration metadata; a normal re-merge reports nothing cleared).

@@ -401,3 +401,57 @@ def test_an_unaligned_placement_may_null_the_alignment_residuals(tmp_path):
         db, "ops_phenotype", seeded, PLATE, WELL,
         allow_nulled=ops_engine._PH_UNALIGNED_RESIDUALS)
     assert read_table(db, "ops_phenotype")["raster_residual_px"].isna().all()
+
+
+def _unplaced(monkeypatch):
+    """Make the route place no field, as a well whose fields all fail to place."""
+    real = ops_engine._merge_route
+
+    def route(*args, **kwargs):
+        routed = real(*args, **kwargs)
+        routed["transforms"] = {}
+        return routed
+
+    monkeypatch.setattr(ops_engine, "_merge_route", route)
+
+
+def test_a_merge_that_places_no_field_clears_the_earlier_refined_columns(
+        tmp_path, monkeypatch, caplog):
+    """Item 1213: a well whose latest merge placed nothing keeps no stale placement."""
+    from spacr.ome_zarr_registration import registration_metadata
+
+    db, _truth_pairs = _well(tmp_path)
+    _merge(db, tmp_path, ops_merge_strategy="tile")
+    before = read_table(db, "ops_phenotype")
+    assert (before["refined"] == 1).any()
+    assert before["refined_scale"].notna().all()
+    _unplaced(monkeypatch)
+    with caplog.at_level("INFO"):
+        report, _links = _merge(db, tmp_path, ops_merge_strategy="tile")
+    after = read_table(db, "ops_phenotype")
+    owned = [c for c in after.columns if c.startswith(("refined_", "align_"))]
+    assert owned and after[owned].isna().all().all()
+    assert (after["refined"] == 0).all()
+    assert set(report["refined_nulled"]) == {
+        c for c in owned if before[c].notna().any()}
+    assert "refined_scale" in report["refined_nulled"]
+    assert report["fields_refined"] == 0
+    assert "placed no field" in caplog.text
+    record = after.iloc[0].to_dict()
+    seed = {k: record[k] for k in ("scale", "rotation_deg", "offset_y",
+                                   "offset_x")}
+    stale = before.iloc[0].to_dict()
+    assert registration_metadata(record, axes=("y", "x")) == \
+        registration_metadata(seed, axes=("y", "x"))
+    assert registration_metadata(stale, axes=("y", "x")) != \
+        registration_metadata(seed, axes=("y", "x"))
+
+
+def test_a_normal_remerge_after_a_placed_merge_reports_no_clearing(tmp_path):
+    db, _truth_pairs = _well(tmp_path)
+    _merge(db, tmp_path, ops_merge_strategy="tile")
+    report, _links = _merge(db, tmp_path, ops_merge_strategy="tile")
+    after = read_table(db, "ops_phenotype")
+    assert "refined_nulled" not in report
+    assert (after["refined"] == 1).any()
+    assert after["refined_scale"].notna().all()
