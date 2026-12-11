@@ -28,7 +28,7 @@ tifffile = pytest.importorskip("tifffile")
 
 from spacr import ops_engine
 from spacr.ops_store import read_table
-from tests.conftest import check_cellpose_eval_call
+from tests.conftest import MISSING_CHANNEL_AXIS, check_cellpose_eval_call
 from tests.test_ops_phenotype_run_v2 import SETTINGS, _placed, _ThresholdModel
 
 SIZE = 160
@@ -37,7 +37,7 @@ SIZE = 160
 class _BodyModel(_ThresholdModel):
     """Cells are the bright regions of the cell channel (the first channel of the cell stack, AF750 here)."""
 
-    def eval(self, image, channel_axis=None, **kwargs):
+    def eval(self, image, channel_axis=MISSING_CHANNEL_AXIS, **kwargs):
         """Label the cell channel above half its maximum, so a misregistered AF750 plane moves the cells."""
         from scipy import ndimage
 

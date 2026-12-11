@@ -13172,8 +13172,8 @@ def _ph_qc_summary(registered: int, residual: np.ndarray) -> Dict[str, Any]:
         ``'none'``, or ``'none (all fields accepted, n < 6)'`` for a pair whose
         every field is accepted on its own NCC with fewer than
         :data:`_PH_SECONDARY_MIN_FIT_FIELDS` fields, which passes: each field
-        keeps its own translation and no linear part is applied (maintainer
-        decision 2026-12-11). With a rejected field and fewer accepted fields
+        keeps its own translation and no linear part is applied. With a
+        rejected field and fewer accepted fields
         than that, there is no model to give it a transform, and the pair fails.
     """
     residual = np.asarray(residual, float)
