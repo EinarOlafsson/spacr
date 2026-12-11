@@ -227,6 +227,12 @@ jobs:
         if: hashFiles('docs/translation_reviews_revision.json') != ''
         run: python tools/bootstrap_translation_reviews.py fetch
 
+      - name: Cache pinned documentation media (Hugging Face)
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/huggingface
+          key: hf-docs-media-${{ hashFiles('docs/media_revision.json') }}
+
       - name: Assemble pinned API catalogs before pytest
         env:
           CUDA_VISIBLE_DEVICES: ""
@@ -472,6 +478,12 @@ jobs:
       - name: Restore pinned translation review inputs
         if: hashFiles('docs/translation_reviews_revision.json') != ''
         run: python tools/bootstrap_translation_reviews.py fetch
+
+      - name: Cache pinned documentation media (Hugging Face)
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/huggingface
+          key: hf-docs-media-${{ hashFiles('docs/media_revision.json') }}
 
       - name: Assemble pinned API catalogs before pytest
         env:
@@ -968,6 +980,12 @@ jobs:
       - name: Restore pinned translation review inputs
         if: hashFiles('docs/translation_reviews_revision.json') != ''
         run: python tools/bootstrap_translation_reviews.py fetch
+
+      - name: Cache pinned documentation media (Hugging Face)
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/huggingface
+          key: hf-docs-media-${{ hashFiles('docs/media_revision.json') }}
 
       - name: Assemble pinned API catalogs before pytest
         env:
