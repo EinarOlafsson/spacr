@@ -13900,6 +13900,7 @@ def _ph_site_pairs(files: Mapping[str, str], inventory: Mapping[str, Any],
     cache: Dict[Tuple[str, str], np.ndarray] = {}
 
     def plane(token, name):
+        """The max-projected plane ``name`` of file ``token``, read once per field; None when the file cannot be read."""
         key = (token, name)
         if key not in cache:
             found = _ph_read_field({token: files[token]}, (name,), unreadable)
@@ -13909,6 +13910,7 @@ def _ph_site_pairs(files: Mapping[str, str], inventory: Mapping[str, Any],
         return cache[key]
 
     def prepared(token, name, method):
+        """:func:`plane`, band-passed (:func:`_ph_bandpass`) for ``method`` ``'bandpass'``; read once per field."""
         key = (token, name, method)
         if key not in cache:
             raw = plane(token, name)

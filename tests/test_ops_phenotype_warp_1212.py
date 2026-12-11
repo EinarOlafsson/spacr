@@ -197,7 +197,7 @@ def test_the_reader_returns_the_old_form_for_old_stamps(tmp_path, registration_t
                      1: {"channels": ["AF750"], "dy": 0, "dx": 5}}
     assert ops_engine._ph_secondary_by_site(db, PLATE, "A1", old) == reads
     assert ops_engine._ph_reads_warp(reads, old) is None
-    assert ops_engine._ph_field_reads(db, PLATE, "A1", {}) == {}
+    assert ops_engine._ph_field_reads(db, PLATE, "A1", {"ops_ph_register_files": "none"}) == {}
 
 
 def test_the_reader_returns_the_table_transforms_for_new_stamps(tmp_path, registration_table):
