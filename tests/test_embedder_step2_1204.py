@@ -209,10 +209,11 @@ def test_embed_project_embeds_every_crop_in_crop_index_order_and_resumes(tmp_pat
     assert opened["keys"].label.tolist() == [str(r["object_label"]) for r in rows]
     assert set(opened["keys"].site) == {"1"}
     stored = np.vstack([b for _s, b in opened["blocks"](100)])
-    crop = read_crops(project, rows[:1])[0][0]
+    crop, mask = read_crops(project, rows[:1])[0]
     scale = record["channel_scale"]
-    frame = max(r["height"] for r in rows) * max(r["width"] for r in rows)
-    assert np.isclose(stored[0, 0], np.clip(crop[0] / scale[0], 0, 1).sum() / frame, rtol=1e-4)
+    seen = E.prepare_crop(crop, mask, E.default_input_policy(choice)).pixels
+    assert record["input_policy"]["mode"] == "resize_square" and seen.shape[:2] == (224, 224)
+    assert np.isclose(stored[0, 0], np.clip(seen[..., 0] / scale[0], 0, 1).mean(), rtol=1e-4)
     again = E.embed_project(project, choice, store=store, encoder=_encoder)
     assert again["embedded_wells"] == [] and again["skipped_wells"] == ["P1/B03", "P1/B04"]
     one = E.embed_project(project, choice, store=store, encoder=_encoder, wells=["B04"], resume=False)
@@ -221,7 +222,7 @@ def test_embed_project_embeds_every_crop_in_crop_index_order_and_resumes(tmp_pat
         E.embed_project(project, E.EmbedderChoice("dinov3", channels=(0, 1)), store=store,
                         encoder=_encoder, resume=False)
     resized = E.embed_project(project, choice, store=tmp_path / "store2", encoder=_encoder,
-                              crop_size=(16, 16), plates=["P1"])
+                              input_policy=E.InputPolicy("pad_square", size=16), plates=["P1"])
     assert resized["rows_written"] == 6
     with pytest.raises(E.EmbedderError, match="no committed nucleus crops"):
         E.embed_project(project, choice, store=store, encoder=_encoder, object_type="nucleus")

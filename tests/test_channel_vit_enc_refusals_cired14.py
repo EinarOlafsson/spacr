@@ -167,7 +167,7 @@ def test_transform_sources_are_refused_when_unusable(tmp_path, encoder_state):
     ({"std": [0.2, 0.0, 0.3, 0.2]}, "std .* must be positive"),
     ({"size": 24}, "without interpolation and antialias"),
     ({"size": 24, "interpolation": "lanczos", "antialias": False}, "'lanczos' is not one of"),
-    ({"size": 24, "interpolation": "nearest", "antialias": True},
+    ({"size": 24, "interpolation": "area", "antialias": True},
      "antialias applies only to bilinear and bicubic"),
     ({"size": 24, "interpolation": "bilinear", "antialias": "sometimes"},
      "antialias = 'sometimes' is not a valid value"),

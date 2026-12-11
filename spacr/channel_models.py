@@ -554,8 +554,103 @@ class SpacrChannelViT(nn.Module):
         self.eval_channel_subset: Optional[list] = None
         self.head = nn.Sequential(nn.Dropout(head_dropout), nn.Linear(2 * dim, num_classes)) if num_classes else None
         self.last_channel_weights = None
+        self._grid_pos_cache: Dict[Any, torch.Tensor] = {}
 
     _select = SpacrChannelCNN._select
+
+    def grid_pos(self, gh: int, gw: int, device=None, dtype=None) -> torch.Tensor:
+        """The position embedding of a ``gh`` x ``gw`` patch grid (item 1204 step 3).
+
+        The model's ``n_side`` x ``n_side`` table, resampled bicubically (``align_corners=False``)
+        to the grid of one crop, so a crop of any size keeps the trained positions spread over its
+        own grid. The trained grid itself is returned unchanged. Cached per grid shape, device and
+        dtype; the cache holds no weights and is never saved.
+
+        :param gh: patch rows.
+        :param gw: patch columns.
+        :returns: ``(gh * gw, dim)``, rows in row-major grid order.
+        """
+        gh, gw = int(gh), int(gw)
+        if gh < 1 or gw < 1:
+            raise ValueError(f"a patch grid needs at least one row and column, not {gh} x {gw}")
+        device = self.pos.device if device is None else torch.device(device)
+        dtype = self.pos.dtype if dtype is None else dtype
+        cache = self.__dict__.setdefault("_grid_pos_cache", {})
+        key = (gh, gw, str(device), str(dtype))
+        found = cache.get(key)
+        if found is None:
+            table = self.pos
+            if (gh, gw) != (self.n_side, self.n_side):
+                grid = table.reshape(1, self.n_side, self.n_side, self.dim).permute(0, 3, 1, 2)
+                grid = F.interpolate(grid.float(), size=(gh, gw), mode="bicubic", align_corners=False)
+                table = grid.permute(0, 2, 3, 1).reshape(gh * gw, self.dim)
+            found = cache[key] = table.to(device=device, dtype=dtype)
+        return found
+
+    def forward_grid(self, x, grids, stains: Optional[Sequence[str]] = None, token_mask=None):
+        """Embed crops of different sizes in one batch, each on its own patch grid (item 1204 step 3).
+
+        Crop ``b`` fills the top-left ``grids[b][0] * patch`` x ``grids[b][1] * patch`` pixels of
+        ``x``; the rest of ``x`` is batch padding. Each crop's patch tokens get the position table
+        resampled to its own grid (:meth:`grid_pos`), never a resize of the pixels. Batch-padding
+        tokens (and, with ``token_mask``, a crop's own masked-out patches) are excluded from every
+        attention by a key-padding mask and from the pooled vector, so a crop's embedding does
+        not depend on the crops it shares the batch with. A crop of exactly ``img`` x ``img``
+        alone gives what :meth:`forward` gives.
+
+        :param x: ``(B, C, H, W)`` normalised pixels; ``H`` and ``W`` multiples of ``patch``.
+        :param grids: ``B`` pairs ``(gh, gw)``, each crop's own patch grid.
+        :param stains: stain names of the channels; None uses the model's.
+        :param token_mask: optional ``(B, H / patch, W / patch)`` booleans, True for a patch the
+            crop keeps; a crop left with no patch keeps its whole grid.
+        :returns: the ``(B, 2 * dim)`` embedding: CLS (the channel mean with
+            ``bag_of_channels``) and the channel attention pool of the per-channel means over
+            each crop's real tokens.
+        """
+        stains = list(stains or self.stains)
+        if len(stains) != x.shape[1]:
+            raise ValueError(f"{len(stains)} stain names for {x.shape[1]} channels")
+        x, stains = self._select(x, stains)
+        B, C, H, W = x.shape
+        p = self.patch
+        if H % p or W % p:
+            raise ValueError(f"the batch is {H} x {W} pixels, not a multiple of the patch {p}")
+        grids = [(int(g[0]), int(g[1])) for g in (grids.tolist() if hasattr(grids, "tolist") else grids)]
+        if len(grids) != B:
+            raise ValueError(f"{len(grids)} grids for {B} crops")
+        GH, GW = H // p, W // p
+        if any(gh < 1 or gw < 1 or gh > GH or gw > GW for gh, gw in grids):
+            raise ValueError(f"a grid in {grids} does not fit the {GH} x {GW} batch grid")
+        t = self.patch_embed(x.reshape(B * C, 1, H, W)).reshape(B, C, self.dim, GH, GW)
+        t = t.permute(0, 1, 3, 4, 2)
+        n_max = max(gh * gw for gh, gw in grids)
+        stain = self.stain_embed(stain_ids(stains).to(x.device)).to(t.dtype)
+        tokens = t.new_zeros(B, C, n_max, self.dim)
+        valid = torch.zeros(B, n_max, dtype=torch.bool, device=x.device)
+        for b, (gh, gw) in enumerate(grids):
+            n = gh * gw
+            tokens[b, :, :n] = (t[b, :, :gh, :gw].reshape(C, n, self.dim)
+                                + self.grid_pos(gh, gw, x.device, t.dtype)[None] + stain[:, None])
+            keep = None if token_mask is None else token_mask[b, :gh, :gw].reshape(n).to(x.device)
+            valid[b, :n] = True if keep is None or not bool(keep.any()) else keep
+        full = bool(valid.all())
+        if self.boc:
+            m = None if full else valid[:, None].expand(B, C, n_max).reshape(B * C, n_max)
+            z = self.encode(tokens.reshape(B * C, n_max, self.dim), m)[:, 0].reshape(B, C, self.dim)
+            pooled, a = self.ch_pool(z, None)
+            self.last_channel_weights = a.detach()
+            return torch.cat([z.mean(1), pooled], 1)
+        mask = None if full else valid[:, None].expand(B, C, n_max).reshape(B, C * n_max)
+        z = self.encode(tokens.reshape(B, C * n_max, self.dim), mask)
+        body = z[:, 1:].reshape(B, C, n_max, self.dim)
+        if full:
+            per_ch = body.mean(2)
+        else:
+            w = valid[:, None, :, None].to(body.dtype)
+            per_ch = (body * w).sum(2) / w.sum(2).clamp_min(1)
+        pooled, a = self.ch_pool(per_ch, None)
+        self.last_channel_weights = a.detach()
+        return torch.cat([z[:, 0], pooled], 1)
 
     def tokens(self, x, stains):
         """Per-channel patch tokens with position and stain embeddings.

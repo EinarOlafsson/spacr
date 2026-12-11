@@ -22,12 +22,24 @@ the licence, the variant, the recipe, the training scope and the spaCR
 commit. A rerun with another fingerprint or other weights is refused rather
 than mixed into the same table.
 
+Saved crops are each object's bounding box at its own size (schema 1163).
+They meet the network under one :class:`InputPolicy` (item 1204 step 3):
+spaCRem reads each crop at its own size on its own patch grid (``native``:
+padded up to a patch multiple, shrunk by area average only above
+``max_side``, position embeddings resampled to the grid, padded tokens
+masked), batched by :func:`token_batches` under a token budget; DINOv3,
+SubCell and Cell-DINO get their fixed square input by ``resize_square``
+(aspect kept, bilinear or area, never nearest-neighbour). The policy and
+its hash are recorded with every table, and a resume under another policy
+is refused.
+
 :func:`verify_embeddings` embeds crops with a choice and compares them row by
 row with a reference matrix (cosine and largest absolute difference);
 ``tools/verify_dinov3_embeddings.py`` is its command line.
 """
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import hashlib
 import json
@@ -57,7 +69,9 @@ __all__ = [
     "compare_embeddings", "agreement_report", "verify_embeddings",
     "EMBEDDER_SETTINGS", "EMBEDDER_OFF", "EMBEDDER_EVALUATE_SETTING", "EMBEDDER_PRECISIONS",
     "choice_from_settings", "embed_project", "S_PLUS_E_SCORER", "evaluate_s_plus_e",
-    "run_embedding_step",
+    "run_embedding_step", "InputPolicy", "INPUT_MODES", "INPUT_RESAMPLES", "INPUT_NORMALISATIONS",
+    "INPUT_MASK_USES", "SPACREM_MAX_SIDE", "DEFAULT_TOKEN_BUDGET", "PreparedCrop", "prepare_crop",
+    "token_batches", "collate_crops", "embed_prepared", "default_input_policy",
 ]
 
 LOG = logging.getLogger("spacr.embedder")
@@ -916,7 +930,8 @@ def provenance_record(choice: EmbedderChoice, result: EmbeddingResult, *,
                       recipe: str = "stock", scope: str = "plate",
                       members: Sequence[str] = (), training_run_id: Optional[str] = None,
                       incomplete_plates: Sequence[str] = (),
-                      loaded: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+                      loaded: Optional[Mapping[str, Any]] = None,
+                      input_policy: Any = None, context: Optional[bool] = None) -> Dict[str, Any]:
     """The record stored with an embedding table: how every vector in it was made.
 
     :param choice: the embedder choice.
@@ -928,6 +943,10 @@ def provenance_record(choice: EmbedderChoice, result: EmbeddingResult, *,
     :param training_run_id: the training run of a trained encoder.
     :param incomplete_plates: plates trained on before they were analysed.
     :param loaded: the loaded encoder's weights record, when there is one.
+    :param input_policy: the :class:`InputPolicy` the crops met the network
+        under; recorded as ``input_policy`` and ``input_policy_hash`` (None
+        when the caller embedded the crops itself).
+    :param context: whether the pixels around each object were kept.
     :returns: the record, JSON-serialisable.
     :raises spacr.embedder.EmbedderError: on an unknown recipe or scope.
     """
@@ -939,6 +958,7 @@ def provenance_record(choice: EmbedderChoice, result: EmbeddingResult, *,
     if scope not in SCOPES:
         raise EmbedderError(f"unknown scope {scope!r}; expected one of {', '.join(SCOPES)}")
     spec = result.spec
+    policy = InputPolicy.from_any(input_policy)
     record: Dict[str, Any] = {
         "item": 1204, "embedder": choice.name, "variant": choice.variant or (
             DINOV3_DEFAULT_VARIANT if choice.name == "dinov3" else
@@ -954,6 +974,9 @@ def provenance_record(choice: EmbedderChoice, result: EmbeddingResult, *,
         "recipe": recipe, "scope": scope, "members": [str(m) for m in members],
         "training_run_id": training_run_id,
         "incomplete_plates": [str(p) for p in incomplete_plates],
+        "input_policy": None if policy is None else policy.to_dict(),
+        "input_policy_hash": None if policy is None else policy.policy_hash,
+        "context": None if context is None else bool(context),
         "spacr_version": __version__, "spacr_commit": _git_hash(full=True),
         "written_at": datetime.datetime.now(datetime.timezone.utc).isoformat(
             timespec="seconds"),
@@ -988,14 +1011,17 @@ def read_embedding_record(project: Any, name: str) -> Optional[Dict[str, Any]]:
         return None
 
 
-_SAME_RUN = ("fingerprint", "weights_sha256", "recipe", "training_run_id", "dtype")
+_SAME_RUN = ("fingerprint", "weights_sha256", "recipe", "training_run_id", "dtype",
+             "input_policy_hash", "context")
 
 
 def write_embedding_table(project: Any, choice: EmbedderChoice, result: EmbeddingResult,
                           keys: Any, *, recipe: str = "stock", scope: str = "plate",
                           members: Sequence[str] = (), training_run_id: Optional[str] = None,
                           incomplete_plates: Sequence[str] = (),
-                          loaded: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+                          loaded: Optional[Mapping[str, Any]] = None, input_policy: Any = None,
+                          context: Optional[bool] = None,
+                          crop_geometries: Sequence[str] = ()) -> Dict[str, Any]:
     """Write embeddings as the store table ``embedding_<embedder>`` with their provenance.
 
     One part per well, keyed by the ``keys`` columns (``plate``, ``well`` and
@@ -1004,8 +1030,9 @@ def write_embedding_table(project: Any, choice: EmbedderChoice, result: Embeddin
     provenance record as its settings, and the record is also written to
     ``<store>/embeddings/embedding_<embedder>.json`` with the wells written
     so far. Writing a well again replaces it (a resume); a run whose
-    fingerprint, weights, recipe or training run differ from the table's is
-    refused, so a table never mixes vectors made two ways.
+    fingerprint, weights, recipe, training run, input policy or context
+    differ from the table's is refused, so a table never mixes vectors made
+    two ways.
 
     :param project: the project or store folder.
     :param choice: the embedder choice.
@@ -1017,6 +1044,10 @@ def write_embedding_table(project: Any, choice: EmbedderChoice, result: Embeddin
     :param training_run_id: the training run of a trained encoder.
     :param incomplete_plates: plates trained on before they were analysed.
     :param loaded: the loaded encoder's weights record, when there is one.
+    :param input_policy: the :class:`InputPolicy` of the crops, recorded.
+    :param context: whether the pixels around each object were kept.
+    :param crop_geometries: the crop-index ``geometry`` values of the rows,
+        recorded (with those of earlier wells) as ``crop_geometries``.
     :returns: the record, with ``table``, ``run_id``, ``rows`` and ``wells``.
     :raises spacr.embedder.EmbedderError: when the rows and keys differ in
         number, ``plate`` or ``well`` is missing, or the table already holds
@@ -1035,7 +1066,8 @@ def write_embedding_table(project: Any, choice: EmbedderChoice, result: Embeddin
         raise EmbedderError(f"the keys need the column(s) {', '.join(missing)}")
     record = provenance_record(choice, result, recipe=recipe, scope=scope, members=members,
                                training_run_id=training_run_id,
-                               incomplete_plates=incomplete_plates, loaded=loaded)
+                               incomplete_plates=incomplete_plates, loaded=loaded,
+                               input_policy=input_policy, context=context)
     table = embedding_table(choice.name)
     root = _store_root(project)
     earlier = read_embedding_record(root, choice.name)
@@ -1049,6 +1081,8 @@ def write_embedding_table(project: Any, choice: EmbedderChoice, result: Embeddin
     frame = pd.concat([keys, pd.DataFrame(values, columns=[
         f"emb_{i:04d}" for i in range(values.shape[1])])], axis=1)
     wells = set(earlier.get("wells", [])) if earlier else set()
+    record["crop_geometries"] = sorted(set(earlier.get("crop_geometries", []) if earlier else [])
+                                       | {str(g) for g in crop_geometries})
     for (plate, well), part in frame.groupby(["plate", "well"], sort=True):
         store.write_table(root, table, part.reset_index(drop=True), plate=str(plate),
                           well=str(well), run_id=run_id, sort_by=())
@@ -1221,54 +1255,413 @@ def choice_from_settings(settings: Mapping[str, Any]) -> Optional[EmbedderChoice
         device=str(settings["embedder_device"] or "").strip() or None)
 
 
-class _CropStack:
-    """Crop rows as one ``(n, height, width, channels)`` float32 stack, read on demand.
+#: How a crop meets the network: at its own size on its own patch grid (``native``), centred in
+#: a fixed square without resizing (``pad_square``), or scaled so its longer side fills a fixed
+#: square, keeping its aspect, then centred (``resize_square``).
+INPUT_MODES: Tuple[str, ...] = ("native", "pad_square", "resize_square")
 
-    Indexable by a slice or a sorted integer array, as
-    :func:`spacr.embeddings._estimate_channel_scale` reads it. Every crop is
-    read by :func:`spacr.crop_store.read_crops`, the one crop reader. Crops of
-    different sizes are resized to ``size`` when it is given; otherwise each
-    is placed in the middle of a zero frame as large as the largest crop, so
-    a pixel keeps its size.
+#: How a crop is resampled when it must change size. ``area``: area average when shrinking;
+#: ``bilinear``: bilinear, antialiased when shrinking. Enlarging is bilinear under both. No
+#: nearest-neighbour mode exists.
+INPUT_RESAMPLES: Tuple[str, ...] = ("area", "bilinear")
+
+#: The intensity normalisation: ``encoder`` is the encoder's own (the run's channel scale, or a
+#: spaCRem checkpoint's scales/clip/mean/std), recorded with the embedder's fingerprint.
+INPUT_NORMALISATIONS: Tuple[str, ...] = ("encoder",)
+
+#: What the object mask does at the input: nothing (``off``), a last extra input plane with the
+#: mask's coverage (``channel``), or patches without object pixels left out of attention and
+#: pooling (``token_mask``; a crop with no object pixel keeps its whole grid).
+INPUT_MASK_USES: Tuple[str, ...] = ("off", "channel", "token_mask")
+
+#: The longest side, in pixels, a crop keeps in spaCRem's default native policy; a larger crop
+#: is shrunk (area average) to it, keeping its aspect, and the size it had is recorded.
+SPACREM_MAX_SIDE = 256
+
+#: Padded tokens per native forward pass when the caller gives no budget: 64 crops of four
+#: stains on an 8 x 8 grid.
+DEFAULT_TOKEN_BUDGET = 16384
+
+#: The version of the input-policy record; a change of meaning changes it, and so the hash.
+INPUT_POLICY_VERSION = 1
+
+
+def _positive(name: str, value: Any) -> Optional[int]:
+    """``value`` as a positive int, None kept; a bool, a fraction or a value below 1 refused."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, np.integer, float)) or int(value) != value \
+            or int(value) < 1:
+        raise EmbedderError(f"InputPolicy.{name} must be a positive whole number, not {value!r}")
+    return int(value)
+
+
+@dataclass(frozen=True)
+class InputPolicy:
+    """How saved crops become network input: the ONE input policy of the embedder and trainer.
+
+    Saved crops are each object's bounding box at its own size (schema 1163). Any resize or pad
+    happens here, at the network input, and the policy is recorded with every embedding table
+    (``input_policy`` and its :attr:`policy_hash`); a resume under another policy is refused.
+
+    :param mode: one of :data:`INPUT_MODES`.
+    :param size: the square side for ``pad_square`` / ``resize_square``; None for ``native``.
+    :param max_side: ``native`` only: a crop whose longer side exceeds it is shrunk to it,
+        keeping its aspect (recorded per crop); None never shrinks.
+    :param patch: the patch side; a crop is padded (never resized) up to a multiple of it, and
+        its patch grid follows. None until resolved against the encoder
+        (:meth:`resolved`); the recorded policy always carries it for a ViT.
+    :param resample: one of :data:`INPUT_RESAMPLES`.
+    :param normalise: one of :data:`INPUT_NORMALISATIONS`.
+    :param mask_use: one of :data:`INPUT_MASK_USES`.
+    """
+
+    mode: str = "native"
+    size: Optional[int] = None
+    max_side: Optional[int] = None
+    patch: Optional[int] = None
+    resample: str = "area"
+    normalise: str = "encoder"
+    mask_use: str = "off"
+
+    def __post_init__(self) -> None:
+        """Normalise the integers and refuse a policy that names no single input."""
+        for name, allowed in (("mode", INPUT_MODES), ("resample", INPUT_RESAMPLES),
+                              ("normalise", INPUT_NORMALISATIONS), ("mask_use", INPUT_MASK_USES)):
+            if getattr(self, name) not in allowed:
+                raise EmbedderError(f"InputPolicy.{name}={getattr(self, name)!r} is not one of "
+                                    f"{list(allowed)}")
+        for name in ("size", "max_side", "patch"):
+            object.__setattr__(self, name, _positive(name, getattr(self, name)))
+        if self.mode == "native":
+            if self.size is not None:
+                raise EmbedderError("a native policy has no size; each crop keeps its own "
+                                    "(cap it with max_side)")
+        else:
+            if self.size is None:
+                raise EmbedderError(f"a {self.mode} policy needs size, the square side")
+            if self.max_side is not None:
+                raise EmbedderError(f"max_side is for the native mode; a {self.mode} policy "
+                                    "fits every crop into size")
+            if self.patch is not None and self.size % self.patch:
+                raise EmbedderError(f"size {self.size} is not a multiple of the patch {self.patch}")
+
+    def to_dict(self) -> Dict[str, Any]:
+        """The policy as the JSON-serialisable record stored in provenance."""
+        return {"version": INPUT_POLICY_VERSION, "mode": self.mode, "size": self.size,
+                "max_side": self.max_side, "patch": self.patch, "resample": self.resample,
+                "normalise": self.normalise, "mask_use": self.mask_use}
+
+    @property
+    def policy_hash(self) -> str:
+        """A stable 16-hex digest of :meth:`to_dict` (sorted JSON): equal policies, equal hash."""
+        text = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+    @classmethod
+    def from_any(cls, value: Any) -> Optional["InputPolicy"]:
+        """A policy from a policy, its :meth:`to_dict` record, its JSON text or a mode name; None kept.
+
+        :param value: an :class:`InputPolicy`, a mapping, JSON text, a mode name or None.
+        :returns: the policy, or None for None.
+        :raises spacr.embedder.EmbedderError: on another version or an unknown key.
+        """
+        if value is None or isinstance(value, InputPolicy):
+            return value
+        if isinstance(value, str) and value.strip().startswith("{"):
+            value = json.loads(value)
+        if isinstance(value, str):
+            return cls(mode=value.strip())
+        data = dict(value)
+        version = data.pop("version", INPUT_POLICY_VERSION)
+        if version != INPUT_POLICY_VERSION:
+            raise EmbedderError(f"input policy version {version} is not {INPUT_POLICY_VERSION}")
+        unknown = sorted(set(data) - {f.name for f in dataclasses.fields(cls)})
+        if unknown:
+            raise EmbedderError(f"unknown input policy key(s) {unknown}")
+        return cls(**data)
+
+    def resolved(self, patch: Optional[int]) -> "InputPolicy":
+        """The policy with the encoder's patch filled in, so the record names the whole input.
+
+        :param patch: the encoder's patch side; None for an encoder without a patch grid.
+        :raises spacr.embedder.EmbedderError: when the policy's patch differs from the
+            encoder's, or a native policy meets an encoder without a patch grid.
+        """
+        if patch is None:
+            if self.mode == "native":
+                raise EmbedderError("the native input policy needs an encoder with a variable "
+                                    "patch grid (spaCRem); use resize_square or pad_square")
+            if self.patch is not None:
+                raise EmbedderError(f"the policy names patch {self.patch} but the encoder has none")
+            return self
+        if self.patch is not None and self.patch != int(patch):
+            raise EmbedderError(f"the policy names patch {self.patch} but the encoder's patch is "
+                                f"{int(patch)}; the patch is part of the architecture")
+        return dataclasses.replace(self, patch=int(patch))
+
+
+def _resized(planes: np.ndarray, size: Tuple[int, int], resample: str) -> np.ndarray:
+    """``(C, h, w)`` float32 planes at ``size``: area or antialiased bilinear to shrink, bilinear to grow."""
+    import torch
+
+    tensor = torch.from_numpy(np.ascontiguousarray(planes, dtype=np.float32))[None]
+    shrink = size[0] <= planes.shape[1] and size[1] <= planes.shape[2]
+    if shrink and resample == "area":
+        out = torch.nn.functional.interpolate(tensor, size=size, mode="area")
+    else:
+        out = torch.nn.functional.interpolate(tensor, size=size, mode="bilinear",
+                                              align_corners=False, antialias=bool(shrink))
+    return out[0].numpy()
+
+
+@dataclass
+class PreparedCrop:
+    """One crop as the network sees it (:func:`prepare_crop`).
+
+    :param pixels: ``(H, W, C)`` float32, channels last; the mask's coverage is the last plane
+        under ``mask_use='channel'``.
+    :param grid: ``(H / patch, W / patch)``, or None without a patch.
+    :param token_mask: ``grid``-shaped booleans under ``mask_use='token_mask'``, else None.
+    :param record: ``crop_height``, ``crop_width`` (as saved) and ``input_height``,
+        ``input_width`` (after any shrink or resize, before padding).
+    """
+
+    pixels: np.ndarray
+    grid: Optional[Tuple[int, int]]
+    token_mask: Optional[np.ndarray]
+    record: Dict[str, int]
+
+    @property
+    def tokens(self) -> int:
+        """Patch tokens over every plane: ``gh * gw * C`` (pixels / 256 per plane without a patch)."""
+        planes = int(self.pixels.shape[2])
+        if self.grid is None:
+            return max(1, int(self.pixels.shape[0]) * int(self.pixels.shape[1]) // 256) * planes
+        return int(self.grid[0]) * int(self.grid[1]) * planes
+
+
+def prepare_crop(pixels: np.ndarray, mask: Optional[np.ndarray], policy: InputPolicy, *,
+                 channels: Optional[Sequence[int]] = None) -> PreparedCrop:
+    """One saved crop as network input under ``policy``; it depends on this crop alone.
+
+    The crop keeps its aspect. ``native``: shrunk to ``max_side`` when larger, then zero-padded,
+    centred, up to a multiple of ``patch``. ``pad_square``: shrunk to ``size`` when larger, then
+    centred in a zero ``size`` square. ``resize_square``: scaled so its longer side is ``size``,
+    then centred in a zero ``size`` square. Zero is the raw intensity outside the crop, as for
+    a crop read with ``context=False``.
+
+    :param pixels: ``(C, h, w)``, as :func:`spacr.crop_store.read_crops` returns them.
+    :param mask: the crop's ``(h, w)`` mask (any nonzero value is the object); needed for
+        ``mask_use`` other than ``off``.
+    :param policy: the input policy, resolved (:meth:`InputPolicy.resolved`) for a ViT.
+    :param channels: the planes to keep, in encoder order; None keeps all.
+    :returns: the :class:`PreparedCrop`.
+    """
+    planes = np.asarray(pixels, dtype=np.float32)
+    if planes.ndim != 3 or min(planes.shape[1:]) < 1:
+        raise EmbedderError(f"a crop must be (channels, height, width), not {planes.shape}")
+    if channels is not None:
+        planes = planes[list(channels)]
+    h, w = int(planes.shape[1]), int(planes.shape[2])
+    cover = None
+    if policy.mask_use != "off":
+        if mask is None:
+            raise EmbedderError(f"mask_use={policy.mask_use!r} needs the crop masks")
+        cover = (np.asarray(mask) != 0).astype(np.float32)[None]
+    longest = max(h, w)
+    if policy.mode == "resize_square":
+        target = policy.size
+    else:
+        target = policy.max_side if policy.mode == "native" else policy.size
+        target = longest if target is None else min(longest, target)
+    scale = target / longest
+    shape = (h, w) if target == longest else (max(1, min(target, round(h * scale))),
+                                              max(1, min(target, round(w * scale))))
+    if shape != (h, w):
+        planes = _resized(planes, shape, policy.resample)
+        cover = None if cover is None else _resized(cover, shape, policy.resample)
+    if policy.mode == "native":
+        step = policy.patch or 1
+        frame = (-(-shape[0] // step) * step, -(-shape[1] // step) * step)
+    else:
+        frame = (policy.size, policy.size)
+    y, x = (frame[0] - shape[0]) // 2, (frame[1] - shape[1]) // 2
+    extra = 1 if policy.mask_use == "channel" else 0
+    out = np.zeros(frame + (planes.shape[0] + extra,), np.float32)
+    out[y:y + shape[0], x:x + shape[1], :planes.shape[0]] = np.moveaxis(planes, 0, -1)
+    placed = None
+    if cover is not None:
+        placed = np.zeros(frame, np.float32)
+        placed[y:y + shape[0], x:x + shape[1]] = cover[0]
+        if extra:
+            out[..., -1] = placed
+    grid = None if policy.patch is None else (frame[0] // policy.patch, frame[1] // policy.patch)
+    token_mask = None
+    if policy.mask_use == "token_mask" and grid is not None:
+        p = policy.patch
+        token_mask = placed.reshape(grid[0], p, grid[1], p).max(axis=(1, 3)) > 0
+    return PreparedCrop(pixels=out, grid=grid, token_mask=token_mask,
+                        record={"crop_height": h, "crop_width": w, "input_height": int(shape[0]),
+                                "input_width": int(shape[1])})
+
+
+def token_batches(tokens: Sequence[int], budget: int, *, seed: Optional[int] = None
+                  ) -> List[List[int]]:
+    """Group crops of similar token counts into batches of at most ``budget`` padded tokens.
+
+    Crops are sorted by token count (ties by position), so a batch holds crops of similar size
+    and pads little; a batch costs ``len(batch) * max(tokens in it)``, which never exceeds
+    ``budget``. The embedding of a crop does not depend on its batch, so the grouping only sets
+    memory and speed. A trainer passes ``seed`` to shuffle the batch order reproducibly.
+
+    :param tokens: each crop's token count (:attr:`PreparedCrop.tokens`).
+    :param budget: padded tokens per batch.
+    :param seed: shuffle the order of the batches with this seed; None keeps size order.
+    :returns: lists of crop positions.
+    :raises spacr.embedder.EmbedderError: when one crop alone exceeds the budget.
+    """
+    budget = int(budget)
+    if budget < 1:
+        raise EmbedderError("the token budget must be at least 1")
+    batches: List[List[int]] = []
+    current: List[int] = []
+    for index in sorted(range(len(tokens)), key=lambda i: (int(tokens[i]), i)):
+        count = int(tokens[index])
+        if count > budget:
+            raise EmbedderError(f"one crop has {count} tokens, more than the budget of {budget}; "
+                                "raise the budget or lower max_side")
+        if current and count * (len(current) + 1) > budget:
+            batches.append(current)
+            current = []
+        current.append(index)
+    if current:
+        batches.append(current)
+    if seed is not None:
+        order = np.random.default_rng(int(seed)).permutation(len(batches))
+        batches = [batches[i] for i in order]
+    return batches
+
+
+def collate_crops(crops: Sequence[PreparedCrop]
+                  ) -> Tuple[np.ndarray, List[Tuple[int, int]], Optional[np.ndarray]]:
+    """Prepared crops of several grids as one zero-padded batch, each crop at the top left.
+
+    :param crops: crops from :func:`prepare_crop`, each with its patch grid.
+    :returns: ``(batch (B, H, W, C), grids, token_mask (B, H / patch, W / patch) or None)``.
+    """
+    if not crops or any(c.grid is None for c in crops):
+        raise EmbedderError("collate_crops needs prepared crops with a patch grid")
+    height = max(int(c.pixels.shape[0]) for c in crops)
+    width = max(int(c.pixels.shape[1]) for c in crops)
+    batch = np.zeros((len(crops), height, width, int(crops[0].pixels.shape[2])), np.float32)
+    for k, crop in enumerate(crops):
+        batch[k, :crop.pixels.shape[0], :crop.pixels.shape[1]] = crop.pixels
+    token_mask = None
+    if any(c.token_mask is not None for c in crops):
+        gh = max(c.grid[0] for c in crops)
+        gw = max(c.grid[1] for c in crops)
+        token_mask = np.zeros((len(crops), gh, gw), bool)
+        for k, crop in enumerate(crops):
+            token_mask[k, :crop.grid[0], :crop.grid[1]] = (
+                True if crop.token_mask is None else crop.token_mask)
+    return batch, [tuple(c.grid) for c in crops], token_mask
+
+
+def embed_prepared(crops: Sequence[PreparedCrop], encoder: Any, *,
+                   token_budget: int = DEFAULT_TOKEN_BUDGET) -> np.ndarray:
+    """Embed prepared crops of any sizes through an encoder's ``encode_grid``, in input order.
+
+    :param crops: crops from :func:`prepare_crop`, each with its patch grid.
+    :param encoder: an encoder with ``encode_grid(batch, grids, token_mask)`` (spaCRem).
+    :param token_budget: padded tokens per forward pass (:func:`token_batches`).
+    :returns: ``(n, dims)`` float32, row ``i`` the embedding of ``crops[i]``.
+    """
+    if not hasattr(encoder, "encode_grid"):
+        raise EmbedderError("this encoder has no variable patch grid (encode_grid)")
+    out: Optional[np.ndarray] = None
+    for members in token_batches([c.tokens for c in crops], token_budget):
+        batch, grids, token_mask = collate_crops([crops[i] for i in members])
+        values = np.asarray(encoder.encode_grid(batch, grids, token_mask), dtype=np.float32)
+        if out is None:
+            out = np.zeros((len(crops), values.shape[1]), np.float32)
+        out[members] = values
+    if out is None:
+        raise EmbedderError("no crops to embed")
+    return out
+
+
+def default_input_policy(choice: EmbedderChoice, spec: Optional[EmbeddingSpec] = None
+                         ) -> InputPolicy:
+    """The input policy an embedder gets when the caller names none.
+
+    spaCRem: ``native`` (its own size, padded to the patch, shrunk by area average above
+    :data:`SPACREM_MAX_SIDE`). DINOv3, SubCell and Cell-DINO keep their fixed input:
+    ``resize_square`` to the model's size, bilinear (antialiased when shrinking, as their own
+    processors resize).
+
+    :param choice: the embedder choice.
+    :param spec: its spec; None maps the choice again.
+    """
+    if choice.name == "spacrem":
+        return InputPolicy("native", max_side=SPACREM_MAX_SIDE, resample="area")
+    spec = spec or embedder_spec(choice)
+    if choice.name == "dinov3":
+        size = int(_dinov3_parts(spec.backbone)[1].get("size", DINOV3_INPUT_SIZE))
+    elif choice.name == "cell_dino":
+        size = int(_emb._cell_dino_spec(spec)[1])
+    else:
+        info = _emb._SUBCELL_VARIANTS.get(spec.backbone) or _emb._FOUNDATION_MODELS[spec.backbone]
+        size = int(info["size"])
+    return InputPolicy("resize_square", size=size, resample="bilinear")
+
+
+class _PolicyStack:
+    """Crop rows under an input policy, read on demand by :func:`spacr.crop_store.read_crops`.
+
+    Indexable by a slice or a sorted integer array (``(n, size, size, C)`` float32), as
+    :func:`spacr.embeddings._estimate_channel_scale` reads it, for the square policies; every
+    crop is prepared by :func:`prepare_crop` alone, so the frame never depends on the other
+    rows. :meth:`prepared` gives the crops of any policy with their per-crop records.
 
     :param project: the project folder holding the crop store.
     :param rows: the crop-index rows, in the order the stack gives them.
-    :param size: ``(height, width)`` to resize every crop to, or None.
+    :param policy: the resolved input policy.
     :param context: keep the pixels around each object; False zeroes them.
+    :param channels: the planes kept, in encoder order (spaCRem); None keeps all.
     """
 
-    def __init__(self, project: Any, rows: Sequence[Mapping[str, Any]], *,
-                 size: Optional[Tuple[int, int]] = None, context: bool = True) -> None:
+    def __init__(self, project: Any, rows: Sequence[Mapping[str, Any]], policy: InputPolicy, *,
+                 context: bool = True, channels: Optional[Sequence[int]] = None) -> None:
         """Hold the rows and read the first crop for the channel count."""
+        self.project, self.rows, self.policy = project, list(rows), policy
+        self.context, self.channels = bool(context), channels
+        planes = int(self.prepared([0])[0].pixels.shape[2])
+        side = policy.size or 0
+        self.shape = (len(self.rows), side, side, planes)
+
+    def prepared(self, index: Any) -> List[PreparedCrop]:
+        """The prepared crops of the rows at ``index`` (a slice or integers), in that order."""
         from . import crop_store
 
-        self.project = project
-        self.rows = list(rows)
-        self.size = None if size is None else (int(size[0]), int(size[1]))
-        self.context = bool(context)
-        first = crop_store.read_crops(project, self.rows[:1], context=self.context, size=self.size)
-        channels = int(first[0][0].shape[0])
-        height, width = self.size or (max(int(r["height"]) for r in self.rows),
-                                      max(int(r["width"]) for r in self.rows))
-        self.shape = (len(self.rows), int(height), int(width), channels)
+        chosen = (self.rows[index] if isinstance(index, slice)
+                  else [self.rows[int(i)] for i in np.asarray(index).ravel()])
+        return [prepare_crop(pixels, mask, self.policy, channels=self.channels)
+                for pixels, mask in crop_store.read_crops(self.project, chosen,
+                                                          context=self.context)]
 
     def __len__(self) -> int:
         """The number of crops."""
         return self.shape[0]
 
     def __getitem__(self, index: Any) -> np.ndarray:
-        """The crops at ``index`` (a slice or integers), float32, channels last."""
-        from . import crop_store
-
-        chosen = (self.rows[index] if isinstance(index, slice)
-                  else [self.rows[int(i)] for i in np.asarray(index).ravel()])
-        out = np.zeros((len(chosen),) + self.shape[1:], np.float32)
-        pairs = crop_store.read_crops(self.project, chosen, context=self.context, size=self.size)
-        for k, (pixels, _mask) in enumerate(pairs):
-            h, w = int(pixels.shape[1]), int(pixels.shape[2])
-            y, x = (self.shape[1] - h) // 2, (self.shape[2] - w) // 2
-            out[k, y:y + h, x:x + w] = np.moveaxis(pixels, 0, -1)
-        return out
+        """The crops at ``index``, float32, channels last (square policies only)."""
+        if self.policy.mode == "native":
+            raise EmbedderError("native crops have several sizes; read them with prepared()")
+        found = self.prepared(index)
+        if not found:
+            return np.zeros((0,) + self.shape[1:], np.float32)
+        return np.stack([c.pixels for c in found])
 
 
 def _row_keys(rows: Sequence[Mapping[str, Any]]):
@@ -1314,7 +1707,8 @@ def _embedding_store(project: Any, store: Any) -> Path:
 def embed_project(project: Any, choice: EmbedderChoice, *, store: Any = None,
                   plates: Optional[Sequence[str]] = None, wells: Optional[Sequence[str]] = None,
                   object_type: str = "cell", context: bool = True,
-                  crop_size: Optional[Tuple[int, int]] = None, chunk: int = 1024,
+                  input_policy: Any = None, chunk: int = 1024,
+                  token_budget: int = DEFAULT_TOKEN_BUDGET,
                   resume: bool = True, encoder: Optional[Callable[[np.ndarray], np.ndarray]] = None,
                   recipe: str = "stock", scope: str = "plate", members: Sequence[str] = (),
                   training_run_id: Optional[str] = None,
@@ -1323,18 +1717,28 @@ def embed_project(project: Any, choice: EmbedderChoice, *, store: Any = None,
 
     The ONE embedding step of OPS and Measure. The committed crop rows of
     ``object_type`` (:func:`spacr.crop_store.committed_rows`) are read by
-    :func:`spacr.crop_store.read_crops`, ``chunk`` at a time, encoded by
-    :func:`spacr.embeddings.embed_array` with the choice's spec (the encoder
-    is loaded once, :func:`spacr.embeddings._loaded_encoder`) and written
-    well by well by :func:`write_embedding_table`, keyed ``plate``,
-    ``well``, ``site`` (the crop's field), ``label`` (its object label),
-    ``object_key`` and ``crop_key``, in crop-index order. Embedders that
-    scale crops to [0, 1] use one scale per channel for the whole run: the
-    choice's ``channel_scale``, else the one the table's record already
+    :func:`spacr.crop_store.read_crops` at their own size, ``chunk`` at a
+    time, and each crop becomes network input under the input policy
+    (:class:`InputPolicy`, :func:`prepare_crop`), from that crop alone: no
+    frame depends on the other crops of the call or on the well filter.
+    spaCRem reads each crop on its own patch grid (``native`` by default),
+    in batches of at most ``token_budget`` padded tokens
+    (:func:`embed_prepared`); the other embedders get their fixed square
+    input (``resize_square`` by default) through
+    :func:`spacr.embeddings.embed_array` (the encoder is loaded once,
+    :func:`spacr.embeddings._loaded_encoder`). Tables are written well by
+    well by :func:`write_embedding_table`, keyed ``plate``, ``well``,
+    ``site`` (the crop's field), ``label`` (its object label),
+    ``object_key`` and ``crop_key``, in crop-index order, with the integer
+    columns ``crop_height``/``crop_width`` (as saved) and
+    ``input_height``/``input_width`` (after any shrink or resize). The
+    policy, its hash, ``context`` and the crop geometries are recorded; a
+    table written under another policy or context is refused. Embedders
+    that scale crops to [0, 1] use one scale per channel for the whole run:
+    the choice's ``channel_scale``, else the one the table's record already
     holds (a resume), else the 99th percentile of a sample of the chosen
-    crops (seed 0). With ``resume`` the wells the table's record lists are
-    skipped; a choice that makes vectors another way is refused by
-    :func:`write_embedding_table`.
+    crops as the network sees them (seed 0). With ``resume`` the wells the
+    table's record lists are skipped.
 
     :param project: the project folder holding the crop store.
     :param choice: the embedder choice.
@@ -1345,9 +1749,11 @@ def embed_project(project: Any, choice: EmbedderChoice, *, store: Any = None,
     :param wells: the wells to embed (names); None embeds all.
     :param object_type: the crop class.
     :param context: keep the pixels around each object.
-    :param crop_size: ``(height, width)`` every crop is resized to; None
-        keeps the pixel size and pads each crop to the largest of the run.
+    :param input_policy: an :class:`InputPolicy` (or its record, JSON or
+        mode name); None takes :func:`default_input_policy`. Its patch is
+        filled from the encoder.
     :param chunk: crops read and encoded at a time.
+    :param token_budget: padded tokens per forward pass on a patch grid.
     :param resume: skip the wells already written.
     :param encoder: a ready encoder (tests); None loads the backbone.
     :param recipe: one of :data:`RECIPES`.
@@ -1357,8 +1763,9 @@ def embed_project(project: Any, choice: EmbedderChoice, *, store: Any = None,
     :param report: called with progress lines.
     :returns: the table's record with ``embedded_wells`` (written now),
         ``skipped_wells`` (already written) and ``rows_written``.
-    :raises spacr.embedder.EmbedderError: when no crop is found, or the
-        choice cannot be mapped or stored.
+    :raises spacr.embedder.EmbedderError: when no crop is found, the policy
+        does not fit the encoder or differs from the table's, or the choice
+        cannot be mapped or stored.
     """
     from dataclasses import replace
 
@@ -1368,6 +1775,7 @@ def embed_project(project: Any, choice: EmbedderChoice, *, store: Any = None,
     if int(chunk) < 1:
         raise EmbedderError("chunk must be at least 1")
     spec = embedder_spec(choice, project)
+    policy = InputPolicy.from_any(input_policy) or default_input_policy(choice, spec)
     root = _embedding_store(project, store)
     wanted_plates = None if plates is None else {str(p) for p in plates}
     wanted_wells = None if wells is None else {str(w) for w in wells}
@@ -1378,35 +1786,76 @@ def embed_project(project: Any, choice: EmbedderChoice, *, store: Any = None,
     if not rows:
         raise EmbedderError(f"{project} holds no committed {object_type} crops to embed")
     earlier = read_embedding_record(root, choice.name)
-    done = set(earlier.get("wells", [])) if (resume and earlier) else set()
-    stack = _CropStack(project, rows, size=crop_size, context=context)
-    if spec.normalize and spec.channel_scale is None:
+    run = encoder if encoder is not None else _emb._loaded_encoder(spec)
+    loaded = getattr(run, "weights", None)
+    on_grid = hasattr(run, "encode_grid")
+    policy = policy.resolved(getattr(run, "patch", None) if on_grid else None)
+    if earlier and earlier.get("input_policy_hash") != policy.policy_hash:
+        raise EmbedderError(
+            f"{embedding_table(choice.name)} was written under the input policy "
+            f"{earlier.get('input_policy')} (hash {earlier.get('input_policy_hash')}), not "
+            f"{policy.to_dict()} (hash {policy.policy_hash}); a resume never mixes inputs. "
+            "Embed with the table's policy, or write to another store")
+    channels: Optional[Tuple[int, ...]] = None
+    if on_grid:
+        available = int(crop_store.read_crops(project, rows[:1], context=context)[0][0].shape[0])
+        channels = tuple(_emb._encoded_channels(available, spec))
+        width = getattr(run, "in_channels", None)
+        planes = len(channels) + (1 if policy.mask_use == "channel" else 0)
+        if width is not None and int(width) != planes:
+            raise EmbedderError(
+                f"the encoder reads {width} planes but this policy gives {planes} "
+                f"({len(channels)} channels" + (" + the mask" if planes > len(channels) else "")
+                + "); name one channel per stain, in stain order")
+    elif policy.mask_use != "off":
+        raise EmbedderError(f"{choice.name} reads its own fixed planes; mask_use must be 'off'")
+    stack = _PolicyStack(project, rows, policy, context=context, channels=channels)
+    if not on_grid and spec.normalize and spec.channel_scale is None:
         if earlier and earlier.get("channel_scale"):
             spec = replace(spec, channel_scale=tuple(float(v) for v in earlier["channel_scale"]))
         else:
-            spec = _emb._plate_spec(stack, spec, record=None, sample_size=_emb._SCALE_SAMPLE_SIZE,
+            side = max(1, stack.shape[1] * stack.shape[2])
+            sample = int(min(_emb._SCALE_SAMPLE_SIZE, max(64, _emb._EMBED_BLOCK_PIXELS // side)))
+            spec = _emb._plate_spec(stack, spec, record=None, sample_size=sample,
                                     seed=_emb._SCALE_SEED, read_batch=_emb._SCALE_READ_BATCH)
-    run = encoder if encoder is not None else _emb._loaded_encoder(spec)
-    loaded = getattr(run, "weights", None)
+    step = int(chunk)
+    if not on_grid:
+        per_crop = max(1, stack.shape[1] * stack.shape[2] * stack.shape[3])
+        step = max(1, min(step, max(spec.batch_size, _emb._EMBED_BLOCK_PIXELS // per_crop)))
     order: Dict[Tuple[str, str], List[int]] = {}
     for index, row in enumerate(rows):
         order.setdefault((str(row["plate"]), str(row["well"])), []).append(index)
     embedded, skipped, written, record = [], [], 0, dict(earlier or {})
+    done = set(earlier.get("wells", [])) if (resume and earlier) else set()
     for (plate, well), members_here in sorted(order.items()):
         if f"{plate}/{well}" in done:
             skipped.append(f"{plate}/{well}")
             continue
-        parts = []
-        for start in range(0, len(members_here), int(chunk)):
-            picked = np.asarray(members_here[start:start + int(chunk)])
-            parts.append(embed_array(stack[picked], spec, encoder=run))
+        parts, sizes = [], []
+        for start in range(0, len(members_here), step):
+            crops = stack.prepared(np.asarray(members_here[start:start + step]))
+            sizes.extend(c.record for c in crops)
+            if on_grid:
+                values = embed_prepared(crops, run, token_budget=token_budget)
+                parts.append(EmbeddingResult(
+                    values=values, columns=_emb.embedding_column_names(
+                        values.shape[1], channels, CHANNEL_PROJECT),
+                    spec=spec, n_channels=len(channels), per_channel_dims=int(values.shape[1])))
+            else:
+                parts.append(embed_array(np.stack([c.pixels for c in crops]), spec, encoder=run))
         result = EmbeddingResult(values=np.concatenate([p.values for p in parts]),
                                  columns=parts[0].columns, spec=parts[0].spec,
                                  n_channels=parts[0].n_channels,
                                  per_channel_dims=parts[0].per_channel_dims)
+        keys = _row_keys([rows[i] for i in members_here])
+        for name in ("crop_height", "crop_width", "input_height", "input_width"):
+            keys[name] = np.asarray([s[name] for s in sizes], dtype=np.int32)
+        geometries = sorted({str(rows[i]["geometry"]) for i in members_here
+                             if not crop_store._missing(rows[i].get("geometry"))})
         record = write_embedding_table(
-            root, choice, result, _row_keys([rows[i] for i in members_here]), recipe=recipe,
-            scope=scope, members=members, training_run_id=training_run_id, loaded=loaded)
+            root, choice, result, keys, recipe=recipe, scope=scope, members=members,
+            training_run_id=training_run_id, loaded=loaded, input_policy=policy,
+            context=context, crop_geometries=geometries)
         embedded.append(f"{plate}/{well}")
         written += len(members_here)
         say(f"embedding {choice.name}: {plate} {well}: {len(members_here)} crops")

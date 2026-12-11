@@ -1850,6 +1850,13 @@ def _embedding_device(requested=None):
     return str(torch_device())
 
 
+def _autocast(torch: Any, device: Any, precision: str):
+    """The forward-pass precision context: none under float32, ``torch.autocast`` otherwise."""
+    device = torch.device(device)
+    return (contextlib.nullcontext() if precision == PRECISION_FLOAT32
+            else torch.autocast(device_type=device.type, dtype=getattr(torch, precision)))
+
+
 def _encode_batches(stack: np.ndarray, encode: Callable[[Any], Any], *,
                     batch_size: int, device: Any,
                     precision: str = PRECISION_FLOAT32,
@@ -1881,9 +1888,7 @@ def _encode_batches(stack: np.ndarray, encode: Callable[[Any], Any], *,
 
     device = torch.device(device)
     pin = device.type == "cuda"
-    autocast = (contextlib.nullcontext() if precision == PRECISION_FLOAT32
-                else torch.autocast(device_type=device.type,
-                                    dtype=getattr(torch, precision)))
+    autocast = _autocast(torch, device, precision)
     out: List[Any] = []
     pending: List[Any] = []
     with torch.no_grad(), autocast:
@@ -3610,7 +3615,8 @@ _CVE_TRANSFORM_RECORDED = ("version", "arch", "kind", "crop_px", "flat_field", "
                            "augment", "freeze_backbone", "channel_dropout_hcs")
 
 #: Interpolation modes of a transform's resize; antialiasing exists only for the first two.
-_CVE_INTERPOLATIONS = ("bilinear", "bicubic", "nearest", "nearest-exact", "area")
+#: Nearest-neighbour modes are refused: they are not a network-input resize (item 1204 step 3).
+_CVE_INTERPOLATIONS = ("bilinear", "bicubic", "area")
 
 
 def _cve_error(message: str) -> EmbeddingError:
@@ -4237,8 +4243,31 @@ def _channel_vit_enc_encoder(spec: EmbeddingSpec) -> Callable[[np.ndarray], np.n
             chunk = torch.nn.functional.interpolate(chunk, size=(size, size), **resize)
         return encoder((chunk - mean) / std, stains)
 
+    def encode_grid(batch: np.ndarray, grids: Sequence[Tuple[int, int]],
+                    token_mask: Optional[np.ndarray] = None) -> np.ndarray:
+        """Encode crops on their own patch grids (item 1204 step 3, :meth:`SpacrChannelViT.forward_grid`).
+
+        The checkpoint's scales, clip, mean and std are applied; its ``size`` resize is NOT: the
+        caller's input policy (:class:`spacr.embedder.InputPolicy`) sets the geometry, and the
+        transform's size stays in the load info as recorded.
+
+        :param batch: ``(B, H, W, stains)`` raw intensities, channels last; crop ``b`` fills the
+            top-left ``grids[b] * patch`` pixels, ``H`` and ``W`` multiples of the patch.
+        :param grids: each crop's ``(gh, gw)``.
+        :param token_mask: optional ``(B, H / patch, W / patch)`` booleans, True for a kept patch.
+        :returns: ``(B, 2 * dim)`` float32 pooled embeddings.
+        """
+        with torch.no_grad(), _autocast(torch, device, spec.precision):
+            chunk = torch.from_numpy(np.ascontiguousarray(batch, dtype=np.float32)).to(device)
+            chunk = (chunk.permute(0, 3, 1, 2) / scales).clamp(low, high)
+            kept = None if token_mask is None else torch.as_tensor(np.asarray(token_mask, bool))
+            out = encoder.forward_grid((chunk - mean) / std, grids, stains, token_mask=kept)
+        return out.detach().float().cpu().numpy()
+
     run.in_channels = len(stains)
     run.checkpoint = info
+    run.encode_grid = encode_grid
+    run.patch = int(encoder.patch)
     return run
 
 
