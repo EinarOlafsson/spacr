@@ -12197,6 +12197,36 @@ _PH_SECONDARY_MODES = ("none", "phase_correlation")
 #: its neighbours has registered on noise.
 _PH_SECONDARY_MAX_DEVIATION = 12.0
 
+#: The acceptance rules ``ops_ph_secondary_accept`` may name (item 1212):
+#: ``'running_median'`` is the rule of settings stamped before schema 1164
+#: (:data:`_PH_SECONDARY_MAX_DEVIATION`); ``'ncc'`` accepts a field's own
+#: shift when the normalised cross-correlation of the registration pair at
+#: that shift reaches ``ops_ph_secondary_min_ncc``.
+_PH_SECONDARY_ACCEPT_RULES = ("ncc", "running_median")
+
+#: Upsampling factor of the phase correlation under the ``'ncc'`` rule: the
+#: raw shift is estimated to 0.1 px before it is rounded and fitted.
+_PH_SECONDARY_UPSAMPLE = 10
+
+#: Fewest accepted fields the per-well shift model is fitted on (item 1212).
+_PH_SECONDARY_MIN_FIT_FIELDS = 6
+
+#: Huber scale, in pixels, of the robust per-well shift model fit.
+_PH_SECONDARY_HUBER_PX = 1.0
+
+#: An accepted field further than this from the per-well shift model, in
+#: pixels, is a fit outlier.
+_PH_SECONDARY_OUTLIER_PX = 3.0
+
+#: Per-well registration QC limits under the ``'ncc'`` rule: the smallest
+#: accepted fraction of registered fields, the largest root mean square
+#: model residual of the accepted fields that are not fit outliers, in
+#: pixels, and the largest fraction of accepted fields that are fit
+#: outliers. Funk plate B (item 1212): linear-model residuals 0.4 to 1.5 px.
+_PH_SECONDARY_MIN_ACCEPTED_FRACTION = 0.5
+_PH_SECONDARY_MAX_FIT_RMS = 2.0
+_PH_SECONDARY_MAX_OUTLIER_FRACTION = 0.05
+
 
 def _ph_secondary(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     """The second-acquisition settings, or None when the plate has one.
@@ -12204,7 +12234,10 @@ def _ph_secondary(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     :param settings: read for ``ops_ph_secondary_channels``,
         ``ops_ph_secondary_registration``, ``ops_ph_secondary_window`` and
         ``ops_ph_secondary_fallback``.
-    :returns: ``{"channels", "registration", "window", "fallback"}``.
+    :returns: ``{"channels", "registration", "window", "fallback"}``. The
+        measure options and part markers record this mapping; the
+        acceptance rule of item 1212 is read by
+        :func:`_ph_secondary_acceptance` and is not part of it.
     :raises ValueError: on an unknown registration or fallback mode.
     """
     from .qt.i18n import tr
@@ -12229,6 +12262,31 @@ def _ph_secondary(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
                                  "ops_ph_secondary_window", 1024))
     return {"channels": channels, "registration": mode, "window": window,
             "fallback": fallback}
+
+
+def _ph_secondary_acceptance(settings: Mapping[str, Any]) -> Dict[str, Any]:
+    """The per-field acceptance rule of the second-acquisition shifts (item 1212).
+
+    :param settings: read for ``ops_ph_secondary_accept`` and
+        ``ops_ph_secondary_min_ncc``.
+    :returns: ``{"accept", "min_ncc"}``.
+    :raises ValueError: on an unknown rule, or a ``ops_ph_secondary_min_ncc``
+        outside (0, 1].
+    """
+    from .qt.i18n import tr
+
+    accept = str(ops_setting(settings, "ops_ph_secondary_accept")).strip().lower()
+    if accept not in _PH_SECONDARY_ACCEPT_RULES:
+        raise ValueError(tr(
+            "ops_ph_secondary_accept must be one of {rules}; got {value}",
+            rules=list(_PH_SECONDARY_ACCEPT_RULES), value=accept))
+    min_ncc = float(_setting_number(ops_setting(settings, "ops_ph_secondary_min_ncc"),
+                                    "ops_ph_secondary_min_ncc", 0.8))
+    if not 0.0 < min_ncc <= 1.0:
+        raise ValueError(tr(
+            "ops_ph_secondary_min_ncc must lie in (0, 1]; got {value}",
+            value=min_ncc))
+    return {"accept": accept, "min_ncc": min_ncc}
 
 
 def _ph_secondary_pair(files: Mapping[str, str], channels: Sequence[str]
@@ -12264,8 +12322,33 @@ def _ph_secondary_pair(files: Mapping[str, str], channels: Sequence[str]
     return _NUCLEAR, held_second[0]
 
 
+def _ph_shift_ncc(first: np.ndarray, other: np.ndarray, dy: int, dx: int,
+                  window: int) -> float:
+    """Normalised cross-correlation of two registration planes at one whole-pixel shift.
+
+    :param first: the primary acquisition's plane, 2-D.
+    :param other: the second acquisition's plane, the same shape.
+    :param dy: rows ``other`` is moved down (:func:`_ph_shift_plane`).
+    :param dx: columns ``other`` is moved right.
+    :param window: the side of the centre square of ``first`` compared.
+    :returns: Pearson r over the part of the centre square that ``other``
+        covers at the shift; 0.0 when nothing overlaps or a side is flat.
+    """
+    from .stitch_core import _ncc
+
+    height, width = first.shape
+    half = int(window) // 2
+    cy, cx = height // 2, width // 2
+    y0, y1 = max(cy - half, 0, int(dy)), min(cy + half, height, height + int(dy))
+    x0, x1 = max(cx - half, 0, int(dx)), min(cx + half, width, width + int(dx))
+    if y1 <= y0 or x1 <= x0:
+        return 0.0
+    return _ncc(first[y0:y1, x0:x1],
+                other[y0 - int(dy):y1 - int(dy), x0 - int(dx):x1 - int(dx)])
+
+
 def _ph_register_secondary(files: Mapping[str, str], channels: Sequence[str],
-                           window: int, unreadable: list
+                           window: int, unreadable: list, upsample: int = 1,
                            ) -> Optional[Dict[str, Any]]:
     """The whole-pixel shift that puts one site's second acquisition on its first.
 
@@ -12273,8 +12356,12 @@ def _ph_register_secondary(files: Mapping[str, str], channels: Sequence[str],
     :param channels: the channels the second acquisition contributes.
     :param window: the side of the centre square the shift is measured on.
     :param unreadable: ``(path, reason)`` is appended for a file that fails.
-    :returns: ``{"dy", "dx", "raw_dy", "raw_dx", "error", "pair"}``, or None
-        when a file cannot be read.
+    :param upsample: the ``upsample_factor`` of the phase correlation; 1,
+        whole pixels, is the estimate of settings stamped before schema 1164.
+    :returns: ``{"dy", "dx", "raw_dy", "raw_dx", "error", "pair", "shared",
+        "ncc"}``, or None when a file cannot be read. ``shared`` is True when
+        both planes are one stain; ``ncc`` is :func:`_ph_shift_ncc` at the
+        rounded shift.
 
     The two max projections' centre squares are phase-correlated without
     normalisation (``skimage.registration.phase_cross_correlation``), as
@@ -12283,21 +12370,187 @@ def _ph_register_secondary(files: Mapping[str, str], channels: Sequence[str],
     """
     from skimage.registration import phase_cross_correlation
 
+    found = _ph_secondary_planes(files, channels, unreadable)
+    if found is None:
+        return None
+    reference, moving, first, other = found
+    height, width = first.shape[:2]
+    half = int(window) // 2
+    cy, cx = height // 2, width // 2
+    a = first[cy - half:cy + half, cx - half:cx + half]
+    b = other[cy - half:cy + half, cx - half:cx + half]
+    shift, error, _phase = phase_cross_correlation(
+        a, b, normalization=None, upsample_factor=max(1, int(upsample)))
+    dy, dx = int(round(float(shift[0]))), int(round(float(shift[1])))
+    return {"dy": dy, "dx": dx,
+            "raw_dy": float(shift[0]), "raw_dx": float(shift[1]),
+            "error": float(error), "pair": f"{reference}/{moving}",
+            "shared": reference.split("@")[0].upper() == moving.split("@")[0].upper(),
+            "ncc": _ph_shift_ncc(first, other, dy, dx, window)}
+
+
+def _ph_secondary_planes(files: Mapping[str, str], channels: Sequence[str],
+                         unreadable: list
+                         ) -> Optional[Tuple[str, str, np.ndarray, np.ndarray]]:
+    """One site's registration pair, ``(reference, moving, first, other)``.
+
+    :returns: the two channel names (:func:`_ph_secondary_pair`) and their
+        max-projected planes, 2-D float32, unshifted; None when a file
+        cannot be read.
+    """
     reference, moving = _ph_secondary_pair(files, channels)
     primary, second = _ph_split_files(files, channels)
     first = _ph_read_field(primary, (reference,), unreadable)
     other = _ph_read_field(second, (moving,), unreadable)
     if first is None or other is None:
         return None
-    height, width = first.shape[:2]
-    half = int(window) // 2
-    cy, cx = height // 2, width // 2
-    a = first[cy - half:cy + half, cx - half:cx + half, 0]
-    b = other[cy - half:cy + half, cx - half:cx + half, 0]
-    shift, error, _phase = phase_cross_correlation(a, b, normalization=None)
-    return {"dy": int(round(float(shift[0]))), "dx": int(round(float(shift[1]))),
-            "raw_dy": float(shift[0]), "raw_dx": float(shift[1]),
-            "error": float(error), "pair": f"{reference}/{moving}"}
+    return reference, moving, first[..., 0], other[..., 0]
+
+
+def _ph_secondary_ncc_at(files: Mapping[str, str], channels: Sequence[str],
+                         window: int, dy: int, dx: int, unreadable: list
+                         ) -> Optional[float]:
+    """:func:`_ph_shift_ncc` of one site's registration pair at a given shift.
+
+    :returns: the correlation, or None when a file cannot be read.
+    """
+    found = _ph_secondary_planes(files, channels, unreadable)
+    if found is None:
+        return None
+    return _ph_shift_ncc(found[2], found[3], dy, dx, window)
+
+
+def _ph_secondary_positions(rows) -> np.ndarray:
+    """Each field's centre in the phenotype field's own pixel axes, ``(n, 2)``.
+
+    :param rows: ``ops_phenotype`` rows with ``centre_y``/``centre_x`` (well
+        frame) and, when placed, ``scale`` and ``rotation_deg``.
+    :returns: ``R(-rotation_deg) @ centre / scale`` per row
+        (:func:`spacr.ops_merge.field_transform`); the well-frame centre
+        when the rows carry no transform. The phenotype raster is the stage
+        raster, so a shift model linear in these positions is linear in
+        stage position, in field pixels.
+    """
+    centres = np.column_stack([np.asarray(rows["centre_y"], float),
+                               np.asarray(rows["centre_x"], float)])
+    if "scale" not in rows.columns or "rotation_deg" not in rows.columns:
+        return centres
+    scale = np.asarray(rows["scale"], float)
+    angle = np.radians(np.asarray(rows["rotation_deg"], float))
+    if not (np.isfinite(scale).all() and np.isfinite(angle).all()) or (scale <= 0).any():
+        return centres
+    cos, sin = np.cos(angle), np.sin(angle)
+    y = (cos * centres[:, 0] + sin * centres[:, 1]) / scale
+    x = (-sin * centres[:, 0] + cos * centres[:, 1]) / scale
+    return np.column_stack([y, x])
+
+
+def _ph_secondary_fit(positions: np.ndarray, shifts: np.ndarray
+                      ) -> Optional[Dict[str, Any]]:
+    """The robust per-well affine model of the second acquisition's shift (item 1212).
+
+    ``shift = G @ position + t``, fitted by iteratively reweighted least
+    squares with Huber weights (scale :data:`_PH_SECONDARY_HUBER_PX`).
+    For a second acquisition rotated by theta and scaled by k against the
+    first, ``I - G`` is k times the rotation by theta.
+
+    :param positions: ``(n, 2)`` field centres (:func:`_ph_secondary_positions`).
+    :param shifts: ``(n, 2)`` accepted raw shifts at those centres.
+    :returns: ``{"gradient", "offset", "rotation_mrad", "scale"}``, or None
+        with fewer than :data:`_PH_SECONDARY_MIN_FIT_FIELDS` fields or with
+        centres on one line.
+    """
+    positions = np.asarray(positions, float)
+    shifts = np.asarray(shifts, float)
+    if len(positions) < _PH_SECONDARY_MIN_FIT_FIELDS:
+        return None
+    origin = positions.mean(axis=0)
+    design = np.column_stack([positions - origin, np.ones(len(positions))])
+    if np.linalg.matrix_rank(design) < 3:
+        return None
+    weights = np.ones(len(positions))
+    coefficients = np.zeros((3, 2))
+    for _round in range(50):
+        root = np.sqrt(weights)[:, None]
+        solved = np.linalg.lstsq(design * root, shifts * root, rcond=None)[0]
+        residual = np.hypot(*(shifts - design @ solved).T)
+        updated = np.minimum(1.0, _PH_SECONDARY_HUBER_PX / np.maximum(residual, 1e-12))
+        converged = np.abs(solved - coefficients).max() < 1e-6
+        coefficients, weights = solved, updated
+        if converged:
+            break
+    gradient = coefficients[:2].T
+    offset = coefficients[2] - gradient @ origin
+    warp = np.eye(2) - gradient
+    return {"gradient": gradient.tolist(), "offset": offset.tolist(),
+            "rotation_mrad": float(1000.0 * np.arctan2(warp[1, 0] - warp[0, 1],
+                                                       warp[0, 0] + warp[1, 1])),
+            "scale": float(np.sqrt(abs(np.linalg.det(warp))))}
+
+
+def _ph_secondary_predict(fit: Mapping[str, Any], positions: np.ndarray) -> np.ndarray:
+    """The shift :func:`_ph_secondary_fit` predicts at ``positions``, ``(n, 2)``."""
+    return (np.asarray(positions, float) @ np.asarray(fit["gradient"], float).T
+            + np.asarray(fit["offset"], float))
+
+
+def _ph_secondary_qc(table) -> Dict[str, Any]:
+    """The per-well registration QC of the ``'ncc'`` rule, from the stored columns.
+
+    :param table: one well's ``ops_phenotype`` rows with the
+        ``secondary_*`` columns :func:`_ph_secondary_shifts` writes.
+    :returns: ``{"registered", "accepted", "accepted_fraction",
+        "fit_outliers", "fit_rms_px", "status", "reasons"}``; ``status`` is
+        ``'fail'`` when the accepted fraction is below
+        :data:`_PH_SECONDARY_MIN_ACCEPTED_FRACTION`, fewer than
+        :data:`_PH_SECONDARY_MIN_FIT_FIELDS` fields are accepted, no model
+        was fitted, the root mean square residual of the accepted inliers
+        exceeds :data:`_PH_SECONDARY_MAX_FIT_RMS` px, or the fit outliers
+        exceed :data:`_PH_SECONDARY_MAX_OUTLIER_FRACTION` of the accepted.
+    """
+    done = table[table["secondary_ncc"].notna()] if "secondary_ncc" in table else table.iloc[:0]
+    registered = int(len(done))
+    accepted = done[done["secondary_fallback"].astype(float) == 0]
+    residual = np.asarray(accepted.get("secondary_fit_residual", np.full(len(accepted), np.nan)),
+                          float)
+    fitted = bool(len(residual)) and np.isfinite(residual).all()
+    outliers = int((residual > _PH_SECONDARY_OUTLIER_PX).sum()) if fitted else 0
+    inliers = residual[residual <= _PH_SECONDARY_OUTLIER_PX] if fitted else residual[:0]
+    rms = float(np.sqrt(np.mean(inliers ** 2))) if len(inliers) else float("nan")
+    fraction = len(accepted) / registered if registered else 0.0
+    reasons = []
+    if fraction < _PH_SECONDARY_MIN_ACCEPTED_FRACTION:
+        reasons.append(f"accepted fraction {fraction:.3f} < "
+                       f"{_PH_SECONDARY_MIN_ACCEPTED_FRACTION}")
+    if len(accepted) < _PH_SECONDARY_MIN_FIT_FIELDS:
+        reasons.append(f"{len(accepted)} accepted fields < {_PH_SECONDARY_MIN_FIT_FIELDS}")
+    elif not fitted:
+        reasons.append("no shift model was fitted: the accepted field centres lie on one line")
+    if fitted and not rms <= _PH_SECONDARY_MAX_FIT_RMS:
+        reasons.append(f"fit residual {rms:.2f} px RMS > {_PH_SECONDARY_MAX_FIT_RMS} px")
+    if fitted and outliers > _PH_SECONDARY_MAX_OUTLIER_FRACTION * len(accepted):
+        reasons.append(f"{outliers} of {len(accepted)} accepted fields lie more than "
+                       f"{_PH_SECONDARY_OUTLIER_PX} px from the shift model")
+    return {"registered": registered, "accepted": int(len(accepted)),
+            "accepted_fraction": round(fraction, 4), "fit_outliers": outliers,
+            "fit_rms_px": None if not np.isfinite(rms) else round(rms, 3),
+            "status": "fail" if reasons else "pass", "reasons": reasons}
+
+
+def _ph_secondary_refuse(plate: str, well: str, qc: Mapping[str, Any]) -> None:
+    """Raise when a well's registration QC failed (item 1212)."""
+    from .qt.i18n import tr
+
+    if qc["status"] == "fail":
+        raise ValueError(tr(
+            "plate {plate} well {well}: the second-acquisition registration failed "
+            "its QC ({reasons}); {accepted} of {registered} fields reached "
+            "ops_ph_secondary_min_ncc. The per-field secondary_ncc, "
+            "secondary_fit_residual and secondary_fallback columns of ops_phenotype "
+            "hold the values. A lower ops_ph_secondary_min_ncc accepts more fields; "
+            "ops_ph_secondary_accept 'running_median' restores the rule of schema "
+            "1163", plate=plate, well=well, reasons="; ".join(qc["reasons"]),
+            accepted=qc["accepted"], registered=qc["registered"]))
 
 
 def _ph_secondary_shifts(db: str, plate: str, well: str, phenotype_files,
@@ -12319,6 +12572,22 @@ def _ph_secondary_shifts(db: str, plate: str, well: str, phenotype_files,
     more than :data:`_PH_SECONDARY_MAX_DEVIATION` px from the median of
     those is replaced by it. A well whose rows already carry the shifts is
     not registered again.
+
+    Under ``ops_ph_secondary_accept`` ``'ncc'`` (the default from settings
+    schema 1164, item 1212) a field keeps its own shift when
+    ``secondary_ncc``, the normalised cross-correlation of the registration
+    pair at that shift (:func:`_ph_shift_ncc`), reaches
+    ``ops_ph_secondary_min_ncc``. The accepted fields' raw shifts fit a
+    per-well affine model of the shift against the field centre
+    (:func:`_ph_secondary_fit`); a rejected field takes the model's shift
+    at its centre (``secondary_fallback`` 1). ``secondary_fit_dy``/``_dx``
+    hold the model's shift and ``secondary_fit_residual`` the distance of
+    the raw shift from it, in pixels. A pair of two different stains (no
+    channel both acquisitions hold) is refused, and so is a well that fails
+    :func:`_ph_secondary_qc`. Stored shifts of the ``'running_median'`` rule
+    are registered again. Both rules write ``secondary_method``,
+    ``secondary_ncc`` and ``secondary_ncc_applied`` (the correlation at the
+    applied shift).
     """
     import pandas as pd
 
@@ -12333,8 +12602,19 @@ def _ph_secondary_shifts(db: str, plate: str, well: str, phenotype_files,
         raise ValueError(tr(
             "well {well} has no ops_phenotype rows in {db}; run the "
             "phenotype phase first", well=well, db=db))
+    spec.update(_ph_secondary_acceptance(settings))
+    by_ncc = spec["accept"] == "ncc"
+    replaced = None
     if "secondary_dy" in rows.columns and rows["secondary_dy"].notna().all():
-        return {"resumed": int(len(rows))}
+        method = (set(rows["secondary_method"].dropna().astype(str))
+                  if "secondary_method" in rows.columns else set())
+        if not by_ncc:
+            return {"resumed": int(len(rows))}
+        if method == {"ncc"}:
+            qc = _ph_secondary_qc(rows)
+            _ph_secondary_refuse(plate, well, qc)
+            return {"resumed": int(len(rows)), "qc": qc}
+        replaced = sorted(method) or ["running_median"]
     files = phenotype_files.get(min(phenotype_files), {}) if phenotype_files else {}
     history: List[Tuple[int, int]] = []
     found: Dict[int, Dict[str, Any]] = {}
@@ -12342,41 +12622,98 @@ def _ph_secondary_shifts(db: str, plate: str, well: str, phenotype_files,
     for site in sorted(int(s) for s in rows["site"]):
         if site not in files:
             continue
-        shift = _ph_register_secondary(files[site], spec["channels"],
-                                       spec["window"], unreadable)
+        shift = _ph_register_secondary(
+            files[site], spec["channels"], spec["window"], unreadable,
+            **({"upsample": _PH_SECONDARY_UPSAMPLE} if by_ncc else {}))
         if shift is None:
             continue
+        if by_ncc and not shift.get("shared", True):
+            raise ValueError(tr(
+                "plate {plate} well {well}: the two phenotype acquisitions hold no "
+                "channel in common, and the registration pair {pair} compares two "
+                "stains. Registration on band-passed structure is not implemented "
+                "(item 1212). A channel imaged in both acquisitions, declared with "
+                "ops_ph_acquisitions register_on, is required; ops_ph_secondary_accept "
+                "'running_median' restores the rule of schema 1163",
+                plate=plate, well=well, pair=shift.get("pair")))
         used = False
-        if spec["fallback"] == "well_median" and len(history) >= 5:
+        if (not by_ncc and spec["fallback"] == "well_median"
+                and len(history) >= 5):
             median = np.median(np.array(history, float), axis=0)
             if np.hypot(shift["dy"] - median[0],
                         shift["dx"] - median[1]) > _PH_SECONDARY_MAX_DEVIATION:
                 shift["dy"] = int(round(float(median[0])))
                 shift["dx"] = int(round(float(median[1])))
                 used = True
+        if by_ncc:
+            used = not float(shift.get("ncc", 0.0)) >= spec["min_ncc"]
         if not used:
             history.append((shift["dy"], shift["dx"]))
         shift["fallback"] = used
         found[site] = shift
+    fit = None
+    if by_ncc and found:
+        placed = rows.set_index(rows["site"].astype(int)).loc[sorted(found)]
+        positions = _ph_secondary_positions(placed)
+        raw = np.array([[found[s]["raw_dy"], found[s]["raw_dx"]] for s in sorted(found)])
+        keep = np.array([not found[s]["fallback"] for s in sorted(found)])
+        fit = _ph_secondary_fit(positions[keep], raw[keep])
+        predicted = (_ph_secondary_predict(fit, positions) if fit is not None
+                     else np.full_like(raw, np.nan))
+        for index, site in enumerate(sorted(found)):
+            value = found[site]
+            value["fit_dy"], value["fit_dx"] = (float(v) for v in predicted[index])
+            value["fit_residual"] = float(np.hypot(*(raw[index] - predicted[index])))
+            if value["fallback"] and fit is not None:
+                value["dy"] = int(round(value["fit_dy"]))
+                value["dx"] = int(round(value["fit_dx"]))
+                value["ncc_applied"] = _ph_secondary_ncc_at(
+                    files[site], spec["channels"], spec["window"],
+                    value["dy"], value["dx"], unreadable)
+    method = "ncc" if by_ncc else "running_median"
+    for value in found.values():
+        if "ncc_applied" not in value:
+            value["ncc_applied"] = (np.nan if value["fallback"]
+                                    else value.get("ncc", np.nan))
     table = rows.drop(columns=[c for c in rows.columns
                                if c.startswith("secondary_")])
+    columns = ["site", "secondary_dy", "secondary_dx", "secondary_fallback",
+               "secondary_raw_dy", "secondary_raw_dx", "secondary_method",
+               "secondary_ncc", "secondary_ncc_applied"]
+    if by_ncc:
+        columns += ["secondary_fit_dy", "secondary_fit_dx", "secondary_fit_residual"]
     shifts = pd.DataFrame(
         [{"site": s, "secondary_dy": v["dy"], "secondary_dx": v["dx"],
           "secondary_fallback": int(v["fallback"]),
-          "secondary_raw_dy": v["raw_dy"], "secondary_raw_dx": v["raw_dx"]}
-         for s, v in sorted(found.items())],
-        columns=["site", "secondary_dy", "secondary_dx", "secondary_fallback",
-                 "secondary_raw_dy", "secondary_raw_dx"])
+          "secondary_raw_dy": v["raw_dy"], "secondary_raw_dx": v["raw_dx"],
+          "secondary_method": method,
+          "secondary_ncc": float(v.get("ncc", np.nan)),
+          "secondary_ncc_applied": float(np.nan if v["ncc_applied"] is None
+                                         else v["ncc_applied"]),
+          "secondary_fit_dy": v.get("fit_dy", np.nan),
+          "secondary_fit_dx": v.get("fit_dx", np.nan),
+          "secondary_fit_residual": v.get("fit_residual", np.nan)}
+         for s, v in sorted(found.items())], columns=columns)
     table = table.merge(shifts, on="site", how="left")
-    _replace_well_rows(db, "ops_phenotype", table, plate, well)
-    return {"registered": len(found),
-            "fallbacks": int(sum(v["fallback"] for v in found.values())),
-            "pair": next(iter(found.values()))["pair"] if found else None,
-            "median_shift": ([float(np.median([v["dy"] for v in found.values()])),
-                              float(np.median([v["dx"] for v in found.values()]))]
-                             if found else None),
-            "unreadable": unreadable,
-            "seconds": round(time.perf_counter() - started, 1)}
+    nulled = [c for c in rows.columns if c.startswith("secondary_") and c not in columns]
+    _replace_well_rows(db, "ops_phenotype", table, plate, well, allow_nulled=nulled)
+    report = {"registered": len(found),
+              "fallbacks": int(sum(v["fallback"] for v in found.values())),
+              "pair": next(iter(found.values()))["pair"] if found else None,
+              "median_shift": ([float(np.median([v["dy"] for v in found.values()])),
+                                float(np.median([v["dx"] for v in found.values()]))]
+                               if found else None),
+              "method": method,
+              "unreadable": unreadable,
+              "seconds": round(time.perf_counter() - started, 1)}
+    if by_ncc:
+        report["min_ncc"] = spec["min_ncc"]
+        report["model"] = fit
+        report["qc"] = _ph_secondary_qc(table)
+        if replaced:
+            report["replaced_rule"] = replaced
+        _ph_secondary_refuse(plate, well, report["qc"])
+    return report
 
 
 def _ph_secondary_by_site(db: str, plate: str, well: str,

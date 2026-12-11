@@ -256,6 +256,8 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_secondary_registration": 'none',
     "ops_ph_secondary_window": 1024,
     "ops_ph_secondary_fallback": 'well_median',
+    "ops_ph_secondary_accept": 'ncc',
+    "ops_ph_secondary_min_ncc": 0.8,
     "ops_ph_measure_gpu": False,
     "ops_cross_field_ownership": True,
     "ops_cross_field_metric": 'centroid',
@@ -992,6 +994,8 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ph_secondary_registration": str,
     "ops_ph_secondary_window": int,
     "ops_ph_secondary_fallback": str,
+    "ops_ph_secondary_accept": str,
+    "ops_ph_secondary_min_ncc": float,
     "ops_ph_measure_gpu": bool,
     "ops_cross_field_ownership": bool,
     "ops_cross_field_metric": str,
@@ -1692,6 +1696,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_ph_acquisitions", "ops_ph_use_acquisition",
         "ops_ph_secondary_channels", "ops_ph_secondary_registration",
         "ops_ph_secondary_window", "ops_ph_secondary_fallback",
+        "ops_ph_secondary_accept", "ops_ph_secondary_min_ncc",
     ],
     "Feature families": [
         "ops_ph_texture", "ops_ph_zernike", "ops_ph_funk_features",
@@ -4162,7 +4167,23 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(str) - What replaces a field's shift that lies more than 12 px "
         "from the median of the well's earlier fields (once five are "
         "registered): 'well_median' uses that median; 'none' keeps the "
-        "field's own shift. Default 'well_median'. Alpha.",
+        "field's own shift. Default 'well_median'. Used only with "
+        "ops_ph_secondary_accept 'running_median'. Alpha.",
+    "ops_ph_secondary_accept":
+        "(str) - 'ncc' keeps a field's own second-acquisition shift when "
+        "the normalised cross-correlation at that shift reaches "
+        "ops_ph_secondary_min_ncc; other fields take the shift of a per-well "
+        "affine model fitted to the kept ones. A pair of two different "
+        "stains, or a well with too few kept fields or a large model "
+        "residual, stops the run. 'running_median' is the rule of schema "
+        "1163 (ops_ph_secondary_fallback). Default 'ncc'; settings saved "
+        "before schema 1164 keep 'running_median'. Item 1212. Alpha.",
+    "ops_ph_secondary_min_ncc":
+        "(float) - Smallest normalised cross-correlation, from 0 to 1, of "
+        "the registration pair at a field's own shift for that shift to be "
+        "kept under ops_ph_secondary_accept 'ncc'. On Funk plate B correct "
+        "shifts give 0.96 to 0.99 and wrong ones 0.23 or less. Default 0.8. "
+        "Alpha.",
     "ops_ph_measure_gpu":
         "(bool) - Measure the intensity and texture features on the CUDA "
         "card. It is faster; the values agree with the CPU measurement to "
