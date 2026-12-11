@@ -348,3 +348,11 @@ EINAR DECISION 2026-12-10 (via AskUserQuestion, WS): spaCRem TUNED PER RUN
     record recipe/scope/init weights; refuse silent fallback to random init.
   - Open: where the plate A starting weights live for users who are not on the WS (a private
     pinned copy, or the paper archive), and the default number of tuning steps per run.
+  - ADDED 2026-12-10 (Einar): the USER chooses the training scope: one model per plate,
+    per well or per experiment (SCOPES plate | well | experiment; a setting, no hidden
+    default choice in code paths, recorded with every embedding table).
+  - ADDED 2026-12-10 (Einar): the model must take crops of ANY size (bbox crops at their
+    own size, schema 1163). No fixed-window assumption in training or inference: for the ViT
+    this means a patch grid that follows the crop (interpolated position embeddings or an
+    equivalent), with any resizing or padding done at the network input and recorded in
+    provenance and the resume check, never nearest-neighbour. Tests with mixed crop sizes in one batch.
