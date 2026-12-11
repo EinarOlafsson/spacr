@@ -85,7 +85,7 @@ def timelapse_and_motility_keys() -> set:
     drift apart. Used to strip those keys out of the Mask module's editable
     settings — they still exist in the *pipeline* defaults (spacr.object reads
     ``timelapse`` on every run and ``motility_analysis`` inside the timelapse
-    branch), the Mask GUI just no longer offers them.
+    branch), the Mask GUI no longer offers them.
     """
     from spacr.settings import (
         motility_advanced_settings, motility_settings, timelapse_settings,
@@ -562,7 +562,7 @@ def object_switch_keys(role: str) -> Tuple[str, ...]:
 
 
 def object_of_setting(key: str) -> Optional[str]:
-    """Which object a setting belongs to, or None for the great majority.
+    """Which object a setting belongs to, or None for most settings.
 
     Organelle slots are resolved by :mod:`spacr.organelle_types`, which owns
     the slot naming: the prefixes are lettered -- ``organelle``,
@@ -2124,14 +2124,14 @@ def essential_keys(
 ) -> List[str]:
     """The settings a first-time user of ``app_key`` should meet first.
 
-    Progressive disclosure needs a defensible answer to "which of these 190
-    matter?", and a hand-written list per module would rot the first time a
+    Progressive disclosure needs a defensible answer to the question "which of these 190
+    matter", and a hand-written list per module would rot the first time a
     layout changed. So it is *derived*: the first group of the module's
     curated layout, which is always its inputs, plus whatever
     :data:`_APP_ESSENTIAL_EXTRAS` adds for that module.
 
     A module with no curated layout gets the first shared category, which is
-    "Paths" — still the right answer, just a thinner one.
+    "Paths" — still the right answer, with less detail.
 
     Classify's first group is only the family switch, so its extras carry
     what training either family needs: the classes, the splits, the image
@@ -3019,12 +3019,10 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "How the tiles are put together and how the nuclei of each stitched "
         "well are segmented: the overlap the microscope left between "
         "neighbouring tiles, the overlap the segmentation windows share, "
-        "and the model. Each read is attributed to the nucleus it falls on "
-        "or just beside, so the model and the diameter here decide which "
+        "and the model. Each read is attributed to the nucleus it falls on or immediately beside, so the model and the diameter here decide which "
         "objects can receive a barcode.",
     "OPS DECODING":
-        "How a spot becomes a base: which channel carries which letter, how "
-        "much brighter than its surroundings a spot must be to count as a "
+        "How a spot becomes a base: which channel carries which letter, how many times brighter than its surroundings a spot must be to count as a "
         "read at all, and how far from a nucleus a read may lie and still "
         "be that nucleus's. These are measured properties of the "
         "acquisition rather than preferences, and the run reports the "
@@ -3336,9 +3334,7 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
 
     "PATHS":
         "Where the module reads its images or tables from, plus any lookup "
-        "file it needs alongside them. Set these when you point the module "
-        "at a new plate or experiment; every other group assumes they are "
-        "right.",
+        "file it needs alongside them. Set these when the module is pointed at a new plate or experiment; every other group assumes they are correct.",
     "GENERAL":
         "Channel assignment, intensity normalisation and whether preview "
         "figures are drawn. The other groups use these values, so check "
@@ -3354,8 +3350,7 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "How the nucleus mask is found — model, expected diameter, "
         "probability and flow thresholds; the channel preprocessing and the "
         "size filters are under Advanced settings. "
-        "Nuclei are the easiest object to get right, so they are a good "
-        "place to check the channel assignment.",
+        "Nuclei are the object segmented most reliably, so they are a suitable object for checking the channel assignment.",
     "PATHOGEN":
         "How the pathogen mask is found — model, expected diameter, "
         "probability and flow thresholds; the channel preprocessing and the "
@@ -3363,12 +3358,9 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "Tightly packed parasites fusing into one object are the usual "
         "reason to come here.",
     "ORGANELLE":
-        "The six choices you need to segment an organelle: which channel it "
+        "The six choices required to segment an organelle: which channel it "
         "is in, what KIND of organelle it is, how big it is, and the size "
-        "and border filters. Setting the type fills in the detection "
-        "parameters for you and says on the console what it picked — the "
-        "rest are under Organelle advanced, still editable, if you want to "
-        "change any of them.",
+        "and border filters. Setting the type fills in the detection parameters and prints the selection on the console; the remaining parameters are under Organelle advanced and stay editable.",
     "ADVANCED SETTINGS":
         "The umbrella over the settings that are one decision applied to "
         "several objects — what is done to the pixels before segmentation, "
@@ -3391,16 +3383,14 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "different objects. The settings are ordered by object, so the "
         "filters for one object are listed together. Raise the minimum size to "
         "drop debris, set a maximum to drop merged clumps, and use the "
-        "border filters when objects cut off by the image edge would bias "
-        "your measurements.",
+        "border filters when objects cut off by the image edge would bias the measurements.",
     "OBJECT FILTRATION":
         "Which detected objects are kept, for every object class in one "
         "place. `cell_min_size` and `nucleus_min_size` do the same thing to "
         "different objects. The settings are ordered by object, so the "
         "filters for one object are listed together. Raise the minimum size to "
         "drop debris, set a maximum to drop merged clumps, and use the "
-        "border filters when objects cut off by the image edge would bias "
-        "your measurements.",
+        "border filters when objects cut off by the image edge would bias the measurements.",
     "ORGANELLE ADVANCED":
         "The forty-eight detection parameters behind the organelle type: "
         "shape family and method, the background and contrast correction "
@@ -3422,9 +3412,7 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
     "SEGMENTATION QC":
         "Automatic pass/fail checks on the finished masks — object counts, "
         "size and split ratios, border and foreground fractions, and how "
-        "much of a plate may fail before the run is called off. Tighten "
-        "them once you know what a good field looks like; loosen them when "
-        "a legitimately unusual plate keeps being rejected.",
+        "much of a plate may fail before the run is called off. Tighten them once the appearance of a good field is known; loosen them when a legitimately unusual plate keeps being rejected.",
     "MEASUREMENTS":
         "Which objects are measured and which features are computed for "
         "them — intensity, morphology, texture, radial distribution and "
@@ -3568,9 +3556,7 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
     "RESULTS & FIGURES":
         "What the run writes and draws once the model is fitted: the plots, "
         "the top-scoring example crops, TensorBoard logs, intermediate "
-        "checkpoints and, for the tabular model, the heatmap. Change these "
-        "for what you want to look at afterwards; none of them changes the "
-        "model.",
+        "checkpoints and, for the tabular model, the heatmap. These change only what is displayed afterwards; none of them changes the model.",
     "EMBEDDING & CLUSTERING":
         "How the feature table is reduced to two dimensions and clustered "
         "on top of that — neighbourhood size, distance metric, and the "
@@ -3644,10 +3630,8 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "vacuole and vacuole_host tables to measurements.db, with "
         "vacuole and parasite counts added to the cell table. Parasites "
         "closer than the gap are one vacuole, each parasite is linked to "
-        "the vacuole it overlaps most, and you can pick a channel for the "
-        "vacuole signal mean. Set the minimum vacuole and host sizes to "
-        "drop debris. Turn it on when you count parasites per vacuole; "
-        "leave it off otherwise.",
+        "the vacuole it overlaps most, and a channel can be chosen for the vacuole signal mean. Set the minimum vacuole and host sizes to "
+        "drop debris. Turn it on to count parasites per vacuole; leave it off otherwise.",
     "PLAQUE SIZE READOUTS Α":
         "Adds per-well size readouts to a plaque run: mean, median and "
         "largest plaque area, the largest relative to the mean, the well "
@@ -3674,7 +3658,7 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "Counts parasites per vacuole from existing masks and compares "
         "conditions across a dose series. It takes the plate map, an "
         "optional table of published values, and the vacuole and host size "
-        "limits. A classifier trained on your own table can call parasites "
+        "limits. A classifier trained on a user-supplied table can call parasites "
         "per vacuole, sizes can be put on that table's scale, and a signal "
         "floor drops uninfected vacuoles before counting. Set the plate map "
         "to run it; ordinary Host-Pathogen runs do not need it.",
@@ -3690,8 +3674,7 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
     "OPS GENE MAP CROPS":
         "Shows example cells for each cluster of the OPS gene map. For "
         "every Leiden cluster or top-level group it picks the cells closest "
-        "to the medoid gene's profile and writes a panel of crops in the "
-        "channels and colours you choose. All crops share one display range "
+        "to the medoid gene's profile and writes a panel of crops in the selected channels and colours. All crops share one display range "
         "per channel, taken from percentiles of the pooled pixels, so "
         "brightness is comparable. Cells below the minimum size are "
         "skipped. Set the crop size and the output folder to suit the "
@@ -3829,7 +3812,7 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "Two questions, asked in order. WHAT IS ESTIMATED is 'Level': "
         "'gRNA' gives one estimate per guide, 'gene' one estimate per gene "
         "with its guides pooled, 'both' gives each separately, corrected as "
-        "its own family. HOW THE P VALUE IS REACHED is 'Inference': "
+        "its own family. THE P VALUE METHOD is 'Inference': "
         "'parametric' fits every term at once and needs more wells than "
         "terms; 'nonparametric' tests each term on its own by permutation "
         "and has no such limit; 'auto' counts them and picks. The two are "
@@ -3947,8 +3930,7 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
     "NUCLEUS SEGMENTATION":
         "Everything that produces the nucleus mask: model and expected "
         "diameter, thresholds, background removal, and the size, intensity "
-        "and border filters applied afterwards. Usually the easiest object "
-        "to get right, so a good sanity check on the channel assignment.",
+        "and border filters applied afterwards. Usually the object segmented most reliably, so a suitable check on the channel assignment.",
     "PATHOGEN SEGMENTATION":
         "Everything that produces the pathogen mask: model and expected "
         "diameter, thresholds, background removal, and the size, intensity "
@@ -3967,9 +3949,7 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
     "QUALITY CONTROL":
         "Automatic pass/fail checks on the finished masks — object counts, "
         "size and split ratios, border and foreground fractions, and how "
-        "much of a plate may fail before the run is called off. Tighten "
-        "them once you know what a good field looks like; loosen them when "
-        "an unusual but legitimate plate keeps being rejected.",
+        "much of a plate may fail before the run is called off. Tighten them once the appearance of a good field is known; loosen them when an unusual but legitimate plate keeps being rejected.",
     "VOLUMETRIC PROCESSING (BETA)":
         "How a z-stack is turned into something segmentable — whether "
         "planes are projected or stitched, which axis is z, and the "
@@ -4001,8 +3981,7 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "Backends.",
     "TRACKING BACKENDS":
         "Which algorithm links objects between frames — Trackastra, Ultrack "
-        "or a plain distance/overlap linker — and the parameters belonging "
-        "to whichever you pick. Switch backends when cells swap identities "
+        "or a plain distance/overlap linker — and the parameters of the selected algorithm. Switch backends when cells swap identities "
         "or tracks break at division.",
     "INPUT & EXPERIMENT":
         "The folder holding the masked images, the experiment name the "
@@ -4066,13 +4045,11 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
     "PLATE SOURCES & WORKFLOW":
         "Which plates the classifier is built from, the experiment it is "
         "filed under, and which stages run — build the training set, train, "
-        "test. Uncheck the stages you have already done to re-run only the "
-        "part you are iterating on.",
+        "test. Uncheck completed stages to re-run only the remaining part.",
     "LABELS & CLASSES":
         "Where the labels come from and what they mean — an annotation "
         "column or well metadata, the class names, and the measurement that "
-        "defines them. Everything the model learns rests on this being the "
-        "label you think it is.",
+        "defines them. Everything the model learns rests on this being the intended label.",
     "LABELS & CLASSES":
         "What defines a class. Pick the training basis first — metadata "
         "(the wells named as positive and negative control), annotation (a "
@@ -4127,8 +4104,7 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "match how the model was trained or the maps mean nothing.",
     "ATTRIBUTION METHOD":
         "Which algorithm explains the prediction — Grad-CAM, SmoothGrad, "
-        "occlusion or integrated gradients — which layer it hooks, and the "
-        "parameters of whichever you pick. Methods disagree; comparing two "
+        "occlusion or integrated gradients — which layer it hooks, and the parameters of the selected algorithm. Methods disagree; comparing two "
         "is often more informative than tuning one.",
     "ATTRIBUTION VALIDATION":
         "Checks that test whether an attribution map depends on the model: "
@@ -4177,8 +4153,7 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "inversion applied before analysis. An empty result can indicate a "
         "channel index assigned to an empty plane.",
     "MODEL":
-        "Which weights do the segmenting — a packaged model, or a checkpoint "
-        "of your own — and the object size they should expect. Nothing is "
+        "Which weights do the segmenting — a packaged model, or a user-trained checkpoint — and the object size they should expect. Nothing is "
         "trained here; this is the picker, and the expected size matters "
         "more than the choice of weights.",
     "DETECTION THRESHOLDS":
@@ -4196,8 +4171,7 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "the floor when autofluorescence is being segmented as objects; "
         "lower it when genuinely dim cells disappear.",
     "STARTING POINT":
-        "What the training run begins from — a pretrained model fine-tuned "
-        "on your data, or randomly initialised weights — and the name the "
+        "What the training run begins from — a pretrained model fine-tuned on the user data, or randomly initialised weights — and the name the "
         "result is saved under. Fine-tuning needs far fewer labelled images "
         "than starting from scratch.",
     "TRAINING SCHEDULE":
@@ -4221,8 +4195,7 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "different adapter layout.",
     "REFERENCE & COUNT TABLES":
         "The barcode references and the counts produced by a mapping run, "
-        "which the checks below are computed from. Point them at the outputs "
-        "of the run you want to judge, not at a newer plate.",
+        "which the checks below are computed from. Point them at the outputs of the run to be judged, not at a newer plate.",
     "WELL EXPECTATIONS":
         "Expected well composition: the number of distinct guides per well, "
         "the statistic used to assess it, and the read floor below which a "
@@ -4231,8 +4204,7 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
     "STARVATION & EXCLUSION":
         "How wells that received too few reads are detected and whether they "
         "are dropped before the rest of the analysis. Leaving them in drags "
-        "every plate-level summary toward noise, so exclude them once you "
-        "trust the read floor above.",
+        "every plate-level summary toward noise, so exclude them once the read floor above is trusted.",
     "POSITION & COLLISION CHECKS":
         "Checks for two systematic artefacts to rule out before accepting a "
         "hit: counts that correlate with well position on the plate, and "
@@ -4244,8 +4216,7 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "chosen threshold sits near the edge of the scanned range.",
     "QC OUTPUT":
         "Where the report is written and whether figures are drawn and kept. "
-        "Leave saving off while you are still deciding which checks matter "
-        "for this library.",
+        "Leave saving off while the checks that matter for this library are undecided.",
     "POINT SPREAD FUNCTION":
         "Apply a calibrated measured PSF or an explicit Gaussian approximation "
         "to segmentation channels before normalization. Convolution adds blur; "
@@ -4286,8 +4257,7 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
     "QC & FAILURE HANDLING":
         "Whether the fitted surface is checked before being applied, and "
         "what happens when a plate has no usable estimate — skip it, or stop "
-        "the run. Stopping is the safer choice the first time you correct an "
-        "unfamiliar dataset.",
+        "the run. Stopping is the conservative choice the first time an unfamiliar dataset is corrected.",
     "OUTPUT FILE":
         "Where the exported object is written and how it is shaped: one "
         "matrix or one per table, the numeric precision kept, and the "
@@ -4374,15 +4344,14 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "extra replicates recovers.",
     "SIMULATION":
         "How the estimate itself is produced — the level the score is "
-        "computed at, the backend that runs it, and the random seed. Fix "
-        "the seed when you want two designs compared rather than two draws.",
+        "computed at, the backend that runs it, and the random seed. Fix the seed to compare two designs rather than two draws.",
     "PUBLIC DATASET":
         "Which public dataset is fetched and where to: the archive and its "
         "accession, the file list every local file is checked against, and "
         "the destination folder.",
     "PUBLIC DATASET TRANSFER":
         "How files are transferred and checked: parallel transfers, retries "
-        "that resume from the last byte, checksum comparison, and a check "
+        "that resume from the last byte, hash comparison, and a check "
         "without downloading.",
     "PUBLISHED REFERENCE":
         "Which screen table is compared with which published table: the two "
@@ -4510,8 +4479,7 @@ CATEGORY_TOOLTIPS_BY_APP: Dict[str, Dict[str, str]] = {
             "keeps on disk, and how it behaves when something fails: object "
             "count, size and border checks, the files and intermediates "
             "saved, error handling, workers, batch size, GPUs and the random "
-            "seed. Tighten the checks once you know what a good field looks "
-            "like.",
+            "seed. Tighten the checks once the appearance of a good field is known.",
     },
     "classify": {
         "RUNTIME & RELIABILITY":
@@ -4685,16 +4653,13 @@ CATEGORY_TOOLTIPS_BY_APP: Dict[str, Dict[str, str]] = {
             "parasites are seeded as zeros. Leaving those wells out "
             "silently inflates the invasion rate.",
         "RUNTIME & RELIABILITY":
-            "How much the assay prints as it runs. Turn it up while you are "
-            "still deciding on a threshold and need to see which wells the "
-            "controls were drawn from.",
+            "How much the assay prints as it runs. Turn it up while a threshold is undecided, to show which wells the controls were drawn from.",
     },
     "external_masks": {
         "GENERAL":
             "The experiment name, channel list, normalisation and whether a "
             "cytoplasm compartment is derived — the frame the imported "
-            "masks are measured in. Check the channel list matches the "
-            "images you are importing.",
+            "masks are measured in. The channel list must match the images being imported.",
         "TIMELAPSE":
             "Which objects are linked across frames when the imported data "
             "is a time series. Not used for single-timepoint plates.",
@@ -4722,9 +4687,7 @@ CATEGORY_TOOLTIPS_BY_APP: Dict[str, Dict[str, str]] = {
     "ml_analyze": {
         "RUNTIME & RELIABILITY":
             "How many cores the fit is spread over, and how much it prints "
-            "on the way. Lower the worker count when the machine has other "
-            "work to do; raise the verbosity when a fit is failing and you "
-            "cannot see where.",
+            "on the way. Lower the worker count when the machine has other work to do; raise the verbosity when a fit fails and the failing step is not visible.",
     },
     "replication": {
         "OBJECT FILTERING":
@@ -4747,9 +4710,7 @@ CATEGORY_TOOLTIPS_BY_APP: Dict[str, Dict[str, str]] = {
             "they compare, the fence that leaves outlier points out of the "
             "graphs, and the representative crops per condition.",
         "RUNTIME & RELIABILITY":
-            "How much the assay prints as it runs. Turn it up when a well "
-            "comes out empty and you need to see which step discarded its "
-            "parasites.",
+            "How much the assay prints as it runs. Turn it up when a well comes out empty, to show which step discarded its parasites.",
     },
 }
 
@@ -8377,8 +8338,7 @@ def _export_cellprofiler_example(edit: QLineEdit) -> bool:
         QMessageBox.warning(
             edit, tr('Could not export pipeline'),
             tr(
-                "The example pipeline could not be saved: {error}\n\nChoose an "
-                "existing folder you can write to and check free disk space, then"
+                "The example pipeline could not be saved: {error}\n\nChoose an existing writable folder with enough free disk space, then"
                 " export the pipeline again.",
                 error=str(error)))
         return False
@@ -8403,8 +8363,7 @@ def _add_cellprofiler_example_action(edit: QLineEdit) -> Any:
     action.setToolTip(tr(
         "Export an example pipeline for two channels: _ch0.tif (DNA) and "
         "_ch1.tif (Actin), with _nucleus_mask.tif (Nuclei) and "
-        "_cell_mask.tif (Cells). Adapt the pipeline to your images and masks "
-        "before running Measure."))
+        "_cell_mask.tif (Cells). Adapt the pipeline to the images and masks before running Measure."))
     action.triggered.connect(lambda: _export_cellprofiler_example(edit))
     return action
 
@@ -8610,8 +8569,7 @@ class _MeasurementMigrationDialog(QDialog):
             return
         answer = QMessageBox.question(
             self, tr("Confirm measurement copy"),
-            tr("Copy every table from the selected source into a new destination? "
-               "Existing local destinations are refused. A PostgreSQL destination "
+            tr("Copy every table from the selected source into a new destination. Existing local destinations are refused. A PostgreSQL destination "
                "must have no tables."),
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if answer != QMessageBox.Yes:
@@ -8920,11 +8878,11 @@ class _CsvColumnField(QWidget):
                     "(ML scoring writes results/<model>/<features>/"
                     "results.csv). Run Classify and point the score file at "
                     "that output, or pick a response from the list. "
-                    "Columns you can use: {columns}.",
+                    "Available columns: {columns}.",
                     files=files, columns=shown)
             elif current and current not in result["names"]:
                 text = tr("{name!r} is not a numeric column of the score "
-                          "file. Columns you can use: {columns}.",
+                          "file. Available columns: {columns}.",
                           name=current, columns=shown)
         self.note.setText(text)
         self.note.setVisible(bool(text))
@@ -9042,7 +9000,7 @@ class _CsvColumnField(QWidget):
             close = columns_module.suggest(current, choices)
             if close:
                 return tr("No {what} {current!r} in the {kind}. "
-                          "Did you mean {suggestion!r}?", what=self._what,
+                          "Closest match: {suggestion!r}.", what=self._what,
                           current=current, kind=kind, suggestion=close[0])
             return tr("No {what} {current!r} in the {kind}.",
                       what=self._what, current=current, kind=kind)
@@ -9447,8 +9405,7 @@ TEST_ON_MY_FOLDER_HELP = (
 WHICH_CONVENTION_FITS = "Which convention fits?"
 WHICH_CONVENTION_FITS_HELP = (
     "Try every convention over the source folder and rank them by how many "
-    "names each one reads. This only reports — the setting is not changed "
-    "for you.")
+    "names each one reads. This only reports — the setting is not changed.")
 PROVISIONAL_SUFFIX = "   [provisional]"
 LOOKS_LIKE = "Looks like:  {example}"
 RECONSTRUCTED_NOT_DOCUMENTED = 'This convention is provisional. Check its example and test your folder before running.'
@@ -13311,7 +13268,7 @@ class SettingsWidgets:
         return sorted(self._touched)
 
     def note_loaded_record(self, record: Any) -> None:
-        """Keep the explicit-key record of a settings file just loaded.
+        """Keep the explicit-key record of a settings file that was loaded last.
 
         :param record: the file's ``_meta_explicit_keys`` value, or the keys
             the file sets when it carries none. Replaces earlier touches,
@@ -14761,7 +14718,7 @@ class SettingsWidgets:
 
         A settings file that supplies morphology/method/thresholds owns those
         values. A file that supplies only a type asks the picker to populate
-        its missing recommendations just as a direct user choice does.
+        its missing recommendations as a direct user choice does.
 
         :param settings: imported settings mapping; its keys decide which
             organelle slots are affected, and a slot's recommended values are
