@@ -13243,7 +13243,7 @@ _PH_NULLABLE_KEYS = ("timeID",)
 
 
 class MitoticCallError(RuntimeError):
-    """The mitotic call of a well could not be made from inputs it needs (item 1210).
+    """The mitotic call of a well could not be made from inputs it needs (item 1211).
 
     Not a ``ValueError``: a caller that turns a ``ValueError`` into a
     skipped step must not turn this one into an all-null ``mitotic``
@@ -13261,13 +13261,13 @@ def _ph_mitotic_failed(plate: str, well: str, missing: str, fix: str,
     return MitoticCallError(tr(
         "{plate}/{well}: the mitotic call cannot be made: {missing}{detail}. "
         "{fix}. Nothing was written: a store table never gets an all-null "
-        "mitotic column in place of calls (item 1210).", plate=plate,
+        "mitotic column in place of calls (item 1211).", plate=plate,
         well=well, missing=missing, detail=detail, fix=fix))
 
 
 def _ph_mitotic_flat_folder(settings: Mapping[str, Any], destination: str,
                             well: str) -> str:
-    """The flat-field maps folder the mitotic call reads, resolved for a moved or staged well (item 1210)."""
+    """The flat-field maps folder the mitotic call reads, resolved for a moved or staged well (item 1211)."""
     from .well_relocation import resolve_well_path
 
     folder = _ph_flat_folder(settings, destination)
@@ -13278,7 +13278,7 @@ def _ph_mitotic_flat_folder(settings: Mapping[str, Any], destination: str,
 
 def _ph_mitotic_gains(destination: str, plate: str, well: str,
                       gain_columns: Sequence[str]):
-    """The mask pass gains the analytic flat field needs, one row per cell, or a clear refusal (item 1210).
+    """The mask pass gains the analytic flat field needs, one row per cell, or a clear refusal (item 1211).
 
     :raises MitoticCallError: when the mask pass is missing, lacks a gain
         column, or holds a cell (``site``, ``label``) more than once.
@@ -13342,10 +13342,10 @@ def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
         or 0.0; NaN only when the cell tables hold no nuclear DNA and area
         column to call from, which the note says) and a dict saying how it
         was called, or why not.
-    :raises MitoticCallError: item 1210: when an input the call needs is
+    :raises MitoticCallError: item 1211: when an input the call needs is
         missing or does not read (the flat-field maps, the mask pass gains,
         the cell-cycle table, a classifier's columns), naming the well,
-        the input and the fix. Before item 1210 this returned all-NaN
+        the input and the fix. Before item 1211 this returned all-NaN
         calls and the store got an all-null ``mitotic`` without an error.
     """
     import pandas as pd
@@ -13430,7 +13430,7 @@ def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
 
 def _ph_prior_values(project: str, plate: str, well: str
                      ) -> Dict[str, Dict[str, tuple]]:
-    """``table -> column -> (rows, non-null)`` of one well's registered parts, read-only (item 1210).
+    """``table -> column -> (rows, non-null)`` of one well's registered parts, read-only (item 1211).
 
     Taken before a rebuild drops the well's parts, so the new parts can be
     held to them (:func:`_ph_refuse_nulled_keys`). Empty without a store.
@@ -13460,7 +13460,7 @@ def _ph_prior_values(project: str, plate: str, well: str
 
 def _ph_refuse_nulled_keys(plate: str, well: str, opened, prior,
                            mitotic_note) -> None:
-    """Refuse key columns written all-null where the well's earlier parts held values (item 1210).
+    """Refuse key columns written all-null where the well's earlier parts held values (item 1211).
 
     :param opened: ``table -> WellWriter`` before ``finish``.
     :param prior: :func:`_ph_prior_values`, or None to skip.
@@ -13490,7 +13490,7 @@ def _ph_refuse_nulled_keys(plate: str, well: str, opened, prior,
         raise store.NulledColumnError(
             f"{plate}/{well}: the rebuilt well would replace values with "
             f"nulls: {'; '.join(lost)}{reason}; nothing was written. Run "
-            "the well with code that makes the column (item 1210).")
+            "the well with code that makes the column (item 1211).")
 
 
 def _ph_stream_well(plate: str, well: str, destination: str,
@@ -13503,7 +13503,7 @@ def _ph_stream_well(plate: str, well: str, destination: str,
                     ) -> Dict[str, Any]:
     """Stream one well's owned, whole cells into the store, through :func:`spacr.store.writer`.
 
-    Item 1210: ``prior`` is :func:`_ph_prior_values` of the well, taken
+    Item 1211: ``prior`` is :func:`_ph_prior_values` of the well, taken
     before its earlier parts were dropped; a key column the new rows hold
     all-null where the earlier parts held values refuses the write
     (:class:`spacr.store.NulledColumnError`) before any part is finished.
@@ -15408,7 +15408,7 @@ def _ops_store_write(db: str, plate: str, wells: Sequence[str],
     The genotype is the one ``ph_tables`` joins (the aggregate's cells, else
     the run's own links and guide calls), so a store pass after a run
     without the aggregate phase keeps sgRNA, gene and the genotyped mitotic
-    scale instead of writing them null over ``ph_tables``' values (item 1210).
+    scale instead of writing them null over ``ph_tables``' values (item 1211).
 
     :param db: the run's measurements database.
     :param plate: the plate name.

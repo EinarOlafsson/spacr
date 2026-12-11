@@ -1,4 +1,4 @@
-"""Item 1210: a write never replaces a column's values with nulls without an error.
+"""Item 1211: a write never replaces a column's values with nulls without an error.
 
 Production failure (plate A, 2026-12-04/05): the whole-well rebuild of wells
 A1 and A2 ran code older than item 1136 (84b6eb010b), whose ph_tables never

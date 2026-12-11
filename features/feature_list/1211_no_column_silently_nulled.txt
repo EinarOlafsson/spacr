@@ -1,0 +1,41 @@
+================================================================================
+A WRITE NEVER REPLACES A COLUMN'S VALUES WITH NULLS WITHOUT AN ERROR
+================================================================================
+
+Lifecycle: done
+Status:    built and landed on nightly in cc2fa239bd (2026-12-10, WS), labelled "1210" in its
+           commit message; renumbered to 1211 because 1210 is the split-nuclei/micronuclei
+           design item. Release blocker for 1.6.0.0, fixed.
+Requested: 2026-12-10 (P1), master 1 after paper found plate A wells A1/A2 with `mitotic`
+           all-null in the live store.
+Owner:     WS "spacr work"
+
+WHAT HAPPENED
+  - Plate A wells A1/A2 were refilled on 12-04/05 with code 84b6eb010b (+ Home hotfix
+    90da75e6c9), both before item 1136. That ph_tables wrote `mitotic` as an all-null int8
+    placeholder, replacing the values the 1146 backfill had filled. The store registered it
+    without complaint. B1's 12-07 refill ran 6a9a732c6d (has 1136) and kept its calls.
+  - Plate B/C stores (f914cb63a6, pre-1136): all-null `mitotic` is expected; the backfill fills it.
+  - The guard then found a second silent null: in a run without the aggregate phase the ph_crops
+    store pass (_ops_store_write) rewrote cell `gene` and `sgRNA` all-null over ph_tables' values
+    and called mitotic on the owned-cell scale.
+
+WHAT WAS BUILT (cc2fa239bd)
+  - store.register refuses new parts that turn a column non-null -> all-null against the parts
+    they replace (NulledColumnError: table, plate, well, parts, column, counts; rolled back),
+    including a well rewritten without a column that held values. timeID (NULLABLE_COLUMNS) and
+    register(allow_nulled=[...]) are exempt; a growing null share is reported in nulls_grew.
+  - _ph_well_mitotic raises MitoticCallError (well, missing input, fix) instead of all-NaN calls;
+    its mask pass and flat-field inputs resolve through resolve_well_path.
+  - ph_tables and the reown writer refuse an all-null key column against the well's earlier parts.
+  - _ops_store_write takes its genotype from _ph_tables_genotype.
+  - backfill-mitotic output is unchanged (byte-identical on a toy store).
+  - Tests: tests/test_no_column_silently_nulled_1211.py; test_store_additive_schema_1170 updated.
+
+OPEN (post-release, branch ws-mitnull)
+  - Assessment of the all-null crop_index crop_key/object_key (plate A A1-A3, B2, B3) and
+    ops_object_id (B1).
+  - recover-mitotic tool: dry run by default; recompute or restore unchanged cells from a backup;
+    records rule + code SHA in the store; refuses mixing rules within a plate.
+  - Applying backfill-mitotic on plate A A1/A2, B and C: Einar approved recompute (via master,
+    2026-12-10); Home runs it (dry run -> apply -> null gate + keyed diff).

@@ -309,7 +309,7 @@ def test_no_column_is_ever_dropped(tmp_path):
     with pytest.raises(store.StoreError, match="one table has one schema"):
         store._conformed_part(full, narrower, "cell")
     # a well written without f1 gets it as null; the table keeps it.
-    # Item 1210: where the well's earlier part held f1 values, that is a
+    # Item 1211: where the well's earlier part held f1 values, that is a
     # loss the register refuses unless the caller names f1.
     _put(project, "A1", _frame(seed=3).drop(columns=["f1"]),
          adds_columns=["f1"])

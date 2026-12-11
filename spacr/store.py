@@ -2486,13 +2486,13 @@ def register(project, *, run: Optional[Mapping[str, Any]] = None,
     :param accept_changes: rehash files whose size or mtime changed after
         the manifest was written and register their new hash.
     :param allow_nulled: column names a new part may hold all-null where
-        the part it replaces held values (item 1210); every other such
+        the part it replaces held values (item 1211); every other such
         column refuses the register (:class:`NulledColumnError`).
     :returns: ``{"registered", "superseded", "tables", "nulls_grew"}``;
         ``nulls_grew`` lists the columns a replacing part holds with more
         nulls than the part it replaces (a share, not all; reported, not
         refused, since a refilled well may change its rows).
-    :raises NulledColumnError: item 1210: when a part replacing a well's
+    :raises NulledColumnError: item 1211: when a part replacing a well's
         registered part holds a column all-null that the replaced part
         held values in; nothing is registered and the new parts are
         rolled back.
@@ -2820,13 +2820,13 @@ def _commit_manifests(project: str, run, manifests, tables,
 
 
 #: Columns every writer may leave all-null where an earlier part held
-#: values: none is a measurement or a call (item 1210). ``timeID`` is null
+#: values: none is a measurement or a call (item 1211). ``timeID`` is null
 #: in every OPS row by design (no time axis).
 NULLABLE_COLUMNS = ("timeID",)
 
 
 class NulledColumnError(StoreError):
-    """A write would replace a column's values with nulls (item 1210).
+    """A write would replace a column's values with nulls (item 1211).
 
     Plate A wells A1 and A2: a whole-well rebuild by code older than item
     1136 wrote ``mitotic`` all-null, and the register put it in place of
@@ -2835,7 +2835,7 @@ class NulledColumnError(StoreError):
 
 
 def column_values(path: str) -> Dict[str, tuple]:
-    """``column -> (rows, non-null values)`` of one Parquet part, from its footer where it can (item 1210).
+    """``column -> (rows, non-null values)`` of one Parquet part, from its footer where it can (item 1211).
 
     The row-group statistics give the null count without reading the
     column; a column chunk without them is read, that column only.
@@ -2881,7 +2881,7 @@ def _well_values(project: str, paths) -> Dict[str, tuple]:
 
 def _refuse_nulled(project: str, replaced, staged, allow_nulled=()
                    ) -> List[Dict[str, Any]]:
-    """Refuse new parts that null a column the parts they replace held values in (item 1210).
+    """Refuse new parts that null a column the parts they replace held values in (item 1211).
 
     :param replaced: ``(path, table, plate, well, kind)`` of the registered
         files the register replaces.
@@ -2956,7 +2956,7 @@ def _refuse_nulled(project: str, replaced, staged, allow_nulled=()
             "producer (for example code before item 1136 for mitotic), or "
             "a failed call, wrote it empty. Write the well with current "
             "code, or name the column in register(allow_nulled=...) when "
-            "emptying it is intended (item 1210).", lost=text))
+            "emptying it is intended (item 1211).", lost=text))
     return grew
 
 
