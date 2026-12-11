@@ -177,7 +177,7 @@ _TOOLTIPS: Dict[str, str] = {
     'moa_treatment_columns': "(str) - Comma-separated columns that name one treatment, such as compound,concentration. Replicate wells of a treatment are combined into one profile for the nearest-neighbour arm. Default 'compound,concentration'.",
     'moa_batch_column': "(str) - Column that names each well's batch, such as the imaging week. Set it to score NSCB (not same compound or batch) beside NSC; blank scores NSC only. Default blank.",
     'moa_controls': "(str) - Comma-separated compound or MoA values left out of the scoring, such as the DMSO control wells. Default 'DMSO'.",
-    'moa_arms': "(str) - Comma-separated arms to run: 1-NN (cosine nearest neighbour between treatment profiles), logistic (standardised logistic regression) and xgboost (XGBoost on the CPU). The supervised arms fit one model per held-out compound and are much slower. Default '1-NN,logistic,xgboost'.",
+    'moa_arms': "(str) - Comma-separated arms to run: 1-NN (cosine nearest neighbour between treatment profiles), logistic (standardised logistic regression) and xgboost (XGBoost on the CPU). The supervised arms fit one model per held-out compound and are considerably slower. Default '1-NN,logistic,xgboost'.",
     'moa_replicates': "(str) - How replicate wells combine into a treatment profile for the 1-NN arm: 'median' (Ljosa et al. 2013) or 'mean'. Default 'median'.",
     'moa_shuffles': "(int) - Shuffles of the compound-to-MoA mapping for the 1-NN arm's control row, which shows the accuracy chance alone gives. 0 writes no control. Default 100.",
     'moa_supervised_shuffles': "(int) - Shuffles for each supervised arm's control row. Each shuffle refits every fold, so keep it small. 0 writes no control. Default 10.",

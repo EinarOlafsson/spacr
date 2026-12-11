@@ -3613,9 +3613,7 @@ _TOOLTIPS = {
         'as vignetting. Default False.'),
     'illumination_model': (
         '(str) - Path to an illumination model saved earlier. Empty means '
-        'estimate a fresh one from the fields in src, which is what you want '
-        'unless you are re-measuring a plate and must reproduce the exact '
-        'correction an earlier run applied. Default empty.'),
+        'estimate a fresh one from the fields in src, which is the intended behaviour except when a plate is re-measured and must reproduce the exact correction an earlier run applied. Default empty.'),
     'illumination_estimator': (
         "(str) - How the smooth field is fitted to the across-field median: "
         "'polynomial' fits a low-order surface, which cannot bend around a "
@@ -3627,9 +3625,7 @@ _TOOLTIPS = {
         "illumination_nuclear_channel. Default polynomial."),
     'illumination_degree': (
         '(int) - Order of the fitted illumination surface. 4 gives fifteen '
-        'terms, enough for a lamp profile, a vignette and a tilt. Raising it '
-        'lets the surface follow finer structure and, past about 6, start '
-        'absorbing the cells you are trying to measure. Default 4.'),
+        'terms, enough for a lamp profile, a vignette and a tilt. Higher orders follow finer structure. Above order 6 the fitted surface includes signal from cells. Default 4.'),
     'illumination_per_plate': (
         '(bool) - Estimate one illumination field per plate rather than one '
         'for every plate together. Lamp age, a re-seated filter cube or a '
@@ -3642,9 +3638,7 @@ _TOOLTIPS = {
         'surviving into the gain map. Default 50.'),
     'illumination_dark': (
         '(float) - Camera dark offset in raw counts, subtracted before the '
-        'gain is applied. Leave at zero unless you measured it from a dark '
-        'frame: it is not identifiable from the images themselves, and '
-        'an estimated value can subtract genuine background signal. Default 0.0.'),
+        'gain is applied. The offset cannot be estimated from the images, and an estimated value can subtract genuine background signal; set it only from a dark-frame measurement. Default 0.0.'),
     'illumination_on_missing': (
         "(str) - What to do with a field whose plate the model does not "
         "cover: 'error' fails that field and stamps the run incomplete, "

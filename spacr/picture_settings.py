@@ -661,7 +661,7 @@ PICKING_HELP: Dict[str, str] = {
         "assignment minimising total cost.\n"
         "Annotated: EVERY cell -- each gets exactly one guide by "
         "construction. Not annotated: none.\n"
-        "Wrong when: you need to know which cells are uncertain. It cannot "
+        "Wrong when: the uncertain cells must be identified. It cannot "
         "abstain, so a well of pure noise is partitioned as confidently as "
         "a well of clear signal."),
     "multivariate": (

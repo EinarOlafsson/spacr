@@ -1771,7 +1771,7 @@ Read by ``anndata_export_settings``, ``run_anndata_export``.
 annotate_sample_n
 -----------------
 
-(int) - Above 0, the run only picks that many objects to annotate, stratified by annotate_sample_strata, and writes their order (1 to N) into the png_list column annotate_sample so the Annotate screen can show just those crops. The label column is created empty if missing and never overwritten. Default 0.
+(int) - Above 0, the run picks only that many objects to annotate, stratified by annotate_sample_strata, and writes their order (1 to N) into the png_list column annotate_sample so the Annotate screen shows only those crops. The label column is created empty if missing and never overwritten. Default 0.
 
 | :py:func:`~spacr.ml.generate_ml_scores` **-- reads it**
 |     :py:func:`~spacr.ml.export_annotation_sample` **-- reads it**
@@ -2511,7 +2511,7 @@ Read by ``_run_barcode_qc``.
 barcode_set
 -----------
 
-(list) - The barcodes this run decodes, one entry per barcode, each naming the barcode, the reference CSV that names its sequences and the regex group it is captured by; an entry may be just the barcode name when a reference CSV is already named beside it. Default blank, which decodes the plate column, the guide and the plate row from column_csv, grna_csv and row_csv, exactly as every run did before this key existed. A set may hold one barcode or ten, and the regex has to name a group for every entry in it, so the run refuses a pattern that names fewer and says which barcode has no group.
+(list) - The barcodes this run decodes, one entry per barcode, each naming the barcode, the reference CSV that names its sequences and the regex group it is captured by; an entry may be the barcode name alone when a reference CSV is already named beside it. Default blank, which decodes the plate column, the guide and the plate row from column_csv, grna_csv and row_csv, exactly as every run did before this key existed. A set may hold one barcode or ten, and the regex has to name a group for every entry in it, so the run refuses a pattern that names fewer and says which barcode has no group.
 
 | ``_prepare_barcode_search``
 |     :py:func:`~spacr.qt.screens.map_barcodes.plan_barcode_search`
@@ -2610,7 +2610,7 @@ Read by ``train_image_fold``.
 batch_column
 ------------
 
-(str) - Metadata column that identifies independent acquisition batches, normally 'plateID'. Every analyzed row must have a value and at least batch_min_samples rows must occur in each batch. Use an acquisition date or instrument ID only if that is the nuisance source you intend to remove. Default 'plateID'. API: spacr.batch_correction.correct_batch_effects.
+(str) - Metadata column that identifies independent acquisition batches, normally 'plateID'. Every analyzed row must have a value and at least batch_min_samples rows must occur in each batch. An acquisition date or instrument ID is appropriate only when that is the nuisance source to be removed. Default 'plateID'. API: spacr.batch_correction.correct_batch_effects.
 
 | :py:func:`~spacr.core.generate_image_umap`
 |     :py:func:`~spacr.batch_correction.correction_kwargs` **-- reads it**
@@ -3562,7 +3562,7 @@ Read by ``_intensity_measurements``, ``get_measure_crop_settings``.
 calculate_diameters
 -------------------
 
-(bool) - When True, the cell, nucleus and pathogen diameters are calculated from magnification: a blank diameter is its magnification default (2\*magnification+80 px for cells, 0.75\*magnification+45 px for nuclei, magnification px for pathogens), greyed in Per-object settings, and follows every magnification change. A diameter you type, or auto, is pinned (bold) and kept until you clear its cell or turn this off and on again, which recalculates all three. When False, magnification changes no longer touch any diameter. Default True.
+(bool) - When True, the cell, nucleus and pathogen diameters are calculated from magnification: a blank diameter is its magnification default (2\*magnification+80 px for cells, 0.75\*magnification+45 px for nuclei, magnification px for pathogens), greyed in Per-object settings, and follows every magnification change. An entered diameter, or auto, is pinned (bold) and kept until its cell is cleared or this setting is turned off and on again, which recalculates all three. When False, magnification changes no longer touch any diameter. Default True.
 
 | ``_blank_diameters_held_still``
 |     ``_calculates_diameters`` **-- reads it**
@@ -4787,7 +4787,7 @@ Read by ``generate_cellpose_masks_sam``, ``merge_split_filter_masks``, ``_valida
 cell_min_size
 -------------
 
-(int) - (Deprecated) Pixel-area floor applied to cell labels during measurement: any cell smaller than this is erased from the mask before features are extracted. Superseded by an 'area' row for cell in object_filters, which filters at segmentation time, but this one still runs if you set it. 0 or None disables it. Default 8000, which suits 40-60x; when pixel_size_um or magnification is set, the 8000 default becomes the area of a disc one fifth of Mask's expected cell diameter (452 px at 20x, 95 px at 0.325 um/px). A field that loses more than half its cells to the filter prints a warning.
+(int) - (Deprecated) Pixel-area floor applied to cell labels during measurement: any cell smaller than this is erased from the mask before features are extracted. Superseded by an 'area' row for cell in object_filters, which filters at segmentation time, but this one still runs when set. 0 or None disables it. Default 8000, which suits 40-60x; when pixel_size_um or magnification is set, the 8000 default becomes the area of a disc one fifth of Mask's expected cell diameter (452 px at 20x, 95 px at 0.325 um/px). A field that loses more than half its cells to the filter prints a warning.
 
 | :py:func:`~spacr.annotation_dataset.generate_annotation_dataset`
 |     :py:func:`~spacr.annotation_dataset.filter_selection` **-- reads it**
@@ -5948,7 +5948,7 @@ Read by ``_dino_classifier_from_config``.
 channels
 --------
 
-(list of int) - Zero-indexed image channels kept in merged/\*.npy and measured by measure_crop; each entry produces its own <object>_channel\_<n>_\* intensity columns. The list length fixes where masks land, so cell/nucleus/pathogen_mask_dim must shift if you change it. Preprocessing silently resets it to range(n) when it does not match the number of channel folders found. Default [0,1,2,3]. External Masks starts with []; there an empty list means every detected intensity channel, not no channels.
+(list of int) - Zero-indexed image channels kept in merged/\*.npy and measured by measure_crop; each entry produces its own <object>_channel\_<n>_\* intensity columns. The list length fixes where masks land, so cell/nucleus/pathogen_mask_dim must be shifted when it changes. Preprocessing silently resets it to range(n) when it does not match the number of channel folders found. Default [0,1,2,3]. External Masks starts with []; there an empty list means every detected intensity channel, not no channels.
 
 | :py:func:`~spacr.annotation_audit.audit_project`
 |     :py:func:`~spacr.annotation_audit.audit_set`
@@ -6621,7 +6621,7 @@ Read by ``_cross_validate_model``.
 classifier_family
 -----------------
 
-(str) - Which classifier the merged Classify module runs: 'cv' trains a Torch model on object crops, 'ml' fits a gradient-boosted model on measured features. Settings and categories used only by the other family are hidden; their saved values are retained when you switch families. 'cv' calls spacr.deep_spacr.deep_spacr and 'ml' calls spacr.ml.generate_ml_scores, both unchanged. Default 'cv'.
+(str) - Which classifier the merged Classify module runs: 'cv' trains a Torch model on object crops, 'ml' fits a gradient-boosted model on measured features. Settings and categories used only by the other family are hidden; their saved values are retained when the family is switched. 'cv' calls spacr.deep_spacr.deep_spacr and 'ml' calls spacr.ml.generate_ml_scores, both unchanged. Default 'cv'.
 
 | :py:func:`~spacr.classify.classify`
 |     ``_begin_flowview_run``
@@ -8055,7 +8055,7 @@ Read by ``_run_counterfactuals``, ``get_default_generate_activation_map_settings
 counterfactual_checkpoint_sha256
 --------------------------------
 
-(str) - Expected 64-character hexadecimal SHA-256 of the selected local diffusion checkpoint. Required when a checkpoint is selected; ignored when the checkpoint path is blank. A matching checksum identifies the file but does not establish biological accuracy or independent validation. Default blank.
+(str) - Expected 64-character hexadecimal SHA-256 of the selected local diffusion checkpoint. Required when a checkpoint is selected; ignored when the checkpoint path is blank. A matching hash identifies the file but does not establish biological accuracy or independent validation. Default blank.
 
 | :py:func:`~spacr.deep_spacr.generate_activation_map`
 |     ``_run_counterfactuals`` **-- reads it**
@@ -11560,7 +11560,7 @@ Read by ``_cross_validate_model``, ``deep_spacr``.
 cytoplasm
 ---------
 
-(bool) - Derive a cytoplasm object per cell (cell mask with nucleus, pathogen and organelle pixels removed) and write it to its own cytoplasm table, which recruitment ratios such as pathogen/cytoplasm intensity are computed from. Requires a cell mask; measure_crop switches it on automatically whenever cell_mask_dim is set, so the value you enter is usually overridden. Default True.
+(bool) - Derive a cytoplasm object per cell (cell mask with nucleus, pathogen and organelle pixels removed) and write it to its own cytoplasm table, which recruitment ratios such as pathogen/cytoplasm intensity are computed from. Requires a cell mask; measure_crop switches it on automatically whenever cell_mask_dim is set, so an entered value is usually overridden. Default True.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
@@ -13963,7 +13963,7 @@ Read by ``run_well_set_arm``.
 embedder
 --------
 
-(str) - The model that turns every cell crop into a vector once the crops are cut: none (no embedding), spacrem (spaCR's own channel ViT), subcell (SubCell, MIT licence), cell_dino (Cell-DINO; weights you obtained from Meta under its non-commercial licence, never downloaded) or dinov3 (DINOv3, downloaded once after a licence notice). The vectors go to the store table embedding\_<embedder> with the weights' SHA-256 and licence, ready for profiles alone or beside the measured features. Default 'none'. Alpha.
+(str) - The model that turns every cell crop into a vector once the crops are cut: none (no embedding), spacrem (spaCR's own channel ViT), subcell (SubCell, MIT licence), cell_dino (Cell-DINO; weights obtained from Meta under its non-commercial licence, never downloaded) or dinov3 (DINOv3, downloaded once after a licence notice). The vectors go to the store table embedding\_<embedder> with the weights' SHA-256 and licence, ready for profiles alone or beside the measured features. Default 'none'. Alpha.
 
 | :py:func:`~spacr.measure.measure_crop` **-- reads it**
 |     ``_run_embedder_step``
@@ -14540,7 +14540,7 @@ Read by ``choice_from_settings``, ``ops_defaults``.
 embedder_variant
 ----------------
 
-(str) - Which version of the embedder: dinov3 vits16, vits16plus, vitb16, vitl16 or vithplus16 (empty is vitb16); subcell dna_protein, rybg, rbg or ybg (required); cell_dino the factory of your checkpoint, for example cell_dino_hpa_vitl16 (required); spacrem a trained encoder (a file in embedder_weights and its SHA-256; no stock spaCRem is published, so stock is refused). A larger model gives wider vectors and runs slower. Default empty. Alpha.
+(str) - Which version of the embedder: dinov3 vits16, vits16plus, vitb16, vitl16 or vithplus16 (empty is vitb16); subcell dna_protein, rybg, rbg or ybg (required); cell_dino the factory of the checkpoint, for example cell_dino_hpa_vitl16 (required); spacrem a trained encoder (a file in embedder_weights and its SHA-256; no stock spaCRem is published, so stock is refused). A larger model gives wider vectors and runs slower. Default empty. Alpha.
 
 | :py:func:`~spacr.measure.measure_crop`
 |     ``_run_embedder_step``
@@ -16734,7 +16734,7 @@ Read by ``rc_params``.
 estimate_diameters_per_image
 ----------------------------
 
-(bool) - When True, a cell, nucleus or pathogen diameter left blank, 0 or auto is estimated on each 2-D image. A Cellpose 3 model uses its size model. Cellpose-SAM has none, so each image is segmented first at native scale, the median object diameter of those masks is measured with cellpose.utils.diameters, and the image is segmented again at that diameter; an image with no object is segmented at the blank default. Each image is segmented twice, so the run is slower. A diameter you type is always used as it is. Z-stack and timelapse runs keep the single diameter. Default False.
+(bool) - When True, a cell, nucleus or pathogen diameter left blank, 0 or auto is estimated on each 2-D image. A Cellpose 3 model uses its size model. Cellpose-SAM has none, so each image is segmented first at native scale, the median object diameter of those masks is measured with cellpose.utils.diameters, and the image is segmented again at that diameter; an image with no object is segmented at the blank default. Each image is segmented twice, so the run is slower. An entered diameter is always used unchanged. Z-stack and timelapse runs keep the single diameter. Default False.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
@@ -18327,7 +18327,7 @@ Read by ``_cross_validate_model``, ``_fit_one``, ``train_test_model``, ``get_tra
 focal_gamma
 -----------
 
-(float) - Focusing exponent in the focal-loss weight (1 - p_t)^gamma, applied only when loss_type is focal. 0 reduces it to cross-entropy; increasing it, typically within 1-5, reduces the contribution of confidently classified crops and increases the relative contribution of difficult samples. Default 2.0. Increase when class imbalance causes training to be dominated by easy examples.
+(float) - Focusing exponent in the focal-loss weight (1 - p_t)^gamma, applied only when loss_type is focal. 0 reduces it to cross-entropy; increasing it, typically within 1-5, reduces the contribution of confidently classified crops and increases the relative contribution of difficult samples. Default 2.0. Increase when class imbalance causes training to be dominated by well-classified examples.
 
 | ``_fit_one`` **-- reads it**
 | :py:func:`~spacr.deep_spacr.deep_spacr`
@@ -22981,7 +22981,7 @@ Read by ``_infection_qc_histogram``, ``_infection_qc_xgboost``, ``_make_intensit
 infection_intensity_qc
 ----------------------
 
-(bool) - Master switch for infection re-calling. While False the mask-based label (cell contains at least one pathogen) is used unchanged and every other infection\_\* setting is inert; True runs the method chosen by infection_intensity_strategy. A pathogen_channel must also be set. No default is applied anywhere, so it behaves as False until you set it.
+(bool) - Master switch for infection re-calling. While False the mask-based label (cell contains at least one pathogen) is used unchanged and every other infection\_\* setting is inert; True runs the method chosen by infection_intensity_strategy. A pathogen_channel must also be set. No default is applied anywhere, so it behaves as False until set.
 
 | :py:func:`~spacr.timelapse.automated_motility_assay` **-- reads it**
 |     ``_apply_infection_intensity_qc`` **-- reads it**
@@ -24127,7 +24127,7 @@ Read by ``preprocess_generate_masks``.
 keep_original_images
 --------------------
 
-(bool) - What happens to the original images once their pixels are in fov.ome.zarr. On (the default): after a field is committed and every channel plane is verified byte for byte against its original, its originals are moved into orig/ in the project folder. Off: they are deleted after that check, which cannot be undone; each stored z slice is checked against its own file, and a field whose channels had different z slices is stored projected, so its originals go to orig/. A run cut short never loses an image. With 'npy' or 'tiff' runs, orig/ is deleted at the end only when off. Default True.
+(bool) - What happens to the original images once their pixels are in fov.ome.zarr. On (the default): after a field is committed and every channel plane is verified identical to its original, its originals are moved into orig/ in the project folder. Off: they are deleted after that check, which cannot be undone; each stored z slice is checked against its own file, and a field whose channels had different z slices is stored projected, so its originals go to orig/. A run cut short never loses an image. With 'npy' or 'tiff' runs, orig/ is deleted at the end only when off. Default True.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks` **-- reads it**
@@ -24869,7 +24869,7 @@ Read by ``_nuclear_options``.
 loss_type
 ---------
 
-(str) - Loss used to train the classifier. For a head with two or more classes: 'focal_loss' (down-weights easy examples), 'cross_entropy', 'label_smoothing' (epsilon 0.1), 'ce_weighted' (inverse-frequency class weights), 'logit_adjust_ce' and 'asl'. 'binary_cross_entropy_with_logits' is valid only for a single-logit head and raises otherwise. Use a weighted or focal loss for imbalanced classes. Default 'focal_loss'. Merged Classifier starts at 'auto', which resolves to cross_entropy for a multi-class head and binary_cross_entropy_with_logits for a single-logit head.
+(str) - Loss used to train the classifier. For a head with two or more classes: 'focal_loss' (down-weights well-classified examples), 'cross_entropy', 'label_smoothing' (epsilon 0.1), 'ce_weighted' (inverse-frequency class weights), 'logit_adjust_ce' and 'asl'. 'binary_cross_entropy_with_logits' is valid only for a single-logit head and raises otherwise. Use a weighted or focal loss for imbalanced classes. Default 'focal_loss'. Merged Classifier starts at 'auto', which resolves to cross_entropy for a multi-class head and binary_cross_entropy_with_logits for a single-logit head.
 
 | ``_fit_one`` **-- reads it**
 | :py:func:`~spacr.deep_spacr.deep_spacr`
@@ -29912,7 +29912,7 @@ Read by ``embed_map``.
 n_jobs
 ------
 
-(int) - CPU workers for parallel stages: measurement, mask adjustment, DataLoader loading, and the sklearn/UMAP calls where -1 means every core. Raise it to shorten CPU-bound steps until RAM or disk I/O saturates. Note the measure-and-crop pipeline overrides your value with cpu_count()-4. Defaults vary by pipeline: cpu_count()-4, -1, or None.
+(int) - CPU workers for parallel stages: measurement, mask adjustment, DataLoader loading, and the sklearn/UMAP calls where -1 means every core. Raise it to shorten CPU-bound steps until RAM or disk I/O saturates. The measure-and-crop pipeline overrides the value with cpu_count()-4. Defaults vary by pipeline: cpu_count()-4, -1, or None.
 
 | ``_compute_umap`` **-- reads it**
 | :py:func:`~spacr.core.generate_image_umap` **-- reads it**
@@ -31070,7 +31070,7 @@ Read by ``barcode_set_from_settings``.
 nucleus_diameter
 ----------------
 
-(int, 'auto' or None) - Expected nucleus diameter in pixels, used by Cellpose 4 to rescale the image by 30/diameter before segmentation. None (blank) uses the default: with pixel_size_um set, 10 um / pixel_size_um (31 px at 0.325 um/px); otherwise the magnification default, 0.75\*magnification+45 px (60 px at 20x, 75 px at 40x). A number you type is always used as it is. 0 and 'auto' are the same value, stored as 'auto': Cellpose estimates the size itself (Cellpose-SAM segments at native scale). spacr.diameter.estimate_diameters estimates a value. Default None.
+(int, 'auto' or None) - Expected nucleus diameter in pixels, used by Cellpose 4 to rescale the image by 30/diameter before segmentation. None (blank) uses the default: with pixel_size_um set, 10 um / pixel_size_um (31 px at 0.325 um/px); otherwise the magnification default, 0.75\*magnification+45 px (60 px at 20x, 75 px at 40x). A number entered is always used unchanged. 0 and 'auto' are the same value, stored as 'auto': Cellpose estimates the size itself (Cellpose-SAM segments at native scale). spacr.diameter.estimate_diameters estimates a value. Default None.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
@@ -84119,7 +84119,7 @@ Read by ``ops_defaults``.
 ops_ring_margin_px
 ------------------
 
-(float) - Higher admits fewer ring reads: how much farther, in pixels, the next-nearest nucleus must be than the nucleus a ring read goes to. Default 2. Alpha.
+(float) - Higher admits fewer ring reads: how many pixels farther the next-nearest nucleus must be than the nucleus a ring read goes to. Default 2. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -90785,7 +90785,7 @@ Read by ``_segment_ring``, ``_spots_log``, ``_organelle_diagnostic``.
 organelle_log_num_sigma
 -----------------------
 
-(int) - How many Gaussian scales are evaluated between organelle_log_min_sigma and organelle_log_max_sigma. More scales resolve a wider spread of spot sizes, but the filter runs once per scale so runtime grows linearly. Default 10; drop to 3-5 when spot size is uniform and you need speed.
+(int) - How many Gaussian scales are evaluated between organelle_log_min_sigma and organelle_log_max_sigma. More scales resolve a wider spread of spot sizes, but the filter runs once per scale so runtime grows linearly. Default 10; drop to 3-5 when spot size is uniform and speed is required.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
@@ -91000,7 +91000,7 @@ Read by ``filter_selection``, ``_warn_when_a_size_filter_removes_most``.
 organelle_method
 ----------------
 
-(str) - Segmentation backend, validated against organelle_morphology: 'otsu' (one global threshold), 'adaptive' (local threshold), 'log'/'dog' (blob detection), 'ridge' (tubeness filter, network only), 'hysteresis' (dual threshold, network only), 'cellpose' (pretrained model), 'unet' (your own model, network only). Classical methods run on CPU across n_jobs workers; cellpose and unet run on the GPU. Default 'otsu'.
+(str) - Segmentation backend, validated against organelle_morphology: 'otsu' (one global threshold), 'adaptive' (local threshold), 'log'/'dog' (blob detection), 'ridge' (tubeness filter, network only), 'hysteresis' (dual threshold, network only), 'cellpose' (pretrained model), 'unet' (a user-trained model, network only). Classical methods run on CPU across n_jobs workers; cellpose and unet run on the GPU. Default 'otsu'.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
@@ -91861,7 +91861,7 @@ Read by ``_feature_drop_list``.
 outlier_detection
 -----------------
 
-(bool) - After building the regression table, drop gRNAs whose well count falls outside 1.5x the 5th-95th percentile spread, then recompute the per-gRNA tables. This removes gRNAs present in implausibly few or many wells that would otherwise dominate coefficients; disable it if your library is deliberately uneven. Default True.
+(bool) - After building the regression table, drop gRNAs whose well count falls outside 1.5x the 5th-95th percentile spread, then recompute the per-gRNA tables. This removes gRNAs present in implausibly few or many wells that would otherwise dominate coefficients; disable it when the library is deliberately uneven. Default True.
 
 | ``_preparation_key`` **-- reads it**
 | ``_perform_regression``
@@ -91910,7 +91910,7 @@ Read by ``set_annotate_default_settings``.
 outline_color
 -------------
 
-(str) - Three-letter code choosing the RGB colours for cell, nucleus and pathogen outlines, in that order: 'rgb', 'bgr', 'gbr' or 'rbg'. The default 'gbr' draws cells green, nuclei blue and pathogens red. An unrecognised string falls back to 'rbg' without warning, so a typo changes your figure colours rather than raising. Change it when an outline clashes with a channel. Default 'gbr'.
+(str) - Three-letter code choosing the RGB colours for cell, nucleus and pathogen outlines, in that order: 'rgb', 'bgr', 'gbr' or 'rbg'. The default 'gbr' draws cells green, nuclei blue and pathogens red. An unrecognised string falls back to 'rbg' without warning, so a typo changes the figure colours rather than raising. Change it when an outline clashes with a channel. Default 'gbr'.
 
 | :py:func:`~spacr.plot.plot_merged` **-- reads it**
 |     ``display(...)  [UNRESOLVED]``
@@ -93051,7 +93051,7 @@ Read by ``annotate_filter_vision``.
 pathogen_mask_dim
 -----------------
 
-(int) - Position along the last axis of each merged/\*.npy array where the pathogen label mask sits, one plane after the nucleus mask. With the default four image channels (0-3) that is 6; shift it if you keep a different number of channels. None makes measure_crop skip pathogen measurements, so infection status cannot be scored. Default 6.
+(int) - Position along the last axis of each merged/\*.npy array where the pathogen label mask sits, one plane after the nucleus mask. With the default four image channels (0-3) that is 6; shift it for a different number of channels. None makes measure_crop skip pathogen measurements, so infection status cannot be scored. Default 6.
 
 | :py:func:`~spacr.core.generate_image_umap`
 |     :py:func:`~spacr.io.open_crop_source`
@@ -93321,7 +93321,7 @@ Read by ``filter_selection``, ``_measure_crop_core``, ``_warn_when_a_size_filter
 pathogen_model
 --------------
 
-(str or None) - Path to a custom Cellpose checkpoint used to detect pathogen objects, overriding pathogen_model_name when set. It must be a CPSAM-architecture checkpoint (one your own Train Cellpose run produced); a Cellpose-3 CPnet file cannot load into Cellpose 4. A path that does not exist stops the run rather than falling back to the stock weights silently. Default None.
+(str or None) - Path to a custom Cellpose checkpoint used to detect pathogen objects, overriding pathogen_model_name when set. It must be a CPSAM-architecture checkpoint (one produced by a Train Cellpose run); a Cellpose-3 CPnet file cannot load into Cellpose 4. A path that does not exist stops the run rather than falling back to the stock weights silently. Default None.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
@@ -93421,7 +93421,7 @@ Read by ``_diameter_configuration``, ``_mask_model_setup``, ``_pinned_object_mod
 pathogen_model_name
 -------------------
 
-(str) - Which weights segment pathogens. 'cpsam' or a path to your own Train Cellpose checkpoint. The bundled toxo_pv_lumen / toxo_cyto checkpoints are Cellpose-3 CPnet, which CPSAM cannot load, so they map to 'cpsam' and are reported; with segmentation_backend 'cellpose3' a Cellpose 3 name or checkpoint path runs as written. The older 'pathogen_model' key still overrides this one when set. Of the three parameters that used to distinguish models only diameter still acts (eval rescales by 30/diameter); model_type and diam_mean are logged 'not used in v4.0.1+' and dropped. Default 'cpsam'.
+(str) - Which weights segment pathogens. 'cpsam' or a path to a checkpoint produced by Train Cellpose. The bundled toxo_pv_lumen / toxo_cyto checkpoints are Cellpose-3 CPnet, which CPSAM cannot load, so they map to 'cpsam' and are reported; with segmentation_backend 'cellpose3' a Cellpose 3 name or checkpoint path runs as written. The older 'pathogen_model' key still overrides this one when set. Of the three parameters that used to distinguish models only diameter still acts (eval rescales by 30/diameter); model_type and diam_mean are logged 'not used in v4.0.1+' and dropped. Default 'cpsam'.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
@@ -94227,7 +94227,7 @@ Read by ``_dataset_field``, ``tune_dataset_thresholds``.
 pixel_size_um
 -------------
 
-(float or None) - Image pixel size in micrometres per pixel, for example 0.325 for a 6.5 um camera pixel behind a 20x objective. When set, a blank cell_diameter, nucleus_diameter or pathogen_diameter is the typical object size over the pixel size (18 um cells, 10 um nuclei, 6.5 um pathogens: 55, 31 and 20 px at 0.325 um/px), with area limits diameter^2/4 to diameter^2\*10, and Measure scales the default cell_min_size, nucleus_min_size and pathogen_min_size. A diameter you type is used as it is. None uses the magnification default (120 and 60 px at 20x). Default None.
+(float or None) - Image pixel size in micrometres per pixel, for example 0.325 for a 6.5 um camera pixel behind a 20x objective. When set, a blank cell_diameter, nucleus_diameter or pathogen_diameter is the typical object size over the pixel size (18 um cells, 10 um nuclei, 6.5 um pathogens: 55, 31 and 20 px at 0.325 um/px), with area limits diameter^2/4 to diameter^2\*10, and Measure scales the default cell_min_size, nucleus_min_size and pathogen_min_size. An entered diameter is used unchanged. None uses the magnification default (120 and 60 px at 20x). Default None.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
@@ -94422,7 +94422,7 @@ Read by ``run_figure_scoring``, ``_confirm_plaque_model_download``, ``get_analyz
 plaque_model
 ------------
 
-(str) - Cellpose checkpoint used to segment plaques: a model-zoo key downloads a checksum-verified checkpoint on first use ('toxoplasma_plaque_v9', the epoch-100 checkpoint of the V8 run, was trained on resized wells and turns plaque well resize on; 'toxoplasma_plaque_v6', the previous default, also resizes wells; 'toxoplasma_plaque_v3' scores higher on Gel Doc wells), a filesystem path selects a custom checkpoint, and 'bundled' is a Cellpose 3 checkpoint that needs Cellpose 3. Changing it changes plaque counts, so recorded runs should keep their value. Default 'toxoplasma_plaque_v9'.
+(str) - Cellpose checkpoint used to segment plaques: a model-zoo key downloads the checkpoint on first use ('toxoplasma_plaque_v9', the epoch-100 checkpoint of the V8 run, was trained on resized wells and turns plaque well resize on; 'toxoplasma_plaque_v6', the previous default, also resizes wells; 'toxoplasma_plaque_v3' scores higher on Gel Doc wells), a filesystem path selects a custom checkpoint, and 'bundled' is a Cellpose 3 checkpoint that needs Cellpose 3. Changing it changes plaque counts, so recorded runs should keep their value. Default 'toxoplasma_plaque_v9'.
 
 | ``_cellpose_segmenter``
 |     :py:func:`~spacr.plaque.segment_plaque_image`
@@ -94843,7 +94843,7 @@ Read by ``_run_plate_barcode_step``, ``get_measure_crop_settings``.
 plate_barcode_source
 --------------------
 
-(str) - Sample records to fill the plate map from, by plate barcode: a CSV, TSV, Excel or Parquet table with a barcode column, a well column (well such as A01, or rowID and columnID) and metadata such as strain, compound, concentration, passage and operator; or the http(s) address of a LIMS service that answers JSON well records for ?barcode=, or for {barcode} in the address. The filled map and a list of mismatches go to measurements. Blank links nothing. Default blank.
+(str) - Sample records to fill the plate map from, by plate barcode: a CSV, TSV, Excel or Parquet table with a barcode column, a well column (well such as A01, or rowID and columnID) and metadata such as strain, compound, concentration, passage and operator; or the http(s) address of a LIMS service that answers JSON well records for the query parameter barcode, or for {barcode} in the address. The filled map and a list of mismatches go to measurements. Blank links nothing. Default blank.
 
 | :py:func:`~spacr.measure.measure_crop` **-- reads it**
 |     ``_run_plate_barcode_step`` **-- reads it**
@@ -97245,7 +97245,7 @@ Read by ``_ph_cross_field_ownership``, ``_ph_cross_field_stamp``, ``_ph_flag_cel
 ram_guard
 ---------
 
-(bool) - Keep worker pools from filling RAM. Before any module starts its workers, spaCR estimates each worker's memory from one input (a field, mask, crop batch or table) and lowers n_jobs to the count that leaves 12.5% of RAM free, printing a warning; the GUI asks first. Off keeps your n_jobs, and Measure fields still wait while free RAM is below that reserve. Default True.
+(bool) - Keep worker pools from filling RAM. Before any module starts its workers, spaCR estimates each worker's memory from one input (a field, mask, crop batch or table) and lowers n_jobs to the count that leaves 12.5% of RAM free, printing a warning; the GUI asks first. Off keeps n_jobs unchanged, and Measure fields still wait while free RAM is below that reserve. Default True.
 
 | :py:func:`~spacr.deep_spacr.deep_spacr`
 |     :py:func:`~spacr.deep_spacr.apply_model_to_tar`
@@ -97518,7 +97518,7 @@ Read by ``complex_membership_importance``.
 random_test
 -----------
 
-(bool) - Seed the random draw of test-mode image sets with a fixed value (42), so every test run picks the same subset and results stay comparable. The selection is shuffled either way; set False when you want a different random subset each run to check that behaviour is not subset-specific. Default True.
+(bool) - Seed the random draw of test-mode image sets with a fixed value (42), so every test run picks the same subset and results stay comparable. The selection is shuffled either way; False draws a different random subset each run, which tests that behaviour is not subset-specific. Default True.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
@@ -98170,7 +98170,7 @@ Read by ``generate_image_umap``.
 remove_highly_correlated
 ------------------------
 
-(bool or float) - Before dimensionality reduction, drop numeric features whose absolute Pearson correlation with an already-kept feature exceeds a cut-off. Pass a float to set the cut-off yourself, True to use 0.95, or False to keep everything. Enable it so families of near-duplicate measurements (area, perimeter, convex_area) do not dominate the embedding. Default True.
+(bool or float) - Before dimensionality reduction, drop numeric features whose absolute Pearson correlation with an already-kept feature exceeds a cut-off. A float sets the cut-off, True uses 0.95 and False keeps every feature. Enable it so families of near-duplicate measurements (area, perimeter, convex_area) do not dominate the embedding. Default True.
 
 | :py:func:`~spacr.core.generate_image_umap` **-- reads it**
 | :py:func:`~spacr.core.reducer_hyperparameter_search` **-- reads it**
@@ -98184,7 +98184,7 @@ Read by ``generate_image_umap``, ``reducer_hyperparameter_search``, ``load_searc
 remove_highly_correlated_features
 ---------------------------------
 
-(bool) - In the machine-learning feature table, drop any feature whose absolute Pearson correlation with an already-kept feature exceeds 0.95, applied after the channel_of_interest filter. Leave it on so redundant measurements do not split importance scores and slow fitting; turn it off only when you need every original column. Default True. Note the UMAP path uses remove_highly_correlated instead.
+(bool) - In the machine-learning feature table, drop any feature whose absolute Pearson correlation with an already-kept feature exceeds 0.95, applied after the channel_of_interest filter. On, redundant measurements do not split importance scores or slow fitting; turn it off only when every original column is required. Default True. Note the UMAP path uses remove_highly_correlated instead.
 
 | :py:func:`~spacr.ml.generate_ml_scores` **-- reads it**
 
@@ -98206,7 +98206,7 @@ Read by ``generate_image_umap``.
 remove_low_variance_features
 ----------------------------
 
-(bool) - Drop numeric features whose variance across objects falls below 0.01 before model fitting -- near-constant columns that carry no discriminative signal but still cost time and dilute importance rankings. Turn it off only when your features live on a very small numeric scale, where genuine signal can fall under that fixed cut-off. Default True.
+(bool) - Drop numeric features whose variance across objects falls below 0.01 before model fitting -- near-constant columns that carry no discriminative signal but still cost time and dilute importance rankings. Turn it off only when features lie on a very small numeric scale, where genuine signal can fall under that fixed cut-off. Default True.
 
 | :py:func:`~spacr.ml.generate_ml_scores` **-- reads it**
 
@@ -99242,7 +99242,7 @@ Read by ``_run_measured_lineage_step``, ``_run_lineage_step``, ``preprocess_gene
 save_arrays
 -----------
 
-(bool) - Also save each object as a raw .npy array - all channels, cropped to its bounding box, unnormalised - under a region_array/ folder. Enable when you need full bit depth or channels beyond png_dims for custom analysis; it uses far more disk than PNGs. Requires save_png to be True as well. Default False.
+(bool) - Also save each object as a raw .npy array - all channels, cropped to its bounding box, unnormalised - under a region_array/ folder. Enable for full bit depth or channels beyond png_dims in custom analysis; it uses far more disk than PNGs. Requires save_png to be True as well. Default False.
 
 | ``_measure_crop_queued``
 |     ``_measure_crop_core`` **-- reads it**
@@ -99266,7 +99266,7 @@ Read by ``_measure_crop_core``, ``get_measure_crop_settings``.
 save_figure
 -----------
 
-(bool) - Write the embedding, plus the cluster grid when plot_cluster_grids is on, as vector PDFs to <src>/results/<METHOD>_embedding.pdf and <METHOD>_grid.pdf. Enable it when you want the figure for a paper or a record of the run; either way the plots are still displayed on screen. Default False.
+(bool) - Write the embedding, plus the cluster grid when plot_cluster_grids is on, as vector PDFs to <src>/results/<METHOD>_embedding.pdf and <METHOD>_grid.pdf. Enable it to keep the figure for a paper or a record of the run; the plots are displayed on screen either way. Default False.
 
 | :py:func:`~spacr.core.generate_image_umap` **-- reads it**
 
@@ -99277,7 +99277,7 @@ Read by ``generate_image_umap``.
 save_h5
 -------
 
-(bool) - Also write every annotated read (consensus sequence plus its parsed row/column/gRNA barcodes and IDs) to annotated_reads.h5. The per-well counts in unique_combinations.csv and qc.csv are written either way, so set it False unless you need read-level data; True produces a very large file and compression can dominate runtime. Default True.
+(bool) - Also write every annotated read (consensus sequence plus its parsed row/column/gRNA barcodes and IDs) to annotated_reads.h5. The per-well counts in unique_combinations.csv and qc.csv are written either way, so set it False unless read-level data is required; True produces a very large file and compression can dominate runtime. Default True.
 
 | :py:func:`~spacr.sequencing.generate_barecode_mapping` **-- reads it**
 
@@ -99288,7 +99288,7 @@ Read by ``generate_barecode_mapping``.
 save_measurements
 -----------------
 
-(bool) - Master switch for the measurement half of measure_crop: compute morphology and intensity features for every cell, nucleus, pathogen, organelle and cytoplasm object and write them to the plate's SQLite database. Set it False when you only want cropped PNGs or filtered masks -- segmentation and cropping still run, but no measurement tables are written. Default True.
+(bool) - Master switch for the measurement half of measure_crop: compute morphology and intensity features for every cell, nucleus, pathogen, organelle and cytoplasm object and write them to the plate's SQLite database. False produces only cropped PNGs or filtered masks -- segmentation and cropping still run, but no measurement tables are written. Default True.
 
 | :py:func:`~spacr.foreign.run_import` **-- reads it**
 | ``_measure_crop_queued``
@@ -103990,7 +103990,7 @@ Read by ``train_image_fold``, ``run_well_set_arm``.
 threshold
 ---------
 
-(list, list-of-lists, int or None) - Cut-off applied to 'measurement' before the annotation grid loads, so you only label the objects you care about. Accepts a number or a quantile code 'q1'-'q9' (q3 = the 30th percentile of that column), or one entry per measurement when measurement is a list. Empty or None loads every object unfiltered. Default 2000 where a numeric cutoff is used; empty where the setting is optional.
+(list, list-of-lists, int or None) - Cut-off applied to 'measurement' before the annotation grid loads, so that only the selected objects are labelled. Accepts a number or a quantile code 'q1'-'q9' (q3 = the 30th percentile of that column), or one entry per measurement when measurement is a list. Empty or None loads every object unfiltered. Default 2000 where a numeric cutoff is used; empty where the setting is optional.
 
 | :py:func:`~spacr.settings.set_annotate_default_settings` **-- reads it**
 | ``_write_profiles`` **-- reads it**
@@ -104416,7 +104416,7 @@ Read by ``_time_to_event_objects``, ``_tte_settings``, ``get_measure_crop_settin
 timeflows_model
 ---------------
 
-(str) - Path to a trained Timeflows checkpoint, spaCR's experimental temporal Cellpose that predicts where each object's centre moves in the next frame and links masks from those predictions. Only consulted when timelapse_mode='timeflows', which is never the default: on held-out movies measured so far it does not beat overlap linking ('iou'). No checkpoint is downloaded; leave empty unless you trained one. Default None.
+(str) - Path to a trained Timeflows checkpoint, spaCR's experimental temporal Cellpose that predicts where each object's centre moves in the next frame and links masks from those predictions. Only consulted when timelapse_mode='timeflows', which is never the default: on held-out movies measured so far it does not beat overlap linking ('iou'). No checkpoint is downloaded; leave empty unless one was trained. Default None.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
@@ -104630,7 +104630,7 @@ Read by ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``apply_se
 timelapse_division_analysis
 ---------------------------
 
-(bool) - After tracking, ask what tracked cells do before they divide. Each division is aligned on its last frame before the daughters appear, and shape, intensity and motion are compared with control cells from the same movie that are not about to divide (same time, similar starting size, no division in or just after the window). The same cells aligned on a random earlier time are a second control that should show nothing. Writes effect sizes (Hedges' g, bootstrap 95% intervals), trajectories, size control and three figures to tracks/division/<tracks file>/. Default False.
+(bool) - After tracking, ask what tracked cells do before they divide. Each division is aligned on its last frame before the daughters appear, and shape, intensity and motion are compared with control cells from the same movie that are not about to divide (same time, similar starting size, no division in or immediately after the window). The same cells aligned on a random earlier time are a second control that should show nothing. Writes effect sizes (Hedges' g, bootstrap 95% intervals), trajectories, size control and three figures to tracks/division/<tracks file>/. Default False.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
@@ -105949,7 +105949,7 @@ Read by ``analyze_titration``.
 tolerance
 ---------
 
-(int or float) - How close a subsampled well mean has to be to the full-well mean before minimum_cell_simulation calls that sample size sufficient, which is what sets min_cells_per_well when you leave it None. An int is read as a percentage (2 means 2%), a float as a fraction (0.02 means the same); anything else raises ValueError. Tighten it toward 0.01 to demand more cells per well and drop more wells, loosen it to 0.05 to keep sparse wells at the cost of noisier per-well scores. Default 0.02.
+(int or float) - How close a subsampled well mean has to be to the full-well mean before minimum_cell_simulation calls that sample size sufficient, which sets min_cells_per_well when that is None. An int is read as a percentage (2 means 2%), a float as a fraction (0.02 means the same); anything else raises ValueError. Tightening it toward 0.01 requires more cells per well and drop more wells, loosen it to 0.05 to keep sparse wells at the cost of noisier per-well scores. Default 0.02.
 
 | ``_perform_regression``
 |     :py:func:`~spacr.ml.perform_regression`
@@ -106265,7 +106265,7 @@ Read by ``run_cell_architecture``.
 train_channels
 --------------
 
-(list) - Which colour planes of each object crop the classifier sees, chosen from 'r', 'g' and 'b'. Fewer channels means a smaller input tensor and a model that cannot use the dropped stain, so drop a channel only when it carries no signal for your phenotype. The joined letters also become part of the saved model's filename. Default ['r', 'g', 'b'].
+(list) - Which colour planes of each object crop the classifier sees, chosen from 'r', 'g' and 'b'. Fewer channels means a smaller input tensor and a model that cannot use the dropped stain, so drop a channel only when it carries no signal for the phenotype. The joined letters also become part of the saved model's filename. Default ['r', 'g', 'b'].
 
 | ``_fit_one`` **-- reads it**
 | ``_inner_loader`` **-- reads it**
@@ -107004,7 +107004,7 @@ Read by ``translocation_summary``.
 treatment_loc
 -------------
 
-(list of lists) - Plate wells that received each entry of treatments, one inner list per treatment in the same order, e.g. [['r1','r2'],['r3']]. Identifiers must start with 'r' (row) or 'c' (column); wells you do not list get no treatment label. Used by the vision-score annotation step. No default - supply it alongside treatments.
+(list of lists) - Plate wells that received each entry of treatments, one inner list per treatment in the same order, e.g. [['r1','r2'],['r3']]. Identifiers must start with 'r' (row) or 'c' (column); wells not listed get no treatment label. Used by the vision-score annotation step. No default - supply it alongside treatments.
 
 | :py:func:`~spacr.deep_spacr.annotate_filter_vision` **-- reads it**
 

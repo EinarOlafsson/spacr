@@ -689,8 +689,7 @@ def explain_download_failure(exc: BaseException) -> str:
     :returns: a multi-line message for the failure dialog.
     """
     offline_hint = (
-        "Use an already downloaded test dataset or your own local images "
-        "while offline. To fetch test data, reconnect and choose Load test data again.")
+        "Offline, only a downloaded test dataset or local images are available. To fetch test data, reconnect and choose Load test data again.")
 
     if isinstance(exc, (ImportError, ModuleNotFoundError)):
         return (

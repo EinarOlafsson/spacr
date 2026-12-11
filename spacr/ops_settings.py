@@ -1954,8 +1954,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "embedder":
         "(str) - The model that turns every cell crop into a vector once the "
         "crops are cut: none (no embedding), spacrem (spaCR's own channel ViT), "
-        "subcell (SubCell, MIT licence), cell_dino (Cell-DINO; weights you "
-        "obtained from Meta under its non-commercial licence, never "
+        "subcell (SubCell, MIT licence), cell_dino (Cell-DINO; weights obtained from Meta under its non-commercial licence, never "
         "downloaded) or dinov3 (DINOv3, downloaded once after a licence "
         "notice). The vectors go to the store table embedding_<embedder> "
         "with the weights' SHA-256 and licence, ready for profiles alone or "
@@ -1963,8 +1962,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "embedder_variant":
         "(str) - Which version of the embedder: dinov3 vits16, vits16plus, "
         "vitb16, vitl16 or vithplus16 (empty is vitb16); subcell dna_protein, "
-        "rybg, rbg or ybg (required); cell_dino the factory of your "
-        "checkpoint, for example cell_dino_hpa_vitl16 (required); spacrem "
+        "rybg, rbg or ybg (required); cell_dino the factory of the checkpoint, for example cell_dino_hpa_vitl16 (required); spacrem "
         "a trained encoder (a file in embedder_weights and its SHA-256; no stock spaCRem is "
         "published, so stock is refused). A larger model gives wider vectors and runs "
         "slower. Default empty. Alpha.",
@@ -2113,7 +2111,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "leaves fields unplaced. Default 213, measured on the reference "
         "plate's 1,480 pixel tiles.",
     "ops_read_threshold":
-        "(float) - How much brighter than its surroundings a spot must be "
+        "(float) - How many times brighter than its surroundings a spot must be "
         "to be counted as a read. Lower finds more reads and more debris, "
         "which shows up as a falling library-match rate rather than as an "
         "error; higher loses real reads and leaves nuclei with too few to "
@@ -2397,8 +2395,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "OME-Zarr) puts the pixel chunks into the new store: True hard-links "
         "each chunk file, so the new store takes almost no space and is the "
         "same pixels; False copies them. Copies are made anyway where the "
-        "disk refuses a link. Only the metadata is rewritten; every chunk is "
-        "checked byte for byte. Default True. Alpha.",
+        "disk refuses a link. Only the metadata is rewritten; chunk data is unchanged. Default True. Alpha.",
     "ome_zarr_ngff_version":
         "(str) - The OME-Zarr version of the phenotype plate stores, the "
         "merged field images and their masks, when ops_ph_image_format is "
@@ -2782,8 +2779,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "10000. Alpha.",
     "ops_scoring_min_complex":
         "(int) - REPORT-half CORUM complexes with fewer shared genes are not "
-        "scored. Higher keeps only large complexes, which are easier to "
-        "retrieve but fewer. Default 3. Alpha.",
+        "scored. Higher keeps only large complexes, which are retrieved more readily but are fewer. Default 3. Alpha.",
     "ops_scoring_references":
         "(list) - Partner references of the per-gene retrieval mAP; each "
         "adds its own rows to every table. Use the REPORT halves so no "
@@ -2812,11 +2808,11 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "EFAAR. Default None. Alpha.",
     "ops_scoring_corum_file":
         "(str or None) - The CORUM complex file (humanComplexes.txt) of "
-        "corum_within_r; its checksum is recorded with the results. Default "
+        "corum_within_r; its hash is recorded with the results. Default "
         "None. Alpha.",
     "ops_scoring_string_file":
         "(str or None) - The STRING link table (protein1, protein2, "
-        "combined_score) of string_auprc; its checksum is recorded. Default "
+        "combined_score) of string_auprc; its hash is recorded. Default "
         "None. Alpha.",
     "ops_scoring_string_thresholds":
         "(list) - STRING confidences; links at or above each are that "
@@ -2921,8 +2917,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "'block_centre'. Alpha.",
     "ops_flatfield_map_grid":
         "(str) - Where the fit is evaluated. 'block_centre' at each cell's "
-        "centre. 'lookup' at the positions the zoom lookup reads, which "
-        "rebuilds the reference maps byte for byte. Default "
+        "centre. 'lookup' at the positions the zoom lookup reads, which rebuilds identical reference maps. Default "
         "'block_centre'. Alpha.",
     "ops_flatfield_centre_offset":
         "(float) - Field-pixel offset of a block's centre from its first "
@@ -3199,7 +3194,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "before it is scaled to 1, so weak directions are shrunk instead of "
         "blown up and the profiles depend less on which cells the PCA saw. "
         "On one Funk et al. plate, 3 made the streamed and in-memory fits "
-        "agree much better (gene similarity correlation 0.93 instead of "
+        "agree closely (gene similarity correlation 0.93 instead of "
         "0.81) with an unchanged STRING score. 0 is Brieflow's TVN exactly; "
         "use it to reproduce Brieflow or the plate A pilot. Default 3. Alpha.",
     "ops_cluster_benchmark":
@@ -3271,7 +3266,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "recipe that sets the profile rows: 'cell_tvn_nt' (the default; "
         "pooled PCA, Brieflow-style TVN, trimmed mean of cells), "
         "'legacy_median' (the recipe before schema 1156) or "
-        "'brieflow_aggregate' (Brieflow's whole recipe). A row you set yourself keeps your value. Empty means "
+        "'brieflow_aggregate' (Brieflow's whole recipe). A row set explicitly keeps its value. Empty means "
         "'cell_tvn_nt'; a dict of lof, impute, pca, agg, nt and tvn is the "
         "older form. See the settings-flow page. Default 'cell_tvn_nt'. Alpha.",
     "ops_profile_impute":
@@ -3483,8 +3478,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "Alpha.",
     "ops_eval_time_split":
         "(bool) - Also score the references known in 2022 and the gene pairs "
-        "added since: do the screen's most similar unknown pairs turn up later? "
-        "Needs the time-split tables in ops_reference_dir. Default False. "
+        "added since: tests whether the most similar unknown pairs of the screen turn up later. Needs the time-split tables in ops_reference_dir. Default False. "
         "Alpha.",
     "ops_eval_covariates":
         "(str or None) - A table with gene and cells_per_guide columns, the "
@@ -3713,8 +3707,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "given. Default ''. Alpha.",
     "ops_voyager3_provider":
         "(str) - The AI that answers: spacr_hosted (spaCR AI, free), or "
-        "claude, codex or gemini, each the command-line tool signed in with "
-        "your own account. Empty uses the choice under Preferences > AI. The "
+        "claude, codex or gemini, each run through its command-line tool and the account signed in to it. Empty uses the choice under Preferences > AI. The "
         "report names the provider and model, and says when the free "
         "provider answered with its smaller model. Default ''. Alpha.",
     "ops_voyager3_model":
@@ -3748,13 +3741,11 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "tables, plus a table of every term tested. Default 'ai'. Alpha.",
     "ops_voyager3_reactome":
         "(str or None) - A Reactome pathway file (GMT, such as "
-        "ReactomePathways.gmt) for the enrichment method. A copy is kept "
-        "with its checksum and date, so later runs work offline. Empty uses "
+        "ReactomePathways.gmt) for the enrichment method. A copy is kept with its hash and date, so later runs work offline. Empty uses "
         "no Reactome. Default None. Alpha.",
     "ops_voyager3_corum":
         "(str or None) - A CORUM complex table (.txt or .zip) for the "
-        "enrichment method; only human complexes are used. A copy is kept "
-        "with its checksum and date. Empty uses no CORUM. Default None. "
+        "enrichment method; only human complexes are used. A copy is kept with its hash and date. Empty uses no CORUM. Default None. "
         "Alpha.",
     "ops_voyager3_enrichment_fdr":
         "(float) - The false discovery rate at or below which a term can "
@@ -4063,8 +4054,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(str or None) - A mitotic-cell classifier trained on labelled cells "
         "with spacr.ops_mitotic.train_mitotic_classifier. When set it calls "
         "mitotic cells instead of the DNA rule of ops_mitotic_dna_z. The "
-        "file can run code when it is opened, so use only models you "
-        "trained or trust. Default None. Alpha.",
+        "file can run code when it is opened, so only models that were trained locally or are trusted should be used. Default None. Alpha.",
     "ops_mitotic_dna_z":
         "(float) - A cell is called mitotic when its nuclear mean DAPI "
         "intensity is this many robust standard deviations above its well's "
@@ -4495,8 +4485,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "on every error measure); settings saved from 998 to 1152 keep it on. "
         "Default False. Alpha.",
     "ops_ring_margin_px":
-        "(float) - Higher admits fewer ring reads: how much farther, in "
-        "pixels, the next-nearest nucleus must be than the nucleus a ring "
+        "(float) - Higher admits fewer ring reads: how many pixels farther the next-nearest nucleus must be than the nucleus a ring "
         "read goes to. Default 2. Alpha.",
     "ops_ring_min_px":
         "(float) - The inner edge of the ring, in pixels beyond the nucleus "
@@ -4615,8 +4604,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_fdr_scale":
         "(str or float) - The one multiplier of the decoy FDR for both decode paths (item 1129). 'auto' (default) is 1.0: FDR = 100 x decoy calls / (k x real calls), k being the decoys per guide of the run's own decoy library, with no empirical constant. A number overrides it (a wrong real match is then scaled by it). It is the starting scale and fallback when calibration has too little evidence; 'none' calibration keeps it fixed. Values below 1 count as 1. Before schema 1003 the barcode decode used 1.268 and the prefix decode 1.0; older files replay those. Default auto.",
     "ops_decode_threshold_mode":
-        "(str) - How the rule (a) decode's thresholds are set. 'manual' "
-        "uses the values you enter. 'auto' tunes them well by well from "
+        "(str) - How the rule (a) decode's thresholds are set. 'manual' uses the entered values. 'auto' tunes them well by well from "
         "decoys: half of the well's fields try every setting of "
         "ops_decode_auto_grid (and of ops_decode_auto_spot_grid, if set), "
         "the one ops_decode_auto_objective picks is used for the whole well, "
@@ -5217,8 +5205,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "resumed run skips wells whose copy is complete and copies a "
         "damaged one again. Empty: no archive copy. Default None. Alpha.",
     "ops_archive_verify":
-        "(str) - How each archive copy is checked: 'md5' compares size and "
-        "MD5 checksum with the local file, 'size' the size only (faster, "
+        "(str) - How each archive copy is checked: 'md5' compares size and MD5 digest with the local file, 'size' the size only (faster, "
         "misses a corrupted copy of the right size). Default 'md5'. Alpha.",
     "ops_archive_delete_local":
         "(bool) - Delete a well's local files once its archive copy is "
@@ -5372,7 +5359,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_cycle_mask":
         "(list) - Cycles, counted from 1, that are not read (for example a "
         "failed cycle). They are removed from both the reads and the library "
-        "prefixes, so the key is that much shorter. Default []. Alpha.",
+        "prefixes, so the key is shorter accordingly. Default []. Alpha.",
     "ops_prefix_collision":
         "(str) - What to do with a prefix shared by several guides. Guides "
         "of different genes are never called. 'exclude' calls no shared "
@@ -5401,7 +5388,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_quality_min_reads":
         "(int) - Spacer-prefix decode under ops_prefix_quality_method "
         "'spacr' only: the number of exact reads a single-barcode cell needs "
-        "to be labelled perfect rather than great. It never changes which "
+        "to be labelled perfect rather than good. It never changes which "
         "cells are genotyped, and 'recipe_simple' (PERISCOPE's rule, no read "
         "minimum) does not use it. Default 2. Alpha.",
     "ops_prefix_quality_method":
@@ -5410,7 +5397,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "of one barcode, and a tie between barcodes is ambiguous. "
         "'recipe_simple' uses the 'simple' rules of the Broad pooled Cell "
         "Painting recipe that PERISCOPE used: one barcode with only exact reads "
-        "is perfect, one barcode with a corrected read is great, and several "
+        "is perfect, one barcode with a corrected read is good, and several "
         "barcodes are imperfect or bad; ops_quality_min_reads is then not used. "
         "'weighted_majority' calls the barcode holding most of the read "
         "weight (ops_prefix_weighted_min_share). Default 'spacr'. Alpha.",
@@ -5439,8 +5426,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "Weaker reads are dropped before the cell calls. 0 keeps every read. "
         "Default 0. Alpha.",
     "ops_prefix_threshold_tuning":
-        "(str) - How the spacer-prefix decode sets its thresholds. 'none' uses "
-        "the values you enter. 'per_well_decoy' chooses them per well from "
+        "(str) - How the spacer-prefix decode sets its thresholds. 'none' uses the entered values. 'per_well_decoy' chooses them per well from "
         "decoy calls only: half of the well's sites try every combination of "
         "ops_prefix_tuning_grid (read threshold, read quality, mismatches), the "
         "combination ops_decode_auto_objective picks is used for the whole "

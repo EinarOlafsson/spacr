@@ -2154,7 +2154,7 @@ _SETTINGS: Dict[str, Tuple[Any, Any, str]] = {
         "(str) - 'gene' simulates one aggregate library unit and coefficient per gene; 'guide' simulates genes × guides-per-gene independent guide-level units, each with its own coefficient and reads. The simulator has no guide-efficiency or within-gene grouping layer. Choices: 'gene' or 'guide'. Default 'gene'."),
     "power_cells_per_well": (
         123.0, float,
-        '(float) - Mean cells imaged per well. The real screen averaged 123. This is the parameter you buy with microscope time, and the first curve sweeps it. Default 123.0.'),
+        '(float) - Mean cells imaged per well. The real screen averaged 123. This parameter is set by microscope time, and the first curve sweeps it. Default 123.0.'),
     "power_wells_per_plate": (
         384, int,
         '(int) - Wells per plate. The GUI offers 96, 384 and 1536; programmatic designs are not restricted to those formats. This is multiplied by power_n_plates and only the resulting total well count reaches the simulator; no plate identity is modelled. Default 384.'),
@@ -2181,7 +2181,7 @@ _SETTINGS: Dict[str, Tuple[Any, Any, str]] = {
         '(int) - Simulated screens per grid point. One screen at one setting is a single draw from a noisy process. Default 3.'),
     "power_detection_auroc": (
         0.80, float,
-        '(float) - The AUROC a simulated screen must reach to count as a detection. There is no p-value here - the model ranks genes, so the bar is a ranking quality and you choose it. Default 0.8.'),
+        '(float) - The AUROC a simulated screen must reach to count as a detection. There is no p-value here - the model ranks genes, so the bar is a ranking quality that is set by the analyst. Default 0.8.'),
     "power_seed": (
         0, int,
         '(int) - Master seed used to derive each grid-point replicate seed. Reproduction requires the complete DesignSpec, the same sweep grid and order, resolved backend, and software stack. Default 0.'),

@@ -184,7 +184,7 @@ _TOOLTIPS: Dict[str, str] = {
     'train_cell_lr': "(float) - AdamW learning rate of the cell models, with a 5% warm-up and a cosine decay. Default 0.0003.",
     'pretrain_method': "(str) - Self-supervised pre-training of the ViT before the labels are used: 'none', 'mae' (masked autoencoder, with whole stains masked) or 'dino' (self-distillation, the student seeing random stain subsets). Only the training cells are used, without labels. Default 'none'.",
     'pretrain_epochs': "(int) - Self-supervised pre-training passes over the training cells, used only when pretrain_method is 'mae' or 'dino'. More epochs learn more from unlabelled cells but take longer; with 0 a single pre-training step still runs. Default 0.",
-    'pretrain_mask_ratio': "(float) - Share of the ViT's patch tokens hidden from the encoder during MAE pre-training, which then learns to rebuild them. Higher makes the task harder and each step cheaper; lower makes it easier. Only used with pretrain_method 'mae'. Default 0.75.",
+    'pretrain_mask_ratio': "(float) - Share of the ViT's patch tokens hidden from the encoder during MAE pre-training, which then learns to rebuild them. Higher makes the task harder and each step cheaper; lower makes it less demanding. Only used with pretrain_method 'mae'. Default 0.75.",
     'train_labels_per_class': "(int) - Labelled training cells kept per class, for few-shot training after pre-training; 0 keeps all. Default 0.",
     'eval_channel_subsets': "(str) - Stain subsets each model is also scored on, as if the other stains were missing: subsets separated by semicolons, stains by commas, such as dna,tubulin;dna. Blank scores the full panel only. Default blank.",
 }
