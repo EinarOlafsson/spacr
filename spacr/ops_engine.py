@@ -13176,6 +13176,80 @@ def _ph_by_site(frame, well: str):
 _PH_NULLABLE_KEYS = ("timeID",)
 
 
+class MitoticCallError(RuntimeError):
+    """The mitotic call of a well could not be made from inputs it needs (item 1210).
+
+    Not a ``ValueError``: a caller that turns a ``ValueError`` into a
+    skipped step must not turn this one into an all-null ``mitotic``
+    column, which is what plate A wells A1 and A2 got from a whole-well
+    rebuild without a word.
+    """
+
+
+def _ph_mitotic_failed(plate: str, well: str, missing: str, fix: str,
+                       error: Optional[BaseException] = None):
+    """A :class:`MitoticCallError` naming the well, the missing input and the fix."""
+    from .qt.i18n import tr
+
+    detail = f" ({type(error).__name__}: {error})" if error is not None else ""
+    return MitoticCallError(tr(
+        "{plate}/{well}: the mitotic call cannot be made: {missing}{detail}. "
+        "{fix}. Nothing was written: a store table never gets an all-null "
+        "mitotic column in place of calls (item 1210).", plate=plate,
+        well=well, missing=missing, detail=detail, fix=fix))
+
+
+def _ph_mitotic_flat_folder(settings: Mapping[str, Any], destination: str,
+                            well: str) -> str:
+    """The flat-field maps folder the mitotic call reads, resolved for a moved or staged well (item 1210)."""
+    from .well_relocation import resolve_well_path
+
+    folder = _ph_flat_folder(settings, destination)
+    if settings.get("ops_flatfield_maps"):
+        return folder
+    return resolve_well_path(destination, well, folder)
+
+
+def _ph_mitotic_gains(destination: str, plate: str, well: str,
+                      gain_columns: Sequence[str]):
+    """The mask pass gains the analytic flat field needs, one row per cell, or a clear refusal (item 1210).
+
+    :raises MitoticCallError: when the mask pass is missing, lacks a gain
+        column, or holds a cell (``site``, ``label``) more than once.
+    """
+    import pandas as pd
+    import pyarrow.parquet as pq
+
+    from .well_relocation import resolve_well_path
+
+    path = resolve_well_path(destination, well,
+                             _ph_maskpass_path(destination, well))
+    if not os.path.isfile(path):
+        raise _ph_mitotic_failed(
+            plate, well, f"the mask pass {path} is missing",
+            "Run ph_masks for the well, or stage the run folder with "
+            f"ops_maskpass_{well}.parquet from the original run")
+    names = pq.ParquetFile(path).schema_arrow.names
+    absent = [c for c in gain_columns if c not in names]
+    if absent:
+        raise _ph_mitotic_failed(
+            plate, well, f"the mask pass {path} lacks {', '.join(absent[:5])}",
+            "Run ph_masks again with ops_flatfield analytic and the run's "
+            "flat-field maps")
+    gains = pd.read_parquet(path, columns=["site", "label", *gain_columns])
+    gains = gains.astype({"site": np.int64, "label": np.int64})
+    twice = gains.duplicated(["site", "label"], keep=False)
+    if twice.any():
+        shown = gains.loc[twice, ["site", "label"]].drop_duplicates().head(5)
+        raise _ph_mitotic_failed(
+            plate, well, f"the mask pass {path} holds {int(twice.sum())} rows "
+            "of cells that appear more than once (site, label: "
+            + ", ".join(f"{s}/{l}" for s, l in shown.itertuples(index=False))
+            + ")", "Rewrite the mask pass with ph_masks; a cell has one "
+            "mask pass row")
+    return gains
+
+
 def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
                      destination: str, settings: Mapping[str, Any], genotype,
                      cell_path: str, sites, labels, owned):
@@ -13198,9 +13272,15 @@ def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
     :param sites: its ``site`` column.
     :param labels: its ``label`` column.
     :param owned: :func:`_ph_owned_cells` of its rows.
-    :returns: ``(calls, note)``: a float array over the table's rows (1.0,
-        0.0, or NaN when no call could be made) and a dict saying how it
+    :returns: ``(calls, note)``: a float array over the table's rows (1.0
+        or 0.0; NaN only when the cell tables hold no nuclear DNA and area
+        column to call from, which the note says) and a dict saying how it
         was called, or why not.
+    :raises MitoticCallError: item 1210: when an input the call needs is
+        missing or does not read (the flat-field maps, the mask pass gains,
+        the cell-cycle table, a classifier's columns), naming the well,
+        the input and the fix. Before item 1210 this returned all-NaN
+        calls and the store got an all-null ``mitotic`` without an error.
     """
     import pandas as pd
     import pyarrow.parquet as pq
@@ -13216,8 +13296,15 @@ def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
         if _ph_flatfield_mode(settings) == "analytic":
             from .ops_flatfield import load_flat_maps
 
+            folder = _ph_mitotic_flat_folder(settings, destination, well)
+            if not os.path.isdir(folder):
+                raise _ph_mitotic_failed(
+                    plate, well, f"ops_flatfield is analytic and the flat-field "
+                    f"maps folder {folder} is missing",
+                    "Set ops_flatfield_maps to the original run's flatfield "
+                    "folder, or copy it into the run folder")
             _maps, flat_offsets, _info = load_flat_maps(
-                _ph_flat_folder(settings, destination), _ph_channels(settings))
+                folder, _ph_channels(settings))
             gain_columns = [f"{comp}_{ch}_g" for comp in
                             ("cell", "nucleus", "cytoplasm")
                             for ch in flat_offsets] + [
@@ -13229,11 +13316,8 @@ def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
         cells["site"] = np.asarray(sites, np.int64)
         cells["label"] = np.asarray(labels, np.int64)
         if gain_columns:
-            gains = pd.read_parquet(_ph_maskpass_path(destination, well),
-                                    columns=["site", "label", *gain_columns])
-            cells = cells.merge(gains.astype({"site": np.int64,
-                                              "label": np.int64}),
-                                on=["site", "label"], how="left",
+            gains = _ph_mitotic_gains(destination, plate, well, gain_columns)
+            cells = cells.merge(gains, on=["site", "label"], how="left",
                                 validate="many_to_one")
         reference = None
         source = "owned cells"
@@ -13255,11 +13339,21 @@ def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
             cells, settings, db=db, plate=plate, wells=[well],
             dna_column=dna_column, model=model, flat_offsets=flat_offsets,
             gain_columns=gain_columns,
-            read_inputs=lambda needed: pd.read_parquet(
-                cell_path, columns=needed).reset_index(drop=True),
+            read_inputs=lambda needed: _ph_read_cell_parts(
+                paths, needed).reset_index(drop=True),
             reference=reference)
+    except MitoticCallError:
+        raise
     except (ValueError, KeyError, OSError) as error:
-        return none, {"called": False, "reason": f"{type(error).__name__}: {error}"}
+        cycle = str(ops_setting(settings, "ops_mitotic_source")
+                    ).strip().lower() == "cell_cycle"
+        raise _ph_mitotic_failed(
+            plate, well, "the ops_cell_cycle table of the run" if cycle
+            else "an input of the call did not read",
+            "Run ph_cell_cycle (or set ops_mitotic_source rule)" if cycle
+            else "Give the run folder the inputs the original run had "
+            "(cell tables, mask pass, flat-field maps, the classifier's "
+            "columns), or fix the settings", error) from error
     if calls is None:
         return none, {"called": False, "reason": "no nuclear DNA and area columns"}
     calls = np.asarray(calls, bool).astype(float)
@@ -13268,13 +13362,85 @@ def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
                    "mitotic_owned": int(calls[np.asarray(owned, bool)].sum())}
 
 
+def _ph_prior_values(project: str, plate: str, well: str
+                     ) -> Dict[str, Dict[str, tuple]]:
+    """``table -> column -> (rows, non-null)`` of one well's registered parts, read-only (item 1210).
+
+    Taken before a rebuild drops the well's parts, so the new parts can be
+    held to them (:func:`_ph_refuse_nulled_keys`). Empty without a store.
+    """
+    from . import store
+
+    catalog = os.path.join(project, store.CATALOG)
+    if not os.path.isfile(catalog):
+        return {}
+    conn = store._connect(catalog, read_only=True)
+    try:
+        try:
+            rows = conn.execute(
+                "SELECT table_name, path FROM spacr_files WHERE plate = ? AND "
+                "well = ? AND kind = 'parquet'", [str(plate), str(well)]
+            ).fetchall()
+        except Exception:
+            return {}
+    finally:
+        conn.close()
+    paths: Dict[str, List[str]] = {}
+    for table, path in rows:
+        if os.path.isfile(os.path.join(project, path)):
+            paths.setdefault(str(table), []).append(path)
+    return {t: store._well_values(project, p) for t, p in paths.items()}
+
+
+def _ph_refuse_nulled_keys(plate: str, well: str, opened, prior,
+                           mitotic_note) -> None:
+    """Refuse key columns written all-null where the well's earlier parts held values (item 1210).
+
+    :param opened: ``table -> WellWriter`` before ``finish``.
+    :param prior: :func:`_ph_prior_values`, or None to skip.
+    :param mitotic_note: :func:`_ph_well_mitotic`'s note, for the reason.
+    :raises spacr.store.NulledColumnError: naming table, well, column and counts.
+    """
+    from . import store
+
+    if not prior:
+        return
+    lost = []
+    for table, part in opened.items():
+        before = {}
+        for name in (table, store._keys_name(table)):
+            before.update(prior.get(name) or {})
+        for column in part.all_null_keys:
+            if column in _PH_NULLABLE_KEYS or column in store.NULLABLE_COLUMNS:
+                continue
+            rows, values = before.get(column, (0, 0))
+            if values:
+                lost.append(f"{table} column {column}: {values} of {rows} "
+                            f"rows held values, 0 of {part.rows} now")
+    if lost:
+        reason = ""
+        if mitotic_note and not mitotic_note.get("called", True):
+            reason = f" (mitotic: {mitotic_note.get('reason')})"
+        raise store.NulledColumnError(
+            f"{plate}/{well}: the rebuilt well would replace values with "
+            f"nulls: {'; '.join(lost)}{reason}; nothing was written. Run "
+            "the well with code that makes the column (item 1210).")
+
+
 def _ph_stream_well(plate: str, well: str, destination: str,
                     settings: Mapping[str, Any], links, genotype, rule: str,
                     integer_keys: bool, project: str, run_id: str,
                     layouts: Mapping[str, Sequence[str]],
                     options: Optional[Mapping[str, Mapping[str, Any]]] = None,
-                    db: Optional[str] = None) -> Dict[str, Any]:
+                    db: Optional[str] = None,
+                    prior: Optional[Mapping[str, Mapping[str, tuple]]] = None
+                    ) -> Dict[str, Any]:
     """Stream one well's owned, whole cells into the store, through :func:`spacr.store.writer`.
+
+    Item 1210: ``prior`` is :func:`_ph_prior_values` of the well, taken
+    before its earlier parts were dropped; a key column the new rows hold
+    all-null where the earlier parts held values refuses the write
+    (:class:`spacr.store.NulledColumnError`) before any part is finished.
 
     The cells are read a field at a time (:func:`_ph_cell_chunks`), each
     field's rows become :func:`_ph_table_frames`'s keys and compartment
@@ -13436,6 +13602,7 @@ def _ph_stream_well(plate: str, well: str, destination: str,
                                      field=here[0] if len(here) == 1 else None)
             rows += len(keys)
         _reown_phase("store_finish")
+        _ph_refuse_nulled_keys(plate, well, opened, prior, mitotic_note)
         for part in opened.values():
             part.finish()
     except BaseException:
@@ -13552,6 +13719,7 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
     if layout == "wide":
         layouts["cell_wide"] = _PH_TABLE_COMPARTMENTS
     run_id = _ph_tables_run_id(settings, plate, chosen)
+    prior = {w: _ph_prior_values(folder, plate, w) for w in chosen}
     store._rebuild(folder, [], plate=plate, wells=[])
     for _well in dict.fromkeys(str(w) for w in wells):
         store.drop_well_outputs(destination, plate, _well, "ph_tables",
@@ -13566,7 +13734,8 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
     for well in chosen:
         streamed = _ph_stream_well(plate, well, destination, settings,
                                    links, genotype, rule, integer_keys,
-                                   folder, run_id, layouts, db=db)
+                                   folder, run_id, layouts, db=db,
+                                   prior=prior.get(well))
         for table in layouts:
             counts[table] = counts.get(table, 0) + streamed["rows"]
         total += streamed["owned"]
@@ -15187,8 +15356,12 @@ def _ops_store_write(db: str, plate: str, wells: Sequence[str],
     started = time.perf_counter()
     run_id = uuid.uuid4().hex
     project = os.path.join(destination, "measurements")
-    genotype = _ph_genotype_frame(db, plate, genotype_path)
-    links = _ph_merge_links(db, plate, wells, destination, settings)
+    # Item 1210: the genotype ph_tables joins (the aggregate's cells, else
+    # the run's own links and guide calls), so a store pass after a run
+    # without the aggregate phase keeps sgRNA, gene and the genotyped
+    # mitotic scale instead of writing them null over ph_tables' values.
+    genotype, links, _source = _ph_tables_genotype(
+        db, plate, wells, destination, settings, genotype_path)
     rule = _ph_genotype_rule(settings)
     integer_keys = bool(settings.get("ops_tables_integer_keys", False))
     root = _ph_merged_root(settings, destination)
@@ -17990,7 +18163,8 @@ def _ph_reown_store(db: str, plate: str, well: str, destination: str,
     run_id = _ph_tables_run_id(chosen, plate, [well])
     streamed = _ph_stream_well(plate, well, destination, chosen, links,
                                genotype, _ph_genotype_rule(chosen),
-                               integer_keys, folder, run_id, layouts, db=db)
+                               integer_keys, folder, run_id, layouts, db=db,
+                               prior=_ph_prior_values(folder, plate, well))
     _reown_phase("store_register")
     registered = store.register(folder, run={"run_id": run_id,
                                              "settings": dict(chosen)})

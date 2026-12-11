@@ -35,7 +35,7 @@ from typing import (Any, Dict, Iterator, List, Mapping, Optional, Sequence,
 
 import numpy as np
 
-__all__ = ["StoreError", "DtypeChangeError", "Store", "open", "writer", "WellWriter",
+__all__ = ["StoreError", "DtypeChangeError", "NulledColumnError", "column_values", "NULLABLE_COLUMNS", "Store", "open", "writer", "WellWriter",
            "write_table", "write_part", "register", "cleanup", "CATALOG",
            "SCHEMA_VERSION", "edit", "journal", "EditJournal",
            "ensure_columns", "undo", "compact", "write_scores", "append_rows",
@@ -2465,7 +2465,8 @@ def _stage(manifests: List[tuple]) -> tuple:
 
 
 def register(project, *, run: Optional[Mapping[str, Any]] = None,
-             accept_changes: bool = False) -> Dict[str, Any]:
+             accept_changes: bool = False,
+             allow_nulled: Sequence[str] = ()) -> Dict[str, Any]:
     """Register every waiting manifest in one transaction.
 
     Each manifest's files are checked against their recorded size and
@@ -2484,15 +2485,27 @@ def register(project, *, run: Optional[Mapping[str, Any]] = None,
     :param run: a ``spacr_runs`` row (``run_id``, ``settings``), or None.
     :param accept_changes: rehash files whose size or mtime changed after
         the manifest was written and register their new hash.
-    :returns: ``{"registered", "superseded", "tables"}``.
+    :param allow_nulled: column names a new part may hold all-null where
+        the part it replaces held values (item 1210); every other such
+        column refuses the register (:class:`NulledColumnError`).
+    :returns: ``{"registered", "superseded", "tables", "nulls_grew"}``;
+        ``nulls_grew`` lists the columns a replacing part holds with more
+        nulls than the part it replaces (a share, not all; reported, not
+        refused, since a refilled well may change its rows).
+    :raises NulledColumnError: item 1210: when a part replacing a well's
+        registered part holds a column all-null that the replaced part
+        held values in; nothing is registered and the new parts are
+        rolled back.
     """
     project = os.path.abspath(os.fspath(project))
     os.makedirs(project, exist_ok=True)
     with _register_lock(project):
-        return _register_locked(project, run, accept_changes)
+        return _register_locked(project, run, accept_changes,
+                                tuple(allow_nulled))
 
 
-def _register_locked(project: str, run, accept_changes: bool) -> Dict[str, Any]:
+def _register_locked(project: str, run, accept_changes: bool,
+                     allow_nulled: Sequence[str] = ()) -> Dict[str, Any]:
     """:func:`register` while the lock file is held.
 
     A manifest none of whose files is there, or each of whose names now
@@ -2560,7 +2573,8 @@ def _register_locked(project: str, run, accept_changes: bool) -> Dict[str, Any]:
     tables = sorted({e.get("table", m["table"]) for _p, m in manifests
                      for e in m["files"]} | {m["table"] for _p, m in manifests})
     try:
-        return _commit_manifests(project, run, manifests, tables)
+        return _commit_manifests(project, run, manifests, tables,
+                                 allow_nulled)
     except BaseException:
         _rollback_pending(project, manifests, "register failed")
         raise
@@ -2686,11 +2700,13 @@ def _code_sha() -> Optional[str]:
     return _git_hash(full=True)
 
 
-def _commit_manifests(project: str, run, manifests, tables) -> Dict[str, Any]:
+def _commit_manifests(project: str, run, manifests, tables,
+                      allow_nulled: Sequence[str] = ()) -> Dict[str, Any]:
     """The catalog transaction of :func:`register`."""
     pa = _require("pyarrow")
     conn = _connect(os.path.join(project, CATALOG))
     superseded: List[str] = []
+    grew: List[Dict[str, Any]] = []
     widened: List[tuple] = []
     try:
         conn.execute("BEGIN TRANSACTION")
@@ -2753,10 +2769,13 @@ def _commit_manifests(project: str, run, manifests, tables) -> Dict[str, Any]:
                 "table_name": pa.array([w[0] for w in wells], pa.string()),
                 "plate": pa.array([w[1] for w in wells], pa.string()),
                 "well": pa.array([w[2] for w in wells], pa.string())}))
-            superseded.extend(r[0] for r in conn.execute(
-                "SELECT f.path FROM spacr_files f JOIN spacr_stage_wells s "
+            replaced = conn.execute(
+                "SELECT f.path, f.table_name, f.plate, f.well, f.kind FROM "
+                "spacr_files f JOIN spacr_stage_wells s "
                 "USING (table_name, plate, well) WHERE f.path NOT IN "
-                "(SELECT path FROM spacr_stage_files)").fetchall())
+                "(SELECT path FROM spacr_stage_files)").fetchall()
+            superseded.extend(r[0] for r in replaced)
+            grew = _refuse_nulled(project, replaced, rows, allow_nulled)
             conn.execute(
                 "DELETE FROM spacr_files WHERE EXISTS (SELECT 1 FROM "
                 "spacr_stage_wells s WHERE s.table_name = "
@@ -2797,7 +2816,144 @@ def _commit_manifests(project: str, run, manifests, tables) -> Dict[str, Any]:
     for path, _manifest in manifests:
         _remove(path)
     return {"registered": len(manifests), "superseded": len(superseded),
-            "tables": tables}
+            "tables": tables, "nulls_grew": grew}
+
+
+#: Columns every writer may leave all-null where an earlier part held
+#: values: none is a measurement or a call (item 1210). ``timeID`` is null
+#: in every OPS row by design (no time axis).
+NULLABLE_COLUMNS = ("timeID",)
+
+
+class NulledColumnError(StoreError):
+    """A write would replace a column's values with nulls (item 1210).
+
+    Plate A wells A1 and A2: a whole-well rebuild by code older than item
+    1136 wrote ``mitotic`` all-null, and the register put it in place of
+    the backfilled calls (75,321 and 96,665 mitotic cells) without a word.
+    """
+
+
+def column_values(path: str) -> Dict[str, tuple]:
+    """``column -> (rows, non-null values)`` of one Parquet part, from its footer where it can (item 1210).
+
+    The row-group statistics give the null count without reading the
+    column; a column chunk without them is read, that column only.
+    """
+    pq = _require("pyarrow.parquet")
+    meta = pq.ParquetFile(path).metadata
+    schema = meta.schema.to_arrow_schema()
+    out: Dict[str, tuple] = {}
+    unread: List[str] = []
+    for index, name in enumerate(schema.names):
+        nulls = 0
+        for group in range(meta.num_row_groups):
+            chunk = meta.row_group(group).column(index)
+            stats = chunk.statistics
+            if stats is None or not stats.has_null_count:
+                unread.append(name)
+                break
+            nulls += int(stats.null_count)
+        else:
+            out[name] = (meta.num_rows, meta.num_rows - nulls)
+    if unread:
+        data = pq.read_table(path, columns=unread)
+        for name in unread:
+            column = data.column(name)
+            out[name] = (len(column), len(column) - column.null_count)
+    return out
+
+
+def _well_values(project: str, paths) -> Dict[str, tuple]:
+    """``column -> (rows, non-null values)`` summed over ``paths`` of one table and well."""
+    total: Dict[str, List[int]] = {}
+    for rel in paths:
+        for name, (rows, values) in column_values(
+                os.path.join(project, rel)).items():
+            held = total.setdefault(name, [0, 0])
+            held[0] += rows
+            held[1] += values
+    return {n: tuple(v) for n, v in total.items()}
+
+
+def _refuse_nulled(project: str, replaced, staged, allow_nulled=()
+                   ) -> List[Dict[str, Any]]:
+    """Refuse new parts that null a column the parts they replace held values in (item 1210).
+
+    :param replaced: ``(path, table, plate, well, kind)`` of the registered
+        files the register replaces.
+    :param staged: the new ``spacr_files`` rows (dicts).
+    :param allow_nulled: column names exempt from the refusal.
+    :returns: the columns whose share of nulls grew without becoming
+        all-null, ``{"table", "plate", "well", "column", "before",
+        "after"}`` with ``(rows, non-null)`` counts; reported, not refused.
+    :raises NulledColumnError: naming the table, well, parts, column and
+        counts of each column that held values and is now all-null.
+    """
+    exempt = set(NULLABLE_COLUMNS) | set(allow_nulled)
+    old: Dict[tuple, List[str]] = {}
+    for path, table, plate, well, kind in replaced:
+        if kind == "parquet" and os.path.isfile(os.path.join(project, path)):
+            old.setdefault((table, plate, well), []).append(path)
+    if not old:
+        return []
+    new: Dict[tuple, List[str]] = {}
+    for row in staged:
+        if row["kind"] == "parquet":
+            new.setdefault((row["table_name"], row["plate"], row["well"]),
+                           []).append(row["path"])
+    lost, grew = [], []
+    for key, paths in sorted(old.items()):
+        if key not in new:
+            continue
+        before = _well_values(project, paths)
+        after = _well_values(project, new[key])
+        for name, (rows, values) in before.items():
+            if not values or name in exempt:
+                continue
+            if name not in after:
+                # A column the new parts do not write is the writer's
+                # schema change (a rerun with other features), reported.
+                grew.append({"table": key[0], "plate": key[1],
+                             "well": key[2], "column": name,
+                             "before": [rows, values], "after": None})
+                continue
+            now_rows, now_values = after[name]
+            if now_rows and not now_values:
+                lost.append((key, paths, new[key], name, (rows, values),
+                             (now_rows, now_values)))
+            elif now_rows and (now_rows - now_values) * rows > (
+                    rows - values) * now_rows:
+                grew.append({"table": key[0], "plate": key[1],
+                             "well": key[2], "column": name,
+                             "before": [rows, values],
+                             "after": [now_rows, now_values]})
+    for item in grew:
+        if item["after"] is None:
+            _log.warning("store %s: %s %s/%s column %s held values and is "
+                         "not in the new parts", project, item["table"],
+                         item["plate"], item["well"], item["column"])
+            continue
+        _log.warning("store %s: %s %s/%s column %s: null share grew from "
+                     "%d of %d rows to %d of %d", project, item["table"],
+                     item["plate"], item["well"], item["column"],
+                     item["before"][0] - item["before"][1],
+                     item["before"][0],
+                     item["after"][0] - item["after"][1], item["after"][0])
+    if lost:
+        text = "; ".join(
+            f"{t} {p}/{w} column {name}: {values} of {rows} rows held values "
+            f"in {', '.join(was)}, 0 of {now[0]} "
+            f"in {', '.join(made)}"
+            for (t, p, w), was, made, name, (rows, values), now in lost[:8])
+        raise NulledColumnError(_message(
+            "the new parts would replace values with nulls ({lost}); "
+            "nothing was registered. A writer older than the column's "
+            "producer (for example code before item 1136 for mitotic), or "
+            "a failed call, wrote it empty. Write the well with current "
+            "code, or name the column in register(allow_nulled=...) when "
+            "emptying it is intended (item 1210).", lost=text))
+    return grew
 
 
 def fill_key_column(project, column: str, values_of, *,

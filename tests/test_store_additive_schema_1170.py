@@ -308,10 +308,16 @@ def test_no_column_is_ever_dropped(tmp_path):
     narrower = pa.schema([f for f in schema if f.name != "f1"])
     with pytest.raises(store.StoreError, match="one table has one schema"):
         store._conformed_part(full, narrower, "cell")
-    # a well written without f1 gets it as null; the table keeps it
+    # a well written without f1 gets it as null; the table keeps it.
+    # Item 1210: where the well's earlier part held f1 values, that is a
+    # loss the register refuses unless the caller names f1.
     _put(project, "A1", _frame(seed=3).drop(columns=["f1"]),
          adds_columns=["f1"])
-    store.register(project)
+    with pytest.raises(store.NulledColumnError, match="column f1"):
+        store.register(project)
+    _put(project, "A1", _frame(seed=3).drop(columns=["f1"]),
+         adds_columns=["f1"])
+    store.register(project, allow_nulled=["f1"])
     with store.open(project) as opened:
         got = opened.query(table="cell")
     assert got.loc[got["well"] == "A1", "f1"].isna().all()
