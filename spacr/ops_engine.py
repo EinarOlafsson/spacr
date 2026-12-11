@@ -13367,7 +13367,7 @@ def _ph_secondary_shifts(db: str, plate: str, well: str, phenotype_files,
 _PH_WARP_MODES = ("affine", "translation")
 
 
-def _ph_register_files_rule(settings: Mapping[str, Any]) -> str:
+def _ph_register_files(settings: Mapping[str, Any]) -> str:
     """``ops_ph_register_files`` read and checked: ``'none'`` replays the shifts of the ``secondary_*`` columns.
 
     :raises ValueError: for a rule not in :data:`_PH_REGISTER_FILES_RULES`.
@@ -13443,6 +13443,11 @@ def _ph_stored_shifts(rows) -> Dict[int, Optional[Tuple[int, int]]]:
     return found
 
 
+def _ph_token_channels(token: str) -> List[str]:
+    """The channels a file token names, upper case, from :func:`_ph_token_planes` (``A594-AF750`` -> ``A594``, ``AF750``; ``A594@1`` -> ``A594``)."""
+    return [channel for _plane, channel in _ph_token_planes(token)]
+
+
 def _ph_field_transforms(db: str, plate: str, well: str,
                          settings: Mapping[str, Any]) -> Dict[int, Dict[str, Any]]:
     """THE reader of the phenotype field transforms of one well (item 1212).
@@ -13476,7 +13481,7 @@ def _ph_field_transforms(db: str, plate: str, well: str,
     from .qt.i18n import tr
 
     spec = _ph_secondary(settings)
-    rows = (None if _ph_register_files_rule(settings) == "none"
+    rows = (None if _ph_register_files(settings) == "none"
             else _ph_registration_rows(db, plate, well))
     out: Dict[int, Dict[str, Any]] = {}
     if rows is None:
@@ -13510,7 +13515,7 @@ def _ph_field_transforms(db: str, plate: str, well: str,
         token = str(record["token"])
         out.setdefault(int(record["site"]), {})[token] = _ph_transform_record(
             dy, dx, matrix, used_order, route=str(record.get("route") or "direct"),
-            method=str(record.get("method") or "pc"), channels=[c for _n, c in _ph_token_planes(token)],
+            method=str(record.get("method") or "pc"), channels=_ph_token_channels(token),
             stamp="table")
     return out
 
@@ -13670,7 +13675,7 @@ def _ph_register_spec(settings: Mapping[str, Any]) -> Dict[str, Any]:
     """
     from .qt.i18n import tr
 
-    rule = _ph_register_files_rule(settings)
+    rule = _ph_register_files(settings)
     sigmas = [float(v) for v in _ph_names(
         ops_setting(settings, "ops_ph_register_bandpass_sigmas"))]
     if len(sigmas) != 2 or not 0.0 < sigmas[0] < sigmas[1]:
@@ -14101,7 +14106,7 @@ def _ph_registration_wanted(settings: Mapping[str, Any]) -> bool:
     return bool(secondary and secondary["registration"] != "none")
 
 
-def _ph_register_files(db: str, plate: str, well: str, phenotype_files,
+def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
                        settings: Mapping[str, Any]) -> Dict[str, Any]:
     """Register every phenotype file of every placed field to the field's target file (item 1212).
 
@@ -24077,7 +24082,7 @@ def run_ops(settings: Mapping[str, Any], *,
                     continue
                 os.makedirs(os.path.join(destination, well), exist_ok=True)
                 if _ph_registration_wanted(settings):
-                    _ph_register_files(db, plate, well, phenotype_index[well], settings)
+                    _ph_register_well_files(db, plate, well, phenotype_index[well], settings)
                 _ph_fields(db, plate, well, phenotype_index[well], segment_settings, gpu,
                            destination, segment=True, measure=False,
                            mask_folder=mask_folder)
@@ -24176,7 +24181,7 @@ def run_ops(settings: Mapping[str, Any], *,
         if (well in phenotype_index and _ph_registration_wanted(settings)
                 and (segment or measure or "ph_merged" in phases
                      or "ph_crops" in phases)):
-            report["ph_secondary"] = _ph_register_files(
+            report["ph_secondary"] = _ph_register_well_files(
                 db, plate, well, phenotype_index[well], settings)
         if segment or measure:
             if well not in phenotype_index:

@@ -3,7 +3,7 @@
 Funk plate B on disk (a DAPI-GFP stack and an A594 file in the first
 acquisition; an A594 file and an AF750 file in the second, ``register_on``
 A594), indexed by ``_ph_acquisition_index``. The rows
-``_ph_register_files`` writes name exactly the index's non-target tokens;
+``_ph_register_well_files`` writes name exactly the index's non-target tokens;
 ``_ph_field_reads`` with the site's files gives each channel the transform
 of the file it is read from, so AF750 (its own file, riding the second
 A594 file) gets the rider row's transform. With the acquisition order
@@ -88,7 +88,7 @@ def test_the_written_tokens_are_the_index_tokens_and_the_rider_reads_its_transfo
     assert inventory["files"][second]["set"] == "cross"
     assert inventory["files"][second]["channel"] == "A594"
     assert inventory["files"]["AF750"]["rides"] == second
-    report = ops_engine._ph_register_files(db, PLATE, "A1", well, settings)
+    report = ops_engine._ph_register_well_files(db, PLATE, "A1", well, settings)
     assert report["qc"]["status"] == "pass"
     table = _table(db)
     assert set(table["token"]) == {"A594", second, "AF750"}
