@@ -171,6 +171,7 @@ tutorial_colab.ipynb
 /docs/*
 !/docs/readme_text/
 !/docs/flowview.md
+!/docs/STYLE_USER_TEXT.md
 # Instruction 336's consumer map is committed on purpose: the next audit
 # is meant to be a diff rather than a rerun of the generator.
 !/docs/setting_consumers.json
