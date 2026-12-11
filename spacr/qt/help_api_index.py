@@ -1356,6 +1356,7 @@ API_ENTRIES = (
     ('spacr.crop_store.record_measure_crops', "Send one field's crops of one class to the run's writer (item 984)."),
     ('spacr.crop_store.record_measure_field_crops', "Send every class of one field's crops to the run's writer (item 984)."),
     ('spacr.crop_store.save_channel_preset', 'Save ``roles`` as preset ``name`` for this project (checked by a test render).'),
+    ('spacr.crop_store.stack_crops', 'Crops that must share one size as one array, or a plain refusal when they do not.'),
     ('spacr.crop_store.write_crop_set', "Save a crop set in the project's ``crop_sets`` table (item 1076); it replaces ``png_list_N``."),
     ('spacr.crop_store.write_training_dataset', 'Save a training dataset as its own OME-Zarr crop store (item 0aj).'),
     ('spacr.crops', 'On-demand single-object crops cut straight out of ``merged/*.npy``.'),

@@ -11405,7 +11405,7 @@ def _field_centred_dna_phases(content, *, groups, fields=None, mitotic=None,
             fits[name]["diagnostics"] = diagnostics
     frame = pd.DataFrame({
         'field_offset_log2': offsets, 'dna_content_centred': centred,
-        'phase': pd.Series(phases, dtype=object), 'confidence': confidence,
+        'phase': phases, 'confidence': confidence,
         'posterior_G1': posterior[:, 0], 'posterior_S': posterior[:, 1],
         'posterior_G2': posterior[:, 2]})
     return frame, fits
