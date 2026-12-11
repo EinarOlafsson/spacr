@@ -10,25 +10,25 @@ file the author published.
 
 This module answers those three questions and nothing else:
 
-* **what is here** — :func:`discover_local` walks folders and returns the
+* what is here: :func:`discover_local` walks folders and returns the
   checkpoints, classified as Cellpose or classifier, with whatever provenance
   is recoverable from the settings snapshots spaCR already writes;
-* **is it the right bytes** — :func:`sha256_file` / :func:`verify` /
-  :func:`fetch`, which downloads atomically, checksums what arrived, and
+* is it the right file: :func:`sha256_file` / :func:`verify` /
+  :func:`fetch`, which downloads atomically, hashes what arrived, and
   refuses to install a mismatch;
-* **what does it do on my data** — :func:`benchmark`, which is
+* what it does on the data: :func:`benchmark`, which is
   :mod:`spacr.model_compare`'s "three fields" harness pointed at one model
   instead of two.
 
 Nothing here imports torch or cellpose at module import time. Browsing the zoo,
-reading provenance, checksumming a file and rendering the table all work on a
+reading provenance, hashing a file and rendering the table all work on a
 machine with neither installed; only :func:`benchmark` (through
 :func:`spacr.model_compare.segment_with_cellpose`) needs them, and only when it
 is called. ``tests/test_model_zoo.py`` asserts that.
 
 Safeguards
 ----------
-**Every download is checksummed, and verification happens before use.**
+Every download is hashed, and verification happens before use.
     A checkpoint truncated by a dropped connection, or swapped for a different
     one at the same URL, still loads. It does not raise; it produces silently
     different masks, and the run that used it looks exactly like the run that
@@ -44,10 +44,10 @@ Safeguards
     ``require_checksum=False``; the resulting entry carries
     ``verified=False`` and says so in :func:`format_zoo`.
 
-**Every download is atomic, and never overwrites.**
+Every download is atomic, and never overwrites.
     Bytes stream into a temporary file *in the destination directory* (so the
     final ``os.replace`` is a same-filesystem rename, which is atomic) and the
-    rename happens only after the checksum passes. An interrupted or cancelled
+    rename happens only after the hash passes. An interrupted or cancelled
     download therefore leaves nothing behind that looks like a model — the
     failure mode where half a checkpoint sits at the real filename, loads, and
     segments badly, cannot happen.
@@ -57,7 +57,7 @@ Safeguards
     models with the same filename are a normal thing to have; losing the first
     one to the second is not.
 
-**Provenance is recorded, and "unknown" is written out in full.**
+Provenance is recorded, and "unknown" is written out in full.
     A Cellpose model fine-tuned on 60x confluent HeLa is not interchangeable
     with one trained on 20x sparse fibroblasts, whatever their benchmark
     scores. :class:`ModelEntry` therefore carries
@@ -71,8 +71,8 @@ Safeguards
     A blank cell in a provenance table reads as "no constraints"; that is the
     opposite of what it means.
 
-**Benchmarks are only comparable inside one field set.**
-    A model's score on your three fields does not predict its score on
+Benchmarks are only comparable inside one field set.
+    A model's score on one set of three fields does not predict its score on
     somebody else's, and a table that sorts the two together produces a
     ranking of two unrelated numbers. So every :class:`BenchmarkResult`
     records a :func:`fieldset_id` — a hash of the actual pixels, not the folder
@@ -90,9 +90,9 @@ What the benchmark can and cannot say
 -------------------------------------
 There is no ground truth here. :func:`benchmark` runs one model over N fields
 and reports what came out: object counts, timings and the
-:mod:`spacr.seg_qc` verdict per field (fused? shattered? empty? all on the
-border?). That is a *quality-control* score, not an accuracy — it can tell you
-a model collapsed on your data, it cannot tell you which of two plausible
+:mod:`spacr.seg_qc` verdict per field (fused, shattered, empty or all on the
+border). That is a *quality-control* score, not an accuracy — it can show
+that a model collapsed on the data, it cannot show which of two plausible
 segmentations is right. :data:`RANK_KEYS` therefore offers exactly two keys,
 ``'qc'`` and ``'seconds'``, and no key that would read as accuracy. To compare
 two models against each other, use :func:`compare_entries`, which hands both to
@@ -1731,7 +1731,7 @@ class IncomparableBenchmarks(ModelZooError):
 
 @dataclass(frozen=True)
 class ModelEntry:
-    """Record of one model: its location, checksum and provenance.
+    """Record of one model: its location, hash and provenance.
 
     Frozen because an entry is a *record of a file at a moment* — the hash, the
     size and the provenance describe those bytes. Changing one in place would
@@ -1879,7 +1879,7 @@ class ModelEntry:
 
     @property
     def checksum_state(self) -> str:
-        """What the checksum column says, in one word.
+        """What the ``checksum`` column says, in one word.
 
         ``'none'``
             no hash at all — nothing can be checked, and :func:`fetch` refuses
@@ -1914,7 +1914,7 @@ class ModelEntry:
     def model_card_url(self) -> str:
         """The Hugging Face page for this model, derived from its download uri.
 
-        A checksum and a metrics table are not enough on their own: the reader
+        A hash and a metrics table are not enough on their own: the reader
         wants the page that says what the model was trained on and shows its
         training curves. Derived rather than declared, so every Hugging Face
         entry has one without a per-entry field to forget.
@@ -2050,7 +2050,7 @@ def verify(entry: ModelEntry, expected: Optional[str] = None) -> bool:
     want = want.strip().lower()
     if not want:
         raise ModelZooError(
-            f"no checksum recorded for {entry.name} ({entry.path}) — there is "
+            f"no hash recorded for {entry.name} ({entry.path}) — there is "
             f"nothing to verify it against. Compute one with sha256_file() and "
             f"put it in the catalogue.")
     return sha256_file(entry.path) == want
@@ -2081,7 +2081,7 @@ def classify_kind(path: Any) -> Optional[str]:
     3. An **extensionless** file inside a Cellpose folder is a Cellpose
        checkpoint only if its first bytes are a torch save. ``cellpose.train``
        writes ``<save_path>/models/<name>`` with no suffix, and that folder
-       also holds READMEs and logs — the magic-byte check is what keeps a
+       also holds READMEs and logs — the file-signature check is what keeps a
        ``README`` out of the zoo.
     4. Anything else is not a model. CSVs, PNGs, ``.npy`` masks and settings
        snapshots all land here and are ignored.
@@ -2515,7 +2515,7 @@ def discover_local(roots: Any = None, max_depth: int = DEFAULT_SCAN_DEPTH,
 
     Nothing is downloaded and nothing is hashed unless ``compute_hashes`` is
     set: this is the function behind a list widget, and it has to be fast
-    enough to run on a folder the user just typed.
+    enough to run on a folder the user has typed.
 
     :param roots: a folder, a file, or an iterable of them; None uses
         :func:`default_local_roots`.
@@ -2914,11 +2914,11 @@ def shared_catalogue(uri: Optional[str] = None, *,
     so entries that do not parse are dropped individually, and an
     entry without a ``sha256`` still cannot be installed by :func:`fetch`
     without an explicit override. A catalogue row is a claim about where a file
-    lives; the checksum is what makes it a claim about which file.
+    lives; the hash is what makes it a claim about which file.
 
     A row's own ``source`` field is dropped: every row here is ``shared``,
     and which heading it lands under is :func:`source_of`'s decision, made
-    from its checksum and the repository it is fetched from.
+    from its hash and the repository it is fetched from.
     """
     import time
 
@@ -3079,7 +3079,7 @@ def publish_model(local_path: Any, repo_id: str, *,
     """Upload a model to Hugging Face and return its catalogue row.
 
     :param local_path: the checkpoint to upload.
-    :param repo_id: ``<user>/<repo>`` -- a repository under your own account.
+    :param repo_id: ``<user>/<repo>`` -- a repository under the account of the user.
     :param key: the short name spaCR will offer the model under.
     :param kind: one of :data:`KINDS`.
     :param trained_on: what the model was trained on. Other labs read this
@@ -3091,7 +3091,7 @@ def publish_model(local_path: Any, repo_id: str, *,
     :returns: the catalogue row, with the sha256 filled in.
     :raises ImportError: when ``huggingface_hub`` is not installed.
 
-    The checksum is computed here, from the file that was actually uploaded.
+    The hash is computed here, from the file that was actually uploaded.
     :func:`fetch` refuses an entry it cannot verify, so a row written by hand
     without a hash produces a model nobody can install without disabling the
     check.
@@ -3203,7 +3203,7 @@ STOCK_CELLPOSE_NOTES = {
 def stock_cellpose_entries() -> List["ModelEntry"]:
     """Every model the installed Cellpose can fetch for itself.
 
-    These are not spaCR's files and carry no checksum of ours: Cellpose
+    These are not spaCR's files and carry no hash from spaCR: Cellpose
     downloads and verifies them, and the name is the path -- passing "cpsam"
     to Cellpose resolves it. They are listed so that the zoo shows every model
     the user can segment with, not only the models trained for spaCR.
@@ -3824,7 +3824,7 @@ def community_entries(allow_network: bool = False,
 
     These are shown only when the user asks for them, because an unreviewed
     checkpoint sitting beside a measured one invites the reader to treat them
-    alike. Every row carries :data:`COMMUNITY_WARNING`, and the checksum comes
+    alike. Every row carries :data:`COMMUNITY_WARNING`, and the hash comes
     from the uploader's own submission record -- it proves the file has not
     changed since it was uploaded, not that the model performs well.
 
@@ -4046,7 +4046,7 @@ THIRD_PARTY_MODEL_KEYS: frozenset = frozenset(
 def is_third_party(entry: Any) -> bool:
     """Whether a row is a published model that spaCR did not train.
 
-    Item 691. Such a row is offered by spaCR, with its download and checksum
+    Item 691. Such a row is offered by spaCR, with its download and hash
     in :data:`BUNDLED_REMOTE_MODELS`, but its weights belong to someone else
     and carry their own licence and citation, so it is listed under
     ``Third-party`` rather than ``spaCR``.
@@ -4114,7 +4114,7 @@ def source_of(entry: Any) -> str:
     cyto2, cyto3, nuclei -- and the backend package that runs them.
 
     A shared or community row is spaCR's when it is the file a bundled
-    record names (key and checksum) or when it is fetched from a repository
+    record names (key and hash) or when it is fetched from a repository
     owned by the einarolafsson account (:func:`is_spacr_owned`). Anything else
     uploaded by somebody else stays under ``spaCR community``.
 
@@ -4291,8 +4291,8 @@ def resolve(key_or_path: Any,
             entries: Optional[Sequence[ModelEntry]] = None) -> ModelEntry:
     """Turn a key, a name or a path into a :class:`ModelEntry`.
 
-    A path that exists wins over a key: pointing the zoo at a file you just
-    trained has to work without registering it anywhere first.
+    A path that exists wins over a key: pointing the zoo at a file
+    trained earlier has to work without registering it anywhere first.
 
     :param key_or_path: an entry key, a model filename, or a path to a file.
     :param entries: the listing to search; defaults to :func:`catalogue`.
@@ -5299,7 +5299,7 @@ def fetch(entry: ModelEntry, dest: Any,
 
     1. bytes stream into a temporary file **inside** ``dest``, so the rename in
        step 4 is a same-filesystem ``os.replace`` and therefore atomic;
-    2. the checksum of what actually arrived is computed;
+    2. the hash of what actually arrived is computed;
     3. if it does not match the published digest the temporary file is deleted
        and :class:`ChecksumMismatch` is raised — nothing is installed, and the
        destination still holds whatever it held before;
@@ -5329,7 +5329,7 @@ def fetch(entry: ModelEntry, dest: Any,
     :returns: the path the model was written to.
     :raises ChecksumMismatch: the bytes are not the published bytes.
     :raises DownloadCancelled: ``cancel()`` returned True.
-    :raises ModelZooError: no URI, or no checksum with ``require_checksum``.
+    :raises ModelZooError: no URI, or no hash with ``require_checksum``.
     """
     if entry.kind == "timepose":
         record = _timepose_record(entry.key)
@@ -5405,7 +5405,7 @@ def fetch(entry: ModelEntry, dest: Any,
                 f"  got      sha256 {got}\n"
                 f"  ({done} bytes from {entry.uri})\n"
                 f"A checkpoint that fails this still loads and still produces "
-                f"masks — they are just not the masks the author's model "
+                f"masks — they are not the masks the author's model "
                 f"produces. Re-download, or get the right hash from whoever "
                 f"published it.")
         return _claim(temp, folder, entry.name)
@@ -5508,9 +5508,9 @@ def download_bundled_models(**kwargs: Any) -> str:
 
     The downloader stages the whole pack in a temporary sibling directory
     and atomically renames the completed directory into place after every
-    download succeeds. It does not verify published checksums and trusts an
+    download succeeds. It does not verify published hashes and trusts an
     existing non-empty cache without checking its completeness or origin.
-    Prefer a catalogue entry with a hash and :func:`install` when checksum
+    Prefer a catalogue entry with a hash and :func:`install` when hash
     verification is required.
 
     ``spacr.utils`` imports torch, so it is imported here and not at module
@@ -5636,7 +5636,7 @@ class BenchmarkResult:
         """Fraction of fields seg_qc scored ``'ok'``; ``nan`` without QC.
 
         A quality-control verdict on this model's own masks — it says the masks
-        are not obviously broken, not that they are right. There is no ground
+        are not evidently broken, not that they are right. There is no ground
         truth in a benchmark (see the module docstring), so the zoo reports no
         accuracy score.
         """
@@ -5981,7 +5981,7 @@ def rank(results: Sequence[BenchmarkResult],
          key: str = DEFAULT_RANK_KEY) -> List[BenchmarkResult]:
     """Order benchmarks best-first — **within one field set only**.
 
-    A model's numbers on your three fields say nothing about its numbers on
+    A model's numbers on one set of three fields say nothing about its numbers on
     somebody else's: different cell density, different exposure, different
     magnification. Sorting results from two field sets into one list would
     produce a ranking that looks valid but compares unrelated numbers, so this
@@ -6303,7 +6303,7 @@ def format_zoo(entries: Sequence[ModelEntry]) -> str:
     """Render a listing a human reads before choosing a model.
 
     Provenance is a column, not a footnote: "trained on" is the field that
-    decides whether a model is applicable to your images at all, and it is
+    decides whether a model is applicable to the images at all, and it is
     printed for every row — reading ``unknown`` where it is unknown, because a
     blank there would read as "no constraints".
 
@@ -6460,7 +6460,7 @@ def mitonet_weights(dest: Any = None, download: bool = True,
     in the folder the Model Zoo downloads into, ``~/.spacr/models`` unless
     ``dest`` names another, and a cached copy is used only when its sha256
     is the published one. A download goes through :func:`fetch`, so it is
-    checksummed and written atomically.
+    hashed and written atomically.
 
     :param dest: the folder to look in and download into.
     :param download: fetch the weights when no verified copy is here.
@@ -6820,7 +6820,7 @@ def _timepose_files(key: str, dest: Any = None,
         except Exception as error:
             if _timepose_access_failure(error):
                 raise _TimeposeAccessError(tr(
-                    "Your Hugging Face account cannot read {repo}, the private "
+                    "The Hugging Face account in use cannot read {repo}, the private "
                     "repository of {name}. Ask the spaCR maintainer for "
                     "access, or choose another timelapse_mode.",
                     name=record.get("display_name", key),
