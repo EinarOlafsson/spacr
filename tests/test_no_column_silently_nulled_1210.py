@@ -107,7 +107,11 @@ def test_timeid_and_named_columns_may_be_nulled(tmp_path):
 def test_an_all_null_column_may_stay_all_null(tmp_path):
     project = str(tmp_path / "store")
     _well(project, _rows(pa.nulls(N, pa.int8())))
-    _well(project, _rows(pa.nulls(N, pa.int8())))
+    result = _well(project, _rows(pa.nulls(N, pa.int8())))
+    stored = _stored(project)
+    assert len(stored) == N and stored.isna().all()
+    assert not [g for g in result.get("nulls_grew", ())
+                if g["column"] == "mitotic"]
 
 
 def test_a_growing_share_of_nulls_is_reported_not_refused(tmp_path):
