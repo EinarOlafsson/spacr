@@ -69129,8 +69129,9 @@ ops_ph_register_bandpass_sigmas
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -69151,8 +69152,9 @@ ops_ph_register_bandpass_sigmas
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -69173,8 +69175,9 @@ ops_ph_register_bandpass_sigmas
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -69224,9 +69227,10 @@ ops_ph_register_files
 |                 ``_ph_field_transforms``
 |                     ``_ph_register_files`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec``
-|                 ``_ph_register_files`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec``
+|                     ``_ph_register_files`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec``
 |                 ``_ph_register_files`` **-- reads it**
@@ -69259,9 +69263,10 @@ ops_ph_register_files
 |                 ``_ph_field_transforms``
 |                     ``_ph_register_files`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec``
-|                 ``_ph_register_files`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec``
+|                     ``_ph_register_files`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec``
 |                 ``_ph_register_files`` **-- reads it**
@@ -69294,9 +69299,10 @@ ops_ph_register_files
 |                 ``_ph_field_transforms``
 |                     ``_ph_register_files`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec``
-|                 ``_ph_register_files`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec``
+|                     ``_ph_register_files`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec``
 |                 ``_ph_register_files`` **-- reads it**
@@ -69332,8 +69338,9 @@ ops_ph_register_min_ncc_bandpass
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -69354,8 +69361,9 @@ ops_ph_register_min_ncc_bandpass
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -69376,8 +69384,9 @@ ops_ph_register_min_ncc_bandpass
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -69412,8 +69421,9 @@ ops_ph_register_never
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -69434,8 +69444,9 @@ ops_ph_register_never
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -69456,8 +69467,9 @@ ops_ph_register_never
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -69492,8 +69504,9 @@ ops_ph_register_riders
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -69514,8 +69527,9 @@ ops_ph_register_riders
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -69536,8 +69550,9 @@ ops_ph_register_riders
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -69572,8 +69587,9 @@ ops_ph_register_sources
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -69594,8 +69610,9 @@ ops_ph_register_sources
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -69616,8 +69633,9 @@ ops_ph_register_sources
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -69652,8 +69670,9 @@ ops_ph_register_target
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -69674,8 +69693,9 @@ ops_ph_register_target
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -69696,8 +69716,9 @@ ops_ph_register_target
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -69822,9 +69843,10 @@ ops_ph_secondary_accept
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_secondary_shifts``
-|                 ``_ph_secondary_acceptance`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_secondary_shifts``
+|                     ``_ph_secondary_acceptance`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -69843,9 +69865,10 @@ ops_ph_secondary_accept
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_secondary_shifts``
-|                 ``_ph_secondary_acceptance`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_secondary_shifts``
+|                     ``_ph_secondary_acceptance`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -69864,9 +69887,10 @@ ops_ph_secondary_accept
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_secondary_shifts``
-|                 ``_ph_secondary_acceptance`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_secondary_shifts``
+|                     ``_ph_secondary_acceptance`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
@@ -69929,11 +69953,12 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
-|             ``_ph_secondary`` **-- reads it**
-|             ``_ph_secondary_shifts``
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |                 ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary_shifts``
+|                     ``_ph_secondary`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**
@@ -69982,11 +70007,12 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
-|             ``_ph_secondary`` **-- reads it**
-|             ``_ph_secondary_shifts``
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |                 ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary_shifts``
+|                     ``_ph_secondary`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**
@@ -70035,11 +70061,12 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
-|             ``_ph_secondary`` **-- reads it**
-|             ``_ph_secondary_shifts``
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |                 ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary_shifts``
+|                     ``_ph_secondary`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**
@@ -70110,10 +70137,11 @@ What replaces a field's shift that lies more than 12 px from the median of the w
 |                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_secondary`` **-- reads it**
-|             ``_ph_secondary_shifts``
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
 |                 ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary_shifts``
+|                     ``_ph_secondary`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_secondary`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -70155,10 +70183,11 @@ What replaces a field's shift that lies more than 12 px from the median of the w
 |                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_secondary`` **-- reads it**
-|             ``_ph_secondary_shifts``
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
 |                 ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary_shifts``
+|                     ``_ph_secondary`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_secondary`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -70200,10 +70229,11 @@ What replaces a field's shift that lies more than 12 px from the median of the w
 |                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_secondary`` **-- reads it**
-|             ``_ph_secondary_shifts``
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
 |                 ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary_shifts``
+|                     ``_ph_secondary`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_secondary`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -70238,10 +70268,11 @@ ops_ph_secondary_min_ncc
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
-|             ``_ph_secondary_shifts``
-|                 ``_ph_secondary_acceptance`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
+|                 ``_ph_secondary_shifts``
+|                     ``_ph_secondary_acceptance`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -70262,10 +70293,11 @@ ops_ph_secondary_min_ncc
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
-|             ``_ph_secondary_shifts``
-|                 ``_ph_secondary_acceptance`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
+|                 ``_ph_secondary_shifts``
+|                     ``_ph_secondary_acceptance`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -70286,10 +70318,11 @@ ops_ph_secondary_min_ncc
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
-|             ``_ph_secondary_shifts``
-|                 ``_ph_secondary_acceptance`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
+|                 ``_ph_secondary_shifts``
+|                     ``_ph_secondary_acceptance`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -70351,10 +70384,11 @@ How the second acquisition is put on the first: 'phase_correlation' measures a w
 |                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_secondary`` **-- reads it**
-|             ``_ph_secondary_shifts``
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
 |                 ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary_shifts``
+|                     ``_ph_secondary`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_secondary`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -70396,10 +70430,11 @@ How the second acquisition is put on the first: 'phase_correlation' measures a w
 |                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_secondary`` **-- reads it**
-|             ``_ph_secondary_shifts``
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
 |                 ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary_shifts``
+|                     ``_ph_secondary`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_secondary`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -70441,10 +70476,11 @@ How the second acquisition is put on the first: 'phase_correlation' measures a w
 |                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_secondary`` **-- reads it**
-|             ``_ph_secondary_shifts``
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
 |                 ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary_shifts``
+|                     ``_ph_secondary`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_secondary`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -70499,8 +70535,9 @@ ops_ph_secondary_warp
 |                 ``_ph_reads_warp``
 |                     ``_ph_secondary_warp`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_secondary_warp`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_secondary_warp`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -70535,8 +70572,9 @@ ops_ph_secondary_warp
 |                 ``_ph_reads_warp``
 |                     ``_ph_secondary_warp`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_secondary_warp`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_secondary_warp`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -70571,8 +70609,9 @@ ops_ph_secondary_warp
 |                 ``_ph_reads_warp``
 |                     ``_ph_secondary_warp`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_secondary_warp`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_secondary_warp`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
@@ -70625,8 +70664,9 @@ ops_ph_secondary_warp_order
 |                 ``_ph_reads_warp``
 |                     ``_ph_secondary_warp`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_secondary_warp`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_secondary_warp`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -70661,8 +70701,9 @@ ops_ph_secondary_warp_order
 |                 ``_ph_reads_warp``
 |                     ``_ph_secondary_warp`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_secondary_warp`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_secondary_warp`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -70697,8 +70738,9 @@ ops_ph_secondary_warp_order
 |                 ``_ph_reads_warp``
 |                     ``_ph_secondary_warp`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_secondary_warp`` **-- reads it**
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_secondary_warp`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
@@ -70758,11 +70800,12 @@ Side in pixels of the centre square the registration shift is measured on. Large
 |                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
-|             ``_ph_secondary`` **-- reads it**
-|             ``_ph_secondary_shifts``
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |                 ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary_shifts``
+|                     ``_ph_secondary`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**
@@ -70805,11 +70848,12 @@ Side in pixels of the centre square the registration shift is measured on. Large
 |                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
-|             ``_ph_secondary`` **-- reads it**
-|             ``_ph_secondary_shifts``
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |                 ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary_shifts``
+|                     ``_ph_secondary`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**
@@ -70852,11 +70896,12 @@ Side in pixels of the centre square the registration shift is measured on. Large
 |                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
-|         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
-|             ``_ph_secondary`` **-- reads it**
-|             ``_ph_secondary_shifts``
+|         ``_ph_registered_or_reported``
+|             ``_ph_register_well_files``
+|                 ``_ph_register_spec`` **-- reads it**
 |                 ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary_shifts``
+|                     ``_ph_secondary`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**

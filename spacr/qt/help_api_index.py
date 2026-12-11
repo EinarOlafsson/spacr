@@ -4603,6 +4603,7 @@ API_ENTRIES = (
     ('spacr.ops_engine', "Run an optical pooled screen's sequencing acquisition from tiles to tables."),
     ('spacr.ops_engine.MitoticCallError', 'The mitotic call of a well could not be made from inputs it needs (item 1211).'),
     ('spacr.ops_engine.MitoticRecoveryError', 'The recovery cannot be made as asked; nothing was written.'),
+    ('spacr.ops_engine.PhenotypeRegistrationError', "A well's phenotype registration failed its QC (item 1212)."),
     ('spacr.ops_engine._components.find', "The representative of ``site``'s component."),
     ('spacr.ops_engine._decode_field.load_slot', 'Read one original source with the shared deferred overload policy.'),
     ('spacr.ops_engine._load_tiff._read', 'Open the TIFF and return its first series as ``(array, axes)``.'),
