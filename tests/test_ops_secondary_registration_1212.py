@@ -238,8 +238,66 @@ def test_the_applied_registration_is_within_half_a_pixel_at_the_field_corners(
 FIXTURE = "/nas_mnt/data/sync/spacr_fixtures/1212"
 
 
-@pytest.mark.skipif(not __import__("os").path.isdir(FIXTURE),
-                    reason=f"the plate B A2 fixture of item 1212 is not at {FIXTURE}")
-def test_plate_b_a2_fields_are_recovered_from_the_real_fixture():
-    pytest.skip(f"{FIXTURE} exists; the real-data assertions are written once its "
-                "layout (design note section 7) is known")
+FIXTURE_REFERENCE = "reference.json"
+
+
+def _fixture_plane(entry):
+    """The max-projected plane of one fixture file, float32 (``source_file``, ``channel``)."""
+    import os
+
+    path = entry["source_file"]
+    matched = ops_engine._match_tile(os.path.basename(path))
+    tokens = {matched[3] if matched else entry["channel"]: path}
+    found = ops_engine._ph_read_field(tokens, (entry["channel"],), [])
+    assert found is not None, path
+    return found[..., 0].astype(np.float32)
+
+
+@pytest.mark.skipif(not __import__("os").path.isfile(
+    __import__("os").path.join(FIXTURE, FIXTURE_REFERENCE)),
+    reason=f"the item 1212 fixture is not at {FIXTURE} (needs {FIXTURE_REFERENCE})")
+def test_every_fixture_field_is_recovered_with_sign_and_an_ncc_gain():
+    """Home acceptance of item 1212 on the full fixture.
+
+    ``<FIXTURE>/reference.json`` has the schema of
+    ``tests/data/ops_registration_1212/reference.json``, one pair per field and
+    file: ``target``/``moving`` (``source_file``, ``channel``), ``stains``,
+    ``kind`` and the full-field ``reference_dy``/``reference_dx`` in the sign
+    of ``_ph_shift_plane``. Each pair is estimated on whole fields as the run
+    estimates it (raw planes for one stain, band-passed for two, the centre
+    ``ops_ph_secondary_window``). Every pair must lie within 2 px of the
+    reference with the reference sign on each axis over 2 px, gain NCC
+    (after > before) and reach its threshold. The NCC distribution of the
+    accepted and rejected pairs per pair kind is printed (``pytest -s``).
+    """
+    import json
+    import os
+
+    with open(os.path.join(FIXTURE, FIXTURE_REFERENCE), encoding="utf-8") as handle:
+        reference = json.load(handle)
+    spec = ops_engine._ph_register_spec({})
+    records, failures = [], []
+    for pair in reference["pairs"]:
+        target, moving = _fixture_plane(pair["target"]), _fixture_plane(pair["moving"])
+        same = pair["stains"] == "same"
+        if not same:
+            target = ops_engine._ph_bandpass(target, spec["sigmas"])
+            moving = ops_engine._ph_bandpass(moving, spec["sigmas"])
+        found = ops_engine._ph_pair_estimate(target, moving, spec["window"])
+        truth = np.array([pair["reference_dy"], pair["reference_dx"]], float)
+        estimate = np.array([found["raw_dy"], found["raw_dx"]], float)
+        threshold = spec["min_ncc"] if same else spec["min_ncc_bandpass"]
+        error = float(np.abs(estimate - truth).max())
+        sign = all(np.sign(estimate[a]) == np.sign(truth[a]) for a in range(2) if abs(truth[a]) > 2)
+        gain = found["ncc_after"] > found["ncc_before"]
+        accepted = found["ncc_after"] >= threshold
+        kind = f"{pair.get('kind', 'pair')}/{pair['stains']}"
+        records.append({"kind": kind, "ncc_after": found["ncc_after"], "accepted": accepted})
+        print(f"{pair['id']} {kind} reference {truth.round(1).tolist()} estimate "
+              f"{estimate.round(1).tolist()} error {error:.2f} px ncc "
+              f"{found['ncc_before']:.3f} -> {found['ncc_after']:.3f} accepted {accepted}")
+        if error > 2.0 or not sign or not gain or not accepted:
+            failures.append((pair["id"], round(error, 2), sign, gain, accepted))
+    print(json.dumps(ops_engine._ph_ncc_distribution(records), indent=1))
+    assert records, "the fixture reference lists no pair"
+    assert not failures, failures
