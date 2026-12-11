@@ -6,8 +6,7 @@ right-click assigns value 2, and clicking the assigned value again clears it.
 Annotations are persisted through
 :class:`spacr.qt.annotate_engine.SaveWorker`.
 
-**Where it sits in the workflow.** Annotate is the third step of the
-pipeline. It needs the crops Measure lists in ``png_list``, and the labels it
+Annotate is the third step of the pipeline. It needs the crops Measure lists in ``png_list``, and the labels it
 writes into an annotation column of that table are what Classify trains on
 when ``dataset_mode`` is ``annotation``.
 
@@ -753,7 +752,7 @@ CLOSE_DRAIN_MS = 15000
 
 
 def on_dark_theme() -> bool:
-    """Is the app currently showing the dark theme?
+    """Whether the app is currently showing the dark theme.
 
     The Annotate grid paints raw colours rather than being QSS-styled, so it
     resolves this itself -- see :func:`tile_palette`, which does the same for
@@ -2028,7 +2027,7 @@ class _SuggestModelDialog(QDialog):
         self._features.setMaximumHeight(90)
         layout.addWidget(self._features)
 
-        section(tr("Cross-validated scorecard on your labels"))
+        section(tr("Cross-validated scorecard on the labels"))
         self._score_note = QLabel(body)
         self._score_note.setObjectName("AnnotateSuggestScoreNote")
         self._score_note.setWordWrap(True)
@@ -2057,7 +2056,7 @@ class _SuggestModelDialog(QDialog):
         glossary.setWordWrap(True)
         layout.addWidget(glossary)
         layout.addWidget(QLabel(tr(
-            "Confusion matrix: rows are your labels, columns the model's "
+            "Confusion matrix: rows are the true labels, columns the model's "
             "out-of-fold suggestion."), body))
         self._confusion = QTableWidget(0, 0, body)
         self._confusion.setObjectName("AnnotateSuggestConfusion")
@@ -2393,7 +2392,7 @@ class _SuggestModelDialog(QDialog):
         if len(names) == 2:
             for i, name in enumerate(names):
                 values[name] = oof[truth == i, 1]
-            axis = tr("Out-of-fold probability of class {c}, by your label",
+            axis = tr("Out-of-fold probability of class {c}, by the true label",
                       c=names[1])
         else:
             for i, name in enumerate(names):
@@ -5120,11 +5119,11 @@ class _SettingsDialog(QDialog):
         if measurements and raw and len(raw) not in (1, len(measurements)):
             QMessageBox.warning(
                 self, "One threshold per measurement",
-                f"You have given {len(measurements)} measurement column(s) "
-                f"and {len(raw)} threshold(s).\n\nGive one threshold per "
+                f"{len(measurements)} measurement column(s) "
+                f"and {len(raw)} threshold(s) were given.\n\nGive one threshold per "
                 f"column, or a single threshold to apply to all of them. "
                 f"Anything in between has no defined pairing, and guessing "
-                f"one would filter on a population you did not ask for.")
+                f"one would filter on a population that was not requested.")
             self._threshold.setFocus()
             return
         super().accept()
@@ -5503,8 +5502,7 @@ class _AutoAnnotateDialog(QDialog):
 
         self._btn_gate = QPushButton("Gate Editor…")
         self._btn_gate.setToolTip(
-            "Draw gates on a scatter of your measurements, then annotate "
-            "what falls inside. Opens the real Gate Editor.")
+            "Draw gates on a scatter of the measurements, then annotate what falls inside. Opens the real Gate Editor.")
         self._btn_gate.clicked.connect(self._on_open_gate_editor)
         row.addWidget(self._btn_gate)
 
@@ -6266,10 +6264,7 @@ class AnnotateScreen(QWidget):
         self._btn_suggest.setCursor(Qt.PointingHandCursor)
         self._btn_suggest.setToolTip(
             "Fit boosted trees on the labels made so far and write the "
-            "model's proposed label onto every crop you have not answered "
-            "yet — most confident first, dashed rather than solid, and only "
-            "where you have not already decided. Then keep them all, throw "
-            "them all away, or answer the ones it got wrong one at a time."
+            "model's proposed label onto every unanswered crop — most confident first, dashed rather than solid, and only where no decision exists. The suggestions are then kept all, discarded all, or corrected one at a time."
         )
         self._btn_suggest.clicked.connect(self._on_suggest_menu)
         groups["model"].append(self._btn_suggest)
@@ -6281,7 +6276,7 @@ class AnnotateScreen(QWidget):
             "Stop the suggestion run at its next step. No new suggestions "
             "are written if it stops before the writing step; earlier "
             "suggestions are put back, and round scores may have been "
-            "updated. Your annotations are unchanged. Shown only while a "
+            "updated. Annotations are unchanged. Shown only while a "
             "run is going."))
         self._btn_suggest_cancel.clicked.connect(self._cancel_suggest)
         self._btn_suggest_cancel.hide()
@@ -6307,8 +6302,7 @@ class AnnotateScreen(QWidget):
         self._btn_suggest_model.setIcon(iconset.icon("chart"))
         self._btn_suggest_model.setCursor(Qt.PointingHandCursor)
         self._btn_suggest_model.setToolTip(tr(
-            "Show what the last Suggest model was fitted on, how it scores "
-            "on your own labels by cross-validation, and the thresholds "
+            "Show what the last Suggest model was fitted on, how it scores on the existing labels by cross-validation, and the thresholds "
             "that decide which crops get a suggestion. Moving a threshold "
             "updates the suggestions on the pages at once, without fitting "
             "again."))
@@ -6495,7 +6489,7 @@ class AnnotateScreen(QWidget):
         self._btn_file_issue.setCursor(Qt.PointingHandCursor)
         self._btn_file_issue.setToolTip(tr(
             "Open a pre-filled GitHub issue with the last traceback and "
-            "environment. You review it before submitting."))
+            "environment. It is reviewed before submitting."))
         self._btn_file_issue.setVisible(False)
         self._btn_file_issue.setEnabled(False)
         self._btn_file_issue.clicked.connect(self._on_file_issue)
@@ -7059,7 +7053,7 @@ class AnnotateScreen(QWidget):
         text_column.setContentsMargins(0, 0, 0, 0)
         text_column.setSpacing(2)
         self._judge_hint = QLabel(tr(
-            "Suggested crops wear a ? badge. Click one or press Y to confirm "
+            "Suggested crops carry a question-mark badge. Click one or press Y to confirm "
             "it; right-click or press N to reject it; U undoes."))
         self._judge_hint.setObjectName("SubtitleSmall")
         self._judge_hint.setWordWrap(True)
@@ -7077,7 +7071,7 @@ class AnnotateScreen(QWidget):
         self._btn_confirm_page.setFocusPolicy(Qt.NoFocus)
         self._btn_confirm_page.setCursor(Qt.PointingHandCursor)
         self._btn_confirm_page.setToolTip(tr(
-            "Confirm every suggestion on this page you have not judged yet. "
+            "Confirm every suggestion on this page that is not judged yet. "
             "Undoable with U."))
         self._btn_confirm_page.clicked.connect(
             lambda: self._judge_page(confirm=True))
@@ -7087,7 +7081,7 @@ class AnnotateScreen(QWidget):
         self._btn_reject_page.setFocusPolicy(Qt.NoFocus)
         self._btn_reject_page.setCursor(Qt.PointingHandCursor)
         self._btn_reject_page.setToolTip(tr(
-            "Reject every suggestion on this page you have not judged yet. "
+            "Reject every suggestion on this page that is not judged yet. "
             "Undoable with U."))
         self._btn_reject_page.clicked.connect(
             lambda: self._judge_page(confirm=False))
@@ -7543,7 +7537,7 @@ class AnnotateScreen(QWidget):
         self._similar_feature_kind.addItem(tr("Measurements"), "measurements")
         self._similar_feature_kind.setToolTip(tr(
             "All selected plates must use the same feature columns. Stored "
-            "embeddings must also have the same model settings and weight checksum."))
+            "embeddings must also have the same model settings and weight hash."))
         layout.addWidget(self._similar_feature_kind)
         self._btn_similar_add_plate = QPushButton(tr("Add plate…"), panel)
         self._btn_similar_add_plate.setObjectName("AnnotateSimilarAddPlate")
@@ -7873,11 +7867,11 @@ class AnnotateScreen(QWidget):
             def ask():
                 """Confirm revealing crop origins and recording the unblind event."""
                 return QMessageBox.question(
-                    self, tr("Unblind?"),
+                    self, tr("Unblind"),
                     tr("Unblinding shows where every crop is from again, "
                        "and the run journal records who unblinded and "
                        "when. An analysis lock on this folder treats any "
-                       "later change as post-hoc. Unblind now?"),
+                       "later change as post-hoc. Confirm to unblind."),
                     QMessageBox.Yes | QMessageBox.No,
                     QMessageBox.No) == QMessageBox.Yes
         if not ask():
@@ -8479,16 +8473,14 @@ class AnnotateScreen(QWidget):
         page = menu.addAction(iconset.icon("classify"),
                               "Suggest for the images on this page")
         page.setToolTip(
-            "Fit on every label you have made, but write suggestions only "
-            "onto the crops in front of you. The model is the same either "
-            "way — this narrows what you have to review, not what it learns."
+            "Fit on every existing label, but write suggestions only onto the crops on the current page. The model is the same either way — this narrows what is reviewed, not what it learns."
         )
         page.triggered.connect(lambda: self._start_suggest(this_page=True))
         every = menu.addAction(iconset.icon("chart"),
                                "Suggest for every unanswered image")
         every.setToolTip(
             "Write a suggestion onto every crop with no answer yet, most "
-            "confident first. Nothing you have already annotated is touched."
+            "confident first. Existing annotations are not changed."
         )
         every.triggered.connect(lambda: self._start_suggest(this_page=False))
         if waiting:
@@ -8501,14 +8493,14 @@ class AnnotateScreen(QWidget):
                 keep = menu.addAction(f"Keep all {waiting:,} suggestions")
                 keep.setToolTip(
                     "Turn every outstanding suggestion into an ordinary "
-                    "annotation, indistinguishable from one you made by hand."
+                    "annotation, indistinguishable from a manual one."
                 )
                 keep.triggered.connect(
                     lambda: self._resolve_suggestions(True))
             throw = menu.addAction(f"Throw away all {waiting:,} suggestions")
             throw.setToolTip(
                 "Clear every outstanding suggestion back to unanswered. "
-                "Your own annotations are not touched."
+                "Existing annotations are not changed."
             )
             throw.triggered.connect(lambda: self._resolve_suggestions(False))
         return menu
@@ -8895,7 +8887,7 @@ class AnnotateScreen(QWidget):
             detail = tr(
                 "No new suggestions from this round were saved. Earlier "
                 "suggestions were kept; round scores may have been updated. "
-                "Your annotations are unchanged. The usual causes are too few "
+                "Annotations are unchanged. The usual causes are too few "
                 "labels, only one class annotated so far — a classifier needs "
                 "an example of both — an image filter that keeps no crop, or "
                 "no measurement tables to build features from.")
@@ -8903,7 +8895,7 @@ class AnnotateScreen(QWidget):
             detail = tr(
                 "No new suggestions from this round were saved. Earlier "
                 "suggestions may have been cleared and round scores may have "
-                "been updated. Your annotations are unchanged. The usual "
+                "been updated. Annotations are unchanged. The usual "
                 "causes are too few labels, only one class annotated so far "
                 "— a classifier needs an example of both — or no measurement "
                 "tables to build features from.")
@@ -9255,9 +9247,7 @@ class AnnotateScreen(QWidget):
         tip = tr(
             "Order the pages by annotation: by class label, with unlabelled "
             "crops last or first and each class's suggestions after its "
-            "answers, or by the last model's probability. The order stays "
-            "while you page through; a crop you label moves when the pages "
-            "are next read, for example when the order is chosen again.")
+            "answers, or by the last model's probability. The order stays while the pages are browsed; a labelled crop moves when the pages are next read, for example when the order is chosen again.")
         label.setToolTip(tip)
         label.setBuddy(combo)
         combo.setAccessibleDescription(tip)
@@ -9314,7 +9304,7 @@ class AnnotateScreen(QWidget):
         else:
             question = (f"Throw away all {waiting:,} suggestions in column "
                         f'"{column}"?\n\nThose crops go back to unanswered. '
-                        f"Your own annotations are not touched.")
+                        f"Existing annotations are not changed.")
         if QMessageBox.question(
                 self, "Keep suggestions" if keep else "Throw away suggestions",
                 question) != QMessageBox.Yes:
@@ -9558,7 +9548,7 @@ class AnnotateScreen(QWidget):
         col = self._settings.annotation_column
         answer = QMessageBox.question(
             self, "Confirm clear",
-            f'Clear ALL annotations in column "{col}"?\nThis cannot be undone.',
+            f'All annotations in column "{col}" will be cleared.\nThis cannot be undone.',
         )
         if answer != QMessageBox.Yes:
             return
@@ -10845,7 +10835,7 @@ class AnnotateScreen(QWidget):
     def _ask_count(self, current: int) -> Optional[int]:
         """Ask for a count; None when the question was dismissed."""
         value, ok = QInputDialog.getInt(
-            self, tr("Count"), tr("How many in this crop? 0 clears."),
+            self, tr("Count"), tr("Number in this crop. 0 clears."),
             int(current), 0, 1_000_000, 1)
         return int(value) if ok else None
 
@@ -11004,7 +10994,7 @@ class AnnotateScreen(QWidget):
         super().keyPressEvent(event)
 
     def eventFilter(self, obj, event):      # noqa: N802  (Qt naming)
-        """Catch keys landing on the scroll area so arrows don't just scroll.
+        """Catch keys landing on the scroll area so arrows do not only scroll.
 
         Also catches the cursor leaving the grid as a whole. A tile's own
         Leave normally clears the hover, but the cursor can quit the grid
