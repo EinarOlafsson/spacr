@@ -1617,7 +1617,7 @@ def default_input_policy(choice: EmbedderChoice, spec: Optional[EmbeddingSpec] =
 
 
 class _PolicyStack:
-    """Crop rows under an input policy, read on demand by :func:`spacr.crop_store.read_crops`.
+    """Crop rows under an input policy, read on demand by ``reader``.
 
     Indexable by a slice or a sorted integer array (``(n, size, size, C)`` float32), as
     :func:`spacr.embeddings._estimate_channel_scale` reads it, for the square policies; every
@@ -1629,26 +1629,34 @@ class _PolicyStack:
     :param policy: the resolved input policy.
     :param context: keep the pixels around each object; False zeroes them.
     :param channels: the planes kept, in encoder order (spaCRem); None keeps all.
+    :param reader: ``reader(rows, context=)`` returning ``(pixels (C, h, w), mask (h, w))``
+        per row at the saved size; None is :func:`spacr.crop_store.read_crops` on the
+        project's crop store (the embedder bench passes its cached crops).
     """
 
     def __init__(self, project: Any, rows: Sequence[Mapping[str, Any]], policy: InputPolicy, *,
-                 context: bool = True, channels: Optional[Sequence[int]] = None) -> None:
+                 context: bool = True, channels: Optional[Sequence[int]] = None,
+                 reader: Optional[Callable[..., List[Any]]] = None) -> None:
         """Hold the rows and read the first crop for the channel count."""
         self.project, self.rows, self.policy = project, list(rows), policy
         self.context, self.channels = bool(context), channels
+        self.reader = reader or self._store_reader
         planes = int(self.prepared([0])[0].pixels.shape[2])
         side = policy.size or 0
         self.shape = (len(self.rows), side, side, planes)
 
-    def prepared(self, index: Any) -> List[PreparedCrop]:
-        """The prepared crops of the rows at ``index`` (a slice or integers), in that order."""
+    def _store_reader(self, rows: Sequence[Mapping[str, Any]], *, context: bool) -> List[Any]:
+        """The crops of ``rows`` from the project's crop store, at the saved size."""
         from . import crop_store
 
+        return crop_store.read_crops(self.project, rows, context=context)
+
+    def prepared(self, index: Any) -> List[PreparedCrop]:
+        """The prepared crops of the rows at ``index`` (a slice or integers), in that order."""
         chosen = (self.rows[index] if isinstance(index, slice)
                   else [self.rows[int(i)] for i in np.asarray(index).ravel()])
         return [prepare_crop(pixels, mask, self.policy, channels=self.channels)
-                for pixels, mask in crop_store.read_crops(self.project, chosen,
-                                                          context=self.context)]
+                for pixels, mask in self.reader(chosen, context=self.context)]
 
     def __len__(self) -> int:
         """The number of crops."""
@@ -1662,6 +1670,100 @@ class _PolicyStack:
         if not found:
             return np.zeros((0,) + self.shape[1:], np.float32)
         return np.stack([c.pixels for c in found])
+
+
+def _resolved_policy(choice: EmbedderChoice, spec: EmbeddingSpec, run: Any,
+                     input_policy: Any) -> InputPolicy:
+    """The input policy for ``run``: ``input_policy`` (any form :meth:`InputPolicy.from_any` reads)
+    or :func:`default_input_policy`, with the encoder's patch filled in."""
+    policy = InputPolicy.from_any(input_policy) or default_input_policy(choice, spec)
+    on_grid = hasattr(run, "encode_grid")
+    return policy.resolved(getattr(run, "patch", None) if on_grid else None)
+
+
+def _policy_stack(project: Any, rows: Sequence[Mapping[str, Any]], choice: EmbedderChoice,
+                  spec: EmbeddingSpec, run: Any, policy: InputPolicy, *, context: bool,
+                  reader: Optional[Callable[..., List[Any]]] = None) -> _PolicyStack:
+    """The crop rows as :class:`_PolicyStack` under ``policy``, with the encoder's planes checked.
+
+    Shared by :func:`embed_project` and the embedder bench (:mod:`spacr.embedder_bench`).
+    An encoder with a patch grid (spaCRem) keeps the spec's channels in encoder order, and
+    its input width must equal those planes (plus the mask under ``mask_use='channel'``).
+
+    :raises spacr.embedder.EmbedderError: when the planes do not fit the encoder, or a mask
+        use is asked of an embedder with fixed planes.
+    """
+    channels: Optional[Tuple[int, ...]] = None
+    if hasattr(run, "encode_grid"):
+        if reader is None:
+            from . import crop_store
+
+            first = crop_store.read_crops(project, list(rows[:1]), context=context)
+        else:
+            first = reader(list(rows[:1]), context=context)
+        channels = tuple(_emb._encoded_channels(int(first[0][0].shape[0]), spec))
+        width = getattr(run, "in_channels", None)
+        planes = len(channels) + (1 if policy.mask_use == "channel" else 0)
+        if width is not None and int(width) != planes:
+            raise EmbedderError(
+                f"the encoder reads {width} planes but this policy gives {planes} "
+                f"({len(channels)} channels" + (" + the mask" if planes > len(channels) else "")
+                + "); name one channel per stain, in stain order")
+    elif policy.mask_use != "off":
+        raise EmbedderError(f"{choice.name} reads its own fixed planes; mask_use must be 'off'")
+    return _PolicyStack(project, rows, policy, context=context, channels=channels, reader=reader)
+
+
+def _stack_spec(stack: _PolicyStack, spec: EmbeddingSpec, run: Any,
+                earlier: Optional[Mapping[str, Any]] = None) -> EmbeddingSpec:
+    """The spec with the run's one channel scale: the spec's, else ``earlier``'s record, else
+    the 99th percentile of a sample of the crops as the network sees them (seed 0). An encoder
+    with a patch grid normalises by its own checkpoint and keeps the spec as it is."""
+    if hasattr(run, "encode_grid") or not spec.normalize or spec.channel_scale is not None:
+        return spec
+    if earlier and earlier.get("channel_scale"):
+        return dataclasses.replace(
+            spec, channel_scale=tuple(float(v) for v in earlier["channel_scale"]))
+    side = max(1, stack.shape[1] * stack.shape[2])
+    sample = int(min(_emb._SCALE_SAMPLE_SIZE, max(64, _emb._EMBED_BLOCK_PIXELS // side)))
+    return _emb._plate_spec(stack, spec, record=None, sample_size=sample,
+                            seed=_emb._SCALE_SEED, read_batch=_emb._SCALE_READ_BATCH)
+
+
+def _encode_rows(stack: _PolicyStack, members: Sequence[int], spec: EmbeddingSpec, run: Any,
+                 chunk: int, *, token_budget: int = DEFAULT_TOKEN_BUDGET
+                 ) -> Tuple[EmbeddingResult, List[Dict[str, int]]]:
+    """The crops ``members`` of ``stack`` encoded at most ``chunk`` at a time, as one result.
+
+    Shared by :func:`embed_project` and the embedder bench. An encoder with a patch grid
+    reads each crop on its own grid (:func:`embed_prepared`, ``token_budget`` padded tokens
+    per pass); the others take the square stack through :func:`spacr.embeddings.embed_array`,
+    in steps capped by the pixel block of :mod:`spacr.embeddings`.
+
+    :returns: ``(result, per-crop records of prepare_crop)`` in ``members`` order.
+    """
+    on_grid = hasattr(run, "encode_grid")
+    step = int(chunk)
+    if not on_grid:
+        per_crop = max(1, stack.shape[1] * stack.shape[2] * stack.shape[3])
+        step = max(1, min(step, max(spec.batch_size, _emb._EMBED_BLOCK_PIXELS // per_crop)))
+    parts, sizes = [], []
+    for start in range(0, len(members), step):
+        crops = stack.prepared(np.asarray(members[start:start + step]))
+        sizes.extend(c.record for c in crops)
+        if on_grid:
+            values = embed_prepared(crops, run, token_budget=token_budget)
+            parts.append(EmbeddingResult(
+                values=values, columns=_emb.embedding_column_names(
+                    values.shape[1], stack.channels, CHANNEL_PROJECT),
+                spec=spec, n_channels=len(stack.channels), per_channel_dims=int(values.shape[1])))
+        else:
+            parts.append(embed_array(np.stack([c.pixels for c in crops]), spec, encoder=run))
+    result = EmbeddingResult(values=np.concatenate([p.values for p in parts]),
+                             columns=parts[0].columns, spec=parts[0].spec,
+                             n_channels=parts[0].n_channels,
+                             per_channel_dims=parts[0].per_channel_dims)
+    return result, sizes
 
 
 def _row_keys(rows: Sequence[Mapping[str, Any]]):
@@ -1767,8 +1869,6 @@ def embed_project(project: Any, choice: EmbedderChoice, *, store: Any = None,
         does not fit the encoder or differs from the table's, or the choice
         cannot be mapped or stored.
     """
-    from dataclasses import replace
-
     from . import crop_store
 
     say = report or (lambda text: LOG.info("%s", text))
@@ -1788,40 +1888,15 @@ def embed_project(project: Any, choice: EmbedderChoice, *, store: Any = None,
     earlier = read_embedding_record(root, choice.name)
     run = encoder if encoder is not None else _emb._loaded_encoder(spec)
     loaded = getattr(run, "weights", None)
-    on_grid = hasattr(run, "encode_grid")
-    policy = policy.resolved(getattr(run, "patch", None) if on_grid else None)
+    policy = _resolved_policy(choice, spec, run, policy)
     if earlier and earlier.get("input_policy_hash") != policy.policy_hash:
         raise EmbedderError(
             f"{embedding_table(choice.name)} was written under the input policy "
             f"{earlier.get('input_policy')} (hash {earlier.get('input_policy_hash')}), not "
             f"{policy.to_dict()} (hash {policy.policy_hash}); a resume never mixes inputs. "
             "Embed with the table's policy, or write to another store")
-    channels: Optional[Tuple[int, ...]] = None
-    if on_grid:
-        available = int(crop_store.read_crops(project, rows[:1], context=context)[0][0].shape[0])
-        channels = tuple(_emb._encoded_channels(available, spec))
-        width = getattr(run, "in_channels", None)
-        planes = len(channels) + (1 if policy.mask_use == "channel" else 0)
-        if width is not None and int(width) != planes:
-            raise EmbedderError(
-                f"the encoder reads {width} planes but this policy gives {planes} "
-                f"({len(channels)} channels" + (" + the mask" if planes > len(channels) else "")
-                + "); name one channel per stain, in stain order")
-    elif policy.mask_use != "off":
-        raise EmbedderError(f"{choice.name} reads its own fixed planes; mask_use must be 'off'")
-    stack = _PolicyStack(project, rows, policy, context=context, channels=channels)
-    if not on_grid and spec.normalize and spec.channel_scale is None:
-        if earlier and earlier.get("channel_scale"):
-            spec = replace(spec, channel_scale=tuple(float(v) for v in earlier["channel_scale"]))
-        else:
-            side = max(1, stack.shape[1] * stack.shape[2])
-            sample = int(min(_emb._SCALE_SAMPLE_SIZE, max(64, _emb._EMBED_BLOCK_PIXELS // side)))
-            spec = _emb._plate_spec(stack, spec, record=None, sample_size=sample,
-                                    seed=_emb._SCALE_SEED, read_batch=_emb._SCALE_READ_BATCH)
-    step = int(chunk)
-    if not on_grid:
-        per_crop = max(1, stack.shape[1] * stack.shape[2] * stack.shape[3])
-        step = max(1, min(step, max(spec.batch_size, _emb._EMBED_BLOCK_PIXELS // per_crop)))
+    stack = _policy_stack(project, rows, choice, spec, run, policy, context=context)
+    spec = _stack_spec(stack, spec, run, earlier)
     order: Dict[Tuple[str, str], List[int]] = {}
     for index, row in enumerate(rows):
         order.setdefault((str(row["plate"]), str(row["well"])), []).append(index)
@@ -1831,22 +1906,8 @@ def embed_project(project: Any, choice: EmbedderChoice, *, store: Any = None,
         if f"{plate}/{well}" in done:
             skipped.append(f"{plate}/{well}")
             continue
-        parts, sizes = [], []
-        for start in range(0, len(members_here), step):
-            crops = stack.prepared(np.asarray(members_here[start:start + step]))
-            sizes.extend(c.record for c in crops)
-            if on_grid:
-                values = embed_prepared(crops, run, token_budget=token_budget)
-                parts.append(EmbeddingResult(
-                    values=values, columns=_emb.embedding_column_names(
-                        values.shape[1], channels, CHANNEL_PROJECT),
-                    spec=spec, n_channels=len(channels), per_channel_dims=int(values.shape[1])))
-            else:
-                parts.append(embed_array(np.stack([c.pixels for c in crops]), spec, encoder=run))
-        result = EmbeddingResult(values=np.concatenate([p.values for p in parts]),
-                                 columns=parts[0].columns, spec=parts[0].spec,
-                                 n_channels=parts[0].n_channels,
-                                 per_channel_dims=parts[0].per_channel_dims)
+        result, sizes = _encode_rows(stack, members_here, spec, run, chunk,
+                                     token_budget=token_budget)
         keys = _row_keys([rows[i] for i in members_here])
         for name in ("crop_height", "crop_width", "input_height", "input_width"):
             keys[name] = np.asarray([s[name] for s in sizes], dtype=np.int32)
@@ -1907,8 +1968,19 @@ def _settings_reference(settings: Mapping[str, Any]) -> Tuple[str, Any]:
     return str(first).split("@")[0], settings.get("ops_reference_dir")
 
 
-def _per_gene_ap(genes: Any, pairs: Any) -> Any:
-    """Per-gene retrieval AP of gene profiles: the scorer of :func:`spacr.ops_reference.evaluate_gene_profiles`."""
+def _per_gene_ap(genes: Any, pairs: Any, *, null_size: Optional[int] = None,
+                 null_cache: Optional[str] = None) -> Any:
+    """Per-gene retrieval AP of gene profiles: the scorer of :func:`spacr.ops_reference.evaluate_gene_profiles`.
+
+    :param genes: gene profiles (``gene`` and ``PC_*`` columns).
+    :param pairs: the reference pairs.
+    :param null_size: random rankings per list shape for the permutation
+        p and Benjamini-Hochberg q values of :func:`spacr.sp_stats.pair_map`;
+        None computes none.
+    :param null_cache: the folder the random-ranking nulls are kept in.
+    :returns: ``gene``, ``ap``, ``n_pos``, ``n_total``, ``nap`` and, with
+        ``null_size``, ``q``.
+    """
     from . import ops_reference, sp_stats
 
     names = genes["gene"].astype(str).to_numpy()
@@ -1916,8 +1988,95 @@ def _per_gene_ap(genes: Any, pairs: Any) -> Any:
     sims = sp_stats.profile_cosine(pcs)
     np.fill_diagonal(sims, -np.inf)
     positives = ops_reference.positive_matrix(names, pairs)
-    return sp_stats.pair_map(sims, names, positives, controls=ops_reference.is_control(names),
-                             pvalues=False)[["gene", "ap", "n_pos", "n_total"]]
+    with_p = null_size is not None
+    table = sp_stats.pair_map(sims, names, positives, controls=ops_reference.is_control(names),
+                              pvalues=with_p, null_size=int(null_size) if with_p else sp_stats.PAIR_NULL_SIZE,
+                              null_cache=null_cache)
+    return table[["gene", "ap", "n_pos", "n_total", "nap"] + (["q"] if with_p else [])]
+
+
+#: The false discovery rate at which :func:`_score_arms` counts a gene as retrieving its partners.
+RECALL_FDR = 0.05
+
+
+def _score_arms(profiles: Mapping[str, Any], pairs: Any, *, keep: Optional[set] = None,
+                fold_of: Optional[Mapping[str, int]] = None, n_boot: int = 1000, seed: int = 0,
+                null_size: Optional[int] = None, null_cache: Optional[str] = None) -> Dict[str, Any]:
+    """The retrieval scores of each arm's gene profiles and the paired S+E - S and E - S effects.
+
+    The scoring half of :func:`evaluate_s_plus_e`, shared with the embedder
+    bench: per arm the mean AP with its bootstrap interval over genes (and,
+    with ``null_size``, the recall: the share of genes whose AP has a
+    q value below :data:`RECALL_FDR`); per effect the mean over genes of the
+    paired difference with its interval, for the arms present.
+
+    :param profiles: ``{arm: gene profiles}``, ``"S"`` among them for the effects.
+    :param pairs: the reference pairs.
+    :param keep: score only these genes.
+    :param fold_of: ``{gene: fold}``: score only fold genes and report per-fold means.
+    :param n_boot: bootstrap resamples over genes.
+    :param seed: the bootstrap seed.
+    :param null_size: see :func:`_per_gene_ap`.
+    :param null_cache: see :func:`_per_gene_ap`.
+    :returns: ``arms``, ``effect``, ``folds`` and ``per_gene`` (the APs, one column per arm).
+    :raises spacr.embedder.EmbedderError: when no gene has a reference partner.
+    """
+    import pandas as pd
+
+    from . import sp_stats
+
+    arms, per_gene = {}, {}
+    for arm, frame in profiles.items():
+        ap = _per_gene_ap(frame, pairs, null_size=null_size, null_cache=null_cache)
+        if keep is not None:
+            ap = ap[ap.gene.isin(keep)]
+        if fold_of is not None:
+            ap = ap[ap.gene.isin(set(fold_of))]
+        per_gene[arm] = ap.set_index("gene")["ap"]
+        low, high = sp_stats.bootstrap_ci(ap.ap.to_numpy(), n_boot, seed)
+        arms[arm] = {"mAP": float(ap.ap.mean()) if len(ap) else float("nan"), "ci_low": low,
+                     "ci_high": high, "genes": int(len(ap)),
+                     "mAP_normalised": float(ap.nap.mean()) if len(ap) else float("nan")}
+        if "q" in ap:
+            arms[arm]["recall"] = float((ap.q < RECALL_FDR).mean()) if len(ap) else float("nan")
+    table_ap = pd.DataFrame(per_gene).dropna()
+    if table_ap.empty:
+        raise EmbedderError("no gene has a reference partner among the profiled genes; nothing to score")
+    effect = {}
+    for name, arm in (("s_plus_e_minus_s", "S+E"), ("e_minus_s", "E")):
+        if arm not in table_ap or "S" not in table_ap:
+            continue
+        diff = (table_ap[arm] - table_ap["S"]).to_numpy()
+        low, high = sp_stats.bootstrap_ci(diff, n_boot, seed)
+        effect[name] = {"mean": float(diff.mean()), "ci_low": low, "ci_high": high,
+                        "genes": int(len(diff))}
+    by_fold = None
+    if fold_of is not None and "S+E" in table_ap and "S" in table_ap:
+        fold = table_ap.index.map(fold_of)
+        by_fold = {int(f): {"genes": int((fold == f).sum()),
+                            "s_plus_e_minus_s": float((table_ap["S+E"] - table_ap["S"])[fold == f].mean())}
+                   for f in sorted(set(fold))}
+    return {"arms": arms, "effect": effect, "folds": by_fold,
+            "per_gene": table_ap.reset_index().rename(columns={"index": "gene"})}
+
+
+def _profile_arm(store: Any, source: Any, *, fuse: bool, measured: Sequence[str],
+                 **common: Any) -> Tuple[Any, Dict[str, Any]]:
+    """One arm's gene profiles: the embedding ``source`` alone, or fused with the measured features (S+E).
+
+    The profile half of :func:`evaluate_s_plus_e`, shared with the embedder
+    bench: :func:`spacr.ops_embedding_profiles.profile_from_embedding`
+    with ``fuse_with_features=fuse`` (each block scaled to the same total
+    variance) and the measured ``features`` when fused.
+
+    :returns: ``(gene profiles, info)``.
+    """
+    from . import ops_embedding_profiles as oep
+
+    genes, _guides, info = oep.profile_from_embedding(
+        str(store), source, fuse_with_features=bool(fuse), features=list(measured) if fuse else None,
+        **common)
+    return genes, info
 
 
 #: How :func:`evaluate_s_plus_e` scores an arm, as written into its record.
@@ -2004,10 +2163,8 @@ def evaluate_s_plus_e(project: Any, choice: EmbedderChoice, *, recipe: Any = "ce
     :raises spacr.embedder.EmbedderError: when the store has no table of
         this embedder, no reference is given, or no gene can be scored.
     """
-    import pandas as pd
-
     from . import ops_embedding_profiles as oep
-    from . import ops_tvn, sp_stats
+    from . import ops_tvn
 
     say = report or (lambda text: LOG.info("%s", text))
     settings = dict(settings or {})
@@ -2032,40 +2189,22 @@ def evaluate_s_plus_e(project: Any, choice: EmbedderChoice, *, recipe: Any = "ce
     }
     fold_of = _gene_folds(folds) if folds is not None else None
     keep = None if genes is None else {str(g) for g in genes}
-    arms, per_gene, pca, missing = {}, {}, {}, {}
+    profiles, infos, pca, missing = {}, {}, {}, {}
     for arm, (source, fuse) in sources.items():
         say(f"S+E evaluation: profiling arm {arm}")
-        profiles, _guides, info = oep.profile_from_embedding(
-            str(root), source, fuse_with_features=fuse, features=measured if fuse else None,
+        profiles[arm], info = _profile_arm(
+            root, source, fuse=fuse, measured=measured,
             require_rows_in=[embedded_source] if arm == "S" and on_missing_rows != "refuse" else None,
             **common)
         missing[arm] = info.get("missing_rows")
-        ap = _per_gene_ap(profiles, scored_pairs)
-        if keep is not None:
-            ap = ap[ap.gene.isin(keep)]
-        if fold_of is not None:
-            ap = ap[ap.gene.isin(set(fold_of))]
-        per_gene[arm] = ap.set_index("gene")["ap"]
         pca[arm] = info.get("pca")
-        low, high = sp_stats.bootstrap_ci(ap.ap.to_numpy(), n_boot, seed)
-        arms[arm] = {"mAP": float(ap.ap.mean()) if len(ap) else float("nan"), "ci_low": low,
-                     "ci_high": high, "genes": int(len(ap)), "pcs": info.get("pcs"),
-                     "features": info.get("features"), "cells": info.get("cells")}
-    table_ap = pd.DataFrame(per_gene).dropna()
-    if table_ap.empty:
-        raise EmbedderError("no gene has a reference partner among the profiled genes; nothing to score")
-    effect = {}
-    for name, arm in (("s_plus_e_minus_s", "S+E"), ("e_minus_s", "E")):
-        diff = (table_ap[arm] - table_ap["S"]).to_numpy()
-        low, high = sp_stats.bootstrap_ci(diff, n_boot, seed)
-        effect[name] = {"mean": float(diff.mean()), "ci_low": low, "ci_high": high,
-                        "genes": int(len(diff))}
-    by_fold = None
-    if fold_of is not None:
-        fold = table_ap.index.map(fold_of)
-        by_fold = {int(f): {"genes": int((fold == f).sum()),
-                            "s_plus_e_minus_s": float((table_ap["S+E"] - table_ap["S"])[fold == f].mean())}
-                   for f in sorted(set(fold))}
+        infos[arm] = info
+    scored = _score_arms(profiles, scored_pairs, keep=keep, fold_of=fold_of, n_boot=n_boot, seed=seed)
+    arms = scored["arms"]
+    for arm, info in infos.items():
+        arms[arm].pop("mAP_normalised", None)
+        arms[arm].update(pcs=info.get("pcs"), features=info.get("features"), cells=info.get("cells"))
+    effect, by_fold = scored["effect"], scored["folds"]
     provenance = {"item": 1204, "embedding": embedded, "pca": pca, "scorer": dict(S_PLUS_E_SCORER),
                   "reference": reference_record, "recipe": recipe if isinstance(recipe, str) else dict(recipe),
                   "pca_components": pca_components, "features": len(measured), "table": table,
@@ -2074,8 +2213,7 @@ def evaluate_s_plus_e(project: Any, choice: EmbedderChoice, *, recipe: Any = "ce
                   "on_missing_rows": on_missing_rows, "missing_rows": missing,
                   "folds": None if fold_of is None else
                   {"genes": len(fold_of), "folds": len(set(fold_of.values()))}}
-    return {"arms": arms, "effect": effect, "folds": by_fold,
-            "per_gene": table_ap.reset_index().rename(columns={"index": "gene"}),
+    return {"arms": arms, "effect": effect, "folds": by_fold, "per_gene": scored["per_gene"],
             "provenance": provenance}
 
 

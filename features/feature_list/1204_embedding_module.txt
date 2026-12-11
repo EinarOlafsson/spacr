@@ -4,6 +4,8 @@ ONE EMBEDDING MODULE: FOUR EMBEDDERS, ONE PATH, ONE STORE TABLE EACH
 
 Lifecycle: new
 Status:    step 2 built (2026-12-10 on branch ws-1204b, WS; not pushed). Step 1 on nightly. Steps 3-5 open.
+           Step 3 part 2 (the embedder bench, spacr/embedder_bench.py) built 2026-12-10 on branch
+           ws-1204-s3-bench (WS; not pushed; lands after 1.6.0.0).
            DECISION 2026-12-10 (Einar): spaCRem is TUNED PER RUN; the stock upload is cancelled (see
            EINAR DECISION at the end).
 Requested: 2026-12-10 (P1), design approved by master; paper item 1167f is blocked on
@@ -392,3 +394,79 @@ EINAR DECISION 2026-12-10 (via AskUserQuestion, WS): spaCRem TUNED PER RUN
     fused-profile retrieval (PRIMARY for the curves; catches nonlinear complementarity) and the
     ridge-residual profile (linear). Steps 1-2 start on branches after cired24 lands and land
     after 1.6.0.0; baselines from the existing encoders as soon as step 2 works.
+
+--------------------------------------------------------------------------------
+STEP 3 PART 2: THE EMBEDDER BENCH (2026-12-10, WS, branch ws-1204-s3-bench; not pushed;
+lands after 1.6.0.0)
+--------------------------------------------------------------------------------
+New module spacr/embedder_bench.py (public: SubsetSpec, TIER_PRESETS, EvalCache,
+build_eval_cache, open_eval_cache, score, BASELINE_S, baseline_choices,
+successive_halving, read_results, PRIMARY_METRIC, main).
+(1) build_eval_cache(projects, subset_spec, out_dir, *, references=("CORUM", "STRING>=0.7"),
+  reference_dir, pairs, groups, features, recipe, profile_settings, pca_components, ...)
+  SubsetSpec: seed, cells_per_gene (None = every cell), genes (None | count | list),
+  held_out (share | count | list), control_share, plates, wells, object_type, table,
+  cell_state, tier. Tier presets: 0 = 40 cells/gene, 1 = 400, 2 = every cell; profile
+  settings default ops_profile_min_cells 3 (a 40-cell gene has ~10 cells per guide).
+  Eligible cells = the profile's own rule (oep._profiled_cell: genotyped, interphase,
+  no biased rescues) with a committed crop (joined plate/well/field/object_label).
+  Every draw has its own seeded stream. The folder: cells.parquet (keys plate, well,
+  site, label, object_key, crop_key, gene, guide, held_out, is_control, geometry:
+  offsets, channels, height, width, bbox); crops_pixels.npy + crops_masks.npy (native
+  crops, uint16 as stored, and object masks, ONE flat buffer each, memory-mapped);
+  store/ (a spaCR store whose cells table holds the subset's S, row for row) and
+  s_cells.npy; s_profiles.parquet (gene S profiles by embedder._profile_arm, the S arm
+  of evaluate_s_plus_e); pairs_<i>.parquet; groups.parquet (CORUM); manifest.json
+  (cache id = hash of spec + source fingerprint + features + references + profile
+  settings; source fingerprint = every store part's size/mtime + every crop commit's
+  sha; every data file's sha; code sha). open_eval_cache refuses another cache version,
+  a changed source (stale) and a changed file. The same folder and spec reopens the
+  cache; another spec there is refused unless overwrite.
+(2) score(encoder_or_embeddings, cache, tier=None, *, choice, encoder_id, results,
+  input_policy, context, chunk, n_boot=200, seed=0, null_size=1000,
+  probe_folds=5, knn_k=10, ridge_folds=5, memory_gb=4, extra) -> one row, appended to
+  <cache>/results.parquet (encoder_id, config_hash, cache_id, tier, timings, code_sha,
+  metrics, detail JSON). E from 'S' (baseline), precomputed (array in cache row order,
+  table keyed by cache_row or keys, .npy/.parquet), an EmbedderChoice or a callable.
+  Crops go through embed_project's code path: embedder._resolved_policy (the
+  InputPolicy, default_input_policy when none is given, patch filled from the encoder),
+  embedder._policy_stack / _PolicyStack (with a reader= hook; the bench passes its
+  cached crops), embedder._stack_spec (the one channel-scale rule) and
+  embedder._encode_rows (embed_prepared on a patch grid, else the embed_array loop),
+  all shared with embed_project.
+  INPUT POLICY: score(input_policy=) takes an embedder.InputPolicy (or its record, JSON
+  text or mode name); its record and hash go into the encoder record and so into the
+  config hash. Merged 2026-12-11 (batch 2, branch ws-batch2): the first version's
+  callable hook, pad_to_frame, input_policy_record and crop_size are removed; every
+  resize or pad goes through InputPolicy, one implementation.
+  Metrics: probes (kNN cosine and logistic regression, balanced accuracy, held-out
+  genes only, folds stratified by gene and grouped by guide) for E, S, S+E; retrieval
+  of E, S (cached), S+E (embedder._profile_arm, fused as evaluate_s_plus_e fuses) and
+  E_resid, scored by embedder._score_arms (the scoring half of evaluate_s_plus_e, now
+  shared): mAP, normalised mAP, recall = share of genes with pair_map q < 0.05, per
+  reference, all genes and held-out genes; info beyond S (a) PRIMARY info_beyond_s =
+  S+E - S mAP (first reference) with its bootstrap interval; (b) ridge residual =
+  E - RidgeCV(S) cross-fitted with gene folds, profiled and scored (E_resid) plus the
+  residual variance share. Refactor of embedder.py keeps evaluate_s_plus_e's output.
+(3) baseline_choices(channels, ...): S, DINOv3, plate A PT spaCRem (local file + sha),
+  SubCell (variant + channels), Cell-DINO (local file + sha); each through score().
+  successive_halving(candidates, caches, keep=0.5).
+(4) CLI: spacr embed-bench build-cache --project P[=STORE] --out DIR [--tier --seed
+  --cells-per-gene --all-cells --genes --held-out --control-share --plates --wells
+  --reference-dir --references]; spacr embed-bench score --cache DIR (--embedder E
+  [--variant --weights --weights-sha256 --channels] | --embeddings FILE | --baseline S)
+  [--results --input-policy JSON|native --no-context]; spacr embed-bench show RESULTS.
+TOY (tests/test_embedder_bench_1204.py; 40 genes in 10 complexes, 4 guides, 16 NT;
+  2 wells x 1400 cells; S carries complexes 0-4; tier 0 = 1778 cells, 10 held-out genes):
+  E = linear(S): info_beyond_s +0.003 [-0.006, +0.014], ridge residual share 1e-10.
+  E planted (complexes 5-9): info_beyond_s +0.420 (CI low +0.265), mAP S 0.580 -> S+E
+  1.000, ridge residual share 0.99, E_resid mAP 0.66.
+  Timing: cache build 1.7 s; Tier 0 score of a tiny random-weight encoder on the crops
+  1.2 s (embedding 0.1 s). TESTS 9 (determinism and id, crops/S/references aligned,
+  held-out exclusion, linear vs planted, reproducible + appended rows, crop path +
+  input-policy hook + baselines + timing, stale/altered refusal, successive halving,
+  CLI incl. `spacr embed-bench` dispatch).
+OPEN
+  - Workflow: --expected-file-count 765 -> 766 in .github/workflows/tests.yml (new module;
+    tests/test_module_coverage_ratchet.py already says 766).
+  - Home: build a Tier 0 cache of the 1167f plates and score the baselines.

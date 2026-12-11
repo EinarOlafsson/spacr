@@ -674,6 +674,9 @@ def test_current_packaging_denominator_is_645_not_asset_generators():
         # 764 -> 765 on 2026-12-10, +1/-0, item 1204 step 1: the embedding
         # module (spacr/embedder.py).
         'spacr/embedder.py',
+        # 765 -> 766 on 2026-12-10, +1/-0, item 1204 step 3: the embedder bench
+        # (spacr/embedder_bench.py).
+        'spacr/embedder_bench.py',
     }
     assert added_since_608 <= shipped
     # 664 -> 662 on 2026-10-12, +0/-2: spacr-tutorial opens the online
@@ -698,7 +701,7 @@ def test_current_packaging_denominator_is_645_not_asset_generators():
     assert metal_transport_arrivals <= shipped
     assert not metal_transport_arrivals & (added_since_608 | retired_since_608)
     assert (len(shipped - metal_transport_arrivals) == 608 + len(added_since_608)
-            - len(retired_since_608) == 762)
+            - len(retired_since_608) == 763)
     # 717 -> 718 on 2026-11-20: spacr/cpg_measure.py (item 998).
     # 718 -> 719 on 2026-11-21: spacr/ops_maxproj.py (item 992).
     # 719 -> 720 on 2026-11-21: spacr/ops_cell_cycle.py (item 990).
@@ -1294,8 +1297,10 @@ def test_coverage_workflow_is_sharded_artifact_safe_and_required():
     # workflow's --expected-file-count moves to 764 with them.
     # 764 -> 765 on 2026-12-10: item 1204 step 1, spacr/embedder.py; the
     # workflow's --expected-file-count moves to 765 at landing.
-    assert len(ratchet.discover_shipped_python_files(ROOT)) == 765
-    assert "--expected-file-count 765" in combine_script
+    # 765 -> 766 on 2026-12-10: item 1204 step 3, spacr/embedder_bench.py; the
+    # workflow's --expected-file-count moves to 766 at landing.
+    assert len(ratchet.discover_shipped_python_files(ROOT)) == 766
+    assert "--expected-file-count 766" in combine_script
     assert "--baseline tools/coverage_baseline.json" in combine_script
     assert "module-coverage-ratchet.json" in combine_script
     assert "module-coverage-ratchet.txt" in combine_script

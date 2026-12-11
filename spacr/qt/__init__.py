@@ -862,6 +862,11 @@ def run(argv: list[str] | None = None) -> int:
 
         return migrate_main(list(argv[1:]))
 
+    if argv and argv[0] == "embed-bench":
+        from ..embedder_bench import main as embed_bench_main
+
+        return embed_bench_main(list(argv[1:]))
+
     from . import timing as _timing
 
     _timing.begin()
