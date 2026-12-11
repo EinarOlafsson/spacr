@@ -355,7 +355,7 @@ def test_verifying_without_a_digest_is_an_error_not_a_false(tmp_path):
     """"Nobody said what right looks like" is not the same as "this is wrong"."""
     path = tmp_path / "m.CP_model"
     write_checkpoint(path)
-    with pytest.raises(zoo.ModelZooError, match="no checksum recorded"):
+    with pytest.raises(zoo.ModelZooError, match="no hash recorded"):
         zoo.verify(an_entry(path))
 
 
