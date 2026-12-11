@@ -2839,6 +2839,9 @@ def column_values(path: str) -> Dict[str, tuple]:
 
     The row-group statistics give the null count without reading the
     column; a column chunk without them is read, that column only.
+
+    :param path: the Parquet part to count, a file path.
+    :return: ``column -> (rows, non-null values)`` for every column of the part.
     """
     pq = _require("pyarrow.parquet")
     meta = pq.ParquetFile(path).metadata
