@@ -7,7 +7,7 @@ each field's true shift is linear in its stage position, as on Funk plate B
 fallback of rejected fields, the refusal of a pair of two stains and of a
 well that fails QC, and the schema row that keeps the old rule for old
 settings files. The within-field rotation (a warp of the second
-acquisition) is not implemented yet; its corner test is a strict xfail.
+acquisition) is item 1212 lane 1; its corner test reads the warp.
 """
 from __future__ import annotations
 
@@ -193,22 +193,46 @@ def test_the_acceptance_settings_are_checked():
         "channels", "registration", "window", "fallback"}
 
 
-@pytest.mark.xfail(strict=True, reason="item 1212 (2): the within-field rotation "
-                   "warp of the second acquisition is not implemented; readers "
-                   "apply a whole-pixel translation")
-def test_the_applied_registration_is_within_half_a_pixel_at_the_field_corners(tmp_path):
+def test_the_applied_registration_is_within_half_a_pixel_at_the_field_corners(
+        tmp_path, monkeypatch):
+    """The warp (item 1212 lane 1) puts every field corner within 0.5 px.
+
+    The ``ops_phenotype_registration`` rows are written here from the phase 1
+    model (linear part ``I - G``, each field's own estimate), as lane 2
+    writes them; the reader and the warp are lane 1's.
+    """
+    from spacr import ops_store
+
+    table = "ops_phenotype_registration"
+    if table not in ops_store.OPS_TABLES:
+        monkeypatch.setattr(ops_store, "OPS_TABLES", ops_store.OPS_TABLES + (table,))
     db, index = _well(tmp_path)
-    ops_engine._ph_secondary_shifts(db, PLATE, "A1", index, SETTINGS)
-    by_site = ops_engine._ph_secondary_by_site(db, PLATE, "A1", SETTINGS)
-    half = FIELD / 2.0
-    corners = [np.array([dy, dx]) for dy in (-half, half) for dx in (-half, half)]
+    report = ops_engine._ph_secondary_shifts(db, PLATE, "A1", index, SETTINGS)
+    linear = np.eye(2) - np.asarray(report["model"]["gradient"], float)
+    rows = _rows(db)
+    write_table(db, table, pd.DataFrame([{
+        "plate": PLATE, "well": "A1", "site": int(site), "token": "A594-AF750",
+        "route": "direct", "method": "pc",
+        "dy": float(rows.loc[site, "secondary_raw_dy"]),
+        "dx": float(rows.loc[site, "secondary_raw_dx"]),
+        "m11": linear[0, 0], "m12": linear[0, 1], "m21": linear[1, 0], "m22": linear[1, 1]}
+        for site in rows.index]))
+    settings = dict(SETTINGS, ops_ph_register_files="ncc")
+    reads = ops_engine._ph_field_reads(db, PLATE, "A1", settings, index[1])
+    half = (FIELD - 1) / 2.0
+    corners = np.array([0, FIELD - 1])
     for site, centre in enumerate(_centres()):
-        entry = by_site[site]
-        matrix = np.asarray(entry.get("matrix", np.eye(2)), float)
-        shift = np.array([entry["dy"], entry["dx"]], float)
-        for u in corners:
-            applied = matrix @ u - shift
-            assert np.abs(applied - _true_sample(centre, u)).max() <= 0.5, (site, u)
+        transform = reads[site]["by_channel"]["AF750"]
+        sample_y, sample_x = ops_engine._ph_samples(transform, (FIELD, FIELD), corners, corners)
+        for i, y in enumerate(corners):
+            for j, x in enumerate(corners):
+                u = np.array([y - half, x - half])
+                applied = np.array([sample_y[i, j], sample_x[i, j]]) - half
+                assert np.abs(applied - _true_sample(centre, u)).max() <= 0.5, (site, y, x)
+    stack = ops_engine._ph_read_field(index[1][0], ("DAPI", "AF750"), [], reads[0])
+    covered = ops_engine._ph_field_coverage(reads[0], ("DAPI", "AF750"), (FIELD, FIELD))
+    first, second = stack[..., 0][covered], stack[..., 1][covered]
+    assert np.corrcoef(first, second)[0, 1] >= 0.95
 
 
 FIXTURE = "/nas_mnt/data/sync/spacr_fixtures/1212"

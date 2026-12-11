@@ -168,6 +168,8 @@ def test_ph_frame_stack_matches_projection():
     np.testing.assert_array_equal(plain[..., 0], frame[2].astype(np.float32))
     sec = {"channels": ["B"], "dy": 2, "dx": -1}
     moved = fs._ph_frame_stack(frame, entry, ["B", "DAPI"], sec)
-    expected = ops_engine._ph_projected([frame[2], frame[0]], ["B", "DAPI"], {"B"}, (2, -1))
+    expected = ops_engine._ph_projected([frame[2], frame[0]], ["B", "DAPI"], sec)
     np.testing.assert_array_equal(moved, expected)
+    np.testing.assert_array_equal(
+        moved[..., 0], ops_engine._ph_shift_plane(frame[2], 2, -1).astype(np.float32))
     np.testing.assert_array_equal(moved[..., 1], plain[..., 1])

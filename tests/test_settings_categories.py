@@ -662,6 +662,9 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # Second-acquisition acceptance by NCC (item 1212, schema 1164).
     "ops_ph_secondary_accept",
     "ops_ph_secondary_min_ncc",
+    # The in-field warp of the phenotype files (item 1212, schema 1166).
+    "ops_ph_secondary_warp",
+    "ops_ph_secondary_warp_order",
     "ops_ph_measure_gpu",
     # Cross-field ownership of phenotype cells (874).
     "ops_cross_field_ownership",

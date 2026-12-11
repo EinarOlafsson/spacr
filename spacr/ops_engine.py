@@ -6809,6 +6809,357 @@ def _ph_shift_plane(plane: np.ndarray, dy: int, dx: int) -> np.ndarray:
     return out
 
 
+#: The linear part of a transform that only translates.
+_PH_IDENTITY_M = ((1.0, 0.0), (0.0, 1.0))
+
+#: The interpolation orders the phenotype warp supports (item 1212). Both
+#: need no spline prefilter, so a window of a warped field equals that part
+#: of the whole warped field.
+_PH_WARP_ORDERS = (0, 1)
+
+#: Rows of a field warped at once; bounds the sample-coordinate arrays to
+#: 2 x 256 x field width float64.
+_PH_WARP_ROWS = 256
+
+
+def _ph_transform_record(dy: float = 0.0, dx: float = 0.0, m=None, order: int = 0,
+                         route: str = "direct", method: str = "none",
+                         channels: Sequence[str] = (), stamp: str = "columns") -> Dict[str, Any]:
+    """One file transform in the form :func:`_ph_field_transforms` returns.
+
+    :param dy: rows the file is moved down at the field centre, px.
+    :param dx: columns it is moved right at the field centre, px.
+    :param m: the 2 x 2 linear part ``((m11, m12), (m21, m22))``;
+        identity when None.
+    :param order: the interpolation order (0 nearest, 1 bilinear).
+    :param route: ``direct`` or ``via:<token>``.
+    :param method: ``pc``, ``bandpass``, ``model``, or ``none`` for a
+        transform read from the ``secondary_dy``/``secondary_dx`` columns.
+    :param channels: the channels the transform applies to, upper case.
+    :param stamp: ``columns`` for a shift of the ``ops_phenotype``
+        ``secondary_dy``/``secondary_dx`` columns (stamps before item
+        1212), ``table`` for a row of ``ops_phenotype_registration``.
+    :returns: ``{"dy", "dx", "m", "order", "route", "method", "channels", "stamp"}``.
+    """
+    matrix = _PH_IDENTITY_M if m is None else tuple(
+        (float(row[0]), float(row[1])) for row in m)
+    return {"dy": dy, "dx": dx, "m": matrix, "order": int(order), "route": str(route),
+            "method": str(method), "channels": [str(c).upper() for c in channels],
+            "stamp": str(stamp)}
+
+
+def _ph_is_identity_m(m) -> bool:
+    """Whether a 2 x 2 linear part is exactly the identity."""
+    return m is None or [[float(v) for v in row] for row in m] == [[1.0, 0.0], [0.0, 1.0]]
+
+
+def _ph_whole_shift(transform: Mapping[str, Any]) -> Optional[Tuple[int, int]]:
+    """``(dy, dx)`` when ``transform`` is a translation by whole pixels, else None."""
+    if not _ph_is_identity_m(transform.get("m")):
+        return None
+    dy, dx = float(transform.get("dy") or 0), float(transform.get("dx") or 0)
+    if not (dy.is_integer() and dx.is_integer()):
+        return None
+    return int(dy), int(dx)
+
+
+def _ph_samples(transform: Mapping[str, Any], shape: Tuple[int, int],
+                rows: np.ndarray, columns: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """Where the output pixels ``rows x columns`` sample the moving file, in field pixels.
+
+    ``sample = M @ (index - c0) + c0 - (dy, dx)``, with ``c0`` the centre
+    index of the field of ``shape``. Each value depends only on its own
+    row and column index, so a window and the whole field give the same
+    numbers at the same pixel.
+
+    :returns: ``(sample_y, sample_x)``, each ``(len(rows), len(columns))`` float64.
+    """
+    (m11, m12), (m21, m22) = transform.get("m") or _PH_IDENTITY_M
+    cy, cx = (shape[0] - 1) / 2.0, (shape[1] - 1) / 2.0
+    ry = np.asarray(rows, np.float64) - cy
+    rx = np.asarray(columns, np.float64) - cx
+    dy, dx = float(transform.get("dy") or 0), float(transform.get("dx") or 0)
+    sample_y = (float(m11) * ry)[:, None] + (float(m12) * rx + (cy - dy))[None, :]
+    sample_x = (float(m21) * ry)[:, None] + (float(m22) * rx + (cx - dx))[None, :]
+    return sample_y, sample_x
+
+
+def _ph_covered(sample_y: np.ndarray, sample_x: np.ndarray, shape: Tuple[int, int]) -> np.ndarray:
+    """Whether each sample point lies inside the moving field, ``[0, H-1] x [0, W-1]``."""
+    tolerance = 1e-6
+    return ((sample_y >= -tolerance) & (sample_y <= shape[0] - 1 + tolerance)
+            & (sample_x >= -tolerance) & (sample_x <= shape[1] - 1 + tolerance))
+
+
+def _ph_source_window(transform: Mapping[str, Any], shape: Tuple[int, int],
+                      window: Tuple[int, int, int, int]
+                      ) -> Optional[Tuple[int, int, int, int]]:
+    """The part of the moving field that ``window`` of the output samples (item 1212).
+
+    :param transform: one file transform.
+    :param shape: ``(H, W)`` of the field.
+    :param window: ``(y0, y1, x0, x1)`` of the output.
+    :returns: ``(y0, y1, x0, x1)`` in the moving field: the bounding box of
+        the window's corner samples padded by the interpolation's reach
+        (none for a whole-pixel translation, 2 px otherwise) and clipped to
+        the field; None when the window samples nothing inside the field.
+    """
+    y0, y1, x0, x1 = (int(v) for v in window)
+    height, width = (int(v) for v in shape)
+    whole = _ph_whole_shift(transform)
+    if whole is not None:
+        top, left = y0 - whole[0], x0 - whole[1]
+        bottom, right = y1 - whole[0], x1 - whole[1]
+    else:
+        sample_y, sample_x = _ph_samples(transform, shape, np.array([y0, y1 - 1]),
+                                         np.array([x0, x1 - 1]))
+        top, bottom = int(np.floor(sample_y.min())) - 1, int(np.ceil(sample_y.max())) + 2
+        left, right = int(np.floor(sample_x.min())) - 1, int(np.ceil(sample_x.max())) + 2
+    top, bottom = max(top, 0), min(bottom, height)
+    left, right = max(left, 0), min(right, width)
+    if bottom <= top or right <= left:
+        return None
+    return top, bottom, left, right
+
+
+def _ph_warp_window(source: Optional[np.ndarray], transform: Mapping[str, Any],
+                    shape: Tuple[int, int], window: Tuple[int, int, int, int],
+                    origin: Tuple[int, int] = (0, 0), coverage: bool = False):
+    """One window of a moving plane resampled onto the target grid (item 1212).
+
+    :param source: the moving plane, or the part of it starting at
+        ``origin`` that :func:`_ph_source_window` names; None when that
+        part is empty.
+    :param transform: one file transform.
+    :param shape: ``(H, W)`` of the whole field.
+    :param window: ``(y0, y1, x0, x1)`` of the output.
+    :param origin: ``(y, x)`` of ``source[0, 0]`` in the moving field.
+    :param coverage: also return the coverage mask.
+    :returns: the window, or ``(window, covered)``. A whole-pixel translation
+        is a copy in the source dtype; any other transform is
+        ``scipy.ndimage.map_coordinates`` at the transform's order,
+        ``mode='constant'``, ``cval=0``, float32. A pixel whose sample point
+        lies outside the moving field is 0 and is False in ``covered``.
+    """
+    from scipy.ndimage import map_coordinates
+
+    from .qt.i18n import tr
+
+    y0, y1, x0, x1 = (int(v) for v in window)
+    rows, columns = np.arange(y0, y1), np.arange(x0, x1)
+    whole = _ph_whole_shift(transform)
+    covered = None
+    if coverage:
+        covered = np.empty((y1 - y0, x1 - x0), bool)
+        for start in range(0, y1 - y0, _PH_WARP_ROWS):
+            sample_y, sample_x = _ph_samples(transform, shape, rows[start:start + _PH_WARP_ROWS],
+                                             columns)
+            covered[start:start + _PH_WARP_ROWS] = _ph_covered(sample_y, sample_x, shape)
+    if whole is not None:
+        dtype = np.float32 if source is None else source.dtype
+        out = np.zeros((y1 - y0, x1 - x0), dtype)
+        if source is not None:
+            height, width = source.shape
+            top, left = origin
+            ty0, ty1 = max(y0, top + whole[0]), min(y1, top + height + whole[0])
+            tx0, tx1 = max(x0, left + whole[1]), min(x1, left + width + whole[1])
+            if ty1 > ty0 and tx1 > tx0:
+                out[ty0 - y0:ty1 - y0, tx0 - x0:tx1 - x0] = source[
+                    ty0 - whole[0] - top:ty1 - whole[0] - top,
+                    tx0 - whole[1] - left:tx1 - whole[1] - left]
+        return (out, covered) if coverage else out
+    order = int(transform.get("order", 1))
+    if order not in _PH_WARP_ORDERS:
+        raise ValueError(tr(
+            "the phenotype warp supports interpolation orders {orders}; got {order}",
+            orders=list(_PH_WARP_ORDERS), order=order))
+    out = np.zeros((y1 - y0, x1 - x0), np.float32)
+    if source is not None:
+        for start in range(0, y1 - y0, _PH_WARP_ROWS):
+            sample_y, sample_x = _ph_samples(transform, shape, rows[start:start + _PH_WARP_ROWS],
+                                             columns)
+            inside = _ph_covered(sample_y, sample_x, shape)
+            sample_y -= origin[0]
+            sample_x -= origin[1]
+            block = map_coordinates(source, np.stack([sample_y, sample_x]),
+                                    output=np.float32, order=order, mode="constant",
+                                    cval=0.0, prefilter=False)
+            block[~inside] = 0
+            out[start:start + _PH_WARP_ROWS] = block
+    return (out, covered) if coverage else out
+
+
+def _ph_apply_transform(plane: np.ndarray, transform: Optional[Mapping[str, Any]], *,
+                        coverage: bool = False):
+    """THE application of one file transform to one field plane (item 1212).
+
+    :param plane: a 2-D field plane of the moving file.
+    :param transform: a transform of :func:`_ph_field_transforms`; None
+        is the identity.
+    :param coverage: also return the boolean coverage mask, True where the
+        output pixel samples a point inside the moving field.
+    :returns: the plane on the target grid, or ``(plane, covered)``.
+
+    A whole-pixel translation with an identity linear part is
+    :func:`_ph_shift_plane` (the uncovered border 0, the dtype kept): the
+    transform every stamp before item 1212 applies. Any other transform is
+    resampled with ``scipy.ndimage.map_coordinates`` at the transform's
+    order (``ops_ph_secondary_warp_order``, default 1, bilinear),
+    ``mode='constant'``, ``cval=0``, as float32: output pixel ``i`` takes
+    the moving plane at ``M @ (i - c0) + c0 - (dy, dx)``, ``c0`` the field
+    centre index.
+    """
+    shape = tuple(int(v) for v in plane.shape)
+    window = (0, shape[0], 0, shape[1])
+    if transform is None:
+        transform = _ph_transform_record()
+    whole = _ph_whole_shift(transform)
+    if whole is not None:
+        out = _ph_shift_plane(plane, *whole) if whole != (0, 0) else plane
+        if not coverage:
+            return out
+        return out, _ph_warp_window(None, transform, shape, window, coverage=True)[1]
+    return _ph_warp_window(plane, transform, shape, window, coverage=coverage)
+
+
+def _ph_channel_sources(files: Mapping[str, str], secondary_channels: Optional[Sequence[str]]
+                        ) -> Dict[str, Tuple[str, Optional[int]]]:
+    """THE choice of the file and plane each phenotype channel is read from.
+
+    :param files: ``channel token -> path`` for the site.
+    :param secondary_channels: the second acquisition's channels
+        (``ops_ph_secondary_channels``), or None.
+    :returns: ``channel -> (path, plane)`` (:func:`_plane_sources`): the
+        second acquisition's channels from its files
+        (:func:`_ph_split_files`), every other channel from the primary
+        acquisition's files.
+    """
+    if not secondary_channels:
+        return _plane_sources(files)
+    primary_files, second_files = _ph_split_files(files, secondary_channels)
+    sources = _plane_sources(primary_files)
+    extra = _plane_sources(second_files)
+    for name in {str(c).upper() for c in secondary_channels}:
+        if name in extra:
+            sources[name] = extra[name]
+        else:
+            sources.pop(name, None)
+    return sources
+
+
+def _ph_channel_transforms(transforms: Optional[Mapping[str, Any]],
+                           secondary_channels: Optional[Sequence[str]],
+                           files: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
+    """``channel -> transform`` of one field: each channel takes the transform of the file it is read from.
+
+    :param transforms: ``token -> transform`` of the field
+        (:func:`_ph_field_transforms`).
+    :param secondary_channels: the second acquisition's channels, or None.
+    :param files: ``channel token -> path`` of the site; without it the
+        tokens holding a transform stand for the files.
+    :returns: upper-case channel -> transform; a channel whose file has no
+        transform is absent (identity). A transform read from the
+        ``secondary_dy``/``secondary_dx`` columns (``stamp`` ``columns``)
+        applies to the channels it names, as before item 1212.
+    """
+    transforms = dict(transforms or {})
+    if any(t.get("stamp") == "columns" for t in transforms.values()):
+        return {str(c).upper(): t for t in transforms.values() for c in t.get("channels") or ()}
+    named = dict(files) if files else {token: token for token in transforms}
+    token_of: Dict[str, str] = {}
+    for token, path in named.items():
+        token_of.setdefault(str(path), str(token))
+    out: Dict[str, Any] = {}
+    for channel, (path, _plane) in _ph_channel_sources(named, secondary_channels).items():
+        transform = transforms.get(token_of.get(str(path)))
+        if transform is not None:
+            out[str(channel).upper()] = transform
+    return out
+
+
+def _ph_read_spec(transforms: Optional[Mapping[str, Any]],
+                  secondary_channels: Optional[Sequence[str]],
+                  files: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
+    """One field's read spec: ``channels``, ``transforms`` (by file token) and ``by_channel``.
+
+    The ``secondary`` argument of every phenotype field reader
+    (:func:`_ph_read_field`, :func:`_ph_stored_field`,
+    :func:`spacr.ops_field_store._ph_frame_stack`); ``by_channel`` lets a
+    reader of the field store, which keeps channels and not file tokens,
+    apply each file's transform. A field whose transform is the
+    whole-pixel shift of the ``secondary_*`` columns gets the form of
+    stamps before item 1212, ``{"channels", "dy", "dx"}``, so every record
+    holding it (task, crop source) is unchanged.
+    """
+    transforms = dict(transforms or {})
+    if transforms and all(t.get("stamp") == "columns" for t in transforms.values()):
+        shift = next(iter(transforms.values()))
+        return {"channels": list(secondary_channels or shift["channels"]),
+                "dy": int(shift["dy"]), "dx": int(shift["dx"])}
+    return {"channels": [str(c).upper() for c in secondary_channels or ()],
+            "transforms": dict(transforms or {}),
+            "by_channel": _ph_channel_transforms(transforms, secondary_channels, files)}
+
+
+def _ph_channel_map(secondary: Optional[Mapping[str, Any]],
+                    files: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
+    """``channel -> transform`` of a read spec, in either form.
+
+    :param secondary: a spec of :func:`_ph_read_spec`, the form of stamps
+        before item 1212 (``{"channels", "dy", "dx"}``: those channels
+        moved by the whole-pixel shift), or None.
+    :param files: the site's files; given, a spec's channels are resolved
+        against them again (:func:`_ph_channel_transforms`).
+    """
+    if not isinstance(secondary, Mapping) or not secondary:
+        return {}
+    if "transforms" in secondary:
+        if files is not None:
+            return _ph_channel_transforms(secondary["transforms"], secondary.get("channels"), files)
+        return {str(k).upper(): v for k, v in (secondary.get("by_channel") or {}).items()}
+    if not secondary.get("channels"):
+        return {}
+    shift = _ph_transform_record(int(secondary.get("dy") or 0), int(secondary.get("dx") or 0),
+                                 channels=secondary["channels"], stamp="columns")
+    return {str(c).upper(): shift for c in secondary["channels"]}
+
+
+def _ph_flat_first(secondary: Optional[Mapping[str, Any]]) -> bool:
+    """Whether a field's flat-field correction belongs before its transforms (item 1212).
+
+    True for a spec holding transforms of ``ops_phenotype_registration``
+    (``stamp`` ``table``): each moving file is corrected in its own frame,
+    then warped. False for the whole-pixel shifts of older stamps, which are
+    corrected after the shift, as before.
+    """
+    if not isinstance(secondary, Mapping):
+        return False
+    return any(t.get("stamp") == "table" for t in (secondary.get("transforms") or {}).values())
+
+
+def _ph_with_flat(secondary: Optional[Mapping[str, Any]], folder: Optional[str],
+                  channels: Sequence[str], correct: Sequence[str], mean_one: bool = False
+                  ) -> Tuple[Optional[Mapping[str, Any]], bool]:
+    """A read spec that applies the flat field during the read, when the order requires it.
+
+    :param secondary: the field's read spec.
+    :param folder: the flat-field maps folder, or None.
+    :param channels: the channels the maps are loaded for (the caller's
+        :func:`_ph_flat_planes` key).
+    :param correct: the channels the caller corrects.
+    :param mean_one: maps scaled to mean 1 (``ops_crop_flat_mean_one``).
+    :returns: ``(spec, applied)``: with ``applied`` True the read corrects
+        ``correct`` (project, correct, warp) and the caller does not correct
+        again; otherwise the spec is unchanged and the caller corrects the
+        read stack, as before item 1212.
+    """
+    if not folder or not _ph_flat_first(secondary):
+        return secondary, False
+    return ({**secondary, "flat": {"folder": str(folder), "channels": list(channels),
+                                   "correct": list(correct), "mean_one": bool(mean_one)}},
+            True)
+
+
 def _ph_field_planes(files: Mapping[str, str], channels: Sequence[str],
                      unreadable: list, secondary: Optional[Mapping[str, Any]] = None,
                      axes_out: Optional[list] = None
@@ -6826,27 +7177,14 @@ def _ph_field_planes(files: Mapping[str, str], channels: Sequence[str],
     :param axes_out: when given, the axis letters tifffile names for each
         returned plane (its leading axes then ``YX``; ``''`` when the file
         names none) are appended, in channel order (item 1138).
-    :returns: ``(planes, moved, shift)``: the array of each channel ``(..., Y, X)``
-        exactly as stored (every leading plane, no projection, no shift),
-        the channels taken from the second acquisition and their
-        ``(dy, dx)``; None when any channel is missing or unreadable.
+    :returns: ``(planes, transforms)``: the array of each channel
+        ``(..., Y, X)`` exactly as stored (every leading plane, no
+        projection, no transform), and ``channel -> transform`` of the
+        files they are read from (:func:`_ph_channel_map`); None when any
+        channel is missing or unreadable.
     """
-    moved: set = set()
-    shift = (0, 0)
-    if secondary and secondary.get("channels"):
-        primary_files, second_files = _ph_split_files(
-            files, secondary["channels"])
-        sources = _plane_sources(primary_files)
-        extra = _plane_sources(second_files)
-        moved = {str(c).upper() for c in secondary["channels"]}
-        for name in moved:
-            if name in extra:
-                sources[name] = extra[name]
-            else:
-                sources.pop(name, None)
-        shift = (int(secondary.get("dy") or 0), int(secondary.get("dx") or 0))
-    else:
-        sources = _plane_sources(files)
+    sources = _ph_channel_sources(files, (secondary or {}).get("channels"))
+    transforms = _ph_channel_map(secondary, files)
     cache: Dict[str, Tuple[np.ndarray, str]] = {}
     planes = []
     for channel in channels:
@@ -6873,24 +7211,65 @@ def _ph_field_planes(files: Mapping[str, str], channels: Sequence[str],
         planes.append(array)
         if axes_out is not None:
             axes_out.append(letters)
-    return planes, moved, shift
+    return planes, transforms
+
+
+def _ph_correct_plane(plane: np.ndarray, flat: np.ndarray, offset: float,
+                      channel: str) -> np.ndarray:
+    """One plane flat-field corrected by :func:`spacr.ops_flatfield.correct_field`, float32."""
+    from .ops_flatfield import correct_field
+
+    return correct_field(plane[..., None], {channel: flat}, {channel: offset}, [channel])[..., 0]
+
+
+def _ph_read_flat(secondary: Optional[Mapping[str, Any]], shape: Tuple[int, int]
+                  ) -> Dict[str, Tuple[np.ndarray, float]]:
+    """``channel -> (flat, offset)`` that a read applies before the transform (item 1212).
+
+    :param secondary: a read spec of :func:`_ph_with_flat`, or any other.
+    :param shape: ``(H, W)`` of the field.
+    :returns: the flat of each channel the spec's ``flat`` names, at field
+        size (scaled to mean 1 with ``mean_one``); empty without one.
+    """
+    flat = (secondary or {}).get("flat") if isinstance(secondary, Mapping) else None
+    if not flat:
+        return {}
+    planes, offsets, _inverse = _ph_flat_planes(flat["folder"], flat["channels"], tuple(shape))
+    if flat.get("mean_one"):
+        planes = {c: (p.astype(np.float64) / p.astype(np.float64).mean()).astype(np.float32)
+                  for c, p in planes.items()}
+        offsets = {c: float(np.float32(v)) for c, v in offsets.items()}
+    return {c: (planes[c], offsets[c]) for c in flat["correct"]}
 
 
 def _ph_projected(planes: Sequence[np.ndarray], channels: Sequence[str],
-                  moved: set, shift: Tuple[int, int]) -> np.ndarray:
-    """The channel planes of a field as ``(H, W, C)`` float32: z maxed, then the second acquisition moved.
+                  secondary: Optional[Mapping[str, Any]] = None,
+                  transforms: Optional[Mapping[str, Any]] = None) -> np.ndarray:
+    """The channel planes of a field as ``(H, W, C)`` float32: z maxed, flat-corrected when the spec asks, then moved.
 
     :param planes: each channel ``(..., Y, X)`` (or already projected ``(Y, X)``).
     :param channels: the channel of each.
-    :param moved: the channels the shift applies to.
-    :param shift: ``(dy, dx)``.
+    :param secondary: the field's read spec (:func:`_ph_field_reads`), or None.
+    :param transforms: ``channel -> transform`` in place of the spec's own.
+
+    Each channel is projected, corrected by the flat the spec names
+    (:func:`_ph_with_flat`: project, correct in the moving file's own
+    frame, then warp) and moved by the transform of its file
+    (:func:`_ph_apply_transform`).
     """
+    moves = _ph_channel_map(secondary) if transforms is None else transforms
+    flat = None
     out = []
     for channel, array in zip(channels, planes):
         while array.ndim > 2:
             array = array.max(axis=0)
-        if channel.upper() in moved and tuple(shift) != (0, 0):
-            array = _ph_shift_plane(array, *shift)
+        if flat is None:
+            flat = _ph_read_flat(secondary, array.shape)
+        if channel in flat:
+            array = _ph_correct_plane(array, *flat[channel], channel)
+        transform = moves.get(str(channel).upper())
+        if transform is not None:
+            array = _ph_apply_transform(array, transform)
         out.append(array.astype(np.float32))
     return np.stack(out, axis=-1)
 
@@ -6903,11 +7282,12 @@ def _ph_read_field(files: Mapping[str, str], channels: Sequence[str],
     :param files: ``channel token -> path`` for the site.
     :param channels: which channels, in order.
     :param unreadable: ``(path, reason)`` is appended for a file that fails.
-    :param secondary: for a plate imaged in two acquisitions,
-        ``{"channels": [...], "dy": int, "dx": int}``: those channels are
-        read from the second acquisition's file and moved by the field's
-        registration shift (:func:`_ph_secondary_shifts`); every other
-        channel only from the primary acquisition's files.
+    :param secondary: the field's read spec (:func:`_ph_field_reads`):
+        ``channels`` (the second acquisition's channels, read from its
+        files; every other channel only from the primary acquisition's
+        files) and the transform of each file (:func:`_ph_field_transforms`).
+        The form of stamps before item 1212, ``{"channels", "dy", "dx"}``,
+        moves those channels by the whole-pixel shift.
     :returns: the stack, or None when any channel is missing or unreadable.
 
     THE FOCAL PLANES ARE MAXIMUM-PROJECTED, which is what Funk et al.'s
@@ -6917,8 +7297,8 @@ def _ph_read_field(files: Mapping[str, str], channels: Sequence[str],
     found = _ph_field_planes(files, channels, unreadable, secondary)
     if found is None:
         return None
-    planes, moved, shift = found
-    return _ph_projected(planes, channels, moved, shift)
+    planes, transforms = found
+    return _ph_projected(planes, channels, secondary, transforms)
 
 
 def _ph_downscale(plane: np.ndarray, factor: int) -> np.ndarray:
@@ -8828,6 +9208,58 @@ def _ph_masks(plate: str, well: str, settings: Mapping[str, Any],
 _PH_WORKER_FIELDS = {"count": 0}
 
 
+def _ph_field_coverage(secondary: Optional[Mapping[str, Any]], channels: Sequence[str],
+                       shape: Tuple[int, int]) -> Optional[np.ndarray]:
+    """Where every moved channel of a field samples inside its own file (item 1212).
+
+    :param secondary: the field's read spec.
+    :param channels: the channels read.
+    :param shape: ``(H, W)`` of the field.
+    :returns: the AND of the coverage masks of the transforms the channels
+        take (:func:`_ph_apply_transform`); None when no channel is moved.
+    """
+    moves = _ph_channel_map(secondary)
+    distinct = []
+    for channel in channels:
+        transform = moves.get(str(channel).upper())
+        if transform is not None and _ph_whole_shift(transform) != (0, 0) \
+                and not any(transform is seen for seen in distinct):
+            distinct.append(transform)
+    covered = None
+    window = (0, int(shape[0]), 0, int(shape[1]))
+    for transform in distinct:
+        mask = _ph_warp_window(None, transform, tuple(shape), window, coverage=True)[1]
+        covered = mask if covered is None else covered & mask
+    return covered
+
+
+def _ph_coverage_columns(table, cells: np.ndarray, covered: Optional[np.ndarray]):
+    """``secondary_coverage`` and ``secondary_partial`` per cell (item 1212).
+
+    :param table: the field's cell table, keyed by ``label``.
+    :param cells: the cell labels.
+    :param covered: :func:`_ph_field_coverage`, or None (every pixel covered).
+    :returns: the table with ``secondary_coverage``, the fraction of the
+        cell's pixels whose moved channels sample inside their files
+        (float32, 1.0 when no channel is moved), and ``secondary_partial``,
+        1 when that fraction is below 1. No cell is dropped.
+    """
+    table = table.copy()
+    labels = np.asarray(table["label"], np.int64) if len(table) else np.zeros(0, np.int64)
+    if covered is None or not len(labels):
+        fraction = np.ones(len(labels), np.float64)
+    else:
+        flat = cells.ravel().astype(np.int64)
+        size = max(int(flat.max(initial=0)), int(labels.max(initial=0))) + 1
+        total = np.bincount(flat, minlength=size)
+        inside = np.bincount(flat, weights=covered.ravel().astype(np.float64), minlength=size)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            fraction = np.where(total[labels] > 0, inside[labels] / np.maximum(total[labels], 1), 1.0)
+    table["secondary_coverage"] = fraction.astype(np.float32)
+    table["secondary_partial"] = (fraction < 1.0).astype(np.int8)
+    return table
+
+
 def _ph_measure_table(task: Mapping[str, Any]):
     """One segmented phenotype field measured: ``(table or None, unreadable, shape)``.
 
@@ -8850,15 +9282,18 @@ def _ph_measure_table(task: Mapping[str, Any]):
     from . import ops_sample
 
     unreadable: list = []
+    spec, corrected = _ph_with_flat(task.get("secondary"), task.get("flat_folder"),
+                                    task["channels"], task["channels"])
     if task.get("store_field"):
         found = _ph_stored_field(task["store_field"], task["channels"],
-                                 task.get("secondary"), unreadable)
+                                 spec, unreadable)
         stack = None if found is None else found[0]
     elif task.get("staged"):
         stack = np.load(task["staged"])
+        corrected = False
     else:
         stack = _ph_read_field(task["files"], task["channels"], unreadable,
-                               task.get("secondary"))
+                               spec)
     if stack is None:
         return None, unreadable, None
     if task.get("store_field"):
@@ -8873,7 +9308,7 @@ def _ph_measure_table(task: Mapping[str, Any]):
     objects = _ph_saved_objects(saved, task.get("objects") or (),
                                 task["mask_path"])
     del saved
-    if task.get("flat_folder"):
+    if task.get("flat_folder") and not corrected:
         from .ops_flatfield import correct_field
 
         planes, offsets, _inverse = _ph_flat_planes(
@@ -8909,6 +9344,9 @@ def _ph_measure_table(task: Mapping[str, Any]):
         table = table.merge(
             _cell_object_features(cells, objects, stack, task["channels"]),
             on="label", how="left")
+    if task.get("coverage"):
+        table = _ph_coverage_columns(table, cells, _ph_field_coverage(
+            task.get("secondary"), task["channels"], stack.shape[:2]))
     table.insert(0, "site", int(task["site"]))
     return table, unreadable, tuple(int(v) for v in stack.shape[:2])
 
@@ -9132,8 +9570,105 @@ def _ph_ingest_field(writer, store: str, plate: str, well: str, site: int,
                            channels, secondary)
 
 
+#: The file in a well's mask folder that records, per field, the digest of
+#: the transforms its masks were segmented with (item 1212).
+_PH_DIGEST_FILE = "registration_digest.json"
+
+
+def _ph_transform_digest(secondary: Optional[Mapping[str, Any]]) -> Optional[str]:
+    """A stable digest of the transforms one field is read with (item 1212).
+
+    :param secondary: the field's read spec (either form), or None.
+    :returns: the first 16 hex digits of the sha256 of the transforms by
+        sorted file token, ``dy`` and ``dx`` rounded to 1e-4 px, the linear
+        part to 1e-8 and the order; None for a field read without any.
+    """
+    import hashlib
+    import json
+
+    if not isinstance(secondary, Mapping) or not secondary:
+        return None
+    if "transforms" in secondary:
+        transforms = secondary["transforms"] or {}
+    elif secondary.get("channels"):
+        transforms = {"-".join(str(c).upper() for c in secondary["channels"]):
+                      _ph_transform_record(int(secondary.get("dy") or 0),
+                                           int(secondary.get("dx") or 0))}
+    else:
+        return None
+    if not transforms:
+        return None
+    rows = []
+    for token in sorted(transforms):
+        t = transforms[token]
+        rows.append([str(token), round(float(t.get("dy") or 0), 4) + 0.0,
+                     round(float(t.get("dx") or 0), 4) + 0.0,
+                     [round(float(v), 8) + 0.0 for row in (t.get("m") or _PH_IDENTITY_M)
+                      for v in row], int(t.get("order") or 0)])
+    text = json.dumps(rows, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _ph_digest_record(mask_dir: str, reads: Mapping[int, Any]) -> None:
+    """Record the transform digest of the fields about to be segmented (item 1212).
+
+    Written to ``<mask folder>/registration_digest.json`` before their masks,
+    so masks are never newer than the digest beside them. A field read
+    without transforms leaves no entry.
+    """
+    digests = {str(site): _ph_transform_digest(spec) for site, spec in reads.items()}
+    digests = {site: value for site, value in digests.items() if value is not None}
+    if not digests:
+        return
+    path = os.path.join(mask_dir, _PH_DIGEST_FILE)
+    recorded = _ph_digests(mask_dir)
+    recorded.update(digests)
+    _atomic_json(path, dict(sorted(recorded.items(), key=lambda item: int(item[0]))),
+                 indent=1, sort_keys=False)
+
+
+def _ph_digests(mask_dir: str) -> Dict[str, str]:
+    """``site -> digest`` of ``registration_digest.json``; empty when it is absent."""
+    import json
+
+    path = os.path.join(mask_dir, _PH_DIGEST_FILE)
+    if not os.path.isfile(path):
+        return {}
+    with open(path, encoding="utf-8") as handle:
+        return {str(k): str(v) for k, v in json.load(handle).items()}
+
+
+def _ph_digest_check(mask_dir: str, well: str, reads: Mapping[int, Any]) -> None:
+    """Refuse to measure masks segmented with other transforms than the current ones (item 1212).
+
+    :param mask_dir: the well's mask folder.
+    :param well: the well name.
+    :param reads: ``site -> read spec`` of the fields to measure.
+    :raises ValueError: naming the field, the digest recorded with its masks
+        and the digest of the current transforms. A field whose masks have no
+        recorded digest (segmented before item 1212) is measured.
+    """
+    from .qt.i18n import tr
+
+    recorded = _ph_digests(mask_dir)
+    for site, spec in reads.items():
+        stored = recorded.get(str(site))
+        if stored is None:
+            continue
+        current = _ph_transform_digest(spec) or "none"
+        if current != stored:
+            raise ValueError(tr(
+                "well {well} field {site}: the masks were segmented with the "
+                "phenotype transforms of digest {stored}, and the current transforms "
+                "have digest {current} ({path}); run ph_segment for the well again "
+                "so the masks match the registration", well=well, site=site,
+                stored=stored, current=current,
+                path=os.path.join(mask_dir, _PH_DIGEST_FILE)))
+
+
 def _ph_measure_options(settings: Mapping[str, Any],
-                        secondary: bool = False) -> Dict[str, Any]:
+                        secondary: bool = False,
+                        warp: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """The measurement options of the ``ph_measure`` phase, from ``settings``.
 
     The one place they are read, for the phase (:func:`_ph_fields`, whose
@@ -9142,10 +9677,14 @@ def _ph_measure_options(settings: Mapping[str, Any],
 
     :param settings: the OPS settings.
     :param secondary: the well has a second acquisition.
+    :param warp: :func:`_ph_reads_warp` of the well; recorded as ``warp``
+        only when given, so the options of wells without
+        ``ops_phenotype_registration`` rows are those of before item 1212.
     :returns: ``flatfield`` (None; the phase fills in the maps' md5),
         ``funk_features``, ``zernike``, ``profile_features``,
         ``cytoskeleton_channels``, ``granularity_subsample``,
-        ``measure_gpu``, ``outside_rule`` when measured, and ``secondary``.
+        ``measure_gpu``, ``outside_rule`` when measured, ``secondary`` and,
+        with ``warp``, ``warp``.
     """
     return {
         "flatfield": None,
@@ -9157,7 +9696,8 @@ def _ph_measure_options(settings: Mapping[str, Any],
         "granularity_subsample": _ph_granularity_subsample(settings),
         "measure_gpu": bool(settings.get("ops_ph_measure_gpu", False)),
         **_ph_outside_rule_option(settings),
-        "secondary": _ph_secondary(settings) if secondary else None}
+        "secondary": _ph_secondary(settings) if secondary else None,
+        **({"warp": dict(warp)} if warp else {})}
 
 
 def _ph_measure_task(settings: Mapping[str, Any], options: Mapping[str, Any],
@@ -9199,6 +9739,7 @@ def _ph_measure_task(settings: Mapping[str, Any], options: Mapping[str, Any],
             "measure_gpu": options["measure_gpu"],
             "secondary": secondary,
             "objects": objects,
+            **({"coverage": True} if "warp" in options else {}),
             **({"fragments_path": fragments_path} if fragments_path else {}),
             **({"one_row_per_cell": True} if one_row_per_cell else {})}
 
@@ -9370,7 +9911,14 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     if provenance:
         report["provenance"] = provenance
     field_shape = None
-    secondary = _ph_secondary_by_site(db, plate, well, settings)
+    secondary = _ph_field_reads(db, plate, well, settings, files)
+    segment_reads = dict(secondary)
+    if segment_flat is not None:
+        cell_channel = str(settings.get("ops_ph_cell_channel") or "AF750")
+        for site, spec in secondary.items():
+            segment_reads[site] = _ph_with_flat(
+                spec, segment_flat["folder"], channels,
+                list(dict.fromkeys((_NUCLEAR, cell_channel))))[0]
     object_roles = _ph_object_roles(settings)
     object_models: Dict[str, Any] = {}
     pairing_options = _ph_pairing_options(settings)
@@ -9418,7 +9966,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     flat_folder = None
     options: Dict[str, Any] = {}
     if measure:
-        options = _ph_measure_options(settings, bool(secondary))
+        options = _ph_measure_options(settings, bool(secondary),
+                                      _ph_reads_warp(secondary, settings))
         if object_roles:
             options["objects"] = _ph_object_options(settings)
         if _ph_flatfield_mode(settings) == "exact":
@@ -9451,6 +10000,9 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     stage_dir = settings.get("ops_ph_stage_dir") or None
     if in_store or _ph_in_plate_store(stored_masks.values(), plate_store):
         stage_dir = None
+    if (segment_flat is not None or flat_folder) and any(
+            _ph_flat_first(spec) for spec in secondary.values()):
+        stage_dir = None
     streamed = pipelined or bool(stage_dir)
     todo: List[int] = []
     found: Dict[int, str] = {}
@@ -9468,6 +10020,10 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     to_measure = ({s for s in sites if not os.path.isfile(cell_path(s))
                    and (s in stored_masks or s in todo)}
                   if measure else set())
+    if segment:
+        _ph_digest_record(mask_dir, {s: secondary.get(s) for s in todo})
+    if measure:
+        _ph_digest_check(mask_dir, well, {s: secondary.get(s) for s in sorted(to_measure)})
     from ._mask_batches import _field_order
 
     processing_order = _field_order(sites, dict(settings, randomize=ops_setting(settings, 'randomize')))
@@ -9482,6 +10038,12 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
         lost: list = []
         return _ph_read_field(files[site], channels, lost,
                               secondary.get(site)), lost
+
+    def segment_read(site: int):
+        """One field's projected stack, for the segmentation read-ahead."""
+        lost: list = []
+        return _ph_read_field(files[site], channels, lost,
+                              segment_reads.get(site)), lost
 
     if stage_dir:
         stager = FieldStager(
@@ -9541,7 +10103,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                 tracer = _DeferredTracer()
                 writer = _OneThread(1, thread_name_prefix="spacr-ph-write")
                 if stager is None:
-                    reader = FieldStager(None, [s for s in order if s in todo], stage_read,
+                    reader = FieldStager(None, [s for s in order if s in todo], segment_read,
                                          ahead=overlap_depth + 1, threads=1)
 
             from .raw_integrity import RawLoadProgress
@@ -9560,7 +10122,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                     unreadable.extend(lost)
                 elif in_store:
                     stack = _ph_ingest_field(mask_writer, plate_store, plate, well, site,
-                                             files[site], channels, secondary.get(site),
+                                             files[site], channels, segment_reads.get(site),
                                              unreadable)
                 elif reader is not None:
                     stack, lost = reader.load(site)
@@ -9568,7 +10130,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                     unreadable.extend(lost)
                 else:
                     stack = _ph_read_field(files[site], channels, unreadable,
-                                           secondary.get(site))
+                                           segment_reads.get(site))
                 seconds["read"] += time.perf_counter() - tick
                 load_progress.advance(paths=files[site].values())
                 failed_fields.extend(_failed_records(
@@ -9646,8 +10208,9 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                     tick = time.perf_counter()
                     pairing_record = {} if pairing_options else None
                     raw = {} if store_raw else None
-                    flat = (None if segment_flat is None else _ph_flat_planes(
-                        segment_flat["folder"], channels, stack.shape[:2])[:2])
+                    flat = (None if segment_flat is None
+                            or _ph_flat_first(segment_reads.get(site)) else _ph_flat_planes(
+                                segment_flat["folder"], channels, stack.shape[:2])[:2])
                     finish = _ph_segment_field(
                         stack, channels, models, settings, field_count=field_count,
                         pairing_record=pairing_record, raw=raw, flat=flat, tracer=tracer,
@@ -12716,31 +13279,233 @@ def _ph_secondary_shifts(db: str, plate: str, well: str, phenotype_files,
     return report
 
 
-def _ph_secondary_by_site(db: str, plate: str, well: str,
-                          settings: Mapping[str, Any]) -> Dict[int, Any]:
-    """``site -> secondary`` argument of :func:`_ph_read_field` for one well.
+#: The per-file transforms of the phenotype fields (item 1212): one row per
+#: plate, well, site and file token (the contract in
+#: :func:`_ph_field_transforms`). Item 1212 lane 2 writes it.
+_PH_REGISTRATION_TABLE = "ops_phenotype_registration"
+
+#: The ``ops_ph_secondary_warp`` modes (settings schema 1166).
+_PH_WARP_MODES = ("affine", "translation")
+
+
+def _ph_register_files(settings: Mapping[str, Any]) -> str:
+    """``ops_ph_register_files``: ``'none'`` replays the shifts of the ``secondary_*`` columns."""
+    from .ops_settings import OPS_DEFAULTS
+
+    value = settings.get("ops_ph_register_files")
+    if value is None or value == "":
+        value = OPS_DEFAULTS.get("ops_ph_register_files", "none")
+    return str(value).strip().lower()
+
+
+def _ph_secondary_warp(settings: Mapping[str, Any]) -> Tuple[str, int]:
+    """``(ops_ph_secondary_warp, ops_ph_secondary_warp_order)``, checked.
+
+    :raises ValueError: for a mode other than ``affine`` or ``translation``,
+        or an order other than 0 or 1.
+    """
+    from .qt.i18n import tr
+
+    mode = str(ops_setting(settings, "ops_ph_secondary_warp")).strip().lower()
+    if mode not in _PH_WARP_MODES:
+        raise ValueError(tr(
+            "ops_ph_secondary_warp must be one of {modes}; got {value}",
+            modes=list(_PH_WARP_MODES), value=mode))
+    order = _setting_number(ops_setting(settings, "ops_ph_secondary_warp_order"),
+                            "ops_ph_secondary_warp_order", 1)
+    if order not in _PH_WARP_ORDERS:
+        raise ValueError(tr(
+            "ops_ph_secondary_warp_order must be one of {orders}; got {value}",
+            orders=list(_PH_WARP_ORDERS), value=order))
+    return mode, int(order)
+
+
+def _ph_registration_rows(db: str, plate: str, well: str):
+    """One well's ``ops_phenotype_registration`` rows, or None when the table or the well's rows are absent."""
+    from .ops_store import StoreError
+
+    try:
+        rows = _well_rows(db, _PH_REGISTRATION_TABLE, plate, well)
+    except StoreError:
+        return None
+    if rows is None or rows.empty:
+        return None
+    return rows
+
+
+def _ph_token_channels(token: str) -> List[str]:
+    """The channels a file token names, upper case (``A594-AF750`` -> ``A594``, ``AF750``; ``A594@1`` -> ``A594``)."""
+    return [name.upper() for name in str(token).split("@")[0].split("-") if name]
+
+
+def _ph_field_transforms(db: str, plate: str, well: str,
+                         settings: Mapping[str, Any]) -> Dict[int, Dict[str, Any]]:
+    """THE reader of the phenotype field transforms of one well (item 1212).
+
+    :param db: the measurements database (its store is read through
+        :func:`spacr.ops_store._read_rows`).
+    :param plate: the plate name.
+    :param well: the well name.
+    :param settings: read for ``ops_ph_register_files``,
+        ``ops_ph_secondary_channels``, ``ops_ph_secondary_warp`` and
+        ``ops_ph_secondary_warp_order``.
+    :returns: ``{site: {token: transform}}``, each transform
+        ``{"dy", "dx", "m", "order", "route", "method", "channels", "stamp"}``
+        (:func:`_ph_transform_record`). A file without a transform is
+        identity.
+    :raises ValueError: when a row of ``ops_phenotype_registration`` holds
+        a non-finite value.
+
+    With ``ops_ph_register_files`` ``'none'`` (stamps before schema 1165),
+    or without ``ops_phenotype_registration`` rows for the well, the
+    transforms are the whole-pixel ``secondary_dy``/``secondary_dx`` of
+    ``ops_phenotype``, applied to the ``ops_ph_secondary_channels`` (token
+    the channels joined by ``-``), order 0, as every stamp before item 1212
+    reads them; a plate of one acquisition then has none. Otherwise each
+    row of ``ops_phenotype_registration`` is the transform of its file
+    token: the applied ``dy``, ``dx`` at the field centre and the linear
+    part ``m11..m22``, sample index ``M @ (i - c0) + c0 - (dy, dx)``.
+    ``ops_ph_secondary_warp`` ``'translation'`` (stamps before schema 1166)
+    applies only the translation, rounded to whole pixels.
+    """
+    from .qt.i18n import tr
+
+    spec = _ph_secondary(settings)
+    rows = (None if _ph_register_files(settings) == "none"
+            else _ph_registration_rows(db, plate, well))
+    out: Dict[int, Dict[str, Any]] = {}
+    if rows is None:
+        if spec is None:
+            return {}
+        placed = _well_rows(db, "ops_phenotype", plate, well)
+        if placed is None:
+            return {}
+        token = "-".join(spec["channels"])
+        for record in placed.to_dict("records"):
+            dy = record.get("secondary_dy")
+            dx = record.get("secondary_dx")
+            out[int(record["site"])] = {token: _ph_transform_record(
+                0 if dy is None or not np.isfinite(dy) else int(dy),
+                0 if dx is None or not np.isfinite(dx) else int(dx),
+                channels=spec["channels"], stamp="columns")}
+        return out
+    mode, order = _ph_secondary_warp(settings)
+    columns = ("dy", "dx", "m11", "m12", "m21", "m22")
+    for record in rows.to_dict("records"):
+        values = [float(record[c]) for c in columns]
+        if not np.isfinite(values).all():
+            raise ValueError(tr(
+                "ops_phenotype_registration holds a non-finite transform for plate "
+                "{plate}, well {well}, site {site}, file {token}: {values}; run the "
+                "registration of the phenotype files again", plate=plate, well=well,
+                site=record.get("site"), token=record.get("token"),
+                values=dict(zip(columns, values))))
+        dy, dx, m11, m12, m21, m22 = values
+        matrix = ((m11, m12), (m21, m22))
+        used_order = order
+        if mode == "translation":
+            dy, dx, matrix, used_order = float(np.rint(dy)), float(np.rint(dx)), None, 0
+        token = str(record["token"])
+        out.setdefault(int(record["site"]), {})[token] = _ph_transform_record(
+            dy, dx, matrix, used_order, route=str(record.get("route") or "direct"),
+            method=str(record.get("method") or "pc"), channels=_ph_token_channels(token),
+            stamp="table")
+    return out
+
+
+def _ph_field_reads(db: str, plate: str, well: str, settings: Mapping[str, Any],
+                    files: Optional[Mapping[int, Mapping[str, str]]] = None
+                    ) -> Dict[int, Dict[str, Any]]:
+    """``site -> read spec`` (:func:`_ph_read_spec`) of one well, the ``secondary`` argument of every field reader.
 
     :param db: the measurements database.
     :param plate: the plate name.
     :param well: the well name.
     :param settings: the OPS settings.
+    :param files: ``site -> {token: path}``; each channel then takes the
+        transform of the file it is read from.
+    :returns: an empty dict for a plate of one acquisition without file
+        transforms; else every placed site (a plate of two acquisitions) or
+        every site holding a transform.
+    """
+    transforms = _ph_field_transforms(db, plate, well, settings)
+    spec = _ph_secondary(settings)
+    sites = set(transforms)
+    if spec is not None:
+        placed = _well_rows(db, "ops_phenotype", plate, well)
+        if placed is not None:
+            sites |= {int(s) for s in placed["site"]}
+    if not sites or (spec is None and not transforms):
+        return {}
+    channels = spec["channels"] if spec else []
+    return {site: _ph_read_spec(transforms.get(site), channels, (files or {}).get(site))
+            for site in sorted(sites)}
+
+
+def _ph_reads_warp(reads: Mapping[int, Any], settings: Mapping[str, Any]
+                   ) -> Optional[Dict[str, Any]]:
+    """``{"mode", "order"}`` of the warp when any field reads a transform of ``ops_phenotype_registration``, else None.
+
+    The measure options record it (:func:`_ph_measure_options`), so the part
+    markers of runs without the table do not change.
+    """
+    if not any(_ph_flat_first(spec) for spec in (reads or {}).values()):
+        return None
+    mode, order = _ph_secondary_warp(settings)
+    return {"mode": mode, "order": order}
+
+
+def _ph_warp_option(reads: Mapping[int, Any], settings: Mapping[str, Any]) -> Dict[str, Any]:
+    """``{"warp": {"mode", "order"}}`` for a part marker when :func:`_ph_reads_warp` names one, else ``{}``."""
+    found = _ph_reads_warp(reads, settings)
+    return {"warp": found} if found else {}
+
+
+def _ph_secondary_columns(secondary: Optional[Mapping[str, Any]]) -> Dict[str, float]:
+    """The applied transform of the second acquisition's file as ``secondary_*`` record columns (item 1212).
+
+    :param secondary: one field's read spec.
+    :returns: for a transform of ``ops_phenotype_registration``,
+        ``secondary_dy``, ``secondary_dx`` and the linear part
+        ``secondary_m11`` .. ``secondary_m22``, which
+        :func:`spacr.ome_zarr_registration.registration_metadata` writes as
+        an ``affine`` (a ``translation`` when the linear part is the
+        identity); empty otherwise, and the stored columns stay.
+    """
+    if not _ph_flat_first(secondary) or not secondary.get("channels"):
+        return {}
+    moves = _ph_channel_map(secondary)
+    transform = next((moves[c] for c in secondary["channels"] if c in moves), None)
+    if transform is None:
+        return {}
+    (m11, m12), (m21, m22) = transform["m"]
+    return {"secondary_dy": float(transform["dy"]), "secondary_dx": float(transform["dx"]),
+            "secondary_m11": float(m11), "secondary_m12": float(m12),
+            "secondary_m21": float(m21), "secondary_m22": float(m22)}
+
+
+def _ph_secondary_by_site(db: str, plate: str, well: str,
+                          settings: Mapping[str, Any]) -> Dict[int, Any]:
+    """``site -> {"channels", "dy", "dx"}``: the second acquisition's whole-pixel shift per site.
+
+    The form readers used before item 1212, kept for callers that name it;
+    every reader in this checkout takes :func:`_ph_field_reads`. For a
+    transform of ``ops_phenotype_registration`` the shift is its
+    translation rounded to whole pixels, without the linear part.
+
     :returns: an empty dict for a plate of one acquisition; else every
         placed site, with its stored shift (zero without registration).
     """
     spec = _ph_secondary(settings)
     if spec is None:
         return {}
-    rows = _well_rows(db, "ops_phenotype", plate, well)
-    if rows is None:
-        return {}
     out = {}
-    for record in rows.to_dict("records"):
-        dy = record.get("secondary_dy")
-        dx = record.get("secondary_dx")
-        out[int(record["site"])] = {
-            "channels": spec["channels"],
-            "dy": 0 if dy is None or not np.isfinite(dy) else int(dy),
-            "dx": 0 if dx is None or not np.isfinite(dx) else int(dx)}
+    for site, read in _ph_field_reads(db, plate, well, settings).items():
+        moves = _ph_channel_map(read)
+        transform = next((moves[c] for c in spec["channels"] if c in moves), None)
+        dy = 0 if transform is None else int(np.rint(float(transform["dy"])))
+        dx = 0 if transform is None else int(np.rint(float(transform["dx"])))
+        out[site] = {"channels": spec["channels"], "dy": dy, "dx": dx}
     return out
 
 
@@ -12903,19 +13668,21 @@ def _ph_merged_field(task: Mapping[str, Any]) -> Dict[str, Any]:
         row.
     """
     unreadable: list = []
+    spec, corrected = _ph_with_flat(task.get("secondary"), task.get("flat_folder"),
+                                    task["channels"], task["channels"])
     if task.get("store_field"):
         found = _ph_stored_field(task["store_field"], task["channels"],
-                                 task.get("secondary"), unreadable)
+                                 spec, unreadable)
         stack = None if found is None else found[0]
     else:
         stack = _ph_read_field(task["files"], task["channels"], unreadable,
-                               task.get("secondary"))
+                               spec)
     if stack is None:
         return {"site": task["site"], "cells": None, "unreadable": unreadable}
     saved = _ph_read_masks(task["mask_path"])
     nuclei = saved["nuclei"].astype(np.int32)
     cells = saved["cells"].astype(np.int32)
-    if task.get("flat_folder"):
+    if task.get("flat_folder") and not corrected:
         from .ops_flatfield import correct_field
 
         planes, offsets, _inverse = _ph_flat_planes(
@@ -13085,9 +13852,10 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
 
             flat_folder = folder
             options["flatfield"] = load_flat_maps(folder, channels)[2]["md5"]
-    secondary = _ph_secondary_by_site(db, plate, well, settings)
+    secondary = _ph_field_reads(db, plate, well, settings, files)
     if secondary:
         options["secondary"] = _ph_secondary(settings)
+        options.update(_ph_warp_option(secondary, settings))
     image_format = _ph_image_format(settings)
     out_dir = os.path.dirname(_ph_merged_path(root, plate, well, 0))
     completed: Dict[int, str] = {}
@@ -13111,7 +13879,8 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
             indent=1, sort_keys=False, normalize=False, ensure_ascii=True,
             newline=False)
     placed = _ph_transforms(db, plate, well, destination)
-    by_site = {int(r["site"]): r for r in placed.to_dict("records")}
+    by_site = {int(r["site"]): {**r, **_ph_secondary_columns(secondary.get(int(r["site"])))}
+               for r in placed.to_dict("records")}
     owned = _ph_owned_flags(destination, well, settings)
     commit = _git_hash()
     from . import __version__
@@ -15343,12 +16112,13 @@ def _ph_stored_field(field: Mapping[str, Any], channels: Sequence[str],
     """One phenotype field read back from ``fov.ome.zarr`` as :func:`_ph_read_field` reads its tiles.
 
     The shared reader (:func:`spacr.image_store.read_frame_channels`)
-    gives the channels with z maximum-projected; the channels of the
-    second acquisition are then moved by their shift (:func:`_ph_projected`),
-    so the stack equals the one read from the tiles, value for value.
-    With ``window`` only the chunks under it are read: a moved channel
-    reads the region its shift brings into the window, and the part of the
-    window it leaves uncovered is 0, as the whole-field shift leaves it.
+    gives the channels with z maximum-projected; each channel is then moved
+    by the transform of its file (:func:`_ph_projected`), so the stack
+    equals the one read from the tiles, value for value. With ``window``
+    only the chunks under it are read: a moved channel reads the region its
+    transform samples (:func:`_ph_source_window`, padded by the
+    interpolation's reach), and the part of the window it leaves uncovered
+    is 0, as the whole-field transform leaves it.
 
     :param field: ``store`` (the ``fov.ome.zarr`` folder) and ``name``.
     :param channels: the channels, in order.
@@ -15369,11 +16139,6 @@ def _ph_stored_field(field: Mapping[str, Any], channels: Sequence[str],
         unreadable.append((f"{store}/{field['name']}", "not in fov.ome.zarr"))
         return None
     group = store / entry["key"]
-    moved: set = set()
-    shift = (0, 0)
-    if secondary and secondary.get("channels"):
-        moved = {str(c).upper() for c in secondary["channels"]}
-        shift = (int(secondary.get("dy") or 0), int(secondary.get("dx") or 0))
     height, width = (int(v) for v in entry["stack_shape"][:2])
     if window is None:
         from .ops_field_store import _ph_frame_stack
@@ -15382,22 +16147,31 @@ def _ph_stored_field(field: Mapping[str, Any], channels: Sequence[str],
         return _ph_frame_stack(image, entry, channels, secondary), (height, width)
     y0, y1, x0, x1 = (int(v) for v in window)
     image = read_frame_channels(group, entry, z_projection="max", window=(y0, y1, x0, x1))
+    moves = _ph_channel_map(secondary)
+    flat = _ph_read_flat(secondary, (height, width))
     planes = []
     for channel in channels:
-        if channel.upper() not in moved or shift == (0, 0):
-            planes.append(image[stored.index(channel)])
+        index = stored.index(channel)
+        transform = moves.get(str(channel).upper())
+        if transform is None or _ph_whole_shift(transform) == (0, 0):
+            plane = image[index]
+            if channel in flat:
+                plane = _ph_correct_plane(plane, flat[channel][0][y0:y1, x0:x1],
+                                          flat[channel][1], channel)
+            planes.append(plane)
             continue
-        dy = int(max(-height, min(height, shift[0])))
-        dx = int(max(-width, min(width, shift[1])))
-        sy0, sy1 = max(y0 - dy, 0), min(y1 - dy, height)
-        sx0, sx1 = max(x0 - dx, 0), min(x1 - dx, width)
-        plane = np.zeros((y1 - y0, x1 - x0), image.dtype)
-        if sy1 > sy0 and sx1 > sx0:
+        found = _ph_source_window(transform, (height, width), window)
+        source = None
+        if found is not None:
+            sy0, sy1, sx0, sx1 = found
             source = read_frame_channels(group, entry, z_projection="max",
-                                         window=(sy0, sy1, sx0, sx1))[stored.index(channel)]
-            plane[sy0 + dy - y0:sy1 + dy - y0, sx0 + dx - x0:sx1 + dx - x0] = source
-        planes.append(plane)
-    return _ph_projected(planes, channels, set(), (0, 0)), (height, width)
+                                         window=found)[index]
+            if channel in flat:
+                source = _ph_correct_plane(source, flat[channel][0][sy0:sy1, sx0:sx1],
+                                           flat[channel][1], channel)
+        planes.append(_ph_warp_window(source, transform, (height, width), window,
+                                      origin=(found[0], found[2]) if found else (0, 0)))
+    return _ph_projected(planes, channels), (height, width)
 
 
 def _ph_crop_stack(task: Mapping[str, Any], unreadable: list) -> Optional[np.ndarray]:
@@ -15420,17 +16194,20 @@ def _ph_crop_stack(task: Mapping[str, Any], unreadable: list) -> Optional[np.nda
     :returns: the stack, or None when a channel is missing or unreadable.
     """
     window = task.get("window") if task.get("field") else None
+    spec, corrected = _ph_with_flat(task.get("secondary"), task.get("flat_folder"),
+                                    task["channels"], task["channels"],
+                                    bool(task.get("flat_mean_one")))
     if task.get("field"):
-        found = _ph_stored_field(task["field"], task["channels"], task.get("secondary"),
+        found = _ph_stored_field(task["field"], task["channels"], spec,
                                  unreadable, window=window)
         stack, shape = found if found is not None else (None, None)
     else:
         stack = _ph_read_field(task["files"], task["channels"], unreadable,
-                               task.get("secondary"))
+                               spec)
         shape = None if stack is None else stack.shape[:2]
     if stack is None:
         return None
-    if task.get("flat_folder"):
+    if task.get("flat_folder") and not corrected:
         from .ops_flatfield import correct_field
 
         planes, offsets, _inverse = _ph_flat_planes(
@@ -17674,6 +18451,21 @@ def _ph_rescue_files(settings: Mapping[str, Any], destination: str,
     return dict(per_well.get(min(per_well), {})) if per_well else {}
 
 
+def _ph_rescue_reads(settings: Mapping[str, Any], destination: str, plate: str, well: str,
+                     files: Mapping[int, Any]) -> Dict[int, Any]:
+    """The read specs a rescued cell's target field is measured with (item 1212).
+
+    The fields whose transforms come from ``ops_phenotype_registration``
+    (:func:`_ph_flat_first`); a well read with the whole-pixel shifts of the
+    ``secondary_*`` columns gets none, and its rescued cells are measured as
+    before item 1212.
+    """
+    from .ports import run_db_path
+
+    reads = _ph_field_reads(run_db_path(destination), plate, well, settings, files)
+    return {site: spec for site, spec in reads.items() if _ph_flat_first(spec)}
+
+
 def _ph_rescue_max_clipped(settings: Mapping[str, Any]) -> Optional[float]:
     """``ops_rescue_max_clipped``, checked: the clip cut of a seam rescue, or None.
 
@@ -17996,6 +18788,7 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     measured: Dict[int, Any] = {}
     new_rows = []
     files = {} if dry_run else _ph_rescue_files(settings, destination, well)
+    reads = {} if dry_run else _ph_rescue_reads(settings, destination, plate, well, files)
     options = None if dry_run else _ph_measure_options(settings)
     flat_folder = (_ph_flat_folder(settings, destination)
                    if not dry_run and _ph_flatfield_mode(settings) == "exact"
@@ -18068,7 +18861,7 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                     settings, options, site=target, files=files.get(target),
                     channels=_ph_channels(settings), mask_path=path,
                     cell_path=path + ".parquet", store_source=store,
-                    flat_folder=flat_folder)
+                    flat_folder=flat_folder, secondary=reads.get(target))
         if tasks:
             for target, table in _ph_measure_rescues(tasks, settings,
                                                      options, workers).items():

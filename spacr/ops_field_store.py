@@ -553,20 +553,16 @@ def _ph_frame_stack(frame: np.ndarray, entry: Mapping[str, Any], channels: Seque
 
     The pure part of ``_ph_stored_field`` (item 1077): ``frame`` is the
     channels of ``entry['source_channels']`` with z maximum-projected,
-    ``(C, Y, X)`` (an unprojected ``(C, Z, Y, X)`` is projected here); the
-    channels of the second acquisition are moved by their shift. Equal,
+    ``(C, Y, X)`` (an unprojected ``(C, Z, Y, X)`` is projected here); each
+    channel is moved by the transform of the file it was read from
+    (``secondary``, the read spec of ``_ph_field_reads``; item 1212). Equal,
     value for value, to the stack ``_ph_read_field`` reads from tiles.
     """
     from .ops_engine import _ph_projected
 
     stored = [str(c) for c in entry.get("source_channels") or ()]
-    moved: set = set()
-    shift = (0, 0)
-    if secondary and secondary.get("channels"):
-        moved = {str(c).upper() for c in secondary["channels"]}
-        shift = (int(secondary.get("dy") or 0), int(secondary.get("dx") or 0))
     planes = [frame[stored.index(c)] for c in channels]
-    return _ph_projected(planes, list(channels), moved, shift)
+    return _ph_projected(planes, list(channels), secondary)
 
 
 def migrate_masks_to_field(destination: str, plate: str, wells: Optional[Sequence[str]] = None,

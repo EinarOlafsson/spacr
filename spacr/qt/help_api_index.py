@@ -16802,6 +16802,8 @@ SETTING_CONSUMERS = {
     'ops_ph_secondary_fallback': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_ph_secondary_min_ncc': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_ph_secondary_registration': (('spacr.ops_settings', 'ops_defaults'),),
+    'ops_ph_secondary_warp': (('spacr.ops_settings', 'ops_defaults'),),
+    'ops_ph_secondary_warp_order': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_ph_secondary_window': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_ph_segment_flatfield': (('spacr.ops_settings', 'ops_defaults'),),
     'ops_ph_segment_overlap': (('spacr.ops_settings', 'ops_defaults'),),

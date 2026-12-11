@@ -5132,7 +5132,7 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
                 reason = "random"
             if reason is not None:
                 chosen.setdefault(site, {})[label] = (reason, object_id)
-        secondary = oe._ph_secondary_by_site(db, plate, well, settings)
+        secondary = oe._ph_field_reads(db, plate, well, settings, files)
         mask_paths = oe._ph_mask_paths(destination, plate, well, settings)
         if phenotype_index is None:
             from .image_store import _merged_store_path

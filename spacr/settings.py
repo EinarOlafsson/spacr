@@ -2697,7 +2697,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1164
+SETTINGS_SCHEMA_VERSION = 1166
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2803,6 +2803,7 @@ DEFAULT_CHANGES = {
     1162: {'ops_feature_qc_relative_mad': False},
     1163: {'ops_crop_size': 96, 'crop_margin_px': None, 'ops_crop_masks': False},
     1164: {'ops_ph_secondary_accept': 'running_median'},
+    1166: {'ops_ph_secondary_warp': 'translation'},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3214,6 +3215,13 @@ def _fold_older_defaults(settings, version, known=None):
     ``'ncc'``), and every other field takes the shift of a per-well affine
     model. Files stamped before keep ``'running_median'``, the 12 px rule
     against the median of the earlier fields.
+
+    Version 1166 is item 1212: a phenotype file's transform in
+    ``ops_phenotype_registration`` is applied with its linear part
+    (``ops_ph_secondary_warp`` ``'affine'``, interpolation order
+    ``ops_ph_secondary_warp_order``, default 1) after the file's flat-field
+    correction in its own frame. Files stamped before keep
+    ``'translation'``: the translation only, rounded to whole pixels.
 
     Version 1163 is the release rule for saved crops (2026-12-10, "save
     the bbox, not bbox and padding"): an OPS crop (``ph_crops``, ``spacr
@@ -10122,7 +10130,8 @@ ALPHA_FEATURES = {
                      'ops_max_files_per_folder', 'ops_ph_secondary_channels',
                      'ops_ph_secondary_registration', 'ops_ph_secondary_window',
                      'ops_ph_secondary_fallback', 'ops_ph_secondary_accept',
-                     'ops_ph_secondary_min_ncc', 'ops_ph_measure_gpu',
+                     'ops_ph_secondary_min_ncc', 'ops_ph_secondary_warp',
+                     'ops_ph_secondary_warp_order', 'ops_ph_measure_gpu',
                      'ops_crop_flat_mean_one'),
     },
     872: {

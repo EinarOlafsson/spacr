@@ -258,6 +258,8 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_secondary_fallback": 'well_median',
     "ops_ph_secondary_accept": 'ncc',
     "ops_ph_secondary_min_ncc": 0.8,
+    "ops_ph_secondary_warp": 'affine',
+    "ops_ph_secondary_warp_order": 1,
     "ops_ph_measure_gpu": False,
     "ops_cross_field_ownership": True,
     "ops_cross_field_metric": 'centroid',
@@ -996,6 +998,8 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ph_secondary_fallback": str,
     "ops_ph_secondary_accept": str,
     "ops_ph_secondary_min_ncc": float,
+    "ops_ph_secondary_warp": str,
+    "ops_ph_secondary_warp_order": int,
     "ops_ph_measure_gpu": bool,
     "ops_cross_field_ownership": bool,
     "ops_cross_field_metric": str,
@@ -1697,6 +1701,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_ph_secondary_channels", "ops_ph_secondary_registration",
         "ops_ph_secondary_window", "ops_ph_secondary_fallback",
         "ops_ph_secondary_accept", "ops_ph_secondary_min_ncc",
+        "ops_ph_secondary_warp", "ops_ph_secondary_warp_order",
     ],
     "Feature families": [
         "ops_ph_texture", "ops_ph_zernike", "ops_ph_funk_features",
@@ -4184,6 +4189,19 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "kept under ops_ph_secondary_accept 'ncc'. On Funk plate B correct "
         "shifts give 0.96 to 0.99 and wrong ones 0.23 or less. Default 0.8. "
         "Alpha.",
+    "ops_ph_secondary_warp":
+        "(str) - How a phenotype file's transform in ops_phenotype_registration "
+        "is applied when its channels are read. 'affine' resamples the file "
+        "with the stored translation and linear part (rotation and scale "
+        "across the field), at ops_ph_secondary_warp_order, after its "
+        "flat-field correction in its own frame; output pixels that sample "
+        "outside the file are 0 and lower the per-cell secondary_coverage. "
+        "'translation' applies the translation only, rounded to whole pixels, "
+        "as stamps before schema 1166 do. Stored images are not changed. "
+        "Default 'affine'. Item 1212. Alpha.",
+    "ops_ph_secondary_warp_order":
+        "(int) - Interpolation order of ops_ph_secondary_warp 'affine': 1 "
+        "bilinear, 0 nearest pixel. Default 1. Item 1212. Alpha.",
     "ops_ph_measure_gpu":
         "(bool) - Measure the intensity and texture features on the CUDA "
         "card. It is faster; the values agree with the CPU measurement to "

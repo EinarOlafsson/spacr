@@ -61,6 +61,27 @@ def _affine(values: Sequence[float], ndim: int, iy: int, ix: int) -> list[list[f
     return result
 
 
+def _secondary_affine(record: Mapping[str, Any], linear: Sequence[float],
+                      shift: Sequence[float]) -> list[float]:
+    """The secondary-to-field affine of an item 1212 warp, ``(a11, a12, a21, a22, ty, tx)``.
+
+    The warp samples the secondary file at ``M @ (i - c0) + c0 - (dy, dx)``
+    for field pixel ``i`` (:func:`spacr.ops_engine._ph_apply_transform`),
+    ``c0`` the centre index of a ``field_height`` x ``field_width`` field;
+    the inverse maps a secondary pixel ``s`` to ``M^-1 @ (s - c0 + (dy, dx)) + c0``.
+    """
+    height = _number(record.get("field_height"), "field_height")
+    width = _number(record.get("field_width"), "field_width")
+    m11, m12, m21, m22 = linear
+    determinant = m11 * m22 - m12 * m21
+    inverse = _number(1.0 / determinant if determinant else math.nan,
+                      "secondary_m11, secondary_m12, secondary_m21, secondary_m22")
+    i11, i12, i21, i22 = m22 * inverse, -m12 * inverse, -m21 * inverse, m11 * inverse
+    cy, cx = (height - 1) / 2.0, (width - 1) / 2.0
+    vy, vx = shift[0] - cy, shift[1] - cx
+    return [i11, i12, i21, i22, i11 * vy + i12 * vx + cy, i21 * vy + i22 * vx + cx]
+
+
 def registration_metadata(record: Mapping[str, Any], *,
                           axes: Sequence[str] = ("c", "y", "x"),
                           ngff_version: str = "0.6") -> dict[str, list[dict[str, Any]]]:
@@ -74,7 +95,11 @@ def registration_metadata(record: Mapping[str, Any], *,
     translation. OPS selects the refined placement only when ``refined == 1``;
     otherwise the stored seed is used, even when diagnostic refined values exist.
     Secondary shifts map the moving secondary frame to the primary field;
-    applied shifts are used, rather than the diagnostic raw estimates.
+    applied shifts are used, rather than the diagnostic raw estimates. With
+    ``secondary_m11`` .. ``secondary_m22`` other than the identity (the
+    linear part of an item 1212 warp) the ``secondary`` system is an
+    ``affine`` about the field centre (``field_height``, ``field_width``)
+    in place of the ``translation``.
 
     Each tile-affine fit maps this field to a well frame estimated from one
     SBS tile. Its distinct ``tile_global_<site>`` system identifies that fit;
@@ -155,7 +180,14 @@ def registration_metadata(record: Mapping[str, Any], *,
         transforms.append({"type": "sequence", "input": physical,
                            "output": {"name": "sbs"}, "transformations": steps})
     secondary = _values(record, ("secondary_dy", "secondary_dx"))
-    if secondary is not None:
+    linear = _values(record, ("secondary_m11", "secondary_m12", "secondary_m21", "secondary_m22"))
+    if secondary is not None and linear is not None and linear != [1.0, 0.0, 0.0, 1.0]:
+        systems.append({"name": "secondary", "axes": axis_metadata})
+        transforms.append({"type": "affine", "input": {"name": "secondary"},
+                           "output": physical,
+                           "affine": _affine(_secondary_affine(record, linear, secondary),
+                                             ndim, iy, ix)})
+    elif secondary is not None:
         systems.append({"name": "secondary", "axes": axis_metadata})
         transforms.append({"type": "translation", "input": {"name": "secondary"},
                            "output": physical,
