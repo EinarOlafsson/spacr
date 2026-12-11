@@ -152,7 +152,7 @@ Values:
   until the user activates **Animation** in that tooltip's footer; see
   :func:`get_setting_animations_enabled`.
 * ``language``: one of the bundled language codes from
-  :mod:`spacr.qt.i18n`; defaults to English and falls back safely when a
+  :mod:`spacr.qt.i18n`; defaults to English and falls back to English when a
   persisted value is invalid.
 """
 from __future__ import annotations
@@ -767,7 +767,7 @@ def enable_safe_mode() -> None:
 
 
 def in_safe_mode() -> bool:
-    """Whether this process is running in safe mode.
+    """Whether this process is running in ``safe mode`` (reduced start-up).
 
     :returns: ``True`` after :func:`enable_safe_mode`.
     """
@@ -2287,10 +2287,10 @@ def apply_night_theme(name: str) -> None:
     turns it off the same way. :func:`backdrop_is_switched_off` is
     therefore asked first, and when it says yes the two ambient keys are
     left exactly as they are. The theme still changes the colours and the
-    sound set; it just does not start anything moving. What that costs is
+    sound set; it does not start anything moving. What that costs is
     small and worth saying: a user who later switches the backdrop on
     gets the animation they had before, not the one this theme would have
-    brought, and they can pick it on the same control they just used.
+    brought, and the animation can be selected on the control that was used last.
 
     :param name: a night or data-art preset key.
     :raises KeyError: if ``name`` is unknown.
@@ -2445,7 +2445,7 @@ def get_ambient_enabled() -> bool:
     stopped by :func:`apply_ambient_preferences`, so the toggle takes
     effect the moment Preferences is saved rather than at the next launch.
 
-    **Two keys answer this one question, and both are honoured.** The
+    Two keys answer this one question, and both are honoured. The
     Animation preference gained a ``None`` entry (see
     :data:`spacr.qt.widgets.ambient.NO_ANIMATION`), and "no animation" has
     to mean *nothing is constructed* rather than "an engine that paints an
@@ -2552,7 +2552,7 @@ def get_ambient_animation() -> str:
     """Which animation the user chose, or :data:`NO_ANIMATION` for none.
 
     The value the Preferences dropdown shows. Use :func:`get_ambient_theme`
-    when you are about to paint something — it never returns ``"none"``.
+    when painting — it never returns ``"none"``.
     """
     return _raw_ambient_animation()
 
@@ -4542,7 +4542,7 @@ def mode_note(mode: str) -> str:
 
     The note says what is freed, when it is freed, and whether the visual
     settings are touched. It is not the warning — :func:`mode_warning` carries
-    what *switching* to the mode costs you, and is shown on selection.
+    what *switching* to the mode costs, and is shown on selection.
 
     :param mode: One of :data:`SPACR_MODES`.
     :returns: The prose from :data:`MODE_NOTES`, or ``""`` for a mode this
@@ -5209,7 +5209,7 @@ DEFAULT_AI_ON_AT_LAUNCH = True
 
 
 def get_ai_on_by_default() -> bool:
-    """Is the assistant on when spaCR opens?
+    """Whether the assistant is on when spaCR opens.
 
     :returns: :data:`DEFAULT_AI_ON_AT_LAUNCH` unless the user has said
         otherwise. An explicit choice is always written, so an opt-out
@@ -5497,27 +5497,27 @@ def _set_settings_view_default(view: str) -> bool:
 
 
 def get_easy_mode() -> bool:
-    """Whether the content-guided Easy mode Home is enabled (default: ``True``)."""
+    """Whether the content-guided ``Easy`` mode Home is enabled (default: ``True``)."""
     return _as_bool(_settings().value(_KEY_EASY_MODE, True), True)
 
 
 def set_easy_mode(on: bool) -> None:
-    """Persist Easy mode independently of AI and ordinary dock preferences.
+    """Persist ``Easy`` mode independently of AI and ordinary dock preferences.
 
-    :param on: true to enable Easy mode, false to keep the ordinary Home.
+    :param on: true to enable ``Easy`` mode, false to keep the ordinary Home.
     """
     _settings().setValue(_KEY_EASY_MODE, bool(on))
 
 
 def get_easy_mode_dock() -> bool:
-    """Whether the app dock stays visible in Easy mode (default: ``False``)."""
+    """Whether the app dock stays visible in ``Easy`` mode (default: ``False``)."""
     return _as_bool(_settings().value(_KEY_EASY_MODE_DOCK, False), False)
 
 
 def set_easy_mode_dock(on: bool) -> None:
-    """Persist the dock choice for Easy mode without changing its normal setting.
+    """Persist the dock choice for ``Easy`` mode without changing its normal setting.
 
-    :param on: true to show the dock while Easy mode is enabled, false to hide it.
+    :param on: true to show the dock while ``Easy`` mode is enabled, false to hide it.
     """
     _settings().setValue(_KEY_EASY_MODE_DOCK, bool(on))
 
@@ -5988,7 +5988,7 @@ def image_display_primaries() -> str:
 
 
 def color_blind_categorical_palette() -> list:
-    """Return a list of hex colours safe for the active CB mode.
+    """Return a list of hex colours distinguishable under the active CB mode.
 
     Uses the Okabe-Ito categorical palette whenever colour-blind mode is
     enabled.
@@ -6729,10 +6729,9 @@ class _NotificationsPage:
         values = _get_run_notifications()
 
         help_label = QLabel(tr(
-            "spaCR can tell you when a long run finishes or fails: on this "
+            "spaCR announces when a long run finishes or fails: on this "
             "computer's desktop, by email, in Slack or Microsoft Teams, "
-            "through ntfy or a webhook. Nothing is sent until you switch "
-            "it on here. Passwords and addresses "
+            "through ntfy or a webhook. Nothing is sent until it is switched on here. Passwords and addresses "
             "that work like passwords are kept in the system keyring."))
         help_label.setWordWrap(True)
         help_label.setObjectName("NotifyTabHelp")
@@ -6744,15 +6743,13 @@ class _NotificationsPage:
             "Announce every run that finishes or fails, by the ways switched "
             "on below, with its name, duration, outcome, a short QC summary "
             "and where its output is. Runs from the app and from the command "
-            "line are both announced. A run you cancel is not. Default off.")
+            "line are both announced. A cancelled run is not. Default off.")
         form.addRow(tr("Notify me"), self.enabled)
 
         self.dashboard = Toggle()
         self.dashboard.setObjectName("DashboardEnabled")
         self.dashboard.setToolTip(tr(
-            "While a Job queue run goes on, serve a page with its progress, "
-            "console and figures that you can open on your phone or another "
-            "computer on this network, and use to stop, pause or add jobs. "
+            "While a Job queue run goes on, serve a page with its progress, console and figures, openable on a phone or another computer on this network, with controls to stop, pause or add jobs. "
             "It asks for a name and password shown in the spaCR console, "
             "uses an encrypted connection, and is deleted 24 hours after the "
             "run ends. Default off."))
@@ -6763,8 +6760,7 @@ class _NotificationsPage:
         self.dashboard_remote.setToolTip(tr(
             "Also make the run dashboard reachable from the internet through "
             "a secure tunnel (Tailscale or cloudflared must be installed). "
-            "Anyone with the address, name and password can stop your jobs "
-            "and start new ones, so keep the password to yourself. Default "
+            "Anyone with the address, name and password can stop jobs and start new ones, so the password must be kept private. Default "
             "off."))
         form.addRow(tr("Allow access from outside this network"),
                     self.dashboard_remote)
@@ -6791,8 +6787,7 @@ class _NotificationsPage:
         self.min_minutes.setRange(0, 1440)
         self.min_minutes.setSuffix(tr(" min"))
         self.min_minutes.setToolTip(
-            "Only runs that took at least this long are announced, so a "
-            "quick run you are watching does not send anything. 0 announces "
+            "Only runs that took at least this long are announced, so a quick run watched live sends nothing. 0 announces "
             "every run. Default 5 min.")
         form.addRow(tr("Runs longer than"), self.min_minutes)
 
@@ -6807,9 +6802,7 @@ class _NotificationsPage:
         self.email = Toggle()
         self.email.setObjectName("NotifyEmail")
         self.email.setToolTip(
-            "Send an email through the SMTP server below. Your institution's "
-            "or mail provider's server works; many need an app password "
-            "rather than your usual one. Default off.")
+            "Send an email through the SMTP server below. The server of an institution or mail provider is accepted; many require an app password instead of the account password. Default off.")
         form.addRow(tr("Email"), self.email)
 
         def line(tip, placeholder="", secret=False):
@@ -6843,8 +6836,7 @@ class _NotificationsPage:
         self.smtp_security.addItem(tr("None"), "none")
         self.smtp_security.setToolTip(
             "How the connection to the mail server is encrypted. None sends "
-            "the password in the clear and is only for a server on your own "
-            "network. Default STARTTLS.")
+            "the password in the clear and is only for a server on the same network. Default STARTTLS.")
         form.addRow(tr("Encryption"), self.smtp_security)
 
         self.smtp_user = line(
@@ -7116,8 +7108,7 @@ class _NotificationsPage:
             return None
         message = {
             "title": tr("spaCR test notification"),
-            "body": tr("If you can read this, spaCR can tell you when a run "
-                       "finishes or fails."),
+            "body": tr("This notification confirms that spaCR announces when a run finishes or fails."),
             "failed": False,
         }
         self.send_test.setEnabled(False)
@@ -7282,9 +7273,8 @@ class _StoragePage:
         help_label = QLabel(tr(
             "spaCR keeps logs and a folder per run in its home folder. "
             "Pruning deletes the oldest of them once a folder is over its "
-            "size cap, and never anything newer than the age you keep, the "
-            "run in progress or a log that is open. You see the list before "
-            "anything is deleted."))
+            "size cap, and never anything newer than the age set under Keep, the "
+            "run in progress or a log that is open. The list is shown before anything is deleted."))
         help_label.setWordWrap(True)
         help_label.setObjectName("StorageHelp")
         form.addRow(help_label)
@@ -7317,7 +7307,7 @@ class _StoragePage:
                 "Keep: nothing modified within this many days is deleted. "
                 "Cap: older entries are deleted, oldest first, only while "
                 "the folder is bigger than this; no cap deletes every older "
-                "entry. Pruning runs only when you press Prune now."))
+                "entry. Pruning runs only when Prune now is pressed."))
             self.spins[kind] = (keep, cap)
             form.addRow(tr(label), row)
 
@@ -7505,7 +7495,7 @@ class _StoragePage:
         title = tr("Clear cache")
         if self._refuse_while_busy(title):
             return
-        text = tr("Delete everything inside {folder}? The folder stays. "
+        text = tr("Everything inside {folder} is deleted. The folder itself stays. "
                   "Other programs that share this cache download their "
                   "files again too.").format(folder=row["path"])
         if not _confirm_storage_action(title, text, self._dialog):
@@ -7541,8 +7531,7 @@ class _StoragePage:
         if not folder:
             return
         target = str(Path(folder) / f"spacr-{row['key']}")
-        text = tr("Move {source} to {target}? spaCR uses the new folder "
-                  "from now on; a program already holding the old path "
+        text = tr("Move {source} to {target}. spaCR uses the new folder from now on; a program already holding the old path "
                   "picks it up after a restart.").format(
                       source=row["path"], target=target)
         if not _confirm_storage_action(title, text, self._dialog):
@@ -7915,8 +7904,7 @@ class _PluginCataloguePage:
         help_label = QLabel(tr(
             "Browse a catalogue of community plugins and assay recipes. A "
             "plugin is installed into its own folder with the libraries it "
-            "needs, so it never replaces a package spaCR uses; a recipe is "
-            "saved as a settings file you can load into its module."))
+            "needs, so it never replaces a package spaCR uses; a recipe is saved as a settings file that loads into its module."))
         help_label.setWordWrap(True)
         help_label.setObjectName("PluginCatalogueHelp")
         form.addRow(help_label)
@@ -8255,7 +8243,7 @@ def _install_run_notifier(app=None):
 
 
 def color_blind_continuous_cmap() -> str:
-    """Return a matplotlib colormap name safe for the active CB mode.
+    """Return a matplotlib colormap name distinguishable under the active CB mode.
 
     * Off → the current default (``"viridis"`` is already CB-safe but
       keeping the app's default until the user asks otherwise).
@@ -8767,19 +8755,19 @@ PREFERENCE_TIPS = {
     "Tooltip delay": "Seconds the pointer rests on a control before its tooltip appears. 0 shows tooltips at once. Default 2.0 s.",
     "Page opacity": "Page opacity relative to the animated background.",
     "Animation detail": "Backdrop rendering detail. Reduce this value if animation affects interface performance.",
-    "Animation colours": "Choose the primary and accent colours for the Custom colours palette. Changes apply when you save Preferences.",
-    "Animation background": "Choose a background for every animation, independent of its palette. It follows the active page theme until chosen; its brightness stays on the active Dark or Light side. Changes apply when you save Preferences.",
+    "Animation colours": "Choose the primary and accent colours for the Custom colours palette. Changes apply when Preferences is saved.",
+    "Animation background": "Choose a background for every animation, independent of its palette. It follows the active page theme until chosen; its brightness stays on the active Dark or Light side. Changes apply when Preferences is saved.",
     "Mouse gravity radius": "How far mouse gravity reaches, as a percentage of the shorter screen edge. Zero disables mouse influence. Applies to backgrounds that respond to the mouse.",
     "Animation GPU": "Where animations are drawn. Off draws on the CPU. Automatic uses the GPU only for dense, high-resolution frames, where it measured faster. On uses the GPU whenever the theme has a GPU renderer. Unsupported graphics or a failed GPU start always fall back to the CPU.",
     "Field ripples": "Ripples from clicks, opening or closing containers, and window snapping. Independent of mouse gravity.",
-    "Pattern": "Which fractal spaceout draws. Orbit fold is an orbit-fold map antialiased across four frames; fold-inversion cascade is a Kaliset-like fold and sphere inversion coloured by three orbit traps, travelling through two overlapping scale windows so it never resets. The cascade takes four samples of one instant per pixel, so it costs about four times as much and runs at a lower frame rate by design. Space is forward flight through a dark star field with six parallax layers and three object slots that pass by -- mostly stars, occasionally a lit planet or a bright sun. It is mostly empty sky, so it is the cheapest option and the one that competes least with what you are reading. Mandelbrot is a continuous deep zoom into one point on the set's boundary, rendered by perturbation around a high-precision reference orbit -- which is what lets it keep descending past the depth a float can address, hundreds of decades in, still finding structure. GPU only: it needs a texture of the reference orbit.",
+    "Pattern": "Which fractal spaceout draws. Orbit fold is an orbit-fold map antialiased across four frames; fold-inversion cascade is a Kaliset-like fold and sphere inversion coloured by three orbit traps, travelling through two overlapping scale windows so it never resets. The cascade takes four samples of one instant per pixel, so it costs about four times as much and runs at a lower frame rate by design. Space is forward flight through a dark star field with six parallax layers and three object slots that pass by -- mostly stars, occasionally a lit planet or a bright sun. It is mostly empty sky, so it is the cheapest option and the one that competes least with the text being read. Mandelbrot is a continuous deep zoom into one point on the set's boundary, rendered by perturbation around a high-precision reference orbit -- which is what lets it keep descending past the depth a float can address, hundreds of decades in, still finding structure. GPU only: it needs a texture of the reference orbit.",
     "Backend": "Which renderer draws the fractal. GPU is a shader and is far cheaper; it needs vispy and a real display, and falls back to the CPU renderer when either is missing. Automatic picks the GPU when it can and says below which one this machine will get.",
     "Quality": "How much detail the fractal is asked for. Balanced costs less per frame; high adds an iteration to the fractal and raises the internal resolution. Automatic chooses from the number of cores on the CPU renderer and uses balanced on the GPU.",
     "Scale": "A resource multiplier for the CPU renderer's internal resolution, applied before it adapts. Below 1.0 draws fewer pixels and scales them up; above 1.0 draws more. It does not change what the fractal looks like, only how finely it is sampled. The GPU renderer ignores it.",
     "Speed": "How fast the view travels inward. It scales the depth the fractal is sampled at, so a higher number moves through the structure sooner; it does not change the frame rate or the cost of a frame.",
     "Dream": "How much the pattern warps, drifts and shears as it travels. 0.0 is a still camera moving straight in; 1.5 is the default, and higher values exaggerate the motion without a fixed ceiling. It costs nothing extra to raise.",
-    "Variable speed": "Vary the travel speed over time instead of holding one value. It modulates the speed above rather than replacing it, so the number you set is still the middle of the range.",
-    "Interface font": "The weight the interface is drawn in. spaCR ships Open Sans and uses it everywhere, so the application looks the same whatever fonts the machine has. Light is thinner and suits a large high-resolution display; Regular is easier to read on a small or low-resolution one. Bold stays available to anything that asks for emphasis.",
+    "Variable speed": "Vary the travel speed over time instead of holding one value. It modulates the speed above rather than replacing it, so the configured number remains the middle of the range.",
+    "Interface font": "The weight the interface is drawn in. spaCR ships Open Sans and uses it everywhere, so the application looks the same whatever fonts the machine has. Light is thinner and suits a large high-resolution display; Regular is more legible on a small or low-resolution one. Bold stays available to anything that asks for emphasis.",
     "Animation speed": "Background-animation speed.",
     "Animation size": "Size of background shapes.",
     "Animation density": "Number of background shapes.",
@@ -8789,7 +8777,7 @@ PREFERENCE_TIPS = {
     "Settings animation size": "Element size in the settings-window animation, independent of the main background.",
     "Settings animation detail": "Rendering detail in the settings-window animation, independent of the main background.",
     "Settings animation density": "Number of elements in the settings-window animation, independent of the main background.",
-    "Settings backdrop darkness": "Opacity of the settings card over its animation. Higher values cover more of the backdrop so text is easier to read. Combined with Page opacity.",
+    "Settings backdrop darkness": "Opacity of the settings card over its animation. Higher values cover more of the backdrop so text is more legible. Combined with Page opacity.",
     "Rim length": "Fraction of a card border covered by the moving highlight.",
     "Rim chase": "Responsiveness of the border highlight to pointer movement.",
     "Rim cycle": "Duration of one border-highlight cycle.",
@@ -9991,9 +9979,7 @@ class PreferencesDialog:
         _debug_file_toggle = log_level_toggles[logging.DEBUG][0]
         _debug_file_toggle.setToolTip(tr(
             "While verbose logging is on (Modules tab), DEBUG is always "
-            "written to the log files, so this switch stays on. Turn "
-            "verbose logging off to set it yourself; your previous choice "
-            "is then restored."))
+            "written to the log files, so this switch stays on. Turn verbose logging off to set it manually; the previous choice is then restored."))
         _chosen_debug = [logging.DEBUG in _chosen_log_file_levels()]
 
         def _remember_the_debug_choice(checked) -> None:
@@ -10014,8 +10000,7 @@ class PreferencesDialog:
                 break
         language_combo.setToolTip(
             "Choose the language used by spaCR navigation, Preferences, "
-            "common actions and settings terminology. Untranslated "
-            "scientific terms safely remain in English."
+            "common actions and settings terminology. Untranslated scientific terms remain in English."
         )
         form.addRow(tr("Language"), language_combo)
 
@@ -10373,8 +10358,7 @@ class PreferencesDialog:
         click_ripples_check.setAccessibleName(tr("Click ripples"))
         click_ripples_check.setChecked(_field_click_ripples())
         click_ripples_check.setToolTip(tr(
-            "A mouse click on the background sends a ripple from where you "
-            "clicked. A click that opens or closes a container sends only "
+            "A mouse click on the background sends a ripple from the clicked position. A click that opens or closes a container sends only "
             "that container's ripple."))
         animation.addRow(tr("Click ripples"), click_ripples_check)
 
@@ -10511,9 +10495,7 @@ class PreferencesDialog:
         tooltips_bottom_check.setObjectName("TooltipsBottom")
         tooltips_bottom_check.setToolTip(
             "The same explanation appears along the bottom of the window, "
-            "where a category's help already appears. It holds the LAST "
-            "setting you hovered for ten seconds, so you can move the "
-            "pointer down to its API link and press it."
+            "where a category's help already appears. It holds the LAST setting hovered for ten seconds, so the pointer can be moved down to its API link."
         )
         tooltips_bottom_check.setChecked(get_tooltips_bottom_enabled())
         appearance.addRow(tr("Tooltips bottom"), tooltips_bottom_check)
@@ -10859,9 +10841,7 @@ class PreferencesDialog:
         popup_backdrop_combo.setCurrentIndex(index if index >= 0 else 0)
         popup_backdrop_combo.setToolTip(
             "Which animation drifts behind a settings window. Separate from "
-            "the module screens' own backdrop above: what belongs behind a "
-            "screen of figures is not necessarily what belongs behind a form "
-            "you are reading. None keeps the card and the rim and drops only "
+            "the module screens' own backdrop above: the backdrop suited to a screen of figures is not necessarily the one suited to a form. None keeps the card and the rim and drops only "
             "the movement.")
         animation.addRow(tr("Settings backdrop"), popup_backdrop_combo)
         popup_motion = _popup_backdrop_motion()
@@ -10893,7 +10873,7 @@ class PreferencesDialog:
         popup_darkness_slider.setRange(0, 100)
         popup_darkness_slider.setValue(int(round(_popup_backdrop_darkness() * 100)))
         popup_darkness_slider.setToolTip(tr(
-            "Opacity of the settings card over its animation. Higher values cover more of the backdrop so text is easier to read. Combined with Page opacity."))
+            "Opacity of the settings card over its animation. Higher values cover more of the backdrop so text is more legible. Combined with Page opacity."))
         popup_darkness_value = QLabel()
         popup_darkness_slider.valueChanged.connect(
             lambda value: popup_darkness_value.setText(f"{value}%"))
@@ -10925,8 +10905,7 @@ class PreferencesDialog:
         verbose_check = Toggle(tr("Enable verbose logging"))
         verbose_check.setToolTip(tr(
             "Adds spaCR's DEBUG messages to the log files in ~/.spacr/logs. "
-            "It also lets cellpose report which model it loaded, and it "
-            "records which buttons you pressed. These records show the "
+            "It also lets cellpose report which model it loaded, and it records which buttons were pressed. These records show the "
             "steps that led to a problem in a bug report.\n\n"
             "Starting spaCR and opening its screens took no longer with "
             "this on. This was measured on one "
@@ -10935,8 +10914,7 @@ class PreferencesDialog:
             "about 4 seconds after a cold start both ways. "
             "The slowest module opened in "
             "about 7 seconds both ways. Pipeline runs were not timed.\n\n"
-            "The Console still shows only the levels you switch on for it "
-            "on the Logging tab. This switch "
+            "The Console still shows only the levels switched on for it on the Logging tab. This switch "
             "does not trace every function call. "
             "That tracer is a separate tool for developers, and nothing "
             "here turns it on."
@@ -11050,10 +11028,9 @@ class PreferencesDialog:
         db_edit_check = Toggle(tr("Allow editing in the Database Browser"))
         db_edit_check.setToolTip(
             "Off by default. The Database Browser opens measurements.db "
-            "read-only (mode=ro). With this on you can still only edit "
-            "after arming 'Edit mode' for a database you chose yourself, "
+            "read-only (mode=ro). With this on, editing is possible only after arming 'Edit mode' for a database chosen explicitly, "
             "and every change is one UPDATE scoped to one row. There is "
-            "no undo — spaCR writes straight into your measurements file."
+            "no undo — spaCR writes directly into the measurements file."
         )
         db_edit_check.setChecked(get_db_browser_editable())
         modules.addRow(tr("Database Browser"), db_edit_check)
@@ -11069,7 +11046,7 @@ class PreferencesDialog:
         ai_provider_box.setToolTip(tr(
             "Which assistant the AI switch routes through. spaCR AI (free) "
             "needs no account and answers within a daily allowance; Claude, "
-            "GPT (Codex) and Gemini use your own CLI login. A switch takes "
+            "GPT (Codex) and Gemini use the CLI login of the user. A switch takes "
             "effect at once."))
         ai_provider_layout = QVBoxLayout(ai_provider_box)
         ai_provider_layout.setContentsMargins(0, 0, 0, 0)
@@ -11141,7 +11118,7 @@ class PreferencesDialog:
         ai_providers_btn = QPushButton(tr("Providers…"))
         ai_providers_btn.setObjectName("AiProvidersButton")
         ai_providers_btn.setToolTip(tr(
-            "Install a vendor CLI, or sign in to one you have."
+            "Install a vendor CLI, or sign in to an installed one."
         ))
 
         def _open_providers():
@@ -11173,7 +11150,7 @@ class PreferencesDialog:
             "issue on EinarOlafsson/spacr through spaCR's relay, with no "
             "GitHub account. \"Faults\" are unexpected errors in spaCR, not "
             "settings the user can fix. Code context adds the line of spaCR's "
-            "own code at each step, never yours. Logs, settings, file names "
+            "own code at each step, never the code of the user. Logs, settings, file names "
             "and paths are never sent. Default: summarize and send all "
             "errors. With None selected as the provider, sending modes can still "
             "file GitHub reports, but no AI is contacted and no AI answer "
@@ -11379,7 +11356,7 @@ class PreferencesDialog:
         dynamic_check = QCheckBox()
         dynamic_check.setChecked(get_figure_dynamic())
         dynamic_check.setToolTip(
-            "When you go back past the number above and select a figure, "
+            "When a figure is selected after going back past the number above, "
             "load its PDF page if one exists, so an old figure stays sharp "
             "at any zoom instead of being an enlarged screen raster. It "
             "cannot make an old figure editable again — a PDF page has no "
@@ -11440,8 +11417,7 @@ class PreferencesDialog:
         dynamic_animation_check.setToolTip(tr(
             "While a CPU-heavy job such as Measure runs, the animation pauses. "
             "While a GPU job such as mask generation runs, animations stop "
-            "using the GPU. Your saved animation settings return when the "
-            "jobs end. Off keeps animations running unchanged."))
+            "using the GPU. The saved animation settings return when the jobs end. Off keeps animations running unchanged."))
 
         mode_note_label = QLabel()
         mode_note_label.setObjectName("PerformanceLevelNote")
@@ -11512,8 +11488,7 @@ class PreferencesDialog:
         idle_spin.setToolTip(tr(
             "How long something spaCR is holding — a merged frame, a loaded "
             "image, a model's weights — may sit unused before it is "
-            "dropped. Zero drops it as soon as nothing needs it, which "
-            "costs time when you go back to it.\n\n"
+            "dropped. Zero drops it as soon as nothing needs it, which costs time when it is needed again.\n\n"
             "This does NOT unload a library: a Python C extension cannot be "
             "unloaded, and nothing here pretends otherwise. What it "
             "governs is what spaCR chose to keep.\n\n"
@@ -11976,7 +11951,7 @@ class PreferencesDialog:
             "What a finished run records about the workspace around it — the "
             "databases attached, the montage, and the view built on every "
             "figure.\n\n"
-            "Where its files are: the paths, sizes and checksums, so a "
+            "Where its files are: the paths and sizes, so a "
             "restore can say a database moved instead of failing obscurely. "
             "Kilobytes.\n\n"
             "Copies of its files: the databases and tables as well, up to the "
@@ -12020,8 +11995,7 @@ class PreferencesDialog:
         quit_button = QPushButton(tr("Quit spaCR…"))
         quit_button.setObjectName("QuitSpacrButton")
         quit_button.setToolTip(tr(
-            "Stop spaCR. You are asked whether to let running work finish "
-            "the step it is on, or to stop immediately. Immediately leaves "
+            "Stop spaCR. A dialog asks whether running work finishes the step it is on or stops immediately. Immediately leaves "
             "anything being written half-written."))
         from .shutdown import style_as_danger
         style_as_danger(quit_button)
@@ -12161,7 +12135,7 @@ class PreferencesDialog:
         reset_button.setObjectName("PreferencesReset")
         reset_button.setToolTip(tr(
             "Put every preference back to the value a fresh install has. "
-            "Nothing is written until you press Apply or Save."))
+            "Nothing is written until Apply or Save is pressed."))
         outer.addWidget(buttons)
 
         def _select(combo, value) -> None:
@@ -12175,8 +12149,7 @@ class PreferencesDialog:
         accessibility_category, accessibility = _category(
             "Accessibility", "PreferencesTabAccessibility")
         accessibility_help = QLabel(tr(
-            "Settings that make spaCR easier to see, read and use from the "
-            "keyboard. Screen readers announce every control by name."))
+            "Settings that improve visibility, legibility and keyboard operation of spaCR. Screen readers announce every control by name."))
         accessibility_help.setObjectName("AccessibilityHelp")
         accessibility_help.setWordWrap(True)
         accessibility.addRow(accessibility_help)
@@ -12186,7 +12159,7 @@ class PreferencesDialog:
         contrast_check.setAccessibleName(tr("High contrast"))
         contrast_check.setToolTip(tr(
             "Use the High contrast theme: white text and outlines on black "
-            "with a yellow accent. Clear it to go back to the theme you had. "
+            "with a yellow accent. Clearing it restores the previous theme. "
             "The Theme control under Appearance shows the same choice."))
         contrast_check.setChecked(
             theme_combo.currentData() == HIGH_CONTRAST_THEME)
@@ -12228,8 +12201,7 @@ class PreferencesDialog:
         reduce_motion_check.setAccessibleName(tr("Reduce motion"))
         reduce_motion_check.setToolTip(tr(
             "Hold every animated backdrop still and turn off ripples, click "
-            "ripples, popup waves and mouse gravity. Clear it to get your "
-            "previous motion settings back."))
+            "ripples, popup waves and mouse gravity. Clearing it restores the previous motion settings."))
         reduce_motion_check.setChecked(get_reduce_motion())
         accessibility.addRow(tr("Reduce motion"), reduce_motion_check)
         motion_before = [_reduce_motion_previous()]
@@ -12286,7 +12258,7 @@ class PreferencesDialog:
         focus_check.setAccessibleName(tr("Stronger focus outlines"))
         focus_check.setToolTip(tr(
             "Draw a thick outline round the control that has keyboard focus, "
-            "so you can follow Tab from control to control."))
+            "so that Tab navigation from control to control can be followed."))
         focus_check.setChecked(get_strong_focus())
         accessibility.addRow(tr("Focus outlines"), focus_check)
 
@@ -12737,11 +12709,10 @@ class PreferencesDialog:
             question.setObjectName("PreferencesKeepOrRevert")
             from .dialogs import _set_question
 
-            _set_question(question, tr("Keep these settings?"),
-                         tr("Your settings have been applied."), tr(
+            _set_question(question, tr("Keep or revert these settings"),
+                         tr("Settings have been applied."), tr(
                 "Keep these settings or revert to the previous settings. "
-                "Preferences stays open. After Revert, your edits remain "
-                "available to change or apply again."))
+                "Preferences stays open. After Revert, the edits remain available to change or apply again."))
             keep = question.addButton(tr("Keep"), QMessageBox.AcceptRole)
             revert = question.addButton(tr("Revert"), QMessageBox.RejectRole)
             question.setDefaultButton(revert)
