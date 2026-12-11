@@ -198,7 +198,8 @@ def test_spacrem_maps_to_the_1194_loader_with_its_digest(tmp_path):
 
 
 @pytest.mark.parametrize("choice, message", [
-    (dict(), "not published yet"),
+    (dict(), "trained spaCRem encoder"),
+    (dict(variant="stock"), "no stock spaCRem is published"),
     (dict(variant="trained"), "trained spaCRem encoder"),
     (dict(variant="old", weights="/w.pt"), "unknown spaCRem variant"),
     (dict(weights="/w.pt"), "SHA-256 of the spaCRem"),
@@ -642,12 +643,22 @@ def test_stock_spacrem_refuses_while_the_pins_are_unset_naming_the_upload_step(m
 
     monkeypatch.setattr(huggingface_hub, "hf_hub_download", forbidden)
     assert E.SPACREM_STOCK_REPO is None and E.SPACREM_STOCK_REVISION is None and E.SPACREM_STOCK_SHA256 is None
-    for choice in (E.EmbedderChoice("spacrem", channels=(0, 1)),
-                   E.EmbedderChoice("spacrem", variant="stock", channels=(0, 1))):
-        with pytest.raises(E.EmbedderError, match=r"not published yet.*upload_spacrem_stock\.py --push"):
-            E.embedder_spec(choice)
-        with pytest.raises(E.EmbedderError, match="SPACREM_STOCK_REPO"):
-            E.spacrem_stock_files()
+    with pytest.raises(E.EmbedderError, match=r"no stock spaCRem is published.*train_spacrem.*variant 'trained'"):
+        E.embedder_spec(E.EmbedderChoice("spacrem", variant="stock", channels=(0, 1)))
+    with pytest.raises(E.EmbedderError, match="SPACREM_STOCK_REPO|no stock spaCRem is published"):
+        E.spacrem_stock_files()
+
+
+def test_the_default_spacrem_variant_is_trained_and_stock_must_be_asked_for(tmp_path):
+    assert E.SPACREM_VARIANTS[0] == "trained"
+    with pytest.raises(E.EmbedderError, match="trained spaCRem encoder file"):
+        E.embedder_spec(E.EmbedderChoice("spacrem", channels=(0, 1)))
+    with pytest.raises(E.EmbedderError, match="no stock spaCRem is published"):
+        E.embedder_spec(E.EmbedderChoice("spacrem", variant="stock", channels=(0, 1)))
+    spec = E.embedder_spec(E.EmbedderChoice("spacrem", weights="/w/enc.pt", weights_sha256="d" * 64,
+                                            channels=(0,)))
+    assert E.weights_record(E.EmbedderChoice("spacrem", weights="/w/enc.pt", weights_sha256="d" * 64,
+                                             channels=(0,)), spec)["licence"] == "spaCR (to be decided)"
 
 
 def test_stock_spacrem_downloads_at_the_pinned_revision_and_checks_every_digest(tmp_path, monkeypatch):
@@ -663,7 +674,7 @@ def test_stock_spacrem_downloads_at_the_pinned_revision_and_checks_every_digest(
 
     monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
     _pin(monkeypatch, digests)
-    choice = E.EmbedderChoice("spacrem", channels=(0, 1, 2, 3))
+    choice = E.EmbedderChoice("spacrem", variant="stock", channels=(0, 1, 2, 3))
     spec = E.embedder_spec(choice)
     assert {(r, v) for r, _, v in asked} == {("someone/spacrem-stock", "a" * 40)}
     assert {f for _, f, _ in asked} == set(digests)
@@ -675,11 +686,11 @@ def test_stock_spacrem_downloads_at_the_pinned_revision_and_checks_every_digest(
     assert record["weights_sha256"] == digests["encoder.pt"] and record["revision"] == "a" * 40
     assert record["weights_source"] == "https://huggingface.co/someone/spacrem-stock/blob/" + "a" * 40 + "/encoder.pt"
     assert record["licence"] == E.SPACREM_STOCK_LICENCE
-    own = E.embedder_spec(E.EmbedderChoice("spacrem", channels=(0, 1, 2, 3), options={"scales": "/plate/s.json"}))
+    own = E.embedder_spec(E.EmbedderChoice("spacrem", variant="stock", channels=(0, 1, 2, 3), options={"scales": "/plate/s.json"}))
     _, own_args = emb._cve_parts(own.backbone)
     assert own_args["scales"] == "/plate/s.json" and "scales_sha256" not in own_args and "arch" in own_args
     with pytest.raises(E.EmbedderError, match="digest is pinned"):
-        E.embedder_spec(E.EmbedderChoice("spacrem", channels=(0,), weights_sha256="f" * 64))
+        E.embedder_spec(E.EmbedderChoice("spacrem", variant="stock", channels=(0,), weights_sha256="f" * 64))
 
     (folder / "scales.json").write_bytes(b"[9, 9, 9, 9, 9]")
     with pytest.raises(E.EmbedderError, match="scales.json has SHA-256 .* not the pinned"):

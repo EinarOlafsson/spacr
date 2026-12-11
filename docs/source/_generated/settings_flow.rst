@@ -14540,7 +14540,7 @@ Read by ``choice_from_settings``, ``ops_defaults``.
 embedder_variant
 ----------------
 
-(str) - Which version of the embedder: dinov3 vits16, vits16plus, vitb16, vitl16 or vithplus16 (empty is vitb16); subcell dna_protein, rybg, rbg or ybg (required); cell_dino the factory of your checkpoint, for example cell_dino_hpa_vitl16 (required); spacrem stock or trained. A larger model gives wider vectors and runs slower. Default empty. Alpha.
+(str) - Which version of the embedder: dinov3 vits16, vits16plus, vitb16, vitl16 or vithplus16 (empty is vitb16); subcell dna_protein, rybg, rbg or ybg (required); cell_dino the factory of your checkpoint, for example cell_dino_hpa_vitl16 (required); spacrem a trained encoder (a file in embedder_weights and its SHA-256; no stock spaCRem is published, so stock is refused). A larger model gives wider vectors and runs slower. Default empty. Alpha.
 
 | :py:func:`~spacr.measure.measure_crop`
 |     ``_run_embedder_step``

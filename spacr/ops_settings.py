@@ -1965,7 +1965,8 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "vitb16, vitl16 or vithplus16 (empty is vitb16); subcell dna_protein, "
         "rybg, rbg or ybg (required); cell_dino the factory of your "
         "checkpoint, for example cell_dino_hpa_vitl16 (required); spacrem "
-        "stock or trained. A larger model gives wider vectors and runs "
+        "a trained encoder (a file in embedder_weights and its SHA-256; no stock spaCRem is "
+        "published, so stock is refused). A larger model gives wider vectors and runs "
         "slower. Default empty. Alpha.",
     "embedder_weights":
         "(str) - A local weights file for the embedder. cell_dino and "

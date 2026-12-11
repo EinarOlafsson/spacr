@@ -151,14 +151,16 @@ SUBCELL_VARIANTS: Dict[str, Dict[str, Any]] = {
 CELL_DINO_REQUEST_URL = ("https://ai.meta.com/resources/models-and-libraries/"
                          "cell-dino-downloads/")
 
-#: ``stock``: the published spaCRem encoder; ``trained``: one trained in the
-#: project (``<project>/models/spacrem/``).
-SPACREM_VARIANTS: Tuple[str, ...] = ("stock", "trained")
+#: ``trained`` (the default): an encoder trained for the run, a file under
+#: ``<project>/models/spacrem/`` (or given in full) with its SHA-256;
+#: ``stock``: no stock spaCRem is published, so it is refused (see
+#: :data:`SPACREM_STOCK_UPLOAD_STEP`).
+SPACREM_VARIANTS: Tuple[str, ...] = ("trained", "stock")
 
-#: The Hugging Face model repository of the stock spaCRem weights: the
-#: label-free PT encoder (Einar, 2026-12-10), under spaCR's licence. None until
-#: ``tools/upload_spacrem_stock.py --push`` has run, which waits for Einar's
-#: explicit OK; the script prints the values to paste here.
+#: Inert: the Hugging Face repository of a stock spaCRem. Einar decided on
+#: 2026-12-10 that spaCRem is trained for each run and no stock encoder is
+#: published, so this stays None and the stock path below is unreachable
+#: (to be removed after the 1.6.0.0 release).
 SPACREM_STOCK_REPO: Optional[str] = None
 
 #: The pinned commit of :data:`SPACREM_STOCK_REPO` the stock weights are read from.
@@ -180,12 +182,11 @@ SPACREM_STOCK_SIDE_FILES: Tuple[str, ...] = ("arch.json", "transform.json", "sca
 #: The licence the stock spaCRem weights are published under, as recorded with every table.
 SPACREM_STOCK_LICENCE = "spaCR licence (LicenseRef-spaCR-BSD-3-Clause-Additional-Terms)"
 
-#: The step that publishes the stock spaCRem weights, named when they are asked for before it ran.
+#: The refusal for an explicit ``stock`` spaCRem variant: none is published.
 SPACREM_STOCK_UPLOAD_STEP = (
-    "stock spaCRem weights are not published yet: the upload step "
-    "(tools/upload_spacrem_stock.py --push, run once Einar gives the OK) has not run, so "
-    "SPACREM_STOCK_REPO, SPACREM_STOCK_REVISION and SPACREM_STOCK_SHA256 in spacr/embedder.py "
-    "are unset. Until then give a local encoder file and its SHA-256")
+    "no stock spaCRem is published: spaCRem is trained for each run (train_spacrem, "
+    "item 1204 step 3, is coming). Give a trained encoder file and its SHA-256 "
+    "(variant 'trained')")
 
 #: Every store table this module writes starts with it.
 TABLE_PREFIX = "embedding_"
@@ -233,10 +234,10 @@ class EmbedderChoice:
     """Which embedder, which weights and which crop channels, as the user chose them.
 
     :param name: one of :data:`EMBEDDERS`.
-    :param variant: ``spacrem``: ``"stock"`` or ``"trained"``; ``subcell``: a
+    :param variant: ``spacrem``: ``"trained"`` (the default; ``"stock"`` is refused, none is published); ``subcell``: a
         key of :data:`SUBCELL_VARIANTS`; ``cell_dino``: the official factory
         (for example ``"cell_dino_hpa_vitl16"``); ``dinov3``: a key of
-        :data:`DINOV3_VARIANTS`. ``None`` takes ``"stock"`` for spaCRem and
+        :data:`DINOV3_VARIANTS`. ``None`` takes ``"trained"`` for spaCRem and
         :data:`DINOV3_DEFAULT_VARIANT` for DINOv3; SubCell and Cell-DINO
         have no default.
     :param weights: a local weights file; ``None`` uses the pinned download
@@ -410,7 +411,7 @@ def _spacrem_path(choice: EmbedderChoice, project: Any) -> str:
 
 
 def _stock_pins() -> Dict[str, Any]:
-    """The pinned stock spaCRem repository, revision and digests; refused, naming the upload step, while unset."""
+    """The pinned stock spaCRem repository, revision and digests; refused while unset, which is always, as no stock spaCRem is published."""
     pins = {"repo": SPACREM_STOCK_REPO, "revision": SPACREM_STOCK_REVISION,
             "sha256": SPACREM_STOCK_SHA256, "files": SPACREM_STOCK_FILE_SHA256}
     if any(not value for value in pins.values()):
@@ -422,7 +423,7 @@ def _stock_pins() -> Dict[str, Any]:
 
 
 def spacrem_stock_files(downloader: Optional[Callable[..., str]] = None) -> Dict[str, Any]:
-    """The stock spaCRem encoder and its side files, fetched at the pinned revision and checked.
+    """Inert while no stock spaCRem is published: the encoder and side files of a pinned repository, fetched and checked.
 
     The files of :data:`SPACREM_STOCK_REPO` at :data:`SPACREM_STOCK_REVISION`
     (``encoder.pt``, ``arch.json``, ``transform.json``, ``scales.json`` and
@@ -435,8 +436,8 @@ def spacrem_stock_files(downloader: Optional[Callable[..., str]] = None) -> Dict
         (the item 1194 loader keys of the side files, each with its
         ``<key>_sha256`` pin), ``repo``, ``revision``, ``source`` (the URL
         of the encoder at that revision), ``licence`` and ``licence_file``.
-    :raises spacr.embedder.EmbedderError: while the pins are unset (naming
-        the upload step), when a download fails, or when a file's digest
+    :raises spacr.embedder.EmbedderError: while the pins are unset (always
+        now: no stock spaCRem is published), when a download fails, or when a file's digest
         differs from its pin.
     """
     pins = _stock_pins()
@@ -482,15 +483,17 @@ def _stock_choice(choice: EmbedderChoice) -> EmbedderChoice:
 
 def _stock_without_weights(choice: EmbedderChoice) -> bool:
     """Whether the choice asks for the stock spaCRem weights without giving a file."""
-    return choice.name == "spacrem" and (choice.variant or "stock") == "stock" and not choice.weights
+    return choice.name == "spacrem" and choice.variant == "stock" and not choice.weights
 
 
 def _spacrem_spec(choice: EmbedderChoice, project: Any) -> EmbeddingSpec:
     """spaCRem: the item 1194 ``spacr_channel_vit_enc:`` loader with a pinned digest.
 
-    Stock without a file takes the pinned download (:func:`spacrem_stock_files`).
+    The default variant is ``trained``. An explicit ``stock`` without a file
+    is refused (no stock spaCRem is published; :func:`spacrem_stock_files`
+    stays inert until pins exist).
     """
-    variant = choice.variant or "stock"
+    variant = choice.variant or "trained"
     if variant not in SPACREM_VARIANTS:
         raise EmbedderError(f"unknown spaCRem variant {variant!r}; expected "
                             f"{' or '.join(SPACREM_VARIANTS)}")
@@ -527,9 +530,9 @@ def embedder_spec(choice: EmbedderChoice, project: Any = None) -> EmbeddingSpec:
     No model is loaded: the spec names the backbone (``dinov3:...``,
     ``subcell*``, ``cell_dino`` or ``spacr_channel_vit_enc:...``), and
     :func:`spacr.embeddings.embed_array` loads it once per process when
-    crops are embedded. Stock spaCRem is the one exception to "nothing is
-    downloaded": its pinned files are fetched (and cached) here through
-    :func:`spacrem_stock_files`, because the spec names their local paths.
+    crops are embedded. spaCRem is trained for each run and needs a local
+    encoder file and its SHA-256; an explicit ``stock`` variant is refused
+    because no stock spaCRem is published.
 
     :param choice: the embedder, variant, weights and channels.
     :param project: the project folder, for a trained spaCRem file given
@@ -899,7 +902,7 @@ def weights_record(choice: EmbedderChoice, spec: Optional[EmbeddingSpec] = None,
     else:
         found = {"weights_sha256": choice.weights_sha256,
                  "weights_source": spec.backbone[len(_CHANNEL_VIT_ENC_PREFIX):].split("#")[0],
-                 "licence": SPACREM_STOCK_LICENCE if (choice.variant or "stock") == "stock"
+                 "licence": SPACREM_STOCK_LICENCE if choice.variant == "stock"
                  else "spaCR (to be decided)"}
     if loaded:
         found.update({key: loaded[key] for key in ("licence_file", "licence_file_sha256",
