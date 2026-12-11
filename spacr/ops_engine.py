@@ -14040,9 +14040,16 @@ def _ph_register_qc(table) -> Dict[str, Any]:
 
     :param table: the well's :data:`_PH_REGISTER_TABLE` rows.
     :returns: ``{"status", "reasons", "tokens": {token: qc}}`` with each
-        token's :func:`_ph_qc_summary`. A file that rides another
-        (``route`` ``rides:<token>``) holds that file's values and is not
-        counted again. The well fails when any token fails.
+        token's :func:`_ph_qc_summary` and its ``model``. A file that rides
+        another (``route`` ``rides:<token>``) holds that file's values and
+        is not counted again. The well fails when any token fails.
+
+    A token whose every field is accepted on its own NCC passes with fewer
+    than :data:`_PH_SECONDARY_MIN_FIT_FIELDS` fields: no model is fitted,
+    each field keeps its own translation and no linear part is applied
+    (``model`` ``'none (all fields accepted, n < 6)'``). With a rejected
+    field and fewer accepted fields than that, there is no model to give
+    the rejected field a transform, and the token fails naming the field.
     """
     tokens: Dict[str, Any] = {}
     reasons: List[str] = []
@@ -14051,6 +14058,17 @@ def _ph_register_qc(table) -> Dict[str, Any]:
         done = part[np.isfinite(part["ncc_after"].astype(float))]
         accepted = done[done["fallback"].astype(int) == 0]
         qc = _ph_qc_summary(int(len(done)), accepted["fit_residual"].to_numpy(float))
+        fitted = bool(np.isfinite(done["fit_dy"].astype(float)).any())
+        qc["model"] = "fitted" if fitted else "none"
+        if (not fitted and len(done) and len(accepted) == len(done)
+                and len(done) < _PH_SECONDARY_MIN_FIT_FIELDS):
+            qc.update(status="pass", reasons=[],
+                      model=f"none (all fields accepted, n < {_PH_SECONDARY_MIN_FIT_FIELDS})")
+        rejected = done[done["fallback"].astype(int) == 1]
+        if qc["status"] == "fail" and len(rejected) and not fitted:
+            qc["reasons"].append("no model gives a transform to rejected " + ", ".join(
+                f"site {int(r['site'])} (ncc_after {float(r['ncc_after']):.3f}, "
+                f"rule {r['rule']})" for r in rejected.to_dict("records")))
         tokens[str(token)] = qc
         reasons += [f"{token}: {reason}" for reason in qc["reasons"]]
     return {"status": "fail" if reasons else "pass", "reasons": reasons, "tokens": tokens}
@@ -14257,6 +14275,13 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
         report["secondary"] = _ph_register_secondary_columns(
             db, plate, well, rows, table, spec["secondary"])
     report["qc"] = _ph_register_qc(table)
+    for token, qc in report["qc"]["tokens"].items():
+        if (qc["model"].startswith("none (")
+                and report["files"].get(token, {}).get("kind", "").startswith("cross/")):
+            qc["model"] += ("; rotation not estimated (n < 6); corner error up to "
+                            "|θ|·half-diagonal is not corrected")
+        if token in report["models"]:
+            report["models"][token]["model"] = qc["model"]
     report["seconds"] = round(time.perf_counter() - started, 1)
     _ph_register_refuse(plate, well, report["qc"])
     return report

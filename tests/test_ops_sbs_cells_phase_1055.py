@@ -32,9 +32,12 @@ from tests.test_sbs_cells_1025 import _ProbabilityModel
 MASKS = ("objects", "sbs_cells", "ph_flatfield", "ph_segment")
 LATER = ("decode", "ph_measure")
 FULL = ("objects", "decode", "ph_flatfield", "ph_segment", "ph_measure")
+# ops_ph_register_files 'none': the DAPI, GFP and AF750 tiles are one image each,
+# with no A594 file for AF750 to take a transform from (item 1212).
 PH = {"ops_ph_channels": "DAPI,GFP,AF750", "ops_flatfield": "none",
       "ops_ph_downsample": 1, "ops_ph_texture": False, "ops_ph_image_format": "npz",
-      "ops_sbs_cell_method": "cellpose", "ops_cross_field_ownership": False}
+      "ops_sbs_cell_method": "cellpose", "ops_cross_field_ownership": False,
+      "ops_ph_register_files": "none"}
 
 
 def _run(stitched, folder, monkeypatch, phases, **extra):

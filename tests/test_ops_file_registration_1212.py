@@ -88,7 +88,7 @@ def _rows(db, centres):
         frame, 1.0, 0.0, (FIELD, FIELD)))
 
 
-def _one_acquisition(tmp_path, noise_sites=()):
+def _one_acquisition(tmp_path, noise_sites=(), count=25):
     """DAPI-GFP stack, A594 file (offset ``OFFSET_A594``) and AF750 file in one folder."""
     rng = np.random.default_rng(5)
     nuclei, amplitude = _nuclei()
@@ -96,7 +96,7 @@ def _one_acquisition(tmp_path, noise_sites=()):
     folder.mkdir()
     files = {}
     middle = FIELD / 2.0
-    for site, centre in enumerate(_centres()):
+    for site, centre in enumerate(_centres()[:count]):
         here = nuclei - centre + middle
         moved = here - OFFSET_A594
         stack = np.stack([_dapi(here, rng), _u16(_spots(here, 4.0, 1200.0) + 300, rng)])
@@ -110,11 +110,11 @@ def _one_acquisition(tmp_path, noise_sites=()):
             tifffile.imwrite(paths[token], image)
         files[site] = paths
     db = str(tmp_path / "measurements.db")
-    _rows(db, _centres())
+    _rows(db, _centres()[:count])
     return db, {1: files}
 
 
-def _two_acquisitions(tmp_path, second_folder="A594-AF750", via=False):
+def _two_acquisitions(tmp_path, second_folder="A594-AF750", via=False, count=25):
     """Second acquisition rotated by ``THETA`` and translated.
 
     ``via`` False: primary ``DAPI-A594`` stack, second ``A594-AF750`` stack
@@ -130,7 +130,7 @@ def _two_acquisitions(tmp_path, second_folder="A594-AF750", via=False):
     second_dir.mkdir()
     files = {}
     middle = FIELD / 2.0
-    for site, centre in enumerate(_centres()):
+    for site, centre in enumerate(_centres()[:count]):
         here = nuclei - centre + middle
         there = moved_all - centre + middle
         paths = {}
@@ -150,7 +150,7 @@ def _two_acquisitions(tmp_path, second_folder="A594-AF750", via=False):
             tifffile.imwrite(paths[token], image)
         files[site] = paths
     db = str(tmp_path / "measurements.db")
-    _rows(db, _centres())
+    _rows(db, _centres()[:count])
     return db, {1: files}
 
 
@@ -165,7 +165,7 @@ def _true_shift(centre):
 
 def test_three_files_of_one_acquisition_are_recovered_and_the_rider_follows(tmp_path):
     db, index = _one_acquisition(tmp_path)
-    report = ops_engine._ph_register_files(db, PLATE, "A1", index, SETTINGS)
+    report = ops_engine._ph_register_well_files(db, PLATE, "A1", index, SETTINGS)
     table = _table(db)
     assert report["qc"]["status"] == "pass" and report["registered"] == 25
     assert set(table["token"]) == {"A594", "AF750"}
@@ -191,13 +191,13 @@ def test_three_files_of_one_acquisition_are_recovered_and_the_rider_follows(tmp_
 
 def test_the_registration_table_has_the_contract_columns_and_types(tmp_path):
     db, index = _one_acquisition(tmp_path)
-    ops_engine._ph_register_files(db, PLATE, "A1", index, SETTINGS)
+    ops_engine._ph_register_well_files(db, PLATE, "A1", index, SETTINGS)
     table = ops_engine._well_rows(db, TABLE, PLATE, "A1")
     expected = [c for c, _t in ops_engine._PH_REGISTER_COLUMNS]
     assert list(table.columns) == expected
     assert table["ncc_after"].dtype == np.float32
     assert table["linear_applied"].dtype == np.int8 and table["fallback"].dtype == np.int8
-    resumed = ops_engine._ph_register_files(db, PLATE, "A1", index, SETTINGS)
+    resumed = ops_engine._ph_register_well_files(db, PLATE, "A1", index, SETTINGS)
     assert resumed["resumed"] == 25 and resumed["qc"]["status"] == "pass"
 
 
@@ -229,7 +229,7 @@ def test_an_af750_only_file_without_a_rider_target_is_refused_by_name():
 def test_two_acquisitions_apply_the_linear_part_of_the_model(tmp_path):
     db, index = _two_acquisitions(tmp_path)
     settings = dict(SETTINGS, ops_ph_secondary_channels="AF750")
-    report = ops_engine._ph_register_files(db, PLATE, "A1", index, settings)
+    report = ops_engine._ph_register_well_files(db, PLATE, "A1", index, settings)
     table = _table(db).set_index("site")
     assert report["qc"]["status"] == "pass"
     assert (table["method"] == "pc").all() and (table["source"] == "A594").all()
@@ -317,7 +317,7 @@ def test_an_old_stamp_writes_no_rows_and_registers_no_file_of_one_acquisition(tm
     assert old["ops_ph_register_files"] == "none"
     db, index = _one_acquisition(tmp_path)
     assert not ops_engine._ph_registration_wanted(old)
-    report = ops_engine._ph_register_files(db, PLATE, "A1", index, old)
+    report = ops_engine._ph_register_well_files(db, PLATE, "A1", index, old)
     assert "skipped" in report and _table(db) is None
     phenotype = ops_engine._well_rows(db, "ops_phenotype", PLATE, "A1")
     assert not any(c.startswith("secondary_") for c in phenotype.columns)
@@ -329,14 +329,14 @@ def test_an_old_stamp_with_a_second_acquisition_keeps_the_1164_rule(tmp_path):
     old = dict(SETTINGS, ops_ph_secondary_channels="AF750",
                ops_ph_secondary_registration="phase_correlation")
     _fold_older_defaults(old, 1164)
-    report = ops_engine._ph_register_files(db, PLATE, "A1", index, old)
+    report = ops_engine._ph_register_well_files(db, PLATE, "A1", index, old)
     assert report["method"] == "ncc" and _table(db) is None
 
 
 def test_qc_fails_per_token_and_the_rows_stay_for_inspection(tmp_path):
     db, index = _one_acquisition(tmp_path, noise_sites=range(20))
     with pytest.raises(ValueError, match=r"failed its QC \(A594: "):
-        ops_engine._ph_register_files(db, PLATE, "A1", index, SETTINGS)
+        ops_engine._ph_register_well_files(db, PLATE, "A1", index, SETTINGS)
     table = _table(db)
     qc = ops_engine._ph_register_qc(table)
     assert qc["status"] == "fail" and qc["tokens"]["A594"]["status"] == "fail"
@@ -345,12 +345,46 @@ def test_qc_fails_per_token_and_the_rows_stay_for_inspection(tmp_path):
     assert own["fallback"].sum() == 20
     assert not ((own["dy"] == 0) & (own["dx"] == 0)).any()
     with pytest.raises(ValueError, match="failed its QC"):
-        ops_engine._ph_register_files(db, PLATE, "A1", index, SETTINGS)
+        ops_engine._ph_register_well_files(db, PLATE, "A1", index, SETTINGS)
+
+
+def test_five_fields_all_accepted_pass_without_a_model(tmp_path):
+    db, index = _one_acquisition(tmp_path, count=5)
+    report = ops_engine._ph_register_well_files(db, PLATE, "A1", index, SETTINGS)
+    assert report["qc"]["status"] == "pass"
+    assert report["qc"]["tokens"]["A594"]["model"] == "none (all fields accepted, n < 6)"
+    assert report["models"]["A594"]["model"] == "none (all fields accepted, n < 6)"
+    own = _table(db).query("token == 'A594'")
+    assert len(own) == 5 and (own["fallback"] == 0).all() and (own["linear_applied"] == 0).all()
+    assert np.allclose(own[["m11", "m12", "m21", "m22"]].to_numpy(), [1, 0, 0, 1])
+    assert np.abs(own[["dy", "dx"]].to_numpy(float) - OFFSET_A594).max() <= 0.5
+
+
+def test_five_cross_set_fields_all_accepted_say_rotation_is_not_estimated(tmp_path):
+    db, index = _two_acquisitions(tmp_path, count=5)
+    settings = dict(SETTINGS, ops_ph_secondary_channels="AF750")
+    report = ops_engine._ph_register_well_files(db, PLATE, "A1", index, settings)
+    model = report["models"]["A594-AF750"]["model"]
+    assert model.startswith("none (all fields accepted, n < 6)")
+    assert "rotation not estimated (n < 6); corner error up to |θ|·half-diagonal is not corrected" in model
+    rows = _table(db)
+    assert (rows["linear_applied"] == 0).all()
+    assert np.allclose(rows[["m11", "m12", "m21", "m22"]].to_numpy(), [1, 0, 0, 1])
+
+
+def test_five_fields_with_one_rejected_fail_naming_the_field(tmp_path):
+    db, index = _one_acquisition(tmp_path, noise_sites=(3,), count=5)
+    rule = f"bandpass_ncc>={ops_engine._PH_REGISTER_MIN_NCC_BANDPASS:g}"
+    with pytest.raises(ValueError, match=r"rejected site 3 \(ncc_after -?0\.\d+, rule "
+                       + rule.replace(".", r"\.") + r"\)"):
+        ops_engine._ph_register_well_files(db, PLATE, "A1", index, SETTINGS)
+    own = _table(db).query("token == 'A594'").set_index("site")
+    assert own.loc[3, "fallback"] == 1 and not np.isfinite(own.loc[3, "dy"])
 
 
 def test_a_rejected_field_takes_the_model_transform(tmp_path):
     db, index = _one_acquisition(tmp_path, noise_sites=(3,))
-    report = ops_engine._ph_register_files(db, PLATE, "A1", index, SETTINGS)
+    report = ops_engine._ph_register_well_files(db, PLATE, "A1", index, SETTINGS)
     own = _table(db).query("token == 'A594'").set_index("site")
     assert report["qc"]["status"] == "pass"
     assert own.loc[3, "fallback"] == 1 and own.loc[3, "method"] == "model"
@@ -360,7 +394,7 @@ def test_a_rejected_field_takes_the_model_transform(tmp_path):
 
 def test_the_report_gives_the_ncc_distribution_per_pair_kind(tmp_path):
     db, index = _one_acquisition(tmp_path, noise_sites=(3,))
-    report = ops_engine._ph_register_files(db, PLATE, "A1", index, SETTINGS)
+    report = ops_engine._ph_register_well_files(db, PLATE, "A1", index, SETTINGS)
     spread = report["ncc_distribution"]
     assert set(spread) == {"within/different"}
     accepted, rejected = spread["within/different"]["accepted"], spread["within/different"]["rejected"]
@@ -380,7 +414,7 @@ def test_plate_c_two_stains_register_by_band_pass_and_refuse_when_it_fails(tmp_p
         paths.pop("A594")
         paths["A594"] = paths.pop("A594@1")
     settings = dict(SETTINGS, ops_ph_secondary_channels="A594,AF750")
-    report = ops_engine._ph_register_files(db, PLATE, "A1", index, settings)
+    report = ops_engine._ph_register_well_files(db, PLATE, "A1", index, settings)
     table = _table(db)
     own = table[table["token"] == "A594"].set_index("site")
     assert report["files"]["A594"]["kind"] == "cross/different"
@@ -397,7 +431,7 @@ def test_plate_c_two_stains_register_by_band_pass_and_refuse_when_it_fails(tmp_p
     for site, paths in index[1].items():
         tifffile.imwrite(paths["A594"], rng.integers(0, 4000, (FIELD, FIELD)).astype(np.uint16))
     with pytest.raises(ValueError, match="No file is registered to \\(0, 0\\)"):
-        ops_engine._ph_register_files(db2, PLATE, "A1", index, settings)
+        ops_engine._ph_register_well_files(db2, PLATE, "A1", index, settings)
 
 
 def _reimage_plate(tmp_path):
@@ -439,7 +473,7 @@ def test_the_gfp_reimage_is_registered_and_measured_only_when_set(tmp_path, meas
     source = ops_engine._plane_sources(files)["GFP"]
     assert (os.sep + "GFP" + os.sep in source[0]) == bool(measured)
     assert source[1] == (None if measured else 1)
-    report = ops_engine._ph_register_files(db, PLATE, "A1", index["A1"], settings)
+    report = ops_engine._ph_register_well_files(db, PLATE, "A1", index["A1"], settings)
     assert report["qc"]["status"] == "pass"
     table = _table(db)
     again = table[table["token"] == token].set_index("site")
