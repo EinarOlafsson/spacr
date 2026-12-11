@@ -1,10 +1,10 @@
 # Analyze regression results
 
-**Purpose.** Derive downstream guide correlations, ranked findings, and figures from a completed regression analysis.
+**Purpose**: Derive downstream guide correlations, ranked findings, and figures from a completed regression analysis.
 
-**Recommended use.** Use after model fitting when additional result summaries are required.
+**Recommended use**: Use after model fitting when additional result summaries are required.
 
-**Primary outputs.** Ranked result tables and gene- or guide-level diagnostic figures.
+**Primary outputs**: Ranked result tables and gene- or guide-level diagnostic figures.
 
 ---
 

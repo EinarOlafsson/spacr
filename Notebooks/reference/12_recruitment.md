@@ -1,10 +1,10 @@
 # Quantify molecular recruitment
 
-**Purpose.** Quantify fluorescent-marker enrichment at a pathogen or vacuole relative to the surrounding cellular compartment.
+**Purpose**: Quantify fluorescent-marker enrichment at a pathogen or vacuole relative to the surrounding cellular compartment.
 
-**Recommended use.** Use for host-pathogen experiments in which spatial redistribution of a marker is the principal phenotype.
+**Recommended use**: Use for host-pathogen experiments in which spatial redistribution of a marker is the principal phenotype.
 
-**Primary outputs.** Per-object recruitment measurements and condition-level summaries.
+**Primary outputs**: Per-object recruitment measurements and condition-level summaries.
 
 ---
 

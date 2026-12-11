@@ -1,10 +1,10 @@
 # Generate activation maps
 
-**Purpose.** Estimate the image regions contributing to a trained classifier's predictions using saliency or activation-mapping methods.
+**Purpose**: Estimate the image regions contributing to a trained classifier's predictions using saliency or activation-mapping methods.
 
-**Recommended use.** Use after model validation to examine whether predictive evidence is spatially consistent with the intended biological phenotype.
+**Recommended use**: Use after model validation to examine whether predictive evidence is spatially consistent with the intended biological phenotype.
 
-**Primary outputs.** Per-image activation overlays and class-level aggregate maps.
+**Primary outputs**: Per-image activation overlays and class-level aggregate maps.
 
 ---
 
@@ -34,7 +34,7 @@ This linked reference contains the full generated setting descriptions. Return t
 
 - **`dataset`** *(required)* — (str) - Path to the .tar archive of single-object PNG crops produced by generate_dataset, which the activation-map step opens with TarImageDataset. The plate folder is inferred two levels above it and CAM outputs are written next to it under &lt;tar_name&gt;/&lt;cam_type&gt;/. Provide an absolute or directory-qualified path rather than a filename alone. Default ''.
 - **`model_path`** *(required)* — (str) - Path to a trained spaCR classifier saved as a whole PyTorch object (loaded with torch.load(weights_only=False), not a state_dict). Used when applying a model to a dataset tar and when generating activation maps. deep_spacr overwrites it with the freshly trained model whenever train is True, so set it only to score with an existing model. Default ''.
-- **`channels`** *(optional)* — (list of int) - Zero-indexed image channels kept in merged/*.npy and measured by measure_crop; each entry produces its own &lt;object&gt;_channel_&lt;n&gt;_* intensity columns. The list length fixes where masks land, so cell/nucleus/pathogen_mask_dim must shift if you change it. Preprocessing silently resets it to range(n) when it does not match the number of channel folders found. Default [0,1,2,3]. External Masks starts with []; there an empty list means every detected intensity channel, not no channels.
+- **`channels`** *(optional)* — (list of int) - Zero-indexed image channels kept in merged/*.npy and measured by measure_crop; each entry produces its own &lt;object&gt;_channel_&lt;n&gt;_* intensity columns. The list length fixes where masks land, so cell/nucleus/pathogen_mask_dim must be shifted when it changes. Preprocessing silently resets it to range(n) when it does not match the number of channel folders found. Default [0,1,2,3]. External Masks starts with []; there an empty list means every detected intensity channel, not no channels.
 
 <details>
 <summary>Advanced settings reference — click to expand</summary>
@@ -114,7 +114,7 @@ This linked reference contains the full generated setting descriptions. Return t
 - **`counterfactual_strength`** *(optional)* — (float) - Fraction of the diffusion noise schedule used for inversion, from 0 to 1. Lower values retain more of the source but may change the phenotype less. Zero leaves the crop unchanged. Used only by the diffusion counterfactual generator. Default 0.95. Default: `0.95`.
 - **`counterfactual_structure_weight`** *(optional)* — (float) - Nonnegative weight of the diffusion training penalty for changes in spatial gradients at several scales. Uniform channel offsets are not penalized. This encourages layout retention but does not guarantee biological identity or phenotype success. Zero keeps denoising-only training. Used only by the diffusion counterfactual generator. Default 0. Default: `0.0`.
 - **`counterfactual_checkpoint`** *(optional)* — (str) - Optional existing local diffusion checkpoint to reuse without training. Requires the diffusion generator and its expected SHA-256. The saved architecture, channels, preprocessing, classifier and condition identities must match the current run. Missing, legacy or incompatible metadata is refused; spaCR does not train a replacement. Blank keeps the existing training route. Default blank. Default: `''`.
-- **`counterfactual_checkpoint_sha256`** *(optional)* — (str) - Expected 64-character hexadecimal SHA-256 of the selected local diffusion checkpoint. Required when a checkpoint is selected; ignored when the checkpoint path is blank. A matching checksum identifies the file but does not establish biological accuracy or independent validation. Default blank. Default: `''`.
+- **`counterfactual_checkpoint_sha256`** *(optional)* — (str) - Expected 64-character hexadecimal SHA-256 of the selected local diffusion checkpoint. Required when a checkpoint is selected; ignored when the checkpoint path is blank. A matching hash identifies the file but does not establish biological accuracy or independent validation. Default blank. Default: `''`.
 
 </details>
 
@@ -126,8 +126,8 @@ This linked reference contains the full generated setting descriptions. Return t
 - **`save`** *(optional)* — (bool or list of bool) - Controls whether the current module writes its optional disk artifacts, such as masks, figures or result tables. Mask accepts a three-item list for [cell, nucleus, pathogen] independently; other modules use one boolean. Default varies by module. Default: `True`.
 - **`shuffle`** *(optional)* — (bool) - Shuffle the tar dataset in the DataLoader when generating activation maps, so each batch-grid PDF contains a mixed sample rather than consecutive files from one plate or class. False preserves deterministic file order and permits direct alignment with the dataset listing. Default True. Default: `True`.
 - **`batch_size`** *(optional)* — (int or str) - How many images are processed together: fields during mask generation and OPS, or crops per classifier step. For Mask Generation and OPS, 'auto_vram' measures GPU memory on the run data, then divides fields into batches whose sizes differ by at most one. Resident field arrays count toward the memory budget. Use 0 or 'whole' for the earlier largest-fitting-batch estimate, or a positive number to request a field count; it is reduced with a warning if the fields do not fit in memory. Defaults: 'auto_vram' for Mask Generation and OPS, 64 for training. Default: `64`.
-- **`n_jobs`** *(optional)* — (int) - CPU workers for parallel stages: measurement, mask adjustment, DataLoader loading, and the sklearn/UMAP calls where -1 means every core. Raise it to shorten CPU-bound steps until RAM or disk I/O saturates. Note the measure-and-crop pipeline overrides your value with cpu_count()-4. Defaults vary by pipeline: cpu_count()-4, -1, or None. Default: `None`.
-- **`ram_guard`** *(optional)* — (bool) - Keep worker pools from filling RAM. Before any module starts its workers, spaCR estimates each worker's memory from one input (a field, mask, crop batch or table) and lowers n_jobs to the count that leaves 12.5% of RAM free, printing a warning; the GUI asks first. Off keeps your n_jobs, and Measure fields still wait while free RAM is below that reserve. Default True. Default: `True`.
+- **`n_jobs`** *(optional)* — (int) - CPU workers for parallel stages: measurement, mask adjustment, DataLoader loading, and the sklearn/UMAP calls where -1 means every core. Raise it to shorten CPU-bound steps until RAM or disk I/O saturates. The measure-and-crop pipeline overrides the value with cpu_count()-4. Defaults vary by pipeline: cpu_count()-4, -1, or None. Default: `None`.
+- **`ram_guard`** *(optional)* — (bool) - Keep worker pools from filling RAM. Before any module starts its workers, spaCR estimates each worker's memory from one input (a field, mask, crop batch or table) and lowers n_jobs to the count that leaves 12.5% of RAM free, printing a warning; the GUI asks first. Off keeps n_jobs unchanged, and Measure fields still wait while free RAM is below that reserve. Default True. Default: `True`.
 
 </details>
 

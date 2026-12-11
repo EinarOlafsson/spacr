@@ -1,10 +1,10 @@
 # Analyze gene-ontology enrichment
 
-**Purpose.** Test whether a selected gene set is enriched for annotated gene ontology categories.
+**Purpose**: Test whether a selected gene set is enriched for annotated gene ontology categories.
 
-**Recommended use.** Use after defining a statistically supported gene set and an appropriate background population.
+**Recommended use**: Use after defining a statistically supported gene set and an appropriate background population.
 
-**Primary outputs.** Enrichment statistics and category-level visualizations.
+**Primary outputs**: Enrichment statistics and category-level visualizations.
 
 ---
 

@@ -1,10 +1,10 @@
 # Count annotated phenotypes
 
-**Purpose.** Count objects assigned to each annotation or predicted phenotype class within experimental groups.
+**Purpose**: Count objects assigned to each annotation or predicted phenotype class within experimental groups.
 
-**Recommended use.** Use after manual annotation or classification when class abundance is the required outcome.
+**Recommended use**: Use after manual annotation or classification when class abundance is the required outcome.
 
-**Primary outputs.** A tidy table of phenotype counts by experimental group.
+**Primary outputs**: A tidy table of phenotype counts by experimental group.
 
 ---
 

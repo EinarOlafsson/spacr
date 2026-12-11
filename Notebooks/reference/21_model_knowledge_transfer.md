@@ -1,10 +1,10 @@
 # Transfer knowledge between models
 
-**Purpose.** Train a student image classifier using predictions from one or more teacher models.
+**Purpose**: Train a student image classifier using predictions from one or more teacher models.
 
-**Recommended use.** Use when adapting validated predictive information to a related dataset or consolidating teacher models into a student architecture.
+**Recommended use**: Use when adapting validated predictive information to a related dataset or consolidating teacher models into a student architecture.
 
-**Primary outputs.** A trained student model and recorded training provenance.
+**Primary outputs**: A trained student model and recorded training provenance.
 
 ---
 

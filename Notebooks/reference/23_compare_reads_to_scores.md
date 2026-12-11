@@ -1,10 +1,10 @@
 # Compare sequencing reads with phenotype scores
 
-**Purpose.** Join per-well guide abundance with imaging-derived phenotype scores and quantify their association.
+**Purpose**: Join per-well guide abundance with imaging-derived phenotype scores and quantify their association.
 
-**Recommended use.** Use as a plate-registration and data-consistency check before regression analysis.
+**Recommended use**: Use as a plate-registration and data-consistency check before regression analysis.
 
-**Primary outputs.** Joined per-well data and correlation figures.
+**Primary outputs**: Joined per-well data and correlation figures.
 
 ---
 

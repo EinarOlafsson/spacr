@@ -1,10 +1,10 @@
 # Quantify intracellular replication
 
-**Purpose.** Estimate intracellular parasite number per vacuole and compare count distributions across experimental groups.
+**Purpose**: Estimate intracellular parasite number per vacuole and compare count distributions across experimental groups.
 
-**Recommended use.** Use after parasite and parent-compartment objects have been measured.
+**Recommended use**: Use after parasite and parent-compartment objects have been measured.
 
-**Primary outputs.** Per-vacuole parasite counts and group-level replication summaries.
+**Primary outputs**: Per-vacuole parasite counts and group-level replication summaries.
 
 ---
 

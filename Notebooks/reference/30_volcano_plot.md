@@ -1,12 +1,12 @@
 # Generate a volcano plot
 
-**Purpose.** Display effect estimates against negative log10-transformed p-values and annotate selected findings.
+**Purpose**: Display effect estimates against negative log10-transformed p-values and annotate selected findings.
 
-**Recommended use.** Use as a compact summary of a completed differential or regression analysis.
+**Recommended use**: Use as a compact summary of a completed differential or regression analysis.
 
-**Primary outputs.** A volcano plot saved with the configured dimensions and file format.
+**Primary outputs**: A volcano plot saved with the configured dimensions and file format.
 
-**Desktop route.** Regression → Volcano Explorer
+**Desktop route**: Regression → Volcano Explorer
 
 ---
 

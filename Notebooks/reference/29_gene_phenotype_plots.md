@@ -1,10 +1,10 @@
 # Plot gene phenotypes
 
-**Purpose.** Display selected gene-level phenotype estimates relative to the screen-wide distribution.
+**Purpose**: Display selected gene-level phenotype estimates relative to the screen-wide distribution.
 
-**Recommended use.** Use to contextualize specific genes after association analysis.
+**Recommended use**: Use to contextualize specific genes after association analysis.
 
-**Primary outputs.** Gene-level phenotype figures with uncertainty when available.
+**Primary outputs**: Gene-level phenotype figures with uncertainty when available.
 
 ---
 

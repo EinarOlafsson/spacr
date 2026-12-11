@@ -1,10 +1,10 @@
 # Analyze activation maps
 
-**Purpose.** Aggregate image-attribution maps and compare attribution summaries across model classes.
+**Purpose**: Aggregate image-attribution maps and compare attribution summaries across model classes.
 
-**Recommended use.** Use after activation-map generation to quantify class-specific patterns of predictive evidence.
+**Recommended use**: Use after activation-map generation to quantify class-specific patterns of predictive evidence.
 
-**Primary outputs.** Class-level attribution statistics and comparison figures.
+**Primary outputs**: Class-level attribution statistics and comparison figures.
 
 ---
 

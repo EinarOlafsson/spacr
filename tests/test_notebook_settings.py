@@ -691,9 +691,9 @@ def _notebook_overviews_use_scientific_section_labels_case(path):
     """One case of :func:`test_notebook_overviews_use_scientific_section_labels`."""
     notebook = json.loads(path.read_text(encoding="utf-8"))
     overview = _generated_help(path)
-    assert "**Purpose.**" in overview
-    assert "**Recommended use.**" in overview
-    assert "**Primary outputs.**" in overview
+    assert "**Purpose**:" in overview
+    assert "**Recommended use**:" in overview
+    assert "**Primary outputs**:" in overview
     assert "**What it does.**" not in overview
     assert "**What you get.**" not in overview
 
@@ -709,7 +709,7 @@ def test_consolidated_notebooks_name_the_current_desktop_route():
     for name, route in tool.NOTEBOOK_DESKTOP_ROUTES.items():
         notebook = json.loads((NOTEBOOKS / name).read_text(encoding="utf-8"))
         overview = _generated_help(NOTEBOOKS / name)
-        assert f"**Desktop route.** {route}" in overview
+        assert f"**Desktop route**: {route}" in overview
 
 
 def _user_facing_notebook_text_has_no_placeholder_or_informal_scaffolding_case(path):
@@ -1049,7 +1049,7 @@ def test_initial_markdown_has_no_parameter_wall_even_without_html_support():
         markdown = "\n".join("".join(cell["source"]) for cell in notebook["cells"] if cell["cell_type"] == "markdown")
         assert "<details>" not in markdown and "<summary>" not in markdown
         assert "**`src`**" not in markdown
-        assert "**Purpose.**" not in markdown
+        assert "**Purpose**:" not in markdown
         assert "Conditionally required settings" not in markdown
         assert len(markdown) < 1700, (path.name, len(markdown))
         assert f"reference/{path.stem}.md" in markdown

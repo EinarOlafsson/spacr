@@ -1,10 +1,10 @@
 # Analyze a plaque assay
 
-**Purpose.** Segment plaques and quantify plaque number and area for each image or well.
+**Purpose**: Segment plaques and quantify plaque number and area for each image or well.
 
-**Recommended use.** Use for lytic-cycle assays that quantify disruption of a host-cell monolayer.
+**Recommended use**: Use for lytic-cycle assays that quantify disruption of a host-cell monolayer.
 
-**Primary outputs.** Per-plaque measurements and per-well count and area summaries.
+**Primary outputs**: Per-plaque measurements and per-well count and area summaries.
 
 ---
 
@@ -33,7 +33,7 @@ This linked reference contains the full generated setting descriptions. Return t
 #### Essential inputs
 
 - **`src`** *(required)* — (str, path) - Folder the current step reads from and writes into: raw images for mask generation, the merged/ folder of .npy stacks for measure, the plate root for dataset/regression steps, or the folder of .fastq.gz reads for sequencing. Outputs (stack/, masks/, measurements/measurements.db, datasets/, results/) are created inside it. A list of paths, or a "['a','b']" string, processes several plates in one run. No usable default: the settings factories fill a placeholder ('path' or '/path/to/src'), so this must be supplied.
-- **`channels`** *(optional)* — (list of int) - Zero-indexed image channels kept in merged/*.npy and measured by measure_crop; each entry produces its own &lt;object&gt;_channel_&lt;n&gt;_* intensity columns. The list length fixes where masks land, so cell/nucleus/pathogen_mask_dim must shift if you change it. Preprocessing silently resets it to range(n) when it does not match the number of channel folders found. Default [0,1,2,3]. External Masks starts with []; there an empty list means every detected intensity channel, not no channels.
+- **`channels`** *(optional)* — (list of int) - Zero-indexed image channels kept in merged/*.npy and measured by measure_crop; each entry produces its own &lt;object&gt;_channel_&lt;n&gt;_* intensity columns. The list length fixes where masks land, so cell/nucleus/pathogen_mask_dim must be shifted when it changes. Preprocessing silently resets it to range(n) when it does not match the number of channel folders found. Default [0,1,2,3]. External Masks starts with []; there an empty list means every detected intensity channel, not no channels.
 
 <details>
 <summary>Advanced settings reference — click to expand</summary>
@@ -169,7 +169,7 @@ This linked reference contains the full generated setting descriptions. Return t
 
 #### Additional Settings
 
-- **`plaque_model`** *(optional)* — (str) - Cellpose checkpoint used to segment plaques: a model-zoo key downloads a checksum-verified checkpoint on first use ('toxoplasma_plaque_v9', the epoch-100 checkpoint of the V8 run, was trained on resized wells and turns plaque well resize on; 'toxoplasma_plaque_v6', the previous default, also resizes wells; 'toxoplasma_plaque_v3' scores higher on Gel Doc wells), a filesystem path selects a custom checkpoint, and 'bundled' is a Cellpose 3 checkpoint that needs Cellpose 3. Changing it changes plaque counts, so recorded runs should keep their value. Default 'toxoplasma_plaque_v9'. Default: `'toxoplasma_plaque_v9'`.
+- **`plaque_model`** *(optional)* — (str) - Cellpose checkpoint used to segment plaques: a model-zoo key downloads the checkpoint on first use ('toxoplasma_plaque_v9', the epoch-100 checkpoint of the V8 run, was trained on resized wells and turns plaque well resize on; 'toxoplasma_plaque_v6', the previous default, also resizes wells; 'toxoplasma_plaque_v3' scores higher on Gel Doc wells), a filesystem path selects a custom checkpoint, and 'bundled' is a Cellpose 3 checkpoint that needs Cellpose 3. Changing it changes plaque counts, so recorded runs should keep their value. Default 'toxoplasma_plaque_v9'. Default: `'toxoplasma_plaque_v9'`.
 - **`plaque_mode`** *(optional)* — (str) - What Plaque Assay reads. 'plaque': images that each show one plaque field (a well or a cropped plaque image); writes per_image and per_plaque tables. 'figure': published figures; the YOLO detector finds the plaque images, the panel and row and column labels are keyed to the legend, and the plaques are segmented into plaque_figures/plaque_figures.db. Alpha: 'figure_score' scores Figure-mode wells against the effects the papers report; 'figure_sizes' compares measured with reported plaque sizes; 'figure_merge' merges a figure reading into the meta-analysis tables. Default 'plaque'. Default: `'plaque'`.
 - **`figure_detector`** *(optional)* — (str) - Figure mode: model-zoo key or checkpoint path of the YOLO detector that finds plaque images inside a figure. Default 'toxoplasma_well_detector_v2', which was measured to find cropped plaque panels in published figures. Default: `'toxoplasma_well_detector_v2'`.
 - **`figure_imgsz`** *(optional)* — (str) - Figure mode: comma-separated detector input sizes, all of which are asked and their boxes merged. 640 finds whole faint panels, 1280 finds small dilution spots; neither alone finds both. Default '640,1280'. Default: `'640,1280'`.

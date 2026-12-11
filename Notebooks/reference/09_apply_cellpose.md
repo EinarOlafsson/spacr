@@ -1,12 +1,12 @@
 # Apply a Cellpose model
 
-**Purpose.** Apply a pretrained or custom Cellpose model to a microscopy image collection.
+**Purpose**: Apply a pretrained or custom Cellpose model to a microscopy image collection.
 
-**Recommended use.** Use for direct segmentation outside the complete mask-generation pipeline or for evaluating a newly trained model on unlabeled data.
+**Recommended use**: Use for direct segmentation outside the complete mask-generation pipeline or for evaluating a newly trained model on unlabeled data.
 
-**Primary outputs.** A label image for each processed input image and associated object measurements when enabled.
+**Primary outputs**: A label image for each processed input image and associated object measurements when enabled.
 
-**Desktop route.** Make Masks → Cellpose Workbench → Apply
+**Desktop route**: Make Masks → Cellpose Workbench → Apply
 
 ---
 
@@ -37,7 +37,7 @@ This linked reference contains the full generated setting descriptions. Return t
 - **`src`** *(required)* — (str, path) - Folder the current step reads from and writes into: raw images for mask generation, the merged/ folder of .npy stacks for measure, the plate root for dataset/regression steps, or the folder of .fastq.gz reads for sequencing. Outputs (stack/, masks/, measurements/measurements.db, datasets/, results/) are created inside it. A list of paths, or a "['a','b']" string, processes several plates in one run. No usable default: the settings factories fill a placeholder ('path' or '/path/to/src'), so this must be supplied.
 - **`model_name`** *(conditionally required)* — (str) - Cellpose model used for segmentation. Cellpose 4 provides one stock model, 'cpsam'. Pre-SAM names ('cyto', 'cyto2', 'cyto3', 'nuclei') remain accepted for compatibility with older settings, but they are mapped to 'cpsam' and reported. Of the three parameters that previously distinguished models, only diameter remains operational in Cellpose 4 (eval rescales the image by 30/diameter); model_type and diam_mean are logged as 'not used in v4.0.1+' and omitted. Use 'cpsam' unless loading a custom CPSAM checkpoint. Default 'cpsam'.
 - **`custom_model`** *(conditionally required)* — (str) - Path to a saved Cellpose model, loaded as pretrained_model by the mask-finetune tool. When set, model_type is passed as None and diameter as diam_mean (which Cellpose 4.x ignores with a warning). model_name remains active and selects the channel pair sent to model.eval; an incompatible value therefore segments the wrong channels. Default None.
-- **`channels`** *(optional)* — (list of int) - Zero-indexed image channels kept in merged/*.npy and measured by measure_crop; each entry produces its own &lt;object&gt;_channel_&lt;n&gt;_* intensity columns. The list length fixes where masks land, so cell/nucleus/pathogen_mask_dim must shift if you change it. Preprocessing silently resets it to range(n) when it does not match the number of channel folders found. Default [0,1,2,3]. External Masks starts with []; there an empty list means every detected intensity channel, not no channels.
+- **`channels`** *(optional)* — (list of int) - Zero-indexed image channels kept in merged/*.npy and measured by measure_crop; each entry produces its own &lt;object&gt;_channel_&lt;n&gt;_* intensity columns. The list length fixes where masks land, so cell/nucleus/pathogen_mask_dim must be shifted when it changes. Preprocessing silently resets it to range(n) when it does not match the number of channel folders found. Default [0,1,2,3]. External Masks starts with []; there an empty list means every detected intensity channel, not no channels.
 
 <details>
 <summary>Advanced settings reference — click to expand</summary>

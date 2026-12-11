@@ -1,12 +1,12 @@
 # Interpret a vision-model score
 
-**Purpose.** Model vision-classifier outputs using measured morphology and intensity features to identify associated quantitative attributes.
+**Purpose**: Model vision-classifier outputs using measured morphology and intensity features to identify associated quantitative attributes.
 
-**Recommended use.** Use to relate image-model predictions to interpretable cellular measurements while retaining grouped validation.
+**Recommended use**: Use to relate image-model predictions to interpretable cellular measurements while retaining grouped validation.
 
-**Primary outputs.** Surrogate-model fidelity metrics and ranked feature explanations.
+**Primary outputs**: Surrogate-model fidelity metrics and ranked feature explanations.
 
-**Desktop route.** Classify → Explain CV Model
+**Desktop route**: Classify → Explain CV Model
 
 ---
 

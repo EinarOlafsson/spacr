@@ -1,10 +1,10 @@
 # Quantify endodyogeny
 
-**Purpose.** Classify intracellular replication states from pathogen size and summarize their frequencies across experimental groups.
+**Purpose**: Classify intracellular replication states from pathogen size and summarize their frequencies across experimental groups.
 
-**Recommended use.** Use when parasite division states are represented by approximately log2-scaled object-size classes.
+**Recommended use**: Use when parasite division states are represented by approximately log2-scaled object-size classes.
 
-**Primary outputs.** Per-object replication-state assignments and group-level proportions.
+**Primary outputs**: Per-object replication-state assignments and group-level proportions.
 
 ---
 

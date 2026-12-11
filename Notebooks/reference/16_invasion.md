@@ -1,10 +1,10 @@
 # Quantify invasion
 
-**Purpose.** Classify pathogens as intracellular or extracellular using differential-staining measurements and summarize invasion efficiency.
+**Purpose**: Classify pathogens as intracellular or extracellular using differential-staining measurements and summarize invasion efficiency.
 
-**Recommended use.** Use for invasion or attachment assays with an extracellular marker.
+**Recommended use**: Use for invasion or attachment assays with an extracellular marker.
 
-**Primary outputs.** Per-object invasion labels and per-well or per-condition invasion estimates.
+**Primary outputs**: Per-object invasion labels and per-well or per-condition invasion estimates.
 
 ---
 

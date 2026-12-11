@@ -1,10 +1,10 @@
 # Fuse compatible models
 
-**Purpose.** Combine parameters from compatible trained image-classifier checkpoints using a specified aggregation method.
+**Purpose**: Combine parameters from compatible trained image-classifier checkpoints using a specified aggregation method.
 
-**Recommended use.** Use when models share an architecture and parameterization and their combined weights are scientifically justified.
+**Recommended use**: Use when models share an architecture and parameterization and their combined weights are scientifically justified.
 
-**Primary outputs.** A fused model checkpoint.
+**Primary outputs**: A fused model checkpoint.
 
 ---
 

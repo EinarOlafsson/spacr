@@ -1,10 +1,10 @@
 # Evaluate a Cellpose model
 
-**Purpose.** Compare predicted masks with reference masks using per-image segmentation metrics.
+**Purpose**: Compare predicted masks with reference masks using per-image segmentation metrics.
 
-**Recommended use.** Use to compare candidate models on a common held-out dataset before large-scale application.
+**Recommended use**: Use to compare candidate models on a common held-out dataset before large-scale application.
 
-**Primary outputs.** Per-image evaluation metrics and aggregate performance summaries.
+**Primary outputs**: Per-image evaluation metrics and aggregate performance summaries.
 
 ---
 

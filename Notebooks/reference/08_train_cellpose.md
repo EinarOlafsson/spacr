@@ -1,12 +1,12 @@
 # Train a Cellpose model
 
-**Purpose.** Fine-tune a Cellpose segmentation model using annotated microscopy images and corresponding reference masks.
+**Purpose**: Fine-tune a Cellpose segmentation model using annotated microscopy images and corresponding reference masks.
 
-**Recommended use.** Use when available pretrained models do not adequately segment the object type or imaging condition.
+**Recommended use**: Use when available pretrained models do not adequately segment the object type or imaging condition.
 
-**Primary outputs.** A trained Cellpose checkpoint and training diagnostics.
+**Primary outputs**: A trained Cellpose checkpoint and training diagnostics.
 
-**Desktop route.** Make Masks → Cellpose Workbench → Train
+**Desktop route**: Make Masks → Cellpose Workbench → Train
 
 ---
 
@@ -36,7 +36,7 @@ This linked reference contains the full generated setting descriptions. Return t
 
 - **`src`** *(required)* — (str, path) - Folder the current step reads from and writes into: raw images for mask generation, the merged/ folder of .npy stacks for measure, the plate root for dataset/regression steps, or the folder of .fastq.gz reads for sequencing. Outputs (stack/, masks/, measurements/measurements.db, datasets/, results/) are created inside it. A list of paths, or a "['a','b']" string, processes several plates in one run. No usable default: the settings factories fill a placeholder ('path' or '/path/to/src'), so this must be supplied.
 - **`model_name`** *(required)* — (str) - Cellpose model used for segmentation. Cellpose 4 provides one stock model, 'cpsam'. Pre-SAM names ('cyto', 'cyto2', 'cyto3', 'nuclei') remain accepted for compatibility with older settings, but they are mapped to 'cpsam' and reported. Of the three parameters that previously distinguished models, only diameter remains operational in Cellpose 4 (eval rescales the image by 30/diameter); model_type and diam_mean are logged as 'not used in v4.0.1+' and omitted. Use 'cpsam' unless loading a custom CPSAM checkpoint. Default 'cpsam'.
-- **`channels`** *(optional)* — (list of int) - Zero-indexed image channels kept in merged/*.npy and measured by measure_crop; each entry produces its own &lt;object&gt;_channel_&lt;n&gt;_* intensity columns. The list length fixes where masks land, so cell/nucleus/pathogen_mask_dim must shift if you change it. Preprocessing silently resets it to range(n) when it does not match the number of channel folders found. Default [0,1,2,3]. External Masks starts with []; there an empty list means every detected intensity channel, not no channels.
+- **`channels`** *(optional)* — (list of int) - Zero-indexed image channels kept in merged/*.npy and measured by measure_crop; each entry produces its own &lt;object&gt;_channel_&lt;n&gt;_* intensity columns. The list length fixes where masks land, so cell/nucleus/pathogen_mask_dim must be shifted when it changes. Preprocessing silently resets it to range(n) when it does not match the number of channel folders found. Default [0,1,2,3]. External Masks starts with []; there an empty list means every detected intensity channel, not no channels.
 
 <details>
 <summary>Advanced settings reference — click to expand</summary>

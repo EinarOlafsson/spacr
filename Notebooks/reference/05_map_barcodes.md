@@ -1,10 +1,10 @@
 # Map sequencing reads to microplate wells
 
-**Purpose.** Process amplicon sequencing reads and quantify guide-RNA assignments for each microplate well.
+**Purpose**: Process amplicon sequencing reads and quantify guide-RNA assignments for each microplate well.
 
-**Recommended use.** Use after pooled-screen sequencing to construct the guide-count matrix required for genotype-phenotype analysis.
+**Recommended use**: Use after pooled-screen sequencing to construct the guide-count matrix required for genotype-phenotype analysis.
 
-**Primary outputs.** Per-well guide counts and sequencing quality-control summaries.
+**Primary outputs**: Per-well guide counts and sequencing quality-control summaries.
 
 ---
 
@@ -70,7 +70,7 @@ This linked reference contains the full generated setting descriptions. Return t
 
 #### Output & Storage
 
-- **`save_h5`** *(optional)* — (bool) - Also write every annotated read (consensus sequence plus its parsed row/column/gRNA barcodes and IDs) to annotated_reads.h5. The per-well counts in unique_combinations.csv and qc.csv are written either way, so set it False unless you need read-level data; True produces a very large file and compression can dominate runtime. Default True. Default: `True`.
+- **`save_h5`** *(optional)* — (bool) - Also write every annotated read (consensus sequence plus its parsed row/column/gRNA barcodes and IDs) to annotated_reads.h5. The per-well counts in unique_combinations.csv and qc.csv are written either way, so set it False unless read-level data is required; True produces a very large file and compression can dominate runtime. Default True. Default: `True`.
 - **`comp_type`** *(optional)* — (str) - PyTables compression library used when writing annotated_reads.h5, passed to pandas HDFStore as complib: 'zlib', 'lzo', 'bzip2' or 'blosc'. 'blosc' is far faster at similar file size, 'bzip2' is smallest but slowest. Ignored entirely when save_h5 is False. Default 'zlib'. Default: `'zlib'`.
 - **`comp_level`** *(optional)* — (int) - complevel passed to the HDF5 store, 0-9. 0 disables compression (fastest write, largest file); higher values shrink annotated_reads.h5 at increasing CPU cost, and at the top of the range saving can take longer than the barcode mapping itself. Ignored when save_h5 is False. Default 5. Default: `5`.
 - **`fill_na`** *(optional)* — (bool) - When a barcode does not match any entry in its reference CSV, count it under its raw sequence instead of dropping it. When disabled, grouping discards unmatched reads without warning; a reference in the incorrect orientation can therefore produce a reduced table rather than an empty one. Enable this setting to quantify the unmapped fraction. Default False. Default: `False`.
@@ -83,8 +83,8 @@ This linked reference contains the full generated setting descriptions. Return t
 #### Runtime & Reliability
 
 - **`chunk_size`** *(optional)* — (int) - Number of FASTQ reads read into memory and handed to each worker batch. Larger chunks cut per-batch overhead and make the progress bar coarser but raise peak RAM per job; smaller chunks stream more gently on low-memory machines. Also sets how many reads are processed when test is True. Default 100000. Default: `100000`.
-- **`n_jobs`** *(optional)* — (int) - CPU workers for parallel stages: measurement, mask adjustment, DataLoader loading, and the sklearn/UMAP calls where -1 means every core. Raise it to shorten CPU-bound steps until RAM or disk I/O saturates. Note the measure-and-crop pipeline overrides your value with cpu_count()-4. Defaults vary by pipeline: cpu_count()-4, -1, or None. Default: `None`.
-- **`ram_guard`** *(optional)* — (bool) - Keep worker pools from filling RAM. Before any module starts its workers, spaCR estimates each worker's memory from one input (a field, mask, crop batch or table) and lowers n_jobs to the count that leaves 12.5% of RAM free, printing a warning; the GUI asks first. Off keeps your n_jobs, and Measure fields still wait while free RAM is below that reserve. Default True. Default: `True`.
+- **`n_jobs`** *(optional)* — (int) - CPU workers for parallel stages: measurement, mask adjustment, DataLoader loading, and the sklearn/UMAP calls where -1 means every core. Raise it to shorten CPU-bound steps until RAM or disk I/O saturates. The measure-and-crop pipeline overrides the value with cpu_count()-4. Defaults vary by pipeline: cpu_count()-4, -1, or None. Default: `None`.
+- **`ram_guard`** *(optional)* — (bool) - Keep worker pools from filling RAM. Before any module starts its workers, spaCR estimates each worker's memory from one input (a field, mask, crop batch or table) and lowers n_jobs to the count that leaves 12.5% of RAM free, printing a warning; the GUI asks first. Off keeps n_jobs unchanged, and Measure fields still wait while free RAM is below that reserve. Default True. Default: `True`.
 - **`test`** *(optional)* — (bool) - In classifier training, run the held-out evaluation pass, either with train or alone to score an existing model. In the sequencing barcode mapper, process only the first read chunk and print a preview so the regex and barcode CSVs can be validated quickly. Default False. Default: `False`.
 
 </details>

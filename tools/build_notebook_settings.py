@@ -90,7 +90,7 @@ API_BASE = "https://einarolafsson.github.io/spacr/api"
 BROWSER_FILENAME = "00_workflow_browser.ipynb"
 ARCHIVE_HELP = """## Optional: build a local archive package (alpha)
 
-After reviewing the measurements, edit the metadata below and set `build_archive = True` to write one screen's MIHCSME/REMBI, IDR and BioStudies files, file lists and checksums. The package destination must be outside the run folder; existing destinations are never overwritten. Images stay in their original location unless `copy_images` is enabled. Nothing is uploaded.
+After reviewing the measurements, edit the metadata below and set `build_archive = True` to write one screen's MIHCSME/REMBI, IDR and BioStudies files, file lists and file hashes. The package destination must be outside the run folder; existing destinations are never overwritten. Images stay in their original location unless `copy_images` is enabled. Nothing is uploaded.
 
 This cell uses the same public command-line entry point as:
 
@@ -98,9 +98,9 @@ This cell uses the same public command-line entry point as:
 spacr-run archive-package --src /path/to/run --out /path/to/archive-exports --metadata archive-metadata.json
 ```
 
-The metadata file is a JSON object with the same fields as `archive_metadata` below. Fields omitted from that object use saved run settings and archive defaults; `plate_map` can name a local plate-map table. The default organism is Homo sapiens: verify it for your screen. Use `spacr-run archive-package --help` for command options.
+The metadata file is a JSON object with the same fields as `archive_metadata` below. Fields omitted from that object use saved run settings and archive defaults; `plate_map` can name a local plate-map table. The default organism is Homo sapiens: verify it for the screen. Use `spacr-run archive-package --help` for command options.
 
-Exit status zero means the generated package passes spaCR's local template and checksum checks. It does not mean acceptance by IDR or BioStudies. External curation, ontology accessions beyond the organism, and multi-screen study assembly remain pending. If post-write checks fail, the package remains available for inspection and the cell raises an error. The optional Excel workbook requires openpyxl; TSV metadata is always written.
+Exit status zero means the generated package passes spaCR's local template and file-hash checks. It does not mean acceptance by IDR or BioStudies. External curation, ontology accessions beyond the organism, and multi-screen study assembly remain pending. If post-write checks fail, the package remains available for inspection and the cell raises an error. The optional Excel workbook requires openpyxl; TSV metadata is always written.
 """
 
 
@@ -1476,15 +1476,15 @@ def _render_full_overview(spec: NotebookSpec) -> str:
     lines = [
         f"# {title}",
         "",
-        f"**Purpose.** {purpose}",
+        f"**Purpose**: {purpose}",
         "",
-        f"**Recommended use.** {use}",
+        f"**Recommended use**: {use}",
         "",
-        f"**Primary outputs.** {outputs}",
+        f"**Primary outputs**: {outputs}",
     ]
     desktop_route = NOTEBOOK_DESKTOP_ROUTES.get(spec.filename)
     if desktop_route:
-        lines.extend(["", f"**Desktop route.** {desktop_route}"])
+        lines.extend(["", f"**Desktop route**: {desktop_route}"])
     lines.extend([
         "",
         "---",

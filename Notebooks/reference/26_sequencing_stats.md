@@ -1,10 +1,10 @@
 # Evaluate sequencing quality
 
-**Purpose.** Summarize sequencing depth, read quality, consensus, and guide-count distributions.
+**Purpose**: Summarize sequencing depth, read quality, consensus, and guide-count distributions.
 
-**Recommended use.** Use after barcode mapping and before downstream association analysis.
+**Recommended use**: Use after barcode mapping and before downstream association analysis.
 
-**Primary outputs.** Sequencing quality-control figures and threshold summaries.
+**Primary outputs**: Sequencing quality-control figures and threshold summaries.
 
 ---
 

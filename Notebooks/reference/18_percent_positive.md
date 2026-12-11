@@ -1,10 +1,10 @@
 # Estimate percent positive
 
-**Purpose.** Classify objects relative to an intensity threshold and estimate the positive fraction for each experimental unit.
+**Purpose**: Classify objects relative to an intensity threshold and estimate the positive fraction for each experimental unit.
 
-**Recommended use.** Use for binary marker-expression phenotypes with an interpretable measurement threshold.
+**Recommended use**: Use for binary marker-expression phenotypes with an interpretable measurement threshold.
 
-**Primary outputs.** Per-object threshold assignments and per-well positive fractions.
+**Primary outputs**: Per-object threshold assignments and per-well positive fractions.
 
 ---
 
@@ -53,7 +53,7 @@ This linked reference contains the full generated setting descriptions. Return t
 #### Additional settings
 
 - **`filter_1`** *(optional)* — (list or None) - Two-element [column, minimum] filter applied before counting. Rows whose column value is not strictly greater than minimum are excluded. Use it to remove objects that are too small or dim to score so they do not affect the reported percentage. This strict &gt; filter has one lower bound and no upper bound. Default None, which disables pre-filtering. Default: `['cell_area', 1000]`.
-- **`threshold`** *(optional)* — (list, list-of-lists, int or None) - Cut-off applied to 'measurement' before the annotation grid loads, so you only label the objects you care about. Accepts a number or a quantile code 'q1'-'q9' (q3 = the 30th percentile of that column), or one entry per measurement when measurement is a list. Empty or None loads every object unfiltered. Default 2000 where a numeric cutoff is used; empty where the setting is optional. Default: `2000`.
+- **`threshold`** *(optional)* — (list, list-of-lists, int or None) - Cut-off applied to 'measurement' before the annotation grid loads, so that only the selected objects are labelled. Accepts a number or a quantile code 'q1'-'q9' (q3 = the 30th percentile of that column), or one entry per measurement when measurement is a list. Empty or None loads every object unfiltered. Default 2000 where a numeric cutoff is used; empty where the setting is optional. Default: `2000`.
 - **`value_col`** *(optional)* — (str) - Measurement column compared with threshold to classify each object as positive. Objects strictly above the threshold are annotated 'above'; the remainder are annotated 'below', and the reported percentage per well is the fraction above. Select the column representing the phenotype, such as a recruitment ratio or mean intensity. Results from different value_col settings are not directly comparable. Default None; must be supplied. Default: `'cell_channel_2_mean_intensity'`.
 
 </details>

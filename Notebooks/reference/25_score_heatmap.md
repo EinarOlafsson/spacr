@@ -1,10 +1,10 @@
 # Generate score heatmaps
 
-**Purpose.** Arrange per-well phenotype scores in microplate coordinates and compare score tables when multiple inputs are supplied.
+**Purpose**: Arrange per-well phenotype scores in microplate coordinates and compare score tables when multiple inputs are supplied.
 
-**Recommended use.** Use to assess spatial artifacts, gradients, and plate-position effects.
+**Recommended use**: Use to assess spatial artifacts, gradients, and plate-position effects.
 
-**Primary outputs.** Microplate heatmaps and score-comparison summaries.
+**Primary outputs**: Microplate heatmaps and score-comparison summaries.
 
 ---
 
