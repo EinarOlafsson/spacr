@@ -13207,12 +13207,40 @@ def _ph_qc_summary(registered: int, residual: np.ndarray) -> Dict[str, Any]:
             "model": model, "status": "fail" if reasons else "pass", "reasons": reasons}
 
 
-def _ph_secondary_refuse(plate: str, well: str, qc: Mapping[str, Any]) -> None:
-    """Raise when a well's registration QC failed (item 1212)."""
+class PhenotypeRegistrationError(ValueError):
+    """A well's phenotype registration failed its QC (item 1212).
+
+    ``report`` is the well's ``ph_secondary`` report, with ``status``,
+    ``reasons`` and, for the file registration, the per-token QC under
+    ``tokens``; :func:`run_ops` writes it to the well's ``ops_report.json``
+    before the error leaves the run.
+    """
+
+    def __init__(self, message: str, report: Mapping[str, Any]):
+        super().__init__(message)
+        self.report = dict(report)
+
+
+def _ph_qc_status(report: Dict[str, Any], qc: Mapping[str, Any]) -> None:
+    """Put the QC verdict at the top of a ``ph_secondary`` report: ``status``, ``reasons`` and ``tokens`` (item 1212)."""
+    report["status"] = qc["status"]
+    report["reasons"] = list(qc["reasons"])
+    if "tokens" in qc:
+        report["tokens"] = qc["tokens"]
+
+
+def _ph_secondary_refuse(plate: str, well: str, qc: Mapping[str, Any],
+                         report: Dict[str, Any]) -> None:
+    """Raise :class:`PhenotypeRegistrationError` when a well's registration QC failed (item 1212).
+
+    ``report`` gets the verdict (:func:`_ph_qc_status`) whether or not it
+    failed, and the error carries it.
+    """
     from .qt.i18n import tr
 
+    _ph_qc_status(report, qc)
     if qc["status"] == "fail":
-        raise ValueError(tr(
+        raise PhenotypeRegistrationError(tr(
             "plate {plate} well {well}: the second-acquisition registration failed "
             "its QC ({reasons}); {accepted} of {registered} fields reached "
             "ops_ph_secondary_min_ncc. The per-field secondary_ncc, "
@@ -13220,7 +13248,7 @@ def _ph_secondary_refuse(plate: str, well: str, qc: Mapping[str, Any]) -> None:
             "hold the values. A lower ops_ph_secondary_min_ncc accepts more fields; "
             "ops_ph_secondary_accept 'running_median' restores the rule of schema "
             "1163", plate=plate, well=well, reasons="; ".join(qc["reasons"]),
-            accepted=qc["accepted"], registered=qc["registered"]))
+            accepted=qc["accepted"], registered=qc["registered"]), report)
 
 
 def _ph_store_secondary(db: str, plate: str, well: str, rows,
@@ -13323,8 +13351,9 @@ def _ph_secondary_shifts(db: str, plate: str, well: str, phenotype_files,
             return {"resumed": int(len(rows))}
         if method == {"ncc"}:
             qc = _ph_secondary_qc(rows)
-            _ph_secondary_refuse(plate, well, qc)
-            return {"resumed": int(len(rows)), "qc": qc}
+            resumed = {"resumed": int(len(rows)), "qc": qc}
+            _ph_secondary_refuse(plate, well, qc, resumed)
+            return resumed
         replaced = sorted(method) or ["running_median"]
     files = phenotype_files.get(min(phenotype_files), {}) if phenotype_files else {}
     history: List[Tuple[int, int]] = []
@@ -13398,7 +13427,7 @@ def _ph_secondary_shifts(db: str, plate: str, well: str, phenotype_files,
         report["qc"] = _ph_secondary_qc(table)
         if replaced:
             report["replaced_rule"] = replaced
-        _ph_secondary_refuse(plate, well, report["qc"])
+        _ph_secondary_refuse(plate, well, report["qc"], report)
     return report
 
 
@@ -14106,19 +14135,45 @@ def _ph_register_qc(table) -> Dict[str, Any]:
     return {"status": "fail" if reasons else "pass", "reasons": reasons, "tokens": tokens}
 
 
-def _ph_register_refuse(plate: str, well: str, qc: Mapping[str, Any]) -> None:
-    """Raise when a well's file registration failed its QC (item 1212)."""
+def _ph_register_refuse(plate: str, well: str, qc: Mapping[str, Any],
+                        report: Dict[str, Any]) -> None:
+    """Raise :class:`PhenotypeRegistrationError` when a well's file registration failed its QC (item 1212).
+
+    ``report`` gets the verdict and the per-token QC (:func:`_ph_qc_status`)
+    whether or not it failed, and the error carries it.
+    """
     from .qt.i18n import tr
 
+    _ph_qc_status(report, qc)
     if qc["status"] == "fail":
-        raise ValueError(tr(
+        raise PhenotypeRegistrationError(tr(
             "plate {plate} well {well}: the phenotype file registration failed "
             "its QC ({reasons}). No file is registered to (0, 0) in its place. "
             "The ops_phenotype_registration table holds each field's ncc_before, "
             "ncc_after, fallback and fit_residual. A lower ops_ph_secondary_min_ncc "
             "(one stain) or ops_ph_register_min_ncc_bandpass (two stains) accepts "
             "more fields; ops_ph_register_files 'none' restores the rule of schema "
-            "1164", plate=plate, well=well, reasons="; ".join(qc["reasons"])))
+            "1164", plate=plate, well=well, reasons="; ".join(qc["reasons"])), report)
+
+
+def _ph_registered_or_reported(db: str, plate: str, well: str, phenotype_files,
+                               settings: Mapping[str, Any], destination: str) -> Dict[str, Any]:
+    """:func:`_ph_register_well_files` for :func:`run_ops`; a failed QC reaches ``ops_report.json`` before the error.
+
+    :returns: the well's ``ph_secondary`` report.
+    :raises PhenotypeRegistrationError: after ``ph_secondary`` (``status``
+        ``'fail'``, ``reasons``, ``tokens`` and the rest of the report) is
+        merged into ``<destination>/<well>/ops_report.json``; the
+        registration rows are already in the store.
+    """
+    try:
+        return _ph_register_well_files(db, plate, well, phenotype_files, settings)
+    except PhenotypeRegistrationError as failure:
+        folder = os.path.join(destination, well)
+        os.makedirs(folder, exist_ok=True)
+        _write_well_report(os.path.join(folder, "ops_report.json"),
+                           {"ph_secondary": failure.report}, merge=True)
+        raise
 
 
 def _ph_ncc_distribution(records: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
@@ -14224,8 +14279,9 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
             and set(sites) <= set(int(s) for s in stored["site"])
             and set(stored["rule"].astype(str)) <= rules):
         qc = _ph_register_qc(stored)
-        _ph_register_refuse(plate, well, qc)
-        return {"resumed": len(sites), "qc": qc}
+        resumed = {"resumed": len(sites), "qc": qc}
+        _ph_register_refuse(plate, well, qc, resumed)
+        return resumed
     unreadable: list = []
     found: Dict[str, Dict[int, Dict[str, Any]]] = {}
     shape = None
@@ -14321,7 +14377,7 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
         if token in report["models"]:
             report["models"][token]["model"] = qc["model"]
     report["seconds"] = round(time.perf_counter() - started, 1)
-    _ph_register_refuse(plate, well, report["qc"])
+    _ph_register_refuse(plate, well, report["qc"], report)
     return report
 
 
@@ -24145,7 +24201,8 @@ def run_ops(settings: Mapping[str, Any], *,
                     continue
                 os.makedirs(os.path.join(destination, well), exist_ok=True)
                 if _ph_registration_wanted(settings):
-                    _ph_register_well_files(db, plate, well, phenotype_index[well], settings)
+                    _ph_registered_or_reported(db, plate, well, phenotype_index[well],
+                                               settings, destination)
                 _ph_fields(db, plate, well, phenotype_index[well], segment_settings, gpu,
                            destination, segment=True, measure=False,
                            mask_folder=mask_folder)
@@ -24244,8 +24301,8 @@ def run_ops(settings: Mapping[str, Any], *,
         if (well in phenotype_index and _ph_registration_wanted(settings)
                 and (segment or measure or "ph_merged" in phases
                      or "ph_crops" in phases)):
-            report["ph_secondary"] = _ph_register_well_files(
-                db, plate, well, phenotype_index[well], settings)
+            report["ph_secondary"] = _ph_registered_or_reported(
+                db, plate, well, phenotype_index[well], settings, destination)
         if segment or measure:
             if well not in phenotype_index:
                 report["ph_fields"] = {

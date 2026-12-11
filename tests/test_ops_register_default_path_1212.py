@@ -167,3 +167,41 @@ def test_the_default_registration_places_masks_and_features_at_the_known_shifts(
     for column in intensity:
         np.testing.assert_allclose(cells[column].to_numpy(float), reference[column].to_numpy(float),
                                    rtol=1e-6, atol=1e-6, equal_nan=True, err_msg=column)
+
+
+def test_a_failed_registration_qc_is_in_ops_report_before_the_run_stops(tmp_path, models):
+    """A well whose file registration fails its QC writes its rows and ``ph_secondary`` first.
+
+    Field 1 of the second acquisition is noise, so its A594@1 pair is
+    rejected, and with fewer than 6 accepted fields no model gives it a
+    transform: the run stops at the well. Before it stops, the well's
+    ``ops_report.json`` holds ``ph_secondary`` with ``status`` ``'fail'``,
+    the reasons and the per-token QC, and the ``ops_phenotype_registration``
+    rows of both fields are in the store.
+    """
+    import json
+
+    root = tmp_path / "failing"
+    _tiles(root / "tiles", True)
+    noise = np.random.default_rng(7).integers(0, 4000, (SIZE, SIZE)).astype(np.uint16)
+    tifffile.imwrite(root / "tiles" / "p2" / "20X_B_A1_A594_Site-1.tif", noise)
+    run = root / "run"
+    run.mkdir()
+    db = str(run / "measurements.db")
+    _placed(db)
+    settings = {**SETTINGS, "dst_root": str(run), "phenotype_source": str(root / "tiles"),
+                "ops_ph_channels": CHANNELS, "ops_ph_acquisitions": ACQUISITIONS,
+                "ops_ph_secondary_channels": "AF750", "ops_ph_secondary_window": SIZE}
+    settings.pop("ops_ph_register_files", None)
+    with pytest.raises(ops_engine.PhenotypeRegistrationError, match="failed its QC"):
+        ops_engine.run_ops(settings, phases=("ph_segment", "ph_measure"))
+    with open(run / "A1" / "ops_report.json", encoding="utf-8") as handle:
+        written = json.load(handle)["ph_secondary"]
+    assert written["status"] == "fail"
+    assert written["reasons"] and any("A594@1" in reason for reason in written["reasons"])
+    assert written["tokens"]["A594@1"]["status"] == "fail"
+    assert written["tokens"]["A594"]["status"] == "pass"
+    table = read_table(db, "ops_phenotype_registration")
+    assert sorted(set(table["site"].astype(int))) == [0, 1]
+    rejected = table[(table["token"] == "A594@1") & (table["site"].astype(int) == 1)]
+    assert int(rejected["fallback"].iloc[0]) == 1
