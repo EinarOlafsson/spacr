@@ -282,6 +282,28 @@ default after a higher-numbered item takes the next free number:
   centre, so registration error between copies could pick a farther field)
   and reproduce their owners. Numbers 966 to 969 belong to other items.
 
+- 1166 (item 1212, the in-field warp): a phenotype file's transform in
+  ``ops_phenotype_registration`` is applied with its linear part
+  (``ops_ph_secondary_warp`` ``'affine'``, ``ops_ph_secondary_warp_order``
+  1, bilinear) after the file's flat-field correction in its own frame.
+  Files stamped before 1166 keep ``'translation'``: the translation only,
+  rounded to whole pixels.
+
+- 1165 (item 1212, registration of every phenotype file):
+  ``ops_ph_register_files`` is ``'ncc'``: every file of a field is
+  registered to the file holding ``ops_ph_register_target`` (DAPI), and the
+  transforms are stored in ``ops_phenotype_registration``. Files stamped
+  before 1165 keep ``'none'``: the files of one acquisition are stacked as
+  acquired, and only a second acquisition is registered, by the rule of 1164.
+
+- 1164 (item 1212, second-acquisition acceptance): ``ops_ph_secondary_accept``
+  is ``'ncc'``: a field keeps its own second-acquisition shift when the
+  normalised cross-correlation at that shift reaches
+  ``ops_ph_secondary_min_ncc`` (0.8), and other fields take the shift of a
+  per-well affine model. Files stamped before 1164 keep
+  ``'running_median'``, the 12 px rule against the median of the earlier
+  fields.
+
 - 1163 (saved crops are the bounding box, 2026-12-10): an OPS crop
   (``ph_crops``, ``spacr crops``) is the cell's bounding box at its own size,
   ``crop_margin_px`` 0 and ``ops_crop_size`` None, with the cell mask stored
