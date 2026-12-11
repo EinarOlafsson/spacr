@@ -462,8 +462,12 @@ def test_peak_memory_does_not_scale_with_the_per_copy_table(tmp_path):
           f"800k rows {b['delta_mb']:.0f} MB")
     assert a["rows"] == b["rows"] == 8, "the filler cells are not kept"
     # the needed columns of the whole 800k-row table alone are 800k x 8 x 8 B
-    # = 38 MB more than the 200k one; a stream stays within a row group
-    assert b["delta_mb"] < a["delta_mb"] + 10
+    # = 38 MB more than the 200k one; a stream stays within a row group.
+    # The bound is half of that full-read growth, so a whole-table read fails
+    # while allocator differences between library versions (11 MB growth on
+    # the minimum-dependency stack) pass.
+    full_read_growth_mb = (800_000 - 200_000) * 8 * 8 / 1e6
+    assert b["delta_mb"] - a["delta_mb"] < full_read_growth_mb / 2
 
 
 def test_the_legend_shows_solid_swatches_1139j():
