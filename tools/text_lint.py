@@ -14,7 +14,12 @@ imported):
 ``qt``        ``tr()`` strings, widget text and tooltips, message boxes
 ``errors``    literal parts of ``raise X("...")`` messages
 ``docs``      README.rst, docs/notes/** and docs/source/** (generated pages,
-              static assets and translation catalogs excluded)
+              static assets and translation catalogs excluded; a source note
+              under docs/notes/spacr/ only when a published page names it)
+``generated`` pages built from the setting help:
+              docs/source/_generated/settings_flow.rst and
+              Notebooks/reference/*.md, scanned on their own surface so a
+              regression in a generator is caught
 
 Code spans, fenced and literal blocks, URLs, identifiers and quoted literal
 text are masked before any rule runs. A violation is keyed by file, surface, rule
@@ -47,7 +52,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_BASELINE = ROOT / "tools" / "text_lint_baseline.json"
 TONE_TEST = ROOT / "tests" / "test_user_facing_tone.py"
 
-SURFACES = ("settings", "api", "cli", "qt", "errors", "docs")
+SURFACES = ("settings", "api", "cli", "qt", "errors", "docs", "generated")
 
 
 def _load_idioms():
@@ -102,7 +107,10 @@ BANNED_TRIGGERS = {
 BANNED = {name: re.compile(r"(?<![\w-])(?:" + body + r")(?!\w)", re.IGNORECASE)
           for name, body in BANNED_LEXICON.items()}
 
-CHECKSUM_SURFACES_EXEMPT = {"errors", "cli"}
+CHECKSUM_MISMATCH_SURFACES = {"errors", "cli"}
+CHECKSUM_MISMATCH = re.compile(
+    r"mismatch|(?:does|do|did)\s+not\s+match|differs?\b|failed\s+verification",
+    re.IGNORECASE)
 
 IDIOM_TECHNICAL_TERMS = {"shards"}
 
@@ -312,10 +320,10 @@ def check_unit(unit: Unit) -> list[Violation]:
         hits.append(("question", match.start(), "?"))
     lowered = masked.casefold()
     for name, pattern in BANNED.items():
-        if name == "checksum" and unit.surface in CHECKSUM_SURFACES_EXEMPT:
-            continue
         if BANNED_TRIGGERS[name] in lowered:
             for match in pattern.finditer(masked):
+                if name == "checksum" and _reports_mismatch(unit, masked, match.start()):
+                    continue
                 hits.append(("banned-word", match.start(), match.group(0)))
     for phrase, pattern in IDIOM.items():
         if phrase in lowered:
@@ -336,6 +344,14 @@ def check_unit(unit: Unit) -> list[Violation]:
         violations.append(Violation(unit.surface, unit.path, unit.line + line_index,
                                     rule, detail.strip(), sentence or detail))
     return violations
+
+
+def _reports_mismatch(unit: Unit, masked: str, offset: int) -> bool:
+    """True for error or CLI text whose sentence reports a checksum mismatch."""
+    if unit.surface not in CHECKSUM_MISMATCH_SURFACES:
+        return False
+    sentence, _line = _sentence_at(masked, offset)
+    return bool(CHECKSUM_MISMATCH.search(sentence))
 
 
 def _is_bold_opener(bold: str, rest: str) -> bool:
@@ -548,25 +564,95 @@ DOC_EXCLUDED_PARTS = {"_generated", "_static", "_extra", "_autoapi_templates", "
                       "locale", "locales", "_build"}
 
 
+SOURCE_NOTES = "docs/notes/spacr/"
+SOURCE_NOTE_PATH = re.compile(r"docs/notes/spacr/[\w./-]+?\.md")
+PUBLISHED_TEXT_SUFFIXES = {".rst", ".md", ".txt", ".html", ".py", ".ipynb", ".json"}
+
+
+def published_source_notes() -> set[str]:
+    """Source notes under docs/notes/spacr/ that a published page names.
+
+    The notes there are developer prose lifted out of code comments by
+    tools/extract_source_notes.py. The Sphinx site does not build them (no
+    toctree, include or literalinclude points into docs/notes). A note is in
+    scope when its path appears in README.rst, in docs/source, in Notebooks,
+    or in user-facing text of a spaCR module: a public docstring (published
+    by the API reference) or a GUI, CLI, setting or error string.
+    """
+    found: set[str] = set()
+    texts = []
+    for path in (ROOT / "README.rst", ROOT / "README.md"):
+        if path.is_file():
+            texts.append(path.read_text(encoding="utf-8", errors="replace"))
+    for top in (ROOT / "docs" / "source", ROOT / "Notebooks"):
+        if not top.is_dir():
+            continue
+        for path in top.rglob("*"):
+            if path.suffix in PUBLISHED_TEXT_SUFFIXES and path.is_file() \
+                    and "_build" not in path.parts:
+                texts.append(path.read_text(encoding="utf-8", errors="replace"))
+    for text in texts:
+        found.update(SOURCE_NOTE_PATH.findall(text))
+    for path in python_files():
+        source = path.read_text(encoding="utf-8", errors="replace")
+        if SOURCE_NOTES not in source:
+            continue
+        for unit in _published_python_text(path, source):
+            found.update(SOURCE_NOTE_PATH.findall(unit))
+    return found
+
+
+def _published_python_text(path: Path, source: str) -> list[str]:
+    rel = path.relative_to(ROOT).as_posix()
+    texts = [unit.text for unit in python_units(path, set(SURFACES))]
+    if not _api_ignored(rel) and _is_public_path(rel):
+        try:
+            tree = ast.parse(source)
+        except SyntaxError:
+            return texts
+        _collect_docstrings(tree, lambda _s, _n, text, _f="plain": texts.append(text))
+    return texts
+
+
 def doc_files() -> list[Path]:
-    """README.rst plus docs/notes/** and docs/source/** prose files."""
+    """README.rst plus docs/notes/** and docs/source/** prose files.
+
+    Source notes under docs/notes/spacr/ are included only when
+    :func:`published_source_notes` finds a published page that names them.
+    """
     files = [p for p in (ROOT / "README.rst", ROOT / "README.md") if p.is_file()]
+    published = published_source_notes()
     for top in (ROOT / "docs" / "notes", ROOT / "docs" / "source"):
         for path in sorted(top.rglob("*")):
             if path.suffix not in DOC_SUFFIXES or not path.is_file():
                 continue
+            rel = path.relative_to(ROOT).as_posix()
             parts = set(path.relative_to(ROOT).parts)
             if parts & DOC_EXCLUDED_PARTS or "help_index" in path.name or "help_search" in path.name:
+                continue
+            if rel.startswith(SOURCE_NOTES) and rel not in published:
                 continue
             files.append(path)
     return files
 
 
-def doc_units(path: Path) -> list[Unit]:
+GENERATED_FILES = ("docs/source/_generated/settings_flow.rst",)
+GENERATED_GLOBS = ("Notebooks/reference/*.md",)
+
+
+def generated_files() -> list[Path]:
+    """User-facing pages generated from the setting help."""
+    files = [ROOT / rel for rel in GENERATED_FILES if (ROOT / rel).is_file()]
+    for pattern in GENERATED_GLOBS:
+        files.extend(sorted(ROOT.glob(pattern)))
+    return files
+
+
+def doc_units(path: Path, surface: str = "docs") -> list[Unit]:
     """One unit per prose document."""
     rel = path.relative_to(ROOT).as_posix()
     text = path.read_text(encoding="utf-8", errors="replace")
-    return [Unit("docs", rel, 1, text, DOC_SUFFIXES.get(path.suffix, "md"))]
+    return [Unit(surface, rel, 1, text, DOC_SUFFIXES.get(path.suffix, "md"))]
 
 
 def python_files() -> list[Path]:
@@ -577,12 +663,15 @@ def python_files() -> list[Path]:
 def collect(surfaces: set[str], extra: list[Path] | None = None) -> list[Violation]:
     """Every violation on the chosen surfaces."""
     units: list[Unit] = []
-    if surfaces - {"docs"}:
+    if surfaces - {"docs", "generated"}:
         for path in python_files():
             units.extend(python_units(path, surfaces))
     if "docs" in surfaces:
         for path in doc_files():
             units.extend(doc_units(path))
+    if "generated" in surfaces:
+        for path in generated_files():
+            units.extend(doc_units(path, "generated"))
     for path in extra or ():
         path = path.resolve()
         rel = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)

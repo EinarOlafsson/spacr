@@ -168,11 +168,34 @@ def test_banned_lexicon_respects_word_boundaries(text):
     assert "banned-word" not in _rules(text, "md", "docs")
 
 
-def test_checksum_is_allowed_in_error_and_cli_text():
-    text = "Model file {} does not match the catalogue checksum."
-    assert _rules(text, surface="errors") == []
-    assert _rules(text, surface="cli") == []
-    assert _rules(text, surface="settings") == ["banned-word"]
+@pytest.mark.parametrize("surface", ["errors", "cli"])
+@pytest.mark.parametrize("text", [
+    "checksum mismatch: {}",
+    "Model file {} does not match the catalogue checksum for {}.",
+    "The download of {} does not match its published checksum (SHA-256 {}, expected {}).",
+    "{}: the stored checksum differs from the file.",
+])
+def test_checksum_is_allowed_in_error_and_cli_text_that_reports_a_mismatch(surface, text):
+    assert _rules(text, surface=surface) == []
+
+
+@pytest.mark.parametrize("surface", ["errors", "cli"])
+@pytest.mark.parametrize("text", [
+    "Both releases require published checksums.",
+    "No checksum recorded for {}.",
+    "Every plane is checked against its recorded checksum.",
+])
+def test_checksum_without_a_mismatch_is_reported_in_error_and_cli_text(surface, text):
+    assert _rules(text, surface=surface) == ["banned-word"]
+
+
+@pytest.mark.parametrize("surface, fmt", [
+    ("settings", "plain"), ("qt", "plain"), ("api", "rst"),
+    ("docs", "md"), ("generated", "rst"),
+])
+def test_checksum_is_reported_outside_error_and_cli_text_even_with_a_mismatch(surface, fmt):
+    assert _rules("checksum mismatch: the file is rewritten.", fmt, surface) == ["banned-word"]
+    assert _rules("Its checksum is recorded with the results.", fmt, surface) == ["banned-word"]
 
 
 def test_idioms_come_from_the_reviewed_tone_list():
@@ -267,6 +290,42 @@ def test_documentation_scope_includes_release_notes_and_excludes_generated_pages
     assert "docs/notes/release_notes_1.6.0.0.md" in files
     assert "README.rst" in files
     assert not any("/_generated/" in f or "/_static/" in f or "/i18n/" in f for f in files)
+
+
+def test_only_published_source_notes_are_in_scope():
+    published = lint.published_source_notes()
+    assert "docs/notes/spacr/qt/night_themes.md" in published
+    assert "docs/notes/spacr/plaque.md" not in published
+    files = {p.relative_to(ROOT).as_posix() for p in lint.doc_files()}
+    notes = {f for f in files if f.startswith(lint.SOURCE_NOTES)}
+    assert notes == published & notes
+    assert notes and all((ROOT / f).is_file() for f in notes)
+    assert "docs/notes/spacr/measure.md" not in files
+
+
+def test_a_source_note_named_by_a_published_page_enters_scope(tmp_path, monkeypatch):
+    (tmp_path / "spacr").mkdir()
+    (tmp_path / "spacr" / "mod.py").write_text(
+        '"""See ``docs/notes/spacr/mod.md``."""\n'
+        'def _hidden():\n    """See ``docs/notes/spacr/hidden.md``."""\n', encoding="utf-8")
+    (tmp_path / "docs" / "source").mkdir(parents=True)
+    (tmp_path / "docs" / "source" / "page.rst").write_text(
+        "Notes: https://example.org/blob/main/docs/notes/spacr/page.md\n", encoding="utf-8")
+    monkeypatch.setattr(lint, "ROOT", tmp_path)
+    assert lint.published_source_notes() == {"docs/notes/spacr/mod.md",
+                                              "docs/notes/spacr/page.md"}
+
+
+def test_generated_pages_are_their_own_surface():
+    files = {p.relative_to(ROOT).as_posix() for p in lint.generated_files()}
+    assert "docs/source/_generated/settings_flow.rst" in files
+    assert any(f.startswith("Notebooks/reference/") and f.endswith(".md") for f in files)
+    units = lint.doc_units(ROOT / "docs/source/_generated/settings_flow.rst", "generated")
+    assert units[0].surface == "generated"
+    text = "The value you set is kept."
+    keys = {v.key for surface in ("settings", "generated")
+            for v in lint.check_unit(lint.Unit(surface, "x.rst", 1, text, "rst"))}
+    assert len(keys) == 2
 
 
 def test_translation_catalogs_and_generated_modules_are_excluded():

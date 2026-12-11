@@ -1,6 +1,6 @@
 # spaCR user-facing text
 
-This rule applies to every string a spaCR user reads: setting tooltips and help, public API docstrings, command-line help, Qt labels, tooltips and dialogs, error and warning messages, README.rst, release notes and the documentation pages under docs/. It applies to every session that writes spaCR text (WS, Home and Codex). `python tools/text_lint.py` checks it; see "Checking" below.
+This rule applies to every string a spaCR user reads: setting tooltips and help, public API docstrings, command-line help, Qt labels, tooltips and dialogs, error and warning messages, README.rst, release notes, the documentation pages under docs/ and the pages generated from setting help. It applies to every session that writes spaCR text (WS, Home and Codex). `python tools/text_lint.py` checks it; see "Checking" below.
 
 ## The rule
 
@@ -22,7 +22,7 @@ User-facing text is cold, factual and scientific. Each sentence is a declarative
 - Promises and marketing: `faster and lighter`, intensifying `much` (`much faster`, `much better`), `great`, `seamless`, `magic`, `obviously`.
 - Exclamation marks and questions in prose. Confirmation dialogs state the action and its effect; the buttons carry the choice.
 - Metaphors and idioms. The reviewed list is `IDIOM_PHRASES` in tests/test_user_facing_tone.py; the linter imports it.
-- Process talk that the user does not act on: `checksum`, `byte for byte`, and descriptions of how a result was verified. The word `checksum` appears only in an error that reports a mismatch, and in command-line help for a command that compares stored hashes.
+- Process talk that the user does not act on: `checksum`, `byte for byte`, and descriptions of how a result was verified. The word `checksum` appears only in error and command-line text that states an actual mismatch, for example `checksum mismatch: <file>`. It never appears in release notes, README.rst, tooltips, setting help, docstrings or documentation pages.
 
 Code spans, fenced and literal blocks, URLs, identifiers and quoted UI labels or commands are not prose; the rules above do not apply inside them.
 
@@ -94,11 +94,38 @@ Each pair gives the source of the original text, the original, and a version tha
     - Bad: `**Chunked.** The array is stored as a grid of independently compressed blocks,`
     - Good: The array is stored as a grid of independently compressed chunks.
 
+## Scope
+
+| Surface | Text scanned |
+|---|---|
+| `settings` | Setting tooltips, help and descriptions outside spacr/qt |
+| `api` | Docstrings of public modules, classes, functions and methods, as published by the API reference |
+| `cli` | argparse `help`, `description` and `epilog` strings |
+| `qt` | `tr()` strings, widget text and tooltips, message boxes |
+| `errors` | Literal parts of `raise X(...)` messages |
+| `docs` | README.rst, docs/notes/** and docs/source/**, without generated pages, static assets and translation catalogs |
+| `generated` | docs/source/_generated/settings_flow.rst and Notebooks/reference/*.md, built from setting help |
+
+The `generated` pages repeat strings that are also scanned on the `settings` surface. They are scanned as their own surface, with their own baseline keys, so that a fault in a generator is reported against the page it writes.
+
+### Source notes under docs/notes/spacr/
+
+docs/notes/spacr/ holds 510 Markdown files of developer prose that tools/extract_source_notes.py lifted out of code comments. A source note is scanned only when a published page names it. The finding on nightly 5a6f26931c:
+
+- The Sphinx site does not build docs/notes. docs/source/conf.py sets `exclude_patterns` to `_autoapi_templates/**` and `_generated/**` and has no path into docs/notes. No toctree, `include` or `literalinclude` in docs/source names docs/notes, and no file in docs/source contains the string `docs/notes/spacr/`.
+- README.rst and Notebooks/** contain no `docs/notes` path.
+- No Qt, CLI, setting or error string in spacr/ contains a `docs/notes` path. The GUI help index (spacr/qt/help_api_index.py) names docs/notes/spacr/qt/help_api_index.md only in its module docstring.
+- Two public module docstrings, which the API reference publishes, name a source note: spacr/qt/night_themes.py names docs/notes/spacr/qt/night_themes.md, and spacr/qt/help_api_index.py names docs/notes/spacr/qt/help_api_index.md. These two notes are in scope.
+- The private function `spacr.plaque._to_detector_channel_order` names docs/notes/spacr/plaque.md. Private docstrings are not published, so that note is out of scope.
+- The other 508 source notes are not published and are not scanned.
+
+`published_source_notes()` in tools/text_lint.py repeats this search on every run. A source note enters scope as soon as a published page names it.
+
 ## Checking
 
 `python tools/text_lint.py` scans every surface listed above in under 60 seconds, without importing spaCR. Each violation is printed as `file:line rule [match] sentence`.
 
-- `--surface settings|api|cli|qt|errors|docs` limits the scan; the option is repeatable.
+- `--surface settings|api|cli|qt|errors|docs|generated` limits the scan; the option is repeatable.
 - `--all` prints every violation, including those in the baseline; `--json` prints a JSON list; `--summary` prints counts per surface, rule and file.
 - `--path FILE` adds a Markdown or rst file to the scan.
 - `tools/text_lint_baseline.json` lists the violations present on 2026-12-10, keyed by file, surface, rule and a hash of the normalised sentence. Line numbers are not part of the key.
