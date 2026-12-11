@@ -375,10 +375,12 @@ def test_schema_1166_keeps_the_translation_for_older_files():
 
 
 #: Functions allowed to read the ``secondary_dy``/``secondary_dx`` columns:
-#: the one reader, the estimator that writes them, the record of the warp for
-#: OME-Zarr and the OME-Zarr metadata itself.
+#: the one parser of the stored columns, the estimator and the writer that
+#: write them, the record of the warp for OME-Zarr and the OME-Zarr metadata
+#: itself.
 _SECONDARY_COLUMN_FUNCTIONS = {
-    ("ops_engine.py", "_ph_field_transforms"), ("ops_engine.py", "_ph_secondary_shifts"),
+    ("ops_engine.py", "_ph_stored_shifts"), ("ops_engine.py", "_ph_secondary_shifts"),
+    ("ops_engine.py", "_ph_store_secondary"),
     ("ops_engine.py", "_ph_secondary_columns"),
     ("ome_zarr_registration.py", "registration_metadata")}
 

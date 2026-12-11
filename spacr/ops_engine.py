@@ -6528,12 +6528,21 @@ def _ph_acquisitions(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
         makes the order explicit; :func:`run_ops` writes it into the
         settings it records, since a stored copy of the settings may have
         its keys sorted (the store catalog does, item 1201h S1).
+        An optional ``reimage`` entry lists later folders that image again a
+        channel an earlier acquisition holds (Funk plates D, F and 025A:
+        a GFP re-image); ``ops_ph_reimage_measure`` names the channels
+        measured from the re-image rather than from the earlier file
+        (default none: the earlier file is measured).
     :returns: ``{"folders": [(folder, [channels])], "register_on": channel
-        or None}``, or None when the setting is empty.
+        or None}``, plus ``"reimage"`` (folders) and ``"measure_reimage"``
+        (channels) when a ``reimage`` entry is given; None when the setting
+        is empty.
     :raises ValueError: when the setting is not a mapping, an acquisition
-        names no channel, a channel is named for two acquisitions,
-        ``order`` does not name each folder once, or the key order of a
-        setting without ``order`` is shown wrong and cannot be recovered.
+        names no channel, a channel is named for two acquisitions and the
+        later one is not a ``reimage`` folder, ``reimage`` names a folder
+        that is not listed after the first, ``order`` does not name each
+        folder once, or the key order of a setting without ``order`` is
+        shown wrong and cannot be recovered.
 
     Without ``order`` the key order is read as the acquisition order,
     checked against what the setting says about the primary acquisition:
@@ -6562,10 +6571,11 @@ def _ph_acquisitions(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
             "ops_ph_acquisitions must map each acquisition folder to its "
             "channels; got {value!r}", value=raw))
     register_on = raw.get("register_on")
+    reimage = [str(f) for f in _ph_names(raw.get("reimage"))]
     folders: List[Tuple[str, List[str]]] = []
     owner: Dict[str, str] = {}
     for folder, channels in raw.items():
-        if folder in ("register_on", "order"):
+        if folder in ("register_on", "order", "reimage"):
             continue
         names = [c.upper() for c in _ph_names(channels)]
         if not names:
@@ -6573,20 +6583,30 @@ def _ph_acquisitions(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
                 "ops_ph_acquisitions names no channel for {folder}",
                 folder=folder))
         for name in names:
-            if name in owner:
+            if name in owner and str(folder) not in reimage:
                 raise ValueError(tr(
                     "ops_ph_acquisitions takes channel {channel} from both "
                     "{first} and {second}; each channel comes from one "
                     "acquisition", channel=name, first=owner[name],
                     second=folder))
-            owner[name] = str(folder)
+            owner.setdefault(name, str(folder))
         folders.append((str(folder), names))
     if not folders:
         raise ValueError(tr("ops_ph_acquisitions names no acquisition"))
     register_on = str(register_on).upper() if register_on else None
-    return {"folders": _ph_acquisition_order(raw.get("order"), folders,
-                                             register_on, settings),
-            "register_on": register_on}
+    folders = _ph_acquisition_order(raw.get("order"), folders, register_on,
+                                    settings)
+    out: Dict[str, Any] = {"folders": folders, "register_on": register_on}
+    if reimage:
+        missing = [f for f in reimage if f not in {name for name, _c in folders[1:]}]
+        if missing:
+            raise ValueError(tr(
+                "ops_ph_acquisitions reimage names {missing}, which is not an "
+                "acquisition listed after the first", missing=missing))
+        out["reimage"] = reimage
+        out["measure_reimage"] = [c.upper() for c in _ph_names(
+            ops_setting(settings, "ops_ph_reimage_measure"))]
+    return out
 
 
 def _ph_acquisition_order(order: Any, folders: List[Tuple[str, List[str]]],
@@ -6658,14 +6678,17 @@ def _ph_acquisitions_setting(acquisitions: Mapping[str, Any]) -> Dict[str, Any]:
 
     :param acquisitions: :func:`_ph_acquisitions`.
     :returns: ``{"order": [folders], folder: "channels", ...,
-        "register_on": channel}`` (``register_on`` only when set), read
-        back to the same acquisitions whatever its key order.
+        "register_on": channel, "reimage": [folders]}`` (``register_on``
+        and ``reimage`` only when set), read back to the same acquisitions
+        whatever its key order.
     """
     value: Dict[str, Any] = {"order": [f for f, _c in acquisitions["folders"]]}
     for folder, channels in acquisitions["folders"]:
         value[folder] = ",".join(channels)
     if acquisitions.get("register_on"):
         value["register_on"] = acquisitions["register_on"]
+    if acquisitions.get("reimage"):
+        value["reimage"] = list(acquisitions["reimage"])
     return value
 
 
@@ -6733,6 +6756,12 @@ def _ph_acquisition_index(root: str, acquisitions: Mapping[str, Any],
         position, 0 for the first: item 1201h S1, the first acquisition's
         file was dropped before), which :func:`_ph_secondary_pair`
         registers on and no measurement reads.
+        A file of a ``reimage`` folder that holds a channel an earlier
+        acquisition holds is kept under ``<token>@<n>`` too (registered,
+        not measured), unless ``measure_reimage`` names all its repeated
+        channels; then it keeps its token and is measured in place of the
+        earlier file's plane (:func:`_plane_sources` prefers a
+        single-channel file).
     :raises ValueError: when a folder is missing or holds no tiles, or two
         files give one site the same token.
 
@@ -6744,6 +6773,9 @@ def _ph_acquisition_index(root: str, acquisitions: Mapping[str, Any],
     from .qt.i18n import tr
 
     register_on = acquisitions.get("register_on")
+    reimage = set(acquisitions.get("reimage") or ())
+    measured = set(acquisitions.get("measure_reimage") or ())
+    earlier: set = set()
     merged: Dict[str, Any] = {}
     ignored: Dict[str, int] = {}
     for number, (folder, channels) in enumerate(acquisitions["folders"]):
@@ -6768,7 +6800,10 @@ def _ph_acquisition_index(root: str, acquisitions: Mapping[str, Any],
                         cycle, {}).setdefault(site, {})
                     for token, file in files.items():
                         names = set(token.split("-"))
-                        if names & listed:
+                        repeated = names & listed & earlier
+                        if folder in reimage and repeated and not repeated <= measured:
+                            key = f"{token}@{number}"
+                        elif names & listed:
                             key = token
                         elif names == {register_on}:
                             key = f"{register_on}@{number}"
@@ -6782,6 +6817,7 @@ def _ph_acquisition_index(root: str, acquisitions: Mapping[str, Any],
                                 "{second}", well=well, site=site, token=key,
                                 first=target[key], second=file))
                         target[key] = file
+        earlier |= listed
     return merged, ignored
 
 
@@ -12910,6 +12946,34 @@ def _ph_shift_ncc(first: np.ndarray, other: np.ndarray, dy: int, dx: int,
                 other[y0 - int(dy):y1 - int(dy), x0 - int(dx):x1 - int(dx)])
 
 
+def _ph_pair_shift(first: np.ndarray, other: np.ndarray, window: int,
+                   upsample: int = 1) -> Tuple[float, float, float]:
+    """The phase-correlation shift that puts ``other`` on ``first`` (item 1212).
+
+    :param first: the reference plane, 2-D.
+    :param other: the moving plane, the same shape.
+    :param window: the side of the centre square of both planes that is
+        correlated; a window larger than the plane is cut to the plane.
+    :param upsample: the ``upsample_factor`` of
+        ``skimage.registration.phase_cross_correlation``; 10 gives 0.1 px.
+    :returns: ``(dy, dx, error)`` with the sign of :func:`_ph_shift_plane`:
+        ``out[y + dy, x + dx] = other[y, x]`` lies on ``first``.
+
+    The centre squares are correlated without normalisation, as the plate B
+    and C reference run did.
+    """
+    from skimage.registration import phase_cross_correlation
+
+    height, width = first.shape[:2]
+    half = min(int(window), height, width) // 2
+    cy, cx = height // 2, width // 2
+    a = first[cy - half:cy + half, cx - half:cx + half]
+    b = other[cy - half:cy + half, cx - half:cx + half]
+    shift, error, _phase = phase_cross_correlation(
+        a, b, normalization=None, upsample_factor=max(1, int(upsample)))
+    return float(shift[0]), float(shift[1]), float(error)
+
+
 def _ph_register_secondary(files: Mapping[str, str], channels: Sequence[str],
                            window: int, unreadable: list, upsample: int = 1,
                            ) -> Optional[Dict[str, Any]]:
@@ -12931,23 +12995,15 @@ def _ph_register_secondary(files: Mapping[str, str], channels: Sequence[str],
     the plate B and C reference run did, and the shift is rounded to whole
     pixels so no channel is interpolated.
     """
-    from skimage.registration import phase_cross_correlation
-
     found = _ph_secondary_planes(files, channels, unreadable)
     if found is None:
         return None
     reference, moving, first, other = found
-    height, width = first.shape[:2]
-    half = int(window) // 2
-    cy, cx = height // 2, width // 2
-    a = first[cy - half:cy + half, cx - half:cx + half]
-    b = other[cy - half:cy + half, cx - half:cx + half]
-    shift, error, _phase = phase_cross_correlation(
-        a, b, normalization=None, upsample_factor=max(1, int(upsample)))
-    dy, dx = int(round(float(shift[0]))), int(round(float(shift[1])))
+    raw_dy, raw_dx, error = _ph_pair_shift(first, other, window, upsample)
+    dy, dx = int(round(raw_dy)), int(round(raw_dx))
     return {"dy": dy, "dx": dx,
-            "raw_dy": float(shift[0]), "raw_dx": float(shift[1]),
-            "error": float(error), "pair": f"{reference}/{moving}",
+            "raw_dy": raw_dy, "raw_dx": raw_dx,
+            "error": error, "pair": f"{reference}/{moving}",
             "shared": reference.split("@")[0].upper() == moving.split("@")[0].upper(),
             "ncc": _ph_shift_ncc(first, other, dy, dx, window)}
 
@@ -13072,10 +13128,22 @@ def _ph_secondary_qc(table) -> Dict[str, Any]:
         exceed :data:`_PH_SECONDARY_MAX_OUTLIER_FRACTION` of the accepted.
     """
     done = table[table["secondary_ncc"].notna()] if "secondary_ncc" in table else table.iloc[:0]
-    registered = int(len(done))
     accepted = done[done["secondary_fallback"].astype(float) == 0]
     residual = np.asarray(accepted.get("secondary_fit_residual", np.full(len(accepted), np.nan)),
                           float)
+    return _ph_qc_summary(int(len(done)), residual)
+
+
+def _ph_qc_summary(registered: int, residual: np.ndarray) -> Dict[str, Any]:
+    """The registration QC of one well and one file pair (item 1212, design note section 3).
+
+    :param registered: the fields with an estimate.
+    :param residual: the model residual, in pixels, of each accepted field;
+        NaN everywhere when no model was fitted.
+    :returns: as :func:`_ph_secondary_qc`.
+    """
+    residual = np.asarray(residual, float)
+    accepted = residual
     fitted = bool(len(residual)) and np.isfinite(residual).all()
     outliers = int((residual > _PH_SECONDARY_OUTLIER_PX).sum()) if fitted else 0
     inliers = residual[residual <= _PH_SECONDARY_OUTLIER_PX] if fitted else residual[:0]
@@ -13116,6 +13184,49 @@ def _ph_secondary_refuse(plate: str, well: str, qc: Mapping[str, Any]) -> None:
             accepted=qc["accepted"], registered=qc["registered"]))
 
 
+def _ph_store_secondary(db: str, plate: str, well: str, rows,
+                        found: Mapping[int, Mapping[str, Any]], method: str,
+                        with_fit: bool):
+    """Write the second-acquisition shift columns into a well's ``ops_phenotype`` rows.
+
+    :param rows: the well's ``ops_phenotype`` rows as stored.
+    :param found: ``site -> {"dy", "dx", "fallback", "raw_dy", "raw_dx",
+        "ncc", "ncc_applied", "fit_dy", "fit_dx", "fit_residual"}``.
+    :param method: the ``secondary_method`` value.
+    :param with_fit: whether the model columns are written.
+    :returns: the rows as written.
+    """
+    import pandas as pd
+
+    for value in found.values():
+        if "ncc_applied" not in value:
+            value["ncc_applied"] = (np.nan if value["fallback"]
+                                    else value.get("ncc", np.nan))
+    table = rows.drop(columns=[c for c in rows.columns
+                               if c.startswith("secondary_")])
+    columns = ["site", "secondary_dy", "secondary_dx", "secondary_fallback",
+               "secondary_raw_dy", "secondary_raw_dx", "secondary_method",
+               "secondary_ncc", "secondary_ncc_applied"]
+    if with_fit:
+        columns += ["secondary_fit_dy", "secondary_fit_dx", "secondary_fit_residual"]
+    shifts = pd.DataFrame(
+        [{"site": s, "secondary_dy": v["dy"], "secondary_dx": v["dx"],
+          "secondary_fallback": int(v["fallback"]),
+          "secondary_raw_dy": v["raw_dy"], "secondary_raw_dx": v["raw_dx"],
+          "secondary_method": method,
+          "secondary_ncc": float(v.get("ncc", np.nan)),
+          "secondary_ncc_applied": float(np.nan if v["ncc_applied"] is None
+                                         else v["ncc_applied"]),
+          "secondary_fit_dy": v.get("fit_dy", np.nan),
+          "secondary_fit_dx": v.get("fit_dx", np.nan),
+          "secondary_fit_residual": v.get("fit_residual", np.nan)}
+         for s, v in sorted(found.items())], columns=columns)
+    table = table.merge(shifts, on="site", how="left")
+    nulled = [c for c in rows.columns if c.startswith("secondary_") and c not in columns]
+    _replace_well_rows(db, "ops_phenotype", table, plate, well, allow_nulled=nulled)
+    return table
+
+
 def _ph_secondary_shifts(db: str, plate: str, well: str, phenotype_files,
                          settings: Mapping[str, Any]) -> Dict[str, Any]:
     """Register every placed field's second acquisition; store the shifts.
@@ -13152,8 +13263,6 @@ def _ph_secondary_shifts(db: str, plate: str, well: str, phenotype_files,
     ``secondary_ncc`` and ``secondary_ncc_applied`` (the correlation at the
     applied shift).
     """
-    import pandas as pd
-
     from .qt.i18n import tr
 
     started = time.perf_counter()
@@ -13234,32 +13343,7 @@ def _ph_secondary_shifts(db: str, plate: str, well: str, phenotype_files,
                     files[site], spec["channels"], spec["window"],
                     value["dy"], value["dx"], unreadable)
     method = "ncc" if by_ncc else "running_median"
-    for value in found.values():
-        if "ncc_applied" not in value:
-            value["ncc_applied"] = (np.nan if value["fallback"]
-                                    else value.get("ncc", np.nan))
-    table = rows.drop(columns=[c for c in rows.columns
-                               if c.startswith("secondary_")])
-    columns = ["site", "secondary_dy", "secondary_dx", "secondary_fallback",
-               "secondary_raw_dy", "secondary_raw_dx", "secondary_method",
-               "secondary_ncc", "secondary_ncc_applied"]
-    if by_ncc:
-        columns += ["secondary_fit_dy", "secondary_fit_dx", "secondary_fit_residual"]
-    shifts = pd.DataFrame(
-        [{"site": s, "secondary_dy": v["dy"], "secondary_dx": v["dx"],
-          "secondary_fallback": int(v["fallback"]),
-          "secondary_raw_dy": v["raw_dy"], "secondary_raw_dx": v["raw_dx"],
-          "secondary_method": method,
-          "secondary_ncc": float(v.get("ncc", np.nan)),
-          "secondary_ncc_applied": float(np.nan if v["ncc_applied"] is None
-                                         else v["ncc_applied"]),
-          "secondary_fit_dy": v.get("fit_dy", np.nan),
-          "secondary_fit_dx": v.get("fit_dx", np.nan),
-          "secondary_fit_residual": v.get("fit_residual", np.nan)}
-         for s, v in sorted(found.items())], columns=columns)
-    table = table.merge(shifts, on="site", how="left")
-    nulled = [c for c in rows.columns if c.startswith("secondary_") and c not in columns]
-    _replace_well_rows(db, "ops_phenotype", table, plate, well, allow_nulled=nulled)
+    table = _ph_store_secondary(db, plate, well, rows, found, method, by_ncc)
     report = {"registered": len(found),
               "fallbacks": int(sum(v["fallback"] for v in found.values())),
               "pair": next(iter(found.values()))["pair"] if found else None,
@@ -13279,23 +13363,23 @@ def _ph_secondary_shifts(db: str, plate: str, well: str, phenotype_files,
     return report
 
 
-#: The per-file transforms of the phenotype fields (item 1212): one row per
-#: plate, well, site and file token (the contract in
-#: :func:`_ph_field_transforms`). Item 1212 lane 2 writes it.
-_PH_REGISTRATION_TABLE = "ops_phenotype_registration"
-
 #: The ``ops_ph_secondary_warp`` modes (settings schema 1166).
 _PH_WARP_MODES = ("affine", "translation")
 
 
-def _ph_register_files(settings: Mapping[str, Any]) -> str:
-    """``ops_ph_register_files``: ``'none'`` replays the shifts of the ``secondary_*`` columns."""
-    from .ops_settings import OPS_DEFAULTS
+def _ph_register_files_rule(settings: Mapping[str, Any]) -> str:
+    """``ops_ph_register_files`` read and checked: ``'none'`` replays the shifts of the ``secondary_*`` columns.
 
-    value = settings.get("ops_ph_register_files")
-    if value is None or value == "":
-        value = OPS_DEFAULTS.get("ops_ph_register_files", "none")
-    return str(value).strip().lower()
+    :raises ValueError: for a rule not in :data:`_PH_REGISTER_FILES_RULES`.
+    """
+    from .qt.i18n import tr
+
+    rule = str(ops_setting(settings, "ops_ph_register_files")).strip().lower()
+    if rule not in _PH_REGISTER_FILES_RULES:
+        raise ValueError(tr(
+            "ops_ph_register_files must be one of {rules}; got {value}",
+            rules=list(_PH_REGISTER_FILES_RULES), value=rule))
+    return rule
 
 
 def _ph_secondary_warp(settings: Mapping[str, Any]) -> Tuple[str, int]:
@@ -13325,7 +13409,7 @@ def _ph_registration_rows(db: str, plate: str, well: str):
     from .ops_store import StoreError
 
     try:
-        rows = _well_rows(db, _PH_REGISTRATION_TABLE, plate, well)
+        rows = _well_rows(db, _PH_REGISTER_TABLE, plate, well)
     except StoreError:
         return None
     if rows is None or rows.empty:
@@ -13333,9 +13417,30 @@ def _ph_registration_rows(db: str, plate: str, well: str):
     return rows
 
 
-def _ph_token_channels(token: str) -> List[str]:
-    """The channels a file token names, upper case (``A594-AF750`` -> ``A594``, ``AF750``; ``A594@1`` -> ``A594``)."""
-    return [name.upper() for name in str(token).split("@")[0].split("-") if name]
+def _ph_stored_shifts(rows) -> Dict[int, Optional[Tuple[int, int]]]:
+    """``{site: (dy, dx) or None}``: the whole-pixel ``secondary_dy``/``secondary_dx`` of ``ops_phenotype`` rows.
+
+    The one parser of those columns (item 871); :func:`_ph_field_transforms`
+    and :mod:`spacr.store_inf_repair` read them through it.
+
+    :param rows: ``ops_phenotype`` rows with a ``site`` column.
+    :returns: None for a site whose stored shift is missing or not a
+        finite number; the values are truncated to whole pixels, as stored.
+    """
+    found: Dict[int, Optional[Tuple[int, int]]] = {}
+    for record in rows.to_dict("records"):
+        shift = []
+        for name in ("secondary_dy", "secondary_dx"):
+            value = record.get(name)
+            try:
+                value = float(value)
+            except (TypeError, ValueError):
+                value = float("nan")
+            shift.append(value)
+        found[int(record["site"])] = (
+            (int(shift[0]), int(shift[1]))
+            if all(np.isfinite(v) for v in shift) else None)
+    return found
 
 
 def _ph_field_transforms(db: str, plate: str, well: str,
@@ -13371,7 +13476,7 @@ def _ph_field_transforms(db: str, plate: str, well: str,
     from .qt.i18n import tr
 
     spec = _ph_secondary(settings)
-    rows = (None if _ph_register_files(settings) == "none"
+    rows = (None if _ph_register_files_rule(settings) == "none"
             else _ph_registration_rows(db, plate, well))
     out: Dict[int, Dict[str, Any]] = {}
     if rows is None:
@@ -13381,13 +13486,10 @@ def _ph_field_transforms(db: str, plate: str, well: str,
         if placed is None:
             return {}
         token = "-".join(spec["channels"])
-        for record in placed.to_dict("records"):
-            dy = record.get("secondary_dy")
-            dx = record.get("secondary_dx")
-            out[int(record["site"])] = {token: _ph_transform_record(
-                0 if dy is None or not np.isfinite(dy) else int(dy),
-                0 if dx is None or not np.isfinite(dx) else int(dx),
-                channels=spec["channels"], stamp="columns")}
+        for site, shift in _ph_stored_shifts(placed).items():
+            dy, dx = shift if shift is not None else (0, 0)
+            out[site] = {token: _ph_transform_record(
+                dy, dx, channels=spec["channels"], stamp="columns")}
         return out
     mode, order = _ph_secondary_warp(settings)
     columns = ("dy", "dx", "m11", "m12", "m21", "m22")
@@ -13408,7 +13510,7 @@ def _ph_field_transforms(db: str, plate: str, well: str,
         token = str(record["token"])
         out.setdefault(int(record["site"]), {})[token] = _ph_transform_record(
             dy, dx, matrix, used_order, route=str(record.get("route") or "direct"),
-            method=str(record.get("method") or "pc"), channels=_ph_token_channels(token),
+            method=str(record.get("method") or "pc"), channels=[c for _n, c in _ph_token_planes(token)],
             stamp="table")
     return out
 
@@ -13507,6 +13609,687 @@ def _ph_secondary_by_site(db: str, plate: str, well: str,
         dx = 0 if transform is None else int(np.rint(float(transform["dx"])))
         out[site] = {"channels": spec["channels"], "dy": dy, "dx": dx}
     return out
+
+
+#: The rules ``ops_ph_register_files`` may name (item 1212): ``'ncc'``
+#: registers every phenotype file of a field to the target file and writes
+#: ``ops_phenotype_registration``; ``'none'`` is the rule of settings stamped
+#: before schema 1165, under which only the second acquisition is registered
+#: (:func:`_ph_secondary_shifts`) and the files of one acquisition are
+#: stacked as acquired.
+_PH_REGISTER_FILES_RULES = ("ncc", "none")
+
+#: The table of the per-field, per-file transforms (item 1212, the
+#: contract of ``evidence/1212_interface.md``).
+_PH_REGISTER_TABLE = "ops_phenotype_registration"
+
+#: Rule (c) of item 1212: the linear part ``M = I - G`` of a file's per-well
+#: model is applied when the spectral norm of ``G`` times the half field
+#: diagonal exceeds this, in pixels; otherwise only the translation is.
+_PH_REGISTER_LINEAR_PX = 0.5
+
+#: The default ``ops_ph_register_min_ncc_bandpass``: the smallest NCC after,
+#: on band-passed planes (sigma 1 and 8 px), of a two-stain pair whose own
+#: estimate is kept. Measured on the item 1212 CI crops
+#: (``tests/data/ops_registration_1212``, 512 px, Funk plates A and B): the
+#: two DAPI/A594 pairs give 0.66 and 0.80 at their own estimates; over every
+#: shift 15 px or more from the estimate (6,448 shifts, 4 pairs) the NCC is
+#: at most 0.33 (99th percentile 0.14). 0.5 lies 0.17 above the highest
+#: wrong value and 0.16 below the lowest correct one. A rejected field takes
+#: the model transform, about 1 px from its own; an accepted wrong one is
+#: 15 px or more off.
+_PH_REGISTER_MIN_NCC_BANDPASS = 0.5
+
+#: The columns of :data:`_PH_REGISTER_TABLE`, in order, with their types.
+_PH_REGISTER_COLUMNS = (
+    ("plate", object), ("well", object), ("site", np.int64), ("token", object),
+    ("target_token", object), ("source", object), ("target", object),
+    ("route", object), ("method", object), ("raw_dy", np.float64),
+    ("raw_dx", np.float64), ("dy", np.float64), ("dx", np.float64),
+    ("m11", np.float64), ("m12", np.float64), ("m21", np.float64),
+    ("m22", np.float64), ("linear_applied", np.int8), ("gradient_px", np.float64),
+    ("ncc_before", np.float32), ("ncc_after", np.float32),
+    ("ncc_applied", np.float32), ("fallback", np.int8), ("fit_dy", np.float64),
+    ("fit_dx", np.float64), ("fit_residual", np.float64), ("rule", object))
+
+
+def _ph_register_spec(settings: Mapping[str, Any]) -> Dict[str, Any]:
+    """The file-registration settings of item 1212.
+
+    :param settings: read for ``ops_ph_register_files``,
+        ``ops_ph_register_target``, ``ops_ph_register_sources``,
+        ``ops_ph_register_never``, ``ops_ph_register_riders``, ``ops_ph_register_bandpass_sigmas``,
+        ``ops_ph_register_min_ncc_bandpass``, ``ops_ph_secondary_min_ncc``,
+        ``ops_ph_secondary_window`` and ``ops_ph_secondary_channels``.
+    :returns: ``{"rule", "target", "sources", "never", "riders", "sigmas", "min_ncc",
+        "min_ncc_bandpass", "window", "secondary"}``; channel names upper
+        case, ``sources`` keyed by file token, ``riders`` by channel.
+    :raises ValueError: on an unknown rule, a sources or riders value that
+        is not a mapping, two band-pass sigmas that are not ``0 < low < high``, or a
+        threshold outside (0, 1].
+    """
+    from .qt.i18n import tr
+
+    rule = _ph_register_files_rule(settings)
+    sigmas = [float(v) for v in _ph_names(
+        ops_setting(settings, "ops_ph_register_bandpass_sigmas"))]
+    if len(sigmas) != 2 or not 0.0 < sigmas[0] < sigmas[1]:
+        raise ValueError(tr(
+            "ops_ph_register_bandpass_sigmas must be two widths in pixels, the "
+            "smaller first; got {value}", value=sigmas))
+    limits = {
+        "ops_ph_secondary_min_ncc": float(_setting_number(
+            ops_setting(settings, "ops_ph_secondary_min_ncc"),
+            "ops_ph_secondary_min_ncc", 0.8)),
+        "ops_ph_register_min_ncc_bandpass": float(_setting_number(
+            ops_setting(settings, "ops_ph_register_min_ncc_bandpass"),
+            "ops_ph_register_min_ncc_bandpass", _PH_REGISTER_MIN_NCC_BANDPASS))}
+    for key, value in limits.items():
+        if not 0.0 < value <= 1.0:
+            raise ValueError(tr("{key} must lie in (0, 1]; got {value}",
+                                key=key, value=value))
+    return {"rule": rule,
+            "target": str(ops_setting(settings, "ops_ph_register_target")).strip().upper(),
+            "sources": _ph_register_mapping(settings.get("ops_ph_register_sources"),
+                                            "ops_ph_register_sources", {}),
+            "never": [c.upper() for c in _ph_names(
+                ops_setting(settings, "ops_ph_register_never"))],
+            "riders": _ph_register_mapping(settings.get("ops_ph_register_riders"),
+                                           "ops_ph_register_riders",
+                                           ops_setting(settings, "ops_ph_register_riders")),
+            "sigmas": sigmas,
+            "min_ncc": limits["ops_ph_secondary_min_ncc"],
+            "min_ncc_bandpass": limits["ops_ph_register_min_ncc_bandpass"],
+            "window": int(_setting_number(settings.get("ops_ph_secondary_window"),
+                                          "ops_ph_secondary_window", 1024)),
+            "secondary": [c.upper() for c in _ph_names(
+                settings.get("ops_ph_secondary_channels"))]}
+
+
+def _ph_register_mapping(value: Any, key: str, fallback: Any) -> Dict[str, str]:
+    """A name-to-channel setting of item 1212 as an upper-case dict.
+
+    :param value: the setting as given: a mapping, its JSON text or unset.
+    :param key: the setting's name, for the error.
+    :param fallback: the value used when ``value`` is unset.
+    :raises ValueError: when the value is not a mapping.
+    """
+    from .qt.i18n import tr
+
+    raw = fallback if value is None or value == "" else value
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError as failure:
+            raise ValueError(tr(
+                "{key} must map names to channels; {value!r} is not that: {error}",
+                key=key, value=raw, error=failure)) from failure
+    if not isinstance(raw, Mapping):
+        raise ValueError(tr("{key} must map names to channels; got {value!r}",
+                            key=key, value=raw))
+    return {str(k).strip().upper(): str(v).strip().upper() for k, v in (raw or {}).items()}
+
+
+def _ph_token_planes(token: str) -> List[Tuple[str, str]]:
+    """``(plane name, channel)`` of each channel one file token names.
+
+    A ``<channel>@<n>`` token (the ``register_on`` copy of a later
+    acquisition, :func:`_ph_acquisition_index`) is one plane named by the
+    whole token, whose channel is the part before ``@``.
+    """
+    if "@" in token:
+        return [(token, token.split("@")[0].upper())]
+    return [(name, name.upper()) for name in token.split("-")]
+
+
+def _ph_file_inventory(files: Mapping[str, str], spec: Mapping[str, Any]
+                       ) -> Dict[str, Any]:
+    """Which file of one field is the target, and how every other file is registered (item 1212).
+
+    :param files: ``channel token -> path`` for the site.
+    :param spec: :func:`_ph_register_spec`.
+    :returns: ``{"target": token, "channel": target plane name, "files":
+        {token: entry}}``. Each entry holds ``group`` (the file's
+        acquisition), ``set`` (``'within'`` when that is the target's
+        acquisition, else ``'cross'``), ``source`` (the plane registered,
+        None for a file that rides another), ``channel`` (its channel),
+        ``pair_target`` (the target file's plane it is registered on: the
+        same channel when the target file holds it, else the target
+        channel), ``stains`` (``'same'`` or ``'different'``), ``riders``
+        (the file's channels that take its transform), ``rides`` (the token
+        whose transform a file without a source takes) and ``via`` (files of
+        the target's acquisition holding the source channel: the two-step
+        route).
+    :raises ValueError: when no file or two files hold the target channel,
+        a source names a channel in ``ops_ph_register_never`` or one the file
+        does not hold, or a file holds only channels of
+        ``ops_ph_register_never`` and ``ops_ph_register_riders`` names no
+        file of its acquisition for it.
+
+    A file's acquisition is the second one when :func:`_ph_split_files`
+    puts it there (``ops_ph_secondary_channels``, a ``<channel>@<n>``
+    token), else its folder. The source of a file is the channel
+    ``ops_ph_register_sources`` names for its token, else its first channel
+    not in ``ops_ph_register_never``. A file whose channels are all in that
+    list (AF750 on its own) takes the transform of the file of its own
+    acquisition whose source is the channel ``ops_ph_register_riders`` names
+    for them (AF750 -> A594).
+    """
+    from .qt.i18n import tr
+
+    tokens = sorted(files)
+    holders = [t for t in tokens if "@" not in t
+               and spec["target"] in {c for _n, c in _ph_token_planes(t)}]
+    if len(holders) != 1:
+        raise ValueError(tr(
+            "ops_ph_register_target is {target}; {count} of the field's files "
+            "{files} hold it, and the registration needs exactly one",
+            target=spec["target"], count=len(holders), files=tokens))
+    target = holders[0]
+    target_planes = {c: n for n, c in _ph_token_planes(target)}
+    _primary, second = _ph_split_files(files, spec["secondary"])
+    group = {t: ("second" if t in second else os.path.dirname(str(files[t])))
+             for t in tokens}
+    never = set(spec["never"])
+    entries: Dict[str, Dict[str, Any]] = {}
+    for token in tokens:
+        if token == target:
+            continue
+        planes = _ph_token_planes(token)
+        named = spec["sources"].get(token.upper())
+        if named is not None:
+            source = next((p for p in planes if p[1] == named), None)
+            if named in never or source is None:
+                raise ValueError(tr(
+                    "ops_ph_register_sources names {channel} for file {token}, "
+                    "which holds {channels}; a source is a channel of the file "
+                    "that is not in ops_ph_register_never", channel=named,
+                    token=token, channels=[c for _n, c in planes]))
+        else:
+            source = next((p for p in planes if p[1] not in never), None)
+        entries[token] = {
+            "group": group[token],
+            "set": "within" if group[token] == group[target] else "cross",
+            "source": source[0] if source else None,
+            "channel": source[1] if source else None,
+            "riders": [c for _n, c in planes if not source or c != source[1]]}
+    for token, entry in entries.items():
+        if entry["source"] is not None:
+            channel = entry["channel"]
+            entry["pair_target"] = target_planes.get(channel, target_planes[spec["target"]])
+            entry["stains"] = "same" if channel in target_planes else "different"
+            entry["via"] = [] if channel in target_planes else [
+                t for t, other in entries.items()
+                if t != token and group[t] == group[target] and other["source"] is not None
+                and other["channel"] == channel]
+            continue
+        wanted = {spec["riders"].get(c) for c in entry["riders"]} - {None}
+        mates = [t for t, other in entries.items()
+                 if t != token and group[t] == group[token]
+                 and other["source"] is not None and other["channel"] in wanted]
+        if len(wanted) != 1 or not mates:
+            raise ValueError(tr(
+                "file {token} holds only {channels}, which ops_ph_register_never "
+                "keeps from being a registration source, and ops_ph_register_riders "
+                "names {wanted} for them, held by no other file of its acquisition "
+                "({files}). ops_ph_register_riders maps such a channel to the "
+                "channel whose file it takes the transform of, for example "
+                "{{\"AF750\": \"A594\"}}", token=token, channels=entry["riders"],
+                wanted=sorted(wanted) or "nothing",
+                files=sorted(t for t in tokens if group[t] == group[token])))
+        entry["rides"] = mates[0]
+    return {"target": target, "channel": target_planes[spec["target"]], "files": entries}
+
+
+def _ph_bandpass(plane: np.ndarray, sigmas: Sequence[float]) -> np.ndarray:
+    """``plane`` band-passed by a difference of Gaussians, float32 (item 1212).
+
+    :param plane: a 2-D image.
+    :param sigmas: ``(low, high)`` Gaussian widths in pixels; the result is
+        the plane blurred by ``low`` minus the plane blurred by ``high``,
+        which keeps nuclear and cell edges and drops the illumination and the
+        stain's own level, so two stains can be compared.
+    """
+    from scipy.ndimage import gaussian_filter
+
+    plane = np.asarray(plane, np.float32)
+    return gaussian_filter(plane, float(sigmas[0])) - gaussian_filter(plane, float(sigmas[1]))
+
+
+def _ph_pair_estimate(first: np.ndarray, other: np.ndarray, window: int
+                      ) -> Dict[str, float]:
+    """One pair's estimate and its correlation before and after (item 1212).
+
+    :param first: the target plane, raw or band-passed.
+    :param other: the source plane, prepared the same way.
+    :param window: the centre square side (:func:`_ph_pair_shift`).
+    :returns: ``{"raw_dy", "raw_dx", "ncc_before", "ncc_after"}``: the
+        0.1 px phase-correlation shift, the NCC at ``(0, 0)`` and the NCC at
+        the shift rounded to whole pixels (:func:`_ph_shift_ncc`).
+    """
+    raw_dy, raw_dx, _error = _ph_pair_shift(first, other, window, _PH_SECONDARY_UPSAMPLE)
+    return {"raw_dy": raw_dy, "raw_dx": raw_dx,
+            "ncc_before": _ph_shift_ncc(first, other, 0, 0, window),
+            "ncc_after": _ph_shift_ncc(first, other, int(round(raw_dy)),
+                                       int(round(raw_dx)), window)}
+
+
+def _ph_site_pairs(files: Mapping[str, str], inventory: Mapping[str, Any],
+                   spec: Mapping[str, Any], unreadable: list,
+                   only: Optional[Mapping[str, Tuple[float, float]]] = None
+                   ) -> Optional[Dict[str, Any]]:
+    """Every file pair of one field estimated, or the NCC at given shifts (item 1212).
+
+    :param files: ``channel token -> path`` for the site.
+    :param inventory: :func:`_ph_file_inventory` of the site.
+    :param spec: :func:`_ph_register_spec`.
+    :param unreadable: ``(path, reason)`` is appended for a file that fails.
+    :param only: ``token -> (dy, dx)``: instead of estimating, return the
+        NCC of those tokens' pairs at those shifts, ``{token: ncc}``.
+    :returns: ``{"shape": (H, W), "pairs": {token: record}}``, or None when
+        a file cannot be read. A record holds ``raw_dy``, ``raw_dx``,
+        ``ncc_before``, ``ncc_after``, ``route``, ``method`` (``'pc'`` for
+        one stain on the raw planes, ``'bandpass'`` for two stains on
+        band-passed planes) and ``direct`` (the direct pair's own estimate).
+
+    The two-step route of a file (through a file of the target's acquisition
+    that holds the same channel, ``via:<token>``) adds that file's
+    same-stain estimate to that file's own estimate, and replaces the direct
+    estimate only when its NCC on the direct pair's planes is higher.
+    """
+    cache: Dict[Tuple[str, str], np.ndarray] = {}
+
+    def plane(token, name):
+        key = (token, name)
+        if key not in cache:
+            found = _ph_read_field({token: files[token]}, (name,), unreadable)
+            if found is None:
+                return None
+            cache[key] = found[..., 0]
+        return cache[key]
+
+    def prepared(token, name, method):
+        key = (token, name, method)
+        if key not in cache:
+            raw = plane(token, name)
+            if raw is None:
+                return None
+            cache[key] = raw if method == "pc" else _ph_bandpass(raw, spec["sigmas"])
+        return cache[key]
+
+    target = inventory["target"]
+    pairs: Dict[str, Dict[str, Any]] = {}
+    shape = None
+    nccs: Dict[str, float] = {}
+    for token, entry in inventory["files"].items():
+        if entry["source"] is None or (only is not None and token not in only):
+            continue
+        method = "pc" if entry["stains"] == "same" else "bandpass"
+        first = prepared(target, entry["pair_target"], method)
+        other = prepared(token, entry["source"], method)
+        if first is None or other is None:
+            return None
+        shape = first.shape
+        if only is not None:
+            dy, dx = only[token]
+            nccs[token] = _ph_shift_ncc(first, other, int(round(dy)), int(round(dx)),
+                                        spec["window"])
+            continue
+        record = _ph_pair_estimate(first, other, spec["window"])
+        record.update(route="direct", method=method,
+                      direct=(record["raw_dy"], record["raw_dx"], record["ncc_after"]))
+        pairs[token] = record
+    if only is not None:
+        return nccs
+    for token, entry in inventory["files"].items():
+        if entry["source"] is None or not entry.get("via"):
+            continue
+        record = pairs[token]
+        method = record["method"]
+        first = prepared(target, entry["pair_target"], method)
+        other = prepared(token, entry["source"], method)
+        for through in entry["via"]:
+            near = plane(through, inventory["files"][through]["source"])
+            moving = plane(token, entry["source"])
+            if near is None or moving is None:
+                return None
+            step_dy, step_dx, _error = _ph_pair_shift(near, moving, spec["window"],
+                                                      _PH_SECONDARY_UPSAMPLE)
+            base = pairs[through]["direct"]
+            dy, dx = step_dy + base[0], step_dx + base[1]
+            ncc = _ph_shift_ncc(first, other, int(round(dy)), int(round(dx)), spec["window"])
+            if ncc > record["ncc_after"]:
+                record.update(raw_dy=dy, raw_dx=dx, ncc_after=ncc, route=f"via:{through}")
+    return {"shape": shape, "pairs": pairs}
+
+
+def _ph_register_rule(method: str, spec: Mapping[str, Any]) -> Tuple[str, float]:
+    """The acceptance rule string and threshold of one pair kind (item 1212)."""
+    if method == "pc":
+        return f"ncc>={spec['min_ncc']:g}", spec["min_ncc"]
+    return f"bandpass_ncc>={spec['min_ncc_bandpass']:g}", spec["min_ncc_bandpass"]
+
+
+def _ph_register_model(rows, found: Mapping[int, Mapping[str, Any]],
+                       shape: Tuple[int, int]) -> Dict[str, Any]:
+    """One file token's per-well model and the transform each field applies (item 1212).
+
+    :param rows: the well's ``ops_phenotype`` rows (field centres).
+    :param found: ``site -> record`` of :func:`_ph_site_pairs` for the
+        token, each with ``accepted``.
+    :param shape: the field shape, ``(H, W)``.
+    :returns: ``{"fit", "gradient_px", "linear_applied", "matrix"}``; each
+        record gains ``dy``, ``dx``, ``fallback``, ``fit_dy``, ``fit_dx``
+        and ``fit_residual``.
+
+    The model is :func:`_ph_secondary_fit` on the accepted fields. Rule (c):
+    its linear part ``M = I - G`` is applied when ``|G|`` (spectral norm)
+    times the half field diagonal exceeds :data:`_PH_REGISTER_LINEAR_PX`;
+    otherwise ``M`` is the identity. An accepted field applies its own
+    estimate at its centre; a rejected one the model's (NaN without a model,
+    which fails the QC).
+    """
+    sites = sorted(found)
+    placed = rows.set_index(rows["site"].astype(int)).loc[sites]
+    positions = _ph_secondary_positions(placed)
+    raw = np.array([[found[s]["raw_dy"], found[s]["raw_dx"]] for s in sites], float)
+    keep = np.array([bool(found[s]["accepted"]) for s in sites])
+    fit = _ph_secondary_fit(positions[keep], raw[keep])
+    predicted = (_ph_secondary_predict(fit, positions) if fit is not None
+                 else np.full_like(raw, np.nan))
+    gradient = (np.asarray(fit["gradient"], float) if fit is not None
+                else np.zeros((2, 2)))
+    half = 0.5 * float(np.hypot(*shape))
+    gradient_px = float(np.linalg.norm(gradient, 2) * half) if fit is not None else float("nan")
+    linear = bool(fit is not None and gradient_px > _PH_REGISTER_LINEAR_PX)
+    matrix = np.eye(2) - gradient if linear else np.eye(2)
+    for index, site in enumerate(sites):
+        record = found[site]
+        record["fit_dy"], record["fit_dx"] = (float(v) for v in predicted[index])
+        record["fit_residual"] = float(np.hypot(*(raw[index] - predicted[index])))
+        record["fallback"] = not record["accepted"]
+        if record["accepted"]:
+            record["dy"], record["dx"] = float(raw[index, 0]), float(raw[index, 1])
+        else:
+            record["dy"], record["dx"] = record["fit_dy"], record["fit_dx"]
+    return {"fit": fit, "gradient_px": gradient_px, "linear_applied": linear,
+            "matrix": matrix}
+
+
+def _ph_register_frame(plate: str, well: str, rows_out: Sequence[Mapping[str, Any]]):
+    """:data:`_PH_REGISTER_TABLE` rows in the contract's column order and types."""
+    import pandas as pd
+
+    frame = pd.DataFrame(list(rows_out), columns=[c for c, _t in _PH_REGISTER_COLUMNS])
+    frame["plate"], frame["well"] = str(plate), str(well)
+    for column, kind in _PH_REGISTER_COLUMNS:
+        if kind is not object:
+            frame[column] = frame[column].astype(kind)
+    return frame
+
+
+def _ph_register_qc(table) -> Dict[str, Any]:
+    """The registration QC of one well, per file token (item 1212, design note section 3).
+
+    :param table: the well's :data:`_PH_REGISTER_TABLE` rows.
+    :returns: ``{"status", "reasons", "tokens": {token: qc}}`` with each
+        token's :func:`_ph_qc_summary`. A file that rides another
+        (``route`` ``rides:<token>``) holds that file's values and is not
+        counted again. The well fails when any token fails.
+    """
+    tokens: Dict[str, Any] = {}
+    reasons: List[str] = []
+    own = table[~table["route"].astype(str).str.startswith("rides:")]
+    for token, part in own.groupby("token", sort=True):
+        done = part[np.isfinite(part["ncc_after"].astype(float))]
+        accepted = done[done["fallback"].astype(int) == 0]
+        qc = _ph_qc_summary(int(len(done)), accepted["fit_residual"].to_numpy(float))
+        tokens[str(token)] = qc
+        reasons += [f"{token}: {reason}" for reason in qc["reasons"]]
+    return {"status": "fail" if reasons else "pass", "reasons": reasons, "tokens": tokens}
+
+
+def _ph_register_refuse(plate: str, well: str, qc: Mapping[str, Any]) -> None:
+    """Raise when a well's file registration failed its QC (item 1212)."""
+    from .qt.i18n import tr
+
+    if qc["status"] == "fail":
+        raise ValueError(tr(
+            "plate {plate} well {well}: the phenotype file registration failed "
+            "its QC ({reasons}). No file is registered to (0, 0) in its place. "
+            "The ops_phenotype_registration table holds each field's ncc_before, "
+            "ncc_after, fallback and fit_residual. A lower ops_ph_secondary_min_ncc "
+            "(one stain) or ops_ph_register_min_ncc_bandpass (two stains) accepts "
+            "more fields; ops_ph_register_files 'none' restores the rule of schema "
+            "1164", plate=plate, well=well, reasons="; ".join(qc["reasons"])))
+
+
+def _ph_ncc_distribution(records: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+    """The NCC after of the accepted and the rejected fields per pair kind (item 1212).
+
+    :param records: pair records with ``kind`` (``'<set>/<stains>'``, for
+        example ``'cross/different'``), ``ncc_after`` and ``accepted``.
+    :returns: ``{kind: {"accepted": stats, "rejected": stats}}`` with
+        ``stats = {"n", "min", "q1", "median", "q3", "max"}`` (the values
+        None when n is 0), rounded to 4 decimals.
+    """
+    out: Dict[str, Any] = {}
+    for kind in sorted({r["kind"] for r in records}):
+        out[kind] = {}
+        for label, wanted in (("accepted", True), ("rejected", False)):
+            values = np.array([float(r["ncc_after"]) for r in records
+                               if r["kind"] == kind and bool(r["accepted"]) == wanted
+                               and np.isfinite(r["ncc_after"])], float)
+            stats: Dict[str, Any] = {"n": int(len(values))}
+            for name, q in (("min", 0), ("q1", 25), ("median", 50), ("q3", 75), ("max", 100)):
+                stats[name] = round(float(np.percentile(values, q)), 4) if len(values) else None
+            out[kind][label] = stats
+    return out
+
+
+def _ph_registration_wanted(settings: Mapping[str, Any]) -> bool:
+    """Whether the run registers phenotype files before it reads them (item 1212).
+
+    True under ``ops_ph_register_files`` ``'ncc'``; under ``'none'`` only
+    when a second acquisition is registered (``ops_ph_secondary_*``).
+    """
+    if _ph_register_spec(settings)["rule"] == "ncc":
+        return True
+    secondary = _ph_secondary(settings)
+    return bool(secondary and secondary["registration"] != "none")
+
+
+def _ph_register_files(db: str, plate: str, well: str, phenotype_files,
+                       settings: Mapping[str, Any]) -> Dict[str, Any]:
+    """Register every phenotype file of every placed field to the field's target file (item 1212).
+
+    :param db: the measurements database.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param phenotype_files: the phenotype index for this well.
+    :param settings: the OPS settings (:func:`_ph_register_spec`).
+    :returns: the report: ``registered`` fields, the per-token ``files``
+        summary and ``models``, ``qc``, ``ncc_distribution``
+        (:func:`_ph_ncc_distribution`), the thresholds, ``unreadable`` and
+        ``seconds``; with a second acquisition also ``secondary``, the
+        cross-set pair written into ``ops_phenotype``.
+    :raises ValueError: when the well has no ``ops_phenotype`` rows, a field's
+        files cannot be inventoried (:func:`_ph_file_inventory`), or the
+        well fails :func:`_ph_register_qc`, after its rows are written.
+
+    Under ``ops_ph_register_files`` ``'none'`` (settings stamped before
+    schema 1165) nothing is written to :data:`_PH_REGISTER_TABLE`, the files
+    of one acquisition get no shift, and a second acquisition is registered
+    by :func:`_ph_secondary_shifts` as before.
+
+    Under ``'ncc'`` each non-target file of a field is registered directly
+    on the target file (:func:`_ph_site_pairs`): phase correlation to
+    0.1 px on the raw planes for one stain, on band-passed planes
+    (:func:`_ph_bandpass`) for two. A field is accepted when its NCC after
+    reaches ``ops_ph_secondary_min_ncc`` (one stain) or
+    ``ops_ph_register_min_ncc_bandpass`` (two stains). Per file token, the
+    accepted fields fit the per-well model (:func:`_ph_register_model`);
+    a rejected field takes the model's transform. One row per field and
+    non-target file is written to :data:`_PH_REGISTER_TABLE` and, for a
+    second acquisition, the pair of the file holding its first channel to
+    the ``secondary_*`` columns of ``ops_phenotype``, whole pixels, as
+    before. A well whose stored rows cover every placed field under the
+    same rules is not registered again; its QC is checked from them.
+    """
+    from .qt.i18n import tr
+
+    started = time.perf_counter()
+    spec = _ph_register_spec(settings)
+    if spec["rule"] == "none":
+        secondary = _ph_secondary(settings)
+        if secondary and secondary["registration"] != "none":
+            return _ph_secondary_shifts(db, plate, well, phenotype_files, settings)
+        return {"skipped": "ops_ph_register_files is 'none': the files of a field "
+                           "are stacked as acquired"}
+    rows = _well_rows(db, "ops_phenotype", plate, well)
+    if rows is None or rows.empty:
+        raise ValueError(tr(
+            "well {well} has no ops_phenotype rows in {db}; run the "
+            "phenotype phase first", well=well, db=db))
+    files = phenotype_files.get(min(phenotype_files), {}) if phenotype_files else {}
+    sites = [s for s in sorted(int(s) for s in rows["site"])
+             if s in files and len(files[s]) > 1]
+    if not sites:
+        return {"skipped": "every placed field is one file"}
+    inventories = {}
+    for site in sites:
+        key = tuple(sorted(files[site]))
+        if key not in inventories:
+            inventories[key] = _ph_file_inventory(files[site], spec)
+    rules = {_ph_register_rule(m, spec)[0] for m in ("pc", "bandpass")}
+    stored = _well_rows(db, _PH_REGISTER_TABLE, plate, well)
+    if (stored is not None and not stored.empty
+            and set(sites) <= set(int(s) for s in stored["site"])
+            and set(stored["rule"].astype(str)) <= rules):
+        qc = _ph_register_qc(stored)
+        _ph_register_refuse(plate, well, qc)
+        return {"resumed": len(sites), "qc": qc}
+    unreadable: list = []
+    found: Dict[str, Dict[int, Dict[str, Any]]] = {}
+    shape = None
+    for site in sites:
+        inventory = inventories[tuple(sorted(files[site]))]
+        estimated = _ph_site_pairs(files[site], inventory, spec, unreadable)
+        if estimated is None:
+            continue
+        shape = shape or estimated["shape"]
+        for token, record in estimated["pairs"].items():
+            entry = inventory["files"][token]
+            rule, limit = _ph_register_rule(record["method"], spec)
+            record.update(rule=rule, accepted=bool(record["ncc_after"] >= limit),
+                          kind=f"{entry['set']}/{entry['stains']}",
+                          source=entry["channel"],
+                          target=entry["pair_target"].split("@")[0].upper(),
+                          target_token=inventory["target"])
+            found.setdefault(token, {})[site] = record
+    models: Dict[str, Any] = {}
+    for token, by_site in sorted(found.items()):
+        model = _ph_register_model(rows, by_site, shape)
+        models[token] = model
+        for site, record in by_site.items():
+            if record["fallback"] and np.isfinite(record["dy"]):
+                inventory = inventories[tuple(sorted(files[site]))]
+                ncc = _ph_site_pairs(files[site], inventory, spec, unreadable,
+                                     only={token: (record["dy"], record["dx"])})
+                record["ncc_applied"] = np.nan if ncc is None else ncc[token]
+            else:
+                record["ncc_applied"] = record["ncc_after"] if not record["fallback"] else np.nan
+    table_rows = []
+    for site in sites:
+        inventory = inventories[tuple(sorted(files[site]))]
+        for token, entry in sorted(inventory["files"].items()):
+            owner = token if entry["source"] is not None else entry["rides"]
+            record = found.get(owner, {}).get(site)
+            if record is None:
+                continue
+            model = models[owner]
+            matrix = model["matrix"]
+            table_rows.append({
+                "site": site, "token": token, "target_token": record["target_token"],
+                "source": record["source"], "target": record["target"],
+                "route": record["route"] if owner == token else f"rides:{owner}",
+                "method": "model" if record["fallback"] else record["method"],
+                "raw_dy": record["raw_dy"], "raw_dx": record["raw_dx"],
+                "dy": record["dy"], "dx": record["dx"],
+                "m11": matrix[0, 0], "m12": matrix[0, 1],
+                "m21": matrix[1, 0], "m22": matrix[1, 1],
+                "linear_applied": int(model["linear_applied"]),
+                "gradient_px": model["gradient_px"],
+                "ncc_before": record["ncc_before"], "ncc_after": record["ncc_after"],
+                "ncc_applied": record["ncc_applied"],
+                "fallback": int(record["fallback"]),
+                "fit_dy": record["fit_dy"], "fit_dx": record["fit_dx"],
+                "fit_residual": record["fit_residual"], "rule": record["rule"]})
+    table = _ph_register_frame(plate, well, table_rows)
+    _replace_well_rows(db, _PH_REGISTER_TABLE, table, plate, well,
+                       allow_nulled=("dy", "dx", "ncc_applied", "fit_dy", "fit_dx",
+                                     "fit_residual", "gradient_px"))
+    report: Dict[str, Any] = {
+        "registered": len({r["site"] for r in table_rows}),
+        "files": {}, "models": {},
+        "min_ncc": spec["min_ncc"], "min_ncc_bandpass": spec["min_ncc_bandpass"],
+        "bandpass_sigmas": spec["sigmas"], "unreadable": unreadable}
+    for token, by_site in sorted(found.items()):
+        values = list(by_site.values())
+        report["files"][token] = {
+            "kind": values[0]["kind"], "source": values[0]["source"],
+            "target": values[0]["target"], "fields": len(values),
+            "accepted": int(sum(v["accepted"] for v in values)),
+            "routes": sorted({v["route"] for v in values})}
+        model = models[token]
+        report["models"][token] = dict(model["fit"] or {}, gradient_px=model["gradient_px"],
+                                       linear_applied=model["linear_applied"])
+    report["ncc_distribution"] = _ph_ncc_distribution(
+        [r for by_site in found.values() for r in by_site.values()])
+    if spec["secondary"]:
+        report["secondary"] = _ph_register_secondary_columns(
+            db, plate, well, rows, table, spec["secondary"])
+    report["qc"] = _ph_register_qc(table)
+    report["seconds"] = round(time.perf_counter() - started, 1)
+    _ph_register_refuse(plate, well, report["qc"])
+    return report
+
+
+def _ph_register_secondary_columns(db: str, plate: str, well: str, rows, table,
+                                   channels: Sequence[str]) -> Dict[str, Any]:
+    """The cross-set pair written into ``ops_phenotype`` ``secondary_*`` (item 1212, additive).
+
+    :param rows: the well's ``ops_phenotype`` rows.
+    :param table: the well's :data:`_PH_REGISTER_TABLE` rows.
+    :param channels: ``ops_ph_secondary_channels``.
+    :returns: ``{"token", "fields"}``: the file whose values are written
+        (the one holding the first secondary channel) and how many fields.
+
+    The applied translation at the field centre is written rounded to whole
+    pixels in ``secondary_dy``/``secondary_dx`` as schema 1164 wrote it, so
+    the OME-Zarr metadata and readers of old runs keep working;
+    ``secondary_method`` is ``'ncc'``.
+    """
+    wanted = channels[0]
+    hit = table[[wanted in {c for _n, c in _ph_token_planes(str(t))}
+                 for t in table["token"]]]
+    if hit.empty:
+        return {"token": None, "fields": 0}
+    token = str(hit["token"].iloc[0])
+    found = {}
+    for record in hit[hit["token"] == token].to_dict("records"):
+        applied = (record["dy"], record["dx"])
+        finite = all(np.isfinite(v) for v in applied)
+        found[int(record["site"])] = {
+            "dy": int(round(applied[0])) if finite else np.nan,
+            "dx": int(round(applied[1])) if finite else np.nan,
+            "fallback": bool(record["fallback"]),
+            "raw_dy": record["raw_dy"], "raw_dx": record["raw_dx"],
+            "ncc": float(record["ncc_after"]), "ncc_applied": float(record["ncc_applied"]),
+            "fit_dy": record["fit_dy"], "fit_dx": record["fit_dx"],
+            "fit_residual": record["fit_residual"]}
+    _ph_store_secondary(db, plate, well, rows, found, "ncc", True)
+    return {"token": token, "fields": len(found)}
 
 
 def _ph_write_image_rows(db: str, plate: str, well: str,
@@ -23291,9 +24074,8 @@ def run_ops(settings: Mapping[str, Any], *,
                 if well not in phenotype_index:
                     continue
                 os.makedirs(os.path.join(destination, well), exist_ok=True)
-                secondary = _ph_secondary(settings)
-                if secondary and secondary["registration"] != "none":
-                    _ph_secondary_shifts(db, plate, well, phenotype_index[well], settings)
+                if _ph_registration_wanted(settings):
+                    _ph_register_files(db, plate, well, phenotype_index[well], settings)
                 _ph_fields(db, plate, well, phenotype_index[well], segment_settings, gpu,
                            destination, segment=True, measure=False,
                            mask_folder=mask_folder)
@@ -23389,12 +24171,10 @@ def run_ops(settings: Mapping[str, Any], *,
             if "ops_sites" in report:
                 _name_sites_in_reports(report["decode"], report["ops_sites"])
         segment, measure = "ph_segment" in phases, "ph_measure" in phases
-        secondary = _ph_secondary(settings)
-        if (secondary and secondary["registration"] != "none"
-                and well in phenotype_index
+        if (well in phenotype_index and _ph_registration_wanted(settings)
                 and (segment or measure or "ph_merged" in phases
                      or "ph_crops" in phases)):
-            report["ph_secondary"] = _ph_secondary_shifts(
+            report["ph_secondary"] = _ph_register_files(
                 db, plate, well, phenotype_index[well], settings)
         if segment or measure:
             if well not in phenotype_index:

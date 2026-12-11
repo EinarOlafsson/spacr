@@ -708,21 +708,10 @@ def _stored_secondary_shifts(run_folder: str, plate: str,
 
 
 def _shifts_of(rows) -> Dict[int, Optional[Tuple[int, int]]]:
-    """``{site: (dy, dx) or None}`` of the ``ops_phenotype`` rows of one well (:func:`_stored_secondary_shifts`)."""
-    found: Dict[int, Optional[Tuple[int, int]]] = {}
-    for record in rows.to_dict("records"):
-        shift = []
-        for name in ("secondary_dy", "secondary_dx"):
-            value = record.get(name)
-            try:
-                value = float(value)
-            except (TypeError, ValueError):
-                value = float("nan")
-            shift.append(value)
-        found[int(record["site"])] = (
-            (int(shift[0]), int(shift[1]))
-            if all(np.isfinite(v) for v in shift) else None)
-    return found
+    """``{site: (dy, dx) or None}`` of the ``ops_phenotype`` rows of one well (:func:`_stored_secondary_shifts`), parsed by ``ops_engine._ph_stored_shifts``."""
+    from .ops_engine import _ph_stored_shifts
+
+    return _ph_stored_shifts(rows)
 
 
 def _secondary_by_site(spec: Optional[Mapping[str, Any]],

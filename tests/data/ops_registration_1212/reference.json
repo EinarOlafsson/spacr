@@ -1,0 +1,156 @@
+{
+ "spec_version": 1,
+ "sign_convention": "_ph_shift_plane: out[y+dy, x+dx] = moving[y, x]; applying (reference_dy, reference_dx) to moving aligns it to target",
+ "crop_size": 512,
+ "origin_rule": "origin (y0, x0) on a 64-px grid (multiples of 64) within [max(0, dy_r), H-512+min(0, dy_r)] x [max(0, dx_r), W-512+min(0, dx_r)], (dy_r, dx_r) = rounded reference shift; chosen to maximise the count of target-crop pixels above the 99th percentile of the whole target plane; ties -> smallest (y0, x0)",
+ "pairs": [
+  {
+   "id": "B_A2_x1",
+   "plate": "20200202_6W-LaC024B",
+   "well": "A2",
+   "site": 26,
+   "kind": "cross_set",
+   "stains": "same",
+   "target": {
+    "source_file": "/nas_mnt/data/sync/spacr_fixtures/1212/plateB_A2/site26/20X_DAPI-GFP-A594_A2_A594_Site-26.tif",
+    "channel": "A594",
+    "z_projection": "max",
+    "tif": "B_A2_x1_target.tif"
+   },
+   "moving": {
+    "source_file": "/nas_mnt/data/sync/spacr_fixtures/1212/plateB_A2/site26/20X_A594-AF750_A2_A594_Site-26.tif",
+    "channel": "A594",
+    "z_projection": "max",
+    "tif": "B_A2_x1_moving.tif"
+   },
+   "field_shape": [
+    2960,
+    2960
+   ],
+   "crop_origin": [
+    1152,
+    1472
+   ],
+   "reference_dy": 52.2,
+   "reference_dx": 21.3,
+   "reference_method": "phase_correlation full-res",
+   "reference_ncc": 0.9815,
+   "fallback_in_f914": false,
+   "md5": {
+    "target": "844bbef7235d1ca1eb04dc9bcb073aa0",
+    "moving": "06d0c7e6a18b72aeb95856b63d0ca62c"
+   }
+  },
+  {
+   "id": "B_A2_x2",
+   "plate": "20200202_6W-LaC024B",
+   "well": "A2",
+   "site": 1198,
+   "kind": "cross_set",
+   "stains": "same",
+   "target": {
+    "source_file": "/nas_mnt/data/sync/spacr_fixtures/1212/plateB_A2/site1198/20X_DAPI-GFP-A594_A2_A594_Site-1198.tif",
+    "channel": "A594",
+    "z_projection": "max",
+    "tif": "B_A2_x2_target.tif"
+   },
+   "moving": {
+    "source_file": "/nas_mnt/data/sync/spacr_fixtures/1212/plateB_A2/site1198/20X_A594-AF750_A2_A594_Site-1198.tif",
+    "channel": "A594",
+    "z_projection": "max",
+    "tif": "B_A2_x2_moving.tif"
+   },
+   "field_shape": [
+    2960,
+    2960
+   ],
+   "crop_origin": [
+    1088,
+    384
+   ],
+   "reference_dy": -113.5,
+   "reference_dx": -32.4,
+   "reference_method": "phase_correlation full-res",
+   "reference_ncc": 0.977,
+   "fallback_in_f914": true,
+   "md5": {
+    "target": "7a85d699371939c4b4e56d293b958d96",
+    "moving": "7f2f662b7c9091ad4bfdc19210275ec5"
+   }
+  },
+  {
+   "id": "B_A1_w823",
+   "plate": "20200202_6W-LaC024B",
+   "well": "A1",
+   "site": 823,
+   "kind": "within_set",
+   "stains": "different",
+   "target": {
+    "source_file": "/nas_mnt/data/sync/spacr_fixtures/1212/plateB_primary_interfile/A1_site823/20X_DAPI-GFP-A594_A1_GFP-DAPI_Site-823.tif",
+    "channel": "DAPI",
+    "z_projection": "max",
+    "tif": "B_A1_w823_target.tif"
+   },
+   "moving": {
+    "source_file": "/nas_mnt/data/sync/spacr_fixtures/1212/plateB_primary_interfile/A1_site823/20X_DAPI-GFP-A594_A1_A594_Site-823.tif",
+    "channel": "A594",
+    "z_projection": "max",
+    "tif": "B_A1_w823_moving.tif"
+   },
+   "field_shape": [
+    2960,
+    2960
+   ],
+   "crop_origin": [
+    1344,
+    1408
+   ],
+   "reference_dy": -18.7,
+   "reference_dx": 3.1,
+   "reference_method": "bandpass cross-correlation",
+   "reference_ncc": 0.9307,
+   "fallback_in_f914": false,
+   "md5": {
+    "target": "b96354d4648e2f64545f258ef773ff0e",
+    "moving": "eee76f1468edb458517c712c7ab69f23"
+   }
+  },
+  {
+   "id": "A_A1_w99",
+   "plate": "20200202_6W-LaC024A",
+   "well": "A1",
+   "site": 99,
+   "kind": "within_set",
+   "stains": "different",
+   "target": {
+    "source_file": "/nas_mnt/data/sync/spacr_fixtures/1212/plateA_interfile/A1_site99/20X_DAPI-GFP-A594-AF750_A1_DAPI-GFP_Site-99.tif",
+    "channel": "DAPI",
+    "z_projection": "max",
+    "tif": "A_A1_w99_target.tif"
+   },
+   "moving": {
+    "source_file": "/nas_mnt/data/sync/spacr_fixtures/1212/plateA_interfile/A1_site99/20X_DAPI-GFP-A594-AF750_A1_A594_Site-99.tif",
+    "channel": "A594",
+    "z_projection": "max",
+    "tif": "A_A1_w99_moving.tif"
+   },
+   "field_shape": [
+    2960,
+    2960
+   ],
+   "crop_origin": [
+    2112,
+    896
+   ],
+   "reference_dy": -29.0,
+   "reference_dx": 13.8,
+   "reference_method": "bandpass cross-correlation",
+   "reference_ncc": 0.9278,
+   "fallback_in_f914": false,
+   "md5": {
+    "target": "3228f886ce534a2e11ecd6d02e49efde",
+    "moving": "f0b0864fe804f9450db003446c5c9c06"
+   }
+  }
+ ]
+}

@@ -1,0 +1,74 @@
+{
+ "description": "Settings for the phenotype file registration of item 1212 (ops_ph_register_files 'ncc') on the Funk et al. plate layouts. Each folder name is an acquisition folder under phenotype_source; the names here are examples and are replaced by the plate's own. 'folders' lists the file tokens one site holds per folder, 'expect' what the inventory resolves. The target is the file holding DAPI. AF750 is never a registration source: an AF750-only file takes the transform of the A594 file of its own acquisition (ops_ph_register_riders). tests/test_ops_file_registration_1212.py checks every layout.",
+ "layouts": [
+  {
+   "name": "plate A",
+   "plates": ["A"],
+   "note": "One acquisition: a DAPI-GFP stack, an A594 file and an AF750 file. A594 is registered on band-passed planes against DAPI.",
+   "settings": {"ops_ph_register_files": "ncc"},
+   "folders": {"phenotype": ["DAPI-GFP", "A594", "AF750"]},
+   "expect": {"target": "DAPI-GFP", "files": {
+    "A594": {"source": "A594", "set": "within", "stains": "different", "pair_target": "DAPI"},
+    "AF750": {"source": null, "rides": "A594"}}}
+  },
+  {
+   "name": "plate B",
+   "plates": ["B"],
+   "note": "Two acquisitions. The second images A594 again (register_on, token A594@1, not measured) and AF750. A594@1 is registered to DAPI directly, or through the first acquisition's A594 file when that route has the higher NCC.",
+   "settings": {"ops_ph_register_files": "ncc",
+                "ops_ph_acquisitions": {"phenotype": "DAPI,GFP,A594", "phenotype_af750": "AF750", "register_on": "A594"},
+                "ops_ph_secondary_channels": "AF750"},
+   "folders": {"phenotype": ["DAPI-GFP", "A594"], "phenotype_af750": ["A594@1", "AF750"]},
+   "expect": {"target": "DAPI-GFP", "files": {
+    "A594": {"source": "A594", "set": "within", "stains": "different"},
+    "A594@1": {"source": "A594@1", "channel": "A594", "set": "cross", "stains": "different", "via": ["A594"]},
+    "AF750": {"source": null, "rides": "A594@1"}}}
+  },
+  {
+   "name": "plate C",
+   "plates": ["C"],
+   "note": "Two acquisitions with no channel in common: the second holds A594 and AF750. A594 is registered to DAPI on band-passed planes; a well whose band-passed fields fail the QC stops the run.",
+   "settings": {"ops_ph_register_files": "ncc",
+                "ops_ph_acquisitions": {"phenotype": "DAPI,GFP", "phenotype_a594": "A594,AF750"},
+                "ops_ph_secondary_channels": "A594,AF750"},
+   "folders": {"phenotype": ["DAPI-GFP"], "phenotype_a594": ["A594", "AF750"]},
+   "expect": {"target": "DAPI-GFP", "files": {
+    "A594": {"source": "A594", "set": "cross", "stains": "different", "via": []},
+    "AF750": {"source": null, "rides": "A594"}}}
+  },
+  {
+   "name": "plates D, F and 025A, in-stack GFP measured",
+   "plates": ["D", "F", "025A"],
+   "note": "One folder with a DAPI-GFP stack, an A594 file and an AF750 file, plus a GFP re-image folder. The re-image file is indexed as GFP@1: registered to the stack's GFP, not measured. This is the default (ops_ph_reimage_measure []).",
+   "settings": {"ops_ph_register_files": "ncc",
+                "ops_ph_acquisitions": {"DAPI-GFP-A594-AF750": "DAPI,GFP,A594,AF750", "GFP": "GFP", "reimage": "GFP"}},
+   "folders": {"DAPI-GFP-A594-AF750": ["DAPI-GFP", "A594", "AF750"], "GFP": ["GFP@1"]},
+   "expect": {"target": "DAPI-GFP", "files": {
+    "A594": {"source": "A594", "set": "within", "stains": "different"},
+    "GFP@1": {"source": "GFP@1", "channel": "GFP", "set": "cross", "stains": "same", "pair_target": "GFP"},
+    "AF750": {"source": null, "rides": "A594"}}}
+  },
+  {
+   "name": "plates D, F and 025A, re-image GFP measured",
+   "plates": ["D", "F", "025A"],
+   "note": "As above with ops_ph_reimage_measure ['GFP']: the re-image file keeps its token GFP and its plane is measured in place of the stack's GFP.",
+   "settings": {"ops_ph_register_files": "ncc",
+                "ops_ph_acquisitions": {"DAPI-GFP-A594-AF750": "DAPI,GFP,A594,AF750", "GFP": "GFP", "reimage": "GFP"},
+                "ops_ph_reimage_measure": ["GFP"]},
+   "folders": {"DAPI-GFP-A594-AF750": ["DAPI-GFP", "A594", "AF750"], "GFP": ["GFP"]},
+   "expect": {"target": "DAPI-GFP", "files": {
+    "GFP": {"source": "GFP", "set": "cross", "stains": "same", "pair_target": "GFP"},
+    "AF750": {"source": null, "rides": "A594"}}}
+  },
+  {
+   "name": "plate E",
+   "plates": ["E"],
+   "note": "One folder with a DAPI-GFP stack, an A594 file and an AF750 file; no ops_ph_acquisitions.",
+   "settings": {"ops_ph_register_files": "ncc"},
+   "folders": {"DAPI-GFP-A594-AF750": ["DAPI-GFP", "A594", "AF750"]},
+   "expect": {"target": "DAPI-GFP", "files": {
+    "A594": {"source": "A594", "set": "within", "stains": "different"},
+    "AF750": {"source": null, "rides": "A594"}}}
+  }
+ ]
+}

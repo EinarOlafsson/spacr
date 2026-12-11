@@ -166,7 +166,7 @@ def test_run_ops_takes_the_second_acquisitions_channels_from_the_setting(
         seen["files"] = sorted(files[1][0])
         return {"registered": 0}
 
-    monkeypatch.setattr(ops_engine, "_ph_secondary_shifts", secondary)
+    monkeypatch.setattr(ops_engine, "_ph_register_files", secondary)
     monkeypatch.setattr(ops_engine, "_ph_fields",
                         lambda *a, **k: {"fields": 0})
     run = tmp_path / "run"
