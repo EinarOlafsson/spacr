@@ -260,7 +260,7 @@ dependencies = [
     'pandas>=2.2.1,<4.0',
     'scipy>=1.12.0,<2.0',
     'cellpose>=4.0.7,<5.0',
-    'scikit-image>=0.23.0,<0.28; python_version < "3.15"',
+    'scikit-image>=0.23.2,<0.28; python_version < "3.15"',
     'scikit-image>=0.27.0rc1,<0.28; python_version >= "3.15"',
     # Measure's texture confluency calls skimage.restoration.estimate_sigma,
     # which imports PyWavelets internally even though spaCR never imports pywt.
@@ -308,9 +308,9 @@ dependencies = [
     'wgpu>=0.25,<0.33; python_version >= "3.11" and (platform_machine == "x86_64" or platform_machine == "AMD64" or platform_machine == "aarch64" or platform_machine == "arm64" or platform_machine == "ARM64")',
     'win10toast>=0.9; platform_system == "Windows"',
     'adjustText>=1.2.0,<2.0',
-    'bottleneck>=1.3.7,<2.0',
-    'numexpr>=2.8.4,<3.0',
-    'opencv-python-headless>=4.9.0.80,<6.0; sys_platform != "darwin" or platform_machine != "x86_64" or python_version >= "3.13"',
+    'bottleneck>=1.4.0,<2.0',
+    'numexpr>=2.10.0,<3.0',
+    'opencv-python-headless>=4.10.0.84,<6.0; sys_platform != "darwin" or platform_machine != "x86_64" or python_version >= "3.13"',
     'opencv-python-headless>=4.9.0.80,<4.12; sys_platform == "darwin" and platform_machine == "x86_64" and python_version < "3.13"',
     'pillow>=10.2.0,<14',
     'tifffile>=2023.4.12',
@@ -326,8 +326,8 @@ dependencies = [
     'psutil>=5.9.8,<8',
     'gputil>=1.4.0,<2.0',
     'nvidia-ml-py>=11.450.51,<14',
-    'tables>=3.9.0,<4.0',
-    'fastremap>=1.14.1',
+    'tables>=3.10.1,<4.0',
+    'fastremap>=1.14.2',
     'tqdm>=4.65.0',
     'requests>=2.33,<3.0',
     'paramiko>=3.5,<6',
@@ -354,7 +354,7 @@ dependencies = [
     # for non-version Linux kernels instead of parsing them as version values.
     # Darwin releases still use the same numeric deployment boundaries.
     'btrack<1.0,>=0.7.0; python_version >= "3.10" and (sys_platform != "darwin" or python_version < "3.14" or "24" <= platform_release)',
-    'catboost<2.0,>=1.2; python_version >= "3.10" and python_version < "3.15"',
+    'catboost<2.0,>=1.2.8; python_version >= "3.10" and python_version < "3.15"',
     'duckdb<3,>=1.5.1; python_version >= "3.10"',
     'faiss-cpu<2,>=1.7.4; python_version >= "3.10" and (sys_platform != "darwin" or python_version < "3.14" or "23" <= platform_release)',
     'fsspec>=2023.5.0; python_version >= "3.10"',
@@ -476,10 +476,10 @@ setup(
             'pytest-cov>=7,<8',
         ],
         'headless': [
-            'opencv-python-headless>=4.9.0.80,<6.0; sys_platform != "darwin" or platform_machine != "x86_64" or python_version >= "3.13"',
+            'opencv-python-headless>=4.10.0.84,<6.0; sys_platform != "darwin" or platform_machine != "x86_64" or python_version >= "3.13"',
             'opencv-python-headless>=4.9.0.80,<4.12; sys_platform == "darwin" and platform_machine == "x86_64" and python_version < "3.13"',
         ],
-        'embeddings': ['timm>=0.9,<2.0', 'safetensors>=0.4,<1', 'h5py>=3.8,<4'],
+        'embeddings': ['timm>=0.9,<2.0', 'safetensors>=0.4,<1', 'h5py>=3.11,<4'],
         'trackastra': [
             'trackastra>=0.5.2,<1.0; python_version >= "3.10" and '
             '(sys_platform != "darwin" or platform_machine != "x86_64" '
@@ -507,7 +507,7 @@ setup(
         'directml': [
             'torch-directml>=0.2; platform_system == "Windows"',
         ],
-        'boosting': ['catboost>=1.2,<2.0', 'lightgbm>=4.6.0,<5.0'],
+        'boosting': ['catboost>=1.2.8,<2.0', 'lightgbm>=4.6.0,<5.0'],
         'plaque': ['ultralytics>=8.0,<9'],
         'papers': ['ultralytics>=8.4,<9', 'rapidocr-onnxruntime>=1.3,<2',
                    'pdfplumber>=0.11,<1'],
@@ -616,7 +616,7 @@ setup(
             'platform_machine != "x86_64" or python_version < "3.13") and '
             '(sys_platform != "linux" or platform_machine == "x86_64" or '
             'platform_machine == "AMD64")',
-            'catboost>=1.2,<2.0',
+            'catboost>=1.2.8,<2.0',
             'lightgbm>=4.6.0,<5.0',
             'ultralytics>=8.0,<9',
             'pylibCZIrw>=5.0.0,<7.0; python_version < "3.14"',

@@ -228,7 +228,7 @@ def test_conda_forge_bot_tracks_pypi_and_automerge_is_limited_to_versions():
 #: test_the_conda_recipe_names_nvidias_bindings_and_not_the_retired_wrapper
 #: is what keeps it from being renamed back.
 FLOOR_TRANSLATIONS = {
-    "opencv": {"4.9.0.80": "4.9.0"},
+    "opencv": {"4.9.0.80": "4.9.0", "4.10.0.84": "4.10.0"},
 }
 
 
