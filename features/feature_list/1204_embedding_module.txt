@@ -356,3 +356,16 @@ EINAR DECISION 2026-12-10 (via AskUserQuestion, WS): spaCRem TUNED PER RUN
     this means a patch grid that follows the crop (interpolated position embeddings or an
     equivalent), with any resizing or padding done at the network input and recorded in
     provenance and the resume check, never nearest-neighbour. Tests with mixed crop sizes in one batch.
+  - EINAR 2026-12-10 (via master): try to BEAT Cell-DINO: much longer PT on exact-bbox crops
+    (size-agnostic), then on plates A+B+C, plus the cross-fitted gene fine-tune. Design and scoring
+    card with paper. Sizing (WS): a) size-agnostic data and input, about 4 d; b) DINO PT loop in spaCR
+    (port pretrain_dino_vit_s; init from the plate A weights by path+sha or from scratch; resumable;
+    sched GPU; scope setting), about 4 d; c) cross-fitted V1 (gene folds, model per fold,
+    out-of-fold embedding, U-eval), about 4-5 d; d) settings/provenance/store/GUI/tests, about 3 d.
+    GPU time measured on a pilot first.
+    Checkpoints: every N steps + epoch end (student, teacher EMA, optimizer, scheduler, RNG, step),
+    best-by-probe + final; each with code sha, full config, data manifest (wells, crop count,
+    crop-index sha, size histogram, channels), init sha. Logs: loss/lr/wd/EMA/teacher temp/grad
+    norm/throughput/GPU memory; collapse monitors (teacher entropy, centre norm, per-dim std,
+    effective rank); at each checkpoint a probe on held-out genes + paper profile score on a fixed
+    subset, with Cell-DINO scored on the same crops; V1 fold file, per-fold curves, fold per cell.
