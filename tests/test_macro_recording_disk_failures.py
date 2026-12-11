@@ -113,6 +113,9 @@ def _announced(messages):
 def test_finish_recording_keeps_the_step_whatever_the_disk_does(
         subtests, isolated_macros, monkeypatch, caplog):
     """Every finished recording is appended; only copies actually written are announced."""
+    # The header stamps the time to the second; a fixed clock keeps the written
+    # file and the regenerated source equal when a second boundary falls between.
+    monkeypatch.setattr(macro, "_utcnow", lambda: "2026-12-11T08:10:48+00:00")
     root = logging.getLogger()
     blocker = isolated_macros / "not-a-folder"
     blocker.write_text("this is a file, not a directory\n", encoding="utf-8")
