@@ -725,6 +725,11 @@ class WellWriter:
     :param retypes_columns: the existing columns whose stored type this
         part may change (item 1195). Without it a registered part keeps
         every column's type and this part is cast to it.
+    :param derives_columns: the columns of :data:`_WRITER_DERIVED` this
+        writer derives when a batch lacks them; None is all of them. A
+        rewrite of a stored part (:func:`fill_key_column`) names only those
+        the stored part holds, so a part written before item 1148 keeps its
+        own column set and gains no ``field`` or ``object_key``.
     :raises StoreError: from :meth:`append` when a batch's plate or well
         disagree with the partition, a value does not fit its column's type
         or a column is not in the schema; from :meth:`finish` when the crops
@@ -740,7 +745,8 @@ class WellWriter:
                  crop_rows=None, masks=None, run_id: Optional[str] = None,
                  row_group_rows: Optional[int] = None,
                  row_copy: bool = False, adds_columns: Sequence[str] = (),
-                 retypes_columns: Sequence[str] = ()):
+                 retypes_columns: Sequence[str] = (),
+                 derives_columns: Optional[Sequence[str]] = None):
         """Reserve the part's names; nothing is written before :meth:`append`."""
         pa = _require("pyarrow")
         self.project = os.path.abspath(os.fspath(project))
@@ -753,6 +759,15 @@ class WellWriter:
         self.row_copy = row_copy
         self.adds_columns = list(adds_columns)
         self.retypes_columns = list(retypes_columns)
+        unknown = [n for n in (derives_columns or ())
+                   if n not in _WRITER_DERIVED]
+        if unknown:
+            raise StoreError(f"{table}: the writer derives no column "
+                             f"{unknown}; it derives {list(_WRITER_DERIVED)}")
+        self.derives_columns = (list(_WRITER_DERIVED)
+                                if derives_columns is None
+                                else [n for n in _WRITER_DERIVED
+                                      if n in set(derives_columns)])
         self.rows = 0
         self._key_nulls: Dict[str, int] = {}
         self.manifest: Optional[Dict[str, Any]] = None
@@ -1010,7 +1025,7 @@ class WellWriter:
             [str(self.plate)] * count, pa.string()))
         data = data.append_column("well", pa.array(
             [str(self.well)] * count, pa.string()))
-        for name in _WRITER_DERIVED:
+        for name in self.derives_columns:
             if name not in data.column_names:
                 made = _derived_column(name, data)
                 if made is not None:
@@ -2981,7 +2996,10 @@ def fill_key_column(project, column: str, values_of, *,
     partition columns (item 1148: ``field`` from ``fieldID``, and
     ``object_key``) are dropped and derived again, so the rewritten part
     keeps the old part's column order and the derived values are checked
-    against the old ones.
+    against the old ones. The writer derives only those the old part
+    holds (``derives_columns``): a part written before item 1148, without
+    ``field`` or ``object_key`` after its partition columns, keeps exactly
+    its own column set and order.
 
     :param project: the store project folder.
     :param column: the key column to fill.
@@ -3100,7 +3118,8 @@ def fill_key_column(project, column: str, values_of, *,
             open_writer = WellWriter(
                 project, table, plate=plate, well=well, schema=schema,
                 key_columns=key_columns, sort_by=sort_by, run_id=run_id,
-                row_copy=(_rows_name(table), plate, well) in others)
+                row_copy=(_rows_name(table), plate, well) in others,
+                derives_columns=derived)
             open_writer.promoted = json.loads(promoted) if promoted else []
             open_writer.dtype_map_version = version
             open_writer.append(new)
