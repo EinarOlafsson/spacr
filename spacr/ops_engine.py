@@ -12946,6 +12946,33 @@ def _ph_shift_ncc(first: np.ndarray, other: np.ndarray, dy: int, dx: int,
                 other[y0 - int(dy):y1 - int(dy), x0 - int(dx):x1 - int(dx)])
 
 
+def _ph_applied_ncc(first: np.ndarray, other: np.ndarray, transform: Mapping[str, Any],
+                    window: int) -> float:
+    """NCC of a registration pair with ``other`` moved by a whole file transform (item 1212).
+
+    :param first: the target plane, 2-D.
+    :param other: the moving plane, the same shape.
+    :param transform: a transform of :func:`_ph_transform_record`, applied
+        by :func:`_ph_apply_transform`, the one application step.
+    :param window: the side of the centre square of ``first`` compared.
+    :returns: Pearson r over the pixels of the centre square that the moved
+        plane covers; 0.0 when fewer than two are covered or a side is flat.
+        For a whole-pixel translation it equals :func:`_ph_shift_ncc`.
+    """
+    from .stitch_core import _ncc
+
+    moved, covered = _ph_apply_transform(other, transform, coverage=True)
+    height, width = first.shape
+    half = int(window) // 2
+    cy, cx = height // 2, width // 2
+    rows = slice(max(cy - half, 0), min(cy + half, height))
+    cols = slice(max(cx - half, 0), min(cx + half, width))
+    keep = covered[rows, cols]
+    if int(keep.sum()) < 2:
+        return 0.0
+    return _ncc(first[rows, cols][keep], np.asarray(moved, np.float32)[rows, cols][keep])
+
+
 def _ph_pair_shift(first: np.ndarray, other: np.ndarray, window: int,
                    upsample: int = 1) -> Tuple[float, float, float]:
     """The phase-correlation shift that puts ``other`` on ``first`` (item 1212).
@@ -13120,7 +13147,8 @@ def _ph_secondary_qc(table) -> Dict[str, Any]:
         ``secondary_*`` columns :func:`_ph_secondary_shifts` writes.
     :returns: ``{"registered", "accepted", "accepted_fraction",
         "fit_outliers", "fit_rms_px", "status", "reasons"}``; ``status`` is
-        ``'fail'`` when the accepted fraction is below
+        ``'fail'`` (unless every field is accepted with fewer than
+        :data:`_PH_SECONDARY_MIN_FIT_FIELDS`, :func:`_ph_qc_summary`) when the accepted fraction is below
         :data:`_PH_SECONDARY_MIN_ACCEPTED_FRACTION`, fewer than
         :data:`_PH_SECONDARY_MIN_FIT_FIELDS` fields are accepted, no model
         was fitted, the root mean square residual of the accepted inliers
@@ -13140,7 +13168,13 @@ def _ph_qc_summary(registered: int, residual: np.ndarray) -> Dict[str, Any]:
     :param registered: the fields with an estimate.
     :param residual: the model residual, in pixels, of each accepted field;
         NaN everywhere when no model was fitted.
-    :returns: as :func:`_ph_secondary_qc`.
+    :returns: as :func:`_ph_secondary_qc`, plus ``model``: ``'fitted'``,
+        ``'none'``, or ``'none (all fields accepted, n < 6)'`` for a pair whose
+        every field is accepted on its own NCC with fewer than
+        :data:`_PH_SECONDARY_MIN_FIT_FIELDS` fields, which passes: each field
+        keeps its own translation and no linear part is applied (maintainer
+        decision 2026-12-11). With a rejected field and fewer accepted fields
+        than that, there is no model to give it a transform, and the pair fails.
     """
     residual = np.asarray(residual, float)
     accepted = residual
@@ -13162,10 +13196,15 @@ def _ph_qc_summary(registered: int, residual: np.ndarray) -> Dict[str, Any]:
     if fitted and outliers > _PH_SECONDARY_MAX_OUTLIER_FRACTION * len(accepted):
         reasons.append(f"{outliers} of {len(accepted)} accepted fields lie more than "
                        f"{_PH_SECONDARY_OUTLIER_PX} px from the shift model")
+    model = "fitted" if fitted else "none"
+    if (not fitted and registered and len(accepted) == registered
+            and registered < _PH_SECONDARY_MIN_FIT_FIELDS):
+        reasons = []
+        model = f"none (all fields accepted, n < {_PH_SECONDARY_MIN_FIT_FIELDS})"
     return {"registered": registered, "accepted": int(len(accepted)),
             "accepted_fraction": round(fraction, 4), "fit_outliers": outliers,
             "fit_rms_px": None if not np.isfinite(rms) else round(rms, 3),
-            "status": "fail" if reasons else "pass", "reasons": reasons}
+            "model": model, "status": "fail" if reasons else "pass", "reasons": reasons}
 
 
 def _ph_secondary_refuse(plate: str, well: str, qc: Mapping[str, Any]) -> None:
@@ -13889,8 +13928,9 @@ def _ph_site_pairs(files: Mapping[str, str], inventory: Mapping[str, Any],
     :param inventory: :func:`_ph_file_inventory` of the site.
     :param spec: :func:`_ph_register_spec`.
     :param unreadable: ``(path, reason)`` is appended for a file that fails.
-    :param only: ``token -> (dy, dx)``: instead of estimating, return the
-        NCC of those tokens' pairs at those shifts, ``{token: ncc}``.
+    :param only: ``token -> transform`` (:func:`_ph_transform_record`):
+        instead of estimating, return the NCC of those tokens' pairs at those
+        transforms as applied (:func:`_ph_applied_ncc`), ``{token: ncc}``.
     :returns: ``{"shape": (H, W), "pairs": {token: record}}``, or None when
         a file cannot be read. A record holds ``raw_dy``, ``raw_dx``,
         ``ncc_before``, ``ncc_after``, ``route``, ``method`` (``'pc'`` for
@@ -13938,9 +13978,7 @@ def _ph_site_pairs(files: Mapping[str, str], inventory: Mapping[str, Any],
             return None
         shape = first.shape
         if only is not None:
-            dy, dx = only[token]
-            nccs[token] = _ph_shift_ncc(first, other, int(round(dy)), int(round(dx)),
-                                        spec["window"])
+            nccs[token] = _ph_applied_ncc(first, other, only[token], spec["window"])
             continue
         record = _ph_pair_estimate(first, other, spec["window"])
         record.update(route="direct", method=method,
@@ -14058,14 +14096,8 @@ def _ph_register_qc(table) -> Dict[str, Any]:
         done = part[np.isfinite(part["ncc_after"].astype(float))]
         accepted = done[done["fallback"].astype(int) == 0]
         qc = _ph_qc_summary(int(len(done)), accepted["fit_residual"].to_numpy(float))
-        fitted = bool(np.isfinite(done["fit_dy"].astype(float)).any())
-        qc["model"] = "fitted" if fitted else "none"
-        if (not fitted and len(done) and len(accepted) == len(done)
-                and len(done) < _PH_SECONDARY_MIN_FIT_FIELDS):
-            qc.update(status="pass", reasons=[],
-                      model=f"none (all fields accepted, n < {_PH_SECONDARY_MIN_FIT_FIELDS})")
         rejected = done[done["fallback"].astype(int) == 1]
-        if qc["status"] == "fail" and len(rejected) and not fitted:
+        if qc["status"] == "fail" and len(rejected) and qc["model"] != "fitted":
             qc["reasons"].append("no model gives a transform to rejected " + ", ".join(
                 f"site {int(r['site'])} (ncc_after {float(r['ncc_after']):.3f}, "
                 f"rule {r['rule']})" for r in rejected.to_dict("records")))
@@ -14213,14 +14245,20 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
                           target_token=inventory["target"])
             found.setdefault(token, {})[site] = record
     models: Dict[str, Any] = {}
+    warp_mode, warp_order = _ph_secondary_warp(settings)
     for token, by_site in sorted(found.items()):
         model = _ph_register_model(rows, by_site, shape)
         models[token] = model
         for site, record in by_site.items():
             if record["fallback"] and np.isfinite(record["dy"]):
                 inventory = inventories[tuple(sorted(files[site]))]
+                matrix = tuple(tuple(float(v) for v in row) for row in model["matrix"])
+                applied = (_ph_transform_record(float(np.rint(record["dy"])),
+                                                float(np.rint(record["dx"])))
+                           if warp_mode == "translation" else
+                           _ph_transform_record(record["dy"], record["dx"], matrix, warp_order))
                 ncc = _ph_site_pairs(files[site], inventory, spec, unreadable,
-                                     only={token: (record["dy"], record["dx"])})
+                                     only={token: applied})
                 record["ncc_applied"] = np.nan if ncc is None else ncc[token]
             else:
                 record["ncc_applied"] = record["ncc_after"] if not record["fallback"] else np.nan
