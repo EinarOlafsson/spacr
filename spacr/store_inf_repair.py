@@ -916,6 +916,40 @@ def remeasure_fields(job_path: str) -> None:
         os.replace(temporary, target)
 
 
+def _acquisitions_in_order(settings: Mapping[str, Any]) -> Dict[str, Any]:
+    """The run settings with ``ops_ph_acquisitions`` given in acquisition order, for the measuring commit (item 1201h S1).
+
+    The catalog stores the run settings with their keys sorted, so plate
+    B, the ``A594-AF750`` acquisition comes before ``DAPI-GFP-A594``, and an
+    engine that reads the key order as the acquisition order takes the
+    wrong one as primary. The order is read here with the current
+    ``ops_engine._ph_acquisitions`` (an explicit ``order``, else the key
+    order checked against ``register_on`` and
+    ``ops_ph_secondary_channels``), and the setting is rewritten as a plain
+    mapping in that order, which an older commit reads the same way.
+
+    :param settings: the run settings from the catalog.
+    :returns: a copy; unchanged when the run has one acquisition.
+    :raises spacr.store.StoreError: when the order cannot be recovered.
+    """
+    from .ops_engine import _ph_acquisitions
+    from .store import StoreError
+
+    out = dict(settings)
+    if not out.get("ops_ph_acquisitions"):
+        return out
+    try:
+        acquisitions = _ph_acquisitions(out)
+    except ValueError as error:
+        raise StoreError(f"the run settings of the store: {error}") from error
+    value: Dict[str, Any] = {folder: ",".join(channels)
+                             for folder, channels in acquisitions["folders"]}
+    if acquisitions.get("register_on"):
+        value["register_on"] = acquisitions["register_on"]
+    out["ops_ph_acquisitions"] = value
+    return out
+
+
 def _measure(fields, runs, found, code: str, work: str, run_folder: str,
              out_name: str = "remeasured",
              columns: Sequence[str] = ()) -> Tuple[Dict[tuple, Any], Dict[str, Any]]:
@@ -950,6 +984,7 @@ def _measure(fields, runs, found, code: str, work: str, run_folder: str,
     if not settings:
         raise StoreError("the store records no run settings for the parts "
                          "holding inf, so their fields cannot be measured again")
+    settings = _acquisitions_in_order(settings)
     out = os.path.join(work, out_name)
     from .ops_field_store import plate_store_path
     from .ports import run_db_path

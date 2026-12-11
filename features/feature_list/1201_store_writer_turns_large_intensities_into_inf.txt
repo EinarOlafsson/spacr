@@ -407,3 +407,34 @@ PLATES A/B/C  stay on frozen f914cb63a6 and get (c) afterwards, one pass per pla
   values exactly; a site whose stored dy is NaN is left with "no stored secondary shift";
   the store reader equals ops_engine._ph_secondary_by_site for finite shifts. All four fail
   on 859194b374 (the dry run: 21 of 123 columns differ, first cell_af750_centroid_weighted-0).
+
+1201h S1  THE ORDER OF THE PHENOTYPE ACQUISITIONS IS EXPLICIT (P2, built 2026-12-11 on branch
+  ws-1201h, a separate commit after 1201h)
+  Found on Home (plate B): store.register writes the run settings to spacr_runs with
+  json.dumps(sort_keys=True), nested mappings included, so ops_ph_acquisitions
+  {"DAPI-GFP-A594": ..., "A594-AF750": "AF750", "register_on": "A594"} came back with
+  A594-AF750 first. Two faults then met: (a) _ph_acquisitions took the key order as the
+  acquisition order (the first is primary; the later ones give ops_ph_secondary_channels
+  when it is empty); (b) _ph_acquisition_index kept an unlisted register_on file only
+  `elif number and ...`, so acquisition number 0 lost its A594 tile and a re-registration
+  from the catalog settings paired DAPI with AF750 (-20, 39). Nightly still had (b).
+  Fix: ops_ph_acquisitions takes an "order" list of the folders (explicit, survives any key
+  order); run_ops rewrites the setting it records into that form
+  (ops_engine._ph_acquisitions_setting) before the run record and the store see it. Without
+  "order" the key order is checked against what the setting says about the primary: the
+  acquisition listing register_on, and the only one holding none of
+  ops_ph_secondary_channels; two that disagree are refused; a primary that is not first is
+  moved first when there are two acquisitions, and refused with more ("the order of the
+  other n acquisitions cannot be recovered; give it as \"order\": [folders]"). An unlisted
+  register_on file of any acquisition, number 0 included, is kept as <channel>@<n>.
+  repair-inf hands the measuring commit the setting as a plain mapping in acquisition order
+  (store_inf_repair._acquisitions_in_order), which older engines read the same way. The
+  catalog writer keeps sort_keys: the explicit order makes the key order irrelevant, and
+  stored settings written before stay readable through the recovery rule.
+  Tests: tests/test_ops_ph_acquisition_order_1201h.py (plate B folder names: sorted keys put
+  A594-AF750 first; recovered from register_on and from the secondary channels, index holds
+  A594@1, pair A594/A594@1, registration gives the shift; "order" survives sorted keys and
+  JSON text; order reversed explicitly keeps A594@0; refusals; old ordered settings of three
+  acquisitions still read; run_ops records "order"; repair-inf ordering). 11 of 13 fail on
+  the 1201h commit (the two that pass show the sorted catalog order and that old ordered
+  settings read).

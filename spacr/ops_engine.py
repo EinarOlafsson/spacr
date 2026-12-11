@@ -6524,10 +6524,25 @@ def _ph_acquisitions(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
         channel; for example ``{"phenotype": "DAPI,GFP,A594", "phenotype_af750":
         "AF750", "register_on": "A594"}``. A relative folder is under
         ``phenotype_source``. The first acquisition is the primary one.
+        An ``order`` entry, the list of the folders in acquisition order,
+        makes the order explicit; :func:`run_ops` writes it into the
+        settings it records, since a stored copy of the settings may have
+        its keys sorted (the store catalog does, item 1201h S1).
     :returns: ``{"folders": [(folder, [channels])], "register_on": channel
         or None}``, or None when the setting is empty.
     :raises ValueError: when the setting is not a mapping, an acquisition
-        names no channel, or a channel is named for two acquisitions.
+        names no channel, a channel is named for two acquisitions,
+        ``order`` does not name each folder once, or the key order of a
+        setting without ``order`` is shown wrong and cannot be recovered.
+
+    Without ``order`` the key order is read as the acquisition order,
+    checked against what the setting says about the primary acquisition:
+    the one listing ``register_on``, and the only one holding none of
+    ``ops_ph_secondary_channels``. When that names another acquisition
+    than the first key, the keys were reordered (Funk plate B stored as
+    ``A594-AF750`` before ``DAPI-GFP-A594``): with two acquisitions the
+    primary is moved first; with more, the order of the others is not
+    known and the setting is refused.
     """
     from .qt.i18n import tr
 
@@ -6550,7 +6565,7 @@ def _ph_acquisitions(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     folders: List[Tuple[str, List[str]]] = []
     owner: Dict[str, str] = {}
     for folder, channels in raw.items():
-        if folder == "register_on":
+        if folder in ("register_on", "order"):
             continue
         names = [c.upper() for c in _ph_names(channels)]
         if not names:
@@ -6568,8 +6583,90 @@ def _ph_acquisitions(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
         folders.append((str(folder), names))
     if not folders:
         raise ValueError(tr("ops_ph_acquisitions names no acquisition"))
-    return {"folders": folders,
-            "register_on": str(register_on).upper() if register_on else None}
+    register_on = str(register_on).upper() if register_on else None
+    return {"folders": _ph_acquisition_order(raw.get("order"), folders,
+                                             register_on, settings),
+            "register_on": register_on}
+
+
+def _ph_acquisition_order(order: Any, folders: List[Tuple[str, List[str]]],
+                          register_on: Optional[str],
+                          settings: Mapping[str, Any]
+                          ) -> List[Tuple[str, List[str]]]:
+    """The acquisitions of :func:`_ph_acquisitions` in acquisition order (item 1201h S1).
+
+    :param order: the ``order`` entry of the setting, or None.
+    :param folders: ``[(folder, [channels])]`` in the key order of the setting.
+    :param register_on: the ``register_on`` channel, upper case, or None.
+    :param settings: read for ``ops_ph_secondary_channels``.
+    :returns: ``folders`` in the explicit ``order``; without it, in key
+        order unless the primary acquisition the setting names is not
+        first (see :func:`_ph_acquisitions`).
+    :raises ValueError: when ``order`` does not name each folder once, the
+        setting names two different primary acquisitions, or the key
+        order is wrong with more than two acquisitions.
+    """
+    from .qt.i18n import tr
+
+    names = [folder for folder, _channels in folders]
+    if order is not None:
+        listed = [str(f) for f in (order if isinstance(order, (list, tuple))
+                                   else [order])]
+        if sorted(listed) != sorted(names) or len(set(listed)) != len(listed):
+            raise ValueError(tr(
+                "ops_ph_acquisitions order {order} must name each acquisition "
+                "folder once: {folders}", order=listed, folders=sorted(names)))
+        held = dict(folders)
+        return [(folder, held[folder]) for folder in listed]
+    if len(folders) < 2:
+        return folders
+    evidence: Dict[str, str] = {}
+    if register_on:
+        holding = [f for f, channels in folders if register_on in channels]
+        if len(holding) == 1:
+            evidence[holding[0]] = f"it lists register_on {register_on}"
+    secondary = {c.upper() for c in _ph_names(
+        settings.get("ops_ph_secondary_channels"))}
+    if secondary:
+        clear = [f for f, channels in folders if not secondary & set(channels)]
+        if len(clear) == 1:
+            evidence.setdefault(clear[0], "it holds none of "
+                                "ops_ph_secondary_channels "
+                                f"{','.join(sorted(secondary))}")
+    if len(evidence) > 1:
+        raise ValueError(tr(
+            "ops_ph_acquisitions names two primary acquisitions: {which}; "
+            "give the acquisition order as \"order\": [folders]",
+            which="; ".join(f"{f} ({why})" for f, why in evidence.items())))
+    if not evidence or next(iter(evidence)) == names[0]:
+        return folders
+    primary, why = next(iter(evidence.items()))
+    if len(folders) > 2:
+        raise ValueError(tr(
+            "ops_ph_acquisitions lists {first} first, but {primary} is the "
+            "primary acquisition ({why}): its keys are not in acquisition "
+            "order, and the order of the other {count} acquisitions cannot "
+            "be recovered; give it as \"order\": [folders]",
+            first=names[0], primary=primary, why=why,
+            count=len(folders) - 1))
+    return ([entry for entry in folders if entry[0] == primary]
+            + [entry for entry in folders if entry[0] != primary])
+
+
+def _ph_acquisitions_setting(acquisitions: Mapping[str, Any]) -> Dict[str, Any]:
+    """The ``ops_ph_acquisitions`` value that names :func:`_ph_acquisitions`' result with an explicit order.
+
+    :param acquisitions: :func:`_ph_acquisitions`.
+    :returns: ``{"order": [folders], folder: "channels", ...,
+        "register_on": channel}`` (``register_on`` only when set), read
+        back to the same acquisitions whatever its key order.
+    """
+    value: Dict[str, Any] = {"order": [f for f, _c in acquisitions["folders"]]}
+    for folder, channels in acquisitions["folders"]:
+        value[folder] = ",".join(channels)
+    if acquisitions.get("register_on"):
+        value["register_on"] = acquisitions["register_on"]
+    return value
 
 
 def _ph_use_acquisition(settings: Mapping[str, Any]) -> Optional[str]:
@@ -6630,10 +6727,12 @@ def _ph_acquisition_index(root: str, acquisitions: Mapping[str, Any],
     :returns: ``(index, ignored)``: the ``well -> cycle -> site -> channel
         token -> path`` index of the files whose token names a channel
         listed for their acquisition, and how many files each acquisition
-        had that were left out. A later acquisition's single-channel file
-        of the ``register_on`` channel is kept under the token
-        ``<channel>@<n>`` (n the acquisition's position), which
-        :func:`_ph_secondary_pair` registers on and no measurement reads.
+        had that were left out. The single-channel file of the
+        ``register_on`` channel of an acquisition, when that channel is not listed for
+        it, is kept under the token ``<channel>@<n>`` (n the acquisition's
+        position, 0 for the first: item 1201h S1, the first acquisition's
+        file was dropped before), which :func:`_ph_secondary_pair`
+        registers on and no measurement reads.
     :raises ValueError: when a folder is missing or holds no tiles, or two
         files give one site the same token.
 
@@ -6671,7 +6770,7 @@ def _ph_acquisition_index(root: str, acquisitions: Mapping[str, Any],
                         names = set(token.split("-"))
                         if names & listed:
                             key = token
-                        elif number and names == {register_on}:
+                        elif names == {register_on}:
                             key = f"{register_on}@{number}"
                         else:
                             ignored[folder] += 1
@@ -21263,6 +21362,9 @@ def run_ops(settings: Mapping[str, Any], *,
             f"unknown phases {unknown}; choose from {list(_ALL_PHASES)}")
     _version_check(settings)
     settings = _dataset_mode_settings(settings, phases)
+    if settings.get("ops_ph_acquisitions"):
+        settings["ops_ph_acquisitions"] = _ph_acquisitions_setting(
+            _ph_acquisitions(settings))
     if "power_sim" in phases or (settings.get("ops_power_sim") and tuple(phases) == _PHASES):
         if any(phase != "power_sim" for phase in phases) and tuple(phases) != _PHASES:
             raise ValueError("the power_sim phase runs on its own")
