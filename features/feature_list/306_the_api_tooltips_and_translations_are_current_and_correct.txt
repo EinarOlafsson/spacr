@@ -2172,3 +2172,25 @@ summary-repair.json under docs/i18n/. This does not close 316's broader
 semantic/human-review work or claim a full-repository CI verdict.
 
 VERIFIED 2026-10-04: the 11 test files this item names pass on CPU/offscreen.
+
+2026-12-11 TRANSLATION DEBT (text burn-down round 1, ws-text-burn1; translations on hold): the English source of these tr() strings changed to the cold-factual style, so their catalog entries in de, sv, es, zh_CN, pt, hi, ko, is and fr no longer match and show English until the catalogs are rebuilt. The English catalog spacr/qt/i18n_catalogs/en.py is also stale for the rewritten setting help (25 generated-page lint entries stay in the baseline until it is rebuilt). Old English sources:
+  - "Consolidate folders?"
+  - "Copy every table from the selected source into a new destination? "
+  - "Create a Make Masks copy?"
+  - "Cross-validated scorecard on your labels"
+  - "Delete everything inside {folder}? The folder stays. "
+  - "Download {name}?"
+  - "Download {name}{size} into {folder}?"
+  - "Enable Time?"
+  - "How many in this crop? 0 clears."
+  - "If you can read this, spaCR can tell you when a run "
+  - "Keep these settings?"
+  - "Move {source} to {target}? spaCR uses the new folder "
+  - "Out-of-fold probability of class {c}, by your label"
+  - "Relabel another cell?"
+  - "Remove all {count} object(s) from this field? The field "
+  - "Replace the saved mask of every field that has ROIs in "
+  - "The file holds several object types. Which one goes on "
+  - "Unblind?"
+  - "Use the dropped masks?"
+  - "Your settings have been applied."
