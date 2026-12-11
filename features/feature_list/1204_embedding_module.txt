@@ -369,3 +369,22 @@ EINAR DECISION 2026-12-10 (via AskUserQuestion, WS): spaCRem TUNED PER RUN
     norm/throughput/GPU memory; collapse monitors (teacher entropy, centre norm, per-dim std,
     effective rank); at each checkpoint a probe on held-out genes + paper profile score on a fixed
     subset, with Cell-DINO scored on the same crops; V1 fold file, per-fold curves, fold per cell.
+  - EINAR GOAL 2026-12-10 (via master): make spaCRem as good as possible and LEARN which
+    architecture/training parameters capture the most information beyond S, shown as curves vs
+    SOTA, with a broad but fast bench (paper card 5: Tier 0/1/2, successive halving).
+    Step 3 design (WS, sent to master): ONE trainer, train_spacrem(project, TrainSpec); each sweep
+    axis is a setting: data (scope, wells, crop source, channels, sampling, exclude_genes),
+    input (native size-agnostic | pad_square | resize_square; area/bilinear only; normalisation;
+    mask_use), arch (vit_s|vit_b, patch 8/12/16, fixed|channel_adaptive, interpolated|rope pos,
+    registers, out_dim, pooling cls|mean|cls+mean|attention), objective plugin (dino|ibot|mae|
+    residual = info not predictable from S), augment sets (relative to bbox), optim, init
+    (scratch | path+sha), V1 cross-fit, run (checkpoints, probes, eval cache, sched, resume).
+    Plugins register by name. TrainSpec hash = run id = card row.
+    Eval API spacr.embedder.bench: build_eval_cache (fixed seeded gene-stratified subset, held-out
+    genes, native crops + geometry, aligned S per cell, gene S profiles, CORUM/STRING pairs) and
+    score(encoder|embeddings, cache, tier): Tier 0 in minutes (probe on held-out genes; profile
+    recall at fixed FDR for E, S, S+E; residual of E after ridge from S scored as a profile);
+    baselines through the same call.
+    Order: 1 size-agnostic input (~4 d) || 2 eval cache + Tier 0 (~3-4 d); 3 trainer skeleton +
+    DINO (~4 d); 4 ibot/mae/residual (~3-4 d); 5 channel_adaptive (~2-3 d); 6 V1 (~4 d);
+    7 settings/GUI/provenance/docs (~2-3 d).
