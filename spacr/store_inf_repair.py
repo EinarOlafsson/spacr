@@ -108,6 +108,10 @@ ENGINE_HELPERS = {
     "_ph_measure_options": "item 1139, 2026-12-03",
     "_ph_measure_task": "item 1139, 2026-12-03",
     "_ph_rescue_path": "item 1139, 2026-12-03",
+    "_ph_field_transforms": "item 1212, 2026-12-11",
+    "_ph_field_reads": "item 1212, 2026-12-11",
+    "_ph_apply_transform": "item 1212, 2026-12-11",
+    "_ph_reads_warp": "item 1212, 2026-12-11",
 }
 
 #: The helpers without which no field can be measured by the commit.
@@ -539,14 +543,18 @@ def _tile_files(engine, settings: Mapping[str, Any], destination: str,
 
 
 def _measure_options(engine, settings: Mapping[str, Any],
-                     secondary: bool) -> Dict[str, Any]:
+                     secondary: bool, warp: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """The ``ph_measure`` options of the commit: its ``_ph_measure_options``, or what its phase read before that helper.
 
     :param engine: the commit's ``spacr.ops_engine``.
     :param settings: the run settings.
     :param secondary: the well has a second acquisition.
+    :param warp: the well's warp (``_ph_reads_warp``, item 1212), passed
+        only to a commit that has it.
     """
     if hasattr(engine, "_ph_measure_options"):
+        if warp and hasattr(engine, "_ph_reads_warp"):
+            return dict(engine._ph_measure_options(settings, secondary, warp))
         return dict(engine._ph_measure_options(settings, secondary))
 
     def read(name: str, default):
@@ -634,6 +642,30 @@ def _mask_path(engine, settings: Mapping[str, Any], destination: str,
         if os.path.exists(in_store) or not os.path.isfile(npz):
             return in_store
     return npz
+
+
+def _warped_wells(db: str, settings: Mapping[str, Any], wells) -> List[str]:
+    """``plate/well`` of the wells whose applied transforms have a linear part other than the identity (item 1212).
+
+    Read with this checkout's reader (:func:`spacr.ops_engine._ph_field_transforms`)
+    before the commit measures, so :func:`remeasure_fields` leaves those
+    wells to a commit that warps.
+
+    :param db: the run's measurements database.
+    :param settings: the run settings.
+    :param wells: ``(plate, well)`` pairs.
+    """
+    from . import ops_engine
+
+    if not os.path.isfile(db) and not os.path.isdir(os.path.splitext(db)[0]):
+        return []
+    out = []
+    for plate, well in sorted(wells):
+        transforms = ops_engine._ph_field_transforms(db, plate, well, settings)
+        if any(not ops_engine._ph_is_identity_m(t.get("m"))
+               for site in transforms.values() for t in site.values()):
+            out.append(f"{plate}/{well}")
+    return out
 
 
 def _left(target: str, why: str) -> None:
@@ -788,15 +820,19 @@ def remeasure_fields(job_path: str) -> None:
     store in the calling process; whether the ``db`` pointer exists as a
     file plays no part (item 1201h). A field whose stored shift is missing
     or not finite is left, with ``no stored secondary shift`` and its site
-    named; it is never measured at (0, 0). When ``_ph_secondary_by_site`` of the
-    commit itself reads a different shift for the field, the
-    field is left too, with both shifts named.
+    named; it is never measured at (0, 0). When ``_ph_secondary_by_site`` of a
+    commit without ``_ph_field_reads`` reads a different shift for the
+    field, the field is left too, with both shifts named. A commit with
+    ``_ph_field_reads`` (item 1212) builds each field's read spec itself, a
+    transform per file; a well in ``warped_wells`` is left to a commit
+    that has ``_ph_apply_transform``.
 
     :param job_path: a JSON file: ``run_folder``, ``db`` (the run's
         :func:`spacr.ports.run_db_path`), ``plate_store``
         (:func:`spacr.ops_field_store.plate_store_path`), ``settings``,
         ``out``, ``secondary`` (``{"<plate>/<well>": {site: [dy, dx] or
-        null}}``, :func:`_stored_secondary_shifts`) and ``fields``, each
+        null}}``, :func:`_stored_secondary_shifts`), ``warped_wells``
+        (:func:`_warped_wells`) and ``fields``, each
         ``{"plate", "well", "site", "labels", "rescued"}``. Each field's
         rows of those labels go to
         ``<out>/<plate>/<well>/<site|rescue>-<n>.parquet``; ``spacr``'s
@@ -832,6 +868,7 @@ def remeasure_fields(job_path: str) -> None:
                          "measure a phenotype field")
     db = job["db"]
     plate_store = job["plate_store"]
+    warped = set(job.get("warped_wells") or ())
     channels = engine._ph_channels(settings)
     has = set(ENGINE_HELPERS) - set(missing)
     for field in job["fields"]:
@@ -852,6 +889,14 @@ def remeasure_fields(job_path: str) -> None:
             _left(target, f"its rescue masks {mask_path} are not there")
             continue
         files = _tile_files(engine, settings, destination, well)
+        if (not rescued and f"{plate}/{well}" in warped
+                and "_ph_apply_transform" not in has):
+            _left(target, "the stored ops_phenotype_registration rows of this well "
+                          "hold a linear part other than the identity, and the "
+                          "commit has no warp (ops_engine._ph_apply_transform, item "
+                          "1212); a translation-only commit would measure the "
+                          "channels misregistered")
+            continue
         spec = engine._ph_secondary(settings) if "_ph_secondary" in has else None
         secondary: Dict[int, Any] = {}
         if spec:
@@ -864,7 +909,8 @@ def remeasure_fields(job_path: str) -> None:
                               "finite), so its second acquisition "
                               f"{', '.join(spec['channels'])} cannot be placed")
                 continue
-            if "_ph_secondary_by_site" in has:
+            if ("_ph_field_reads" not in has
+                    and "_ph_secondary_by_site" in has):
                 theirs = engine._ph_secondary_by_site(db, plate, well, settings)
                 if (theirs and not rescued
                         and theirs.get(site) != secondary.get(site)):
@@ -873,7 +919,11 @@ def remeasure_fields(job_path: str) -> None:
                                   f"{theirs.get(site)}, the store holds "
                                   f"{secondary.get(site)}")
                     continue
-        options = _measure_options(engine, settings, bool(secondary))
+        if "_ph_field_reads" in has:
+            secondary = engine._ph_field_reads(db, plate, well, settings, files)
+        warp = (engine._ph_reads_warp(secondary, settings)
+                if "_ph_reads_warp" in has else None)
+        options = _measure_options(engine, settings, bool(secondary), warp)
         options["measure_gpu"] = False
         name = f"{plate}/{well}/{'rescue' if rescued else 'site'}-{site}"
         _record_field(os.path.join(out, "options.json"), name, options)
@@ -1004,7 +1054,9 @@ def _measure(fields, runs, found, code: str, work: str, run_folder: str,
            "columns": sorted(columns),
            "fields": [{"plate": p, "well": w, "site": s, "rescued": r,
                        "labels": sorted(labels)}
-                      for (p, w, s, r), labels in sorted(fields.items())]}
+                      for (p, w, s, r), labels in sorted(fields.items())],
+           "warped_wells": _warped_wells(run_db_path(run_folder), settings,
+                                         {(p, w) for p, w, _s, _r in fields})}
     os.makedirs(work, exist_ok=True)
     job_path = os.path.join(work, f"job-{out_name}.json"
                             if out_name != "remeasured" else "job.json")

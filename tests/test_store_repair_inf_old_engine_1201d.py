@@ -47,6 +47,8 @@ OLD = "cab0c7676be1bd9d208572be7ada01a6ff6d38b0"
 #: The helpers item 1139 stage B added, which the old commit lacks.
 ADDED_BY_1139 = ["_ph_rescue_files", "_ph_measure_options",
                  "_ph_measure_task", "_ph_rescue_path"]
+ADDED_BY_1212 = ["_ph_field_transforms", "_ph_field_reads", "_ph_apply_transform",
+                 "_ph_reads_warp"]
 
 
 def _old_commit():
@@ -86,7 +88,7 @@ def test_the_dry_run_measures_one_field_and_writes_nothing(planted, tmp_path,
     assert check["ok"], check
     assert check["field"]["rescued"] is False and check["cells"] >= 1
     assert check["reproduced"] == check["cells"] and not check["left"]
-    assert sorted(check["missing"]) == sorted(ADDED_BY_1139)
+    assert sorted(check["missing"]) == sorted(ADDED_BY_1139 + ADDED_BY_1212)
     assert any("predates ops_engine._ph_rescue_files" in n
                for n in report["notes"])
     assert _bytes(project) == before
