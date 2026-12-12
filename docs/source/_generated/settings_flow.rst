@@ -3562,7 +3562,7 @@ Read by ``_intensity_measurements``, ``get_measure_crop_settings``.
 calculate_diameters
 -------------------
 
-(bool) - When True, the cell, nucleus and pathogen diameters are calculated from magnification: a blank diameter is its magnification default (2\*magnification+80 px for cells, 0.75\*magnification+45 px for nuclei, magnification px for pathogens), greyed in Per-object settings, and follows every magnification change. An entered diameter, or auto, is pinned (bold) and kept until its cell is cleared or this setting is turned off and on again, which recalculates all three. When False, magnification changes no longer touch any diameter. Default True.
+(bool) - When True, the cell, nucleus and pathogen diameters are calculated from magnification: a blank diameter is its magnification default (2\*magnification+80 px for cells, 0.75\*magnification+45 px for nuclei, magnification px for pathogens), greyed in Per-object settings, and follows every magnification change. An entered diameter, or auto, is pinned (bold) and kept. Clear its cell to return it to the magnification default; turning this setting off and on again recalculates all three. When False, magnification changes no longer touch any diameter. Default True.
 
 | ``_blank_diameters_held_still``
 |     ``_calculates_diameters`` **-- reads it**
@@ -70849,7 +70849,7 @@ Read by ``_ph_secondary_warp``, ``ops_defaults``.
 ops_ph_secondary_warp_order
 ---------------------------
 
-(int) - Interpolation order of ops_ph_secondary_warp 'affine': 1 bilinear, 0 nearest pixel. Default 1. Item 1212. Alpha.
+(int) - Interpolation order of the resampling that ops_ph_secondary_warp 'affine' applies to a registered file: 1 is bilinear (a weighted mean of the four nearest pixels), 0 takes the nearest pixel and leaves every value unchanged. Default 1. Item 1212. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``

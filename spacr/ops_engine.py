@@ -13358,6 +13358,7 @@ class PhenotypeRegistrationError(ValueError):
     """
 
     def __init__(self, message: str, report: Mapping[str, Any]):
+        """Keep ``message`` as the error text and a copy of the well's ``report`` on ``self.report``."""
         super().__init__(message)
         self.report = dict(report)
 

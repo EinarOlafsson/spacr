@@ -733,9 +733,7 @@ class EvalCache:
         raw[~np.isfinite(raw)] = np.nan
         median = np.nanmedian(np.where(np.isnan(raw).all(0, keepdims=True), 0.0, raw), axis=0)
         filled = np.where(np.isnan(raw), median[None, :], raw)
-        std = filled.std(axis=0)
-        keep = std > 1e-12
-        return ((filled[:, keep] - filled[:, keep].mean(0)) / std[keep]).astype(np.float64)
+        return _standardised(filled).astype(np.float64)
 
     def _arrays(self):
         """The flat pixel and mask buffers, memory-mapped."""
@@ -931,10 +929,12 @@ def _ridge_residual(s: np.ndarray, e: np.ndarray, groups: np.ndarray, folds: int
 
 def _standardised(x: np.ndarray) -> np.ndarray:
     """Columns centred and scaled; a column without spread is dropped."""
+    from .ops_tvn import _column_mean_sd
+
     x = np.asarray(x, np.float64)
-    std = x.std(0)
+    mean, std = _column_mean_sd(x, zero_sd="keep")
     keep = std > 1e-12
-    return (x[:, keep] - x[:, keep].mean(0)) / std[keep]
+    return (x[:, keep] - mean[keep]) / std[keep]
 
 
 def _probe(features: Mapping[str, np.ndarray], cells, *, folds: int, k: int, seed: int) -> Dict[str, Any]:
@@ -945,7 +945,7 @@ def _probe(features: Mapping[str, np.ndarray], cells, *, folds: int, k: int, see
     else stratified by gene alone. Each fold standardises on its training
     cells. Scores are balanced accuracies, with chance 1 / genes.
     """
-    from sklearn.linear_model import LogisticRegression
+    from .sklearn_compat import logistic_regression
     from sklearn.metrics import balanced_accuracy_score
     from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold
     from sklearn.neighbors import KNeighborsClassifier
@@ -977,7 +977,7 @@ def _probe(features: Mapping[str, np.ndarray], cells, *, folds: int, k: int, see
             a, b = scaler.transform(x[train]), scaler.transform(x[test])
             neighbours = KNeighborsClassifier(n_neighbors=min(int(k), len(train)), metric="cosine")
             knn.append(balanced_accuracy_score(genes[test], neighbours.fit(a, genes[train]).predict(b)))
-            model = LogisticRegression(max_iter=300, C=1.0)
+            model = logistic_regression(C=1.0, max_iter=300)
             linear.append(balanced_accuracy_score(genes[test], model.fit(a, genes[train]).predict(b)))
         out[f"knn_{arm}"] = float(np.mean(knn))
         out[f"linear_{arm}"] = float(np.mean(linear))

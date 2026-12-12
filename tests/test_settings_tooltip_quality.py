@@ -1242,7 +1242,7 @@ if app_key == "mask":
     assert ("mask", "calculate_diameters") in calculate_arrivals
     assert not calculate_arrivals & (recognized_arrivals | variants.keys())
     assert hashlib.sha256(tooltips["calculate_diameters"].encode()).hexdigest() == (
-        "8a668bb97bead704ea4914344a4d07a2f9e65d6843b26c54373cce932d80076d")
+        "b2a6a0c3bbb6a4ad8fb6e1141cd5c5a006c0cabadda810dc6f626ac6b0ea110d")
     claims = [claim.group(0) for claim in
               DEFAULT_LITERAL.finditer(tooltips["calculate_diameters"])]
     assert claims[-1] == "Default True"

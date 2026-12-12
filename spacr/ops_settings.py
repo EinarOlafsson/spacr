@@ -4293,8 +4293,11 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "as stamps before schema 1166 do. Stored images are not changed. "
         "Default 'affine'. Item 1212. Alpha.",
     "ops_ph_secondary_warp_order":
-        "(int) - Interpolation order of ops_ph_secondary_warp 'affine': 1 "
-        "bilinear, 0 nearest pixel. Default 1. Item 1212. Alpha.",
+        "(int) - Interpolation order of the resampling that "
+        "ops_ph_secondary_warp 'affine' applies to a registered file: 1 is "
+        "bilinear (a weighted mean of the four nearest pixels), 0 takes the "
+        "nearest pixel and leaves every value unchanged. Default 1. Item "
+        "1212. Alpha.",
     "ops_ph_measure_gpu":
         "(bool) - Measure the intensity and texture features on the CUDA "
         "card. It is faster; the values agree with the CPU measurement to "
@@ -5308,10 +5311,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "phenotype_source) and the channels taken from it, plus an optional "
         "register_on channel, for example {\"phenotype\": \"DAPI,GFP,A594\", "
         "\"phenotype_af750\": \"AF750\", \"register_on\": \"A594\"}; the first "
-        "folder is the primary acquisition, and an \"order\" list of the "
-        "folders states the order explicitly (a run records it). Files of a "
-        "folder not listed, or of a channel not listed for its folder, are "
-        "not read. The later folders' channels become "
+        "folder is the primary acquisition; an \"order\" list states the "
+        "folder order (a run records it). Files of unlisted folders or "
+        "channels are not read. The later folders' channels become "
         "ops_ph_secondary_channels when that is empty. Empty: one "
         "acquisition. Default None. Alpha.",
     "ops_ph_use_acquisition":

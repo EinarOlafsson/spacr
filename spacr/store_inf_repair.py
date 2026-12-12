@@ -822,12 +822,12 @@ def remeasure_fields(job_path: str) -> None:
         ``out``, ``secondary`` (``{"<plate>/<well>": {site: [dy, dx] or
         null}}``, :func:`_stored_secondary_shifts`), ``warped_wells``
         (:func:`_warped_wells`) and ``fields``, each
-        ``{"plate", "well", "site", "labels", "rescued"}``. Each field's
-        rows of those labels go to
+        ``{"plate", "well", "site", "labels", "rescued"}``. The rows of
+        those labels for every entry go to
         ``<out>/<plate>/<well>/<site|rescue>-<n>.parquet``; ``spacr``'s
         location and the helpers the commit lacks go to
         ``<out>/code.json``; the measure options and the second-acquisition
-        shift each field was measured with go to ``<out>/options.json`` and
+        shift each entry was measured with go to ``<out>/options.json`` and
         ``<out>/secondary.json`` (keyed ``<plate>/<well>/<site|rescue>-<n>``).
     :raises SystemExit: when the commit has no ``_ph_channels`` or
         ``_ph_measure_table``, so it cannot measure a phenotype field.

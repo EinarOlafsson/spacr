@@ -552,7 +552,7 @@ def test_timepose_files_downloads_once_and_runs_nothing_unverified(subtests, rel
                                                                    tmp_path, monkeypatch):
     """Missing files are fetched and verified; a cache hit fetches nothing; every failure is exact."""
     folder_of = lambda dest: dest / "timepose_288" / REVISION[:12]  # noqa: E731
-    access_text = ("Your Hugging Face account cannot read someone/private-timepose, "
+    access_text = ("The Hugging Face account in use cannot read someone/private-timepose, "
                    "the private repository of Timepose 288. Ask the spaCR maintainer "
                    "for access, or choose another timelapse_mode.")
     login_text = ("Timepose 288 is in a private Hugging Face repository "

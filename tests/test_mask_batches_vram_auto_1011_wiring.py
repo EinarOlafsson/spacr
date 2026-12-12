@@ -245,7 +245,7 @@ def test_real_phenotype_stager_matches_seeded_segmentation_order(tmp_path, monke
     monkeypatch.setattr(infra, 'FieldStager', Stager)
     monkeypatch.setattr(ops, '_well_rows', lambda *args: rows)
     monkeypatch.setattr(ops, '_ph_mask_paths', lambda *args: {})
-    monkeypatch.setattr(ops, '_ph_secondary_by_site', lambda *args: {})
+    monkeypatch.setattr(ops, '_ph_field_reads', lambda *args, **kwargs: {})
     monkeypatch.setattr(ops, '_ph_record_missing', lambda *args: None)
     monkeypatch.setattr(ops, '_ph_transforms', lambda *args: None)
     model = _ThresholdModel()
@@ -781,7 +781,7 @@ def test_real_phenotype_preserves_legacy_limit_before_model_residency(tmp_path, 
         return original(active, image, remaining, gpu)
 
     monkeypatch.setattr(ops, '_well_rows', lambda *args: rows)
-    monkeypatch.setattr(ops, '_ph_secondary_by_site', lambda *args: {})
+    monkeypatch.setattr(ops, '_ph_field_reads', lambda *args, **kwargs: {})
     monkeypatch.setattr(ops, '_ph_read_field', lambda *args: np.ones((8, 8, 2), np.float32))
     monkeypatch.setattr(ops, '_ph_record_missing', lambda *args: None)
     monkeypatch.setattr(ops, '_ph_transforms', lambda *args: None)

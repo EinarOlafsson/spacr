@@ -649,7 +649,7 @@ def test_quantile_regression_refuses_a_leftover_alpha():
         S.get_perform_regression_default_settings(_regression(alpha=0.9))
     msg = str(exc.value)
     assert "does not use alpha" in msg
-    assert "quantile=0.9 instead" in msg
+    assert "Set quantile=0.9" in msg
 
 
 @pytest.mark.parametrize("bad", [0, 1, -0.5, 1.5, "0.9", True, None])

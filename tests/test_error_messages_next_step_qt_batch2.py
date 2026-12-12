@@ -157,7 +157,7 @@ def test_pipeline_export_failure_explains_destination_without_changing_setting(
     assert settings_model._export_cellprofiler_example(edit) is False
     message = warning.call_args.args[2]
     assert "disk full" in message
-    assert "existing folder you can write to" in message
+    assert "existing writable folder" in message
     assert "free disk space" in message
     edit.setText.assert_not_called()
     edit.editingFinished.emit.assert_not_called()
