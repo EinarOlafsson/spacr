@@ -676,6 +676,10 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_ph_secondary_warp_order",
     # Subpixel cycle registration (item 1214, schema 1168).
     "ops_cycle_subpixel",
+    # The pixel fallback judged on its own FDR (item 1214, schema 1169) and
+    # decodes without decoys declared (item 1214, schema 1170).
+    "ops_decode_fdr_per_source",
+    "ops_decoys_declared_off",
     "ops_ph_measure_gpu",
     # Cross-field ownership of phenotype cells (874).
     "ops_cross_field_ownership",

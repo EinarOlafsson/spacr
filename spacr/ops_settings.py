@@ -332,7 +332,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_auto_reps": 2000,
     "ops_auto_seed": 1,
     "ops_auto_min_silver": 100,
-    "ops_decode_pixel_fallback": False,
+    "ops_decode_pixel_fallback": True,
     "ops_pixel_read_gate": True,
     "ops_pixel_percentile": 97.0,
     "ops_pixel_radius": 10.0,
@@ -340,11 +340,13 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_pixel_footprint": 5.0,
     "ops_pixel_min_pixels": 2,
     "ops_pixel_min_fraction": 0.6,
-    "ops_pixel_quality": 0.2,
+    "ops_pixel_quality": 0.1,
     "ops_decoy_library_k": 4,
+    "ops_decoys_declared_off": False,
     "ops_fdr_scale": "auto",
     "ops_decode_threshold_mode": "auto",
     "ops_decode_fdr_max": 0.1,
+    "ops_decode_fdr_per_source": True,
     "ops_decode_auto_grid": None,
     "ops_decode_auto_ci": True,
     "ops_decode_auto_tune_fraction": 0.5,
@@ -1091,9 +1093,11 @@ OPS_TYPES: Dict[str, object] = {
     "ops_pixel_min_fraction": (float, int),
     "ops_pixel_quality": (float, int),
     "ops_decoy_library_k": int,
+    "ops_decoys_declared_off": bool,
     "ops_fdr_scale": (str, float, int),
     "ops_decode_threshold_mode": str,
     "ops_decode_fdr_max": (float, int),
+    "ops_decode_fdr_per_source": bool,
     "ops_decode_auto_grid": (dict, str, type(None)),
     "ops_decode_auto_ci": bool,
     "ops_decode_auto_tune_fraction": (float, int),
@@ -1619,8 +1623,10 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_pixel_min_fraction", "ops_pixel_quality",
     ],
     "Decoys & auto thresholds": [
-        "ops_decoy_library_k", "ops_fdr_scale", "ops_decode_threshold_mode",
-        "ops_decode_fdr_max", "ops_decode_auto_grid", "ops_decode_auto_ci",
+        "ops_decoy_library_k", "ops_decoys_declared_off", "ops_fdr_scale",
+        "ops_decode_threshold_mode",
+        "ops_decode_fdr_max", "ops_decode_fdr_per_source",
+        "ops_decode_auto_grid", "ops_decode_auto_ci",
         "ops_decode_auto_tune_fraction", "ops_decode_auto_seed",
         "ops_decode_auto_spot_grid", "ops_decode_auto_objective",
         "ops_decode_auto_f_beta", "ops_decode_auto_unreachable",
@@ -4599,13 +4605,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "gives to a neighbour are taken off. Only read under "
         "ops_read_assignment 'nucleus_first'. Default 1. Alpha.",
     "ops_ring_owner":
-        "(bool) - On calls more nuclei: an owned nucleus with no core read may "
-        "take up to ops_ring_max_reads exact reads from the ring around it "
-        "(ops_ring_min_px to ops_ring_max_px) when the next nucleus is "
-        "ops_ring_margin_px farther and the SBS cell label there is that "
-        "nucleus. Needs ops_read_assignment 'nucleus_reach' and the SBS cells "
-        "unless ops_ring_require_cell_label is False. Off since 1152 (it won "
-        "on every error measure); settings saved from 998 to 1152 keep it on. "
+        "(bool) - A nucleus with no core read may take up to "
+        "ops_ring_max_reads exact reads from the ring around it (ops_ring_min_px "
+        "to ops_ring_max_px) when the next nucleus is ops_ring_margin_px "
+        "farther. Needs ops_read_assignment 'nucleus_reach' and, unless "
+        "ops_ring_require_cell_label is False, the SBS cells. On Funk plate A "
+        "(wells A1-A3) it added about 3 % genotyped cells, of which about a "
+        "quarter disagree with split-read concordance; the decoy FDR was "
+        "unchanged. Settings saved from schema 998 to 1151 keep it on. "
         "Default False. Alpha.",
     "ops_ring_margin_px":
         "(float) - Higher admits fewer ring reads: how many pixels farther the next-nearest nucleus must be than the nucleus a ring "
@@ -4671,7 +4678,11 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(bool) - For a nucleus no read assigned, call the brightest pixels "
         "near it like reads and assign the guide at least two of them name "
         "exactly. It recovers nuclei whose spots fell below the read "
-        "threshold. Default False.",
+        "threshold. Under ops_decode_threshold_mode 'auto' a well keeps these "
+        "calls only when their own decoy FDR is at most ops_decode_fdr_max; "
+        "otherwise they are left out and the decode report counts them. "
+        "Default True; ops_decode_preset 'none' sets False, as do settings "
+        "files saved before schema 1169.",
     "ops_pixel_read_gate":
         "(bool) - Let the pixel fallback assign only nuclei whose reads named "
         "no guide, or named the same guide alone. Off, it also assigns "
@@ -4713,17 +4724,27 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_pixel_quality":
         "(float) - The weakest pixel call, as its worst cycle's margin from "
         "0 to 1, that votes in the pixel fallback. Higher assigns fewer "
-        "nuclei at a lower decoy rate. Default 0.2.",
+        "nuclei at a lower decoy rate. Under ops_decode_threshold_mode 'auto' "
+        "the value is chosen from ops_decode_auto_grid instead. Default 0.1; "
+        "ops_decode_preset 'none' sets 0.2, as do settings files saved from "
+        "schema 983 to 1168.",
     "ops_decoy_library_k":
         "(int) - How many base-shuffled decoy barcodes per guide are "
         "matched alongside the library. A nucleus assigned a decoy is "
         "dropped and counted, which estimates how many real calls are "
         "false; each decode then writes decode_fdr_<well>.json and "
         "per-field stats under results/ops_decode. 0 matches no decoys, "
-        "so the false-call rate cannot be measured: the decode logs a "
-        "warning and decode_fdr_<well>.json records fdr_measurable false. "
+        "so the false-call rate cannot be measured, and a decode with 0 "
+        "stops unless ops_decoys_declared_off is True. "
         "Automatic and dataset thresholds need 1 or more. The decoys are "
         "shuffled with seed 1. Default 4 (0 before schema 996).",
+    "ops_decoys_declared_off":
+        "(bool) - Allow a decode with ops_decoy_library_k 0. Without decoys "
+        "the false-call rate (FDR) of the calls cannot be measured, so the "
+        "decode report has no FDR and the FDR gate fails when gates are "
+        "enforced. Off, such a decode stops with a message naming both "
+        "settings. Default False; settings files saved before schema 1170 "
+        "keep True. Item 1214.",
     "ops_fdr_scale":
         "(str or float) - The one multiplier of the decoy FDR for both decode paths (item 1129). 'auto' (default) is 1.0: FDR = 100 x decoy calls / (k x real calls), k being the decoys per guide of the run's own decoy library, with no empirical constant. A number overrides it (a wrong real match is then scaled by it). It is the starting scale and fallback when calibration has too little evidence; 'none' calibration keeps it fixed. Values below 1 count as 1. Before schema 1003 the barcode decode used 1.268 and the prefix decode 1.0; older files replay those. Default auto.",
     "ops_decode_threshold_mode":
@@ -4743,6 +4764,15 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "well where no setting meets it gets the setting chosen by "
         "ops_decode_auto_unreachable and auto_met False in its report. "
         "Default 0.1.",
+    "ops_decode_fdr_per_source":
+        "(bool) - Under ops_decode_threshold_mode 'auto', judge the "
+        "pixel-fallback calls against ops_decode_fdr_max on their own: at a "
+        "setting where their decoy FDR bound is above it, they are left out "
+        "and the setting is judged on the read calls. On Funk plate A well A1 "
+        "the fallback stood at 1.06 per 100 against 0.046 for the read calls, "
+        "while the pooled 0.053 passed. The decode report gives each source's "
+        "FDR (fdr_by_source) and the calls left out (pixel_fallback). Default "
+        "True; settings files saved before schema 1169 keep False. Item 1214.",
     "ops_decode_auto_grid":
         "(dict) - The values auto thresholds try, as "
         "{'ops_single_read_quality': [...], 'ops_pixel_quality': [...]}; a "

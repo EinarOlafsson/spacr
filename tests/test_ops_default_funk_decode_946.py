@@ -62,4 +62,4 @@ def test_the_defaults_resolve_to_the_rule_a_s2_auto_decode():
     assert thresholds["mode"] == "auto" and thresholds["spot_thresholds"] == []
     assert thresholds["fdr_max"] == 0.1
     old = dict(ops_settings.OPS_DEFAULTS, **OLD)
-    assert ops_decode.resolve_settings(old) == old
+    assert ops_decode.resolve_settings(old) == {**old, **ops_decode.NO_RULES}

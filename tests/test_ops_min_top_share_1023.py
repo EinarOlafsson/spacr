@@ -221,7 +221,7 @@ def test_decode_cached_well_replays_old_and_new_settings(tmp_path):
     for site in (0, 1):
         np.savez(folder / f"site{site:04d}.npz", **field)
     settings = {"ops_decode_preset": "rule_a_s2", "ops_decode_library_calibration": False,
-                "ops_decoy_library_k": 0, "ops_crosstalk": "none",
+                "ops_decoy_library_k": 0, "ops_decoys_declared_off": True, "ops_crosstalk": "none",
                 "ops_read_neighbour_discount": 1.0}
     kwargs = dict(read_threshold=315.0, single_read_quality=0.0, pixel_quality=0.1)
     old = ops_decode.decode_cached_well(str(folder), {**settings, "spacr_settings_version": 965},

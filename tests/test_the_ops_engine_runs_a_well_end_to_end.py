@@ -190,7 +190,7 @@ def engine_run(tmp_path_factory, request):
     settings = {"ops_max_failed_field_share": 1.0, "genotype_source": str(raw), "dst_root": str(root / "out"),
                 "plate": "synthetic", "ops_gpu": False, "n_workers": 1,
                 "ops_decode_threshold_mode": "manual", "ops_decode_preset": "none",
-                "ops_decoy_library_k": 0, **OLD_CALL_SETTINGS}
+                "ops_decoy_library_k": 0, "ops_decoys_declared_off": True, **OLD_CALL_SETTINGS}
     library = sorted(set(codes)) + ["TTTT", "GGGG"]
     result = ops_engine.run_ops(settings, library=library)
     yield result, nuclei, codes, centre, tops, settings, library, monkeypatch

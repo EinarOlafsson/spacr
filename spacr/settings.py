@@ -2697,7 +2697,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1168
+SETTINGS_SCHEMA_VERSION = 1170
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2806,6 +2806,9 @@ DEFAULT_CHANGES = {
     1165: {'ops_ph_register_files': 'none'},
     1166: {'ops_ph_secondary_warp': 'translation'},
     1168: {'ops_cycle_subpixel': 'off'},
+    1169: {'ops_decode_pixel_fallback': False, 'ops_pixel_quality': 0.2,
+           'ops_decode_fdr_per_source': False},
+    1170: {'ops_decoys_declared_off': True},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -2835,6 +2838,16 @@ EXPLICIT_KEYS_KEY = '_meta_explicit_keys'
 #: preset's value (:func:`_fold_older_defaults` writes ``LEGACY_EXPLICIT``).
 EXPLICIT_WINS_VERSION = 985
 LEGACY_EXPLICIT = 'default_equals_unset'
+#: The record-only key a file read under :data:`LEGACY_EXPLICIT` carries:
+#: ``{key: default of the file's day}`` for the keys whose default changed in
+#: a version from :data:`LEGACY_PRESET_DEFAULTS_FROM` on. :func:`fill_preset`
+#: also counts such a key as unset when it holds that default, so a value the
+#: file holds because it was the default then still takes the preset
+#: (item 1214).
+LEGACY_PRESET_DEFAULTS_KEY = '_meta_legacy_preset_defaults'
+#: The first schema row whose keys :data:`LEGACY_PRESET_DEFAULTS_KEY` records.
+#: Earlier rows keep the comparison with today's default they always had.
+LEGACY_PRESET_DEFAULTS_FROM = 1169
 
 
 def explicit_setting_keys(settings):
@@ -2897,11 +2910,11 @@ def record_explicit_keys(settings, keys=None):
     stamp = settings.get(SETTINGS_VERSION_KEY)
     if stamp is not None and not isinstance(stamp, bool):
         try:
-            older = int(str(stamp).strip()) < EXPLICIT_WINS_VERSION
+            version = int(str(stamp).strip())
         except ValueError:
-            older = True
-        if older:
-            settings[EXPLICIT_KEYS_KEY] = LEGACY_EXPLICIT
+            version = 0
+        if version < EXPLICIT_WINS_VERSION:
+            _mark_legacy_explicit(settings, version)
             return settings
     if keys is None:
         keys = [key for key, value in settings.items()
@@ -2910,6 +2923,27 @@ def record_explicit_keys(settings, keys=None):
     keys = sorted(str(key) for key in keys)
     if keys:
         settings[EXPLICIT_KEYS_KEY] = keys
+    return settings
+
+
+def _mark_legacy_explicit(settings, version):
+    """Mark a mapping read as it ran before :data:`EXPLICIT_WINS_VERSION`.
+
+    :param settings: the mapping, edited in place: it gets
+        :data:`LEGACY_EXPLICIT` and, for the rows from
+        :data:`LEGACY_PRESET_DEFAULTS_FROM` above ``version``,
+        :data:`LEGACY_PRESET_DEFAULTS_KEY`.
+    :param version: the mapping's stamp; 0 for none.
+    :returns: ``settings``.
+    """
+    settings[EXPLICIT_KEYS_KEY] = LEGACY_EXPLICIT
+    era = {}
+    for changed in sorted(DEFAULT_CHANGES):
+        if changed >= LEGACY_PRESET_DEFAULTS_FROM and changed > int(version):
+            for key, old in DEFAULT_CHANGES[changed].items():
+                era.setdefault(key, old)
+    if era:
+        settings[LEGACY_PRESET_DEFAULTS_KEY] = era
     return settings
 
 
@@ -2931,13 +2965,15 @@ def fill_preset(settings, preset, defaults):
     :returns: ``settings``.
     """
     explicit = explicit_setting_keys(settings)
+    era = settings.get(LEGACY_PRESET_DEFAULTS_KEY) or {}
     for key, value in preset.items():
         if explicit is not None:
             if key not in explicit:
                 settings[key] = value
             continue
         current = settings.get(key)
-        if current is None or current == '' or current == defaults.get(key):
+        if (current is None or current == '' or current == defaults.get(key)
+                or (key in era and current == era[key])):
             settings[key] = value
     return settings
 
@@ -3210,6 +3246,26 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1170 is item 1214 (lane 2a, part B): a decode with
+    ``ops_decoy_library_k`` 0 stops unless ``ops_decoys_declared_off`` is
+    True, because without decoys its false-call rate cannot be measured.
+    Files stamped before get True, so a file stamped before 996 (which gets
+    k 0 from row 996) still decodes as it did.
+
+    Version 1169 is item 1214 (lane 2a, part A): the documented defaults of
+    the pixel fallback are the values the default decode preset
+    ``rule_a_s2`` applied: ``ops_decode_pixel_fallback`` True and
+    ``ops_pixel_quality`` 0.1 (they were False and 0.2, which the preset
+    overrode); ``ops_decode_preset`` ``'none'`` sets False and 0.2. Files
+    stamped before keep False and 0.2. The auto thresholds
+    also judge the pixel-fallback calls on their own against
+    ``ops_decode_fdr_max`` and leave them out of a well where they exceed it
+    (``ops_decode_fdr_per_source`` True); files stamped before keep False,
+    the pooled judgement. A file stamped
+    before :data:`EXPLICIT_WINS_VERSION` that names the preset still takes
+    the preset's values for these keys when they hold the defaults of its
+    day (:data:`LEGACY_PRESET_DEFAULTS_KEY`), so it decodes as it did.
 
     Version 1168 is item 1214 (lane 2a, part C): each base channel's
     registration onto the reference cycle is refined below one pixel and
@@ -3618,7 +3674,7 @@ def _fold_older_defaults(settings, version, known=None):
     _fold_changed_meanings(settings, version, known)
     if (int(version) < EXPLICIT_WINS_VERSION and EXPLICIT_KEYS_KEY not in settings
             and (known is None or _reads_a_preset(known))):
-        settings[EXPLICIT_KEYS_KEY] = LEGACY_EXPLICIT
+        _mark_legacy_explicit(settings, version)
     if applied:
         era = (f"{SETTINGS_VERSION_KEY} {version}" if version
                else f"no {SETTINGS_VERSION_KEY}")

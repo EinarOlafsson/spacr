@@ -4844,6 +4844,38 @@ def _registration_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
     }
 
 
+class DecoysOffError(ValueError):
+    """A decode was asked for with no decoys and without declaring it (item 1214)."""
+
+
+def _require_decoys(settings: Mapping[str, Any]) -> None:
+    """Refuse a decode without decoys unless the settings declare it (item 1214, G4).
+
+    Without decoys (``ops_decoy_library_k`` 0) the false-call rate cannot
+    be measured, so the decode report has no FDR and gate G5 fails under
+    ``enforce``. A run that means it sets ``ops_decoys_declared_off`` True;
+    files stamped before schema 1170 carry True, so they replay.
+
+    :param settings: the run's settings.
+    :raises DecoysOffError: for k 0 without the declaration, naming both
+        settings and the consequence.
+    """
+    k = _setting_number(ops_setting(settings, "ops_decoy_library_k"),
+                        "ops_decoy_library_k", 4)
+    if int(k) >= 1:
+        return
+    declared = ops_setting(settings, "ops_decoys_declared_off")
+    if isinstance(declared, str):
+        declared = declared.strip().lower() in ("1", "true", "yes", "on")
+    if declared:
+        return
+    raise DecoysOffError(
+        "ops_decoy_library_k is 0: the decode would match no decoys, so its "
+        "false-call rate (FDR) cannot be measured and gate G5 fails under "
+        "enforce. Set ops_decoy_library_k to 1 or more (4 is the default), or "
+        "set ops_decoys_declared_off to True to decode without decoys.")
+
+
 def _registration_choice(value: Any, key: str) -> str:
     """``ops_registration_precision`` or ``ops_registration_backend``, checked.
 
@@ -5276,6 +5308,8 @@ def _rule_a_from_evidence(task: Mapping[str, Any], rule: Mapping[str, Any],
                                      spots, task, pixel=_pixel_votes(log_calls, spots)),
                        log_calls]
             calls = {"counts": np.stack([c["counts"] for c in by_mode]),
+                     **({"pixel_counts": np.stack([c["pixel_counts"] for c in by_mode])}
+                        if all("pixel_counts" in c for c in by_mode) else {}),
                      "nuclei": by_mode[1]["nuclei"], "by_mode": by_mode,
                      **{key: by_mode[1][key] for key in (
                          "reads", "reads_owned", "reads_near", "reads_ambiguous")}}
@@ -5666,7 +5700,8 @@ def _decode_rule_a_report(db, plate, well, settings, rule_a, tasks, results,
                "call_source"]
     frame = pd.DataFrame(barcode_rows(plate, well, decoded), columns=columns)
     _replace_well_rows(db, "ops_barcodes", frame, plate, well)
-    fdr = write_well_reports(db, plate, well, decoded, rule_a, skipped_sites)
+    fdr = write_well_reports(db, plate, well, decoded, rule_a, skipped_sites,
+                             fdr_max=float(ops_setting(settings, "ops_decode_fdr_max")))
     calls_path = write_well_calls(db, well, decoded)
     spots = sum(r["spots"] for r in decoded)
     inside = sum(r["attributed"] + r["ambiguous"] for r in decoded)
@@ -5818,11 +5853,19 @@ def _apply_auto_thresholds(db, plate, well, rule_a, thresholds, decoded,
     by_mode = rule_a.get("read_mode") == "auto"
     joint = bool(spots) or thresholds["unreachable"] != "strictest" \
         or thresholds["objective"] != "recall_at_fdr" or by_mode or calibrating
+    per_source = (thresholds["mode"] == "auto" and bool(rule_a.get("pixels"))
+                  and bool(thresholds.get("per_source"))
+                  and all("pixel_counts" in r["candidates"] for r in fields))
     if joint:
         shape = ((2,) if by_mode else ()) + (max(len(spots), 1),) + grid_shape
         counts = (np.stack([r["candidates"]["counts"].reshape(shape + (2,))
                             for r in fields]) if fields
                   else np.zeros((0,) + shape + (2,), np.int64))
+        pixel_counts = None
+        if per_source:
+            pixel_counts = (np.stack([r["candidates"]["pixel_counts"].reshape(shape + (2,))
+                                      for r in fields]) if fields
+                            else np.zeros((0,) + shape + (2,), np.int64))
         axes = (([("read_mode", [1.0, 0.0])] if by_mode else [])
                 + [("read_threshold", spots or [float(rule_a["threshold"])]),
                    ("single_read_quality", auto["floors"]),
@@ -5832,7 +5875,8 @@ def _apply_auto_thresholds(db, plate, well, rule_a, thresholds, decoded,
             objective=thresholds["objective"], fdr_max=thresholds["fdr_max"],
             f_beta=thresholds["f_beta"], unreachable=thresholds["unreachable"],
             ci=thresholds["ci"], tune_fraction=thresholds["tune_fraction"],
-            seed=thresholds["seed"])
+            seed=thresholds["seed"],
+            **({"pixel_counts": pixel_counts} if pixel_counts is not None else {}))
         if calibrating:
             shuffled = ((np.stack([np.asarray(r["candidates"]["shuffled"]).reshape(shape)
                                    for r in fields]) if fields else np.zeros((0,) + shape))
@@ -5866,12 +5910,18 @@ def _apply_auto_thresholds(db, plate, well, rule_a, thresholds, decoded,
     else:
         counts = (np.stack([r["candidates"]["counts"] for r in fields]) if fields
                   else np.zeros((0,) + grid_shape + (2,), np.int64))
+        pixel_counts = None
+        if per_source:
+            pixel_counts = (np.stack([r["candidates"]["pixel_counts"] for r in fields])
+                            if fields else np.zeros((0,) + grid_shape + (2,), np.int64))
         choice = choose_well_thresholds(
             counts, nuclei, sites, auto["floors"], auto["pixel_qualities"],
             k=int(rule_a["decoy_k"]), scale=float(rule_a["fdr_scale"]),
             fdr_max=thresholds["fdr_max"], ci=thresholds["ci"],
-            tune_fraction=thresholds["tune_fraction"], seed=thresholds["seed"])
+            tune_fraction=thresholds["tune_fraction"], seed=thresholds["seed"],
+            pixel_counts=pixel_counts)
         spot_index = None
+    pixels_kept = not (choice.get("pixel_fallback") or {}).get("excluded", False)
     decoy_set = frozenset(decoys)
     for r in fields:
         candidates = _restored_candidates(r.pop("candidates"))
@@ -5886,7 +5936,14 @@ def _apply_auto_thresholds(db, plate, well, rule_a, thresholds, decoded,
                       "attributed": candidates["reads_near"] - candidates["reads_ambiguous"],
                       "ambiguous": candidates["reads_ambiguous"]})
         r["rule_a"] = _candidate_calls(candidates, choice["single_read_quality"],
-                                       choice["pixel_quality"], decoy_set)
+                                       choice["pixel_quality"], decoy_set,
+                                       pixels=pixels_kept)
+    if not pixels_kept:
+        excluded = choice["pixel_fallback"]
+        _say(f"{well} decode: the pixel-fallback calls are left out: their decoy "
+             f"FDR bound {excluded['fdr_bound_tune']} per 100 exceeds "
+             f"ops_decode_fdr_max {excluded['cap']} ({excluded['calls_excluded']} "
+             "calls)")
     choice["paths"] = _write_threshold_report(db, plate, well, choice)
     if joint and thresholds["mode"] == "auto":
         choice["paths"].update({f"curve_{key}": path for key, path in write_tuning_curve(
@@ -24168,6 +24225,8 @@ def run_ops(settings: Mapping[str, Any], *,
     plate = str(settings.get("plate")
                 or (os.path.basename(os.path.normpath(root)) if root else ""))
     gpu = bool(settings.get("ops_gpu", True))
+    if "decode" in phases:
+        _require_decoys(settings)
     if _REFILL_SITES.get() is None:
         _write_run_record(destination, settings, phases, wells, library)
     if "decode" in phases:

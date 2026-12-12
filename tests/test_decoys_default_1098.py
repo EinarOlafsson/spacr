@@ -82,7 +82,7 @@ def test_a_file_stamped_before_the_row_replays_k_zero_warns_and_records(tmp_path
 
 def test_an_explicit_k_zero_warns(tmp_path, caplog):
     with caplog.at_level(logging.WARNING, logger=ops_decode.__name__):
-        _rule, _decoys, report = _well(tmp_path, {"ops_decoy_library_k": 0})
+        _rule, _decoys, report = _well(tmp_path, {"ops_decoy_library_k": 0, "ops_decoys_declared_off": True})
     assert report["fdr_measurable"] is False
     assert any("ops_decoy_library_k" in r.getMessage() for r in caplog.records)
 
@@ -95,7 +95,7 @@ def test_a_stamp_at_the_row_gets_four():
 @pytest.mark.parametrize("mode", ["auto", "dataset"])
 def test_an_fdr_dependent_choice_without_decoys_is_refused(mode):
     resolved = ops_decode._replay_settings(
-        {"ops_decoy_library_k": 0, "ops_decode_threshold_mode": mode})
+        {"ops_decoy_library_k": 0, "ops_decoys_declared_off": True, "ops_decode_threshold_mode": mode})
     with pytest.raises(ValueError, match="ops_decoy_library_k"):
         ops_decode.threshold_settings(resolved, ops_decode.decode_rule(resolved))
 
@@ -150,7 +150,7 @@ def test_a_k_zero_decode_revoted_with_decoys_and_ring_owner_measures_the_fdr(
     root = ops_e2e_full
     settings = _settings(root, tmp_path)
     settings.update({"n_workers": 1, "ops_store_field_cache": True, "ops_footprint": 3.0,
-                     "ops_decoy_library_k": 0, "ops_ring_owner": False,
+                     "ops_decoy_library_k": 0, "ops_decoys_declared_off": True, "ops_ring_owner": False,
                      "ops_sbs_cell_method": "watershed"})
     db = Path(_run(settings, ["stitch"])["db"])
     objects = pd.read_parquet(root / "reference" / "objects" / "ops_objects.parquet")

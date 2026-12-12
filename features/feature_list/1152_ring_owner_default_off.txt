@@ -1,0 +1,48 @@
+================================================================================
+1152: RING OWNERSHIP OFF BY DEFAULT (ops_ring_owner False; 2 px margin unchanged)
+================================================================================
+
+Lifecycle: landed (2026-12-04); this ledger file added 2026-12-12 under item 1214
+           (lane 2a, part B), which found it missing.
+Owner:     WS "spacr work"
+
+WHAT CHANGED
+  - OPS_DEFAULTS["ops_ring_owner"] is False. DEFAULT_CHANGES[1152] gives files
+    stamped 998 to 1151 True, so they replay ring ownership; files before 998
+    get False from row 998.
+  - tests/test_ring_owner_default_off_1152.py.
+
+WHY (source: settings.py docstring of version 1152, and the paper repo)
+  - The sweep arm without ring ownership won on the error measures (figure D25).
+  - Data: paper repo development/figure_D25/ (source_data: RESULT.md,
+    arms_A1.csv, arms_A2.csv, arms_A3.csv, read_sweep_A*.json, scripts/rs_*.py).
+    Funk plate A, wells A1-A3, all 333 tiles per well, 259 arms, decoy k 4 seed 1,
+    FDR cap 0.0557 %, code 50a6fcbea1 (A1) and e480edec1e (A2, A3), run
+    2026-12-03/04. Judged by the item-1060 anchored rule; tile-bootstrap CIs
+    within wells; n = 3 wells.
+
+  Whole well, ring off vs ring owner (margin 2 px):
+    single-gene % / silver k0 % / split-read wrong % / decoy FDR %
+    A1: 60.8 / 1.25 / 1.54 / 0.042   vs   63.8 / 2.69 / 1.65 / 0.041
+    A2: 58.1 / 1.19 / 1.87 / 0.046   vs   61.1 / 2.60 / 1.98 / 0.044
+    A3: 59.8 / 0.76 / 1.78 / 0.048   vs   63.0 / 1.97 / 1.90 / 0.047
+
+  - The cells ring ownership gains (about 3 % of the well) are about 25 %
+    split-read wrong (89/352, 85/333, 86/349), against about 2 % in the whole
+    well.
+  - Silver k0 error is 2.2-2.6 times higher with ring ownership.
+  - The decoy FDR is tied.
+  - The split-read CIs overlap on A1.
+
+  "Won on every error measure" (the docstring wording) holds for silver k0 and
+  for the split-read error of the gained cells. It does not hold for the decoy
+  FDR, which is tied.
+
+PENDING
+  - S13 (6 wells, current code, paired t-test) is queued on Home to confirm the
+    three-well result. Its numbers come from the paper session.
+
+HELP TEXT
+  - ops_ring_owner's help (spacr/ops_settings.py) said "Off since 1152 (it won on
+    every error measure)", where "it" read as ring ownership, the opposite of the
+    docstring. Item 1214 replaced it with the measured numbers above.

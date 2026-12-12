@@ -282,6 +282,23 @@ default after a higher-numbered item takes the next free number:
   centre, so registration error between copies could pick a farther field)
   and reproduce their owners. Numbers 966 to 969 belong to other items.
 
+- 1170 (item 1214, decodes without decoys; number to be confirmed at merge):
+  ``ops_decoys_declared_off`` is False: a decode with
+  ``ops_decoy_library_k`` 0 stops unless it is True. Files stamped before
+  1170 get True and decode as they did, including files stamped before 996,
+  which get k 0.
+
+- 1169 (item 1214, one default for the pixel fallback; number to be
+  confirmed at merge): ``ops_decode_pixel_fallback`` is True and
+  ``ops_pixel_quality`` 0.1, the values the default preset ``rule_a_s2``
+  applied (``ops_decode_preset`` ``'none'`` sets False and 0.2), and
+  ``ops_decode_fdr_per_source`` is True: the auto thresholds
+  leave the pixel-fallback calls out of a well where their own decoy FDR
+  exceeds ``ops_decode_fdr_max``. Files stamped before 1169 keep False, 0.2
+  and the pooled judgement; a file stamped before 985 that names the preset
+  still takes the preset's values for the two keys when they hold the
+  defaults of its day.
+
 - 1168 (item 1214, subpixel cycle registration; number to be confirmed at
   merge): ``ops_cycle_subpixel`` is ``'per_plane'``: each base channel of
   each cycle is placed onto the reference cycle to a fraction of a pixel and

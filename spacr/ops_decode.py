@@ -16,8 +16,10 @@ final rule rather than a script over a field cache:
 * the per-field evidence a field's calls were made from, in the cache layout
   the study used (:func:`field_evidence`), which the decode QC reads.
 
-Every rule here is off unless its setting turns it on, so a decode that
-asks for none of them is the decode it was before.
+Every rule here is off unless its setting or the decode preset turns it on;
+the pixel fallback's own default is on (item 1214), and
+``ops_decode_preset`` 'none' turns it off (:data:`NO_RULES`), so a decode
+that asks for none of them is the decode it was before.
 """
 from __future__ import annotations
 
@@ -78,6 +80,14 @@ RULE_A_S2: Dict[str, Any] = {
 #: The presets ``ops_decode_preset`` may name.
 DECODE_PRESETS: Dict[str, Dict[str, Any]] = {"rule_a_s2": RULE_A_S2}
 
+#: What ``ops_decode_preset`` 'none' fills into the keys the user did not set
+#: (item 1214). The pixel fallback's defaults are the values of the default
+#: preset (on, 0.1); 'none' asks for the decode before item 873, which had no
+#: fallback, so it sets the fallback off and the quality the help documented
+#: before (0.2). A value the user set is kept (:func:`spacr.settings.fill_preset`).
+NO_RULES: Dict[str, Any] = {"ops_decode_pixel_fallback": False,
+                            "ops_pixel_quality": 0.2}
+
 _LOG = logging.getLogger(__name__)
 
 #: Decoys per guide a decode matches by default (item 1098), read from
@@ -108,6 +118,7 @@ _DEFAULT_KEYS = (
     "ops_vote_weight_floor",
     "ops_min_top_share",
     "ops_decode_pixel_fallback",
+    "ops_decode_fdr_per_source",
     "ops_pixel_read_gate",
     "ops_pixel_percentile",
     "ops_pixel_radius",
@@ -174,7 +185,8 @@ def resolve_settings(settings: Mapping[str, Any],
         preset's value. None reads :data:`spacr.ops_settings.OPS_DEFAULTS`.
         With the record (item 1051) a key the user set keeps its value, even
         at the default.
-    :returns: a copy with the preset and a shared private notice context
+    :returns: a copy with the preset (for 'none' or no preset, :data:`NO_RULES`
+        when the mapping holds OPS keys) and a shared private notice context
         when OPS settings enable the neighbour discount. Explicit nondefault
         values keep their entered values; applied-path flags are journal metadata.
     :raises ValueError: for an unknown preset.
@@ -184,17 +196,20 @@ def resolve_settings(settings: Mapping[str, Any],
             and _number(out, "ops_read_neighbour_discount") != 1.0):
         out["_meta_neighbour_discount"] = _neighbour_discount_context(settings)
     name = str(out.get("ops_decode_preset") or "none").strip().lower()
-    if name in ("", "none"):
-        return out
-    if name not in DECODE_PRESETS:
+    if name not in ("", "none") and name not in DECODE_PRESETS:
         raise ValueError(f"ops_decode_preset must be one of "
                          f"{['none'] + sorted(DECODE_PRESETS)}; got {name!r}")
     if defaults is None:
         from .ops_settings import OPS_DEFAULTS as defaults
     from .settings import fill_preset
 
-    return fill_preset(out, DECODE_PRESETS[name],
-                       {**_DEFAULTS, **dict(defaults)})
+    if name in ("", "none"):
+        if not any(str(key).startswith("ops_") for key in out):
+            return out
+        preset = NO_RULES
+    else:
+        preset = DECODE_PRESETS[name]
+    return fill_preset(out, preset, {**_DEFAULTS, **dict(defaults)})
 
 
 def _number(settings: Mapping[str, Any], key: str, cast=float):
@@ -2463,7 +2478,9 @@ def threshold_settings(settings: Mapping[str, Any],
         ``f_beta``, ``unreachable``, ``tune_fraction``, ``seed`` and
         ``spot_thresholds`` (the read thresholds tried jointly, sorted; empty
         when the read threshold stays as entered); with
-        a calibration method also ``fdr_calibration``.
+        a calibration method also ``fdr_calibration``; in auto mode with
+        ``ops_decode_fdr_per_source`` also ``per_source`` True (item 1214:
+        the pixel-fallback calls are judged against ``fdr_max`` on their own).
     :raises ValueError: for an unknown mode or FDR calibration, an FDR target that is not
         above 0, a tuning fraction outside (0, 1), a grid that is not a
         mapping of the two thresholds to lists of numbers 0 or above, or
@@ -2559,6 +2576,8 @@ def threshold_settings(settings: Mapping[str, Any],
                          f"{list(FDR_CALIBRATIONS)}; got {calibration!r}")
     if calibration != FDR_CALIBRATIONS[0]:
         out["fdr_calibration"] = calibration
+    if mode == "auto" and _flag(settings, "ops_decode_fdr_per_source"):
+        out["per_source"] = True
     return out
 
 
@@ -2690,7 +2709,8 @@ def _field_candidates(votes: Dict[str, Any], floors: Sequence[float],
         distance-profile arrays, each shaped ``(guides, 3)``. The same
         selected primary and pixel calls supply the guide bincount.
     :returns: ``counts`` -- ``(floors, pixel qualities, 2)`` real and decoy
-        calls -- ``nuclei``, and ``votes`` with the tallies pruned to the
+        calls -- ``pixel_counts``, the same for the pixel-fallback calls
+        alone (item 1214), ``nuclei``, and ``votes`` with the tallies pruned to the
         rows any setting can write, for :func:`_candidate_calls`. With
         opportunity profiles, also ``opportunities``: twelve named
         distance-shell grids, without retaining a dense guide-count grid.
@@ -2705,6 +2725,7 @@ def _field_candidates(votes: Dict[str, Any], floors: Sequence[float],
     owners = [o for o, _ in mine]
     is_decoy = {o: h["guide"] in decoys for o, h in mine}
     counts = np.zeros((len(floors), len(pixel_qualities), 2), np.int64)
+    pixel_counts = np.zeros_like(counts)
     profiles = dict(opportunity_profiles or {})
     guide_index = _opportunity_index(tuple(profiles.pop('guides', ())))
     profiles = {name: np.asarray(values, np.int64) for name, values in profiles.items()}
@@ -2723,6 +2744,7 @@ def _field_candidates(votes: Dict[str, Any], floors: Sequence[float],
             extra_decoys = sum(h['guide'] in decoys for h in extra)
             counts[i, j] = (len(kept) - decoy + len(extra) - extra_decoys,
                             decoy + extra_decoys)
+            pixel_counts[i, j] = (len(extra) - extra_decoys, extra_decoys)
             if profiles:
                 selected = [primary[o]['guide'] for o in kept] + [h['guide'] for h in extra]
                 real_guides = [guide for guide in selected if guide not in decoys]
@@ -2737,7 +2759,8 @@ def _field_candidates(votes: Dict[str, Any], floors: Sequence[float],
         keys |= {(o, h["guide"]) for table in pixel.values()
                  for o, h in table.items()}
         votes = {**votes, "tallies": _prune_tallies(votes["tallies"], keys)}
-    out = {"counts": counts, "nuclei": len(owned), "votes": {**votes, "pixel": pixel}}
+    out = {"counts": counts, "pixel_counts": pixel_counts, "nuclei": len(owned),
+           "votes": {**votes, "pixel": pixel}}
     if profiles:
         out['opportunities'] = opportunities
     return out
@@ -2803,6 +2826,7 @@ def _joint_field_candidates(evidence: Mapping[str, np.ndarray], rule: Mapping[st
             "reads", "reads_owned", "reads_near", "reads_ambiguous")})
         by_spot.append(calls)
     out = {"counts": np.stack([c["counts"] for c in by_spot]),
+           "pixel_counts": np.stack([c["pixel_counts"] for c in by_spot]),
            "nuclei": by_spot[0]["nuclei"] if by_spot else 0, "by_spot": by_spot}
     if by_spot and 'opportunities' in by_spot[0]:
         out['opportunities'] = {key: np.stack([row['opportunities'][key] for row in by_spot])
@@ -3024,13 +3048,16 @@ def _field_never_counts(evidence, rule, library, context, *, spot_thresholds,
 
 
 def _candidate_calls(candidates: Mapping[str, Any], floor: float,
-                     pixel_quality: float, decoys) -> Dict[str, Any]:
+                     pixel_quality: float, decoys, *,
+                     pixels: bool = True) -> Dict[str, Any]:
     """The calls :func:`field_calls` makes at one grid setting, rebuilt.
 
     :param candidates: from :func:`_field_candidates`.
     :param floor: the single-read floor chosen.
     :param pixel_quality: the pixel quality chosen.
     :param decoys: the decoy set.
+    :param pixels: False leaves the pixel-fallback calls out, as for a well
+        whose fallback calls exceed the FDR cap (item 1214).
     :returns: the dict :func:`field_calls` returns at
         ``single_read_quality=floor`` and ``ops_pixel_quality=pixel_quality``,
         with ``evidence`` when the tallies were kept.
@@ -3039,7 +3066,8 @@ def _candidate_calls(candidates: Mapping[str, Any], floor: float,
     primary = {o: h for o, h in votes["primary"].items()
                if not (h["n_support"] == 1 and h["quality"] < floor)}
     refused: Dict[int, str] = {}
-    pixel = _fallback_pixels(votes["pixel"][pixel_quality], votes, primary, refused)
+    pixel = (_fallback_pixels(votes["pixel"][pixel_quality], votes, primary, refused)
+             if pixels else {})
     out = _assemble_calls(primary, pixel, votes, decoys)
     if votes.get("ring") is not None:
         out["ring"] = votes["ring"]
@@ -3127,7 +3155,7 @@ def choose_well_thresholds(counts, nuclei, sites, floors: Sequence[float],
                            pixel_qualities: Sequence[float], *, k: int,
                            scale: float, fdr_max: float = 0.1,
                            ci: bool = True, tune_fraction: float = 0.5,
-                           seed: int = 0) -> Dict[str, Any]:
+                           seed: int = 0, pixel_counts=None) -> Dict[str, Any]:
     """Choose one well's single-read floor and pixel quality from its decoys.
 
     This is arm (iii) of the BMC study's S2-it1 iteration
@@ -3156,6 +3184,9 @@ def choose_well_thresholds(counts, nuclei, sites, floors: Sequence[float],
     :param tune_fraction: the share of the fields that choose; the rest
         only report.
     :param seed: the split's seed.
+    :param pixel_counts: the pixel-fallback part of ``counts``; with it the
+        fallback is judged on its own (:func:`tune_thresholds`, item 1214)
+        and the result holds ``pixel_fallback``.
     :returns: ``single_read_quality``, ``pixel_quality``, ``auto_met``,
         ``fdr_max``, ``ci``, ``tune_fraction``, ``seed``, ``tune_sites``
         and ``report_sites``; ``tune``, ``report`` and ``all_fields`` --
@@ -3175,8 +3206,10 @@ def choose_well_thresholds(counts, nuclei, sites, floors: Sequence[float],
         counts, nuclei, sites, [("single_read_quality", floors),
                                 ("pixel_quality", pixel_qualities)],
         k=k, scale=scale, fdr_max=fdr_max, ci=ci, tune_fraction=tune_fraction,
-        seed=seed, unreachable="strictest")
-    return {"single_read_quality": choice["chosen"]["single_read_quality"],
+        seed=seed, unreachable="strictest", pixel_counts=pixel_counts)
+    extra = ({"pixel_fallback": choice["pixel_fallback"]}
+             if "pixel_fallback" in choice else {})
+    return {**extra, "single_read_quality": choice["chosen"]["single_read_quality"],
             "pixel_quality": choice["chosen"]["pixel_quality"],
             "auto_met": choice["auto_met"], "fdr_max": choice["fdr_max"],
             "ci": choice["ci"], "tune_fraction": choice["tune_fraction"],
@@ -3278,11 +3311,82 @@ def _tune_report_split(order: Sequence[int], tune_fraction: float, seed: int
             [order[i] for i in sorted(perm[n_tune:])])
 
 
+def _pixel_fallback_choice(pixel_counts: np.ndarray, nuclei: np.ndarray,
+                           fields: Sequence[int], chosen: Tuple[int, ...], *,
+                           k: int, scale: float, fdr_max: float, excluded: bool,
+                           tune_bound: Optional[float]) -> Dict[str, Any]:
+    """The pixel-fallback record of a tuned well (item 1214).
+
+    :param pixel_counts: ``(fields, *grid, 2)`` pixel-fallback real and
+        decoy calls.
+    :param nuclei: cells per field.
+    :param fields: the fields with cells.
+    :param chosen: the chosen grid position.
+    :param k: decoys per guide.
+    :param scale: the FDR calibration (:func:`fdr`).
+    :param fdr_max: the cap.
+    :param excluded: whether the chosen setting leaves the fallback out.
+    :param tune_bound: the fallback's bound on the tuning share at the chosen
+        setting, None when the well was too small to tune.
+    :returns: ``cap``, ``excluded``, ``fdr_bound_tune``, and over every field
+        at the chosen setting: ``real``, ``decoy``, ``fdr_per_100`` (None
+        without calls) and ``calls_excluded`` (real plus decoy calls left
+        out; 0 when kept).
+    """
+    idx = np.asarray(fields, np.int64)
+    part = (pixel_counts[idx][(slice(None),) + tuple(chosen)] if len(idx)
+            else np.zeros((0, 2), np.int64))
+    real, decoy = int(part[:, 0].sum()), int(part[:, 1].sum())
+    return {"cap": float(fdr_max), "excluded": bool(excluded),
+            "fdr_bound_tune": tune_bound, "real": real, "decoy": decoy,
+            "fdr_per_100": (round(fdr(real, decoy, k, scale), 4)
+                            if real + decoy else None),
+            "calls_excluded": real + decoy if excluded else 0}
+
+
+def decoy_fdr_by_source(report: Mapping[str, Any], *,
+                        fdr_max: float) -> Dict[str, Dict[str, Any]]:
+    """The decoy FDR of each call source of a well against the cap (gate G5).
+
+    The statistic of gate G5 (item 1214): the read calls (``primary``) and
+    the pixel-fallback calls are judged apart, because a pooled FDR under
+    the cap can hold a fallback far above it (Funk plate A A1: primary 0.046,
+    fallback 1.06 per 100, pooled 0.053).
+
+    :param report: a well's :func:`fdr_report`.
+    :param fdr_max: the cap, ``ops_decode_fdr_max``.
+    :returns: ``source -> {"real", "decoy", "fdr_per_100", "cap",
+        "measurable", "passes"}`` for ``pooled``, ``primary`` and
+        ``pixel_fallback`` (the last two only when the report splits them).
+        A source without calls passes; one whose FDR cannot be measured (no
+        decoys) does not.
+    """
+    k = int(report.get("decoy_library_k") or 0)
+    sources = [("pooled", report.get("assigned"), report.get("assigned_decoy"),
+                report.get("fdr_per_100"))]
+    for name in ("primary", "pixel_fallback"):
+        if f"assigned_{name}" in report:
+            sources.append((name, report[f"assigned_{name}"],
+                            report[f"assigned_{name}_decoy"],
+                            report.get(f"fdr_per_100_{name}")))
+    out = {}
+    for name, real, decoy, value in sources:
+        real, decoy = int(real or 0), int(decoy or 0)
+        measurable = k >= 1 and value is not None and np.isfinite(float(value))
+        out[name] = {"real": real, "decoy": decoy,
+                     "fdr_per_100": float(value) if measurable else None,
+                     "cap": float(fdr_max), "measurable": bool(measurable or real + decoy == 0 and k >= 1),
+                     "passes": bool(k >= 1 and (real + decoy == 0
+                                               or (measurable and float(value) <= float(fdr_max))))}
+    return out
+
+
 def tune_thresholds(counts, nuclei, sites, axes: Sequence[Tuple[str, Sequence[float]]],
                     *, k: int, scale: float, objective: str = "recall_at_fdr",
                     fdr_max: float = 0.1, f_beta: float = 1.0,
                     unreachable: str = "lowest_fdr", ci: bool = True,
-                    tune_fraction: float = 0.5, seed: int = 0) -> Dict[str, Any]:
+                    tune_fraction: float = 0.5, seed: int = 0,
+                    pixel_counts=None) -> Dict[str, Any]:
     """Choose one well's thresholds jointly from its decoy calls (item 942).
 
     The shared tuner of the OPS decode (``ops_decode_threshold_mode``
@@ -3306,6 +3410,13 @@ def tune_thresholds(counts, nuclei, sites, axes: Sequence[Tuple[str, Sequence[fl
     estimate) and recall (the genotyped share) wins. Ties go to the stricter
     setting, the later axes deciding last.
 
+    PER SOURCE (item 1214). With ``pixel_counts`` the pixel-fallback calls
+    are judged on their own as well: at a setting where they have calls and
+    their own bound exceeds ``fdr_max``, they are left out, and the setting
+    is judged (and counted) on the read calls alone. A pooled FDR under the
+    cap therefore never carries a fallback at ten times the cap. The chosen
+    setting's exclusion is reported under ``pixel_fallback``.
+
     :param counts: ``(fields, *axis lengths, 2)`` real and decoy calls per
         field and setting.
     :param nuclei: cells per field, the genotyped share's denominator.
@@ -3320,8 +3431,11 @@ def tune_thresholds(counts, nuclei, sites, axes: Sequence[Tuple[str, Sequence[fl
     :param ci: judge the interval's upper end rather than the estimate.
     :param tune_fraction: the share of the fields that choose.
     :param seed: the split's seed.
+    :param pixel_counts: the pixel-fallback part of ``counts``, the same
+        shape, or None to judge the pooled calls only.
     :returns: ``chosen`` (axis name -> value), ``auto_met``, ``objective``,
-        ``fdr_max``, ``f_beta``, ``unreachable``, ``ci``, ``tune_fraction``,
+        ``pixel_fallback`` (:func:`_pixel_fallback_choice`; absent without
+        ``pixel_counts``), ``fdr_max``, ``f_beta``, ``unreachable``, ``ci``, ``tune_fraction``,
         ``seed``, ``fdr_lowest`` (the lowest FDR bound any setting reached
         on the tuning share), ``tune_sites`` and ``report_sites``; ``tune``,
         ``report`` and ``all_fields`` -- cells, real and decoy calls,
@@ -3355,8 +3469,22 @@ def tune_thresholds(counts, nuclei, sites, axes: Sequence[Tuple[str, Sequence[fl
     chosen = tuple(len(v) - 1 for v in values)
     met, lowest = False, None
     rows: List[Dict[str, Any]] = []
+    pixel_kept = pixel_bound = None
+    if pixel_counts is not None:
+        pixel_counts = np.asarray(pixel_counts, np.int64)
+        if pixel_counts.shape != counts.shape:
+            raise ValueError("pixel_counts must have the shape of counts")
     if len(tune) >= 2:
         score = _grid_score(counts, nuclei, tune, k, scale, ci)
+        if pixel_counts is not None:
+            pixel_score = _grid_score(pixel_counts, nuclei, tune, k, scale, ci)
+            pixel_bound = pixel_score["bound"]
+            pixel_kept = ((pixel_score["real"] + pixel_score["decoy"] == 0)
+                          | (pixel_bound <= float(fdr_max)))
+            reads_only = _grid_score(counts - pixel_counts, nuclei, tune, k, scale, ci)
+            for key in ("real", "decoy", "genotyped_pct", "fdr", "fdr_lo",
+                        "fdr_hi", "bound"):
+                score[key] = np.where(pixel_kept, score[key], reads_only[key])
         passing = score["bound"] <= float(fdr_max)
         f_scores = _f_score(score["fdr"], score["genotyped_pct"], f_beta)
         lowest = float(score["bound"].min())
@@ -3372,6 +3500,9 @@ def tune_thresholds(counts, nuclei, sites, axes: Sequence[Tuple[str, Sequence[fl
                          "fdr_bound": float(score["bound"][position]),
                          "f_score": float(f_scores[position]),
                          "passes": bool(passing[position])})
+            if pixel_kept is not None:
+                rows[-1].update(pixel_fallback_fdr_bound=float(pixel_bound[position]),
+                                pixel_fallback_excluded=not bool(pixel_kept[position]))
             if objective == "f_score":
                 key = (float(f_scores[position]),) + position
             elif passing[position]:
@@ -3393,13 +3524,20 @@ def tune_thresholds(counts, nuclei, sites, axes: Sequence[Tuple[str, Sequence[fl
             row["pareto"] = bool(front[i])
             row["chosen"] = i == flat_chosen
 
-    flat_counts = counts.reshape(len(counts), 1, -1, 2)
+    excluded = pixel_kept is not None and not bool(pixel_kept[chosen])
+    kept_counts = counts - pixel_counts if excluded else counts
+    flat_counts = kept_counts.reshape(len(counts), 1, -1, 2)
     flat_position = (0, int(np.ravel_multi_index(chosen, shape)))
     parts = {part: _chosen_summary(flat_counts, nuclei, fields, flat_position, k, scale)
              for part, fields in (("tune", tune), ("report", report),
                                   ("all_fields", order))}
+    pixel_choice = (None if pixel_counts is None else _pixel_fallback_choice(
+        pixel_counts, nuclei, order, chosen, k=k, scale=scale, fdr_max=fdr_max,
+        excluded=excluded,
+        tune_bound=None if pixel_bound is None else float(pixel_bound[chosen])))
     return {"chosen": {name: values[a][chosen[a]] for a, name in enumerate(names)},
             "index": [int(i) for i in chosen], "auto_met": bool(met),
+            **({"pixel_fallback": pixel_choice} if pixel_choice is not None else {}),
             "objective": objective, "fdr_max": float(fdr_max),
             "f_beta": float(f_beta), "unreachable": unreachable, "ci": bool(ci),
             "tune_fraction": float(tune_fraction), "seed": int(seed),
@@ -5902,8 +6040,8 @@ def write_dataset_thresholds(db: str, plate: str, result: Mapping[str, Any]) -> 
 
 
 def write_well_reports(db: str, plate: str, well: str, decoded: Sequence[Mapping[str, Any]],
-                       rule: Mapping[str, Any], skipped_sites: Sequence[int]
-                       ) -> Dict[str, Any]:
+                       rule: Mapping[str, Any], skipped_sites: Sequence[int],
+                       fdr_max: Optional[float] = None) -> Dict[str, Any]:
     """Write field statistics, FDR report and plate summary for one well.
 
     Never calibration writes its JSON and CSV through the same report
@@ -5919,6 +6057,11 @@ def write_well_reports(db: str, plate: str, well: str, decoded: Sequence[Mapping
         shuffle calibration (item 949) its ``fdr_scale`` is the calibrated
         scale and its ``threshold_choice`` holds the calibration.
     :param skipped_sites: the unplaced sites.
+    :param fdr_max: ``ops_decode_fdr_max``; None reads the default. The
+        report's ``fdr_by_source`` judges each call source against it
+        (:func:`decoy_fdr_by_source`, gate G5), and ``pixel_fallback``
+        records whether the auto thresholds left the pixel-fallback calls
+        out and how many (item 1214).
     :returns: the FDR report for one well, with the paths written under ``paths``;
         with a shuffle calibration it adds ``fdr_calibration``,
         ``fdr_scale_entered``, ``shuffle_called`` for the whole well,
@@ -5980,6 +6123,11 @@ def write_well_reports(db: str, plate: str, well: str, decoded: Sequence[Mapping
                         calibration=calibration,
                         derivation=rule.get('fdr_scale_derivation'))
     report["split_read_concordance"] = _well_split_concordance(decoded, rule)
+    cap = OPS_DEFAULTS["ops_decode_fdr_max"] if fdr_max is None else fdr_max
+    report["fdr_by_source"] = decoy_fdr_by_source(report, fdr_max=float(cap))
+    excluded = (rule.get("threshold_choice") or {}).get("pixel_fallback")
+    if excluded is not None:
+        report["pixel_fallback"] = dict(excluded)
     if not report.get("fdr_measurable"):
         _LOG.warning(
             "well %s: the false-call rate cannot be measured (%s). Set "

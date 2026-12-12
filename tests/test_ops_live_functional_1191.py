@@ -133,7 +133,7 @@ def world(tmp_path_factory, request):
     base = {"genotype_source": str(out.raw), "phenotype_source": str(out.ph),
             "plate": PLATE, "ops_gpu": False, "n_workers": 1,
             "ops_decode_threshold_mode": "manual", "ops_decode_preset": "none",
-            "ops_decoy_library_k": 0, "ops_max_failed_field_share": 1.0,
+            "ops_decoy_library_k": 0, "ops_decoys_declared_off": True, "ops_max_failed_field_share": 1.0,
             "ops_flatfield": "none", "ops_library": str(root / "library.csv"),
             "ops_design": str(root / "design.csv"), "ops_profile_min_cells": 1,
             **OLD_CALL_SETTINGS}

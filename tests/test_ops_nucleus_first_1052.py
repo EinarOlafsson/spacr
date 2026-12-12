@@ -97,7 +97,9 @@ def _rule(assignment, **extra):
                 "ops_assign_by_cell_territory": True,
                 "ops_footprint": 3.0, "ops_read_assignment": assignment,
                 "ops_nucleus_first_bleed_curve": "arm2", **extra}
-    return ops_decode.decode_rule(ops_decode.resolve_settings(settings))
+    from spacr.settings import record_explicit_keys
+
+    return ops_decode.decode_rule(ops_decode.resolve_settings(record_explicit_keys(settings)))
 
 
 def _calls(evidence, rule, threshold=50.0):
@@ -139,7 +141,8 @@ def test_the_setting_is_opt_in_and_registered():
     with pytest.raises(ValueError, match="decode rules"):
         ops_decode.decode_rule({"ops_read_assignment": "nucleus_first",
                                 "ops_nucleus_first_bleed_curve": "arm2",
-                                "ops_decoy_library_k": 0})
+                                "ops_decoy_library_k": 0,
+                                "ops_decode_pixel_fallback": False})
     with pytest.raises(ValueError, match="must lie in"):
         _rule("nucleus_first", ops_nucleus_first_max_bleed=1.5)
     with pytest.raises(FileNotFoundError, match="no bleed curve at"):
@@ -425,11 +428,13 @@ def _golden(evidence_sets):
         for ownership in ("read_rule", "read_reach", "nearest_nucleus"):
             for extra in ({}, {"ops_min_top_share": 0.9}, {"ops_read_neighbour_discount": 1.0},
                           {"ops_decode_pixel_fallback": False}):
-                rule = ops_decode.decode_rule(ops_decode.resolve_settings({
+                from spacr.settings import record_explicit_keys
+
+                rule = ops_decode.decode_rule(ops_decode.resolve_settings(record_explicit_keys({
                     "ops_decode_pixel_fallback": True, "ops_assign_by_cell_territory": True,
                     "ops_footprint": 3.0, "ops_pixel_ownership": ownership,
-                    "ops_decoy_library_k": 0, "ops_ring_owner": False,
-                    "ops_pixel_quality": 0.1, "ops_fdr_scale": 1.268, **extra}))
+                    "ops_decoy_library_k": 0, "ops_decoys_declared_off": True, "ops_ring_owner": False,
+                    "ops_pixel_quality": 0.1, "ops_fdr_scale": 1.268, **extra})))
                 rule.pop("fdr_scale_derivation", None)
                 out = ops_decode.field_calls(
                     evidence, rule, LIBRARY, matcher, decoys, threshold=50.0, footprint=3.0,

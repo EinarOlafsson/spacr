@@ -201,7 +201,8 @@ def test_the_preset_fills_defaults_and_keeps_what_was_set():
         ops_decode.resolve_settings({"ops_decode_preset": "rule_z"})
     rule = ops_decode.decode_rule(resolved)
     assert rule["active"] and rule["decoy_k"] == 4 and rule["pixels"]
-    assert not ops_decode.decode_rule({"ops_decoy_library_k": 0})["active"]
+    assert not ops_decode.decode_rule(ops_decode.resolve_settings(
+        {"ops_decoy_library_k": 0}))["active"]
 
 
 def test_an_explicit_default_valued_key_beats_the_preset_item_1051():
@@ -214,8 +215,8 @@ def test_an_explicit_default_valued_key_beats_the_preset_item_1051():
     unset = ops_decode.resolve_settings(ops_defaults(
         {"ops_decode_preset": "rule_a_s2"}))
     assert unset["ops_pixel_quality"] == 0.1
-    assert ops_decode.decode_rule({"ops_decode_runner_up": "false",
-                                    "ops_decoy_library_k": 0})["active"] is False
+    assert ops_decode.decode_rule(ops_decode.resolve_settings(
+        {"ops_decode_runner_up": "false", "ops_decoy_library_k": 0}))["active"] is False
     with pytest.raises(ValueError, match="ops_decoy_library_k"):
         ops_decode.decode_rule({"ops_decoy_library_k": -1})
     with pytest.raises(ValueError, match="ops_pixel_min_fraction"):
@@ -258,6 +259,8 @@ def _field(owned_ids=(11, 12, 13)):
 def _calls(rule_settings, evidence, guides, decoys=()):
     rule = ops_decode.decode_rule({"ops_ring_owner": False,
                                    "ops_pixel_ownership": "nearest_nucleus",
+                                   "ops_decode_pixel_fallback": False,
+                                   "ops_pixel_quality": 0.2,
                                    **rule_settings})
     matcher, decoy_set = ops_decode.matcher_for(guides, decoys)
     return ops_decode.field_calls(evidence, rule, guides, matcher, decoy_set,

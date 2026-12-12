@@ -130,7 +130,8 @@ def test_the_choice_reads_decoy_counts_only():
     """The tuner is given real and decoy call counts and nothing else: no reference call set."""
     params = set(inspect.signature(D.tune_thresholds).parameters)
     assert params == {"counts", "nuclei", "sites", "axes", "k", "scale", "objective", "fdr_max",
-                      "f_beta", "unreachable", "ci", "tune_fraction", "seed"}
+                      "f_beta", "unreachable", "ci", "tune_fraction", "seed",
+                      "pixel_counts"}
     counts, nuclei, sites = _two_mode_well(raw_gain=0.1, raw_leak=0.0005)
     first = D.tune_thresholds(counts, nuclei, sites, AXES, k=4, scale=1.0, fdr_max=0.5)
     shuffled = np.random.default_rng(5).permutation(len(sites))
@@ -248,7 +249,7 @@ def engine_well(tmp_path_factory, request):
                                       phases=("decode",), library=library)
     runs["plain_raw"] = ops_engine.run_ops(
         {**settings, "ops_decode_preset": "none", "ops_read_mode": "raw",
-         "ops_decoy_library_k": 0},
+         "ops_decoy_library_k": 0, "ops_decoys_declared_off": True},
         phases=("decode",), library=library)
     yield runs, settings, library
 

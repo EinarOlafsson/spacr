@@ -125,3 +125,77 @@ TESTS
   G1b on planted cycle errors.
   tests/test_sbs_genotyping_speed_932.py: the registration report holds the new
   keys; calls unchanged.
+
+--------------------------------------------------------------------------------
+PART A: ONE DEFAULT FOR THE PIXEL FALLBACK; PER-SOURCE DECOY FDR (schema 1169)
+--------------------------------------------------------------------------------
+
+WHAT WAS WRONG
+  - OPS_DEFAULTS and the help said ops_decode_pixel_fallback False and
+    ops_pixel_quality 0.2, but the default preset rule_a_s2 set True and 0.1, so
+    every default run used the fallback at 0.1 and the help was wrong.
+  - The auto tuner judged only the pooled decoy FDR. Funk plate A A1: primary
+    0.046, pixel fallback 1.06 per 100 (n 823,539 / 5,537), pooled 0.053, which
+    passed the 0.1 cap.
+
+DECISION (which default, and why)
+  - The preset's values became the documented defaults: ops_decode_pixel_fallback
+    True, ops_pixel_quality 0.1. This keeps what a default run did (fallback on);
+    the preset still names both keys, at the default values, so it overrides
+    nothing. ops_decode_preset 'none' (the decode before item 873) fills
+    False and 0.2 into the keys the user did not set (ops_decode.NO_RULES), so a
+    decode that asks for no rule stays the decode it was; spacr.ops_decode keeps
+    its "every rule off unless set" contract through the preset, not the raw
+    default. Under the default threshold mode 'auto' the pixel quality is chosen
+    from ops_decode_auto_grid, so 0.1 matters only for manual thresholds. Item
+    1049 had raised the documented value to 0.2 for the fallback's FDR; that
+    concern is now handled by the per-source cap.
+  - Schema row 1169: files stamped before keep False and 0.2 (and the pooled
+    tuner, ops_decode_fdr_per_source False). A file stamped before 985 that
+    names the preset keeps taking the preset's values: fill_preset also counts a
+    key as unset when it holds the default of the file's day
+    (_meta_legacy_preset_defaults, for rows from 1169 on).
+  - The preset still differs from OPS_DEFAULTS on six keys:
+    ops_assign_by_cell_territory, ops_channel_registration,
+    ops_decode_library_calibration, ops_decode_quality_weighted,
+    ops_decode_runner_up, ops_single_read_quality. They are pinned in
+    tests/test_ops_decode_sources_1214.py and left for a decision.
+
+WHAT WAS BUILT
+  - _field_candidates returns pixel_counts beside counts; tune_thresholds takes
+    pixel_counts: at a grid setting where the fallback has calls and its own
+    bound exceeds ops_decode_fdr_max, its calls are left out and the setting is
+    judged and counted on the read calls. The chosen setting's record is
+    pixel_fallback {cap, excluded, fdr_bound_tune, real, decoy, fdr_per_100,
+    calls_excluded}, in the threshold report and decode_fdr_<well>.json.
+  - New setting ops_decode_fdr_per_source (default True; auto mode only).
+  - Gate G5 statistic: spacr.ops_decode.decoy_fdr_by_source(report, fdr_max) ->
+    pooled / primary / pixel_fallback {real, decoy, fdr_per_100, cap,
+    measurable, passes}; every decode_fdr_<well>.json carries it as
+    fdr_by_source.
+  - Manual thresholds do not exclude; G5 reports the source (lane 1 gate).
+
+TEST FIXTURES (tests/test_ops_decode_sources_1214.py, k 4, scale 1, cap 0.1)
+  - 10 fields, reads 1,000 real / 1 decoy each; fallback 10/1 at quality 0.1 and
+    5/1 at 0.4. Pooled tuner: quality 0.1, 10,100 real, FDR 0.0495, passes.
+    Per-source tuner: fallback bound 2.5 (0.1) and 5.0 (0.4) per 100, so it is
+    left out at both; 10,000 real, FDR 0.025; 60 calls excluded (50 real,
+    10 decoy) at the chosen setting.
+  - G5: 10,000 read calls / 4 decoys and 100 fallback calls / 5 decoys: primary
+    0.01, fallback 1.25, pooled 0.022 per 100; pooled passes, fallback fails.
+
+--------------------------------------------------------------------------------
+PART B: DECOYS DECLARED OFF (schema 1170); RING OWNER LEDGER AND HELP
+--------------------------------------------------------------------------------
+
+  - ops_decoy_library_k default is 4 (checked). run_ops refuses a decode with k 0
+    (DecoysOffError, naming ops_decoy_library_k, ops_decoys_declared_off and the
+    consequence: FDR not measurable, gate G5 fails under enforce) unless the new
+    setting ops_decoys_declared_off is True.
+  - Schema row 1170 gives files stamped before True, so a file stamped before
+    996 (k 0 from row 996) still decodes.
+  - Ring owner: no code revert. features/feature_list/1152_ring_owner_default_off.txt
+    added with the figure D25 numbers (paper repo development/figure_D25/);
+    "won on every error measure" holds for silver k0 and the split-read error of
+    the gained cells, not for the decoy FDR (tied); S13 (6 wells) pending on
+    Home. The ops_ring_owner help states the numbers (under 600 characters).
