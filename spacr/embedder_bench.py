@@ -53,6 +53,8 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .tabular import write_table
+
 LOG = logging.getLogger("spacr.embedder_bench")
 
 __all__ = [
@@ -468,12 +470,12 @@ def _reference_tables(out: Path, genes: Sequence[str], references: Sequence[str]
         kept = sorted((a, b) for a, b in found if a in have and b in have and a != b)
         records[name]["pairs_in_subset"] = len(kept)
         path = f"pairs_{index}.parquet"
-        pd.DataFrame(kept, columns=["gene_a", "gene_b"]).to_parquet(out / path, index=False)
+        write_table(pd.DataFrame(kept, columns=["gene_a", "gene_b"]), out / path, canonicalise=False)
         files[name] = path
     if groups is None and reference_dir is not None and "CORUM" in references and "CORUM" not in given:
         groups = ops_reference.reference_groups("CORUM", reference_dir)
     rows = [(str(g), str(m)) for g, members in (groups or {}).items() for m in members if str(m) in have]
-    pd.DataFrame(rows, columns=["group", "gene"]).to_parquet(out / "groups.parquet", index=False)
+    write_table(pd.DataFrame(rows, columns=["group", "gene"]), out / "groups.parquet", canonicalise=False)
     return records, files
 
 
@@ -601,7 +603,7 @@ def build_eval_cache(projects: Any, subset_spec: Any, out_dir: Any, *,
         cells = pd.concat([subset[["plate", "well", "site", "label", "gene", "sgRNA", "held_out",
                                    "is_control", "source"]].reset_index(drop=True), geometry], axis=1)
         cells.insert(0, "cache_row", np.arange(len(cells), dtype=np.int64))
-        cells.to_parquet(tmp / "cells.parquet", index=False)
+        write_table(cells, tmp / "cells.parquet", canonicalise=False)
         records, pair_files = _reference_tables(tmp, genes, list(references), reference_dir, pairs, groups)
         say("embedder bench: profiling S")
         s_profiles, info = _profile_arm(
@@ -610,7 +612,7 @@ def build_eval_cache(projects: Any, subset_spec: Any, out_dir: Any, *,
             scratch_dir=str(tmp / "scratch"), pca_components=pca_components,
             cells=cells[list(_KEYS)], report=None)
         shutil.rmtree(tmp / "scratch", ignore_errors=True)
-        s_profiles.to_parquet(tmp / "s_profiles.parquet", index=False)
+        write_table(s_profiles, tmp / "s_profiles.parquet", canonicalise=False)
         files = sorted(str(p.relative_to(tmp)) for p in tmp.rglob("*") if _hashed(p.relative_to(tmp)))
         manifest = {
             "cache_id": cache_id, "version": CACHE_VERSION, "identity": identity,
@@ -949,7 +951,7 @@ def _probe(features: Mapping[str, np.ndarray], cells, *, folds: int, k: int, see
     from sklearn.metrics import balanced_accuracy_score
     from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold
     from sklearn.neighbors import KNeighborsClassifier
-    from sklearn.preprocessing import StandardScaler
+    from .ops_tvn import _column_mean_sd
 
     chosen = (cells.held_out & ~cells.is_control).to_numpy()
     genes = cells.gene.to_numpy()[chosen]
@@ -973,8 +975,8 @@ def _probe(features: Mapping[str, np.ndarray], cells, *, folds: int, k: int, see
         x = np.asarray(matrix, np.float64)[chosen]
         knn, linear = [], []
         for train, test in split:
-            scaler = StandardScaler().fit(x[train])
-            a, b = scaler.transform(x[train]), scaler.transform(x[test])
+            mean, sd = _column_mean_sd(x[train], zero_sd="exact")
+            a, b = (x[train] - mean) / sd, (x[test] - mean) / sd
             neighbours = KNeighborsClassifier(n_neighbors=min(int(k), len(train)), metric="cosine")
             knn.append(balanced_accuracy_score(genes[test], neighbours.fit(a, genes[train]).predict(b)))
             model = logistic_regression(C=1.0, max_iter=300)
@@ -991,7 +993,7 @@ def _write_embedding(path: Path, keys, values: np.ndarray) -> Path:
     frame = keys.reset_index(drop=True).copy()
     frame = pd.concat([frame, pd.DataFrame(values.astype(np.float32),
                                            columns=[f"emb_{j:04d}" for j in range(values.shape[1])])], axis=1)
-    frame.to_parquet(path, index=False)
+    write_table(frame, path, canonicalise=False)
     return path
 
 
@@ -1184,8 +1186,8 @@ def _append(path: Path, row: Mapping[str, Any]) -> None:
     if path.is_file():
         frame = pd.concat([pd.read_parquet(path), frame], ignore_index=True)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    frame.to_parquet(tmp, index=False)
+    tmp = path.with_name(f".{os.getpid()}.{path.name}")
+    write_table(frame, tmp, canonicalise=False)
     os.replace(tmp, path)
 
 
