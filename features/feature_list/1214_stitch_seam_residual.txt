@@ -1,0 +1,38 @@
+================================================================================
+1214 G2A: SEQUENCING STITCH SEAM BIAS AND THE MEASURED SEAM RESIDUAL
+================================================================================
+
+Lifecycle: built, not landed
+Status:    built on branch ws-1214-stitch; not pushed.
+Requested: 2026-12-11 (audit of Funk plate A, 80 seams)
+Owner:     WS "spacr work"
+
+WHAT WAS WRONG
+  - Audit: measured seam residual median 0.81-0.86 px, mean +0.80 px along the
+    tile axis (sd 0.16-0.18), about 0 across it; the stitch log said 0.20 px.
+  - The solve (ops_solve.solve_placements) fits one free translation per tile and
+    has no pitch or scale term. The bias is in its input: ops_register.
+    _register_strips gave each pair the whole-pixel peak of a whitened phase
+    correlation of the two edge strips. On four Funk A1 seams it read 1267 px
+    where the overlapping pixels agree at 1267.8-1268.4 px.
+  - The logged residual is the fit residual: each edge against the solve made
+    from those edges. A bias shared by every edge does not show in it.
+
+WHAT WAS BUILT (schema row 1172)
+  - ops_register.overlap_shift measures each pair on its overlap to a fraction of
+    a pixel; ops_stitch_subpixel (default True) solves on it. Files stamped before
+    1172 keep the whole-pixel shift.
+  - StitchedWell.seam_statistic: median, p95 and signed mean and sd along and
+    across the tile axis, in the stitch log and in ops_report.json
+    (measured_seam_residual) beside the fit residual.
+  - Funk A1 example tiles, 4 seams: median 1.12 px before, 0.05 px after.
+
+LIMITS
+  - With ops_stitch_subpixel True the solve and the statistic use the same overlap
+    measurement, so the statistic then equals the fit residual and is not an
+    independent check. A separate cross-correlation (scikit-image) read
+    -0.06 to +0.03 px along the axis on the four example seams.
+  - Not measured on a whole well or on plate B.
+  - With ops_tile_origin 'paste' (default) tile origins are still rounded to
+    whole pixels when points move between tile and well.
+  - Tests: tests/test_stitch_seam_residual_1214.py.

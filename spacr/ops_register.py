@@ -63,6 +63,7 @@ LOG = logging.getLogger(__name__)
 __all__ = [
     "Registration",
     "available_backends",
+    "overlap_shift",
     "phase_correlate",
     "register_edge",
     "register_pairs",
@@ -115,6 +116,16 @@ SKEW_PX: int = 24
 #: 40 % measured worse than the whole tile it was meant to improve on.
 STRIP_FRACTION: float = 0.30
 
+#: How far, in whole pixels on each axis, :func:`overlap_shift` may move a
+#: strip shift (item 1214). On well A1 of Funk et al. 2022 the overlap
+#: measurement and the strip phase correlation of one seam differed by 0.7
+#: to 1.4 px along the tile axis.
+OVERLAP_SEARCH_PX: int = 2
+
+#: The smallest overlap, in pixels on either axis, :func:`overlap_shift`
+#: measures.
+_OVERLAP_MIN_PX = 16
+
 #: The backends, best first. A name here is a claim that the module can be
 #: imported AND that it has a working device, which is why each is behind
 #: its own probe.
@@ -134,6 +145,11 @@ class Registration:
         threshold that is not at the origin.
     :ivar backend: which array module answered, so a run can say what it
         ran on rather than leaving it to be inferred.
+    :ivar overlap_dy: the rows from the first tile to the second that the
+        cross-correlation of the two tiles' overlap measures, to a fraction
+        of a pixel (:func:`overlap_shift`, item 1214); None when it was not
+        measured. With ``refine`` it is also ``dy``.
+    :ivar overlap_dx: the same across columns.
     """
 
     dy: int
@@ -141,6 +157,8 @@ class Registration:
     peak_ratio: float
     accepted: bool
     backend: str
+    overlap_dy: Optional[float] = None
+    overlap_dx: Optional[float] = None
 
     @property
     def shift(self) -> Tuple[int, int]:
@@ -554,6 +572,8 @@ def _register_strips(strip_first: np.ndarray, strip_second: np.ndarray,
                      expected_overlap: Optional[int] = None,
                      tolerance: Optional[int] = None,
                      skew: Optional[int] = SKEW_PX,
+                     refine: bool = False,
+                     measure: bool = False,
                      **kwargs) -> Registration:
     """:func:`register_edge` on strips already cut from the two tiles.
 
@@ -571,6 +591,10 @@ def _register_strips(strip_first: np.ndarray, strip_second: np.ndarray,
     :param expected_overlap: as :func:`register_edge`.
     :param tolerance: as :func:`register_edge`.
     :param skew: as :func:`register_edge`.
+    :param refine: replace the integer shift of an accepted pair by the
+        overlap measurement of :func:`overlap_shift` (item 1214).
+    :param measure: record the overlap measurement of an accepted pair in
+        ``overlap_dy`` and ``overlap_dx`` without changing the shift.
     :param kwargs: passed to :func:`phase_correlate`.
     :returns: the registration in tile coordinates.
     """
@@ -586,17 +610,148 @@ def _register_strips(strip_first: np.ndarray, strip_second: np.ndarray,
                                tolerance=limits, **kwargs)
 
     lead = extent - band
-    if down:
-        moved = Registration(dy=measured.dy + lead, dx=measured.dx,
-                             peak_ratio=measured.peak_ratio,
-                             accepted=measured.accepted,
-                             backend=measured.backend)
-    else:
-        moved = Registration(dy=measured.dy, dx=measured.dx + lead,
-                             peak_ratio=measured.peak_ratio,
-                             accepted=measured.accepted,
-                             backend=measured.backend)
-    return moved
+    lead_y, lead_x = (lead, 0) if down else (0, lead)
+    found = None
+    if (refine or measure) and measured.accepted:
+        found = overlap_shift(strip_first, strip_second,
+                              (measured.dy, measured.dx))
+    dy, dx = measured.dy + lead_y, measured.dx + lead_x
+    overlap_dy = overlap_dx = None
+    if found is not None:
+        overlap_dy, overlap_dx = found[0] + lead_y, found[1] + lead_x
+        if refine:
+            dy, dx = overlap_dy, overlap_dx
+    return Registration(dy=dy, dx=dx, peak_ratio=measured.peak_ratio,
+                        accepted=measured.accepted, backend=measured.backend,
+                        overlap_dy=overlap_dy, overlap_dx=overlap_dx)
+
+
+def _strip_overlap(shape: Tuple[int, int], dy: int, dx: int):
+    """The overlapping rectangles of two same-shaped strips offset by a shift.
+
+    :param shape: the strips' ``(rows, columns)``.
+    :param dy: rows from the first strip's origin to the second's.
+    :param dx: the same across columns.
+    :returns: ``((y0, y1, x0, x1) in the first, (y0, y1, x0, x1) in the
+        second)``, or None when they do not overlap.
+    """
+    height, width = shape
+    y0, y1 = max(0, dy), min(height, height + dy)
+    x0, x1 = max(0, dx), min(width, width + dx)
+    if y1 <= y0 or x1 <= x0:
+        return None
+    return (y0, y1, x0, x1), (y0 - dy, y1 - dy, x0 - dx, x1 - dx)
+
+
+def _parabola_vertex(below: float, at: float, above: float) -> float:
+    """Where a parabola through three equally spaced values peaks.
+
+    :param below: the value one pixel before the peak.
+    :param at: the value at the peak.
+    :param above: the value one pixel after it.
+    :returns: the vertex's offset from the middle sample, in ``[-0.5, 0.5]``;
+        0.0 when the three values are not a peak.
+    """
+    curve = below - 2.0 * at + above
+    if curve >= 0:
+        return 0.0
+    return float(min(0.5, max(-0.5, 0.5 * (below - above) / curve)))
+
+
+def _overlap_correction(first: np.ndarray, second: np.ndarray,
+                        search: int) -> Optional[Tuple[float, float]]:
+    """How far ``second`` sits from ``first``, two crops of one overlap.
+
+    The Pearson correlation of the first crop's interior, inset by
+    ``search`` pixels on every side, against the same rectangle of the
+    second crop moved by every whole shift of up to ``search`` pixels on
+    each axis; every shift compares the same number of pixels. The best
+    whole shift is refined on each axis by the vertex of the parabola
+    through it and its two neighbours.
+
+    :param first: the overlap cut from the first strip.
+    :param second: the same rectangle cut from the second strip.
+    :param search: the largest whole-pixel correction on each axis.
+    :returns: ``(dy, dx)`` to add to the shift the crops were cut at, or
+        None for a crop with no contrast.
+    """
+    reach = int(search)
+    height, width = first.shape
+    inner = np.asarray(first[reach:height - reach, reach:width - reach],
+                       dtype=np.float64)
+    inner = inner - inner.mean()
+    norm = float(np.sqrt(np.einsum("ij,ij->", inner, inner)))
+    if norm <= 0:
+        return None
+    second = np.asarray(second, dtype=np.float64)
+    rows, cols = inner.shape
+    scores = np.zeros((2 * reach + 1, 2 * reach + 1), dtype=np.float64)
+    for i, dy in enumerate(range(-reach, reach + 1)):
+        for j, dx in enumerate(range(-reach, reach + 1)):
+            moved = second[reach - dy:reach - dy + rows,
+                           reach - dx:reach - dx + cols]
+            moved = moved - moved.mean()
+            spread = float(np.sqrt(np.einsum("ij,ij->", moved, moved)))
+            if spread > 0:
+                scores[i, j] = float(np.einsum("ij,ij->", inner, moved)) / (
+                    norm * spread)
+    if not np.any(scores):
+        return None
+    best_y, best_x = np.unravel_index(int(np.argmax(scores)), scores.shape)
+    fine_y = fine_x = 0.0
+    if 0 < best_y < 2 * reach:
+        fine_y = _parabola_vertex(*scores[best_y - 1:best_y + 2, best_x])
+    if 0 < best_x < 2 * reach:
+        fine_x = _parabola_vertex(*scores[best_y, best_x - 1:best_x + 2])
+    return (float(best_y - reach + fine_y), float(best_x - reach + fine_x))
+
+
+def overlap_shift(strip_first: np.ndarray, strip_second: np.ndarray,
+                  shift: Tuple[int, int], *,
+                  search: int = OVERLAP_SEARCH_PX
+                  ) -> Optional[Tuple[float, float]]:
+    """Measure a strip shift on the strips' overlap, to a fraction of a pixel.
+
+    Item 1214. The strip phase correlation of :func:`register_edge` whitens
+    the spectrum, reads a whole-pixel peak, and correlates the overlap
+    together with the part of each strip that does not overlap. On well A1
+    of Funk et al. 2022 its shift along the tile axis was 0.7 to 1.4 px
+    shorter than the shift at which the overlapping pixels agree. This
+    measurement cuts the overlap the integer shift predicts from both strips
+    and finds the whole shift of up to ``search`` pixels with the highest
+    Pearson correlation of the two crops, refined to a fraction of a pixel
+    (:func:`_overlap_correction`). When the correction is more than half a
+    pixel on an axis, the overlap is cut again at the nearest whole shift
+    and measured once more, so the final crop is within half a pixel of
+    the answer.
+
+    :param strip_first: the first tile's strip, 2-D.
+    :param strip_second: the second tile's strip, the same shape.
+    :param shift: the integer strip shift, already unwrapped: rows and
+        columns from the first strip's origin to the second's.
+    :param search: the largest whole-pixel correction on each axis.
+    :returns: the refined strip shift ``(dy, dx)``, or None when the
+        overlap is under 16 px on an axis or has no contrast.
+    """
+    at = (int(shift[0]), int(shift[1]))
+    found = None
+    for _attempt in range(2):
+        windows = _strip_overlap(strip_first.shape, at[0], at[1])
+        if windows is None:
+            return found
+        (ay0, ay1, ax0, ax1), (by0, by1, bx0, bx1) = windows
+        if min(ay1 - ay0, ax1 - ax0) < _OVERLAP_MIN_PX:
+            return found
+        correction = _overlap_correction(strip_first[ay0:ay1, ax0:ax1],
+                                         strip_second[by0:by1, bx0:bx1],
+                                         search)
+        if correction is None:
+            return found
+        found = (at[0] + correction[0], at[1] + correction[1])
+        if max(abs(correction[0]), abs(correction[1])) <= 0.5:
+            return found
+        at = (int(round(found[0])), int(round(found[1])))
+    return found
 
 
 def register_pairs(tiles, pairs: Sequence[Tuple[int, int, str]], *,

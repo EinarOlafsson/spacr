@@ -1202,7 +1202,8 @@ def _stitch(db: str, plate: str, well: str, cycle_files, reference: int,
     :param reference: the cycle carrying the nuclear stain.
     :param settings: read for ``ops_raster_overlap``,
         ``ops_registration_precision``, ``ops_stitch_read_threads``,
-        ``ops_stitch_edge_workers``, ``ops_placement_seed``,
+        ``ops_stitch_edge_workers``, ``ops_stitch_subpixel`` (item 1214),
+        ``ops_placement_seed``,
         ``ops_placement_seed_export`` and ``ops_sites`` (item 951, see
         :func:`_stitch_sites`).
     :param gpu: let the registration use the card.
@@ -1256,7 +1257,8 @@ def _stitch(db: str, plate: str, well: str, cycle_files, reference: int,
         ordered = [first] + [site for site in sites if site != first]
         result = stitch_well(read, layout, overlap=overlap,
                              tolerance=_STITCH_TOLERANCE, gpu=gpu, sites=ordered,
-                             edge_workers=workers, precision=precision)
+                             edge_workers=workers, precision=precision,
+                             subpixel=_stitch_subpixel(settings))
     finally:
         if reader is not None:
             reader.close()
@@ -1272,12 +1274,10 @@ def _stitch(db: str, plate: str, well: str, cycle_files, reference: int,
         "tile_height": height, "tile_width": width,
     } for site in placed])
     _replace_well_rows(db, "ops_geometry", frame, plate, well)
-    residuals = result.residuals
     report = {
         "sites": len(sites), "placed": len(placed),
         "edges_proposed": result.proposed, "edges_accepted": result.accepted,
-        "residual_median_px": float(np.median(residuals)) if residuals.size else None,
-        "residual_max_px": float(residuals.max()) if residuals.size else None,
+        **_stitch_residuals(result, settings),
         "canvas": list(result.canvas), "expected_canvas": list(result.expected_canvas),
         "canvas_agrees": bool(result.canvas_agrees()), "raster_overlap": overlap,
         "unreadable": unreadable, "seconds": round(time.perf_counter() - started, 1),
@@ -1382,7 +1382,8 @@ def _stitch_sites(db: str, plate: str, well: str, cycle_files, reference: int,
     :param well: the well name.
     :param cycle_files: ``cycle -> site -> channel -> path``.
     :param reference: the reference cycle.
-    :param settings: read for ``ops_sites``, ``ops_stitch_edge_workers``.
+    :param settings: read for ``ops_sites``, ``ops_stitch_edge_workers``,
+        ``ops_stitch_subpixel``.
     :param gpu: let the registration use the card.
     :param sources: ``site -> (path, plane)`` of the nuclear planes.
     :param sites: the listed sites with a nuclear plane.
@@ -1422,7 +1423,8 @@ def _stitch_sites(db: str, plate: str, well: str, cycle_files, reference: int,
                                          "ops_stitch_edge_workers", 1)))
     result = stitch_well(read, layout, overlap=overlap,
                          tolerance=_STITCH_TOLERANCE, gpu=gpu, sites=placed,
-                         edge_workers=workers, precision=precision)
+                         edge_workers=workers, precision=precision,
+                         subpixel=_stitch_subpixel(settings))
     shape = result.tile_shape
     rows: Dict[int, Tuple[float, float]] = {}
     origin_of: Dict[str, str] = {}
@@ -1443,23 +1445,73 @@ def _stitch_sites(db: str, plate: str, well: str, cycle_files, reference: int,
         "tile_height": shape[0], "tile_width": shape[1],
     } for site in sorted(rows)])
     _replace_well_rows(db, "ops_geometry", frame, plate, well)
-    residuals = result.residuals
     report = {
         "placement": "ops_sites", "ops_sites": sorted(_ops_sites(settings)),
         "sites": len(sites), "placed": len(rows),
         "layout_sites": layout.site_count, "groups": len(groups),
         "placement_sources": origin_of,
         "edges_proposed": result.proposed, "edges_accepted": result.accepted,
-        "residual_median_px": float(np.median(residuals)) if residuals.size else None,
-        "residual_max_px": float(residuals.max()) if residuals.size else None,
+        **_stitch_residuals(result, settings),
         "canvas": list(_compose_canvas(rows, shape)), "raster_overlap": overlap,
         "unreadable": unreadable, "seconds": round(time.perf_counter() - started, 1),
         "registration_precision": precision, "edge_workers": workers,
     }
     _say(f"{well} stitch: {len(rows)} of the {len(sites)} listed tiles placed "
          f"on the {layout.site_count}-site layout, {len(groups)} group(s), "
-         f"{result.accepted} of {result.proposed} edges, {report['seconds']} s")
+         f"{result.accepted} of {result.proposed} edges, "
+         f"{_seam_residual_text(report)}, {report['seconds']} s")
     return report
+
+
+def _stitch_subpixel(settings: Mapping[str, Any]) -> bool:
+    """``ops_stitch_subpixel``: solve on the overlap measured to a fraction of a pixel (item 1214).
+
+    :param settings: the run settings.
+    :returns: True for the overlap measurement, False for the whole-pixel
+        phase correlation of settings stamped before item 1214.
+    """
+    return bool(ops_setting(settings, "ops_stitch_subpixel"))
+
+
+def _stitch_residuals(result, settings: Mapping[str, Any]) -> Dict[str, Any]:
+    """The stitch report's fit and measured seam residuals (item 1214).
+
+    The fit residual (``fit_residual_median_px``, ``fit_residual_max_px``,
+    also under their names before item 1214, ``residual_median_px`` and
+    ``residual_max_px``) is each accepted edge's shift against the
+    placement solved from those shifts. The measured seam residual
+    (``measured_seam_residual``, :meth:`spacr.ops_stitch.StitchedWell.seam_statistic`)
+    is each seam's overlap measurement against the placement, with its
+    signed mean along and across the tile axis.
+
+    :param result: the :class:`spacr.ops_stitch.StitchedWell`.
+    :param settings: read for ``ops_stitch_subpixel``.
+    :returns: the report entries.
+    """
+    residuals = result.residuals
+    median = float(np.median(residuals)) if residuals.size else None
+    worst = float(residuals.max()) if residuals.size else None
+    return {"residual_median_px": median, "residual_max_px": worst,
+            "fit_residual_median_px": median, "fit_residual_max_px": worst,
+            "measured_seam_residual": result.seam_statistic(),
+            "stitch_subpixel": _stitch_subpixel(settings)}
+
+
+def _seam_residual_text(report: Mapping[str, Any]) -> str:
+    """The stitch log's measured seam residual beside the fit residual (item 1214).
+
+    :param report: a stitch report with :func:`_stitch_residuals` entries.
+    :returns: one clause for the log line.
+    """
+    seams = report.get("measured_seam_residual") or {}
+    fit = report.get("fit_residual_median_px")
+    fit_text = "n/a" if fit is None else f"{fit:.2f} px"
+    if not seams.get("seams"):
+        return f"fit residual median {fit_text}, measured seam residual n/a"
+    return (f"fit residual median {fit_text}, measured seam residual median "
+            f"{seams['median_px']:.2f} px p95 {seams['p95_px']:.2f} px along "
+            f"mean {seams['along_mean_px']:+.2f} px across mean "
+            f"{seams['across_mean_px']:+.2f} px over {seams['seams']} seams")
 
 
 #: How many threads read the nuclear tiles of a well for the stitch

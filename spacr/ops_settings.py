@@ -45,6 +45,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_tile_origin": "paste",
     "ops_stitch_read_threads": 4,
     "ops_stitch_edge_workers": 1,
+    "ops_stitch_subpixel": True,
     "ops_placement_seed": None,
     "ops_placement_seed_mode": "subset",
     "ops_placement_seed_export": True,
@@ -808,6 +809,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_tile_origin": str,
     "ops_stitch_read_threads": int,
     "ops_stitch_edge_workers": int,
+    "ops_stitch_subpixel": bool,
     "ops_placement_seed": (str, type(None)),
     "ops_placement_seed_mode": str,
     "ops_placement_seed_export": bool,
@@ -1559,7 +1561,8 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     ],
     "Stitching": [
         "ops_raster_overlap", "ops_compose_blend", "ops_tile_origin",
-        "ops_stitch_read_threads", "ops_stitch_edge_workers", "ops_sites",
+        "ops_stitch_read_threads", "ops_stitch_edge_workers",
+        "ops_stitch_subpixel", "ops_sites",
     ],
     "Placement seeds": [
         "ops_placement_seed", "ops_placement_seed_mode",
@@ -2298,6 +2301,15 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "third of the time at the same total CPU time. Workers start ten "
         "seconds apart, so this helps only wells whose placement takes "
         "longer than that. Default 1.",
+    "ops_stitch_subpixel":
+        "(bool) - Place the sequencing tiles from each tile pair's overlap, "
+        "measured to a fraction of a pixel. The shift with the highest "
+        "correlation of the overlapping pixels, within 2 px of the "
+        "whole-pixel phase correlation, goes into the solve. On four seams "
+        "of Funk et al. 2022 well A1 the measured seam residual fell from a "
+        "median of 1.12 px to 0.05 px. False uses the whole-pixel shift, as "
+        "settings files stamped before schema 1172 do. Default True. "
+        "Item 1214.",
     "ops_placement_seed":
         "(str or None) - A placement file from an earlier full run: "
         "<plate>_<well>.ops_placement.json, a folder holding it, or that "

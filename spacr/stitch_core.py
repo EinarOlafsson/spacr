@@ -50,7 +50,8 @@ from .ops_compose import ComposeError, Window, compose_window, overlap_gain, win
 from .ops_cycles import FFT_BACKENDS, FFT_PRECISIONS
 from .ops_cycles import _FFTEngine as FFTEngine
 from .ops_register import (MIN_PEAK_RATIO, SKEW_PX, STRIP_FRACTION, Registration,
-                           _edge_band, _read_peak, _register_strips, available_backends,
+                           _edge_band, _read_peak, _register_strips, _strip_overlap,
+                           available_backends,
                            phase_correlate, register_edge, register_pairs, unwrap)
 from .ops_solve import solve_placements
 from .ops_stitch import StitchedWell, stitch_well
@@ -174,23 +175,6 @@ def _ncc(a: np.ndarray, b: np.ndarray) -> float:
     if denom <= 1e-12:
         return 0.0
     return float(af @ bf) / denom
-
-
-def _strip_overlap(shape: Tuple[int, int], dy: int, dx: int):
-    """The overlapping rectangles of two same-shaped strips offset by a shift.
-
-    :param shape: the strips' ``(rows, columns)``.
-    :param dy: rows from the first strip's origin to the second's.
-    :param dx: the same across columns.
-    :returns: ``((y0, y1, x0, x1) in the first, (y0, y1, x0, x1) in the
-        second)``, or None when they do not overlap.
-    """
-    height, width = shape
-    y0, y1 = max(0, dy), min(height, height + dy)
-    x0, x1 = max(0, dx), min(width, width + dx)
-    if y1 <= y0 or x1 <= x0:
-        return None
-    return (y0, y1, x0, x1), (y0 - dy, y1 - dy, x0 - dx, x1 - dx)
 
 
 def _subpixel(strip_first: np.ndarray, strip_second: np.ndarray,

@@ -63,6 +63,8 @@ class StitchedWell:
     :ivar layout: the well model the pairs came from.
     :ivar overlap: the overlap in pixels the run was told to expect, or
         None when it was not told.
+    :ivar edge_axes: ``(a, b) -> 'vertical' | 'horizontal'``, the tile axis
+        each pair is separated along (item 1214).
     """
 
     placements: Dict[int, Tuple[float, float]]
@@ -70,6 +72,7 @@ class StitchedWell:
     tile_shape: Tuple[int, int]
     layout: WellLayout
     overlap: Optional[int] = None
+    edge_axes: Dict[Tuple[int, int], str] = field(default_factory=dict)
     _residuals: Optional[np.ndarray] = field(default=None, repr=False)
 
     @property
@@ -127,6 +130,68 @@ class StitchedWell:
         return np.asarray(found, dtype=float)
 
     @property
+    def seam_residuals(self) -> np.ndarray:
+        """Each seam's measured offset from the placement, along and across.
+
+        Item 1214. :attr:`residuals` compares each edge's shift with the
+        solve that was fitted to those shifts, so a bias shared by every
+        edge of an axis is invisible to it. This compares the placement with
+        the shift at which the two tiles' overlapping pixels agree
+        (``overlap_dy`` and ``overlap_dx`` of the registration,
+        :func:`spacr.ops_register.overlap_shift`), a measurement the strip
+        phase correlation does not use. Only accepted pairs whose two tiles
+        were placed and whose overlap was measured contribute.
+
+        :returns: ``(n, 2)`` pixels, measured minus placed: column 0 along
+            the pair's tile axis (rows for ``'vertical'``, columns for
+            ``'horizontal'``), column 1 across it.
+        """
+        found = []
+        for (a, b), one in self.edges.items():
+            if not getattr(one, "accepted", True):
+                continue
+            if a not in self.placements or b not in self.placements:
+                continue
+            seen_y = getattr(one, "overlap_dy", None)
+            seen_x = getattr(one, "overlap_dx", None)
+            if seen_y is None or seen_x is None:
+                continue
+            ay, ax = self.placements[a]
+            by, bx = self.placements[b]
+            off_y = float(seen_y) - (by - ay)
+            off_x = float(seen_x) - (bx - ax)
+            if self.edge_axes.get((a, b)) == "vertical":
+                found.append((off_y, off_x))
+            else:
+                found.append((off_x, off_y))
+        return np.asarray(found, dtype=float).reshape(-1, 2)
+
+    def seam_statistic(self) -> Dict[str, Optional[float]]:
+        """The measured seam residual of the well, summarised (item 1214).
+
+        :returns: ``seams`` (how many were measured), ``median_px`` and
+            ``p95_px`` of the distance between measured and placed offset,
+            and the signed ``along_mean_px``, ``along_sd_px``,
+            ``across_mean_px`` and ``across_sd_px`` of
+            :attr:`seam_residuals`. The values are None when no seam was
+            measured.
+        """
+        seams = self.seam_residuals
+        out: Dict[str, Optional[float]] = {"seams": int(seams.shape[0])}
+        keys = ("median_px", "p95_px", "along_mean_px", "along_sd_px",
+                "across_mean_px", "across_sd_px")
+        if not seams.shape[0]:
+            out.update({key: None for key in keys})
+            return out
+        distance = np.hypot(seams[:, 0], seams[:, 1])
+        values = (np.median(distance), np.percentile(distance, 95),
+                  seams[:, 0].mean(), seams[:, 0].std(),
+                  seams[:, 1].mean(), seams[:, 1].std())
+        out.update({key: round(float(value), 3)
+                    for key, value in zip(keys, values)})
+        return out
+
+    @property
     def canvas(self) -> Tuple[int, int]:
         """``(height, width)`` the placed tiles span, in pixels."""
         if not self.placements:
@@ -155,18 +220,32 @@ class StitchedWell:
                 int(max(0, columns - 1) * pitch_x + width))
 
     def summary(self) -> str:
-        """Return the placed count, residual and canvas on one line."""
+        """Return the placed count, both residuals and canvas on one line.
+
+        The fit residual is :attr:`residuals`; the measured seam residual is
+        :meth:`seam_statistic` (item 1214).
+        """
         residuals = self.residuals
         if residuals.size:
             middle = float(np.median(residuals))
             worst = float(residuals.max())
-            residual = f"residual median {middle:.2f} px  max {worst:.2f} px"
+            residual = (f"fit residual median {middle:.2f} px  "
+                        f"max {worst:.2f} px")
         else:
-            residual = "residual n/a (no accepted edge placed both tiles)"
+            residual = "fit residual n/a (no accepted edge placed both tiles)"
+        seams = self.seam_statistic()
+        if seams["seams"]:
+            measured = (f"measured seam residual median {seams['median_px']:.2f} px  "
+                        f"p95 {seams['p95_px']:.2f} px  along mean "
+                        f"{seams['along_mean_px']:+.2f} px  across mean "
+                        f"{seams['across_mean_px']:+.2f} px")
+        else:
+            measured = "measured seam residual n/a (no seam measured)"
         canvas = self.canvas
         expected = self.expected_canvas
         return (f"{self.placed} of {self.layout.site_count} placed  "
                 f"{self.accepted}/{self.proposed} edges  {residual}  "
+                f"{measured}  "
                 f"canvas {canvas[0]:,} x {canvas[1]:,} "
                 f"(layout says {expected[0]:,} x {expected[1]:,})")
 
@@ -194,6 +273,8 @@ def stitch_well(tiles, layout: Optional[WellLayout] = None, *,
                 gpu: bool = True,
                 sites: Optional[Sequence[int]] = None,
                 edge_workers: int = 1,
+                subpixel: bool = False,
+                measure_seams: bool = True,
                 **kwargs) -> StitchedWell:
     """Register a well's tiles against each other and solve their positions.
 
@@ -227,6 +308,14 @@ def stitch_well(tiles, layout: Optional[WellLayout] = None, *,
         CPU time. Workers start ten seconds apart, as every spaCR process
         pool does, so the gain shows only on wells that take longer than
         that.
+    :param subpixel: solve on each accepted pair's overlap measurement
+        (:func:`spacr.ops_register.overlap_shift`, a fraction of a pixel)
+        instead of the strip phase correlation's whole-pixel shift (item
+        1214, ``ops_stitch_subpixel``). False, the default, is the solve
+        before item 1214.
+    :param measure_seams: measure each accepted pair's overlap even when
+        ``subpixel`` is False, so :meth:`StitchedWell.seam_statistic` can
+        report the measured seam residual. It does not change a placement.
     :param kwargs: passed to :func:`spacr.ops_register.register_edge`.
     :returns: the stitch, its edges and its residuals.
     :raises ValueError: when the well holds no tiles at all, which is a
@@ -256,6 +345,8 @@ def stitch_well(tiles, layout: Optional[WellLayout] = None, *,
     edges: Dict[Tuple[int, int], object] = {}
     jobs = [(a, b, axis) for a, b, axis in layout.pairs()
             if a in known and b in known]
+    kwargs = dict(kwargs, refine=bool(subpixel),
+                  measure=bool(measure_seams or subpixel))
     if int(edge_workers or 1) > 1 and len(jobs) > 1:
         options = dict(kwargs, expected_overlap=overlap, tolerance=tolerance,
                        gpu=False, **({} if skew is None else {"skew": skew}))
@@ -278,7 +369,9 @@ def stitch_well(tiles, layout: Optional[WellLayout] = None, *,
     placements = solve_placements(accepted, every_site)
     return StitchedWell(placements=placements, edges=edges,
                         tile_shape=tile_shape, layout=layout,
-                        overlap=overlap)
+                        overlap=overlap,
+                        edge_axes={(a, b): axis for a, b, axis in layout.pairs()
+                                   if a in known and b in known})
 
 
 def _failed_edge():

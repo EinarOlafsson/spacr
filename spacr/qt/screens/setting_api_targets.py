@@ -1370,6 +1370,7 @@ SETTING_API_TARGETS = {
     'ops_spot_overrule_share': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_stitch_edge_workers': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_stitch_read_threads': ('spacr.ops_settings', 'ops_defaults', True),
+    'ops_stitch_subpixel': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_storage': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_store_field_cache': ('spacr.ops_decode', 'decode_rule', True),
     'ops_store_raw_masks': ('spacr.ops_settings', 'ops_defaults', True),
