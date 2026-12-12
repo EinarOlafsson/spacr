@@ -3562,7 +3562,7 @@ Read by ``_intensity_measurements``, ``get_measure_crop_settings``.
 calculate_diameters
 -------------------
 
-(bool) - When True, the cell, nucleus and pathogen diameters are calculated from magnification: a blank diameter is its magnification default (2\*magnification+80 px for cells, 0.75\*magnification+45 px for nuclei, magnification px for pathogens), greyed in Per-object settings, and follows every magnification change. An entered diameter, or auto, is pinned (bold) and kept. Clear its cell to return it to the magnification default; turning this setting off and on again recalculates all three. When False, magnification changes no longer touch any diameter. Default True.
+(bool) - When True, the cell, nucleus and pathogen diameters are calculated from magnification: a blank diameter is its magnification default (2\*magnification+80 px for cells, 0.75\*magnification+45 px for nuclei, magnification px for pathogens), greyed in Per-object settings, and follows every magnification change. An entered diameter, or auto, is pinned (bold) and kept; to return it to the magnification default, clear its cell. Turning this setting off and on again recalculates all three. When False, magnification changes no longer touch any diameter. Default True.
 
 | ``_blank_diameters_held_still``
 |     ``_calculates_diameters`` **-- reads it**
