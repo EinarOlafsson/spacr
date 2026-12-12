@@ -4577,14 +4577,15 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "'watershed'. Default None. Alpha.",
     "ops_read_assignment":
         "(str) - Which nucleus a read or a fallback pixel belongs to. "
-        "'cell_mask': the nucleus of the SBS cell it lies in, with no "
-        "footprint or tie; neighbours are the cells that touch. "
-        "'nucleus_first': every nearest-nucleus call stands, and only a "
-        "nucleus left uncalled takes the reads of its SBS cell, through the "
-        "bleed gate (ops_nucleus_first_*; manual thresholds or a re-decode "
-        "from the field cache). Both need ops_sbs_cell_method. "
-        "'nucleus_reach': the nearest nucleus within ops_footprint, as before. "
-        "Calls, controls and FDR use the same rule. Default 'nucleus_reach'. Alpha.",
+        "'nucleus_reach': the nearest nucleus within ops_footprint. "
+        "'cell_mask': the nucleus of the SBS cell it lies in. "
+        "'nucleus_first': nearest-nucleus calls stand and an uncalled "
+        "nucleus takes the reads of its SBS cell through the bleed gate "
+        "(ops_nucleus_first_*; manual thresholds or a re-decode from the "
+        "field cache). The last two need ops_sbs_cell_method. On Funk plate "
+        "A (6 wells) the silver k0 error was 1.57 % for 'nucleus_reach', "
+        "3.53 % for 'nucleus_first' and 5.72 % for 'cell_mask'. Default "
+        "'nucleus_reach'. Alpha.",
     "ops_nucleus_first_bleed_curve":
         "(str) - The bleed curve the 'nucleus_first' gate reads: how often a "
         "read names the guide of a neighbour nucleus, by its distance to that "
@@ -4610,10 +4611,10 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "to ops_ring_max_px) when the next nucleus is ops_ring_margin_px "
         "farther. Needs ops_read_assignment 'nucleus_reach' and, unless "
         "ops_ring_require_cell_label is False, the SBS cells. On Funk plate A "
-        "(wells A1-A3) it added about 3 % genotyped cells, of which about a "
-        "quarter disagree with split-read concordance; the decoy FDR was "
-        "unchanged. Settings saved from schema 998 to 1151 keep it on. "
-        "Default False. Alpha.",
+        "(6 wells) it added about 5 % genotyped cells; their split-read "
+        "error was 8.5 points higher, the whole-well silver k0 error rose "
+        "from 1.57 % to 3.03 %, and the decoy FDR was unchanged. Settings "
+        "saved from schema 998 to 1151 keep it on. Default False. Alpha.",
     "ops_ring_margin_px":
         "(float) - Higher admits fewer ring reads: how many pixels farther the next-nearest nucleus must be than the nucleus a ring "
         "read goes to. Default 2. Alpha.",

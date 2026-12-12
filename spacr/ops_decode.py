@@ -4735,7 +4735,10 @@ def decode_cached_well(cache_folder: str, settings: Mapping[str, Any],
         labels are the cells the objects the nucleus reach leaves uncalled
         fall back on (:func:`_nucleus_first_evidence`); a cache a live
         'nucleus_first' decode wrote holds them. Not read under
-        'nucleus_reach'.
+        'nucleus_reach'. 'nucleus_first' here is a measurement-only control
+        (item 1214): :func:`spacr.ops_engine.run_ops` does not offer it in its
+        decode controls, and on Funk plate A its whole-well silver k0 error
+        was 3.53 % against 1.57 % for 'nucleus_reach'.
     :param well: the well of ``cell_store``; the cache folder's parent
         folder name when None.
     :returns: ``rule`` (the rule decoded under; under 'nucleus_first' with

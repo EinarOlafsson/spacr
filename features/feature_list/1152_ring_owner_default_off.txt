@@ -38,11 +38,23 @@ WHY (source: settings.py docstring of version 1152, and the paper repo)
   for the split-read error of the gained cells. It does not hold for the decoy
   FDR, which is tied.
 
-PENDING
-  - S13 (6 wells, current code, paired t-test) is queued on Home to confirm the
-    three-well result. Its numbers come from the paper session.
+CONFIRMATION (S13; maintainer decision 2026-12-12: ring owner stays off)
+  - Funk plate A, 6 wells x 20 fields, nightly 870e08b47b.
+  - Ring owner on adds about 5 % genotyped cells (48,634 against 46,130 per well).
+  - The gained cells have 8.47 points more split-read error (CI 4.35 to 12.60).
+  - Whole-well silver k0 error: 3.03 % with ring owner, 1.57 % without.
+  - The decoy FDR is tied.
+
+READ ASSIGNMENT (ops_read_assignment), same S13 data
+  - Whole-well silver k0 error: nucleus_reach 1.57 %, nucleus_first 3.53 %,
+    cell_mask 5.72 %. nucleus_reach stays the default.
+  - nucleus_first is a measurement-only control: run_ops does not offer it in
+    its decode controls, while spacr.ops_decode.decode_cached_well (the
+    re-decode from field caches) accepts it. The difference is documented in
+    the decode_cached_well docstring; behaviour is unchanged (item 1214).
 
 HELP TEXT
   - ops_ring_owner's help (spacr/ops_settings.py) said "Off since 1152 (it won on
     every error measure)", where "it" read as ring ownership, the opposite of the
-    docstring. Item 1214 replaced it with the measured numbers above.
+    docstring. Item 1214 replaced it with the S13 numbers above, and gave the
+    ops_read_assignment help the silver k0 error of each mode.

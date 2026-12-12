@@ -163,8 +163,11 @@ def test_old_stamps_without_decoys_still_replay():
 def test_the_ring_owner_help_and_ledger_agree_with_the_docstring():
     text = OPS_TOOLTIPS["ops_ring_owner"]
     assert "won on every error measure" not in text
-    assert "a quarter" in text and "decoy FDR was unchanged" in text
+    assert "8.5 points" in text and "decoy FDR was unchanged" in text
+    assignment = OPS_TOOLTIPS["ops_read_assignment"]
+    assert "3.53 %" in assignment and "5.72 %" in assignment and len(assignment) < 600
     assert len(text) < 600
     ledger = (ROOT / "features" / "feature_list"
               / "1152_ring_owner_default_off.txt").read_text(encoding="utf-8")
-    assert "figure_D25" in ledger and "89/352" in ledger and "S13" in ledger
+    assert "figure_D25" in ledger and "89/352" in ledger and "48,634" in ledger
+    assert "measurement-only" in ledger
