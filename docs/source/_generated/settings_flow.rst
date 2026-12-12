@@ -46493,7 +46493,6 @@ The highest decoy-estimated false calls per 100 real calls that auto thresholds 
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_decode``
 |             :py:func:`~spacr.ops_decode.threshold_settings` **-- reads it**
-|             ``_decode_rule_a_report`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -46514,7 +46513,6 @@ The highest decoy-estimated false calls per 100 real calls that auto thresholds 
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_decode``
 |             ``threshold_settings`` **-- reads it**
-|             ``_decode_rule_a_report`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -46535,11 +46533,10 @@ The highest decoy-estimated false calls per 100 real calls that auto thresholds 
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_decode``
 |             ``threshold_settings`` **-- reads it**
-|             ``_decode_rule_a_report`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``threshold_settings``, ``_decode_rule_a_report``, ``ops_defaults``.
+Read by ``threshold_settings``, ``ops_defaults``.
 
 .. _setting-flow-ops_decode_fdr_per_source:
 
