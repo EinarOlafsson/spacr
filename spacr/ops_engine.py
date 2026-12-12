@@ -5702,8 +5702,7 @@ def _decode_rule_a_report(db, plate, well, settings, rule_a, tasks, results,
                "call_source"]
     frame = pd.DataFrame(barcode_rows(plate, well, decoded), columns=columns)
     _replace_well_rows(db, "ops_barcodes", frame, plate, well)
-    fdr = write_well_reports(db, plate, well, decoded, rule_a, skipped_sites,
-                             fdr_max=float(ops_setting(settings, "ops_decode_fdr_max")))
+    fdr = write_well_reports(db, plate, well, decoded, rule_a, skipped_sites)
     calls_path = write_well_calls(db, well, decoded)
     spots = sum(r["spots"] for r in decoded)
     inside = sum(r["attributed"] + r["ambiguous"] for r in decoded)

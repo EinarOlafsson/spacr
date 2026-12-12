@@ -2490,9 +2490,7 @@ def threshold_settings(settings: Mapping[str, Any],
         ``f_beta``, ``unreachable``, ``tune_fraction``, ``seed`` and
         ``spot_thresholds`` (the read thresholds tried jointly, sorted; empty
         when the read threshold stays as entered); with
-        a calibration method also ``fdr_calibration``; in auto mode with
-        ``ops_decode_fdr_per_source`` also ``per_source`` True (item 1214:
-        the pixel-fallback calls are judged against ``fdr_max`` on their own).
+        a calibration method also ``fdr_calibration``.
     :raises ValueError: for an unknown mode or FDR calibration, an FDR target that is not
         above 0, a tuning fraction outside (0, 1), a grid that is not a
         mapping of the two thresholds to lists of numbers 0 or above, or
@@ -3360,7 +3358,11 @@ def decoy_fdr_by_source(report: Mapping[str, Any], *,
                         fdr_max: float) -> Dict[str, Dict[str, Any]]:
     """The decoy FDR of each call source of a well against the cap (gate G5).
 
-    The statistic of gate G5 (item 1214): the read calls (``primary``) and
+    The statistic of gate G5 (item 1214), written into every
+    ``decode_fdr_<well>.json`` as ``fdr_by_source`` against the auto
+    thresholds' ``fdr_max`` (the default ``ops_decode_fdr_max`` under manual
+    thresholds; a gate with another cap calls this function on the report).
+    The read calls (``primary``) and
     the pixel-fallback calls are judged apart, because a pooled FDR under
     the cap can hold a fallback far above it (Funk plate A A1: primary 0.046,
     fallback 1.06 per 100, pooled 0.053).
@@ -6055,8 +6057,8 @@ def write_dataset_thresholds(db: str, plate: str, result: Mapping[str, Any]) -> 
 
 
 def write_well_reports(db: str, plate: str, well: str, decoded: Sequence[Mapping[str, Any]],
-                       rule: Mapping[str, Any], skipped_sites: Sequence[int],
-                       fdr_max: Optional[float] = None) -> Dict[str, Any]:
+                       rule: Mapping[str, Any], skipped_sites: Sequence[int]
+                       ) -> Dict[str, Any]:
     """Write field statistics, FDR report and plate summary for one well.
 
     Never calibration writes its JSON and CSV through the same report
@@ -6072,11 +6074,6 @@ def write_well_reports(db: str, plate: str, well: str, decoded: Sequence[Mapping
         shuffle calibration (item 949) its ``fdr_scale`` is the calibrated
         scale and its ``threshold_choice`` holds the calibration.
     :param skipped_sites: the unplaced sites.
-    :param fdr_max: ``ops_decode_fdr_max``; None reads the default. The
-        report's ``fdr_by_source`` judges each call source against it
-        (:func:`decoy_fdr_by_source`, gate G5), and ``pixel_fallback``
-        records whether the auto thresholds left the pixel-fallback calls
-        out and how many (item 1214).
     :returns: the FDR report for one well, with the paths written under ``paths``;
         with a shuffle calibration it adds ``fdr_calibration``,
         ``fdr_scale_entered``, ``shuffle_called`` for the whole well,
@@ -6138,7 +6135,8 @@ def write_well_reports(db: str, plate: str, well: str, decoded: Sequence[Mapping
                         calibration=calibration,
                         derivation=rule.get('fdr_scale_derivation'))
     report["split_read_concordance"] = _well_split_concordance(decoded, rule)
-    cap = OPS_DEFAULTS["ops_decode_fdr_max"] if fdr_max is None else fdr_max
+    cap = (rule.get("threshold_choice") or {}).get("fdr_max",
+                                                     OPS_DEFAULTS["ops_decode_fdr_max"])
     report["fdr_by_source"] = decoy_fdr_by_source(report, fdr_max=float(cap))
     excluded = (rule.get("threshold_choice") or {}).get("pixel_fallback")
     if excluded is not None:
