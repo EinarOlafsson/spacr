@@ -350,8 +350,14 @@ def test_the_old_and_new_defaults_give_the_same_calls(decoded):
     before, after = out["before"], out["default"]
     assert before[1] and before[1] == after[1]
     assert before[0]["registration"]["precision"] == "float64"
-    assert after[0]["registration"] == {
+    registration = dict(after[0]["registration"])
+    residuals = registration.pop("cycle_residuals")
+    assert residuals["fields"] == after[0]["fields_decoded"]
+    assert registration == {
         "precision": FFT_PRECISION, "backend": FFT_BACKEND,
+        "subpixel": registration["subpixel"],
+        "weak_planes": registration["weak_planes"],
+        "unmeasured_planes": registration["unmeasured_planes"],
         "fields_by_backend": {"cpu": after[0]["fields_decoded"]},
         "field_diagnostics": None, "field_diagnostics_table": None}
 

@@ -708,8 +708,7 @@ def _run_align(ctx: _Context, cancelled=None) -> Dict[str, Any]:
     """
     from .ops_compose import tile_origin_rule, tile_origins
     from .ops_cycles import align_field
-    from .ops_engine import (_base_channels, _NUCLEAR, _plane_sources,
-                             _registration_choice, _setting_number, run_ops)
+    from .ops_engine import _base_channels, _NUCLEAR, _plane_sources, run_ops
 
     from .ops_engine import _ops_sites
 
@@ -803,23 +802,9 @@ def _run_align(ctx: _Context, cancelled=None) -> Dict[str, Any]:
                          for p in got]
         raw[cycle] = planes[cycle]
     _check(cancelled)
-    registration = {
-        "refine_px": int(_setting_number(
-            ctx.settings.get("ops_registration_refine_px"),
-            "ops_registration_refine_px", 3)),
-        "spot_min_peak": float(_setting_number(
-            ctx.settings.get("ops_spot_min_peak"), "ops_spot_min_peak", 20.0)),
-        "spot_overrule_share": float(_setting_number(
-            ctx.settings.get("ops_spot_overrule_share"),
-            "ops_spot_overrule_share", 0.5)),
-        "precision": _registration_choice(
-            ctx.settings.get("ops_registration_precision"),
-            "ops_registration_precision"),
-        "backend": _registration_choice(
-            ctx.settings.get("ops_registration_backend"),
-            "ops_registration_backend"),
-    }
-    from .ops_engine import _CHANNEL_REGISTRATION
+    from .ops_engine import _CHANNEL_REGISTRATION, _registration_settings
+
+    registration = _registration_settings(ctx.settings)
 
     aligned = align_field(
         planes, reference=reference, gpu=bool(ops_setting(ctx.settings, "ops_gpu")),
@@ -1085,7 +1070,7 @@ def _decode_options(settings: Mapping[str, Any], library: Sequence[str], *,
     from .ops_engine import (_CHANNEL_REGISTRATION, _CHANNEL_REGISTRATIONS,
                              _CROSSTALK, _CROSSTALK_METHODS, _FOOTPRINT,
                              _SINGLE_READ_QUALITY, _THRESHOLD_READS,
-                             _cell_rule, _registration_choice,
+                             _cell_rule, _registration_settings,
                              _setting_number, _spot_detector)
     from .ops_sbs import _read_mode_setting, decoy_library
 
@@ -1104,19 +1089,7 @@ def _decode_options(settings: Mapping[str, Any], library: Sequence[str], *,
     if channel_mode not in _CHANNEL_REGISTRATIONS:
         raise ValueError(f"ops_channel_registration must be one of "
                          f"{list(_CHANNEL_REGISTRATIONS)}; got {channel_mode!r}")
-    registration = {
-        "refine_px": int(_setting_number(settings.get("ops_registration_refine_px"),
-                                         "ops_registration_refine_px", 3)),
-        "spot_min_peak": float(_setting_number(settings.get("ops_spot_min_peak"),
-                                               "ops_spot_min_peak", 20.0)),
-        "spot_overrule_share": float(_setting_number(
-            settings.get("ops_spot_overrule_share"), "ops_spot_overrule_share",
-            0.5)),
-        "precision": _registration_choice(
-            settings.get("ops_registration_precision"), "ops_registration_precision"),
-        "backend": _registration_choice(
-            settings.get("ops_registration_backend"), "ops_registration_backend"),
-    }
+    registration = _registration_settings(settings)
     rule, mismatches, min_reads, min_fraction = _cell_rule(settings, library)
     read_mode = _read_mode_setting(settings)
     if read_mode == "auto":

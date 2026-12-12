@@ -4626,7 +4626,7 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     from scipy import ndimage
 
     from .ops_cycles import (FFT_BACKEND, FFT_PRECISION, _fft_backend_used,
-                             align_field)
+                             align_field, plane_residuals)
     from .ops_sbs import (_read_values, call_reads, called_bases,
                           estimate_read_locations, find_peaks)
 
@@ -4673,6 +4673,9 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     base.update(kept=list(field.kept), refused=list(field.refused),
                 refused_channels=[list(pair) for pair in field.refused_channels],
         spot_replaced=[list(pair) for pair in field.spot_replaced],
+        cycle_subpixel=field.subpixel,
+        weak_planes=[list(pair) for pair in field.weak_planes],
+        unmeasured_planes=[list(pair) for pair in field.unmeasured_planes],
         registration_backend=_fft_backend_used(
             task.get("registration", {}).get("backend", FFT_BACKEND), gpu,
             task.get("registration", {}).get("precision", FFT_PRECISION)))
@@ -4716,7 +4719,11 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     shifts = [abs(v) for pair in field.cycle_shifts.values() for v in pair]
     shifts += [abs(v) for per in field.channel_shifts.values()
                for pair in per for v in pair]
-    margin = 5 + max(shifts + [0])
+    margin = 5 + int(np.ceil(max(shifts + [0])))
+    tick_residual = time.perf_counter()
+    base["cycle_residuals"] = _cycle_residual_record(
+        field.kept, plane_residuals(filtered))
+    ticks["residual"] = time.perf_counter() - tick_residual
     if diagnostics is not None:
         _write_field_diagnostics(task, field, filtered, diagnostics, base)
     if task.get("rule_a"):
@@ -4803,6 +4810,40 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     return result
 
 
+def _registration_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
+    """The keyword arguments :func:`spacr.ops_cycles.align_field` takes from settings.
+
+    The one reading of the cycle-registration settings, shared by the decode
+    and the live preview.
+
+    :param settings: the run's settings.
+    :returns: ``refine_px``, ``spot_min_peak``, ``spot_overrule_share``,
+        ``precision``, ``backend`` and ``subpixel``.
+    :raises ValueError: for a precision, backend or ``ops_cycle_subpixel``
+        the registration does not offer.
+    """
+    from .ops_cycles import SUBPIXEL_MODES
+
+    subpixel = str(ops_setting(settings, "ops_cycle_subpixel") or "off").strip().lower()
+    if subpixel not in SUBPIXEL_MODES:
+        raise ValueError(f"ops_cycle_subpixel must be one of {list(SUBPIXEL_MODES)}; "
+                         f"got {subpixel!r}")
+    return {
+        "refine_px": int(_setting_number(settings.get("ops_registration_refine_px"),
+                                         "ops_registration_refine_px", 3)),
+        "spot_min_peak": float(_setting_number(settings.get("ops_spot_min_peak"),
+                                               "ops_spot_min_peak", 20.0)),
+        "spot_overrule_share": float(_setting_number(
+            settings.get("ops_spot_overrule_share"), "ops_spot_overrule_share",
+            0.5)),
+        "precision": _registration_choice(
+            settings.get("ops_registration_precision"), "ops_registration_precision"),
+        "backend": _registration_choice(
+            settings.get("ops_registration_backend"), "ops_registration_backend"),
+        "subpixel": subpixel,
+    }
+
+
 def _registration_choice(value: Any, key: str) -> str:
     """``ops_registration_precision`` or ``ops_registration_backend``, checked.
 
@@ -4823,6 +4864,55 @@ def _registration_choice(value: Any, key: str) -> str:
     return value
 
 
+def _cycle_residual_record(kept, residuals) -> Dict[str, list]:
+    """A field's plane residuals (G1a) as JSON: cycle -> per channel ``[dy, dx, ncc]``.
+
+    :param kept: the field's kept cycles, in stack order.
+    :param residuals: :func:`spacr.ops_cycles.plane_residuals` of the
+        field's filtered stack.
+    :returns: ``{str(cycle): [[dy, dx, ncc] per channel]}``; a residual
+        that was not measured is None.
+    """
+    return {str(int(cycle)): [[None if not np.isfinite(v) else round(float(v), 4)
+                               for v in row] for row in residuals[index]]
+            for index, cycle in enumerate(kept)}
+
+
+def cycle_residual_report(results, *, limit_px: float = 0.5) -> Dict[str, Any]:
+    """A well's per-cycle plane residuals after alignment (gate G1a statistic).
+
+    :param results: the well's field results; a field without
+        ``cycle_residuals`` (skipped, or replayed from the field cache by
+        the revote) is left out.
+    :param limit_px: the residual a plane fails above, in pixels.
+    :returns: :func:`spacr.ops_cycles.residual_summary` over every field,
+        with ``fields`` (fields measured) and ``fields_over_limit`` (fields
+        with a plane above the limit); ``planes`` is 0 when none was measured.
+    """
+    from .ops_cycles import residual_summary
+
+    per_cycle: Dict[int, list] = {}
+    fields = over = 0
+    for result in results:
+        record = result.get("cycle_residuals") if isinstance(result, dict) else None
+        if not record:
+            continue
+        fields += 1
+        worst = 0.0
+        for cycle, rows in record.items():
+            values = np.array([[np.nan if v is None else v for v in row]
+                               for row in rows], np.float64).reshape(-1, 3)
+            per_cycle.setdefault(int(cycle), []).append(values)
+            distance = np.hypot(values[:, 0], values[:, 1])
+            if np.isfinite(distance).any():
+                worst = max(worst, float(np.nanmax(distance)))
+        over += int(worst > limit_px)
+    summary = residual_summary(
+        {cycle: np.concatenate(rows) for cycle, rows in per_cycle.items()},
+        limit_px=limit_px)
+    return {**summary, "fields": fields, "fields_over_limit": over}
+
+
 def _registration_report(tasks, results) -> Dict[str, Any]:
     """The decode report's ``registration`` entry (item 932).
 
@@ -4840,6 +4930,11 @@ def _registration_report(tasks, results) -> Dict[str, Any]:
         table.to_csv(path, index=False)
     return {
         "precision": asked.get("precision"), "backend": asked.get("backend"),
+        "subpixel": asked.get("subpixel", "off"),
+        "cycle_residuals": cycle_residual_report(results),
+        "weak_planes": sum(len(r.get("weak_planes") or ()) for r in results),
+        "unmeasured_planes": sum(len(r.get("unmeasured_planes") or ())
+                                 for r in results),
         "fields_by_backend": dict(Counter(r["registration_backend"]
                                           for r in results
                                           if "registration_backend" in r)),
@@ -5950,19 +6045,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
     if channel_mode not in _CHANNEL_REGISTRATIONS:
         raise ValueError(f"ops_channel_registration must be one of "
                          f"{list(_CHANNEL_REGISTRATIONS)}; got {channel_mode!r}")
-    registration = {
-        "refine_px": int(_setting_number(settings.get("ops_registration_refine_px"),
-                                         "ops_registration_refine_px", 3)),
-        "spot_min_peak": float(_setting_number(settings.get("ops_spot_min_peak"),
-                                               "ops_spot_min_peak", 20.0)),
-        "spot_overrule_share": float(_setting_number(
-            settings.get("ops_spot_overrule_share"), "ops_spot_overrule_share",
-            0.5)),
-        "precision": _registration_choice(
-            settings.get("ops_registration_precision"), "ops_registration_precision"),
-        "backend": _registration_choice(
-            settings.get("ops_registration_backend"), "ops_registration_backend"),
-    }
+    registration = _registration_settings(settings)
     diagnostics_folder = (os.path.join(os.path.dirname(os.path.abspath(db)),
                                        well, "decode_diagnostics")
                           if bool(settings.get("ops_field_diagnostics", False))

@@ -282,6 +282,14 @@ default after a higher-numbered item takes the next free number:
   centre, so registration error between copies could pick a farther field)
   and reproduce their owners. Numbers 966 to 969 belong to other items.
 
+- 1168 (item 1214, subpixel cycle registration; number to be confirmed at
+  merge): ``ops_cycle_subpixel`` is ``'per_plane'``: each base channel of
+  each cycle is placed onto the reference cycle to a fraction of a pixel and
+  moved by bilinear interpolation, and a channel with weak spots takes the
+  shift of its summed cycle. Files stamped before 1168 keep ``'off'``:
+  whole-pixel shifts, and a channel with weak spots keeps its background
+  answer.
+
 - 1166 (item 1212, the in-field warp): a phenotype file's transform in
   ``ops_phenotype_registration`` is applied with its linear part
   (``ops_ph_secondary_warp`` ``'affine'``, ``ops_ph_secondary_warp_order``

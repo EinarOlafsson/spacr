@@ -67,6 +67,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_cell_rule": "mapped",
     "ops_crosstalk": "argmax_median",
     "ops_channel_registration": "spots",
+    "ops_cycle_subpixel": "per_plane",
     "ops_registration_precision": "float32",
     "ops_registration_backend": "gpu",
     "ops_field_diagnostics": False,
@@ -827,6 +828,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_cell_rule": str,
     "ops_crosstalk": str,
     "ops_channel_registration": str,
+    "ops_cycle_subpixel": str,
     "ops_registration_precision": str,
     "ops_registration_backend": str,
     "ops_field_diagnostics": bool,
@@ -1570,7 +1572,8 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Spot detection & registration": [
         "ops_base_channels", "ops_read_threshold", "ops_spot_detector",
         "ops_spot_min_peak", "ops_spot_overrule_share",
-        "ops_channel_registration", "ops_registration_precision",
+        "ops_channel_registration", "ops_cycle_subpixel",
+        "ops_registration_precision",
         "ops_registration_backend", "ops_registration_refine_px",
         "ops_field_diagnostics", "ops_decode_skip_unplaced_sites",
         "ops_store_field_cache", "ops_store_values_raw", "ops_read_cache_floor",
@@ -2177,6 +2180,16 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "a believed spot answer within ops_registration_refine_px of the "
         "background answer, correcting small residual shifts. Default "
         "'spots'.",
+    "ops_cycle_subpixel":
+        "(str) - How each base channel is placed onto the reference cycle "
+        "below one pixel. 'per_plane' measures every channel of every cycle "
+        "on its own spots against the other cycles and moves it by linear "
+        "interpolation; a channel with weak spots takes the shift of its "
+        "summed cycle. 'cycle_channel' gives each cycle one shift and each "
+        "channel one offset for all cycles. 'off' moves whole pixels, up to "
+        "0.71 px off. On a PERISCOPE field the residual median was 0.59 px "
+        "under 'off' and 0.02 px under 'per_plane'. Default 'per_plane'. "
+        "Item 1214.",
     "ops_registration_precision":
         "(str) - The precision of the Fourier transforms that register the "
         "sequencing channels and cycles and, on the CPU, the stitch's tile "

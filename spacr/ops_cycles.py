@@ -41,8 +41,9 @@ time.
 from __future__ import annotations
 
 import logging
+import warnings
 from dataclasses import dataclass
-from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -247,6 +248,13 @@ class AlignedField:
         registration was refused and which were therefore not moved.
     :ivar spot_replaced: ``(cycle, channel)`` pairs whose background shift
         the spot registration overruled (``channel_mode='spots'`` only).
+    :ivar subpixel: the subpixel mode the field was aligned under
+        (:data:`SUBPIXEL_MODES`); under any but ``off`` the channel shifts
+        are floats.
+    :ivar weak_planes: ``(cycle, channel)`` pairs whose own spot peak was
+        weak and which took their cycle's summed-base estimate.
+    :ivar unmeasured_planes: weak pairs whose cycle's summed bases were weak
+        too; they keep their whole-pixel answer.
     """
 
     stack: np.ndarray
@@ -257,6 +265,9 @@ class AlignedField:
     cycle_shifts: Dict[int, Tuple[int, int]]
     refused_channels: Tuple[Tuple[int, int], ...] = ()
     spot_replaced: Tuple[Tuple[int, int], ...] = ()
+    subpixel: str = "off"
+    weak_planes: Tuple[Tuple[int, int], ...] = ()
+    unmeasured_planes: Tuple[Tuple[int, int], ...] = ()
 
 
 #: How the channels are registered (``align_field(channel_mode=...)``).
@@ -644,7 +655,8 @@ def _spot_image(plane: np.ndarray) -> np.ndarray:
 
 def _spot_shifts(planes32, kept, background_total, reference, *, tolerance,
                  engine, refine_px=None, min_peak=_SPOT_MIN_PEAK,
-                 overrule_share=_SPOT_OVERRULE_SHARE):
+                 overrule_share=_SPOT_OVERRULE_SHARE, strengths=None,
+                 keep=None):
     """Each channel's total shift onto the reference cycle, read off the spots.
 
     :param planes32: ``cycle -> float32 planes``.
@@ -661,6 +673,11 @@ def _spot_shifts(planes32, kept, background_total, reference, *, tolerance,
         mean.
     :param overrule_share: the share of the spot peak the surface at the
         background answer must stay below for the spots to overrule it.
+    :param strengths: a dict filled with ``(cycle, channel) -> bool``,
+        whether that channel's spot peak reached ``min_peak`` within the
+        tolerance; None records nothing.
+    :param keep: a dict filled with ``cycle -> spot images`` (unmoved), for
+        the subpixel step to reuse; None keeps nothing.
     :returns: ``(totals, replaced)`` -- the shift each channel is moved by,
         and the ``(cycle, channel)`` pairs whose background answer the spots
         overruled or refined.
@@ -690,6 +707,8 @@ def _spot_shifts(planes32, kept, background_total, reference, *, tolerance,
         mines = [background_total[cycle][k] for k in range(len(planes32[cycle]))]
         spots = (ref_spots if cycle == reference
                  else [_spot_image(plane) for plane in planes32[cycle]])
+        if keep is not None:
+            keep[cycle] = spots
         for k, (dy, dx, peak, mean, near) in enumerate(
                 engine.spot_peaks(target, spots, mines)):
             mine = mines[k]
@@ -711,7 +730,535 @@ def _spot_shifts(planes32, kept, background_total, reference, *, tolerance,
                 replaced.append((int(cycle), int(k)))
             else:
                 totals[cycle].append(tuple(int(v) for v in mine))
+            if strengths is not None:
+                strengths[(int(cycle), int(k))] = bool(strong)
     return totals, replaced
+
+
+#: How the cycle registration is refined below one pixel
+#: (``align_field(subpixel=...)``, item 1214). ``off`` is the registration
+#: before item 1214: every plane is moved by whole pixels, so a correct
+#: answer still carries up to 0.5 px per axis, and a channel whose spot peak
+#: is weak keeps its background answer. ``per_plane`` measures each base
+#: channel of each cycle on its own spots against the other cycles' spots and
+#: moves it by that subpixel shift with linear (order-1) interpolation; a
+#: channel whose spot peak is weak takes the summed-base estimate of its
+#: cycle instead. ``cycle_channel`` moves every channel of a cycle by one
+#: subpixel cycle shift measured on the summed bases, plus a per-channel
+#: subpixel offset pooled over the cycles (the median); it assumes each
+#: channel sits at the same subpixel offset in every cycle. The default
+#: (``ops_cycle_subpixel`` in :data:`spacr.ops_settings.OPS_DEFAULTS`) is
+#: ``per_plane``: on synthetic fields with known per-plane offsets and on a
+#: PERISCOPE CP257H well 4 field shifted by known offsets it left at most
+#: 0.19 px on every plane whose own spots were believed; ``cycle_channel`` was better (0.01 px) only where
+#: every channel sat at the same offset in every cycle and failed by 2 to
+#: 6 px where it did not (features/feature_list/1214_lane2a_decode_cycle_fixes.txt).
+SUBPIXEL_MODES = ("off", "per_plane", "cycle_channel")
+
+#: Spot-target pixels below this share of the target's 99.9th percentile do
+#: not enter the subpixel correlation. They are background, and leaving
+#: them out makes one correlation a sum over the spot cores only.
+_SUBPIXEL_SUPPORT_SHARE = 0.05
+
+#: The farthest the subpixel search walks from its start, in whole pixels.
+#: The start is the integer answer, which is within 2 px of the truth on the
+#: measured plates; 8 leaves room for a weak cycle's background answer.
+_SUBPIXEL_MAX_STEPS = 8
+
+
+#: The most consensus passes after the first (item 1214). A field whose
+#: whole-pixel answers put some planes several pixels off starts from a
+#: consensus holding two copies of the reads; each pass moves more planes
+#: onto the copy most of them share, and the passes stop once no plane moves
+#: more than :data:`_SUBPIXEL_SETTLED_PX`.
+_SUBPIXEL_PASSES = 4
+
+#: The largest change, in pixels, after which the consensus passes stop.
+_SUBPIXEL_SETTLED_PX = 0.1
+
+
+class _SparseTarget:
+    """A spot target reduced to its spot cores, for repeated correlations.
+
+    :param target: the 2-D spot target.
+    :param margin: rows and columns left out at each edge, so that a shift of
+        up to ``margin`` pixels never reads outside the moving image.
+    """
+
+    def __init__(self, target: np.ndarray, margin: int):
+        target = np.asarray(target, dtype=np.float32)
+        height, width = target.shape
+        self.width = width
+        inner = target[margin:height - margin, margin:width - margin]
+        positive = inner[inner > 0]
+        level = (float(np.percentile(positive, 99.9)) * _SUBPIXEL_SUPPORT_SHARE
+                 if positive.size else 0.0)
+        ys, xs = np.nonzero(inner > level)
+        ys = ys.astype(np.int64) + margin
+        xs = xs.astype(np.int64) + margin
+        self.flat = ys * width + xs
+        self.weights = target[ys, xs].astype(np.float64)
+        self.norm = float(np.sqrt(np.dot(self.weights, self.weights)))
+
+    def at(self, moving_flat: np.ndarray, dy: int, dx: int) -> Tuple[float, float]:
+        """``sum target(p) * moving(p - (dy, dx))`` over the spot cores.
+
+        :param moving_flat: the moving image, raveled.
+        :param dy: rows the moving image is moved down.
+        :param dx: columns it is moved right.
+        :returns: ``(correlation, norm of the moving values read)``.
+        """
+        values = moving_flat[self.flat - (dy * self.width + dx)].astype(np.float64)
+        return float(np.dot(self.weights, values)), float(np.sqrt(np.dot(values, values)))
+
+
+def _vertex(low: float, middle: float, high: float) -> float:
+    """The peak offset of a Gaussian through three samples, in [-0.5, 0.5].
+
+    :param low: the correlation one pixel before the integer peak.
+    :param middle: the correlation at the integer peak.
+    :param high: the correlation one pixel after.
+    :returns: the subpixel offset of the peak from the middle sample; 0 when
+        a sample is not positive.
+    """
+    if min(low, middle, high) <= 0:
+        return 0.0
+    a, b, c = np.log(low), np.log(middle), np.log(high)
+    curvature = a - 2.0 * b + c
+    if curvature >= 0:
+        return 0.0
+    return float(np.clip(0.5 * (a - c) / curvature, -0.5, 0.5))
+
+
+def subpixel_offset(target: np.ndarray, moving: np.ndarray, *,
+                    sparse: Optional[_SparseTarget] = None,
+                    max_steps: int = _SUBPIXEL_MAX_STEPS
+                    ) -> Tuple[float, float, float]:
+    """The subpixel shift that moves ``moving`` onto ``target``, near zero.
+
+    The cross-correlation over the target's spot cores is climbed from
+    ``(0, 0)`` to its integer maximum, and a Gaussian through the maximum and
+    its neighbours on each axis gives the fraction. Two spot images
+    (-LoG(1 px), clipped at 0) correlate to a near-Gaussian peak, so the
+    fraction is read off the samples without an upsampled transform.
+
+    :param target: the 2-D spot target.
+    :param moving: the 2-D spot image to place, the shape of ``target``,
+        already moved by its integer answer.
+    :param sparse: ``target`` reduced by :class:`_SparseTarget`, to reuse
+        across moving images; None builds it.
+    :param max_steps: the farthest the climb walks, in whole pixels.
+    :returns: ``(dy, dx, ncc)``: the shift that moves ``moving`` onto
+        ``target`` (the convention of :func:`_translate`) and the normalised
+        correlation at the integer maximum. NaN shifts when the climb does
+        not stop within ``max_steps``.
+    """
+    if sparse is None:
+        sparse = _SparseTarget(target, max_steps + 1)
+    flat = np.ascontiguousarray(moving).ravel()
+    seen: Dict[Tuple[int, int], Tuple[float, float]] = {}
+
+    def value(dy, dx):
+        """The correlation at one integer shift, cached."""
+        if (dy, dx) not in seen:
+            seen[(dy, dx)] = sparse.at(flat, dy, dx)
+        return seen[(dy, dx)][0]
+
+    cy = cx = 0
+    for _ in range(max_steps + 1):
+        best = max((value(cy + a, cx + b), (cy + a, cx + b))
+                   for a in (-1, 0, 1) for b in (-1, 0, 1)
+                   if abs(cy + a) <= max_steps and abs(cx + b) <= max_steps)
+        if best[1] == (cy, cx):
+            break
+        cy, cx = best[1]
+    else:
+        return float("nan"), float("nan"), 0.0
+    peak, moving_norm = seen[(cy, cx)]
+    ncc = peak / (sparse.norm * moving_norm) if sparse.norm and moving_norm else 0.0
+    if abs(cy) == max_steps or abs(cx) == max_steps:
+        return float("nan"), float("nan"), float(ncc)
+    fy = _vertex(value(cy - 1, cx), peak, value(cy + 1, cx))
+    fx = _vertex(value(cy, cx - 1), peak, value(cy, cx + 1))
+    return float(cy + fy), float(cx + fx), float(ncc)
+
+
+def _shift_into(out: np.ndarray, image: np.ndarray, dy: float,
+                dx: float) -> np.ndarray:
+    """:func:`_translate_into` for a subpixel shift, by linear interpolation.
+
+    :param out: the destination, the shape of ``image``; overwritten.
+    :param image: the 2-D plane to move.
+    :param dy: rows to move down, a float.
+    :param dx: columns to move right, a float.
+    :returns: ``out``. A whole-pixel shift is :func:`_translate_into`
+        exactly. Otherwise each output pixel is the bilinear (order-1) blend
+        of the four input pixels around its source position, an input pixel
+        outside the plane counting as 0, so no intensity is invented beyond
+        the edge and a spot keeps its sum. Away from the edge it equals
+        ``scipy.ndimage.shift(image, (dy, dx), order=1)``.
+    """
+    dy, dx = float(dy), float(dx)
+    if dy.is_integer() and dx.is_integer():
+        return _translate_into(out, image, int(dy), int(dx))
+    image = np.asarray(image, dtype=np.float32)
+    iy, ix = int(np.floor(dy)), int(np.floor(dx))
+    fy, fx = np.float32(dy - iy), np.float32(dx - ix)
+    scratch = np.empty_like(image)
+    out[...] = 0
+    for oy, wy in ((iy, 1 - fy), (iy + 1, fy)):
+        for ox, wx in ((ix, 1 - fx), (ix + 1, fx)):
+            weight = np.float32(wy * wx)
+            if weight == 0:
+                continue
+            _translate_into(scratch, image, oy, ox)
+            scratch *= weight
+            out += scratch
+    return out
+
+
+def _placed_maximum(images: Sequence[np.ndarray],
+                    offsets: Sequence[Tuple[float, float]]) -> np.ndarray:
+    """The maximum over images each moved by its subpixel offset.
+
+    :param images: 2-D images of one shape.
+    :param offsets: one ``(dy, dx)`` per image.
+    :returns: float32.
+    """
+    out = np.zeros(images[0].shape, np.float32)
+    scratch = np.empty_like(out)
+    for image, (dy, dx) in zip(images, offsets):
+        np.maximum(out, _shift_into(scratch, np.asarray(image, np.float32),
+                                    dy, dx), out=out)
+    return out
+
+
+def _cycle_estimate(target, sparse, images, engine, min_peak):
+    """The subpixel shift of one cycle's summed bases, or None when weak.
+
+    :param target: the spot target.
+    :param sparse: ``target`` as :class:`_SparseTarget`.
+    :param images: the cycle's spot images, at their integer answers.
+    :param engine: the field's :class:`_FFTEngine`, which measures the summed
+        image's peak against the surface mean.
+    :param min_peak: the weakest peak believed.
+    :returns: ``(dy, dx)`` or None.
+    """
+    summed = np.sum([np.asarray(image, np.float32) for image in images], axis=0)
+    dy, dx, peak, mean, _near = engine.spot_peaks(target, [summed], [(0, 0)])[0]
+    if not (mean > 0 and peak / mean >= min_peak):
+        return None
+    start = (int(dy), int(dx))
+    if max(abs(start[0]), abs(start[1])) >= _SUBPIXEL_MAX_STEPS:
+        return None
+    fy, fx, _ncc = subpixel_offset(target, _translate(summed, *start),
+                                   sparse=sparse)
+    if not np.isfinite(fy):
+        return None
+    return start[0] + fy, start[1] + fx
+
+
+#: The largest median deviation, in pixels, of the believed planes from
+#: "one shift per cycle plus one offset per channel" for which a weak plane
+#: takes its channel's pooled offset rather than its whole-pixel channel
+#: answer (item 1214). On a PERISCOPE CP257H well 4 field the deviation is
+#: 0.06 px; with channel offsets drawn independently per cycle it is above 1.
+_SHARED_CHANNEL_PX = 0.25
+
+
+def _shared_channel_fit(totals):
+    """Fit total shifts as one shift per cycle plus one offset per channel.
+
+    :param totals: ``(cycles, channels, 2)`` total shifts, NaN where a
+        plane was not measured.
+    :returns: ``(cycle_shift, channel_offset, deviation)``: per cycle (NaN
+        for a cycle with no measured plane), per channel (0 for a channel
+        never measured), and the median distance of the measured planes from
+        the fit (NaN when none).
+    """
+    channel = np.zeros((totals.shape[1], 2))
+    cycle_shift = np.full((totals.shape[0], 2), np.nan)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        for _ in range(4):
+            cycle_shift = np.nanmedian(totals - channel[None], axis=1)
+            channel = np.nan_to_num(np.nanmedian(totals - cycle_shift[:, None], axis=0))
+        fitted = cycle_shift[:, None] + channel[None]
+        distance = np.hypot(*(totals - fitted).transpose(2, 0, 1))
+        deviation = (float(np.nanmedian(distance)) if np.isfinite(distance).any()
+                     else float("nan"))
+    return cycle_shift, channel, deviation
+
+
+def _subpixel_totals(spots, kept, reference, strong, *, mode, engine,
+                     min_peak, integer):
+    """Each channel's subpixel correction on top of its integer answer.
+
+    :param spots: ``cycle -> spot images``, each already moved by its integer
+        answer.
+    :param kept: the kept cycles.
+    :param reference: the reference cycle.
+    :param strong: ``(cycle, channel) -> bool``, whether its own spot peak
+        is believed.
+    :param mode: ``per_plane`` or ``cycle_channel``.
+    :param engine: the field's :class:`_FFTEngine`.
+    :param min_peak: the weakest spot peak believed.
+    :param integer: ``cycle -> [(dy, dx) per channel]``, the integer
+        answers the spot images were moved by.
+    :returns: ``(offsets, weak, unmeasured)``: ``cycle -> [(dy, dx) per
+        channel]`` added to the integer answers; the ``(cycle, channel)``
+        pairs given their cycle's summed-base estimate; and those left at
+        their integer answer because the summed bases were weak too.
+
+    PASSES. The reference cycle's own channels sit up to 0.5 px off
+    after whole-pixel placement, and every read is bright in one of them, so
+    a target made of the reference alone carries that error into every other
+    cycle. The first pass places the other cycles on the reference; the
+    reference channels are then measured against those cycles' consensus,
+    and each later pass measures every cycle against the consensus of all
+    the others, until no plane moves more than :data:`_SUBPIXEL_SETTLED_PX`
+    (at most :data:`_SUBPIXEL_PASSES`). The first channel of the reference is the frame: its
+    correction is subtracted from every channel, so the nuclei segmented in
+    that frame keep their place.
+
+    A WEAK PLANE (its own spot peak below ``min_peak``) takes its cycle's
+    summed-base estimate: the cycle's spot images are summed and that sum is
+    placed. When the believed planes of the field fit one shift per cycle
+    plus one offset per channel within :data:`_SHARED_CHANNEL_PX`, the
+    channels are summed at their pooled offsets and a weak plane is placed
+    at its cycle's shift plus its channel's offset; otherwise they are summed
+    at their whole-pixel answers and the sum's correction is added to each.
+    """
+    margin = _SUBPIXEL_MAX_STEPS + 1
+    others = [cycle for cycle in kept if cycle != reference]
+    channels = len(spots[reference])
+    offsets = {cycle: [(0.0, 0.0)] * len(spots[cycle]) for cycle in kept}
+    weak: List[Tuple[int, int]] = []
+    unmeasured: List[Tuple[int, int]] = []
+
+    def measure(cycle, target, search=True):
+        """Every believed channel of ``cycle`` against ``target``, or None.
+
+        With ``search`` each believed channel first takes the whole-pixel
+        peak of its phase correlation against ``target`` as the start, so an
+        integer answer that was wrong against the first target is replaced;
+        a peak :data:`_SUBPIXEL_MAX_STEPS` or more from the integer answer
+        is not taken (a repeated read pattern, not a misplaced plane).
+        """
+        sparse = _SparseTarget(target, margin)
+        images = spots[cycle]
+        starts = [(0, 0)] * len(images)
+        if search:
+            starts = [(int(dy), int(dx))
+                      if (mean > 0 and peak / mean >= min_peak
+                          and max(abs(int(dy)), abs(int(dx))) < _SUBPIXEL_MAX_STEPS)
+                      else (0, 0)
+                      for dy, dx, peak, mean, _near in engine.spot_peaks(
+                          target, images, [(0, 0)] * len(images))]
+        found = []
+        for k, image in enumerate(images):
+            if strong.get((cycle, k), True):
+                start = starts[k]
+                moved = _translate(image, *start) if start != (0, 0) else image
+                fy, fx, _ncc = subpixel_offset(target, moved, sparse=sparse)
+                found.append(None if not np.isfinite(fy)
+                             else (start[0] + fy, start[1] + fx))
+            else:
+                found.append(None)
+        return found, sparse
+
+    def summed_estimate(cycle, target, sparse, placement):
+        """The cycle's summed bases placed at ``placement``, then measured."""
+        images = spots[cycle]
+        if all(p == (0.0, 0.0) for p in placement):
+            moved = images
+        else:
+            moved = [_shift_into(np.empty(image.shape, np.float32), image, *p)
+                     for image, p in zip(images, placement)]
+        return _cycle_estimate(target, sparse, moved, engine, min_peak)
+
+    ref_target = np.max([np.asarray(i, np.float32) for i in spots[reference]], axis=0)
+    for cycle in others:
+        found, sparse = measure(cycle, ref_target, search=False)
+        cycle_shift = None
+        if any(f is None for f in found):
+            cycle_shift = summed_estimate(cycle, ref_target, sparse,
+                                          [(0.0, 0.0)] * len(found))
+        offsets[cycle] = [f if f is not None else (cycle_shift or (0.0, 0.0))
+                          for f in found]
+    del ref_target
+    if not others:
+        return offsets, weak, unmeasured
+    maxima = {cycle: _placed_maximum(spots[cycle], offsets[cycle])
+              for cycle in others}
+    consensus = np.sum([maxima[cycle] for cycle in others], axis=0)
+    found, _sparse = measure(reference, consensus)
+    offsets[reference] = [f if f is not None else (0.0, 0.0) for f in found]
+    maxima[reference] = _placed_maximum(spots[reference], offsets[reference])
+    consensus += maxima[reference]
+    for _ in range(_SUBPIXEL_PASSES):
+        found_all = {cycle: measure(cycle, consensus - maxima[cycle])[0]
+                     for cycle in kept}
+        change = 0.0
+        for cycle in kept:
+            for k, f in enumerate(found_all[cycle]):
+                if f is not None:
+                    change = max(change, abs(f[0] - offsets[cycle][k][0]),
+                                 abs(f[1] - offsets[cycle][k][1]))
+                    offsets[cycle][k] = f
+        if change <= _SUBPIXEL_SETTLED_PX:
+            break
+        consensus[...] = 0
+        for cycle in kept:
+            maxima[cycle] = _placed_maximum(spots[cycle], offsets[cycle])
+            consensus += maxima[cycle]
+    order = sorted(kept)
+    totals = np.full((len(order), channels, 2), np.nan)
+    for i, cycle in enumerate(order):
+        for k, f in enumerate(found_all[cycle]):
+            if f is not None:
+                totals[i, k] = np.add(integer[cycle][k], f)
+    cycle_fit, channel_fit, deviation = _shared_channel_fit(totals)
+    shared = bool(np.isfinite(deviation) and deviation <= _SHARED_CHANNEL_PX)
+    for i, cycle in enumerate(order):
+        found = found_all[cycle]
+        if mode == "cycle_channel" and np.all(np.isfinite(cycle_fit[i])):
+            offsets[cycle] = [(float(cycle_fit[i][0] + channel_fit[k][0] - integer[cycle][k][0]),
+                               float(cycle_fit[i][1] + channel_fit[k][1] - integer[cycle][k][1]))
+                              for k in range(len(found))]
+            continue
+        if all(f is not None for f in found) and mode != "cycle_channel":
+            offsets[cycle] = list(found)
+            continue
+        target = consensus - maxima[cycle]
+        sparse = _SparseTarget(target, margin)
+        if shared or mode == "cycle_channel":
+            guess = np.median([np.subtract(integer[cycle][k], channel_fit[k])
+                               for k in range(len(found))], axis=0)
+            placement = [tuple(guess + channel_fit[k] - integer[cycle][k])
+                         for k in range(len(found))]
+        else:
+            placement = [(0.0, 0.0)] * len(found)
+        estimate = summed_estimate(cycle, target, sparse, placement)
+        resolved = []
+        for k, f in enumerate(found):
+            if f is not None and mode != "cycle_channel":
+                resolved.append(f)
+            elif estimate is not None:
+                resolved.append((placement[k][0] + estimate[0],
+                                 placement[k][1] + estimate[1]))
+                if f is None:
+                    weak.append((int(cycle), int(k)))
+            else:
+                resolved.append(f if f is not None else (0.0, 0.0))
+                if f is None:
+                    unmeasured.append((int(cycle), int(k)))
+        offsets[cycle] = resolved
+    del consensus, maxima
+    frame = offsets[reference][0]
+    offsets = {cycle: [(dy - frame[0], dx - frame[1]) for dy, dx in per]
+               for cycle, per in offsets.items()}
+    return offsets, weak, unmeasured
+
+
+def plane_residuals(filtered: np.ndarray, *,
+                    max_steps: int = _SUBPIXEL_MAX_STEPS) -> np.ndarray:
+    """Each aligned plane's subpixel residual against the other cycles (G1a).
+
+    :param filtered: ``(cycles, channels, Y, X)``, the aligned stack's spot
+        images (-LoG(1 px), clipped at 0), as the decode reads them.
+    :param max_steps: the farthest the search walks, in whole pixels.
+    :returns: ``(cycles, channels, 3)`` float32: per plane the ``(dy, dx)``
+        that would still move it onto the consensus of every other cycle (the
+        maximum over each cycle's channels, summed), and the normalised
+        correlation at that shift. A residual of 0 is a plane in place; NaN
+        is a plane whose correlation did not peak within ``max_steps``.
+
+    The consensus leaves out the plane's own cycle, so a plane is never
+    compared with itself; every read is bright in some channel of every
+    cycle, so the other cycles hold the plane's spots.
+    """
+    filtered = np.asarray(filtered)
+    cycles, channels = filtered.shape[:2]
+    out = np.full((cycles, channels, 3), np.nan, np.float32)
+    if cycles < 2:
+        return out
+    maxima = filtered.max(axis=1).astype(np.float32)
+    total = maxima.sum(axis=0)
+    for c in range(cycles):
+        target = total - maxima[c]
+        sparse = _SparseTarget(target, max_steps + 1)
+        for k in range(channels):
+            out[c, k] = subpixel_offset(target, filtered[c, k], sparse=sparse,
+                                        max_steps=max_steps)
+    return out
+
+
+def residual_summary(residuals: Mapping[int, np.ndarray], *,
+                     limit_px: float = 0.5) -> Dict[str, Any]:
+    """Per-cycle and per-channel summaries of :func:`plane_residuals` (G1a).
+
+    :param residuals: ``cycle -> (fields, channels, 3)``, the residuals of
+        every field of a well stacked per cycle.
+    :param limit_px: the residual a plane fails above, in pixels.
+    :returns: ``{"planes", "over_limit", "over_limit_share", "median_px",
+        "p95_px", "max_px", "per_cycle": {cycle: {...}}}``; a plane without a
+        residual (NaN) is counted in ``unmeasured`` and not in the shares.
+    """
+    def summary(values):
+        """Distance statistics of an array of ``(dy, dx, ncc)`` rows."""
+        values = np.asarray(values, np.float64).reshape(-1, 3)
+        distance = np.hypot(values[:, 0], values[:, 1])
+        good = distance[np.isfinite(distance)]
+        return {
+            "planes": int(good.size),
+            "unmeasured": int(distance.size - good.size),
+            "over_limit": int((good > limit_px).sum()),
+            "over_limit_share": (float((good > limit_px).mean()) if good.size else None),
+            "median_px": float(np.median(good)) if good.size else None,
+            "p95_px": float(np.percentile(good, 95)) if good.size else None,
+            "max_px": float(good.max()) if good.size else None,
+        }
+
+    per_cycle = {int(cycle): summary(values) for cycle, values in residuals.items()}
+    every = [np.asarray(v).reshape(-1, 3) for v in residuals.values()]
+    whole = summary(np.concatenate(every) if every else np.zeros((0, 3)))
+    return {**whole, "limit_px": float(limit_px), "per_cycle": per_cycle}
+
+
+def cycle_mismatch_share(reads: Sequence[str], guides: Sequence[str]
+                         ) -> Dict[str, Any]:
+    """Per cycle, the share of one-mismatch reads whose mismatch is there (G1b).
+
+    :param reads: each read's called bases, one letter per cycle.
+    :param guides: the guide prefix each read was called as (the same
+        length), or an empty string for a read without a call.
+    :returns: ``{"n_cycles", "single_mismatch_reads", "share": [per cycle],
+        "uniform": 1 / n_cycles, "ratio_to_uniform": [per cycle]}``. A
+        cycle whose base calls are misplaced carries more of the single
+        mismatches than the others.
+    """
+    counts: List[int] = []
+    total = 0
+    n_cycles = 0
+    for read, guide in zip(reads, guides):
+        if not guide or len(read) != len(guide):
+            continue
+        n_cycles = max(n_cycles, len(read))
+        if len(counts) < n_cycles:
+            counts.extend([0] * (n_cycles - len(counts)))
+        diffs = [i for i, (a, b) in enumerate(zip(read, guide)) if a != b]
+        if len(diffs) == 1:
+            counts[diffs[0]] += 1
+            total += 1
+    uniform = 1.0 / n_cycles if n_cycles else None
+    share = [c / total if total else None for c in counts]
+    return {
+        "n_cycles": int(n_cycles), "single_mismatch_reads": int(total),
+        "share": share, "uniform": uniform,
+        "ratio_to_uniform": [s / uniform if s is not None and uniform else None
+                             for s in share],
+    }
 
 
 def align_field(planes: Mapping[int, Optional[Sequence[np.ndarray]]], *,
@@ -724,7 +1271,8 @@ def align_field(planes: Mapping[int, Optional[Sequence[np.ndarray]]], *,
                 spot_overrule_share: float = _SPOT_OVERRULE_SHARE,
                 precision: str = FFT_PRECISION,
                 backend: str = FFT_BACKEND,
-                registrations: Optional[list] = None
+                registrations: Optional[list] = None,
+                subpixel: str = "off"
                 ) -> AlignedField:
     """Register one field's channels within each cycle, then its cycles.
 
@@ -764,14 +1312,24 @@ def align_field(planes: Mapping[int, Optional[Sequence[np.ndarray]]], *,
         to, as ``(dy, dx, peak_ratio, accepted)`` -- the channels of every
         cycle, then the cycles -- for the field diagnostics; None records
         nothing.
+    :param subpixel: one of :data:`SUBPIXEL_MODES`. ``off`` (the default,
+        and the registration before item 1214) moves every plane by whole
+        pixels; the others refine each plane's whole-pixel answer below one
+        pixel and move the planes by linear interpolation
+        (:func:`_subpixel_totals`). The refined shifts are in
+        :attr:`AlignedField.channel_shifts` as floats.
     :returns: the aligned field.
     :raises ValueError: when no cycle has planes, when the reference
-        cycle has none, or for an unknown ``channel_mode``, ``precision``
-        or ``backend``.
+        cycle has none, or for an unknown ``channel_mode``, ``precision``,
+        ``backend`` or ``subpixel``.
     """
     if channel_mode not in CHANNEL_MODES:
         raise ValueError(f"channel_mode must be one of {list(CHANNEL_MODES)}; "
                          f"got {channel_mode!r}")
+    subpixel = str(subpixel or "off").strip().lower()
+    if subpixel not in SUBPIXEL_MODES:
+        raise ValueError(f"subpixel must be one of {list(SUBPIXEL_MODES)}; "
+                         f"got {subpixel!r}")
     engine = _FFTEngine(precision, backend, gpu=gpu)
     usable = {}
     missing = []
@@ -826,17 +1384,53 @@ def align_field(planes: Mapping[int, Optional[Sequence[np.ndarray]]], *,
             cycle_shifts[cycle] = (int(found.dy), int(found.dx))
     replaced = []
     spots = channel_mode in ("spots", "spots_refine")
-    if spots:
+    refine = subpixel != "off"
+    strengths: Dict[Tuple[int, int], bool] = {}
+    spot_images: Dict[int, list] = {}
+    weak: List[Tuple[int, int]] = []
+    unmeasured: List[Tuple[int, int]] = []
+    if spots or refine:
         background_total = {
             cycle: [(cycle_shifts[cycle][0] + dy, cycle_shifts[cycle][1] + dx)
                     for dy, dx in channel_shifts[cycle]] for cycle in kept}
+    if spots:
         totals, replaced = _spot_shifts(
             planes32, kept, background_total, reference,
             tolerance=tolerance + _CHANNEL_TOLERANCE, engine=engine,
             refine_px=(int(refine_px) if channel_mode == "spots_refine"
                        else None),
             min_peak=float(spot_min_peak),
-            overrule_share=float(spot_overrule_share))
+            overrule_share=float(spot_overrule_share),
+            strengths=strengths if refine else None,
+            keep=spot_images if refine else None)
+    elif refine:
+        totals = background_total
+        spot_images = {cycle: [_spot_image(p) for p in planes32[cycle]]
+                       for cycle in kept}
+        target = np.max([_translate(image, *totals[reference][k])
+                         for k, image in enumerate(spot_images[reference])],
+                        axis=0)
+        for cycle in kept:
+            found = engine.spot_peaks(target, spot_images[cycle], totals[cycle])
+            for k, (dy, dx, peak, mean, _near) in enumerate(found):
+                strengths[(cycle, k)] = bool(mean > 0 and peak / mean >= spot_min_peak)
+        del target
+    if refine:
+        moved = {}
+        for cycle in kept:
+            images = spot_images.pop(cycle)
+            moved[cycle] = [_translate(image, *totals[cycle][k])
+                            for k, image in enumerate(images)]
+            del images
+        offsets, weak, unmeasured = _subpixel_totals(
+            moved, kept, reference, strengths, mode=subpixel, engine=engine,
+            min_peak=float(spot_min_peak), integer=totals)
+        del moved
+        totals = {cycle: [(totals[cycle][k][0] + oy, totals[cycle][k][1] + ox)
+                          for k, (oy, ox) in enumerate(offsets[cycle])]
+                  for cycle in kept}
+        spots = True
+    if spots:
         for cycle in kept:
             channel_shifts[cycle] = tuple(
                 (dy - cycle_shifts[cycle][0], dx - cycle_shifts[cycle][1])
@@ -852,8 +1446,8 @@ def align_field(planes: Mapping[int, Optional[Sequence[np.ndarray]]], *,
         for channel in range(len(planes32[cycle])):
             plane, planes32[cycle][channel] = planes32[cycle][channel], None
             if spots:
-                _translate_into(stack[index, channel], plane,
-                                *totals[cycle][channel])
+                _shift_into(stack[index, channel], plane,
+                            *totals[cycle][channel])
             elif cycle == reference:
                 _translate_into(stack[index, channel], plane,
                                 *channel_shifts[cycle][channel])
@@ -869,4 +1463,5 @@ def align_field(planes: Mapping[int, Optional[Sequence[np.ndarray]]], *,
         kept=tuple(kept), refused=refused, missing=tuple(missing),
         channel_shifts=channel_shifts, cycle_shifts=cycle_shifts,
         refused_channels=tuple(refused_channels),
-        spot_replaced=tuple(replaced))
+        spot_replaced=tuple(replaced), subpixel=subpixel,
+        weak_planes=tuple(weak), unmeasured_planes=tuple(unmeasured))

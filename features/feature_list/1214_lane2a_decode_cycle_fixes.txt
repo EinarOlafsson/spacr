@@ -1,0 +1,127 @@
+================================================================================
+1214 LANE 2A: DECODE AND CYCLE FIXES (SUBPIXEL CYCLE REGISTRATION, PIXEL
+FALLBACK DEFAULT AND PER-SOURCE FDR, DECOYS DECLARED OFF)
+================================================================================
+
+Lifecycle: built, not landed
+Status:    built on branch ws-1214-l2; not pushed.
+Requested: 2026-12-11 (design note evidence/1214_design_note.md, decisions A-C
+           approved by the coordinator); part C reprioritised 2026-12-11 after
+           audit S1 on plate A failed in all 6 wells.
+Owner:     WS "spacr work"
+
+--------------------------------------------------------------------------------
+PART C: SUBPIXEL CYCLE REGISTRATION (schema row 1168, placeholder number)
+--------------------------------------------------------------------------------
+
+WHAT WAS WRONG
+  - align_field applied integer shifts only, so a correct answer still carried up
+    to 0.5 px per axis (0.71 px in total).
+  - Under spots_refine, a channel whose spot peak was below ops_spot_min_peak (20)
+    kept its background answer, which can be 1-2 px off.
+  - Audit S1, plate A (applied per-channel integer shifts): per-plane residual
+    median 0.47-0.57 px, p95 1.00-1.26 px, max 1.51-2.01 px; 9.8 % of planes
+    above 1 px, mostly A594 and CY5; worst cycle 6 CY5 at 2.01 px. Reads are
+    the 3x3 maximum of -LoG(1 px), so a 2 px offset moves a spot out of the
+    window.
+
+WHAT WAS BUILT
+  - New setting ops_cycle_subpixel: 'per_plane' (default), 'cycle_channel', 'off'.
+    Schema row 1168 gives files stamped before it 'off' (integer shifts and the
+    old weak-channel rule).
+  - spacr.ops_cycles.subpixel_offset: correlation over the spot cores of a
+    target, climbed to its integer maximum, then a Gaussian through the maximum
+    and its neighbours on each axis gives the fraction.
+  - Passes: the other cycles are placed on the reference cycle; the reference
+    channels are then measured against the consensus of the other cycles; then
+    every plane is measured against the consensus of all other cycles until no
+    plane moves more than 0.1 px (at most 4 passes). The first channel of the
+    reference is the frame, so the SBS nuclei keep their place.
+  - A later pass takes the whole-pixel phase-correlation peak as its start
+    when it is within 8 px, so a plane whose integer answer was several pixels
+    off is replaced.
+  - Planes are moved with bilinear (order-1) interpolation, zero outside the
+    plane (_shift_into); whole-pixel shifts are the old translation exactly.
+  - Weak plane (own spot peak below ops_spot_min_peak): takes the summed-base
+    estimate of its cycle. When the believed planes fit "one shift per cycle
+    plus one offset per channel" within 0.25 px, the channels are summed at
+    their pooled offsets; otherwise at their whole-pixel answers. A weak plane
+    whose summed bases are also weak keeps its whole-pixel answer and is listed
+    as unmeasured. Cycle 1 holds the only DAPI plane, so no DAPI estimate exists
+    for a later cycle; the summed-base estimate is used.
+  - G1a statistic: spacr.ops_cycles.plane_residuals (per field, per cycle and
+    channel: dy, dx and NCC against the consensus of the other cycles, on the
+    filtered stack the decode reads). Each decoded field stores it as
+    cycle_residuals; the decode report's registration entry holds
+    cycle_residuals (spacr.ops_engine.cycle_residual_report: planes, median,
+    p95, max, planes over 0.5 px and their share, per cycle; fields and fields
+    with a plane over 0.5 px), weak_planes and unmeasured_planes. A field
+    replayed by the revote from the field cache has no residual.
+  - G1b statistic: spacr.ops_cycles.cycle_mismatch_share(reads, guides): per
+    cycle, the share of single-mismatch reads whose mismatch is at that cycle,
+    and its ratio to uniform.
+  - One reader of the registration settings, spacr.ops_engine._registration_settings,
+    for the decode and the live preview (two copies before).
+
+EVIDENCE (evidence/1214_cycle_subpixel_evidence.py and .json on the WS)
+  Error = distance of each plane from its true position after alignment, in px,
+  relative to the reference cycle's first channel. 11 cycles x 4 channels.
+  Synthetic 512 px fields, 1,500 reads, Gaussian spots (sigma 1 px), smooth cell
+  background, noise; "chromatic" = one stage shift per cycle plus one fixed
+  offset per channel (+-1.5 px); "independent" = every plane its own offset
+  (+-3 px around the cycle shift).
+                                    off (integer)        per_plane         cycle_channel
+                                    median / max         median / max      median / max
+    chromatic seeds 1-3            0.40-1.01 / 1.7-6.1   0.006-0.009 / <=0.024   0.003-0.006 / <=0.010
+    independent seeds 1-3          1.8-2.6 / 2.7-4.4     0.009-0.012 / <=0.035   1.8-2.8 / 4.2-6.3
+    weak cycle 6 (chromatic),      cycle 6 max 3.61      cycle 6 max 0.029       0.023
+      spots 1/25 of the others
+    weak cycle 6 (independent)     cycle 6 max 3.85      cycle 6 max 3.54        2.38
+  PERISCOPE CP257H well 4, site 50, 1,024 px crop, cycles 1-11, channels ACGT
+  (images_corrected_cropped; the crop is kept as
+  evidence/1214_periscope_CP257H_Well4_site50_crop.npz):
+    plane residual on the crop as published (G1a estimator): off median 0.59,
+      p95 0.99, max 1.54 px (59 % of planes over 0.5 px); per_plane median 0.019,
+      p95 0.045, max 0.092 px; cycle_channel median 0.064, max 0.20 px.
+    known offsets applied by Fourier shift, recovery error (median / p95 / max):
+      chromatic:   off 0.55 / 1.06 / 1.30; per_plane 0.019 / 0.046 / 0.18;
+                   cycle_channel 0.036 / 0.066 / 0.082
+      independent: off 0.47 / 0.89 / 1.05; per_plane 0.027 / 0.081 / 0.15;
+                   cycle_channel 1.90 / 4.53 / 5.33
+    deviation of the per_plane answers from "cycle shift + channel offset":
+      0.056 px median.
+  Choice: per_plane. It reaches <= 0.2 px on every believed plane in every case;
+  cycle_channel is better by about 0.005 px only when the channel offsets are
+  the same in every cycle and fails by 2-6 px when they are not. The weak-plane
+  rule borrows the pooled channel offsets when the field shows them shared
+  (deviation <= 0.25 px), which is what gave the chromatic weak cycle 0.029 px.
+  Limitation: a weak cycle whose channel offsets differ per cycle cannot be
+  placed better than its whole-pixel background answers.
+  The old code on a weak cycle kept a 1.5-3.6 px background answer (cycle 6,
+  chromatic synthetic).
+
+PROPOSED G1a GATE (for lane 1)
+  Fixed planes reach <= 0.2 px (max 0.18 px on PERISCOPE with known offsets,
+  0.09 px on the crop as published). Proposal: a plane fails above 0.5 px; a
+  well fails when more than 1 % of planes fail or any cycle median exceeds
+  0.25 px. Integer shifts (old stamps) give medians of 0.5-0.6 px and would fail
+  by construction, so the gate should be report-only for stamps before 1168.
+
+COST
+  CPU, one thread, scipy FFT: 1,024 px PERISCOPE field 3.1-4.3 s (off) against
+  4.8-7.5 s (per_plane); 1,480 px synthetic field 12.7 s against 13.8 s when the
+  whole-pixel answers are right, up to 31 s when they are several pixels off
+  (four passes). plane_residuals 1.0 s per 1,480 px field. On the GPU backend
+  the phase correlations run on the card; the climbs, interpolation and
+  residuals run on the CPU.
+
+TESTS
+  tests/test_ops_cycles_subpixel_1214.py: a cycle shifted 0.6 px recovered to
+  < 0.1 px (integer > 0.5 px); a weak cycle takes the summed-base estimate
+  (< 0.5 px, old >= 1 px); a weak cycle with weak summed bases keeps its
+  whole-pixel answer; residuals reported and a plane rolled 2 px reads 2 px;
+  the well report; subpixel_offset on a known fraction; bilinear shift equals
+  ndimage away from the edge; old stamps keep 'off'; unknown modes refused;
+  G1b on planted cycle errors.
+  tests/test_sbs_genotyping_speed_932.py: the registration report holds the new
+  keys; calls unchanged.

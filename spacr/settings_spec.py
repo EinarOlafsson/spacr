@@ -273,6 +273,7 @@ def convert_settings_dict_for_gui(settings):
         'metadata_type': ('combo', _metadata_type_choices(), 'cellvoyager'),
         'plaque_mode': ('combo', ['plaque', 'figure', 'figure_score', 'figure_sizes', 'figure_merge'], 'plaque'),
         'ops_channel_registration': ('combo', ['spots', 'background', 'spots_refine'], 'spots'),
+        'ops_cycle_subpixel': ('combo', ['per_plane', 'cycle_channel', 'off'], 'per_plane'),
         'ops_registration_precision': ('combo', ['float32', 'float64'], 'float32'),
         'ops_registration_backend': ('combo', ['gpu', 'cpu'], 'gpu'),
         'ops_decode_threshold_mode': ('combo', ['manual', 'auto', 'dataset'], 'auto'),

@@ -2697,7 +2697,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1166
+SETTINGS_SCHEMA_VERSION = 1168
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2805,6 +2805,7 @@ DEFAULT_CHANGES = {
     1164: {'ops_ph_secondary_accept': 'running_median'},
     1165: {'ops_ph_register_files': 'none'},
     1166: {'ops_ph_secondary_warp': 'translation'},
+    1168: {'ops_cycle_subpixel': 'off'},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3209,6 +3210,13 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1168 is item 1214 (lane 2a, part C): each base channel's
+    registration onto the reference cycle is refined below one pixel and
+    applied with linear interpolation (``ops_cycle_subpixel``
+    ``'per_plane'``); a channel with a weak spot peak takes its cycle's
+    summed-base estimate. Files stamped before keep ``'off'``: whole-pixel
+    shifts, and a weak channel keeps its background answer.
 
     Version 1166 is item 1212: a phenotype file's transform in
     ``ops_phenotype_registration`` is applied with its linear part

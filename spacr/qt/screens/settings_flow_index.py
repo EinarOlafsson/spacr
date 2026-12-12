@@ -1442,6 +1442,7 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'ops_cross_field_whole_margin_px',
     'ops_crosstalk',
     'ops_cycle_mask',
+    'ops_cycle_subpixel',
     'ops_decode_auto_ci',
     'ops_decode_auto_f_beta',
     'ops_decode_auto_grid',
