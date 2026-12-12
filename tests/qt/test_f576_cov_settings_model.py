@@ -426,7 +426,7 @@ def test_column_prompt_names_tables_and_suggests_a_close_column(qtbot):
     choices = ["phenotype", "cell_area"]
     assert field._prompt(columns, choices, "phenotyp") == (
         "No column 'phenotyp' in the input tables. "
-        "Did you mean 'phenotype'?")
+        "Closest match: 'phenotype'.")
     assert field._prompt(columns, choices, "zzzzqqqq") == (
         "No column 'zzzzqqqq' in the input tables.")
     assert field._prompt(columns, choices, "phenotype") == (
