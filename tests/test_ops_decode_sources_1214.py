@@ -93,10 +93,9 @@ def test_the_documented_default_is_the_effective_default():
     assert "Default 0.1" in OPS_TOOLTIPS["ops_pixel_quality"]
     differing = sorted(key for key, value in DECODE_PRESETS["rule_a_s2"].items()
                        if OPS_DEFAULTS.get(key) != value)
-    assert differing == [
-        "ops_assign_by_cell_territory", "ops_channel_registration",
-        "ops_decode_library_calibration", "ops_decode_quality_weighted",
-        "ops_decode_runner_up", "ops_single_read_quality"]
+    assert differing == []
+    assert DECODE_PRESETS["rule_a_s2"] == {key: OPS_DEFAULTS[key]
+                                          for key in DECODE_PRESETS["rule_a_s2"]}
 
 
 def test_old_stamps_keep_the_pixel_fallback_they_ran_with():
@@ -171,3 +170,30 @@ def test_the_ring_owner_help_and_ledger_agree_with_the_docstring():
               / "1152_ring_owner_default_off.txt").read_text(encoding="utf-8")
     assert "figure_D25" in ledger and "89/352" in ledger and "48,634" in ledger
     assert "measurement-only" in ledger
+
+
+def test_the_six_preset_keys_are_defaults_and_old_stamps_keep_theirs():
+    from spacr.ops_decode import NO_RULES
+    from spacr.ops_engine import _CHANNEL_REGISTRATION, _SINGLE_READ_QUALITY
+
+    old = {"ops_assign_by_cell_territory": False, "ops_channel_registration": "spots",
+           "ops_decode_library_calibration": False, "ops_decode_quality_weighted": False,
+           "ops_decode_runner_up": False, "ops_single_read_quality": 0.03}
+    assert S.DEFAULT_CHANGES[1171] == old
+    assert {key: OPS_DEFAULTS[key] for key in old} == {
+        "ops_assign_by_cell_territory": True, "ops_channel_registration": "spots_refine",
+        "ops_decode_library_calibration": True, "ops_decode_quality_weighted": True,
+        "ops_decode_runner_up": True, "ops_single_read_quality": 0.06}
+    assert (_CHANNEL_REGISTRATION, _SINGLE_READ_QUALITY) == ("spots_refine", 0.06)
+    assert {key: NO_RULES[key] for key in old} == old
+    stamped = {"plate": "P", "ops_decode_preset": "none"}
+    S._fold_older_defaults(stamped, 1170)
+    assert {key: stamped[key] for key in old} == old
+    legacy = {"plate": "P", "ops_decode_preset": "rule_a_s2", **old}
+    S._fold_older_defaults(legacy, 980)
+    resolved = resolve_settings(legacy, OPS_DEFAULTS)
+    assert {key: resolved[key] for key in old} == {key: OPS_DEFAULTS[key] for key in old}
+    none = resolve_settings({"ops_decode_preset": "none", "ops_footprint": 3.0}, OPS_DEFAULTS)
+    assert {key: none[key] for key in old} == old
+    for key in old:
+        assert "schema 1171" in OPS_TOOLTIPS[key], key

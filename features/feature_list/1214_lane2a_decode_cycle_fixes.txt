@@ -155,11 +155,17 @@ DECISION (which default, and why)
     names the preset keeps taking the preset's values: fill_preset also counts a
     key as unset when it holds the default of the file's day
     (_meta_legacy_preset_defaults, for rows from 1169 on).
-  - The preset still differs from OPS_DEFAULTS on six keys:
-    ops_assign_by_cell_territory, ops_channel_registration,
-    ops_decode_library_calibration, ops_decode_quality_weighted,
-    ops_decode_runner_up, ops_single_read_quality. They are pinned in
-    tests/test_ops_decode_sources_1214.py and left for a decision.
+  - Follow-up (schema row 1171, maintainer decision under the one-default
+    rule): the six keys on which the preset still overrode OPS_DEFAULTS took
+    the preset's values as defaults: ops_assign_by_cell_territory,
+    ops_decode_library_calibration, ops_decode_quality_weighted and
+    ops_decode_runner_up True, ops_channel_registration 'spots_refine',
+    ops_single_read_quality 0.06 (what production ran and the decode sweeps
+    validated). RULE_A_S2 now lists its keys (RULE_A_S2_KEYS) and reads every
+    value from OPS_DEFAULTS; a test asserts preset == defaults. 'none'
+    (NO_RULES) keeps the earlier values; files stamped before 1171 keep False,
+    'spots' and 0.03; pre-985 files naming the preset keep the preset's values.
+    ops_engine._CHANNEL_REGISTRATION and _SINGLE_READ_QUALITY read OPS_DEFAULTS.
 
 WHAT WAS BUILT
   - _field_candidates returns pixel_counts beside counts; tune_thresholds takes

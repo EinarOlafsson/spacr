@@ -141,8 +141,7 @@ def test_the_setting_is_opt_in_and_registered():
     with pytest.raises(ValueError, match="decode rules"):
         ops_decode.decode_rule({"ops_read_assignment": "nucleus_first",
                                 "ops_nucleus_first_bleed_curve": "arm2",
-                                "ops_decoy_library_k": 0,
-                                "ops_decode_pixel_fallback": False})
+                                "ops_decoy_library_k": 0, **ops_decode.NO_RULES})
     with pytest.raises(ValueError, match="must lie in"):
         _rule("nucleus_first", ops_nucleus_first_max_bleed=1.5)
     with pytest.raises(FileNotFoundError, match="no bleed curve at"):

@@ -193,7 +193,7 @@ def test_the_preset_fills_defaults_and_keeps_what_was_set():
     resolved = ops_decode.resolve_settings({"ops_decode_preset": "rule_a_s2",
                                             "ops_single_read_quality": 0.03,
                                             "ops_pixel_quality": 0.3})
-    assert resolved["ops_single_read_quality"] == 0.06
+    assert resolved["ops_single_read_quality"] == 0.03
     assert resolved["ops_pixel_quality"] == 0.3
     assert resolved["ops_channel_registration"] == "spots_refine"
     assert ops_decode.resolve_settings({"x": 1}) == {"x": 1}
@@ -259,8 +259,7 @@ def _field(owned_ids=(11, 12, 13)):
 def _calls(rule_settings, evidence, guides, decoys=()):
     rule = ops_decode.decode_rule({"ops_ring_owner": False,
                                    "ops_pixel_ownership": "nearest_nucleus",
-                                   "ops_decode_pixel_fallback": False,
-                                   "ops_pixel_quality": 0.2,
+                                   **ops_decode.NO_RULES,
                                    **rule_settings})
     matcher, decoy_set = ops_decode.matcher_for(guides, decoys)
     return ops_decode.field_calls(evidence, rule, guides, matcher, decoy_set,

@@ -41,52 +41,64 @@ from .point_ownership import cell_ids, ownership_of
 #: The settings that reproduce "rule (a) + S2", the final decode rule of the
 #: decode-yield study (2026-11-07): 74.43 % of plate A's nuclei assigned at a
 #: decoy FDR of 0.065 per 100. ``ops_decode_preset: rule_a_s2`` applies them
-#: to every key the user did not set.
-RULE_A_S2: Dict[str, Any] = {
-    "ops_channel_registration": "spots_refine",
-    "ops_registration_refine_px": 3,
-    "ops_spot_min_peak": 20.0,
-    "ops_spot_overrule_share": 0.5,
-    "ops_read_threshold": 315.0,
-    "ops_crosstalk": "argmax_median",
-    "ops_decode_library_calibration": True,
-    "ops_calibration_passes": 2,
-    "ops_calibration_min_labels": 30,
-    "ops_cell_rule": "mapped",
-    "ops_read_mismatches": 0,
-    "ops_decode_runner_up": True,
-    "ops_runner_up_margin": 0.1,
-    "ops_decode_impute_missing_cycles": True,
-    "ops_assign_by_cell_territory": True,
-    "ops_footprint": 3.0,
-    "ops_tie": 1.0,
-    "ops_decode_quality_weighted": True,
-    "ops_vote_weight_floor": 0.05,
-    "ops_min_fraction": 0.6,
-    "ops_min_top_share": 0.9,
-    "ops_single_read_quality": 0.06,
-    "ops_decode_pixel_fallback": True,
-    "ops_pixel_read_gate": True,
-    "ops_pixel_percentile": 97.0,
-    "ops_pixel_radius": 10.0,
-    "ops_pixel_min_pixels": 2,
-    "ops_pixel_min_fraction": 0.6,
-    "ops_pixel_quality": 0.1,
-    "ops_decoy_library_k": 4,
-    "ops_fdr_scale": "auto",
-    "ops_decode_skip_unplaced_sites": True,
-}
+#: to every key the user did not set. Since item 1214 every value is the one
+#: in :data:`spacr.ops_settings.OPS_DEFAULTS` (one default per setting), so
+#: the preset names the keys of the rule and restates no value.
+RULE_A_S2_KEYS: Tuple[str, ...] = (
+    "ops_channel_registration",
+    "ops_registration_refine_px",
+    "ops_spot_min_peak",
+    "ops_spot_overrule_share",
+    "ops_read_threshold",
+    "ops_crosstalk",
+    "ops_decode_library_calibration",
+    "ops_calibration_passes",
+    "ops_calibration_min_labels",
+    "ops_cell_rule",
+    "ops_read_mismatches",
+    "ops_decode_runner_up",
+    "ops_runner_up_margin",
+    "ops_decode_impute_missing_cycles",
+    "ops_assign_by_cell_territory",
+    "ops_footprint",
+    "ops_tie",
+    "ops_decode_quality_weighted",
+    "ops_vote_weight_floor",
+    "ops_min_fraction",
+    "ops_min_top_share",
+    "ops_single_read_quality",
+    "ops_decode_pixel_fallback",
+    "ops_pixel_read_gate",
+    "ops_pixel_percentile",
+    "ops_pixel_radius",
+    "ops_pixel_min_pixels",
+    "ops_pixel_min_fraction",
+    "ops_pixel_quality",
+    "ops_decoy_library_k",
+    "ops_fdr_scale",
+    "ops_decode_skip_unplaced_sites",
+)
+RULE_A_S2: Dict[str, Any] = {key: OPS_DEFAULTS[key] for key in RULE_A_S2_KEYS}
 
 #: The presets ``ops_decode_preset`` may name.
 DECODE_PRESETS: Dict[str, Dict[str, Any]] = {"rule_a_s2": RULE_A_S2}
 
 #: What ``ops_decode_preset`` 'none' fills into the keys the user did not set
-#: (item 1214). The pixel fallback's defaults are the values of the default
-#: preset (on, 0.1); 'none' asks for the decode before item 873, which had no
-#: fallback, so it sets the fallback off and the quality the help documented
-#: before (0.2). A value the user set is kept (:func:`spacr.settings.fill_preset`).
+#: (item 1214). The defaults are the values of the default preset; 'none'
+#: asks for the decode before item 873, so it gives the keys whose default
+#: item 1214 moved to the preset's value their earlier defaults: no pixel
+#: fallback (quality 0.2), whole-channel 'spots' registration, no library
+#: calibration, runner-up rule, territory or quality weighting, and a
+#: single-read quality of 0.03. A value the user set is kept
+#: (:func:`spacr.settings.fill_preset`).
 NO_RULES: Dict[str, Any] = {"ops_decode_pixel_fallback": False,
-                            "ops_pixel_quality": 0.2}
+                            "ops_pixel_quality": 0.2,
+                            "ops_channel_registration": "spots",
+                            "ops_decode_library_calibration": False,
+                            "ops_decode_runner_up": False,
+                            "ops_assign_by_cell_territory": False,
+                            "ops_decode_quality_weighted": False,
+                            "ops_single_read_quality": 0.03}
 
 _LOG = logging.getLogger(__name__)
 

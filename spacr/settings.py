@@ -2697,7 +2697,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1170
+SETTINGS_SCHEMA_VERSION = 1171
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2809,6 +2809,9 @@ DEFAULT_CHANGES = {
     1169: {'ops_decode_pixel_fallback': False, 'ops_pixel_quality': 0.2,
            'ops_decode_fdr_per_source': False},
     1170: {'ops_decoys_declared_off': True},
+    1171: {'ops_assign_by_cell_territory': False, 'ops_channel_registration': 'spots',
+           'ops_decode_library_calibration': False, 'ops_decode_quality_weighted': False,
+           'ops_decode_runner_up': False, 'ops_single_read_quality': 0.03},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3246,6 +3249,18 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1171 is item 1214 (one default per setting): the six keys on
+    which the default decode preset ``rule_a_s2`` overrode the documented
+    default take the preset's value as their default, and the preset reads
+    its values from ``OPS_DEFAULTS``: ``ops_assign_by_cell_territory``,
+    ``ops_decode_library_calibration``, ``ops_decode_quality_weighted`` and
+    ``ops_decode_runner_up`` True, ``ops_channel_registration``
+    ``'spots_refine'`` and ``ops_single_read_quality`` 0.06.
+    ``ops_decode_preset`` ``'none'`` keeps the earlier values. Files stamped
+    before keep False, ``'spots'`` and 0.03; a file stamped before 985 that
+    names the preset still takes the preset's values (the comparison with
+    the default of its day, as for 1169).
 
     Version 1170 is item 1214 (lane 2a, part B): a decode with
     ``ops_decoy_library_k`` 0 stops unless ``ops_decoys_declared_off`` is

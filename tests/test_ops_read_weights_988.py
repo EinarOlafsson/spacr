@@ -244,7 +244,7 @@ def test_the_funk_vote_takes_the_distance_term_and_the_discount():
 
 def test_the_decode_rule_carries_the_weighting_only_when_on():
     """Explicit discount off retains the old rule, while an entered discount is carried."""
-    from spacr.ops_decode import decode_rule, resolve_settings
+    from spacr.ops_decode import NO_RULES, decode_rule, resolve_settings
 
     rule = decode_rule(resolve_settings({"ops_decode_preset": "rule_a_s2",
                                           "ops_read_neighbour_discount": 1.0}))
@@ -255,7 +255,7 @@ def test_the_decode_rule_carries_the_weighting_only_when_on():
     assert on["read_weight"]["distance_weight"] == "off"
     with pytest.raises(ValueError, match="decode rules"):
         decode_rule({"ops_read_distance_weight": "decay", "ops_decoy_library_k": 0,
-                     "ops_decode_pixel_fallback": False})
+                     **NO_RULES})
     with pytest.raises(ValueError, match="ops_read_distance_weight"):
         decode_rule({"ops_decode_preset": "rule_a_s2", "ops_read_distance_weight": "near"})
 

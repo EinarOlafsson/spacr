@@ -66,7 +66,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_spot_detector": "native",
     "ops_cell_rule": "mapped",
     "ops_crosstalk": "argmax_median",
-    "ops_channel_registration": "spots",
+    "ops_channel_registration": "spots_refine",
     "ops_cycle_subpixel": "per_plane",
     "ops_registration_precision": "float32",
     "ops_registration_backend": "gpu",
@@ -75,7 +75,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_min_reads": None,
     "ops_min_fraction": 0.6,
     "ops_min_top_share": 0.9,
-    "ops_single_read_quality": 0.03,
+    "ops_single_read_quality": 0.06,
     "ops_ph_channels": "DAPI,GFP,A594,AF750",
     "ops_ph_image_format": "ome-zarr",
     "ops_ph_merged_export": False,
@@ -294,15 +294,15 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_registration_refine_px": 3,
     "ops_spot_min_peak": 20.0,
     "ops_spot_overrule_share": 0.5,
-    "ops_decode_library_calibration": False,
+    "ops_decode_library_calibration": True,
     "ops_calibration_passes": 2,
     "ops_calibration_min_labels": 30,
-    "ops_decode_runner_up": False,
+    "ops_decode_runner_up": True,
     "ops_runner_up_margin": 0.1,
     "ops_decode_impute_missing_cycles": True,
-    "ops_assign_by_cell_territory": False,
+    "ops_assign_by_cell_territory": True,
     "ops_tie": 1.0,
-    "ops_decode_quality_weighted": False,
+    "ops_decode_quality_weighted": True,
     "ops_vote_weight_floor": 0.05,
     "ops_read_distance_weight": "off",
     "ops_read_distance_decay_px": 4.0,
@@ -2185,7 +2185,8 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "it had drifted 10 to 25 pixels. 'spots_refine' also takes "
         "a believed spot answer within ops_registration_refine_px of the "
         "background answer, correcting small residual shifts. Default "
-        "'spots'.",
+        "'spots_refine'; ops_decode_preset 'none' and settings saved before "
+        "schema 1171 keep 'spots'.",
     "ops_cycle_subpixel":
         "(str) - How each base channel is placed onto the reference cycle "
         "below one pixel. 'per_plane' measures every channel of every cycle "
@@ -2260,7 +2261,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "channel, 0 to 1. Nuclei with two or more agreeing reads are not "
         "affected. 0.03 halved the decoy matches on the Funk et al. 2022 "
         "plates for under half a percent of the nuclei; 0 admits every "
-        "one-read nucleus. Default 0.03.",
+        "one-read nucleus. Default 0.06, the value of the decode-yield "
+        "study; ops_decode_preset 'none' and settings saved before schema "
+        "1171 keep 0.03.",
     "ops_compose_blend":
         "(str) - How overlapping sequencing tiles are blended into the "
         "stitched nuclear image that is segmented and that the phenotype "
@@ -4474,7 +4477,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "guide library names on their other cycles, then unmix every read "
         "of that cycle with them. It corrects channel drift a single "
         "unmixing cannot. Decoys are never used to learn the axes, so the "
-        "decoy FDR stays an independent check. Default False.",
+        "decoy FDR stays an independent check. Default True; "
+        "ops_decode_preset 'none' and settings saved before schema 1171 "
+        "keep False.",
     "ops_calibration_passes":
         "(int) - How many times the library calibration re-labels the reads "
         "from its own last calls before the final call. More passes settle "
@@ -4488,7 +4493,8 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "mismatched cycle was an uncertain call whose second-brightest "
         "channel is the guide's base. It recovers reads lost to one weak "
         "cycle without accepting arbitrary one-mismatch matches. Default "
-        "False.",
+        "True; ops_decode_preset 'none' and settings saved before schema "
+        "1171 keep False.",
     "ops_runner_up_margin":
         "(float) - The largest base-call margin, 0 to 1, a mismatched cycle "
         "may carry for the runner-up rule to accept it. Lower accepts fewer "
@@ -4502,7 +4508,8 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(bool) - Give a read that lies almost equally close to two nuclei "
         "to the nearer one instead of to neither. More nuclei get reads; a "
         "read between two touching nuclei can land on the wrong one. "
-        "Default False.",
+        "Default True; ops_decode_preset 'none' and settings saved before "
+        "schema 1171 keep False.",
     "ops_tie":
         "(float) - How close, in pixels, a read's two nearest nucleus "
         "boundaries may lie before the read is called ambiguous, under the "
@@ -4511,7 +4518,8 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_decode_quality_weighted":
         "(bool) - Weight each read's vote by its base-call quality, so a "
         "clean read outvotes a doubtful one, instead of counting every read "
-        "once. Default False.",
+        "once. Default True; ops_decode_preset 'none' and settings saved "
+        "before schema 1171 keep False.",
     "ops_vote_weight_floor":
         "(float) - Added to every quality weight, so a read of quality 0 "
         "still carries a small vote. Higher moves the weighting toward a "

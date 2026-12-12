@@ -282,6 +282,15 @@ default after a higher-numbered item takes the next free number:
   centre, so registration error between copies could pick a farther field)
   and reproduce their owners. Numbers 966 to 969 belong to other items.
 
+- 1171 (item 1214, one default per decode setting; number to be confirmed
+  at merge): ``ops_assign_by_cell_territory``,
+  ``ops_decode_library_calibration``, ``ops_decode_quality_weighted`` and
+  ``ops_decode_runner_up`` are True, ``ops_channel_registration`` is
+  ``'spots_refine'`` and ``ops_single_read_quality`` 0.06, the values the
+  default preset ``rule_a_s2`` applied; the preset reads them from the
+  defaults. ``ops_decode_preset`` ``'none'`` keeps False, ``'spots'`` and
+  0.03, as do files stamped before 1171.
+
 - 1170 (item 1214, decodes without decoys; number to be confirmed at merge):
   ``ops_decoys_declared_off`` is False: a decode with
   ``ops_decoy_library_k`` 0 stops unless it is True. Files stamped before

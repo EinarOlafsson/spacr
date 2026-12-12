@@ -32,7 +32,7 @@ from collections import Counter
 from .checkpoint import _atomic_json
 from .gpu_determinism import gpu_deterministic_on
 from .resource_log import _parallel_thread_executor as ThreadPoolExecutor
-from .ops_settings import ops_defaults, ops_setting
+from .ops_settings import OPS_DEFAULTS, ops_defaults, ops_setting
 from .ops_compose import (paste_origin, tile_centres, tile_origin_rule,
                           tile_origins, tile_to_well, well_to_tile)
 from typing import (TYPE_CHECKING, Any, Callable, Dict, List, Mapping,
@@ -257,8 +257,10 @@ _MIN_FRACTION = 0.6
 #: quality``): that read's worst-cycle margin, after unmixing. The operating
 #: point chosen on subset_v1 as the largest yield whose decoy rate, upper 95 %
 #: bound included, stays below brieflow's rule's point estimate on the same
-#: reads: 0 gave 62.5 % at 0.118 per 100, 0.03 gives 62.0 % at 0.060.
-_SINGLE_READ_QUALITY = 0.03
+#: reads: 0 gave 62.5 % at 0.118 per 100, 0.03 gives 62.0 % at 0.060. The
+#: value lives in :data:`spacr.ops_settings.OPS_DEFAULTS` (0.06 since item
+#: 1214, the value of the default decode preset ``rule_a_s2``).
+_SINGLE_READ_QUALITY = OPS_DEFAULTS["ops_single_read_quality"]
 
 #: How many reads a nucleus needs, per rule, when ``ops_min_reads`` is empty.
 _MIN_READS = {"agree": 2, "mapped": 1}
@@ -277,7 +279,7 @@ _CROSSTALK_METHODS = ("none", "argmax_median", "median", "percentile")
 #: How each base channel is registered (``ops_channel_registration``); see
 #: :data:`spacr.ops_cycles.CHANNEL_MODES`.
 _CHANNEL_REGISTRATIONS = ("background", "spots", "spots_refine")
-_CHANNEL_REGISTRATION = "spots"
+_CHANNEL_REGISTRATION = OPS_DEFAULTS["ops_channel_registration"]
 _CROSSTALK = "argmax_median"
 
 #: SpotNet's detection probability. deepcell-spots' own default.
