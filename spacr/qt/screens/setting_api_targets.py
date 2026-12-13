@@ -2277,7 +2277,7 @@ SETTING_API_TARGETS_BY_MODULE = {
     'exclude_starved_wells': {'spacr.sequencing_qc': ('barcode_qc_defaults', True)},
     'experiment': {'spacr.foreign': ('run_import', True), 'spacr.measure': ('', False)},
     'export_vvvv': {'spacr.core': ('preprocess_generate_masks', True), 'spacr.measure': ('', False)},
-    'extra_nuclei': {'spacr.measure': ('', False)},
+    'extra_nuclei': {'spacr.measure': ('', False), 'spacr.ops_engine': ('', False)},
     'extracellular_class': {'spacr.submodules': ('analyze_invasion', True)},
     'factor_order': {'spacr.submodules': ('', False)},
     'fdr_alpha': {'spacr.ml': ('', False), 'spacr.parameter_sweep': ('run_sweep', True)},

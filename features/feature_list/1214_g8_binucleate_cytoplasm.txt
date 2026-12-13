@@ -1,0 +1,50 @@
+================================================================================
+1214 G8: THE CYTOPLASM OF CELLS WITH SEVERAL NUCLEI (ops_ph_extra_nuclei)
+================================================================================
+
+Lifecycle: built, not landed
+Status:    built on branch ws-1214-g8 (nightly ff37b8a04b); not pushed.
+Requested: 2026-12-12 (design note evidence/1214_design_note.md, section 8.5)
+Owner:     WS "spacr work"
+
+WHAT WAS WRONG
+  - Under ops_ph_extra_nuclei 'drop' (the default until schema 1172) the OPS
+    pairing removed the further nuclei of a cell from the nucleus mask. The
+    cytoplasm is the cell minus the nucleus mask, so their pixels were measured
+    as cytoplasm.
+  - Synthetic cell of 3,025 px with nuclei of 253 and 149 px: cytoplasm
+    2,772 px, all 149 px of the dropped nucleus in it. Correct: 2,623 px.
+
+WHAT WAS BUILT
+  - 'drop_exclude' (default): the further nuclei stay in the stored nucleus mask
+    under their own labels, so every cytoplasm derived from it leaves them out.
+    The phenotype table has no row for them. One row per cell, largest nucleus.
+  - 'merge': every nucleus of cell k gets label k in the nucleus mask; the union
+    is measured as one nucleus and is not cytoplasm. Shape features (solidity,
+    axes, perimeter) describe the union.
+  - 'keep_all' and 'drop' are unchanged. Measure keeps every nucleus in its mask
+    and has no such error; its extra_nuclei does not accept the two new modes.
+  - n_nuclei (int32): nuclei per cell from nuclei_per_cell of the shared pairing
+    record, before any nucleus is dropped or merged. Written under every mode to
+    ops_phenotype_cells_<well>, the rescued-cell table (from the source copy)
+    and the store tables cell and cell_wide. ph_segment keeps it per field in
+    nuclei_per_cell_site-<n>.parquet with the mode the masks were paired with.
+    Null for masks made before this item.
+  - Seam rescue: under 'drop_exclude' the further nuclei of a rescued cell are
+    moved with it and are left out of its cytoplasm.
+  - spacr.ops_sample.binucleate_check(cells): binucleate share per field and the
+    cytoplasm nuclear stain of binucleate over mononucleate cells of the same
+    field. Reported by ph_measure (report key binucleate); judges nothing.
+    Lane 1 (ops_gates) is to call it.
+  - ph_measure warns when the masks of a field were paired with another mode.
+  - Schema row 1173 {'ops_ph_extra_nuclei': 'drop'} (placeholder number; 1172 is
+    the stitch fix).
+
+NOT DONE
+  - ops_large_sites reads ops_ph_extra_nuclei only when it is set; it writes
+    label images and measures no cytoplasm.
+  - The choice between 'drop_exclude' and 'merge' on plate A (rule 8.0) is open.
+  - i18n catalogs are not rebuilt (on hold).
+
+TESTS
+  tests/test_ops_binucleate_cytoplasm_1214.py

@@ -7684,7 +7684,8 @@ def _ph_pair_raw(nuclei: np.ndarray, cells: np.ndarray,
     :param pairing_record: a dict, or None. With a pairing option on, it is
         filled with the ``fragments``, ``second_nuclei`` and
         ``nucleus_only`` keys of
-        :func:`spacr.ops_sample._pair_nuclei_with_cells`.
+        :func:`spacr.ops_sample._pair_nuclei_with_cells`; always with
+        ``nuclei_per_cell``, ``{cell key: nuclei}`` (item 1214).
     :returns: ``(nuclei, cells, counts)`` of
         :func:`spacr.ops_sample._pair_nuclei_with_cells`.
     """
@@ -7692,13 +7693,15 @@ def _ph_pair_raw(nuclei: np.ndarray, cells: np.ndarray,
 
     settings = settings or {}
     pairing = _ph_pairing_options(settings)
+    per_cell = None if pairing_record is None else {}
     nuclei, cells, counts, record = _pair_nuclei_with_cells(
         nuclei, cells, pairing, dna=dna if pairing is not None else None,
         spanning=settings.get("ops_ph_spanning_merge"),
         cell_image=cell_image if pairing is not None else None,
-        cellprob=cellprob if pairing is not None else None)
-    if pairing_record is not None and record is not None:
-        pairing_record.update(record)
+        cellprob=cellprob if pairing is not None else None,
+        cell_counts=per_cell)
+    if pairing_record is not None:
+        pairing_record.update(record or {}, nuclei_per_cell=per_cell)
     return nuclei, cells, counts
 
 
@@ -7709,10 +7712,10 @@ def _ph_pairing_stain(stack: np.ndarray, channels: Sequence[str],
     :param stack: the ``(H, W, C)`` field.
     :param channels: channel names in the stack.
     :param settings: the run settings.
-    :returns: the nuclear channel as float32 when an item-1024 pairing
-        option is on, else None (the pairing then never reads it).
+    :returns: the nuclear channel as float32 when a pairing option that may
+        read it is on (:func:`_ph_lists_fragments`), else None.
     """
-    if _ph_pairing_options(settings) is None:
+    if not _ph_lists_fragments(_ph_pairing_options(settings)):
         return None
     return np.asarray(stack[..., list(channels).index(_NUCLEAR)], np.float32)
 
@@ -7930,17 +7933,36 @@ def _ph_pairing_options(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]
 
     :param settings: read for the ``ops_ph_`` names of
         :func:`spacr.measure._nucleus_pairing_options`.
-    :returns: the options under the Measure names when
-        ``ops_ph_nucleus_fragment_merge`` or ``ops_ph_cellless_nuclei`` is
-        on, else None, so a run with both off pairs, and marks its masks,
-        exactly as before.
+    :returns: the options under the Measure names when one of them is on,
+        else None, so a run with all off pairs, and marks its masks, exactly
+        as before. ``ops_ph_extra_nuclei`` ``'drop_exclude'``, the default
+        (item 1214), is on; ``'drop'`` is off.
     """
     from .measure import _nucleus_pairing_active, _nucleus_pairing_options
 
-    options = _nucleus_pairing_options(
-        {key: settings[key] for key in _PH_PAIRING_KEYS if key in settings},
-        prefix="ops_ph_")
+    asked = {key: settings[key] for key in _PH_PAIRING_KEYS if key in settings}
+    asked["ops_ph_extra_nuclei"] = ops_setting(settings, "ops_ph_extra_nuclei")
+    options = _nucleus_pairing_options(asked, prefix="ops_ph_")
     return options if _nucleus_pairing_active(options) else None
+
+
+def _ph_lists_fragments(options: Optional[Mapping[str, Any]]) -> bool:
+    """Whether a pairing option beyond the two item-1214 nucleus modes is on.
+
+    Such a run lists its merged pieces and further nuclei
+    (``ops_nucleus_fragments_<well>.parquet``) and gets the columns of
+    :func:`_ph_pairing_columns`; ``ops_ph_extra_nuclei`` ``'drop_exclude'``
+    and ``'merge'`` alone add only ``n_nuclei``.
+
+    :param options: :func:`_ph_pairing_options`.
+    """
+    from .measure import _nucleus_pairing_active
+
+    if not options:
+        return False
+    if options.get("extra_nuclei") in ("drop_exclude", "merge"):
+        options = dict(options, extra_nuclei="drop")
+    return _nucleus_pairing_active(options)
 
 
 #: The OPS settings of the item-1024 pairing options, read by
@@ -7968,6 +7990,85 @@ _PH_FRAGMENT_COLUMNS = ["well", "site", "label", "kept_label", "merged_label",
 def _ph_fragments_path(mask_dir: str, site: int) -> str:
     """Where one field's merged nucleus pieces are listed (item 1024)."""
     return os.path.join(mask_dir, f"nucleus_fragments_site-{site}.parquet")
+
+
+def _ph_cell_counts_path(mask_dir: str, site: int) -> str:
+    """Where one field's nuclei per cell are kept (item 1214)."""
+    return os.path.join(mask_dir, f"nuclei_per_cell_site-{site}.parquet")
+
+
+def _ph_write_cell_counts(path: str, counts: Mapping[int, int], mode: str) -> None:
+    """Write one field's nuclei per cell, beside its masks (item 1214).
+
+    The masks alone do not hold the number: under ``'drop'`` the further
+    nuclei are gone from them, under ``'merge'`` they carry the cell's label.
+
+    :param path: :func:`_ph_cell_counts_path`.
+    :param counts: ``nuclei_per_cell`` of :func:`_ph_pair_raw`.
+    :param mode: the ``ops_ph_extra_nuclei`` the masks were paired with.
+
+    A field without a paired cell gets one row, label 0, so its mode is
+    kept too.
+    """
+    import pandas as pd
+
+    from .tabular import write_table
+
+    keys = sorted(counts) or [0]
+    write_table(pd.DataFrame({
+        "label": np.array(keys, np.int64),
+        "n_nuclei": np.array([counts.get(k, 0) for k in keys], np.int32),
+        "extra_nuclei": pd.Series([mode] * len(keys), dtype="string")}),
+        path, canonicalise=False)
+
+
+def _ph_masks_mode(path: Optional[str]) -> Optional[str]:
+    """The ``ops_ph_extra_nuclei`` one field's masks were paired with, or None when not recorded.
+
+    :param path: :func:`_ph_cell_counts_path`, or None.
+    """
+    import pandas as pd
+
+    if not path or not os.path.isfile(path):
+        return None
+    modes = pd.read_parquet(path, columns=["extra_nuclei"])["extra_nuclei"]
+    return str(modes.iloc[0]) if len(modes) else None
+
+
+def _ph_count_column(table, cells: np.ndarray, path: str):
+    """Add ``n_nuclei``, how many nuclei each cell holds, to one field's table (item 1214).
+
+    :param table: the field's table, keyed by ``label``.
+    :param cells: the field's paired cell labels.
+    :param path: :func:`_ph_cell_counts_path` of the field.
+    :returns: the table with ``n_nuclei`` as nullable int32: the count
+        before any nucleus was dropped or merged, 0 for a nucleus without a
+        cell, null when the masks were made before the count was recorded.
+        The name has no compartment prefix, so no profile reads it as a
+        feature.
+    """
+    import pandas as pd
+
+    table = table.copy()
+    if not os.path.isfile(path):
+        table["n_nuclei"] = pd.array([pd.NA] * len(table), dtype="Int32")
+        return table
+    held = pd.read_parquet(path).set_index("label")["n_nuclei"]
+    labels = table["label"].astype(np.int64)
+    count = labels.map(held)
+    present = np.unique(cells[cells > 0])
+    count[~labels.isin(present)] = 0
+    table["n_nuclei"] = count.astype("Int32")
+    return table
+
+
+def _ph_further_nuclei(nuclei: np.ndarray, cells: np.ndarray) -> np.ndarray:
+    """The labels of the further nuclei of a field's cells in its paired masks (item 1214).
+
+    Nucleus ``k`` lies in cell ``k``; a nucleus inside a cell under another
+    label is a further nucleus of that cell.
+    """
+    return np.unique(nuclei[(nuclei > 0) & (cells > 0) & (nuclei != cells)])
 
 
 def _ph_write_fragments(path: str, well: str, site: int,
@@ -8026,7 +8127,8 @@ def _ph_collect_fragments(mask_dir: str, destination: str, well: str,
 
 
 def _ph_pairing_columns(table, cells: np.ndarray, path: str,
-                        one_row_per_cell: bool = False):
+                        one_row_per_cell: bool = False,
+                        further_left_out: bool = False):
     """Add the item-1024 columns to one field's phenotype table.
 
     :param table: the field's table, one row per nucleus ``label``.
@@ -8050,6 +8152,9 @@ def _ph_pairing_columns(table, cells: np.ndarray, path: str,
         and in ``ops_nucleus_fragments_<well>.parquet`` (``kept_label`` -2,
         ``cell_label`` their cell), so they can be measured on their own.
         A nucleus kept without a cell keeps its row.
+    :param further_left_out: the table has no row for the further nuclei
+        (``ops_ph_extra_nuclei`` ``'drop_exclude'``, item 1214);
+        ``nucleus_count`` and ``binucleate`` still count them.
     """
     import pandas as pd
 
@@ -8064,7 +8169,10 @@ def _ph_pairing_columns(table, cells: np.ndarray, path: str,
     labels = table["label"].astype(np.int64)
     present = set(int(v) for v in np.unique(cells[cells > 0]))
     cell_of = [v if v in present else home.get(v, -1) for v in labels.astype(int)]
-    per_cell = pd.Series([c for c in cell_of if c > 0], dtype=np.int64).value_counts()
+    holders = [c for c in cell_of if c > 0]
+    if further_left_out:
+        holders += [c for c in home.values() if c in present]
+    per_cell = pd.Series(holders, dtype=np.int64).value_counts()
     table["nucleus_fragment_count"] = [1 + int(extra.get(v, 0)) for v in labels]
     table["nucleus_merged"] = table["nucleus_fragment_count"] > 1
     table["has_cell"] = [c > 0 for c in cell_of]
@@ -9557,7 +9665,9 @@ def _ph_measure_table(task: Mapping[str, Any]):
         profile_features=task.get("profile_features"),
         granularity_subsample=float(task.get("granularity_subsample") or 1.0),
         cytoskeleton_channels=task.get("cytoskeleton_channels"),
-        outside_rule=task.get("outside_rule"))
+        outside_rule=task.get("outside_rule"),
+        **({"leave_out": _ph_further_nuclei(nuclei, cells)}
+           if task.get("fold_further") else {}))
     for column, source in (("nucleus_centroid_y", "centroid_row"),
                            ("nucleus_centroid_x", "centroid_col")):
         if column not in table:
@@ -9566,7 +9676,10 @@ def _ph_measure_table(task: Mapping[str, Any]):
         table["nucleus_area"] = np.nan
     if task.get("fragments_path"):
         table = _ph_pairing_columns(table, cells, task["fragments_path"],
-                                    one_row_per_cell=bool(task.get("one_row_per_cell")))
+                                    one_row_per_cell=bool(task.get("one_row_per_cell")),
+                                    further_left_out=bool(task.get("fold_further")))
+    if task.get("counts_path"):
+        table = _ph_count_column(table, cells, task["counts_path"])
     if task.get("objects") and len(table):
         from .ops_sample import _cell_object_features
 
@@ -9591,7 +9704,8 @@ def _ph_measure_field(task: Mapping[str, Any]) -> Dict[str, Any]:
         cell-only skeleton block, ``measure_gpu``, which measures intensity and
         texture on the card, and ``staged``, a staged copy of the field
         read in place of its raw files.
-    :returns: ``site``, ``cells``, ``seconds``, ``unreadable`` and
+    :returns: ``site``, ``cells``, ``seconds``, ``unreadable``,
+        ``masks_mode`` (:func:`_ph_masks_mode`) and
         ``first_in_worker``, True for the first field this process measured.
 
     Module level so a spawned process can run it. It reads its own field
@@ -9611,7 +9725,8 @@ def _ph_measure_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     os.replace(part, task["cell_path"])
     return {"site": task["site"], "cells": int(len(table)),
             "seconds": time.perf_counter() - tick, "unreadable": unreadable,
-            "shape": shape, "first_in_worker": first}
+            "shape": shape, "first_in_worker": first,
+            "masks_mode": _ph_masks_mode(task.get("counts_path"))}
 
 
 def _ph_gpu_check(task: Mapping[str, Any], rtol: float = 1e-4
@@ -9934,13 +10049,16 @@ def _ph_measure_task(settings: Mapping[str, Any], options: Mapping[str, Any],
                      mask_path: str, cell_path: str,
                      store_source: Mapping[str, Any], flat_folder,
                      secondary=None, objects=None, fragments_path=None,
-                     one_row_per_cell: bool = False) -> Dict[str, Any]:
+                     one_row_per_cell: bool = False,
+                     counts_path=None) -> Dict[str, Any]:
     """The task :func:`_ph_measure_table` measures one field by.
 
     The one layout of a ``ph_measure`` task, for the phase and the seam
     rescue (item 1139).
 
-    :param settings: read for ``ops_ph_texture``.
+    :param settings: read for ``ops_ph_texture`` and
+        ``ops_ph_extra_nuclei``: under ``'drop_exclude'`` the rows of the
+        further nuclei are left out (item 1214).
     :param options: :func:`_ph_measure_options`.
     :param site: the field.
     :param files: the field's tile files, or None with ``store_source``.
@@ -9953,7 +10071,10 @@ def _ph_measure_task(settings: Mapping[str, Any], options: Mapping[str, Any],
     :param objects: the further object roles, or None.
     :param fragments_path: the pairing record, or None.
     :param one_row_per_cell: ``extra_nuclei`` ``'keep_all'``.
+    :param counts_path: :func:`_ph_cell_counts_path`, or None for no
+        ``n_nuclei`` column.
     """
+    fold = (_ph_pairing_options(settings) or {}).get("extra_nuclei") == "drop_exclude"
     return {"site": site, "files": files, "channels": channels,
             "mask_path": mask_path, "cell_path": cell_path,
             **store_source,
@@ -9970,7 +10091,9 @@ def _ph_measure_task(settings: Mapping[str, Any], options: Mapping[str, Any],
             "objects": objects,
             **({"coverage": True} if "warp" in options else {}),
             **({"fragments_path": fragments_path} if fragments_path else {}),
-            **({"one_row_per_cell": True} if one_row_per_cell else {})}
+            **({"one_row_per_cell": True} if one_row_per_cell else {}),
+            **({"fold_further": True} if fold else {}),
+            **({"counts_path": counts_path} if counts_path else {})}
 
 
 def _ph_fields(db: str, plate: str, well: str, phenotype_files,
@@ -10151,6 +10274,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     object_roles = _ph_object_roles(settings)
     object_models: Dict[str, Any] = {}
     pairing_options = _ph_pairing_options(settings)
+    lists_fragments = _ph_lists_fragments(pairing_options)
+    extra_nuclei = (pairing_options or {}).get("extra_nuclei", "drop")
     if segment:
         from .object import _eval_tile_batch
 
@@ -10219,9 +10344,9 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             flat_folder=flat_folder, secondary=secondary.get(site),
             objects=object_roles,
             fragments_path=(_ph_fragments_path(mask_dir, site)
-                            if pairing_options else None),
-            one_row_per_cell=(pairing_options or {}).get(
-                "extra_nuclei") == "keep_all")
+                            if lists_fragments else None),
+            one_row_per_cell=extra_nuclei == "keep_all",
+            counts_path=_ph_cell_counts_path(mask_dir, site))
 
     check_gpu = bool(measure and options["measure_gpu"]
                      and settings.get("ops_ph_measure_gpu_check", True))
@@ -10383,9 +10508,12 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                     """Finish one field's masks and write them: ``(paired, arrays)``."""
                     tick = time.perf_counter()
                     nuclei, cells, paired = finish()
-                    if pairing_record is not None:
+                    if lists_fragments:
                         _ph_write_fragments(_ph_fragments_path(mask_dir, site),
                                             well, site, pairing_record)
+                    _ph_write_cell_counts(_ph_cell_counts_path(mask_dir, site),
+                                          pairing_record.get("nuclei_per_cell") or {},
+                                          extra_nuclei)
                     arrays = {"nuclei": nuclei.astype(np.uint32),
                               "cells": cells.astype(np.uint32)}
                     arrays.update(objects)
@@ -10435,7 +10563,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                     if not models:
                         models.extend(_ph_model_pair(settings, gpu, object_models))
                     tick = time.perf_counter()
-                    pairing_record = {} if pairing_options else None
+                    pairing_record: Dict[str, Any] = {}
                     raw = {} if store_raw else None
                     flat = (None if segment_flat is None
                             or _ph_flat_first(segment_reads.get(site)) else _ph_flat_planes(
@@ -10468,7 +10596,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             _ph_record_missing(plate, well, destination, found)
             _record_missing_rows(destination, well, [], resolved=[
                 s for s in todo if s in stored_masks])
-            if pairing_options:
+            if lists_fragments:
                 _ph_collect_fragments(mask_dir, destination, well,
                                       _ph_table_sites(rows, sites))
             report["ph_segment"] = {
@@ -10550,6 +10678,14 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                       and not settings.get("ops_ph_sites"))
         scale_cleared = bool(measured and whole_well
                              and _ph_clear_mitotic_scale(destination, well))
+        paired_with = Counter(r.get("masks_mode") or "unrecorded" for r in measured)
+        other = sum(n for mode, n in paired_with.items() if mode != extra_nuclei)
+        if other and extra_nuclei != "drop":
+            _say(tr("warning: {well} ph_measure: the masks of {count} of {total} fields were "
+                    "not paired with ops_ph_extra_nuclei {mode} ({found}); a second nucleus "
+                    "missing from them counts as cytoplasm. Run ph_segment again.", well=well,
+                    count=other, total=len(measured), mode=extra_nuclei,
+                    found=dict(paired_with)))
         first = [r["seconds"] for r in measured if r.get("first_in_worker")]
         rest = [r["seconds"] for r in measured if not r.get("first_in_worker")]
         report["ph_measure"] = {
@@ -10575,6 +10711,9 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             "granularity_subsample": options["granularity_subsample"],
             "outside_rule": options.get("outside_rule"),
             "measure_gpu": options["measure_gpu"],
+            "extra_nuclei": extra_nuclei,
+            "masks_extra_nuclei": dict(paired_with),
+            "binucleate": _ph_binucleate_report(_ph_cells_path(destination, well)),
         }
     if field_shape is not None:
         _ph_transforms(db, plate, well, destination, tuple(field_shape))
@@ -10585,6 +10724,29 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     _say(tr("{well} phenotype fields: {fields} in {seconds} s", well=well,
             fields=len(sites), seconds=report["total_seconds"]))
     return report
+
+
+def _ph_binucleate_report(path: str) -> Optional[Dict[str, Any]]:
+    """:func:`spacr.ops_sample.binucleate_check` of one well's cell table, or None (item 1214).
+
+    :param path: ``ops_phenotype_cells_<well>.parquet``.
+    :returns: the check's numbers; None when the table is missing or holds
+        no ``n_nuclei``.
+    """
+    import pyarrow.parquet as pq
+
+    from .ops_sample import binucleate_check
+
+    if not os.path.isfile(path):
+        return None
+    stain = f"cytoplasm_{_NUCLEAR.lower()}_mean_intensity"
+    names = pq.ParquetFile(path).schema_arrow.names
+    if not {"site", "n_nuclei"} <= set(names):
+        return None
+    return binucleate_check(
+        pq.read_table(path, columns=["site", "n_nuclei"]
+                      + [c for c in (stain,) if c in names]).to_pandas(),
+        _NUCLEAR)
 
 
 def _ph_field_check(plate: str, well: str, cells, candidates, refined_rows,
@@ -15453,12 +15615,25 @@ def _ph_table_frames(plate: str, well: str, cells, links, genotype,
             keys[name] = None if name == "owner_status" else np.nan
     features = {}
     for compartment in _PH_TABLE_COMPARTMENTS:
-        names = [c for c in kept.columns
-                 if str(c).startswith(compartment + "_")
-                 and not (compartment == "cell"
-                          and str(c).startswith("cell_id"))]
+        names = [c for c in kept.columns if _ph_compartment_column(c, compartment)]
         features[compartment] = kept[names].reset_index(drop=True)
+    if "n_nuclei" in features["cell"]:
+        features["cell"]["n_nuclei"] = features["cell"]["n_nuclei"].astype("Int32")
     return keys, features
+
+
+def _ph_compartment_column(name: Any, compartment: str) -> bool:
+    """Whether a per-copy column belongs to a compartment's store table.
+
+    The columns with the compartment's prefix, and for ``cell`` also
+    ``n_nuclei`` (item 1214), which carries no prefix because it is a count
+    of the cell's nuclei and not a feature.
+    """
+    name = str(name)
+    if compartment == "cell" and name == "n_nuclei":
+        return True
+    return name.startswith(compartment + "_") and not (
+        compartment == "cell" and name.startswith("cell_id"))
 
 
 #: Rows per batch when a well's cells are streamed from the well table
@@ -16320,8 +16495,7 @@ def _ph_stream_well(plate: str, well: str, destination: str,
     for compartment in _PH_TABLE_COMPARTMENTS:
         by_compartment[compartment] = [
             source_schema.field(c) for c in source_schema.names
-            if c.startswith(compartment + "_")
-            and not (compartment == "cell" and c.startswith("cell_id"))]
+            if _ph_compartment_column(c, compartment)]
     parent = pa.field("parent_cell_key", pa.int64())
     opened = {}
     key_columns = [f.name for f in key_fields]
@@ -19720,6 +19894,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
         lambda v: set(int(x) for x in v)).to_dict()
     failed: Dict[int, str] = {}
     plans: Dict[int, list] = {}
+    exclude_further = ops_setting(settings, "ops_ph_extra_nuclei") == "drop_exclude"
+    further_of: Dict[int, Tuple[Any, np.ndarray]] = {}
     merged: list = []
     unsegmented: set = set()
     missed = missed.sort_values(["nearest_field", "site", "owner_label"],
@@ -19812,6 +19988,15 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
             failed[component] = "no_nucleus"
             return
         cell = cell | nucleus
+        if exclude_further and "nuclei" in reader.names(source):
+            inside = reader.window(source, "nuclei", sbox)
+            obox, omoved, _inside = _ph_transfer_window(
+                (inside > 0) & (inside != label) & mask, sbox[::2],
+                transforms[source], transforms[target], shape)
+            if obox is not None:
+                further = place(obox, omoved) & ~nucleus
+                if further.any():
+                    further_of[component] = (wbox, further)
         own = own_labels.get((component, target), set())
         taken = (there_cells > 0) & ~np.isin(there_cells,
                                              list(own) + list(free or ()))
@@ -19955,6 +20140,13 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                 for _c, _s, _l, new, box, free, core in chosen:
                     masks["cells"][box[0]:box[1], box[2]:box[3]][free] = new
                     masks["nuclei"][box[0]:box[1], box[2]:box[3]][core] = new
+                for index, (component, _s, _l, new, *_rest) in enumerate(chosen):
+                    if component in further_of:
+                        wbox, further = further_of[component]
+                        window = (slice(wbox[0], wbox[1]), slice(wbox[2], wbox[3]))
+                        free_here = (further & (masks["cells"][window] == new)
+                                     & (masks["nuclei"][window] == 0))
+                        masks["nuclei"][window][free_here] = top + 1 + len(chosen) + index
                 path = _ph_rescue_path(destination, well, target)
                 _replace_atomically(
                     path, lambda handle, masks=masks: np.savez_compressed(handle, **masks),
@@ -20608,6 +20800,21 @@ def _ph_append_rescued_maskpass(path: str, plate: str, well: str,
     write_parquet_batches(groups(), path, full)
 
 
+def _ph_source_counts(cells_path: str, sources: Sequence[Tuple[int, int]]):
+    """``n_nuclei`` of the copies rescued cells were moved from (item 1214).
+
+    :param cells_path: the well's per-copy cell table.
+    :param sources: ``(site, label)`` of each source copy.
+    :returns: a nullable int32 array, null where the copy has no count.
+    """
+    import pandas as pd
+
+    held = pd.read_parquet(cells_path, columns=["site", "label", "n_nuclei"])
+    held = held.set_index(["site", "label"])["n_nuclei"]
+    return held.reindex(pd.MultiIndex.from_tuples(
+        list(sources), names=["site", "label"])).astype("Int32").to_numpy()
+
+
 def _ph_write_rescued_rows(destination: str, plate: str, well: str,
                            measured: Mapping[int, Any], new_rows,
                            clipped: Optional[Mapping[int, float]] = None
@@ -20616,8 +20823,8 @@ def _ph_write_rescued_rows(destination: str, plate: str, well: str,
 
     The measured features go to the small rescued-cell table
     (:func:`_ph_rescued_path`) with :data:`_PH_OWNER_PROVENANCE`, in the
-    per-copy table's column types; the per-copy table is not read or
-    rewritten (only an older one that holds rescue rows of its own is
+    per-copy table's column types; the per-copy table is read only for the
+    source copies' ``n_nuclei`` (item 1214) and not rewritten (only an older one that holds rescue rows of its own is
     streamed again without them, :func:`_ph_drop_embedded_rescues`). The
     mask-pass rows go into ``ops_maskpass_<well>`` (one narrow row per
     copy), replacing those of an earlier rescue, so a rescue run twice
@@ -20656,6 +20863,10 @@ def _ph_write_rescued_rows(destination: str, plate: str, well: str,
         add["well"] = well
         frame = add.reindex(columns=[n for n in main.names
                                      if not n.startswith("__index_level_")])
+        if "n_nuclei" in main.names:
+            frame["n_nuclei"] = _ph_source_counts(
+                cells_path, [(int(source[k]["source"]),
+                              int(source[k]["source_label"])) for k in keys])
         frame["owner_status"] = "rescued"
         frame["rescue_source_field"] = [int(source[k]["source"]) for k in keys]
         frame["rescue_source_label"] = [int(source[k]["source_label"])

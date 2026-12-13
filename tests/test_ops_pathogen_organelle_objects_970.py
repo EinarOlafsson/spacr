@@ -228,6 +228,9 @@ def test_the_default_run_writes_what_it_wrote_before(tmp_path, models):
         # the marker says so instead of inventing one (item 1054).
         assert md5["ph_nuclei"] == "unresolved:cpsam"
     assert md5["ph_cells"] == "unresolved:cyto-like"
+    # Schema 1173 (item 1214): the default 'drop_exclude' keeps the further
+    # nuclei in the saved nucleus mask, so the marker names the pairing options.
+    assert mask_options.pop("nucleus_pairing")["extra_nuclei"] == "drop_exclude"
     assert mask_options == {"mask_eval_batch_size": 0, "ops_ph_tile_batch": 0,
                             "mask_inference_precision": "auto",
                             "nucleus_downsample": 1, "cell_downsample": 1}

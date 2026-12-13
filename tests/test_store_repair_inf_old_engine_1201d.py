@@ -37,6 +37,7 @@ pytest.importorskip("tifffile")
 
 from spacr import store, store_inf_repair
 from spacr.cli_store import main as store_main
+from tests import test_ops_phenotype_run_v2 as run_v2
 from tests.test_ops_phenotype_run_v2 import models  # noqa: F401  (fixture)
 from tests.test_store_repair_inf_1201 import MAX, MEAN, REPO
 from tests.test_store_repair_inf_1201 import planted  # noqa: F401  (fixture)
@@ -49,6 +50,13 @@ ADDED_BY_1139 = ["_ph_rescue_files", "_ph_measure_options",
                  "_ph_measure_task", "_ph_rescue_path"]
 ADDED_BY_1212 = ["_ph_field_transforms", "_ph_field_reads", "_ph_apply_transform",
                  "_ph_reads_warp"]
+ADDED_BY_1214 = ["_ph_lists_fragments"]
+
+
+@pytest.fixture(autouse=True)
+def _settings_the_old_commit_had(monkeypatch):
+    """Record ``ops_ph_extra_nuclei`` ``'drop'``: 'drop_exclude' is newer than OLD (item 1214)."""
+    monkeypatch.setitem(run_v2.SETTINGS, "ops_ph_extra_nuclei", "drop")
 
 
 def _old_commit():
@@ -88,7 +96,8 @@ def test_the_dry_run_measures_one_field_and_writes_nothing(planted, tmp_path,
     assert check["ok"], check
     assert check["field"]["rescued"] is False and check["cells"] >= 1
     assert check["reproduced"] == check["cells"] and not check["left"]
-    assert sorted(check["missing"]) == sorted(ADDED_BY_1139 + ADDED_BY_1212)
+    assert sorted(check["missing"]) == sorted(
+        ADDED_BY_1139 + ADDED_BY_1212 + ADDED_BY_1214)
     assert any("predates ops_engine._ph_rescue_files" in n
                for n in report["notes"])
     assert _bytes(project) == before

@@ -155,7 +155,10 @@ def test_ops_segment_field_default_does_not_take_the_alpha_path():
     from spacr import ops_engine
     from spacr.ops_settings import ops_defaults
 
-    assert ops_engine._ph_pairing_options(ops_defaults()) is None
+    assert ops_engine._ph_pairing_options(
+        ops_defaults({"ops_ph_extra_nuclei": "drop"})) is None
+    assert not ops_engine._ph_lists_fragments(
+        ops_engine._ph_pairing_options(ops_defaults()))
     assert ops_engine._ph_pairing_options(
         {"ops_ph_nucleus_fragment_merge": "rule"})["nucleus_fragment_merge"] == "rule"
     picked = ops_engine._ph_pairing_options(
@@ -586,7 +589,8 @@ def test_settings_registered_off_with_schema_row():
     measure_defaults = get_measure_crop_settings({})
     for name, default in measure._NUCLEUS_PAIRING_DEFAULTS.items():
         assert measure_defaults[name] == default
-        assert OPS_DEFAULTS["ops_ph_" + name] == default
+        assert OPS_DEFAULTS["ops_ph_" + name] == (
+            "drop_exclude" if name == "extra_nuclei" else default)  # item 1214
         tip = OPS_TOOLTIPS["ops_ph_" + name]
         assert len(tip) <= 600 and tip.endswith("Alpha.") and "Default" in tip
     assert len(ALPHA_FEATURES[1024]["settings"]) == 2 * len(NAMES)

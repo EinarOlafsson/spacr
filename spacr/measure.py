@@ -2020,6 +2020,15 @@ _CELLLESS_NUCLEI_MODES = ('drop', 'nearest_cell', 'nucleus_only', 'grow')
 #: pairing keeps only the largest.
 _EXTRA_NUCLEI_MODES = ('drop', 'keep_all')
 
+#: Item 1214 (G8): the values of ``ops_ph_extra_nuclei``. ``'drop_exclude'``
+#: keeps the further nuclei of a cell in the nucleus mask, so no cytoplasm
+#: holds them, and measures only the cell's largest nucleus; ``'merge'``
+#: gives every nucleus of a cell the cell's label, one nucleus object. Both
+#: are applied by the OPS pairing
+#: (:func:`spacr.ops_sample._pair_nuclei_with_cells`); Measure keeps every
+#: nucleus in its mask, so its cytoplasm excludes them all.
+_OPS_EXTRA_NUCLEI_MODES = (*_EXTRA_NUCLEI_MODES, 'drop_exclude', 'merge')
+
 #: Item 1107 (alpha): the values of ``shared_cell_split``, the first the
 #: default. ``'watershed'`` splits a cell holding two or more nuclei of at
 #: least ``shared_cell_split_min_nucleus_px`` between them
@@ -2093,7 +2102,8 @@ def _nucleus_pairing_options(settings=None, prefix=''):
         options[name] = _pairing_number(settings.get(name), default)
     for name, modes in (('nucleus_fragment_merge', _NUCLEUS_FRAGMENT_MERGE_MODES),
                         ('cellless_nuclei', _CELLLESS_NUCLEI_MODES),
-                        ('extra_nuclei', _EXTRA_NUCLEI_MODES),
+                        ('extra_nuclei', _OPS_EXTRA_NUCLEI_MODES if prefix
+                         else _EXTRA_NUCLEI_MODES),
                         ('shared_cell_split', _SHARED_CELL_SPLIT_MODES)):
         if options[name] not in modes:
             from .qt.i18n import tr
@@ -2118,16 +2128,17 @@ def _nucleus_pairing_active(options):
 
 
 def _keeps_extra_nuclei(options):
-    """True when the pairing keeps the further nuclei of a cell (items 1024, 1028/1029).
+    """True when the OPS pairing keeps the further nuclei of a cell (items 1024, 1028/1029, 1214).
 
     :param options: :func:`_nucleus_pairing_options`, or None.
     :returns: True for ``nucleus_fragment_merge`` ``'rule'`` (pieces that
         fail the fragment test stay as further nuclei, item 1024) or
-        ``extra_nuclei`` ``'keep_all'`` (every nucleus of the cell is kept).
+        ``extra_nuclei`` other than ``'drop'`` (every nucleus of the cell is
+        kept, under ``'merge'`` with the cell's own label).
     """
     return bool(options) and (
         options.get('nucleus_fragment_merge', 'off') == 'rule'
-        or options.get('extra_nuclei', 'drop') == 'keep_all')
+        or options.get('extra_nuclei', 'drop') != 'drop')
 
 
 def _four_connected_path(start, end, cell_mask, owner):

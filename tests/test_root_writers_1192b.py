@@ -57,6 +57,7 @@ NOT_ROOT = {
     "spacr.ops_engine:_ph_measure_field": "<well> per-field measurement part",
     "spacr.ops_engine:_ph_neighbour_effects": "results/ops_neighbours",
     "spacr.ops_engine:_ph_report": "results/ops_report, CSV",
+    "spacr.ops_engine:_ph_write_cell_counts": "<well>/phenotype_masks per-field part",
     "spacr.ops_engine:_ph_write_fragments": "<well>/phenotype_masks per-field part",
     "spacr.ops_engine:_ph_write_shard": "the crop shard folder (shard index)",
     "spacr.ops_engine:_write_merge_report": "merge_strategy_report.csv",

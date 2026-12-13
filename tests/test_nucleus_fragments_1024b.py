@@ -139,4 +139,4 @@ def test_an_explicit_none_still_turns_the_valley_test_off():
     assert twin["nucleus_fragment_max_valley_dip"] is None
     assert _nucleus_pairing_options(
         {"nucleus_fragment_max_valley_dip": ""})["nucleus_fragment_max_valley_dip"] == 0.30
-    assert ops_engine._ph_pairing_options({}) is None
+    assert ops_engine._ph_pairing_options({"ops_ph_extra_nuclei": "drop"}) is None

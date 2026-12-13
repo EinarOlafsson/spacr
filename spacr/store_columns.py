@@ -64,13 +64,15 @@ _RESCUE_BIAS: Dict[str, str] = {"rescue_biased": "bool",
 #: re-own :func:`spacr.ops_engine._ph_reown_store`), in the types of
 #: :func:`spacr.ops_engine._ph_owner_provenance_fields`, and ``field``,
 #: the int32 field number the store writer derives from ``fieldID``
-#: (:func:`spacr.store._field_numbers`, item 1148) (item 1195c).
+#: (:func:`spacr.store._field_numbers`, item 1148) (item 1195c). ``cell``
+#: and ``cell_wide`` also ``n_nuclei`` (item 1214): how many nuclei the
+#: cell holds, before ``ops_ph_extra_nuclei`` drops or merges any.
 ADDED_COLUMNS: Dict[str, Dict[str, str]] = {
     "merge": {**_OWNER_PROVENANCE, "sbs_depth_px": "double"},
-    "cell": {**_OWNER_PROVENANCE, "field": "int32"},
+    "cell": {**_OWNER_PROVENANCE, "field": "int32", "n_nuclei": "int32"},
     "nucleus": {**_OWNER_PROVENANCE, "field": "int32"},
     "cytoplasm": {**_OWNER_PROVENANCE, "field": "int32"},
-    "cell_wide": {**_OWNER_PROVENANCE, "field": "int32"},
+    "cell_wide": {**_OWNER_PROVENANCE, "field": "int32", "n_nuclei": "int32"},
     "objects": dict(_RESCUE_BIAS),
     "cells_": {**_OWNER_PROVENANCE, **_RESCUE_BIAS},
     "cell_cycle": dict(_OWNER_PROVENANCE),
@@ -160,10 +162,12 @@ ROOT_COLUMNS: Dict[str, Dict[str, str]] = {
         "offset_y": "double", "offset_x": "double", "source": "string",
         "rule": "string"},
     "ops_phenotype_cells": {"rescue_source_field": "double",
-                            "rescue_source_label": "double"},
+                            "rescue_source_label": "double",
+                            "n_nuclei": "int32"},
     "ops_phenotype_rescued": {
         "owner_status": "string", "rescue_source_field": "int32",
-        "rescue_source_label": "uint32", "rescue_clipped_fraction": "float"},
+        "rescue_source_label": "uint32", "rescue_clipped_fraction": "float",
+        "n_nuclei": "int32"},
     "ops_guides_tvn": {"gene": "string", "profile_excluded_reason": "string"},
     "ops_genes_tvn": {"gene": "string", "profile_excluded_reason": "string"},
     "ops_profile": {"gene": "string", "kind": "string"},

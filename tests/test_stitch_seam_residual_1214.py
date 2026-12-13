@@ -211,6 +211,7 @@ def test_settings_stamped_before_the_row_replay_the_whole_pixel_stitch(tmp_path)
                                       (REPLAY_OLD_SETTINGS_KEY, "True"),
                                       ("plate", "P1")])
     new = _csv(tmp_path / "new.csv", [(SETTINGS_VERSION_KEY, str(SCHEMA_1214)),
+                                      (REPLAY_OLD_SETTINGS_KEY, "True"),
                                       ("plate", "P1")])
     assert _stitch_subpixel(resolve_settings(module, old)) is False
     assert _stitch_subpixel(resolve_settings(module, new)) is True

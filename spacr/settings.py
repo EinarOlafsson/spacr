@@ -2697,7 +2697,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1172
+SETTINGS_SCHEMA_VERSION = 1173
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2813,6 +2813,7 @@ DEFAULT_CHANGES = {
            'ops_decode_library_calibration': False, 'ops_decode_quality_weighted': False,
            'ops_decode_runner_up': False, 'ops_single_read_quality': 0.03},
     1172: {'ops_stitch_subpixel': False},
+    1173: {'ops_ph_extra_nuclei': 'drop'},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3250,6 +3251,12 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1173 is item 1214 (G8): ``ops_ph_extra_nuclei`` is now
+    ``'drop_exclude'``. A cell with several nuclei still gives one row with
+    its largest nucleus measured, and the pixels of its other nuclei are no
+    longer part of its cytoplasm. Files stamped before keep ``'drop'``,
+    under which they count as cytoplasm.
 
     Version 1172 is item 1214: the sequencing stitch solves on each tile
     pair's overlap measured to a fraction of a pixel

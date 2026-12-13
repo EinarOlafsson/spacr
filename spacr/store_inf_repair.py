@@ -112,6 +112,7 @@ ENGINE_HELPERS = {
     "_ph_field_reads": "item 1212, 2026-12-11",
     "_ph_apply_transform": "item 1212, 2026-12-11",
     "_ph_reads_warp": "item 1212, 2026-12-11",
+    "_ph_lists_fragments": "item 1214, 2026-12-12",
 }
 
 #: The helpers without which no field can be measured by the commit.
@@ -938,8 +939,9 @@ def remeasure_fields(job_path: str) -> None:
             secondary=None if rescued else secondary.get(site),
             objects=None if rescued else roles,
             fragments_path=(engine._ph_fragments_path(mask_dir, site)
-                            if pairing and not rescued
-                            and "_ph_fragments_path" in has else None),
+                            if (engine._ph_lists_fragments(pairing)
+                                if "_ph_lists_fragments" in has else pairing)
+                            and not rescued and "_ph_fragments_path" in has else None),
             one_row_per_cell=bool(not rescued and (pairing or {}).get(
                 "extra_nuclei") == "keep_all"))
         measured = engine._ph_measure_table(task)

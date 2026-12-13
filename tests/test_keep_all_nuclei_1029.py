@@ -17,6 +17,9 @@ large-site preset (``spacr.ops_large_sites._site_pairing``) call:
   small-piece merge uses.
 
 Both are off by default and replay from the stored raw masks of item N6.
+Since schema 1173 (item 1214) the OPS default of ``ops_ph_extra_nuclei`` is
+``'drop_exclude'`` (tests/test_ops_binucleate_cytoplasm_1214.py); the
+byte-identity checks here set ``'drop'``.
 """
 from __future__ import annotations
 
@@ -86,7 +89,8 @@ def _default_digest_parts():
     parts = []
     public = ops_sample.pair_nuclei_with_cells(nuclei, cells)
     parts += [public[0].tobytes(), public[1].tobytes(), repr(sorted(public[2].items()))]
-    live = ops_engine._ph_pair_raw(nuclei, cells, ops_defaults(), dna=dna)
+    live = ops_engine._ph_pair_raw(
+        nuclei, cells, ops_defaults({"ops_ph_extra_nuclei": "drop"}), dna=dna)
     parts += [live[0].tobytes(), live[1].tobytes(), repr(sorted(live[2].items()))]
     measured = _assign_nuclei_to_cells(nuclei.copy(), cells.copy(),
                                        options=_nucleus_pairing_options(), dna=dna)
@@ -110,7 +114,7 @@ def _same_partition(a, b, where):
 
 # -- defaults ---------------------------------------------------------------
 
-def test_both_options_are_off_by_default_and_take_no_alpha_path():
+def test_both_options_off_take_no_alpha_path():
     from spacr.ops_settings import OPS_DEFAULTS, ops_defaults
     from spacr.settings import ALPHA_FEATURES, get_measure_crop_settings
 
@@ -118,9 +122,10 @@ def test_both_options_are_off_by_default_and_take_no_alpha_path():
     assert options["extra_nuclei"] == "drop"
     assert options["merge_small_nuclei_px"] == 0.0
     assert not _nucleus_pairing_active(options)
-    assert ops_engine._ph_pairing_options(ops_defaults()) is None
+    assert ops_engine._ph_pairing_options(
+        ops_defaults({"ops_ph_extra_nuclei": "drop"})) is None
     assert ols._site_pairing_options(ols.large_site_settings({})) is None
-    assert OPS_DEFAULTS["ops_ph_extra_nuclei"] == "drop"
+    assert OPS_DEFAULTS["ops_ph_extra_nuclei"] == "drop_exclude"
     assert OPS_DEFAULTS["ops_ph_merge_small_nuclei_px"] == 0.0
     measure = get_measure_crop_settings({})
     assert measure["extra_nuclei"] == "drop"
@@ -132,7 +137,7 @@ def test_both_options_are_off_by_default_and_take_no_alpha_path():
         _nucleus_pairing_options({"ops_ph_extra_nuclei": "both"}, prefix="ops_ph_")
 
 
-def test_the_default_is_byte_identical_to_nightly():
+def test_drop_is_byte_identical_to_nightly():
     assert _digest() == NIGHTLY_DEFAULT_DIGEST
 
 
@@ -244,7 +249,8 @@ def test_a_fragment_below_the_threshold_merges_identically_in_ops_measure_and_la
     assert 0 < fragment.sum() < 300 and across.sum() < 300
 
     measure_settings = {"merge_small_nuclei_px": 300}
-    ops_settings = {"ops_ph_merge_small_nuclei_px": 300}
+    ops_settings = {"ops_ph_merge_small_nuclei_px": 300,
+                    "ops_ph_extra_nuclei": "drop"}
     record: dict = {}
     m_n, m_c, *_ = _assign_nuclei_to_cells(
         nuclei.copy(), cells.copy(), options=_nucleus_pairing_options(measure_settings),
@@ -262,7 +268,8 @@ def test_a_fragment_below_the_threshold_merges_identically_in_ops_measure_and_la
     assert o_counts["small_fragments_merged"] == record["small_fragments"]["n_merged"] == 1
     assert _same_partition(m_n, o_n, o_n > 0)
 
-    off_n, _c, off_counts = ops_engine._ph_pair_raw(nuclei, cells, {}, dna=dna)
+    off_n, _c, off_counts = ops_engine._ph_pair_raw(
+        nuclei, cells, {"ops_ph_extra_nuclei": "drop"}, dna=dna)
     assert not off_n[fragment].any() or len(np.unique(off_n[fragment | partner])) == 2
     assert "small_fragments_merged" not in off_counts
 
@@ -308,6 +315,7 @@ def test_replay_from_stored_raw_masks_equals_live_pairing(tmp_path):
                         cells=np.zeros_like(cells, np.uint32),
                         **ops_engine._ph_raw_arrays({"nuclei": nuclei, "cells": cells}))
     for settings in ({}, {"ops_ph_extra_nuclei": "keep_all"},
+                     {"ops_ph_extra_nuclei": "merge"}, {"ops_ph_extra_nuclei": "drop"},
                      {"ops_ph_merge_small_nuclei_px": 300},
                      {"ops_ph_extra_nuclei": "keep_all",
                       "ops_ph_merge_small_nuclei_px": 300}):

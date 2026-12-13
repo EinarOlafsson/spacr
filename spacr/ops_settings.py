@@ -202,7 +202,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_cellless_nuclei": "drop",
     "ops_ph_cellless_nucleus_max_distance_px": 5.0,
     "ops_ph_cellless_grow_min_nucleus_px": 200.0,
-    "ops_ph_extra_nuclei": "drop",
+    "ops_ph_extra_nuclei": "drop_exclude",
     "ops_ph_merge_small_nuclei_px": 0.0,
     "ops_ph_shared_cell_split": "off",
     "ops_ph_shared_cell_split_min_nucleus_px": 200.0,
@@ -2753,15 +2753,15 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_ph_shared_cell_split_min_nucleus_px":
         "(float) - Smaller nuclei stay in the cell without a part of their own: the fewest pixels a nucleus needs for ops_ph_shared_cell_split to give it its own cell. Smaller ones are probably fragments and are listed in the pairing record as below_min_nucleus_px. Only read when ops_ph_shared_cell_split is 'watershed' or 'evidence'. Default 200. Alpha.",
     "ops_ph_extra_nuclei":
-        "(str) - 'keep_all' keeps every nucleus of a cell that holds "
-        "several (a binucleate cell) instead of only the largest: the "
-        "further nuclei keep their own keys after the paired ones, "
-        "linked to the cell in ops_nucleus_fragments_<well>.parquet, "
-        "and are excluded from the cytoplasm. The phenotype table stays"
-        " ONE ROW PER PHYSICAL CELL for genotype joins: the cell row "
-        "keeps its largest nucleus and gains nucleus_count, nucleus_ids"
-        " and nucleus_area_total. 'drop' pairs as before. Default "
-        "'drop'. Alpha.",
+        "(str) - What happens to a cell with several nuclei. Every mode "
+        "gives one row per cell and the number of nuclei in n_nuclei. "
+        "'drop_exclude': the largest nucleus is measured; no nucleus counts "
+        "as cytoplasm. 'merge': all nuclei are measured as one; none counts "
+        "as cytoplasm. 'keep_all': as 'drop_exclude', and nucleus_ids and "
+        "nucleus_area_total describe all nuclei. 'drop': the largest "
+        "nucleus is measured; the pixels of the others count as cytoplasm "
+        "and raise its nuclear stain. Default 'drop_exclude'; settings "
+        "files saved before schema 1173 keep 'drop'. Alpha.",
     "ops_ph_merge_small_nuclei_px":
         "(float) - Larger merges bigger pieces: a nucleus smaller than "
         "this many pixels is merged into the touching nucleus of the "

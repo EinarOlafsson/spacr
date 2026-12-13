@@ -1334,6 +1334,9 @@ def _run_objects(ctx: _Context, cancelled=None) -> Dict[str, Any]:
             profile_features=engine._ph_profile_features(ctx.settings),
             granularity_subsample=float(
                 engine._ph_granularity_subsample(ctx.settings) or 1.0))
+        if ops_setting(ctx.settings, "ops_ph_extra_nuclei") == "drop_exclude":
+            further = engine._ph_further_nuclei(nuclei, cells)
+            table = table[~table["label"].isin(further)].reset_index(drop=True)
         _check(cancelled)
         if "site" not in table.columns:
             table.insert(0, "site", int(field_info["site"]))
@@ -1365,7 +1368,7 @@ def _ph_masks(ctx: _Context, field_info: Mapping[str, Any], key: tuple,
             "ops_ph_cell_diameter", "ops_ph_downsample",
             "ops_ph_nucleus_downsample", "mask_eval_batch_size",
             "ops_ph_tile_batch", "mask_inference_precision", "batch_size",
-            "ops_ph_cell_channel", "ops_gpu")] + [
+            "ops_ph_cell_channel", "ops_gpu", "ops_ph_extra_nuclei")] + [
         engine._resolved_weights_md5(ctx.settings, name)
         for name in ("ops_ph_nucleus_model", "ops_ph_cell_model")], default=str)
     held = ctx.cache.setdefault("_ph_masks", {})

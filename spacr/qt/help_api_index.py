@@ -4985,6 +4985,7 @@ API_ENTRIES = (
     ('spacr.ops_sample.SampleError', 'Raised for an invalid sampling; the message states the remedy.'),
     ('spacr.ops_sample.average_over_cycles', 'Mean of one phenotype channel across cycles.'),
     ('spacr.ops_sample.barcode_rows', '``ops_barcodes`` rows: one per object, assembled across cycles.'),
+    ('spacr.ops_sample.binucleate_check', 'How many cells hold several nuclei, and whether a nucleus is left in their cytoplasm (item 1214, G8).'),
     ('spacr.ops_sample.decode_input', "Stack per-cycle, per-channel samples into ``call_reads``' input."),
     ('spacr.ops_sample.funk_object_features', "Funk et al. 2022's mass displacement and channel correlations."),
     ('spacr.ops_sample.measure_phenotype_field', "Per-cell features of one phenotype field, with spaCR's own measurement."),

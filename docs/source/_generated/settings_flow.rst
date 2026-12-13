@@ -5222,6 +5222,10 @@ cellless_nuclei
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
+| ``_ph_lists_fragments``
+|     ``_nucleus_pairing_active`` **-- reads it**
+|         ``bool(...)  [UNRESOLVED]``
+|     ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_large_sites.run_large_site_segmentation`
 |     :py:func:`~spacr.ops_large_sites.segment_cell_painting_site`
 |         ``_site_pairing_options``
@@ -17198,6 +17202,10 @@ extra_nuclei
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
+| ``_ph_lists_fragments`` **-- reads it**
+|     ``_nucleus_pairing_active`` **-- reads it**
+|         ``bool(...)  [UNRESOLVED]``
+|     ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_large_sites.run_large_site_segmentation`
 |     :py:func:`~spacr.ops_large_sites.segment_cell_painting_site`
 |         ``_site_pairing_options``
@@ -17215,7 +17223,7 @@ extra_nuclei
 |     ``_nucleus_pairing_active`` **-- reads it**
 |         ``bool(...)  [UNRESOLVED]``
 
-Read by ``_assign_nuclei_to_cells``, ``_keeps_extra_nuclei``, ``_nucleus_pairing_active``, ``get_measure_crop_settings``.
+Read by ``_assign_nuclei_to_cells``, ``_keeps_extra_nuclei``, ``_nucleus_pairing_active``, ``_ph_lists_fragments``, ``get_measure_crop_settings``.
 
 .. _setting-flow-extra_seeds:
 
@@ -27035,6 +27043,10 @@ merge_small_nuclei_px
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
+| ``_ph_lists_fragments``
+|     ``_nucleus_pairing_active`` **-- reads it**
+|         ``bool(...)  [UNRESOLVED]``
+|     ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_large_sites.run_large_site_segmentation`
 |     :py:func:`~spacr.ops_large_sites.segment_cell_painting_site`
 |         ``_site_pairing_options``
@@ -31300,6 +31312,10 @@ nucleus_fragment_merge
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
+| ``_ph_lists_fragments``
+|     ``_nucleus_pairing_active`` **-- reads it**
+|         ``bool(...)  [UNRESOLVED]``
+|     ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_large_sites.run_large_site_segmentation`
 |     :py:func:`~spacr.ops_large_sites.segment_cell_painting_site`
 |         ``_site_pairing_options``
@@ -31946,6 +31962,10 @@ nucleus_small_piece_frac
 |         ``_nucleus_pairing_active`` **-- reads it**
 |             ``bool(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
+| ``_ph_lists_fragments``
+|     ``_nucleus_pairing_active`` **-- reads it**
+|         ``bool(...)  [UNRESOLVED]``
+|     ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_large_sites.run_large_site_segmentation`
 |     :py:func:`~spacr.ops_large_sites.segment_cell_painting_site`
 |         ``_site_pairing_options`` **-- reads it**
@@ -65343,12 +65363,18 @@ Read by ``ops_defaults``.
 ops_ph_extra_nuclei
 -------------------
 
-(str) - 'keep_all' keeps every nucleus of a cell that holds several (a binucleate cell) instead of only the largest: the further nuclei keep their own keys after the paired ones, linked to the cell in ops_nucleus_fragments\_<well>.parquet, and are excluded from the cytoplasm. The phenotype table stays ONE ROW PER PHYSICAL CELL for genotype joins: the cell row keeps its largest nucleus and gains nucleus_count, nucleus_ids and nucleus_area_total. 'drop' pairs as before. Default 'drop'. Alpha.
+(str) - What happens to a cell with several nuclei. Every mode gives one row per cell and the number of nuclei in n_nuclei. 'drop_exclude': the largest nucleus is measured; no nucleus counts as cytoplasm. 'merge': all nuclei are measured as one; none counts as cytoplasm. 'keep_all': as 'drop_exclude', and nucleus_ids and nucleus_area_total describe all nuclei. 'drop': the largest nucleus is measured; the pixels of the others count as cytoplasm and raise its nuclear stain. Default 'drop_exclude'; settings files saved before schema 1173 keep 'drop'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| ``_mask_settings_digest``
+|     ``_mask_settings_values``
+|         ``_ph_pairing_options`` **-- reads it**
+| ``_ph_pair_stored``
+|     ``_ph_pair_raw``
+|         ``_ph_pairing_options`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -65360,11 +65386,45 @@ ops_ph_extra_nuclei
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_check_objects_weights``
+|             ``_mask_settings_values``
+|                 ``_ph_pairing_options`` **-- reads it**
 |         ``_dataset_thresholds``
 |             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_objects``
+|             ``_run_provenance``
+|                 ``_mask_settings_values``
+|                     ``_ph_pairing_options`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest`` **-- reads it**
+|                     ``_ph_measure_task``
+|                         ``_ph_pairing_options`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_measure_task``
+|                 ``_ph_pairing_options`` **-- reads it**
+|             ``_ph_pairing_options`` **-- reads it**
+|             ``_ph_segment_field``
+|                 ``_ph_pair_raw``
+|                     ``_ph_pairing_options`` **-- reads it**
+|                 ``_ph_pairing_stain``
+|                     ``_ph_pairing_options`` **-- reads it**
+|             ``_run_provenance``
+|                 ``_mask_settings_values``
+|                     ``_ph_pairing_options`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
+|             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest`` **-- reads it**
+|         ``_well_provenance``
+|             ``_run_provenance``
+|                 ``_mask_settings_values``
+|                     ``_ph_pairing_options`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -65378,13 +65438,48 @@ ops_ph_extra_nuclei
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_check_objects_weights``
+|             ``_mask_settings_values``
+|                 ``_ph_pairing_options`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_objects``
+|             ``_run_provenance``
+|                 ``_mask_settings_values``
+|                     ``_ph_pairing_options`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest`` **-- reads it**
+|                     ``_ph_measure_task``
+|                         ``_ph_pairing_options`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_measure_task``
+|                 ``_ph_pairing_options`` **-- reads it**
+|             ``_ph_pairing_options`` **-- reads it**
+|             ``_ph_segment_field``
+|                 ``_ph_pair_raw``
+|                     ``_ph_pairing_options`` **-- reads it**
+|                 ``_ph_pairing_stain``
+|                     ``_ph_pairing_options`` **-- reads it**
+|             ``_run_provenance``
+|                 ``_mask_settings_values``
+|                     ``_ph_pairing_options`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
+|             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest`` **-- reads it**
+|         ``_well_provenance``
+|             ``_run_provenance``
+|                 ``_mask_settings_values``
+|                     ``_ph_pairing_options`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
+| ``_run_objects`` **-- reads it**
 | ``_run_voyager3_phase``
 |     ``run_ops``
 |         ``run_decode_qc``
@@ -65396,15 +65491,49 @@ ops_ph_extra_nuclei
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_check_objects_weights``
+|             ``_mask_settings_values``
+|                 ``_ph_pairing_options`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_objects``
+|             ``_run_provenance``
+|                 ``_mask_settings_values``
+|                     ``_ph_pairing_options`` **-- reads it**
+|         ``_ph_cross_field_ownership``
+|             ``_ph_rescue_and_check``
+|                 ``_ph_rescue_nearest`` **-- reads it**
+|                     ``_ph_measure_task``
+|                         ``_ph_pairing_options`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_measure_task``
+|                 ``_ph_pairing_options`` **-- reads it**
+|             ``_ph_pairing_options`` **-- reads it**
+|             ``_ph_segment_field``
+|                 ``_ph_pair_raw``
+|                     ``_ph_pairing_options`` **-- reads it**
+|                 ``_ph_pairing_stain``
+|                     ``_ph_pairing_options`` **-- reads it**
+|             ``_run_provenance``
+|                 ``_mask_settings_values``
+|                     ``_ph_pairing_options`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
+|             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_ownership_before_tables``
+|             ``_ph_cross_field_ownership``
+|                 ``_ph_rescue_and_check``
+|                     ``_ph_rescue_nearest`` **-- reads it**
+|         ``_well_provenance``
+|             ``_run_provenance``
+|                 ``_mask_settings_values``
+|                     ``_ph_pairing_options`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 
-Read by ``ops_defaults``.
+Read by ``_ph_pairing_options``, ``_ph_rescue_nearest``, ``_run_objects``, ``ops_defaults``.
 
 .. _setting-flow-ops_ph_funk_features:
 
@@ -102639,6 +102768,10 @@ shared_cell_split
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
+| ``_ph_lists_fragments``
+|     ``_nucleus_pairing_active`` **-- reads it**
+|         ``bool(...)  [UNRESOLVED]``
+|     ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_large_sites.run_large_site_segmentation`
 |     :py:func:`~spacr.ops_large_sites.segment_cell_painting_site`
 |         ``_site_pairing_options``

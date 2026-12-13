@@ -1570,7 +1570,9 @@ def _site_pairing_options(settings: Mapping[str, Any]) -> Optional[Dict[str, Any
     With seeded cells (``seg_cells_from_nucleus_seeds``) every nucleus has
     its own cell, so the fragment rule and ``merge_small_nuclei_px`` run on
     the nuclei before the cells are seeded, merging into the touching
-    nucleus.
+    nucleus. ``ops_ph_extra_nuclei`` is read only when the caller sets it:
+    this path writes label images and measures no cytoplasm, so without it
+    the pairing stays ``'drop'``.
     """
     from .measure import _nucleus_pairing_active, _nucleus_pairing_options
 

@@ -287,7 +287,8 @@ def pair_nuclei_with_cells(nuclei: np.ndarray, cells: np.ndarray
 
 def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
                             spanning="best_parent", cell_image=None,
-                            cell_foreground=None, cellprob=None):
+                            cell_foreground=None, cellprob=None,
+                            cell_counts=None):
     """:func:`pair_nuclei_with_cells` with the item-1024 alpha options and
     the spanning-nucleus rule chosen.
 
@@ -325,6 +326,10 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
         merge, and the 90 % share counts in-cell pixels only; it is the same
         :func:`spacr.measure._merge_spanning_children_safe` for Measure,
         OPS and the large-site preset.
+    :param cell_counts: a dict, or None. Given, it receives ``{cell key:
+        nuclei}``, how many nuclei each paired cell holds before any is
+        dropped or merged by ``extra_nuclei`` (item 1214), from
+        ``nuclei_per_cell`` of the shared pairing's record.
     :returns: ``(nuclei, cells, counts, record)``. ``record`` is None
         without an active option; otherwise ``fragments``, one
         ``(label, kept_label, merged_label)`` per merged piece, ``label``
@@ -338,14 +343,19 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
     ``k``, exactly as without the options (a cell's paired nucleus is its
     largest). With ``nucleus_fragment_merge`` ``'rule'``, the further
     nuclei of a binucleate cell (pieces that failed the fragment test) are
-    kept too, and with ``extra_nuclei`` ``'keep_all'`` (items 1028/1029)
-    every further nucleus of a cell is, with the keys ``K + 1`` onwards in
+    kept too, and with ``extra_nuclei`` ``'keep_all'`` (items 1028/1029) or
+    ``'drop_exclude'`` (item 1214; the OPS phenotype table then has no row
+    for them) every further nucleus of a cell is, with the keys ``K + 1`` onwards in
     the order of their cell's key; no cell carries such a key, so the row of that nucleus has empty
     cell and cytoplasm columns and names its cell in ``cell_label``
     (:func:`spacr.ops_engine._ph_pairing_columns`). With
     ``cellless_nuclei`` ``'nucleus_only'``, a nucleus without a cell keeps
     a key after those, in the same nucleus key space, with empty cell and
-    cytoplasm columns. ``counts`` then also holds ``merged_fragments``,
+    cytoplasm columns. With ``extra_nuclei`` ``'merge'`` (item 1214)
+    the further nuclei of cell ``k`` get the key ``k`` instead, so the cell
+    has one nucleus object, the union of its nuclei, and ``second_nuclei``
+    is empty; ``counts['binucleate_merged']`` counts the nuclei merged this
+    way. ``counts`` then also holds ``merged_fragments``,
     ``binucleate_cells``, ``binucleate_kept``, ``attached_cellless`` and
     ``nucleus_only``.
     """
@@ -363,7 +373,10 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
     active = _nucleus_pairing_active(pairing)
     record = {} if active else None
     before = int(np.unique(cells[cells > 0]).size)
-    options = ({"options": pairing, "dna": dna, "record": record,
+    mode = str(pairing.get("extra_nuclei") or "drop") if active else "drop"
+    shared = (dict(pairing, extra_nuclei="drop")
+              if mode in ("drop_exclude", "merge") else pairing)
+    options = ({"options": shared, "dna": dna, "record": record,
                 "cell_image": cell_image, "cell_foreground": cell_foreground,
                 "cellprob": cellprob}
                if active else {})
@@ -401,7 +414,13 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
     c_lut = np.zeros(int(cells.max()) + 1, np.int32)
     n_lut[keep_n] = labels
     c_lut[keep_c] = labels
+    if cell_counts is not None:
+        held = (record["nuclei_per_cell"] if record is not None
+                else dict(zip(*np.unique(best_c, return_counts=True))))
+        cell_counts.update({int(c_lut[cell]): int(count)
+                            for cell, count in held.items() if c_lut[cell]})
     paired = int(keep_n.size)
+    merged_nuclei = 0
     second_n = np.zeros(0, np.int64)
     homes = np.zeros(0, np.int32)
     if record is not None and _keeps_extra_nuclei(pairing):
@@ -409,6 +428,11 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
         homes = c_lut[best_c[extra]]
         order = np.lexsort((best_n[extra], homes))
         second_n, homes = best_n[extra][order], homes[order]
+        if mode == "merge":
+            n_lut[second_n] = homes
+            merged_nuclei = int(second_n.size)
+            second_n = second_n[:0]
+            homes = homes[:0]
         n_lut[second_n] = np.arange(paired + 1, paired + second_n.size + 1,
                                     dtype=np.int32)
     kept = paired + int(second_n.size)
@@ -437,6 +461,8 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
     if record is not None:
         counts.update(_pairing_counts(record, int(alone.size),
                                       int(second_n.size)))
+        if mode == "merge":
+            counts["binucleate_merged"] = merged_nuclei
         record = {
             "fragments": [(int(n_lut[label]), int(label), int(piece))
                           for label, piece in record["fragments"]
@@ -546,6 +572,60 @@ def _grow_audit(grown_record, n_lut, c_lut):
             "grown": grown, "grown_keys": keys, "grown_dropped": dropped,
             "cellless_left": {int(v): str(reasons.get(int(v), "no_cell"))
                               for v in grown_record["cellless"]}}
+
+
+def binucleate_check(cells, channel: str = "dapi") -> Dict[str, object]:
+    """How many cells hold several nuclei, and whether a nucleus is left in their cytoplasm (item 1214, G8).
+
+    A nucleus counted as cytoplasm raises the nuclear stain of that cell's
+    cytoplasm. Reported by ``ph_measure``; nothing is judged or changed here.
+
+    :param cells: the phenotype cells, one row per cell: ``site``,
+        ``n_nuclei`` and ``cytoplasm_<channel>_mean_intensity``. Cells
+        without a count are left out.
+    :param channel: the nuclear stain's channel name.
+    :returns: ``cells``, ``binucleate`` (cells with two or more nuclei),
+        ``share`` (their fraction, None without cells), ``share_by_field``
+        (``{site: fraction}``), ``cytoplasm_median_mononucleate`` and
+        ``cytoplasm_median_binucleate`` (medians of the cytoplasm's mean
+        stain) and ``cytoplasm_ratio``: the median over the binucleate
+        cells of their cytoplasm stain divided by the median of the
+        mononucleate cells of the same field. About 1 when no nucleus is
+        left in the cytoplasm; None without the stain column or a field
+        with both kinds of cell.
+    """
+    import pandas as pd
+
+    column = f"cytoplasm_{str(channel).lower()}_mean_intensity"
+    count = pd.to_numeric(cells["n_nuclei"], errors="coerce").to_numpy(
+        np.float64, na_value=np.nan)
+    known = count >= 1
+    count, site = count[known], cells["site"].to_numpy(np.int64)[known]
+    several = count >= 2
+
+    def middle(values):
+        """The median of the finite values as a float, or None."""
+        values = values[np.isfinite(values)]
+        return float(np.median(values)) if values.size else None
+
+    out: Dict[str, object] = {
+        "cells": int(count.size), "binucleate": int(several.sum()),
+        "share": float(several.mean()) if count.size else None,
+        "share_by_field": {int(s): float(v) for s, v in
+                           pd.Series(several).groupby(site).mean().items()},
+        "cytoplasm_median_mononucleate": None,
+        "cytoplasm_median_binucleate": None, "cytoplasm_ratio": None}
+    if column not in cells:
+        return out
+    stain = pd.to_numeric(cells[column], errors="coerce").to_numpy(
+        np.float64, na_value=np.nan)[known]
+    out["cytoplasm_median_mononucleate"] = middle(stain[~several])
+    out["cytoplasm_median_binucleate"] = middle(stain[several])
+    level = pd.Series(stain[~several]).groupby(site[~several]).median()
+    reference = level.reindex(site[several]).to_numpy(np.float64)
+    reference[~(reference > 0)] = np.nan
+    out["cytoplasm_ratio"] = middle(stain[several] / reference)
+    return out
 
 
 def _pairing_counts(record, nucleus_only, second_nuclei):
@@ -757,7 +837,7 @@ def _measure_phenotype_field(nuclei, cells, image, channel_names, *,
                              zernike=False, gpu=False, profile_features=None,
                              granularity_subsample=1.0,
                              cytoskeleton_channels=None, objects=None,
-                             outside_rule="object"):
+                             outside_rule="object", leave_out=()):
     """:func:`measure_phenotype_field` with the field's further objects.
 
     :param nuclei: nucleus labels, nucleus ``k`` in cell ``k``.
@@ -780,6 +860,9 @@ def _measure_phenotype_field(nuclei, cells, image, channel_names, *,
         cytoplasm: the cytoplasm is Measure's
         (:func:`spacr.measure._derive_cytoplasm`), the cell minus its
         nucleus and every further object, under the cell's label.
+    :param leave_out: nucleus labels that get no row (item 1214: the further
+        nuclei of a cell, which stay in ``nuclei`` so that no cytoplasm
+        holds them).
     :returns: as :func:`measure_phenotype_field`. A boolean column of a
         compartment table (``*_weighted_hu_degenerate``) is kept as pandas'
         nullable ``boolean``, null where that compartment has no row for
@@ -818,6 +901,8 @@ def _measure_phenotype_field(nuclei, cells, image, channel_names, *,
     out = pd.DataFrame({"label": centres["label"],
                         "centroid_row": centres["y"],
                         "centroid_col": centres["x"]})
+    if len(leave_out):
+        out = out[~out["label"].isin(leave_out)].reset_index(drop=True)
     flags = []
     for prefix in ("cell", "nucleus", "cytoplasm"):
         frame = tables.get(prefix)
