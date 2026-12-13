@@ -6651,7 +6651,7 @@ def _infection_qc_pca_clustering(
                     vals[finite] = np.log1p(vals[finite])
                     cell_for_X[c] = vals
 
-    X = cell_for_X[feature_cols].to_numpy(dtype=float)
+    X = cell_for_X[feature_cols].to_numpy(dtype=float, copy=True)
     y_orig = cell_level[infection_col].astype(bool).to_numpy()
 
     finite_counts = np.isfinite(X).sum(axis=1)

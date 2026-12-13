@@ -1675,7 +1675,7 @@ def _hit_mask(run: "_Run") -> Tuple[Optional[np.ndarray], str]:
         return None, "there is no coefficient table to count"
     cut_alpha, kind = _cut(run)
     if "significant" in frame.columns:
-        mask = frame["significant"].astype(bool).to_numpy()
+        mask = frame["significant"].astype(bool).to_numpy(copy=True)
         note = f"corrected P below {cut_alpha:g}"
         if "passes_effect_size" in frame.columns:
             mask = mask & frame["passes_effect_size"].astype(bool).to_numpy()

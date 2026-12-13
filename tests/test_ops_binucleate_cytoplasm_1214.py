@@ -155,6 +155,23 @@ def test_the_check_reads_a_nucleus_left_in_the_cytoplasm(tmp_path):
     assert bare["cells"] == 1 and bare["cytoplasm_ratio"] is None
 
 
+def test_the_check_runs_where_pandas_hands_out_read_only_columns():
+    """pandas 3 returns read-only arrays from a column; the check divided in one."""
+    cells = pd.DataFrame({
+        "site": [1, 1, 1, 2, 2], "n_nuclei": [1, 1, 2, 1, 2],
+        "cytoplasm_dapi_mean_intensity": [10.0, 30.0, 40.0, 0.0, 5.0]})
+    before = pd.options.mode.copy_on_write if pd.__version__ < "3" else None
+    if before is not None:
+        pd.options.mode.copy_on_write = True
+    try:
+        report = ops_sample.binucleate_check(cells)
+    finally:
+        if before is not None:
+            pd.options.mode.copy_on_write = before
+    assert report["binucleate"] == 2
+    assert report["cytoplasm_ratio"] == pytest.approx(2.0)
+
+
 def test_an_old_stamp_replays_drop():
     from spacr.settings import DEFAULT_CHANGES, SETTINGS_SCHEMA_VERSION, _fold_older_defaults
 

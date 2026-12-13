@@ -102,8 +102,8 @@ def measurement_columns(frame: pd.DataFrame) -> List[str]:
         return []
     left = frame[usable].apply(pd.to_numeric, errors="coerce").rank()
     right = frame[identifiers].apply(pd.to_numeric, errors="coerce").rank()
-    left = left.fillna(left.mean()).to_numpy(dtype=float)
-    right = right.fillna(right.mean()).to_numpy(dtype=float)
+    left = left.fillna(left.mean()).to_numpy(dtype=float, copy=True)
+    right = right.fillna(right.mean()).to_numpy(dtype=float, copy=True)
     left = left - left.mean(axis=0)
     right = right - right.mean(axis=0)
     left /= (np.linalg.norm(left, axis=0) + 1e-12)

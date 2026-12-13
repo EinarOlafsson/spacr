@@ -622,7 +622,7 @@ def binucleate_check(cells, channel: str = "dapi") -> Dict[str, object]:
     out["cytoplasm_median_mononucleate"] = middle(stain[~several])
     out["cytoplasm_median_binucleate"] = middle(stain[several])
     level = pd.Series(stain[~several]).groupby(site[~several]).median()
-    reference = level.reindex(site[several]).to_numpy(np.float64)
+    reference = level.reindex(site[several]).to_numpy(np.float64, copy=True)
     reference[~(reference > 0)] = np.nan
     out["cytoplasm_ratio"] = middle(stain[several] / reference)
     return out

@@ -228,7 +228,8 @@ def _rules_preview(frame, conditions, locations, *, legacy, version=2):
         excluded = np.zeros(len(frame), dtype=bool)
         if mode == "values":
             if not criteria:
-                selected = text.isin(_exact_values(condition, "include_values", name)).to_numpy(dtype=bool)
+                selected = text.isin(_exact_values(condition, "include_values", name)).to_numpy(
+                    dtype=bool, copy=True)
             exclude_values = _exact_values(condition, "exclude_values", name)
             if exclude_values:
                 excluded = text.isin(exclude_values).to_numpy(dtype=bool)
