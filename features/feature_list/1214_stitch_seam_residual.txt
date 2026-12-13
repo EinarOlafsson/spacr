@@ -2,7 +2,7 @@
 1214 G2A: SEQUENCING STITCH SEAM BIAS AND THE MEASURED SEAM RESIDUAL
 ================================================================================
 
-Lifecycle: built, not landed
+Lifecycle: new
 Status:    built on branch ws-1214-stitch; not pushed.
 Requested: 2026-12-11 (audit of Funk plate A, 80 seams)
 Owner:     WS "spacr work"

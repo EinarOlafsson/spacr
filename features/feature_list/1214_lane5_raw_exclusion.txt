@@ -3,7 +3,7 @@
 RUN)
 ================================================================================
 
-Lifecycle: built, not landed
+Lifecycle: new
 Status:    built on branch ws-1214-l5 (from nightly 576b5cae43); not pushed.
 Requested: 2026-12-12 by the coordinator; design approved by the master
            (one exclusion list in the store through the per-well writer,

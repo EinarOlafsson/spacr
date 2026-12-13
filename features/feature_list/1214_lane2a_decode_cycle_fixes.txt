@@ -3,7 +3,7 @@
 FALLBACK DEFAULT AND PER-SOURCE FDR, DECOYS DECLARED OFF)
 ================================================================================
 
-Lifecycle: built, not landed
+Lifecycle: new
 Status:    built on branch ws-1214-l2; not pushed.
 Requested: 2026-12-11 (design note evidence/1214_design_note.md, decisions A-C
            approved by the coordinator); part C reprioritised 2026-12-11 after

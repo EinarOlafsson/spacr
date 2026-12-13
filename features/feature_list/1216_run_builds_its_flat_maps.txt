@@ -2,7 +2,7 @@
 1216: A RUN BUILDS ITS OWN FLAT-FIELD MAPS FROM ITS OWN SEGMENTATION
 ================================================================================
 
-Lifecycle: built, not landed
+Lifecycle: new
 Status:    built on branch ws-flatroute; lands after items 1212b and 1212c.
            Schema row 1177.
 Requested: 2026-12-12 by the coordinator. The sample default 'all' and the

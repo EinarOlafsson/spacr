@@ -2,7 +2,7 @@
 A MERGE THAT PLACES NO FIELD CLEARS THE EARLIER MERGE PLACEMENT
 ================================================================================
 
-Lifecycle: built, not landed
+Lifecycle: new
 Status:    built on branch ws-1213 (base c200827792); not pushed.
 Requested: 2026-12-11 (P2 correctness bug), follow-up to item 1211.
 Owner:     WS "spacr work"

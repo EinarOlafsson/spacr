@@ -2,7 +2,8 @@
 1152: RING OWNERSHIP OFF BY DEFAULT (ops_ring_owner False; 2 px margin unchanged)
 ================================================================================
 
-Lifecycle: landed (2026-12-04); this ledger file added 2026-12-12 under item 1214
+Lifecycle: new
+Status:    landed (2026-12-04); this ledger file added 2026-12-12 under item 1214
            (lane 2a, part B), which found it missing.
 Owner:     WS "spacr work"
 

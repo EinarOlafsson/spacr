@@ -2,7 +2,7 @@
 A WRITE NEVER REPLACES A COLUMN'S VALUES WITH NULLS WITHOUT AN ERROR
 ================================================================================
 
-Lifecycle: done
+Lifecycle: new
 Status:    built and landed on nightly in cc2fa239bd (2026-12-10, WS), labelled "1210" in its
            commit message; renumbered to 1211 because 1210 is the split-nuclei/micronuclei
            design item. Release blocker for 1.6.0.0, fixed.
