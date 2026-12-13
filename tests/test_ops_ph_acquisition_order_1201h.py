@@ -158,7 +158,7 @@ def test_run_ops_records_the_explicit_order(tmp_path, monkeypatch):
     from tests.test_ops_phenotype_run_v2 import _placed
 
     _placed(str(run / "measurements.db"))
-    out = ops_engine.run_ops({
+    out = ops_engine.run_ops({"ops_flatfield_build": "phases",
         "plate": "P_1", "dst_root": str(run), "phenotype_source": str(tmp_path),
         "ops_ph_acquisitions": _sorted(PLATE_B),
         "ops_ph_secondary_registration": "phase_correlation",

@@ -1,0 +1,91 @@
+================================================================================
+1216: A RUN BUILDS ITS OWN FLAT-FIELD MAPS FROM ITS OWN SEGMENTATION
+================================================================================
+
+Lifecycle: built, not landed
+Status:    built on branch ws-flatroute; lands after items 1212b and 1212c.
+           Schema row 1177.
+Requested: 2026-12-12 by the coordinator. The sample default 'all' and the
+           limit (99th percentile of the difference from the every-field map
+           at most 1 % in every channel) were set on 2026-12-13.
+Owner:     WS "spacr work"
+
+--------------------------------------------------------------------------------
+WHAT WAS WRONG
+--------------------------------------------------------------------------------
+  - A run with ops_flatfield on and no maps fitted them from pixel values of
+    40 fields. The object maps that correct the Funk plates (maps3) needed
+    phases started by hand: a raw segmentation, then ph_flatfield_objects or
+    flat_nuclear per channel.
+  - A run of one well fitted maps on that well only, so wells of one plate
+    could be corrected with different maps.
+
+--------------------------------------------------------------------------------
+WHAT WAS BUILT
+--------------------------------------------------------------------------------
+  - ops_flatfield_build, default 'object_median'. Before ph_segment and
+    ph_measure, a run without complete maps (ops_engine._ph_build_own_maps):
+      1. writes the pixel maps and the camera offsets (ph_flatfield);
+      2. registers and segments the sampled fields of every well of the plate
+         without correction, into <dst_root>/flatfield/build;
+      3. fits one map per channel on the object means, each object at its
+         position on the camera of that channel (ph_flatfield_objects);
+      4. records all channels in flat_info.json in one step.
+    The maps then correct the segmentation and the measurements. 'phases'
+    is the older behaviour; settings stamped before schema 1177 keep it.
+  - ops_flatfield_fields_per_well, default 'all': every field of every well,
+    as for the maps3 maps. A number samples that many per well, with the
+    seed of the run.
+  - ops_flatfield_map_grid 'lookup' and ops_flatfield_lookup
+    'zoom_endpoints' are the new defaults. Given the same object tables, the
+    maps equal the chain of flat_nuclear calls byte for byte.
+  - One map uses one acquisition per channel. flat_info.json names it
+    (channel_acquisitions, channel_files), and the fields left out because
+    they take a channel from another acquisition.
+  - Fields excluded by the raw check, by ops_raw_exclusions_file, in
+    ops_field_exclusions or by the registration are not used. A numbered
+    sample draws a replacement from the same well. flat_info.json lists them.
+  - Cost. The first run segments the fields of its own wells twice, and
+    every other well of the plate once. The log gives the number of fields
+    before it starts. Later runs on the same dst_root use the maps.
+  - A stopped build resumes: segmented fields are kept, and a finished well
+    is not registered again. No run uses maps of a part of the channels.
+  - Runs started together on one dst_root: one builds, the others print that
+    they wait and then use the same maps.
+
+--------------------------------------------------------------------------------
+MEASURED
+--------------------------------------------------------------------------------
+  - Memory: 7,698 fields x 650 objects x 4 channels (simulated object
+    tables) peak at 2.58 GB in 91 s. Images are read field by field and
+    not kept.
+  - Number of fields, PERISCOPE CP257A (6 wells, 486 fields). 99th percentile
+    over the map area of the difference, in %, worst of three seeds:
+      fields per well           DAPI   MITO  PHALLOIDIN  WGA    ER
+      10                         9.8   14.6    24.6      31.1   35.1
+      20                         5.9    9.6    12.0      21.7   31.5
+      34                         4.3    5.3     9.3      10.0   11.5
+      50                         3.0    3.3     4.5       9.1   11.7
+      65                         1.7    2.4     3.2       4.0    5.1
+      one half against the other 7.4   11.7    23.7      21.7   26.9
+    No number of fields reaches 1 %, and two halves of the plate differ by
+    more than 2 %, so the default is 'all'.
+  - Script for other plates: tools/flat_sample_size.py, one file that reads
+    the object tables of a run.
+
+--------------------------------------------------------------------------------
+TESTS
+--------------------------------------------------------------------------------
+  tests/test_run_builds_its_flat_maps_1216.py: full runs on a synthetic plate
+  with a known light per channel. One well or all wells give the same maps;
+  registered frame; recipe equality; parallel start; stopped build; excluded,
+  damaged and rejected fields; plate B (two acquisitions); plates D, F and
+  025A (GFP imaged twice); default and replay of older settings.
+
+--------------------------------------------------------------------------------
+OPEN
+--------------------------------------------------------------------------------
+  - Whether a sample can replace 'all': the curve on the Funk tables (Home).
+    While the map of every field itself is not known to 1 %, 'all' stays.
+  - The raw masks of the build stay in <dst_root>/flatfield/build and take
+    disk space. They are needed to resume; nothing removes them.

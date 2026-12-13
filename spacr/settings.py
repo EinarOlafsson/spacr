@@ -2697,7 +2697,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1176
+SETTINGS_SCHEMA_VERSION = 1177
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2817,6 +2817,8 @@ DEFAULT_CHANGES = {
     1174: {'ops_raw_exclusions_file': ''},
     1175: {'ops_ph_register_estimators': ['bandpass']},
     1176: {'ops_ph_register_fallback': 'model'},
+    1177: {'ops_flatfield_build': 'phases', 'ops_flatfield_lookup': 'block_centre',
+           'ops_flatfield_map_grid': 'block_centre'},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3254,6 +3256,19 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1177 is item 1216: a run without ``ops_flatfield_maps`` builds
+    its own flat-field maps before it segments (``ops_flatfield_build``
+    ``'auto'``), one set per plate, from the objects of every uncorrected
+    field of every well (``ops_flatfield_fields_per_well`` ``'all'``), as the
+    Funk maps were, with their grid and lookup (``ops_flatfield_map_grid``
+    and ``ops_flatfield_lookup`` empty). The first run segments every field
+    of the plate twice. A number of fields per well is faster and noisier: on
+    PERISCOPE CP257A (6 wells, 486 fields, 5 stains, 2 seeds) the map of 34
+    fields per well differed from the map of every field by a median of 0.9
+    to 2.9 percent and by at most 8.9 to 24.2 percent in single places.
+    Files stamped before keep ``'phases'``, where only the named phases
+    build maps, and ``'block_centre'`` for both.
 
     Version 1176 is item 1212c: a phenotype field whose own shift is
     rejected takes the shift of the accepted fields beside it in site order
@@ -9918,6 +9933,9 @@ ALPHA_KINDS = ('settings', 'choices', 'widgets', 'apps', 'models',
 
 
 ALPHA_FEATURES = {
+    1216: {
+        'settings': ('ops_flatfield_build', 'ops_flatfield_fields_per_well'),
+    },
     1209: {
         'settings': ('ops_cross_field_whole_margin_px',),
     },

@@ -181,6 +181,9 @@ def choose_flat_fields(pool: Sequence[Tuple[str, int]], count: int,
 #: instead, which :func:`load_flat_map` still reads and nothing writes.
 FLAT_STORE = "flat_maps.zarr"
 
+#: Present in a maps folder while :func:`write_flat_maps` writes into it.
+FLAT_WRITING = "maps_being_written.txt"
+
 
 def _flat_npy_names(folder: str) -> List[str]:
     """The legacy ``flat_*.npy`` files in ``folder``."""
@@ -230,7 +233,8 @@ def flat_md5(flat: np.ndarray) -> str:
 
 
 def save_flat_map(folder: str, plate: str, channel: str, flat: np.ndarray,
-                  attrs: Optional[Mapping[str, object]] = None) -> str:
+                  attrs: Optional[Mapping[str, object]] = None, *,
+                  leftover: bool = False) -> str:
     """Write one map into the folder zarr store, float32 and never overwritten.
 
     :param folder: the maps folder; the store is created in it.
@@ -238,6 +242,9 @@ def save_flat_map(folder: str, plate: str, channel: str, flat: np.ndarray,
     :param channel: the channel the map corrects.
     :param flat: the map, stored as float32.
     :param attrs: more provenance attributes, such as the holdout fields.
+    :param leftover: an array of that name was left by a build that was
+        stopped before ``flat_info.json`` recorded it, so no run has used
+        it; it is replaced.
     :returns: its md5 (:func:`flat_md5`).
     :raises FileExistsError: when the channel already has a map.
     """
@@ -247,10 +254,10 @@ def save_flat_map(folder: str, plate: str, channel: str, flat: np.ndarray,
     group = open_zarr_group(os.path.join(folder, FLAT_STORE), mode="a",
                             zarr_format=3)
     name = f"flat_{plate}_{channel}"
-    if name in group:
+    if name in group and not leftover:
         raise FileExistsError(f"{name} exists; flat-field maps are never overwritten")
     array = group.create_array(name, shape=data.shape, dtype=np.float32,
-                               chunks=data.shape)
+                               chunks=data.shape, overwrite=leftover)
     array[...] = data
     digest = flat_md5(data)
     array.attrs.update({"channel": str(channel), "plate": str(plate),
@@ -310,18 +317,26 @@ def write_flat_maps(folder: str, plate: str, maps: Mapping[str, np.ndarray],
     :returns: the ``flat_info.json`` record.
     :raises FileExistsError: when the folder already holds maps. A map is
         recorded by md5 in every analysis that used it, so it is never
-        overwritten; build into a new folder instead.
+        overwritten; build into a new folder instead. Maps left by a build
+        that was stopped before it wrote ``flat_info.json``
+        (:data:`FLAT_WRITING` is still there) were never used and are
+        written again.
     """
-    if holds_flat_maps(folder):
+    writing = os.path.join(folder, FLAT_WRITING)
+    leftover = (os.path.isfile(writing) and not _flat_npy_names(folder)
+                and not os.path.isfile(os.path.join(folder, "flat_info.json")))
+    if holds_flat_maps(folder) and not leftover:
         raise FileExistsError(
             f"{folder} already holds flat-field maps; they are never "
             "overwritten, so build into a new folder")
     os.makedirs(folder, exist_ok=True)
+    with open(writing, "w", encoding="utf-8") as handle:
+        handle.write("flat_info.json is written last; maps without it are incomplete\n")
     digests = {}
     for channel, flat in maps.items():
         digests[channel] = save_flat_map(
             folder, plate, channel, flat,
-            {"holdout": [], "method": dict(method.get(channel) or {})})
+            {"holdout": [], "method": dict(method.get(channel) or {})}, leftover=leftover)
     by_well: Dict[str, List[int]] = {}
     for well, site in fields:
         by_well.setdefault(str(well), []).append(int(site))
@@ -332,10 +347,17 @@ def write_flat_maps(folder: str, plate: str, maps: Mapping[str, np.ndarray],
     with open(os.path.join(folder, "fields.json"), "w",
               encoding="utf-8") as handle:
         json.dump([[str(w), int(s)] for w, s in fields], handle)
-    with open(os.path.join(folder, "flat_info.json"), "w",
-              encoding="utf-8") as handle:
-        json.dump(record, handle, indent=1)
+    _write_flat_info(folder, record)
+    os.remove(writing)
     return record
+
+
+def _write_flat_info(folder: str, record: Mapping[str, object]) -> None:
+    """Replace ``flat_info.json`` in one step: a stopped run leaves the old file or the new one."""
+    from .checkpoint import _atomic_json
+
+    _atomic_json(os.path.join(folder, "flat_info.json"), record, indent=1, sort_keys=False,
+                 normalize=False, ensure_ascii=True, newline=False)
 
 
 def load_flat_maps(folder: str, channels: Sequence[str]
@@ -1071,6 +1093,20 @@ def _field_keys(frame) -> np.ndarray:
     return (frame["well"].astype(str) + ":" + frame["site"].astype(str)).to_numpy()
 
 
+def _least_support(count: np.ndarray, sigma: float) -> float:
+    """The smallest number of objects the local fit of any map cell rests on.
+
+    :param count: objects per map cell.
+    :param sigma: the Gaussian sigma of the fit, in map cells.
+    :returns: the minimum over the map of the Gaussian-weighted object count
+        (weight 1 at the cell itself); a quadratic fit has 6 coefficients.
+    """
+    from scipy import ndimage
+
+    weighted = ndimage.gaussian_filter(np.asarray(count, np.float64), sigma, mode="constant")
+    return float(weighted.min() * 2.0 * np.pi * sigma ** 2)
+
+
 def build_nuclear_flat(nuclei, *, column: str, offset: float,
                        holdout: Sequence[Tuple[str, int]] = (),
                        cy: str = "nucleus_cy", cx: str = "nucleus_cx",
@@ -1107,7 +1143,8 @@ def build_nuclear_flat(nuclei, *, column: str, offset: float,
         (:func:`flat_to_field`).
     :returns: ``(flat, info)``: the float32 map and its record (offset,
         floor, held-out fields, training and held-out nuclei, nuclei per
-        cell, centre value, corner mean, percent of cells at the floor,
+        cell, the fewest objects any local fit rests on (``least_support``),
+        centre value, corner mean, percent of cells at the floor,
         fit, sigma, grid, lookup and package versions).
     :raises ValueError: for a missing offset, column or nucleus.
     """
@@ -1154,6 +1191,7 @@ def build_nuclear_flat(nuclei, *, column: str, offset: float,
         "n_training_nuclei": int(len(train)), "n_heldout_nuclei": int(held.sum()),
         "nuclei_per_cell": {"min": float(count.min()), "median": float(np.median(count)),
                             "corner_mean": float(count[:corner, :corner].mean())},
+        "least_support": _least_support(count, float(sigma_px) / block),
         "centre_value": fitted["centre"], "filled_cells": fitted["filled_cells"],
         "corner_mean": corners, "flat_min": float(flat.min()), "flat_max": float(flat.max()),
         "at_floor_pct": float(100 * (flat <= floor + 1e-6).mean()),
@@ -1325,48 +1363,80 @@ def field_object_means(image: np.ndarray, nuclei: np.ndarray, cells: np.ndarray,
 
 def complete_pending_flat(folder: str, plate: str, channel: str, flat: np.ndarray,
                           info: Mapping[str, object]) -> dict:
-    """Write a pending channel's object-median map into its maps folder (item 1006).
+    """Write one pending channel's object-median map into its maps folder (item 1006).
 
-    The map and its sidecar record go next to the folder's other maps, written once and
-    never overwritten, as :func:`write_nuclear_flat` writes them; ``flat_info.json`` gains
-    the channel's method entry and md5, loses it from ``pending``, and carries
-    ``md5_record`` so every run that uses the maps keeps their md5
-    (:func:`record_flat_md5`).
+    :func:`complete_pending_flats` for a single channel.
 
     :param folder: the maps folder :func:`write_flat_maps` wrote with the channel pending.
     :param plate: the plate name used in the file names.
     :param channel: the pending channel.
     :param flat: the map from :func:`build_nuclear_flat`.
-    :param info: its record; ``estimator`` names the fit (``'nuclear_median'`` or
-        ``'cytoplasm_median'``).
+    :param info: its record.
     :returns: the updated ``flat_info.json`` record.
     :raises ValueError: when the channel is not pending in the folder.
-    :raises FileExistsError: when the channel's map already exists.
+    :raises FileExistsError: when the folder holds the channel's map as a ``.npy`` file.
+    """
+    return complete_pending_flats(folder, plate, {channel: (flat, info)})
+
+
+def complete_pending_flats(folder: str, plate: str,
+                           maps: Mapping[str, Tuple[np.ndarray, Mapping[str, object]]]) -> dict:
+    """Write pending channels' object-median maps into their maps folder, all or none (items 1006, 1216).
+
+    The maps and their sidecar records go next to the folder's other maps, written once and
+    never overwritten, as :func:`write_nuclear_flat` writes them; ``flat_info.json`` gains
+    the channels' method entries and md5, loses them from ``pending``, and carries
+    ``md5_record`` so every run that uses the maps keeps their md5
+    (:func:`record_flat_md5`). ``flat_info.json`` is replaced once, after every map is
+    written: a build that is stopped before leaves every one of these channels pending, no run
+    uses them, and the next build writes them again.
+
+    :param folder: the maps folder :func:`write_flat_maps` wrote with the channels pending.
+    :param plate: the plate name used in the file names.
+    :param maps: ``{channel: (map, record)}`` from :func:`build_nuclear_flat`; ``estimator``
+        in a record names the fit (``'nuclear_median'`` or ``'cytoplasm_median'``). A
+        ``built_from`` entry (item 1216: the recipe, commit, wells, masks and object table of a
+        run that builds its own maps) is also kept in ``flat_info.json``, one ``tables`` entry
+        per channel.
+    :returns: the updated ``flat_info.json`` record.
+    :raises ValueError: when a channel is not pending in the folder.
+    :raises FileExistsError: when the folder holds a channel's map as a ``.npy`` file.
     """
     from . import __version__ as spacr_version
 
-    info_path = os.path.join(folder, "flat_info.json")
-    with open(info_path, encoding="utf-8") as handle:
+    with open(os.path.join(folder, "flat_info.json"), encoding="utf-8") as handle:
         flat_info = json.load(handle)
-    key = str(channel).upper()
     pending = [str(c).upper() for c in flat_info.get("pending") or []]
-    if key not in pending:
-        raise ValueError(f"the {channel} map of {folder} is not pending")
-    if key in flat_map_channels(folder):
-        raise FileExistsError(f"the {channel} map of {folder} exists; flat-field maps are never overwritten")
-    digest = save_flat_map(folder, plate, channel, flat, {**dict(info), "spacr": spacr_version})
-    with open(os.path.join(folder, f"flat_{plate}_{channel}.json"), "w", encoding="utf-8") as handle:
-        json.dump({**dict(info), "md5": digest, "spacr": spacr_version}, handle, indent=1)
+    older = {n[:-4].rsplit("_", 1)[-1].upper() for n in _flat_npy_names(folder)}
+    for channel in maps:
+        if str(channel).upper() not in pending:
+            raise ValueError(f"the {channel} map of {folder} is not pending")
+        if str(channel).upper() in older:
+            raise FileExistsError(
+                f"the {channel} map of {folder} exists; flat-field maps are never overwritten")
     method = dict(flat_info.get("method") or {})
-    for name in [k for k in method if str(k).upper() == key]:
-        method.pop(name)
-    method[str(channel)] = _nuclear_method(info)
-    flat_info.update(method=method, md5={**dict(flat_info.get("md5") or {}), str(channel): digest},
-                     pending=[c for c in pending if c != key], md5_record=True,
-                     held_out_fields=list(info.get("held_out_fields") or []))
-    with open(info_path + ".part", "w", encoding="utf-8") as handle:
-        json.dump(flat_info, handle, indent=1)
-    os.replace(info_path + ".part", info_path)
+    digests = dict(flat_info.get("md5") or {})
+    for channel, (flat, info) in maps.items():
+        key = str(channel).upper()
+        digest = save_flat_map(folder, plate, channel, flat,
+                               {**dict(info), "spacr": spacr_version}, leftover=True)
+        with open(os.path.join(folder, f"flat_{plate}_{channel}.json"), "w",
+                  encoding="utf-8") as handle:
+            json.dump({**dict(info), "md5": digest, "spacr": spacr_version}, handle, indent=1)
+        for name in [k for k in method if str(k).upper() == key]:
+            method.pop(name)
+        method[str(channel)] = _nuclear_method(info)
+        digests[str(channel)] = digest
+        pending.remove(key)
+        flat_info["held_out_fields"] = (list(info.get("held_out_fields") or [])
+                                        or flat_info.get("held_out_fields") or [])
+        source = dict(info.get("built_from") or {})
+        if source:
+            tables = dict((flat_info.get("built_from") or {}).get("tables") or {})
+            tables[key] = source.pop("table")
+            flat_info["built_from"] = {**source, "tables": tables}
+    flat_info.update(method=method, md5=digests, pending=pending, md5_record=True)
+    _write_flat_info(folder, flat_info)
     return flat_info
 
 

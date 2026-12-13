@@ -35,6 +35,7 @@ FULL = ("objects", "decode", "ph_flatfield", "ph_segment", "ph_measure")
 # ops_ph_register_files 'none': the DAPI, GFP and AF750 tiles are one image each,
 # with no A594 file for AF750 to take a transform from (item 1212).
 PH = {"ops_ph_channels": "DAPI,GFP,AF750", "ops_flatfield": "none",
+            "ops_flatfield_build": "phases",
       "ops_ph_downsample": 1, "ops_ph_texture": False, "ops_ph_image_format": "npz",
       "ops_sbs_cell_method": "cellpose", "ops_cross_field_ownership": False,
       "ops_ph_register_files": "none"}

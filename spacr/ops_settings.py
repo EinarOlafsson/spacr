@@ -156,6 +156,8 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_align_trim_passes": 3,
     "ops_flatfield": "exact",
     "ops_flatfield_maps": None,
+    "ops_flatfield_build": "auto",
+    "ops_flatfield_fields_per_well": "all",
     "ops_flatfield_fields": 204,
     "ops_flatfield_channel_fit": None,
     "ops_flatfield_nuclear_stains": ['A594'],
@@ -171,8 +173,8 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_flatfield_ridge": None,
     "ops_flatfield_floor": 0.10,
     "ops_flatfield_centre_cells": 18,
-    "ops_flatfield_lookup": "block_centre",
-    "ops_flatfield_map_grid": "block_centre",
+    "ops_flatfield_lookup": None,
+    "ops_flatfield_map_grid": None,
     "ops_flatfield_centre_offset": 8.0,
     "ops_flatfield_field_px": None,
     "ops_flatfield_holdout_fields": None,
@@ -921,6 +923,8 @@ OPS_TYPES: Dict[str, object] = {
     "ops_align_trim_passes": int,
     "ops_flatfield": str,
     "ops_flatfield_maps": (str, type(None)),
+    "ops_flatfield_build": str,
+    "ops_flatfield_fields_per_well": (int, str),
     "ops_flatfield_fields": int,
     "ops_flatfield_channel_fit": (dict, str, type(None)),
     "ops_flatfield_nuclear_stains": (list, str, type(None)),
@@ -936,8 +940,8 @@ OPS_TYPES: Dict[str, object] = {
     "ops_flatfield_ridge": (float, type(None)),
     "ops_flatfield_floor": float,
     "ops_flatfield_centre_cells": int,
-    "ops_flatfield_lookup": str,
-    "ops_flatfield_map_grid": str,
+    "ops_flatfield_lookup": (str, type(None)),
+    "ops_flatfield_map_grid": (str, type(None)),
     "ops_flatfield_centre_offset": float,
     "ops_flatfield_field_px": (int, type(None)),
     "ops_flatfield_holdout_fields": (str, list, dict, type(None)),
@@ -1778,7 +1782,8 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     ],
     "Cytoskeleton measurements": ["ops_ph_cytoskeleton_channels"],
     "Flat-field correction": [
-        "ops_flatfield", "ops_flatfield_maps", "ops_flatfield_fields",
+        "ops_flatfield", "ops_flatfield_maps", "ops_flatfield_build",
+        "ops_flatfield_fields", "ops_flatfield_fields_per_well",
         "ops_flatfield_channel_fit", "ops_flatfield_nuclear_stains",
         "ops_flatfield_object_fields",
         "ops_flatfield_field_list", "ops_flatfield_nuclear_channel",
@@ -2560,10 +2565,10 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_ph_segment_flatfield":
         "(bool) - Find more cells near the field edge: divide the DNA and cell "
         "channels by the plate's flat-field maps before segmenting. On LaC024E "
-        "A1 this kept 62 of 78 edge nuclei that raw pixels lost. Needs complete "
-        "maps (ops_flatfield_maps, or built by ph_flatfield_objects in the same "
-        "run, which then segments twice); without them the fields are segmented "
-        "raw. Measurement is unchanged. Default True; settings files saved "
+        "A1 this kept 62 of 78 edge nuclei that raw pixels lost. Uses the maps "
+        "in ops_flatfield_maps or, when it is empty, maps the run builds first "
+        "(ops_flatfield_build). With a maps folder that lacks a map the fields "
+        "are segmented raw. Measurement is unchanged. Default True; settings files saved "
         "before schema 974 keep False.",
     "ops_ph_tile_batch":
         "(int) - How many 256-pixel tiles Cellpose passes through the "
@@ -3005,33 +3010,36 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "'block_centre' puts each map cell at the centre of the block it "
         "was measured on. 'zoom_endpoints' stretches the map to the field "
         "edges, which places corner cells up to 8 px too far out; maps "
-        "built before this option are read that way. Default "
-        "'block_centre'. Alpha.",
+        "built before this option are read that way. Empty: "
+        "'zoom_endpoints' for maps a run builds itself, else 'block_centre'. "
+        "Default None. Alpha.",
     "ops_flatfield_map_grid":
         "(str) - Where the fit is evaluated. 'block_centre' at each cell's "
-        "centre. 'lookup' at the positions the zoom lookup reads, which rebuilds identical reference maps. Default "
-        "'block_centre'. Alpha.",
+        "centre. 'lookup' at the positions the zoom lookup reads, which rebuilds identical reference maps. Empty: 'lookup' "
+        "for maps a run builds itself, else 'block_centre'. Default None. "
+        "Alpha.",
     "ops_flatfield_centre_offset":
         "(float) - Field-pixel offset of a block's centre from its first "
         "pixel: 8 is the convention the reference maps use, 7.5 the middle "
         "of a 16-pixel block. Default 8. Alpha.",
     "ops_flatfield_field_px":
         "(int or None) - Field size in pixels along each axis. Empty takes "
-        "the largest nucleus centroid rounded up to whole blocks. Default "
+        "the image size for maps a run builds itself, else the largest "
+        "nucleus centroid rounded up to whole blocks. Default "
         "None. Alpha.",
     "ops_flatfield_holdout_fields":
         "(str, list, dict or None) - Fields left out of the map and used to "
         "check it, as well:site, or {plate: list}. Empty draws "
-        "ops_flatfield_holdout_n fields, the same number per well. Default "
-        "None. Alpha.",
+        "ops_flatfield_holdout_n fields, the same number per well; maps a run "
+        "builds itself draw them for the DNA map only. Default None. Alpha.",
     "ops_flatfield_holdout_n":
         "(int) - How many fields to hold out when none are listed, split "
         "evenly over the wells. More gives tighter radial intervals and "
         "leaves fewer nuclei to build from. Default 24. Alpha.",
     "ops_flatfield_seed":
-        "(int) - Seed of the held-out field draw; another seed holds out "
-        "other fields and so builds a slightly different map. Default 0. "
-        "Alpha.",
+        "(int) - Seed of the held-out field draw and of the fields per well "
+        "of maps a run builds itself; another seed takes other fields and so "
+        "builds a slightly different map. Default 0. Alpha.",
     "ops_flatfield_holdout_images":
         "(str, dict or None) - Folder, or {plate: folder}, of the held-out "
         "fields' raw images of the DNA channel, one *<well>_<site>.npy each, "
@@ -3060,8 +3068,26 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_flatfield_maps":
         "(str or None) - The folder holding the plate's flat-field maps, "
         "flat_info.json and one flat_*_<channel>.npy per channel. Empty "
-        "uses the flatfield folder in dst_root, which the ph_flatfield "
-        "phase fills. Maps are never overwritten. Default None. Alpha.",
+        "uses the flatfield folder in dst_root, which the run fills "
+        "(ops_flatfield_build). Maps are never overwritten. Default None. "
+        "Alpha.",
+    "ops_flatfield_build":
+        "(str) - Who builds the flat-field maps when ops_flatfield_maps is "
+        "empty. 'auto': a run that corrects segments a sample of uncorrected "
+        "fields from every well of the plate, fits one map per channel on "
+        "those objects, then segments and measures corrected images; later "
+        "runs on the same dst_root use the maps. 'phases': only the named "
+        "phases ph_flatfield and ph_flatfield_objects build maps, from the "
+        "wells run. Default 'auto'; settings files saved before schema 1177 "
+        "keep 'phases'. Alpha.",
+    "ops_flatfield_fields_per_well":
+        "(str or int) - The fields of each well that the maps a run builds "
+        "itself are fitted on: 'all', or a number drawn with "
+        "ops_flatfield_seed. With 'all' the first run segments every field "
+        "of the plate twice: once uncorrected for the maps, once corrected. "
+        "A number is faster and its maps are noisier: on PERISCOPE CP257A "
+        "34 of 81 fields per well differed from all by 1 to 3 percent "
+        "(median), in places by 9 to 24. Default 'all'. Alpha.",
     "ops_flatfield_fields":
         "(int) - How many random fields (seed 0) the ph_flatfield phase "
         "builds the maps from. Fewer fields leave cells in the median; 204 "
@@ -3083,9 +3109,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "the phenotype channels are ignored. Default ['A594'], the gammaH2AX "
         "stain of Funk et al. Alpha.",
     "ops_flatfield_object_fields":
-        "(str or int) - The fields ph_flatfield_objects builds the nuclear- "
-        "and cytoplasm-median maps from: 'all', every segmented field of the wells "
-        "run; a number, that many drawn with seed 0; or a JSON file of [well, "
+        "(str or int) - The fields the nuclear- and cytoplasm-median maps are "
+        "built from: 'all', every segmented field of the wells run, or "
+        "ops_flatfield_fields_per_well for maps a run builds itself; a number, that many drawn with seed 0; or a JSON file of [well, "
         "site] pairs. More fields put more objects in each map cell, at one "
         "image and mask read per field. Default 'all'. Alpha.",
     "ops_flatfield_field_list":

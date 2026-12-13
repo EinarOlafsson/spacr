@@ -339,6 +339,14 @@ default after a higher-numbered item takes the next free number:
   phenotype file whose band-passed NCC fails is estimated on edge planes.
   Files stamped before 1175 keep ``['bandpass']``.
 
+- 1177 (item 1216): a run without ``ops_flatfield_maps`` builds its own
+  flat-field maps (``ops_flatfield_build`` ``'auto'``) from every
+  field of every well before it segments;
+  ``ops_flatfield_map_grid`` and ``ops_flatfield_lookup`` are empty, which is
+  ``'lookup'`` and ``'zoom_endpoints'`` for those maps. Files stamped before
+  1177 keep ``'phases'`` (only ``ph_flatfield`` and
+  ``ph_flatfield_objects`` build maps, when named) and ``'block_centre'``.
+
 - 1166 (item 1212, the in-field warp): a phenotype file's transform in
   ``ops_phenotype_registration`` is applied with its linear part
   (``ops_ph_secondary_warp`` ``'affine'``, ``ops_ph_secondary_warp_order``
