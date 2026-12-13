@@ -913,16 +913,54 @@ def require_intact_raw(paths: Iterable[str], *,
     raise_for_problems(check_raw_files(paths, group_key=group_key, deep=deep))
 
 
-def raw_files_in(folder: str, *, recursive: bool = False) -> List[str]:
-    """The raw TIFFs of ``folder``, sorted.
+#: First characters of the subfolder names that hold no tiles of a run (item 1214).
+IGNORED_FOLDER_PREFIXES = ("_", ".")
+
+
+def walk_raw_folders(root: str, ignored: Optional[List[dict]] = None, *,
+                     followlinks: bool = False) -> Iterator[Tuple[str, List[str]]]:
+    """Walk a raw folder without its set-aside subfolders and hidden files (item 1214).
+
+    THE rule of every search for sequencing or phenotype tiles: a subfolder
+    whose name starts with ``_`` or ``.``, at any depth, is not entered, so
+    files moved to ``_quarantine`` are no second acquisition. Only names
+    below ``root`` count; ``root`` itself, and the folders above it, may have
+    such a name.
+
+    A FILE is left out only when its name starts with ``.``, such as the
+    ``._name.tif`` companion macOS writes beside an image on some volumes,
+    which holds no image. A file name may start with ``_``.
+
+    :param root: the folder to search.
+    :param ignored: when given, ``{"folder": path, "files": number of files
+        in it and below}`` is appended for each subfolder not entered.
+    :param followlinks: follow links to folders.
+    :returns: an iterator of ``(folder, file names)``.
+    """
+    for folder, folders, names in os.walk(root, followlinks=followlinks):
+        aside = sorted(n for n in folders if n.startswith(IGNORED_FOLDER_PREFIXES))
+        folders[:] = [n for n in folders if n not in aside]
+        if ignored is not None:
+            for name in aside:
+                path = os.path.join(folder, name)
+                ignored.append({"folder": path, "files": sum(
+                    len(files) for _here, _below, files in os.walk(path))})
+        yield folder, [n for n in names if not n.startswith(".")]
+
+
+def raw_files_in(folder: str, *, recursive: bool = False,
+                 ignored: Optional[List[dict]] = None) -> List[str]:
+    """The raw TIFFs of ``folder``, sorted, without hidden files (names starting with ``.``).
 
     :param folder: the folder.
     :param recursive: also search subfolders (off by default: a run's own
-        output folders hold masks, which are not raw images).
+        output folders hold masks, which are not raw images), without
+        those :func:`walk_raw_folders` does not enter.
+    :param ignored: when given, takes the subfolders not entered.
     :returns: paths ending in ``.tif``, ``.tiff`` or ``.btf``.
     """
     found = []
-    for root, dirs, names in os.walk(folder):
+    for root, names in walk_raw_folders(folder, ignored if recursive else None):
         found.extend(os.path.join(root, n) for n in names if n.lower().endswith(RAW_SUFFIXES))
         if not recursive:
             break
@@ -1033,12 +1071,17 @@ def build_check_raw_parser() -> argparse.ArgumentParser:
                     "(an all-zero tail on a plane). Exits 1 when any tile is bad.")
     parser.add_argument("folder", help="Folder holding the raw tiles.")
     parser.add_argument("--recursive", action="store_true",
-                        help="Also scan subfolders.")
+                        help="Also scan subfolders, except those whose name "
+                             "starts with _ or . (listed, not scanned).")
     parser.add_argument("--jobs", type=int, default=1,
                         help="Files read at the same time (default 1).")
     parser.add_argument("--report", default=None,
                         help="Write every finding to this CSV (path, kind, detail).")
     return parser
+
+
+#: Findings of ``spacr check-raw`` that do not make a folder bad.
+NOTE_KINDS = ("all_zero", "ignored_subfolder")
 
 
 def _scan_one(path: str) -> List[Tuple[str, str, str]]:
@@ -1062,9 +1105,13 @@ def scan_folder(folder: str, *, recursive: bool = False,
     :param recursive: also scan subfolders.
     :param jobs: files read at the same time.
     :returns: an iterator; ``kind`` is a :class:`spacr.raw_integrity.Problem`
-        kind or ``"all_zero"`` (a note, not a failure).
+        kind or one of :data:`NOTE_KINDS` (a note, not a failure).
     """
-    files = raw_files_in(folder, recursive=recursive)
+    ignored: List[dict] = []
+    files = raw_files_in(folder, recursive=recursive, ignored=ignored)
+    for entry in ignored:
+        yield (entry["folder"], "ignored_subfolder",
+               f"{entry['files']} file(s) not checked: the folder name starts with _ or .")
     shallow = check_raw_files(files)
     flagged = {p.path for p in shallow}
     for p in shallow:
@@ -1084,7 +1131,8 @@ def check_raw_main(argv: Optional[Sequence[str]] = None) -> int:
     """Run ``spacr check-raw <folder> [--recursive] [--jobs N] [--report out.csv]`` (item 1184).
 
     Prints one ``BAD <kind> <path>: <detail>`` line per bad tile and one
-    ``NOTE all_zero <path>`` line per tile zero everywhere (not refused),
+    ``NOTE all_zero <path>`` line per tile zero everywhere (not refused) and
+    ``NOTE ignored_subfolder <path>`` line per subfolder not searched,
     and writes every finding to the CSV report as it is found.
 
     :param argv: arguments after ``check-raw``; ``sys.argv[1:]`` when None.
@@ -1105,7 +1153,7 @@ def check_raw_main(argv: Optional[Sequence[str]] = None) -> int:
     try:
         for path, kind, detail in scan_folder(args.folder, recursive=args.recursive,
                                               jobs=args.jobs):
-            if kind == "all_zero":
+            if kind in NOTE_KINDS:
                 print(f"NOTE {kind} {path}: {detail}")
             else:
                 bad += 1

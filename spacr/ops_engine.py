@@ -590,7 +590,8 @@ def _tile_index_cache_folder(destination: str, root: str) -> str:
 
 
 def _cached_tile_index(destination: Optional[str], root: str, scheme: str,
-                       acquisition: Optional[str] = None
+                       acquisition: Optional[str] = None,
+                       aside: Optional[List[Dict[str, Any]]] = None
                        ) -> Dict[str, Dict[int, Dict[int, Dict[str, str]]]]:
     """:func:`_index_tiles`, walked once per run folder and reused while the tiles stay put.
 
@@ -606,12 +607,14 @@ def _cached_tile_index(destination: Optional[str], root: str, scheme: str,
     :param root: the acquisition folder.
     :param scheme: ``"cycled"`` or ``"uncycled"``.
     :param acquisition: ``ops_ph_use_acquisition``.
+    :param aside: takes the subfolders that were not searched, as in
+        :func:`_index_tiles`; they are saved with the index.
     :returns: :func:`_index_tiles`' answer.
     """
     import hashlib
 
     if not destination:
-        return _index_tiles(root, scheme, acquisition)
+        return _index_tiles(root, scheme, acquisition, aside=aside)
     root = os.path.abspath(str(root))
     key = json.dumps([root, scheme, acquisition])
     path = os.path.join(_tile_index_cache_folder(destination, root),
@@ -622,6 +625,10 @@ def _cached_tile_index(destination: Optional[str], root: str, scheme: str,
         if saved["key"] == key and all(
                 os.stat(folder).st_mtime_ns == stamp
                 for folder, stamp in saved["folders"]):
+            skipped = [{"folder": str(e["folder"]), "files": int(e["files"])}
+                       for e in saved["aside"]]
+            if aside is not None:
+                aside.extend(skipped)
             return {well: {int(cycle): {int(site): dict(files)
                                         for site, files in sites.items()}
                            for cycle, sites in cycles.items()}
@@ -629,13 +636,19 @@ def _cached_tile_index(destination: Optional[str], root: str, scheme: str,
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
     visited: List[str] = []
-    index = _index_tiles(root, scheme, acquisition, folders=visited)
+    skipped: List[Dict[str, Any]] = []
+    index = _index_tiles(root, scheme, acquisition, folders=visited, aside=skipped)
+    if aside is not None:
+        aside.extend(skipped)
+    for entry in skipped:
+        visited.extend(folder for folder, _folders, _files in os.walk(entry["folder"]))
     try:
         stamps = [[folder, os.stat(folder).st_mtime_ns] for folder in visited]
         os.makedirs(os.path.dirname(path), exist_ok=True)
         part = f"{path}.{os.getpid()}.part"
         with open(part, "w", encoding="utf-8") as handle:
-            json.dump({"key": key, "folders": stamps, "index": index}, handle)
+            json.dump({"key": key, "folders": stamps, "index": index,
+                       "aside": skipped}, handle)
         os.replace(part, path)
     except OSError:
         pass
@@ -644,13 +657,18 @@ def _cached_tile_index(destination: Optional[str], root: str, scheme: str,
 
 def _index_tiles(root: str, scheme: Optional[str] = None,
                  acquisition: Optional[str] = None, *,
-                 folders: Optional[List[str]] = None
+                 folders: Optional[List[str]] = None,
+                 aside: Optional[List[Dict[str, Any]]] = None
                  ) -> Dict[str, Dict[int, Dict[int, Dict[str, str]]]]:
     """Every tile under ``root``, as ``well -> cycle -> site -> channel -> path``.
 
-    :param root: the acquisition folder, searched recursively.
+    :param root: the acquisition folder, searched recursively, without the
+        subfolders whose name starts with ``_`` or ``.``
+        (:func:`spacr.raw_integrity.walk_raw_folders`, item 1214).
     :param folders: when given, every folder the walk visits is appended
         (:func:`_cached_tile_index` checks them to reuse the index).
+    :param aside: when given, the subfolders not searched are appended, as
+        ``{"folder", "files"}``.
     :param scheme: which naming scheme counts -- ``"cycled"`` for a
         sequencing acquisition, ``"uncycled"`` for a phenotype one, None to
         take whichever the folder turns out to use.
@@ -695,11 +713,12 @@ def _index_tiles(root: str, scheme: Optional[str] = None,
         and channel token.
     """
     from .qt.i18n import tr
+    from .raw_integrity import walk_raw_folders
 
     wanted = ("cycled", "uncycled") if scheme is None else (scheme,)
     found: Dict[str, Dict[str, Dict[int, Dict[int, Dict[str, str]]]]] = {
         name: {} for name in wanted}
-    for folder, _folders, files in os.walk(root, followlinks=True):
+    for folder, files in walk_raw_folders(root, aside, followlinks=True):
         if folders is not None:
             folders.append(folder)
         for name in sorted(files):
@@ -732,6 +751,27 @@ def _index_tiles(root: str, scheme: Optional[str] = None,
         if found[which]:
             return found[which]
     return {}
+
+
+def _ignored_subfolders(aside: Mapping[str, Sequence[Mapping[str, Any]]],
+                        settings: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """The subfolders a run did not search for tiles, for its report (item 1214).
+
+    :param aside: ``setting -> entries`` (:func:`_index_tiles`) of each
+        source folder the run searched.
+    :param settings: read for those source folders.
+    :returns: ``{"source", "folder", "files"}`` per subfolder, ``folder``
+        relative to the source folder when it lies in it.
+    """
+    out = []
+    for source, entries in aside.items():
+        root = os.path.abspath(str(settings.get(source)))
+        for entry in entries:
+            folder = os.path.abspath(entry["folder"])
+            inside = folder.startswith(root.rstrip(os.sep) + os.sep)
+            out.append({"source": source, "files": entry["files"],
+                        "folder": os.path.relpath(folder, root) if inside else folder})
+    return out
 
 
 def _plane_sources(files: Mapping[str, str]) -> Dict[str, Tuple[str, Optional[int]]]:
@@ -844,6 +884,14 @@ def _load_tiff(path: str) -> Tuple[np.ndarray, str]:
         raise bad_header[0] if bad_header else RawIntegrityError(unreadable[0])
     refuse_zero_tail(path, array, axes)
     return array, axes
+
+
+#: What the raw check before a run covers, for the log and ``ops_report.json`` (item 1214).
+_RAW_CHECK_SCOPE = (
+    "the check before the run is a sample: it looks for partial-download markers and "
+    "compares the size and TIFF layout of every raw file, and reads the pixels only of "
+    "files of unusual size or layout. Every raw file is checked in full when it is read, "
+    "so a cut file of normal size is found then and its field is left out")
 
 
 def _raw_exclusions(index: Mapping[str, Any], wells: Sequence[str],
@@ -7673,9 +7721,10 @@ def _no_such_acquisition(root: str, chosen: str) -> None:
     :raises ValueError: always, naming the acquisitions that are there.
     """
     from .qt.i18n import tr
+    from .raw_integrity import walk_raw_folders
 
     present = set()
-    for folder, _folders, files in os.walk(root, followlinks=True):
+    for folder, files in walk_raw_folders(root, followlinks=True):
         for name in files:
             if _match_tile(name) is not None:
                 where, group = _tile_acquisition(root, os.path.join(folder, name))
@@ -7687,7 +7736,8 @@ def _no_such_acquisition(root: str, chosen: str) -> None:
 
 
 def _ph_acquisition_index(root: str, acquisitions: Mapping[str, Any],
-                          destination: Optional[str] = None
+                          destination: Optional[str] = None,
+                          aside: Optional[List[Dict[str, Any]]] = None
                           ) -> Tuple[Dict[str, Any], Dict[str, int]]:
     """One phenotype index built from the acquisitions ``ops_ph_acquisitions`` names.
 
@@ -7697,6 +7747,9 @@ def _ph_acquisition_index(root: str, acquisitions: Mapping[str, Any],
     :param destination: the run folder; each acquisition folder is walked
         once per run through :func:`_cached_tile_index` (item 1070). None
         walks without a cache.
+    :param aside: takes the subfolders of the acquisition folders that were
+        not searched (:func:`_index_tiles`). A folder the setting names is
+        read whatever its name.
     :returns: ``(index, ignored)``: the ``well -> cycle -> site -> channel
         token -> path`` index of the files whose token names a channel
         listed for their acquisition, and how many files each acquisition
@@ -7735,7 +7788,7 @@ def _ph_acquisition_index(root: str, acquisitions: Mapping[str, Any],
             raise ValueError(tr(
                 "ops_ph_acquisitions names {folder}, which is not a folder "
                 "under {root}", folder=folder, root=root))
-        index = (_cached_tile_index(destination, path, "uncycled")
+        index = (_cached_tile_index(destination, path, "uncycled", aside=aside)
                  or _cached_tile_index(destination, path, "cycled"))
         if not index:
             raise ValueError(tr(
@@ -26941,6 +26994,7 @@ def run_ops(settings: Mapping[str, Any], *,
         library if library is not None else settings.get("ops_library") or None)
 
     index: Dict[str, Any] = {}
+    aside: Dict[str, List[Dict[str, Any]]] = {}
     if sequencing and tile_free:
         _ops_sites(settings)
         index = _revote_cache_index(destination, wells)
@@ -26948,7 +27002,8 @@ def run_ops(settings: Mapping[str, Any], *,
     elif sequencing:
         _ops_sites(settings)
         index = (cropped.index if cropped
-                 else _cached_tile_index(destination, root, "cycled"))
+                 else _cached_tile_index(destination, root, "cycled",
+                                         aside=aside.setdefault("genotype_source", [])))
         if not index:
             raise ValueError(
                 f"no tile under {root} is named like 10X_c1_A1_DAPI-CY3-A594-CY5-"
@@ -26990,9 +27045,10 @@ def run_ops(settings: Mapping[str, Any], *,
                 f"got {phenotype_root!r}")
         chosen_acquisition = _ph_use_acquisition(settings)
         acquisitions = _ph_acquisitions(settings)
+        ph_aside = aside.setdefault("phenotype_source", [])
         if acquisitions is not None:
             phenotype_index, ignored = _ph_acquisition_index(
-                str(phenotype_root), acquisitions, destination)
+                str(phenotype_root), acquisitions, destination, ph_aside)
             out_acquisitions = {"folders": acquisitions["folders"],
                                 "register_on": acquisitions["register_on"],
                                 "ignored_files": ignored}
@@ -27003,7 +27059,7 @@ def run_ops(settings: Mapping[str, Any], *,
         else:
             phenotype_index = (
                 _cached_tile_index(destination, str(phenotype_root), "uncycled",
-                                   chosen_acquisition)
+                                   chosen_acquisition, ph_aside)
                 or _cached_tile_index(destination, str(phenotype_root), "cycled",
                                       chosen_acquisition))
             if chosen_acquisition and not phenotype_index:
@@ -27025,6 +27081,16 @@ def run_ops(settings: Mapping[str, Any], *,
             ("sbs", index if sequencing and not tile_free and not cropped else None),
             ("phenotype", phenotype_index if not cropped else None)) if tiles}))
     out: Dict[str, Any] = {"db": db, "plate": plate, "wells": {}}
+    ignored_folders = _ignored_subfolders(aside, settings)
+    if ignored_folders:
+        out["ignored_subfolders"] = ignored_folders
+        for entry in ignored_folders:
+            _say(f"{entry['source']}: subfolder {entry['folder']} was not searched "
+                 f"({entry['files']} file(s)); its name starts with _ or .")
+    raw_checked = not cropped and bool((sequencing and not tile_free) or phenotype_index)
+    if raw_checked:
+        out["raw_check"] = _RAW_CHECK_SCOPE
+        _say(f"raw files: {_RAW_CHECK_SCOPE}")
     registered_index = dict(phenotype_index)
     if out_acquisitions is not None:
         out["ph_acquisitions"] = out_acquisitions
@@ -27103,6 +27169,14 @@ def run_ops(settings: Mapping[str, Any], *,
                 report = earlier_report
             elif earlier_report.get("provenance"):
                 report["provenance"] = earlier_report["provenance"]
+        if raw_checked:
+            report["raw_check"] = _RAW_CHECK_SCOPE
+        earlier_ignored = report.pop("ignored_subfolders", None)
+        if aside and (ignored_folders or earlier_ignored):
+            report["ignored_subfolders"] = ignored_folders + [
+                entry for entry in earlier_ignored or () if entry["source"] not in aside]
+        elif earlier_ignored:
+            report["ignored_subfolders"] = earlier_ignored
         _check_objects_weights(settings, db, plate, destination, well, phases)
         well_acquisitions = {name: tiles for name, tiles in (
             ("sbs", index.get(well) if sequencing and not tile_free else None),

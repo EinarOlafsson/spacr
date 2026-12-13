@@ -1,0 +1,37 @@
+================================================================================
+RAW SUBFOLDERS NAMED _... OR .... HOLD NO TILES OF A RUN
+================================================================================
+
+Lifecycle: built, not landed
+Status:    built on branch ws-tile-subfolders (base 650329a963); not pushed.
+Requested: 2026-12-13 (small item after 1214 lane 5; not a plate blocker).
+Owner:     1214 lane 5
+
+WHAT HAPPENED
+  - The tile index searches every subfolder of a source. c2/_quarantine_truncated_1203,
+    the set-aside copies of tiles fetched again, was taken for a second acquisition, and
+    the plate was refused ("holds two acquisitions that both carry channel CY5").
+
+WHAT WAS BUILT
+  - raw_integrity.walk_raw_folders: the one rule. A subfolder whose name starts with _ or .
+    is not entered, at any depth. Only names below the source folder count.
+  - Files: only names starting with . are left out (macOS ._name.tif companions, which the
+    raw check reported as damaged and which stopped Mask Generation on such volumes). A
+    file name starting with _ is read as before.
+  - Used by _index_tiles and so by _cached_tile_index, _ph_acquisition_index, the raw
+    preflight, the missing-field repair, the store repair and the live preview; by
+    _no_such_acquisition; and by raw_files_in(recursive=True), so by spacr check-raw
+    --recursive. The acquisition folders of item 1212c are the folders of the indexed files.
+  - The report: ignored_subfolders ({"source", "folder", "files"}) in the run result and in
+    each ops_report.json, and one line per folder in the log. Absent when there is none.
+  - The index cache stores the list and is renewed when such a folder changes.
+  - raw_check in the run result and ops_report.json, and one log line: the check before a
+    run is a sample (markers, size and layout of every file, pixels only of unusual ones);
+    each file is checked in full when read. Decision 2026-12-13: no full read beforehand,
+    about 75 min per PERISCOPE well with one reader over the NAS.
+
+LIMITS
+  - A folder named in ops_ph_acquisitions is read whatever its name. ops_ph_use_acquisition
+    cannot name a set-aside folder: no tile of it is in the index.
+
+Tests: tests/test_ignored_raw_subfolders_1214.py.
