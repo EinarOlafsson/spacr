@@ -312,3 +312,117 @@ def test_a_mask_worker_hands_the_error_to_the_run(tmp_path):
     assert str(caught.value) == "mask_eval_batch_size 8 did not fit on cuda:0"
     assert pool_tests._no_workers_left()
     assert len(list(masks.glob("*.npz"))) == 4
+
+
+def test_a_preview_waits_two_minutes_and_shows_the_same_error(card):
+    model = _Net(card)
+    _ask(model, 8)
+    card.free = 3 * GIB
+    with G._interactive(), pytest.raises(G._GpuBatchError, match="within 2 min"):
+        _ask(model, 8)
+    assert sum(card.sleeps) == pytest.approx(G._WAIT_SECONDS, abs=G._POLL_SECONDS)
+    assert G._exact_wait() == G._EXACT_WAIT_SECONDS
+    card.sleeps.clear()
+    with pytest.raises(G._GpuBatchError, match="within 2 min"):
+        _ask(model, 8, test_mode=True)
+    assert model.batches == [8]
+    card.sleeps.clear()
+    card.free = 12 * GIB
+    model.fails = [True] * 1000
+    with G._interactive(), pytest.raises(G._GpuBatchError, match="within 2 min"):
+        _ask(model, 8)
+    assert sum(card.sleeps) <= G._WAIT_SECONDS + G._EXACT_RETRY_SECONDS
+
+
+def test_the_ops_live_steps_run_with_the_short_wait(monkeypatch):
+    from spacr import ops_live
+
+    class Context:
+        test_root, well = None, "A1"
+
+    monkeypatch.setattr(ops_live, "_context", lambda *_a: Context())
+    monkeypatch.setattr(ops_live, "_result", lambda *_a: {"wait": G._exact_wait()})
+    assert ops_live._run_step({}, "spots", {})["wait"] == G._WAIT_SECONDS
+    assert G._exact_wait() == G._EXACT_WAIT_SECONDS
+
+
+BATCH_KEYS = (KEY, "ops_ph_tile_batch", "ops_sbs_tile_batch")
+
+
+def asked_of_the_network(settings):
+    """``{site: (tile batch, setting that fixes it or None)}`` of the started run."""
+    from tests.test_preset_resolution_matrix_1214 import started_run
+
+    started = started_run(settings)
+    found = {}
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(G, "_model_device", lambda _model: torch.device("cpu"))
+
+        def governed(_model, _x, *, site, batch_size, exact=None, **_options):
+            found[site] = (batch_size, exact)
+
+        patch.setattr(G, "_governed_eval", governed)
+        patch.setattr(B, "_resolved_tiles", lambda _settings, _count: 5)
+        for site in ("ops_phenotype", "ops_stitched"):
+            ops_engine._ops_mask_eval(object(), np.zeros((4, 4)), started, site=site)
+    return found["mask_ops_phenotype"], found["mask_ops_stitched"]
+
+
+@pytest.mark.parametrize("route", ["dict", "file", "set", "job", "saved", "hand"])
+@pytest.mark.parametrize("key", BATCH_KEYS)
+def test_a_number_the_user_set_is_exact_on_every_route(route, key, tmp_path):
+    from spacr import batch
+    from spacr.settings import EXPLICIT_KEYS_KEY
+    from tests.test_preset_resolution_matrix_1214 import from_cli, write
+
+    given = {"plate": "P1", key: 8}
+    if route == "dict":
+        settings = given
+    elif route == "file":
+        settings = from_cli(write(tmp_path / "s.csv", given))
+    elif route == "set":
+        settings = from_cli(write(tmp_path / "s.csv", {"plate": "P1"}), f"{key}=8")
+    elif route == "job":
+        path = write(tmp_path / "s.json", {"plate": "P1"})
+        settings = batch.resolve_job_settings(
+            batch.Job(module="ops", settings=path, overrides={key: 8}))
+    elif route == "saved":
+        first = from_cli(write(tmp_path / "s.json", given))
+        settings = from_cli(write(tmp_path / "again.json", dict(first)))
+    else:
+        first = dict(from_cli(write(tmp_path / "s.json", {"plate": "P1"})))
+        assert key not in first[EXPLICIT_KEYS_KEY]
+        settings = from_cli(write(tmp_path / "edited.json", {**first, key: 8}))
+    phenotype, stitched = asked_of_the_network(settings)
+    assert phenotype == ((8, key) if key != "ops_sbs_tile_batch" else (5, None))
+    assert stitched == ((8, key) if key != "ops_ph_tile_batch" else (5, None))
+
+
+@pytest.mark.parametrize("route", ["dict", "file", "saved"])
+def test_the_filled_in_batch_of_an_old_file_is_automatic(route, tmp_path):
+    from spacr.settings import SETTINGS_VERSION_KEY
+    from tests.test_preset_resolution_matrix_1214 import from_cli, write
+
+    given = {"plate": "P1"}
+    if route == "dict":
+        settings = {SETTINGS_VERSION_KEY: 940, "ops_replay_old_settings": True, **given}
+    else:
+        settings = from_cli(write(tmp_path / "s.json", given, 940))
+        if route == "saved":
+            settings = from_cli(write(tmp_path / "again.json", dict(settings)))
+    assert asked_of_the_network(settings) == ((8, None), (16, None))
+
+
+def test_a_number_set_on_top_of_an_old_file_is_exact(tmp_path):
+    from tests.test_preset_resolution_matrix_1214 import from_cli, write
+
+    old = write(tmp_path / "s.json", {"plate": "P1", "ops_sbs_tile_batch": 4}, 940)
+    assert asked_of_the_network(from_cli(old, "ops_ph_tile_batch=8")) == (
+        (8, "ops_ph_tile_batch"), (4, "ops_sbs_tile_batch"))
+
+
+def test_a_run_without_a_number_stays_automatic(tmp_path):
+    from tests.test_preset_resolution_matrix_1214 import from_cli, write
+
+    for settings in ({"plate": "P1"}, from_cli(write(tmp_path / "s.csv", {"plate": "P1"}))):
+        assert asked_of_the_network(settings) == ((5, None), (5, None))

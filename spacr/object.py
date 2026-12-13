@@ -1464,14 +1464,18 @@ def _explicit_tiles(settings):
 
     A positive number is explicit: every mask call runs at exactly that
     batch. ``'auto_vram'`` and ``0`` (one tile per resident field) leave the
-    choice to spaCR.
+    choice to spaCR, and a number filled in as the default of an older
+    settings file is not the user's (:func:`spacr._mask_batches._tiles_set_by_user`).
 
     :param settings: run settings.
     :returns: the number of tiles, or 0.
     """
-    from ._mask_batches import _wants_auto_tiles
+    from ._mask_batches import _tiles_set_by_user, _wants_auto_tiles
 
-    return 0 if _wants_auto_tiles(settings) else _eval_tile_batch(settings, 0)
+    if _wants_auto_tiles(settings):
+        return 0
+    tiles = _eval_tile_batch(settings, 0)
+    return tiles if tiles and _tiles_set_by_user(settings, 'mask_eval_batch_size') else 0
 
 
 def _with_inference_precision(model_kwargs, settings):

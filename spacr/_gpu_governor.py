@@ -437,6 +437,29 @@ def _record_path(path: str) -> None:
 
 
 _TILES = threading.local()
+_PATIENCE = threading.local()
+
+
+@contextlib.contextmanager
+def _interactive(on: bool = True):
+    """Let an exact batch of this thread wait ``_WAIT_SECONDS`` at most.
+
+    For work someone looks at while it runs: the live previews and a
+    ``test_mode`` run. A production run waits ``_EXACT_WAIT_SECONDS``.
+
+    :param on: False leaves the limit as it is.
+    """
+    held = getattr(_PATIENCE, 'short', False)
+    _PATIENCE.short = held or bool(on)
+    try:
+        yield
+    finally:
+        _PATIENCE.short = held
+
+
+def _exact_wait() -> float:
+    """The seconds an exact batch of this thread may wait for memory."""
+    return _WAIT_SECONDS if getattr(_PATIENCE, 'short', False) else _EXACT_WAIT_SECONDS
 
 
 def _note_tile_batch(batch: int, requested: int, setting: Optional[str], path: str) -> None:
@@ -1130,7 +1153,7 @@ class _BatchController:
         fixes is never lowered and never moved to the CPU. With too little
         free memory the call waits. After an out-of-memory error the cached
         blocks are released and the same batch is tried again. Both waits
-        share one limit of :data:`_EXACT_WAIT_SECONDS` per call.
+        share one limit per call, :func:`_exact_wait`.
 
         With ``gpu_adaptive_batch`` off the free memory is not read before
         the call; an out-of-memory error is still retried.
@@ -1173,7 +1196,7 @@ class _BatchController:
             proof = proof + 1 if self._all_there_is(start) and self._all_there_is(now) else 0
             if proof >= _EXACT_PROOF:
                 raise self._exact_error(size, index, config, setting, short=short, never=True)
-            if waited >= _EXACT_WAIT_SECONDS:
+            if waited >= _exact_wait():
                 raise self._exact_error(size, index, config, setting, short=short,
                                         waited=waited)
             if not proof:
@@ -1218,7 +1241,7 @@ class _BatchController:
                 raise self._exact_error(size, index, config, setting, never=True)
             if self._all_there_is(room) and not _pending_elsewhere(_ledger_others(index)):
                 return waited
-            if waited >= _EXACT_WAIT_SECONDS:
+            if waited >= _exact_wait():
                 raise self._exact_error(size, index, config, setting, waited=waited)
             if reported is None:
                 self._note('waits')
@@ -1289,7 +1312,7 @@ class _BatchController:
                 f"{self._exact_needed(size, short)} of GPU memory; "
                 f"{max(0.0, budget or 0.0) / _GIB:.1f} GB is free after "
                 f"gpu_memory_margin_gb. The batch is kept; waiting up to "
-                f"{_EXACT_WAIT_SECONDS / 60:.0f} min for memory "
+                f"{_exact_wait() / 60:.0f} min for memory "
                 f"({waited / 60:.0f} min so far)")
         print(line)
         _LOG.warning(line)
@@ -1652,9 +1675,10 @@ def _governed_eval(model: Any, x: Any, *, site: str, batch_size: Any = 8,
 
     requested = 8 if batch_size is None else batch_size
     device = _model_device(model)
-    result = _controller(site, device).run(gpu, requested, device=device,
-                                           cpu_fn=cpu, config=_config(settings),
-                                           **({'exact': exact} if exact else {}))
+    with _interactive((settings or {}).get('test_mode') is True):
+        result = _controller(site, device).run(gpu, requested, device=device,
+                                               cpu_fn=cpu, config=_config(settings),
+                                               **({'exact': exact} if exact else {}))
     if ran:
         path = 'cpu' if _device_index(device) is None else ran['path']
         _note_tile_batch(ran['batch'], max(1, int(requested or 1)), exact, path)

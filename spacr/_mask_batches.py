@@ -476,6 +476,30 @@ def _resolved_tiles(settings, field_count):
     return min(_tile_cap(settings), _CPU_TILE_BATCH)
 
 
+def _tiles_set_by_user(settings, key):
+    """Whether the number in a tile batch setting is the user's, not a filled-in default.
+
+    Read from the record of the keys the user set
+    (:func:`spacr.settings.is_explicit`). A file written before settings
+    version 948 is given ``ops_ph_tile_batch`` 8 and ``ops_sbs_tile_batch`` 16,
+    the defaults of its day; those stay automatic. A number that no default
+    gives is the user's also when the record does not name the key, as after
+    an edit by hand of a saved settings file.
+
+    :param settings: run settings.
+    :param key: ``mask_eval_batch_size`` or a per-path override of it.
+    """
+    from .settings import PRESET_VERSION_KEY, SETTINGS_SCHEMA_VERSION, \
+        _default_of_version, is_explicit
+
+    version = settings.get(PRESET_VERSION_KEY)
+    version = SETTINGS_SCHEMA_VERSION if version in (None, '') else int(version)
+    default = _default_of_version(
+        key, version, _AUTO_VRAM if key == 'mask_eval_batch_size' else 0)
+    at_default = str(settings.get(key)).strip() == str(default)
+    return not at_default or is_explicit(settings, key, at_default)
+
+
 def _record_field_tiles(folder, fields, masks):
     """Append the tile batch that fields were segmented at to the record of their folder.
 

@@ -3955,10 +3955,12 @@ def _ops_mask_eval(model, image, settings, *, site, field_count=1, **extra):
     :returns: the original public eval result.
     """
     from ._mask_array_batches import _tile_override
+    from ._mask_batches import _tiles_set_by_user
     from .object import _mask_eval
 
     key = _OPS_TILE_BATCH_KEYS.get(site, "ops_sbs_tile_batch")
-    if site not in _OPS_LEGACY_TILE_BATCH and _tile_override(settings, key):
+    if (site not in _OPS_LEGACY_TILE_BATCH and _tile_override(settings, key)
+            and _tiles_set_by_user(settings, key)):
         extra = dict(extra, exact=key)
     return _mask_eval(model, image, site='mask_' + site, settings=settings,
                        batch_size=_ops_tile_batch(settings, site, field_count), **extra)

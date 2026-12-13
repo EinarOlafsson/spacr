@@ -4,7 +4,7 @@ THE BATCH OF EVERY FIELD IS RECORDED
 ================================================================================
 
 Lifecycle: built, not landed
-Status:    built on branch ws-fixed-batch (base 650329a963); not pushed.
+Status:    built on branch ws-fixed-batch (base 73f8ca9004); not pushed.
 Requested: 2026-12-13
 Owner:     WS "spacr work"
 
@@ -36,6 +36,14 @@ WHAT WAS BUILT
     fixed batches of 1 or 8. They use the number when one is set.
   - Estimate for mask calls: need per measured batch; a further tile adds 0.2 GB
     or the measured slope. The A1 case allows 8 tiles after a one-tile call.
+  - A live preview (the OPS live steps) and a test_mode run wait 2 min instead
+    of 30, then show the same error.
+  - Explicit means set by the user: a key in the record of the keys the user set
+    (spacr.settings.is_explicit), or a number that no default gives. The 8 and 16
+    that files written before version 948 are given for ops_ph_tile_batch and
+    ops_sbs_tile_batch are defaults and stay automatic. Checked for a dict, a
+    settings file, --set, a queued job, a saved record, a file edited by hand and
+    the GUI form (typed, dropped, imported).
   - Automatic batches (auto_vram, 0) shrink, retry and fall back as before, on
     the corrected estimate.
   - Record: segmentation_batches.jsonl in the plate folder (Mask Generation), in
@@ -52,7 +60,14 @@ LIMITS
   - Masks on explicit z-stack, time, per-image-diameter, cellpose3 and
     large-site paths can change by a few pixels against earlier runs with the
     same settings, because the number was not used there.
-  - The setting help of gpu_adaptive_batch does not mention the exact batch; no
-    setting text was changed.
+  - An old file that holds ops_ph_tile_batch 8 because the user typed 8 cannot be
+    told from the default of its day, so it is automatic (the rule of every
+    file written before version 985).
+  - Spatial Mask Generation carries no record of keys, so the filled-in
+    spatial_tile_batch 16 of a file older than version 948 is exact.
+  - TRANSLATION DEBT: the English help of gpu_adaptive_batch and
+    mask_eval_batch_size changed; the translated catalogs still hold the
+    earlier text. The wait and error messages are new strings.
   - No schema row: no setting was added and no default changed.
-  - Tests: tests/test_exact_tile_batch_1217.py.
+  - Tests: tests/test_exact_tile_batch_1217.py and
+    tests/qt/test_exact_tile_batch_gui_1217.py.

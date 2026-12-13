@@ -367,6 +367,13 @@ _mask_calibration
 |         :py:func:`~spacr.object.generate_cellpose_masks_sam`
 |             ``_eval_tile_batch``
 |                 ``_resolved_tiles`` **-- reads it**
+|             ``_explicit_tiles``
+|                 ``_eval_tile_batch``
+|                     ``_resolved_tiles`` **-- reads it**
+|             ``_per_image_diameter_masks``
+|                 ``_explicit_tiles``
+|                     ``_eval_tile_batch``
+|                         ``_resolved_tiles`` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.object.generate_organelle_masks_sam`
 |             ``_segment_cellpose_sam``
@@ -374,10 +381,30 @@ _mask_calibration
 |                     ``_resolved_tiles`` **-- reads it**
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
-| ``_prefixed_masks``
-|     ``_cellpose_dino_masks``
+| ``_mask_probe_eval``
+|     ``_explicit_tiles``
 |         ``_eval_tile_batch``
 |             ``_resolved_tiles`` **-- reads it**
+|     ``_mask_eval``
+|         ``_explicit_tiles``
+|             ``_eval_tile_batch``
+|                 ``_resolved_tiles`` **-- reads it**
+|     ``dict(...)  [UNRESOLVED]``
+| ``_prefixed_masks``
+|     ``_cellpose_dino_masks``
+|         ``_diameter_eval``
+|             ``_mask_eval``
+|                 ``_explicit_tiles``
+|                     ``_eval_tile_batch``
+|                         ``_resolved_tiles`` **-- reads it**
+|         ``_eval_tile_batch``
+|             ``_resolved_tiles`` **-- reads it**
+| ``_segment_cellpose``
+|     ``_diameter_eval``
+|         ``_mask_eval``
+|             ``_explicit_tiles``
+|                 ``_eval_tile_batch``
+|                     ``_resolved_tiles`` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks`
 |     ``_open_batch``
 |         ``_load_batch``
@@ -387,12 +414,24 @@ _mask_calibration
 |                         ``_resolved_tiles`` **-- reads it**
 |                         ``_mask_batch_configuration`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|     ``_diameter_eval``
+|         ``_mask_eval``
+|             ``_explicit_tiles``
+|                 ``_eval_tile_batch``
+|                     ``_resolved_tiles`` **-- reads it**
 |     ``_run_lineage_step(...)  [UNRESOLVED]``
 | ``_ph_object_eval``
 |     ``_ops_mask_eval``
+|         ``_mask_eval``
+|             ``_explicit_tiles``
+|                 ``_eval_tile_batch``
+|                     ``_resolved_tiles`` **-- reads it**
 |         ``_ops_tile_batch``
 |             ``_eval_tile_batch``
 |                 ``_resolved_tiles`` **-- reads it**
+|             ``_explicit_tiles``
+|                 ``_eval_tile_batch``
+|                     ``_resolved_tiles`` **-- reads it**
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_eval_tile_batch``
@@ -448,6 +487,9 @@ _mask_calibration
 |             ``_ops_tile_batch``
 |                 ``_eval_tile_batch``
 |                     ``_resolved_tiles`` **-- reads it**
+|                 ``_explicit_tiles``
+|                     ``_eval_tile_batch``
+|                         ``_resolved_tiles`` **-- reads it**
 |             ``_batch_seed(...)  [UNRESOLVED]``
 |         ``_ops_journal_plan``
 |             ``_batch_plan`` **-- reads it**
@@ -456,20 +498,41 @@ _mask_calibration
 |         ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |         ``_calibrate(...)  [UNRESOLVED]``
 |     ``_ops_mask_eval``
+|         ``_mask_eval``
+|             ``_explicit_tiles``
+|                 ``_eval_tile_batch``
+|                     ``_resolved_tiles`` **-- reads it**
 |         ``_ops_tile_batch``
 |             ``_eval_tile_batch``
 |                 ``_resolved_tiles`` **-- reads it**
+|             ``_explicit_tiles``
+|                 ``_eval_tile_batch``
+|                     ``_resolved_tiles`` **-- reads it**
 | :py:func:`~spacr.ops_large_sites.run_large_site_segmentation`
 |     ``_eval_flows``
 |         ``_ops_mask_eval``
+|             ``_mask_eval``
+|                 ``_explicit_tiles``
+|                     ``_eval_tile_batch``
+|                         ``_resolved_tiles`` **-- reads it**
 |             ``_ops_tile_batch``
 |                 ``_eval_tile_batch``
 |                     ``_resolved_tiles`` **-- reads it**
+|                 ``_explicit_tiles``
+|                     ``_eval_tile_batch``
+|                         ``_resolved_tiles`` **-- reads it**
 |     ``_eval_labels``
 |         ``_ops_mask_eval``
+|             ``_mask_eval``
+|                 ``_explicit_tiles``
+|                     ``_eval_tile_batch``
+|                         ``_resolved_tiles`` **-- reads it**
 |             ``_ops_tile_batch``
 |                 ``_eval_tile_batch``
 |                     ``_resolved_tiles`` **-- reads it**
+|                 ``_explicit_tiles``
+|                     ``_eval_tile_batch``
+|                         ``_resolved_tiles`` **-- reads it**
 |     :py:func:`~spacr.ops_large_sites.segment_cell_painting_site`
 |         ``_eval_flows``
 |             ``_ops_mask_eval``
@@ -2937,8 +3000,18 @@ batch_size
 |                     ``_write_plan(...)  [UNRESOLVED]``
 |         ``_mask_model_session`` **-- reads it**
 |         :py:func:`~spacr.object.generate_cellpose_masks_sam` **-- reads it**
+|             ``_cellpose3_masks``
+|                 ``_diameter_eval``
+|                     ``_mask_eval`` **-- reads it**
+|             ``_diameter_eval``
+|                 ``_mask_eval`` **-- reads it**
+|             ``_per_image_diameter_masks``
+|                 ``_mask_eval`` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.object.generate_organelle_masks_sam` **-- reads it**
+|             ``_segment_cellpose_sam``
+|                 ``_diameter_eval``
+|                     ``_mask_eval`` **-- reads it**
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 | ``_inner_loader`` **-- reads it**
@@ -2976,8 +3049,17 @@ batch_size
 |         ``dict(...)  [UNRESOLVED]``
 |         ``trainer(...)  [UNRESOLVED]``
 | ``_cellpose_z_segment_fn`` **-- reads it**
+| ``_mask_probe_eval``
+|     ``_mask_eval`` **-- reads it**
+|     ``dict(...)  [UNRESOLVED]``
+| ``_prefixed_masks``
+|     ``_cellpose_dino_masks``
+|         ``_diameter_eval``
+|             ``_mask_eval`` **-- reads it**
 | ``_segment`` **-- reads it**
 | ``_segment_cellpose`` **-- reads it**
+|     ``_diameter_eval``
+|         ``_mask_eval`` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks` **-- reads it**
 |     ``_open_batch``
 |         ``_load_batch``
@@ -2986,11 +3068,16 @@ batch_size
 |                     ``_record_mask_batch``
 |                         ``_mask_batch_configuration`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|     ``_diameter_eval``
+|         ``_mask_eval`` **-- reads it**
 |     ``_run_lineage_step(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| ``_ph_object_eval``
+|     ``_ops_mask_eval``
+|         ``_mask_eval`` **-- reads it**
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_ops_array_batches`` **-- reads it**
@@ -3011,6 +3098,9 @@ batch_size
 |                     ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |             ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |             ``_calibrate(...)  [UNRESOLVED]``
+|         ``_ph_segment_field``
+|             ``_ops_mask_eval``
+|                 ``_mask_eval`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``writes_field_store(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_engine.run_spatial_masks`
@@ -3035,6 +3125,23 @@ batch_size
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |         ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |         ``_calibrate(...)  [UNRESOLVED]``
+|     ``_ops_mask_eval``
+|         ``_mask_eval`` **-- reads it**
+| :py:func:`~spacr.ops_large_sites.run_large_site_segmentation`
+|     ``_eval_flows``
+|         ``_ops_mask_eval``
+|             ``_mask_eval`` **-- reads it**
+|     ``_eval_labels``
+|         ``_ops_mask_eval``
+|             ``_mask_eval`` **-- reads it**
+|     :py:func:`~spacr.ops_large_sites.segment_cell_painting_site`
+|         ``_eval_flows``
+|             ``_ops_mask_eval``
+|                 ``_mask_eval`` **-- reads it**
+|         ``_eval_labels``
+|             ``_ops_mask_eval``
+|                 ``_mask_eval`` **-- reads it**
+|     ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -3067,6 +3174,8 @@ batch_size
 |                         ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
+|             ``_ops_mask_eval``
+|                 ``_mask_eval`` **-- reads it**
 |         ``_ph_fields``
 |             ``_ops_array_batches`` **-- reads it**
 |                 ``_validate_mask_batch_draw``
@@ -3083,6 +3192,9 @@ batch_size
 |                         ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
+|             ``_ph_segment_field``
+|                 ``_ops_mask_eval``
+|                     ``_mask_eval`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
@@ -3119,6 +3231,8 @@ batch_size
 |                         ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
+|             ``_ops_mask_eval``
+|                 ``_mask_eval`` **-- reads it**
 |         ``_ph_fields``
 |             ``_ops_array_batches`` **-- reads it**
 |                 ``_validate_mask_batch_draw``
@@ -3135,6 +3249,9 @@ batch_size
 |                         ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
+|             ``_ph_segment_field``
+|                 ``_ops_mask_eval``
+|                     ``_mask_eval`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
@@ -3174,6 +3291,8 @@ batch_size
 |                         ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
+|             ``_ops_mask_eval``
+|                 ``_mask_eval`` **-- reads it**
 |         ``_ph_fields``
 |             ``_ops_array_batches`` **-- reads it**
 |                 ``_validate_mask_batch_draw``
@@ -3190,6 +3309,9 @@ batch_size
 |                         ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
+|             ``_ph_segment_field``
+|                 ``_ops_mask_eval``
+|                     ``_mask_eval`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
@@ -3206,7 +3328,7 @@ batch_size
 |     ``dict(...)  [UNRESOLVED]``
 | ``__init__`` **-- reads it**
 
-Read by ``_batch_limit``, ``_batch_plan``, ``_iter_array_batches``, ``_legacy_batch_size``, ``_needs_calibration``, ``_save_resolved_mask_settings``, ``_watch_closed_pool_spec``, ``_cross_validate_model``, ``_inner_loader``, ``_shuffled_train_loader``, ``apply_model_to_tar``, ``generate_activation_map``, ``train_test_model``, ``_concatenate_and_normalize_impl``, ``_rebuild_stacks_from_raw``, ``preprocess_img_data``, ``_cellpose_z_segment_fn``, ``_mask_batch_configuration``, ``_mask_model_session``, ``_segment``, ``_segment_cellpose``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``generate_organelle_masks_sam``, ``_ops_array_batches``, ``ops_defaults``, ``_app_unit_bytes``, ``get_analyze_plaque_settings``, ``get_default_apply_cellpose_model_settings``, ``get_default_generate_activation_map_settings``, ``get_default_test_cellpose_model_settings``, ``get_train_test_model_settings``, ``check_cellpose_models``, ``identify_masks_finetune``, ``apply_cellpose_model``, ``test_cellpose_model``, ``train_cellpose``, ``__init__``.
+Read by ``_batch_limit``, ``_batch_plan``, ``_iter_array_batches``, ``_legacy_batch_size``, ``_needs_calibration``, ``_save_resolved_mask_settings``, ``_watch_closed_pool_spec``, ``_cross_validate_model``, ``_inner_loader``, ``_shuffled_train_loader``, ``apply_model_to_tar``, ``generate_activation_map``, ``train_test_model``, ``_concatenate_and_normalize_impl``, ``_rebuild_stacks_from_raw``, ``preprocess_img_data``, ``_cellpose_z_segment_fn``, ``_mask_batch_configuration``, ``_mask_eval``, ``_mask_model_session``, ``_segment``, ``_segment_cellpose``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``generate_organelle_masks_sam``, ``_ops_array_batches``, ``ops_defaults``, ``_app_unit_bytes``, ``get_analyze_plaque_settings``, ``get_default_apply_cellpose_model_settings``, ``get_default_generate_activation_map_settings``, ``get_default_test_cellpose_model_settings``, ``get_train_test_model_settings``, ``check_cellpose_models``, ``identify_masks_finetune``, ``apply_cellpose_model``, ``test_cellpose_model``, ``train_cellpose``, ``__init__``.
 
 .. _setting-flow-bbox_extra_artists:
 
@@ -19246,14 +19368,17 @@ Read by ``generate_image_umap``, ``build_cellpose_model``.
 gpu_adaptive_batch
 ------------------
 
-(bool) - Size GPU batches to the memory that is free on a shared card. Segmentation, measurement, OPS and classifier runs shrink a batch that would not fit, halve it and retry the same item after an out-of-memory error, fall back to the CPU when batch size 1 does not fit, and grow the batch again after clean items; no item is dropped. spaCR processes share a GPU ledger in the user cache folder, so a new job counts what running jobs will take. Counts appear in the run log. Off runs every batch at the requested size. Default True.
+(bool) - Size GPU batches to the memory that is free on a shared card. Measurement, OPS and classifier runs, and segmentation with an automatic tile batch, shrink a batch that would not fit, halve it and retry the same item after an out-of-memory error, fall back to the CPU when batch size 1 does not fit, and grow the batch again after clean items; no item is dropped. A tile batch set as a number in mask_eval_batch_size, ops_ph_tile_batch, ops_sbs_tile_batch or spatial_tile_batch is not changed: segmentation waits up to 30 minutes for memory (2 minutes in a live preview or with test_mode) and then stops with an error. spaCR processes share a GPU ledger in the user cache folder, so a new job counts what running jobs will take. Counts appear in the run log. Off runs every batch at the requested size. Default True.
 
+| ``_run_exact`` **-- reads it**
+|     ``_finish(...)  [UNRESOLVED]``
+|     ``_wait_for_exact(...)  [UNRESOLVED]``
 | ``_vram_budget``
 |     ``_config`` **-- reads it**
 |         ``isinstance(...)  [UNRESOLVED]``
 | ``run`` **-- reads it**
 |     ``_fit(...)  [UNRESOLVED]``
-|     ``_post(...)  [UNRESOLVED]``
+|     ``_finish(...)  [UNRESOLVED]``
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
 |         ``_parallel_mask_plan``
@@ -19301,6 +19426,7 @@ gpu_adaptive_batch
 |         ``_governed_eval``
 |             ``_config`` **-- reads it**
 |                 ``isinstance(...)  [UNRESOLVED]``
+|     ``dict(...)  [UNRESOLVED]``
 | ``_prefixed_masks``
 |     ``_cellpose_dino_masks``
 |         ``_diameter_eval``
@@ -19412,7 +19538,7 @@ gpu_adaptive_batch
 |         ``_config`` **-- reads it**
 |             ``isinstance(...)  [UNRESOLVED]``
 
-Read by ``_config``, ``run``, ``get_measure_crop_settings``.
+Read by ``_config``, ``_run_exact``, ``run``, ``get_measure_crop_settings``.
 
 .. _setting-flow-gpu_deterministic:
 
@@ -19448,6 +19574,7 @@ gpu_deterministic
 |     ``_mask_eval``
 |         ``apply_gpu_deterministic``
 |             ``gpu_deterministic_on`` **-- reads it**
+|     ``dict(...)  [UNRESOLVED]``
 | ``_prefixed_masks``
 |     ``_cellpose_dino_masks``
 |         ``_diameter_eval``
@@ -19654,7 +19781,7 @@ gpu_fallback_policy
 |         ``isinstance(...)  [UNRESOLVED]``
 | ``run`` **-- reads it**
 |     ``_fit(...)  [UNRESOLVED]``
-|     ``_post(...)  [UNRESOLVED]``
+|     ``_finish(...)  [UNRESOLVED]``
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
 |         ``_parallel_mask_plan``
@@ -19702,6 +19829,7 @@ gpu_fallback_policy
 |         ``_governed_eval``
 |             ``_config`` **-- reads it**
 |                 ``isinstance(...)  [UNRESOLVED]``
+|     ``dict(...)  [UNRESOLVED]``
 | ``_prefixed_masks``
 |     ``_cellpose_dino_masks``
 |         ``_diameter_eval``
@@ -19825,7 +19953,15 @@ gpu_memory_fraction
 | ``_budget``
 |     ``_effective_fraction`` **-- reads it**
 |     ``_post(...)  [UNRESOLVED]``
+| ``_finish``
+|     ``_keep_headroom``
+|         ``_apply_fraction``
+|             ``_effective_fraction`` **-- reads it**
+|         ``_effective_fraction`` **-- reads it**
+|     ``_post(...)  [UNRESOLVED]``
 | ``_post``
+|     ``_effective_fraction`` **-- reads it**
+| ``_room``
 |     ``_effective_fraction`` **-- reads it**
 | ``_vram_budget``
 |     ``_config`` **-- reads it**
@@ -19833,12 +19969,8 @@ gpu_memory_fraction
 | ``run``
 |     ``_apply_fraction``
 |         ``_effective_fraction`` **-- reads it**
-|     ``_keep_headroom``
-|         ``_apply_fraction``
-|             ``_effective_fraction`` **-- reads it**
-|         ``_effective_fraction`` **-- reads it**
 |     ``_fit(...)  [UNRESOLVED]``
-|     ``_post(...)  [UNRESOLVED]``
+|     ``_finish(...)  [UNRESOLVED]``
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
 |         ``_parallel_mask_plan``
@@ -19886,6 +20018,7 @@ gpu_memory_fraction
 |         ``_governed_eval``
 |             ``_config`` **-- reads it**
 |                 ``isinstance(...)  [UNRESOLVED]``
+|     ``dict(...)  [UNRESOLVED]``
 | ``_prefixed_masks``
 |     ``_cellpose_dino_masks``
 |         ``_diameter_eval``
@@ -20008,6 +20141,9 @@ gpu_memory_margin_gb
 
 | ``_budget`` **-- reads it**
 |     ``_post(...)  [UNRESOLVED]``
+| ``_exact_error`` **-- reads it**
+|     ``_post(...)  [UNRESOLVED]``
+|     ``_room(...)  [UNRESOLVED]``
 | ``_vram_budget``
 |     ``_config`` **-- reads it**
 |         ``isinstance(...)  [UNRESOLVED]``
@@ -20065,6 +20201,7 @@ gpu_memory_margin_gb
 |         ``_governed_eval``
 |             ``_config`` **-- reads it**
 |                 ``isinstance(...)  [UNRESOLVED]``
+|     ``dict(...)  [UNRESOLVED]``
 | ``_prefixed_masks``
 |     ``_cellpose_dino_masks``
 |         ``_diameter_eval``
@@ -20292,7 +20429,7 @@ gpu_memory_margin_gb
 |         ``_config`` **-- reads it**
 |             ``isinstance(...)  [UNRESOLVED]``
 
-Read by ``_budget``, ``_config``, ``_batch_limit``, ``_iter_array_batches``, ``_batch_first``, ``_calibrate``, ``_resolve_plan``, ``_worker_slots``, ``ops_defaults``, ``get_measure_crop_settings``.
+Read by ``_budget``, ``_config``, ``_exact_error``, ``_batch_limit``, ``_iter_array_batches``, ``_batch_first``, ``_calibrate``, ``_resolve_plan``, ``_worker_slots``, ``ops_defaults``, ``get_measure_crop_settings``.
 
 .. _setting-flow-gpu_vram_budget_gb:
 
@@ -20304,7 +20441,15 @@ gpu_vram_budget_gb
 | ``_budget``
 |     ``_effective_fraction`` **-- reads it**
 |     ``_post(...)  [UNRESOLVED]``
+| ``_finish``
+|     ``_keep_headroom``
+|         ``_apply_fraction``
+|             ``_effective_fraction`` **-- reads it**
+|         ``_effective_fraction`` **-- reads it**
+|     ``_post(...)  [UNRESOLVED]``
 | ``_post``
+|     ``_effective_fraction`` **-- reads it**
+| ``_room``
 |     ``_effective_fraction`` **-- reads it**
 | ``_vram_budget`` **-- reads it**
 |     ``_config`` **-- reads it**
@@ -20312,12 +20457,8 @@ gpu_vram_budget_gb
 | ``run``
 |     ``_apply_fraction``
 |         ``_effective_fraction`` **-- reads it**
-|     ``_keep_headroom``
-|         ``_apply_fraction``
-|             ``_effective_fraction`` **-- reads it**
-|         ``_effective_fraction`` **-- reads it**
 |     ``_fit(...)  [UNRESOLVED]``
-|     ``_post(...)  [UNRESOLVED]``
+|     ``_finish(...)  [UNRESOLVED]``
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
 |         ``_parallel_mask_plan``
@@ -20361,6 +20502,7 @@ gpu_vram_budget_gb
 |         ``_governed_eval``
 |             ``_config`` **-- reads it**
 |                 ``isinstance(...)  [UNRESOLVED]``
+|     ``dict(...)  [UNRESOLVED]``
 | ``_prefixed_masks``
 |     ``_cellpose_dino_masks``
 |         ``_diameter_eval``
@@ -25732,6 +25874,10 @@ mask_eval_batch_cap
 |             ``_eval_tile_batch``
 |                 ``_resolved_tiles``
 |                     ``_tile_cap`` **-- reads it**
+|             ``_explicit_tiles``
+|                 ``_eval_tile_batch``
+|                     ``_resolved_tiles``
+|                         ``_tile_cap`` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.object.generate_organelle_masks_sam`
 |             ``_segment_cellpose_sam``
@@ -25740,21 +25886,56 @@ mask_eval_batch_cap
 |                         ``_tile_cap`` **-- reads it**
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
+| ``_mask_probe_eval``
+|     ``_explicit_tiles``
+|         ``_eval_tile_batch``
+|             ``_resolved_tiles``
+|                 ``_tile_cap`` **-- reads it**
+|     ``_mask_eval``
+|         ``_explicit_tiles``
+|             ``_eval_tile_batch``
+|                 ``_resolved_tiles``
+|                     ``_tile_cap`` **-- reads it**
+|     ``dict(...)  [UNRESOLVED]``
 | ``_prefixed_masks``
 |     ``_cellpose_dino_masks``
 |         ``_eval_tile_batch``
 |             ``_resolved_tiles``
 |                 ``_tile_cap`` **-- reads it**
+| ``_segment_cellpose``
+|     ``_diameter_eval``
+|         ``_mask_eval``
+|             ``_explicit_tiles``
+|                 ``_eval_tile_batch``
+|                     ``_resolved_tiles``
+|                         ``_tile_cap`` **-- reads it**
+| :py:func:`~spacr.object.generate_cellpose_masks`
+|     ``_diameter_eval``
+|         ``_mask_eval``
+|             ``_explicit_tiles``
+|                 ``_eval_tile_batch``
+|                     ``_resolved_tiles``
+|                         ``_tile_cap`` **-- reads it**
+|     ``_run_lineage_step(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_object_eval``
 |     ``_ops_mask_eval``
+|         ``_mask_eval``
+|             ``_explicit_tiles``
+|                 ``_eval_tile_batch``
+|                     ``_resolved_tiles``
+|                         ``_tile_cap`` **-- reads it**
 |         ``_ops_tile_batch``
 |             ``_eval_tile_batch``
 |                 ``_resolved_tiles``
 |                     ``_tile_cap`` **-- reads it**
+|             ``_explicit_tiles``
+|                 ``_eval_tile_batch``
+|                     ``_resolved_tiles``
+|                         ``_tile_cap`` **-- reads it**
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_eval_tile_batch``
@@ -25794,10 +25975,19 @@ mask_eval_batch_cap
 |         ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |         ``_calibrate(...)  [UNRESOLVED]``
 |     ``_ops_mask_eval``
+|         ``_mask_eval``
+|             ``_explicit_tiles``
+|                 ``_eval_tile_batch``
+|                     ``_resolved_tiles``
+|                         ``_tile_cap`` **-- reads it**
 |         ``_ops_tile_batch``
 |             ``_eval_tile_batch``
 |                 ``_resolved_tiles``
 |                     ``_tile_cap`` **-- reads it**
+|             ``_explicit_tiles``
+|                 ``_eval_tile_batch``
+|                     ``_resolved_tiles``
+|                         ``_tile_cap`` **-- reads it**
 | :py:func:`~spacr.ops_large_sites.run_large_site_segmentation`
 |     ``_eval_flows``
 |         ``_ops_mask_eval``
@@ -25931,7 +26121,7 @@ Read by ``_tile_cap``, ``ops_defaults``.
 mask_eval_batch_size
 --------------------
 
-(int or str) - How many 256-pixel tiles Cellpose passes through the network at once in Mask Generation and OPS. 'auto_vram' measures the GPU working memory and resolves the largest tile batch that fits, up to mask_eval_batch_cap, before segmentation. CPU and external backends use at most 8. Use 0 for one tile per resident field, or a positive number to request the tile batch. The tile batch can move a few mask pixels; resume keeps the recorded value. Default 'auto_vram'.
+(int or str) - How many 256-pixel tiles Cellpose passes through the network at once in Mask Generation and OPS. 'auto_vram' measures the GPU working memory and resolves the largest tile batch that fits, up to mask_eval_batch_cap, before segmentation. CPU and external backends use at most 8. Use 0 for one tile per resident field, or a positive number to fix the tile batch; it is then not lowered when GPU memory is short. The number can change the masks slightly (one test field gave 37 objects at 1 and 36 at 8), so use the same number for all wells that are compared. Resume keeps the recorded value. Default 'auto_vram'.
 
 | ``_needs_calibration``
 |     ``_wants_auto_tiles`` **-- reads it**
@@ -25969,10 +26159,30 @@ mask_eval_batch_size
 |         ``_mask_model_session``
 |             ``_wants_auto_tiles`` **-- reads it**
 |         :py:func:`~spacr.object.generate_cellpose_masks_sam`
+|             ``_diameter_eval``
+|                 ``_mask_eval``
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |             ``_eval_tile_batch`` **-- reads it**
 |                 ``_resolved_tiles``
 |                     ``_wants_auto_tiles`` **-- reads it**
 |                 ``_wants_auto_tiles`` **-- reads it**
+|             ``_explicit_tiles``
+|                 ``_wants_auto_tiles`` **-- reads it**
+|                 ``_eval_tile_batch`` **-- reads it**
+|                     ``_resolved_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_wants_auto_tiles`` **-- reads it**
+|             ``_per_image_diameter_masks``
+|                 ``_explicit_tiles``
+|                     ``_wants_auto_tiles`` **-- reads it**
+|                     ``_eval_tile_batch`` **-- reads it**
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                 ``_mask_eval``
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.object.generate_organelle_masks_sam`
 |             ``_segment_cellpose_sam``
@@ -25982,12 +26192,42 @@ mask_eval_batch_size
 |                     ``_wants_auto_tiles`` **-- reads it**
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
-| ``_prefixed_masks``
-|     ``_cellpose_dino_masks``
+| ``_mask_probe_eval``
+|     ``_explicit_tiles``
+|         ``_wants_auto_tiles`` **-- reads it**
 |         ``_eval_tile_batch`` **-- reads it**
 |             ``_resolved_tiles``
 |                 ``_wants_auto_tiles`` **-- reads it**
 |             ``_wants_auto_tiles`` **-- reads it**
+|     ``_mask_eval``
+|         ``_explicit_tiles``
+|             ``_wants_auto_tiles`` **-- reads it**
+|             ``_eval_tile_batch`` **-- reads it**
+|                 ``_resolved_tiles``
+|                     ``_wants_auto_tiles`` **-- reads it**
+|                 ``_wants_auto_tiles`` **-- reads it**
+|     ``dict(...)  [UNRESOLVED]``
+| ``_prefixed_masks``
+|     ``_cellpose_dino_masks``
+|         ``_diameter_eval``
+|             ``_mask_eval``
+|                 ``_explicit_tiles``
+|                     ``_wants_auto_tiles`` **-- reads it**
+|                     ``_eval_tile_batch`` **-- reads it**
+|                         ``_wants_auto_tiles`` **-- reads it**
+|         ``_eval_tile_batch`` **-- reads it**
+|             ``_resolved_tiles``
+|                 ``_wants_auto_tiles`` **-- reads it**
+|             ``_wants_auto_tiles`` **-- reads it**
+| ``_segment_cellpose``
+|     ``_diameter_eval``
+|         ``_mask_eval``
+|             ``_explicit_tiles``
+|                 ``_wants_auto_tiles`` **-- reads it**
+|                 ``_eval_tile_batch`` **-- reads it**
+|                     ``_resolved_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_wants_auto_tiles`` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks`
 |     ``_open_batch``
 |         ``_load_batch``
@@ -25996,6 +26236,14 @@ mask_eval_batch_size
 |                     ``_record_mask_batch``
 |                         ``_mask_batch_configuration`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|     ``_diameter_eval``
+|         ``_mask_eval``
+|             ``_explicit_tiles``
+|                 ``_wants_auto_tiles`` **-- reads it**
+|                 ``_eval_tile_batch`` **-- reads it**
+|                     ``_resolved_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_wants_auto_tiles`` **-- reads it**
 |     ``_run_lineage_step(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -26003,11 +26251,24 @@ mask_eval_batch_size
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_object_eval``
 |     ``_ops_mask_eval``
+|         ``_mask_eval``
+|             ``_explicit_tiles``
+|                 ``_wants_auto_tiles`` **-- reads it**
+|                 ``_eval_tile_batch`` **-- reads it**
+|                     ``_resolved_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_wants_auto_tiles`` **-- reads it**
 |         ``_ops_tile_batch``
 |             ``_eval_tile_batch`` **-- reads it**
 |                 ``_resolved_tiles``
 |                     ``_wants_auto_tiles`` **-- reads it**
 |                 ``_wants_auto_tiles`` **-- reads it**
+|             ``_explicit_tiles``
+|                 ``_wants_auto_tiles`` **-- reads it**
+|                 ``_eval_tile_batch`` **-- reads it**
+|                     ``_resolved_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_wants_auto_tiles`` **-- reads it**
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_wants_auto_tiles`` **-- reads it**
@@ -26027,14 +26288,24 @@ mask_eval_batch_size
 |                 ``_ops_tile_batch``
 |                     ``_eval_tile_batch`` **-- reads it**
 |                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |                 ``_batch_seed(...)  [UNRESOLVED]``
 |             ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |             ``_calibrate(...)  [UNRESOLVED]``
 |         ``_ph_segment_field``
 |             ``_ops_mask_eval``
+|                 ``_mask_eval``
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |                 ``_ops_tile_batch``
 |                     ``_eval_tile_batch`` **-- reads it**
 |                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``writes_field_store(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_engine.run_spatial_masks`
@@ -26053,41 +26324,90 @@ mask_eval_batch_size
 |                     ``_resolved_tiles``
 |                         ``_wants_auto_tiles`` **-- reads it**
 |                     ``_wants_auto_tiles`` **-- reads it**
+|                 ``_explicit_tiles``
+|                     ``_wants_auto_tiles`` **-- reads it**
+|                     ``_eval_tile_batch`` **-- reads it**
+|                         ``_wants_auto_tiles`` **-- reads it**
 |             ``_batch_seed(...)  [UNRESOLVED]``
 |         ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |         ``_calibrate(...)  [UNRESOLVED]``
 |     ``_ops_mask_eval``
+|         ``_mask_eval``
+|             ``_explicit_tiles``
+|                 ``_wants_auto_tiles`` **-- reads it**
+|                 ``_eval_tile_batch`` **-- reads it**
+|                     ``_resolved_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_wants_auto_tiles`` **-- reads it**
 |         ``_ops_tile_batch``
 |             ``_eval_tile_batch`` **-- reads it**
 |                 ``_resolved_tiles``
 |                     ``_wants_auto_tiles`` **-- reads it**
 |                 ``_wants_auto_tiles`` **-- reads it**
+|             ``_explicit_tiles``
+|                 ``_wants_auto_tiles`` **-- reads it**
+|                 ``_eval_tile_batch`` **-- reads it**
+|                     ``_resolved_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_wants_auto_tiles`` **-- reads it**
 | :py:func:`~spacr.ops_large_sites.run_large_site_segmentation`
 |     ``_eval_flows``
 |         ``_ops_mask_eval``
+|             ``_mask_eval``
+|                 ``_explicit_tiles``
+|                     ``_wants_auto_tiles`` **-- reads it**
+|                     ``_eval_tile_batch`` **-- reads it**
+|                         ``_wants_auto_tiles`` **-- reads it**
 |             ``_ops_tile_batch``
 |                 ``_eval_tile_batch`` **-- reads it**
 |                     ``_resolved_tiles``
 |                         ``_wants_auto_tiles`` **-- reads it**
 |                     ``_wants_auto_tiles`` **-- reads it**
+|                 ``_explicit_tiles``
+|                     ``_wants_auto_tiles`` **-- reads it**
+|                     ``_eval_tile_batch`` **-- reads it**
+|                         ``_wants_auto_tiles`` **-- reads it**
 |     ``_eval_labels``
 |         ``_ops_mask_eval``
+|             ``_mask_eval``
+|                 ``_explicit_tiles``
+|                     ``_wants_auto_tiles`` **-- reads it**
+|                     ``_eval_tile_batch`` **-- reads it**
+|                         ``_wants_auto_tiles`` **-- reads it**
 |             ``_ops_tile_batch``
 |                 ``_eval_tile_batch`` **-- reads it**
 |                     ``_resolved_tiles``
 |                         ``_wants_auto_tiles`` **-- reads it**
 |                     ``_wants_auto_tiles`` **-- reads it**
+|                 ``_explicit_tiles``
+|                     ``_wants_auto_tiles`` **-- reads it**
+|                     ``_eval_tile_batch`` **-- reads it**
+|                         ``_wants_auto_tiles`` **-- reads it**
 |     :py:func:`~spacr.ops_large_sites.segment_cell_painting_site`
 |         ``_eval_flows``
 |             ``_ops_mask_eval``
+|                 ``_mask_eval``
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |                 ``_ops_tile_batch``
 |                     ``_eval_tile_batch`` **-- reads it**
 |                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |         ``_eval_labels``
 |             ``_ops_mask_eval``
+|                 ``_mask_eval``
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |                 ``_ops_tile_batch``
 |                     ``_eval_tile_batch`` **-- reads it**
 |                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -26118,9 +26438,16 @@ mask_eval_batch_size
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
 |             ``_ops_mask_eval``
+|                 ``_mask_eval``
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |                 ``_ops_tile_batch``
 |                     ``_eval_tile_batch`` **-- reads it**
 |                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |         ``_ph_fields``
 |             ``_wants_auto_tiles`` **-- reads it**
 |             ``_eval_tile_batch`` **-- reads it**
@@ -26175,9 +26502,16 @@ mask_eval_batch_size
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
 |             ``_ops_mask_eval``
+|                 ``_mask_eval``
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |                 ``_ops_tile_batch``
 |                     ``_eval_tile_batch`` **-- reads it**
 |                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |         ``_ph_fields``
 |             ``_wants_auto_tiles`` **-- reads it**
 |             ``_eval_tile_batch`` **-- reads it**
@@ -26233,9 +26567,16 @@ mask_eval_batch_size
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
 |             ``_ops_mask_eval``
+|                 ``_mask_eval``
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |                 ``_ops_tile_batch``
 |                     ``_eval_tile_batch`` **-- reads it**
 |                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |         ``_ph_fields``
 |             ``_wants_auto_tiles`` **-- reads it**
 |             ``_eval_tile_batch`` **-- reads it**
@@ -109740,6 +110081,23 @@ test_mode
 |             ``_resume_normalized_archives``
 |                 ``_rebuild_stacks_from_raw`` **-- reads it**
 |                 ``dict(...)  [UNRESOLVED]``
+|         :py:func:`~spacr.object.generate_cellpose_masks_sam`
+|             ``_cellpose3_masks``
+|                 ``_diameter_eval``
+|                     ``_mask_eval``
+|                         ``_governed_eval`` **-- reads it**
+|             ``_diameter_eval``
+|                 ``_mask_eval``
+|                     ``_governed_eval`` **-- reads it**
+|             ``_per_image_diameter_masks``
+|                 ``_mask_eval``
+|                     ``_governed_eval`` **-- reads it**
+|             ``_run_lineage_step(...)  [UNRESOLVED]``
+|         :py:func:`~spacr.object.generate_organelle_masks_sam`
+|             ``_segment_cellpose_sam``
+|                 ``_diameter_eval``
+|                     ``_mask_eval``
+|                         ``_governed_eval`` **-- reads it**
 |         :py:func:`~spacr.validate.run_preflight`
 |             :py:func:`~spacr.validate.describe_plan` **-- reads it**
 |                 ``isinstance(...)  [UNRESOLVED]``
@@ -109753,6 +110111,104 @@ test_mode
 |             ``isinstance(...)  [UNRESOLVED]``
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
+| ``_mask_probe_eval``
+|     ``_mask_eval``
+|         ``_governed_eval`` **-- reads it**
+|     ``dict(...)  [UNRESOLVED]``
+| ``_prefixed_masks``
+|     ``_cellpose_dino_masks``
+|         ``_diameter_eval``
+|             ``_mask_eval``
+|                 ``_governed_eval`` **-- reads it**
+| ``_segment_cellpose``
+|     ``_diameter_eval``
+|         ``_mask_eval``
+|             ``_governed_eval`` **-- reads it**
+| :py:func:`~spacr.object.generate_cellpose_masks`
+|     ``_diameter_eval``
+|         ``_mask_eval``
+|             ``_governed_eval`` **-- reads it**
+|     ``_run_lineage_step(...)  [UNRESOLVED]``
+| ``_ph_object_eval``
+|     ``_ops_mask_eval``
+|         ``_mask_eval``
+|             ``_governed_eval`` **-- reads it**
+| ``_ph_segment_sample``
+|     ``_ph_fields``
+|         ``_ph_segment_field``
+|             ``_ops_mask_eval``
+|                 ``_mask_eval``
+|                     ``_governed_eval`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+|         ``writes_field_store(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_engine.run_spatial_masks`
+|     ``_ops_mask_eval``
+|         ``_mask_eval``
+|             ``_governed_eval`` **-- reads it**
+| :py:func:`~spacr.ops_large_sites.run_large_site_segmentation`
+|     ``_eval_flows``
+|         ``_ops_mask_eval``
+|             ``_mask_eval``
+|                 ``_governed_eval`` **-- reads it**
+|     ``_eval_labels``
+|         ``_ops_mask_eval``
+|             ``_mask_eval``
+|                 ``_governed_eval`` **-- reads it**
+|     :py:func:`~spacr.ops_large_sites.segment_cell_painting_site`
+|         ``_eval_flows``
+|             ``_ops_mask_eval``
+|                 ``_mask_eval``
+|                     ``_governed_eval`` **-- reads it**
+|         ``_eval_labels``
+|             ``_ops_mask_eval``
+|                 ``_mask_eval``
+|                     ``_governed_eval`` **-- reads it**
+|     ``dict(...)  [UNRESOLVED]``
+| ``_run_align``
+|     :py:func:`~spacr.ops_engine.run_ops`
+|         ``_objects``
+|             ``_ops_mask_eval``
+|                 ``_mask_eval``
+|                     ``_governed_eval`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_segment_field``
+|                 ``_ops_mask_eval``
+|                     ``_mask_eval``
+|                         ``_governed_eval`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
+|             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``dict(...)  [UNRESOLVED]``
+|         ``prefix_decode(...)  [UNRESOLVED]``
+| ``_run_merge``
+|     ``run_ops``
+|         ``_objects``
+|             ``_ops_mask_eval``
+|                 ``_mask_eval``
+|                     ``_governed_eval`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_segment_field``
+|                 ``_ops_mask_eval``
+|                     ``_mask_eval``
+|                         ``_governed_eval`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
+|             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``dict(...)  [UNRESOLVED]``
+|         ``prefix_decode(...)  [UNRESOLVED]``
+| ``_run_voyager3_phase``
+|     ``run_ops``
+|         ``_objects``
+|             ``_ops_mask_eval``
+|                 ``_mask_eval``
+|                     ``_governed_eval`` **-- reads it**
+|         ``_ph_fields``
+|             ``_ph_segment_field``
+|                 ``_ops_mask_eval``
+|                     ``_mask_eval``
+|                         ``_governed_eval`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
+|             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``dict(...)  [UNRESOLVED]``
+|         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_plan_gains`` **-- reads it**
 |     ``get_measure_crop_settings`` **-- reads it**
 |     ``deepcopy(...)  [UNRESOLVED]``
@@ -109764,8 +110220,10 @@ test_mode
 |     ``get_measure_crop_settings`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
+| :py:func:`~spacr.spacr_cellpose.identify_masks_finetune`
+|     ``_governed_eval`` **-- reads it**
 
-Read by ``_watch_folder_and_analyse``, ``preprocess_generate_masks``, ``_preprocess_mapped_volume_series``, ``_preprocess_volume_tiffs``, ``_rebuild_stacks_from_raw``, ``preprocess_img_data``, ``_plan_gains``, ``refit_settings``, ``get_measure_crop_settings``, ``measure_test_mode``, ``describe_plan``.
+Read by ``_governed_eval``, ``_watch_folder_and_analyse``, ``preprocess_generate_masks``, ``_preprocess_mapped_volume_series``, ``_preprocess_volume_tiffs``, ``_rebuild_stacks_from_raw``, ``preprocess_img_data``, ``_plan_gains``, ``refit_settings``, ``get_measure_crop_settings``, ``measure_test_mode``, ``describe_plan``.
 
 .. _setting-flow-test_nr:
 

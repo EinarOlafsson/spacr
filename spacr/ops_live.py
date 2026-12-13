@@ -2038,8 +2038,11 @@ def _run_step(form: Mapping[str, Any], step: str, cache: dict,
     :returns: the step's result, with ``test_data`` saying whether the
         test data was the input.
     """
+    from ._gpu_governor import _interactive
+
     ctx = _context(form, cache, steps)
-    out = dict(_result(ctx, step, cancelled))
+    with _interactive():
+        out = dict(_result(ctx, step, cancelled))
     out["test_data"] = ctx.test_root is not None
     out["well"] = ctx.well
     return out
