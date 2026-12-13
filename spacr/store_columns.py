@@ -57,6 +57,9 @@ _RESCUE_BIAS: Dict[str, str] = {"rescue_biased": "bool",
 #: the 1139h provenance. ``cell_cycle``: the 1139h provenance, for the
 #: rescued cells item 1165 brings to the cell-cycle phase.
 #: ``crop_index``: ``crop_key`` and ``object_key`` (item 1148, schema 1008).
+#: ``field_exclusions``: the fields an OPS run left out, per well (item
+#: 1214, :func:`spacr.ops_engine._store_field_exclusions`); declared so a
+#: well with no exclusion left stores its empty part in these types.
 #: ``cell``, ``nucleus``, ``cytoplasm`` and ``cell_wide`` (and so their
 #: ``__keys`` tables, which take the entry of their main table): the 1139h
 #: provenance the OPS phenotype store writer adds to every table it writes
@@ -77,6 +80,8 @@ ADDED_COLUMNS: Dict[str, Dict[str, str]] = {
     "cells_": {**_OWNER_PROVENANCE, **_RESCUE_BIAS},
     "cell_cycle": dict(_OWNER_PROVENANCE),
     "crop_index": {"crop_key": "string", "object_key": "int64"},
+    "field_exclusions": {"phase": "string", "site": "int64", "path": "string",
+                         "kind": "string", "reason": "string", "source": "string"},
 }
 
 #: Store table -> ``fnmatch`` patterns of added columns named by channel,

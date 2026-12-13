@@ -57,8 +57,10 @@ class Problem:
     """One raw file that cannot be trusted.
 
     :param path: the file.
-    :param kind: ``"partial_marker"``, ``"size_outlier"``, ``"unreadable"`` or
-        ``"zero_tail"`` (item 1184).
+    :param kind: ``"partial_marker"``, ``"size_outlier"``, ``"unreadable"``,
+        ``"zero_tail"`` (item 1184) or ``"bad_header"`` (item 1214: a strip or
+        tile table that does not fit the file, or a header fingerprint unlike
+        its channel group's).
     :param detail: a one-line explanation.
     """
 
@@ -69,6 +71,25 @@ class Problem:
 
 class RawIntegrityError(ValueError):
     """Raised when raw files are truncated, partial or unreadable."""
+
+
+class RawExcludedError(RawIntegrityError):
+    """Raised instead of reading a raw file the run excluded (item 1214).
+
+    The file was found damaged by the preflight, or listed in
+    ``ops_raw_exclusions_file``.
+
+    :param path: the file.
+    :param kind: the :class:`Problem` kind the preflight found.
+    :param detail: the preflight's one-line explanation.
+    """
+
+    def __init__(self, path: str, kind: str, detail: str) -> None:
+        self.path, self.kind, self.detail = str(path), str(kind), str(detail)
+        super().__init__(f"{path} excluded before reading ({kind}: {detail})")
+
+    def __reduce__(self):
+        return (type(self), (self.path, self.kind, self.detail))
 
 
 #: Fewest all-zero rows in one run that mark a plane cut short (items 1184, 1184b).
@@ -565,6 +586,79 @@ def _pages_missing(path: str) -> Optional[Tuple[int, int]]:
     return _tiff_page_shortfall(path)
 
 
+#: The smallest valid data offset: past the 8-byte classic TIFF header.
+_HEADER_BYTES = 8
+
+
+def tiff_header(path: str, past_end: bool = True, handle: Any = None) -> Tuple[List[str], Optional[tuple]]:
+    """Check every page's strip or tile table against the file, from the tags alone (item 1214).
+
+    A file can be full size, open without a warning and still give wrong
+    pixels when a tag is damaged: Funk plate D B1 cycle 6 CY3 holds 25 files
+    whose StripOffsets is 0 instead of 318, which tifffile reads from the
+    start of the file (2.19 M pixels differ). For each page this checks that
+    every data offset of a non-empty strip or tile is past the header (above
+    8 bytes), that ``offset + bytecount`` lies within the file, and, for
+    uncompressed strips, that the byte counts sum to the page's
+    rows x columns x samples x bits / 8 (tiles: at least that). Compressed
+    data is bounded by the file size only.
+
+    :param path: the TIFF.
+    :param past_end: also report data that runs past the end of the file.
+        The reader passes False: tifffile fails such a read on its own and
+        names the short read.
+    :param handle: the file already open, or None to open it.
+    :returns: ``(problems, fingerprint)``: one-line reasons, empty for a
+        whole file, and ``(pages, strips per page, rows per strip, first data
+        offset, dtype, shape, compression)`` of the first page, which
+        :func:`_shallow_problems` compares within a channel group; the
+        fingerprint is None when the header cannot be read.
+    """
+    from .tiff_io import tiff_strip_table
+
+    path = str(path)
+    problems: List[str] = []
+
+    def _scan():
+        found, fingerprint = tiff_strip_table(path, header_bytes=_HEADER_BYTES,
+                                              past_end=past_end, handle=handle)
+        problems.extend(found)
+        return fingerprint
+
+    try:
+        fingerprint = strict_tiff_read(path, _scan)
+    except RawIntegrityError as caught:
+        return [str(caught)], None
+    return problems, fingerprint
+
+
+def header_message(path: str, problems: Sequence[str]) -> str:
+    """The one-line refusal of a file whose TIFF header is damaged."""
+    return (f"{path} has a damaged TIFF header ({'; '.join(problems)}); the pixels it "
+            f"gives are not the acquired ones; {REFETCH_HINT}")
+
+
+def refuse_bad_header(path: str, handle: Any = None) -> Optional[str]:
+    """Raise when a TIFF's strip or tile table does not fit the file (item 1214, :func:`tiff_header`).
+
+    Data past the end of the file, and a header that cannot be read, are
+    left to the read itself, which fails on them and names the cause. With
+    ``handle`` the reader must raise the returned reason when its own read
+    does not fail: the open file keeps its pages, so tifffile does not warn
+    a second time.
+
+    :param path: the TIFF.
+    :param handle: the file already open as a ``tifffile.TiffFile``, so that
+        a reader opens it once; None opens it here.
+    :returns: why the header could not be read, or None.
+    :raises RawIntegrityError: naming the file and the first problem.
+    """
+    problems, fingerprint = tiff_header(path, past_end=False, handle=handle)
+    if problems and fingerprint is not None:
+        raise RawIntegrityError(header_message(str(path), problems))
+    return problems[0] if problems else None
+
+
 def _structure_problem(path: str) -> Optional[str]:
     """Why ``path`` is not a complete TIFF, or None; reads headers only, no pixels.
 
@@ -593,7 +687,7 @@ def _structure_problem(path: str) -> Optional[str]:
 
 def check_raw_files(paths: Iterable[str], *,
                     group_key: Optional[Callable[[str], Any]] = None,
-                    deep: bool = False) -> List[Problem]:
+                    deep: Any = False) -> List[Problem]:
     """Find raw files that are partial downloads, size outliers or unreadable.
 
     :param paths: the raw files.
@@ -601,10 +695,15 @@ def check_raw_files(paths: Iterable[str], *,
         pattern); the default is the file name with digits stripped.
     :param deep: also read every page of every TIFF, one page at a time,
         and flag the file when the read fails, ``tifffile`` warns or a plane
-        ends in an all-zero tail (slow; reads all pixels once).
+        ends in an all-zero tail (slow; reads all pixels once). ``"outliers"``
+        reads only the size outliers whose TIFF layout passed the header
+        check (item 1214): every file that is cut short and smaller than its
+        group is then read in full, at the cost of the headers of the rest.
     :returns: the problems, empty when every file passes. A file is flagged
         when a sibling ``*.lftp-pget-status``, ``*.part``, ``*.crdownload``,
-        ``*.aria2`` or ``*.download`` exists, when its size is below 50 % of
+        ``*.aria2`` or ``*.download`` exists, when its TIFF header is damaged
+        or unlike its group's (:func:`tiff_header`, kind ``"bad_header"``,
+        item 1214), when its size is below 50 % of
         the median of its group (groups of 5 or more only) AND its TIFF
         layout confirms it is cut short (:func:`_structure_problem`; a small
         but complete compressed TIFF passes), or, with ``deep``, when
@@ -612,8 +711,11 @@ def check_raw_files(paths: Iterable[str], *,
         tail (:func:`deep_problems`; kind ``"zero_tail"``).
     """
     files = [str(p) for p in paths]
-    problems, flagged = _shallow_problems(files, group_key)
-    if deep:
+    problems, flagged, suspects = _shallow_problems(files, group_key)
+    if deep == "outliers":
+        for path in suspects:
+            problems.extend(deep_problems(path))
+    elif deep:
         for path in files:
             if path in flagged or not path.lower().endswith(RAW_SUFFIXES):
                 continue
@@ -623,12 +725,18 @@ def check_raw_files(paths: Iterable[str], *,
 
 def _shallow_problems(paths: Iterable[str],
                       group_key: Optional[Callable[[str], Any]] = None):
-    """Markers and size outliers, no pixels read: ``(problems, flagged paths)``."""
+    """Markers and size outliers, no pixels read: ``(problems, flagged, suspects)``.
+
+    ``suspects`` are the size outliers whose TIFF layout is complete: small
+    but not shown to be cut short by the headers alone.
+    """
     key = group_key or _default_key
     files = [str(p) for p in paths]
     problems: List[Problem] = []
     flagged = set()
+    suspects: List[str] = []
     sizes = {}
+    prints: dict = {}
     for path in files:
         marks = _markers_of(path)
         if marks:
@@ -650,13 +758,60 @@ def _shallow_problems(paths: Iterable[str],
             if median > 0 and size < OUTLIER_FRACTION * median and path not in flagged:
                 reason = _structure_problem(path)
                 if reason is None:
+                    if path.lower().endswith(RAW_SUFFIXES):
+                        suspects.append(path)
                     continue
                 flagged.add(path)
                 problems.append(Problem(
                     path, "size_outlier",
                     f"{size:,} bytes where the median of {len(members)} like files is "
                     f"{int(median):,}"))
-    return problems, flagged
+    for path in sizes:
+        if path in flagged or not path.lower().endswith(RAW_SUFFIXES):
+            continue
+        bad, prints[path] = tiff_header(path)
+        if bad:
+            flagged.add(path)
+            problems.append(Problem(path, "bad_header", header_message(path, bad))
+                            if prints[path] is not None
+                            else Problem(path, "unreadable", bad[0]))
+    problems.extend(_fingerprint_outliers(prints, key, flagged))
+    return problems, flagged, suspects
+
+
+def _fingerprint_outliers(prints: dict, key: Callable[[str], Any], flagged: set) -> List[Problem]:
+    """Files whose header fingerprint differs from their channel group's majority (item 1214).
+
+    The fingerprint is that of :func:`tiff_header`. A group of
+    :data:`MIN_GROUP` or more files is judged only when more than half of
+    its files share one fingerprint; every other file of the group is then
+    flagged, kind ``"bad_header"``. ``flagged`` gains them.
+    """
+    groups: dict = {}
+    for path, fingerprint in prints.items():
+        if path not in flagged and fingerprint is not None:
+            groups.setdefault(key(path), []).append((path, fingerprint))
+    out: List[Problem] = []
+    names = ("pages", "strips per page", "rows per strip", "first data offset", "dtype",
+             "shape", "compression")
+    for members in groups.values():
+        if len(members) < MIN_GROUP:
+            continue
+        tally: dict = {}
+        for _path, fingerprint in members:
+            tally[fingerprint] = tally.get(fingerprint, 0) + 1
+        common, count = max(tally.items(), key=lambda item: item[1])
+        if count * 2 <= len(members):
+            continue
+        for path, fingerprint in members:
+            if fingerprint == common:
+                continue
+            differ = [f"{name} {mine!r} where {count} of {len(members)} like files have "
+                      f"{theirs!r}" for name, mine, theirs in zip(names, fingerprint, common)
+                      if mine != theirs]
+            flagged.add(path)
+            out.append(Problem(path, "bad_header", header_message(path, differ)))
+    return out
 
 
 def raise_for_problems(problems: Sequence[Problem]) -> None:

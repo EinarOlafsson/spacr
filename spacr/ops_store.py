@@ -68,7 +68,8 @@ class StoreError(ValueError):
 OPS_TABLES = ("ops_geometry", "ops_phenotype", "ops_objects", "ops_reads",
               "ops_barcodes", "ops_merge", "ops_cell_cycle", "ops_cell_cycle_checks",
               "ops_sbs_cells", "ops_image_rows", "ops_cpg_index", "ops_cpg_missing",
-              "ops_phenotype_registration")
+              "ops_phenotype_registration", "ops_field_exclusions",
+              "ops_field_coverage")
 
 #: Item 1078: the aggregate phase's tables are named by plate (and the
 #: run's tag), as their files were: ``ops_guides_<plate>[tag]`` is the store
@@ -78,7 +79,8 @@ OPS_TABLES = ("ops_geometry", "ops_phenotype", "ops_objects", "ops_reads",
 #: because they are results (p-values, guide medians), not feature columns.
 VARIANT_PREFIXES = ("ops_funnel_", "ops_cells_", "ops_guides_", "ops_genes_")
 EXACT_TABLES = ("ops_sbs_cells", "ops_image_rows", "ops_cpg_index", "ops_cpg_missing",
-                "ops_phenotype_registration")
+                "ops_phenotype_registration", "ops_field_exclusions",
+                "ops_field_coverage")
 
 #: The wide tables read back in the types they were written in. Until item
 #: 0an these two had a parquet cache beside the SQLite authority, which

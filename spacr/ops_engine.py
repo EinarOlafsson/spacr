@@ -35,7 +35,7 @@ from .resource_log import _parallel_thread_executor as ThreadPoolExecutor
 from .ops_settings import OPS_DEFAULTS, ops_defaults, ops_setting
 from .ops_compose import (paste_origin, tile_centres, tile_origin_rule,
                           tile_origins, tile_to_well, well_to_tile)
-from typing import (TYPE_CHECKING, Any, Callable, Dict, List, Mapping,
+from typing import (TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Mapping,
                     Optional, Sequence, Tuple)
 
 import numpy as np
@@ -807,53 +807,304 @@ def _load_tiff(path: str) -> Tuple[np.ndarray, str]:
     error here, naming the file (item 1140): a truncated download must fail
     its field, never be segmented as a partial image. So is a plane whose
     last rows are all zero while the file holds data (item 1184): a copy cut
-    short inside a pre-allocated, full-size file.
+    short inside a pre-allocated, full-size file. A file the run's raw
+    preflight excluded (item 1214, :func:`_raw_exclusions`) is not opened:
+    :class:`spacr.raw_integrity.RawExcludedError` is raised at once. A file
+    whose strip or tile table does not fit it (a data offset inside the
+    header, data past the end, byte counts that do not match the page) is
+    refused before its pixels are read
+    (:func:`spacr.raw_integrity.refuse_bad_header`, item 1214): tifffile
+    reads such a file without a warning and returns the wrong pixels.
     """
     import tifffile
-    from .raw_integrity import refuse_zero_tail, strict_tiff_read
+    from .raw_integrity import (RawExcludedError, RawIntegrityError, refuse_bad_header,
+                                refuse_zero_tail, strict_tiff_read)
+
+    bad_header: List[Exception] = []
+    unreadable: List[str] = []
+
+    excluded = _raw_excluded().get(os.path.normpath(str(path)))
+    if excluded is not None:
+        raise RawExcludedError(str(path), excluded["kind"], excluded["reason"])
 
     def _read():
-        """Open the TIFF and return its first series as ``(array, axes)``."""
+        """Open the TIFF once: check its tables, then return its first series as ``(array, axes)``."""
         with tifffile.TiffFile(path) as handle:
+            try:
+                unreadable.extend(filter(None, [refuse_bad_header(path, handle)]))
+            except RawIntegrityError as caught:
+                bad_header.append(caught)
+                return None, ""
             series = handle.series[0]
             return (np.asarray(series.asarray()),
                     str(getattr(series, "axes", "") or ""))
 
     array, axes = strict_tiff_read(path, _read)
+    if bad_header or unreadable:
+        raise bad_header[0] if bad_header else RawIntegrityError(unreadable[0])
     refuse_zero_tail(path, array, axes)
     return array, axes
 
 
-def _refuse_bad_raw_tiles(index: Mapping[str, Any], wells: Sequence[str],
-                          source: str) -> None:
-    """Refuse a run whose raw tiles include a partial download or a size outlier (item 1140).
+def _raw_exclusions(index: Mapping[str, Any], wells: Sequence[str],
+                    source: str) -> Dict[str, Dict[str, Any]]:
+    """The raw tiles of the chosen wells that the run leaves out (items 1140, 1214).
+
+    A tile is excluded when a partial-download marker sits beside it, or when
+    it is a size outlier of its channel and its TIFF layout declares data past
+    the end of the file, or when a size outlier with a complete layout fails a
+    full read (:func:`spacr.raw_integrity.check_raw_files`, ``deep="outliers"``).
+    The run continues: each read of an excluded tile raises
+    :class:`spacr.raw_integrity.RawExcludedError` without opening the file
+    (:func:`_load_tiff`), so the field is left out of that phase as a failed
+    field (item 1117) and counts toward ``ops_max_failed_field_share``. A file
+    cut short inside a full-size allocation is not a size outlier; it is
+    found when read (item 1184) and is left out by the same path.
 
     :param index: ``well -> cycle -> site -> channel -> path`` (:func:`_index_tiles`).
     :param wells: the wells the run will read; the others are not checked.
-    :param source: the setting name, for the message.
-    :raises ValueError: ONE error listing every bad file, with a re-fetch
-        hint (:class:`spacr.raw_integrity.RawIntegrityError`).
+    :param source: the setting name, ``genotype_source`` or ``phenotype_source``.
+    :returns: normalised path -> ``{"acquisition", "well", "cycle", "site",
+        "channel", "path", "kind", "reason"}``; ``acquisition`` is ``"sbs"``
+        or ``"phenotype"``.
     """
-    from .raw_integrity import check_raw_files, raise_for_problems
+    from .raw_integrity import check_raw_files
 
+    acquisition = "sbs" if source == "genotype_source" else "phenotype"
     refill = _REFILL_SITES.get()
-    only = None if refill is None else refill.get(
-        "sbs" if source == "genotype_source" else "phenotype") or set()
-    channel_of: Dict[str, str] = {}
+    only = None if refill is None else refill.get(acquisition) or set()
+    where: Dict[str, Dict[str, Any]] = {}
     for well in wells:
-        for sites in (index.get(well) or {}).values():
+        for cycle, sites in (index.get(well) or {}).items():
             for site, files in sites.items():
                 if only is not None and int(site) not in only:
                     continue
                 for channel, path in files.items():
-                    channel_of[str(path)] = str(channel)
+                    where[str(path)] = {"acquisition": acquisition, "well": str(well),
+                                        "cycle": cycle, "site": int(site),
+                                        "channel": str(channel), "path": str(path)}
     problems = check_raw_files(
-        channel_of, group_key=lambda path: channel_of.get(str(path), ""))
-    if problems:
-        try:
-            raise_for_problems(problems)
-        except ValueError as caught:
-            raise type(caught)(f"{source}: {caught}") from None
+        list(where), group_key=lambda path: where[str(path)]["channel"], deep="outliers")
+    return {os.path.normpath(p.path): {**where[p.path], "kind": p.kind,
+                                       "source": "preflight",
+                                       "reason": f"{source}: {p.detail}"}
+            for p in problems if p.path in where}
+
+
+#: The columns of an ``ops_raw_exclusions_file`` (item 1214).
+_DECLARED_COLUMNS = ("plate", "well", "phase", "cycle", "site", "channel", "reason")
+
+#: The kind recorded for a tile listed in ``ops_raw_exclusions_file``.
+DECLARED_KIND = "declared_source_damage"
+
+
+def _declared_rows(path: str) -> List[Dict[str, Any]]:
+    """The rows of an ``ops_raw_exclusions_file``, checked (item 1214).
+
+    :param path: a ``.csv`` file, or a ``.json`` file holding a list of
+        objects (or ``{"rows": [...]}``).
+    :returns: one dict per row, keyed by :data:`_DECLARED_COLUMNS`, with
+        ``row`` the 1-based row number; empty values are None.
+    :raises ValueError: when the file is missing or unreadable, holds a
+        column outside :data:`_DECLARED_COLUMNS`, lacks ``well``, ``phase``
+        or ``site``, or a row has a phase other than ``sbs`` or
+        ``phenotype``, no well or site, or a site or cycle that is not an
+        integer.
+    """
+    import pandas as pd
+
+    if not os.path.isfile(path):
+        raise ValueError(f"ops_raw_exclusions_file {path!r} is not a file")
+    if path.lower().endswith(".json"):
+        with open(path, encoding="utf-8") as handle:
+            loaded = json.load(handle)
+        if isinstance(loaded, Mapping):
+            loaded = loaded.get("rows")
+        if not isinstance(loaded, list) or not all(isinstance(r, Mapping) for r in loaded):
+            raise ValueError(f"ops_raw_exclusions_file {path}: a JSON file must hold a "
+                             "list of objects (or {\"rows\": [...]})")
+        frame = pd.DataFrame(loaded)
+    else:
+        frame = pd.read_csv(path, dtype=str, keep_default_na=False)
+    frame.columns = [str(c).strip() for c in frame.columns]
+    unknown = [c for c in frame.columns if c not in _DECLARED_COLUMNS]
+    if unknown:
+        raise ValueError(f"ops_raw_exclusions_file {path}: unknown column(s) {unknown}; "
+                         f"the columns are {list(_DECLARED_COLUMNS)}")
+    absent = [c for c in ("well", "phase", "site") if c not in frame.columns]
+    if absent:
+        raise ValueError(f"ops_raw_exclusions_file {path}: missing column(s) {absent}")
+    rows, bad = [], []
+    for number, record in enumerate(frame.to_dict("records"), start=1):
+        row: Dict[str, Any] = {"row": number}
+        for column in _DECLARED_COLUMNS:
+            value = record.get(column)
+            text = "" if value is None or (isinstance(value, float) and value != value) \
+                else str(value).strip()
+            row[column] = text or None
+        phase = (row["phase"] or "").lower()
+        row["phase"] = phase
+        problem = None
+        if phase not in ("sbs", "phenotype"):
+            problem = f"phase {row['phase']!r} is not 'sbs' or 'phenotype'"
+        elif not row["well"] or row["site"] is None:
+            problem = "well and site are required"
+        else:
+            try:
+                row["site"] = int(float(row["site"]))
+                row["cycle"] = None if row["cycle"] is None else int(float(row["cycle"]))
+            except ValueError:
+                problem = "site and cycle must be integers"
+        if problem:
+            bad.append(f"row {number}: {problem}")
+        row["well"] = str(row["well"] or "").upper()
+        rows.append(row)
+    if bad:
+        raise ValueError(f"ops_raw_exclusions_file {path}: " + "; ".join(bad[:10])
+                         + (f"; and {len(bad) - 10} more" if len(bad) > 10 else ""))
+    return rows
+
+
+def _declared_exclusions(settings: Mapping[str, Any], plate: str,
+                         indexes: Mapping[str, Mapping[str, Any]]
+                         ) -> Dict[str, Dict[str, Any]]:
+    """The tiles ``ops_raw_exclusions_file`` lists for this plate, matched to the index (item 1214).
+
+    A row names one tile by well, phase (acquisition), cycle, site and
+    channel; an empty cycle or channel matches every cycle or channel of the
+    field, and a channel matches a file whose channel token is the channel or
+    holds it (``A594`` matches ``DAPI-CY3-A594-CY5-CY7``). Rows of another
+    plate are skipped, as are rows of an acquisition this run does not index.
+
+    :param settings: the run settings.
+    :param plate: this run's plate.
+    :param indexes: ``"sbs"`` / ``"phenotype"`` -> that acquisition's tile
+        index of every well (``well -> cycle -> site -> channel -> path``).
+    :returns: normalised path -> record, as :func:`_raw_exclusions` gives,
+        with kind :data:`DECLARED_KIND` and source ``"declared"``.
+    :raises ValueError: when a row of this plate matches no tile, naming
+        the rows. A row that matches nothing is refused rather than skipped:
+        it names a tile the run cannot find, so either the list or the source
+        folder is not the one intended, and a skipped row would leave a
+        damaged tile counted against the gate.
+    """
+    path = settings.get("ops_raw_exclusions_file")
+    if not path:
+        return {}
+    out: Dict[str, Dict[str, Any]] = {}
+    unmatched = []
+    for row in _declared_rows(str(path)):
+        if row["plate"] and str(row["plate"]) != str(plate):
+            continue
+        index = indexes.get(row["phase"])
+        if not index:
+            continue
+        hits = 0
+        for cycle, sites in (index.get(row["well"]) or {}).items():
+            if row["cycle"] is not None and int(cycle) != row["cycle"]:
+                continue
+            for channel, tile in (sites.get(row["site"]) or {}).items():
+                token = str(channel)
+                if row["channel"] and row["channel"] != token \
+                        and row["channel"] not in token.split("-"):
+                    continue
+                hits += 1
+                reason = row["reason"] or "listed as damaged in the source"
+                out[os.path.normpath(str(tile))] = {
+                    "acquisition": row["phase"], "well": row["well"], "cycle": cycle,
+                    "site": int(row["site"]), "channel": token, "path": str(tile),
+                    "kind": DECLARED_KIND, "source": "declared",
+                    "reason": f"ops_raw_exclusions_file row {row['row']}: {reason}"}
+        if not hits:
+            unmatched.append(row)
+    if unmatched:
+        named = "; ".join(
+            f"row {r['row']} ({r['plate'] or plate} {r['well']} {r['phase']} "
+            f"cycle {r['cycle']} site {r['site']} channel {r['channel']})"
+            for r in unmatched[:10])
+        raise ValueError(
+            f"ops_raw_exclusions_file {path}: {len(unmatched)} row(s) of plate {plate} "
+            f"match no raw tile: {named}"
+            + (f"; and {len(unmatched) - 10} more" if len(unmatched) > 10 else ""))
+    return out
+
+
+#: The raw tiles the current run excluded (item 1214): normalised path ->
+#: the :func:`_raw_exclusions` record; None outside :func:`run_ops`.
+_RAW_EXCLUDED: "contextvars.ContextVar[Optional[Dict[str, Dict[str, Any]]]]" = (
+    contextvars.ContextVar("ops_raw_excluded", default=None))
+
+#: The environment variable naming a JSON file of the excluded tiles, read by
+#: worker processes and threads, which do not see :data:`_RAW_EXCLUDED`.
+_RAW_EXCLUDED_ENV = "SPACR_OPS_RAW_EXCLUDED"
+
+_RAW_EXCLUDED_FILES: Dict[Tuple[str, int], Dict[str, Any]] = {}
+
+
+def _raw_excluded() -> Mapping[str, Any]:
+    """The excluded raw tiles of the run this process or thread works for (item 1214).
+
+    :returns: normalised path -> record; empty outside a run with exclusions.
+    """
+    held = _RAW_EXCLUDED.get()
+    if held is not None:
+        return held
+    path = os.environ.get(_RAW_EXCLUDED_ENV)
+    if not path:
+        return {}
+    try:
+        key = (path, os.stat(path).st_mtime_ns)
+    except OSError:
+        return {}
+    if key not in _RAW_EXCLUDED_FILES:
+        with open(path, encoding="utf-8") as handle:
+            loaded = json.load(handle) or {}
+        _RAW_EXCLUDED_FILES.clear()
+        _RAW_EXCLUDED_FILES[key] = loaded
+    return _RAW_EXCLUDED_FILES[key]
+
+
+def _publish_raw_exclusions(found: Mapping[str, Any]) -> None:
+    """Add preflight exclusions to the run's list and to the file its workers read."""
+    held = _RAW_EXCLUDED.get()
+    if held is None or not found:
+        return
+    held.update(found)
+    import tempfile
+
+    path = os.environ.get(_RAW_EXCLUDED_ENV)
+    if not path:
+        handle, path = tempfile.mkstemp(prefix="spacr_raw_excluded_", suffix=".json")
+        os.close(handle)
+        os.environ[_RAW_EXCLUDED_ENV] = path
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(held, handle, default=str)
+
+
+@contextlib.contextmanager
+def _run_with_raw_exclusions():
+    """An empty exclusion list for one run, cleared with its file afterwards (item 1214).
+
+    Decorates :func:`run_ops`; a run started inside another shares its list.
+    """
+    if _RAW_EXCLUDED.get() is not None:
+        yield
+        return
+    token = _RAW_EXCLUDED.set({})
+    before = os.environ.get(_RAW_EXCLUDED_ENV)
+    os.environ.pop(_RAW_EXCLUDED_ENV, None)
+    try:
+        yield
+    finally:
+        _RAW_EXCLUDED.reset(token)
+        written = os.environ.pop(_RAW_EXCLUDED_ENV, None)
+        if written:
+            try:
+                os.remove(written)
+            except OSError:
+                pass
+        if before is not None:
+            os.environ[_RAW_EXCLUDED_ENV] = before
 
 
 def _guarded_field_read(read, *, path: str, phase: Optional[str] = None,
@@ -877,7 +1128,9 @@ def _guarded_field_read(read, *, path: str, phase: Optional[str] = None,
     :param retries: how many more times to try after a failure (default 1).
     :returns: ``(value, None)``, or ``(None, record)`` with the record
         ``{"phase", "site", "path", "reason"}`` (reason: exception type and
-        message, at most 200 characters).
+        message, at most 200 characters; ``raw_excluded: ...`` for a file the
+        raw preflight excluded, item 1214, ``raw_read_error: ...`` for a
+        damaged file found on reading).
     """
     failure: Optional[BaseException] = None
     for _ in range(int(retries) + 1):
@@ -889,9 +1142,11 @@ def _guarded_field_read(read, *, path: str, phase: Optional[str] = None,
             if _is_overload_failure(caught):
                 raise
             failure = caught
-    from .raw_integrity import RawIntegrityError
+    from .raw_integrity import RawExcludedError, RawIntegrityError
 
-    label = "raw_read_error" if isinstance(failure, RawIntegrityError) else type(failure).__name__
+    label = ("raw_excluded" if isinstance(failure, RawExcludedError)
+             else "raw_read_error" if isinstance(failure, RawIntegrityError)
+             else type(failure).__name__)
     return None, {"phase": phase, "site": field, "path": str(path),
                   "reason": f"{label}: {failure}"[:200]}
 
@@ -914,6 +1169,10 @@ def _failed_field_summary(report: Mapping[str, Any], phases: Sequence[str]
                           ) -> Tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
     """The failed fields of a well's report and the per-phase count, from the phase blocks.
 
+    The ``stitch`` and ``phenotype`` blocks are read when they hold
+    ``failed_fields`` (with ``fields_attempted``), such as a field whose
+    registration was rejected (item 1212).
+
     :param report: the well's report.
     :param phases: the phases of this run; only these are in the counts.
     :returns: ``(failed_fields, counts)``; ``counts`` is
@@ -923,6 +1182,9 @@ def _failed_field_summary(report: Mapping[str, Any], phases: Sequence[str]
     blocks = {"objects": report.get("objects"), "decode": report.get("decode"),
               "ph_segment": report.get("ph_fields"),
               "ph_measure": report.get("ph_fields")}
+    for phase in ("stitch", "phenotype"):
+        if isinstance(report.get(phase), Mapping) and "failed_fields" in report[phase]:
+            blocks[phase] = report[phase]
     failed: List[Dict[str, Any]] = []
     counts: Dict[str, Dict[str, Any]] = {}
     for phase, block in blocks.items():
@@ -933,7 +1195,7 @@ def _failed_field_summary(report: Mapping[str, Any], phases: Sequence[str]
         attempted = block.get("fields_attempted")
         attempted = attempted.get(phase) if isinstance(attempted, Mapping) else (
             attempted if attempted is not None else block.get("fields"))
-        distinct = {(r["site"] if r.get("site") is not None else r["path"])
+        distinct = {(r["site"] if r.get("site") is not None else r.get("path"))
                     for r in records}
         if attempted is None:
             continue
@@ -949,7 +1211,14 @@ def _check_failed_field_share(settings: Mapping[str, Any], well: str,
                               counts: Mapping[str, Mapping[str, Any]]) -> None:
     """Fail the well when a phase left out more fields than ``ops_max_failed_field_share``.
 
-    :raises ValueError: naming the phase, the counts, the limit and the first paths.
+    A field left out because the raw preflight excluded one of its files
+    (item 1214) and a field whose read failed at run time (item 1117) are
+    the same kind of record here, and each field counts once per phase. A
+    field declared in ``ops_raw_exclusions_file`` is not counted, in the
+    count or in the fields it is a share of (:func:`_exclusion_counts`).
+
+    :raises ValueError: naming the phase, the counts, the share, the limit and
+        the first paths.
     """
     limit = settings.get("ops_max_failed_field_share")
     limit = 0.01 if limit is None else float(limit)
@@ -957,14 +1226,340 @@ def _check_failed_field_share(settings: Mapping[str, Any], well: str,
         raise ValueError(
             f"ops_max_failed_field_share must be between 0 and 1, got {limit!r}")
     for phase, count in counts.items():
-        if count["failed"] and count["failed"] / max(count["attempted"], 1) > limit:
-            first = [f"{r['path']} ({r['reason']})" for r in failed
+        counted = max(count["attempted"] - count.get("declared", 0), 1)
+        if count["failed"] and count["failed"] / counted > limit:
+            first = [f"{_record_name(r)} ({r['reason']})" for r in failed
+                     if r.get("phase") == phase and r.get("source") != "declared"][:3]
+            declared = (f" ({count['declared']} declared in ops_raw_exclusions_file "
+                        "are not counted)" if count.get("declared") else "")
+            raise ValueError(
+                f"well {well} {phase}: {count['failed']} of {counted} "
+                f"fields were left out, unreadable or excluded by the raw preflight "
+                f"({count['failed'] / counted:.2%}), above ops_max_failed_field_share "
+                f"{limit:g}{declared}; first: " + "; ".join(first)
+                + ". All are listed under failed_fields in ops_report.json and in "
+                "the ops_field_exclusions table.")
+
+
+#: The columns of the ``ops_field_exclusions`` store table (item 1214).
+_EXCLUSION_COLUMNS = ("plate", "well", "phase", "site", "path", "kind", "reason", "source")
+
+#: The raw acquisition each field-counting phase reads.
+_PHASE_ACQUISITION = {"stitch": "sbs", "objects": "sbs", "decode": "sbs",
+                      "ph_segment": "phenotype", "ph_measure": "phenotype"}
+
+
+def _record_name(record: Mapping[str, Any]) -> str:
+    """A failed-field record's file, or its site when the record names no file."""
+    return str(record.get("path") or f"site {record.get('site')}")
+
+
+def _runtime_kind(reason: str) -> str:
+    """The kind of a run-time failed-field record, from its reason."""
+    if reason == "not a file":
+        return "absent"
+    if "padded with zeros" in reason:
+        return "zero_tail"
+    if "damaged TIFF header" in reason:
+        return "bad_header"
+    if reason.startswith("registration rejected"):
+        return "registration_rejected"
+    if reason.startswith(("has no plane", "no ")):
+        return "missing_plane"
+    return "unreadable"
+
+
+def _field_exclusions(plate: str, well: str, failed: Sequence[Mapping[str, Any]],
+                      excluded: Mapping[str, Mapping[str, Any]]
+                      ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]],
+                                 List[Dict[str, Any]]]:
+    """One well's exclusion list: the run-time failures and the preflight exclusions (item 1214).
+
+    :param plate: the plate.
+    :param well: the well.
+    :param failed: the well's ``failed_fields`` records (:func:`_failed_field_summary`).
+    :param excluded: the run's preflight exclusions (:func:`_raw_exclusions`).
+    :returns: ``(failed, rows, preflight)``: the records with ``source``
+        (``"preflight"`` when the preflight excluded the file, else
+        ``"runtime"``) and ``kind`` added; the ``ops_field_exclusions`` rows,
+        one per record plus one per excluded file no phase of this run
+        tried to read (its phase is the acquisition, ``"sbs"`` or
+        ``"phenotype"``); and the well's preflight exclusions for the report.
+    """
+    mine = {key: hit for key, hit in excluded.items() if hit.get("well") == well}
+    marked, rows, used = [], [], set()
+    for record in failed:
+        key = os.path.normpath(str(record.get("path") or ""))
+        hit = mine.get(key)
+        if hit is not None:
+            used.add(key)
+            extra = {"source": str(hit.get("source") or "preflight"),
+                     "kind": str(hit["kind"])}
+            reason = str(hit["reason"])
+        else:
+            reason = str(record.get("reason") or "")
+            extra = {"source": "runtime", "kind": _runtime_kind(reason)}
+        marked.append({**record, **extra})
+        rows.append({"plate": plate, "well": well, "phase": record.get("phase"),
+                     "site": record.get("site"), "path": record.get("path"),
+                     "reason": reason, **extra})
+    for key, hit in sorted(mine.items()):
+        if key not in used:
+            rows.append({"plate": plate, "well": well, "phase": hit["acquisition"],
+                         "site": hit["site"], "path": hit["path"], "kind": hit["kind"],
+                         "reason": hit["reason"],
+                         "source": str(hit.get("source") or "preflight")})
+    preflight = [{"acquisition": hit["acquisition"], "site": hit["site"],
+                  "cycle": hit["cycle"], "channel": hit["channel"], "path": hit["path"],
+                  "kind": hit["kind"], "reason": hit["reason"],
+                  "source": str(hit.get("source") or "preflight")}
+                 for _key, hit in sorted(mine.items())]
+    return marked, rows, preflight
+
+
+def _stored_exclusions_kept(db: str, plate: str, well: str, phases: Iterable[str],
+                            acquisitions: Iterable[str],
+                            report: Mapping[str, Any],
+                            settings: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """The well's stored ``ops_field_exclusions`` rows that this run did not decide again (item 1214).
+
+    Kept: the rows of phases that did not run; a phenotype field the run
+    skipped because an earlier run left it out; and the fields outside a
+    refill or ``ops_ph_sites``. A preflight or declared row whose phase is an
+    acquisition is replaced when the run checked that acquisition; a
+    run-time row of the ``phenotype`` phase is replaced by that phase only.
+
+    :param phases: the phases of this run.
+    :param acquisitions: the acquisitions whose raw files it checked.
+    :param report: the well's report, read for the skipped fields.
+    :param settings: read for ``ops_ph_sites``.
+    """
+    old = _well_rows(db, "ops_field_exclusions", plate, well)
+    if old is None or old.empty:
+        return []
+    phases, acquisitions = set(phases), set(acquisitions)
+    refill = _REFILL_SITES.get()
+    chosen = _ph_sites(settings.get("ops_ph_sites"))
+    segment = (report.get("ph_fields") or {}).get("ph_segment") or {}
+    skipped = {int(s) for s in segment.get("missing_skipped") or ()}
+    kept = []
+    for row in old.astype(object).where(old.notna(), None).to_dict("records"):
+        phase, site = str(row["phase"]), row["site"]
+        checked = (phase in acquisitions and row["source"] in ("preflight", "declared"))
+        stays = phase not in phases and not checked
+        if not stays and site is not None:
+            acquisition = _PHASE_ACQUISITION.get(phase, phase)
+            if refill is not None:
+                stays = int(site) not in (refill.get(acquisition) or set())
+            if chosen is not None and phase in ("ph_segment", "ph_measure"):
+                stays = stays or int(site) not in chosen
+            stays = stays or (phase in ("ph_segment", "ph_measure") and int(site) in skipped)
+        if stays:
+            kept.append(row)
+    return kept
+
+
+def _earlier_fields(report: Mapping[str, Any], kept: Sequence[Mapping[str, Any]],
+                    tiles: Optional[Mapping[Any, Any]] = None) -> Dict[str, Dict[str, Any]]:
+    """Per phenotype phase, the fields earlier runs of the well did or left out (item 1214).
+
+    :param report: the well's report.
+    :param kept: the stored exclusion rows this run keeps
+        (:func:`_stored_exclusions_kept`).
+    :param tiles: the well's phenotype tiles, ``cycle -> site -> files``; a
+        skipped field without files is not among the resumed ones.
+    :returns: ``phase -> {"done": fields done before, "left_out": {site: declared}}``.
+    """
+    block = report.get("ph_fields") or {}
+    with_files = {int(site) for sites in (tiles or {}).values() for site in sites}
+    skipped = with_files & {
+        int(s) for s in (block.get("ph_segment") or {}).get("missing_skipped") or ()}
+    out: Dict[str, Dict[str, Any]] = {}
+    for phase in ("ph_segment", "ph_measure"):
+        resumed = int((block.get(phase) or {}).get("resumed") or 0)
+        left: Dict[int, bool] = {}
+        for row in kept:
+            if row["phase"] == phase and row["site"] is not None:
+                site = int(row["site"])
+                left[site] = left.get(site, False) or row["source"] == "declared"
+        out[phase] = {"done": max(resumed - (len(skipped) if phase == "ph_segment" else 0), 0),
+                      "left_out": left}
+    return out
+
+
+def _store_field_exclusions(db: str, plate: str, well: str,
+                            rows: Sequence[Mapping[str, Any]],
+                            kept: Sequence[Mapping[str, Any]] = ()) -> bool:
+    """Write one well's ``ops_field_exclusions`` rows through the per-well writer (item 1214).
+
+    :param db: the run's OPS database path.
+    :param plate: the plate.
+    :param well: the well.
+    :param rows: this run's rows (:func:`_field_exclusions`).
+    :param kept: the well's stored rows to keep (:func:`_stored_exclusions_kept`).
+    :returns: True when the well was written (with no rows when its earlier
+        exclusions are gone); False, with nothing written, when it has none
+        now and the table holds none, so a run of undamaged files leaves the
+        store as it was.
+    """
+    import pandas as pd
+
+    if not rows and not kept:
+        old = _well_rows(db, "ops_field_exclusions", plate, well)
+        if old is None or old.empty:
+            return False
+    named = {str(r["path"]) for r in kept if r.get("path")}
+    rows = [dict(r) for r in rows
+            if r.get("phase") not in ("sbs", "phenotype") or r.get("source") == "runtime"
+            or str(r.get("path")) not in named]
+    frame = pd.DataFrame([dict(r) for r in kept] + rows,
+                         columns=list(_EXCLUSION_COLUMNS))
+    for column in _EXCLUSION_COLUMNS:
+        frame[column] = frame[column].astype("Int64" if column == "site" else "string")
+    _replace_well_rows(db, "ops_field_exclusions", frame, plate, well)
+    return True
+
+
+def _exclusion_counts(failed: Sequence[Mapping[str, Any]],
+                      counts: Mapping[str, Mapping[str, Any]],
+                      analysed: Optional[Mapping[str, int]] = None,
+                      earlier: Optional[Mapping[str, Mapping[str, Any]]] = None
+                      ) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+    """Per phase, the left-out fields split by source, and the well's coverage (item 1214).
+
+    A field is counted once per phase. A field with any record from
+    ``ops_raw_exclusions_file`` (source ``"declared"``) is declared, even
+    when another of its files failed too; the others (preflight and
+    run-time records) are undeclared.
+
+    :param failed: the well's records with ``source`` (:func:`_field_exclusions`).
+    :param counts: ``phase -> {"attempted", ...}`` (:func:`_failed_field_summary`).
+    :param analysed: ``phase -> fields the phase used``, where the phase
+        reports it: decode uses a field that lost one cycle file when three
+        cycles remain (``fields_decoded``), so its left-out records do not
+        give the count. Other phases: the fields without a record.
+    :param earlier: ``phase -> {"done", "left_out"}`` from earlier runs of
+        the well (:func:`_earlier_fields`): the number of fields already
+        done, and ``site -> declared`` of the fields left out then and
+        skipped now. They enter the coverage, not the gate's counts.
+    :returns: ``(counts, coverage)``. ``counts[phase]`` is ``{"attempted",
+        "failed", "declared", "share"}``: ``failed`` the undeclared fields and
+        ``share`` their share of the fields not declared, which is what
+        ``ops_max_failed_field_share`` limits. ``coverage[phase]`` is
+        ``{"total", "analysed", "declared", "undeclared", "share"}``:
+        ``analysed`` the fields the phase used, of ``total``.
+    """
+    out: Dict[str, Dict[str, Any]] = {}
+    coverage: Dict[str, Dict[str, Any]] = {}
+    for phase, count in counts.items():
+        attempted = int(count["attempted"])
+        keys: Dict[Any, bool] = {}
+        for record in failed:
+            if record.get("phase") != phase:
+                continue
+            key = record["site"] if record.get("site") is not None else record.get("path")
+            keys[key] = keys.get(key, False) or record.get("source") == "declared"
+        declared = sum(1 for v in keys.values() if v)
+        undeclared = len(keys) - declared
+        counted = max(attempted - declared, 0)
+        out[phase] = {"attempted": attempted, "failed": undeclared, "declared": declared,
+                      "share": round(undeclared / counted, 6) if counted else 0.0}
+        used = (analysed or {}).get(phase)
+        analysed_n = max(attempted - len(keys), 0) if used is None else int(used)
+        before = (earlier or {}).get(phase) or {}
+        skipped = {s: d for s, d in (before.get("left_out") or {}).items() if s not in keys}
+        total = attempted + int(before.get("done") or 0) + len(skipped)
+        analysed_n += int(before.get("done") or 0)
+        coverage[phase] = {"total": total, "analysed": analysed_n,
+                           "declared": declared + sum(1 for d in skipped.values() if d),
+                           "undeclared": undeclared
+                           + sum(1 for d in skipped.values() if not d),
+                           "share": round(analysed_n / total, 6) if total else 0.0}
+    return out, coverage
+
+
+#: The columns of the ``ops_field_coverage`` store table (item 1214).
+_COVERAGE_COLUMNS = ("plate", "well", "phase", "fields_total", "fields_analysed",
+                     "fields_declared", "fields_undeclared", "coverage")
+
+
+def _store_field_coverage(db: str, plate: str, well: str,
+                          coverage: Mapping[str, Mapping[str, Any]]) -> int:
+    """Write one well's per-phase coverage to ``ops_field_coverage`` (item 1214).
+
+    Stored rows of phases this run did not run are kept.
+
+    :returns: the rows written for the well.
+    """
+    import pandas as pd
+
+    old = _well_rows(db, "ops_field_coverage", plate, well)
+    kept = ([] if old is None or old.empty else
+            [r for r in old.to_dict("records") if str(r.get("phase")) not in coverage])
+    rows = [{"plate": plate, "well": well, "phase": phase,
+             "fields_total": c["total"], "fields_analysed": c["analysed"],
+             "fields_declared": c["declared"], "fields_undeclared": c["undeclared"],
+             "coverage": c["share"]} for phase, c in coverage.items()]
+    frame = pd.DataFrame(list(kept) + rows, columns=list(_COVERAGE_COLUMNS))
+    for column in _COVERAGE_COLUMNS:
+        frame[column] = frame[column].astype(
+            "string" if column in ("plate", "well", "phase")
+            else "Float64" if column == "coverage" else "Int64")
+    _replace_well_rows(db, "ops_field_coverage", frame, plate, well)
+    return len(frame)
+
+
+def _refuse_well_without_fields(well: str, tiles: Mapping[str, Mapping[str, Any]],
+                                excluded: Mapping[str, Mapping[str, Any]]) -> None:
+    """Fail a well whose every raw tile of an acquisition is excluded (item 1214).
+
+    :param well: the well.
+    :param tiles: acquisition -> that acquisition's tiles of the well,
+        ``cycle -> site -> channel -> path``.
+    :param excluded: the run's preflight exclusions.
+    :raises ValueError: naming the well, the acquisition, the field and file
+        counts and the first files, when every tile of an acquisition is
+        excluded. A well that keeps some tiles but no usable field fails after
+        its phases (:func:`_refuse_empty_coverage`).
+    """
+    for acquisition, cycles in tiles.items():
+        paths = {os.path.normpath(str(path)) for sites in (cycles or {}).values()
+                 for files in sites.values() for path in files.values()}
+        sites = {int(site) for sites_ in (cycles or {}).values() for site in sites_}
+        hits = [hit for key, hit in excluded.items() if key in paths]
+        if paths and len(hits) == len(paths):
+            first = [f"{hit['path']} ({hit['kind']})" for hit in hits[:3]]
+            raise ValueError(
+                f"well {well}: all {len(paths)} {acquisition} raw tiles of its "
+                f"{len(sites)} fields are excluded by the raw preflight or "
+                f"ops_raw_exclusions_file; first: "
+                + "; ".join(first) + ". No field of the well is left to process; "
+                "the files are listed in the ops_field_exclusions table.")
+
+
+def _refuse_empty_coverage(well: str, coverage: Mapping[str, Mapping[str, Any]],
+                           failed: Sequence[Mapping[str, Any]]) -> None:
+    """Fail a well in which a phase analysed none of its fields and left some out (item 1214).
+
+    A phase whose fields were left out for other reasons (no reference
+    tile, nothing to decode) is reported by the phase, as before. Applies
+    whatever ``ops_max_failed_field_share`` is, and also when every
+    field was declared in ``ops_raw_exclusions_file``: a well with no
+    analysed field is never a finished well.
+
+    :raises ValueError: naming the phase, the field count and the first files.
+    """
+    for phase, count in coverage.items():
+        if count["total"] and not count["analysed"] and (
+                count["declared"] or count["undeclared"]):
+            first = [f"{_record_name(r)} ({r.get('kind')})" for r in failed
                      if r.get("phase") == phase][:3]
             raise ValueError(
-                f"well {well} {phase}: {count['failed']} of {count['attempted']} "
-                f"fields could not be read ({count['share']:.2%}), above "
-                f"ops_max_failed_field_share {limit:g}; first: " + "; ".join(first)
-                + ". All are listed under failed_fields in ops_report.json.")
+                f"well {well} {phase}: none of its {count['total']} fields could be "
+                f"analysed ({count['declared']} declared damaged, "
+                f"{count['undeclared']} unreadable or excluded by the raw preflight); "
+                "first: " + "; ".join(first) + ". All are listed under failed_fields "
+                "in ops_report.json and in the ops_field_exclusions table.")
 
 
 def _absent_tiles(task: Mapping[str, Any]) -> List[Tuple[str, str]]:
@@ -8673,6 +9268,27 @@ def _ph_missing_fields(destination: str, well: str) -> Dict[int, str]:
     return {site: "; ".join(reasons) for site, reasons in found.items()}
 
 
+def _no_longer_excluded(destination: str, well: str) -> List[int]:
+    """Phenotype fields left out only for raw files that are no longer excluded (item 1214).
+
+    A damaged tile that was replaced, or taken off ``ops_raw_exclusions_file``,
+    passes the preflight; its field is then processed without
+    ``ops_retry_missing``.
+    """
+    table = _missing_table(destination, well)
+    excluded = _raw_excluded()
+    ready: Dict[int, bool] = {}
+    for site, reason, path, modality in zip(table["site"], table["reason"], table["path"],
+                                            table["modality"]):
+        if modality != "phenotype" or site is None or site != site:
+            continue
+        free = (str(reason).startswith("raw_excluded") and bool(path)
+                and os.path.isfile(str(path))
+                and os.path.normpath(str(path)) not in excluded)
+        ready[int(site)] = ready.get(int(site), True) and free
+    return sorted(site for site, free in ready.items() if free)
+
+
 def _missing_field_count(destination: str, well: str) -> Dict[str, int]:
     """How many fields and files one well's ledger names, for ``ops_report.json``.
 
@@ -8801,7 +9417,7 @@ def _missing_rows_from_failed(plate: str, well: str,
             site = where["site"]
         rows.append({"plate": plate, "well": well,
                      "modality": (where["modality"] if where
-                                  else "phenotype" if phase.startswith("ph_") else "sbs"),
+                                  else "phenotype" if phase.startswith("ph") else "sbs"),
                      "phase": phase or None, "site": site,
                      "cycle": where["cycle"] if where and where["modality"] == "sbs" else None,
                      "channel": channel, "path": path, "reason": reason})
@@ -10364,6 +10980,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     if segment:
         missing = ({} if settings.get("ops_retry_missing")
                    else _ph_missing_fields(destination, well))
+        for site in _no_longer_excluded(destination, well):
+            missing.pop(site, None)
         todo = [s for s in sites if s not in stored_masks
                 and s not in missing]
         found = {
@@ -24249,6 +24867,7 @@ def _revote_reference(destination: str, well: str, cycle_files) -> int:
 
 
 @_in_pipeline_figures
+@_run_with_raw_exclusions()
 def run_ops(settings: Mapping[str, Any], *,
             wells: Optional[Sequence[str]] = None,
             phases: Optional[Sequence[str]] = None,
@@ -24519,7 +25138,7 @@ def run_ops(settings: Mapping[str, Any], *,
         if missing:
             raise ValueError(f"no tiles for wells {missing}; found {sorted(index)}")
         if not cropped:
-            _refuse_bad_raw_tiles(index, chosen, "genotype_source")
+            _publish_raw_exclusions(_raw_exclusions(index, chosen, "genotype_source"))
     elif set(phases) <= {"decode_qc", "compare_calls"}:
         chosen = _decoded_wells(db, plate, wells)
     else:
@@ -24577,8 +25196,13 @@ def run_ops(settings: Mapping[str, Any], *,
         if acquisitions is None:
             _one_acquisition(phenotype_index, "phenotype_source",
                              str(phenotype_root))
-        _refuse_bad_raw_tiles(phenotype_index, chosen, "phenotype_source")
+        _publish_raw_exclusions(
+            _raw_exclusions(phenotype_index, chosen, "phenotype_source"))
 
+    _publish_raw_exclusions(_declared_exclusions(settings, plate, {
+        name: tiles for name, tiles in (
+            ("sbs", index if sequencing and not tile_free and not cropped else None),
+            ("phenotype", phenotype_index if not cropped else None)) if tiles}))
     out: Dict[str, Any] = {"db": db, "plate": plate, "wells": {}}
     if out_acquisitions is not None:
         out["ph_acquisitions"] = out_acquisitions
@@ -24651,6 +25275,16 @@ def run_ops(settings: Mapping[str, Any], *,
             elif earlier_report.get("provenance"):
                 report["provenance"] = earlier_report["provenance"]
         _check_objects_weights(settings, db, plate, destination, well, phases)
+        well_acquisitions = {name: tiles for name, tiles in (
+            ("sbs", index.get(well) if sequencing and not tile_free else None),
+            ("phenotype", phenotype_index.get(well) if wants_tiles else None)) if tiles}
+        try:
+            _refuse_well_without_fields(well, well_acquisitions, _raw_excluded())
+        except ValueError:
+            _store_field_exclusions(
+                db, plate, well, _field_exclusions(plate, well, (), _raw_excluded())[1],
+                _stored_exclusions_kept(db, plate, well, (), well_acquisitions, {}, settings))
+            raise
         started = time.perf_counter()
         if sequencing:
             cycle_files = index[well]
@@ -24748,7 +25382,24 @@ def run_ops(settings: Mapping[str, Any], *,
         report["seconds"] = round(time.perf_counter() - started, 1)
         report["peak_rss_gb"] = _peak_rss_gb()
         failed_fields, failed_counts = _failed_field_summary(report, phases)
+        failed_fields, exclusion_rows, preflight = _field_exclusions(
+            plate, well, failed_fields, _raw_excluded())
         report["failed_fields"] = failed_fields
+        decoded = (report.get("decode") or {}).get("fields_decoded") \
+            if isinstance(report.get("decode"), Mapping) else None
+        kept_rows = _stored_exclusions_kept(db, plate, well, phases, well_acquisitions,
+                                            report, settings)
+        split_counts, coverage = _exclusion_counts(
+            failed_fields, failed_counts,
+            None if decoded is None else {"decode": decoded},
+            _earlier_fields(report, kept_rows, phenotype_index.get(well)))
+        stored = _store_field_exclusions(db, plate, well, exclusion_rows, kept_rows)
+        if stored:
+            _store_field_coverage(db, plate, well, coverage)
+        if stored or "raw_exclusions" in report:
+            failed_counts = split_counts
+            report["raw_exclusions"] = preflight
+            report["field_coverage"] = coverage
         report["failed_field_counts"] = failed_counts
         report["raw_read_errors"] = sum(
             1 for r in failed_fields if str(r.get("reason", "")).startswith("raw_read_error"))
@@ -24757,13 +25408,15 @@ def run_ops(settings: Mapping[str, Any], *,
             _raw_file_map(index.get(well), phenotype_index.get(well))))
         report.update(_missing_field_count(destination, well))
         if failed_fields:
-            _say(f"{well}: {len(failed_fields)} unreadable field file(s) skipped; "
-                 "per phase " + ", ".join(
-                     f"{p} {c['failed']}/{c['attempted']}"
-                     for p, c in failed_counts.items() if c["failed"])
+            _say(f"{well}: {len(failed_fields)} field file(s) left out; coverage per "
+                 "phase " + ", ".join(
+                     f"{p} {c['analysed']}/{c['total']} ({c['declared']} declared, "
+                     f"{c['undeclared']} not)"
+                     for p, c in coverage.items() if c["analysed"] < c["total"])
                  + "; listed under failed_fields in ops_report.json")
         _write_well_report(report_path, report, merge=not sequencing)
         _check_failed_field_share(settings, well, failed_fields, failed_counts)
+        _refuse_empty_coverage(well, coverage, failed_fields)
         if archive_root:
             from .ops_run_infra import archive_well
 

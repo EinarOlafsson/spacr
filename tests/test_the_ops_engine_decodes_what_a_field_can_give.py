@@ -280,7 +280,7 @@ def test_a_well_decoded_in_worker_processes_counts_its_fields_out(tmp_path, caps
 
 
 def test_a_zero_byte_cycle_file_is_warned_about_and_does_not_end_the_well(
-        tmp_path, capsys):
+        tmp_path, capsys, monkeypatch):
     """372, 2026-09-26: one empty sequencing file failed all of well B3.
 
     ``c4/10X_c4_B3_CY3_Site-59.tif`` is 0 bytes on the NAS, an lftp download
@@ -289,6 +289,9 @@ def test_a_zero_byte_cycle_file_is_warned_about_and_does_not_end_the_well(
     same kind of file costs cycle 3 of the one field: the well completes,
     every nucleus is still assigned, the file and its reason are in the
     report, and the run prints a WARNING line that it did not print before.
+    Since item 1214 the raw preflight finds a zero-byte TIFF before the read
+    and leaves it out (tests/test_ops_raw_exclusion_1214.py); the preflight
+    is turned off here so that the read itself is tested.
     """
     _field(tmp_path / "raw", 0, 4, _rings())
     settings, db = _well(tmp_path, {0: (0, 0)}, SIZE)
@@ -296,6 +299,7 @@ def test_a_zero_byte_cycle_file_is_warned_about_and_does_not_end_the_well(
 
     whole = ops_engine.run_ops(settings, phases=("decode",))["wells"]["A1"]["decode"]
     before = capsys.readouterr().out
+    monkeypatch.setattr(ops_engine, "_raw_exclusions", lambda *args, **kwargs: {})
     empty = tmp_path / "raw" / "c3" / "10X_c3_A1_A594_Site-0.tif"
     empty.write_bytes(b"")
     # Since item 1117 (81d3e02a0a) a field with an unreadable file is listed

@@ -1,0 +1,187 @@
+================================================================================
+1214 LANE 5: RAW EXCLUSION (A TRUNCATED RAW TILE LEAVES OUT ITS FIELD, NOT THE
+RUN)
+================================================================================
+
+Lifecycle: built, not landed
+Status:    built on branch ws-1214-l5 (from nightly 576b5cae43); not pushed.
+Requested: 2026-12-12 by the coordinator; design approved by the master
+           (one exclusion list in the store through the per-well writer,
+           preflight and runtime counted together, threshold
+           ops_max_failed_field_share 0.01, no schema row).
+Owner:     WS "spacr work"
+
+--------------------------------------------------------------------------------
+WHAT WAS WRONG
+--------------------------------------------------------------------------------
+  - The image archive holds 222 raw TIFFs that are truncated and cannot be
+    fetched again: Funk D 166, E 35, 025A 21, B 20, C 7.
+  - The item 1140 preflight (ops_engine._refuse_bad_raw_tiles) raised one
+    RawIntegrityError for any bad tile of the chosen wells, so one tile
+    stopped the whole run.
+
+--------------------------------------------------------------------------------
+WHAT WAS BUILT
+--------------------------------------------------------------------------------
+  - ops_engine._raw_exclusions replaces _refuse_bad_raw_tiles. It returns
+    path -> {acquisition (sbs | phenotype), well, cycle, site, channel, kind,
+    reason}. Check: raw_integrity.check_raw_files(deep="outliers"), the shallow
+    check (partial markers; size outliers confirmed by the TIFF layout) plus
+    a full read of the size outliers whose layout is complete.
+  - The run's exclusions are held in a context variable (_RAW_EXCLUDED) and in
+    a temporary JSON file named by SPACR_OPS_RAW_EXCLUDED, so spawned decode
+    and phenotype workers see them; run_ops clears both when it returns.
+  - ops_engine._load_tiff raises raw_integrity.RawExcludedError for a listed
+    file without opening it. _guarded_field_read records it as
+    "raw_excluded: ...", so the field is left out of that phase by the item
+    1117 path (decode drops the cycle as for any unreadable plane).
+  - Per well: _field_exclusions marks each failed_fields record with source
+    (preflight | runtime) and kind, and adds one row per excluded file no
+    phase read (phase = the acquisition). _store_field_exclusions writes the
+    rows to the new store table ops_field_exclusions (plate, well, phase,
+    site, path, kind, reason, source) through ops_store._write_well
+    (_replace_well_rows), keeping stored rows of phases this run did not run.
+  - ops_report.json: failed_fields records gain source and kind;
+    raw_exclusions lists the preflight exclusions of the well.
+  - _check_failed_field_share: preflight and runtime records count together,
+    each field once per phase; the message names count, share, limit and the
+    first files.
+  - _refuse_well_without_fields fails a well whose every raw tile of an
+    acquisition is excluded, before any phase runs, after writing its
+    exclusion rows (see part 3 for the check after the phases).
+  - store_columns.ADDED_COLUMNS["field_exclusions"] declares the column types
+    (an empty part of a well keeps them); ops_store.OPS_TABLES and
+    EXACT_TABLES list ops_field_exclusions.
+
+--------------------------------------------------------------------------------
+PART 2 (Einar via master, 2026-12-12): DECLARED DAMAGE AND COVERAGE
+--------------------------------------------------------------------------------
+  - New setting ops_raw_exclusions_file (default ''): CSV or JSON (a list of
+    objects, or {"rows": [...]}) with columns plate, well, phase (sbs |
+    phenotype), cycle, site, channel, reason. _declared_rows checks it;
+    _declared_exclusions matches each row to the run's tile index (empty
+    cycle or channel matches all; channel A594 matches a stack token
+    DAPI-CY3-A594-CY5-CY7). Rows of another plate, and of an acquisition the
+    run does not index, are skipped.
+  - Validation: unknown column, missing well/phase/site, phase other than
+    sbs/phenotype, non-integer site/cycle: ValueError naming the rows. A row
+    of this plate that matches no tile REFUSES the run, naming the rows: it
+    names a tile the run cannot find, so the list or the source folder is
+    not the intended one, and skipping it would leave a damaged tile counted
+    against the gate.
+  - Declared tiles are excluded by the same reader mechanism, with kind
+    declared_source_damage and source declared; the declared record wins
+    over a preflight record of the same file.
+  - _exclusion_counts: per phase, a field with any declared record is
+    declared (counts once, as declared); failed = undeclared fields;
+    share = undeclared / (attempted - declared), which the gate limits.
+    failed_field_counts gains "declared".
+  - Coverage per phase: report["field_coverage"][phase] = {total, analysed,
+    declared, undeclared, share}; stored in the new table ops_field_coverage
+    (plate, well, phase, fields_total, fields_analysed, fields_declared,
+    fields_undeclared, coverage) for a well that has an ops_field_exclusions
+    part (no per-well summary table existed). A well with no left-out field
+    gets no new report key and neither table: outputs of undamaged runs are
+    unchanged (coordinator, 2026-12-12). A rerun after repair empties the
+    well's exclusion rows and rewrites its coverage.
+  - Settings-derived files regenerated: docs/setting_consumers.json,
+    setting_api_targets.py, settings_flow.rst, settings_flow_index.py,
+    help_api_index.py (English API source manifest only; no catalogs).
+
+--------------------------------------------------------------------------------
+PART 3 (master, 2026-12-12): TIFF HEADER CHECK
+--------------------------------------------------------------------------------
+  - Home found full-size Funk TIFFs with StripOffsets = 0 instead of 318
+    (plate D B1 c6 CY3, 25 sites): tifffile reads them without error and
+    returns wrong pixels (2.19 M pixels differ, minimum 0 instead of 267).
+  - tiff_io.tiff_strip_table reads the tags (the registered owner of raster
+    decoding); raw_integrity.tiff_header wraps it in the strict reader. Per page: every non-empty
+    strip/tile offset > 8; offset + bytecount <= file size; uncompressed
+    strips sum to rows x cols x samples x bits / 8 (tiles: at least that);
+    compressed data bounded by the file size only. Returns the fingerprint
+    (pages, strips per page, rows per strip, first data offset, dtype,
+    shape, compression).
+  - _shallow_problems: after the marker and size-outlier checks, every
+    remaining TIFF gets tiff_header (kind bad_header; an unopenable header is
+    kind unreadable), then _fingerprint_outliers flags files unlike their
+    channel group's majority fingerprint (groups of 5 or more, judged only
+    when more than half share one fingerprint, so a group with varying
+    metadata length is not flagged wholesale). Same channel-group key as the
+    size check.
+  - Runtime: _load_tiff calls refuse_bad_header before reading pixels, on
+    the file it has open, so a raw file is opened once per read. Data past
+    the end of the file fails in the read itself, with its own reason (the 1117/1140b
+    reasons of existing tests are unchanged). _runtime_kind maps the message
+    to bad_header.
+  - bad_header counts like a truncated file: undeclared unless listed in
+    ops_raw_exclusions_file.
+  - Early well refusal is now "every raw tile of an acquisition excluded";
+    _refuse_empty_coverage fails a well where a phase analysed no field and
+    some were left out, whatever ops_max_failed_field_share is (decode
+    coverage uses fields_decoded, since decode keeps a field that lost one
+    cycle).
+  - Timing, 10,000 synthetic 512 x 512 uint16 TIFFs (mnt2 NVMe): shallow
+    with header check 0.99-1.05 s warm, 5.6 s first access (was 0.11-0.26 s
+    without); deep="outliers" 1.0 s; full deep 1.9-64 s.
+  - Real tiles (read only): plate LaC024F well B3, 13,653 sequencing files on
+    mnt1: 27.7 s, 0 flagged; every single-plane file has one fingerprint per
+    channel (first data offset 318). Phenotype tiles were not checked.
+  - Groups are the channel groups of the wells the run reads, not of the
+    whole plate when a run names some wells.
+
+--------------------------------------------------------------------------------
+SCHEMA ROW
+--------------------------------------------------------------------------------
+  - 1174:
+    {'ops_raw_exclusions_file': ''}. Old stamps get no list, the behaviour
+    before. SETTINGS_SCHEMA_VERSION 1173 -> 1174. The preflight exclusion
+    itself needs no row: it only turns a refusal into a run, and
+    ops_max_failed_field_share keeps 0.01.
+
+--------------------------------------------------------------------------------
+RERUNS, AND OTHER PHASES THAT LEAVE OUT FIELDS (item 1212c)
+--------------------------------------------------------------------------------
+  - _failed_field_summary reads the stitch and phenotype blocks when they
+    hold failed_fields ({"phase", "site", "path" (None allowed), "reason"})
+    and fields_attempted. A reason starting "registration rejected" gets kind
+    registration_rejected, source runtime, and counts in the gate.
+  - _stored_exclusions_kept decides which stored rows a run keeps: those of
+    phases that did not run, of fields outside a refill or ops_ph_sites, and
+    of phenotype fields skipped because an earlier run left them out. Other
+    wells are never touched (_replace_well_rows).
+  - Coverage includes fields done or left out by earlier runs
+    (_earlier_fields); the gate counts the fields this run attempted.
+  - _no_longer_excluded: a field left out only for excluded files is
+    processed again once they are not excluded.
+
+--------------------------------------------------------------------------------
+TIMING (preflight on 10,000 synthetic 512 x 512 uint16 TIFFs, 20 truncated,
+page cache warm, mnt2 NVMe)
+--------------------------------------------------------------------------------
+  - shallow check: 0.11-0.26 s.
+  - deep="outliers" (used): 0.11 s (the 20 truncated files are confirmed by
+    their layout; no complete outlier needed a full read).
+  - full deep check of every file: 4.7-18.4 s for 5.2 GB; a real plate of
+    2-8 MB tiles read from the NAS would take minutes to hours, so it is not
+    used. A tile cut short inside a full-size file is found when read (1184).
+
+--------------------------------------------------------------------------------
+TESTS
+--------------------------------------------------------------------------------
+  - tests/test_ops_raw_exclusion_1214.py (new): includes declared 25 %
+    passes with coverage 6/8, undeclared 2 % (1 of 50) fails, declared and
+    undeclared hits on one field count once as declared, list validation.
+  - tests/test_ops_field_read_failures_1117.py: failed_field_counts gains
+    "declared": 0.
+  - Five tests listing the placeholder schema rows gain 1174;
+    tests/test_settings_categories.py lists ops_raw_exclusions_file.
+  - tests/conftest.py: the end-to-end plate modules patch _raw_exclusions to
+    {} (was _refuse_bad_raw_tiles), so they keep testing the run-time path.
+
+--------------------------------------------------------------------------------
+OPEN
+--------------------------------------------------------------------------------
+  - Decode keeps the item 1117 behaviour: a field with one excluded cycle is
+    decoded from its remaining cycles (at least three) and is counted as a
+    left-out field in the gate. Dropping the whole field from decode would
+    change the run-time 1117 behaviour as well; not done without a decision.

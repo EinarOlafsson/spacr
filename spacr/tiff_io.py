@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import os
 from os import PathLike
 from typing import Any, Union
 
@@ -94,6 +96,62 @@ def tiff_data_end(path: TiffPath) -> int:
                                      strict=False):
                 end = max(end, int(offset) + int(count))
     return end
+
+
+def tiff_strip_table(path: TiffPath, *, header_bytes: int = 8, past_end: bool = True,
+                     handle=None):
+    """Check each page's strip or tile table against the file, from the tags (item 1214).
+
+    Reads the page headers only, not the pixels; see
+    :func:`spacr.raw_integrity.tiff_header`, which wraps this in the strict
+    reader.
+
+    :param path: the TIFF file.
+    :param header_bytes: a data offset at or below this lies in the header.
+    :param past_end: also report data that runs past the end of the file.
+    :param handle: the file already open as a ``tifffile.TiffFile`` (left
+        open), or None to open it.
+    :returns: ``(problems, fingerprint)``: one line per page found wrong (the
+        first problem of a page), and ``(pages, strips per page, rows per
+        strip, first data offset, dtype, shape, compression)`` of the first
+        page, None for a file without pages.
+    :raises Exception: whatever ``tifffile`` raises on an unreadable header.
+    """
+    size = os.path.getsize(path)
+    problems = []
+    first = None
+    with (contextlib.nullcontext(handle) if handle is not None
+          else tifffile.TiffFile(path)) as opened:
+        pages = opened.pages
+        for number, page in enumerate(pages):
+            offsets = [int(v) for v in page.dataoffsets]
+            counts = [int(v) for v in page.databytecounts]
+            if first is None:
+                first = (len(pages), len(offsets), int(getattr(page, "rowsperstrip", 0) or 0),
+                         offsets[0] if offsets else None, str(page.dtype),
+                         tuple(int(v) for v in page.shape), int(page.compression))
+            for offset, count in zip(offsets, counts):
+                if count and offset <= header_bytes:
+                    problems.append(f"page {number}: data offset {offset} lies inside "
+                                    f"the {header_bytes}-byte header")
+                    break
+                if past_end and offset + count > size:
+                    problems.append(f"page {number}: data at {offset:,} + {count:,} "
+                                    f"bytes runs past the end of the file ({size:,})")
+                    break
+            bits = int(getattr(page, "bitspersample", 0) or 0)
+            if int(page.compression) == 1 and bits and counts:
+                expected = (int(page.imagelength) * int(page.imagewidth)
+                            * int(page.samplesperpixel) * bits) // 8
+                if int(getattr(page, "imagedepth", 1) or 1) > 1:
+                    expected *= int(page.imagedepth)
+                total = sum(counts)
+                if (total < expected) if page.is_tiled else (total != expected):
+                    problems.append(f"page {number}: uncompressed byte counts sum to "
+                                    f"{total:,}, the page needs {expected:,}")
+            if problems:
+                break
+    return problems, first
 
 
 def _tiff_pixel_end(path: TiffPath) -> int:

@@ -681,6 +681,8 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # decodes without decoys declared (item 1214, schema 1170).
     "ops_decode_fdr_per_source",
     "ops_decoys_declared_off",
+    # Declared damaged raw tiles (item 1214 lane 5, schema 1174).
+    "ops_raw_exclusions_file",
     "ops_ph_measure_gpu",
     # Cross-field ownership of phenotype cells (874).
     "ops_cross_field_ownership",

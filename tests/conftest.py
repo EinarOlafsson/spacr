@@ -3801,11 +3801,13 @@ def replay_old_settings(monkeypatch):
 
 @pytest.fixture(autouse=True, scope="module")
 def _plate_that_cuts_a_tile_on_purpose(request):
-    """Modules built on the end-to-end OPS plate skip the raw preflight (item 1140b).
+    """Modules built on the end-to-end OPS plate skip the raw preflight (items 1140b, 1214).
 
     That plate truncates one cycle-3 file on purpose to exercise the
-    failed-field path (1117); the preflight would refuse the run before it
-    starts. ``tests/test_raw_integrity.py`` covers the preflight itself.
+    run-time failed-field path (1117), whose read reason these modules
+    check; the preflight would exclude the file before it is read.
+    ``tests/test_raw_integrity.py`` and ``tests/test_ops_raw_exclusion_1214.py``
+    cover the preflight itself.
     """
     path = getattr(getattr(request, "module", None), "__file__", None)
     try:
@@ -3817,7 +3819,7 @@ def _plate_that_cuts_a_tile_on_purpose(request):
         from spacr import ops_engine
 
         with pytest.MonkeyPatch.context() as patch:
-            patch.setattr(ops_engine, "_refuse_bad_raw_tiles", lambda *args, **kwargs: None)
+            patch.setattr(ops_engine, "_raw_exclusions", lambda *args, **kwargs: {})
             yield
     else:
         yield

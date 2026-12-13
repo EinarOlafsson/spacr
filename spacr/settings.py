@@ -2697,7 +2697,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1173
+SETTINGS_SCHEMA_VERSION = 1174
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2814,6 +2814,7 @@ DEFAULT_CHANGES = {
            'ops_decode_runner_up': False, 'ops_single_read_quality': 0.03},
     1172: {'ops_stitch_subpixel': False},
     1173: {'ops_ph_extra_nuclei': 'drop'},
+    1174: {'ops_raw_exclusions_file': ''},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3251,6 +3252,12 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1174 is item 1214 (lane 5, raw exclusion):
+    ``ops_raw_exclusions_file`` names a list of raw
+    tiles known to be damaged, whose fields are left out without counting
+    toward ``ops_max_failed_field_share``. Files stamped before get ``''``,
+    no list, which is the behaviour before.
 
     Version 1173 is item 1214 (G8): ``ops_ph_extra_nuclei`` is now
     ``'drop_exclude'``. A cell with several nuclei still gives one row with

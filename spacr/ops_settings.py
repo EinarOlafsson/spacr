@@ -290,6 +290,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_reference_seed": 0,
     "ops_retry_missing": False,
     "ops_max_failed_field_share": 0.01,
+    "ops_raw_exclusions_file": "",
     "ops_crop_flat_mean_one": False,
     "ops_decode_preset": "rule_a_s2",
     "ops_registration_refine_px": 3,
@@ -1042,6 +1043,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_reference_seed": int,
     "ops_retry_missing": bool,
     "ops_max_failed_field_share": (int, float),
+    "ops_raw_exclusions_file": (str, type(None)),
     "ops_crop_flat_mean_one": bool,
     "ops_decode_preset": str,
     "ops_registration_refine_px": int,
@@ -1536,6 +1538,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_layout", "ops_phases", "ops_require_versions",
         "ops_replay_old_settings",
         "ops_retry_missing", "ops_max_failed_field_share",
+        "ops_raw_exclusions_file",
     ],
     "Plate Layout & Controls": [
         "ops_design", "ops_control_prefix", "ops_genotype_table",
@@ -4457,6 +4460,13 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "decode, ph_segment or ph_measure phase is above this, the well fails "
         "with the count, this limit and the first paths. 0 allows none; 1 "
         "allows any number. Default 0.01 (1 %).",
+    "ops_raw_exclusions_file":
+        "(str) - CSV or JSON list of raw tiles known to be damaged, with columns "
+        "plate, well, phase (sbs or phenotype), cycle, site, channel and reason. "
+        "The field of each listed tile is left out of every phase that reads it, "
+        "recorded with kind declared_source_damage, and not counted toward "
+        "ops_max_failed_field_share. A row of this plate that matches no tile "
+        "stops the run, naming the row. Empty: no list. Default ''.",
     "ops_crop_flat_mean_one":
         "(bool) - Scale each flat-field map to a mean of 1 over the field "
         "before the crops are corrected with it, as the plate A gene-class "

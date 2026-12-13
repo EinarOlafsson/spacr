@@ -153,13 +153,16 @@ def test_a_well_with_no_nuclear_plane_in_any_cycle_is_refused(tmp_path):
     assert not os.path.exists(os.path.join(settings["dst_root"], "B2"))
 
 
-def test_a_well_whose_nuclear_tiles_are_all_truncated_is_refused_at_the_stitch(tmp_path):
+def test_a_well_whose_nuclear_tiles_are_all_truncated_is_refused_at_the_stitch(
+        tmp_path, monkeypatch):
     """No readable nuclear tile means no well frame, and nothing to store.
 
     One truncated tile costs that tile (PART 14-L); when every tile is
     truncated the stitch says so rather than solving a layout of nothing, and
-    no ``ops_geometry`` table is left behind.
+    no ``ops_geometry`` table is left behind. The raw preflight, which
+    refuses such a well before the stitch (item 1214), is off here.
     """
+    monkeypatch.setattr(ops_engine, "_raw_exclusions", lambda *args, **kwargs: {})
     settings = _settings(tmp_path)
     for site in range(3):
         path = (tmp_path / "raw" / "c1"

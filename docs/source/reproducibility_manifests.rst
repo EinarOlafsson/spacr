@@ -282,6 +282,12 @@ default after a higher-numbered item takes the next free number:
   centre, so registration error between copies could pick a farther field)
   and reproduce their owners. Numbers 966 to 969 belong to other items.
 
+- 1174 (item 1214, lane 5, declared damaged raw tiles):
+  ``ops_raw_exclusions_file`` names a CSV or JSON list
+  of raw tiles known to be damaged; their fields are left out and not
+  counted toward ``ops_max_failed_field_share``. Files stamped before 1174
+  get ``''``, no list, the behaviour before.
+
 - 1171 (item 1214, one default per decode setting; number to be confirmed
   at merge): ``ops_assign_by_cell_territory``,
   ``ops_decode_library_calibration``, ``ops_decode_quality_weighted`` and

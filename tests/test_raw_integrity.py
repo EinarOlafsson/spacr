@@ -45,9 +45,10 @@ def test_size_outlier_refused(tmp_path):
 
 
 def test_small_group_not_size_checked(tmp_path):
+    """A group of 4 has no size check; since item 1214 the header read finds the cut."""
     paths = _set(tmp_path, 4)
     _truncate(paths[0], 100)
-    assert check_raw_files(paths) == []
+    assert [(p.kind, p.path) for p in check_raw_files(paths)] == [("unreadable", paths[0])]
 
 
 def test_deep_flags_truncated_file(tmp_path):
@@ -128,13 +129,21 @@ def test_one_bad_file_in_a_thread_pool_fails_only_its_own_read(tmp_path):
 
 
 def test_a_100k_file_preflight_is_fast(tmp_path):
-    """Recorded: 100k same-size files check in about 1 s of stat calls (no file opened)."""
+    """Recorded: 100k same-size files check in about 1 s of stat calls.
+
+    Since item 1214 each distinct TIFF also has its tags read once
+    (:func:`spacr.raw_integrity.tiff_header`); the listed file is one real
+    TIFF, so that is one header read.
+    """
     import time
+
+    import numpy as np
+    import tifffile
 
     from spacr.raw_integrity import check_raw_files
 
     base = tmp_path / "A1_DAPI_Site-0.tif"
-    base.write_bytes(b"x" * 100)
+    tifffile.imwrite(base, np.ones((8, 8), np.uint16))
     paths = [str(base)] * 100_000  # one real file listed 100k times: the cost is the per-path checks
     started = time.perf_counter()
     assert check_raw_files(paths) == []

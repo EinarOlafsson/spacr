@@ -1852,6 +1852,7 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'ops_quality_min_reads',
     'ops_random_barcode_control',
     'ops_raster_overlap',
+    'ops_raw_exclusions_file',
     'ops_read_assignment',
     'ops_read_cache_floor',
     'ops_read_compartment',

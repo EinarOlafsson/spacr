@@ -54,6 +54,7 @@ def sbs_run(tmp_path_factory, request):
     """The end-to-end sequencing well, its centre cycle-3 A594 tile cut to 70 %."""
     patch = pytest.MonkeyPatch()
     request.addfinalizer(patch.undo)
+    patch.setattr(ops_engine, "_raw_exclusions", lambda *args, **kwargs: {})
     patch.setattr(ops_engine, "_RASTER_OVERLAP", base.OVERLAP)
     patch.setitem(ops_settings.OPS_DEFAULTS, "ops_raster_overlap", base.OVERLAP)
     patch.setattr(ops_engine, "_WINDOW", 256)
@@ -156,6 +157,7 @@ def test_a_runtime_error_from_tifffile_on_a_phenotype_tile_leaves_the_field_out(
     _placed(str(root / "run" / "measurements.db"), sites=SITES)
     bad = str(root / "tiles" / "20X_DAPI-GFP-AF750_A1_AF750_Site-2.tif")
     real = tifffile.TiffFile
+    monkeypatch.setattr(ops_engine, "_raw_exclusions", lambda *args, **kwargs: {})
 
     def keyframe(path, *args, **kwargs):
         """tifffile as it fails on one damaged plate file."""

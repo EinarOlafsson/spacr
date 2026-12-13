@@ -58,7 +58,12 @@ def _outputs(root):
 
 @pytest.fixture
 def opens(monkeypatch):
-    """Count every TIFF file the field reader opens, by path."""
+    """Count every TIFF file the field reader opens, by path.
+
+    The raw preflight, which opens each file once more for its tags (item
+    1214), is left out of the count.
+    """
+    monkeypatch.setattr(ops_engine, "_raw_exclusions", lambda *args, **kwargs: {})
     counts = {}
     lock = threading.Lock()
     original = tifffile.TiffFile
