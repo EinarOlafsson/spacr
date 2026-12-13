@@ -143,6 +143,7 @@ import numpy as np
 from .image_store import _read_stack
 
 from .errors import ConfigurationError
+from .ops_flatfield import FLAT_MIN_OBJECTS
 from .measure_hooks import (
     HOOKS_ENV_VAR,
     preprocessing_hooks,
@@ -1134,6 +1135,7 @@ OPS_TO_ILLUMINATION_KEYS = {
     'ops_flatfield_lookup': 'illumination_lookup',
     'ops_flatfield_map_grid': 'illumination_map_grid',
     'ops_flatfield_centre_offset': 'illumination_centre_offset',
+    'ops_flatfield_min_objects': 'illumination_min_objects',
     'ops_flatfield_holdout_n': 'illumination_holdout_n',
     'ops_flatfield_seed': 'illumination_seed',
 }
@@ -1539,7 +1541,7 @@ def _nuclear_settings_options(settings: Mapping[str, Any]) -> Dict[str, Any]:
     index), and ``ops_flatfield_field_px`` has no counterpart because the
     field shape is read from the merged fields.
     """
-    from .ops_flatfield import FLAT_LOOKUPS, FLAT_MAP_GRIDS, NUCLEAR_FITS
+    from .ops_flatfield import FLAT_LOOKUPS, FLAT_MAP_GRIDS, NUCLEAR_FITS, _min_objects
 
     ridge = settings.get('illumination_ridge')
     options = {
@@ -1551,7 +1553,8 @@ def _nuclear_settings_options(settings: Mapping[str, Any]) -> Dict[str, Any]:
         'centre_cells': int(settings.get('illumination_centre_cells') or 18),
         'map_grid': str(settings.get('illumination_map_grid') or FLAT_MAP_GRIDS[0]),
         'centre_offset': float(settings.get('illumination_centre_offset', 8.0)),
-        'lookup': str(settings.get('illumination_lookup') or FLAT_LOOKUPS[0])}
+        'lookup': str(settings.get('illumination_lookup') or FLAT_LOOKUPS[0]),
+        'min_objects': _min_objects(settings.get('illumination_min_objects'))}
     for key, allowed in (('fit', NUCLEAR_FITS), ('map_grid', FLAT_MAP_GRIDS),
                          ('lookup', FLAT_LOOKUPS)):
         if options[key] not in allowed:
@@ -3597,6 +3600,7 @@ NUCLEAR_SETTINGS_DEFAULTS = {
     'illumination_lookup': 'block_centre',
     'illumination_map_grid': 'block_centre',
     'illumination_centre_offset': 8.0,
+    'illumination_min_objects': FLAT_MIN_OBJECTS,
     'illumination_holdout_n': 24,
     'illumination_seed': 0,
     'illumination_validate': False,
@@ -3716,6 +3720,13 @@ _TOOLTIPS = {
     'illumination_centre_offset': (
         '(float) - Nuclear-median estimator: the field-pixel offset of a map '
         "cell's centre from its first pixel. Default 8.0."),
+    'illumination_min_objects': (
+        '(int) - Nuclear-median estimator: the nuclei a map block must rest on. A '
+        'block with fewer takes the value of the nearest well-supported block '
+        'instead of an extrapolated one. The default is at or above the count that '
+        'gave +-5 % in every channel measured on two plates; a map from few fields '
+        'needs less. 0 keeps every block '
+        f'as fitted. Default {FLAT_MIN_OBJECTS}.'),
     'illumination_holdout_n': (
         '(int) - Nuclear-median estimator: how many fields per plate the '
         'validation leaves out of the map and re-measures. Default 24.'),
@@ -3753,6 +3764,7 @@ _TYPES = {
     'illumination_lookup': str,
     'illumination_map_grid': str,
     'illumination_centre_offset': float,
+    'illumination_min_objects': int,
     'illumination_holdout_n': int,
     'illumination_seed': int,
     'illumination_validate': bool,

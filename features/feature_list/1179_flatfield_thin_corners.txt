@@ -1,0 +1,97 @@
+================================================================================
+1179: FLAT-FIELD BLOCKS WITH TOO FEW OBJECTS TAKE THE NEAREST SUPPORTED VALUE
+================================================================================
+
+Lifecycle: new
+Status:    built on branch ws-flat-corners (from nightly 827f81f303); not
+           pushed. Schema row 1179 (placeholder number). The master session
+           accepted the limit for sparse maps on 2026-12-13. and set
+           the count to 600 from the real tables.
+Requested: 2026-12-13 by the coordinator.
+Owner:     WS "spacr work"
+
+--------------------------------------------------------------------------------
+WHAT WAS WRONG
+--------------------------------------------------------------------------------
+  - ops_flatfield.build_nuclear_flat fits the log intensity of the objects
+    with a local quadratic. In corners with almost no objects the fit was
+    extrapolated from objects on one side. Blocks of the DAPI and A594 maps of
+    one Funk plate reached 1.5 to 40 times the centre, beside blocks at the
+    floor of 0.10. GFP and AF750, fitted to cytoplasm, were smooth.
+  - The existing check (least_support, at least 6 objects) counts objects near
+    a block without asking on which side they are.
+
+  - Synthetic tables with the same objects at the same places: with a spread
+    of 0.15 between objects no corner ran wild. At 0.45 a thin corner did in a
+    few draws at 8 and 31 objects per block. Stray bright objects (0.2 %) in
+    the thin corner made every map run wild at 31 and 293 per block, also when
+    every field is used. Nuclear means spread widely; means over the cytoplasm
+    spread less. The real tables confirm it: with the same support A594 needs
+    the most objects for +-5 % and GFP the fewest (see below).
+
+--------------------------------------------------------------------------------
+WHAT WAS BUILT
+--------------------------------------------------------------------------------
+  - block_support: the effective number of objects a block value rests on,
+    1 / sum(l^2 / n) over the weights l of the fit. Objects on one side only
+    count for much less, because the fit extrapolates there.
+  - replace_thin_blocks: a block below the limit takes the value of the
+    nearest block above it. Every other block keeps its bytes.
+  - The limit is ops_flatfield.FLAT_MIN_OBJECTS, 600, the one place it is
+    written. ops_flatfield_min_objects and illumination_min_objects take it as
+    their default. 0 is the old fit; files stamped before 1179 keep 0.
+  - Sparse maps: the limit is at most a quarter (FLAT_EVEN_SHARE) of what the
+    block would have in a field evenly filled with the median count. The
+    record and the run report then say that the values can be less certain
+    than +-5 %, with needed and least_kept.
+  - No block above the limit: the map is left as fitted, with the reason.
+  - replaced_blocks in flat_info.json and in the record of each map: count,
+    share, block indices, limit. The run report gives the same without the
+    indices.
+  - flatfield_replaced: true for a cell whose nucleus centre lies in a
+    replaced block of any channel; the cell is kept. In ops_phenotype_cells
+    and the cell table of the store, or in ops_maskpass when ops_flatfield is
+    'analytic'. Maps built without the rule add no column.
+
+--------------------------------------------------------------------------------
+HOW THE COUNT WAS DERIVED
+--------------------------------------------------------------------------------
+  - The count at which the 95 % bootstrap interval of a block value is +-5 %:
+    half the width, relative to the value above the camera offset.
+  - support_for_interval draws whole fields with replacement and fits the
+    half width as a / sqrt(support). On synthetic tables with a log-normal
+    spread of 0.45 between objects: 534, 521 and 489 at 8, 31 and 120 objects
+    per block. The spread is an assumption: 0.2 gives about 100, 0.3 about
+    230, 0.6 about 920.
+  - Real tables (Home, 2026-12-13; tools/flat_sample_size.py --support, 34
+    fields per well, 200 draws of whole fields). Over two plates and four
+    channels +-5 % needs 43 to 507 objects, most for A594 (nuclear) and fewest
+    for GFP (cytoplasm).
+    600 is above the largest with a margin. Plate B may be too high because of
+    misregistration and is checked again later. 600 does not mean +-5 % in
+    general: another stain can need more.
+  - Real maps of plate A, every field, limit 500 (before it was set to 600):
+    only corner blocks changed, 0.63 to 0.67 % of the field; the A594 maximum
+    fell from 1.51 to 1.08. At 34 and 136 fields per well 0.72 to 0.80 % was
+    replaced, and the A594 maximum fell from 40 to 1.17 and from 14 to 1.09.
+
+--------------------------------------------------------------------------------
+MEASURED ON SYNTHETIC FIELDS WITH A KNOWN FLAT-FIELD
+--------------------------------------------------------------------------------
+  - 40 cases x 12 seeds (4 to 293 objects per block; even, falling density,
+    stray bright objects, empty corner). Error in the 14 x 14 corner blocks:
+      rule                        mean RMS   95th pct of the largest error
+      old fit                       11.9 %   17-fold
+      600 alone                     35.7 %   5.1-fold
+      600, or a quarter of even      3.8 %   1.31-fold (largest 1.49)
+  - Whole fields of 185 x 185 blocks: 0.12 to 0.16 % replaced. An evenly
+    filled field: nothing replaced.
+
+--------------------------------------------------------------------------------
+NOT DONE
+--------------------------------------------------------------------------------
+  - The real maps have not been rebuilt with the limit 600.
+  - The refusal of a map whose least_support is below 6 is unchanged: a run
+    stops on a fully empty corner instead of using the replaced values.
+  - Within the sparse limit the nearest value is used, so a steep fall-off
+    inside a wide empty corner is flattened.

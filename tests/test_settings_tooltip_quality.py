@@ -1894,7 +1894,9 @@ def test_inapplicable_real_defaults_always_explain_which_setting_gated_them():
     # illumination settings are greyed unless illumination correction is on
     # and illumination_estimator is 'nuclear_median', in Make Masks, Measure
     # and External Masks, and every reason names both.
-    assert len(witnessed) == 132
+    # 132 -> 135 on 2026-12-13, item 1179: illumination_min_objects is gated
+    # with the other nuclear-median settings in the same three modules.
+    assert len(witnessed) == 135
     # 35 -> 34 with it: `load_path_regex` was witnessed in exactly one app,
     # so the pair count and the distinct-key count fall by one together.
     # 34 -> 35 with it: bleach_correction is one new distinct key.
@@ -1902,7 +1904,8 @@ def test_inapplicable_real_defaults_always_explain_which_setting_gated_them():
     # 48 -> 49 with item 583: one new distinct key.
     # 49 -> 57 with them: eight new distinct keys, one app.
     # 57 -> 72 with item 933: fifteen new distinct keys.
-    assert len({key for _app, key in witnessed}) == 72
+    # 72 -> 73 with item 1179: one new distinct key.
+    assert len({key for _app, key in witnessed}) == 73
     assert not failures
 
 

@@ -794,15 +794,18 @@ RADIAL_EDGES = (0, 500, 1000, 1400, 1600, 1800, 1900, 2000, 2100)
 
 #: The effective objects a block of an object map must rest on
 #: (:func:`block_support`), or its value is replaced
-#: (:func:`replace_thin_blocks`, item 1179): the count at which the 95 %
-#: bootstrap interval of the block value is +-5 % of that value (half the
-#: width of the interval, relative to the value above the camera offset).
-#: Derived with :func:`support_for_interval` on synthetic tables of known
-#: flat-field, with a log-normal spread of 0.45 (natural log) between the
-#: objects of one block: 489 to 534 at 8 to 120 objects per block. The count
-#: grows with the square of the spread: 100 at 0.2, 230 at 0.3, 920 at 0.6.
-#: ``tools/flat_sample_size.py --support`` derives it from real tables.
-FLAT_MIN_OBJECTS = 500
+#: (:func:`replace_thin_blocks`, item 1179). It is derived from the object
+#: tables of two Funk plates, four channels each: the count at which the 95 %
+#: bootstrap interval of a block value is +-5 % of that value (half the width
+#: of the interval, relative to the value above the camera offset;
+#: :func:`support_for_interval`, 34 fields per well, 200 draws of whole
+#: fields). The channels need 43 to 507, most for the nuclear stain with the
+#: widest spread between nuclei; 600 is above all of them. The count grows
+#: with the square of that spread, so another stain can need more:
+#: ``tools/flat_sample_size.py --support`` derives it for a plate. Synthetic
+#: tables with a known flat-field and a log-normal spread of 0.45 (natural
+#: log) need 489 to 534 at 8 to 120 objects per block.
+FLAT_MIN_OBJECTS = 600
 
 #: In a thin map a block needs only this share of the effective objects it
 #: would have at its place in a field evenly filled with the median count of
@@ -810,7 +813,7 @@ FLAT_MIN_OBJECTS = 500
 #: :data:`FLAT_MIN_OBJECTS`; that count alone would replace most of the map.
 #: A quarter had the smallest error against the known flat-field of 40
 #: synthetic cases (4 to 293 objects per block): 3.8 % in the corner against
-#: 34 % with the count alone, and it replaced nothing in an even field. From
+#: 36 % with the count alone, and it replaced nothing in an even field. From
 #: about 120 objects per block the count alone decides almost everywhere.
 FLAT_EVEN_SHARE = 0.25
 
@@ -1032,7 +1035,11 @@ def replace_thin_blocks(flat: np.ndarray, count: np.ndarray, min_objects: float 
         ``needed``, the number applied in the middle of the map; ``count``,
         ``share_pct`` and ``cells`` (``[row, column]``) of the replaced
         blocks; ``least_kept``, the lowest support of a block that keeps its
-        value; ``interval``, what the number means; and ``rule``.
+        value; ``kept_below_min_pct``, the share of the map that keeps its
+        value on fewer than ``min_objects``; ``basis``, where the default
+        number comes from; ``rule``; ``reason``, when the map is left as fitted because
+        no block is well supported; and ``note``, in plain words, when the
+        map is sparse and its values can be less certain than +-5 %.
 
     Nothing is extrapolated: a replaced block is a copy of the nearest
     block (Euclidean, over the map) that is well supported, so the map never
@@ -1049,16 +1056,90 @@ def replace_thin_blocks(flat: np.ndarray, count: np.ndarray, min_objects: float 
         needed = np.minimum(float(min_objects),
                             FLAT_EVEN_SHARE * median * block_support(np.ones(count.shape), **options))
     thin = support < needed
+    reason = None
+    if min_objects and not median:
+        reason = "left as fitted: the median block holds no object"
+    elif thin.all():
+        reason = "left as fitted: no block rests on enough objects"
+        thin = np.zeros(count.shape, bool)
     if thin.any():
         nearest = ndimage.distance_transform_edt(thin, return_distances=False, return_indices=True)
         flat = np.where(thin, flat[tuple(nearest)], flat)
-    return flat, {"rule": "nearest well-supported block" if min_objects else "off",
-                  "min_objects": float(min_objects), "even_share": FLAT_EVEN_SHARE, "median_count": median,
-                  "needed": float(needed.max()), "least_kept": float(support[~thin].min()),
-                  "interval": "min_objects is the effective count at which the 95 % bootstrap interval of a "
-                              "block value is +-5 % of the value (spread 0.45 between objects)",
-                  "count": int(thin.sum()), "share_pct": float(100 * thin.mean()),
-                  "cells": np.argwhere(thin).tolist()}
+    record: Dict[str, object] = {
+        "rule": "nearest well-supported block" if min_objects and not reason else "off",
+        "min_objects": float(min_objects), "even_share": FLAT_EVEN_SHARE, "median_count": median,
+        "needed": float(needed.max()), "least_kept": float(support[~thin].min()),
+        "kept_below_min_pct": float(100 * (~thin & (support < float(min_objects))).mean()),
+        "basis": f"the default min_objects, {FLAT_MIN_OBJECTS}, is at or above the effective count at which the "
+                 "95 % bootstrap interval of a block value was +-5 % in every channel measured (two plates, "
+                 "four channels, 43 to 507); another stain can need more",
+        "count": int(thin.sum()), "share_pct": float(100 * thin.mean()),
+        "cells": np.argwhere(thin).tolist(), "shape": list(count.shape)}
+    if reason:
+        record["reason"] = reason
+    if min_objects and record["needed"] < float(min_objects):
+        record["note"] = (
+            f"This map is sparse: its blocks rest on fewer objects than asked for, so their values can be less "
+            f"certain than +-5 %. A block was kept from {record['needed']:.0f} effective objects instead of "
+            f"{float(min_objects):.0f}; the least supported block kept rests on {record['least_kept']:.0f}. "
+            "More fields give a more certain map.")
+    return flat, record
+
+
+def replaced_summary(info: Mapping[str, object]) -> Dict[str, object]:
+    """The numbers of a map record's ``replaced_blocks`` for a run report, without the block list.
+
+    :param info: the record of :func:`build_nuclear_flat`.
+    :returns: the count and share of replaced blocks, the limit asked for
+        (``min_objects``) and applied (``needed``), the lowest support of a
+        block kept (``least_kept``), and the reason or note when there is one.
+    """
+    record = dict(info["replaced_blocks"])
+    return {k: record[k] for k in ("count", "share_pct", "min_objects", "needed", "least_kept",
+                                   "kept_below_min_pct", "reason", "note") if k in record}
+
+
+def in_replaced_block(info: Optional[Mapping[str, object]], channels: Sequence[str], cy, cx,
+                      shape: Tuple[int, int]) -> Optional[np.ndarray]:
+    """Which positions lie in a map block that took the value of another (item 1179).
+
+    :param info: the record :func:`load_flat_maps` returns.
+    :param channels: the channels used; a position counts when the map of any
+        of them was replaced there.
+    :param cy: rows in field pixels.
+    :param cx: columns.
+    :param shape: ``(H, W)`` of the field.
+    :returns: a nullable boolean array, null where a position is missing;
+        None when no map of the channels was built with the rule (an older
+        map, a pixel map, or one fitted with ``min_objects`` 0). A position
+        belongs to the map value nearest to it in the recorded lookup.
+    """
+    import pandas as pd
+
+    wanted = {str(c).upper() for c in channels}
+    cy, cx = np.asarray(cy, np.float64), np.asarray(cx, np.float64)
+    known = np.isfinite(cy) & np.isfinite(cx)
+    found = None
+    for channel, method in dict((info or {}).get("method") or {}).items():
+        record = method.get("replaced_blocks") if isinstance(method, Mapping) else None
+        if str(channel).upper() not in wanted or not record or not record.get("min_objects"):
+            continue
+        found = np.zeros(cy.shape, bool) if found is None else found
+        if not record["cells"]:
+            continue
+        mask = np.zeros(tuple(record["shape"]), bool)
+        mask[tuple(np.array(record["cells"]).T)] = True
+        index = []
+        for at, length, cells in zip((cy, cx), shape, mask.shape):
+            place = ((np.where(known, at, 0) - float(method.get("centre_offset", 8.0)))
+                     / int(method.get("block", FLAT_BLOCK))
+                     if method.get("lookup") == "block_centre"
+                     else np.where(known, at, 0) * (cells - 1) / max(1, int(length) - 1))
+            index.append(np.clip(np.rint(place).astype(int), 0, cells - 1))
+        found |= mask[tuple(index)]
+    if found is None:
+        return None
+    return pd.array(np.where(known, found, None).tolist(), dtype="boolean")
 
 
 def fit_nuclear_flat(median: np.ndarray, count: np.ndarray, offset: float, *,
@@ -2048,7 +2129,8 @@ def run_flat_phases(settings: Mapping[str, object], phases: Sequence[str] = FLAT
         ``ops_flatfield_sigma_px``, ``ops_flatfield_ridge``,
         ``ops_flatfield_floor``, ``ops_flatfield_centre_cells``,
         ``ops_flatfield_map_grid``, ``ops_flatfield_field_px``,
-        ``ops_flatfield_centre_offset``, ``ops_flatfield_lookup``, the hold-out
+        ``ops_flatfield_centre_offset``, ``ops_flatfield_lookup``,
+        ``ops_flatfield_min_objects``, the hold-out
         ``ops_flatfield_holdout_fields``, ``ops_flatfield_holdout_n``,
         ``ops_flatfield_seed``, and for the check
         ``ops_flatfield_holdout_images`` (a folder, or ``{plate: folder}``,
@@ -2090,9 +2172,13 @@ def run_flat_phases(settings: Mapping[str, object], phases: Sequence[str] = FLAT
             base = str(base) if base and os.path.isfile(os.path.join(str(base), "flat_info.json")) else None
             written = write_nuclear_flat(folder, plate or "plate", channel, flat, info, base=base)
             record.update(md5=written["md5"][channel.upper()], corner_mean=info["corner_mean"],
-                          training_nuclei=info["n_training_nuclei"], held_out=len(held))
+                          training_nuclei=info["n_training_nuclei"], held_out=len(held),
+                          replaced_blocks=replaced_summary(info))
             say(f"flat_nuclear {plate}: {info['n_training_nuclei']} nuclei, corner {info['corner_mean']:.3f}, "
-                f"md5 {record['md5']}")
+                f"replaced {info['replaced_blocks']['share_pct']:.2f} % of the field, md5 {record['md5']}")
+            for key in ("reason", "note"):
+                if info["replaced_blocks"].get(key):
+                    say(f"flat_nuclear {plate}: {info['replaced_blocks'][key]}")
         if "flat_validate" in phases:
             maps, _offsets, info = load_flat_maps(folder, [channel])
             sidecar = os.path.join(folder, f"flat_{plate or 'plate'}_{channel}.json")

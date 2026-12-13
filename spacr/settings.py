@@ -2698,7 +2698,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1178
+SETTINGS_SCHEMA_VERSION = 1179
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155, 1178})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2820,6 +2820,7 @@ DEFAULT_CHANGES = {
     1176: {'ops_ph_register_fallback': 'model'},
     1177: {'ops_flatfield_build': 'phases', 'ops_flatfield_lookup': 'block_centre',
            'ops_flatfield_map_grid': 'block_centre'},
+    1179: {'ops_flatfield_min_objects': 0, 'illumination_min_objects': 0},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3597,6 +3598,13 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1179 is item 1179: a block of an object-based flat-field map that
+    rests on too few objects (``ops_flatfield_min_objects`` and
+    ``illumination_min_objects``) takes the value of the nearest
+    well-supported block (:func:`spacr.ops_flatfield.replace_thin_blocks`).
+    Before, the local fit was extrapolated there. Files stamped before keep 0,
+    every block as fitted. Maps read from a folder are used as they are.
 
     Version 1178 is item 1214 (decoy seed): ``ops_decoy_seed`` draws the
     decoys of the barcode decode and of the spacer-prefix decode;
@@ -5488,6 +5496,7 @@ expected_types = {
     "illumination_lookup": str,
     "illumination_map_grid": str,
     "illumination_centre_offset": float,
+    "illumination_min_objects": int,
     "illumination_holdout_n": int,
     "illumination_seed": int,
     "illumination_validate": bool,
@@ -8248,7 +8257,7 @@ categories = {
 
     "Measurements": ["save_measurements", "calculate_correlation", "profile_features", "cytoskeleton_channels", "profile_optional_families", "profile_granularity_subsample", "profile_outside_rule", "nucleus_fragment_merge", "nucleus_fragment_max_gap_px", "nucleus_fragment_min_solidity", "nucleus_fragment_max_dip", "nucleus_fragment_min_contact_px", "nucleus_fragment_max_valley_dip", "nucleus_fragment_max_area_rel", "cellless_nuclei", "cellless_nucleus_max_distance_px", "cellless_grow_min_nucleus_px", "extra_nuclei", "merge_small_nuclei_px", "shared_cell_split", "shared_cell_split_min_nucleus_px", "funk_object_features", "zernike", "channel_names", "measure_gpu_check", "measure_gpu_check_rtol", "cell_cycle_field_centre", "cell_cycle_field_min_cells", "cell_cycle_fit_group", "cell_cycle_mitotic_column", "cell_cycle_s_g2_gate", "spatial_measurements", "spatial_neighbor_radius", "bystander_measurements", "bystander_reach_in_diameters", "homogeneity", "homogeneity_distances", "radial_dist", "distance_gaussian_sigma", "tables", "parasite_table", "compartment", "channel_of_interest", "measurement", "filter_by", "exclude", "cell_min_size", "cytoplasm_min_size", "nucleus_min_size", "pathogen_min_size", "cell_max_size", "nucleus_max_size", "pathogen_max_size", "object_distances", "object_distance_maxima", "object_distance_intensity", "merge_edge_pathogen_cells", "spanning_merge", "cell_size_range", "cell_intensity_range", "nucleus_size_range", "nucleus_intensity_range", "pathogen_size_range", "pathogen_intensity_range", "cells_per_well", "target_intensity_min", "field_qc", "field_qc_mad", "field_qc_min_cells", "field_qc_min_objects", "max_vacuoles_per_cell", "control_color_by", "background_mask_channel", "merged_dir", "min_solidity", "background_filters", "exclude_edge_objects", "confounder_filter", "report", "report_tiles_per_condition", "report_tile_size", "report_tile_seed", "report_tile_channels", "report_max_conditions_per_row", "report_layout", "well_qc", "well_qc_mad", "well_qc_measures", "object_qc", "object_qc_mad", "object_qc_measures", "qc_group", "outlier_points", "outlier_points_method", "representative_crops", "representative_crops_n", "x_axis_style", "condition_factors", "factor_order", "bracket_pairs", "max_area_quantile", "bin_labels", "field_qc_max_pathogens_per_cell", "field_qc_columns", "confounder_covariates", "adjust_covariates", "adjust_log_outcome", "nuclei_limit", "pathogen_limit", "remove_highly_correlated", "remove_highly_correlated_features", "remove_low_variance_features"],
 
-    "Illumination Correction": ["illumination_correction", "illumination_model", "illumination_estimator", "illumination_degree", "illumination_dark", "illumination_per_plate", "illumination_max_fields", "illumination_qc", "illumination_on_missing", "illumination_vendor_profile", "illumination_vendor_channel_map", "illumination_nuclear_channel", "illumination_nuclei", "illumination_dark_per_plate", "illumination_block_px", "illumination_fit", "illumination_sigma_px", "illumination_ridge", "illumination_floor", "illumination_centre_cells", "illumination_lookup", "illumination_map_grid", "illumination_centre_offset", "illumination_holdout_n", "illumination_seed", "illumination_validate"],
+    "Illumination Correction": ["illumination_correction", "illumination_model", "illumination_estimator", "illumination_degree", "illumination_dark", "illumination_per_plate", "illumination_max_fields", "illumination_qc", "illumination_on_missing", "illumination_vendor_profile", "illumination_vendor_channel_map", "illumination_nuclear_channel", "illumination_nuclei", "illumination_dark_per_plate", "illumination_block_px", "illumination_fit", "illumination_sigma_px", "illumination_ridge", "illumination_floor", "illumination_centre_cells", "illumination_lookup", "illumination_map_grid", "illumination_centre_offset", "illumination_min_objects", "illumination_holdout_n", "illumination_seed", "illumination_validate"],
 
     "Object Crops": ["save_png", "crop_mode", "png_size", "png_channel_mapping", "png_dims", "dialate_pngs", "dialate_png_ratios", "use_bounding_box", "normalize_by", "crop_intensity", "save_arrays", "export_vvvv", "mask_image_format", "crop_image_format", "crops_per_shard", "crop_margin_px", "crop_zero_outside"],
 
@@ -9118,7 +9127,7 @@ def get_setting_dependencies():
             f"{settings.get('illumination_model')!r}. The value is kept and saved."),
     )
 
-    for _key in ('illumination_nuclear_channel', 'illumination_nuclei', 'illumination_dark_per_plate', 'illumination_block_px', 'illumination_fit', 'illumination_sigma_px', 'illumination_ridge', 'illumination_floor', 'illumination_centre_cells', 'illumination_lookup', 'illumination_map_grid', 'illumination_centre_offset', 'illumination_holdout_n', 'illumination_seed', 'illumination_validate',):
+    for _key in ('illumination_nuclear_channel', 'illumination_nuclei', 'illumination_dark_per_plate', 'illumination_block_px', 'illumination_fit', 'illumination_sigma_px', 'illumination_ridge', 'illumination_floor', 'illumination_centre_cells', 'illumination_lookup', 'illumination_map_grid', 'illumination_centre_offset', 'illumination_min_objects', 'illumination_holdout_n', 'illumination_seed', 'illumination_validate',):
         setting_dependencies[_key] = rule(
             ('illumination_correction', 'illumination_estimator'),
             lambda settings, context: (
@@ -11122,6 +11131,7 @@ ALPHA_FEATURES = {
                      'ops_flatfield_map_grid',
                      'ops_flatfield_centre_offset',
                      'ops_flatfield_field_px',
+                     'ops_flatfield_min_objects',
                      'ops_flatfield_holdout_fields',
                      'ops_flatfield_holdout_n',
                      'ops_flatfield_seed',
@@ -11140,7 +11150,7 @@ ALPHA_FEATURES = {
         'settings': ('ops_cluster_rows', 'ops_cluster_graph', 'ops_cluster_knn', 'ops_cluster_sweep_resolutions', 'ops_cluster_seeds', 'ops_cluster_target_clusters', 'ops_cluster_shuffles', 'ops_cluster_reference_dir', 'ops_cluster_gene_list', 'ops_cluster_published',),
     },
     933: {
-        'settings': ('illumination_nuclear_channel', 'illumination_nuclei', 'illumination_dark_per_plate', 'illumination_block_px', 'illumination_fit', 'illumination_sigma_px', 'illumination_ridge', 'illumination_floor', 'illumination_centre_cells', 'illumination_lookup', 'illumination_map_grid', 'illumination_centre_offset', 'illumination_holdout_n', 'illumination_seed', 'illumination_validate',),
+        'settings': ('illumination_nuclear_channel', 'illumination_nuclei', 'illumination_dark_per_plate', 'illumination_block_px', 'illumination_fit', 'illumination_sigma_px', 'illumination_ridge', 'illumination_floor', 'illumination_centre_cells', 'illumination_lookup', 'illumination_map_grid', 'illumination_centre_offset', 'illumination_min_objects', 'illumination_holdout_n', 'illumination_seed', 'illumination_validate',),
         'choices': {'illumination_estimator': ('nuclear_median',)},
     },
     936: {

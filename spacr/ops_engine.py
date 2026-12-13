@@ -10395,6 +10395,30 @@ def _ph_flat_planes(folder: str, channels: Sequence[str], shape):
     return _PH_FLAT_CACHE[key]
 
 
+def _ph_flat_flag(table, folder: str, channels: Sequence[str], shape, cy: str, cx: str):
+    """Add ``flatfield_replaced`` to one field's table (item 1179).
+
+    :param table: the field's per-cell table.
+    :param folder: the maps the field is corrected with.
+    :param channels: the channels.
+    :param shape: ``(H, W)`` of the field.
+    :param cy: the nucleus centroid row column.
+    :param cx: the nucleus centroid column column.
+    :returns: the table with True where the nucleus centre lies in a map
+        block that took the value of the nearest well-supported block
+        (:func:`spacr.ops_flatfield.replace_thin_blocks`), in the map of any
+        channel; null without a nucleus. The cell is kept. Maps built
+        without that rule add no column. The name has no compartment prefix,
+        so no profile reads it as a feature.
+    """
+    from .ops_flatfield import in_replaced_block
+
+    with open(os.path.join(folder, "flat_info.json"), encoding="utf-8") as handle:
+        info = json.load(handle)
+    flag = in_replaced_block(info, channels, table[cy], table[cx], shape)
+    return table if flag is None else table.assign(flatfield_replaced=flag)
+
+
 def _ph_segment_flat(settings: Mapping[str, Any], destination: str,
                      channels: Sequence[str]) -> Optional[Dict[str, Any]]:
     """The flat-field maps ``ph_segment`` corrects its inputs with (item 1035).
@@ -10880,7 +10904,10 @@ def _ph_flatfield_objects(plate: str, wells: Sequence[str], phenotype_index,
     (:func:`_ph_object_means`). ``built_from`` in ``flat_info.json`` and in each map record
     gives the recipe, the commit, the wells, the masks and the object table (rows, md5, offset
     and fit). A map with a cell that too few objects reach (:data:`_PH_OWN_MAP_SUPPORT`) is
-    refused: its gain there is not measured.
+    refused: its gain there is not measured. A block that passes but rests on
+    fewer effective objects than ``ops_flatfield_min_objects`` takes the value
+    of the nearest well-supported block
+    (:func:`spacr.ops_flatfield.replace_thin_blocks`, item 1179).
 
     :param plate: the plate name.
     :param wells: the wells run.
@@ -10900,6 +10927,7 @@ def _ph_flatfield_objects(plate: str, wells: Sequence[str], phenotype_index,
         ``ops_flatfield_object_fields``.
     :param sample: how those fields were chosen, kept in ``built_from``.
     :returns: the report, per channel: objects, objects per map cell, corner mean, % at floor,
+        the number and share of replaced blocks (``replaced_blocks``),
         the largest value (``peak``), md5 and offset.
     :raises ValueError: when the maps folder or the masks are missing, a field is unreadable,
         a channel has no offset, or maps the run builds itself rest on too few objects.
@@ -10909,7 +10937,7 @@ def _ph_flatfield_objects(plate: str, wells: Sequence[str], phenotype_index,
     import pandas as pd
 
     from .ops_flatfield import (OBJECT_COMPARTMENTS, _nuclear_options, build_nuclear_flat,
-                                complete_pending_flats, flat_peak)
+                                complete_pending_flats, flat_peak, replaced_summary)
     from .ports import run_db_path
     from .qt.i18n import tr
     from .resource_log import _parallel_process_executor as ProcessPoolExecutor
@@ -11022,8 +11050,17 @@ def _ph_flatfield_objects(plate: str, wells: Sequence[str], phenotype_index,
             "fit": fits[channel], "objects": int(info["n_training_nuclei"]), "held_out_fields": len(held),
             "held_out_objects": int(info["n_heldout_nuclei"]),
             "objects_per_cell": info["nuclei_per_cell"], "corner_mean": info["corner_mean"],
-            "at_floor_pct": info["at_floor_pct"], "peak": peak, "offset": offset,
+            "at_floor_pct": info["at_floor_pct"], "replaced_blocks": replaced_summary(info),
+            "peak": peak, "offset": offset,
             "offset_source": source}
+        if info["replaced_blocks"]["count"]:
+            _say(tr("{plate} {channel} map: {count} blocks ({share:.2f} % of the field) rest on too few "
+                    "objects and take the value of the nearest well-supported block", plate=plate,
+                    channel=channel, count=info["replaced_blocks"]["count"],
+                    share=info["replaced_blocks"]["share_pct"]))
+        for key in ("reason", "note"):
+            if info["replaced_blocks"].get(key):
+                _say(f"{plate} {channel}: {info['replaced_blocks'][key]}")
         if peak["flagged"]:
             _say(tr("warning: the {plate} {channel} flat-field map reaches {ratio:.2f} of its "
                     "centre at map cell {cell}; the map is used as fitted", plate=plate,
@@ -11053,6 +11090,9 @@ def _ph_mask_field(task: Mapping[str, Any]) -> Dict[str, Any]:
         inverse = _ph_flat_planes(task["flat_folder"], task["channels"],
                                   cells.shape)[2]
     table = mask_pass(nuclei, cells, inverse)
+    if task.get("flat_folder") and len(table):
+        table = _ph_flat_flag(table, task["flat_folder"], task["channels"], cells.shape,
+                              "nucleus_cy", "nucleus_cx")
     table.insert(0, "site", int(task["site"]))
     table.to_parquet(task["part_path"] + ".part", index=False)
     os.replace(task["part_path"] + ".part", task["part_path"])
@@ -11300,6 +11340,9 @@ def _ph_measure_table(task: Mapping[str, Any]):
     if task.get("coverage"):
         table = _ph_coverage_columns(table, cells, _ph_field_coverage(
             task.get("secondary"), task["channels"], stack.shape[:2]))
+    if task.get("flat_folder"):
+        table = _ph_flat_flag(table, task["flat_folder"], task["channels"], stack.shape[:2],
+                              "nucleus_centroid_y", "nucleus_centroid_x")
     table.insert(0, "site", int(task["site"]))
     return table, unreadable, tuple(int(v) for v in stack.shape[:2])
 
@@ -18082,20 +18125,27 @@ def _ph_table_frames(plate: str, well: str, cells, links, genotype,
     for compartment in _PH_TABLE_COMPARTMENTS:
         names = [c for c in kept.columns if _ph_compartment_column(c, compartment)]
         features[compartment] = kept[names].reset_index(drop=True)
-    if "n_nuclei" in features["cell"]:
-        features["cell"]["n_nuclei"] = features["cell"]["n_nuclei"].astype("Int32")
+    for name, dtype in _PH_CELL_FACTS.items():
+        if name in features["cell"]:
+            features["cell"][name] = features["cell"][name].astype(dtype)
     return keys, features
+
+
+#: Per-copy columns of the cell store table that carry no compartment prefix
+#: because they are facts of the cell and not features, with their type: how
+#: many nuclei it holds (item 1214) and whether its centre lies in a replaced
+#: flat-field block (item 1179).
+_PH_CELL_FACTS = {"n_nuclei": "Int32", "flatfield_replaced": "boolean"}
 
 
 def _ph_compartment_column(name: Any, compartment: str) -> bool:
     """Whether a per-copy column belongs to a compartment's store table.
 
     The columns with the compartment's prefix, and for ``cell`` also
-    ``n_nuclei`` (item 1214), which carries no prefix because it is a count
-    of the cell's nuclei and not a feature.
+    :data:`_PH_CELL_FACTS`.
     """
     name = str(name)
-    if compartment == "cell" and name == "n_nuclei":
+    if compartment == "cell" and name in _PH_CELL_FACTS:
         return True
     return name.startswith(compartment + "_") and not (
         compartment == "cell" and name.startswith("cell_id"))

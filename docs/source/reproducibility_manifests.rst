@@ -339,6 +339,16 @@ default after a higher-numbered item takes the next free number:
   phenotype file whose band-passed NCC fails is estimated on edge planes.
   Files stamped before 1175 keep ``['bandpass']``.
 
+- 1179 (item 1179): a block of an object-based flat-field map that rests on
+  too few objects takes the value of the nearest well-supported block
+  (``ops_flatfield_min_objects`` and ``illumination_min_objects``, 600). The
+  record of the map lists the blocks (``replaced_blocks``). A cell whose
+  nucleus centre lies in one is kept, and ``flatfield_replaced`` is true in
+  ``ops_phenotype_cells`` and in the ``cell`` table of the store, or in
+  ``ops_maskpass`` with ``ops_flatfield`` ``'analytic'``. Files stamped
+  before 1179 keep 0, every block as fitted. Maps read from a folder are not
+  changed.
+
 - 1177 (item 1216): a run without ``ops_flatfield_maps`` builds its own
   flat-field maps (``ops_flatfield_build`` ``'auto'``) from every
   field of every well before it segments;

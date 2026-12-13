@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from typing import Dict, List, Tuple
 
+from .ops_flatfield import FLAT_MIN_OBJECTS
+
 #: The default of every setting :func:`spacr.ops_engine.run_ops` reads, and
 #: of nothing else. A key the engine does not read has no place in its panel:
 #: it would be a control that changes nothing.
@@ -177,6 +179,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_flatfield_map_grid": None,
     "ops_flatfield_centre_offset": 8.0,
     "ops_flatfield_field_px": None,
+    "ops_flatfield_min_objects": FLAT_MIN_OBJECTS,
     "ops_flatfield_holdout_fields": None,
     "ops_flatfield_holdout_n": 24,
     "ops_flatfield_seed": 0,
@@ -944,6 +947,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_flatfield_map_grid": (str, type(None)),
     "ops_flatfield_centre_offset": float,
     "ops_flatfield_field_px": (int, type(None)),
+    "ops_flatfield_min_objects": int,
     "ops_flatfield_holdout_fields": (str, list, dict, type(None)),
     "ops_flatfield_holdout_n": int,
     "ops_flatfield_seed": int,
@@ -1796,7 +1800,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_flatfield_ridge", "ops_flatfield_floor",
         "ops_flatfield_centre_cells", "ops_flatfield_lookup",
         "ops_flatfield_map_grid", "ops_flatfield_centre_offset",
-        "ops_flatfield_field_px",
+        "ops_flatfield_field_px", "ops_flatfield_min_objects",
     ],
     "Flat-field validation": [
         "ops_flatfield_holdout_fields", "ops_flatfield_holdout_n",
@@ -3028,6 +3032,17 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "the image size for maps a run builds itself, else the largest "
         "nucleus centroid rounded up to whole blocks. Default "
         "None. Alpha.",
+    "ops_flatfield_min_objects":
+        "(int) - The objects a block of a map must rest on. A block with "
+        "fewer takes the value of the nearest well-supported block instead of "
+        "an extrapolated one, as in the corner of a field where few cells "
+        "are found. Objects on one side of the block only count for less. The "
+        "default is at least the count that gave +-5 % in every channel "
+        "measured on two plates. A map from few "
+        "fields needs less: a quarter of what the block would have in an "
+        "evenly filled field. The map record lists the replaced blocks, and "
+        "cells centred in one have flatfield_replaced set. 0 keeps every "
+        f"block as fitted. Default {FLAT_MIN_OBJECTS}. Alpha.",
     "ops_flatfield_holdout_fields":
         "(str, list, dict or None) - Fields left out of the map and used to "
         "check it, as well:site, or {plate: list}. Empty draws "

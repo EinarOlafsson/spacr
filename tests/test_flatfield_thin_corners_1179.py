@@ -5,6 +5,7 @@ few, or only stray bright objects.
 """
 import importlib.util
 import json
+import os
 import pathlib
 
 import numpy as np
@@ -173,3 +174,104 @@ def test_the_written_record_lists_the_replaced_blocks(tmp_path):
     maps, _offsets, loaded = F.load_flat_maps(folder, ["DAPI"])
     assert maps["DAPI"].tobytes() == flat.tobytes()
     assert loaded["method"]["DAPI"]["replaced_blocks"]["count"] == len(cells)
+
+
+def test_a_sparse_map_says_so_in_plain_words():
+    _flat, info = F.build_nuclear_flat(objects(per_block=4, kind="few"), **OPTIONS)
+    record = info["replaced_blocks"]
+    assert "sparse" in record["note"] and "can be less certain" in record["note"]
+    assert "in every channel measured" in record["basis"] and str(F.FLAT_MIN_OBJECTS) in record["basis"]
+    assert f"{record['needed']:.0f} effective objects" in record["note"]
+    assert f"rests on {record['least_kept']:.0f}" in record["note"]
+    assert record["kept_below_min_pct"] > 90
+    summary = F.replaced_summary(info)
+    assert summary["note"] == record["note"] and "cells" not in summary
+    _flat, dense = F.build_nuclear_flat(objects(per_block=130, kind="few"), **OPTIONS)
+    assert "note" not in dense["replaced_blocks"] and "reason" not in dense["replaced_blocks"]
+
+
+def test_a_map_without_one_supported_block_is_left_as_fitted_with_the_reason(monkeypatch):
+    flat = np.linspace(0.2, 1, CELLS ** 2, dtype=np.float32).reshape(CELLS, CELLS)
+    same, record = F.replace_thin_blocks(flat, np.zeros((CELLS, CELLS)))
+    assert same.tobytes() == flat.tobytes() and record["count"] == 0 and record["rule"] == "off"
+    assert record["reason"] == "left as fitted: the median block holds no object"
+    monkeypatch.setattr(F, "FLAT_EVEN_SHARE", 2.0)
+    same, record = F.replace_thin_blocks(flat, np.ones((CELLS, CELLS)))
+    assert same.tobytes() == flat.tobytes() and record["count"] == 0 and record["cells"] == []
+    assert record["reason"] == "left as fitted: no block rests on enough objects"
+
+
+def test_the_limit_is_written_in_one_place():
+    from spacr.illumination import illumination_settings
+    from spacr.ops_settings import OPS_DEFAULTS, OPS_TOOLTIPS
+
+    assert F.FLAT_MIN_OBJECTS == 600 == OPS_DEFAULTS["ops_flatfield_min_objects"]
+    assert illumination_settings({})["illumination_min_objects"] == 600
+    assert "Default 600." in OPS_TOOLTIPS["ops_flatfield_min_objects"]
+
+
+def test_old_settings_files_keep_the_old_fit():
+    from spacr.illumination import _nuclear_settings_options, illumination_settings
+    from spacr.ops_settings import OPS_TOOLTIPS, ops_defaults
+    from spacr.settings import DEFAULT_CHANGES, SETTINGS_SCHEMA_VERSION, _fold_older_defaults
+
+    row = next(v for v, keys in DEFAULT_CHANGES.items() if "ops_flatfield_min_objects" in keys)
+    assert SETTINGS_SCHEMA_VERSION >= row
+    old, new = {"plate": "P"}, {"plate": "P"}
+    _fold_older_defaults(old, row - 1)
+    _fold_older_defaults(new, row)
+    assert old["ops_flatfield_min_objects"] == old["illumination_min_objects"] == 0
+    assert "ops_flatfield_min_objects" not in new
+    assert F._nuclear_options(ops_defaults({**old}))["min_objects"] == 0
+    assert F._nuclear_options(ops_defaults({}))["min_objects"] == F.FLAT_MIN_OBJECTS
+    assert _nuclear_settings_options({"illumination_min_objects": 0})["min_objects"] == 0
+    assert illumination_settings({})["illumination_min_objects"] == F.FLAT_MIN_OBJECTS
+    assert len(OPS_TOOLTIPS["ops_flatfield_min_objects"]) <= 600
+    with pytest.raises(ValueError, match="cannot be negative"):
+        F._nuclear_options({"ops_flatfield_min_objects": -1})
+
+
+@pytest.mark.parametrize("lookup", ["zoom_endpoints", "block_centre"])
+def test_cells_centred_in_a_replaced_block_are_flagged_and_kept(tmp_path, lookup):
+    from spacr.ops_engine import _ph_compartment_column, _ph_feature_columns, _ph_flat_flag
+
+    grid = "lookup" if lookup == "zoom_endpoints" else "block_centre"
+    flat, info = F.build_nuclear_flat(objects(), **{**OPTIONS, "map_grid": grid, "lookup": lookup})
+    folder = str(tmp_path / "maps")
+    F.write_nuclear_flat(folder, "p", "DAPI", flat, info)
+    at = np.arange(CELLS) * ((PX - 1) / (CELLS - 1) if lookup == "zoom_endpoints" else BLOCK)
+    at = at + (0 if lookup == "zoom_endpoints" else 8)
+    cy, cx = (v.ravel() for v in np.meshgrid(at, at, indexing="ij"))
+    table = pd.DataFrame({"label": np.arange(len(cy) + 1), "y": np.r_[cy, np.nan], "x": np.r_[cx, np.nan]})
+    out = _ph_flat_flag(table, folder, ["DAPI", "GFP"], (PX, PX), "y", "x")
+    assert len(out) == len(table) and str(out["flatfield_replaced"].dtype) == "boolean"
+    assert out["flatfield_replaced"].isna().tolist() == [False] * len(cy) + [True]
+    flagged = out["flatfield_replaced"][:-1].to_numpy(bool).reshape(CELLS, CELLS)
+    assert (flagged == replaced_mask(info)).all() and flagged.any()
+    assert "flatfield_replaced" not in _ph_feature_columns(["flatfield_replaced"])
+    assert _ph_compartment_column("flatfield_replaced", "cell")
+    assert not _ph_compartment_column("flatfield_replaced", "nucleus")
+    plain, old = F.build_nuclear_flat(objects(), min_objects=0, **OPTIONS)
+    F.write_nuclear_flat(str(tmp_path / "old"), "p", "DAPI", plain, old)
+    assert list(_ph_flat_flag(table, str(tmp_path / "old"), ["DAPI"], (PX, PX), "y", "x")) == list(table)
+
+
+def test_the_flag_reaches_the_cell_table_of_the_store(tmp_path, monkeypatch):
+    from spacr import ops_engine, store
+    from spacr.store_columns import declared_type, root_type
+    from tests import test_seam_rescue_1139b as seam
+
+    assert declared_type("cell", "flatfield_replaced") == "bool"
+    assert root_type("ops_phenotype_cells", "flatfield_replaced") == "bool"
+    assert root_type("ops_maskpass", "flatfield_replaced") == "bool"
+    db, _report = seam._run(tmp_path, seam.NORMAL, raw=False, monkeypatch=monkeypatch)
+    path = ops_engine._ph_cells_path(str(tmp_path), "A1")
+    cells = pd.read_parquet(path)
+    cells["flatfield_replaced"] = (cells["site"] == cells["site"].min()).astype("boolean")
+    cells.to_parquet(path)
+    ops_engine._ph_tables(db, seam.PLATE, ["A1"], seam._settings(), str(tmp_path))
+    with store.open(os.path.join(str(tmp_path), "measurements")) as opened:
+        held = opened.query(table="cell")
+        assert "flatfield_replaced" not in opened.query(table="nucleus").columns
+    flagged = held["flatfield_replaced"].astype(bool)
+    assert len(held) == 3 and (flagged == (held["field"] == cells["site"].min())).all() and flagged.any()

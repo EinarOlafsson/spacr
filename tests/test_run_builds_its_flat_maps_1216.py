@@ -224,6 +224,23 @@ def test_a_run_of_one_well_builds_the_maps_from_every_well(one_well):
     assert json.loads((run / f"ops_flatfield_objects_{PLATE}.json").read_text())["build"] == held
 
 
+def test_the_report_gives_the_replaced_share_and_the_cells_carry_the_flag(one_well):
+    """Item 1179: share and note per channel; the flag of every measured cell follows the map record."""
+    run, _out, _fed = one_well
+    _maps_held, info = _maps(run / "flatfield")
+    report = json.loads((run / f"ops_flatfield_objects_{PLATE}.json").read_text())["channels"]
+    for channel in CHANNELS:
+        record = info["method"][channel]["replaced_blocks"]
+        assert record["min_objects"] == ops_flatfield.FLAT_MIN_OBJECTS
+        assert report[channel]["replaced_blocks"] == ops_flatfield.replaced_summary({"replaced_blocks": record})
+        assert len(record["cells"]) == record["count"]
+        assert ("sparse" in record.get("note", "")) == (record["needed"] < record["min_objects"])
+    cells = _measured(run, "B2")
+    expected = ops_flatfield.in_replaced_block(info, CHANNELS, cells["nucleus_centroid_y"],
+                                               cells["nucleus_centroid_x"], (SIZE, SIZE))
+    assert cells["flatfield_replaced"].astype("boolean").tolist() == expected.tolist()
+
+
 def _md5(path):
     import hashlib
 
