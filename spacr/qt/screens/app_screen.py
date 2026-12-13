@@ -13572,20 +13572,10 @@ class AppScreen(QWidget):
             own = set(loaded)
             file_keys = {key: loaded[key] for key in loaded}
             loaded = self._in_its_own_era(loaded)
-            from ...settings import (EXPLICIT_KEYS_KEY, RECORD_ONLY_PREFIXES,
-                                     RESOLVED_PARAMETERS_KEY,
-                                     explicit_setting_keys)
+            from ...settings import (RESOLVED_PARAMETERS_KEY, _keys_with_a_value,
+                                     record_explicit_keys)
 
-            record = loaded.pop(EXPLICIT_KEYS_KEY, None)
-            if record is not None and explicit_setting_keys(
-                    {EXPLICIT_KEYS_KEY: record}) is not None:
-                record = explicit_setting_keys({EXPLICIT_KEYS_KEY: record})
-            elif record is None:
-                record = [key for key in file_keys
-                          if not str(key).startswith(RECORD_ONLY_PREFIXES)
-                          and key != "spacr_settings_version"]
-            self._settings_model.note_loaded_record(record)
-
+            record_explicit_keys(loaded, _keys_with_a_value(file_keys))
             loaded.setdefault(RESOLVED_PARAMETERS_KEY, None)
             filled_keys = set(loaded) - own
             filled = len(filled_keys)
@@ -13608,7 +13598,7 @@ class AppScreen(QWidget):
                     "this module, then import it again.",
                     error=str(e)))
 
-    def _in_its_own_era(self, loaded: dict) -> dict:
+    def _in_its_own_era(self, loaded: dict, replay: Optional[bool] = None) -> dict:
         """An imported file with the defaults of the version that wrote it.
 
         The file's ``spacr_settings_version`` stamp is removed; then each of
@@ -13619,11 +13609,14 @@ class AppScreen(QWidget):
         run differently from the run that saved them.
 
         :param loaded: the settings read from the file, edited in place.
+        :param replay: True to read an older stamp without asking, for a run
+            that is opened again; None refuses it unless the file sets
+            ``ops_replay_old_settings``.
         :returns: the same mapping.
         """
         from ...settings import _fold_older_defaults, _settings_file_version, check_settings_stamp
 
-        check_settings_stamp(loaded)
+        check_settings_stamp(loaded, replay)
         version = _settings_file_version(loaded)
         model = getattr(self, "_settings_model", None)
         try:
@@ -14061,7 +14054,8 @@ class AppScreen(QWidget):
         except Exception:                                       # noqa: BLE001
             LOG.debug("could not collect the settings state", exc_info=True)
             return {"app_key": str(self.app_key), "settings": {}}
-        return {"app_key": str(self.app_key), "settings": values}
+        return {"app_key": str(self.app_key),
+                "settings": self._settings_model.with_explicit_record(values)}
 
     def apply_workspace_state(self, state) -> bool:
         """Put a screen's settings back. Returns whether any key applied.
@@ -14098,9 +14092,24 @@ class AppScreen(QWidget):
         current app does not have -- the same dict can safely be applied across
         several apps. Returns the count of keys actually applied.
 
+        THE RECORD OF WHAT THE USER SET IS LOADED HERE, for every route: a
+        dropped or imported file, a recent run, a restored session, a job.
+        The record the mapping carries replaces the form's; without one its
+        keys count as set (:meth:`SettingsWidgets._note_applied_values`). A
+        mapping with a settings version is read as that version ran it.
+
         :param settings: setting key to value mapping; legacy key names are
             translated first, and it is merged over the current values.
         """
+        from ...settings import (EXPLICIT_KEYS_KEY, PRESET_VERSION_KEY,
+                                 SETTINGS_VERSION_KEY)
+
+        if settings.get(SETTINGS_VERSION_KEY) is not None:
+            settings = self._in_its_own_era(dict(settings), replay=True)
+        carried = {key: settings[key] for key in (EXPLICIT_KEYS_KEY, PRESET_VERSION_KEY)
+                   if settings.get(key) is not None}
+        if carried:
+            settings = {key: value for key, value in settings.items() if key not in carried}
         if "model_metadata" in settings:
             from copy import deepcopy
             from ...cli import _under_todays_names
@@ -14149,7 +14158,7 @@ class AppScreen(QWidget):
                         if fresh is not None and fresh is not self:
                             fresh._built_for_this_bulk_apply = True
                             try:
-                                return fresh.apply_settings_dict(settings)
+                                return fresh.apply_settings_dict({**settings, **carried})
                             finally:
                                 fresh._built_for_this_bulk_apply = False
                                 self._landed_setting_keys = getattr(
@@ -14167,6 +14176,11 @@ class AppScreen(QWidget):
         finally:
             if model is not None:
                 model._applying_settings = False
+                if EXPLICIT_KEYS_KEY in carried:
+                    model.note_loaded_record(carried[EXPLICIT_KEYS_KEY],
+                                             carried.get(PRESET_VERSION_KEY))
+                elif hasattr(model, "_note_applied_values"):
+                    model._note_applied_values(settings)
         from .. import screens as _screens_package
 
         _screens_package._breathe_while_a_window_opens()

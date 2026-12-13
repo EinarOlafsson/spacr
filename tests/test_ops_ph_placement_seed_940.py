@@ -141,6 +141,7 @@ def _settings(root: Path, dst: Path):
     # The shipped file is stamped 931 and its references were pinned against
     # that era, so replay it explicitly rather than restamping it.
     settings["ops_replay_old_settings"] = True
+    settings["ops_replay_cellpose_weights"] = "cpsam_v1"
     return settings
 
 

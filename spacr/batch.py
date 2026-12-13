@@ -101,6 +101,7 @@ from .cli import (
     INTERACTIVE_ONLY,
     SettingsError,
     _in_its_own_era,
+    _record_overrides,
     apply_overrides,
     load_settings_file,
     module_defaults,
@@ -830,6 +831,7 @@ def resolve_job_settings(job: Job) -> Dict[str, Any]:
         resolved.update(_in_its_own_era(load_settings_file(job.settings),
                                         resolved))
     apply_overrides(resolved, job.override_args, module)
+    _record_overrides(resolved, job.override_args)
     return resolved
 
 
@@ -2565,6 +2567,12 @@ def _save_job_settings(job, values: Mapping[str, Any]) -> bool:
     if not path:
         return False
     stored = load_settings_file(path)
+    module = resolve_module(job.module)
+    if module is not None:
+        from .settings import _reads_a_preset, _with_edit_record
+
+        if _reads_a_preset(module_defaults(module)):
+            values = _with_edit_record(stored, values)
     changed = {k: v for k, v in values.items() if stored.get(k, object()) != v}
     if not changed:
         return False

@@ -26450,6 +26450,26 @@ def _revote_reference(destination: str, well: str, cycle_files) -> int:
     return int(reference) if reference is not None else sorted(cycle_files)[0]
 
 
+def _warn_preset_conflicts(settings: Mapping[str, Any]) -> None:
+    """Name in the log every value the user set that a preset of the run gives differently.
+
+    An unknown preset is skipped; the phase that reads it refuses it.
+
+    :param settings: the run's settings before its presets are filled in.
+    """
+    from .ops_decode import _decode_preset
+    from .ops_tvn import _profile_preset
+    from .settings import _warn_about_preset_conflicts
+
+    for selector in ("ops_decode_preset", "ops_profile_recipe"):
+        try:
+            name, preset = (_decode_preset(settings.get(selector), settings)
+                            if selector == "ops_decode_preset" else _profile_preset(settings))
+        except ValueError:
+            continue
+        _warn_about_preset_conflicts(settings, preset, OPS_DEFAULTS, name, selector)
+
+
 @_in_pipeline_figures
 @_run_with_raw_exclusions()
 def run_ops(settings: Mapping[str, Any], *,
@@ -26575,10 +26595,14 @@ def run_ops(settings: Mapping[str, Any], *,
         unknown phase or well is asked for, or a phase's input is missing.
     """
     from . import ops_settings  # noqa: F401
-    from .settings import _fold_renamed_settings, check_settings_stamp
+    from .settings import (_fold_renamed_settings, _keys_with_a_value,
+                           _replay_stamped_settings, check_settings_stamp,
+                           record_explicit_keys)
 
     check_settings_stamp(settings or {})
-    settings = ops_defaults(_fold_renamed_settings(dict(settings or {})))
+    given = _fold_renamed_settings(dict(settings or {}))
+    _replay_stamped_settings(given, known=OPS_DEFAULTS)
+    settings = ops_defaults(record_explicit_keys(given, _keys_with_a_value(given)))
     settings = _resolve_replay_weights(settings)
     if _asks_rebuild(settings, phases) and not _FULL_REOWN.get():
         token = _FULL_REOWN.set(True)
@@ -26587,6 +26611,8 @@ def run_ops(settings: Mapping[str, Any], *,
         finally:
             _FULL_REOWN.reset(token)
     phases = _run_phases(settings, phases)
+    if not _OPS_ADMITTED.get() and _REFILL_SITES.get() is None:
+        _warn_preset_conflicts(settings)
     if settings.get("ops_gpu_admission") and not _OPS_ADMITTED.get():
         return _ops_admitted_run(settings, wells=wells, phases=phases,
                                  library=library)
@@ -27372,11 +27398,10 @@ def _dataset_thresholds(db: str, plate: str, wells: Sequence[str], index: Mappin
     summary = {key: result[key] for key in ("adopted", "reason", "thresholds")}
     summary["path"] = result["paths"]["json"]
     manual = {**settings, "ops_decode_threshold_mode": "manual", **used}
-    from .settings import EXPLICIT_KEYS_KEY, explicit_setting_keys
+    from .settings import _explicit_record, _add_explicit_keys
 
-    explicit = explicit_setting_keys(settings)
-    if explicit is not None:
-        manual[EXPLICIT_KEYS_KEY] = sorted(explicit | set(used))
+    if _explicit_record(settings)[1] is not None:
+        _add_explicit_keys(manual, used)
     for well in sorted(caches):
         report = out["wells"][well]
         if result["adopted"]:

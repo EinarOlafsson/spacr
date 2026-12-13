@@ -11697,7 +11697,9 @@ class SettingsWidgets:
         #: Keys the user edited by hand, even back to the default, and the
         #: record a loaded file brought; programmatic writes add neither.
         self._touched: set = set()
-        self._loaded_record: Any = None
+        self._loaded_record: frozenset = frozenset()
+        self._loaded_legacy = False
+        self._loaded_version: Any = None
         self._programmatic_depth = 0
         self._hidden_by_the_run: set = set()
         self._guarded_rows: Dict[int, str] = {}
@@ -13272,33 +13274,67 @@ class SettingsWidgets:
         """
         return sorted(self._touched)
 
-    def note_loaded_record(self, record: Any) -> None:
+    def note_loaded_record(self, record: Any, version: Any = None) -> None:
         """Keep the explicit-key record of a settings file that was loaded last.
 
         :param record: the file's ``_meta_explicit_keys`` value, or the keys
             the file sets when it carries none. Replaces earlier touches,
             because the loaded values replace what was edited.
+        :param version: the file's ``_meta_preset_version`` when it replays an
+            older settings version, else None.
         """
-        from ...settings import LEGACY_EXPLICIT
+        from ...settings import EXPLICIT_KEYS_KEY, _explicit_record
 
+        if not isinstance(record, str):
+            record = list(record or ())
+        legacy, keys = _explicit_record({EXPLICIT_KEYS_KEY: record})
         self._touched = set()
-        if record == LEGACY_EXPLICIT:
-            self._loaded_record = LEGACY_EXPLICIT
-        else:
-            self._loaded_record = set(str(key) for key in (record or ()))
+        self._loaded_record = frozenset(keys or ())
+        self._loaded_legacy = legacy
+        self._loaded_version = None if version in (None, "") else version
+
+    def _note_applied_values(self, settings: Dict[str, Any]) -> None:
+        """Record the keys of values applied without a record of their own.
+
+        A settings pack or an accepted proposal sets its keys. A copy of the
+        whole form (a draft saved before the record was kept) does not say
+        which keys were set, so only the values that differ from the default
+        count.
+
+        :param settings: the values applied, under today's names.
+        """
+        from ...settings import _keys_with_a_value
+        from ..settings_diff import _values_equal
+
+        keys = _keys_with_a_value(settings)
+        defaults = self._defaults
+        if 2 * sum(key in defaults for key in keys) > len(defaults):
+            keys = [key for key in keys
+                    if key in defaults and not _values_equal(settings[key], defaults[key])]
+        self._loaded_record = frozenset(self._loaded_record) | set(map(str, keys))
+
+    def _carry_record_from(self, other: "SettingsWidgets") -> None:
+        """Take over the record of the form this one replaces.
+
+        :param other: the settings of the screen being rebuilt.
+        """
+        self._touched = set(other._touched)
+        self._loaded_record = other._loaded_record
+        self._loaded_legacy = other._loaded_legacy
+        self._loaded_version = other._loaded_version
 
     def explicit_record(self) -> Any:
         """The value of ``_meta_explicit_keys`` for a run or an export.
 
-        :returns: the replay marker when the loaded file predates the record,
-            else the sorted keys the user touched plus those the loaded file
-            recorded.
+        :returns: the sorted keys the user touched plus those the loaded file
+            recorded; for a file that predates the record the replay marker,
+            followed by the keys touched since it was loaded.
         """
-        from ...settings import LEGACY_EXPLICIT
+        from ...settings import EXPLICIT_KEYS_KEY, LEGACY_EXPLICIT, _add_explicit_keys
 
-        if self._loaded_record == LEGACY_EXPLICIT:
-            return LEGACY_EXPLICIT
-        return sorted(self._touched | set(self._loaded_record or ()))
+        base = {EXPLICIT_KEYS_KEY: LEGACY_EXPLICIT if self._loaded_legacy else []}
+        return _add_explicit_keys(
+            base, self._touched | self._loaded_record)[EXPLICIT_KEYS_KEY]
 
     def with_explicit_record(self, settings: Dict[str, Any]) -> Dict[str, Any]:
         """Carry the touch record in ``settings`` when a preset could read it.
@@ -13306,10 +13342,12 @@ class SettingsWidgets:
         :param settings: collected settings, edited in place.
         :returns: ``settings``.
         """
-        from ...settings import EXPLICIT_KEYS_KEY, _reads_a_preset
+        from ...settings import EXPLICIT_KEYS_KEY, PRESET_VERSION_KEY, _reads_a_preset
 
         if _reads_a_preset(settings):
             settings[EXPLICIT_KEYS_KEY] = self.explicit_record()
+            if self._loaded_version is not None:
+                settings[PRESET_VERSION_KEY] = self._loaded_version
         return settings
 
     def reset_to_defaults(self) -> int:
@@ -13323,7 +13361,9 @@ class SettingsWidgets:
                     key, self._defaults[key]):
                 written += 1
         self._touched = set()
-        self._loaded_record = None
+        self._loaded_record = frozenset()
+        self._loaded_legacy = False
+        self._loaded_version = None
         return written
 
     def _write_value_for_key(self, key: str, value: Any) -> bool:

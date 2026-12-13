@@ -76,10 +76,12 @@ def test_the_in_situ_preset_leaves_an_explicit_default_alone():
 
 
 def test_a_mapping_still_carrying_an_old_stamp_replays_the_old_resolution():
-    given = {SETTINGS_VERSION_KEY: 931, "ops_decode_preset": "rule_a_s2",
-             "ops_pixel_quality": 0.2}
-    resolved = ops_decode.resolve_settings(ops_defaults(given))
-    assert resolved["ops_pixel_quality"] == 0.1
+    """0.2 was the default in 984, so it took the preset; in 931 the default was 0.1, so 0.2 was kept."""
+    for stamp, value in ((984, 0.1), (931, 0.2)):
+        given = {SETTINGS_VERSION_KEY: stamp, "ops_decode_preset": "rule_a_s2",
+                 "ops_pixel_quality": 0.2}
+        resolved = ops_decode.resolve_settings(ops_defaults(given))
+        assert resolved["ops_pixel_quality"] == value
 
 
 import pytest

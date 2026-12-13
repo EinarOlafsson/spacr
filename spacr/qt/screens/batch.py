@@ -1186,7 +1186,7 @@ class _JobEditor:
             if key:
                 values = {key: model._valid_committed_value(key)}
             else:
-                values = dict(model.collect())
+                values = model.with_explicit_record(dict(model.collect()))
         except (TypeError, ValueError, RuntimeError):
             return False
         try:

@@ -207,21 +207,32 @@ def resolve_settings(settings: Mapping[str, Any],
     if (any(str(key).startswith("ops_") for key in out)
             and _number(out, "ops_read_neighbour_discount") != 1.0):
         out["_meta_neighbour_discount"] = _neighbour_discount_context(settings)
-    name = str(out.get("ops_decode_preset") or "none").strip().lower()
-    if name not in ("", "none") and name not in DECODE_PRESETS:
-        raise ValueError(f"ops_decode_preset must be one of "
-                         f"{['none'] + sorted(DECODE_PRESETS)}; got {name!r}")
+    name, preset = _decode_preset(out.get("ops_decode_preset"), out)
+    if not preset:
+        return out
     if defaults is None:
         from .ops_settings import OPS_DEFAULTS as defaults
     from .settings import fill_preset
 
-    if name in ("", "none"):
-        if not any(str(key).startswith("ops_") for key in out):
-            return out
-        preset = NO_RULES
-    else:
-        preset = DECODE_PRESETS[name]
-    return fill_preset(out, preset, {**_DEFAULTS, **dict(defaults)})
+    return fill_preset(out, preset, {**_DEFAULTS, **dict(defaults)}, name)
+
+
+def _decode_preset(value: Any, settings: Mapping[str, Any]) -> Tuple[str, Dict[str, Any]]:
+    """The preset ``ops_decode_preset`` names.
+
+    :param value: the value of ``ops_decode_preset``.
+    :param settings: the settings.
+    :returns: ``(name, values)``: ``'none'`` with :data:`NO_RULES` when it
+        names none, without values when the mapping holds no OPS key.
+    :raises ValueError: for an unknown preset.
+    """
+    name = str(value or "").strip().lower() or "none"
+    if name != "none" and name not in DECODE_PRESETS:
+        raise ValueError(f"ops_decode_preset must be one of "
+                         f"{['none'] + sorted(DECODE_PRESETS)}; got {name!r}")
+    if name == "none":
+        return name, (NO_RULES if any(str(key).startswith("ops_") for key in settings) else {})
+    return name, DECODE_PRESETS[name]
 
 
 def _number(settings: Mapping[str, Any], key: str, cast=float):
@@ -4691,11 +4702,10 @@ def _replay_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
     :returns: the settings after :func:`resolve_settings`.
     """
     from .ops_settings import OPS_DEFAULTS, ops_defaults
-    from .settings import SETTINGS_VERSION_KEY, _fold_older_defaults, _settings_file_version
+    from .settings import _replay_stamped_settings
 
     given = dict(settings)
-    if SETTINGS_VERSION_KEY in given:
-        _fold_older_defaults(given, _settings_file_version(given), known=set(OPS_DEFAULTS))
+    _replay_stamped_settings(given, known=set(OPS_DEFAULTS))
     return resolve_settings(ops_defaults(given))
 
 

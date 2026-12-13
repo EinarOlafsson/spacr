@@ -1006,6 +1006,9 @@ def _apply_settings_csv(path: Path, screen,
         try:
             loaded = scan.get("settings")
             if isinstance(loaded, dict):
+                from ..settings import check_settings_stamp
+
+                check_settings_stamp(loaded)
                 n = screen.apply_settings_dict(loaded)
                 if hasattr(screen, "_console"):
                     screen._console.append_stdout(

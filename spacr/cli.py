@@ -1848,17 +1848,26 @@ def resolve_settings(module: Module, settings_path: Optional[str],
         _report_unknown_keys(from_file, module.validate_key, bool(strict), moved)
         resolved.update(from_file)
     apply_overrides(resolved, overrides, module)
-    from .settings import _reads_a_preset
+    _record_overrides(resolved, overrides)
+    from .settings import _RecordedSettings, _reads_a_preset
+    from .object_settings_table import _canonical_diameters
+    resolved = _canonical_diameters(resolved)
+    return _RecordedSettings(resolved) if _reads_a_preset(resolved) else resolved
+
+
+def _record_overrides(resolved: Dict[str, Any], overrides: Sequence[str]) -> None:
+    """Record the keys of ``--set`` as the user's, beside those of the settings file.
+
+    :param resolved: the settings after the file and the overrides, edited in
+        place; settings without a preset are left alone.
+    :param overrides: the ``key=value`` strings.
+    """
+    from .settings import _reads_a_preset, _add_explicit_keys
 
     if _reads_a_preset(resolved):
-        from .settings import record_explicit_keys
-
-        given = set(from_file) if settings_path else set()
-        given.update(str(item).partition("=")[0].strip() for item in overrides)
-        record_explicit_keys(resolved, [key for key in given
-                                        if resolved.get(key) not in (None, "")])
-    from .object_settings_table import _canonical_diameters
-    return _canonical_diameters(resolved)
+        given = {str(item).partition("=")[0].strip() for item in overrides}
+        _add_explicit_keys(resolved, [key for key in given
+                                     if resolved.get(key) not in (None, "")])
 
 
 def _in_its_own_era(settings: Dict[str, Any], known: Any,

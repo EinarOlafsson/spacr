@@ -2839,25 +2839,68 @@ VALUE_MEANING_CHANGES = {
     1156: {'ops_profile_recipe': {None: 'legacy_median', '': 'legacy_median'}},
 }
 
+#: Per version, ``{preset: {key: value}}``: what a named preset gave before
+#: that version, as :data:`DEFAULT_CHANGES` holds what a default was. A row of
+#: ``NOT_FILLED`` is a key the preset did not fill then. ``'none'`` is the
+#: preset of an ``ops_decode_preset`` that names none. Checked against the
+#: old code by ``tests/data/preset_resolution/table.json``.
+NOT_FILLED = object()
+PRESET_VALUE_CHANGES = {
+    962: {'legacy_median': {'ops_well_statistics': 'legacy'}},
+    965: {'rule_a_s2': {'ops_pixel_read_gate': NOT_FILLED}},
+    966: {'rule_a_s2': {'ops_footprint': 10.0, 'ops_min_top_share': NOT_FILLED}},
+    1003: {'rule_a_s2': {'ops_fdr_scale': 1.268}},
+    1170: {'none': dict.fromkeys((
+        'ops_decode_pixel_fallback', 'ops_pixel_quality', 'ops_channel_registration',
+        'ops_decode_library_calibration', 'ops_decode_runner_up',
+        'ops_assign_by_cell_territory', 'ops_decode_quality_weighted',
+        'ops_single_read_quality'), NOT_FILLED)},
+}
+
 #: The record-only key that carries the keys a user set themselves, so a
-#: preset fills only the others (item 1051).
+#: preset fills only the others (item 1051). Its value is the list of keys;
+#: the list starts with ``LEGACY_EXPLICIT`` when the other keys are read as
+#: they were before :data:`EXPLICIT_WINS_VERSION`.
 EXPLICIT_KEYS_KEY = '_meta_explicit_keys'
 #: The first settings version in which a value the user set wins over a
 #: preset even when it equals the default. A file stamped below it, or one
 #: that has no stamp, is read as it ran: a key equal to its default took the
-#: preset's value (:func:`_fold_older_defaults` writes ``LEGACY_EXPLICIT``).
+#: preset's value (:func:`_record_sources` writes ``LEGACY_EXPLICIT``).
 EXPLICIT_WINS_VERSION = 985
 LEGACY_EXPLICIT = 'default_equals_unset'
-#: The record-only key a file read under :data:`LEGACY_EXPLICIT` carries:
-#: ``{key: default of the file's day}`` for the keys whose default changed in
-#: a version from :data:`LEGACY_PRESET_DEFAULTS_FROM` on. :func:`fill_preset`
-#: also counts such a key as unset when it holds that default, so a value the
-#: file holds because it was the default then still takes the preset
-#: (item 1214).
+#: The record-only key that carries the settings version a replayed file was
+#: written under, so its presets and its comparison with a default use the
+#: values of that version (:data:`PRESET_VALUE_CHANGES`,
+#: :data:`DEFAULT_CHANGES`). Settings of the current version have no such key.
+PRESET_VERSION_KEY = '_meta_preset_version'
+#: The record-only key an earlier build wrote in place of
+#: :data:`PRESET_VERSION_KEY`: ``{key: default of the file's day}``. Read, no
+#: longer written.
 LEGACY_PRESET_DEFAULTS_KEY = '_meta_legacy_preset_defaults'
-#: The first schema row whose keys :data:`LEGACY_PRESET_DEFAULTS_KEY` records.
-#: Earlier rows keep the comparison with today's default they always had.
-LEGACY_PRESET_DEFAULTS_FROM = 1169
+
+
+def _explicit_record(settings):
+    """The record of the keys a user set, parsed.
+
+    :param settings: a settings mapping.
+    :returns: ``(legacy, keys)``: whether a key equal to its default counts
+        as unset unless it is in ``keys``, and the frozenset of recorded
+        keys; ``keys`` is None when no readable record is carried.
+    """
+    value = settings.get(EXPLICIT_KEYS_KEY) if settings else None
+    if value == LEGACY_EXPLICIT:
+        return True, frozenset()
+    if isinstance(value, str):
+        import ast
+
+        try:
+            value = ast.literal_eval(value)
+        except (ValueError, SyntaxError):
+            return False, None
+    if not isinstance(value, (list, tuple, set, frozenset)):
+        return False, None
+    keys = frozenset(str(key) for key in value)
+    return LEGACY_EXPLICIT in keys, keys - {LEGACY_EXPLICIT}
 
 
 def explicit_setting_keys(settings):
@@ -2868,19 +2911,8 @@ def explicit_setting_keys(settings):
         mapping never given to :func:`record_explicit_keys`, or a file that
         replays the resolution before item 1051).
     """
-    value = settings.get(EXPLICIT_KEYS_KEY) if settings else None
-    if value is None or value == LEGACY_EXPLICIT:
-        return None
-    if isinstance(value, str):
-        import ast
-
-        try:
-            value = ast.literal_eval(value)
-        except (ValueError, SyntaxError):
-            return None
-    if isinstance(value, (list, tuple, set, frozenset)):
-        return frozenset(str(key) for key in value)
-    return None
+    legacy, keys = _explicit_record(settings)
+    return None if legacy else keys
 
 
 #: The settings that name a preset filled by :func:`fill_preset` or read
@@ -2902,6 +2934,45 @@ def _reads_a_preset(keys):
     return any(key in keys for key in _PRESET_SELECTOR_KEYS)
 
 
+def _keys_with_a_value(settings):
+    """The keys of ``settings`` that hold a value: the ones a user set in a file or a dict.
+
+    :param settings: the mapping as given, before any default is filled in.
+    :returns: the keys whose value is not None or empty, without the stamp
+        and the record-only keys.
+    """
+    return [key for key, value in settings.items()
+            if value is not None and value != '' and key != SETTINGS_VERSION_KEY
+            and not str(key).startswith(RECORD_ONLY_PREFIXES)]
+
+
+def _record_sources(settings, keys, version=None):
+    """Write where the values of ``settings`` come from.
+
+    A value has one of three sources, and the first that gives one wins:
+    the user (in :data:`EXPLICIT_KEYS_KEY`), a preset
+    (:func:`fill_preset`), a default. A default filled in from an older
+    version is a default: it is never recorded as the user's. A record
+    already carried is kept. A mapping without a stamp that carries a record
+    of keys takes the presets of today: no version below 985 wrote one.
+
+    :param settings: the mapping, edited in place.
+    :param keys: the keys the user set.
+    :param version: the version the mapping was written under; None for a
+        mapping of this version.
+    :returns: ``settings``.
+    """
+    legacy = version is not None and version < EXPLICIT_WINS_VERSION
+    if _explicit_record(settings)[1] is None:
+        settings[EXPLICIT_KEYS_KEY] = (
+            LEGACY_EXPLICIT if legacy else sorted(str(key) for key in keys))
+    if version == 0 and not _explicit_record(settings)[0]:
+        return settings
+    if version is not None and (legacy or version < max(PRESET_VALUE_CHANGES)):
+        settings.setdefault(PRESET_VERSION_KEY, version)
+    return settings
+
+
 def record_explicit_keys(settings, keys=None):
     """Record which keys of ``settings`` the user set, before defaults fill in.
 
@@ -2910,82 +2981,240 @@ def record_explicit_keys(settings, keys=None):
 
     :param settings: the settings mapping, edited in place.
     :param keys: the keys to record; None takes every key holding a value
-        that is not None or empty. A mapping still carrying a stamp below
-        :data:`EXPLICIT_WINS_VERSION` is a file read as it ran and gets the
-        legacy marker instead.
+        that is not None or empty, and leaves an empty mapping, the request
+        for the defaults themselves, without a record. A mapping still
+        carrying a stamp below :data:`EXPLICIT_WINS_VERSION` is a file read
+        as it ran and gets the legacy marker instead.
     :returns: ``settings``.
     """
-    if EXPLICIT_KEYS_KEY in settings:
+    if _explicit_record(settings)[1] is not None:
         return settings
-    stamp = settings.get(SETTINGS_VERSION_KEY)
-    if stamp is not None and not isinstance(stamp, bool):
-        try:
-            version = int(str(stamp).strip())
-        except ValueError:
-            version = 0
-        if version < EXPLICIT_WINS_VERSION:
-            _mark_legacy_explicit(settings, version)
-            return settings
+    version = None
+    if settings.get(SETTINGS_VERSION_KEY) is not None:
+        version = _settings_file_version(
+            {SETTINGS_VERSION_KEY: settings[SETTINGS_VERSION_KEY]})
     if keys is None:
-        keys = [key for key, value in settings.items()
-                if value is not None and value != ''
-                and not str(key).startswith(RECORD_ONLY_PREFIXES)]
-    keys = sorted(str(key) for key in keys)
-    if keys:
-        settings[EXPLICIT_KEYS_KEY] = keys
-    return settings
+        keys = _keys_with_a_value(settings)
+        if not keys and version is None:
+            return settings
+    return _record_sources(settings, keys, version)
 
 
-def _mark_legacy_explicit(settings, version):
-    """Mark a mapping read as it ran before :data:`EXPLICIT_WINS_VERSION`.
+def _add_explicit_keys(settings, keys):
+    """Add keys the user set to the record ``settings`` carries.
 
-    :param settings: the mapping, edited in place: it gets
-        :data:`LEGACY_EXPLICIT` and, for the rows from
-        :data:`LEGACY_PRESET_DEFAULTS_FROM` above ``version``,
-        :data:`LEGACY_PRESET_DEFAULTS_KEY`.
-    :param version: the mapping's stamp; 0 for none.
+    For a value set on top of settings that already have a record: a
+    ``--set`` override, an edit in the GUI form or in a notebook, a tuned
+    threshold.
+
+    :param settings: the settings mapping, edited in place. Without a record
+        it gets one with ``keys`` alone.
+    :param keys: the keys the user set.
     :returns: ``settings``.
     """
-    settings[EXPLICIT_KEYS_KEY] = LEGACY_EXPLICIT
-    era = {}
-    for changed in sorted(DEFAULT_CHANGES):
-        if changed >= LEGACY_PRESET_DEFAULTS_FROM and changed > int(version):
-            for key, old in DEFAULT_CHANGES[changed].items():
-                era.setdefault(key, old)
-    if era:
-        settings[LEGACY_PRESET_DEFAULTS_KEY] = era
+    legacy, recorded = _explicit_record(settings)
+    merged = sorted((recorded or frozenset()) | {str(key) for key in keys})
+    if legacy:
+        settings[EXPLICIT_KEYS_KEY] = [LEGACY_EXPLICIT, *merged] if merged else LEGACY_EXPLICIT
+    else:
+        settings[EXPLICIT_KEYS_KEY] = merged
     return settings
 
 
-def fill_preset(settings, preset, defaults):
+def _with_edit_record(stored, values):
+    """``values`` with the record a settings file needs to keep them as the user's.
+
+    :param stored: the settings of the file, stamp included; not changed.
+    :param values: the edited values, or a whole form that carries its record.
+    :returns: a new dict: ``values``, plus the record when the file needs one:
+        its own with the edited keys added. A file without a record whose keys
+        all count as the user's needs none.
+    """
+    values = dict(values)
+    if EXPLICIT_KEYS_KEY in values:
+        return values
+    legacy, recorded = _explicit_record(stored)
+    if recorded is None:
+        legacy = (_settings_file_version({SETTINGS_VERSION_KEY: stored.get(SETTINGS_VERSION_KEY)})
+                  < EXPLICIT_WINS_VERSION)
+        if not legacy:
+            return values
+        record = {EXPLICIT_KEYS_KEY: LEGACY_EXPLICIT}
+    else:
+        record = {EXPLICIT_KEYS_KEY: stored[EXPLICIT_KEYS_KEY]}
+    values.update(_add_explicit_keys(record, _keys_with_a_value(values)))
+    return values
+
+
+class _RecordedSettings(dict):
+    """Resolved settings that record a later edit as a value the user set.
+
+    :func:`spacr.cli.resolve_settings` returns one for a pipeline with a
+    preset, so ``settings['key'] = value`` in a notebook has the same weight
+    as the key in a settings file. ``dict(settings)``, a copy and a pickle
+    are plain dicts that carry the record.
+    """
+
+    def __setitem__(self, key, value):
+        """Store ``value`` and record ``key``; an empty value is not a choice."""
+        super().__setitem__(key, value)
+        if str(key).startswith(RECORD_ONLY_PREFIXES) or key == SETTINGS_VERSION_KEY:
+            return
+        if value is not None and value != '':
+            plain = {EXPLICIT_KEYS_KEY: self.get(EXPLICIT_KEYS_KEY)}
+            super().__setitem__(EXPLICIT_KEYS_KEY,
+                                _add_explicit_keys(plain, [key])[EXPLICIT_KEYS_KEY])
+
+    def update(self, *args, **kwargs):
+        """Store several values and record their keys.
+
+        A mapping that holds every key of these settings is a saved copy, not
+        an edit: its own record is taken, and without one only the values that
+        differ are recorded.
+        """
+        given = dict(*args, **kwargs)
+        record = given.pop(EXPLICIT_KEYS_KEY, None)
+        whole = all(key in given for key in self
+                    if not str(key).startswith(RECORD_ONLY_PREFIXES))
+        for key, value in given.items():
+            if record is not None or (whole and key in self and self[key] == value):
+                super().__setitem__(key, value)
+            else:
+                self[key] = value
+        if record is not None:
+            super().__setitem__(EXPLICIT_KEYS_KEY, record)
+
+    def __ior__(self, other):
+        """``settings |= other`` records as :meth:`update`."""
+        self.update(other)
+        return self
+
+    def copy(self):
+        """A plain dict with the record."""
+        return dict(self)
+
+    def __copy__(self):
+        """A plain dict with the record."""
+        return dict(self)
+
+    def __deepcopy__(self, memo):
+        """A plain dict with the record."""
+        from copy import deepcopy
+
+        return deepcopy(dict(self), memo)
+
+    def __reduce__(self):
+        """Pickle as a plain dict."""
+        return dict, (dict(self),)
+
+
+def _default_of_version(key, version, today):
+    """The default ``key`` had under settings version ``version``.
+
+    :param key: the setting.
+    :param version: the version; 0 for an unstamped file.
+    :param today: the default now.
+    :returns: the default then (:data:`DEFAULT_CHANGES`).
+    """
+    for changed in sorted(DEFAULT_CHANGES):
+        if changed > version and key in DEFAULT_CHANGES[changed]:
+            earlier = _DEFAULT_CHANGE_EARLIER.get(changed, {}).get(key)
+            if earlier is not None and version < earlier[0]:
+                return earlier[1]
+            return DEFAULT_CHANGES[changed][key]
+    return today
+
+
+def _preset_of_version(name, preset, version):
+    """The values preset ``name`` gave under settings version ``version``.
+
+    :param name: the preset's name.
+    :param preset: ``key -> value`` of the preset now.
+    :param version: the version; 0 for an unstamped file.
+    :returns: ``key -> value`` then (:data:`PRESET_VALUE_CHANGES`).
+    """
+    values = dict(preset)
+    for changed in sorted(PRESET_VALUE_CHANGES, reverse=True):
+        if changed > version:
+            values.update(PRESET_VALUE_CHANGES[changed].get(name, {}))
+    return {key: value for key, value in values.items() if value is not NOT_FILLED}
+
+
+def _preset_choices(settings, preset, defaults, name):
+    """What a preset gives and which of its keys the user set.
+
+    :param settings: the settings mapping.
+    :param preset: ``key -> value`` the preset gives now.
+    :param defaults: ``key -> default`` for the keys of ``preset``.
+    :param name: the preset's name.
+    :returns: ``(values, users)``: the preset's values for the version the
+        settings were written under, and the set of its keys the user set.
+    """
+    legacy, explicit = _explicit_record(settings)
+    version = settings.get(PRESET_VERSION_KEY)
+    if version is not None and version != '':
+        version = int(version)
+        preset = _preset_of_version(name, preset, version)
+        defaults = {key: _default_of_version(key, version, defaults.get(key))
+                    for key in preset}
+    if explicit is not None and not legacy:
+        return preset, explicit & set(preset)
+    era = settings.get(LEGACY_PRESET_DEFAULTS_KEY) or {}
+    users = set(explicit or ()) & set(preset)
+    for key in preset:
+        current = settings.get(key)
+        if not (current is None or current == '' or current == defaults.get(key)
+                or (key in era and current == era[key])):
+            users.add(key)
+    return preset, users
+
+
+def fill_preset(settings, preset, defaults, name=None):
     """Fill a preset's values into the keys the user did not set.
 
-    The one rule every preset shares (item 1051). With a record of the
-    user's keys (:func:`record_explicit_keys`) a key the user set keeps its
-    value even when it equals the default. Every entry point records the
-    keys before defaults fill in (item 1150): the GUI form, ``spacr-run``,
-    a settings file and a dict given to a run function. Without a record
-    (a mapping built inside spaCR, or a file stamped before
+    The one rule every preset shares (item 1051): the user's value, then the
+    preset's, then the default. With a record of the user's keys
+    (:func:`record_explicit_keys`) a key the user set keeps its value even
+    when it equals the default. Every entry point records the keys before
+    defaults fill in (item 1150): the GUI form, ``spacr-run``, a settings
+    file and a dict given to a run function. Without a record (a mapping
+    built inside spaCR, or a file stamped before
     :data:`EXPLICIT_WINS_VERSION`) a key that is empty or equals its default
-    counts as unset.
+    counts as unset. Settings written under an older version
+    (:data:`PRESET_VERSION_KEY`) are filled with the values the preset and
+    the defaults had in that version.
 
     :param settings: the settings mapping, edited in place.
     :param preset: ``key -> value`` the preset gives.
     :param defaults: ``key -> default`` for the keys of ``preset``.
+    :param name: the preset's name, to find its earlier values.
     :returns: ``settings``.
     """
-    explicit = explicit_setting_keys(settings)
-    era = settings.get(LEGACY_PRESET_DEFAULTS_KEY) or {}
-    for key, value in preset.items():
-        if explicit is not None:
-            if key not in explicit:
-                settings[key] = value
-            continue
-        current = settings.get(key)
-        if (current is None or current == '' or current == defaults.get(key)
-                or (key in era and current == era[key])):
+    values, users = _preset_choices(settings, preset, defaults, name)
+    for key, value in values.items():
+        if key not in users:
             settings[key] = value
     return settings
+
+
+def _warn_about_preset_conflicts(settings, preset, defaults, name, selector):
+    """Log each key the user set to another value than the named preset gives.
+
+    :param settings: the settings before :func:`fill_preset`.
+    :param preset: ``key -> value`` the preset gives.
+    :param defaults: ``key -> default`` for the keys of ``preset``.
+    :param name: the preset's name.
+    :param selector: the setting that names the preset.
+    :returns: ``[(key, value used, value of the preset)]``, sorted by key.
+    """
+    values, users = _preset_choices(settings, preset, defaults, name)
+    found = [(key, settings[key], values[key]) for key in sorted(users)
+             if key in settings and settings[key] != values[key]]
+    for key, used, given in found:
+        LOG.warning(
+            "%s is %r because you set it. %s %r gives %r, which is not used: "
+            "a value you set wins over a preset.", key, used, selector, name, given)
+    return found
 
 
 def is_explicit(settings, key, current_is_default):
@@ -2997,10 +3226,23 @@ def is_explicit(settings, key, current_is_default):
         key's value equals its default.
     :returns: True when the key is the user's.
     """
-    explicit = explicit_setting_keys(settings)
-    if explicit is not None:
+    legacy, explicit = _explicit_record(settings)
+    if explicit is not None and (key in explicit or not legacy):
         return key in explicit
     return not current_is_default
+
+
+def _replay_stamped_settings(settings, known=None):
+    """Read a stamped mapping as it ran: the one step for a file, a run record and a dict.
+
+    :param settings: the mapping, edited in place; its stamp is removed. One
+        without a stamp is returned as it is.
+    :param known: the keys the pipeline reads, or None for any key.
+    :returns: ``settings``.
+    """
+    if settings.get(SETTINGS_VERSION_KEY) is not None:
+        _fold_older_defaults(settings, _settings_file_version(settings), known=known)
+    return settings
 
 
 def _stamp_settings_version(settings):
@@ -3712,6 +3954,8 @@ def _fold_older_defaults(settings, version, known=None):
         default is inserted, preserving the requested source mode.
     """
     applied = {}
+    if known is None or _reads_a_preset(known):
+        _record_sources(settings, _keys_with_a_value(settings), int(version))
     if 'ops_prefix_fdr_scale' in settings:
         legacy = settings.pop('ops_prefix_fdr_scale')
         settings.setdefault('_meta_prefix_fdr_scale', legacy)
@@ -3744,9 +3988,6 @@ def _fold_older_defaults(settings, version, known=None):
     for key, (old, _changed) in applied.items():
         settings[key] = old
     _fold_changed_meanings(settings, version, known)
-    if (int(version) < EXPLICIT_WINS_VERSION and EXPLICIT_KEYS_KEY not in settings
-            and (known is None or _reads_a_preset(known))):
-        _mark_legacy_explicit(settings, version)
     if applied:
         era = (f"{SETTINGS_VERSION_KEY} {version}" if version
                else f"no {SETTINGS_VERSION_KEY}")

@@ -67,7 +67,8 @@ def test_fresh_settings_decode_with_decoys_and_report_a_number(tmp_path, caplog)
 
 
 def test_a_file_stamped_before_the_row_replays_k_zero_warns_and_records(tmp_path, caplog):
-    stamped = {S.SETTINGS_VERSION_KEY: ROW - 1}
+    # the preset rule_a_s2 set k 4 in that version too; without a preset it was 0
+    stamped = {S.SETTINGS_VERSION_KEY: ROW - 1, "ops_decode_preset": "none"}
     with caplog.at_level(logging.WARNING, logger=ops_decode.__name__):
         rule, decoys, report = _well(tmp_path, stamped)
     assert rule["decoy_k"] == 0 and decoys == []
@@ -102,7 +103,8 @@ def test_an_fdr_dependent_choice_without_decoys_is_refused(mode):
 
 def test_a_manual_replay_with_k_zero_is_not_refused():
     resolved = ops_decode._replay_settings(
-        {S.SETTINGS_VERSION_KEY: ROW - 1, "ops_decode_threshold_mode": "manual"})
+        {S.SETTINGS_VERSION_KEY: ROW - 1, "ops_decode_preset": "none",
+         "ops_decode_threshold_mode": "manual"})
     assert resolved["ops_decoy_library_k"] == 0
     chosen = ops_decode.threshold_settings(resolved, ops_decode.decode_rule(resolved))
     assert chosen["mode"] == "manual"

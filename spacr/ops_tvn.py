@@ -1781,6 +1781,16 @@ def _check_recipe(recipe: Mapping[str, Any]) -> Dict[str, Any]:
     return dict(recipe)
 
 
+def _profile_preset(settings: Mapping[str, Any]) -> Tuple[Optional[str], Dict[str, Any]]:
+    """The preset ``ops_profile_recipe`` names.
+
+    :param settings: the settings.
+    :returns: ``(name, values)``; ``(None, {})`` for a recipe given as a mapping.
+    """
+    name = profile_recipe_name(settings.get("ops_profile_recipe"))
+    return name, ({} if name is None else PROFILE_PRESETS[name])
+
+
 def resolve_profile_settings(settings: Mapping[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """The profile recipe of a run and its settings with any preset filled in.
 
@@ -1811,7 +1821,7 @@ def resolve_profile_settings(settings: Mapping[str, Any]) -> Tuple[Dict[str, Any
     name = profile_recipe_name(value)
     if name is not None:
         preset = PROFILE_PRESETS[name]
-        fill_preset(out, preset, {k: OPS_DEFAULTS.get(k) for k in preset})
+        fill_preset(out, preset, {k: OPS_DEFAULTS.get(k) for k in preset}, name)
         named = PRESET_RECIPE[name]
         value = None
     recipe = {**PROFILE_RECIPE, **named}

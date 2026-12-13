@@ -6522,7 +6522,18 @@ def _restart_location(screen):
             screen = selected
     key = str(getattr(screen, 'app_key', '') or '')
     model = getattr(screen, '_settings_model', None)
-    return key, dict(model.collect() or {}) if key and model is not None else {}
+    return key, _form_values(model) if key and model is not None else {}
+
+
+def _form_values(model) -> dict:
+    """The settings of a form with the record of the keys the user set.
+
+    :param model: the form's :class:`SettingsWidgets`.
+    :returns: a new dict that :meth:`AppScreen.apply_settings_dict` restores.
+    """
+    values = dict(model.collect() or {})
+    record = getattr(model, 'with_explicit_record', None)
+    return record(values) if callable(record) else values
 
 
 def _opened_module_screen(window, requested: str, host: str):
@@ -10387,7 +10398,7 @@ class MainWindow(QMainWindow):
         """Return a screen's current settings, or an empty mapping."""
         model = getattr(screen, "_settings_model", None)
         try:
-            return dict((model.collect() if model is not None else {}) or {})
+            return _form_values(model) if model is not None else {}
         except Exception:                                    # noqa: BLE001
             if strict:
                 raise
@@ -11494,6 +11505,10 @@ class MainWindow(QMainWindow):
             pass
         try:
             fresh._settings_model._organelle_preset_owned = old_preset_owned
+        except AttributeError:
+            pass
+        try:
+            fresh._settings_model._carry_record_from(old._settings_model)
         except AttributeError:
             pass
         _carry_preview_state(old, fresh)

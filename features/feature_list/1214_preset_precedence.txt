@@ -1,0 +1,41 @@
+================================================================================
+1214: A VALUE THE USER SET WINS OVER A PRESET ON EVERY ROUTE
+================================================================================
+
+Lifecycle: new
+Status:    built on branch ws-1044-test (from nightly b322c3474d); not pushed.
+Requested: 2026-12-12 by the coordinator.
+Owner:     WS "spacr work"
+
+--------------------------------------------------------------------------------
+WHAT WAS WRONG
+--------------------------------------------------------------------------------
+  - A decode preset or profile recipe fills several keys. Which keys the user
+    set was recorded by some routes and not by others, so a preset replaced a
+    set value, or a filled default counted as a set value.
+  - An older file took the presets of today and the defaults of its own
+    version, a mix no version ran with.
+  - run_ops did not apply the version of a stamped dict at all.
+
+--------------------------------------------------------------------------------
+WHAT WAS BUILT
+--------------------------------------------------------------------------------
+  - spacr/settings.py: one record of the user's keys (_meta_explicit_keys) and
+    one rule (user, preset, default). PRESET_VALUE_CHANGES lists what a preset
+    gave in earlier versions; _replay_stamped_settings reads a file, a dict
+    and a run record. fill_preset uses both.
+  - CLI, batch, run_ops, the GUI form, sessions, drafts, jobs and notebook
+    edits write or carry that record; none has its own rule.
+  - _warn_about_preset_conflicts logs each key on which a set value and the
+    preset differ, with the value used and the reason.
+  - tests/data/preset_resolution/table.json: what the last commit of every
+    settings version 931 to 1174 resolved, by
+    tools/build_preset_resolution_table.py. The matrix tests compare every
+    route with it.
+
+--------------------------------------------------------------------------------
+WHAT CHANGES FOR A RUN
+--------------------------------------------------------------------------------
+  - Current file, dict or --set: nothing.
+  - A dict with an older stamp and ops_replay_old_settings given to run_ops
+    now gets the defaults of that version.
