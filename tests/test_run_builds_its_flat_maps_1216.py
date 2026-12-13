@@ -217,6 +217,11 @@ def test_a_run_of_one_well_builds_the_maps_from_every_well(one_well):
     assert report["flatfield_maps"]["built_from"] == built
     assert sorted(p.name for p in run.iterdir() if p.name in WELLS) == ["B2"]
     assert out["ph_flatfield_objects"]["md5"] == info["md5"]
+    build = run / "flatfield" / "build"
+    held = {"folder": str(build), "bytes": sum(
+        p.stat().st_size for p in build.rglob("*") if p.is_file())}
+    assert held["bytes"] > 0 and report["flatfield_maps"]["build"] == held
+    assert json.loads((run / f"ops_flatfield_objects_{PLATE}.json").read_text())["build"] == held
 
 
 def _md5(path):
@@ -393,14 +398,19 @@ def test_identical_tables_give_the_maps_of_the_flat_nuclear_recipe(one_well, pla
 _CHILD = """
 import sys
 from pathlib import Path
+from spacr import _mask_batches
 from tests import test_run_builds_its_flat_maps_1216 as t
+_mask_batches._wait_for_ram = lambda *args, **kwargs: 0.0
 run, tiles, well = sys.argv[1:]
 t._run(Path(run), Path(tiles), [well], phases=("ph_segment",), ops_flatfield_fields_per_well=9)
 """
 
 
 def test_two_single_well_runs_started_together_share_one_build(plate, tmp_path):
-    """Two processes on one folder: one builds, the other waits and uses the same maps."""
+    """Two processes on one folder: one builds, the other waits and uses the same maps.
+
+    The wait for free RAM is off in both, so a full machine cannot run them into the time limit.
+    """
     run = tmp_path / "run"
     run.mkdir()
     _place(str(run / "measurements.db"), ["A1", "B2"])

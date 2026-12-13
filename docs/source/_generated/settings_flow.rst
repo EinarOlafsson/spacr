@@ -65537,20 +65537,71 @@ For a plate whose phenotype channels sit in more than one acquisition folder, ea
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| ``_ph_secondary_by_site``
+|     ``_ph_field_reads``
+|         ``_ph_field_transforms``
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_secondary``
+|             ``_ph_secondary_names``
+|                 ``_ph_acquisitions`` **-- reads it**
+|     ``_ph_secondary``
+|         ``_ph_secondary_names``
+|             ``_ph_acquisitions`` **-- reads it**
 | ``_ph_segment_sample``
+|     ``_ph_field_reads``
+|         ``_ph_field_transforms``
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_secondary``
+|             ``_ph_secondary_names``
+|                 ``_ph_acquisitions`` **-- reads it**
 |     ``_ph_fields``
+|         ``_ph_field_reads``
+|             ``_ph_field_transforms``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_measure_options``
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec``
 |                 ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``writes_field_store(...)  [UNRESOLVED]``
 |     ``_ph_register_sample``
 |         ``_ph_register_well_files``
 |             ``_ph_register_spec``
 |                 ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary_shifts``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec``
 |                 ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops` **-- reads it**
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -65574,9 +65625,14 @@ For a plate whose phenotype channels sit in more than one acquisition folder, ea
 |                 ``_ph_plate_pool``
 |                     ``_ph_channel_origins``
 |                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |             ``_ph_plate_pool``
 |                 ``_ph_channel_origins``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -65584,22 +65640,64 @@ For a plate whose phenotype channels sit in more than one acquisition folder, ea
 |                         ``_ph_acquisitions`` **-- reads it**
 |                         ``_ph_use_acquisition`` **-- reads it**
 |         ``_ph_fields``
+|             ``_ph_field_reads``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |             ``_ph_registration_wanted``
 |                 ``_ph_register_spec``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
 |         ``_ph_flatfield``
 |             ``_ph_plate_pool``
 |                 ``_ph_channel_origins``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_flatfield_objects``
+|             ``_ph_field_reads``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_merged``
+|             ``_ph_field_reads``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|             ``detect_layout(...)  [UNRESOLVED]``
 |         ``_ph_registered_or_reported``
 |             ``_ph_register_well_files``
 |                 ``_ph_register_spec``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec``
 |                 ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_use_acquisition`` **-- reads it**
 |         ``_run_cpg``
 |             :py:func:`~spacr.cpg_full.run_cpg_full`
@@ -65629,9 +65727,14 @@ For a plate whose phenotype channels sit in more than one acquisition folder, ea
 |                 ``_ph_plate_pool``
 |                     ``_ph_channel_origins``
 |                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |             ``_ph_plate_pool``
 |                 ``_ph_channel_origins``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -65639,22 +65742,64 @@ For a plate whose phenotype channels sit in more than one acquisition folder, ea
 |                         ``_ph_acquisitions`` **-- reads it**
 |                         ``_ph_use_acquisition`` **-- reads it**
 |         ``_ph_fields``
+|             ``_ph_field_reads``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |             ``_ph_registration_wanted``
 |                 ``_ph_register_spec``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
 |         ``_ph_flatfield``
 |             ``_ph_plate_pool``
 |                 ``_ph_channel_origins``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_flatfield_objects``
+|             ``_ph_field_reads``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_merged``
+|             ``_ph_field_reads``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|             ``detect_layout(...)  [UNRESOLVED]``
 |         ``_ph_registered_or_reported``
 |             ``_ph_register_well_files``
 |                 ``_ph_register_spec``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec``
 |                 ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_use_acquisition`` **-- reads it**
 |         ``_run_cpg``
 |             ``run_cpg_full``
@@ -65684,9 +65829,14 @@ For a plate whose phenotype channels sit in more than one acquisition folder, ea
 |                 ``_ph_plate_pool``
 |                     ``_ph_channel_origins``
 |                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |             ``_ph_plate_pool``
 |                 ``_ph_channel_origins``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
@@ -65694,22 +65844,64 @@ For a plate whose phenotype channels sit in more than one acquisition folder, ea
 |                         ``_ph_acquisitions`` **-- reads it**
 |                         ``_ph_use_acquisition`` **-- reads it**
 |         ``_ph_fields``
+|             ``_ph_field_reads``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |             ``_ph_registration_wanted``
 |                 ``_ph_register_spec``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
 |         ``_ph_flatfield``
 |             ``_ph_plate_pool``
 |                 ``_ph_channel_origins``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_flatfield_objects``
+|             ``_ph_field_reads``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_merged``
+|             ``_ph_field_reads``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|             ``detect_layout(...)  [UNRESOLVED]``
 |         ``_ph_registered_or_reported``
 |             ``_ph_register_well_files``
 |                 ``_ph_register_spec``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec``
 |                 ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_use_acquisition`` **-- reads it**
 |         ``_run_cpg``
 |             ``run_cpg_full``
@@ -72791,26 +72983,77 @@ Read by ``_ph_register_spec``, ``ops_defaults``.
 ops_ph_reimage_measure
 ----------------------
 
-(list) - Channels measured from a re-image folder (the reimage entry of ops_ph_acquisitions) instead of from the earlier file that also holds them, for example ['GFP'] for the GFP re-image of Funk plates D, F and 025A. Either file is registered to the target file under ops_ph_register_files 'ncc'. Default [] (the earlier, in-stack plane is measured). Alpha.
+(list) - Channels measured from a re-image folder (the reimage entry of ops_ph_acquisitions) instead of from the earlier file that also holds them, for example ['GFP'] for the GFP re-image of Funk plates D, F and 025A. Either file is registered to the target file under ops_ph_register_files 'ncc'. A field without its re-image file is left out and listed. Default [] (the earlier, in-stack plane is measured). Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| ``_ph_secondary_by_site``
+|     ``_ph_field_reads``
+|         ``_ph_field_transforms``
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_secondary``
+|             ``_ph_secondary_names``
+|                 ``_ph_acquisitions`` **-- reads it**
+|     ``_ph_secondary``
+|         ``_ph_secondary_names``
+|             ``_ph_acquisitions`` **-- reads it**
 | ``_ph_segment_sample``
+|     ``_ph_field_reads``
+|         ``_ph_field_transforms``
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_secondary``
+|             ``_ph_secondary_names``
+|                 ``_ph_acquisitions`` **-- reads it**
 |     ``_ph_fields``
+|         ``_ph_field_reads``
+|             ``_ph_field_transforms``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_measure_options``
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec``
 |                 ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``writes_field_store(...)  [UNRESOLVED]``
 |     ``_ph_register_sample``
 |         ``_ph_register_well_files``
 |             ``_ph_register_spec``
 |                 ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary_shifts``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec``
 |                 ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -72833,31 +73076,78 @@ ops_ph_reimage_measure
 |                 ``_ph_plate_pool``
 |                     ``_ph_channel_origins``
 |                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |             ``_ph_plate_pool``
 |                 ``_ph_channel_origins``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
 |                     ``_ph_rescue_files``
 |                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_fields``
+|             ``_ph_field_reads``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |             ``_ph_registration_wanted``
 |                 ``_ph_register_spec``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
 |         ``_ph_flatfield``
 |             ``_ph_plate_pool``
 |                 ``_ph_channel_origins``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_flatfield_objects``
+|             ``_ph_field_reads``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_merged``
+|             ``_ph_field_reads``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|             ``detect_layout(...)  [UNRESOLVED]``
 |         ``_ph_registered_or_reported``
 |             ``_ph_register_well_files``
 |                 ``_ph_register_spec``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec``
 |                 ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -72882,31 +73172,78 @@ ops_ph_reimage_measure
 |                 ``_ph_plate_pool``
 |                     ``_ph_channel_origins``
 |                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |             ``_ph_plate_pool``
 |                 ``_ph_channel_origins``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
 |                     ``_ph_rescue_files``
 |                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_fields``
+|             ``_ph_field_reads``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |             ``_ph_registration_wanted``
 |                 ``_ph_register_spec``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
 |         ``_ph_flatfield``
 |             ``_ph_plate_pool``
 |                 ``_ph_channel_origins``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_flatfield_objects``
+|             ``_ph_field_reads``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_merged``
+|             ``_ph_field_reads``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|             ``detect_layout(...)  [UNRESOLVED]``
 |         ``_ph_registered_or_reported``
 |             ``_ph_register_well_files``
 |                 ``_ph_register_spec``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec``
 |                 ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -72931,31 +73268,78 @@ ops_ph_reimage_measure
 |                 ``_ph_plate_pool``
 |                     ``_ph_channel_origins``
 |                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |             ``_ph_plate_pool``
 |                 ``_ph_channel_origins``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_cross_field_ownership``
 |             ``_ph_rescue_and_check``
 |                 ``_ph_rescue_nearest``
 |                     ``_ph_rescue_files``
 |                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_fields``
+|             ``_ph_field_reads``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_measure_options``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |             ``_ph_registration_wanted``
 |                 ``_ph_register_spec``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
 |         ``_ph_flatfield``
 |             ``_ph_plate_pool``
 |                 ``_ph_channel_origins``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_flatfield_objects``
+|             ``_ph_field_reads``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|         ``_ph_merged``
+|             ``_ph_field_reads``
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|             ``detect_layout(...)  [UNRESOLVED]``
 |         ``_ph_registered_or_reported``
 |             ``_ph_register_well_files``
 |                 ``_ph_register_spec``
 |                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_registration_wanted``
 |             ``_ph_register_spec``
 |                 ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names``
+|                     ``_ph_acquisitions`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 | ``_measure``
@@ -73064,41 +73448,82 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 | ``_ph_secondary_by_site``
 |     ``_ph_field_reads``
 |         ``_ph_field_transforms``
-|             ``_ph_secondary`` **-- reads it**
-|         ``_ph_secondary`` **-- reads it**
-|     ``_ph_secondary`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
+|         ``_ph_secondary``
+|             ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_acquisitions``
+|                     ``_ph_acquisition_order`` **-- reads it**
+|     ``_ph_secondary``
+|         ``_ph_secondary_names`` **-- reads it**
+|             ``_ph_acquisitions``
+|                 ``_ph_acquisition_order`` **-- reads it**
 | ``_ph_segment_sample``
 |     ``_ph_field_reads``
 |         ``_ph_field_transforms``
-|             ``_ph_secondary`` **-- reads it**
-|         ``_ph_secondary`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
+|         ``_ph_secondary``
+|             ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_acquisitions``
+|                     ``_ph_acquisition_order`` **-- reads it**
 |     ``_ph_fields``
 |         ``_ph_field_reads``
 |             ``_ph_field_transforms``
-|                 ``_ph_secondary`` **-- reads it**
-|             ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
 |         ``_ph_measure_options``
-|             ``_ph_secondary`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
 |         ``_ph_registration_wanted``
-|             ``_ph_register_spec`` **-- reads it**
+|             ``_ph_register_spec``
 |                 ``_ph_acquisitions``
 |                     ``_ph_acquisition_order`` **-- reads it**
-|             ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``writes_field_store(...)  [UNRESOLVED]``
 |     ``_ph_register_sample``
 |         ``_ph_register_well_files``
-|             ``_ph_register_spec`` **-- reads it**
+|             ``_ph_register_spec``
 |                 ``_ph_acquisitions``
 |                     ``_ph_acquisition_order`` **-- reads it**
-|             ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
 |             ``_ph_secondary_shifts``
-|                 ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |         ``_ph_registration_wanted``
-|             ``_ph_register_spec`` **-- reads it**
+|             ``_ph_register_spec``
 |                 ``_ph_acquisitions``
 |                     ``_ph_acquisition_order`` **-- reads it**
-|             ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops` **-- reads it**
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -73121,67 +73546,89 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |         ``_ph_build_own_maps``
 |             ``_ph_flatfield``
 |                 ``_ph_plate_pool``
-|                     ``_ph_channel_origins`` **-- reads it**
-|                 ``_ph_secondary`` **-- reads it**
+|                     ``_ph_channel_origins``
+|                         ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |             ``_ph_flatfield_objects``
 |                 ``_ph_field_reads``
-|                     ``_ph_field_transforms``
-|                         ``_ph_secondary`` **-- reads it**
-|                     ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary``
+|                         ``_ph_secondary_names`` **-- reads it**
 |             ``_ph_plate_pool``
-|                 ``_ph_channel_origins`` **-- reads it**
+|                 ``_ph_channel_origins``
 |                     ``_ph_acquisitions``
 |                         ``_ph_acquisition_order`` **-- reads it**
-|         ``_ph_cross_field_ownership``
-|             ``_ph_rescue_and_check``
-|                 ``_ph_rescue_nearest``
-|                     ``_ph_measure_options``
-|                         ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary_names`` **-- reads it**
 |         ``_ph_fields``
 |             ``_ph_field_reads``
 |                 ``_ph_field_transforms``
-|                     ``_ph_secondary`` **-- reads it**
-|                 ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary``
+|                         ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |             ``_ph_measure_options``
-|                 ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |             ``_ph_registration_wanted``
-|                 ``_ph_register_spec`` **-- reads it**
+|                 ``_ph_register_spec``
 |                     ``_ph_acquisitions``
 |                         ``_ph_acquisition_order`` **-- reads it**
-|                 ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
 |         ``_ph_flatfield``
 |             ``_ph_plate_pool``
-|                 ``_ph_channel_origins`` **-- reads it**
+|                 ``_ph_channel_origins``
 |                     ``_ph_acquisitions``
 |                         ``_ph_acquisition_order`` **-- reads it**
-|             ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary_names`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
 |         ``_ph_flatfield_objects``
 |             ``_ph_field_reads``
 |                 ``_ph_field_transforms``
-|                     ``_ph_secondary`` **-- reads it**
-|                 ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary``
+|                         ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |         ``_ph_merged``
 |             ``_ph_field_reads``
 |                 ``_ph_field_transforms``
-|                     ``_ph_secondary`` **-- reads it**
-|                 ``_ph_secondary`` **-- reads it**
-|             ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary``
+|                         ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
 |         ``_ph_registered_or_reported``
 |             ``_ph_register_well_files``
-|                 ``_ph_register_spec`` **-- reads it**
+|                 ``_ph_register_spec``
 |                     ``_ph_acquisitions``
 |                         ``_ph_acquisition_order`` **-- reads it**
-|                 ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |                 ``_ph_secondary_shifts``
-|                     ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary``
+|                         ``_ph_secondary_names`` **-- reads it**
 |         ``_ph_registration_wanted``
-|             ``_ph_register_spec`` **-- reads it**
+|             ``_ph_register_spec``
 |                 ``_ph_acquisitions``
 |                     ``_ph_acquisition_order`` **-- reads it**
-|             ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
 |         ``_run_cpg``
 |             :py:func:`~spacr.cpg_full.run_cpg_full`
 |                 ``dict(...)  [UNRESOLVED]``
@@ -73209,67 +73656,89 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |         ``_ph_build_own_maps``
 |             ``_ph_flatfield``
 |                 ``_ph_plate_pool``
-|                     ``_ph_channel_origins`` **-- reads it**
-|                 ``_ph_secondary`` **-- reads it**
+|                     ``_ph_channel_origins``
+|                         ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |             ``_ph_flatfield_objects``
 |                 ``_ph_field_reads``
-|                     ``_ph_field_transforms``
-|                         ``_ph_secondary`` **-- reads it**
-|                     ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary``
+|                         ``_ph_secondary_names`` **-- reads it**
 |             ``_ph_plate_pool``
-|                 ``_ph_channel_origins`` **-- reads it**
+|                 ``_ph_channel_origins``
 |                     ``_ph_acquisitions``
 |                         ``_ph_acquisition_order`` **-- reads it**
-|         ``_ph_cross_field_ownership``
-|             ``_ph_rescue_and_check``
-|                 ``_ph_rescue_nearest``
-|                     ``_ph_measure_options``
-|                         ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary_names`` **-- reads it**
 |         ``_ph_fields``
 |             ``_ph_field_reads``
 |                 ``_ph_field_transforms``
-|                     ``_ph_secondary`` **-- reads it**
-|                 ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary``
+|                         ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |             ``_ph_measure_options``
-|                 ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |             ``_ph_registration_wanted``
-|                 ``_ph_register_spec`` **-- reads it**
+|                 ``_ph_register_spec``
 |                     ``_ph_acquisitions``
 |                         ``_ph_acquisition_order`` **-- reads it**
-|                 ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
 |         ``_ph_flatfield``
 |             ``_ph_plate_pool``
-|                 ``_ph_channel_origins`` **-- reads it**
+|                 ``_ph_channel_origins``
 |                     ``_ph_acquisitions``
 |                         ``_ph_acquisition_order`` **-- reads it**
-|             ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary_names`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
 |         ``_ph_flatfield_objects``
 |             ``_ph_field_reads``
 |                 ``_ph_field_transforms``
-|                     ``_ph_secondary`` **-- reads it**
-|                 ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary``
+|                         ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |         ``_ph_merged``
 |             ``_ph_field_reads``
 |                 ``_ph_field_transforms``
-|                     ``_ph_secondary`` **-- reads it**
-|                 ``_ph_secondary`` **-- reads it**
-|             ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary``
+|                         ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
 |         ``_ph_registered_or_reported``
 |             ``_ph_register_well_files``
-|                 ``_ph_register_spec`` **-- reads it**
+|                 ``_ph_register_spec``
 |                     ``_ph_acquisitions``
 |                         ``_ph_acquisition_order`` **-- reads it**
-|                 ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |                 ``_ph_secondary_shifts``
-|                     ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary``
+|                         ``_ph_secondary_names`` **-- reads it**
 |         ``_ph_registration_wanted``
-|             ``_ph_register_spec`` **-- reads it**
+|             ``_ph_register_spec``
 |                 ``_ph_acquisitions``
 |                     ``_ph_acquisition_order`` **-- reads it**
-|             ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
 |         ``_run_cpg``
 |             ``run_cpg_full``
 |                 ``dict(...)  [UNRESOLVED]``
@@ -73297,67 +73766,89 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |         ``_ph_build_own_maps``
 |             ``_ph_flatfield``
 |                 ``_ph_plate_pool``
-|                     ``_ph_channel_origins`` **-- reads it**
-|                 ``_ph_secondary`` **-- reads it**
+|                     ``_ph_channel_origins``
+|                         ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |             ``_ph_flatfield_objects``
 |                 ``_ph_field_reads``
-|                     ``_ph_field_transforms``
-|                         ``_ph_secondary`` **-- reads it**
-|                     ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary``
+|                         ``_ph_secondary_names`` **-- reads it**
 |             ``_ph_plate_pool``
-|                 ``_ph_channel_origins`` **-- reads it**
+|                 ``_ph_channel_origins``
 |                     ``_ph_acquisitions``
 |                         ``_ph_acquisition_order`` **-- reads it**
-|         ``_ph_cross_field_ownership``
-|             ``_ph_rescue_and_check``
-|                 ``_ph_rescue_nearest``
-|                     ``_ph_measure_options``
-|                         ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary_names`` **-- reads it**
 |         ``_ph_fields``
 |             ``_ph_field_reads``
 |                 ``_ph_field_transforms``
-|                     ``_ph_secondary`` **-- reads it**
-|                 ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary``
+|                         ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |             ``_ph_measure_options``
-|                 ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |             ``_ph_registration_wanted``
-|                 ``_ph_register_spec`` **-- reads it**
+|                 ``_ph_register_spec``
 |                     ``_ph_acquisitions``
 |                         ``_ph_acquisition_order`` **-- reads it**
-|                 ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
 |         ``_ph_flatfield``
 |             ``_ph_plate_pool``
-|                 ``_ph_channel_origins`` **-- reads it**
+|                 ``_ph_channel_origins``
 |                     ``_ph_acquisitions``
 |                         ``_ph_acquisition_order`` **-- reads it**
-|             ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary_names`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
 |         ``_ph_flatfield_objects``
 |             ``_ph_field_reads``
 |                 ``_ph_field_transforms``
-|                     ``_ph_secondary`` **-- reads it**
-|                 ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary``
+|                         ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |         ``_ph_merged``
 |             ``_ph_field_reads``
 |                 ``_ph_field_transforms``
-|                     ``_ph_secondary`` **-- reads it**
-|                 ``_ph_secondary`` **-- reads it**
-|             ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary``
+|                         ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
 |         ``_ph_registered_or_reported``
 |             ``_ph_register_well_files``
-|                 ``_ph_register_spec`` **-- reads it**
+|                 ``_ph_register_spec``
 |                     ``_ph_acquisitions``
 |                         ``_ph_acquisition_order`` **-- reads it**
-|                 ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |                 ``_ph_secondary_shifts``
-|                     ``_ph_secondary`` **-- reads it**
+|                     ``_ph_secondary``
+|                         ``_ph_secondary_names`` **-- reads it**
 |         ``_ph_registration_wanted``
-|             ``_ph_register_spec`` **-- reads it**
+|             ``_ph_register_spec``
 |                 ``_ph_acquisitions``
 |                     ``_ph_acquisition_order`` **-- reads it**
-|             ``_ph_secondary`` **-- reads it**
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
+|             ``_ph_secondary``
+|                 ``_ph_secondary_names`` **-- reads it**
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
 |         ``_run_cpg``
 |             ``run_cpg_full``
 |                 ``dict(...)  [UNRESOLVED]``
@@ -73369,7 +73860,7 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |             ``_ph_acquisition_order`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 
-Read by ``_ph_acquisition_order``, ``_ph_channel_origins``, ``_ph_register_spec``, ``_ph_secondary``, ``run_ops``, ``ops_defaults``.
+Read by ``_ph_acquisition_order``, ``_ph_secondary_names``, ``run_ops``, ``ops_defaults``.
 
 .. _setting-flow-ops_ph_secondary_fallback:
 

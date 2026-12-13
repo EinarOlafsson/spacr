@@ -859,7 +859,9 @@ def _raw_exclusions(index: Mapping[str, Any], wells: Sequence[str],
     (:func:`_load_tiff`), so the field is left out of that phase as a failed
     field (item 1117) and counts toward ``ops_max_failed_field_share``. A file
     cut short inside a full-size allocation is not a size outlier; it is
-    found when read (item 1184) and is left out by the same path.
+    found when read (item 1184) and is left out by the same path. A field that
+    lacks the re-image ``ops_ph_reimage_measure`` measures (item 1212c) is
+    listed with kind ``absent``.
 
     :param index: ``well -> cycle -> site -> channel -> path`` (:func:`_index_tiles`).
     :param wells: the wells the run will read; the others are not checked.
@@ -883,12 +885,22 @@ def _raw_exclusions(index: Mapping[str, Any], wells: Sequence[str],
                     where[str(path)] = {"acquisition": acquisition, "well": str(well),
                                         "cycle": cycle, "site": int(site),
                                         "channel": str(channel), "path": str(path)}
+    missing = {path: hit for path, hit in where.items()
+               if os.path.basename(path).startswith(_MISSING_REIMAGE)}
     problems = check_raw_files(
-        list(where), group_key=lambda path: where[str(path)]["channel"], deep="outliers")
-    return {os.path.normpath(p.path): {**where[p.path], "kind": p.kind,
-                                       "source": "preflight",
-                                       "reason": f"{source}: {p.detail}"}
-            for p in problems if p.path in where}
+        [path for path in where if path not in missing],
+        group_key=lambda path: where[str(path)]["channel"], deep="outliers")
+    found = {os.path.normpath(p.path): {**where[p.path], "kind": p.kind,
+                                        "source": "preflight",
+                                        "reason": f"{source}: {p.detail}"}
+             for p in problems if p.path in where}
+    found.update({os.path.normpath(path): {
+        **hit, "kind": "absent", "source": "preflight",
+        "reason": (f"no {hit['channel']} re-image file in {os.path.dirname(path)}; "
+                   f"ops_ph_reimage_measure takes {hit['channel']} from it, and the plane of "
+                   "the earlier acquisition is not used instead")}
+        for path, hit in missing.items()})
+    return found
 
 
 #: The columns of an ``ops_raw_exclusions_file`` (item 1214).
@@ -7292,15 +7304,36 @@ def _ph_split_files(files: Mapping[str, str], secondary: Sequence[str]
     :returns: ``(primary, second)``: a file whose channel token names any
         of ``secondary`` belongs to the second acquisition, every other
         file to the primary one.
+
+    A channel can be in both acquisitions (Funk plates D, F and 025A: GFP in
+    the ``DAPI-GFP`` stack and in a re-image). The folder then decides: the
+    only file holding the nuclear stain is of the primary acquisition, and so
+    is a file beside it whose named channel a file of another folder holds too.
     """
     wanted = {str(c).upper() for c in secondary}
+    folder = _ph_own_folders(files)
+    planes = {token: {name.split("@")[0].upper() for name in str(token).split("-")}
+              for token in files}
+    nuclear = [t for t in files if "@" not in str(t) and _NUCLEAR in planes[t]]
+    home = nuclear[0] if len(nuclear) == 1 and _NUCLEAR not in wanted else None
     primary: Dict[str, str] = {}
     second: Dict[str, str] = {}
     for token, path in files.items():
-        names = {name.upper() for name in str(token).split("-")}
-        (second if names & wanted or "@" in str(token)
+        named = planes[token] & wanted
+        stays = home is not None and (token == home or (
+            folder[token] == folder[home]
+            and any(folder[t] != folder[home] and planes[t] & named for t in files)))
+        (second if "@" in str(token) or (named and not stays)
          else primary)[token] = path
     return primary, second
+
+
+def _ph_own_folders(files: Mapping[str, str]) -> Dict[str, str]:
+    """``token -> folder`` each file of one field lies in.
+
+    :param files: ``channel token -> path`` for the site.
+    """
+    return {token: os.path.dirname(str(path)) for token, path in files.items()}
 
 
 def _ph_acquisitions(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
@@ -7497,6 +7530,26 @@ def _ph_later_channels(acquisitions: Mapping[str, Any]) -> List[str]:
     return out
 
 
+def _ph_secondary_names(settings: Mapping[str, Any]) -> List[str]:
+    """THE reader of ``ops_ph_secondary_channels``: the channels measured from a later acquisition.
+
+    :param settings: read for ``ops_ph_secondary_channels``,
+        ``ops_ph_acquisitions`` and ``ops_ph_reimage_measure``.
+    :returns: the channels named, upper case, without those the first
+        acquisition lists and ``ops_ph_reimage_measure`` does not name: such
+        a channel is measured from the first acquisition, and its re-image is
+        only registered. A setting naming GFP on Funk plates D, F and
+        025A therefore gives the run an empty setting gives.
+    """
+    names = [c.upper() for c in _ph_names(settings.get("ops_ph_secondary_channels"))]
+    acquisitions = _ph_acquisitions(settings) if names else None
+    if acquisitions is None:
+        return names
+    first = set(acquisitions["folders"][0][1])
+    measured = set(acquisitions.get("measure_reimage") or ())
+    return [c for c in names if c not in first or c in measured]
+
+
 def _ph_use_acquisition(settings: Mapping[str, Any]) -> Optional[str]:
     """``ops_ph_use_acquisition`` read: the one phenotype acquisition to index.
 
@@ -7566,7 +7619,8 @@ def _ph_acquisition_index(root: str, acquisitions: Mapping[str, Any],
         not measured), unless ``measure_reimage`` names all its repeated
         channels; then it keeps its token and is measured in place of the
         earlier file's plane (:func:`_plane_sources` prefers a
-        single-channel file).
+        single-channel file). A field without such a file is given one that
+        does not exist (:func:`_ph_mark_missing_reimages`).
     :raises ValueError: when a folder is missing or holds no tiles, or two
         files give one site the same token.
 
@@ -7622,8 +7676,39 @@ def _ph_acquisition_index(root: str, acquisitions: Mapping[str, Any],
                                 "{second}", well=well, site=site, token=key,
                                 first=target[key], second=file))
                         target[key] = file
+        if folder in reimage:
+            _ph_mark_missing_reimages(merged, path, listed & earlier & measured)
         earlier |= listed
     return merged, ignored
+
+
+#: The file name given to a re-image a field lacks, before its channel (item 1212c).
+_MISSING_REIMAGE = "missing_reimage_"
+
+
+def _ph_mark_missing_reimages(merged: Mapping[str, Any], folder: str,
+                              channels: Iterable[str]) -> None:
+    """Give a field without its measured re-image a file that does not exist (item 1212c).
+
+    The plane of the earlier acquisition would otherwise be read in its place
+    and mix two images in one channel. The absent file is excluded by
+    :func:`_raw_exclusions`, so the field is left out, listed and counted as
+    any field with a missing file.
+
+    :param merged: the index being built, changed in place.
+    :param folder: the re-image folder.
+    :param channels: the channels measured from it.
+    """
+    for well, cycles in merged.items():
+        for sites in cycles.values():
+            for site, files in sites.items():
+                held = {name for token, path in files.items() if "@" not in token
+                        and os.path.normpath(str(path)).startswith(
+                            os.path.join(os.path.normpath(folder), ""))
+                        for name in token.split("-")}
+                for channel in sorted(set(channels) - held):
+                    files[channel] = os.path.join(
+                        folder, f"{_MISSING_REIMAGE}{channel}_{well}_Site-{site}.tif")
 
 
 def _ph_shift_plane(plane: np.ndarray, dy: int, dx: int) -> np.ndarray:
@@ -7886,17 +7971,20 @@ def _ph_channel_sources(files: Mapping[str, str], secondary_channels: Optional[S
     :returns: ``channel -> (path, plane)`` (:func:`_plane_sources`): the
         second acquisition's channels from its files
         (:func:`_ph_split_files`), every other channel from the primary
-        acquisition's files.
+        acquisition's files. A channel the second acquisition holds only as
+        a ``<channel>@<n>`` file, which is not measured, is read from the
+        primary one too.
     """
     if not secondary_channels:
         return _plane_sources(files)
     primary_files, second_files = _ph_split_files(files, secondary_channels)
     sources = _plane_sources(primary_files)
     extra = _plane_sources(second_files)
+    registered = {name.split("@")[0].upper() for name in extra if "@" in name}
     for name in {str(c).upper() for c in secondary_channels}:
         if name in extra:
             sources[name] = extra[name]
-        else:
+        elif name not in registered:
             sources.pop(name, None)
     return sources
 
@@ -9616,7 +9704,7 @@ def _ph_channel_origins(files: Mapping[str, str], settings: Mapping[str, Any]
         acquisition, and ``ops_ph_secondary_channels``; without folders it is
         ``'first'`` or ``'second'`` (:func:`_ph_split_files`).
     """
-    secondary = [c.upper() for c in _ph_names(settings.get("ops_ph_secondary_channels"))]
+    secondary = _ph_secondary_names(settings)
     second = _ph_split_files(files, secondary)[1]
     token_of = {str(path): str(token) for token, path in files.items()}
     root = str(settings.get("phenotype_source") or "")
@@ -9924,6 +10012,15 @@ def _ph_segment_sample(db: str, plate: str, well: str, phenotype_files,
     return used, left_out, replaced
 
 
+def _ph_folder_bytes(folder: str) -> int:
+    """The size of every file under ``folder``, in bytes.
+
+    :param folder: the folder.
+    """
+    return sum(os.path.getsize(os.path.join(root, name))
+               for root, _folders, names in os.walk(folder) for name in names)
+
+
 def _ph_maps_incomplete(folder: str) -> bool:
     """Whether a maps folder holds no maps yet, or still has pending ones (item 1216)."""
     path = os.path.join(folder, "flat_info.json")
@@ -10053,6 +10150,11 @@ def _ph_build_own_maps(plate: str, wells: Sequence[str], phenotype_index,
                 mask_folder="phenotype_masks_raw", masks_root=build, fields=used_fields,
                 sample={**sample, **origins, "wells_without_images": without, "wells_not_sampled": unused,
                         **_ph_left_out_record(left_out, replaced)})
+            size = _ph_folder_bytes(build)
+            out["ph_flatfield_objects"]["build"] = {"folder": build, "bytes": size}
+            _say(tr("{plate}: the uncorrected masks the maps were fitted on take {size} GB in "
+                    "{folder}. No later run needs them once the maps are complete",
+                    plate=plate, size=f"{size / 1e9:.1f}", folder=build))
         for phase, name in (("ph_flatfield", "ops_flatfield"),
                             ("ph_flatfield_objects", "ops_flatfield_objects")):
             if phase in out:
@@ -10273,10 +10375,13 @@ def _flat_provenance(result: Mapping[str, Any]) -> Dict[str, Any]:
         :func:`_ph_flatfield` when no channel takes an object-median map.
     :returns: ``folder``, the ``md5`` of every map and ``built_from`` (recipe,
         commit, wells, fields, masks and, per channel, its object table with
-        row count, md5, offset and fit); None where the maps have none.
+        row count, md5, offset and fit); None where the maps have none. The
+        run that built them adds ``build``: the ``folder`` of the uncorrected
+        masks and its size in ``bytes``.
     """
     return {"folder": result.get("built") or result.get("reused"),
-            "md5": result.get("md5"), "built_from": result.get("built_from")}
+            "md5": result.get("md5"), "built_from": result.get("built_from"),
+            **({"build": result["build"]} if result.get("build") else {})}
 
 
 def _ph_flatfield(plate: str, wells: Sequence[str], phenotype_index,
@@ -14562,8 +14667,7 @@ def _ph_secondary(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     """
     from .qt.i18n import tr
 
-    channels = [c.upper() for c in _ph_names(
-        settings.get("ops_ph_secondary_channels"))]
+    channels = _ph_secondary_names(settings)
     if not channels:
         return None
     mode = str(settings.get("ops_ph_secondary_registration")
@@ -14617,7 +14721,7 @@ def _ph_secondary_pair(files: Mapping[str, str], channels: Sequence[str]
     :param channels: the channels the second acquisition contributes.
     :returns: ``(primary channel, second-acquisition channel)``: a channel
         both acquisitions hold, registered on itself (Funk plate B's
-        A594); else the primary's nuclear stain against the first channel
+        A594, the measured GFP re-image of plate D); else the primary's nuclear stain against the first channel
         of the second acquisition's file (plate C's DAPI against A594).
     :raises ValueError: when one of the two acquisitions is missing.
     """
@@ -14635,8 +14739,7 @@ def _ph_secondary_pair(files: Mapping[str, str], channels: Sequence[str]
               if "@" in c and c.split("@")[0] in held_primary]
     if tagged:
         return tagged[0].split("@")[0], tagged[0]
-    shared = [c for c in held_second if c in held_primary
-              and c.upper() not in {x.upper() for x in channels}]
+    shared = [c for c in held_second if c in held_primary]
     if shared:
         return shared[0], shared[0]
     return _NUCLEAR, held_second[0]
@@ -15669,8 +15772,7 @@ def _ph_register_spec(settings: Mapping[str, Any]) -> Dict[str, Any]:
                 _ph_acquisitions(settings) or {"folders": []})["folders"]],
             "window": int(_setting_number(settings.get("ops_ph_secondary_window"),
                                           "ops_ph_secondary_window", 1024)),
-            "secondary": [c.upper() for c in _ph_names(
-                settings.get("ops_ph_secondary_channels"))]}
+            "secondary": _ph_secondary_names(settings)}
 
 
 def _ph_register_mapping(value: Any, key: str, fallback: Any) -> Dict[str, str]:
@@ -15743,7 +15845,7 @@ def _ph_file_groups(files: Mapping[str, str], spec: Mapping[str, Any]) -> Dict[s
     elif spec["secondary"] or not any("@" in str(token) for token in files):
         _primary, second = _ph_split_files(files, spec["secondary"])
         return {t: "second" if t in second else "first" for t in files}
-    return {t: os.path.dirname(str(path)) for t, path in files.items()}
+    return _ph_own_folders(files)
 
 
 def _ph_file_inventory(files: Mapping[str, str], spec: Mapping[str, Any]
@@ -16921,7 +17023,9 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
          for method, ncc, ok in r["tried"]])
     if spec["secondary"]:
         report["secondary"] = _ph_register_secondary_columns(
-            db, plate, well, rows, table, spec["secondary"])
+            db, plate, well, rows, table, spec["secondary"],
+            sorted({t for inventory in inventories.values()
+                    for t, entry in inventory["files"].items() if entry["set"] == "within"}))
     report["qc"] = _ph_register_qc(table, spec)
     if local:
         _ph_exclusion_check(report, table, well, settings)
@@ -16940,14 +17044,18 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
 
 
 def _ph_register_secondary_columns(db: str, plate: str, well: str, rows, table,
-                                   channels: Sequence[str]) -> Dict[str, Any]:
+                                   channels: Sequence[str], within: Sequence[str] = ()
+                                   ) -> Dict[str, Any]:
     """The cross-set pair written into ``ops_phenotype`` ``secondary_*`` (item 1212, additive).
 
     :param rows: the well's ``ops_phenotype`` rows.
     :param table: the well's :data:`_PH_REGISTER_TABLE` rows.
     :param channels: ``ops_ph_secondary_channels``.
+    :param within: the file tokens of the target's acquisition.
     :returns: ``{"token", "fields"}``: the file whose values are written
-        (the one holding the first secondary channel) and how many fields.
+        (the one the first secondary channel is measured from: neither a
+        ``<channel>@<n>`` file nor one of the target's acquisition) and how
+        many fields.
 
     The applied translation at the field centre is written rounded to whole
     pixels in ``secondary_dy``/``secondary_dx`` as schema 1164 wrote it, so
@@ -16955,8 +17063,8 @@ def _ph_register_secondary_columns(db: str, plate: str, well: str, rows, table,
     ``secondary_method`` is ``'ncc'``.
     """
     wanted = channels[0]
-    hit = table[[wanted in {c for _n, c in _ph_token_planes(str(t))}
-                 for t in table["token"]]]
+    hit = table[[wanted in {c for _n, c in _ph_token_planes(str(t))} and "@" not in str(t)
+                 and str(t) not in within for t in table["token"]]]
     if hit.empty:
         return {"token": None, "fields": 0}
     token = str(hit["token"].iloc[0])

@@ -88,4 +88,6 @@ OPEN
   - Whether a sample can replace 'all': the curve on the Funk tables (Home).
     While the map of every field itself is not known to 1 %, 'all' stays.
   - The raw masks of the build stay in <dst_root>/flatfield/build and take
-    disk space. They are needed to resume; nothing removes them.
+    disk space (estimate for 7,698 Funk fields: 3.5 GB). They are needed to
+    resume; nothing removes them. ops_report.json of the run that built the
+    maps gives the folder and its size (flatfield_maps.build).

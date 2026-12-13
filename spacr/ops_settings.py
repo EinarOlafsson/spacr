@@ -4265,8 +4265,10 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "in two acquisitions, the channels the second one contributes, "
         "comma-separated (for example AF750). They are read from the second "
         "acquisition's files and moved by the registration shift; the other "
-        "channels come only from the first. Empty: one acquisition. Default "
-        "None. Alpha.",
+        "channels come only from the first. Do not name a channel that the "
+        "first also holds in a stack: the whole stack then counts as the "
+        "second acquisition. Empty: the channels only a later folder of "
+        "ops_ph_acquisitions holds, if any. Default None. Alpha.",
     "ops_ph_secondary_registration":
         "(str) - How the second acquisition is put on the first: "
         "'phase_correlation' measures a whole-pixel shift per field on the "
@@ -4327,7 +4329,8 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "entry of ops_ph_acquisitions) instead of from the earlier file that "
         "also holds them, for example ['GFP'] for the GFP re-image of Funk "
         "plates D, F and 025A. Either file is registered to the target file "
-        "under ops_ph_register_files 'ncc'. Default [] (the earlier, "
+        "under ops_ph_register_files 'ncc'. A field without its re-image "
+        "file is left out and listed. Default [] (the earlier, "
         "in-stack plane is measured). Alpha.",
     "ops_ph_register_riders":
         "(dict) - Channel of ops_ph_register_never to the channel whose file "
@@ -5460,7 +5463,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "\"phenotype_af750\": \"AF750\", \"register_on\": \"A594\"}; the first "
         "folder is the primary acquisition; an \"order\" list states the "
         "folder order (a run records it). Files of unlisted folders or "
-        "channels are not read. The later folders' channels become "
+        "channels are not read. The channels only a later folder holds become "
         "ops_ph_secondary_channels when that is empty. Empty: one "
         "acquisition. Default None. Alpha.",
     "ops_ph_use_acquisition":

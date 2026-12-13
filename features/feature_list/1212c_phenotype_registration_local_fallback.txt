@@ -116,3 +116,25 @@ TESTS
     refused, three acquisitions; weak estimates right, wrong and under the floor; one
     isolated field left out and absent from every output and from
     the genotype join; over 1 % left out fails the well.
+
+--------------------------------------------------------------------------------
+FOLLOW-UP (2026-12-13): A CHANNEL IN BOTH ACQUISITIONS (Funk plates D, F, 025A)
+--------------------------------------------------------------------------------
+  - Fault: an empty ops_ph_secondary_channels was filled with GFP, the
+    DAPI-GFP stack went to the second acquisition, and the run stopped with
+    "no DAPI plane" (6 of 6 full small runs on nightly b322c3474d). Item 1212c
+    fixed the fill (_ph_later_channels); a setting that names GFP still failed.
+  - _ph_secondary_names is the one reader of ops_ph_secondary_channels. It
+    leaves out a channel the first acquisition lists unless
+    ops_ph_reimage_measure names it.
+  - _ph_split_files: for a channel held in two folders the folder decides.
+    _ph_channel_sources, _ph_secondary_pair and
+    _ph_register_secondary_columns follow it. A measured re-image is
+    registered GFP on GFP, not DAPI on GFP, by the older registration too.
+  - Default: GFP of the stack is measured; GFP@1 is registered only.
+  - With the re-image measured, a field without its re-image file is left out
+    (ops_field_exclusions, kind absent) and counted like any missing file.
+    Before, the stack plane was measured for it without a message.
+  - tests/test_ops_reimaged_channel_layouts.py: full runs of the layouts of
+    plates A, B, C, D, E, F and 025A. Each file has its own brightness, so the
+    measured mean names the file a channel was read from.
