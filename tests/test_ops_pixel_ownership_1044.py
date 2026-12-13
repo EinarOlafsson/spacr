@@ -13,6 +13,7 @@ import pytest
 from scipy import ndimage
 
 from spacr import ops_decode, ops_sbs
+from spacr.settings import record_explicit_keys
 
 GUIDE = "ACGTAC"
 OTHER = "TGCATG"
@@ -79,7 +80,10 @@ def _rule(ownership, **extra):
     settings = {"ops_decode_pixel_fallback": True, "ops_assign_by_cell_territory": True,
                 "ops_footprint": 3.0, "ops_pixel_ownership": ownership,
                 "ops_ring_owner": False, **extra}
-    return ops_decode.decode_rule(ops_decode.resolve_settings(settings))
+    # Recorded as run_ops records them: the fallback's default is True since
+    # schema 1169, so without the record preset 'none' would switch it off.
+    return ops_decode.decode_rule(
+        ops_decode.resolve_settings(record_explicit_keys(settings)))
 
 
 def _with_neighbours(rule):
@@ -194,10 +198,10 @@ def test_pixels_follow_the_pixel_footprint_not_the_pixel_radius():
     reach = _calls(evidence, _rule("read_reach", ops_pixel_footprint=3.0),
                    threshold=threshold)
     assert _sources(reach) == {}
-    wide = ops_decode.decode_rule(ops_decode.resolve_settings({
+    wide = ops_decode.decode_rule(ops_decode.resolve_settings(record_explicit_keys({
         "ops_decode_pixel_fallback": True, "ops_assign_by_cell_territory": True,
         "ops_pixel_ownership": "read_reach", "ops_footprint": 10.0,
-        "ops_pixel_footprint": None, "ops_ring_owner": False}))
+        "ops_pixel_footprint": None, "ops_ring_owner": False})))
     matcher, decoys = ops_decode.matcher_for(LIBRARY, ())
     out = ops_decode.field_calls(evidence, wide, LIBRARY, matcher, decoys,
                                  threshold=threshold, footprint=10.0, max_distance=0,
