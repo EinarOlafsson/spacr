@@ -19,6 +19,7 @@ import pytest
 from scipy import ndimage
 
 from spacr import ops_decode, ops_engine, ops_sbs, ops_settings
+from spacr.settings import record_explicit_keys
 
 GUIDE = "ACGTAC"
 OTHER = "TGCATG"
@@ -98,7 +99,7 @@ def _rule(assignment, ownership="read_rule", **extra):
                 "ops_assign_by_cell_territory": True,
                 "ops_footprint": 3.0, "ops_pixel_ownership": ownership,
                 "ops_read_assignment": assignment, **extra}
-    return ops_decode.decode_rule(ops_decode.resolve_settings(settings))
+    return ops_decode.decode_rule(ops_decode.resolve_settings(record_explicit_keys(settings)))
 
 
 def _live(rule, evidence):
@@ -136,9 +137,9 @@ def _cache(tmp_path, evidence, site=1):
 def test_the_default_is_the_nucleus_reach_and_adds_no_key():
     assert ops_settings.OPS_DEFAULTS["ops_read_assignment"] == "nucleus_reach"
     assert ops_decode.READ_ASSIGNMENTS[0] == "nucleus_reach"
-    plain = ops_decode.decode_rule(ops_decode.resolve_settings({}))
-    explicit = ops_decode.decode_rule(ops_decode.resolve_settings(
-        {"ops_read_assignment": "nucleus_reach"}))
+    plain, explicit = (
+        ops_decode.decode_rule(ops_decode.resolve_settings(ops_settings.ops_defaults(given)))
+        for given in ({"plate": "P1"}, {"plate": "P1", "ops_read_assignment": "nucleus_reach"}))
     assert plain == explicit and "read_assignment" not in plain
     assert _rule("cell_mask")["read_assignment"] == "cell_mask"
     evidence = _field([CYTOPLASM], cell_mask=False)
