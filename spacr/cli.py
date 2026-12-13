@@ -1581,7 +1581,7 @@ def apply_overrides(settings: Dict[str, Any], overrides: Sequence[str],
             raise SettingsError(str(exc)) from exc
     if not overrides:
         return settings
-    from .settings import expected_types
+    from .settings import expected_types, surviving_setting_name
 
     original = deepcopy(settings) if metadata is not None else None
     working = deepcopy(settings) if metadata is not None else settings
@@ -1594,6 +1594,11 @@ def apply_overrides(settings: Dict[str, Any], overrides: Sequence[str],
 
             raise SettingsError(tr("Bad settings") + f": --set {key}; "
                                 + tr("Choose a settings file") + " (--settings)")
+        renamed = surviving_setting_name(key) if key not in known else ()
+        if len(renamed) == 1 and renamed[0] in known:
+            LOG.info("--set %s is applied as %s, the name of this setting now.",
+                     key, renamed[0])
+            key = renamed[0]
         if key not in known:
             close = difflib.get_close_matches(key, sorted(known), n=1, cutoff=0.6)
             hint = f" Did you mean '{close[0]}'?" if close else ""
@@ -1697,7 +1702,10 @@ def _under_todays_names(settings: Dict[str, Any],
     before = set(settings)
     said = {problem.setting: problem for problem in
             _check_retired_keys(settings)}
-    _fold_renamed_settings(settings)
+    try:
+        _fold_renamed_settings(settings)
+    except ValueError as exc:
+        raise SettingsError(str(exc)) from exc
     _fold_toxoplasma(settings)
     _fold_gradient_accumulation(settings)
     _fold_overview_original_on_open(settings)
@@ -1862,10 +1870,11 @@ def _record_overrides(resolved: Dict[str, Any], overrides: Sequence[str]) -> Non
         place; settings without a preset are left alone.
     :param overrides: the ``key=value`` strings.
     """
-    from .settings import _reads_a_preset, _add_explicit_keys
+    from .settings import _add_explicit_keys, _reads_a_preset, surviving_setting_name
 
     if _reads_a_preset(resolved):
-        given = {str(item).partition("=")[0].strip() for item in overrides}
+        named = {str(item).partition("=")[0].strip() for item in overrides}
+        given = {name for key in named for name in (key, *surviving_setting_name(key))}
         _add_explicit_keys(resolved, [key for key in given
                                      if resolved.get(key) not in (None, "")])
 

@@ -1477,6 +1477,7 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'ops_decode_target_fdr_reference',
     'ops_decode_threshold_mode',
     'ops_decoy_library_k',
+    'ops_decoy_seed',
     'ops_decoys_declared_off',
     'ops_design',
     'ops_deterministic_blas',

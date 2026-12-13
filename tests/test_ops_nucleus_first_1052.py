@@ -435,6 +435,7 @@ def _golden(evidence_sets):
                     "ops_decoy_library_k": 0, "ops_decoys_declared_off": True, "ops_ring_owner": False,
                     "ops_pixel_quality": 0.1, "ops_fdr_scale": 1.268, **extra})))
                 rule.pop("fdr_scale_derivation", None)
+                assert rule.pop("decoy_seed") == 1
                 out = ops_decode.field_calls(
                     evidence, rule, LIBRARY, matcher, decoys, threshold=50.0, footprint=3.0,
                     max_distance=0, min_fraction=0.6, single_read_quality=0.0,
@@ -447,6 +448,7 @@ def _golden(evidence_sets):
 #: The digest of :func:`_golden` on origin/nightly 567270bacc, before item 1052. Item 1129
 #: (815d8e4b5b) made ops_fdr_scale default to 'auto' and added the fdr_scale_derivation
 #: record to the rule; the digest pins the pre-1129 scale 1.268 and leaves that record out.
+#: Item 1214 added the decoy seed to the rule, the 1 every decode used before; it is left out too.
 GOLDEN = "f7be7f4e93e94a7d2410f86933ec135dbb6ab9b9cd5ad3b141e4d295ee1e0f39"
 
 

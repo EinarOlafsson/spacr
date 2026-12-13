@@ -2356,6 +2356,8 @@ def prefix_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
         weight without a compatible method. The default discount can be
         unavailable on a valid path; the run records that outcome.
     """
+    from .settings import decoy_seed
+
     from .ops_decode import FDR_CALIBRATIONS, _never_settings
 
     library = settings.get("ops_library")
@@ -2387,7 +2389,7 @@ def prefix_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
         "cpg_align_table": ops_setting(settings, "cpg_align_table") or None,
         "ops_read_threshold": float(ops_setting(settings, "ops_read_threshold")),
         "ops_prefix_decoy_k": int(ops_setting(settings, "ops_prefix_decoy_k")),
-        "ops_prefix_decoy_seed": int(ops_setting(settings, "ops_prefix_decoy_seed")),
+        "ops_prefix_decoy_seed": decoy_seed(settings, prefix=True),
         "ops_fdr_scale": _prefix_fdr_resolution(settings)["scale"],
         "ops_fdr_scale_derivation": _prefix_fdr_resolution(settings),
         "ops_prefix_min_read_quality": float(ops_setting(settings, "ops_prefix_min_read_quality")
@@ -2520,6 +2522,7 @@ def prefix_rule(settings: Mapping[str, Any], *, bases: Sequence[str] = ("G", "T"
         "max_distance": int(chosen["ops_prefix_max_distance"]),
         "read_quality_floor": float(chosen["ops_prefix_min_read_quality"]),
         "decoy_k": int(chosen["ops_prefix_decoy_k"]),
+        "decoy_seed": int(chosen["ops_prefix_decoy_seed"]),
         "fdr_scale": float(chosen["ops_fdr_scale"]),
         "fdr_scale_derivation": chosen["ops_fdr_scale_derivation"],
         "store_cache": bool(ops_setting(settings, "ops_store_field_cache")),
@@ -4060,6 +4063,8 @@ def _sweep_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
         quantile outside (0, 1), fewer than one bootstrap replicate or no
         decoys.
     """
+    from .settings import decoy_seed
+
     value = {key: (settings.get(key) if settings.get(key) not in (None, "", [])
                    else default) for key, default in _SWEEP_DEFAULTS.items()}
     out = {
@@ -4074,7 +4079,7 @@ def _sweep_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
         "ops_fdr_sweep_seed": int(value["ops_fdr_sweep_seed"]),
         "ops_fdr_sweep_shuffle_seeds": _sweep_list(value["ops_fdr_sweep_shuffle_seeds"], int),
         "ops_prefix_decoy_k": int(ops_setting(settings, "ops_prefix_decoy_k")),
-        "ops_prefix_decoy_seed": int(ops_setting(settings, "ops_prefix_decoy_seed")),
+        "ops_prefix_decoy_seed": decoy_seed(settings, prefix=True),
         "ops_prefix_metric": str(settings.get("ops_prefix_metric") or "hamming"),
     }
     if not all(out[key] for key in ("ops_fdr_sweep_targets", "ops_fdr_sweep_max_distance",

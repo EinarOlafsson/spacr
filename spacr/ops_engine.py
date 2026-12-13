@@ -6792,7 +6792,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
                 "features": rule_a["features"],
             })
             if rule_a["decoy_k"] > 0:
-                decoys = decoy_library(library, k=rule_a["decoy_k"])
+                decoys = decoy_library(library, k=rule_a["decoy_k"], seed=rule_a["decoy_seed"])
             if thresholds["mode"] == "auto" or (thresholds.get("fdr_calibration", "none").startswith("never")
                                                   and not thresholds.get("no_decoys")):
                 if not decoys:

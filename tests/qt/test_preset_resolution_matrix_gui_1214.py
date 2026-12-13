@@ -196,9 +196,32 @@ def test_the_rebuilt_screen_takes_over_the_record(qtbot):
     holder = QWidget()
     qtbot.addWidget(holder)
     old, new = SettingsWidgets("ops", holder), SettingsWidgets("ops", holder)
-    old.note_loaded_record(["default_equals_unset", "ops_tie"], 958)
+    old.note_loaded_record(["default_equals_unset", "ops_tie"],
+                           {"_meta_preset_version": 958})
     old._touched.add("ops_footprint")
     new._carry_record_from(old)
     assert new.with_explicit_record({"ops_decode_preset": "none"}) == {
         "ops_decode_preset": "none", "_meta_preset_version": 958,
         "_meta_explicit_keys": ["default_equals_unset", "ops_footprint", "ops_tie"]}
+
+
+@pytest.mark.parametrize("stamp", [1177, SETTINGS_SCHEMA_VERSION])
+def test_the_decoy_seed_of_an_old_file_and_an_edit_on_top_of_it(form, stamp, tmp_path):
+    from tests.test_decoy_seed_1214 import seeds
+
+    given = {"plate": "P1", "ops_prefix_decoy_seed": 7, "ops_replay_old_settings": True}
+    old = (1, 7) if stamp < SETTINGS_SCHEMA_VERSION else (7, 7)
+    drop(form, write(tmp_path / "s.csv", given, stamp))
+    assert seeds(run_settings(form)) == old
+    state = json.loads(json.dumps(form.workspace_state(), default=str))
+    form._settings_model.reset_to_defaults()
+    assert form.apply_workspace_state(state)
+    assert seeds(run_settings(form)) == old
+    by_hand(form, {"ops_decoy_seed": 9})
+    assert seeds(run_settings(form)) == (9, 9)
+
+
+def test_two_different_decoy_seeds_are_refused_on_the_form(form, tmp_path):
+    path = write(tmp_path / "s.csv", {"ops_decoy_seed": 3, "ops_prefix_decoy_seed": 7})
+    with pytest.raises(ValueError, match="ops_decoy_seed is 3 and ops_prefix_decoy_seed is 7"):
+        drop(form, path)

@@ -107,9 +107,10 @@ _LOG = logging.getLogger(__name__)
 #: none cannot report a false-call rate.
 DEFAULT_DECOY_LIBRARY_K = OPS_DEFAULTS["ops_decoy_library_k"]
 
-#: The seed of the decoy shuffle, made explicit (item 1098); it is the seed of
+#: The default seed of the decoy shuffle (``ops_decoy_seed``); it is the seed of
 #: ``spacr.ops_sbs.decoy_library`` and of the decode-yield study (item 873).
-DECOY_SEED = 1
+#: A run reads its own with :func:`spacr.settings.decoy_seed`.
+DECOY_SEED = OPS_DEFAULTS["ops_decoy_seed"]
 
 #: The decode keys this module reads. The value of each is the one in
 #: ``spacr.ops_settings.OPS_DEFAULTS`` (item 1115: one default per setting);
@@ -368,10 +369,16 @@ def decode_rule(settings: Mapping[str, Any]) -> Dict[str, Any]:
         'nucleus_first', ``bleed_gate`` and, for a stored curve,
         ``bleed_model`` (:func:`_nucleus_first_rule`); the default
         'nucleus_reach' adds no key, so its rule is the rule before item 1025.
+        ``decoy_seed`` is the seed the decoys are drawn with
+        (:func:`spacr.settings.decoy_seed`); every reader of the rule draws
+        them with it, and it is stored with the rule in ``decode_rules`` of
+        ``ops_report.json``.
     :raises ValueError: for a negative count or a fraction outside (0, 1],
         for a negative ``ops_read_cache_floor``, or for explicit nondefault
         item-988 weighting without decode rules.
     """
+    from .settings import decoy_seed
+
     rule = {
         "calibration": _flag(settings, "ops_decode_library_calibration"),
         "calibration_passes": _number(settings, "ops_calibration_passes", int),
@@ -396,6 +403,7 @@ def decode_rule(settings: Mapping[str, Any]) -> Dict[str, Any]:
         "pixel_ownership": _pixel_ownership(settings),
         "pixel_footprint": _pixel_footprint_setting(settings),
         "decoy_k": _number(settings, "ops_decoy_library_k", int),
+        "decoy_seed": decoy_seed(settings),
         "fdr_scale": fdr_scale_resolution(settings, "barcode")["scale"],
         "store_cache": (_flag(settings, "ops_store_field_cache")
                         or _flag(settings, "ops_decode_qc")
@@ -4687,7 +4695,7 @@ def _cached_rule(resolved: Mapping[str, Any], library: Sequence[str], *,
                  "single_read_quality": float(single_read_quality),
                  "pixel_quality": float(pixel_quality)})
     library = sorted(set(library))
-    decoys = (decoy_library(library, k=int(rule["decoy_k"]), seed=DECOY_SEED)
+    decoys = (decoy_library(library, k=int(rule["decoy_k"]), seed=rule["decoy_seed"])
               if rule["decoy_k"] > 0 else [])
     crosstalk = str(resolved.get("ops_crosstalk") or "none")
     return rule, library, decoys, crosstalk
@@ -7238,7 +7246,7 @@ def run_decode_qc(db: str, plate: str, wells: Sequence[str],
         if not fields:
             raise ValueError("ops_decode_qc needs the field evidence the decode "
                              "stores with ops_decode_qc on; decode again with it")
-        decoys = decoy_library(library, k=max(rule["decoy_k"], 1), seed=DECOY_SEED)
+        decoys = decoy_library(library, k=max(rule["decoy_k"], 1), seed=rule["decoy_seed"])
         _, cells = false_call_tables(fields, library, decoys)
         chosen = settings.get("ops_decode_qc_features")
         features = ([f.strip() for f in str(chosen).split(",") if f.strip()]
@@ -7613,7 +7621,7 @@ def run_compare_calls(db: str, plate: str, wells: Sequence[str],
     origin_rule = tile_origin_rule(ops_setting(settings, "ops_tile_origin"))
     paths = _compare_tables_setting(settings.get("ops_compare_tables"))
     max_px = _qc_number(settings, "ops_compare_match_px", COMPARE_MATCH_PX)
-    decoys = set(decoy_library(library, k=max(rule["decoy_k"], 1)))
+    decoys = set(decoy_library(library, k=max(rule["decoy_k"], 1), seed=rule["decoy_seed"]))
     external = {}
     for name, path in paths.items():
         frame = read_table(path, canonicalise=False, report=None)

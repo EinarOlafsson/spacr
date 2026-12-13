@@ -993,7 +993,10 @@ def _translate_legacy_setting_keys(settings: dict) -> dict:
     :param settings: a settings dict, not modified.
     :returns: a new dict with retired keys renamed.
     """
+    from spacr.settings import _refuse_two_decoy_seeds
+
     out = dict(settings)
+    _refuse_two_decoy_seeds(out)
     for old, new in _RENAMED_SETTING_KEYS.items():
         if old in out:
             value = out.pop(old)
@@ -14101,12 +14104,12 @@ class AppScreen(QWidget):
         :param settings: setting key to value mapping; legacy key names are
             translated first, and it is merged over the current values.
         """
-        from ...settings import (EXPLICIT_KEYS_KEY, PRESET_VERSION_KEY,
+        from ...settings import (EXPLICIT_KEYS_KEY, REPLAY_RECORD_KEYS,
                                  SETTINGS_VERSION_KEY)
 
         if settings.get(SETTINGS_VERSION_KEY) is not None:
             settings = self._in_its_own_era(dict(settings), replay=True)
-        carried = {key: settings[key] for key in (EXPLICIT_KEYS_KEY, PRESET_VERSION_KEY)
+        carried = {key: settings[key] for key in (EXPLICIT_KEYS_KEY, *REPLAY_RECORD_KEYS)
                    if settings.get(key) is not None}
         if carried:
             settings = {key: value for key, value in settings.items() if key not in carried}
@@ -14177,8 +14180,9 @@ class AppScreen(QWidget):
             if model is not None:
                 model._applying_settings = False
                 if EXPLICIT_KEYS_KEY in carried:
-                    model.note_loaded_record(carried[EXPLICIT_KEYS_KEY],
-                                             carried.get(PRESET_VERSION_KEY))
+                    model.note_loaded_record(
+                        carried[EXPLICIT_KEYS_KEY],
+                        {key: carried[key] for key in REPLAY_RECORD_KEYS if key in carried})
                 elif hasattr(model, "_note_applied_values"):
                     model._note_applied_values(settings)
         from .. import screens as _screens_package

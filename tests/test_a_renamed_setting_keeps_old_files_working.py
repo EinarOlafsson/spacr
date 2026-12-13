@@ -92,6 +92,8 @@ FACTORIES = {
     # became `ops_ph_tile_batch`, the phenotype override of the shared mask
     # tile batch. OPS registers its own factory in `spacr.ops_settings`.
     "ops_ph_tile_batch": "spacr.ops_settings.ops_defaults",
+    # 2026-12-13, item 1214: one seed for the decoys of both OPS decodes.
+    "ops_decoy_seed": "spacr.ops_settings.ops_defaults",
 }
 
 
@@ -158,8 +160,14 @@ def test_an_old_settings_file_still_runs_and_keeps_its_value():
 
 
 def test_the_new_name_wins_when_both_are_present():
-    """An explicit new spelling is the later decision of the two."""
+    """An explicit new spelling is the later decision of the two.
+
+    Two decoy seeds are refused instead (item 1214,
+    ``test_decoy_seed_1214.py``): until 1178 each name was one decode's.
+    """
     for old, new in RENAMED_SETTINGS.items():
+        if old == "ops_prefix_decoy_seed":
+            continue
         for name in _targets(new):
             settings = {old: "old", name: "new"}
             _fold_renamed_settings(settings)

@@ -11699,7 +11699,7 @@ class SettingsWidgets:
         self._touched: set = set()
         self._loaded_record: frozenset = frozenset()
         self._loaded_legacy = False
-        self._loaded_version: Any = None
+        self._loaded_replay: Dict[str, Any] = {}
         self._programmatic_depth = 0
         self._hidden_by_the_run: set = set()
         self._guarded_rows: Dict[int, str] = {}
@@ -13274,14 +13274,14 @@ class SettingsWidgets:
         """
         return sorted(self._touched)
 
-    def note_loaded_record(self, record: Any, version: Any = None) -> None:
+    def note_loaded_record(self, record: Any, replay: Optional[Dict[str, Any]] = None) -> None:
         """Keep the explicit-key record of a settings file that was loaded last.
 
         :param record: the file's ``_meta_explicit_keys`` value, or the keys
             the file sets when it carries none. Replaces earlier touches,
             because the loaded values replace what was edited.
-        :param version: the file's ``_meta_preset_version`` when it replays an
-            older settings version, else None.
+        :param replay: the file's ``spacr.settings.REPLAY_RECORD_KEYS`` when it
+            replays an older settings version, else None.
         """
         from ...settings import EXPLICIT_KEYS_KEY, _explicit_record
 
@@ -13291,7 +13291,7 @@ class SettingsWidgets:
         self._touched = set()
         self._loaded_record = frozenset(keys or ())
         self._loaded_legacy = legacy
-        self._loaded_version = None if version in (None, "") else version
+        self._loaded_replay = dict(replay or {})
 
     def _note_applied_values(self, settings: Dict[str, Any]) -> None:
         """Record the keys of values applied without a record of their own.
@@ -13321,7 +13321,7 @@ class SettingsWidgets:
         self._touched = set(other._touched)
         self._loaded_record = other._loaded_record
         self._loaded_legacy = other._loaded_legacy
-        self._loaded_version = other._loaded_version
+        self._loaded_replay = dict(other._loaded_replay)
 
     def explicit_record(self) -> Any:
         """The value of ``_meta_explicit_keys`` for a run or an export.
@@ -13342,12 +13342,13 @@ class SettingsWidgets:
         :param settings: collected settings, edited in place.
         :returns: ``settings``.
         """
-        from ...settings import EXPLICIT_KEYS_KEY, PRESET_VERSION_KEY, _reads_a_preset
+        from ...settings import EXPLICIT_KEYS_KEY, UNREAD_DECOY_SEED_KEY, _reads_a_preset
 
         if _reads_a_preset(settings):
             settings[EXPLICIT_KEYS_KEY] = self.explicit_record()
-            if self._loaded_version is not None:
-                settings[PRESET_VERSION_KEY] = self._loaded_version
+            settings.update(self._loaded_replay)
+            if "ops_decoy_seed" in self._touched:
+                settings.pop(UNREAD_DECOY_SEED_KEY, None)
         return settings
 
     def reset_to_defaults(self) -> int:
@@ -13363,7 +13364,7 @@ class SettingsWidgets:
         self._touched = set()
         self._loaded_record = frozenset()
         self._loaded_legacy = False
-        self._loaded_version = None
+        self._loaded_replay = {}
         return written
 
     def _write_value_for_key(self, key: str, value: Any) -> bool:

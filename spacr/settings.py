@@ -2420,6 +2420,7 @@ def _set_classifier_evaluation_defaults(settings):
 #: -- seven at once is one commit nobody can review and one mistake nobody
 #: can bisect.
 RENAMED_SETTINGS = {
+    "ops_prefix_decoy_seed": "ops_decoy_seed",
     "ops_ph_batch_size": "ops_ph_tile_batch",
     "expected_end": "window_length",
     "min_n": "min_observations_per_hit",
@@ -2697,8 +2698,8 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1177
-SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155})
+SETTINGS_SCHEMA_VERSION = 1178
+SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155, 1178})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
     932: {'ops_registration_precision': 'float64',
@@ -2877,6 +2878,21 @@ PRESET_VERSION_KEY = '_meta_preset_version'
 #: :data:`PRESET_VERSION_KEY`: ``{key: default of the file's day}``. Read, no
 #: longer written.
 LEGACY_PRESET_DEFAULTS_KEY = '_meta_legacy_preset_defaults'
+#: The first settings version in which one seed, ``ops_decoy_seed``, draws the
+#: decoys of the barcode decode and of the spacer-prefix decode. Before it
+#: the barcode decode always used :data:`DECOY_SEED_BEFORE` and
+#: ``ops_prefix_decoy_seed`` was read by the spacer-prefix decode alone.
+DECOY_SEED_VERSION = 1178
+DECOY_SEED_BEFORE = 1
+#: The record-only key that carries a seed an older file set and its barcode
+#: decode did not read; that decode keeps :data:`DECOY_SEED_BEFORE` while
+#: ``ops_decoy_seed`` still holds this value.
+UNREAD_DECOY_SEED_KEY = '_meta_unread_decoy_seed'
+#: The setting and its older name.
+_DECOY_SEED_NAMES = frozenset({'ops_decoy_seed', 'ops_prefix_decoy_seed'})
+#: The record-only keys a form, a job or a run record carries with
+#: :data:`EXPLICIT_KEYS_KEY` so a replayed file keeps replaying.
+REPLAY_RECORD_KEYS = (PRESET_VERSION_KEY, LEGACY_PRESET_DEFAULTS_KEY, UNREAD_DECOY_SEED_KEY)
 
 
 def _explicit_record(settings):
@@ -3013,7 +3029,10 @@ def _add_explicit_keys(settings, keys):
     :returns: ``settings``.
     """
     legacy, recorded = _explicit_record(settings)
-    merged = sorted((recorded or frozenset()) | {str(key) for key in keys})
+    keys = {str(key) for key in keys}
+    if keys & _DECOY_SEED_NAMES:
+        settings.pop(UNREAD_DECOY_SEED_KEY, None)
+    merged = sorted((recorded or frozenset()) | keys)
     if legacy:
         settings[EXPLICIT_KEYS_KEY] = [LEGACY_EXPLICIT, *merged] if merged else LEGACY_EXPLICIT
     else:
@@ -3037,12 +3056,18 @@ def _with_edit_record(stored, values):
     if recorded is None:
         legacy = (_settings_file_version({SETTINGS_VERSION_KEY: stored.get(SETTINGS_VERSION_KEY)})
                   < EXPLICIT_WINS_VERSION)
-        if not legacy:
+        if legacy:
+            record = {EXPLICIT_KEYS_KEY: LEGACY_EXPLICIT}
+        elif _DECOY_SEED_NAMES & set(values):
+            record = {EXPLICIT_KEYS_KEY: _keys_with_a_value(stored)}
+        else:
             return values
-        record = {EXPLICIT_KEYS_KEY: LEGACY_EXPLICIT}
     else:
         record = {EXPLICIT_KEYS_KEY: stored[EXPLICIT_KEYS_KEY]}
-    values.update(_add_explicit_keys(record, _keys_with_a_value(values)))
+    keys = _keys_with_a_value(values)
+    if _DECOY_SEED_NAMES & set(keys):
+        keys.append('ops_decoy_seed')
+    values.update(_add_explicit_keys(record, keys))
     return values
 
 
@@ -3060,6 +3085,8 @@ class _RecordedSettings(dict):
         super().__setitem__(key, value)
         if str(key).startswith(RECORD_ONLY_PREFIXES) or key == SETTINGS_VERSION_KEY:
             return
+        if key in _DECOY_SEED_NAMES:
+            self.pop(UNREAD_DECOY_SEED_KEY, None)
         if value is not None and value != '':
             plain = {EXPLICIT_KEYS_KEY: self.get(EXPLICIT_KEYS_KEY)}
             super().__setitem__(EXPLICIT_KEYS_KEY,
@@ -3345,6 +3372,78 @@ def _settings_file_version(settings):
         return 0
 
 
+def _keep_unread_decoy_seed(settings):
+    """Keep the decoys of a run from before :data:`DECOY_SEED_VERSION` that set a seed.
+
+    Its barcode decode drew them with :data:`DECOY_SEED_BEFORE` whatever the
+    file said. The spacer-prefix decode read the seed and needs no record.
+    A seed set on top of the old file, under the name of this version, is used.
+
+    :param settings: the file's settings, edited in place.
+    """
+    _refuse_two_decoy_seeds(settings)
+    seed = settings.get('ops_decoy_seed', settings.get('ops_prefix_decoy_seed'))
+    if seed is None or seed == '' or int(seed) == DECOY_SEED_BEFORE:
+        return
+    if settings.get(UNREAD_DECOY_SEED_KEY) is None and (
+            'ops_decoy_seed' in (_explicit_record(settings)[1] or ())):
+        return
+    settings.setdefault(UNREAD_DECOY_SEED_KEY, int(seed))
+    if str(settings.get('ops_library_mode') or '').strip().lower() != 'spacer_prefix':
+        LOG.warning(
+            "ops_prefix_decoy_seed = %s had no effect on the decoys of this run: before "
+            "settings version %d the barcode decode always used seed %d. The replay keeps "
+            "seed %d. To draw other decoys, set ops_decoy_seed with --set, in the form or "
+            "in a file of the current version.", seed, DECOY_SEED_VERSION, DECOY_SEED_BEFORE, DECOY_SEED_BEFORE)
+
+
+def _refuse_two_decoy_seeds(settings):
+    """Refuse settings that name the decoy seed twice with different values.
+
+    An ``ops_decoy_seed`` the record shows to be a filled-in default is
+    removed, so the value the user set under the older name is used.
+
+    :param settings: the settings before ``ops_prefix_decoy_seed`` is renamed,
+        edited in place.
+    :raises ValueError: naming both keys and their values.
+    """
+    old, new = settings.get('ops_prefix_decoy_seed'), settings.get('ops_decoy_seed')
+    if old in (None, '') or new in (None, ''):
+        return
+    if int(old) != int(new):
+        if int(new) == DECOY_SEED_BEFORE and not is_explicit(settings, 'ops_decoy_seed', False):
+            del settings['ops_decoy_seed']
+            return
+        raise ValueError(
+            f"ops_decoy_seed is {new} and ops_prefix_decoy_seed is {old}. They are one "
+            f"setting, the seed of the decoys of every decode; keep ops_decoy_seed and "
+            f"remove ops_prefix_decoy_seed.")
+
+
+def decoy_seed(settings, prefix=False):
+    """The seed the decoys of a decode are drawn with.
+
+    :param settings: the run's settings.
+    :param prefix: True for the spacer-prefix decode, which also read the
+        seed before :data:`DECOY_SEED_VERSION`.
+    :returns: ``ops_decoy_seed`` (or its older name ``ops_prefix_decoy_seed``),
+        1 when unset; for the barcode decode of a replayed older file the
+        seed it ran with.
+    :raises ValueError: when both names are set to different values.
+    """
+    settings = dict(settings)
+    _refuse_two_decoy_seeds(settings)
+    seed = settings.get('ops_decoy_seed')
+    if seed is None or seed == '':
+        seed = settings.get('ops_prefix_decoy_seed')
+    if seed is None or seed == '':
+        return DECOY_SEED_BEFORE
+    unread = settings.get(UNREAD_DECOY_SEED_KEY)
+    if not prefix and unread not in (None, '') and int(unread) == int(seed):
+        return DECOY_SEED_BEFORE
+    return int(seed)
+
+
 def _fold_older_defaults(settings, version, known=None):
     """Give a file the defaults of the version it was written under.
 
@@ -3498,6 +3597,13 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1178 is item 1214 (decoy seed): ``ops_decoy_seed`` draws the
+    decoys of the barcode decode and of the spacer-prefix decode;
+    ``ops_prefix_decoy_seed`` is its older name. Before, the barcode decode
+    always used seed 1 and did not read the key. A file stamped before 1178
+    that sets a seed keeps seed 1 in its barcode decode
+    (:func:`_keep_unread_decoy_seed`). No default changes.
 
     Version 1177 is item 1216: a run without ``ops_flatfield_maps`` builds
     its own flat-field maps before it segments (``ops_flatfield_build``
@@ -3954,6 +4060,8 @@ def _fold_older_defaults(settings, version, known=None):
         default is inserted, preserving the requested source mode.
     """
     applied = {}
+    if int(version) < DECOY_SEED_VERSION:
+        _keep_unread_decoy_seed(settings)
     if known is None or _reads_a_preset(known):
         _record_sources(settings, _keys_with_a_value(settings), int(version))
     if 'ops_prefix_fdr_scale' in settings:
@@ -4086,6 +4194,7 @@ def _fold_renamed_settings(settings):
     """
     if not isinstance(settings, dict):
         return settings
+    _refuse_two_decoy_seeds(settings)
     moves = []
     for old in list(settings):
         if not isinstance(old, str):
@@ -11322,7 +11431,7 @@ ALPHA_FEATURES = {
     942: {
         'settings': ('ops_decode_auto_spot_grid', 'ops_decode_auto_objective',
                      'ops_decode_auto_f_beta', 'ops_decode_auto_unreachable',
-                     'ops_prefix_decoy_k', 'ops_prefix_decoy_seed',
+                     'ops_prefix_decoy_k',
                      'ops_prefix_min_read_quality',
                      'ops_prefix_threshold_tuning', 'ops_prefix_fdr_target_pct',
                      'ops_prefix_tuning_grid'),

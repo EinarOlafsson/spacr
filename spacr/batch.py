@@ -2569,10 +2569,15 @@ def _save_job_settings(job, values: Mapping[str, Any]) -> bool:
     stored = load_settings_file(path)
     module = resolve_module(job.module)
     if module is not None:
-        from .settings import _reads_a_preset, _with_edit_record
+        from .settings import (_DECOY_SEED_NAMES, UNREAD_DECOY_SEED_KEY, _reads_a_preset,
+                               _with_edit_record)
 
         if _reads_a_preset(module_defaults(module)):
             values = _with_edit_record(stored, values)
+            if _DECOY_SEED_NAMES & set(values):
+                for key in (*_DECOY_SEED_NAMES, UNREAD_DECOY_SEED_KEY):
+                    if key not in values:
+                        stored.pop(key, None)
     changed = {k: v for k, v in values.items() if stored.get(k, object()) != v}
     if not changed:
         return False

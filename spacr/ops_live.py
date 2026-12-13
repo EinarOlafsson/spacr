@@ -1110,7 +1110,7 @@ def _decode_options(settings: Mapping[str, Any], library: Sequence[str], *,
                 os.path.join(str(settings["dst_root"]), "measurements.db"), well,
                 rule_a["fdr_scale"], str(ops_setting(settings, "ops_decode_fdr_calibration")))
         if rule_a["decoy_k"] > 0:
-            decoys = decoy_library(library, k=rule_a["decoy_k"])
+            decoys = decoy_library(library, k=rule_a["decoy_k"], seed=rule_a["decoy_seed"])
         if read_mode != "log":
             rule_a["read_mode"] = read_mode
     else:

@@ -1,0 +1,31 @@
+================================================================================
+1214: ONE DECOY SEED FOR BOTH DECODES
+================================================================================
+
+Lifecycle: new
+Status:    built on branch ws-1044-test (from nightly b322c3474d); not pushed.
+Requested: 2026-12-13 by the coordinator. Schema row 1178.
+Owner:     WS "spacr work"
+
+--------------------------------------------------------------------------------
+WHAT WAS WRONG
+--------------------------------------------------------------------------------
+  - ops_prefix_decoy_seed was read by the spacer-prefix decode alone. The
+    barcode decode used the constant 1 and ignored the key without a message.
+
+--------------------------------------------------------------------------------
+WHAT WAS BUILT
+--------------------------------------------------------------------------------
+  - ops_decoy_seed (default 1) is read by settings.decoy_seed, called from
+    ops_decode.decode_rule (barcode decode), ops_prefix.prefix_settings and
+    _sweep_settings (spacer-prefix decode) and ops_auto_genotype.
+  - decode_rule puts it in the rule as decoy_seed. The rule is what the main
+    decode (ops_engine._decode), the dataset tuner, the field replay, the
+    decode QC, the call comparison and the live view draw the decoys from, and
+    it is stored as decode_rules.decoy_seed in ops_report.json.
+  - ops_prefix_decoy_seed is its older name (RENAMED_SETTINGS). Both set to
+    different values: the run stops and names both keys and values.
+  - A file stamped before 1178 that sets a seed keeps seed 1 in its barcode
+    decode and warns. The record-only key _meta_unread_decoy_seed carries this
+    through run records, forms and jobs; a seed set later removes it.
+  - Default runs draw the same decoys as before.

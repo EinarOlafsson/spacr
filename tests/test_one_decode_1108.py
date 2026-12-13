@@ -91,7 +91,8 @@ def test_prefix_settings_read_ops_defaults_1108():
             # resolved since 1129 (815d8e4b5b): the default 'auto' is carried as its number
             assert OPS_DEFAULTS[key] == "auto" and value == chosen["ops_fdr_scale_derivation"]["scale"]
             continue
-        declared = OPS_DEFAULTS[key]
+        # item 1214: this mapping keeps the older name of the seed, its stored outputs carry it
+        declared = OPS_DEFAULTS["ops_decoy_seed" if key == "ops_prefix_decoy_seed" else key]
         assert value == declared or (value in (None, "", []) and declared in (None, "", [])), key
     # item 1129 (815d8e4b5b): the FDR scale is resolved, 'auto' giving its number and derivation
     from spacr.ops_decode import fdr_scale_resolution

@@ -466,6 +466,8 @@ def run_auto_genotype(paths: Sequence[str], rule: Mapping[str, Any], library: An
         (setting tuple -> yield and errors with intervals), ``default``,
         ``errors`` (enabled / measured / why not), ``axes`` and ``provenance``.
     """
+    from .settings import decoy_seed
+
     from .ops_decode import revote_axis_key, revote_grid, ring_cells_or_aside
     from .ops_settings import ops_setting
 
@@ -616,7 +618,7 @@ def run_auto_genotype(paths: Sequence[str], rule: Mapping[str, Any], library: An
             "spacr_version": __version__, "path": "prefix" if prefix else "barcode",
             "fields": len(paths), "sites": sites, "nuclei": int(arms.data[default][:, 2].sum()),
             "bootstrap": {"reps": reps, "seed": seed, "unit": "field"},
-            "fdr": {"k": k, "scale": scale, "decoy_seed": 1, "derivation": derivation},
+            "fdr": {"k": k, "scale": scale, "decoy_seed": decoy_seed(settings, prefix=prefix), "derivation": derivation},
             "grids": {_name(n, prefix): sweep[n] for n in names if keys[n]},
             "stage2": {_name(n, prefix): v for n, v in stage2.items()},
             "dropped": {_name(n, prefix): why[n] for n in why},

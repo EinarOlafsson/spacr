@@ -355,6 +355,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_pixel_min_fraction": 0.6,
     "ops_pixel_quality": 0.1,
     "ops_decoy_library_k": 4,
+    "ops_decoy_seed": 1,
     "ops_decoys_declared_off": False,
     "ops_fdr_scale": "auto",
     "ops_decode_threshold_mode": "auto",
@@ -691,7 +692,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_random_barcode_control": True,
     "ops_control_seed": 0,
     "ops_prefix_decoy_k": 4,
-    "ops_prefix_decoy_seed": 1,
     "ops_prefix_min_read_quality": 0.0,
     "ops_prefix_threshold_tuning": "per_well_decoy",
     "ops_prefix_fdr_target_pct": 1.0,
@@ -1119,6 +1119,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_pixel_min_fraction": (float, int),
     "ops_pixel_quality": (float, int),
     "ops_decoy_library_k": int,
+    "ops_decoy_seed": int,
     "ops_decoys_declared_off": bool,
     "ops_fdr_scale": (str, float, int),
     "ops_decode_threshold_mode": str,
@@ -1455,7 +1456,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_random_barcode_control": bool,
     "ops_control_seed": int,
     "ops_prefix_decoy_k": int,
-    "ops_prefix_decoy_seed": int,
     "ops_prefix_min_read_quality": (float, int),
     "ops_prefix_threshold_tuning": str,
     "ops_prefix_fdr_target_pct": (float, int),
@@ -1651,7 +1651,8 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_pixel_min_fraction", "ops_pixel_quality",
     ],
     "Decoys & auto thresholds": [
-        "ops_decoy_library_k", "ops_decoys_declared_off", "ops_fdr_scale",
+        "ops_decoy_library_k", "ops_decoy_seed", "ops_decoys_declared_off",
+        "ops_fdr_scale",
         "ops_decode_threshold_mode",
         "ops_decode_fdr_max", "ops_decode_fdr_per_source",
         "ops_decode_auto_grid", "ops_decode_auto_ci",
@@ -1685,7 +1686,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     ],
     "Spacer-prefix FDR & tuning": [
         "ops_random_barcode_control", "ops_control_seed",
-        "ops_prefix_decoy_k", "ops_prefix_decoy_seed",
+        "ops_prefix_decoy_k",
         "ops_prefix_min_read_quality", "ops_prefix_threshold_tuning",
         "ops_prefix_fdr_target_pct", "ops_prefix_tuning_grid",
         "ops_prefix_nearmiss_decoy_k", "ops_prefix_fdr_calibration",
@@ -4889,7 +4890,13 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "so the false-call rate cannot be measured, and a decode with 0 "
         "stops unless ops_decoys_declared_off is True. "
         "Automatic and dataset thresholds need 1 or more. The decoys are "
-        "shuffled with seed 1. Default 4 (0 before schema 996).",
+        "shuffled with ops_decoy_seed. Default 4 (0 before schema 996).",
+    "ops_decoy_seed":
+        "(int) - Seed of the decoys: the decoy barcodes of the barcode decode "
+        "(ops_decoy_library_k) and the decoy prefixes of the spacer-prefix "
+        "decode (ops_prefix_decoy_k). The same seed draws the same decoys. "
+        "ops_prefix_decoy_seed is the older name of this setting. Before "
+        "schema 1178 the barcode decode always used seed 1. Default 1.",
     "ops_decoys_declared_off":
         "(bool) - Allow a decode with ops_decoy_library_k 0. Without decoys "
         "the false-call rate (FDR) of the calls cannot be measured, so the "
@@ -5721,9 +5728,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "counted, never genotyped, which gives each site, well and plate a "
         "decoy FDR (site_summary.csv, fdr_<plate>_<well>.json). 4 is "
         "recommended; 0 matches no decoys. Default 4. Alpha.",
-    "ops_prefix_decoy_seed":
-        "(int) - Seed of the decoy prefixes (ops_prefix_decoy_k); the same "
-        "seed draws the same decoys. Default 1. Alpha.",
     "ops_prefix_min_read_quality":
         "(float) - The weakest read the spacer-prefix decode calls cells "
         "from, as its worst cycle's margin between the two brightest bases. "
