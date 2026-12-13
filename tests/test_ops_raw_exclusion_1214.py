@@ -593,15 +593,24 @@ def test_a_byte_count_that_does_not_fit_the_page_is_refused(tmp_path):
     assert problems and "byte counts sum to 100" in problems[0]
 
 
-def test_a_header_fingerprint_outlier_of_a_group_of_five_is_flagged(tmp_path):
+def test_a_layout_in_the_minority_is_read_in_full_and_kept(tmp_path, monkeypatch):
+    """Another strip layout chooses the file for a full read; it is no defect by itself."""
+    read = []
+    real = raw_integrity.deep_problems
+    monkeypatch.setattr(raw_integrity, "deep_problems",
+                        lambda path: read.append(path) or real(path))
     paths = [_stack(tmp_path / f"CY5_Site-{site}.tif", site) for site in range(4)]
     odd = str(tmp_path / "CY5_Site-4.tif")
-    tifffile.imwrite(odd, np.zeros((64, 64), np.uint16), rowsperstrip=16)
-    problems = raw_integrity.check_raw_files(paths + [odd], group_key=lambda p: "CY5")
-    assert [(p.path, p.kind) for p in problems] == [(odd, "bad_header")]
-    assert "strips per page 4 where 4 of 5 like files have 1" in problems[0].detail
-    same = paths + [_stack(tmp_path / "CY5_Site-5.tif", 5)]
-    assert raw_integrity.check_raw_files(same, group_key=lambda p: "CY5") == []
+    tifffile.imwrite(odd, np.full((64, 64), 300, np.uint16), rowsperstrip=16)
+    assert raw_integrity.check_raw_files(
+        paths + [odd], group_key=lambda p: "CY5", deep="outliers") == []
+    assert read == [odd]
+    tail = np.full((64, 64), 300, np.uint16)
+    tail[32:] = 0
+    tifffile.imwrite(odd, tail, rowsperstrip=16)
+    [problem] = raw_integrity.check_raw_files(
+        paths + [odd], group_key=lambda p: "CY5", deep="outliers")
+    assert (problem.path, problem.kind) == (odd, "zero_tail")
 
 
 def test_a_bad_header_tile_is_excluded_from_its_field_and_counted(tmp_path, models, opened):

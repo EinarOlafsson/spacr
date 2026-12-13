@@ -98,16 +98,16 @@ def tiff_data_end(path: TiffPath) -> int:
     return end
 
 
-def tiff_strip_table(path: TiffPath, *, header_bytes: int = 8, past_end: bool = True,
-                     handle=None):
+def tiff_strip_table(path: TiffPath, *, past_end: bool = True, handle=None):
     """Check each page's strip or tile table against the file, from the tags (item 1214).
 
     Reads the page headers only, not the pixels; see
     :func:`spacr.raw_integrity.tiff_header`, which wraps this in the strict
-    reader.
+    reader. The header is the first 8 bytes of a classic TIFF and the first
+    16 of a BigTIFF, so data may start at byte 8 or 16: OpenCV and Pillow
+    with a compression write it there, ahead of the page directory.
 
     :param path: the TIFF file.
-    :param header_bytes: a data offset at or below this lies in the header.
     :param past_end: also report data that runs past the end of the file.
     :param handle: the file already open as a ``tifffile.TiffFile`` (left
         open), or None to open it.
@@ -123,6 +123,7 @@ def tiff_strip_table(path: TiffPath, *, header_bytes: int = 8, past_end: bool = 
     with (contextlib.nullcontext(handle) if handle is not None
           else tifffile.TiffFile(path)) as opened:
         pages = opened.pages
+        header_bytes = 16 if opened.is_bigtiff else 8
         for number, page in enumerate(pages):
             offsets = [int(v) for v in page.dataoffsets]
             counts = [int(v) for v in page.databytecounts]
@@ -131,7 +132,7 @@ def tiff_strip_table(path: TiffPath, *, header_bytes: int = 8, past_end: bool = 
                          offsets[0] if offsets else None, str(page.dtype),
                          tuple(int(v) for v in page.shape), int(page.compression))
             for offset, count in zip(offsets, counts):
-                if count and offset <= header_bytes:
+                if count and offset < header_bytes:
                     problems.append(f"page {number}: data offset {offset} lies inside "
                                     f"the {header_bytes}-byte header")
                     break
@@ -139,10 +140,12 @@ def tiff_strip_table(path: TiffPath, *, header_bytes: int = 8, past_end: bool = 
                     problems.append(f"page {number}: data at {offset:,} + {count:,} "
                                     f"bytes runs past the end of the file ({size:,})")
                     break
-            bits = int(getattr(page, "bitspersample", 0) or 0)
-            if int(page.compression) == 1 and bits and counts:
-                expected = (int(page.imagelength) * int(page.imagewidth)
-                            * int(page.samplesperpixel) * bits) // 8
+            bits = getattr(page, "bitspersample", 0) or 0
+            if (int(page.compression) == 1 and isinstance(bits, int) and counts
+                    and int(page.photometric) != 6):
+                planes = int(page.samplesperpixel) if int(page.planarconfig) == 2 else 1
+                row = int(page.imagewidth) * (int(page.samplesperpixel) // planes) * bits
+                expected = int(page.imagelength) * planes * ((row + 7) // 8)
                 if int(getattr(page, "imagedepth", 1) or 1) > 1:
                     expected *= int(page.imagedepth)
                 total = sum(counts)

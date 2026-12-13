@@ -96,18 +96,22 @@ PART 3 (master, 2026-12-12): TIFF HEADER CHECK
     returns wrong pixels (2.19 M pixels differ, minimum 0 instead of 267).
   - tiff_io.tiff_strip_table reads the tags (the registered owner of raster
     decoding); raw_integrity.tiff_header wraps it in the strict reader. Per page: every non-empty
-    strip/tile offset > 8; offset + bytecount <= file size; uncompressed
+    strip/tile offset >= 8 (BigTIFF: 16); offset + bytecount <= file size; uncompressed
     strips sum to rows x cols x samples x bits / 8 (tiles: at least that);
     compressed data bounded by the file size only. Returns the fingerprint
     (pages, strips per page, rows per strip, first data offset, dtype,
     shape, compression).
   - _shallow_problems: after the marker and size-outlier checks, every
     remaining TIFF gets tiff_header (kind bad_header; an unopenable header is
-    kind unreadable), then _fingerprint_outliers flags files unlike their
-    channel group's majority fingerprint (groups of 5 or more, judged only
-    when more than half share one fingerprint, so a group with varying
-    metadata length is not flagged wholesale). Same channel-group key as the
-    size check.
+    kind unreadable), then _fingerprint_outliers chooses the files
+    whose layout is in the minority of their channel group for a full read.
+  - CORRECTION (2026-12-13): the first version refused offset 8, the first
+    valid data position of a classic TIFF (OpenCV, Pillow with LZW; 208
+    files of toxo_mito), and flagged minority layouts as bad_header (valid
+    Funk AF750 tiles at offset 370 beside 369: the offset follows the length
+    of the ImageJ text). Now offset >= header end, no required offset, and a
+    minority layout alone never excludes a file. Rows padded to a byte (1 or
+    12 bits per sample) are counted as padded.
   - Runtime: _load_tiff calls refuse_bad_header before reading pixels, on
     the file it has open, so a raw file is opened once per read. Data past
     the end of the file fails in the read itself, with its own reason (the 1117/1140b
