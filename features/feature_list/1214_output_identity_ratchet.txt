@@ -1,0 +1,55 @@
+================================================================================
+1214 OUTPUT-IDENTITY RATCHET: LATER COMMITS REPRODUCE THE PLATE SHA EXACTLY
+================================================================================
+
+Lifecycle: new
+Status:    built on branch ws-1214-ratchet (base ff37b8a04b); not pushed.
+Requested: 2026-12-12; tile-batch detection and batch 8 requested 2026-12-13.
+Owner:     WS "spacr work"
+
+WHY
+  - OPS plates are run on one commit, the plate SHA. Every later commit up to
+    the release must reproduce its outputs exactly, so the paper can cite the
+    release for plates run earlier.
+
+RULE
+  - A difference blocks a landing unless it is declared in the feature record of
+    the change and the maintainer approves it. The reference is then recorded
+    again at the landed commit, with a note (date, commit, tables and columns,
+    reason, approval).
+
+WHAT WAS BUILT
+  - tools/output_identity.py: record and check. Integers, strings, masks and
+    floats are exact; NaN equals NaN in the same place; rows are sorted on
+    stated keys. Exit 0 identical, 1 different, 2 failed, 3 invalid.
+  - A segmentation call below mask_eval_batch_size, or a run stopped because the
+    batch did not fit, gives "invalid, GPU was short of memory", never a pass or
+    a failure. The batch of every call is stored in the reference. The batch
+    that item 1217 stores in the provenance is read when it is there.
+  - tests/test_output_identity_ratchet.py: comparator and batch detection on
+    synthetic data; the real check skips without fixture or reference.
+  - docs/notes/output_identity_ratchet.md.
+
+FIXTURE (not in the repository)
+  - /media/carruthers/mnt2/spacr/fixtures/output_identity/A1_v1: Funk plate A
+    (20200202_6W-LaC024A), well A1, sequencing tiles 331 and 332 in 11 cycles,
+    phenotype fields 1264 and 1280; 690 MB. The pixels of one tile were compared
+    with BioImage Archive S-BIAD394: equal to LaC024A, different from LaC024E.
+  - mask_eval_batch_size is 8, as decided for the production plates.
+
+DETERMINISM (nightly ff37b8a04b, RTX 3090 Ti, batch 8, bfloat16)
+  - One recording and one full repeat: 30 tables and 56 arrays identical,
+    segmentation included. A run takes about 10 min.
+  - All 12 segmentation calls of each run ran at batch 8.
+
+OPEN
+  - The official reference waits for the plate SHA. The provisional one is
+    ref_provisional_ff37b8a04b. The tests read ref_current, which does not exist
+    yet, so they skip.
+
+LIMITS
+  - A reference holds for one GPU model, driver, CPU and set of packages.
+  - The phenotype fields are placed from a seed file, so the anchor alignment is
+    not covered.
+  - The default decode writes no ops_reads table; the reads are compared through
+    decode_cache.zarr.

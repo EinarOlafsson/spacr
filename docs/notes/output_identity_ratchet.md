@@ -1,0 +1,84 @@
+# Output-identity ratchet
+
+Optical pooled screen (OPS) plates are run on one commit, the plate SHA. Every
+later commit up to the release reproduces the outputs of that commit exactly,
+so the release can be cited for plates run earlier. `tools/output_identity.py`
+runs a small real-data fixture and compares its outputs with a recorded
+reference.
+
+## Commands
+
+```
+python tools/output_identity.py record --fixture DIR --out REF
+python tools/output_identity.py check --fixture DIR --ref REF
+```
+
+Both run `python -m spacr.cli ops` with the fixture's `settings.json`.
+`record` stores the outputs and the commit, and refuses a tree with
+uncommitted changes in `spacr/`. `check` runs the fixture again, prints each
+difference by table and column with its count and first rows, and exits with 0
+(identical), 1 (different), 2 (the fixture, the reference or the run failed)
+or 3 (the run is invalid, see "Tile batch"). `--run-dir` keeps the pipeline run.
+
+The pipeline runs in two calls: the phases up to the masks, then every phase
+of the settings. `check
+--reuse-masks` starts from the masks in the reference and checks the phases
+after segmentation. A change to segmentation, to image reading or composing,
+to the mask stores or to a package version requires the check without
+`--reuse-masks`. spaCR reuses a sequencing window only for the same spaCR
+version, tile path and tile modification time, so a moved or copied fixture is
+segmented again.
+
+`tests/test_output_identity_ratchet.py` runs `check` when the fixture and the
+reference exist, and skips otherwise. Their folders are set by
+`SPACR_OUTPUT_IDENTITY_FIXTURE` and `SPACR_OUTPUT_IDENTITY_REF`; the defaults
+are `A1_v1` and `ref_current` in
+`/media/carruthers/mnt2/spacr/fixtures/output_identity`. The fixture and the
+references are not in the git repository.
+
+## Comparison
+
+- Integers, strings and label images are equal. Floats are equal in every bit;
+  NaN equals NaN in the same place. A changed column type is a difference.
+- Rows are sorted on the keys in `KEYS` before they are compared. A table
+  without an entry is sorted on all its columns.
+- Tables, columns, rows and arrays present in only one run are differences.
+- Every column of every table in the run's spaCR store is compared, and every
+  Parquet and CSV file beside the store (`file__<path>`). JSON reports are not
+  compared, because they hold times and paths.
+- Label images are stored whole, and so are the arrays of `decode_cache.zarr`:
+  the reads, their intensities and owners, and the base calls. The default
+  decode writes no `ops_reads` table. Other Zarr arrays are stored as shape,
+  type and md5 in the table `zarr_arrays`.
+
+## Tile batch
+
+The masks depend on the number of tiles that pass through the network
+together. `settings.json` fixes it with `mask_eval_batch_size` (8, as on the
+plates). The GPU memory governor can run a call with fewer tiles when the card
+is full. Both commands record the batch of every segmentation call under
+`segmentation` in `reference.json`, with the batches that spaCR stores in
+`provenance.tile_batch` of `ops_report.json` (item 1217) when they are there. When a call ran below the fixed batch or
+fell back to the CPU, or when spaCR stopped because the fixed batch did not
+fit, the result is `invalid, GPU was short of memory` with
+exit code 3: no reference is written, and a check is neither a pass nor a
+failure. The test skips with that message. The runs reserve GPU memory with
+`sched run --vram 10`.
+
+## Rule for landings
+
+A difference blocks a landing unless the change is declared in its
+feature record and the maintainer approves it. The reference is then recorded
+again at the landed commit, with a note in `reference_notes.txt` beside the
+references: the date, the commit, the tables and columns that changed, the
+reason and the approval.
+
+## Limits
+
+- A reference holds for one environment. `reference.json` lists the CPU model,
+  the thread count and the package versions, and `check` prints each one that
+  changed. A difference after such a change is not evidence about the commit.
+- `reference.json` also names the GPU and its driver. Masks from another GPU
+  model, or from the CPU, can differ.
+- The phenotype fields are placed from a seed file, so the anchor alignment of
+  the phenotype phase is not covered.
