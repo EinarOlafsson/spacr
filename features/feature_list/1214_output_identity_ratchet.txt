@@ -67,7 +67,17 @@ TODAY'S DEFAULTS (fixture A1_v2, schema 1179, code of 2564456ae8)
     fixture's maps are fixed.
 
 OPEN
-  - The radial fault above; the official reference is recorded after its fix.
+  - The official reference: recorded at the plate commit.
+
+AFTER THE RADIAL FIX (item 1218, run on 2026-12-13)
+  - 'drop': no difference in any table, mask or array from the run before it.
+  - 'drop_exclude': the 24 nuclear radial columns differ from the run before
+    it, in each table that holds them, and nothing else. They no longer differ
+    from 'drop'.
+  - Between 'drop' and 'drop_exclude', cytoplasm_dapi_gfp_raw_overlap differs in
+    every row of the stored table, but in 41 rows of the full table. The store
+    keeps a column in half precision only while the rounding stays below 1 % of
+    its standard deviation; this column lies near that limit.
   - The official reference waits for the plate SHA. The provisional one is
     ref_provisional_ff37b8a04b. The tests read ref_current, which does not exist
     yet, so they skip.
