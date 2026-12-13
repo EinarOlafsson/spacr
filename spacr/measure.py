@@ -5312,7 +5312,12 @@ def _outside_intensity(label_mask, image, distance=5, spacing=None, *,
 
 def _calculate_radial_distribution(cell_mask, object_mask, channel_arrays, num_bins=6, spacing=None):
     """
-    Calculate the radial distribution of average intensities for each object in each cell.
+    Calculate the radial distribution of average intensities for each object in its cell.
+
+    An object belongs to one cell: the one it overlaps most, ties to the
+    lowest cell label (:func:`_map_child_to_parent`, the rule that also sets
+    ``cell_id``). An object that touches a second cell is measured in its own
+    cell only, and an object outside every cell is left out.
 
     Args:
         cell_mask (numpy.ndarray): The mask representing the cells.
@@ -5328,7 +5333,7 @@ def _calculate_radial_distribution(cell_mask, object_mask, channel_arrays, num_b
             every radial bin mixes the two.
 
     Returns:
-        dict: A dictionary containing the radial distributions of average intensities for each object in each cell.
+        dict: A dictionary containing the radial distributions of average intensities for each object in its cell.
             The keys are tuples of (cell_label, object_label, channel_index), and the values are numpy arrays
             representing the radial distributions.
 
@@ -5384,13 +5389,14 @@ def _calculate_radial_distribution(cell_mask, object_mask, channel_arrays, num_b
     cell_labels = np.unique(cell_mask)
     cell_labels = cell_labels[cell_labels != 0]
 
+    objects, parents, _ = _best_parent(*_label_overlaps(object_mask, cell_mask))
+
     for cell_label in cell_labels:
+        object_labels = objects[parents == cell_label]
+        if not object_labels.size:
+            continue
         cell_box = _box_for(cell_boxes, cell_label)
         cell_window = whole if cell_box is None else cell_box
-        cell_region_in_box = cell_mask[cell_window] == cell_label
-
-        object_labels = np.unique(object_mask[cell_window][cell_region_in_box])
-        object_labels = object_labels[object_labels != 0]
 
         for object_label in object_labels:
             object_box = _box_for(object_boxes, object_label)

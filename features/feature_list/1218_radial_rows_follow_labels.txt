@@ -52,9 +52,24 @@ CHECKED
     cytoskeleton, profiling families, Funk features, Zernike) all list the
     objects in ascending label order.
 
-OPEN
-  - An object that touches two cells takes its radial values from the cell with
-    the higher label, while cell_id names the cell it overlaps most. Not changed
-    here.
+1218b (2026-12-13): ONE CELL PER OBJECT
+  - An object that touches two cells took its radial values from the cell with
+    the higher label, while cell_id names the cell it overlaps most. The radial
+    step now takes the owner from _best_parent, the rule behind cell_id: largest
+    overlap, ties to the lower cell label. Tested for more pixels in either cell
+    and for a tie.
+  - In a whole Measure run this concerns organelles: a nucleus or pathogen that
+    spans two cells is resolved or refused before measuring.
+  - Other values per cell: the organelle summaries, the vacuole links and
+    cell_id already use that rule. No other block measures a child against a
+    cell.
+  - tests/test_item60_measure_coverage.py patched np.unique to make a cell that
+    is not in the mask. That case is replaced by empty masks.
+
+DECIDED
+  - Release note only, no public issue (Einar, through the master session,
+    2026-12-13).
+
+NOTE
   - Tables written before this fix cannot be repaired in place: an object
     outside every cell leaves no trace in them. They need Measure again.

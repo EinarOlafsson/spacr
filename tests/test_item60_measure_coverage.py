@@ -173,14 +173,10 @@ def test_periphery_and_outside_empty_samples(monkeypatch):
 
 
 def test_radial_distribution_empty_parent_and_zero_distance(monkeypatch):
-    original_unique = np.unique
-    sequence = iter([np.array([1]), np.array([1])])
-    monkeypatch.setattr(M.np, "unique", lambda _value: next(sequence))
-    empty = M._calculate_radial_distribution(
-        np.zeros((2, 2), dtype=int), np.zeros((2, 2), dtype=int),
-        np.ones((2, 2, 1)), num_bins=2)
-    assert np.isnan(empty[(1, 1, 0)]).all()
-    monkeypatch.setattr(M.np, "unique", original_unique)
+    labels = np.array([[1, 0], [0, 0]])
+    for cells, objects in ((labels, 0 * labels), (0 * labels, labels)):
+        assert M._calculate_radial_distribution(
+            cells, objects, np.ones((2, 2, 1)), num_bins=2) == {}
 
     cell = np.ones((2, 2), dtype=int)
     obj = np.ones((2, 2), dtype=int)
