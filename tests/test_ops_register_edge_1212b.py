@@ -101,7 +101,7 @@ def test_a_1_to_3_px_dapi_offset_is_recovered_within_0_3_px_by_the_edge_path(tmp
     assert table["rule"].str.startswith("edge_ncc>=").all()
     for token in ("PHALLOIDIN", "MITO", "ER", "WGA"):
         files = report["files"][token]
-        assert files["kind"] == "within/different" and files["methods"] == {"edge": 4}
+        assert files["kind"] == "within/different" and files["methods"] == {"edge": 4, "own_weak": 0}
     spread = report["ncc_distribution"]
     assert spread["within/different"]["accepted"]["n"] == 0
     assert spread["within/different"]["rejected"]["n"] == 16
@@ -147,7 +147,7 @@ def test_a_pair_where_every_estimator_fails_is_rejected_and_the_well_refused(tmp
     with pytest.raises(ops_engine.PhenotypeRegistrationError, match="No file is registered"):
         ops_engine._ph_register_well_files(db, PLATE, "A1", index, _settings())
     table = read_table(db, TABLE)
-    assert (table["fallback"] == 1).all() and (table["method"] == "model").all()
+    assert (table["fallback"] == 1).all() and (table["method"] == "excluded").all()
     assert (table["rule"] == "bandpass_ncc>=0.5").all()
 
 
@@ -373,9 +373,10 @@ def test_one_stain_never_uses_edge_even_when_phase_correlation_fails():
     assert record["method"] == "pc" and not record["accepted"] and len(record["tried"]) == 1
 
 
+@pytest.mark.parametrize("fallback", ["model", "local_median"])
 @pytest.mark.parametrize("plate", ["A", "B", "C"])
-def test_the_funk_layouts_give_the_table_of_band_pass_alone(tmp_path, plate):
-    """Two fields of A594 noise fail every estimator and keep the band-pass record and the model transform."""
+def test_the_funk_layouts_give_the_table_of_band_pass_alone(tmp_path, plate, fallback):
+    """Two fields of A594 noise fail every estimator, keep the band-pass record and take the fallback shift."""
     if plate == "A":
         db, index = funk._one_acquisition(tmp_path, noise_sites=(3, 11))
         extra, token = {}, "A594"
@@ -398,10 +399,12 @@ def test_the_funk_layouts_give_the_table_of_band_pass_alone(tmp_path, plate):
         own = str(target / "measurements.db")
         funk._rows(own, funk._centres())
         ops_engine._ph_register_well_files(own, funk.PLATE, "A1", index, dict(
-            funk.SETTINGS, ops_ph_register_estimators=estimators, **extra))
+            funk.SETTINGS, ops_ph_register_estimators=estimators,
+            ops_ph_register_fallback=fallback, **extra))
         tables.append(funk._table(own))
     pd.testing.assert_frame_equal(*tables, check_exact=True)
-    assert (tables[1].query("token == @token and site in (3, 11)")["method"] == "model").all()
+    assert (tables[1].query("token == @token and site in (3, 11)")["method"] == (
+        "local_corrected" if fallback == "local_median" else "model")).all()
 
 
 def test_a_well_that_failed_before_edge_existed_is_registered_again(tmp_path):

@@ -676,6 +676,12 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_ph_register_edge_sigmas",
     "ops_ph_register_min_ncc_edge",
     "ops_ph_register_max_spread_edge",
+    # The shift of a rejected field and the well QC (item 1212c, schema 1176).
+    "ops_ph_register_fallback",
+    "ops_ph_register_neighbours",
+    "ops_ph_register_min_accepted",
+    "ops_ph_register_weak_ncc",
+    "ops_ph_register_max_residual",
     # The in-field warp of the phenotype files (item 1212, schema 1166).
     "ops_ph_secondary_warp",
     "ops_ph_secondary_warp_order",

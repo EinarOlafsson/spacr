@@ -321,6 +321,19 @@ default after a higher-numbered item takes the next free number:
   shift of its summed cycle. Files stamped before 1168 keep ``'off'``:
   whole-pixel shifts, and a channel with weak spots keeps its background
   answer.
+- 1176 (item 1212c, the shift of a rejected phenotype field):
+  ``ops_ph_register_fallback`` is ``'local_median'``: a rejected field takes
+  the median shift of the accepted fields within
+  ``ops_ph_register_neighbours`` site numbers, corrected with the gradient of
+  the per-well position model, and is left out of the phenotype without one.
+  A band-pass estimate whose NCC reaches only ``ops_ph_register_weak_ncc``
+  (0.25) is kept when it lies within 2 px of that shift: on one Funk well
+  all 22 fields with NCC 0.28 to 0.50 were right, and unrelated fields reach
+  0.206 on 1,278 pairs.
+  The rotation and scale inside a field are measured from the accepted
+  fields, and applied when those follow the model. Files stamped before 1176 keep ``'model'``, the
+  per-well model of shift against position and its QC.
+
 - 1175 (item 1212b, the edge estimator): ``ops_ph_register_estimators``
   is ``['bandpass', 'edge']``: a pair of a nuclear and a cytoplasmic
   phenotype file whose band-passed NCC fails is estimated on edge planes.

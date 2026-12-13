@@ -33,9 +33,8 @@ WHAT WAS BUILT
     'bandpass', and when it fails its rule, 'edge' (ops_ph_register_estimators
     ['bandpass', 'edge']). The edge estimator applies when exactly one side of the pair is
     the nuclear stain (DAPI). The table column method records the estimator kept
-    (pc / bandpass / edge / model). A pair whose every estimator fails is rejected with the
-    record of the last estimator tried; the item 1212 QC rules then apply (model transform,
-    or the well stops). The report lists every try in ncc_distribution (kind
+    (pc / bandpass / edge / model). A pair whose every estimator fails is rejected with its
+    band-pass record and takes the shift of ops_ph_register_fallback (item 1212c). The report lists every try in ncc_distribution (kind
     '<set>/<stains>/edge' for edge NCCs) and the accepted fields per method per file.
   - Configurable target: ops_ph_register_target any channel. A non-DAPI target registers
     the DAPI file by edge against the sum of the cytoplasmic planes of the target's
@@ -64,6 +63,7 @@ EVIDENCE
     0.41-49.5 px. Sensitivity (DAPI moved by 3, -2): 33 of 34 within 0.14 px; the miss
     spread 6.2 px.
   - Rule: ops_ph_register_min_ncc_edge 0.08, ops_ph_register_max_spread_edge 3.0 px.
+    Both were chosen on these 34 fields; there is no held-out set.
     24 of 34 fields kept (CP186A 5/5, CP186B 4/4, CP257F 6/6, CP257B 4/6, CP257D 4/7,
     CP257A 1/6); kept DAPI offsets 0.14-2.30 px, median 0.62 px. CP257A wells will likely
     fail the QC at window 1024 (not tested with a larger window).
@@ -78,6 +78,6 @@ TESTS
     layout example; run_ops ph_segment + ph_measure on the PERISCOPE layout; committed
     PERISCOPE CorrDNA/Cycle01_DAPI crops (tests/data/ops_registration_1212b) against the
     logged PERISCOPE shifts.
-  - The item 1212 tests stay green; three were updated for the edge fallback (the rejected
+  - The item 1212 tests pass; three were updated for the edge fallback (the rejected
     rule names the edge rule, the NCC distribution holds an edge kind, a rider in another
     folder is another acquisition only under ops_ph_acquisitions).

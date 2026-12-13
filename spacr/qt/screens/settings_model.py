@@ -2371,6 +2371,7 @@ _APP_CATEGORY_PARENTS["ops"] = {
     **{title: "OPS phenotype" for title in (
         "Phenotype segmentation", "Additional phenotype objects",
         "Nucleus pairing α", "Phenotype acquisitions",
+        "Phenotype file registration",
         "Feature families", "Cytoskeleton measurements", "Flat-field correction", "Flat-field map fit",
         "Flat-field validation", "Merged images & tables",
         "Single-cell crops", "Per-cell embedding α")},
@@ -3164,6 +3165,10 @@ CATEGORY_TOOLTIPS: Dict[str, str] = {
         "For a plate whose phenotype channels were imaged in more than one "
         "acquisition: which acquisition holds which channels, and how a "
         "second acquisition is registered onto the first.",
+    "PHENOTYPE FILE REGISTRATION":
+        "How the files of one phenotype field are aligned to each other: the "
+        "channel they are aligned to, how a shift is estimated and accepted, "
+        "what a field without an accepted shift takes, and when a well stops.",
     "CYTOSKELETON MEASUREMENTS":
         "The image channels used for cell skeleton length and branch points. "
         "Select cytoskeleton in Feature families to add these measurements.",

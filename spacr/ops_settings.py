@@ -272,6 +272,11 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_register_edge_sigmas": [2.0, 16.0],
     "ops_ph_register_min_ncc_edge": 0.08,
     "ops_ph_register_max_spread_edge": 3.0,
+    "ops_ph_register_fallback": 'local_median',
+    "ops_ph_register_neighbours": 2,
+    "ops_ph_register_weak_ncc": 0.25,
+    "ops_ph_register_min_accepted": 0.9,
+    "ops_ph_register_max_residual": 2.0,
     "ops_ph_secondary_warp": 'affine',
     "ops_ph_secondary_warp_order": 1,
     "ops_ph_measure_gpu": False,
@@ -1029,6 +1034,11 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ph_register_edge_sigmas": (list, str),
     "ops_ph_register_min_ncc_edge": float,
     "ops_ph_register_max_spread_edge": float,
+    "ops_ph_register_fallback": str,
+    "ops_ph_register_neighbours": int,
+    "ops_ph_register_weak_ncc": float,
+    "ops_ph_register_min_accepted": float,
+    "ops_ph_register_max_residual": float,
     "ops_ph_secondary_warp": str,
     "ops_ph_secondary_warp_order": int,
     "ops_ph_measure_gpu": bool,
@@ -1740,12 +1750,18 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_ph_secondary_channels", "ops_ph_secondary_registration",
         "ops_ph_secondary_window", "ops_ph_secondary_fallback",
         "ops_ph_secondary_accept", "ops_ph_secondary_min_ncc",
+        "ops_ph_reimage_measure",
+    ],
+    "Phenotype file registration": [
         "ops_ph_register_files", "ops_ph_register_target",
         "ops_ph_register_sources", "ops_ph_register_never",
-        "ops_ph_register_riders", "ops_ph_reimage_measure",
+        "ops_ph_register_riders",
         "ops_ph_register_bandpass_sigmas", "ops_ph_register_min_ncc_bandpass",
         "ops_ph_register_estimators", "ops_ph_register_edge_sigmas",
         "ops_ph_register_min_ncc_edge", "ops_ph_register_max_spread_edge",
+        "ops_ph_register_fallback", "ops_ph_register_neighbours",
+        "ops_ph_register_weak_ncc", "ops_ph_register_min_accepted",
+        "ops_ph_register_max_residual",
         "ops_ph_secondary_warp", "ops_ph_secondary_warp_order",
     ],
     "Feature families": [
@@ -4325,14 +4341,54 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(float) - Smallest NCC, from 0 to 1, of the edge planes at the edge "
         "estimate for a field to keep its own shift. Edge-plane NCC is low "
         "even when the estimate is correct. PERISCOPE, 34 fields: 0.099 to 0.295 at the "
-        "kept estimates, at most 0.058 at shifts 15 to 40 px away. "
-        "Default 0.08. Alpha.",
+        "kept estimates, at most 0.058 at shifts 15 to 40 px away. Chosen on "
+        "those 34 fields and not tested on a held-out set. Default 0.08. Alpha.",
     "ops_ph_register_max_spread_edge":
         "(float) - Largest distance, in pixels, of the edge estimate in any "
         "quarter of the registration window from the estimate on the whole "
         "window, for a field to keep its own edge estimate. A file offset is "
         "the same in every quarter. PERISCOPE: an unrelated "
-        "field pair spreads over 300 px. Default 3.0 px. Alpha.",
+        "field pair spreads over 300 px. Chosen on 34 PERISCOPE fields and "
+        "not tested on a held-out set. Default 3.0 px. Alpha.",
+    "ops_ph_register_fallback":
+        "(str) - The shift of a field whose own estimate is rejected; an "
+        "accepted field always keeps its own. 'local_median': the median "
+        "shift of the accepted fields beside it in site order "
+        "(ops_ph_register_neighbours), corrected for their distance when the "
+        "well allows a fit. Without one, the field is left out, listed in "
+        "ops_field_exclusions and counted in ops_max_failed_field_share. "
+        "'model': a per-well model of shift against position; the well fails "
+        "when its fields do not follow it. Default 'local_median'; settings saved before schema 1176 keep "
+        "'model'. Item 1212c. Alpha.",
+    "ops_ph_register_neighbours":
+        "(int) - How far, in site numbers, an accepted field may lie from a "
+        "rejected one to lend it its shift under ops_ph_register_fallback "
+        "'local_median'. 2 means up to two fields before and two after. On "
+        "one Funk well 1 to 10 predict a field equally well, and 1 left one "
+        "field without a neighbour. "
+        "Default 2. Alpha.",
+    "ops_ph_register_weak_ncc":
+        "(float) - Smallest band-pass NCC, from 0 to 1, at which a field "
+        "under ops_ph_register_min_ncc_bandpass keeps its own shift, if edge "
+        "failed too and the shift lies within 2 px of the one its neighbours "
+        "give ('own_weak'). Used under ops_ph_register_fallback "
+        "'local_median'. Stains of different fields reached 0.206 on 870 "
+        "Funk pairs; right shifts on one Funk well went down to 0.28. "
+        "Default 0.25. Alpha.",
+    "ops_ph_register_min_accepted":
+        "(float) - Smallest share, from 0 to 1, of a well's fields whose own "
+        "shift must be accepted under ops_ph_register_fallback "
+        "'local_median'. Below it the well stops before segmentation. "
+        "Default 0.9. Alpha.",
+    "ops_ph_register_max_residual":
+        "(float) - Largest median distance, in pixels, between the shift of "
+        "the accepted fields and the shift measured in the field corners, "
+        "on pixels the first estimate does not use. Above it the well stops "
+        "before segmentation. The stains and the estimator are the same, so "
+        "it is not an independent method and cannot see a fixed offset "
+        "between two stains. Not checked when the "
+        "border outside ops_ph_secondary_window is under 128 px. Default 2.0 "
+        "px. Alpha.",
     "ops_ph_secondary_warp":
         "(str) - How a phenotype file's transform in ops_phenotype_registration "
         "is applied when its channels are read. 'affine' resamples the file "

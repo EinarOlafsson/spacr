@@ -1,0 +1,118 @@
+================================================================================
+PHENOTYPE REGISTRATION: A REJECTED FIELD TAKES ITS NEIGHBOURS (ITEM 1212c)
+================================================================================
+
+Lifecycle: built, not landed
+Status:    built on branch ws-1212b on top of 1212b; not pushed.
+Requested: 2026-12-12 (urgent, blocks the plate runs), follow-up to items 1212 and 1212b.
+Owner:     WS "spacr work"
+
+WHAT HAPPENED
+  - The item 1212 QC failed a well when more than 5 % of its accepted fields lay over 3 px
+    from a per-well affine model of shift against field position. Funk plate A well A1 was
+    refused: 272 of 1,259 accepted A594 fields. 22 of its 1,281 fields were rejected.
+  - Accepted fields had their own shift all along. Only the 22 rejected fields, and the
+    AF750 rows that ride them, took the shift of the model.
+  - The linear part of the model was applied to every field of that well, although the model
+    did not describe it.
+
+WHAT WAS BUILT
+  - ops_ph_register_fallback 'local_median' (default): an accepted field keeps its own
+    shift. A rejected field takes the model at its position plus the per-axis median, over
+    the accepted fields within ops_ph_register_neighbours (2) site numbers on each side, of
+    (own shift - model at that neighbour): method local_corrected. The constant part of the
+    model cancels; only its gradient over one or two steps is used. This applies whenever a
+    model can be fitted, also when the fields do not follow it. With fewer than 6 accepted
+    fields, or centres on one line, it is the plain median: method local_median. The shift
+    is never the model alone.
+  - A band-pass estimate with NCC from ops_ph_register_weak_ncc (0.25) to 0.5 is kept when
+    it lies within 2 px of the shift its neighbours give (method own_weak); it counts as
+    accepted. One that disagrees takes the shift of the neighbours, counts as rejected and
+    is listed (weak_disagreeing_sites). Neighbours and the model use only fields that pass
+    the rule of their own estimator, so weak fields never confirm one another.
+  - Order for a pair of two stains: band-pass at 0.5, edge by its own thresholds, weak
+    band-pass with the neighbours, shift of the neighbours, left out.
+  - The order is the site number. The file names hold no acquisition time or stage position,
+    so the rule is local in site order and makes no claim about drift in time. The report
+    records field_order.
+  - A rejected field without such a neighbour is left out: no shift, method excluded, one
+    row in ops_field_exclusions (item 1214; phase phenotype, kind registration_rejected,
+    source runtime) and in the missing-field ledger, absent from the segmentation, the measurements, the crops and the genotype
+    join, and counted in ops_max_failed_field_share.
+  - A registration that accepts the field later removes both rows, so the next ph_segment
+    and ph_measure run takes it without ops_retry_missing. Stored registration rows are
+    reused as they are; a field is estimated again when its rows are missing or
+    ops_ph_register_fallback, ops_ph_register_neighbours or ops_ph_register_weak_ncc differ.
+  - The well fails before segmentation when the accepted share is under
+    ops_ph_register_min_accepted (0.9), when the share left out is over
+    ops_max_failed_field_share, or when the median off-centre residual is over
+    ops_ph_register_max_residual (2.0 px).
+  - Off-centre residual: the shift estimated in the four corners outside the registration
+    window, opposite corners averaged (this cancels a rotation or scale), against the shift
+    of the field. It is a check on pixels the first estimate does not use, not an
+    independent method: the stains and the estimator are the same, so a fixed offset between
+    two stains is not seen. Below a
+    128 px border the check is skipped with a warning.
+  - Accepted fields over 3 px from the shift their neighbours give are counted and listed as
+    a warning; they keep their shift.
+  - The rotation and scale inside a field (the linear part of the model) are measured from
+    the accepted fields and applied only when the accepted fields
+    follow the model (RMS 2.0 px, at most 5 % over 3 px). Plate B, whose second acquisition
+    is rotated by about 1.75 mrad, needs it.
+  - A file that rides another (AF750 on A594) is listed in the report as a rider. No code in
+    spacr reads ph_secondary.tokens, so AF750 was never skipped.
+  - Files are grouped by acquisition folder (_ph_file_groups). Plate B was refused when
+    ops_ph_secondary_channels was empty: A594@1 was put in the second acquisition by its
+    token and AF750 in its folder, so AF750 found no A594 beside it. With neither setting
+    AF750 rode the A594 of the first acquisition. A rider now resolves only within its own
+    acquisition folder, and the refusal names the folder. With three acquisitions each
+    rider takes the file of its own.
+  - run_ops fills an empty ops_ph_secondary_channels with the channels only a later
+    acquisition holds (_ph_later_channels). For a GFP re-image (plates D, F, 025A) it
+    filled in GFP, which put the DAPI-GFP stack in the second acquisition and left DAPI
+    without a file.
+  - Schema row 1176: ops_ph_register_fallback 'model' for files stamped before.
+
+EVIDENCE
+  - /media/carruthers/mnt2/spacr/evidence/1212c/ (local; the pilot table is not committed).
+  - Pilot table, Funk plate A well A1: 'model' refuses the well with the message above;
+    the new rule passes it: 1,259 own shifts, 22 own_weak, none left out. Against the
+    independent estimate of every field: median 0.28 px, 95th percentile 0.63, highest
+    1.70; 98.59 % within 1 px (with 'model': 97.50 %, highest 12.37). The 22: median 0.32,
+    highest 0.81 px. 13 accepted fields lie over 3 px from their neighbours.
+  - Floor (scripts/weak_floor.py): DAPI of one field against a stain of another. Funk plate
+    E, 870 pairs: NCC median 0.044, 99th percentile 0.138, highest 0.206. PERISCOPE, 408
+    pairs: highest 0.076. Accepted at floor 0.15 / 0.20 / 0.25: 6 / 1 / 0 of 1,278 without
+    the neighbour guard, 0 / 0 / 0 with it.
+  - Guard of 2 px: the 22 weak fields of plate A well A1 lie at most 1.86 px from the shift
+    of their neighbours (one well, a thin margin). Of 16 PERISCOPE pairs with band-pass NCC
+    0.25 to 0.41 and an accepted edge estimate, 11 lie within 3 px of edge and 3 within
+    2 px; the median distance is 2.5 px. Edge was the reference there and is not
+    independent. A field that fails the guard takes the shift of its neighbours, off by at
+    most 1.83 px on plate A well A1.
+  - Edge before weak band-pass (scripts/weak_vs_edge_real.py): 30 Funk plate E fields
+    against the mean of their four corner estimates, edge median 0.25 px, highest 0.56;
+    band-pass 0.30 and 1.21. With white noise added to 12 of these fields edge was the less
+    accurate (0.6 to 1.0 px against 0.05 to 0.22 at band-pass NCC 0.25 to 0.5), measured
+    against band-pass without noise. Only one real Funk field was in the weak zone (829:
+    band-pass 0.40, edge 0.56 px).
+  - Each accepted field predicted from the others (scripts/neighbours_rotation.py), fields
+    over 3 px off of 1,259, plain median / corrected, by simulated rotation:
+        sites   none      2 px/step   4 px/step   1.75 mrad
+        1       14 / 14   29 / 14     96 / 14     106 / 14
+        2       14 / 13   48 / 13     150 / 13    157 / 13
+        3       14 / 14   88 / 14     215 / 14    221 / 14
+        5       12 / 12   171 / 12    326 / 12    337 / 12
+        10      13 / 13   355 / 13    539 / 13    555 / 13
+    2 sites corrected: median error 0.66 px, highest 4.80. With the correction 1 to 10 sites
+    are alike; 1 site left one field without a neighbour, 2 sites none, so 2 is kept.
+  - Off-centre residual on 29 accepted fields of Funk plate E well A1: median 0.29 px,
+    95th percentile 0.82, highest 1.21. It was not measured on the pilot well (no images).
+
+TESTS
+  - tests/test_ops_register_local_fallback_1212c.py (synthetic): shifts that drift with the
+    site number, unrelated to position, 2 % rejected; schema 1175 refuses the same well; one
+    failing case per rule; plate B shifts (62 to -127 px) and layout, a rider without an A594 beside it
+    refused, three acquisitions; weak estimates right, wrong and under the floor; one
+    isolated field left out and absent from every output and from
+    the genotype join; over 1 % left out fails the well.

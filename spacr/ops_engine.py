@@ -1262,7 +1262,7 @@ def _runtime_kind(reason: str) -> str:
         return "zero_tail"
     if "damaged TIFF header" in reason:
         return "bad_header"
-    if reason.startswith("registration rejected"):
+    if reason.startswith(_PH_REGISTER_REJECTED):
         return "registration_rejected"
     if reason.startswith(("has no plane", "no ")):
         return "missing_plane"
@@ -7480,6 +7480,23 @@ def _ph_acquisitions_setting(acquisitions: Mapping[str, Any]) -> Dict[str, Any]:
     return value
 
 
+def _ph_later_channels(acquisitions: Mapping[str, Any]) -> List[str]:
+    """The channels only a later acquisition holds: ``ops_ph_secondary_channels`` when it is empty (item 1212c).
+
+    :param acquisitions: :func:`_ph_acquisitions`.
+    :returns: the channels of every acquisition after the first that no
+        earlier one lists. A re-imaged channel (Funk plates D, F and 025A,
+        GFP) is left out: naming it would put the ``DAPI-GFP`` stack in the
+        second acquisition (:func:`_ph_split_files`) and leave DAPI unread.
+    """
+    seen: set = set(acquisitions["folders"][0][1])
+    out: List[str] = []
+    for _folder, names in acquisitions["folders"][1:]:
+        out += [c for c in names if c not in seen]
+        seen |= set(names)
+    return out
+
+
 def _ph_use_acquisition(settings: Mapping[str, Any]) -> Optional[str]:
     """``ops_ph_use_acquisition`` read: the one phenotype acquisition to index.
 
@@ -10820,6 +10837,9 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             "phenotype phase first", well=well, db=db))
     wanted = _ph_sites(settings.get("ops_ph_sites"))
     files = phenotype_files.get(min(phenotype_files), {}) if phenotype_files else {}
+    unregistered = (_ph_excluded_sites(_ph_registration_rows(db, plate, well))
+                    if _ph_registration_wanted(settings) else {})
+    files = {s: f for s, f in files.items() if int(s) not in unregistered}
     sites = [int(s) for s in sorted(rows["site"])
              if (wanted is None or int(s) in wanted) and int(s) in files]
     if measure and not segment:
@@ -10988,7 +11008,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             int(s): "no file for the site in phenotype_source"
             for s in sorted(rows["site"])
             if (wanted is None or int(s) in wanted) and int(s) not in files
-            and int(s) not in missing}
+            and int(s) not in missing and int(s) not in unregistered}
     to_measure = ({s for s in sites if not os.path.isfile(cell_path(s))
                    and (s in stored_masks or s in todo)}
                   if measure else set())
@@ -14540,7 +14560,10 @@ def _ph_field_transforms(db: str, plate: str, well: str,
         return out
     mode, order = _ph_secondary_warp(settings)
     columns = ("dy", "dx", "m11", "m12", "m21", "m22")
+    gone = _ph_excluded_sites(rows)
     for record in rows.to_dict("records"):
+        if int(record["site"]) in gone:
+            continue
         values = [float(record[c]) for c in columns]
         if not np.isfinite(values).all():
             raise ValueError(tr(
@@ -14713,6 +14736,80 @@ _PH_REGISTER_MIN_NCC_EDGE = 0.08
 #: 0.1 px. Fields spread 0.41 to 49 px (median 1.5).
 _PH_REGISTER_MAX_SPREAD_EDGE = 3.0
 
+#: The rules ``ops_ph_register_fallback`` may name (item 1212c):
+#: ``'local_median'`` gives a rejected field the shift of the accepted fields
+#: beside it in site order, corrected for the distance between them
+#: (:func:`_ph_local_shifts`); ``'model'`` is the rule of settings
+#: stamped before schema 1176 (the per-well affine model gives the shift,
+#: and the well fails when its accepted fields lie off that model).
+_PH_REGISTER_FALLBACKS = ("local_median", "model")
+
+#: The default ``ops_ph_register_neighbours``: how many site numbers to each
+#: side of a rejected field an accepted field may lie to lend it its shift
+#: (item 1212c). On Funk plate A well A1 (1,259 accepted fields, each
+#: predicted from the others) 1 to 10 sites give the same error (median 0.64
+#: to 0.72 px, 95th percentile 2.0 to 2.2 px), and the same with a simulated
+#: rotation of up to 1.75 mrad, that of plate B: 12 to 14 fields more than
+#: 3 px off. The plain median of 2 sites leaves 157 there, so the correction
+#: of :func:`_ph_local_shifts` is used whenever a model can be fitted. With 1
+#: site one field of the well had no accepted neighbour; with 2, none. At a
+#: rejected
+#: share of 10 %, the most a well may have, 2 sites leave a field without a
+#: neighbour once in 10,000.
+_PH_REGISTER_NEIGHBOURS = 2
+
+#: The default ``ops_ph_register_min_accepted`` (item 1212c).
+_PH_REGISTER_MIN_ACCEPTED = 0.9
+
+#: The default ``ops_ph_register_max_residual``, in pixels (item 1212c): the
+#: limit the model fit had (:data:`_PH_SECONDARY_MAX_FIT_RMS`), applied to
+#: the median off-centre residual (:func:`_ph_offcentre_residual`).
+_PH_REGISTER_MAX_RESIDUAL = 2.0
+
+#: The smallest side, in pixels, of an off-centre region
+#: (:func:`_ph_offcentre_residual`); a field with a narrower border is not checked.
+_PH_REGISTER_MIN_REGION = 128
+
+#: ``method`` of a rejected field whose neighbours' shifts were corrected with
+#: the gradient of the position model; ``'local_median'`` is the plain median,
+#: taken when no model can be fitted (item 1212c).
+_PH_REGISTER_CORRECTED = "local_corrected"
+
+#: The default ``ops_ph_register_weak_ncc`` (item 1212c): the smallest
+#: band-passed NCC at which a field below ``ops_ph_register_min_ncc_bandpass``
+#: may keep its own shift, when its neighbours confirm it. On Funk plate A
+#: well A1 the 22 fields below 0.5 have NCC 0.28 to 0.50, and their own shift
+#: lies 0.32 px (median, 0.81 at most) from an independent estimate.
+#: DAPI of one field against a stain of another reaches 0.206 on 870 Funk
+#: pairs and 0.076 on 408 PERISCOPE pairs; none of them lies within
+#: :data:`_PH_REGISTER_WEAK_PX` of the shift of its field.
+_PH_REGISTER_WEAK_NCC = 0.25
+
+#: How far, in pixels, a weak band-pass estimate may lie from the shift its
+#: neighbours give and still be kept (item 1212c). The 22 weak fields of Funk
+#: plate A well A1 lie at most 1.86 px from it (one well, a thin margin). Of
+#: 16 PERISCOPE pairs with band-pass NCC 0.25 to 0.41 and an accepted edge
+#: estimate, 11 lie within 3 px of edge and 3 within 2 px (median 2.5 px);
+#: edge was the reference there and is not independent. A field that fails
+#: the guard takes the shift of its neighbours, off by at most 1.83 px on that
+#: Funk well.
+_PH_REGISTER_WEAK_PX = 2.0
+
+#: ``method`` of a field that keeps a weak band-pass estimate because its
+#: neighbours confirm it (item 1212c).
+_PH_REGISTER_WEAK = "own_weak"
+
+#: ``method`` of a field left out because no neighbour lends it a shift (item 1212c).
+_PH_REGISTER_EXCLUDED = "excluded"
+
+#: The phase of a registration exclusion in ``ops_field_exclusions``,
+#: ``failed_fields`` and the missing-field ledger (items 1212c and 1214).
+_PH_REGISTER_PHASE = "phenotype"
+
+#: How the reason of a registration exclusion starts; its kind is then
+#: ``registration_rejected`` (:func:`_runtime_kind`).
+_PH_REGISTER_REJECTED = "registration rejected"
+
 #: The columns of :data:`_PH_REGISTER_TABLE`, in order, with their types.
 _PH_REGISTER_COLUMNS = (
     ("plate", object), ("well", object), ("site", np.int64), ("token", object),
@@ -14723,7 +14820,10 @@ _PH_REGISTER_COLUMNS = (
     ("m22", np.float64), ("linear_applied", np.int8), ("gradient_px", np.float64),
     ("ncc_before", np.float32), ("ncc_after", np.float32),
     ("ncc_applied", np.float32), ("fallback", np.int8), ("fit_dy", np.float64),
-    ("fit_dx", np.float64), ("fit_residual", np.float64), ("rule", object))
+    ("fit_dx", np.float64), ("fit_residual", np.float64), ("rule", object),
+    ("local_dy", np.float64), ("local_dx", np.float64),
+    ("local_distance", np.float64), ("offcentre_residual", np.float64),
+    ("neighbours", np.int64), ("weak_ncc", np.float64))
 
 
 def _ph_register_spec(settings: Mapping[str, Any]) -> Dict[str, Any]:
@@ -14735,13 +14835,17 @@ def _ph_register_spec(settings: Mapping[str, Any]) -> Dict[str, Any]:
         ``ops_ph_register_min_ncc_bandpass``, ``ops_ph_register_estimators``,
         ``ops_ph_register_edge_sigmas``, ``ops_ph_register_min_ncc_edge``,
         ``ops_ph_register_max_spread_edge``, ``ops_ph_acquisitions``, ``ops_ph_secondary_min_ncc``,
-        ``ops_ph_secondary_window`` and ``ops_ph_secondary_channels``.
+        ``ops_ph_secondary_window``, ``ops_ph_secondary_channels``,
+        ``ops_ph_register_fallback``, ``ops_ph_register_neighbours``,
+        ``ops_ph_register_weak_ncc``, ``ops_ph_register_min_accepted`` and
+        ``ops_ph_register_max_residual``.
     :returns: ``{"rule", "target", "sources", "never", "riders", "sigmas",
         "estimators", "edge_sigmas", "min_ncc", "min_ncc_bandpass",
         "min_ncc_edge", "max_spread_edge", "acquisitions", "window",
-        "secondary"}``; channel names upper case, ``sources`` keyed by file
-        token, ``riders`` by channel; ``acquisitions`` is True when
-        ``ops_ph_acquisitions`` names the acquisitions' folders.
+        "secondary", "fallback", "neighbours", "weak_ncc",
+        "min_accepted", "max_residual"}``; channel names upper case, ``sources`` keyed by file
+        token, ``riders`` by channel; ``acquisitions`` lists the folders
+        ``ops_ph_acquisitions`` names, in order.
     :raises ValueError: on an unknown rule, a sources or riders value that
         is not a mapping, band-pass or edge sigmas that are not
         ``0 < low < high``, an unknown or repeated estimator, a threshold
@@ -14790,7 +14894,34 @@ def _ph_register_spec(settings: Mapping[str, Any]) -> Dict[str, Any]:
     if not max_spread > 0.0:
         raise ValueError(tr("ops_ph_register_max_spread_edge must be above 0 px; "
                             "got {value}", value=max_spread))
-    return {"rule": rule,
+    fallback = str(ops_setting(settings, "ops_ph_register_fallback")).strip().lower()
+    if fallback not in _PH_REGISTER_FALLBACKS:
+        raise ValueError(tr("ops_ph_register_fallback must be one of {rules}; got {value}",
+                            rules=list(_PH_REGISTER_FALLBACKS), value=fallback))
+    neighbours = int(_setting_number(ops_setting(settings, "ops_ph_register_neighbours"),
+                                     "ops_ph_register_neighbours", _PH_REGISTER_NEIGHBOURS))
+    min_accepted = float(_setting_number(
+        ops_setting(settings, "ops_ph_register_min_accepted"),
+        "ops_ph_register_min_accepted", _PH_REGISTER_MIN_ACCEPTED))
+    max_residual = float(_setting_number(
+        ops_setting(settings, "ops_ph_register_max_residual"),
+        "ops_ph_register_max_residual", _PH_REGISTER_MAX_RESIDUAL))
+    weak_ncc = float(_setting_number(ops_setting(settings, "ops_ph_register_weak_ncc"),
+                                     "ops_ph_register_weak_ncc", _PH_REGISTER_WEAK_NCC))
+    if not 0.0 <= weak_ncc <= 1.0:
+        raise ValueError(tr("ops_ph_register_weak_ncc must lie in [0, 1]; got {value}",
+                            value=weak_ncc))
+    if neighbours < 1:
+        raise ValueError(tr("ops_ph_register_neighbours must be at least 1; got {value}",
+                            value=neighbours))
+    if not 0.0 <= min_accepted <= 1.0:
+        raise ValueError(tr("ops_ph_register_min_accepted must lie in [0, 1]; got {value}",
+                            value=min_accepted))
+    if not max_residual > 0.0:
+        raise ValueError(tr("ops_ph_register_max_residual must be above 0 px; got {value}",
+                            value=max_residual))
+    return {"rule": rule, "fallback": fallback, "neighbours": neighbours,
+            "weak_ncc": weak_ncc, "min_accepted": min_accepted, "max_residual": max_residual,
             "target": str(ops_setting(settings, "ops_ph_register_target")).strip().upper(),
             "sources": _ph_register_mapping(settings.get("ops_ph_register_sources"),
                                             "ops_ph_register_sources", {}),
@@ -14806,7 +14937,8 @@ def _ph_register_spec(settings: Mapping[str, Any]) -> Dict[str, Any]:
             "min_ncc_bandpass": limits["ops_ph_register_min_ncc_bandpass"],
             "min_ncc_edge": limits["ops_ph_register_min_ncc_edge"],
             "max_spread_edge": max_spread,
-            "acquisitions": bool(settings.get("ops_ph_acquisitions")),
+            "acquisitions": [folder for folder, _channels in (
+                _ph_acquisitions(settings) or {"folders": []})["folders"]],
             "window": int(_setting_number(settings.get("ops_ph_secondary_window"),
                                           "ops_ph_secondary_window", 1024)),
             "secondary": [c.upper() for c in _ph_names(
@@ -14849,6 +14981,43 @@ def _ph_token_planes(token: str) -> List[Tuple[str, str]]:
     return [(name, name.upper()) for name in token.split("-")]
 
 
+def _ph_file_groups(files: Mapping[str, str], spec: Mapping[str, Any]) -> Dict[str, str]:
+    """``token -> acquisition`` of one field's files (item 1212c).
+
+    :param files: ``channel token -> path`` for the site.
+    :param spec: :func:`_ph_register_spec`.
+    :returns: with ``ops_ph_acquisitions``, the listed acquisition folder
+        each file lies in. When a file lies in none of them, and for files
+        with a ``<channel>@<n>`` token while ``ops_ph_secondary_channels`` is
+        empty, the file's own folder. Else ``'second'`` for the files
+        :func:`_ph_split_files` puts there and ``'first'`` for the others.
+
+    The folder decides before the channel name does: a second A594 file
+    (``A594@1``) and the AF750 file beside it are one acquisition whether or
+    not ``ops_ph_secondary_channels`` names AF750, a ``DAPI-GFP`` stack stays
+    in its own when a GFP re-image follows, and three acquisitions stay
+    three.
+    """
+    folders = spec.get("acquisitions") or []
+    if folders:
+        out = {}
+        for token, path in files.items():
+            parts = os.path.normpath(str(path)).split(os.sep)
+            held = []
+            for folder in folders:
+                names = os.path.normpath(folder).split(os.sep)
+                held += [(len(names), folder) for i in range(len(parts) - len(names))
+                         if parts[i:i + len(names)] == names]
+            if held:
+                out[token] = max(held)[1]
+        if len(out) == len(files):
+            return out
+    elif spec["secondary"] or not any("@" in str(token) for token in files):
+        _primary, second = _ph_split_files(files, spec["secondary"])
+        return {t: "second" if t in second else "first" for t in files}
+    return {t: os.path.dirname(str(path)) for t, path in files.items()}
+
+
 def _ph_file_inventory(files: Mapping[str, str], spec: Mapping[str, Any]
                        ) -> Dict[str, Any]:
     """Which file of one field is the target, and how every other file is registered (item 1212).
@@ -14873,10 +15042,9 @@ def _ph_file_inventory(files: Mapping[str, str], spec: Mapping[str, Any]
         ``ops_ph_register_never`` and ``ops_ph_register_riders`` names no
         file of its acquisition for it.
 
-    A file's acquisition is the second one when :func:`_ph_split_files`
-    puts it there (``ops_ph_secondary_channels``, a ``<channel>@<n>``
-    token), else its folder when ``ops_ph_acquisitions`` names the
-    acquisitions' folders, else the first: without that setting the
+    A file's acquisition is :func:`_ph_file_groups`: its folder when
+    ``ops_ph_acquisitions`` names the acquisitions' folders. Without that
+    setting and ``ops_ph_secondary_channels`` the
     phenotype index holds one acquisition, whose files may lie in one folder
     per stain (the PERISCOPE layout, ``CorrDNA/``, ``CorrER/`` and so on).
     ``group`` maps every token to its acquisition. The source of a file is the channel
@@ -14900,10 +15068,7 @@ def _ph_file_inventory(files: Mapping[str, str], spec: Mapping[str, Any]
             target=spec["target"], count=len(holders), files=tokens))
     target = holders[0]
     target_planes = {c: n for n, c in _ph_token_planes(target)}
-    _primary, second = _ph_split_files(files, spec["secondary"])
-    group = {t: ("second" if t in second
-                 else os.path.dirname(str(files[t])) if spec.get("acquisitions")
-                 else "first") for t in tokens}
+    group = _ph_file_groups(files, spec)
     never = set(spec["never"])
     entries: Dict[str, Dict[str, Any]] = {}
     for token in tokens:
@@ -14948,10 +15113,13 @@ def _ph_file_inventory(files: Mapping[str, str], spec: Mapping[str, Any]
                 "file {token} holds only {channels}, which ops_ph_register_never "
                 "keeps from being a registration source, and ops_ph_register_riders "
                 "names {wanted} for them, held by no other file of its acquisition "
-                "({files}). ops_ph_register_riders maps such a channel to the "
+                "{acquisition} ({files}). A file of another acquisition is not used: "
+                "its shift can differ by more than 100 px. If the folder holds "
+                "such a file, name its channel as register_on in "
+                "ops_ph_acquisitions. ops_ph_register_riders maps such a channel to the "
                 "channel whose file it takes the transform of, for example "
                 "{{\"AF750\": \"A594\"}}", token=token, channels=entry["riders"],
-                wanted=sorted(wanted) or "nothing",
+                wanted=sorted(wanted) or "nothing", acquisition=group[token],
                 files=sorted(t for t in tokens if group[t] == group[token])))
         entry["rides"] = mates[0]
     return {"target": target, "channel": target_planes[spec["target"]], "files": entries,
@@ -15099,6 +15267,46 @@ def _ph_edge_sides(inventory: Mapping[str, Any], token: str, files: Mapping[str,
     return sides if sides["target"] and sides["source"] else None
 
 
+def _ph_offcentre_residual(first: np.ndarray, other: np.ndarray, window: int,
+                           estimate: Tuple[float, float], limit: float) -> float:
+    """How far a field's estimate lies from estimates on pixels it did not use (item 1212c).
+
+    :param first: the target plane as prepared for the pair's estimator.
+    :param other: the source plane, prepared the same way.
+    :param window: the centre square side the estimate used (:func:`_ph_pair_shift`).
+    :param estimate: ``(dy, dx)`` of the centre square.
+    :param limit: the smallest NCC at which a corner's own estimate counts.
+    :returns: the distance in pixels, or NaN when no two opposite corners
+        give an estimate, or the border around the centre square is narrower
+        than :data:`_PH_REGISTER_MIN_REGION`.
+
+    The four corner squares outside the centre square are estimated on their
+    own (:func:`_ph_pair_estimate`). A rotation or scale moves two opposite
+    corners by equal and opposite amounts, so the mean of their estimates is
+    the shift at the field centre. The pixels are others than those of the
+    estimate. It is not an independent method: the stains and the estimator
+    are the same, so an error common to both, such as a fixed offset between
+    two stains, is not seen.
+    """
+    height, width = first.shape[:2]
+    side = min((height - min(int(window), height)) // 2,
+               (width - min(int(window), width)) // 2)
+    if side < _PH_REGISTER_MIN_REGION:
+        return float("nan")
+    corners = {}
+    for name, top, left in (("a", 0, 0), ("d", height - side, width - side),
+                            ("b", 0, width - side), ("c", height - side, 0)):
+        part = (slice(top, top + side), slice(left, left + side))
+        found = _ph_pair_estimate(first[part], other[part], side)
+        if found["ncc_after"] >= limit:
+            corners[name] = np.array([found["raw_dy"], found["raw_dx"]], float)
+    centres = [(corners[p] + corners[q]) / 2.0 for p, q in ("ad", "bc")
+               if p in corners and q in corners]
+    if not centres:
+        return float("nan")
+    return float(np.hypot(*(np.mean(centres, axis=0) - np.asarray(estimate, float))))
+
+
 def _ph_site_pairs(files: Mapping[str, str], inventory: Mapping[str, Any],
                    spec: Mapping[str, Any], unreadable: list,
                    only: Optional[Mapping[str, Tuple[Mapping[str, Any], str]]] = None
@@ -15118,14 +15326,17 @@ def _ph_site_pairs(files: Mapping[str, str], inventory: Mapping[str, Any],
         ``ncc_before``, ``ncc_after``, ``route``, ``method`` (the estimator
         whose estimate the record holds), ``rule``, ``accepted``, ``spread``
         (the edge estimator's quadrant spread, NaN for the others),
-        ``tried`` (``[(method, ncc_after, accepted)]`` in the order tried)
+        ``tried`` (``[(method, ncc_after, accepted)]`` in the order tried),
+        ``offcentre_residual`` (:func:`_ph_offcentre_residual`)
         and ``direct`` (the direct pair's first estimate).
 
     The estimator is chosen per pair: one stain is phase correlation on the
     raw planes (``'pc'``); two stains try ``ops_ph_register_estimators`` in
     order, band-pass (``'bandpass'``, :func:`_ph_bandpass`) and then the
     edge pair (``'edge'``, :func:`_ph_edge_plane` on the sides of
-    :func:`_ph_edge_sides`) when band-pass fails its NCC. Each is
+    :func:`_ph_edge_sides`) when band-pass fails its NCC. A band-pass
+    estimate that reaches only ``ops_ph_register_weak_ncc`` is looked at
+    after both, with the whole well at hand (:func:`_ph_register_model`). Each is
     :func:`_ph_pair_estimate` on its own prepared planes; the first whose
     rule (:func:`_ph_register_rule`) passes is kept. When every estimator
     fails, the record of the first one is kept, rejected. The
@@ -15255,6 +15466,12 @@ def _ph_site_pairs(files: Mapping[str, str], inventory: Mapping[str, Any],
             if fresh["accepted"]:
                 fresh.update(tried=record["tried"], direct=record["direct"])
                 record = pairs[token] = fresh
+        record["offcentre_residual"] = float("nan")
+        if record["accepted"] and spec["fallback"] == "local_median":
+            first, other = pair(token, record["method"])
+            record["offcentre_residual"] = _ph_offcentre_residual(
+                first, other, spec["window"], (record["raw_dy"], record["raw_dx"]),
+                _ph_register_rule(record["method"], spec)[1])
     return {"shape": shape, "pairs": pairs}
 
 
@@ -15283,24 +15500,89 @@ def _ph_register_rule(method: str, spec: Mapping[str, Any]) -> Tuple[str, float]
     return f"bandpass_ncc>={spec['min_ncc_bandpass']:g}", spec["min_ncc_bandpass"]
 
 
+def _ph_weak_rule(weak_ncc: float) -> str:
+    """The rule string of a weak band-pass estimate its neighbours confirm (item 1212c)."""
+    return f"bandpass_ncc>={weak_ncc:g},neighbours<={_PH_REGISTER_WEAK_PX:g}"
+
+
+def _ph_local_shifts(sites: Sequence[int], raw: np.ndarray, keep: np.ndarray,
+                     neighbours: int, predicted: Optional[np.ndarray] = None
+                     ) -> np.ndarray:
+    """The shift the accepted fields beside each field in site order give it (item 1212c).
+
+    :param sites: the site numbers, ascending.
+    :param raw: ``(n, 2)`` estimates of those sites.
+    :param keep: which of them are accepted.
+    :param neighbours: the largest difference in site number.
+    :param predicted: ``(n, 2)`` shifts of the position model at those sites,
+        or None when no model can be fitted.
+    :returns: ``(n, 2)``, the field itself never counted; NaN for a field
+        with no accepted neighbour.
+
+    Without ``predicted`` it is the neighbours' median shift. With it, the
+    median of their shifts less the model at their position, plus the model
+    at the position of the field. The constant part of the model cancels, so
+    only its gradient over the distance to the neighbours is used: where the
+    second acquisition is rotated, the plain median is off at row ends, whose
+    neighbours lie on one side.
+    """
+    sites = np.asarray(sites, int)
+    if predicted is not None:
+        return predicted + _ph_local_shifts(sites, raw - predicted, keep, neighbours)
+    out = np.full((len(sites), 2), np.nan)
+    for index, site in enumerate(sites):
+        low = np.searchsorted(sites, site - neighbours, "left")
+        high = np.searchsorted(sites, site + neighbours, "right")
+        near = np.arange(low, high)
+        near = near[(near != index) & keep[near]]
+        if len(near):
+            out[index] = np.median(raw[near], axis=0)
+    return out
+
+
 def _ph_register_model(rows, found: Mapping[int, Mapping[str, Any]],
-                       shape: Tuple[int, int]) -> Dict[str, Any]:
+                       shape: Tuple[int, int], neighbours: Optional[int] = None,
+                       weak_ncc: Optional[float] = None) -> Dict[str, Any]:
     """One file token's per-well model and the transform each field applies (item 1212).
 
     :param rows: the well's ``ops_phenotype`` rows (field centres).
     :param found: ``site -> record`` of :func:`_ph_site_pairs` for the
         token, each with ``accepted``.
     :param shape: the field shape, ``(H, W)``.
+    :param neighbours: ``ops_ph_register_neighbours`` under
+        ``ops_ph_register_fallback`` ``'local_median'``; None for ``'model'``.
+    :param weak_ncc: ``ops_ph_register_weak_ncc``, read with ``neighbours``;
+        None keeps no weak estimate.
     :returns: ``{"fit", "gradient_px", "linear_applied", "matrix"}``; each
-        record gains ``dy``, ``dx``, ``fallback``, ``fit_dy``, ``fit_dx``
-        and ``fit_residual``.
+        record gains ``dy``, ``dx``, ``fallback``, ``applied`` (``'own'``,
+        ``'own_weak'``, ``'local_corrected'``, ``'local_median'``, ``'model'`` or
+        ``'excluded'``), ``fit_dy``, ``fit_dx``, ``fit_residual``,
+        ``local_dy``, ``local_dx`` and ``local_distance`` (the estimate from
+        the shift its neighbours give).
 
     The model is :func:`_ph_secondary_fit` on the accepted fields. Rule (c):
     its linear part ``M = I - G`` is applied when ``|G|`` (spectral norm)
     times the half field diagonal exceeds :data:`_PH_REGISTER_LINEAR_PX`;
     otherwise ``M`` is the identity. An accepted field applies its own
-    estimate at its centre; a rejected one the model's (NaN without a model,
-    which fails the QC).
+    estimate at its centre. A rejected one takes, under ``'model'``, the
+    model's shift (NaN without a model, which fails the QC); with
+    ``neighbours``, the shift of the accepted fields within that many site
+    numbers, corrected with the gradient of the model whenever one can be
+    fitted, also when the fields do not follow it
+    (:func:`_ph_local_shifts`), and without any it is excluded (``dy``,
+    ``dx`` NaN). The shift is then never the model alone.
+
+    A band-pass estimate that fails its NCC but reaches ``weak_ncc`` is kept
+    (``'own_weak'``, ``accepted`` set True) when it lies within
+    :data:`_PH_REGISTER_WEAK_PX` of the shift its neighbours give. Those
+    neighbours, and the fields of the model, are only the fields that pass
+    their estimator's own rule, so weak fields never confirm one another.
+
+    ``M``, the rotation
+    and scale inside a field, is measured from the accepted fields and
+    applied only when they follow the model: RMS residual at most :data:`_PH_SECONDARY_MAX_FIT_RMS` and at most
+    :data:`_PH_SECONDARY_MAX_OUTLIER_FRACTION` of them beyond
+    :data:`_PH_SECONDARY_OUTLIER_PX`.
     """
     sites = sorted(found)
     placed = rows.set_index(rows["site"].astype(int)).loc[sites]
@@ -15315,16 +15597,41 @@ def _ph_register_model(rows, found: Mapping[int, Mapping[str, Any]],
     half = 0.5 * float(np.hypot(*shape))
     gradient_px = float(np.linalg.norm(gradient, 2) * half) if fit is not None else float("nan")
     linear = bool(fit is not None and gradient_px > _PH_REGISTER_LINEAR_PX)
+    if linear and neighbours is not None:
+        summary = _ph_qc_summary(len(sites), np.hypot(*(raw[keep] - predicted[keep]).T))
+        linear = bool(summary["fit_rms_px"] is not None
+                      and summary["fit_rms_px"] <= _PH_SECONDARY_MAX_FIT_RMS
+                      and summary["fit_outliers"]
+                      <= _PH_SECONDARY_MAX_OUTLIER_FRACTION * summary["accepted"])
+    local = (np.full_like(raw, np.nan) if neighbours is None
+             else _ph_local_shifts(sites, raw, keep, neighbours,
+                                   None if fit is None else predicted))
+    lent = "local_median" if fit is None else _PH_REGISTER_CORRECTED
     matrix = np.eye(2) - gradient if linear else np.eye(2)
     for index, site in enumerate(sites):
         record = found[site]
+        confirmed = bool(
+            neighbours is not None and weak_ncc is not None and not record["accepted"]
+            and record["method"] == "bandpass" and record["ncc_after"] >= weak_ncc
+            and np.hypot(*(raw[index] - local[index])) <= _PH_REGISTER_WEAK_PX)
+        if confirmed:
+            record["accepted"] = True
+            record["rule"] = _ph_weak_rule(weak_ncc)
         record["fit_dy"], record["fit_dx"] = (float(v) for v in predicted[index])
         record["fit_residual"] = float(np.hypot(*(raw[index] - predicted[index])))
         record["fallback"] = not record["accepted"]
+        record["local_dy"], record["local_dx"] = (float(v) for v in local[index])
+        record["local_distance"] = float(np.hypot(*(raw[index] - local[index])))
         if record["accepted"]:
             record["dy"], record["dx"] = float(raw[index, 0]), float(raw[index, 1])
-        else:
+            record["applied"] = _PH_REGISTER_WEAK if confirmed else "own"
+        elif neighbours is None:
             record["dy"], record["dx"] = record["fit_dy"], record["fit_dx"]
+            record["applied"] = "model"
+        else:
+            record["dy"], record["dx"] = record["local_dy"], record["local_dx"]
+            record["applied"] = (lent if np.isfinite(local[index]).all()
+                                 else _PH_REGISTER_EXCLUDED)
     return {"fit": fit, "gradient_px": gradient_px, "linear_applied": linear,
             "matrix": matrix}
 
@@ -15341,10 +15648,90 @@ def _ph_register_frame(plate: str, well: str, rows_out: Sequence[Mapping[str, An
     return frame
 
 
-def _ph_register_qc(table) -> Dict[str, Any]:
+def _ph_local_qc(done, spec: Mapping[str, Any]) -> Dict[str, Any]:
+    """One file's registration QC under ``ops_ph_register_fallback`` ``'local_median'`` (item 1212c).
+
+    :param done: the token's :data:`_PH_REGISTER_TABLE` rows with an estimate.
+    :param spec: :func:`_ph_register_spec`.
+    :returns: ``{"registered", "accepted", "accepted_fraction",
+        "own_weak_fields", "weak_disagreeing_sites", "local_corrected_fields", "local_median_fields", "excluded_fields",
+        "far_from_neighbours",
+        "far_sites", "offcentre_checked", "offcentre_median_px", "fit_outliers",
+        "fit_rms_px", "model", "status", "reasons", "warnings"}``.
+
+    The token fails when the accepted fraction is below
+    ``ops_ph_register_min_accepted``, or the median off-centre residual
+    (:func:`_ph_offcentre_residual`) exceeds ``ops_ph_register_max_residual``.
+    Reported only: the fields whose band-pass estimate reaches
+    ``ops_ph_register_weak_ncc`` but lies more than
+    :data:`_PH_REGISTER_WEAK_PX` from the shift their neighbours give, and so
+    was not kept; the accepted fields more than
+    :data:`_PH_SECONDARY_OUTLIER_PX` from the shift their neighbours give (a wrong
+    correlation peak can pass its NCC), the fit of the position model, and a
+    well whose fields are too small for the off-centre check.
+    """
+    accepted = done[done["fallback"].astype(int) == 0]
+    count, registered = int(len(accepted)), int(len(done))
+    fraction = count / registered if registered else 0.0
+    fit = _ph_qc_summary(registered, accepted["fit_residual"].to_numpy(float))
+    far = accepted[accepted["local_distance"].astype(float) > _PH_SECONDARY_OUTLIER_PX]
+    residual = accepted["offcentre_residual"].to_numpy(float)
+    residual = residual[np.isfinite(residual)]
+    median = float(np.median(residual)) if len(residual) else float("nan")
+    reasons, warnings = [], []
+    if fraction < spec["min_accepted"]:
+        rejected = done[done["fallback"].astype(int) == 1].to_dict("records")
+        reasons.append(f"accepted fraction {fraction:.3f} < {spec['min_accepted']:g} "
+                       "(ops_ph_register_min_accepted); rejected " + ", ".join(
+                           f"site {int(r['site'])} (ncc_after {float(r['ncc_after']):.3f}, "
+                           f"rule {r['rule']})" for r in rejected[:5])
+                       + (f" and {len(rejected) - 5} more" if len(rejected) > 5 else ""))
+    if median > spec["max_residual"]:
+        reasons.append(f"median off-centre residual {median:.2f} px > "
+                       f"{spec['max_residual']:g} px (ops_ph_register_max_residual) "
+                       f"on {len(residual)} fields")
+    weak = done[(done["fallback"].astype(int) == 1)
+                & done["rule"].astype(str).str.startswith("bandpass")
+                & (done["ncc_after"].astype(float) >= spec["weak_ncc"])
+                & (done["local_distance"].astype(float) > _PH_REGISTER_WEAK_PX)]
+    if len(weak):
+        warnings.append(f"{len(weak)} fields have a band-pass NCC of at least "
+                        f"{spec['weak_ncc']:g} (ops_ph_register_weak_ncc) but lie more than "
+                        f"{_PH_REGISTER_WEAK_PX:g} px from the shift their neighbours give; "
+                        "they take the shift of the neighbours and count as rejected")
+    if len(far):
+        warnings.append(f"{len(far)} of {count} accepted fields lie more than "
+                        f"{_PH_SECONDARY_OUTLIER_PX:g} px from the shift their "
+                        "neighbours in site order give; each keeps its own shift")
+    if count and not len(residual):
+        warnings.append("off-centre residual not measured: no accepted field has two "
+                        "opposite corners with an estimate outside the registration window")
+    if fit["model"] == "fitted" and fit["reasons"]:
+        warnings.append("the accepted fields do not follow the position model: " + "; ".join(fit["reasons"]))
+    return {"registered": registered, "accepted": count,
+            "accepted_fraction": round(fraction, 4),
+            "own_weak_fields": int((done["method"] == _PH_REGISTER_WEAK).sum()),
+            "weak_disagreeing_sites": sorted(int(s) for s in weak["site"]),
+            "local_corrected_fields": int((done["method"] == _PH_REGISTER_CORRECTED).sum()),
+            "local_median_fields": int((done["method"] == "local_median").sum()),
+            "excluded_fields": int((done["method"] == _PH_REGISTER_EXCLUDED).sum()),
+            "far_from_neighbours": int(len(far)),
+            "far_sites": sorted(int(s) for s in far["site"]),
+            "offcentre_checked": int(len(residual)),
+            "offcentre_median_px": round(median, 3) if np.isfinite(median) else None,
+            "fit_outliers": fit["fit_outliers"], "fit_rms_px": fit["fit_rms_px"],
+            "model": fit["model"], "status": "fail" if reasons else "pass",
+            "reasons": reasons, "warnings": warnings}
+
+
+def _ph_register_qc(table, spec: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """The registration QC of one well, per file token (item 1212, design note section 3).
 
     :param table: the well's :data:`_PH_REGISTER_TABLE` rows.
+    :param spec: :func:`_ph_register_spec`; with ``fallback``
+        ``'local_median'`` each token is judged by :func:`_ph_local_qc`, and a
+        file that rides another is listed as ``{"rides", "fields",
+        "status"}``. None, or ``'model'``, is the rule below.
     :returns: ``{"status", "reasons", "tokens": {token: qc}}`` with each
         token's :func:`_ph_qc_summary` and its ``model``. A file that rides
         another (``route`` ``rides:<token>``) holds that file's values and
@@ -15362,6 +15749,10 @@ def _ph_register_qc(table) -> Dict[str, Any]:
     own = table[~table["route"].astype(str).str.startswith("rides:")]
     for token, part in own.groupby("token", sort=True):
         done = part[np.isfinite(part["ncc_after"].astype(float))]
+        if spec is not None and spec["fallback"] == "local_median":
+            tokens[str(token)] = _ph_local_qc(done, spec)
+            reasons += [f"{token}: {reason}" for reason in tokens[str(token)]["reasons"]]
+            continue
         accepted = done[done["fallback"].astype(int) == 0]
         qc = _ph_qc_summary(int(len(done)), accepted["fit_residual"].to_numpy(float))
         rejected = done[done["fallback"].astype(int) == 1]
@@ -15371,7 +15762,92 @@ def _ph_register_qc(table) -> Dict[str, Any]:
                 f"rule {r['rule']})" for r in rejected.to_dict("records")))
         tokens[str(token)] = qc
         reasons += [f"{token}: {reason}" for reason in qc["reasons"]]
+    if spec is not None and spec["fallback"] == "local_median":
+        riding = table[table["route"].astype(str).str.startswith("rides:")]
+        for token, part in riding.groupby("token", sort=True):
+            owner = str(part["route"].iloc[0])[len("rides:"):]
+            tokens[str(token)] = {"rides": owner, "fields": int(len(part)),
+                                  "status": tokens.get(owner, {}).get("status")}
     return {"status": "fail" if reasons else "pass", "reasons": reasons, "tokens": tokens}
+
+
+def _ph_excluded_sites(table) -> Dict[int, Dict[str, Any]]:
+    """The fields the registration left out of the phenotype, from its stored rows (item 1212c).
+
+    :param table: one well's :data:`_PH_REGISTER_TABLE` rows, or None.
+    :returns: ``site -> {"token", "reason"}`` for each site a file of which
+        has ``method`` :data:`_PH_REGISTER_EXCLUDED`.
+    """
+    if table is None or table.empty:
+        return {}
+    gone = table[(table["method"].astype(str) == _PH_REGISTER_EXCLUDED)
+                 & ~table["route"].astype(str).str.startswith("rides:")]
+    return {int(r["site"]): {
+        "token": str(r["token"]),
+        "reason": (f"{_PH_REGISTER_REJECTED}: {r['token']} on {r['target']} has ncc_after "
+                   f"{float(r['ncc_after']):.3f} (rule {r['rule']}) and no accepted field "
+                   f"within {int(r['neighbours'])} site numbers")}
+        for r in gone.to_dict("records")}
+
+
+def _ph_exclusion_check(report: Dict[str, Any], table, well: str,
+                        settings: Mapping[str, Any]) -> None:
+    """Put the registration exclusions in a well's report and its QC (item 1212c).
+
+    ``failed_fields`` (phase :data:`_PH_REGISTER_PHASE`) and
+    ``fields_attempted`` are set; more excluded fields than
+    ``ops_max_failed_field_share`` (:func:`_check_failed_field_share`) add a
+    reason to ``report["qc"]``, so the well stops before it is segmented.
+    """
+    gone = _ph_excluded_sites(table)
+    failed = [{"phase": _PH_REGISTER_PHASE, "site": site, "path": None,
+               "reason": hit["reason"]} for site, hit in sorted(gone.items())]
+    attempted = int(table["site"].nunique())
+    report["failed_fields"], report["fields_attempted"] = failed, attempted
+    try:
+        _check_failed_field_share(settings, well, failed, {_PH_REGISTER_PHASE: {
+            "attempted": attempted, "failed": len(gone)}})
+    except ValueError as failure:
+        report["qc"]["reasons"].append(str(failure))
+        report["qc"]["status"] = "fail"
+
+
+def _ph_register_block(report: Mapping[str, Any], phases: Sequence[str], always: bool
+                       ) -> Tuple[Dict[str, Any], List[str]]:
+    """What :func:`_failed_field_summary` reads of a run that registered a well (items 1212c and 1214).
+
+    :param report: the well's report; its ``ph_secondary`` block holds the
+        registration's ``failed_fields`` and ``fields_attempted``.
+    :param phases: the phases of this run.
+    :param always: count the registration even when it left out no field.
+    :returns: ``(report, phases)``: the report with the registration's
+        records in its ``phenotype`` block, and the phases with
+        :data:`_PH_REGISTER_PHASE`. Both are copies: the well report on disk
+        keeps the ``phenotype`` block of the placement. Unchanged when no
+        field was left out and ``always`` is False.
+    """
+    block = report["ph_secondary"]
+    if not (block["failed_fields"] or always):
+        return dict(report), list(phases)
+    placed = report.get(_PH_REGISTER_PHASE)
+    placed = dict(placed) if isinstance(placed, Mapping) else {}
+    placed["failed_fields"] = [*(placed.get("failed_fields") or ()), *block["failed_fields"]]
+    placed["fields_attempted"] = block["fields_attempted"]
+    return ({**report, _PH_REGISTER_PHASE: placed},
+            list(dict.fromkeys([*phases, _PH_REGISTER_PHASE])))
+
+
+def _ph_register_coverage_stored(db: str, plate: str, well: str) -> bool:
+    """Whether ``ops_field_coverage`` holds a registration row of the well, which a later registration replaces."""
+    old = _well_rows(db, "ops_field_coverage", plate, well)
+    return bool(old is not None and not old.empty
+                and (old["phase"].astype(str) == _PH_REGISTER_PHASE).any())
+
+
+def _ph_without_sites(phenotype_files, gone) -> Dict[Any, Any]:
+    """A well's phenotype tiles without the fields ``gone``, ``cycle -> site -> token -> path`` (item 1212c)."""
+    return {cycle: {site: files for site, files in sites.items() if int(site) not in gone}
+            for cycle, sites in phenotype_files.items()}
 
 
 def _ph_register_refuse(plate: str, well: str, qc: Mapping[str, Any],
@@ -15396,6 +15872,43 @@ def _ph_register_refuse(plate: str, well: str, qc: Mapping[str, Any],
             "ops_ph_register_files 'none' restores the rule of schema 1164", plate=plate, well=well, reasons="; ".join(qc["reasons"])), report)
 
 
+def _ph_record_exclusions(db: str, plate: str, well: str, destination: str,
+                          report: Mapping[str, Any]) -> None:
+    """Write the registration exclusions to ``ops_field_exclusions`` and the missing-field ledger (item 1212c).
+
+    The ledger is what lets the later phases go on without a mask for the
+    field (:func:`_require_ph_masks`). Ledger rows of an earlier registration
+    are removed first, so a field that is registered now is segmented
+    without ``ops_retry_missing``. Rows of other failures stay.
+    """
+    if "failed_fields" not in report:
+        return
+    failed = list(report["failed_fields"])
+
+    def rejected(table):
+        """Which rows of a table are registration exclusions."""
+        return ((table["phase"].astype(str) == _PH_REGISTER_PHASE)
+                & table["reason"].astype(str).str.startswith(_PH_REGISTER_REJECTED))
+
+    old = _well_rows(db, "ops_field_exclusions", plate, well)
+    others = ([] if old is None or old.empty else old[~rejected(old)].astype(object).where(
+        old[~rejected(old)].notna(), None).to_dict("records"))
+    _store_field_exclusions(db, plate, well, _field_exclusions(plate, well, failed, {})[1],
+                            others)
+    earlier = _missing_table(destination, well)
+    before = rejected(earlier)
+    if not failed and not before.any():
+        return
+    kept = earlier[~before].to_dict("records")
+    cleared = sorted({int(v) for v in earlier.loc[before, "site"].dropna()})
+    _record_missing_rows(destination, well,
+                         [r for r in kept if r["modality"] == "phenotype"
+                          and r["site"] == r["site"] and r["site"] is not None
+                          and int(r["site"]) in cleared]
+                         + _missing_rows_from_failed(plate, well, failed, {}),
+                         resolved=cleared)
+
+
 def _ph_registered_or_reported(db: str, plate: str, well: str, phenotype_files,
                                settings: Mapping[str, Any], destination: str) -> Dict[str, Any]:
     """:func:`_ph_register_well_files` for :func:`run_ops`; a failed QC reaches ``ops_report.json`` before the error.
@@ -15407,8 +15920,11 @@ def _ph_registered_or_reported(db: str, plate: str, well: str, phenotype_files,
         registration rows are already in the store.
     """
     try:
-        return _ph_register_well_files(db, plate, well, phenotype_files, settings)
+        report = _ph_register_well_files(db, plate, well, phenotype_files, settings)
+        _ph_record_exclusions(db, plate, well, destination, report)
+        return report
     except PhenotypeRegistrationError as failure:
+        _ph_record_exclusions(db, plate, well, destination, failure.report)
         folder = os.path.join(destination, well)
         os.makedirs(folder, exist_ok=True)
         _write_well_report(os.path.join(folder, "ops_report.json"),
@@ -15451,6 +15967,21 @@ def _ph_registration_wanted(settings: Mapping[str, Any]) -> bool:
         return True
     secondary = _ph_secondary(settings)
     return bool(secondary and secondary["registration"] != "none")
+
+
+def _ph_same_fallback(stored, spec: Mapping[str, Any]) -> bool:
+    """Whether stored registration rows were made under this ``ops_ph_register_fallback`` (item 1212c).
+
+    Rows from before schema 1176 have no ``neighbours``; they and rows of
+    ``'model'`` count as ``'model'``. Under ``'local_median'`` the stored
+    ``ops_ph_register_weak_ncc`` has to be the same too.
+    """
+    wanted = spec["neighbours"] if spec["fallback"] == "local_median" else 0
+    if "neighbours" not in stored.columns:
+        return wanted == 0
+    return bool((stored["neighbours"].fillna(0).astype(int) == wanted).all()
+                and (not wanted or np.allclose(stored["weak_ncc"].astype(float),
+                                               spec["weak_ncc"])))
 
 
 def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
@@ -15497,6 +16028,19 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
     exception is a well whose stored rows fail the QC and hold no edge
     estimate while ``ops_ph_register_estimators`` names ``'edge'`` (a run
     from before item 1212b): it is registered again.
+
+    Under ``ops_ph_register_fallback`` ``'local_median'`` (the default from
+    schema 1176, item 1212c) a band-pass estimate between
+    ``ops_ph_register_weak_ncc`` and ``ops_ph_register_min_ncc_bandpass`` is
+    kept when the neighbours confirm it (``method`` ``'own_weak'``,
+    :func:`_ph_register_model`). A rejected field takes the shift of the accepted
+    fields within ``ops_ph_register_neighbours`` site numbers, corrected with
+    the gradient of the position model (``method`` ``'local_corrected'``), or
+    their plain median when no model can be fitted (``'local_median'``). A field without one is left out of the
+    phenotype (``method`` ``'excluded'``, ``dy`` and ``dx`` empty) and
+    counts toward ``ops_max_failed_field_share``. No field takes the model
+    alone. The site number is the only order the tile names hold;
+    it is not shown to be the order of acquisition.
     """
     from .qt.i18n import tr
 
@@ -15524,15 +16068,21 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
         if key not in inventories:
             inventories[key] = _ph_file_inventory(files[site], spec)
     rules = {_ph_register_rule(m, spec)[0] for m in ("pc", *spec["estimators"])}
+    local = spec["fallback"] == "local_median"
+    if local:
+        rules.add(_ph_weak_rule(spec["weak_ncc"]))
     stored = _well_rows(db, _PH_REGISTER_TABLE, plate, well)
     if (stored is not None and not stored.empty
+            and _ph_same_fallback(stored, spec)
             and set(sites) <= set(int(s) for s in stored["site"])
             and set(stored["rule"].astype(str)) <= rules):
-        qc = _ph_register_qc(stored)
+        qc = _ph_register_qc(stored, spec)
         untried = (qc["status"] == "fail" and "edge" in spec["estimators"]
                    and not (stored["method"].astype(str) == "edge").any())
         if not untried:
             resumed = {"resumed": len(sites), "qc": qc}
+            if local:
+                _ph_exclusion_check(resumed, stored, well, settings)
             _ph_register_refuse(plate, well, qc, resumed)
             return resumed
     unreadable: list = []
@@ -15554,7 +16104,9 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
     models: Dict[str, Any] = {}
     warp_mode, warp_order = _ph_secondary_warp(settings)
     for token, by_site in sorted(found.items()):
-        model = _ph_register_model(rows, by_site, shape)
+        model = _ph_register_model(rows, by_site, shape,
+                                   spec["neighbours"] if local else None,
+                                   spec["weak_ncc"] if local else None)
         models[token] = model
         for site, record in by_site.items():
             if record["fallback"] and np.isfinite(record["dy"]):
@@ -15583,7 +16135,8 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
                 "site": site, "token": token, "target_token": record["target_token"],
                 "source": record["source"], "target": record["target"],
                 "route": record["route"] if owner == token else f"rides:{owner}",
-                "method": "model" if record["fallback"] else record["method"],
+                "method": (record["method"] if record["applied"] == "own"
+                           else record["applied"]),
                 "raw_dy": record["raw_dy"], "raw_dx": record["raw_dx"],
                 "dy": record["dy"], "dx": record["dx"],
                 "m11": matrix[0, 0], "m12": matrix[0, 1],
@@ -15594,26 +16147,41 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
                 "ncc_applied": record["ncc_applied"],
                 "fallback": int(record["fallback"]),
                 "fit_dy": record["fit_dy"], "fit_dx": record["fit_dx"],
-                "fit_residual": record["fit_residual"], "rule": record["rule"]})
+                "fit_residual": record["fit_residual"], "rule": record["rule"],
+                "local_dy": record["local_dy"], "local_dx": record["local_dx"],
+                "local_distance": record["local_distance"],
+                "offcentre_residual": record["offcentre_residual"],
+                "neighbours": spec["neighbours"] if local else 0,
+                "weak_ncc": spec["weak_ncc"] if local else np.nan})
     table = _ph_register_frame(plate, well, table_rows)
     _replace_well_rows(db, _PH_REGISTER_TABLE, table, plate, well,
                        allow_nulled=("dy", "dx", "ncc_applied", "fit_dy", "fit_dx",
-                                     "fit_residual", "gradient_px"))
+                                     "fit_residual", "gradient_px", "local_dy",
+                                     "local_dx", "local_distance", "offcentre_residual",
+                                     "weak_ncc"))
     report: Dict[str, Any] = {
         "registered": len({r["site"] for r in table_rows}),
         "files": {}, "models": {},
         "min_ncc": spec["min_ncc"], "min_ncc_bandpass": spec["min_ncc_bandpass"],
         "bandpass_sigmas": spec["sigmas"], "estimators": spec["estimators"],
         "min_ncc_edge": spec["min_ncc_edge"], "max_spread_edge": spec["max_spread_edge"],
-        "edge_sigmas": spec["edge_sigmas"], "unreadable": unreadable}
+        "edge_sigmas": spec["edge_sigmas"], "fallback": spec["fallback"],
+        "unreadable": unreadable}
+    if local:
+        report.update(field_order="site number", neighbours=spec["neighbours"],
+                      weak_ncc=spec["weak_ncc"],
+                      min_accepted=spec["min_accepted"], max_residual=spec["max_residual"])
     for token, by_site in sorted(found.items()):
         values = list(by_site.values())
         report["files"][token] = {
             "kind": values[0]["kind"], "source": values[0]["source"],
             "target": values[0]["target"], "fields": len(values),
             "accepted": int(sum(v["accepted"] for v in values)),
-            "methods": {m: int(sum(v["accepted"] and v["method"] == m for v in values))
-                        for m in sorted({v["method"] for v in values})},
+            "methods": {m: int(sum(v["accepted"] and v["method"] == m
+                                   and v["applied"] != _PH_REGISTER_WEAK for v in values))
+                        for m in sorted({v["method"] for v in values})}
+                       | ({_PH_REGISTER_WEAK: int(sum(v["applied"] == _PH_REGISTER_WEAK
+                                                     for v in values))} if local else {}),
             "routes": sorted({v["route"] for v in values})}
         model = models[token]
         report["models"][token] = dict(model["fit"] or {}, gradient_px=model["gradient_px"],
@@ -15626,8 +16194,12 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
     if spec["secondary"]:
         report["secondary"] = _ph_register_secondary_columns(
             db, plate, well, rows, table, spec["secondary"])
-    report["qc"] = _ph_register_qc(table)
+    report["qc"] = _ph_register_qc(table, spec)
+    if local:
+        _ph_exclusion_check(report, table, well, settings)
     for token, qc in report["qc"]["tokens"].items():
+        if "rides" in qc:
+            continue
         if (qc["model"].startswith("none (")
                 and report["files"].get(token, {}).get("kind", "").startswith("cross/")):
             qc["model"] += ("; rotation not estimated (n < 6); corner error up to "
@@ -25461,8 +26033,7 @@ def run_ops(settings: Mapping[str, Any], *,
             if (len(acquisitions["folders"]) > 1
                     and not settings.get("ops_ph_secondary_channels")):
                 settings["ops_ph_secondary_channels"] = ",".join(
-                    c for _folder, names in acquisitions["folders"][1:]
-                    for c in names)
+                    _ph_later_channels(acquisitions))
         else:
             phenotype_index = (
                 _cached_tile_index(destination, str(phenotype_root), "uncycled",
@@ -25488,6 +26059,7 @@ def run_ops(settings: Mapping[str, Any], *,
             ("sbs", index if sequencing and not tile_free and not cropped else None),
             ("phenotype", phenotype_index if not cropped else None)) if tiles}))
     out: Dict[str, Any] = {"db": db, "plate": plate, "wells": {}}
+    registered_index = dict(phenotype_index)
     if out_acquisitions is not None:
         out["ph_acquisitions"] = out_acquisitions
     if "ph_flatfield" in phases:
@@ -25518,10 +26090,13 @@ def run_ops(settings: Mapping[str, Any], *,
                 if _ph_registration_wanted(settings):
                     _ph_registered_or_reported(db, plate, well, phenotype_index[well],
                                                settings, destination)
+                    registered_index[well] = _ph_without_sites(
+                        phenotype_index[well],
+                        _ph_excluded_sites(_ph_registration_rows(db, plate, well)))
                 _ph_fields(db, plate, well, phenotype_index[well], segment_settings, gpu,
                            destination, segment=True, measure=False,
                            mask_folder=mask_folder)
-        out["ph_flatfield_objects"] = _ph_flatfield_objects(plate, chosen, phenotype_index,
+        out["ph_flatfield_objects"] = _ph_flatfield_objects(plate, chosen, registered_index,
                                                             settings, destination,
                                                             mask_folder=mask_folder)
         with open(os.path.join(destination, f"ops_flatfield_objects_{plate}.json"),
@@ -25628,6 +26203,9 @@ def run_ops(settings: Mapping[str, Any], *,
                      or "ph_crops" in phases)):
             report["ph_secondary"] = _ph_registered_or_reported(
                 db, plate, well, phenotype_index[well], settings, destination)
+            registered_index[well] = _ph_without_sites(
+                phenotype_index[well],
+                _ph_excluded_sites(_ph_registration_rows(db, plate, well)))
         if segment or measure:
             if well not in phenotype_index:
                 report["ph_fields"] = {
@@ -25658,27 +26236,35 @@ def run_ops(settings: Mapping[str, Any], *,
                                                phenotype_index.get(well)))
         if "ph_merged" in phases:
             report["ph_merged"] = _ph_merged(
-                db, plate, well, phenotype_index.get(well) or {}, settings,
+                db, plate, well, registered_index.get(well) or {}, settings,
                 destination)
         if "ph_flatfield" in out:
             report["ph_flatfield"] = _flat_record(out["ph_flatfield"])
         report["provenance"] = _well_provenance(settings, phases, report)
         report["seconds"] = round(time.perf_counter() - started, 1)
         report["peak_rss_gb"] = _peak_rss_gb()
-        failed_fields, failed_counts = _failed_field_summary(report, phases)
+        registered_now = (well in phenotype_index and _ph_registration_wanted(settings)
+                          and "failed_fields" in (report.get("ph_secondary") or {})
+                          and bool(set(phases) & {"ph_segment", "ph_measure", "ph_merged",
+                                                  "ph_crops"}))
+        counted_before = registered_now and _ph_register_coverage_stored(db, plate, well)
+        failed_fields, failed_counts = _failed_field_summary(
+            *_ph_register_block(report, phases, counted_before) if registered_now
+            else (report, phases))
         failed_fields, exclusion_rows, preflight = _field_exclusions(
             plate, well, failed_fields, _raw_excluded())
         report["failed_fields"] = failed_fields
         decoded = (report.get("decode") or {}).get("fields_decoded") \
             if isinstance(report.get("decode"), Mapping) else None
-        kept_rows = _stored_exclusions_kept(db, plate, well, phases, well_acquisitions,
-                                            report, settings)
+        kept_rows = _stored_exclusions_kept(
+            db, plate, well, {*phases, _PH_REGISTER_PHASE} if registered_now else phases,
+            well_acquisitions, report, settings)
         split_counts, coverage = _exclusion_counts(
             failed_fields, failed_counts,
             None if decoded is None else {"decode": decoded},
             _earlier_fields(report, kept_rows, phenotype_index.get(well)))
         stored = _store_field_exclusions(db, plate, well, exclusion_rows, kept_rows)
-        if stored:
+        if stored or counted_before:
             _store_field_coverage(db, plate, well, coverage)
         if stored or "raw_exclusions" in report:
             failed_counts = split_counts
@@ -25767,7 +26353,7 @@ def run_ops(settings: Mapping[str, Any], *,
             ((out.get("aggregate") or {}).get("outputs") or {}).get(
                 "cells_table"))
     if "ph_crops" in phases:
-        out["ph_crops"] = _ph_crops(db, plate, chosen, phenotype_index,
+        out["ph_crops"] = _ph_crops(db, plate, chosen, registered_index,
                                     settings, destination,
                                     tables=out.get("ph_tables"))
     if (_ops_storage(settings) == "spacr_store" and not only_qc

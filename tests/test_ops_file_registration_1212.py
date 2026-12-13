@@ -375,22 +375,28 @@ def test_five_cross_set_fields_all_accepted_say_rotation_is_not_estimated(tmp_pa
     assert np.allclose(rows[["m11", "m12", "m21", "m22"]].to_numpy(), [1, 0, 0, 1])
 
 
-def test_five_fields_with_one_rejected_fail_naming_the_field(tmp_path):
+@pytest.mark.parametrize("fallback", ["model", "local_median"])
+def test_five_fields_with_one_rejected_fail_naming_the_field(tmp_path, fallback):
     db, index = _one_acquisition(tmp_path, noise_sites=(3,), count=5)
     rule = f"bandpass_ncc>={ops_engine._PH_REGISTER_MIN_NCC_BANDPASS:g}"
     with pytest.raises(ValueError, match=r"rejected site 3 \(ncc_after -?0\.\d+, rule "
                        + rule.replace(".", r"\.") + r"\)"):
-        ops_engine._ph_register_well_files(db, PLATE, "A1", index, SETTINGS)
+        ops_engine._ph_register_well_files(
+            db, PLATE, "A1", index, dict(SETTINGS, ops_ph_register_fallback=fallback))
     own = _table(db).query("token == 'A594'").set_index("site")
-    assert own.loc[3, "fallback"] == 1 and not np.isfinite(own.loc[3, "dy"])
+    assert own.loc[3, "fallback"] == 1
+    assert np.isfinite(own.loc[3, "dy"]) == (fallback == "local_median")
 
 
-def test_a_rejected_field_takes_the_model_transform(tmp_path):
+@pytest.mark.parametrize("fallback", ["model", "local_median"])
+def test_a_rejected_field_takes_the_shift_of_the_fallback_rule(tmp_path, fallback):
     db, index = _one_acquisition(tmp_path, noise_sites=(3,))
-    report = ops_engine._ph_register_well_files(db, PLATE, "A1", index, SETTINGS)
+    report = ops_engine._ph_register_well_files(
+        db, PLATE, "A1", index, dict(SETTINGS, ops_ph_register_fallback=fallback))
     own = _table(db).query("token == 'A594'").set_index("site")
     assert report["qc"]["status"] == "pass"
-    assert own.loc[3, "fallback"] == 1 and own.loc[3, "method"] == "model"
+    assert own.loc[3, "fallback"] == 1 and own.loc[3, "method"] == (
+        "local_corrected" if fallback == "local_median" else "model")
     assert np.abs(own.loc[3, ["dy", "dx"]].to_numpy(float) - OFFSET_A594).max() <= 0.5
     assert own.loc[3, "ncc_applied"] < 0.3
 

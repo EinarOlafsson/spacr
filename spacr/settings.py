@@ -2697,7 +2697,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1175
+SETTINGS_SCHEMA_VERSION = 1176
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2816,6 +2816,7 @@ DEFAULT_CHANGES = {
     1173: {'ops_ph_extra_nuclei': 'drop'},
     1174: {'ops_raw_exclusions_file': ''},
     1175: {'ops_ph_register_estimators': ['bandpass']},
+    1176: {'ops_ph_register_fallback': 'model'},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3253,6 +3254,17 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1176 is item 1212c: a phenotype field whose own shift is
+    rejected takes the shift of the accepted fields beside it in site order
+    (their median, corrected with the gradient of the position model), or is left out of the phenotype when there is none
+    (``ops_ph_register_fallback`` ``'local_median'``), and a well is no longer
+    failed for accepted fields that lie off the position model. A band-pass
+    estimate with NCC from ``ops_ph_register_weak_ncc`` (0.25) to 0.5 is kept
+    when it lies within 2 px of the shift the neighbours give: on one Funk
+    well all 22 such fields were right (NCC 0.28 to 0.50), and unrelated
+    fields reach 0.206 on 1,278 pairs. Files stamped before keep ``'model'``,
+    under which no weak estimate is kept.
 
     Version 1175 is item 1212b: a pair of a nuclear and a cytoplasmic
     phenotype file whose band-passed NCC fails is estimated again on edge
@@ -10254,7 +10266,9 @@ ALPHA_FEATURES = {
                      'ops_ph_register_bandpass_sigmas',
                      'ops_ph_register_min_ncc_bandpass', 'ops_ph_register_estimators',
                      'ops_ph_register_edge_sigmas', 'ops_ph_register_min_ncc_edge',
-                     'ops_ph_register_max_spread_edge', 'ops_ph_secondary_warp',
+                     'ops_ph_register_max_spread_edge', 'ops_ph_register_fallback',
+                     'ops_ph_register_neighbours', 'ops_ph_register_min_accepted',
+                     'ops_ph_register_weak_ncc', 'ops_ph_register_max_residual', 'ops_ph_secondary_warp',
                      'ops_ph_secondary_warp_order', 'ops_ph_measure_gpu',
                      'ops_crop_flat_mean_one'),
     },
