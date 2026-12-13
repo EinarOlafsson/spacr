@@ -1,0 +1,58 @@
+================================================================================
+1217 EXACT TILE BATCH: A NUMBER IN mask_eval_batch_size IS NEVER LOWERED, AND
+THE BATCH OF EVERY FIELD IS RECORDED
+================================================================================
+
+Lifecycle: built, not landed
+Status:    built on branch ws-fixed-batch (base 650329a963); not pushed.
+Requested: 2026-12-13
+Owner:     WS "spacr work"
+
+WHAT WAS WRONG
+  - Masks depend slightly on the Cellpose tile batch. The GPU memory guard
+    lowered a batch set as a number when memory looked short. Run A1
+    (evidence/rawseg/logs/A1.log): "7.4 GiB free after the margin; batch size
+    4 -> 2" after one-tile calls that peaked at 2.29 GB.
+  - The guard divided the memory of a whole call by its batch, so the fixed
+    cost of a one-tile call was charged to every tile. 8 tiles were expected to
+    need 27 GB.
+  - The batch that ran was not stored anywhere.
+
+WHAT WAS BUILT
+  - A number in mask_eval_batch_size, ops_ph_tile_batch, ops_sbs_tile_batch or
+    spatial_tile_batch is exact. The call runs at that batch or the run stops.
+    * Short memory: the call waits up to 30 min (_EXACT_WAIT_SECONDS) and prints
+      what it needs, what is free and how long it has waited, every 5 min.
+    * CUDA out of memory: the cache is freed and the same batch is tried again,
+      within the same limit.
+    * A batch that can never fit the card or the gpu_vram_budget_gb stops at
+      once: measured growth above the room, or two out-of-memory errors in a
+      row with all possible room free.
+    * _GpuBatchError names the setting, the batch, the memory needed and free,
+      and what to do. It is a ConfigurationError, so no field is recorded as
+      failed. Finished fields keep their masks and the run resumes. Watched
+      fields are set to interrupted. Mask workers hand it to the run.
+  - The per-image-diameter, z-stack, time, cellpose3 and large-site paths ran at
+    fixed batches of 1 or 8. They use the number when one is set.
+  - Estimate for mask calls: need per measured batch; a further tile adds 0.2 GB
+    or the measured slope. The A1 case allows 8 tiles after a one-tile call.
+  - Automatic batches (auto_vram, 0) shrink, retry and fall back as before, on
+    the corrected estimate.
+  - Record: segmentation_batches.jsonl in the plate folder (Mask Generation), in
+    the phenotype mask folder and in the sequencing window folder of a well
+    (OPS): field, object type, batch, requested batch, explicit or automatic,
+    and path (gpu, cpu, external).
+  - Report: manifest.json (tile_batches) for Mask Generation; ops_report.json
+    (ph_segment.tile_batch, objects.tile_batch, provenance.tile_batch) and the
+    store (ph_segment.wells.<well>.provenance.tile_batch) for OPS. Fields made at
+    different batches, or at an unrecorded batch beside recorded ones, give
+    mixed: true, the list of fields and a WARNING line.
+
+LIMITS
+  - Masks on explicit z-stack, time, per-image-diameter, cellpose3 and
+    large-site paths can change by a few pixels against earlier runs with the
+    same settings, because the number was not used there.
+  - The setting help of gpu_adaptive_batch does not mention the exact batch; no
+    setting text was changed.
+  - No schema row: no setting was added and no default changed.
+  - Tests: tests/test_exact_tile_batch_1217.py.

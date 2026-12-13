@@ -184,7 +184,8 @@ def test_large_site_evaluation_goes_through_the_ops_governed_eval(monkeypatch):
     assert labels.dtype == np.int32 and flows[0].shape == (2, 4, 4)
     assert seen[0] == ("ops_large_sites", {"normalize": False, "diameter": 12.5})
     assert seen[1] == ("ops_large_sites", {"normalize": False, "compute_masks": False})
-    assert ops_engine._ops_tile_batch({"mask_eval_batch_size": 3}, "ops_large_sites", 1) == 8
+    assert ops_engine._ops_tile_batch({"mask_eval_batch_size": 0}, "ops_large_sites", 1) == 8
+    assert ops_engine._ops_tile_batch({"mask_eval_batch_size": 3}, "ops_large_sites", 1) == 3
 
 
 def _field():

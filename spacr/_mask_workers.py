@@ -1136,6 +1136,12 @@ class _MaskWorkerPool:
                         for device, worker in run['state']['workers'].items()
                         if worker['state'] == 'failed']
             if failures:
+                from ._gpu_governor import _GpuBatchError
+
+                mark = f'{_GpuBatchError.__name__}: '
+                stopped = [text for text in failures if mark in text]
+                if stopped:
+                    raise _GpuBatchError(stopped[0].rsplit(mark, 1)[1].strip())
                 raise RuntimeError('; '.join(failures))
             if self._requested or any(worker['state'] == 'cancelled' for run in runs
                                       for worker in run['state']['workers'].values()):

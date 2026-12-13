@@ -11,7 +11,8 @@ from .measure import _fill_holes_smaller_than, _remove_objects_smaller_than
 from . import accelerator
 import numpy as np
 
-from ._mask_batches import _open_batch as open_mask_batch
+from ._gpu_governor import _take_tile_batches
+from ._mask_batches import _open_batch as open_mask_batch, _record_field_tiles
 from .image_store import (_mask_exists, _mask_folder_exists, _prepare_mask_folder,
                           _read_mask, _write_mask)
 import pandas as pd
@@ -308,7 +309,7 @@ def _per_image_diameter_masks(model, images, eval_kwargs, fallback, *,
     from cellpose.utils import diameters as cellpose_diameters
     from .spacr_cellpose import parse_cellpose4_output
 
-    keywords = {**eval_kwargs, 'batch_size': 1}
+    keywords = {**eval_kwargs, 'batch_size': _explicit_tiles(settings) or 1}
     bindings = _diameter_bindings(
         model, images, settings, object_type, field_ids,
         {**keywords, 'diameter': fallback}, 'sam-per-image')
@@ -1458,6 +1459,21 @@ def _eval_tile_batch(settings, field_count):
     return tiles or field_count
 
 
+def _explicit_tiles(settings):
+    """The tile batch ``mask_eval_batch_size`` fixes, or 0 when it is automatic.
+
+    A positive number is explicit: every mask call runs at exactly that
+    batch. ``'auto_vram'`` and ``0`` (one tile per resident field) leave the
+    choice to spaCR.
+
+    :param settings: run settings.
+    :returns: the number of tiles, or 0.
+    """
+    from ._mask_batches import _wants_auto_tiles
+
+    return 0 if _wants_auto_tiles(settings) else _eval_tile_batch(settings, 0)
+
+
 def _with_inference_precision(model_kwargs, settings):
     """Apply ``mask_inference_precision`` to the Cellpose model keyword arguments.
 
@@ -1477,14 +1493,16 @@ def _with_inference_precision(model_kwargs, settings):
     return {**model_kwargs, 'use_bfloat16': value == 'bf16'}
 
 
-def _mask_eval(model, x, *, site, settings=None, **kwargs):
+def _mask_eval(model, x, *, site, settings=None, exact=None, **kwargs):
     """Call ``model.eval(x, **kwargs)`` under the GPU memory governor.
 
     A model that runs in this process (Cellpose-SAM and the in-process
     backends) is governed: on a shared card a batch that would not fit is
     shrunk, retried at half size after an out-of-memory error or moved to the
-    CPU, instead of stopping the run. With memory to spare, or without a
-    CUDA device, the call is made exactly as asked, so the masks are the same.
+    CPU, instead of stopping the run. A tile batch that a setting fixes is
+    never changed: the call waits for memory and then stops the run. With
+    memory to spare, or without a CUDA device, the call is made exactly as
+    asked, so the masks are the same.
     A model with no device of its own, such as a backend served from its
     own environment, is called directly.
 
@@ -1495,28 +1513,38 @@ def _mask_eval(model, x, *, site, settings=None, **kwargs):
         ``gpu_deterministic`` (item 1047), which switches torch to
         deterministic algorithms and turns a refusal into a
         :class:`spacr.gpu_determinism.GpuDeterminismError`.
+    :param exact: the setting that fixes ``batch_size``, or False for a batch
+        that may change. None names ``mask_eval_batch_size`` when that
+        setting holds this number.
     :param kwargs: passed to ``eval``; ``batch_size`` is the size asked for.
         Supported flat CUDA batches (Cellpose releases in
         ``_mask_tracing._SPLIT_VERIFIED``) overlap public tracing on
         an independent stream within the same resident batch.
     :returns: what ``eval`` returned.
     """
-    from ._gpu_governor import _governed_eval, _model_device
+    from ._gpu_governor import _governed_eval, _model_device, _note_tile_batch
     from .gpu_determinism import apply_gpu_deterministic, explain_nondeterministic
 
     deterministic = apply_gpu_deterministic(settings)
+    asked = kwargs.get('batch_size')
+    if exact is None and asked and _explicit_tiles(settings) == asked:
+        exact = 'mask_eval_batch_size'
+    governed = {'exact': exact} if exact else {}
     try:
         if _model_device(model) is None:
-            return model.eval(x, **kwargs)
+            result = model.eval(x, **kwargs)
+            if asked:
+                _note_tile_batch(asked, asked, exact or None, 'external')
+            return result
         batch_size = kwargs.pop('batch_size', 8)
         from ._mask_tracing import _can_overlap, _overlap_eval
 
         if _can_overlap(model, x, kwargs):
             return _governed_eval(model, x, site=site, settings=settings,
                                   batch_size=batch_size, evaluate=_overlap_eval,
-                                  **kwargs)
+                                  **governed, **kwargs)
         return _governed_eval(model, x, site=site, settings=settings,
-                              batch_size=batch_size, **kwargs)
+                              batch_size=batch_size, **governed, **kwargs)
     except RuntimeError as error:
         if deterministic:
             raise explain_nondeterministic(error) from error
@@ -1942,6 +1970,8 @@ def _restore_mask_calibration(settings, saved=None, *, context=None):
 def _mask_probe_eval(model, sample, settings, site, options, tiles):
     """Measure the requested tiles once, preserving evaluation routing and propagating OOM."""
     probe_settings = dict(settings or {}, gpu_adaptive_batch=False)
+    if _explicit_tiles(settings):
+        options = dict(options, exact=False)
     _mask_eval(model, sample, site=site, settings=probe_settings, batch_size=tiles, **options)
 
 
@@ -2249,12 +2279,13 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
 
                     clock = _add_stage(stages, 'prep', clock)
                     beta_intensity = t_result = z_results = result = None
+                    _take_tile_batches()
                     if z_plan is None and t_plan is None and segmentation_backend == _CELLPOSE3:
                         masks, flows = _cellpose3_masks(
                             model, batch_list, settings, object_type,
                             min_size=object_settings['min_size'],
                             default_diameter=object_settings['diameter'],
-                            batch_size=max(8, len(batch_list)),
+                            batch_size=_explicit_tiles(settings) or max(8, len(batch_list)),
                             field_ids=batch_filenames)
                     elif z_plan is None and t_plan is None and _estimates_per_image(
                             settings, object_type):
@@ -2293,7 +2324,7 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                         del output
                     else:
                         z_eval_kwargs = dict(
-                            batch_size=1,
+                            batch_size=_explicit_tiles(settings) or 1,
                             normalize=False,
                             channel_axis=-1,
                             min_size=object_settings['min_size'],
@@ -2326,6 +2357,7 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                                         print(f"[3D] {filename}: {note}")
                         flows = None
 
+                    tiles = _take_tile_batches()
                     clock = _add_stage(stages, 'segment', clock)
                     filter_images = batch if beta_mode is None else beta_intensity
                     if filter_by_raw_intensity:
@@ -2540,6 +2572,8 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                         for mask_index, mask in enumerate(mask_stack):
                             output_filename = os.path.join(output_folder, batch_filenames[mask_index])
                             _write_mask(output_filename, mask)
+                        _record_field_tiles(os.path.dirname(src), batch_filenames,
+                                            {object_type: tiles})
                         mask_stack = []
                         batch_filenames = []
                     clock = _add_stage(stages, 'write', clock)
@@ -3038,6 +3072,7 @@ def generate_organelle_masks_sam(src, settings, object_type):
             img_batch = _organelle_input_batch(
                 batch, settings, organelle_channel, batch_filenames, cell_mask_folder)
 
+            _take_tile_batches()
             if method == 'cellpose':
                 masks = _segment_cellpose_sam(
                     img_batch, batch_filenames, dl_model, settings, object_type, output_folder)
@@ -3048,6 +3083,7 @@ def generate_organelle_masks_sam(src, settings, object_type):
                     img_batch, classical_settings, n_jobs=n_jobs,
                 )
 
+            tiles = _take_tile_batches()
             if masks is None or len(masks) == 0:
                 continue
 
@@ -3103,6 +3139,8 @@ def generate_organelle_masks_sam(src, settings, object_type):
                 for mask_idx, mask in enumerate(mask_stack):
                     out_path = os.path.join(output_folder, batch_filenames[mask_idx])
                     _write_mask(out_path, mask)
+                _record_field_tiles(os.path.dirname(src), batch_filenames,
+                                    {object_type: tiles})
                 mask_stack = []
                 batch_filenames = []
 

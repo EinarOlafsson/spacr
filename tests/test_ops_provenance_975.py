@@ -138,7 +138,9 @@ def test_ph_fields_report_the_weights_and_the_flat_field_md5(tmp_path, weights, 
         "cellpose_models": block["cellpose_models"],
         "software": block["software"],
         "gpu_deterministic": False,
-        "segment_flatfield_md5": block["segment_flatfield_md5"]}
+        "segment_flatfield_md5": block["segment_flatfield_md5"],
+        "tile_batch": block["tile_batch"]}
+    assert block["tile_batch"]["cells"]["batches"] == {"2": 2}
     for role, name in (("ph_nuclei", "nucleus"), ("ph_cells", "cell")):
         assert attrs["cellpose_models"][name]["md5"] == block["cellpose_models"][role]["md5"]
 

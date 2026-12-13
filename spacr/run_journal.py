@@ -807,6 +807,7 @@ class Run:
     stdout_path: Optional[Path] = None
     error_traceback: str = ""
     diameters: Dict[str, str] = field(default_factory=dict, init=False)
+    tile_batches: Dict[str, Any] = field(default_factory=dict, init=False)
     _diameter_estimates: Dict[str, List[float]] = field(
         default_factory=dict, init=False, repr=False,
     )
@@ -1241,6 +1242,7 @@ class Run:
             "warnings":       self.run_warnings,
             "stages":         self.stages,
             "diameters":      self.diameters,
+            "tile_batches":   self.tile_batches,
             "performance":    performance,
             "n_settings":    len(self.settings),
             "traceback":     self.error_traceback or None,
@@ -1528,6 +1530,20 @@ def _record_diameter(object_type: str, used: str,
     median = (ordered[middle] if len(ordered) % 2
               else (ordered[middle - 1] + ordered[middle]) / 2)
     run.diameters[object_type] = f"auto (Cellpose estimated {median:.4g} px)"
+
+
+def _record_tile_batches(source: str, summary: Mapping[str, Any]) -> None:
+    """Note on the open run which tile batches the masks of one source were made at.
+
+    Written into ``manifest.json`` under ``tile_batches``. Without an open
+    run this does nothing.
+
+    :param source: the plate folder.
+    :param summary: from :func:`spacr._mask_batches._tile_summary`.
+    """
+    run = current_run()
+    if run is not None and summary:
+        run.tile_batches[str(source)] = dict(summary)
 
 
 def current_run() -> Optional["Run"]:

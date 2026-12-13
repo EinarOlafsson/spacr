@@ -3906,7 +3906,7 @@ _OPS_TILE_BATCH_KEYS = {"ops_phenotype": "ops_ph_tile_batch",
                         "ops_spatial": "spatial_tile_batch"}
 
 
-#: Sites whose tile batch is fixed at the value they always ran at, so their
+#: Sites whose automatic tile batch is the value they always ran at, so their
 #: masks do not move: the large-site presets used 8.
 _OPS_LEGACY_TILE_BATCH = {"ops_large_sites": 8}
 
@@ -3920,7 +3920,8 @@ def _ops_tile_batch(settings, site, field_count):
     override the shared ``mask_eval_batch_size`` for their own path. 0 or
     empty uses the shared rule. Settings files stamped before settings
     version 948 get 8, 16 and 16, the tile batches those paths always ran
-    at, so they reproduce their masks.
+    at, so they reproduce their masks. The large-site presets run at 8
+    unless ``mask_eval_batch_size`` is a number.
 
     :param settings: the run settings.
     :param site: the OPS segmentation site.
@@ -3929,10 +3930,10 @@ def _ops_tile_batch(settings, site, field_count):
     :raises ValueError: when the override is negative or not a whole number.
     """
     from ._mask_array_batches import _tile_override
-    from .object import _eval_tile_batch
+    from .object import _eval_tile_batch, _explicit_tiles
 
     if site in _OPS_LEGACY_TILE_BATCH:
-        return _OPS_LEGACY_TILE_BATCH[site]
+        return _explicit_tiles(settings) or _OPS_LEGACY_TILE_BATCH[site]
     key = _OPS_TILE_BATCH_KEYS.get(site, "ops_sbs_tile_batch")
     return _tile_override(settings, key) or _eval_tile_batch(settings, field_count)
 
@@ -3953,8 +3954,12 @@ def _ops_mask_eval(model, image, settings, *, site, field_count=1, **extra):
     :param extra: the existing OPS public eval options.
     :returns: the original public eval result.
     """
+    from ._mask_array_batches import _tile_override
     from .object import _mask_eval
 
+    key = _OPS_TILE_BATCH_KEYS.get(site, "ops_sbs_tile_batch")
+    if site not in _OPS_LEGACY_TILE_BATCH and _tile_override(settings, key):
+        extra = dict(extra, exact=key)
     return _mask_eval(model, image, site='mask_' + site, settings=settings,
                        batch_size=_ops_tile_batch(settings, site, field_count), **extra)
 
@@ -4372,7 +4377,9 @@ def _objects_windows_clear(folder: str) -> int:
         if re.fullmatch(r"w\d+_\d+\.(npz|done\.json)(\.part)?", name):
             os.remove(os.path.join(folder, name))
             deleted += 1
-    for name in ('mask_batch_plan.json', 'mask_batch_plan.json.part'):
+    from ._mask_batches import _TILE_RECORD
+
+    for name in ('mask_batch_plan.json', 'mask_batch_plan.json.part', _TILE_RECORD):
         path = os.path.join(folder, name)
         if os.path.isfile(path):
             os.remove(path)
@@ -4627,7 +4634,12 @@ def _objects(db: str, plate: str, well: str, cycle_files, reference: int,
     observations: list = []
     gains = []
     empty = 0
-    from ._mask_array_batches import _array_batches
+    from ._gpu_governor import _take_tile_batches
+    from ._mask_batches import (_read_field_tiles, _record_field_tiles, _tile_summary,
+                                _tile_summary_lines)
+
+    tiles = _read_field_tiles(folder) if folder else {}
+    masked: List[str] = []
 
     def stored_window(window, key):
         """The finished window under ``key``: the store first, then old npz files."""
@@ -4679,14 +4691,22 @@ def _objects(db: str, plate: str, well: str, cycle_files, reference: int,
                 masks, gain, area = value
                 gains.append((gain, area))
                 kept["reused"] += 1
+                masked.append(str(window_index[id(window)]))
             else:
                 gains.append(value)
                 tick = time.perf_counter()
+                _take_tile_batches()
                 masks = np.asarray(_ops_mask_eval(
                     model, fill, settings, site='ops_stitched',
                     field_count=field_count, **extra)[0], np.int32)
                 seconds["segment"] += time.perf_counter() - tick
                 masks[~covered] = 0
+                masked.append(str(window_index[id(window)]))
+                made = {"sbs_nuclei": _take_tile_batches()}
+                if made["sbs_nuclei"]:
+                    tiles[masked[-1]] = made
+                    if folder:
+                        _record_field_tiles(folder, masked[-1:], made)
                 if folder:
                     kept["computed"] += 1
             if window_writer is not None:
@@ -4725,8 +4745,12 @@ def _objects(db: str, plate: str, well: str, cycle_files, reference: int,
         _say(f"{well} objects: reused {kept['reused']} and segmented "
              f"{kept['computed']} of {len(windows)} windows")
     gate = objects_ready(db)
+    tile_batch = _tile_summary(tiles, masked, ("sbs_nuclei",))
+    for line in _tile_summary_lines(f"{well} objects (windows)", tile_batch):
+        _say(line)
     report = {
         "canvas": list(canvas), "windows": len(windows), "empty_windows": empty,
+        "tile_batch": tile_batch,
         "observations": counted["observations"], "groups": counted["groups"],
         "objects": len(objects),
         "all_clipped_groups": counted["all_clipped_groups"],
@@ -8648,7 +8672,8 @@ def _ph_segment_field(stack: np.ndarray, channels: Sequence[str], models,
                       settings: Mapping[str, Any], *, field_count=1,
                       pairing_record=None,
                       raw: Optional[Dict[str, np.ndarray]] = None, flat=None,
-                      tracer=None, deferred: bool = False):
+                      tracer=None, deferred: bool = False,
+                      tiles: Optional[Dict[str, Any]] = None):
     """Nuclei and cells of one field, paired so nucleus k is in cell k.
 
     :param stack: the ``(H, W, C)`` field.
@@ -8680,6 +8705,9 @@ def _ph_segment_field(stack: np.ndarray, channels: Sequence[str], models,
     :param deferred: return ``finish() -> (nuclei, cells, counts)`` instead
         of calling it, so the upscaling and pairing (which wait for the
         traces) can run on another thread.
+    :param tiles: a dict that, when given, receives the tile batch the
+        ``nuclei`` and ``cells`` networks ran at
+        (:func:`spacr._gpu_governor._take_tile_batches`).
     :returns: ``(nuclei, cells, counts)``, or ``finish`` when ``deferred``.
 
     NUCLEI ON DAPI, CELLS ON THE CELL STAIN WITH DAPI AS THE SECOND
@@ -8713,9 +8741,16 @@ def _ph_segment_field(stack: np.ndarray, channels: Sequence[str], models,
         return tracer.eval(model, image, network, flows_out=flows_out, **options)
 
     cell_flows = {} if _ph_wants_split_cellprob(settings) else None
+    from ._gpu_governor import _take_tile_batches
+
+    _take_tile_batches()
     nuclei = evaluate(nucleus_model, dna, **extra["nucleus"])
+    if tiles is not None:
+        tiles["nuclei"] = _take_tile_batches()
     cells = evaluate(cell_model, body, flows_out=cell_flows, channel_axis=-1,
                      **extra["cell"])
+    if tiles is not None:
+        tiles["cells"] = _take_tile_batches()
 
     def finish():
         """Upscale and pair the two masks of the field."""
@@ -9171,7 +9206,8 @@ def _ph_object_cellpose(model, plane: np.ndarray, settings: Mapping[str, Any],
 
 def _ph_segment_objects(stack: np.ndarray, channels: Sequence[str],
                         settings: Mapping[str, Any], gpu: bool,
-                        cache: Dict[str, Any], *, tile=None, field_count=1
+                        cache: Dict[str, Any], *, tile=None, field_count=1,
+                        tiles: Optional[Dict[str, Any]] = None
                         ) -> Dict[str, np.ndarray]:
     """Pathogens and organelles of one field, as Mask Generation segments them (item 970).
 
@@ -9187,6 +9223,8 @@ def _ph_segment_objects(stack: np.ndarray, channels: Sequence[str],
         whole field, as in the phenotype path. Classical organelle methods
         always see the whole field, since their thresholds are global.
     :param field_count: fields in the current resident batch.
+    :param tiles: a dict that, when given, receives per class the tile batch
+        its network ran at; a classical method leaves None.
     :returns: ``{class: labels}`` for the classes :func:`_ph_object_roles`
         names, each with the field shape; empty when none is set.
     :raises ValueError: for a channel that is not in ``channels``, or an
@@ -9215,8 +9253,11 @@ def _ph_segment_objects(stack: np.ndarray, channels: Sequence[str],
     from .object import merge_split_filter_masks
     from .qt.i18n import tr
 
+    from ._gpu_governor import _take_tile_batches
+
     out: Dict[str, np.ndarray] = {}
     batch = field_count
+    _take_tile_batches()
 
     for role, given in _ph_object_settings(settings).items():
         if given["channel"] not in channels:
@@ -9261,6 +9302,8 @@ def _ph_segment_objects(stack: np.ndarray, channels: Sequence[str],
             labels = merge_split_filter_masks(
                 [np.asarray(labels, np.int32)], None, view, role)[0]
         out[role] = np.asarray(labels, np.int32)
+        if tiles is not None:
+            tiles[role] = _take_tile_batches()
     return out
 
 
@@ -12119,6 +12162,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                     reader = FieldStager(None, [s for s in order if s in todo], segment_read,
                                          ahead=overlap_depth + 1, threads=1)
 
+            from ._mask_batches import (_read_field_tiles, _record_field_tiles,
+                                        _tile_summary, _tile_summary_lines)
             from .raw_integrity import RawLoadProgress
 
             load_progress = RawLoadProgress(
@@ -12163,7 +12208,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                                 max_fields=stager.ahead if stager is not None else None,
                                 plan_path=os.path.join(mask_dir, 'mask_batch_plan.json'),
                                     stream=True) as resident:
-                def store(site, finish, objects, pairing_record, raw):
+                def store(site, finish, objects, pairing_record, raw, tiles):
                     """Finish one field's masks and write them: ``(paired, arrays)``."""
                     tick = time.perf_counter()
                     nuclei, cells, paired = finish()
@@ -12185,6 +12230,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                     else:
                         np.savez_compressed(mask_path(site) + ".part.npz", **arrays)
                         os.replace(mask_path(site) + ".part.npz", mask_path(site))
+                    _record_field_tiles(mask_dir, [site], tiles)
                     seconds["write"] += time.perf_counter() - tick
                     return paired
 
@@ -12224,30 +12270,31 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                     tick = time.perf_counter()
                     pairing_record: Dict[str, Any] = {}
                     raw = {} if store_raw else None
+                    tiles: Dict[str, Any] = {}
                     flat = (None if segment_flat is None
                             or _ph_flat_first(segment_reads.get(site)) else _ph_flat_planes(
                                 segment_flat["folder"], channels, stack.shape[:2])[:2])
                     finish = _ph_segment_field(
                         stack, channels, models, settings, field_count=field_count,
                         pairing_record=pairing_record, raw=raw, flat=flat, tracer=tracer,
-                        deferred=True)
+                        deferred=True, tiles=tiles)
                     seconds["segment"] += time.perf_counter() - tick
                     objects, found_counts = {}, Counter()
                     if object_roles:
                         tick = time.perf_counter()
                         found_objects = _ph_segment_objects(
                             stack, channels, settings, gpu, object_models,
-                            field_count=field_count)
+                            field_count=field_count, tiles=tiles)
                         seconds["objects"] += time.perf_counter() - tick
                         for role, labels in found_objects.items():
                             found_counts[role] += int(len(np.unique(labels[labels > 0])))
                             objects[role] = labels.astype(np.uint32)
                     if writer is None:
-                        stored(site, count, store(site, finish, objects, pairing_record, raw),
+                        stored(site, count, store(site, finish, objects, pairing_record, raw, tiles),
                                found_counts)
                     else:
                         pending.append((site, count, found_counts, writer.submit(
-                            store, site, finish, objects, pairing_record, raw)))
+                            store, site, finish, objects, pairing_record, raw, tiles)))
                         drain(overlap_depth)
                     del stack
                 drain(0)
@@ -12258,7 +12305,16 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             if lists_fragments:
                 _ph_collect_fragments(mask_dir, destination, well,
                                       _ph_table_sites(rows, sites))
+            tile_batch = _tile_summary(_read_field_tiles(mask_dir),
+                                       [s for s in sites if s in stored_masks],
+                                       ("nuclei", "cells"))
+            for line in _tile_summary_lines(f"{well} ph_segment", tile_batch):
+                _say(line)
+            provenance["tile_batch"] = tile_batch
+            if in_store:
+                field_store._record_ph_tiles(mask_writer, well, tile_batch)
             report["ph_segment"] = {
+                "tile_batch": tile_batch,
                 "missing_recorded": sorted(found),
                 "missing_skipped": sorted(
                     s for s in missing if (wanted is None or s in wanted)
@@ -27552,7 +27608,9 @@ def _well_provenance(settings: Mapping[str, Any], phases: Sequence[str],
     :returns: ``software`` (:func:`_software_versions`), ``gpu_deterministic``
         (whether ``gpu_deterministic`` was on, item 1047), ``cellpose_models`` (role to path, md5, model name) and
         ``segment_flatfield_md5`` (channel to md5, or None when the fields
-        were segmented on raw pixels). A phase this run did not run leaves
+        were segmented on raw pixels), and ``tile_batch``: per object type how
+        many fields (or sequencing windows) were segmented at each Cellpose
+        tile batch, and whether that mixes batches. A phase this run did not run leaves
         what an earlier run of the well recorded, and a decode revote
         (item 1103) keeps every role and adds ``revote``.
     """
@@ -27562,6 +27620,10 @@ def _well_provenance(settings: Mapping[str, Any], phases: Sequence[str],
     if fields:
         models.update(fields["cellpose_models"])
         block["segment_flatfield_md5"] = fields["segment_flatfield_md5"]
+    tiles = {**(block.get("tile_batch") or {}), **((fields or {}).get("tile_batch") or {}),
+             **((report.get("objects") or {}).get("tile_batch") or {})}
+    if tiles:
+        block["tile_batch"] = tiles
     cells = report.get("sbs_cells") or (report.get("decode") or {}).get("sbs_cells")
     made = [p for p in phases if p not in ("ph_segment", "decode", "sbs_cells")]
     if cells and not cells.get("reused"):

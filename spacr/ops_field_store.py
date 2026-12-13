@@ -442,6 +442,25 @@ def record_ph_segment(writer: Any, well: str, channels: Sequence[str],
         _record_role_provenance(writer.path, by_class)
 
 
+def _record_ph_tiles(writer: Any, well: str, summary: Mapping[str, Any]) -> None:
+    """Add the tile batches of a well to the provenance :func:`record_ph_segment` stored.
+
+    :param writer: the :class:`spacr.image_store.PlateWriter` of the field store.
+    :param well: the well name.
+    :param summary: from :func:`spacr._mask_batches._tile_summary`, kept as
+        ``ph_segment.wells.<well>.provenance.tile_batch``.
+    """
+    from .image_store import _ledger_lock
+
+    with _ledger_lock(writer.path):
+        group = writer.zarr.open_group(str(writer.path), mode="a", zarr_format=3)
+        stored = json.loads(json.dumps(dict(group.attrs.get("spacr") or {})))
+        node = stored.setdefault(SEGMENT_ATTR, {}).setdefault("wells", {}).setdefault(
+            str(well), {})
+        node.setdefault("provenance", {})["tile_batch"] = json.loads(json.dumps(dict(summary)))
+        group.attrs.update({"spacr": stored})
+
+
 def set_options_marker(writer: Any, set_name: str, well: str,
                        options: Mapping[str, Any]) -> None:
     """Record a well's segmentation options in the store root attributes (item 1077; tests and migration only).

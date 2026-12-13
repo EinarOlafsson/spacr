@@ -344,6 +344,42 @@ def _save_resolved_mask_settings(settings, source):
     save_settings(snapshot, name='gen_mask_settings')
 
 
+def _report_mask_tiles(mask_src):
+    """Report the tile batch the masks of a plate were made at, earlier runs included.
+
+    Read from ``segmentation_batches.jsonl`` in the plate folder. One line
+    per object type is printed, a warning when its fields were made with
+    different tile batches, and the summary goes into the run manifest.
+
+    :param mask_src: the ``masks`` folder.
+    :returns: the summary per object type (:func:`spacr._mask_batches._tile_summary`).
+    """
+    from ._mask_batches import _read_field_tiles, _tile_summary, _tile_summary_lines
+    from .image_store import _mask_exists
+    from .io import _normalized_npz_field_ids
+    from .run_journal import _record_tile_batches
+
+    plate = os.path.dirname(os.path.normpath(mask_src))
+    records = _read_field_tiles(plate)
+    if not records:
+        return {}
+    try:
+        names = _normalized_npz_field_ids(mask_src)
+    except (OSError, ValueError):
+        names = tuple(records)
+    summary = {}
+    for kind in dict.fromkeys(kind for masks in records.values() for kind in masks):
+        folder = os.path.join(mask_src, f'{kind}_mask_stack')
+        held = [name for name in names if kind in records.get(name, {})
+                or _mask_exists(os.path.join(folder, f'{name}.npy'))]
+        summary.update(_tile_summary(records, held, (kind,)))
+    summary = {kind: entry for kind, entry in summary.items() if entry['batches']}
+    for line in _tile_summary_lines(os.path.basename(plate), summary):
+        print(line)
+    _record_tile_batches(plate, summary)
+    return summary
+
+
 def _prepare_mask_batch_plan(mask_src, settings):
     """Calibrate the loaded real model before fixing any field normalization cohort."""
     from functools import partial
@@ -975,6 +1011,7 @@ def preprocess_generate_masks(settings):
                                     batch_size=None,
                                     operation_type=f'{organelle_role}_mask_gen')
 
+                        _report_mask_tiles(mask_src)
                         if settings.get('robustness_report'):
                             from .object import _run_robustness_report
                             for robust_role in ('cell', 'nucleus', 'pathogen'):
@@ -4021,6 +4058,7 @@ def _watch_run_field(key, members, signature, context):
     """
     import shutil
 
+    from ._gpu_governor import _GpuBatchError
     from .cancellation import PipelineCancelled
 
     _watch_check_map(context)
@@ -4166,7 +4204,7 @@ def _watch_run_field(key, members, signature, context):
             database_snapshot = os.path.join(field_dir, '.watch_collection',
                                              'measurements')
         _watch_collect(field_dir, context['work'], key, database_snapshot=database_snapshot)
-    except PipelineCancelled:
+    except (PipelineCancelled, _GpuBatchError):
         entry.update(status='interrupted', finished=time.time())
         _watch_save_ledger(context['ledger_path'], ledger)
         raise

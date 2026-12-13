@@ -376,7 +376,7 @@ def test_governed_eval_falls_back_to_the_cpu_and_moves_the_model_back(card, monk
 
 
 def test_the_ops_phenotype_segmentation_calls_the_governor(card, monkeypatch):
-    """OPS retains governed OOM retry through the shared mask helper."""
+    """OPS retains governed OOM retry of an automatic batch through the shared mask helper."""
     from spacr import ops_engine, object as objects
 
     calls = []
@@ -408,7 +408,7 @@ def test_the_ops_phenotype_segmentation_calls_the_governor(card, monkeypatch):
     nucleus, cell = Model(limit=1), Model(limit=1)
     ops_engine._ph_segment_field(
         stack, ["DAPI", "AF750"], (nucleus, cell),
-        {"ops_ph_downsample": 1, "mask_eval_batch_size": 4})
+        {"ops_ph_downsample": 1, "mask_eval_batch_size": 0}, field_count=4)
     assert calls == ["mask_ops_phenotype", "mask_ops_phenotype"]
     assert [size for size, _ in nucleus.sizes] == [4, 2, 1]
 

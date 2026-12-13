@@ -309,6 +309,9 @@ _AUTO_VRAM = 'auto_vram'
 _DEFAULT_TILE_CAP = 32
 _DEFAULT_BATCH_SEED = 42
 
+#: The record of the tile batch each field was segmented at.
+_TILE_RECORD = 'segmentation_batches.jsonl'
+
 #: The tile batch of a run with no CUDA device, Cellpose's own default (item 1011).
 _CPU_TILE_BATCH = 8
 
@@ -471,6 +474,123 @@ def _resolved_tiles(settings, field_count):
     if tiles:
         return int(tiles)
     return min(_tile_cap(settings), _CPU_TILE_BATCH)
+
+
+def _record_field_tiles(folder, fields, masks):
+    """Append the tile batch that fields were segmented at to the record of their folder.
+
+    One line per call in ``segmentation_batches.jsonl``, written whole in one
+    append, so several mask workers can share the file. The last line of a
+    field and object type is in force.
+
+    :param folder: the plate folder (Mask Generation) or the mask folder of
+        the well (OPS).
+    :param fields: the field names; the ``.npy`` of a mask name is dropped.
+    :param masks: object type to the record of
+        :func:`spacr._gpu_governor._take_tile_batches`; a None record (no
+        network call, such as a classical method) is left out.
+    """
+    masks = {str(name): dict(value) for name, value in masks.items() if value}
+    names = [str(name)[:-4] if str(name).endswith('.npy') else str(name) for name in fields]
+    if not masks or not names:
+        return
+    path = os.path.join(os.fspath(folder), _TILE_RECORD)
+    line = json.dumps({'fields': names, 'masks': masks}, sort_keys=True) + '\n'
+    os.makedirs(folder, exist_ok=True)
+    with open(path, 'ab+') as handle:
+        if handle.tell():
+            handle.seek(-1, os.SEEK_END)
+            if handle.read(1) != b'\n':
+                line = '\n' + line
+        handle.write(line.encode('utf-8'))
+
+
+def _read_field_tiles(folder):
+    """The tile batches recorded in a folder, ``{field: {object type: record}}``.
+
+    A line cut short by a crash is skipped.
+
+    :param folder: as for :func:`_record_field_tiles`.
+    """
+    found = {}
+    try:
+        with open(os.path.join(os.fspath(folder), _TILE_RECORD), encoding='utf-8') as handle:
+            lines = handle.readlines()
+    except OSError:
+        return found
+    for line in lines:
+        try:
+            entry = json.loads(line)
+            names, masks = entry['fields'], dict(entry['masks'])
+        except (ValueError, KeyError, TypeError):
+            continue
+        for name in names:
+            found.setdefault(str(name), {}).update(masks)
+    return found
+
+
+def _tile_summary(records, fields=None, expected=()):
+    """How many fields of each object type were segmented at each tile batch.
+
+    :param records: from :func:`_read_field_tiles`.
+    :param fields: the fields to count; every recorded field when None.
+    :param expected: object types every field of ``fields`` should hold, so a
+        field without a record is counted as ``unrecorded``.
+    :returns: per object type ``batches`` (tile batch to number of fields),
+        ``source`` (``explicit`` or ``automatic`` to number of fields),
+        ``unrecorded``, ``mixed`` (fields were made with different batches,
+        or with a batch that is not recorded beside recorded ones) and, when
+        mixed, ``fields``: the fields of every batch but the most common one.
+    """
+    from collections import Counter
+
+    names = [str(name) for name in (records if fields is None else fields)]
+    types = list(dict.fromkeys([*expected, *(kind for name in names
+                                             for kind in records.get(name, {}))]))
+    summary = {}
+    for kind in types:
+        held = {name: records.get(name, {}).get(kind) for name in names}
+        made = {}
+        for name, value in held.items():
+            if value:
+                batch = value['batch']
+                label = '+'.join(map(str, batch)) if isinstance(batch, list) else str(batch)
+                made.setdefault(label, []).append(name)
+        unrecorded = sum(1 for value in held.values() if not value) if kind in expected else 0
+        counts = {label: len(found) for label, found in sorted(made.items())}
+        entry = {'batches': counts,
+                 'source': dict(Counter(value['source'] for value in held.values() if value)),
+                 'unrecorded': unrecorded,
+                 'mixed': len(counts) + bool(unrecorded) > 1 or any('+' in k for k in counts)}
+        if entry['mixed'] and counts:
+            common = max(counts, key=counts.get)
+            entry['fields'] = {label: found for label, found in sorted(made.items())
+                               if label != common or '+' in label}
+        if made:
+            summary[kind] = entry
+    return summary
+
+
+def _tile_summary_lines(label, summary):
+    """The console lines of a :func:`_tile_summary`: one per object type, a warning when mixed.
+
+    :param label: the plate or well, first on each line.
+    :param summary: from :func:`_tile_summary`.
+    :returns: the lines.
+    """
+    lines = []
+    for kind, entry in summary.items():
+        parts = [f'{count} field(s) at tile batch {batch}'
+                 for batch, count in entry['batches'].items()]
+        if entry['unrecorded']:
+            parts.append(f"{entry['unrecorded']} field(s) at a tile batch that is not recorded")
+        source = ' and '.join(sorted(entry['source']))
+        lines.append(('WARNING: ' if entry['mixed'] else '')
+                     + f'{label} {kind} masks: ' + ', '.join(parts) + f' ({source})'
+                     + ('. Masks made at different tile batches can differ by a few pixels; '
+                        'the run report lists the fields that differ.'
+                        if entry['mixed'] else ''))
+    return lines
 
 
 def _field_costs(plan):

@@ -46,7 +46,12 @@ that decides how much a spaCR GPU call may take:
   fit even at batch size 1 waits for the GPU instead, so a run stays on one
   path;
 * the shrink, wait, retry, fallback and ramp-up counts are summarised in the
-  run log at the end of a run.
+  run log at the end of a run;
+* a tile batch set as a number (``mask_eval_batch_size: 8``) is exact: the
+  call runs at that batch or not at all. Short memory is waited for, up to
+  ``_EXACT_WAIT_SECONDS``, and an out-of-memory error retries the same
+  batch; then the run stops with a :class:`_GpuBatchError`. The batch every
+  mask call ran at is kept for the caller (:func:`_take_tile_batches`).
 
 ``gpu_adaptive_batch=False`` turns the batch control off: every call then
 runs exactly as asked, with only the optional fraction applied. On a machine
@@ -67,6 +72,8 @@ from collections import Counter
 from functools import partial
 from typing import Any, Callable, Dict, Mapping, Optional
 
+from .errors import ConfigurationError
+
 _GIB = float(1 << 30)
 
 _DEFAULTS = {
@@ -86,6 +93,20 @@ _RETRIES_AT_ONE = 2
 _RAMP_AFTER = 8
 _WAIT_SECONDS = 120.0
 _POLL_SECONDS = 2.0
+
+#: Seconds an exact batch waits for memory before the run stops, how often the
+#: wait is reported, and the longest pause between two tries after an
+#: out-of-memory error.
+_EXACT_WAIT_SECONDS = 1800.0
+_EXACT_NOTICE_SECONDS = 300.0
+_EXACT_RETRY_SECONDS = 30.0
+
+#: The share of the card that may be in use elsewhere while the room of this
+#: process still counts as all it can get, and the out-of-memory errors in a
+#: row at that room that prove a batch can never fit.
+_EXACT_SLACK = 0.05
+_EXACT_PROOF = 2
+
 _LEDGER_FILE = 'gpu_ledger.json'
 _LEDGER_INTERVAL = 1.0
 _LEDGER_SLACK = 64 << 20
@@ -114,6 +135,15 @@ _STATE: Dict[str, Any] = {
     'controllers': {},
 }
 _COUNTS: Counter = Counter()
+
+
+class _GpuBatchError(ConfigurationError):
+    """An exact batch does not fit in the GPU memory of this run.
+
+    A :class:`spacr.errors.ConfigurationError`, so no error policy files it
+    as a failed image field or skips past it: the run stops, and the masks
+    written before it are kept.
+    """
 
 
 def _config(settings: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
@@ -404,6 +434,51 @@ def _record_path(path: str) -> None:
     """
     for record in getattr(_PATHS, 'stack', None) or ():
         record.paths.add(path)
+
+
+_TILES = threading.local()
+
+
+def _note_tile_batch(batch: int, requested: int, setting: Optional[str], path: str) -> None:
+    """Remember the tile batch one mask call ran at, for :func:`_take_tile_batches`.
+
+    :param batch: the tiles the network took at once.
+    :param requested: the tiles the caller asked for.
+    :param setting: the setting that fixed the batch, or None for an automatic one.
+    :param path: ``'gpu'``, ``'cpu'`` or ``'external'`` (a backend in its own environment).
+    """
+    used = getattr(_TILES, 'used', None)
+    if used is None:
+        used = _TILES.used = {}
+    used[(int(batch), int(requested), setting, path)] = None
+
+
+def _take_tile_batches() -> Optional[Dict[str, Any]]:
+    """What the mask calls of this thread ran at since the last time it was asked.
+
+    :returns: ``batch`` (the tile batch, or the sorted list when the calls
+        differed), ``requested``, ``source`` (``'explicit'`` or
+        ``'automatic'``), ``setting`` when explicit, and ``path``; None when
+        no mask call was made.
+    """
+    used = list(getattr(_TILES, 'used', None) or ())
+    _TILES.used = {}
+    if not used:
+        return None
+
+    def one(values):
+        """The single value, or the sorted list of several."""
+        found = sorted(set(values))
+        return found[0] if len(found) == 1 else found
+
+    settings = [setting for _batch, _asked, setting, _path in used]
+    value = {'batch': one(entry[0] for entry in used),
+             'requested': one(entry[1] for entry in used),
+             'source': 'explicit' if all(settings) else 'automatic',
+             'path': one(entry[3] for entry in used)}
+    if all(settings):
+        value['setting'] = one(settings)
+    return value
 
 
 def _is_oom(error: BaseException) -> bool:
@@ -909,6 +984,9 @@ class _BatchController:
         self.cap: Optional[int] = None
         self.clean = 0
         self.per_unit = 0.0
+        self.needs: Dict[int, float] = {}
+        self.grown: Dict[int, float] = {}
+        self.least: Dict[int, float] = {}
         self._last_post = None
         self.stats: Counter = Counter()
         self._reported_items = 0
@@ -927,7 +1005,8 @@ class _BatchController:
     def run(self, fn: Callable[[int], Any], requested: int, *,
             device: Any = None, cpu_fn: Optional[Callable[[int], Any]] = None,
             config: Optional[Mapping[str, Any]] = None,
-            on_retry: Optional[Callable[[], None]] = None) -> Any:
+            on_retry: Optional[Callable[[], None]] = None,
+            exact: Optional[str] = None) -> Any:
         """Run ``fn(batch_size)`` on the GPU within the memory that is free.
 
         :param fn: does the work at a given batch size and returns its
@@ -940,7 +1019,10 @@ class _BatchController:
         :param config: the governor values; :func:`_config` when omitted.
         :param on_retry: undoes what a failed attempt left behind, such as
             accumulated gradients, before the next attempt.
+        :param exact: the setting that fixes ``requested``, or None. Given,
+            ``fn`` only ever runs at ``requested``, see :meth:`_run_exact`.
         :returns: what ``fn`` (or ``cpu_fn``) returned.
+        :raises _GpuBatchError: an exact batch does not fit.
         """
         config = _config() if config is None else config
         requested = max(1, int(requested or 1))
@@ -950,6 +1032,8 @@ class _BatchController:
             result = fn(requested)
             _record_path('cpu')
             return result
+        if exact:
+            return self._run_exact(fn, requested, index, config, exact, on_retry)
         if not config['gpu_adaptive_batch']:
             result = fn(requested)
             _record_path('gpu')
@@ -963,7 +1047,7 @@ class _BatchController:
         while True:
             before = _allocated(index)
             reserved_before = _reserved(index)
-            self._post(index, want=int(self.per_unit * size) + _held(index),
+            self._post(index, want=int(self._need(size)) + _held(index),
                        used=_held(index), config=config)
             try:
                 result = fn(size)
@@ -1019,6 +1103,16 @@ class _BatchController:
                     if self.cap >= requested:
                         self.cap = None
                 break
+        self._finish(path, index, config)
+        return result
+
+    def _finish(self, path: str, index: int, config: Mapping[str, Any]) -> None:
+        """Count one finished item and give its cached memory back.
+
+        :param path: the compute path of the item.
+        :param index: the CUDA device index.
+        :param config: the governor values.
+        """
         self._note('items')
         self._note(f'{path}_items')
         _record_path(path)
@@ -1026,7 +1120,217 @@ class _BatchController:
         _release()
         self._post(index, want=0, used=_held(index), config=config)
         self._report()
+
+    def _run_exact(self, fn: Callable[[int], Any], size: int, index: int,
+                   config: Mapping[str, Any], setting: str,
+                   on_retry: Optional[Callable[[], None]] = None) -> Any:
+        """Run ``fn(size)`` on the GPU at that batch, or stop the run.
+
+        Masks depend slightly on the tile batch, so a batch that a setting
+        fixes is never lowered and never moved to the CPU. With too little
+        free memory the call waits. After an out-of-memory error the cached
+        blocks are released and the same batch is tried again. Both waits
+        share one limit of :data:`_EXACT_WAIT_SECONDS` per call.
+
+        With ``gpu_adaptive_batch`` off the free memory is not read before
+        the call; an out-of-memory error is still retried.
+
+        :param fn: does the work at a given batch size.
+        :param size: the batch to run at.
+        :param index: the CUDA device index.
+        :param config: the governor values.
+        :param setting: the setting that fixes the batch, named in the error.
+        :param on_retry: undoes what a failed attempt left behind.
+        :returns: what ``fn`` returned.
+        :raises _GpuBatchError: the batch can never fit, or did not fit in time.
+        """
+        from .cancellation import checkpoint
+
+        adaptive = bool(config['gpu_adaptive_batch'])
+        waited = self._wait_for_exact(size, index, config, setting) if adaptive else 0.0
+        proof, pause, reported = 0, _POLL_SECONDS, None
+        while True:
+            start = self._room(index, config)
+            before, reserved_before = _allocated(index), _reserved(index)
+            if adaptive:
+                self._post(index, want=int(self._estimate(self.grown, size)) + _held(index),
+                           used=_held(index), config=config)
+            done = False
+            try:
+                result = fn(size)
+                done = True
+            except BaseException as error:
+                if not _is_oom(error):
+                    raise
+            if done:
+                break
+            _release()
+            self._note('oom_retries')
+            if on_retry is not None:
+                on_retry()
+            now = self._room(index, config)
+            short = None if start is None else start[0]
+            proof = proof + 1 if self._all_there_is(start) and self._all_there_is(now) else 0
+            if proof >= _EXACT_PROOF:
+                raise self._exact_error(size, index, config, setting, short=short, never=True)
+            if waited >= _EXACT_WAIT_SECONDS:
+                raise self._exact_error(size, index, config, setting, short=short,
+                                        waited=waited)
+            if not proof:
+                if reported is None or waited - reported >= _EXACT_NOTICE_SECONDS:
+                    reported = waited
+                    self._say_exact_wait(size, index, config, setting, waited, short)
+                self._note('waits')
+            checkpoint()
+            _sleep(pause)
+            waited += pause
+            pause = min(_EXACT_RETRY_SECONDS, pause * 2)
+        self._learn(index, size, before, reserved_before)
+        self._finish('gpu', index, config)
         return result
+
+    def _wait_for_exact(self, size: int, index: int, config: Mapping[str, Any],
+                        setting: str) -> float:
+        """Wait until an exact batch is expected to fit.
+
+        The call goes ahead when the estimate fits beside
+        ``gpu_memory_margin_gb``, and also when no other process holds or
+        announces memory on the card, because waiting cannot free any more.
+
+        :param size: the batch to run at.
+        :param index: the CUDA device index.
+        :param config: the governor values.
+        :param setting: the setting that fixes the batch.
+        :returns: the seconds waited.
+        :raises _GpuBatchError: the batch can never fit, or did not fit in time.
+        """
+        from .cancellation import checkpoint
+
+        need = max(1.0, self._estimate(self.grown, size))
+        floor = max([grown for tiles, grown in self.least.items() if tiles <= size],
+                    default=0.0)
+        waited, reported = 0.0, None
+        while True:
+            budget, room = self._budget(index, config), self._room(index, config)
+            if budget is None or room is None or budget >= need:
+                return waited
+            if floor > room[1]:
+                raise self._exact_error(size, index, config, setting, never=True)
+            if self._all_there_is(room) and not _pending_elsewhere(_ledger_others(index)):
+                return waited
+            if waited >= _EXACT_WAIT_SECONDS:
+                raise self._exact_error(size, index, config, setting, waited=waited)
+            if reported is None:
+                self._note('waits')
+            if reported is None or waited - reported >= _EXACT_NOTICE_SECONDS:
+                reported = waited
+                self._say_exact_wait(size, index, config, setting, waited)
+            checkpoint()
+            _release()
+            _sleep(_POLL_SECONDS)
+            waited += _POLL_SECONDS
+
+    def _room(self, index: int, config: Mapping[str, Any]) -> Optional[tuple]:
+        """``(now, most, total)``: bytes this process could take now and at best.
+
+        ``most`` is what an otherwise empty card, or the budget or fraction
+        ceiling of this run when that is lower, leaves beside what this
+        process holds. ``gpu_memory_margin_gb`` is not subtracted.
+
+        :param index: the CUDA device index.
+        :param config: the governor values.
+        :returns: the three figures, or None when the card cannot be read.
+        """
+        info = _memory(index)
+        if info is None:
+            return None
+        free, total = info
+        reserved = _reserved(index)[0]
+        now, most = float(free), float(total - reserved - _CONTEXT_BYTES)
+        fraction = _effective_fraction(index, config)
+        if fraction is not None:
+            ceiling = max(fraction, _STATE['floors'].get(index, 0.0)) * total - reserved
+            now, most = min(now, ceiling), min(most, ceiling)
+        return now, most, float(total)
+
+    @staticmethod
+    def _all_there_is(room: Optional[tuple]) -> bool:
+        """Whether this process already has all the room it can ever get.
+
+        :param room: from :meth:`_room`.
+        """
+        return room is not None and room[1] - room[0] <= _EXACT_SLACK * room[2]
+
+    def _exact_needed(self, size: int, short: Optional[float]) -> str:
+        """The memory an exact batch needs, in words.
+
+        :param size: the batch.
+        :param short: bytes that were free when the batch ran out of memory, or None.
+        """
+        need = self._estimate(self.grown, size)
+        if short is not None and need <= short:
+            return f'more than {max(0.0, short) / _GIB:.1f} GB'
+        return f'about {need / _GIB:.1f} GB' if need > 0 else 'an amount not measured yet'
+
+    def _say_exact_wait(self, size: int, index: int, config: Mapping[str, Any],
+                        setting: str, waited: float,
+                        short: Optional[float] = None) -> None:
+        """Report that an exact batch waits for memory.
+
+        :param size: the batch.
+        :param index: the CUDA device index.
+        :param config: the governor values.
+        :param setting: the setting that fixes the batch.
+        :param waited: seconds waited so far.
+        :param short: bytes that were free when the batch ran out of memory, or None.
+        """
+        budget = self._budget(index, config)
+        line = (f"[gpu] {self.site}: {setting} {size} needs "
+                f"{self._exact_needed(size, short)} of GPU memory; "
+                f"{max(0.0, budget or 0.0) / _GIB:.1f} GB is free after "
+                f"gpu_memory_margin_gb. The batch is kept; waiting up to "
+                f"{_EXACT_WAIT_SECONDS / 60:.0f} min for memory "
+                f"({waited / 60:.0f} min so far)")
+        print(line)
+        _LOG.warning(line)
+
+    def _exact_error(self, size: int, index: int, config: Mapping[str, Any],
+                     setting: str, *, short: Optional[float] = None,
+                     waited: float = 0.0, never: bool = False) -> _GpuBatchError:
+        """The error that stops a run whose exact batch does not fit.
+
+        :param size: the batch.
+        :param index: the CUDA device index.
+        :param config: the governor values.
+        :param setting: the setting that fixes the batch.
+        :param short: bytes that were free when the batch ran out of memory, or None.
+        :param waited: seconds waited.
+        :param never: the batch cannot fit even with the card otherwise empty.
+        """
+        from .qt.i18n import tr
+
+        self._post(index, want=0, used=_held(index), config=config)
+        needed = self._exact_needed(size, short)
+        room = self._room(index, config) or (0.0, 0.0, 0.0)
+        budget = max(0.0, self._budget(index, config) or 0.0)
+        if never:
+            return _GpuBatchError(tr(
+                "{setting} {size} does not fit on cuda:{index}: it needs {needed} of GPU "
+                "memory and this run can use at most {most} GB (card {total} GB, less what "
+                "this process holds, within gpu_vram_budget_gb and gpu_memory_fraction when "
+                "set). Raise that limit, use a card with more memory, or set a smaller "
+                "{setting}; a smaller tile batch changes the masks by a few pixels. No image "
+                "field was marked as failed.", setting=setting, size=size, index=index,
+                needed=needed, most=f"{max(0.0, room[1]) / _GIB:.1f}",
+                total=f"{room[2] / _GIB:.1f}"))
+        return _GpuBatchError(tr(
+            "{setting} {size} did not fit on cuda:{index} within {minutes} min: it needs "
+            "{needed} of GPU memory and {free} GB is free after gpu_memory_margin_gb "
+            "({margin} GB). Free memory on the card and start the run again with the same "
+            "settings and resume on; finished fields keep their masks. No image field was "
+            "marked as failed.", setting=setting, size=size, index=index,
+            minutes=f"{waited / 60:.0f}", needed=needed, free=f"{budget / _GIB:.1f}",
+            margin=f"{config['gpu_memory_margin_gb']:g}"))
 
     def _adapted(self) -> bool:
         """Whether this site has shrunk, waited, retried or fallen back."""
@@ -1084,6 +1388,10 @@ class _BatchController:
         raised a peak measured its own need; one that did not only bounds it
         from above, so that bound is used only while there is no estimate.
 
+        A mask site also keeps the need of each batch it ran, because a call
+        has a fixed cost (image, flows, mask tracing) that does not grow with
+        the tile batch; :meth:`_estimate` reads them.
+
         :param index: the CUDA device index.
         :param size: the batch size that ran.
         :param before: ``(allocated, peak allocated)`` before the call.
@@ -1092,13 +1400,74 @@ class _BatchController:
         _now, peak = _allocated(index)
         _held_now, peak_reserved = _reserved(index)
         raised = peak > before[1] or peak_reserved > reserved_before[1]
-        if not raised and self.per_unit > 0:
-            return
         allocated = max(peak, before[1]) - before[0]
         reserved = max(peak_reserved, reserved_before[1]) - reserved_before[0]
         used = max(reserved, _HEADROOM * allocated)
+        if self.site.startswith('mask_') and used > 0:
+            size = max(1, int(size))
+            grown = min(value for value in (reserved, _HEADROOM * allocated) if value > 0)
+            if raised:
+                self.needs[size], self.grown[size] = float(used), float(grown)
+                self.least[size] = float(allocated)
+            else:
+                self.needs.setdefault(size, float(used))
+                self.grown.setdefault(size, float(grown))
+        if not raised and self.per_unit > 0:
+            return
         if used > 0:
             self.per_unit = used / float(max(1, size))
+
+    @staticmethod
+    def _estimate(table: Mapping[int, float], size: int) -> float:
+        """The bytes a batch of ``size`` needs, from the batches measured so far.
+
+        A measured batch answers directly, and a batch between two measured
+        ones lies on the line between them; below the smallest one the need is
+        in proportion to the batch. Beyond the largest measured batch each further tile adds the working set of one
+        tile (``_TILE_GIB``), or the measured slope when that is steeper, and
+        never more than an equal share of the measured need. Dividing a whole
+        call by its batch instead charged the fixed cost of a one-tile call
+        to every tile.
+
+        :param table: bytes per measured batch.
+        :param size: the batch asked about.
+        :returns: the estimate, 0 with nothing measured.
+        """
+        if not table:
+            return 0.0
+        if size in table:
+            return table[size]
+        above = min((tiles for tiles in table if tiles > size), default=0)
+        if above:
+            below = max((tiles for tiles in table if tiles < size), default=0)
+            low = table.get(below, 0.0)
+            part = (size - below) / float(above - below)
+            return min(table[above], low + (table[above] - low) * part)
+        from ._mask_batches import _TILE_GIB
+
+        most, least = max(table), min(table)
+        step = _TILE_GIB * _GIB
+        if least < most:
+            step = max(step, (table[most] - table[least]) / float(most - least))
+        return table[most] + (size - most) * min(step, table[most] / float(most))
+
+    def _need(self, size: int) -> float:
+        """The bytes an automatic batch of ``size`` needs, 0 when unknown.
+
+        :param size: the batch asked about.
+        """
+        return self._estimate(self.needs, size) or self.per_unit * size
+
+    def _fitting(self, size: int, budget: float) -> int:
+        """The largest batch up to ``size`` whose need is within ``budget``, at least 1.
+
+        :param size: the batch asked for.
+        :param budget: the free bytes.
+        """
+        if not self.needs:
+            return max(1, min(size, int(max(budget, 0) // self.per_unit)))
+        return next((tiles for tiles in range(size, 1, -1)
+                     if self._need(tiles) <= budget), 1)
 
     def _budget(self, index: int, config: Mapping[str, Any]) -> Optional[float]:
         """Bytes this site may still allocate on one device, or None if unknown.
@@ -1142,7 +1511,7 @@ class _BatchController:
         :returns: the bytes free when the wait ended.
         """
         waited = 0.0
-        while budget < self.per_unit * size and waited < _WAIT_SECONDS:
+        while budget < self._need(size) and waited < _WAIT_SECONDS:
             _release()
             _sleep(_POLL_SECONDS)
             waited += _POLL_SECONDS
@@ -1163,13 +1532,13 @@ class _BatchController:
         budget = self._budget(index, config)
         if budget is None:
             return size
-        if self.per_unit > 0 and budget >= self.per_unit * size:
+        if self.per_unit > 0 and budget >= self._need(size):
             return size
-        if self.per_unit > 0 and budget >= self.per_unit:
-            fitted = max(1, int(budget // self.per_unit))
+        if self.per_unit > 0 and budget >= self._need(1):
+            fitted = self._fitting(size, budget)
             if fitted < size and self.site.startswith('mask_'):
                 budget = self._wait_for_full_batch(size, index, config, budget)
-                fitted = max(1, min(size, int(budget // self.per_unit)))
+                fitted = self._fitting(size, budget)
             if fitted < size:
                 _count('shrinks')
                 note = ("; masks from a smaller tile batch can differ from "
@@ -1191,10 +1560,10 @@ class _BatchController:
             _sleep(_POLL_SECONDS)
             waited += _POLL_SECONDS
             budget = self._budget(index, config)
-            if budget is None or budget >= max(self.per_unit, 1.0):
+            if budget is None or budget >= max(self._need(1), 1.0):
                 break
         if self.per_unit > 0 and budget is not None:
-            fitted = max(1, int(max(budget, 0) // self.per_unit))
+            fitted = self._fitting(size, budget)
             if fitted < size:
                 self.cap = fitted
                 self.clean = 0
@@ -1245,7 +1614,7 @@ def _controller(site: str, device: Any = None) -> _BatchController:
 def _governed_eval(model: Any, x: Any, *, site: str, batch_size: Any = 8,
                    settings: Optional[Mapping[str, Any]] = None,
                    evaluate: Optional[Callable[..., Any]] = None,
-                   **kwargs: Any) -> Any:
+                   exact: Optional[str] = None, **kwargs: Any) -> Any:
     """Call ``model.eval(x, batch_size=..., **kwargs)`` under the governor.
 
     The batch size is the number of tiles Cellpose sends through the network
@@ -1260,26 +1629,36 @@ def _governed_eval(model: Any, x: Any, *, site: str, batch_size: Any = 8,
     :param evaluate: optional spaCR orchestration callable taking the original
         model, images and eval options; retries and CPU fallback retain the
         same model and call boundary.
+    :param exact: the setting that fixes ``batch_size``, or None. Given, the
+        call runs at that batch or raises :class:`_GpuBatchError`.
     :param kwargs: passed to ``eval`` unchanged.
     :returns: what ``eval`` returned.
     """
     call = model.eval if evaluate is None else partial(evaluate, model)
+    ran = {}
 
     def gpu(size):
         """Run ``eval`` on the model's own device."""
+        ran.update(batch=size, path='gpu')
         return call(x, batch_size=size, **kwargs)
 
     cpu = None
     if _cpu_target(model) is not None:
         def cpu(size):
             """Run ``eval`` with the network moved to the CPU."""
+            ran.update(batch=size, path='cpu')
             with _on_cpu(model):
                 return call(x, batch_size=size, **kwargs)
 
     requested = 8 if batch_size is None else batch_size
     device = _model_device(model)
-    return _controller(site, device).run(gpu, requested, device=device,
-                                         cpu_fn=cpu, config=_config(settings))
+    result = _controller(site, device).run(gpu, requested, device=device,
+                                           cpu_fn=cpu, config=_config(settings),
+                                           **({'exact': exact} if exact else {}))
+    if ran:
+        path = 'cpu' if _device_index(device) is None else ran['path']
+        _note_tile_batch(ran['batch'], max(1, int(requested or 1)), exact, path)
+    return result
 
 
 def _guarded(gpu_fn: Callable[[], Any],
@@ -1391,3 +1770,4 @@ def _reset() -> None:
         _STATE['floors'].clear()
         _STATE['config'] = dict(_DEFAULTS)
         _COUNTS.clear()
+    _TILES.used = {}
