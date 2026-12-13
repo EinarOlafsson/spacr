@@ -792,6 +792,28 @@ FLAT_MAP_GRIDS = ("block_centre", "lookup")
 #: radial table (:func:`radial_table`).
 RADIAL_EDGES = (0, 500, 1000, 1400, 1600, 1800, 1900, 2000, 2100)
 
+#: The effective objects a block of an object map must rest on
+#: (:func:`block_support`), or its value is replaced
+#: (:func:`replace_thin_blocks`, item 1179): the count at which the 95 %
+#: bootstrap interval of the block value is +-5 % of that value (half the
+#: width of the interval, relative to the value above the camera offset).
+#: Derived with :func:`support_for_interval` on synthetic tables of known
+#: flat-field, with a log-normal spread of 0.45 (natural log) between the
+#: objects of one block: 489 to 534 at 8 to 120 objects per block. The count
+#: grows with the square of the spread: 100 at 0.2, 230 at 0.3, 920 at 0.6.
+#: ``tools/flat_sample_size.py --support`` derives it from real tables.
+FLAT_MIN_OBJECTS = 500
+
+#: In a thin map a block needs only this share of the effective objects it
+#: would have at its place in a field evenly filled with the median count of
+#: the map. With few fields even the middle of the map is below
+#: :data:`FLAT_MIN_OBJECTS`; that count alone would replace most of the map.
+#: A quarter had the smallest error against the known flat-field of 40
+#: synthetic cases (4 to 293 objects per block): 3.8 % in the corner against
+#: 34 % with the count alone, and it replaced nothing in an even field. From
+#: about 120 objects per block the count alone decides almost everywhere.
+FLAT_EVEN_SHARE = 0.25
+
 _LINEAR_TERMS = ((0, 0), (1, 0), (0, 1))
 _QUADRATIC_TERMS = ((0, 0), (1, 0), (0, 1), (2, 0), (1, 1), (0, 2))
 _DEFAULT_RIDGE = {"local_quadratic_log": 1e-6, "local_linear": 1e-9}
@@ -913,6 +935,132 @@ def _evaluate(coefficients: np.ndarray, terms, ys: np.ndarray, xs: np.ndarray) -
     return sum(coefficients[..., i] * xs ** a1 * ys ** b1 for i, (a1, b1) in enumerate(terms))
 
 
+def _fit_terms(fit: str):
+    """The polynomial terms of one of :data:`NUCLEAR_FITS`; the Gaussian mean is the constant alone."""
+    return {"local_quadratic_log": _QUADRATIC_TERMS, "local_linear": _LINEAR_TERMS}.get(fit, ((0, 0),))
+
+
+def _evaluation_grid(rows: int, cols: int, map_grid: str, field_px, block: int,
+                     centre_offset: float) -> Tuple[np.ndarray, ...]:
+    """Where each map cell is evaluated, and the cell whose local fit is used.
+
+    :returns: ``(ty, tx, near_y, near_x)``: the positions along each axis in
+        map-cell units and the nearest cell of each.
+    """
+    if map_grid == "lookup":
+        px_rows, px_cols = _grid_shape(field_px) if field_px else (rows * block, cols * block)
+        ty = lookup_positions(rows, px_rows, block=block, centre_offset=centre_offset)
+        tx = lookup_positions(cols, px_cols, block=block, centre_offset=centre_offset)
+    else:
+        ty, tx = np.arange(rows, dtype=np.float64), np.arange(cols, dtype=np.float64)
+    return (ty, tx, np.clip(np.rint(ty).astype(int), 0, rows - 1),
+            np.clip(np.rint(tx).astype(int), 0, cols - 1))
+
+
+def block_support(count: np.ndarray, *, fit: str = "local_quadratic_log", sigma_px: float = 32.0,
+                  block: int = FLAT_BLOCK, map_grid: str = "block_centre",
+                  field_px: Optional[Union[int, Tuple[int, int]]] = None,
+                  centre_offset: float = 8.0) -> np.ndarray:
+    """The effective number of objects each block value of an object map rests on (item 1179).
+
+    :param count: objects per map cell (:func:`nuclear_median_grid`).
+    :param fit: see :func:`fit_nuclear_flat`.
+    :param sigma_px: see :func:`fit_nuclear_flat`.
+    :param block: see :func:`fit_nuclear_flat`.
+    :param map_grid: see :func:`fit_nuclear_flat`.
+    :param field_px: see :func:`fit_nuclear_flat`.
+    :param centre_offset: see :func:`fit_nuclear_flat`.
+    :returns: an array of the map's shape; 0 where no object is in reach.
+
+    A fitted value is a weighted sum of the block medians around it,
+    ``sum(l_i * m_i)`` with ``sum(l_i) = 1``. This is
+    ``1 / sum(l_i^2 / n_i)``: the number of objects in one block that would
+    give a value as uncertain. It holds how many objects are near AND on
+    which sides. A block with objects all around it averages and the number is
+    large; one with objects on one side only is extrapolated, its ``l_i``
+    grow large with both signs, and the number falls although the same
+    objects are near. On synthetic tables the bootstrap interval of a block
+    value follows this number at every density; the plain Gaussian-weighted
+    count (:func:`_least_support`) does not.
+    """
+    from scipy import ndimage
+
+    count = np.asarray(count, np.float64)
+    rows, cols = count.shape
+    sigma = float(sigma_px) / block
+    terms = _fit_terms(fit)
+    reach = int(4.0 * sigma + 0.5)
+    u = np.arange(-reach, reach + 1) / sigma
+    bell = np.exp(-0.5 * u ** 2)
+
+    def moment(a: int, b: int, kernel: np.ndarray) -> np.ndarray:
+        """The weighted moment ``x^a y^b`` around every cell, in units of sigma."""
+        across = ndimage.correlate1d(count, kernel * u ** a, axis=1, mode="constant")
+        return ndimage.correlate1d(across, kernel * u ** b, axis=0, mode="constant")
+
+    shape = (rows, cols, len(terms), len(terms))
+    once, twice = np.zeros(shape), np.zeros(shape)
+    for i, (a1, b1) in enumerate(terms):
+        for j, (a2, b2) in enumerate(terms):
+            once[..., i, j] = moment(a1 + a2, b1 + b2, bell)
+            twice[..., i, j] = moment(a1 + a2, b1 + b2, bell ** 2)
+    ty, tx, near_y, near_x = _evaluation_grid(rows, cols, map_grid if fit != "gaussian" else "block_centre",
+                                              field_px, block, centre_offset)
+    once, twice = once[near_y[:, None], near_x[None, :]], twice[near_y[:, None], near_x[None, :]]
+    dy, dx = np.meshgrid((ty - near_y) / sigma, (tx - near_x) / sigma, indexing="ij")
+    at = np.stack([dx ** a * dy ** b for a, b in terms], axis=-1)
+    near = once[..., 0, 0]
+    steady = (1e-9 * near + 1e-12)[..., None, None] * np.eye(len(terms))
+    weights = np.linalg.solve(once + steady, at[..., None])[..., 0]
+    variance = np.einsum("...i,...ij,...j", weights, twice, weights)
+    return np.where(near > 1e-9, 1.0 / np.maximum(variance, 1e-300), 0.0)
+
+
+def replace_thin_blocks(flat: np.ndarray, count: np.ndarray, min_objects: float = FLAT_MIN_OBJECTS,
+                        **options) -> Tuple[np.ndarray, Dict[str, object]]:
+    """Blocks resting on too few objects take the nearest well-supported value (item 1179).
+
+    :param flat: the fitted map.
+    :param count: objects per block (:func:`nuclear_median_grid`).
+    :param min_objects: the effective objects a block needs
+        (:func:`block_support`, :data:`FLAT_MIN_OBJECTS`); 0 replaces
+        nothing.
+    :param options: the fit, as :func:`block_support` takes it.
+    :returns: ``(flat, record)``. Every other block keeps its bytes. The
+        record has ``min_objects``; ``even_share`` and ``median_count``, from
+        which a thin map lowers the number (:data:`FLAT_EVEN_SHARE`);
+        ``needed``, the number applied in the middle of the map; ``count``,
+        ``share_pct`` and ``cells`` (``[row, column]``) of the replaced
+        blocks; ``least_kept``, the lowest support of a block that keeps its
+        value; ``interval``, what the number means; and ``rule``.
+
+    Nothing is extrapolated: a replaced block is a copy of the nearest
+    block (Euclidean, over the map) that is well supported, so the map never
+    leaves the range of its supported blocks. A map whose median block holds
+    no object has no even field to compare with and is left as fitted.
+    """
+    from scipy import ndimage
+
+    count = np.asarray(count, np.float64)
+    support = block_support(count, **options)
+    median = float(np.median(count))
+    needed = np.zeros(count.shape)
+    if min_objects:
+        needed = np.minimum(float(min_objects),
+                            FLAT_EVEN_SHARE * median * block_support(np.ones(count.shape), **options))
+    thin = support < needed
+    if thin.any():
+        nearest = ndimage.distance_transform_edt(thin, return_distances=False, return_indices=True)
+        flat = np.where(thin, flat[tuple(nearest)], flat)
+    return flat, {"rule": "nearest well-supported block" if min_objects else "off",
+                  "min_objects": float(min_objects), "even_share": FLAT_EVEN_SHARE, "median_count": median,
+                  "needed": float(needed.max()), "least_kept": float(support[~thin].min()),
+                  "interval": "min_objects is the effective count at which the 95 % bootstrap interval of a "
+                              "block value is +-5 % of the value (spread 0.45 between objects)",
+                  "count": int(thin.sum()), "share_pct": float(100 * thin.mean()),
+                  "cells": np.argwhere(thin).tolist()}
+
+
 def fit_nuclear_flat(median: np.ndarray, count: np.ndarray, offset: float, *,
                      fit: str = "local_quadratic_log", sigma_px: float = 32.0,
                      block: int = FLAT_BLOCK, ridge: Optional[float] = None,
@@ -978,19 +1126,12 @@ def fit_nuclear_flat(median: np.ndarray, count: np.ndarray, offset: float, *,
     else:
         ridge = _DEFAULT_RIDGE[fit] if ridge is None else float(ridge)
         info["ridge"] = ridge
-        terms = _QUADRATIC_TERMS if fit == "local_quadratic_log" else _LINEAR_TERMS
+        terms = _fit_terms(fit)
         target = np.log(np.clip(values - offset, 1, None)) if fit == "local_quadratic_log" else values
         coefficients = _local_fit(target, weights, terms, sigma, ridge)
-        if map_grid == "lookup":
-            px_rows, px_cols = _grid_shape(field_px) if field_px else (rows * block, cols * block)
-            ty = lookup_positions(rows, px_rows, block=block, centre_offset=centre_offset)
-            tx = lookup_positions(cols, px_cols, block=block, centre_offset=centre_offset)
-            ys, xs = np.meshgrid(ty, tx, indexing="ij")
-            near_y = np.clip(np.rint(ty).astype(int), 0, rows - 1)
-            near_x = np.clip(np.rint(tx).astype(int), 0, cols - 1)
-            coefficients = coefficients[near_y[:, None], near_x[None, :]]
-        else:
-            ys, xs = np.mgrid[:rows, :cols].astype(np.float64)
+        ty, tx, near_y, near_x = _evaluation_grid(rows, cols, map_grid, field_px, block, centre_offset)
+        ys, xs = np.meshgrid(ty, tx, indexing="ij")
+        coefficients = coefficients[near_y[:, None], near_x[None, :]]
         surface = _evaluate(coefficients, terms, ys, xs)
         if fit == "local_quadratic_log":
             surface = np.exp(surface) + offset
@@ -1107,6 +1248,77 @@ def _least_support(count: np.ndarray, sigma: float) -> float:
     return float(weighted.min() * 2.0 * np.pi * sigma ** 2)
 
 
+def support_for_interval(nuclei, *, column: str, offset: float, half_width_pct: float = 5.0,
+                         draws: int = 200, seed: int = 0, cy: str = "nucleus_cy",
+                         cx: str = "nucleus_cx", **options) -> Dict[str, object]:
+    """The effective objects at which a block value is known to a given interval (item 1179).
+
+    The derivation of :data:`FLAT_MIN_OBJECTS`. Whole fields are drawn with
+    replacement (single objects when the table has fewer than 20 fields), the
+    map is built from each draw as fitted, and the 95 % interval of every
+    block value is taken. Its half width falls as ``a / sqrt(support)``;
+    ``a`` is the median over the blocks with a support of 30 or more, and the
+    count is ``(a / half_width_pct)^2``.
+
+    :param nuclei: the object table of one channel (:func:`build_nuclear_flat`).
+    :param column: its uncorrected mean intensity column.
+    :param offset: the camera offset.
+    :param half_width_pct: half the width of the interval, in percent of the
+        block value.
+    :param draws: bootstrap draws.
+    :param seed: the seed of the draws.
+    :param cy: the centroid row column.
+    :param cx: the centroid column column.
+    :param options: more arguments of :func:`build_nuclear_flat`.
+    :returns: ``count`` (the effective objects needed), ``resampled``
+        (``"fields"`` or ``"objects"``), ``draws``, ``half_width_pct``,
+        ``blocks`` used, and ``curve``: per range of support the number of
+        blocks and their median half width in percent.
+    :raises ValueError: when no block has a support of 30.
+    """
+    import pandas as pd
+
+    options = {**options, "floor": 1e-6, "min_objects": 0}
+    if options.get("field_px") is None:
+        largest = float(np.nanmax(nuclei[[cy, cx]].to_numpy(np.float64)))
+        block = int(options.get("block", FLAT_BLOCK))
+        options["field_px"] = (int(largest) // block + 1) * block
+    fields, of_row = np.unique(_field_keys(nuclei), return_inverse=True)
+    resampled = "fields" if len(fields) >= 20 else "objects"
+    table = nuclei[["well", "site", cy, cx, column]].reset_index(drop=True)
+    order = np.argsort(of_row, kind="stable")
+    starts = np.r_[0, np.cumsum(np.bincount(of_row, minlength=len(fields)))]
+    rng = np.random.default_rng(int(seed))
+    logs = []
+    for _draw in range(int(draws)):
+        if resampled == "fields":
+            rows = np.concatenate([order[starts[k]:starts[k + 1]]
+                                   for k in rng.integers(0, len(fields), len(fields))])
+        else:
+            rows = rng.integers(0, len(table), len(table))
+        flat, info = build_nuclear_flat(table.iloc[rows], column=column, offset=offset, cy=cy, cx=cx,
+                                        **options)
+        logs.append(np.log(flat.astype(np.float64)))
+    size = info["size"]
+    _median, count = nuclear_median_grid(table[cy], table[cx], table[column], block=info["block"], size=size)
+    support = block_support(count, **{k: info[k] for k in ("fit", "sigma_px", "block", "map_grid",
+                                                           "field_px", "centre_offset")})
+    ratio = np.exp(np.asarray(logs) - np.median(logs, axis=0))
+    low, high = np.percentile(ratio, [2.5, 97.5], axis=0)
+    half = 50.0 * (high - low)
+    known = support >= 30
+    if not known.any():
+        raise ValueError("no block of the map rests on 30 objects; give more fields")
+    scale = float(np.median((half * np.sqrt(support))[known]))
+    edges = [0, 10, 30, 60, 125, 250, 500, 1000, 2000, 4000, np.inf]
+    bins = pd.cut(support.ravel(), edges, right=False)
+    curve = [{"support_from": float(k.left), "support_to": float(k.right), "blocks": int(len(v)),
+              "half_width_pct": float(np.median(v))}
+             for k, v in pd.Series(half.ravel()).groupby(bins, observed=True)]
+    return {"count": (scale / float(half_width_pct)) ** 2, "half_width_pct": float(half_width_pct),
+            "draws": int(draws), "resampled": resampled, "blocks": int(known.sum()), "curve": curve}
+
+
 def build_nuclear_flat(nuclei, *, column: str, offset: float,
                        holdout: Sequence[Tuple[str, int]] = (),
                        cy: str = "nucleus_cy", cx: str = "nucleus_cx",
@@ -1116,7 +1328,8 @@ def build_nuclear_flat(nuclei, *, column: str, offset: float,
                        centre_cells: int = 2 * FLAT_CENTRE_HALF,
                        map_grid: str = "block_centre",
                        field_px: Optional[Union[int, Tuple[int, int]]] = None,
-                       centre_offset: float = 8.0, lookup: str = "block_centre"
+                       centre_offset: float = 8.0, lookup: str = "block_centre",
+                       min_objects: float = FLAT_MIN_OBJECTS
                        ) -> Tuple[np.ndarray, Dict[str, object]]:
     """One plate's nuclear-median flat-field map from its per-nucleus table.
 
@@ -1141,9 +1354,14 @@ def build_nuclear_flat(nuclei, *, column: str, offset: float,
     :param centre_offset: see :func:`fit_nuclear_flat`.
     :param lookup: how the map is to be read, recorded with it
         (:func:`flat_to_field`).
+    :param min_objects: the effective objects a block must rest on, or it
+        takes the value of the nearest well-supported block
+        (:func:`replace_thin_blocks`); 0 keeps every block as fitted, as
+        before item 1179.
     :returns: ``(flat, info)``: the float32 map and its record (offset,
         floor, held-out fields, training and held-out nuclei, nuclei per
         cell, the fewest objects any local fit rests on (``least_support``),
+        the blocks replaced for too little support (``replaced_blocks``),
         centre value, corner mean, percent of cells at the floor,
         fit, sigma, grid, lookup and package versions).
     :raises ValueError: for a missing offset, column or nucleus.
@@ -1177,6 +1395,8 @@ def build_nuclear_flat(nuclei, *, column: str, offset: float,
                                     block=block, ridge=ridge, floor=floor,
                                     centre_cells=centre_cells, map_grid=map_grid,
                                     field_px=field_px, centre_offset=centre_offset)
+    flat, replaced = replace_thin_blocks(flat, count, min_objects, fit=fit, sigma_px=sigma_px, block=block,
+                                         map_grid=map_grid, field_px=field_px, centre_offset=centre_offset)
     corner = int(centre_cells)
     corners = float(np.mean([flat[:corner, :corner].mean(), flat[:corner, -corner:].mean(),
                              flat[-corner:, :corner].mean(), flat[-corner:, -corner:].mean()]))
@@ -1192,6 +1412,7 @@ def build_nuclear_flat(nuclei, *, column: str, offset: float,
         "nuclei_per_cell": {"min": float(count.min()), "median": float(np.median(count)),
                             "corner_mean": float(count[:corner, :corner].mean())},
         "least_support": _least_support(count, float(sigma_px) / block),
+        "replaced_blocks": replaced,
         "centre_value": fitted["centre"], "filled_cells": fitted["filled_cells"],
         "corner_mean": corners, "flat_min": float(flat.min()), "flat_max": float(flat.max()),
         "at_floor_pct": float(100 * (flat <= floor + 1e-6).mean()),
@@ -1258,7 +1479,8 @@ def _nuclear_method(info: Mapping[str, object]) -> dict:
             "offset": float(info["offset"]), "centre": info.get("centre_value"),
             "flat_min": info.get("flat_min"), "flat_max": info.get("flat_max"),
             "lookup": info.get("lookup", "block_centre"), "block": int(info.get("block", FLAT_BLOCK)),
-            "centre_offset": float(info.get("centre_offset", 8.0)), "estimator": estimator}
+            "centre_offset": float(info.get("centre_offset", 8.0)), "estimator": estimator,
+            **({"replaced_blocks": dict(info["replaced_blocks"])} if info.get("replaced_blocks") else {})}
 
 
 OBJECT_FITS = ("nuclear_median", "cytoplasm_median")
@@ -1758,6 +1980,15 @@ def _holdout(settings: Mapping[str, object], plate: str, table) -> List[Tuple[st
                           int(settings.get("ops_flatfield_seed") or 0))
 
 
+def _min_objects(value) -> float:
+    """A ``min_objects`` setting as a number: :data:`FLAT_MIN_OBJECTS` when empty, never negative."""
+    if value is None or str(value).strip() == "":
+        return float(FLAT_MIN_OBJECTS)
+    if float(value) < 0:
+        raise ValueError(f"the objects a flat-field block needs cannot be negative; got {value!r}")
+    return float(value)
+
+
 def _nuclear_options(settings: Mapping[str, object]) -> Dict[str, object]:
     """The keyword arguments of :func:`build_nuclear_flat` the settings give."""
     ridge = settings.get("ops_flatfield_ridge")
@@ -1771,6 +2002,7 @@ def _nuclear_options(settings: Mapping[str, object]) -> Dict[str, object]:
                "map_grid": str(settings.get("ops_flatfield_map_grid") or FLAT_MAP_GRIDS[0]),
                "field_px": None if field_px is None else int(field_px),
                "centre_offset": float(settings.get("ops_flatfield_centre_offset", 8.0)),
+               "min_objects": _min_objects(settings.get("ops_flatfield_min_objects")),
                "lookup": str(settings.get("ops_flatfield_lookup") or FLAT_LOOKUPS[0])}
     if options["lookup"] not in FLAT_LOOKUPS:
         raise ValueError(f"ops_flatfield_lookup must be one of {list(FLAT_LOOKUPS)}; got {options['lookup']!r}")

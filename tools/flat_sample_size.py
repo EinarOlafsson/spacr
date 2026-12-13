@@ -42,6 +42,15 @@ def arguments(argv=None):
                    "holds both compartments (default %(default)s)")
     p.add_argument("--sigma", type=float, default=32.0, help="Gaussian sigma of the fit in px (default 32)")
     p.add_argument("--halves", type=int, default=3, help="how many random halves (default %(default)s)")
+    p.add_argument("--min-objects", type=float, default=F.FLAT_MIN_OBJECTS,
+                   help="effective objects a block must rest on, or it takes the nearest well-supported "
+                   "value; 0 keeps the plain fit (default %(default)s)")
+    p.add_argument("--support", action="store_true",
+                   help="only derive that number: the effective objects at which the 95 %% bootstrap interval "
+                   "of a block value is +-5 %% of the value, per channel; writes <out>_support.csv")
+    p.add_argument("--support-fields", type=int, default=34,
+                   help="fields per well used by --support; 0 = every field (default %(default)s)")
+    p.add_argument("--support-draws", type=int, default=200, help="bootstrap draws (default %(default)s)")
     return p.parse_args(argv)
 
 
@@ -108,9 +117,9 @@ def load(paths, column, cy, cx):
 class Field:
     """Builds maps of one channel and compares them at every field pixel."""
 
-    def __init__(self, shape, column, cy, cx, offset, sigma):
+    def __init__(self, shape, column, cy, cx, offset, sigma, min_objects=F.FLAT_MIN_OBJECTS):
         self.shape, self.column, self.cy, self.cx = shape, column, cy, cx
-        self.offset, self.sigma = offset, sigma
+        self.offset, self.sigma, self.min_objects = offset, sigma, min_objects
         self.cells = tuple(n // F.FLAT_BLOCK for n in shape)
         y = np.minimum(np.arange(shape[0]), np.arange(shape[0])[::-1])[:, None]
         x = np.minimum(np.arange(shape[1]), np.arange(shape[1])[::-1])[None, :]
@@ -123,12 +132,17 @@ class Field:
                         "edge 128-256 px": ~corner & (self.edge >= 128) & (self.edge < 256),
                         "inside (> 256 px from every edge)": ~corner & (self.edge >= 256)}
 
+    def options(self):
+        """The recipe of item 1216, as arguments of build_nuclear_flat."""
+        field = self.shape[0] if self.shape[0] == self.shape[1] else self.shape
+        return {"cy": self.cy, "cx": self.cx, "sigma_px": self.sigma, "map_grid": "lookup",
+                "lookup": "zoom_endpoints", "field_px": field}
+
     def build(self, table):
         """(map, object support), both at field pixels."""
-        field = self.shape[0] if self.shape[0] == self.shape[1] else self.shape
-        flat, _info = F.build_nuclear_flat(
-            table, column=self.column, offset=self.offset, cy=self.cy, cx=self.cx, sigma_px=self.sigma,
-            map_grid="lookup", lookup="zoom_endpoints", field_px=field)
+        flat, info = F.build_nuclear_flat(table, column=self.column, offset=self.offset,
+                                          min_objects=self.min_objects, **self.options())
+        self.replaced = info["replaced_blocks"]
         size = self.cells[0] if self.cells[0] == self.cells[1] else self.cells
         _median, count = F.nuclear_median_grid(table[self.cy], table[self.cx], table[self.column], size=size)
         reach = int(4 * self.sigma / F.FLAT_BLOCK + 0.5)
@@ -183,7 +197,7 @@ def main(argv=None):
     if not asked or set(asked) - set(found):
         sys.exit(f"channels asked: {asked}; channels found in the tables: {sorted(found)}")
     dark = offsets(a.offset, paths, asked)
-    rows, regions = [], []
+    rows, regions, support_rows = [], [], []
     for channel in asked:
         column, cy, cx, files = found[channel]
         table = load(files, column, cy, cx)
@@ -192,7 +206,7 @@ def main(argv=None):
             sys.exit(f"{channel}: a centroid lies at {largest.to_dict()}, outside --field-px {shape}")
         sites = {w: sorted(int(s) for s in g.unique()) for w, g in table.groupby("well")["site"]}
         key = table["well"] + ":" + table["site"].astype(str)
-        field = Field(shape, column, cy, cx, dark[channel], a.sigma)
+        field = Field(shape, column, cy, cx, dark[channel], a.sigma, a.min_objects)
         base = {"channel": channel, "column": column, "offset": dark[channel], "wells": len(sites),
                 "fields_available": sum(map(len, sites.values())),
                 "fields_of_smallest_well": min(map(len, sites.values())), "objects_available": len(table)}
@@ -212,7 +226,22 @@ def main(argv=None):
             pd.DataFrame(rows).to_csv(a.out, index=False)
             pd.DataFrame(regions).to_csv(os.path.splitext(a.out)[0] + "_regions.csv", index=False)
 
+        if a.support:
+            part = table[key.isin(drawn(a.support_fields, 0))] if a.support_fields else table
+            found_ = F.support_for_interval(part, column=column, offset=dark[channel],
+                                            draws=a.support_draws, **field.options())
+            print(f"{channel}: {found_['count']:.0f} effective objects give +-{found_['half_width_pct']:g} % "
+                  f"({found_['draws']} draws of {found_['resampled']}, {len(part)} objects, "
+                  f"{found_['blocks']} blocks)", flush=True)
+            for line in found_["curve"]:
+                support_rows.append({**base, "objects": len(part), "draws": found_["draws"],
+                                     "resampled": found_["resampled"], "count_for_5_pct": found_["count"], **line})
+            pd.DataFrame(support_rows).to_csv(os.path.splitext(a.out)[0] + "_support.csv", index=False)
+            continue
         whole, _support = field.build(table)
+        print(f"{channel}: {field.replaced['count']} blocks ({field.replaced['share_pct']:.3f} % of the field) "
+              f"of the map of every field rest on fewer than {field.replaced['needed']:.0f} effective objects "
+              "and take the nearest well-supported value", flush=True)
         for seed in range(a.halves if max(map(len, sites.values())) > 1 else 0):
             names = {f"{w}:{s}" for well in sorted(sites) for w, s in F.choose_flat_fields(
                 [(well, s) for s in sites[well]], max(1, len(sites[well]) // 2), 1000 + seed)}
@@ -230,6 +259,9 @@ def main(argv=None):
                 add("sample vs every field", count, seed, len(names), len(part), flat, whole, support)
             for seed, flat in zip(seeds[1:], maps[1:]):
                 add(f"seed {seeds[0]} vs this seed", count, seed, len(names), len(part), maps[0], flat, support)
+    if a.support:
+        print(f"written {os.path.splitext(a.out)[0]}_support.csv")
+        return
     worst = pd.DataFrame(rows)
     worst = worst[worst["compare"] == "sample vs every field"].pivot_table(
         index="fields_per_well", columns="channel", values="p99_pct", aggfunc="max")
