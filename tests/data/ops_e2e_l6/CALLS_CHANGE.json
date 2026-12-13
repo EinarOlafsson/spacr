@@ -1,0 +1,25 @@
+{
+ "what": "ops_barcodes of this store against the calls it replaced; the replaced calls were first reproduced exactly with the 'from' values",
+ "reason": "ops_cycle_subpixel 'per_plane' is the default since 1f32708163 (schema 1168). Home result, summary only: Funk plate A, 6 wells x 24 sequencing fields, 1f32708163 against whole-pixel 870e08b47b, 4 decoys, fixed thresholds, paired by well: genotyped nuclei +1,135 per well (95 % interval +886 to +1,383), pixel-fallback false-call rate -0.51 points (-0.71 to -0.30), read-call rate tied",
+ "steps": [
+  {
+   "setting": "ops_cycle_subpixel",
+   "from": "off",
+   "to": "today's default",
+   "old": 12256,
+   "new": 12280,
+   "gained": 419,
+   "lost": 395,
+   "other_guide": 5,
+   "other_read_count": 1411
+  }
+ ],
+ "total": {
+  "old": 12256,
+  "new": 12280,
+  "gained": 419,
+  "lost": 395,
+  "other_guide": 5,
+  "other_read_count": 1411
+ }
+}

@@ -3,12 +3,12 @@
  "route": "tools/build_ops_e2e_reference.py --l6",
  "counts": {
   "objects": 5028,
-  "barcodes": 12256,
+  "barcodes": 12280,
   "phenotype_cells": 490
  },
  "timing": {
   "objects_s": 990.3,
-  "decode_s": 109.7,
+  "decode_s": 538.2,
   "phenotype_s": 1717.9,
   "placement_s": 24.4
  },
@@ -35,23 +35,21 @@
    "machine": "carruthers"
   },
   "barcodes": {
-   "spacr_commit": "f34960446c",
-   "reason": "L6b defaults (item 1044b, schema 981: pixel ownership read_rule, pixel footprint 5): decode reference of the default-settings run, pinned torch 2.6.0 / cellpose 4.2.1.1, CPU",
-   "settings_overrides": {
-    "ops_ph_image_format": "npz"
-   },
+   "spacr_commit": "936a09dd97",
+   "reason": "ops_cycle_subpixel 'per_plane' is the default since 1f32708163 (schema 1168). Home result, summary only: Funk plate A, 6 wells x 24 sequencing fields, 1f32708163 against whole-pixel 870e08b47b, 4 decoys, fixed thresholds, paired by well: genotyped nuclei +1,135 per well (95 % interval +886 to +1,383), pixel-fallback false-call rate -0.51 points (-0.71 to -0.30), read-call rate tied",
+   "settings_overrides": {},
    "environment": {
-    "python": "3.10.21",
-    "numpy": "1.26.4",
-    "scipy": "1.14.1",
-    "torch": "2.6.0",
-    "cellpose": "4.2.1.1",
-    "tifffile": "2024.8.28",
-    "pandas": "2.2.2",
-    "scikit-image": "0.24.0",
-    "imagecodecs": "2024.6.1",
+    "python": "3.13.14",
+    "numpy": "2.4.3",
+    "scipy": "1.17.1",
+    "torch": "2.10.0",
+    "cellpose": "4.0.9",
+    "tifffile": "2026.3.3",
+    "pandas": "2.3.3",
+    "scikit-image": "0.26.0",
+    "imagecodecs": "2026.8.16",
     "torch_device": "cpu (CUDA_VISIBLE_DEVICES='')",
-    "OMP_NUM_THREADS": "4"
+    "OMP_NUM_THREADS": "1"
    },
    "machine": "carruthers"
   },

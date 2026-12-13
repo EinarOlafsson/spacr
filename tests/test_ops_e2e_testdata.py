@@ -42,6 +42,14 @@ cpsam_v2 weights; the nucleus diameter of item 973 was taken back at schema
 move from 485 to 490 under items 974, 975 and 976 (flat-field segmentation,
 the cpsam_v2 weights, the best-parent spanning merge).
 
+The shipped file was written at schema 931 and spells out every key. For
+``l6`` the keys of its decode preset (``rule_a_s2``) are dropped, so that run
+decodes with today's values, such as 4 decoys (the file says 0, the plain
+default of its day). The decode test pins four settings, named there. A rebuild of the calls
+reference writes what moved, setting by setting, to ``CALLS_CHANGE.json``.
+The calls reference went from 12256 to 12280 nuclei with per-plane cycle
+registration (schema 1168): 419 gained, 395 lost, 5 with another guide.
+
 Two stitches (item 1214, commit 81134782e4, schema 1172). The shipped
 placements come from the whole-pixel stitch, and ``ops_stitch_subpixel`` False
 must still give them, the composite window and the phenotype positions
@@ -109,19 +117,25 @@ def _settings(root: Path, dst: Path, name: str = "ops_testdata_settings.csv",
     :param name: the settings file in ``settings/``.
     :param era: a settings schema version to replay (:data:`PRE_L6_SCHEMA`):
         the keys the file does not set take the defaults they had then,
-        through ``spacr.settings._fold_older_defaults``; None for today's.
+        through ``spacr.settings._fold_older_defaults``; None for today's: the
+        file is stamped as current and the keys of its decode preset, which a
+        931 file spells out with the values of its day, are dropped.
     :param subpixel: ``ops_stitch_subpixel``; None leaves the default.
     :returns: the settings mapping.
     """
     from spacr.cli import load_settings_file
 
-    settings = dict(load_settings_file(str(root / "settings" / name)))
+    from spacr.ops_decode import RULE_A_S2
     from spacr.ops_settings import OPS_DEFAULTS
     from spacr.settings import (SETTINGS_SCHEMA_VERSION, SETTINGS_VERSION_KEY,
                                 _fold_older_defaults)
 
-    settings[SETTINGS_VERSION_KEY] = SETTINGS_SCHEMA_VERSION
-    if era is not None:
+    settings = dict(load_settings_file(str(root / "settings" / name)))
+    if era is None:
+        for key in RULE_A_S2:
+            settings.pop(key, None)
+        settings[SETTINGS_VERSION_KEY] = SETTINGS_SCHEMA_VERSION
+    else:
         settings[SETTINGS_VERSION_KEY] = era
         _fold_older_defaults(settings, era, known=set(OPS_DEFAULTS))
         settings["ops_replay_cellpose_weights"] = "cpsam_v1"
@@ -554,6 +568,11 @@ def test_the_full_tier_decode_meets_gate_c(ops_e2e_full, tmp_path, era):
     nuclei the reads are up to 1.4 px from their nuclei, and gate (c) falls
     from 0.9928 to 0.9894 through the fixture alone. A spaCR run finds its
     nuclei on the stitch it decodes with.
+
+    Both ``l6`` runs pin ``ops_footprint = 10.0``, the reach the production
+    calls were made with. Item 966 made it 3 px. With 3 px, gate (c) is 0.9753
+    with the parity pins and 0.9755 without them, below both floors; with 10 px
+    it is 0.9928 and 0.9929 (2026-12-13). ``pre_l6`` has 10 from its version.
     """
     from spacr.ops_engine import _replace_well_rows
 
@@ -562,6 +581,7 @@ def test_the_full_tier_decode_meets_gate_c(ops_e2e_full, tmp_path, era):
     settings["n_workers"] = 1
     settings["ops_read_neighbour_discount"] = 1.0
     settings["ops_pixel_read_gate"] = False
+    settings["ops_footprint"] = 10.0
     result = _run(settings, ["stitch"])
     db = Path(result["db"])
     _assert_geometry(_table(db, "ops_geometry"), root, whole_pixel=True)
@@ -589,6 +609,7 @@ def test_the_full_tier_decode_meets_gate_c(ops_e2e_full, tmp_path, era):
         return
     default = _settings(root, tmp_path / "default_discount", subpixel=False)
     default["n_workers"] = 1
+    default["ops_footprint"] = 10.0
     assert "ops_read_neighbour_discount" not in default or \
         default["ops_read_neighbour_discount"] != 1.0
     default_db = Path(_run(default, ["stitch"])["db"])

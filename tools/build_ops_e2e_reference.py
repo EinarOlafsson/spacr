@@ -41,6 +41,19 @@ The ``placement`` part (item 1214) holds the positions under today's
 ``ops_stitch_subpixel``: tables ``ops_geometry``, ``composite_blocks`` (means of
 20 px blocks of the composite window) and ``ops_phenotype_<model>``, with the
 differences from the shipped references written to ``PLACEMENT_1214.json``.
+Every L6 part runs today's defaults: the shipped file is stamped as current and
+the keys of its decode preset are dropped (:func:`todays_defaults`).
+
+Rebuilding the ``barcodes`` part explains itself. ``--from KEY=VALUE``, once per
+setting that changed, gives the values the stored reference was decoded with.
+The tool decodes with all of them first and stops, writing nothing, unless that
+gives the stored reference exactly; it then moves one setting at a time to
+today's value and writes the nuclei gained, lost and given another guide at
+each step to ``CALLS_CHANGE.json``. For the references of schema 981::
+
+    python tools/build_ops_e2e_reference.py <core> tests/data/ops_e2e_l6 \\
+        --l6 <full> --l6-parts barcodes --from ops_cycle_subpixel=off \\
+        --reason TEXT
 
 usage: python tools/build_ops_e2e_reference.py <tier root> <out> --reason TEXT
        [--tar FILE] [--override KEY=VALUE ...] [--regions] [--l6 FULL_ROOT
@@ -89,6 +102,30 @@ def _settings(root: Path, dst: Path, name: str, extra=None):
     settings["ops_ph_placement_seed"] = str(
         root / "reference" / "inputs" / "ops_ph_placement_seed.json")
     settings.update(extra or {})
+    settings.update(OVERRIDES)
+    return settings
+
+
+def _value(text: str):
+    """The number or boolean ``text`` spells, else ``text``."""
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return text
+
+
+def todays_defaults(settings):
+    """A shipped settings mapping under today's defaults, edited in place.
+
+    The file was written at schema 931 and spells out every key, so its values
+    for the keys of the decode preset would stand in the way of today's.
+    """
+    from spacr.ops_decode import RULE_A_S2
+    from spacr.settings import SETTINGS_SCHEMA_VERSION, SETTINGS_VERSION_KEY
+
+    for key in RULE_A_S2:
+        settings.pop(key, None)
+    settings[SETTINGS_VERSION_KEY] = SETTINGS_SCHEMA_VERSION
     settings.update(OVERRIDES)
     return settings
 
@@ -313,7 +350,7 @@ def _build_placement(args, work: Path) -> None:
     for model, name in MODELS.items():
         run = work / ("placement_" + model)
         run.mkdir(parents=True)
-        settings = _settings(args.root, run, name)
+        settings = todays_defaults(_settings(args.root, run, name))
         db = Path(_run(settings, ["stitch"])["db"])
         for table, path in (("ops_objects", "objects/ops_objects.parquet"),
                             ("ops_barcodes", "genotype/ops_barcodes.parquet")):
@@ -361,6 +398,85 @@ def _build_placement(args, work: Path) -> None:
     (args.out / "PLACEMENT_1214.json").write_text(json.dumps(record, indent=1) + "\n")
 
 
+CALL_COLUMNS = ("barcode", "mapped_guide", "n_reads", "n_agreeing", "n_cycles")
+
+
+def calls_change(old, new) -> dict:
+    """What changed between two ``ops_barcodes`` tables, counted in nuclei."""
+    old, new = old.set_index("object_id"), new.set_index("object_id")
+    both = old.index.intersection(new.index)
+    a, b = old.loc[both], new.loc[both]
+    return {"old": int(len(old)), "new": int(len(new)),
+            "gained": int(len(new) - len(both)), "lost": int(len(old) - len(both)),
+            "other_guide": int((a.mapped_guide != b.mapped_guide).sum()),
+            "other_read_count": int((a.n_reads != b.n_reads).sum())}
+
+
+def _decode_calls(args, run: Path, changed):
+    """The shipped nuclei decoded on the full tier with the test's pins.
+
+    :param changed: setting values on top of today's defaults.
+    """
+    import pandas as pd
+    from spacr.ops_engine import _replace_well_rows
+
+    run.mkdir(parents=True)
+    settings = todays_defaults(_settings(args.l6, run, MODELS["tile_affine"]))
+    settings["ops_read_neighbour_discount"] = 1.0
+    settings["ops_pixel_read_gate"] = False
+    # The shipped nuclei are in the frame of the whole-pixel stitch (item 1214).
+    settings["ops_stitch_subpixel"] = False
+    settings["ops_footprint"] = 10.0
+    settings.update(changed)
+    db = Path(_run(settings, ["stitch"])["db"])
+    _replace_well_rows(str(db), "ops_objects", pd.read_parquet(
+        args.l6 / "reference" / "objects" / "ops_objects.parquet"), PLATE, WELL)
+    _run(settings, ["decode"])
+    return _table(db, "ops_barcodes").sort_values("object_id").reset_index(drop=True)
+
+
+def _build_barcodes(args, work: Path) -> None:
+    """The L6 calls, with the change from the stored ones explained by setting."""
+    import numpy as np
+    from spacr import store
+
+    stored = None
+    if (args.out / "spacr.duckdb").is_file():
+        with store.open(str(args.out), verify="full") as opened:
+            stored = opened.query(table="ops_barcodes").sort_values(
+                "object_id").reset_index(drop=True)
+    before = dict(args.from_values)
+    steps = []
+    if stored is not None:
+        start = calls = _decode_calls(args, work / "decode_0", before)
+        same = (start.object_id.tolist() == stored.object_id.tolist()
+                and all(start[c].tolist() == stored[c].tolist() for c in CALL_COLUMNS)
+                and all(np.allclose(start[c], stored[c], rtol=1e-6, equal_nan=True)
+                        for c in ("quality", "fraction")))
+        if not same:
+            shutil.rmtree(work)
+            raise SystemExit(
+                "the stored calls are not reproduced with --from "
+                f"{before or '(nothing)'}: {calls_change(stored, start)}. Something "
+                "else changed too; nothing was written.")
+        left = dict(before)
+        for number, (key, value) in enumerate(before.items(), start=1):
+            del left[key]
+            after = _decode_calls(args, work / f"decode_{number}", left)
+            steps.append({"setting": key, "from": value, "to": "today's default",
+                          **calls_change(calls, after)})
+            calls = after
+    else:
+        calls = _decode_calls(args, work / "decode_0", {})
+    _write_l6_table(args.out, "ops_barcodes", calls)
+    if stored is not None:
+        (args.out / "CALLS_CHANGE.json").write_text(json.dumps({
+            "what": "ops_barcodes of this store against the calls it replaced; the "
+                    "replaced calls were first reproduced exactly with the 'from' values",
+            "reason": args.reason, "steps": steps,
+            "total": calls_change(stored, calls)}, indent=1) + "\n")
+
+
 def _build_l6(args) -> int:
     """Build the L6 references: nuclei, calls and phenotype cells under today's defaults.
 
@@ -384,35 +500,24 @@ def _build_l6(args) -> int:
     if "objects" in parts:
         objects_run = work / "objects"
         objects_run.mkdir(parents=True)
-        db = Path(_run(_settings(args.root, objects_run, MODELS["tile_affine"]),
-                       ["stitch", "objects"])["db"])
+        db = Path(_run(todays_defaults(
+            _settings(args.root, objects_run, MODELS["tile_affine"])),
+            ["stitch", "objects"])["db"])
         _write_l6_table(args.out, "ops_objects", _table(db, "ops_objects").sort_values(
             "object_id").reset_index(drop=True))
         timing["objects_s"] = round(time.perf_counter() - tick, 1)
 
     tick = time.perf_counter()
-    decode_run = work / "decode"
     if "barcodes" in parts:
-        decode_run.mkdir(parents=True)
-    settings = _settings(args.l6, decode_run, MODELS["tile_affine"])
-    settings["ops_read_neighbour_discount"] = 1.0
-    settings["ops_pixel_read_gate"] = False
-    # The shipped nuclei are in the frame of the whole-pixel stitch (item 1214).
-    settings["ops_stitch_subpixel"] = False
-    if "barcodes" in parts:
-        db = Path(_run(settings, ["stitch"])["db"])
-        _replace_well_rows(str(db), "ops_objects", pd.read_parquet(
-            args.l6 / "reference" / "objects" / "ops_objects.parquet"), PLATE, WELL)
-        _run(settings, ["decode"])
-        _write_l6_table(args.out, "ops_barcodes", _table(db, "ops_barcodes").sort_values(
-            "object_id").reset_index(drop=True))
+        _build_barcodes(args, work)
         timing["decode_s"] = round(time.perf_counter() - tick, 1)
 
     tick = time.perf_counter()
     if "phenotype" in parts:
         cells_run = work / "phenotype"
         cells_run.mkdir(parents=True)
-        settings = _settings(args.root, cells_run, MODELS["tile_affine"])
+        settings = todays_defaults(
+            _settings(args.root, cells_run, MODELS["tile_affine"]))
         db = Path(_run(settings, ["stitch"])["db"])
         for table, path in (("ops_objects", "objects/ops_objects.parquet"),
                             ("ops_barcodes", "genotype/ops_barcodes.parquet")):
@@ -485,6 +590,11 @@ def main(argv=None):
                              "comma-separated subset of objects, barcodes, "
                              "phenotype, placement; the others in the folder "
                              "are kept")
+    parser.add_argument("--from", action="append", default=[], dest="from_values",
+                        metavar="KEY=VALUE",
+                        help="with --l6-parts barcodes: a setting value the stored "
+                             "calls were decoded with and today's defaults do not "
+                             "have; repeat it, in the order to report")
     parser.add_argument("--regions", action="store_true",
                         help="build every block of the regions tier from its "
                              "raw images (revision 4)")
@@ -494,6 +604,11 @@ def main(argv=None):
         if not sep or not key:
             parser.error(f"--override wants KEY=VALUE, got {item!r}")
         OVERRIDES[key] = value
+    for item in args.from_values:
+        if not item.partition("=")[0] or "=" not in item:
+            parser.error(f"--from wants KEY=VALUE, got {item!r}")
+    args.from_values = [(key, _value(text)) for key, text in (
+        item.split("=", 1) for item in args.from_values)]
     if args.out.exists() and any(args.out.iterdir()) and not args.l6:
         parser.error(f"{args.out} is not empty")
     if args.l6:
