@@ -1228,7 +1228,14 @@ def _check_failed_field_share(settings: Mapping[str, Any], well: str,
     the same kind of record here, and each field counts once per phase. A
     field declared in ``ops_raw_exclusions_file`` is not counted, in the
     count or in the fields it is a share of (:func:`_exclusion_counts`).
+    The count is of the well: the fields an earlier run left out and no run
+    has processed since are in it, and the total is the fields of the well
+    in the tile index, or those ``ops_sites`` or ``ops_ph_sites`` selects
+    (:func:`_well_fields`).
 
+    :param failed: the records to name (:func:`_well_failures`).
+    :param counts: ``phase -> {"failed", "declared", "total", "total_from"}``;
+        without ``total`` the share is of ``"attempted"``.
     :raises ValueError: naming the phase, the counts, the share, the limit and
         the first paths.
     """
@@ -1238,7 +1245,8 @@ def _check_failed_field_share(settings: Mapping[str, Any], well: str,
         raise ValueError(
             f"ops_max_failed_field_share must be between 0 and 1, got {limit!r}")
     for phase, count in counts.items():
-        counted = max(count["attempted"] - count.get("declared", 0), 1)
+        total = count.get("total", count["attempted"])
+        counted = max(total - count.get("declared", 0), 1)
         if count["failed"] and count["failed"] / counted > limit:
             first = [f"{_record_name(r)} ({r['reason']})" for r in failed
                      if r.get("phase") == phase and r.get("source") != "declared"][:3]
@@ -1248,7 +1256,9 @@ def _check_failed_field_share(settings: Mapping[str, Any], well: str,
                 f"well {well} {phase}: {count['failed']} of {counted} "
                 f"fields were left out, unreadable or excluded by the raw preflight "
                 f"({count['failed'] / counted:.2%}), above ops_max_failed_field_share "
-                f"{limit:g}{declared}; first: " + "; ".join(first)
+                f"{limit:g}{declared}; the total is "
+                f"{count.get('total_from', 'the fields this run attempted')}; "
+                "first: " + "; ".join(first)
                 + ". All are listed under failed_fields in ops_report.json and in "
                 "the ops_field_exclusions table.")
 
@@ -1432,10 +1442,85 @@ def _store_field_exclusions(db: str, plate: str, well: str,
     return True
 
 
+def _well_fields(settings: Mapping[str, Any], phases: Iterable[str],
+                 sbs: Optional[Mapping[Any, Any]],
+                 phenotype: Optional[Mapping[Any, Any]]) -> Dict[str, Dict[str, Any]]:
+    """Per phase, the fields a well should have, which the failed-field share is of.
+
+    :param settings: read for ``ops_sites`` (sequencing phases) and
+        ``ops_ph_sites`` (phenotype phases), which limit the fields to the
+        selected ones. A refill sets them to the fields it repairs, so there
+        the whole well counts.
+    :param phases: the phases to count.
+    :param sbs: the sequencing tiles of the well, ``cycle -> site -> files``.
+    :param phenotype: its phenotype tiles, the same shape.
+    :returns: ``phase -> {"sites", "selected", "from"}``; a phase whose
+        tiles are not indexed is absent.
+    """
+    out: Dict[str, Dict[str, Any]] = {}
+    refill = _REFILL_SITES.get() is not None
+    for phase in phases:
+        acquisition = _PHASE_ACQUISITION.get(
+            phase, "phenotype" if phase.startswith("ph") else "sbs")
+        tiles = phenotype if acquisition == "phenotype" else sbs
+        sites = {int(site) for files in (tiles or {}).values() for site in files}
+        if not sites:
+            continue
+        name = "ops_ph_sites" if acquisition == "phenotype" else "ops_sites"
+        chosen = None if refill else _ph_sites(settings.get(name))
+        out[phase] = {"sites": sites if chosen is None else sites & chosen,
+                      "selected": chosen is not None,
+                      "from": ("the fields of the well in the tile index" if chosen is None
+                               else f"the fields selected by {name}")}
+    return out
+
+
+def _well_failures(failed: Sequence[Mapping[str, Any]], kept: Sequence[Mapping[str, Any]],
+                   fields: Mapping[str, Mapping[str, Any]]) -> List[Mapping[str, Any]]:
+    """The records of every field of a well that now counts as left out.
+
+    A field whose registration was rejected is not segmented or measured, so
+    its record is also returned for each of those phases that ``fields`` holds
+    (item 1212c): it counts beside their unreadable and excluded fields, as
+    a share of the same fields.
+
+    :param failed: the records of this run.
+    :param kept: the stored records of earlier runs that it did not decide
+        again (:func:`_stored_exclusions_kept`); a field processed since has
+        none.
+    :param fields: :func:`_well_fields`; where a phase has selected fields,
+        only their records are returned.
+    """
+    out = []
+    records = [*failed, *kept]
+    records += [{**record, "phase": phase} for record in records
+                if record.get("kind") == "registration_rejected"
+                for phase in ("ph_segment", "ph_measure") if phase in fields]
+    for record in records:
+        of, site = fields.get(record.get("phase")), record.get("site")
+        if of and of["selected"] and site is not None and int(site) not in of["sites"]:
+            continue
+        out.append(record)
+    return out
+
+
+def _left_out_fields(records: Sequence[Mapping[str, Any]], phase: str) -> Dict[Any, bool]:
+    """``field -> declared`` of one phase's records; any declared record makes a field declared."""
+    keys: Dict[Any, bool] = {}
+    for record in records:
+        if record.get("phase") != phase:
+            continue
+        key = int(record["site"]) if record.get("site") is not None else record.get("path")
+        keys[key] = keys.get(key, False) or record.get("source") == "declared"
+    return keys
+
+
 def _exclusion_counts(failed: Sequence[Mapping[str, Any]],
                       counts: Mapping[str, Mapping[str, Any]],
                       analysed: Optional[Mapping[str, int]] = None,
-                      earlier: Optional[Mapping[str, Mapping[str, Any]]] = None
+                      earlier: Optional[Mapping[str, Mapping[str, Any]]] = None,
+                      kept: Sequence[Mapping[str, Any]] = (),
+                      fields: Optional[Mapping[str, Mapping[str, Any]]] = None
                       ) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Dict[str, Any]]]:
     """Per phase, the left-out fields split by source, and the well's coverage (item 1214).
 
@@ -1453,11 +1538,15 @@ def _exclusion_counts(failed: Sequence[Mapping[str, Any]],
     :param earlier: ``phase -> {"done", "left_out"}`` from earlier runs of
         the well (:func:`_earlier_fields`): the number of fields already
         done, and ``site -> declared`` of the fields left out then and
-        skipped now. They enter the coverage, not the gate's counts.
+        skipped now. They enter the coverage.
+    :param kept: the stored records of earlier runs (:func:`_well_failures`).
+    :param fields: the fields the well should have (:func:`_well_fields`).
     :returns: ``(counts, coverage)``. ``counts[phase]`` is ``{"attempted",
         "failed", "declared", "share"}``: ``failed`` the undeclared fields and
         ``share`` their share of the fields not declared, which is what
-        ``ops_max_failed_field_share`` limits. ``coverage[phase]`` is
+        ``ops_max_failed_field_share`` limits. With ``fields`` both are of
+        the well, not of this run, and ``"total"`` and ``"total_from"`` say
+        of how many fields and where that number is from. ``coverage[phase]`` is
         ``{"total", "analysed", "declared", "undeclared", "share"}``:
         ``analysed`` the fields the phase used, of ``total``.
     """
@@ -1465,17 +1554,20 @@ def _exclusion_counts(failed: Sequence[Mapping[str, Any]],
     coverage: Dict[str, Dict[str, Any]] = {}
     for phase, count in counts.items():
         attempted = int(count["attempted"])
-        keys: Dict[Any, bool] = {}
-        for record in failed:
-            if record.get("phase") != phase:
-                continue
-            key = record["site"] if record.get("site") is not None else record.get("path")
-            keys[key] = keys.get(key, False) or record.get("source") == "declared"
+        keys = _left_out_fields(failed, phase)
         declared = sum(1 for v in keys.values() if v)
         undeclared = len(keys) - declared
-        counted = max(attempted - declared, 0)
-        out[phase] = {"attempted": attempted, "failed": undeclared, "declared": declared,
-                      "share": round(undeclared / counted, 6) if counted else 0.0}
+        of = (fields or {}).get(phase)
+        gate = _left_out_fields(_well_failures(failed, kept, fields or {}), phase)
+        gate_declared = sum(1 for v in gate.values() if v)
+        total = attempted if of is None else len(of["sites"])
+        counted = max(total - gate_declared, 0)
+        out[phase] = {"attempted": attempted, "failed": len(gate) - gate_declared,
+                      "declared": gate_declared,
+                      "share": (round((len(gate) - gate_declared) / counted, 6)
+                                if counted else 0.0)}
+        if of is not None:
+            out[phase].update({"total": total, "total_from": of["from"]})
         used = (analysed or {}).get(phase)
         analysed_n = max(attempted - len(keys), 0) if used is None else int(used)
         before = (earlier or {}).get(phase) or {}
@@ -16621,22 +16713,32 @@ def _ph_excluded_sites(table) -> Dict[int, Dict[str, Any]]:
 
 
 def _ph_exclusion_check(report: Dict[str, Any], table, well: str,
-                        settings: Mapping[str, Any]) -> None:
+                        settings: Mapping[str, Any],
+                        phenotype_files: Optional[Mapping[Any, Any]]) -> None:
     """Put the registration exclusions in a well's report and its QC (item 1212c).
 
     ``failed_fields`` (phase :data:`_PH_REGISTER_PHASE`) and
     ``fields_attempted`` are set; more excluded fields than
     ``ops_max_failed_field_share`` (:func:`_check_failed_field_share`) add a
     reason to ``report["qc"]``, so the well stops before it is segmented.
+    The share is of the fields of the well in ``phenotype_files``, its
+    phenotype tiles, or of those ``ops_ph_sites`` selects
+    (:func:`_well_fields`), not of the fields registered.
     """
     gone = _ph_excluded_sites(table)
     failed = [{"phase": _PH_REGISTER_PHASE, "site": site, "path": None,
                "reason": hit["reason"]} for site, hit in sorted(gone.items())]
     attempted = int(table["site"].nunique())
     report["failed_fields"], report["fields_attempted"] = failed, attempted
+    fields = _well_fields(settings, (_PH_REGISTER_PHASE,), None, phenotype_files)
+    counted = _well_failures(failed, (), fields)
+    count = {"attempted": attempted,
+             "failed": len(_left_out_fields(counted, _PH_REGISTER_PHASE))}
+    if _PH_REGISTER_PHASE in fields:
+        of = fields[_PH_REGISTER_PHASE]
+        count.update(total=len(of["sites"]), total_from=of["from"])
     try:
-        _check_failed_field_share(settings, well, failed, {_PH_REGISTER_PHASE: {
-            "attempted": attempted, "failed": len(gone)}})
+        _check_failed_field_share(settings, well, counted, {_PH_REGISTER_PHASE: count})
     except ValueError as failure:
         report["qc"]["reasons"].append(str(failure))
         report["qc"]["status"] = "fail"
@@ -16912,7 +17014,7 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
         if not untried:
             resumed = {"resumed": len(sites), "qc": qc}
             if local:
-                _ph_exclusion_check(resumed, stored, well, settings)
+                _ph_exclusion_check(resumed, stored, well, settings, phenotype_files)
             _ph_register_refuse(plate, well, qc, resumed)
             return resumed
     unreadable: list = []
@@ -17028,7 +17130,7 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
                     for t, entry in inventory["files"].items() if entry["set"] == "within"}))
     report["qc"] = _ph_register_qc(table, spec)
     if local:
-        _ph_exclusion_check(report, table, well, settings)
+        _ph_exclusion_check(report, table, well, settings, phenotype_files)
     for token, qc in report["qc"]["tokens"].items():
         if "rides" in qc:
             continue
@@ -27130,10 +27232,13 @@ def run_ops(settings: Mapping[str, Any], *,
         kept_rows = _stored_exclusions_kept(
             db, plate, well, {*phases, _PH_REGISTER_PHASE} if registered_now else phases,
             well_acquisitions, report, settings)
+        well_fields = _well_fields(settings, failed_counts, index.get(well),
+                                   phenotype_index.get(well))
         split_counts, coverage = _exclusion_counts(
             failed_fields, failed_counts,
             None if decoded is None else {"decode": decoded},
-            _earlier_fields(report, kept_rows, phenotype_index.get(well)))
+            _earlier_fields(report, kept_rows, phenotype_index.get(well)),
+            kept_rows, well_fields)
         stored = _store_field_exclusions(db, plate, well, exclusion_rows, kept_rows)
         if stored or counted_before:
             _store_field_coverage(db, plate, well, coverage)
@@ -27156,7 +27261,8 @@ def run_ops(settings: Mapping[str, Any], *,
                      for p, c in coverage.items() if c["analysed"] < c["total"])
                  + "; listed under failed_fields in ops_report.json")
         _write_well_report(report_path, report, merge=not sequencing)
-        _check_failed_field_share(settings, well, failed_fields, failed_counts)
+        _check_failed_field_share(
+            settings, well, _well_failures(failed_fields, kept_rows, well_fields), failed_counts)
         _refuse_empty_coverage(well, coverage, failed_fields)
         if archive_root:
             from .ops_run_infra import archive_well

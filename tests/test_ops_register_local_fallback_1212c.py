@@ -380,7 +380,9 @@ def test_an_excluded_field_is_in_no_phenotype_output_and_is_not_joined_to_a_geno
         "phenotype", 9, "registration_rejected", "runtime")
     assert stored["reason"].startswith("registration rejected: ")
     assert report["failed_field_counts"]["phenotype"] == {
-        "attempted": 3, "failed": 1, "declared": 0, "share": round(1 / 3, 6)}
+        "attempted": 3, "failed": 1, "declared": 0, "share": round(1 / 3, 6), "total": 3,
+        "total_from": "the fields of the well in the tile index"}
+    assert report["failed_field_counts"]["ph_segment"]["failed"] == 1
     assert report["field_coverage"]["phenotype"]["analysed"] == 2
     assert "failed_fields" not in report.get("phenotype", {})
     assert not (run / "A1" / "phenotype_masks" / "site-9.npz").exists()

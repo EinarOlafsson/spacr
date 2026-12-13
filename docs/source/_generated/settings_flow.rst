@@ -59771,7 +59771,7 @@ Read by ``_well_of``.
 ops_max_failed_field_share
 --------------------------
 
-(float) - The share of a phase's fields (0 to 1) that may be left out because their image file could not be read (a truncated or damaged TIFF). Each unreadable file is read twice, then the field is skipped and listed with its path and reason under failed_fields in ops_report.json. When the share of skipped fields in the objects, decode, ph_segment or ph_measure phase is above this, the well fails with the count, this limit and the first paths. 0 allows none; 1 allows any number. Default 0.01 (1 %).
+(float) - The share (0 to 1) of the fields of a well that a phase may leave out because an image file could not be read (a truncated or damaged TIFF). Each is read twice, then skipped and listed under failed_fields in ops_report.json. Fields that earlier runs left out and that are still unprocessed count too. The total is the fields of the well in the tile index, or the fields selected by ops_sites or ops_ph_sites. Above this share the well fails with the count, the total and the first paths. 0 allows none; 1 allows any number. Default 0.01 (1 %).
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``

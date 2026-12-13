@@ -94,7 +94,9 @@ def test_one_truncated_plane_leaves_out_one_field_and_the_well_is_done(
             for r in failed] == [("ph_segment", 2, bad, "preflight", "size_outlier")]
     assert failed[0]["reason"].startswith("raw_excluded: ")
     assert report["failed_field_counts"]["ph_segment"] == {
-        "attempted": 6, "failed": 1, "declared": 0, "share": round(1 / 6, 6)}
+        "attempted": 6, "failed": 1, "declared": 0,
+        "total": 6, "total_from": "the fields of the well in the tile index",
+        "share": round(1 / 6, 6)}
     assert report["field_coverage"]["ph_segment"] == {
         "total": 6, "analysed": 5, "declared": 0, "undeclared": 1,
         "share": round(5 / 6, 6)}
@@ -346,7 +348,7 @@ def test_a_later_phase_keeps_the_rows_of_an_earlier_one(tmp_path, models):
     _m, rows, _p = ops_engine._field_exclusions(plate, "A1", [_rejected(5)], {})
     assert ops_engine._store_field_exclusions(db, plate, "A1", rows)
     _truncate(_tile(root, 2))
-    _run(root, ops_max_failed_field_share=0.2)
+    _run(root, ops_max_failed_field_share=0.4)           # both losses count against the well: 2 of 6
     assert {(r["phase"], r["site"], r["source"]) for r in _exclusions(root)} == {
         ("phenotype", 5, "runtime"), ("ph_segment", 2, "preflight")}
     kept = ops_engine._stored_exclusions_kept(
@@ -449,7 +451,9 @@ def test_a_declared_quarter_of_the_fields_passes_the_well_with_its_coverage(
     assert report["ph_fields"]["ph_segment"]["segmented"] == 6
     assert _tile(root, 1) not in opened and _tile(root, 6, "DAPI") not in opened
     assert report["failed_field_counts"]["ph_segment"] == {
-        "attempted": 8, "failed": 0, "declared": 2, "share": 0.0}
+        "attempted": 8, "failed": 0, "declared": 2,
+        "total": 8, "total_from": "the fields of the well in the tile index",
+        "share": 0.0}
     assert report["field_coverage"]["ph_segment"] == {
         "total": 8, "analysed": 6, "declared": 2, "undeclared": 0, "share": 0.75}
     assert {(r["site"], r["kind"], r["source"]) for r in report["failed_fields"]} == {
@@ -501,7 +505,9 @@ def test_declared_and_undeclared_hits_on_one_field_count_once_as_declared(
     out = _run(root, ops_raw_exclusions_file=listed)
     report = out["wells"]["A1"]
     assert report["failed_field_counts"]["ph_segment"] == {
-        "attempted": 8, "failed": 0, "declared": 2, "share": 0.0}
+        "attempted": 8, "failed": 0, "declared": 2,
+        "total": 8, "total_from": "the fields of the well in the tile index",
+        "share": 0.0}
     assert report["field_coverage"]["ph_segment"]["analysed"] == 6
     rows = {(r["site"], os.path.basename(r["path"]), r["source"], r["kind"])
             for r in _exclusions(root)}

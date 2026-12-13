@@ -64,6 +64,8 @@ def test_a_truncated_tiff_leaves_one_field_out_and_is_listed(tmp_path, models):
     assert failed[0]["reason"] and failed[0]["site"] in SITES
     counts = report["failed_field_counts"]
     assert counts["ph_segment"] == {"attempted": 4, "failed": 1, "declared": 0,
+                                    "total": 4,
+                                    "total_from": "the fields of the well in the tile index",
                                     "share": 0.25}
     assert counts["ph_measure"]["failed"] == 0
     with open(os.path.join(root, "run", "A1", "ops_report.json"), encoding="utf-8") as h:

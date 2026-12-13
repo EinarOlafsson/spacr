@@ -154,7 +154,16 @@ RERUNS, AND OTHER PHASES THAT LEAVE OUT FIELDS (item 1212c)
     of phenotype fields skipped because an earlier run left them out. Other
     wells are never touched (_replace_well_rows).
   - Coverage includes fields done or left out by earlier runs
-    (_earlier_fields); the gate counts the fields this run attempted.
+    (_earlier_fields).
+  - Gate (follow-up, master 2026-12-13): the share is of the well. Total =
+    the fields of the well in the tile index for the phase (_well_fields);
+    count = this run's records plus the stored records it did not decide
+    again (_well_failures). With ops_ph_sites or ops_sites both are limited
+    to the selected fields; a refill, which sets them itself, uses the whole
+    well. No default changes, so no schema row. The registration check
+    (_ph_exclusion_check) uses the same total, and a field rejected there
+    also counts in ph_segment and ph_measure, where it is not processed.
+    Tests: tests/test_ops_failed_field_share_well_1214.py.
   - _no_longer_excluded: a field left out only for excluded files is
     processed again once they are not excluded.
 
