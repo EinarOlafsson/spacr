@@ -72,6 +72,9 @@ _RESCUE_BIAS: Dict[str, str] = {"rescue_biased": "bool",
 #: cell holds, before ``ops_ph_extra_nuclei`` drops or merges any; and
 #: ``flatfield_replaced`` (item 1179): the nucleus centre lies in a flat-field
 #: block that rests on too few objects and took the nearest supported value.
+#: ``phenotype``: the transform the merge solves for a field. The
+#: first well merged adds these columns while other wells are placed and not
+#: merged yet, as when all wells are placed before any is merged.
 ADDED_COLUMNS: Dict[str, Dict[str, str]] = {
     "merge": {**_OWNER_PROVENANCE, "sbs_depth_px": "double"},
     "cell": {**_OWNER_PROVENANCE, "field": "int32", "n_nuclei": "int32",
@@ -84,6 +87,13 @@ ADDED_COLUMNS: Dict[str, Dict[str, str]] = {
     "cells_": {**_OWNER_PROVENANCE, **_RESCUE_BIAS},
     "cell_cycle": dict(_OWNER_PROVENANCE),
     "crop_index": {"crop_key": "string", "object_key": "int64"},
+    "phenotype": {**{name: "double" for name in (
+        "refined", "refined_inliers", "refined_residual_px", "refined_scale",
+        "refined_rotation_deg", "refined_offset_y", "refined_offset_x",
+        "refined_shift_px", "align_a11", "align_a12", "align_a21", "align_a22",
+        "align_ty", "align_tx", "align_tile_groups")},
+        "align_model": "string", "align_device": "string",
+        "align_tile_transforms": "string"},
     "field_exclusions": {"phase": "string", "site": "int64", "path": "string",
                          "kind": "string", "reason": "string", "source": "string"},
 }
