@@ -1,0 +1,60 @@
+================================================================================
+1218 RADIAL FEATURES WERE WRITTEN TO OTHER OBJECTS
+================================================================================
+
+Lifecycle: built, landed with this file
+Requested: 2026-12-13 (found by the output comparison of item 1214)
+Owner:     WS "spacr work"
+
+WHAT WAS WRONG
+  - spacr/measure.py, _intensity_measurements: the blocks of one object type are
+    joined by position. Every block lists the objects of the mask in ascending
+    label order, except the radial block: it listed them cell by cell and left
+    out objects outside every cell. Where the two orders differ, the columns
+    <object>_rad_dist_channel_<c>_bin_0..5 stood in the rows of other objects.
+  - Affected: nuclei, pathogens and every organelle. Cells and cytoplasm have no
+    radial columns.
+
+SINCE WHEN
+  - The first commit of the repository (2fc21a682c, 2024-03-08). It is in every
+    release up to 1.5.1.7. radial_dist is on by default in Measure.
+
+WHERE IT SHOWS
+  - Measure (also 1.5.1.7): whenever object labels do not ascend with cell
+    labels, or an object lies outside every cell. Whole Measure runs on two
+    fields of the example data: 53 of 93 nuclei and 29 of 43 pathogens had the
+    radial values of another object.
+  - OPS, ops_ph_extra_nuclei 'drop' and 'merge': not affected. Each nucleus
+    carries the label of its cell and is clipped to it (read in
+    ops_sample, not run).
+  - OPS, 'drop_exclude' (default since ed20526dff, schema 1173): wrong from the
+    first cell with two nuclei of each field; 2,665 of 2,698 cells with one
+    nucleus on the fixture A1_v2. 'keep_all' and kept nuclei without a cell use
+    labels after the cells in the same way.
+
+WHAT WAS BUILT
+  - _create_dataframe takes the object mask and returns one row per object of
+    it, in ascending label order. An object outside every cell gets empty radial
+    values. No setting and no schema row: the old columns were not a result that
+    can be wanted again.
+
+CHECKED
+  - tests/test_radial_rows_follow_labels_1218.py: labels reversed, with gaps,
+    with an object outside every cell, with two objects in a cell; nucleus,
+    pathogen and organelle; with and without a cell mask dimension. Only radial
+    columns differ from the join by position.
+  - Whole Measure runs, code before and after, two fields of the example data:
+    the tables are equal except the radial columns, label_list_intensity (the
+    list of the joined labels) and path_name (the run folder). Evidence:
+    /media/carruthers/mnt2/spacr/evidence/radial_order/RESULT.txt.
+  - The other blocks joined by position (intensity, homogeneity, periphery,
+    outside ring, distance, correlation, parent link, vacuole links,
+    cytoskeleton, profiling families, Funk features, Zernike) all list the
+    objects in ascending label order.
+
+OPEN
+  - An object that touches two cells takes its radial values from the cell with
+    the higher label, while cell_id names the cell it overlaps most. Not changed
+    here.
+  - Tables written before this fix cannot be repaired in place: an object
+    outside every cell leaves no trace in them. They need Measure again.

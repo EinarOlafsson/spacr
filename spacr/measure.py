@@ -3694,12 +3694,14 @@ def _intensity_measurements(
     if radial_dist:
         if np.max(nucleus_mask) != 0:
             nucleus_radial_distributions = _calculate_radial_distribution(cell_mask, nucleus_mask, channel_arrays, num_bins=6, spacing=spacing)
-            nucleus_df = _create_dataframe(nucleus_radial_distributions, 'nucleus')
+            nucleus_df = _create_dataframe(
+                nucleus_radial_distributions, 'nucleus', nucleus_mask)
             dfs[1].append(nucleus_df)
 
         if np.max(pathogen_mask) != 0:
             pathogen_radial_distributions = _calculate_radial_distribution(cell_mask, pathogen_mask, channel_arrays, num_bins=6, spacing=spacing)
-            pathogen_df = _create_dataframe(pathogen_radial_distributions, 'pathogen')
+            pathogen_df = _create_dataframe(
+                pathogen_radial_distributions, 'pathogen', pathogen_mask)
             dfs[2].append(pathogen_df)
 
         for offset, (role, current_mask) in enumerate(
@@ -3708,7 +3710,8 @@ def _intensity_measurements(
                 distributions = _calculate_radial_distribution(
                     cell_mask, current_mask, channel_arrays,
                     num_bins=6, spacing=spacing)
-                dfs[offset].append(_create_dataframe(distributions, role))
+                dfs[offset].append(
+                    _create_dataframe(distributions, role, current_mask))
 
     if settings.get('cell_mask_dim') is not None and np.max(cell_mask) != 0:
         child_masks = [(1, nucleus_mask), (2, pathogen_mask)] + [
@@ -3873,14 +3876,19 @@ def _add_profile_frames(dfs, roles, masks, channel_arrays, families,
         dfs[m].append(frame)
 
 
-def _create_dataframe(radial_distributions, object_type):
-    """Convert radial bins to rows, preserving insertion order and cell identity.
+def _create_dataframe(radial_distributions, object_type, object_mask=None):
+    """Convert radial bins to rows, one per object, with cell identity.
 
     :param radial_distributions: Mapping from ``(cell, object, channel)``
         to radial intensity bins.
     :param object_type: Object prefix in the radial column names.
+    :param object_mask: Label mask of the objects. With it the rows are every
+        object of the mask in ascending label order, the order of the other
+        measurement blocks, which are joined to this one by position; an
+        object outside every cell gets an empty row. Without it the rows keep
+        the order of ``radial_distributions``, which is by cell.
     :returns: One row per object, with ``label``, the radial columns and
-        ``cell_id`` in their original order. Repeated entries for an object
+        ``cell_id``. Repeated entries for an object
         overwrite only the supplied bins and its cell identity.
     """
     rows = {}
@@ -3895,6 +3903,9 @@ def _create_dataframe(radial_distributions, object_type):
         row['cell_id'] = cell_label
     frame = pd.DataFrame.from_dict(rows, orient='index', dtype=float)
     index = [label.item() if isinstance(label, np.generic) else label for label in rows]
+    if object_mask is not None:
+        present = np.unique(object_mask)
+        index = present[present != 0].tolist()
     frame = frame.reindex(index=index, columns=list(columns))
     return frame.reset_index().rename(columns={'index': 'label'})
 
