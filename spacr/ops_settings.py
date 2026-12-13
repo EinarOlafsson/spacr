@@ -282,6 +282,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_register_weak_ncc": 0.25,
     "ops_ph_register_min_accepted": 0.9,
     "ops_ph_register_max_residual": 2.0,
+    "ops_ph_register_linear": 'field',
     "ops_ph_secondary_warp": 'affine',
     "ops_ph_secondary_warp_order": 1,
     "ops_ph_measure_gpu": False,
@@ -1047,6 +1048,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ph_register_weak_ncc": float,
     "ops_ph_register_min_accepted": float,
     "ops_ph_register_max_residual": float,
+    "ops_ph_register_linear": str,
     "ops_ph_secondary_warp": str,
     "ops_ph_secondary_warp_order": int,
     "ops_ph_measure_gpu": bool,
@@ -1770,7 +1772,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_ph_register_min_ncc_edge", "ops_ph_register_max_spread_edge",
         "ops_ph_register_fallback", "ops_ph_register_neighbours",
         "ops_ph_register_weak_ncc", "ops_ph_register_min_accepted",
-        "ops_ph_register_max_residual",
+        "ops_ph_register_max_residual", "ops_ph_register_linear",
         "ops_ph_secondary_warp", "ops_ph_secondary_warp_order",
     ],
     "Feature families": [
@@ -4434,6 +4436,17 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "between two stains. Not checked when the "
         "border outside ops_ph_secondary_window is under 128 px. Default 2.0 "
         "px. Alpha.",
+    "ops_ph_register_linear":
+        "(str) - Where the rotation and scale of a second acquisition come "
+        "from. 'field': measured inside its fields, from the shifts of the "
+        "four field corners, pooled over the well. They are applied only "
+        "when enough fields have them and the halves of the well agree; "
+        "otherwise the report gives the reason and the corner error left. "
+        "'stage': taken from how the shift changes with field position, and "
+        "not applied when over 5 % of the fields lie more than 3 px from that "
+        "model. Files of one acquisition always use 'stage'. Default "
+        "'field'; settings saved before schema 1181 keep 'stage'. Item "
+        "1219. Alpha.",
     "ops_ph_secondary_warp":
         "(str) - How a phenotype file's transform in ops_phenotype_registration "
         "is applied when its channels are read. 'affine' resamples the file "

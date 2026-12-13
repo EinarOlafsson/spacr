@@ -2698,7 +2698,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1179
+SETTINGS_SCHEMA_VERSION = 1181
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155, 1178})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2821,6 +2821,7 @@ DEFAULT_CHANGES = {
     1177: {'ops_flatfield_build': 'phases', 'ops_flatfield_lookup': 'block_centre',
            'ops_flatfield_map_grid': 'block_centre'},
     1179: {'ops_flatfield_min_objects': 0, 'illumination_min_objects': 0},
+    1181: {'ops_ph_register_linear': 'stage'},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3598,6 +3599,16 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1181 is item 1219: the rotation and scale of a second phenotype
+    acquisition are measured inside its fields (``ops_ph_register_linear``
+    ``'field'``). Before, they were taken from the change of the shift with
+    field position and dropped when over 5 % of the fields lay more than 3 px
+    from that model. On plate B the drift between two files of the first
+    acquisition is part of those shifts, so the rotation was dropped on every
+    field. Files stamped before keep ``'stage'``. A plate with one
+    acquisition does not read the setting. Version 1180 belongs to another
+    item.
 
     Version 1179 is item 1179: a block of an object-based flat-field map that
     rests on too few objects (``ops_flatfield_min_objects`` and
@@ -10645,7 +10656,8 @@ ALPHA_FEATURES = {
                      'ops_ph_register_edge_sigmas', 'ops_ph_register_min_ncc_edge',
                      'ops_ph_register_max_spread_edge', 'ops_ph_register_fallback',
                      'ops_ph_register_neighbours', 'ops_ph_register_min_accepted',
-                     'ops_ph_register_weak_ncc', 'ops_ph_register_max_residual', 'ops_ph_secondary_warp',
+                     'ops_ph_register_weak_ncc', 'ops_ph_register_max_residual',
+                     'ops_ph_register_linear', 'ops_ph_secondary_warp',
                      'ops_ph_secondary_warp_order', 'ops_ph_measure_gpu',
                      'ops_crop_flat_mean_one'),
     },

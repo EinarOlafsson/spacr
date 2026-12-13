@@ -1731,6 +1731,7 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'ops_ph_register_estimators',
     'ops_ph_register_fallback',
     'ops_ph_register_files',
+    'ops_ph_register_linear',
     'ops_ph_register_max_residual',
     'ops_ph_register_max_spread_edge',
     'ops_ph_register_min_accepted',

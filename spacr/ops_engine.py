@@ -15775,6 +15775,41 @@ _PH_REGISTER_TABLE = "ops_phenotype_registration"
 #: diagonal exceeds this, in pixels; otherwise only the translation is.
 _PH_REGISTER_LINEAR_PX = 0.5
 
+#: The rules ``ops_ph_register_linear`` may name (item 1219): ``'field'``
+#: measures rotation and scale of a second acquisition inside its fields;
+#: ``'stage'`` takes them from the shift model over the field positions.
+_PH_REGISTER_LINEAR_RULES = ("field", "stage")
+
+#: When the linear part measured inside the fields is applied (item 1219). The
+#: limits were set before any recovery was looked at. Fields: at least this
+#: many with an estimate in all four corners, and this share of the accepted.
+_PH_REGISTER_LINEAR_MIN_FIELDS = 12
+_PH_REGISTER_LINEAR_MIN_SHARE = 0.1
+
+#: The corner motion has to be at least this many times its standard error.
+_PH_REGISTER_LINEAR_SIGMAS = 3.0
+
+#: The largest difference, in pixels at a field corner, between the values of
+#: opposite halves of the well. The value of the well then lies within about
+#: half of it, 0.5 px, of each half.
+_PH_REGISTER_LINEAR_MAX_SPREAD = 1.0
+
+#: The largest median distance, in pixels at the corner squares, between the
+#: value of a field and that of the well.
+_PH_REGISTER_LINEAR_MAX_RESIDUAL = 1.0
+
+#: The columns :data:`_PH_REGISTER_TABLE` also has for a well with a second
+#: acquisition under ``'field'`` (item 1219): which rule gave the linear part
+#: and what it decided, the fields pooled, the corner motion, its standard
+#: error, the difference between halves of the well and the median residual,
+#: in pixels, and the gradient of each field.
+_PH_REGISTER_LINEAR_COLUMNS = (
+    ("linear_source", object), ("linear_note", object), ("infield_fields", np.int64),
+    ("infield_px", np.float64), ("infield_se_px", np.float64),
+    ("infield_spread_px", np.float64), ("infield_residual_px", np.float64),
+    ("infield_g11", np.float64), ("infield_g12", np.float64),
+    ("infield_g21", np.float64), ("infield_g22", np.float64))
+
 #: The default ``ops_ph_register_min_ncc_bandpass``: the smallest NCC after,
 #: on band-passed planes (sigma 1 and 8 px), of a two-stain pair whose own
 #: estimate is kept. Measured on the item 1212 CI crops
@@ -15914,13 +15949,13 @@ def _ph_register_spec(settings: Mapping[str, Any]) -> Dict[str, Any]:
         ``ops_ph_register_max_spread_edge``, ``ops_ph_acquisitions``, ``ops_ph_secondary_min_ncc``,
         ``ops_ph_secondary_window``, ``ops_ph_secondary_channels``,
         ``ops_ph_register_fallback``, ``ops_ph_register_neighbours``,
-        ``ops_ph_register_weak_ncc``, ``ops_ph_register_min_accepted`` and
-        ``ops_ph_register_max_residual``.
+        ``ops_ph_register_weak_ncc``, ``ops_ph_register_min_accepted``,
+        ``ops_ph_register_max_residual`` and ``ops_ph_register_linear``.
     :returns: ``{"rule", "target", "sources", "never", "riders", "sigmas",
         "estimators", "edge_sigmas", "min_ncc", "min_ncc_bandpass",
         "min_ncc_edge", "max_spread_edge", "acquisitions", "window",
         "secondary", "fallback", "neighbours", "weak_ncc",
-        "min_accepted", "max_residual"}``; channel names upper case, ``sources`` keyed by file
+        "min_accepted", "max_residual", "linear"}``; channel names upper case, ``sources`` keyed by file
         token, ``riders`` by channel; ``acquisitions`` lists the folders
         ``ops_ph_acquisitions`` names, in order.
     :raises ValueError: on an unknown rule, a sources or riders value that
@@ -15988,6 +16023,10 @@ def _ph_register_spec(settings: Mapping[str, Any]) -> Dict[str, Any]:
     if not 0.0 <= weak_ncc <= 1.0:
         raise ValueError(tr("ops_ph_register_weak_ncc must lie in [0, 1]; got {value}",
                             value=weak_ncc))
+    linear = str(ops_setting(settings, "ops_ph_register_linear")).strip().lower()
+    if linear not in _PH_REGISTER_LINEAR_RULES:
+        raise ValueError(tr("ops_ph_register_linear must be one of {rules}; got {value}",
+                            rules=list(_PH_REGISTER_LINEAR_RULES), value=linear))
     if neighbours < 1:
         raise ValueError(tr("ops_ph_register_neighbours must be at least 1; got {value}",
                             value=neighbours))
@@ -15997,7 +16036,7 @@ def _ph_register_spec(settings: Mapping[str, Any]) -> Dict[str, Any]:
     if not max_residual > 0.0:
         raise ValueError(tr("ops_ph_register_max_residual must be above 0 px; got {value}",
                             value=max_residual))
-    return {"rule": rule, "fallback": fallback, "neighbours": neighbours,
+    return {"rule": rule, "fallback": fallback, "neighbours": neighbours, "linear": linear,
             "weak_ncc": weak_ncc, "min_accepted": min_accepted, "max_residual": max_residual,
             "target": str(ops_setting(settings, "ops_ph_register_target")).strip().upper(),
             "sources": _ph_register_mapping(settings.get("ops_ph_register_sources"),
@@ -16343,8 +16382,47 @@ def _ph_edge_sides(inventory: Mapping[str, Any], token: str, files: Mapping[str,
     return sides if sides["target"] and sides["source"] else None
 
 
+def _ph_corner_side(shape: Tuple[int, int], window: int) -> int:
+    """The side of the corner squares outside the centre square of a field; 0 below :data:`_PH_REGISTER_MIN_REGION`."""
+    side = min((size - min(int(window), size)) // 2 for size in shape[:2])
+    return side if side >= _PH_REGISTER_MIN_REGION else 0
+
+
+def _ph_corner_shifts(first: np.ndarray, other: np.ndarray, window: int, limit: float
+                      ) -> Dict[str, Tuple[np.ndarray, np.ndarray]]:
+    """The shift of each corner square of a field, estimated on its own (items 1212c, 1219).
+
+    :param first: the target plane as prepared for the pair's estimator.
+    :param other: the source plane, prepared the same way.
+    :param window: the centre square side the field's estimate used
+        (:func:`_ph_pair_shift`); the corner squares lie outside it.
+    :param limit: the smallest NCC at which a corner's own estimate counts.
+    :returns: ``name -> (offset, shift)`` for the corners that count:
+        ``'a'`` top left, ``'b'`` top right, ``'c'`` bottom left, ``'d'``
+        bottom right; ``offset`` is the centre of the square from the field
+        centre, both ``(y, x)`` in pixels. Empty when the border around the
+        centre square is narrower than :data:`_PH_REGISTER_MIN_REGION`.
+    """
+    height, width = first.shape[:2]
+    side = _ph_corner_side(first.shape, window)
+    corners: Dict[str, Tuple[np.ndarray, np.ndarray]] = {}
+    if not side:
+        return corners
+    for name, top, left in (("a", 0, 0), ("d", height - side, width - side),
+                            ("b", 0, width - side), ("c", height - side, 0)):
+        part = (slice(top, top + side), slice(left, left + side))
+        found = _ph_pair_estimate(first[part], other[part], side)
+        if found["ncc_after"] >= limit:
+            corners[name] = (np.array([top + (side - height) / 2.0,
+                                       left + (side - width) / 2.0]),
+                             np.array([found["raw_dy"], found["raw_dx"]], float))
+    return corners
+
+
 def _ph_offcentre_residual(first: np.ndarray, other: np.ndarray, window: int,
-                           estimate: Tuple[float, float], limit: float) -> float:
+                           estimate: Tuple[float, float], limit: float,
+                           corners: Optional[Mapping[str, Tuple[np.ndarray, np.ndarray]]] = None
+                           ) -> float:
     """How far a field's estimate lies from estimates on pixels it did not use (item 1212c).
 
     :param first: the target plane as prepared for the pair's estimator.
@@ -16352,35 +16430,119 @@ def _ph_offcentre_residual(first: np.ndarray, other: np.ndarray, window: int,
     :param window: the centre square side the estimate used (:func:`_ph_pair_shift`).
     :param estimate: ``(dy, dx)`` of the centre square.
     :param limit: the smallest NCC at which a corner's own estimate counts.
+    :param corners: :func:`_ph_corner_shifts` of the same planes, when known.
     :returns: the distance in pixels, or NaN when no two opposite corners
-        give an estimate, or the border around the centre square is narrower
-        than :data:`_PH_REGISTER_MIN_REGION`.
+        give an estimate.
 
-    The four corner squares outside the centre square are estimated on their
-    own (:func:`_ph_pair_estimate`). A rotation or scale moves two opposite
+    A rotation or scale moves two opposite
     corners by equal and opposite amounts, so the mean of their estimates is
     the shift at the field centre. The pixels are others than those of the
     estimate. It is not an independent method: the stains and the estimator
     are the same, so an error common to both, such as a fixed offset between
     two stains, is not seen.
     """
-    height, width = first.shape[:2]
-    side = min((height - min(int(window), height)) // 2,
-               (width - min(int(window), width)) // 2)
-    if side < _PH_REGISTER_MIN_REGION:
-        return float("nan")
-    corners = {}
-    for name, top, left in (("a", 0, 0), ("d", height - side, width - side),
-                            ("b", 0, width - side), ("c", height - side, 0)):
-        part = (slice(top, top + side), slice(left, left + side))
-        found = _ph_pair_estimate(first[part], other[part], side)
-        if found["ncc_after"] >= limit:
-            corners[name] = np.array([found["raw_dy"], found["raw_dx"]], float)
-    centres = [(corners[p] + corners[q]) / 2.0 for p, q in ("ad", "bc")
+    if corners is None:
+        corners = _ph_corner_shifts(first, other, window, limit)
+    centres = [(corners[p][1] + corners[q][1]) / 2.0 for p, q in ("ad", "bc")
                if p in corners and q in corners]
     if not centres:
         return float("nan")
     return float(np.hypot(*(np.mean(centres, axis=0) - np.asarray(estimate, float))))
+
+
+def _ph_field_gradient(corners: Mapping[str, Tuple[np.ndarray, np.ndarray]]
+                       ) -> Optional[np.ndarray]:
+    """The 2x2 gradient of the shift inside one field, from its four corners (item 1219).
+
+    :param corners: :func:`_ph_corner_shifts`.
+    :returns: ``G`` of ``shift = G @ offset + t``, or None unless all four
+        corners give an estimate.
+
+    It is solved from the differences of opposite corners. Whatever moves
+    opposite corners alike cancels: the shift of the field, its drift
+    between exposures, and a change of magnification toward the field edge.
+    """
+    if len(corners) < 4:
+        return None
+    offsets = np.array([corners[q][0] - corners[p][0] for p, q in ("ad", "bc")])
+    shifts = np.array([corners[q][1] - corners[p][1] for p, q in ("ad", "bc")])
+    return np.linalg.solve(offsets, shifts).T
+
+
+def _ph_infield_linear(gradients: Sequence[np.ndarray], positions: np.ndarray, accepted: int,
+                       shape: Tuple[int, int], window: int) -> Dict[str, Any]:
+    """The rotation and scale of one file against the target, measured inside its fields (item 1219).
+
+    :param gradients: :func:`_ph_field_gradient` of every field that has one.
+        The fields are those whose centre estimate passes the NCC rule of its
+        estimator and whose four corners pass the same limit. Agreement with
+        the position model plays no part in the choice.
+    :param positions: ``(n, 2)`` centres of those fields.
+    :param accepted: the fields whose centre estimate passes its rule.
+    :param shape: the field shape.
+    :param window: the centre square side.
+    :returns: ``{"gradient", "fields", "px", "se_px", "spread_px",
+        "residual_px", "applied", "note", "rotation_mrad", "scale"}``.
+        ``gradient`` is the median of each element over the fields, None
+        without any. In pixels at a field corner: ``px`` is the motion it
+        gives, ``se_px`` the standard error of that motion and
+        ``spread_px`` the largest difference between opposite halves of the
+        well. ``residual_px`` is the median distance of a field from the
+        value of the well, at its corner squares.
+
+    It is applied when there are :data:`_PH_REGISTER_LINEAR_MIN_FIELDS` fields
+    and :data:`_PH_REGISTER_LINEAR_MIN_SHARE` of the accepted, ``px`` exceeds
+    :data:`_PH_REGISTER_LINEAR_PX` and :data:`_PH_REGISTER_LINEAR_SIGMAS` times
+    ``se_px``, ``spread_px`` is at most
+    :data:`_PH_REGISTER_LINEAR_MAX_SPREAD` and ``residual_px`` at most
+    :data:`_PH_REGISTER_LINEAR_MAX_RESIDUAL`. Otherwise ``note`` says why not.
+    """
+    from .sp_stats import MAD_SCALE
+    count, nan = len(gradients), float("nan")
+    found: Dict[str, Any] = {"gradient": None, "fields": count, "px": nan, "se_px": nan,
+                             "spread_px": nan, "residual_px": nan, "applied": False,
+                             "rotation_mrad": nan, "scale": nan}
+    needed = max(_PH_REGISTER_LINEAR_MIN_FIELDS,
+                 int(np.ceil(_PH_REGISTER_LINEAR_MIN_SHARE * accepted)))
+    reasons = []
+    if count < needed:
+        reasons.append(f"{count} fields have an estimate in all four corners, {needed} needed")
+    if count:
+        stack = np.asarray(gradients, float)
+        half = 0.5 * float(np.hypot(*shape[:2]))
+        reach = 0.5 * float(np.hypot(*(size - _ph_corner_side(shape, window)
+                                       for size in shape[:2])))
+        gradient = np.median(stack, axis=0)
+        deviation = MAD_SCALE * np.median(np.abs(stack - gradient), axis=0)
+        warp = np.eye(2) - gradient
+        found.update(
+            gradient=gradient, px=float(np.linalg.norm(gradient, 2) * half),
+            se_px=float(np.linalg.norm(np.sqrt(np.pi / 2.0 / count) * deviation) * half),
+            residual_px=float(np.median(np.linalg.norm(stack - gradient, 2, axis=(1, 2))) * reach),
+            rotation_mrad=float(1000.0 * np.arctan2(warp[1, 0] - warp[0, 1],
+                                                    warp[0, 0] + warp[1, 1])),
+            scale=float(np.sqrt(abs(np.linalg.det(warp)))))
+        halves = []
+        for axis in (0, 1):
+            low = positions[:, axis] < np.median(positions[:, axis])
+            if min(low.sum(), (~low).sum()) >= _PH_REGISTER_LINEAR_MIN_FIELDS // 2:
+                halves.append(np.median(stack[low], axis=0) - np.median(stack[~low], axis=0))
+        if len(halves) == 2:
+            found["spread_px"] = float(max(np.linalg.norm(h, 2) for h in halves) * half)
+        if found["px"] <= _PH_REGISTER_LINEAR_PX and not reasons:
+            return dict(found, note="not needed")
+        if found["px"] < _PH_REGISTER_LINEAR_SIGMAS * found["se_px"]:
+            reasons.append(f"it is under {_PH_REGISTER_LINEAR_SIGMAS:g} times its standard "
+                           f"error of {found['se_px']:.2f} px")
+        if not found["spread_px"] <= _PH_REGISTER_LINEAR_MAX_SPREAD:
+            reasons.append(f"halves of the well differ by {found['spread_px']:.2f} px, "
+                           f"limit {_PH_REGISTER_LINEAR_MAX_SPREAD:g} px")
+        if not found["residual_px"] <= _PH_REGISTER_LINEAR_MAX_RESIDUAL:
+            reasons.append(f"the fields differ from it by a median of "
+                           f"{found['residual_px']:.2f} px, "
+                           f"limit {_PH_REGISTER_LINEAR_MAX_RESIDUAL:g} px")
+    found["applied"] = not reasons
+    return dict(found, note="; ".join(reasons) or "applied")
 
 
 def _ph_site_pairs(files: Mapping[str, str], inventory: Mapping[str, Any],
@@ -16403,7 +16565,9 @@ def _ph_site_pairs(files: Mapping[str, str], inventory: Mapping[str, Any],
         whose estimate the record holds), ``rule``, ``accepted``, ``spread``
         (the edge estimator's quadrant spread, NaN for the others),
         ``tried`` (``[(method, ncc_after, accepted)]`` in the order tried),
-        ``offcentre_residual`` (:func:`_ph_offcentre_residual`)
+        ``offcentre_residual`` (:func:`_ph_offcentre_residual`),
+        ``infield`` (:func:`_ph_field_gradient`, None for a file of the
+        target's acquisition and under ``ops_ph_register_linear`` ``'stage'``)
         and ``direct`` (the direct pair's first estimate).
 
     The estimator is chosen per pair: one stain is phase correlation on the
@@ -16542,12 +16706,18 @@ def _ph_site_pairs(files: Mapping[str, str], inventory: Mapping[str, Any],
             if fresh["accepted"]:
                 fresh.update(tried=record["tried"], direct=record["direct"])
                 record = pairs[token] = fresh
-        record["offcentre_residual"] = float("nan")
-        if record["accepted"] and spec["fallback"] == "local_median":
+        record["offcentre_residual"], record["infield"] = float("nan"), None
+        measured = entry["set"] == "cross" and spec["linear"] == "field"
+        if record["accepted"] and (measured or spec["fallback"] == "local_median"):
             first, other = pair(token, record["method"])
-            record["offcentre_residual"] = _ph_offcentre_residual(
-                first, other, spec["window"], (record["raw_dy"], record["raw_dx"]),
-                _ph_register_rule(record["method"], spec)[1])
+            corners = _ph_corner_shifts(first, other, spec["window"],
+                                        _ph_register_rule(record["method"], spec)[1])
+            if spec["fallback"] == "local_median":
+                record["offcentre_residual"] = _ph_offcentre_residual(
+                    first, other, spec["window"], (record["raw_dy"], record["raw_dx"]),
+                    _ph_register_rule(record["method"], spec)[1], corners)
+            if measured:
+                record["infield"] = _ph_field_gradient(corners)
     return {"shape": shape, "pairs": pairs}
 
 
@@ -16618,7 +16788,8 @@ def _ph_local_shifts(sites: Sequence[int], raw: np.ndarray, keep: np.ndarray,
 
 def _ph_register_model(rows, found: Mapping[int, Mapping[str, Any]],
                        shape: Tuple[int, int], neighbours: Optional[int] = None,
-                       weak_ncc: Optional[float] = None) -> Dict[str, Any]:
+                       weak_ncc: Optional[float] = None,
+                       infield_window: Optional[int] = None) -> Dict[str, Any]:
     """One file token's per-well model and the transform each field applies (item 1212).
 
     :param rows: the well's ``ops_phenotype`` rows (field centres).
@@ -16629,7 +16800,12 @@ def _ph_register_model(rows, found: Mapping[int, Mapping[str, Any]],
         ``ops_ph_register_fallback`` ``'local_median'``; None for ``'model'``.
     :param weak_ncc: ``ops_ph_register_weak_ncc``, read with ``neighbours``;
         None keeps no weak estimate.
-    :returns: ``{"fit", "gradient_px", "linear_applied", "matrix"}``; each
+    :param infield_window: the centre square side, to take the linear part
+        from inside the fields (:func:`_ph_infield_linear`): for a file of a
+        second acquisition under ``ops_ph_register_linear`` ``'field'``. None
+        for every other file.
+    :returns: ``{"fit", "gradient_px", "linear_applied", "matrix",
+        "linear_source", "infield"}``; each
         record gains ``dy``, ``dx``, ``fallback``, ``applied`` (``'own'``,
         ``'own_weak'``, ``'local_corrected'``, ``'local_median'``, ``'model'`` or
         ``'excluded'``), ``fit_dy``, ``fit_dx``, ``fit_residual``,
@@ -16659,6 +16835,15 @@ def _ph_register_model(rows, found: Mapping[int, Mapping[str, Any]],
     applied only when they follow the model: RMS residual at most :data:`_PH_SECONDARY_MAX_FIT_RMS` and at most
     :data:`_PH_SECONDARY_MAX_OUTLIER_FRACTION` of them beyond
     :data:`_PH_SECONDARY_OUTLIER_PX`.
+
+    With ``infield_window`` that rule is used only when the fields have no
+    room for corner squares outside the centre square. Otherwise the linear
+    part is the one measured inside the fields, or none when that fails its
+    own limits (``linear_source`` ``'field'``, item 1219).
+    Its fields are pooled whether or not they follow the position model.
+    The fields of a second acquisition need not follow the stage model even
+    when it is rotated: the drift between two files of the first acquisition
+    is part of their shift.
     """
     sites = sorted(found)
     placed = rows.set_index(rows["site"].astype(int)).loc[sites]
@@ -16679,11 +16864,20 @@ def _ph_register_model(rows, found: Mapping[int, Mapping[str, Any]],
                       and summary["fit_rms_px"] <= _PH_SECONDARY_MAX_FIT_RMS
                       and summary["fit_outliers"]
                       <= _PH_SECONDARY_MAX_OUTLIER_FRACTION * summary["accepted"])
+    inside = None
+    if infield_window is not None and _ph_corner_side(shape, infield_window):
+        pooled = [i for i, s in enumerate(sites) if keep[i]
+                  and found[s].get("infield") is not None]
+        inside = _ph_infield_linear([found[sites[i]]["infield"] for i in pooled],
+                                    positions[pooled], int(keep.sum()), shape, infield_window)
+    if inside is not None:
+        linear = inside["applied"]
     local = (np.full_like(raw, np.nan) if neighbours is None
              else _ph_local_shifts(sites, raw, keep, neighbours,
                                    None if fit is None else predicted))
     lent = "local_median" if fit is None else _PH_REGISTER_CORRECTED
-    matrix = np.eye(2) - gradient if linear else np.eye(2)
+    matrix = (np.eye(2) - (gradient if inside is None else inside["gradient"])
+              if linear else np.eye(2))
     for index, site in enumerate(sites):
         record = found[site]
         confirmed = bool(
@@ -16709,16 +16903,22 @@ def _ph_register_model(rows, found: Mapping[int, Mapping[str, Any]],
             record["applied"] = (lent if np.isfinite(local[index]).all()
                                  else _PH_REGISTER_EXCLUDED)
     return {"fit": fit, "gradient_px": gradient_px, "linear_applied": linear,
-            "matrix": matrix}
+            "matrix": matrix, "linear_source": "stage" if inside is None else "field",
+            "infield": inside}
 
 
-def _ph_register_frame(plate: str, well: str, rows_out: Sequence[Mapping[str, Any]]):
-    """:data:`_PH_REGISTER_TABLE` rows in the contract's column order and types."""
+def _ph_register_frame(plate: str, well: str, rows_out: Sequence[Mapping[str, Any]],
+                       infield: bool = False):
+    """:data:`_PH_REGISTER_TABLE` rows in the contract's column order and types.
+
+    :param infield: also the :data:`_PH_REGISTER_LINEAR_COLUMNS`.
+    """
     import pandas as pd
 
-    frame = pd.DataFrame(list(rows_out), columns=[c for c, _t in _PH_REGISTER_COLUMNS])
+    columns = _PH_REGISTER_COLUMNS + (_PH_REGISTER_LINEAR_COLUMNS if infield else ())
+    frame = pd.DataFrame(list(rows_out), columns=[c for c, _t in columns])
     frame["plate"], frame["well"] = str(plate), str(well)
-    for column, kind in _PH_REGISTER_COLUMNS:
+    for column, kind in columns:
         if kind is not object:
             frame[column] = frame[column].astype(kind)
     return frame
@@ -16838,6 +17038,10 @@ def _ph_register_qc(table, spec: Optional[Mapping[str, Any]] = None) -> Dict[str
                 f"rule {r['rule']})" for r in rejected.to_dict("records")))
         tokens[str(token)] = qc
         reasons += [f"{token}: {reason}" for reason in qc["reasons"]]
+    for token, part in own.groupby("token", sort=True):
+        warning = _ph_linear_warning(part)
+        if warning:
+            tokens[str(token)].setdefault("warnings", []).append(warning)
     if spec is not None and spec["fallback"] == "local_median":
         riding = table[table["route"].astype(str).str.startswith("rides:")]
         for token, part in riding.groupby("token", sort=True):
@@ -17070,6 +17274,64 @@ def _ph_same_fallback(stored, spec: Mapping[str, Any]) -> bool:
                                                spec["weak_ncc"])))
 
 
+def _ph_linear_note(model: Mapping[str, Any], kind: str) -> str:
+    """What was decided on the linear part of one file, for ``linear_note`` (item 1219).
+
+    :param model: :func:`_ph_register_model`.
+    :param kind: the kind of the pair, ``cross/...`` for a second acquisition.
+    :returns: ``'applied'``, ``'not needed'``, ``'one acquisition'`` for a file
+        of the target's acquisition, or why it is not applied.
+    """
+    if not str(kind).startswith("cross/"):
+        return "one acquisition"
+    if model["infield"] is not None:
+        return model["infield"]["note"]
+    if model["linear_applied"]:
+        return "applied"
+    if model["gradient_px"] <= _PH_REGISTER_LINEAR_PX:
+        return "not needed"
+    return ("the fields have no room to measure it outside the registration window, and "
+            + ("no position model can be fitted" if model["fit"] is None
+               else "they do not follow the position model"))
+
+
+def _ph_linear_warning(part) -> Optional[str]:
+    """The QC warning for a file whose rotation and scale are not applied (item 1219).
+
+    :param part: the rows of one file token.
+    :returns: the reason and the corner error that is left, or None when
+        the linear part is applied or not needed, or the rows have no
+        :data:`_PH_REGISTER_LINEAR_COLUMNS`.
+    """
+    if "linear_note" not in part.columns or part.empty:
+        return None
+    row = part.iloc[0]
+    note = str(row["linear_note"])
+    if note in ("applied", "not needed", "one acquisition"):
+        return None
+    for column, origin in (("infield_px", "measured in the fields"),
+                           ("gradient_px", "from the position model")):
+        if np.isfinite(float(row[column])):
+            left = f"about {float(row[column]):.2f} px ({origin})"
+            break
+    else:
+        left = "an unknown distance"
+    return (f"rotation and scale not applied: {note}; only the shift is corrected, and the "
+            f"field corners may be off by {left}")
+
+
+def _ph_same_linear(stored, infield: bool) -> bool:
+    """Whether stored registration rows were made under the same ``ops_ph_register_linear`` (item 1219).
+
+    :param stored: the well's :data:`_PH_REGISTER_TABLE` rows.
+    :param infield: whether the well has a second acquisition and the
+        setting is ``'field'``.
+    """
+    made = ("linear_source" in stored.columns
+            and bool(stored["linear_source"].isin(_PH_REGISTER_LINEAR_RULES).all()))
+    return made == infield
+
+
 def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
                        settings: Mapping[str, Any]) -> Dict[str, Any]:
     """Register every phenotype file of every placed field to the field's target file (item 1212).
@@ -17127,6 +17389,12 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
     counts toward ``ops_max_failed_field_share``. No field takes the model
     alone. The site number is the only order the tile names hold;
     it is not shown to be the order of acquisition.
+
+    Rotation and scale of a file of a second acquisition are measured inside
+    its fields under ``ops_ph_register_linear`` ``'field'`` (the default from
+    schema 1181, item 1219), and the rows then also hold
+    :data:`_PH_REGISTER_LINEAR_COLUMNS`. A well with one acquisition has
+    neither.
     """
     from .qt.i18n import tr
 
@@ -17153,6 +17421,9 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
         key = tuple(sorted(files[site]))
         if key not in inventories:
             inventories[key] = _ph_file_inventory(files[site], spec)
+    infield = spec["linear"] == "field" and any(
+        entry["set"] == "cross" for inventory in inventories.values()
+        for entry in inventory["files"].values())
     rules = {_ph_register_rule(m, spec)[0] for m in ("pc", *spec["estimators"])}
     local = spec["fallback"] == "local_median"
     if local:
@@ -17160,6 +17431,7 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
     stored = _well_rows(db, _PH_REGISTER_TABLE, plate, well)
     if (stored is not None and not stored.empty
             and _ph_same_fallback(stored, spec)
+            and _ph_same_linear(stored, infield)
             and set(sites) <= set(int(s) for s in stored["site"])
             and set(stored["rule"].astype(str)) <= rules):
         qc = _ph_register_qc(stored, spec)
@@ -17192,7 +17464,9 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
     for token, by_site in sorted(found.items()):
         model = _ph_register_model(rows, by_site, shape,
                                    spec["neighbours"] if local else None,
-                                   spec["weak_ncc"] if local else None)
+                                   spec["weak_ncc"] if local else None,
+                                   spec["window"] if infield and next(iter(
+                                       by_site.values()))["kind"].startswith("cross/") else None)
         models[token] = model
         for site, record in by_site.items():
             if record["fallback"] and np.isfinite(record["dy"]):
@@ -17217,6 +17491,9 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
                 continue
             model = models[owner]
             matrix = model["matrix"]
+            inside = model["infield"] or {}
+            field = record.get("infield")
+            field = np.full((2, 2), np.nan) if field is None else field
             table_rows.append({
                 "site": site, "token": token, "target_token": record["target_token"],
                 "source": record["source"], "target": record["target"],
@@ -17238,13 +17515,24 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
                 "local_distance": record["local_distance"],
                 "offcentre_residual": record["offcentre_residual"],
                 "neighbours": spec["neighbours"] if local else 0,
-                "weak_ncc": spec["weak_ncc"] if local else np.nan})
-    table = _ph_register_frame(plate, well, table_rows)
+                "weak_ncc": spec["weak_ncc"] if local else np.nan,
+                "linear_source": model["linear_source"],
+                "linear_note": _ph_linear_note(model, record["kind"]),
+                "infield_fields": inside.get("fields", 0),
+                "infield_px": inside.get("px", np.nan),
+                "infield_se_px": inside.get("se_px", np.nan),
+                "infield_spread_px": inside.get("spread_px", np.nan),
+                "infield_residual_px": inside.get("residual_px", np.nan),
+                "infield_g11": field[0, 0], "infield_g12": field[0, 1],
+                "infield_g21": field[1, 0], "infield_g22": field[1, 1]})
+    table = _ph_register_frame(plate, well, table_rows, infield)
     _replace_well_rows(db, _PH_REGISTER_TABLE, table, plate, well,
                        allow_nulled=("dy", "dx", "ncc_applied", "fit_dy", "fit_dx",
                                      "fit_residual", "gradient_px", "local_dy",
                                      "local_dx", "local_distance", "offcentre_residual",
-                                     "weak_ncc"))
+                                     "weak_ncc",
+                                     *(c for c, kind in _PH_REGISTER_LINEAR_COLUMNS
+                                       if infield and kind is np.float64)))
     report: Dict[str, Any] = {
         "registered": len({r["site"] for r in table_rows}),
         "files": {}, "models": {},
@@ -17272,6 +17560,14 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
         model = models[token]
         report["models"][token] = dict(model["fit"] or {}, gradient_px=model["gradient_px"],
                                        linear_applied=model["linear_applied"])
+        if infield:
+            report["models"][token]["linear_source"] = model["linear_source"]
+            if model["infield"]:
+                inside = model["infield"]
+                report["models"][token]["infield"] = {
+                    key: (value.tolist() if isinstance(value, np.ndarray)
+                          else None if isinstance(value, float) and not np.isfinite(value)
+                          else value) for key, value in inside.items()}
     report["ncc_distribution"] = _ph_ncc_distribution(
         [{"kind": r["kind"] + ("/edge" if method == "edge" else ""), "ncc_after": ncc,
           "accepted": ok}

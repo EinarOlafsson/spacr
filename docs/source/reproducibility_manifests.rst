@@ -339,6 +339,14 @@ default after a higher-numbered item takes the next free number:
   phenotype file whose band-passed NCC fails is estimated on edge planes.
   Files stamped before 1175 keep ``['bandpass']``.
 
+- 1181 (item 1219, rotation of a second phenotype acquisition):
+  ``ops_ph_register_linear`` is ``'field'``: the rotation and scale of a
+  second acquisition are measured inside its fields, from the shifts of the
+  four field corners pooled over the well. Files stamped before 1181 keep
+  ``'stage'``: they come from the change of the shift with field position, and
+  are not applied when more than 5 % of the fields lie over 3 px from that
+  model. A plate with one acquisition does not read the setting.
+
 - 1179 (item 1179): a block of an object-based flat-field map that rests on
   too few objects takes the value of the nearest well-supported block
   (``ops_flatfield_min_objects`` and ``illumination_min_objects``, 600). The

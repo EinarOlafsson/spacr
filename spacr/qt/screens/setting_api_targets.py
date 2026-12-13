@@ -1173,6 +1173,7 @@ SETTING_API_TARGETS = {
     'ops_ph_register_estimators': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_ph_register_fallback': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_ph_register_files': ('spacr.ops_settings', 'ops_defaults', True),
+    'ops_ph_register_linear': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_ph_register_max_residual': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_ph_register_max_spread_edge': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_ph_register_min_accepted': ('spacr.ops_settings', 'ops_defaults', True),

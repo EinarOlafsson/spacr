@@ -682,6 +682,8 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_ph_register_min_accepted",
     "ops_ph_register_weak_ncc",
     "ops_ph_register_max_residual",
+    # Rotation and scale of a second acquisition (item 1219, schema 1181).
+    "ops_ph_register_linear",
     # The flat-field maps a run builds itself (item 1216, schema 1177).
     "ops_flatfield_build",
     "ops_flatfield_fields_per_well",

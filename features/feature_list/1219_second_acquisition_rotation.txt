@@ -1,0 +1,92 @@
+================================================================================
+PHENOTYPE REGISTRATION: ROTATION OF A SECOND ACQUISITION (ITEM 1219)
+================================================================================
+
+Lifecycle: built, not landed
+Status:    in work on branch ws-1219-rotation; not pushed.
+Requested: 2026-12-13, follow-up to items 1212, 1212b and 1212c.
+Owner:     WS "spacr work"
+
+ACCEPTANCE LIMITS, FIXED BEFORE ANY RECOVERY WAS RUN
+  The linear part measured inside the fields is applied only when
+  - at least 12 fields, and at least 10 % of the accepted ones, have an estimate in all four
+    corner squares. Each corner has to reach the NCC threshold of the estimator of the field;
+  - the motion at a field corner exceeds 0.5 px (the rule of item 1212) and 3 times its
+    standard error;
+  - the values of opposite halves of the well (top and bottom, left and right) differ by at
+    most 1.0 px at a field corner, so each half lies within about 0.5 px of the pooled value;
+  - the median field lies within 1.0 px of the pooled value at its corner squares.
+  Pooled fields: every field whose centre estimate passes the NCC rule of its estimator and
+  that has all four corners. Agreement with the position model plays no part.
+
+WHAT HAPPENED (Funk plate B well A1, pilot on e1726fdf8c, values from Home)
+  - A594@1 and the AF750 file that rides it got a shift and no rotation on all 1,281 fields.
+    gradient_px was 3.98, so the fit did find a motion of 4 px at the field corners.
+  - The rule of item 1212c dropped it: the linear part was applied only when at most 5 % of the
+    accepted fields lie over 3 px from the model of shift against field position. 15.1 % did.
+  - The target is the DAPI file, so the shift of A594@1 holds the stage rotation and also the
+    DAPI/A594 drift of the first acquisition, which follows the site number and not the
+    position. The real drift of plate A well A1 plus 1.75 mrad reproduces it here: without the
+    drift 0 of 1,259 fields lie over 3 px, with it 272, and the rotation is dropped.
+  - A594 of the first acquisition has gradient_px 0.53 and 10.2 % of its fields over 3 px, so it
+    is just over the 0.5 px rule and is dropped by the same 5 % rule. It is left as it is.
+
+WHAT THE REAL FIELDS SHOW (measured by Home: 540 tiles, 60 fields, wells A1 and B2)
+  - A pure rotation of 1.77 mrad (A1) and 1.78 mrad (B2): no shear, scale change below 0.2 per
+    mille, about 3.7 px at the field corners.
+  - A smaller part is left that no linear transform describes. It grows with the shift of the
+    field and has the form of a radial lens distortion: the two files show an object at places
+    of the sensor that differ by the shift. Its size, fitted on one well, describes the other.
+
+WHAT WAS BUILT
+  - ops_ph_register_linear 'field' (default, schema 1181): for a file of a second acquisition,
+    rotation and scale come from inside the fields. The shifts of the four corner squares, which
+    the off-centre check of item 1212c already estimated, give one gradient per field from the
+    differences of opposite corners; the median over the well is used. The shift of the field,
+    its drift and an edge magnification move opposite corners alike and cancel.
+  - A linear part that fails a limit above is not applied. The QC then holds a warning with the
+    reason and the corner error that is left. linear_note in the table holds the same reason.
+  - Fields with no room for corner squares outside ops_ph_secondary_window use the old rule.
+  - Wells with a second acquisition get 11 more columns in ops_phenotype_registration
+    (linear_source, linear_note, infield_*). Rows without them are measured again.
+  - The shift at the field centre does not change. Plate C takes the same route as plate B.
+  - 'stage' is the rule before, kept by settings stamped before 1181.
+  - The GFP re-image file of plates D, F and 025A is a second acquisition too and takes this route.
+
+RECOVERY (tests/test_ops_second_acquisition_rotation_1219.py, and full-size runs)
+  - 1.75 mrad plus drift, field size 960 px, 25 fields, plate B and plate C layouts: the largest
+    error of AF750 at any field corner falls from 1.40 to 0.33 px.
+  - The same at the real field size (2960 px, window 1024, 16 fields): 1.73 mrad measured,
+    largest corner error 0.27 px (B) and 0.26 px (C).
+  - Real plate E, DAPI against A594 of one acquisition, 29 fields with four corners: 0.48 px of
+    corner motion, a scale of about 0.02 %, under the 0.5 px rule, so none is applied. With
+    +1.75 and -1.75 mrad added to the corner estimates it gives 1.76 and -1.74. The median
+    residual is 0.20 px against the limit of 1.0.
+  - No rotation is made up: real plate A drift, no rotation, corner noise of 0.3 to 3 px and up to
+    5 % wrong peaks: applied in 0 of 280 draws.
+  - The residual limit also refuses a true rotation when the corner estimates scatter by about
+    1 px. Plate E scatters by about 0.1 px per gradient element. The refusal is reported.
+  - Wells with different rotations each get their own. A rotation that changes from -0.25 to
+    3.75 mrad across a well is refused and reported (halves differ by 4.4 px); a change of 0.2 mrad
+    to each side is applied as one value.
+
+MEASURED PLATE B TILES (the numbers fed to the pooling and the transform; no image read)
+  - Sign and centre are right: the rotation comes out as 1.75 mrad (A1) and 1.73 mrad (B2), from
+    30 fields each, and each well uses its own. With the sign reversed the error at the corner
+    tiles would be 5 px.
+  - Error at the 240 corner tiles: median 2.6 px with the shift only, 0.94 px with the rotation,
+    largest 2.42 px. Within 0.5 px: 0 tiles before, 40 after. The target of 0.5 px at every
+    corner tile is NOT met.
+  - The rotation is not what is missing. With the best shift per field 174 of 240 are within
+    0.5 px; an affine fitted to the nine tiles of each field alone gives 169. The rest is the
+    shift at the field centre (0.6 px from the mean of the tiles of a well on average) and the
+    distortion. With the best shift and a distortion fitted on the other well it is 218 of 240.
+  - The shift at the centre and the distortion are not part of this item.
+
+PLATES WITH ONE ACQUISITION
+  - The code path is the one before. Rows, column types, report and ops_phenotype equal nightly
+    45a81f087e on the plate A layout, with and without rejected fields, and on the estimates of
+    the real plate A pilot. The recorded settings gain the new key and the schema number.
+
+NOT TESTED
+  - The corner estimator on real plate B or C images. They are not on this machine. Home runs it.
