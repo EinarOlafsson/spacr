@@ -100,7 +100,10 @@ Run the same contract from a shell
 ``spacr-run`` validates setting names and values before importing PyTorch,
 Cellpose and the other pipeline dependencies. It exits with 0 on success, 1
 when the module raises and 2 for bad arguments, unreadable settings or failed
-preflight checks.
+preflight checks. ``ops`` exits with 3 when ``ops_flatfield_final_map`` is
+``'all_masks'`` and the run segmented its wells but other wells of the plate
+are not segmented yet. Nothing failed: the last message names those wells and
+the command that continues.
 
 .. code-block:: bash
 

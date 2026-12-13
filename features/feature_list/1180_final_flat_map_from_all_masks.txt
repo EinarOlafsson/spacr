@@ -1,0 +1,81 @@
+================================================================================
+1180: FINAL FLAT-FIELD MAPS FROM ONE SEGMENTATION OF THE PLATE
+================================================================================
+
+Lifecycle: new
+Status:    built on branch ws-subset-maps. Opt-in, the default is unchanged.
+           Lands only if the test on the real chain passes (the raw-mask map of
+           136 fields per well from Home). Schema row 1182. The number is also
+           used by 1180_vsz_reservation.txt.
+Requested: 2026-12-13 by the coordinator.
+Owner:     WS "spacr work"
+
+--------------------------------------------------------------------------------
+WHY
+--------------------------------------------------------------------------------
+  - ops_flatfield_fields_per_well 'all' (item 1216) segments the whole plate
+    twice, about 5 days more on 8 plates.
+  - Plate A, maps fitted on existing tables (evidence/rawseg,
+    RESULT_min500_N34_vs_all.txt and RESULT_min500_N136_vs_all.txt): maps of 34
+    or 136 fields per well give nearly the same masks as maps of all fields. N34
+    changed the cell count by 0.012 %, with a Dice of 0.997.
+
+--------------------------------------------------------------------------------
+THE ROUTE
+--------------------------------------------------------------------------------
+  ops_flatfield_fields_per_well N and ops_flatfield_final_map 'all_masks':
+    1. N fields per well, drawn with ops_flatfield_seed, are registered and
+       segmented uncorrected into <dst_root>/flatfield/build.
+    2. Their objects give the segmentation maps, <dst_root>/flatfield/segmentation.
+    3. Every well is segmented once with those maps.
+    4. The masks of step 3 give the final maps, <dst_root>/flatfield.
+    5. Intensities are measured with the final maps.
+  - The final fit uses the placed fields, since only those are segmented in
+    step 3. The record says so (fields_rule).
+  - The final set stays pending until step 4, so nothing can be measured with
+    the segmentation maps. ph_segment reads only the segmentation set and stops
+    if it is missing; it never falls back to raw pixels on this route.
+  - One call does it all for the wells it names: phases up to ph_segment, the
+    final fit, then the other phases. ops_ph_pipeline has no effect on the call
+    that fits the final maps.
+
+--------------------------------------------------------------------------------
+WELLS
+--------------------------------------------------------------------------------
+  - A well is finished when every placed field has a mask or is recorded as
+    unreadable and the well passed ops_max_failed_field_share
+    (flatfield/wells/<well>.json). A run of some sites does not count.
+  - A run waits for a well that a live run holds (flatfield/wells/<well>.lock).
+    For a well nobody runs it does not wait: it ends with status
+    segmented_waiting_for_wells, exit code 3 of spacr-run, and "not run" in the
+    job queue. The message names the wells and the command that continues.
+  - ops_flatfield_skip_wells leaves named wells out of the fits. flat_info.json
+    lists them with the reason. They are corrected with the same final maps, and
+    their report has well_in_fit false, as for a well added later.
+  - A maps folder started with one value of ops_flatfield_final_map refuses the
+    other.
+  - Wells are archived only after they are measured.
+
+--------------------------------------------------------------------------------
+RECORD
+--------------------------------------------------------------------------------
+  - flat_info.json, built_from: fields by well, wells left out, and
+    segmentation_map (md5, drawn fields, seed).
+  - ops_report.json, flatfield_maps: both sets with md5, set_md5, well_in_fit.
+  - flatfield_map in the cell tables: final:<set_md5>.
+
+--------------------------------------------------------------------------------
+ALSO CHANGED
+--------------------------------------------------------------------------------
+  - A map a run builds itself with ops_flatfield_min_objects above 0 no longer
+    stops on an empty corner. Only blocks that keep their own value need enough
+    objects, and at most 5 % of the field may be replaced (0.63 to 0.81 % on
+    plate A). With 0 the old check stays.
+
+--------------------------------------------------------------------------------
+CHECKED
+--------------------------------------------------------------------------------
+  - tests/test_final_flat_map_from_all_masks_1180.py.
+  - Default route and a numbered sample against nightly 45a81f087e on the
+    synthetic plate: every map, mask and table is byte-identical.
+  - Not checked: the route on real images.

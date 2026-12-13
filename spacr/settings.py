@@ -2698,7 +2698,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1181
+SETTINGS_SCHEMA_VERSION = 1182
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155, 1178})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2822,6 +2822,7 @@ DEFAULT_CHANGES = {
            'ops_flatfield_map_grid': 'block_centre'},
     1179: {'ops_flatfield_min_objects': 0, 'illumination_min_objects': 0},
     1181: {'ops_ph_register_linear': 'stage'},
+    1182: {'ops_flatfield_final_map': 'sample'},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3600,6 +3601,12 @@ def _fold_older_defaults(settings, version, known=None):
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
 
+    Version 1182 is item 1180: ``ops_flatfield_final_map`` ``'all_masks'``
+    fits the maps that correct the intensities on the masks of the whole
+    plate, segmented once with the maps of a sample of fields
+    (:func:`spacr.ops_engine._ph_final_from_all`). The default ``'sample'``
+    is what every earlier run did, so no result changes.
+
     Version 1181 is item 1219: the rotation and scale of a second phenotype
     acquisition are measured inside its fields (``ops_ph_register_linear``
     ``'field'``). Before, they were taken from the change of the shift with
@@ -3607,8 +3614,7 @@ def _fold_older_defaults(settings, version, known=None):
     from that model. On plate B the drift between two files of the first
     acquisition is part of those shifts, so the rotation was dropped on every
     field. Files stamped before keep ``'stage'``. A plate with one
-    acquisition does not read the setting. Version 1180 belongs to another
-    item.
+    acquisition does not read the setting. Version 1180 is not used.
 
     Version 1179 is item 1179: a block of an object-based flat-field map that
     rests on too few objects (``ops_flatfield_min_objects`` and
@@ -10303,6 +10309,9 @@ ALPHA_KINDS = ('settings', 'choices', 'widgets', 'apps', 'models',
 
 
 ALPHA_FEATURES = {
+    1180: {
+        'settings': ('ops_flatfield_final_map', 'ops_flatfield_skip_wells'),
+    },
     1216: {
         'settings': ('ops_flatfield_build', 'ops_flatfield_fields_per_well'),
     },

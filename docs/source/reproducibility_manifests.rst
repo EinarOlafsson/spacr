@@ -346,6 +346,15 @@ default after a higher-numbered item takes the next free number:
   ``'stage'``: they come from the change of the shift with field position, and
   are not applied when more than 5 % of the fields lie over 3 px from that
   model. A plate with one acquisition does not read the setting.
+- 1182 (item 1180): ``ops_flatfield_final_map`` ``'all_masks'`` fits the maps
+  that correct the intensities on the masks of the whole plate. The plate is
+  segmented once, with the maps of a sample of fields. ``flat_info.json``
+  records both sets: ``built_from`` has the wells and fields of the final
+  fit, the wells left out with their reason, and ``segmentation_map`` with
+  the drawn fields, the seed and the md5 of the maps ``ph_segment`` used. The
+  ``flatfield_map`` column of the cell tables names the maps the intensities
+  were corrected with. The default ``'sample'`` is what files stamped before
+  1182 do.
 
 - 1179 (item 1179): a block of an object-based flat-field map that rests on
   too few objects takes the value of the nearest well-supported block

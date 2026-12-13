@@ -160,6 +160,8 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_flatfield_maps": None,
     "ops_flatfield_build": "auto",
     "ops_flatfield_fields_per_well": "all",
+    "ops_flatfield_final_map": "sample",
+    "ops_flatfield_skip_wells": None,
     "ops_flatfield_fields": 204,
     "ops_flatfield_channel_fit": None,
     "ops_flatfield_nuclear_stains": ['A594'],
@@ -929,6 +931,8 @@ OPS_TYPES: Dict[str, object] = {
     "ops_flatfield_maps": (str, type(None)),
     "ops_flatfield_build": str,
     "ops_flatfield_fields_per_well": (int, str),
+    "ops_flatfield_final_map": str,
+    "ops_flatfield_skip_wells": (list, str, type(None)),
     "ops_flatfield_fields": int,
     "ops_flatfield_channel_fit": (dict, str, type(None)),
     "ops_flatfield_nuclear_stains": (list, str, type(None)),
@@ -1792,6 +1796,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Flat-field correction": [
         "ops_flatfield", "ops_flatfield_maps", "ops_flatfield_build",
         "ops_flatfield_fields", "ops_flatfield_fields_per_well",
+        "ops_flatfield_final_map", "ops_flatfield_skip_wells",
         "ops_flatfield_channel_fit", "ops_flatfield_nuclear_stains",
         "ops_flatfield_object_fields",
         "ops_flatfield_field_list", "ops_flatfield_nuclear_channel",
@@ -3107,6 +3112,21 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "A number is faster and its maps are noisier: on PERISCOPE CP257A "
         "34 of 81 fields per well differed from all by 1 to 3 percent "
         "(median), in places by 9 to 24. Default 'all'. Alpha.",
+    "ops_flatfield_final_map":
+        "(str) - What the maps that correct the intensities are fitted on "
+        "when a run builds its own. 'sample': the fields of "
+        "ops_flatfield_fields_per_well; one set of maps corrects "
+        "segmentation and intensities. 'all_masks': with a number there, "
+        "the maps of that sample only correct segmentation, every well is "
+        "segmented once, and the final maps are fitted on all placed, "
+        "segmented fields. A run then ends after segmentation until every "
+        "well of the plate is segmented. Default 'sample'. Alpha.",
+    "ops_flatfield_skip_wells":
+        "(list, str or None) - Wells left out of the fit of the flat-field "
+        "maps a run builds itself, such as a well that failed, as a list or "
+        "'B2, C1'. The maps record names them. A skipped well is still "
+        "corrected with the maps of the other wells. Maps already fitted do "
+        "not change. Default None. Alpha.",
     "ops_flatfield_fields":
         "(int) - How many random fields (seed 0) the ph_flatfield phase "
         "builds the maps from. Fewer fields leave cells in the median; 204 "

@@ -592,6 +592,10 @@ def test_an_empty_corner_builds_and_an_empty_centre_is_refused(small, tmp_path, 
         with pytest.raises(ValueError, match="cannot be built from .* 0.0 objects within reach"):
             _run(run, small, ["A1"], phases=("ph_segment",), **settings)
         return
+    # The hole is over 5 % of this small field; that limit has its own test (item 1180).
+    with pytest.raises(ValueError, match="of the field has too few objects"):
+        _run(tmp_path / "limit", small, ["A1"], phases=("ph_segment",), **settings)
+    monkeypatch.setattr(ops_engine, "_PH_OWN_MAP_REPLACED_PCT", 50.0)
     _run(run, small, ["A1"], phases=("ph_segment",), **settings)
     maps, info = _maps(run / "flatfield")
     for channel in CHANNELS:

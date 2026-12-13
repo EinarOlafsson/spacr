@@ -98,6 +98,7 @@ from .cancellation import (
 from .cli import (
     EXIT_OK,
     EXIT_USAGE,
+    EXIT_WAITING,
     INTERACTIVE_ONLY,
     SettingsError,
     _in_its_own_era,
@@ -1697,6 +1698,11 @@ def _run_job_body(job: Job, queue: Queue, *, index: int, total: int,
                 'report. Resolve those failures and rerun the affected items '
                 'before using the artifacts as a complete result.'), job.id, job.error)
         LOG.info('batch: %s finished in %s', job.id, fmt_duration(job.duration_s))
+    elif code == EXIT_WAITING and not interrupted:
+        job.status = STATUS_NOT_RUN
+        job.error = ('segmented, waiting for other wells of the plate before it measures; '
+                     f'nothing failed. Run it again once they are segmented (log {log_path})')
+        LOG.info('batch: %s is %s', job.id, job.error)
     else:
         kind, message = classify_failure(code, log_path)
         if interrupted:

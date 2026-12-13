@@ -31,6 +31,10 @@ the failure):
   0  the module ran to completion, or the dry run / validation found no errors
   1  the module raised
   2  bad arguments, unreadable settings, or pre-flight found errors
+  3  ops only: segmented, waiting for other wells of the plate; nothing failed
+
+Code 3 comes with ``ops_flatfield_final_map`` ``'all_masks'``. The last message
+of the run names the wells and the command that continues.
 
 A pipeline that raises ``SystemExit`` itself is the exception: its integer
 code is passed through unchanged, so any value can reach the shell.
@@ -60,6 +64,7 @@ __all__ = [
     "EXIT_OK",
     "EXIT_RUNTIME",
     "EXIT_USAGE",
+    "EXIT_WAITING",
     "Module",
     "MODULES",
     "ALIASES",
@@ -78,6 +83,9 @@ __all__ = [
 EXIT_OK = 0
 EXIT_RUNTIME = 1
 EXIT_USAGE = 2
+#: ``ops`` segmented its wells and waits for the other wells of the plate
+#: before it can fit the final flat-field maps (item 1180). Nothing failed.
+EXIT_WAITING = 3
 
 LOG = logging.getLogger("spacr.cli")
 
@@ -2407,7 +2415,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 from .figures.style import pipeline_figures
 
                 with pipeline_figures():
-                    _call_entry(module, func, settings)
+                    result = _call_entry(module, func, settings)
     except SettingsError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
@@ -2427,6 +2435,11 @@ def cmd_run(args: argparse.Namespace) -> int:
         return EXIT_RUNTIME
 
     log.info("%s finished in %.1fs", module.key, time.time() - started)
+    if module.key == "ops" and isinstance(result, Mapping) and result.get("status"):
+        from .ops_engine import WAITING_FOR_WELLS
+
+        if result["status"] == WAITING_FOR_WELLS:
+            return EXIT_WAITING
     return EXIT_OK
 
 
@@ -2559,7 +2572,8 @@ def build_parser() -> argparse.ArgumentParser:
         description="Run a spaCR module from a settings file, with no GUI and "
                     "no display.",
         epilog="Archive export (alpha): spacr-run archive-package --help\n"
-               "Exit codes: 0 success, 1 the module raised, 2 bad arguments or settings.",
+               "Exit codes: 0 success, 1 the module raised, 2 bad arguments or settings, "
+               "3 ops segmented its wells and waits for other wells.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(

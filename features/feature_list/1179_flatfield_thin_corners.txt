@@ -93,6 +93,8 @@ NOT DONE
   - The real maps have not been rebuilt with the limit 600.
   - The refusal of a map whose least_support is below 6 is unchanged: a run
     stops on a fully empty corner instead of using the replaced values.
+    Changed by 1180_final_flat_map_from_all_masks.txt: with the limit on, an
+    empty corner no longer stops the run.
   - Within the sparse limit the nearest value is used, so a steep fall-off
     inside a wide empty corner is flattened.
 

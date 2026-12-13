@@ -687,6 +687,9 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # The flat-field maps a run builds itself (item 1216, schema 1177).
     "ops_flatfield_build",
     "ops_flatfield_fields_per_well",
+    # Final maps from all masks of the plate (item 1180, schema 1182).
+    "ops_flatfield_final_map",
+    "ops_flatfield_skip_wells",
     # The in-field warp of the phenotype files (item 1212, schema 1166).
     "ops_ph_secondary_warp",
     "ops_ph_secondary_warp_order",

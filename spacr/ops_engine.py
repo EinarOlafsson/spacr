@@ -1170,6 +1170,35 @@ def _run_with_raw_exclusions():
             os.environ[_RAW_EXCLUDED_ENV] = before
 
 
+#: The wells a run segments for a final flat-field map of all masks, by the
+#: path of their lock: the open lock files (:func:`_ph_hold_wells`).
+_HELD_WELLS: "contextvars.ContextVar[Optional[Dict[str, Any]]]" = contextvars.ContextVar(
+    "ops_held_wells", default=None)
+
+#: True inside the parts of a run that :func:`_ph_staged_run` split.
+_FLAT_STAGED: "contextvars.ContextVar[bool]" = contextvars.ContextVar(
+    "ops_flat_staged", default=False)
+
+
+@contextlib.contextmanager
+def _run_with_held_wells():
+    """Release the well locks of a run however it ends (item 1180).
+
+    Decorates :func:`run_ops`; a run started inside another shares its locks.
+    """
+    if _HELD_WELLS.get() is not None:
+        yield
+        return
+    held: Dict[str, Any] = {}
+    token = _HELD_WELLS.set(held)
+    try:
+        yield
+    finally:
+        _HELD_WELLS.reset(token)
+        for path in list(held):
+            held.pop(path).close()
+
+
 def _guarded_field_read(read, *, path: str, phase: Optional[str] = None,
                         field: Any = None, retries: int = 1
                         ) -> Tuple[Any, Optional[Dict[str, Any]]]:
@@ -9842,6 +9871,14 @@ _PH_OWN_MAP_GRID = {"ops_flatfield_map_grid": "lookup",
 _PH_OWN_MAP_SUPPORT = {"local_quadratic_log": 6, "local_linear": 3}
 
 
+#: The largest share of the field, in percent, that may take the value of
+#: another block in a map a run builds itself
+#: (:func:`spacr.ops_flatfield.replace_thin_blocks`, item 1180). On a Funk plate
+#: 0.63 to 0.81 % is replaced with 34 fields per well, 136 or all of them, all of
+#: it in the corners; 5 % is six times that.
+_PH_OWN_MAP_REPLACED_PCT = 5.0
+
+
 def _ph_builds_own_maps(settings: Mapping[str, Any]) -> bool:
     """Whether the run builds its own flat-field maps (item 1216).
 
@@ -9883,6 +9920,264 @@ def _ph_own_maps_wanted(settings: Mapping[str, Any], phases: Sequence[str],
                     and bool(ops_setting(settings, "ops_ph_segment_flatfield")))
                 or ("ph_measure" in phases and mode == "exact")
                 or ("ph_masks" in phases and mode == "analytic"))
+
+
+#: The values ``ops_flatfield_final_map`` may take (item 1180).
+_PH_FINAL_MAPS = ("sample", "all_masks")
+
+#: The folder of the segmentation maps inside the maps folder (item 1180).
+_PH_SEGMENTATION_SET = "segmentation"
+
+#: The ``status`` of a run that segmented its wells and stopped because the
+#: final flat-field map still needs other wells (item 1180). It is a normal
+#: end: ``spacr-run`` exits with :data:`spacr.cli.EXIT_WAITING`.
+WAITING_FOR_WELLS = "segmented_waiting_for_wells"
+
+
+def _ph_final_from_all(settings: Mapping[str, Any]) -> bool:
+    """Whether the run fits a final flat-field map on the masks of the whole plate (item 1180).
+
+    THE ROUTE. ``ops_flatfield_fields_per_well`` N and
+    ``ops_flatfield_final_map`` ``'all_masks'``: N fields of every well are
+    segmented uncorrected and give the SEGMENTATION maps; every well is
+    segmented once with those; the masks of all wells give the FINAL maps,
+    which every intensity is measured with. The whole plate is segmented
+    once, where ``ops_flatfield_fields_per_well`` ``'all'`` segments it twice.
+
+    TWO MAP SETS, TWO FOLDERS. ``<dst_root>/flatfield`` is the final set, the
+    only one a measurement can read; it stays pending until the final fit, so
+    nothing is measured with the segmentation maps.
+    ``<dst_root>/flatfield/segmentation`` is read by ``ph_segment`` only
+    (:func:`_ph_segment_flat`).
+
+    :param settings: the OPS settings.
+    :returns: False when the maps come from a named folder or from the named
+        phases, where the setting has no effect.
+    :raises ValueError: for another value, or for settings the route cannot
+        run with.
+    """
+    from .qt.i18n import tr
+
+    value = str(ops_setting(settings, "ops_flatfield_final_map") or "sample").strip().lower()
+    if value not in _PH_FINAL_MAPS:
+        raise ValueError(tr("ops_flatfield_final_map must be one of {modes}; got {value}",
+                            modes=list(_PH_FINAL_MAPS), value=value))
+    if value == "sample" or not _ph_builds_own_maps(settings):
+        return False
+    if (str(ops_setting(settings, "ops_flatfield_fields_per_well")).strip().lower() == "all"
+            or settings.get("ops_flatfield_object_fields") not in (None, "", "all")):
+        raise ValueError(tr(
+            "ops_flatfield_final_map 'all_masks' needs a number in ops_flatfield_fields_per_well, "
+            "the fields of each well the segmentation maps are fitted on, and "
+            "ops_flatfield_object_fields at 'all'"))
+    if not bool(ops_setting(settings, "ops_ph_segment_flatfield")):
+        raise ValueError(tr(
+            "ops_flatfield_final_map 'all_masks' segments the plate with maps of a sample of "
+            "fields, so it needs ops_ph_segment_flatfield on"))
+    return True
+
+
+def _ph_skip_wells(settings: Mapping[str, Any], phenotype_index) -> List[str]:
+    """The wells ``ops_flatfield_skip_wells`` leaves out of the flat-field fits (item 1180).
+
+    :param settings: the setting is None, a list of wells or ``"B2, C1"``.
+    :param phenotype_index: the phenotype tiles of the plate.
+    :raises ValueError: for a well without phenotype tiles, or when no well
+        would be left.
+    """
+    from .qt.i18n import tr
+
+    value = settings.get("ops_flatfield_skip_wells") or ()
+    if isinstance(value, str):
+        value = value.replace(";", ",").split(",")
+    skipped = sorted({str(w).strip().upper() for w in value if str(w).strip()})
+    unknown = [w for w in skipped if w not in phenotype_index]
+    if unknown:
+        raise ValueError(tr("ops_flatfield_skip_wells names wells without phenotype tiles: {wells}",
+                            wells=unknown))
+    if skipped and not set(phenotype_index) - set(skipped):
+        raise ValueError(tr("ops_flatfield_skip_wells leaves no well to fit the flat-field maps on"))
+    return skipped
+
+
+def _ph_flat_route(folder: str) -> Optional[str]:
+    """The ``ops_flatfield_final_map`` a maps folder was started with, or None without maps (item 1180)."""
+    path = os.path.join(folder, "flat_info.json")
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as handle:
+        return str(json.load(handle).get("final_map") or "sample")
+
+
+def _ph_check_flat_route(folder: str, settings: Mapping[str, Any]) -> None:
+    """Refuse a maps folder that was started with the other ``ops_flatfield_final_map`` (item 1180)."""
+    from .qt.i18n import tr
+
+    found = _ph_flat_route(folder)
+    wanted = "all_masks" if _ph_final_from_all(settings) else "sample"
+    if found is not None and found != wanted:
+        raise ValueError(tr(
+            "the flat-field maps in {folder} were started with ops_flatfield_final_map '{found}', "
+            "and this run asks for '{wanted}'. Set ops_flatfield_final_map to '{found}', or use a "
+            "new dst_root", folder=folder, found=found, wanted=wanted))
+
+
+def _ph_segmentation_set(folder: str) -> str:
+    """The folder of the segmentation maps, started from the pending final set (item 1180).
+
+    The pixel maps and camera offsets are the same in both sets, so they are
+    copied, not measured again. The copy is renamed in one step: a run that
+    is stopped leaves either no segmentation set or a whole one.
+
+    :raises ValueError: when the final maps are complete and the set is gone.
+    """
+    import shutil
+
+    from .qt.i18n import tr
+
+    target = os.path.join(folder, _PH_SEGMENTATION_SET)
+    if os.path.isfile(os.path.join(target, "flat_info.json")):
+        return target
+    if os.path.isfile(os.path.join(folder, "flat_info.json")):
+        with open(os.path.join(folder, "flat_info.json"), encoding="utf-8") as handle:
+            if (json.load(handle).get("built_from") or {}).get("purpose") == "final":
+                raise ValueError(tr(
+                    "{folder} is missing: the plate was segmented with the flat-field maps in it, "
+                    "and the final maps must not take their place. Restore the folder, or use a "
+                    "new dst_root", folder=target))
+    partial = target + ".partial"
+    if os.path.isdir(partial):
+        shutil.rmtree(partial)
+    shutil.copytree(folder, partial, ignore=lambda at, names: (
+        {"build", "wells", _PH_SEGMENTATION_SET, os.path.basename(partial)} & set(names)
+        if os.path.abspath(at) == os.path.abspath(folder) else set()))
+    os.rename(partial, target)
+    return target
+
+
+def _ph_well_file(folder: str, well: str, suffix: str) -> str:
+    """``<maps folder>/wells/<well>.<suffix>``: its ``lock`` or its ``json`` record (item 1180)."""
+    return os.path.join(folder, "wells", f"{well}.{suffix}")
+
+
+def _ph_hold_wells(folder: str, wells: Sequence[str], plate: str) -> None:
+    """Hold the lock of every well this run segments, until its masks are recorded (item 1180).
+
+    A run that needs the final map waits for the wells that are held, and
+    only for those. The locks are taken in sorted order, so two runs with
+    common wells never wait for each other. The system releases them when the
+    process ends, however it ends.
+    """
+    import fcntl
+
+    from .qt.i18n import tr
+
+    held = _HELD_WELLS.get()
+    if held is None:
+        return
+    for well in sorted(set(wells)):
+        path = _ph_well_file(folder, well, "lock")
+        if path in held:
+            continue
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        handle = open(path, "a", encoding="utf-8")
+        try:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                _say(tr("{plate}: another run is segmenting well {well}; this run waits for it",
+                        plate=plate, well=well))
+                fcntl.flock(handle, fcntl.LOCK_EX)
+        except BaseException:
+            handle.close()
+            raise
+        held[path] = handle
+
+
+def _ph_release_wells(folder: str, wells: Sequence[str]) -> None:
+    """Release the locks :func:`_ph_hold_wells` took for ``wells`` (item 1180)."""
+    held = _HELD_WELLS.get() or {}
+    for well in wells:
+        handle = held.pop(_ph_well_file(folder, well, "lock"), None)
+        if handle is not None:
+            handle.close()
+
+
+def _ph_well_held(folder: str, well: str) -> bool:
+    """Whether a live run holds the lock of a well (item 1180)."""
+    import fcntl
+
+    path = _ph_well_file(folder, well, "lock")
+    if not os.path.isfile(path):
+        return False
+    with open(path, "a", encoding="utf-8") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
+def _ph_well_masks(db: str, plate: str, well: str, phenotype_files,
+                   settings: Mapping[str, Any], destination: str
+                   ) -> Tuple[List[int], List[int], Dict[int, str]]:
+    """The placed fields of a well with a mask, those without, and those recorded as unreadable (item 1180).
+
+    A field the registration rejected is in none of the three.
+    """
+    rows = _well_rows(db, "ops_phenotype", plate, well)
+    if rows is None or rows.empty:
+        return [], [], {}
+    files = phenotype_files.get(min(phenotype_files), {}) if phenotype_files else {}
+    rejected = (_ph_excluded_sites(_ph_registration_rows(db, plate, well))
+                if _ph_registration_wanted(settings) else {})
+    placed = sorted({int(s) for s in rows["site"]} & {int(s) for s in files} - set(rejected))
+    masks = _ph_mask_paths(destination, plate, well, settings)
+    made = [s for s in placed if s in masks]
+    lost = {s: why for s, why in _ph_missing_fields(destination, well).items()
+            if s in placed and s not in masks}
+    return made, [s for s in placed if s not in masks and s not in lost], lost
+
+
+def _ph_record_segmented(db: str, plate: str, well: str, phenotype_files,
+                         settings: Mapping[str, Any], destination: str, folder: str) -> bool:
+    """Record that a well is segmented, for the final flat-field map, and release it (item 1180).
+
+    Written after the well passed ``ops_max_failed_field_share``. A run
+    limited to some fields (``ops_ph_sites``, ``ops_sites``) records nothing,
+    and neither does a well with a placed field that has no mask.
+    """
+    limited = (_ph_sites(settings.get("ops_ph_sites")) is not None
+               or _ops_sites(settings) is not None)
+    made, without, lost = _ph_well_masks(db, plate, well, phenotype_files, settings, destination)
+    done = bool(made) and not without and not limited
+    if done:
+        _atomic_json(_ph_well_file(folder, well, "json"), {
+            "plate": plate, "well": well, "fields": made,
+            "unreadable": {str(s): why for s, why in lost.items()},
+            "segmentation_md5": _ph_segment_flat(settings, destination,
+                                                 _ph_channels(settings))["md5"],
+            "commit": code_stamp(), "time": time.strftime("%Y-%m-%dT%H:%M:%S%z")},
+            indent=1, sort_keys=False)
+    _ph_release_wells(folder, [well])
+    return done
+
+
+def _ph_unfinished_well(db: str, plate: str, well: str, phenotype_files,
+                        settings: Mapping[str, Any], destination: str, folder: str
+                        ) -> Optional[str]:
+    """Why the final flat-field map cannot use a well yet, or None when it can (item 1180)."""
+    from .qt.i18n import tr
+
+    made, without, _lost = _ph_well_masks(db, plate, well, phenotype_files, settings, destination)
+    if not made and not without:
+        return tr("no field of it is placed and segmented")
+    if without:
+        return tr("{count} of its {placed} placed fields have no mask",
+                  count=len(without), placed=len(without) + len(made))
+    if not os.path.isfile(_ph_well_file(folder, well, "json")):
+        return tr("its segmentation did not run to the end")
+    return None
 
 
 def _ph_channel_origins(files: Mapping[str, str], settings: Mapping[str, Any]
@@ -10279,18 +10574,29 @@ def _ph_build_own_maps(plate: str, wells: Sequence[str], phenotype_index,
     known = {str(w) for w in wells} | {str(w) for w in _placed_wells(db, plate) or []}
     without = sorted(known - set(phenotype_index))
     out: Dict[str, Any] = {}
+    route = _ph_final_from_all(settings)
+    skipped = _ph_skip_wells(settings, phenotype_index)
     with _report_lock(folder + ".lock", waiting=tr(
             "{plate}: another run is building the flat-field maps in {folder}; this run waits for "
             "it and then uses them", plate=plate, folder=folder)):
+        _ph_check_flat_route(folder, settings)
         others = sorted(set(phenotype_index) - {str(w) for w in wells})
         if others and _ph_maps_incomplete(folder):
             declared = set(_raw_excluded())
             _publish_raw_exclusions({path: record for path, record in _raw_exclusions(
                 phenotype_index, others, "phenotype_source").items() if path not in declared})
-        out["ph_flatfield"] = _ph_flatfield(plate, sorted(phenotype_index), phenotype_index,
-                                            settings, destination, db)
-        if out["ph_flatfield"].get("pending"):
+        started = os.path.isfile(os.path.join(folder, "flat_info.json"))
+        out["ph_flatfield"] = _ph_flatfield(
+            plate, sorted(set(phenotype_index) - set(() if started else skipped)), phenotype_index,
+            settings, destination, db)
+        fit_folder = _ph_segmentation_set(folder) if route else folder
+        fitted = "ph_flatfield_segmentation" if route else "ph_flatfield_objects"
+        if route and not _ph_maps_incomplete(fit_folder):
+            out[fitted] = _ph_flatfield_objects(plate, (), phenotype_index, settings, destination,
+                                                folder=fit_folder)
+        elif out["ph_flatfield"].get("pending"):
             pool, origins = _ph_plate_pool(phenotype_index, _ph_channels(settings), settings)
+            pool = [field for field in pool if field[0] not in skipped]
             if origins["fields_of_other_acquisitions"]:
                 _say(tr("{plate}: {count} fields take a channel from another acquisition than "
                         "the rest of the plate and are not used for the flat-field maps; "
@@ -10300,12 +10606,22 @@ def _ph_build_own_maps(plate: str, wells: Sequence[str], phenotype_index,
             by_well: Dict[str, List[int]] = {}
             for well, site in fields:
                 by_well.setdefault(well, []).append(int(site))
-            unused = sorted(set(phenotype_index) - set(by_well))
+            unused = sorted(set(phenotype_index) - set(by_well) - set(skipped))
             if without or unused:
                 _say(tr("{plate}: the flat-field maps are fitted without wells {wells}, which "
                         "have no phenotype field to use; flat_info.json records it",
                         plate=plate, wells=sorted(without + unused)))
+            if skipped:
+                _say(tr("{plate}: ops_flatfield_skip_wells leaves wells {wells} out of the "
+                        "flat-field maps", plate=plate, wells=skipped))
             _say(tr("{plate}: no flat-field maps yet. This run first registers and segments "
+                    "{fields} of the {available} fields of {wells} wells without correction and "
+                    "builds the segmentation maps from their objects. Every well is then "
+                    "segmented once with those maps, and the final maps, which the intensities "
+                    "are measured with, are fitted on the masks of all wells",
+                    plate=plate, fields=len(fields), available=len(pool), wells=len(by_well))
+                 if route else
+                 tr("{plate}: no flat-field maps yet. This run first registers and segments "
                     "{fields} of the {available} fields of {wells} wells without correction and "
                     "builds the maps from their objects; the fields of its own wells are then "
                     "segmented a second time, corrected. Later runs on {folder} use these maps",
@@ -10317,6 +10633,8 @@ def _ph_build_own_maps(plate: str, wells: Sequence[str], phenotype_index,
                    "ops_ph_sites": None, "ops_retry_missing": False, "ops_ph_pipeline": False,
                    "ops_ph_stage_dir": None, "ops_ph_pathogen_channel": None,
                    "ops_ph_organelle_channel": None, "ops_store_raw_masks": False}
+            for name in ("ops_flatfield_final_map", "ops_flatfield_skip_wells"):
+                raw.pop(name, None)
             excluded = _ph_excluded_fields(db, plate)
             used_fields: List[Tuple[str, int]] = []
             left_out: Dict[Tuple[str, int], str] = {}
@@ -10340,23 +10658,134 @@ def _ph_build_own_maps(plate: str, wells: Sequence[str], phenotype_index,
                 _say(tr("{plate}: {count} fields were left out of the flat-field sample and "
                         "{replaced} of them replaced; flat_info.json names them",
                         plate=plate, count=len(left_out), replaced=replaced))
-            out["ph_flatfield_objects"] = _ph_flatfield_objects(
+            out[fitted] = _ph_flatfield_objects(
                 plate, sorted(by_well), phenotype_index, settings, destination,
                 mask_folder="phenotype_masks_raw", masks_root=build, fields=used_fields,
+                folder=fit_folder,
                 sample={**sample, **origins, "wells_without_images": without, "wells_not_sampled": unused,
+                        **({"wells_skipped": skipped} if skipped else {}),
+                        **({"purpose": "segmentation"} if route else {}),
                         **_ph_left_out_record(left_out, replaced)})
             size = _ph_folder_bytes(build)
-            out["ph_flatfield_objects"]["build"] = {"folder": build, "bytes": size}
+            out[fitted]["build"] = {"folder": build, "bytes": size}
             _say(tr("{plate}: the uncorrected masks the maps were fitted on take {size} GB in "
                     "{folder}. No later run needs them once the maps are complete",
                     plate=plate, size=f"{size / 1e9:.1f}", folder=build))
         for phase, name in (("ph_flatfield", "ops_flatfield"),
+                            ("ph_flatfield_segmentation", "ops_flatfield_segmentation"),
                             ("ph_flatfield_objects", "ops_flatfield_objects")):
             if phase in out:
                 _atomic_json(os.path.join(destination, f"{name}_{plate}.json"), out[phase],
                              indent=1, sort_keys=False, default=str, normalize=False,
                              ensure_ascii=True, newline=False)
     return out
+
+
+def _ph_build_final_maps(plate: str, phenotype_index, settings: Mapping[str, Any],
+                         destination: str, db: str, segmentation: Mapping[str, Any]
+                         ) -> Dict[str, Any]:
+    """Fit the final flat-field maps on the masks of the whole plate, once (item 1180).
+
+    Every well with phenotype tiles must be segmented
+    (:func:`_ph_record_segmented`), except those ``ops_flatfield_skip_wells``
+    names. A well another live run holds is waited for. A well that nobody is
+    running is not: the run ends with :data:`WAITING_FOR_WELLS` and names it.
+
+    THE FIELDS are the placed ones, since only those have a mask: every mask of
+    the plate, without the fields that take a channel from another
+    acquisition (:func:`_ph_plate_pool`) and those ``ops_field_exclusions``
+    lists. ``built_from`` in ``flat_info.json`` says so, gives the fields by
+    well, the wells left out with their reason, and the segmentation maps
+    (folder, md5, drawn fields, seed).
+
+    :param plate: the plate name.
+    :param phenotype_index: the phenotype tiles of the plate.
+    :param settings: the OPS settings.
+    :param destination: the run folder, with the masks of ``ph_segment``.
+    :param db: the run's measurements database.
+    :param segmentation: the report of the segmentation maps.
+    :returns: ``{"ph_flatfield_objects": report}``, or ``{"status",
+        "waiting_for": {well: reason}}``.
+    """
+    from .qt.i18n import tr
+
+    folder = _ph_flat_folder(settings, destination)
+    skipped: List[str] = []
+    needed: List[str] = []
+    if _ph_maps_incomplete(folder):
+        skipped = _ph_skip_wells(settings, phenotype_index)
+        needed = sorted(set(phenotype_index) - set(skipped))
+
+        def unfinished() -> Dict[str, str]:
+            """The needed wells that are not segmented, with the reason."""
+            found = {}
+            for well in needed:
+                why = _ph_unfinished_well(db, plate, well, phenotype_index[well], settings,
+                                          destination, folder)
+                if why:
+                    found[well] = why
+            return found
+
+        while _ph_maps_incomplete(folder):
+            waiting = unfinished()
+            held = [well for well in waiting if _ph_well_held(folder, well)]
+            if held:
+                with _report_lock(_ph_well_file(folder, held[0], "lock"), waiting=tr(
+                        "{plate}: the final flat-field maps need well {well}, which another run is "
+                        "segmenting; this run waits for it", plate=plate, well=held[0])):
+                    pass
+                continue
+            waiting = unfinished() if waiting else {}
+            if waiting:
+                return {"status": WAITING_FOR_WELLS, "waiting_for": waiting}
+            break
+    report_path = os.path.join(destination, f"ops_flatfield_objects_{plate}.json")
+    with _report_lock(folder + ".lock", waiting=tr(
+            "{plate}: another run is building the flat-field maps in {folder}; this run waits for "
+            "it and then uses them", plate=plate, folder=folder)):
+        if not _ph_maps_incomplete(folder):
+            return {"ph_flatfield_objects": _ph_flatfield_objects(
+                plate, (), phenotype_index, settings, destination)}
+        pool, origins = _ph_plate_pool(phenotype_index, _ph_channels(settings), settings)
+        excluded = _ph_excluded_fields(db, plate)
+        usable = set(pool) - set(excluded)
+        fields: List[Tuple[str, int]] = []
+        left_out: Dict[Tuple[str, int], str] = {}
+        for well in needed:
+            made, _without, lost = _ph_well_masks(db, plate, well, phenotype_index[well], settings,
+                                                  destination)
+            left_out.update({(well, s): why for s, why in lost.items()})
+            left_out.update({(well, s): excluded[(well, s)] for s in made if (well, s) in excluded})
+            made = [s for s in made if (well, s) in usable]
+            fields += [(well, s) for s in made]
+            files = phenotype_index[well].get(min(phenotype_index[well]), {})
+            reads = _ph_field_reads(db, plate, well, settings, files)
+            _ph_digest_check(os.path.join(destination, well, "phenotype_masks"), well,
+                             {s: reads.get(s) for s in made})
+        source = segmentation.get("built_from") or {}
+        reasons = {well: _ph_unfinished_well(db, plate, well, phenotype_index[well], settings,
+                                             destination, folder) or tr("segmented")
+                   for well in skipped}
+        _say(tr("{plate}: fitting the final flat-field maps on the masks of {fields} fields of "
+                "{wells} wells", plate=plate, fields=len(fields), wells=len(needed)))
+        if skipped:
+            _say(tr("{plate}: ops_flatfield_skip_wells leaves wells {wells} out of the "
+                    "flat-field maps", plate=plate, wells=skipped))
+        report = _ph_flatfield_objects(
+            plate, needed, phenotype_index, settings, destination, fields=fields, sample={
+                "purpose": "final", "fields_per_well": "all_masks", "seed": None, **origins,
+                "fields_rule": "the placed fields that ph_segment made a mask of",
+                "wells_skipped": {well: f"ops_flatfield_skip_wells; {why}"
+                                  for well, why in reasons.items()},
+                **_ph_left_out_record(left_out, 0),
+                "segmentation_map": {
+                    "folder": segmentation.get("built") or segmentation.get("reused"),
+                    "md5": segmentation.get("md5"),
+                    **{k: source.get(k) for k in ("fields_per_well", "seed", "fields",
+                                                  "fields_by_well")}}})
+        _atomic_json(report_path, report, indent=1, sort_keys=False, default=str, normalize=False,
+                     ensure_ascii=True, newline=False)
+    return {"ph_flatfield_objects": report}
 
 
 def _ph_options_marker(folder: str, options: Mapping[str, Any], *,
@@ -10445,6 +10874,31 @@ def _ph_flat_planes(folder: str, channels: Sequence[str], shape):
     return _PH_FLAT_CACHE[key]
 
 
+def _ph_flat_set_id(digests: Mapping[str, str]) -> str:
+    """One md5 for a whole map set: of its sorted ``channel: md5`` record (item 1180)."""
+    return hashlib.md5(json.dumps({str(k).upper(): str(v) for k, v in digests.items()},
+                                  sort_keys=True).encode()).hexdigest()
+
+
+def _ph_flat_name(table, folder: str):
+    """Add ``flatfield_map`` to one field's cell table, on the route with two map sets (item 1180).
+
+    :param table: the field's per-cell table.
+    :param folder: the maps its intensities are corrected with.
+    :returns: the table with ``final:<md5>`` for every cell, the md5 of the
+        whole set (:func:`_ph_flat_set_id`); unchanged for maps of a run
+        without ``ops_flatfield_final_map`` ``'all_masks'``, which has one set.
+        The name has no compartment prefix, so no profile reads it as a
+        feature.
+    """
+    with open(os.path.join(folder, "flat_info.json"), encoding="utf-8") as handle:
+        info = json.load(handle)
+    if info.get("final_map") != "all_masks":
+        return table
+    purpose = str((info.get("built_from") or {}).get("purpose") or "final")
+    return table.assign(flatfield_map=f"{purpose}:{_ph_flat_set_id(info.get('md5') or {})}")
+
+
 def _ph_flat_flag(table, folder: str, channels: Sequence[str], shape, cy: str, cx: str):
     """Add ``flatfield_replaced`` to one field's table (item 1179).
 
@@ -10488,6 +10942,11 @@ def _ph_segment_flat(settings: Mapping[str, Any], destination: str,
     segmentation), a run that also has ``ph_flatfield_objects`` segments
     raw into ``phenotype_masks_raw`` first, builds the maps from those
     objects, then segments on corrected inputs (:func:`run_ops`).
+
+    Maps started with ``ops_flatfield_final_map`` ``'all_masks'`` (item 1180)
+    are the exception: the plate is segmented with the segmentation set
+    inside the folder (:func:`_ph_final_from_all`) and never on raw pixels.
+    That set must be complete, or this raises.
     """
     from .ops_flatfield import load_flat_maps
 
@@ -10496,10 +10955,14 @@ def _ph_segment_flat(settings: Mapping[str, Any], destination: str,
     folder = _ph_flat_folder(settings, destination)
     if not os.path.isfile(os.path.join(folder, "flat_info.json")):
         return None
-    try:
+    if not settings.get("ops_flatfield_maps") and _ph_flat_route(folder) == "all_masks":
+        folder = os.path.join(folder, _PH_SEGMENTATION_SET)
         info = load_flat_maps(folder, channels)[2]
-    except (FileNotFoundError, ValueError):
-        return None
+    else:
+        try:
+            info = load_flat_maps(folder, channels)[2]
+        except (FileNotFoundError, ValueError):
+            return None
     wanted = {_NUCLEAR, str(settings.get("ops_ph_cell_channel") or "AF750").upper()}
     return {"folder": folder,
             "md5": {k: v for k, v in sorted(info["md5"].items()) if str(k).upper() in wanted}}
@@ -10585,6 +11048,28 @@ def _flat_record(result: Mapping[str, Any]) -> Dict[str, Any]:
     """The flat-field record a well's report keeps: which maps, by md5."""
     keys = ("built", "reused", "md5", "n_fields", "pending", "wells_not_in_maps")
     return {k: result[k] for k in keys if k in result}
+
+
+def _flat_route_provenance(out: Mapping[str, Any], well: str) -> Dict[str, Any]:
+    """Both map sets of a run with a final map of all masks, for a well's report (item 1180).
+
+    :param out: the run report, with ``ph_flatfield_segmentation`` and, once
+        it is fitted, ``ph_flatfield_objects``.
+    :param well: the well.
+    :returns: :func:`_flat_provenance` of the final maps with ``set_md5``,
+        which the ``flatfield_map`` column of the cell tables names, and
+        ``well_in_fit``, whether the well is one they were fitted on; or
+        ``{"pending": True}`` while there is none. ``segmentation`` is the
+        same record of the maps ``ph_segment`` used.
+    """
+    segmentation = out.get("ph_flatfield_segmentation") or {}
+    final = out.get("ph_flatfield_objects") or (
+        {} if out["ph_flatfield"].get("pending") else out["ph_flatfield"])
+    record: Dict[str, Any] = {"pending": True}
+    if final:
+        record = {**_flat_provenance(final), "set_md5": _ph_flat_set_id(final.get("md5") or {}),
+                  "well_in_fit": well in ((final.get("built_from") or {}).get("wells") or ())}
+    return {**record, "segmentation": _flat_provenance(segmentation)}
 
 
 def _flat_provenance(result: Mapping[str, Any]) -> Dict[str, Any]:
@@ -10741,6 +11226,8 @@ def _ph_flatfield(plate: str, wells: Sequence[str], phenotype_index,
              "built": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
     if left_out:
         extra["pixel_sample"] = _ph_left_out_record(left_out, replaced)
+    if own and _ph_final_from_all(settings):
+        extra["final_map"] = "all_masks"
     objects = {c: f for c, f in fits.items() if f in OBJECT_FITS}
     if objects:
         from .ops_flatfield import mark_pending
@@ -10927,7 +11414,8 @@ def _ph_flatfield_objects(plate: str, wells: Sequence[str], phenotype_index,
                           mask_folder: str = "phenotype_masks",
                           masks_root: Optional[str] = None,
                           fields: Optional[Sequence[Tuple[str, int]]] = None,
-                          sample: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+                          sample: Optional[Mapping[str, Any]] = None,
+                          folder: Optional[str] = None) -> Dict[str, Any]:
     """Build the pending object-median flat-field maps; the ``ph_flatfield_objects`` phase.
 
     Item 1006. A channel whose ``ops_flatfield_channel_fit`` is ``'nuclear_median'`` or
@@ -10959,7 +11447,9 @@ def _ph_flatfield_objects(plate: str, wells: Sequence[str], phenotype_index,
     (:func:`spacr.ops_flatfield.replace_thin_blocks`, item 1179). A map is
     refused when too few objects (:data:`_PH_OWN_MAP_SUPPORT`) reach the
     centre that sets its scale, or, where that rule replaces nothing
-    because it is off or no block is supported, any of its cells.
+    because it is off or no block is supported, any of its cells. A map
+    that replaces more than :data:`_PH_OWN_MAP_REPLACED_PCT` of the field is
+    refused too (item 1180).
 
     :param plate: the plate name.
     :param wells: the wells run.
@@ -10978,6 +11468,7 @@ def _ph_flatfield_objects(plate: str, wells: Sequence[str], phenotype_index,
     :param fields: the ``(well, site)`` to take the objects from; None for
         ``ops_flatfield_object_fields``.
     :param sample: how those fields were chosen, kept in ``built_from``.
+    :param folder: the maps folder; None for :func:`_ph_flat_folder`.
     :returns: the report, per channel: objects, objects per map cell, corner mean, % at floor,
         the number and share of replaced blocks (``replaced_blocks``),
         the largest value (``peak``), md5 and offset.
@@ -10996,7 +11487,7 @@ def _ph_flatfield_objects(plate: str, wells: Sequence[str], phenotype_index,
     from .tabular import write_table
 
     started = time.perf_counter()
-    folder = _ph_flat_folder(settings, destination)
+    folder = folder or _ph_flat_folder(settings, destination)
     info_path = os.path.join(folder, "flat_info.json")
     if not os.path.isfile(info_path):
         raise ValueError(tr("ph_flatfield_objects needs the maps folder {folder}; run "
@@ -11026,8 +11517,9 @@ def _ph_flatfield_objects(plate: str, wells: Sequence[str], phenotype_index,
             if int(site) in masks:
                 available.append((well, int(site)))
                 files[(well, int(site))] = (sites[site], masks[int(site)], reads.get(int(site)))
-    chosen = (_ph_object_fields(settings, available) if fields is None
-              else [field for field in available if field in set(fields)])
+    named = None if fields is None else set(fields)
+    chosen = (_ph_object_fields(settings, available) if named is None
+              else [field for field in available if field in named])
     if not chosen:
         raise ValueError(tr("ph_flatfield_objects found no segmented field; run ph_segment first"))
     tasks = [{"well": w, "site": s, "files": files[(w, s)][0], "mask_path": files[(w, s)][1],
@@ -11082,6 +11574,17 @@ def _ph_flatfield_objects(plate: str, wells: Sequence[str], phenotype_index,
                 "ops_ph_segment_flatfield False", plate=plate, channel=channel,
                 objects=len(table), fields=len(chosen), support=support,
                 needed=needed))
+        thin = info["replaced_blocks"]
+        ruled = bool(thin["min_objects"]) and not thin.get("reason")
+        if own and ruled and thin["share_pct"] > _PH_OWN_MAP_REPLACED_PCT:
+            raise ValueError(tr(
+                "the {plate} {channel} flat-field map cannot be built from {objects} objects in "
+                "{fields} fields: {share:.1f} % of the field has too few objects and would take "
+                "the value of another part of it; the limit is {limit:g} %. Run more fields, set "
+                "ops_flatfield_maps to maps of the plate, or turn the correction off with "
+                "ops_flatfield 'none' and ops_ph_segment_flatfield False", plate=plate,
+                channel=channel, objects=len(table), fields=len(chosen),
+                share=thin["share_pct"], limit=_PH_OWN_MAP_REPLACED_PCT))
         peak = flat_peak(flat)
         info.update(estimator=fits[channel], offset_source=source)
         table_name = f"objects_{plate}_{channel}.parquet"
@@ -11396,6 +11899,7 @@ def _ph_measure_table(task: Mapping[str, Any]):
     if task.get("flat_folder"):
         table = _ph_flat_flag(table, task["flat_folder"], task["channels"], stack.shape[:2],
                               "nucleus_centroid_y", "nucleus_centroid_x")
+        table = _ph_flat_name(table, task["flat_folder"])
     table.insert(0, "site", int(task["site"]))
     return table, unreadable, tuple(int(v) for v in stack.shape[:2])
 
@@ -18495,9 +18999,10 @@ def _ph_table_frames(plate: str, well: str, cells, links, genotype,
 
 #: Per-copy columns of the cell store table that carry no compartment prefix
 #: because they are facts of the cell and not features, with their type: how
-#: many nuclei it holds (item 1214) and whether its centre lies in a replaced
-#: flat-field block (item 1179).
-_PH_CELL_FACTS = {"n_nuclei": "Int32", "flatfield_replaced": "boolean"}
+#: many nuclei it holds (item 1214), whether its centre lies in a replaced
+#: flat-field block (item 1179) and which flat-field maps its intensities were
+#: corrected with, where a run has two sets (item 1180).
+_PH_CELL_FACTS = {"n_nuclei": "Int32", "flatfield_replaced": "boolean", "flatfield_map": "string"}
 
 
 def _ph_compartment_column(name: Any, compartment: str) -> bool:
@@ -27147,6 +27652,7 @@ def _warn_preset_conflicts(settings: Mapping[str, Any]) -> None:
 
 @_in_pipeline_figures
 @_run_with_raw_exclusions()
+@_run_with_held_wells()
 def run_ops(settings: Mapping[str, Any], *,
             wells: Optional[Sequence[str]] = None,
             phases: Optional[Sequence[str]] = None,
@@ -27286,7 +27792,7 @@ def run_ops(settings: Mapping[str, Any], *,
         finally:
             _FULL_REOWN.reset(token)
     phases = _run_phases(settings, phases)
-    if not _OPS_ADMITTED.get() and _REFILL_SITES.get() is None:
+    if not _OPS_ADMITTED.get() and _REFILL_SITES.get() is None and not _FLAT_STAGED.get():
         _warn_preset_conflicts(settings)
     if settings.get("ops_gpu_admission") and not _OPS_ADMITTED.get():
         return _ops_admitted_run(settings, wells=wells, phases=phases,
@@ -27398,8 +27904,10 @@ def run_ops(settings: Mapping[str, Any], *,
     gpu = bool(settings.get("ops_gpu", True))
     if "decode" in phases:
         _require_decoys(settings)
-    if _REFILL_SITES.get() is None:
+    if _REFILL_SITES.get() is None and not _FLAT_STAGED.get():
         _write_run_record(destination, settings, phases, wells, library)
+    if _ph_staged(settings, phases, destination):
+        return _ph_staged_run(settings, wells=wells, phases=phases, library=library)
     if "decode" in phases:
         _spot_detector(settings)
     barcodes = [] if cropped else _load_library(
@@ -27507,9 +28015,41 @@ def run_ops(settings: Mapping[str, Any], *,
     if out_acquisitions is not None:
         out["ph_acquisitions"] = out_acquisitions
     own_maps = _ph_own_maps_wanted(settings, phases, chosen, phenotype_index)
+    route = own_maps and _ph_final_from_all(settings)
+    record_wells = False
+    if route:
+        flat_folder = _ph_flat_folder(settings, destination)
+        wants_final = _ph_own_maps_wanted(settings, [p for p in phases if p != "ph_segment"],
+                                          chosen, phenotype_index)
+        record_wells = "ph_segment" in phases and _ph_maps_incomplete(flat_folder)
+        if record_wells and _REFILL_SITES.get() is not None:
+            from .qt.i18n import tr
+
+            raise ValueError(tr("fields can be refilled once the final flat-field maps in {folder} "
+                                "are fitted; run the plate to the end first", folder=flat_folder))
+        if record_wells:
+            _ph_hold_wells(flat_folder, [w for w in chosen if w in phenotype_index], plate)
     if own_maps:
         out.update(_ph_build_own_maps(plate, chosen, phenotype_index, settings, destination,
                                       db, gpu))
+        if route and wants_final:
+            out.update(_ph_build_final_maps(plate, phenotype_index, settings, destination, db,
+                                            out["ph_flatfield_segmentation"]))
+            if out.get("status") == WAITING_FOR_WELLS:
+                return _ph_say_waiting(out, phases, chosen)
+            if wells is None:
+                unusable = {w: why for w in _ph_skip_wells(settings, phenotype_index)
+                            if w in chosen and (why := _ph_unfinished_well(
+                                db, plate, w, phenotype_index[w], settings, destination,
+                                flat_folder))}
+                if unusable:
+                    from .qt.i18n import tr
+
+                    chosen = [w for w in chosen if w not in unusable]
+                    out["wells_not_run"] = unusable
+                    _say(tr("{plate}: not measured, because ops_flatfield_skip_wells names them "
+                            "and they are not segmented: {wells}", plate=plate, wells="; ".join(
+                                f"{w} ({why})" for w, why in unusable.items())))
     elif "ph_flatfield" in phases:
         with _report_lock(_ph_flat_folder(settings, destination) + ".lock"):
             out["ph_flatfield"] = _ph_flatfield(plate, chosen, phenotype_index,
@@ -27551,6 +28091,12 @@ def run_ops(settings: Mapping[str, Any], *,
                   "w", encoding="utf-8") as handle:
             json.dump(out["ph_flatfield_objects"], handle, indent=1, default=str)
     archive_root = settings.get("ops_archive_root") or None
+    if archive_root and record_wells:
+        from .qt.i18n import tr
+
+        archive_root = None
+        _say(tr("{plate}: the wells are archived after they are measured, since the final "
+                "flat-field maps need their masks here", plate=plate))
     well_phases = [p for p in phases if p not in _PH_PLATE_PHASES
                    and p not in ("decode_qc", "compare_calls")]
     only_qc = set(phases) <= {"decode_qc", "compare_calls"}
@@ -27697,8 +28243,9 @@ def run_ops(settings: Mapping[str, Any], *,
         if "ph_flatfield" in out:
             report["ph_flatfield"] = _flat_record(out["ph_flatfield"])
             if own_maps:
-                report["flatfield_maps"] = _flat_provenance(
-                    out.get("ph_flatfield_objects") or out["ph_flatfield"])
+                report["flatfield_maps"] = (
+                    _flat_route_provenance(out, well) if route else _flat_provenance(
+                        out.get("ph_flatfield_objects") or out["ph_flatfield"]))
         report["provenance"] = _well_provenance(settings, phases, report)
         report["seconds"] = round(time.perf_counter() - started, 1)
         report["peak_rss_gb"] = _peak_rss_gb()
@@ -27750,6 +28297,9 @@ def run_ops(settings: Mapping[str, Any], *,
         _check_failed_field_share(
             settings, well, _well_failures(failed_fields, kept_rows, well_fields), failed_counts)
         _refuse_empty_coverage(well, coverage, failed_fields)
+        if record_wells and well in phenotype_index:
+            _ph_record_segmented(db, plate, well, phenotype_index[well], settings, destination,
+                                 flat_folder)
         if archive_root:
             from .ops_run_infra import archive_well
 
@@ -27761,6 +28311,8 @@ def run_ops(settings: Mapping[str, Any], *,
         out["wells"][well] = report
         print(f"Progress: {well_number}/{len(well_list)}, "
               f"operation_type: OPS wells", flush=True)
+    if record_wells:
+        _ph_release_wells(flat_folder, chosen)
     if _dataset_mode(settings) and "decode" in phases and well_list:
         out["dataset_thresholds"] = _dataset_thresholds(
             db, plate, [w for w in well_list if w in out["wells"]], index, out,
@@ -28215,6 +28767,78 @@ def _ops_admitted_run(settings: Mapping[str, Any], *, wells, phases,
         _OPS_ADMITTED.reset(token)
         admission.finish(status)
     out["gpu_admission"] = waited
+    return out
+
+
+#: The phases after ``ph_segment``, which a run with a final flat-field map of
+#: all masks (item 1180) runs once that map is fitted.
+_PH_AFTER_FINAL = tuple(p for p in _PH_PHASES if p not in ("ph_flatfield", "ph_segment"))
+
+
+def _ph_staged(settings: Mapping[str, Any], phases: Sequence[str], destination: str) -> bool:
+    """Whether :func:`_ph_staged_run` splits this run (item 1180).
+
+    True when the run segments wells, has phases after that, and the final
+    flat-field map of all masks is not fitted yet. A run on finished maps is
+    one part, as any other.
+    """
+    return bool("ph_segment" in phases and not _FLAT_STAGED.get() and _REFILL_SITES.get() is None
+                and settings.get("phenotype_source")
+                and any(p in _PH_AFTER_FINAL for p in phases)
+                and (_ph_flatfield_mode(settings) != "none" or "ph_flatfield_objects" in phases)
+                and _ph_final_from_all(settings)
+                and _ph_maps_incomplete(_ph_flat_folder(settings, destination)))
+
+
+def _ph_staged_run(settings: Mapping[str, Any], *, wells, phases, library) -> Dict[str, Any]:
+    """:func:`run_ops` in two parts, with the final flat-field map between them (item 1180).
+
+    The first part runs every phase up to ``ph_segment`` for all wells of the
+    run. The second fits the final maps (:func:`_ph_build_final_maps`) and
+    runs the phases after it. ``ops_ph_pipeline`` therefore does not measure a
+    field while the next is segmented on this run.
+
+    :returns: the report of both parts; with ``status``
+        :data:`WAITING_FOR_WELLS` when other wells of the plate are not
+        segmented yet, and with ``stopped_before`` when a ``STOP`` file ended
+        the first part.
+    """
+    token = _FLAT_STAGED.set(True)
+    try:
+        first = run_ops(settings, wells=wells, library=library,
+                        phases=[p for p in phases if p not in _PH_AFTER_FINAL])
+        if "stopped_before" in first:
+            return first
+        second = run_ops(settings, wells=sorted(first["wells"]) or wells, library=library,
+                         phases=[p for p in phases if p in _PH_AFTER_FINAL])
+    finally:
+        _FLAT_STAGED.reset(token)
+    return {**first, **second, "wells": {**first["wells"], **second["wells"]}}
+
+
+def _ph_say_waiting(out: Dict[str, Any], phases: Sequence[str], wells: Sequence[str]
+                    ) -> Dict[str, Any]:
+    """Finish the report of a run that waits for other wells, and say how to go on (item 1180).
+
+    :param out: the report, with ``waiting_for``.
+    :param phases: the phases that are left.
+    :param wells: the wells of the run.
+    :returns: ``out`` with ``continue`` (``{"phases", "wells"}``) and ``message``.
+    """
+    from .qt.i18n import tr
+
+    missing = out["waiting_for"]
+    left = ",".join(phases)
+    out["continue"] = {"phases": list(phases), "wells": list(wells)}
+    out["message"] = tr(
+        "{plate}: this is not an error. Nothing is measured yet, because the final flat-field "
+        "maps are fitted on the masks of every well and these are not segmented: {missing}. "
+        "Next step: run ph_segment for them, then continue with the same settings file and "
+        "spacr-run ops --settings <file> --set ops_phases={left}. To fit the maps without a well, "
+        "for example one that failed, also add --set ops_flatfield_skip_wells={names}",
+        plate=out["plate"], left=left, names=",".join(sorted(missing)),
+        missing="; ".join(f"{well} ({why})" for well, why in sorted(missing.items())))
+    _say(out["message"])
     return out
 
 
