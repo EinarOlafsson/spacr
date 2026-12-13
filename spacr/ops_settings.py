@@ -1633,14 +1633,14 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_decode_target_fdr", "ops_decode_dataset_rule",
         "ops_decode_target_fdr_reference",
         "ops_brieflow_fair_fdr", "ops_decode_split_guard",
-        "ops_decode_dataset_weights", "ops_decode_fdr_calibration",
+        "ops_decode_dataset_weights",
     ],
     "Call quality & confidence": [
         "ops_brieflow_yield", "ops_brieflow_split_read", "ops_never_barcode_k", "ops_never_barcode_seed", "ops_never_barcode_sets",
         "ops_decode_qc", "ops_decode_qc_model", "ops_decode_qc_features",
         "ops_decode_qc_split", "ops_decode_qc_seed", "ops_decode_qc_max_calls",
         "ops_decode_qc_bleed_panel", "ops_decode_qc_depth_curve",
-        "ops_genotype_confidence", "ops_confidence_model",
+        "ops_decode_fdr_calibration", "ops_genotype_confidence", "ops_confidence_model",
         "ops_confidence_calibration", "ops_confidence_bins",
         "ops_confidence_seed", "ops_confidence_min",
     ],
@@ -2179,14 +2179,13 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(str) - How each base channel is placed onto the reference cycle. "
         "'spots' registers the channel on its reads, with the cell "
         "background filtered away, wherever that disagrees with the "
-        "background registration by more than 2 pixels; 'background' trusts"
-        " the background alone, the earlier behaviour, which on the Funk et"
-        " al. 2022 plates left one cycle of weak wells unshifted although "
-        "it had drifted 10 to 25 pixels. 'spots_refine' also takes "
-        "a believed spot answer within ops_registration_refine_px of the "
-        "background answer, correcting small residual shifts. Default "
-        "'spots_refine'; ops_decode_preset 'none' and settings saved before "
-        "schema 1171 keep 'spots'.",
+        "background registration by more than 2 pixels; 'background' trusts "
+        "the background alone, which left weak wells unshifted on plates that "
+        "had drifted 10 to 25 pixels. 'spots_refine' also takes a believed "
+        "spot answer within ops_registration_refine_px of the background "
+        "answer, correcting small residual shifts. Default 'spots_refine'; "
+        "ops_decode_preset 'none' and settings saved before schema 1171 "
+        "keep 'spots'.",
     "ops_cycle_subpixel":
         "(str) - How each base channel is placed onto the reference cycle "
         "below one pixel. 'per_plane' measures every channel of every cycle "
