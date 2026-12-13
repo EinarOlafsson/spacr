@@ -142,3 +142,44 @@ opened by spacr.tiff_io._unwritten_zero_planes, once for all planes. No change
 in what is read or refused: the verdicts and error texts of the code before and
 after are the same for 63 PERISCOPE tiles, 400 sampled raw TIFFs and damaged
 copies of PERISCOPE tiles (evidence/periscope_edge_tiles/raster_owner_*.jsonl).
+
+1184e (2026-12-13): two kinds of whole files that were refused are read
+1. Renamed Micro-Manager tiles (Feldman expC). tifffile warns "MMStack file
+name is invalid" and, always after it, "MMStack series is missing files.
+Returning subset", because the summary counts every position of the
+acquisition. These two warnings (raw_integrity.RENAMED_STACK_WARNINGS) no
+longer refuse a file when its own metadata show it whole
+(tiff_io._micromanager_gap): every position in the file has all its channels x
+slices x frames, the plane index and the pages are the same ones, the page
+size is the declared one, the stored bytes lie inside the file. Otherwise it is
+refused with what is missing. The second warning without the first, which a
+tile that kept its name gives, still refuses.
+2. Interleaved colour images with an empty channel. The rows of an interleaved
+page are judged over its samples together. This also refuses a grey RGB image
+cut short, whose three equal samples passed as a masked subset before. Samples
+stored as separate planes are judged one by one; an empty last one is content
+when other pixels are stored after it in the file.
+
+Other tifffile warnings, read from the source of 2026.3.3. All still refuse.
+About the name or other files, not this file: MMStack multi-file series cannot
+be read; NDTiff.index not found.
+About optional metadata, not the pixels: ImageJ, FluoView, STK, SIS, ScanImage,
+AstroTIFF, Andor, Nuvu, EPICS, NDPI, EER, GeoTIFF, GDAL_NODATA, LSM time stamps,
+colours, lookup tables and scan info, colormap, resolution, invalid ASCII in a
+tag, Micro-Manager display settings and comments. These cannot be let pass by
+name: the copies of renamed tiles cut short gave the ImageJ, display settings
+and comments warnings, as that metadata sits at the end of the file.
+Planes missing or pixels in doubt: every page offset, tag list, strip offset,
+byte count, segment, reshape, predictor, shaped, ImageJ series and OME warning,
+"MMStack is missing N pages", "LSM file incompletely written".
+
+Survey (evidence/false_refusals_1184e): 1,505 files of 8 sources, 1,245 raw and
+260 derived. Refused before 218, now 15; no file read before is refused now.
+13 of the 15 are object masks (PERISCOPE segmentation_masks, Feldman process):
+background is 0 in a mask, so the rule for camera images does not fit them.
+2 are 8-bit single-channel exports of the lab microscope whose black
+background reaches the top rows; their bytes are whole, but in an uncompressed
+file they look like a hole, so they stay refused.
+Limit of the pixel rule, unchanged: a cut in an uncompressed image that is
+mostly 0, with 16 or more zero columns, is not seen. 1 of 6 sparse one-colour
+lab images passed after its tail or middle was zeroed.

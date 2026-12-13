@@ -179,6 +179,107 @@ def _unwritten_zero_planes(path: TiffPath, zero_runs, *, first_series: bool = Fa
                 for plane, (runs, height, width) in zero_runs.items()}
 
 
+def _array_layout(path: TiffPath, shape):
+    """How an array read from a TIFF without its axes lies in the file (item 1184e).
+
+    :param path: the TIFF file.
+    :param shape: the shape of the array.
+    :returns: ``(axes, separate)``: the axis letters of the first series when
+        it has that shape, else ``''``; and True when the array is one page
+        with its samples last although the file stores them as separate planes.
+        ``('', False)`` when the file cannot say.
+    """
+    shape = tuple(int(v) for v in shape)
+    try:
+        with tifffile.TiffFile(path) as handle:
+            series, page = handle.series[0], handle.pages.first
+            if tuple(series.shape) == shape:
+                return str(series.axes or ""), False
+            separate = (int(page.planarconfig or 1) == 2
+                        and shape == (page.imagelength, page.imagewidth, page.samplesperpixel))
+    except Exception:  # noqa: BLE001 - the pixels are read already; only the layout stays unknown
+        return "", False
+    return "", separate
+
+
+def _separate_planes_end(path: TiffPath, planes, *, first_series: bool = False):
+    """The end, in bytes, of the stored pixels of some samples kept as separate planes (item 1184e).
+
+    :param path: the TIFF file.
+    :param planes: plane numbers; a page holds one plane per sample.
+    :param first_series: count the planes over the pages of the first series.
+    :returns: the largest end over ``planes``, or None unless every one is a
+        sample of an uncompressed page with separate sample planes.
+    :raises Exception: whatever ``tifffile`` raises on an unreadable header.
+    """
+    end = 0
+    with tifffile.TiffFile(path) as handle:
+        pages = handle.series[0].pages if first_series else handle.pages
+        samples = int(handle.pages.first.samplesperpixel or 1)
+        for plane in planes:
+            number, sample = divmod(int(plane), samples)
+            page = pages[number] if number < len(pages) else None
+            if (page is None or samples < 2 or int(page.keyframe.planarconfig or 1) != 2
+                    or int(page.keyframe.compression) != 1):
+                return None
+            per_sample = len(page.dataoffsets) // samples
+            part = slice(sample * per_sample, (sample + 1) * per_sample)
+            end = max([end, *(int(o) + int(c) for o, c in
+                              zip(page.dataoffsets[part], page.databytecounts[part]))])
+    return end
+
+
+def _micromanager_gap(path: TiffPath):
+    """What a Micro-Manager stack file lacks by its own metadata, or None when it is whole (item 1184e).
+
+    The summary declares the channels, slices and frames of every position,
+    and the index map lists the planes written to this file with the offset
+    of each page. The file is whole when every position in it has all of its
+    planes, each listed plane is a page of the declared size, and the stored
+    bytes of each lie inside the file. Positions that are not in this file at
+    all are other tiles. Planes of a position that are in no page here are in
+    another file of a split stack, or were never written.
+
+    :param path: the TIFF file.
+    :returns: a one-line reason, or None.
+    """
+    with tifffile.TiffFile(path) as handle:
+        metadata = handle.micromanager_metadata or {}
+        summary, index = metadata.get("Summary"), metadata.get("IndexMap")
+        if not summary or index is None or not len(index):
+            return "its Micro-Manager metadata has no summary or plane index"
+        index = np.asarray(index)
+        try:
+            declared = [int(summary[key]) for key in ("Channels", "Slices", "Frames")]
+            frame = (int(summary["Height"]), int(summary["Width"]))
+        except (KeyError, TypeError, ValueError):
+            return "its Micro-Manager metadata does not declare the planes of a position"
+        needed = int(np.prod(declared))
+        for position in np.unique(index[:, 3]):
+            rows = index[index[:, 3] == position][:, :3]
+            held = {tuple(row) for row in rows.tolist()
+                    if all(value < size for value, size in zip(row, declared))}
+            if len(held) != needed or len(rows) != needed:
+                return (f"its Micro-Manager metadata declares {declared[0]} channels x "
+                        f"{declared[1]} slices x {declared[2]} frames = {needed} planes for "
+                        f"position {int(position)}, this file holds {len(held)}; the stack "
+                        f"continues in other files or was not finished")
+        pages = {int(page.offset): page for page in handle.pages}
+        if len(pages) != len(index) or set(pages) != {int(v) for v in index[:, 4]}:
+            return (f"its Micro-Manager plane index lists {len(index)} planes, the file has "
+                    f"{len(pages)} pages, and they are not the same ones")
+        depth = {"GRAY8": 1, "GRAY16": 2}.get(str(summary.get("PixelType")))
+        for number, page in enumerate(pages.values()):
+            stored = list(zip(page.dataoffsets, page.databytecounts))
+            if tuple(page.shape[:2]) != frame or (depth and page.dtype.itemsize != depth):
+                return (f"page {number} is {page.shape} {page.dtype}, its Micro-Manager "
+                        f"metadata declares {frame} {summary.get('PixelType')}")
+            if not stored or any(o <= 0 or c <= 0 or o + c > handle.filehandle.size
+                                 for o, c in stored):
+                return f"the stored bytes of page {number} are not all in the file"
+    return None
+
+
 def tiff_data_end(path: TiffPath) -> int:
     """The end, in bytes, of the furthest strip or tile any page declares.
 

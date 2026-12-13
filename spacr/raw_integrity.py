@@ -24,6 +24,11 @@ Zero rows can also be image content: tiles cut from a stitched well are zero
 outside the imaged area (PERISCOPE, cpg0021). In a compressed TIFF the stored
 bytes tell the two apart, and they decide (:func:`_judged_by_bytes`); in an
 uncompressed file they cannot, and the pixel rule stands.
+
+Item 1184e: the samples of an interleaved colour image share their rows in the
+file, so its rows are judged over all samples together; and a Micro-Manager
+tile that was renamed is read when its own plane index shows it whole
+(:data:`RENAMED_STACK_WARNINGS`).
 """
 from __future__ import annotations
 
@@ -220,6 +225,11 @@ class _ZeroTailJudge:
     or a hole is a run of bytes, so it never repeats in every plane), and
     are not refused.
 
+    The samples of an interleaved colour image are ONE plane to this rule
+    (:meth:`add_samples`, item 1184e): its rows hold all samples side by
+    side, so a cut zeroes a row in every sample, and an empty colour channel
+    beside one with signal is content.
+
     A file that is zero everywhere is reported as ``all_zero`` instead,
     never as cut short.
     """
@@ -227,6 +237,7 @@ class _ZeroTailJudge:
     def __init__(self) -> None:
         """Start with no planes seen."""
         self.planes = 0
+        self._units = 0
         self.any_nonzero = False
         self._candidates: List[ZeroTail] = []
         self._empty: List[ZeroTail] = []
@@ -241,13 +252,34 @@ class _ZeroTailJudge:
         :param row_nonzero: 1-D boolean array, one entry per row.
         :param col_nonzero: 1-D boolean array, one entry per column.
         """
+        self.add_samples([(row_nonzero, col_nonzero)])
+
+    def add_samples(self, flags) -> None:
+        """Take the flags of the interleaved samples of one page, judged as one plane.
+
+        Each sample keeps its own plane number and its own zero runs for the
+        stored-byte check; the pixel rule sees a row or column as zero only
+        when it is zero in every sample. A finding carries the number of the
+        first sample.
+
+        :param flags: one ``(row_nonzero, col_nonzero)`` pair per sample.
+        """
         import numpy as np
 
-        rows = np.asarray(row_nonzero, dtype=bool).ravel()
-        cols = np.asarray(col_nonzero, dtype=bool).ravel()
-        height, width = int(rows.size), int(cols.size)
         plane = self.planes
-        self.planes += 1
+        rows = cols = None
+        for row_nonzero, col_nonzero in flags:
+            own_rows = np.asarray(row_nonzero, dtype=bool).ravel()
+            own_cols = np.asarray(col_nonzero, dtype=bool).ravel()
+            runs = _zero_runs(own_rows, zero_tail_threshold(own_rows.size))
+            if runs:
+                self.zero_runs[self.planes] = (runs, int(own_rows.size), int(own_cols.size))
+            rows = own_rows if rows is None else rows | own_rows
+            cols = own_cols if cols is None else cols | own_cols
+            self.planes += 1
+        height, width = int(rows.size), int(cols.size)
+        unit = self._units
+        self._units += 1
         pattern = (rows.tobytes(), cols.tobytes())
         if self._first_pattern is None:
             self._first_pattern = pattern
@@ -255,37 +287,43 @@ class _ZeroTailJudge:
             self._same_pattern = False
         if not height:
             return
-        runs = _zero_runs(rows, zero_tail_threshold(height))
-        if runs:
-            self.zero_runs[plane] = (runs, height, width)
         if not rows.any():
-            self._empty.append(ZeroTail(plane, 0, height - 1, height))
+            self._empty.append((unit, ZeroTail(plane, 0, height - 1, height)))
             return
         self.any_nonzero = True
         first, length = _longest_zero_run(rows)
         zero_columns = width - int(np.count_nonzero(cols))
         row_shaped = zero_columns < zero_tail_threshold(width)
         if row_shaped:
-            self._edges[plane] = (not rows[0], not rows[-1])
+            self._edges[unit] = (not rows[0], not rows[-1])
         if length >= zero_tail_threshold(height) and row_shaped:
             self._candidates.append(ZeroTail(plane, first, first + length - 1, height))
 
     def _cut_empty_planes(self, written_after: Optional[bool]) -> List[ZeroTail]:
         """The whole-zero planes whose run bears a cut edge (see the class docstring)."""
         cut: List[ZeroTail] = []
-        run: List[ZeroTail] = []
-        for index, tail in enumerate(self._empty):
-            run.append(tail)
+        run: list = []
+        for index, (unit, tail) in enumerate(self._empty):
+            run.append((unit, tail))
             following = self._empty[index + 1] if index + 1 < len(self._empty) else None
-            if following is not None and following.plane == tail.plane + 1:
+            if following is not None and following[0] == unit + 1:
                 continue
-            before = self._edges.get(run[0].plane - 1, (False, False))[1]
-            after = self._edges.get(run[-1].plane + 1, (False, False))[0]
-            at_end = run[-1].plane == self.planes - 1
+            before = self._edges.get(run[0][0] - 1, (False, False))[1]
+            after = self._edges.get(unit + 1, (False, False))[0]
+            at_end = unit == self._units - 1
             if before or after or (at_end and written_after is not True):
-                cut.extend(run)
+                cut.extend(found for _unit, found in run)
             run = []
         return cut
+
+    def empty_at_end(self) -> List[int]:
+        """The plane numbers of the whole-zero planes that end the file, last first."""
+        planes: List[int] = []
+        for unit, tail in reversed(self._empty):
+            if unit != self._units - 1 - len(planes):
+                break
+            planes.append(tail.plane)
+        return planes
 
     def result(self, written_after: Optional[bool] = None) -> ZeroTailScan:
         """The verdict over every plane added.
@@ -295,7 +333,7 @@ class _ZeroTailJudge:
             end the file are not an unwritten tail; None when unknown (pixels
             with no file), which judges them as a cut.
         """
-        footprint = self.planes >= 2 and self._same_pattern
+        footprint = self._units >= 2 and self._same_pattern
         found = sorted(self._candidates + self._cut_empty_planes(written_after),
                        key=lambda tail: tail.plane)
         tails = tuple(found) if self.any_nonzero and not footprint else ()
@@ -326,8 +364,7 @@ def _judged_by_bytes(judge: _ZeroTailJudge, scan: ZeroTailScan, path: Optional[s
     """
     if not judge.zero_runs or not judge.any_nonzero:
         return scan
-    if not every_page and (not path or not str(path).lower().endswith(RAW_SUFFIXES)
-                           or not os.path.isfile(path)):
+    if not every_page and not _is_tiff_file(path):
         return scan
     from .tiff_io import _unwritten_zero_planes
 
@@ -374,7 +411,7 @@ def _plane_flags(plane):
     return nonzero.any(axis=1), nonzero.any(axis=0)
 
 
-def _planes_yx(array, axes: str = ""):
+def _planes_yx(array, axes: str = "", separate: bool = False):
     """``array`` as a sequence of (Y, X) planes, without copying the pixels.
 
     :param array: an image read from a raw file.
@@ -382,23 +419,41 @@ def _planes_yx(array, axes: str = ""):
         rows are the ``Y`` axis and the columns everything after it. Without
         them the last two axes are taken as Y and X, except a 3-D array whose
         last axis has 3 or 4 entries, which is read as colour samples (YXS).
-    :returns: ``(planes, y_axis)`` where ``planes`` iterates the planes.
+    :param separate: the file stores its samples as separate planes although
+        the array holds them last (Pillow moves them there).
+    :returns: ``(planes, samples)`` where ``planes`` iterates the planes and
+        every ``samples`` planes in a row are the interleaved samples of one
+        page (1 when none are interleaved).
     """
     import numpy as np
 
     array = np.asarray(array)
     if array.ndim < 2:
-        return [], 0
+        return [], 1
+    samples = 1
     letters = str(axes or "").upper()
     if len(letters) == array.ndim and "Y" in letters and "X" in letters:
         y, x = letters.index("Y"), letters.index("X")
         moved = np.moveaxis(array, (y, x), (-2, -1))
+        if letters[-1] == "S":
+            samples = array.shape[-1]
     elif array.ndim == 3 and array.shape[-1] in (3, 4) and array.shape[0] > 4:
         moved = np.moveaxis(array, -1, 0)
+        samples = array.shape[-1]
     else:
         moved = array
     flat = moved.reshape((-1,) + moved.shape[-2:])
-    return (flat[i] for i in range(flat.shape[0])), 0
+    return (flat[i] for i in range(flat.shape[0])), 1 if separate else max(1, samples)
+
+
+def _judge_planes(judge: _ZeroTailJudge, planes, samples: int) -> None:
+    """Feed :func:`_planes_yx` to the judge, the interleaved samples of a page together."""
+    group: list = []
+    for plane in planes:
+        group.append(_plane_flags(plane))
+        if len(group) == samples:
+            judge.add_samples(group)
+            group = []
 
 
 def zero_tails_in_array(array, axes: str = "", path: Optional[str] = None) -> ZeroTailScan:
@@ -414,12 +469,15 @@ def zero_tails_in_array(array, axes: str = "", path: Optional[str] = None) -> Ze
         non-image axes of the array, flattened.
     """
     judge = _ZeroTailJudge()
-    planes, _y_axis = _planes_yx(array, axes)
-    for plane in planes:
-        judge.add(*_plane_flags(plane))
+    separate = False
+    if not axes and path and getattr(array, "ndim", 0) > 2 and _is_tiff_file(path):
+        from .tiff_io import _array_layout
+
+        axes, separate = _array_layout(path, array.shape)
+    _judge_planes(judge, *_planes_yx(array, axes, separate))
     after = None
-    if judge._empty and judge._empty[-1].plane == judge.planes - 1 and path:
-        after = _written_after_pixels(path)
+    if path and judge.empty_at_end():
+        after = _written_after_pixels(path, judge.empty_at_end(), first_series=True)
     return _judged_by_bytes(judge, judge.result(after), path)
 
 
@@ -427,7 +485,13 @@ def zero_tails_in_array(array, axes: str = "", path: Optional[str] = None) -> Ze
 _AFTER_PIXELS_PROBE = 1 << 20
 
 
-def _written_after_pixels(path: str) -> Optional[bool]:
+def _is_tiff_file(path: Optional[str]) -> bool:
+    """Whether ``path`` names an existing file with a TIFF suffix."""
+    return bool(path) and str(path).lower().endswith(RAW_SUFFIXES) and os.path.isfile(path)
+
+
+def _written_after_pixels(path: str, planes: Sequence[int] = (),
+                          first_series: bool = False) -> Optional[bool]:
     """Whether ``path`` holds any non-zero byte after the end of its pixel data.
 
     A copy cut short leaves zeros from the cut to the end of the file, over
@@ -437,16 +501,32 @@ def _written_after_pixels(path: str) -> Optional[bool]:
     tail (cired10). False when the pixels end the file or only zeros follow;
     None when the file is not a readable TIFF.
 
+    Samples stored as separate planes need not be stored in their order (item
+    1184e): when the whole-zero ``planes`` are stored before other pixels, a
+    non-zero pixel after them was written later, so their zeros are content.
+
     :param path: the TIFF.
+    :param planes: the whole-zero planes that end the image.
+    :param first_series: count the planes over the first series only.
     :returns: True, False or None.
     """
-    if not str(path).lower().endswith(RAW_SUFFIXES) or not os.path.isfile(path):
+    if not _is_tiff_file(path):
         return None
-    from .tiff_io import _tiff_pixel_end
+    from .tiff_io import _separate_planes_end, _tiff_pixel_end
 
     try:
         end = _tiff_pixel_end(path)
+        start = _separate_planes_end(path, planes, first_series=first_series) if planes else None
         with open(path, "rb") as handle:
+            if start is not None and start < end:
+                handle.seek(start)
+                while start < end:
+                    data = handle.read(min(_AFTER_PIXELS_PROBE, end - start))
+                    if not data:
+                        break
+                    if any(data):
+                        return True
+                    start += len(data)
             handle.seek(end)
             after = handle.read(_AFTER_PIXELS_PROBE)
     except Exception:  # noqa: BLE001 - an unreadable header leaves the question open
@@ -488,12 +568,10 @@ def _stream_zero_tails(path: str) -> ZeroTailScan:
 
     judge = _ZeroTailJudge()
     for page, axes in iter_page_arrays(path):
-        planes, _y_axis = _planes_yx(page, axes)
-        for plane in planes:
-            judge.add(*_plane_flags(plane))
+        _judge_planes(judge, *_planes_yx(page, axes))
     after = None
-    if judge._empty and judge._empty[-1].plane == judge.planes - 1:
-        after = _written_after_pixels(path)
+    if judge.empty_at_end():
+        after = _written_after_pixels(path, judge.empty_at_end())
     return _judged_by_bytes(judge, judge.result(after), path, every_page=True)
 
 
@@ -578,6 +656,36 @@ def _tifffile_warnings() -> Iterator[List[str]]:
         _local.sink = outer
 
 
+#: The tifffile warnings of a Micro-Manager tile whose file was renamed (item 1184e).
+#:
+#: The first says that the name no longer gives the prefix of the acquisition,
+#: so tifffile does not look for its other files; the second always follows it,
+#: because the summary counts the positions of the whole acquisition. Neither
+#: says anything about the bytes of this file, so :func:`_warned_damage` asks the
+#: plane index of the file. Every other warning of tifffile still refuses.
+RENAMED_STACK_WARNINGS = ("MMStack file name is invalid", "MMStack series is missing files")
+
+
+def _warned_damage(path: str, seen: Sequence[str]) -> Optional[str]:
+    """Why the tifffile warnings ``seen`` refuse ``path``, or None for a whole renamed tile.
+
+    :param path: the file read.
+    :param seen: the warnings, in order.
+    :returns: the reason, or None when there is none.
+    """
+    other = [text for text in seen if not any(w in text for w in RENAMED_STACK_WARNINGS)]
+    if any(RENAMED_STACK_WARNINGS[0] in text for text in seen):
+        from .tiff_io import _micromanager_gap
+
+        try:
+            gap = _micromanager_gap(path)
+        except Exception as caught:  # noqa: BLE001 - an index that cannot be read proves nothing
+            gap = f"its Micro-Manager plane index cannot be read ({type(caught).__name__}: {caught})"
+        if gap or not other:
+            return gap
+    return f"tifffile warned: {(other or seen)[0]}" if seen else None
+
+
 def strict_tiff_read(path: str, read: Callable[[], Any]) -> Any:
     """Run a TIFF read and raise when ``tifffile`` warned or failed.
 
@@ -588,7 +696,9 @@ def strict_tiff_read(path: str, read: Callable[[], Any]) -> Any:
         (invalid page offset, invalid metadata and the like); the message
         names the file. Resource exhaustion (memory, too many open files,
         :func:`spacr.runctx._is_overload_failure`) is not a damaged file and
-        passes through unchanged.
+        passes through unchanged. The warnings of a renamed Micro-Manager
+        tile (:data:`RENAMED_STACK_WARNINGS`) raise only when its own plane
+        index shows planes missing.
     """
     try:
         with _tifffile_warnings() as seen:
@@ -603,9 +713,9 @@ def strict_tiff_read(path: str, read: Callable[[], Any]) -> Any:
         raise RawIntegrityError(
             f"{path} is truncated or damaged ({type(caught).__name__}: {caught}); "
             f"{REFETCH_HINT}") from caught
-    if seen:
-        raise RawIntegrityError(
-            f"{path} is truncated or damaged (tifffile warned: {seen[0]}); {REFETCH_HINT}")
+    damage = _warned_damage(path, seen)
+    if damage:
+        raise RawIntegrityError(f"{path} is truncated or damaged ({damage}); {REFETCH_HINT}")
     return value
 
 
