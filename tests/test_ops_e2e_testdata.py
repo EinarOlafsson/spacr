@@ -116,10 +116,12 @@ def _settings(root: Path, dst: Path, name: str = "ops_testdata_settings.csv",
     from spacr.cli import load_settings_file
 
     settings = dict(load_settings_file(str(root / "settings" / name)))
-    if era is not None:
-        from spacr.ops_settings import OPS_DEFAULTS
-        from spacr.settings import SETTINGS_VERSION_KEY, _fold_older_defaults
+    from spacr.ops_settings import OPS_DEFAULTS
+    from spacr.settings import (SETTINGS_SCHEMA_VERSION, SETTINGS_VERSION_KEY,
+                                _fold_older_defaults)
 
+    settings[SETTINGS_VERSION_KEY] = SETTINGS_SCHEMA_VERSION
+    if era is not None:
         settings[SETTINGS_VERSION_KEY] = era
         _fold_older_defaults(settings, era, known=set(OPS_DEFAULTS))
         settings["ops_replay_cellpose_weights"] = "cpsam_v1"
