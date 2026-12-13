@@ -22,6 +22,11 @@ WHAT WAS BUILT
   - tools/output_identity.py: record and check. Integers, strings, masks and
     floats are exact; NaN equals NaN in the same place; rows are sorted on
     stated keys. Exit 0 identical, 1 different, 2 failed, 3 invalid.
+  - A column, table or array that only the new run has is listed as an addition
+    and does not fail the check. Anything missing or changed does.
+  - Settings stamped with an older schema run with ops_replay_old_settings True,
+    and the command prints it.
+  - The logs of a failed run stay when no --run-dir was given.
   - A segmentation call below mask_eval_batch_size, or a run stopped because the
     batch did not fit, gives "invalid, GPU was short of memory", never a pass or
     a failure. The batch of every call is stored in the reference. The batch
@@ -42,6 +47,11 @@ DETERMINISM (nightly ff37b8a04b, RTX 3090 Ti, batch 8, bfloat16)
     segmentation included. A run takes about 10 min.
   - All 12 segmentation calls of each run ran at batch 8.
 
+REPLAY ON NIGHTLY 2564456ae8 (schema 1179, fixture stamped 1171)
+  - No value, row, mask or read of the provisional reference changed. 13
+    additions: n_nuclei in 5 tables and 2 files nuclei_per_cell (ed20526dff),
+    6 columns of phenotype_registration (e1726fdf8c).
+
 OPEN
   - The official reference waits for the plate SHA. The provisional one is
     ref_provisional_ff37b8a04b. The tests read ref_current, which does not exist
@@ -53,3 +63,8 @@ LIMITS
     not covered.
   - The default decode writes no ops_reads table; the reads are compared through
     decode_cache.zarr.
+  - Not exercised by the fixture: edge and fallback registration, a field the
+    registration rejects, a damaged raw tile, a channel in two acquisitions.
+  - Two phenotype fields are too few for a run to build its own flat-field maps
+    (the run stops with that message). The fixture uses fixed maps, so the map
+    fit and its minimum-object rule are not covered.

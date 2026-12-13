@@ -18,7 +18,8 @@ Both run `python -m spacr.cli ops` with the fixture's `settings.json`.
 uncommitted changes in `spacr/`. `check` runs the fixture again, prints each
 difference by table and column with its count and first rows, and exits with 0
 (identical), 1 (different), 2 (the fixture, the reference or the run failed)
-or 3 (the run is invalid, see "Tile batch"). `--run-dir` keeps the pipeline run.
+or 3 (the run is invalid, see "Tile batch"). `--run-dir` keeps the pipeline run. Without it, the logs and
+settings of a failed run are copied to a folder that the error names.
 
 The pipeline runs in two calls: the phases up to the masks, then every phase
 of the settings. `check
@@ -32,9 +33,18 @@ segmented again.
 `tests/test_output_identity_ratchet.py` runs `check` when the fixture and the
 reference exist, and skips otherwise. Their folders are set by
 `SPACR_OUTPUT_IDENTITY_FIXTURE` and `SPACR_OUTPUT_IDENTITY_REF`; the defaults
-are `A1_v1` and `ref_current` in
+are `A1_v2` and `ref_current` in
 `/media/carruthers/mnt2/spacr/fixtures/output_identity`. The fixture and the
 references are not in the git repository.
+
+## Settings of an older schema
+
+A landing that changes a default raises the settings schema. When the fixture's
+`settings.json` is stamped with an older schema than the code, the run is made
+with `ops_replay_old_settings` True, and the command prints the stamp and the
+schema of the code. The check then tests that a settings file of the plate
+version still gives the outputs of the plate version. `reference.json` stores
+the stamp under `replayed_schema`; it is empty when nothing was replayed.
 
 ## Comparison
 
@@ -42,7 +52,10 @@ references are not in the git repository.
   NaN equals NaN in the same place. A changed column type is a difference.
 - Rows are sorted on the keys in `KEYS` before they are compared. A table
   without an entry is sorted on all its columns.
-- Tables, columns, rows and arrays present in only one run are differences.
+- A table, column, row or array that is missing from the new run is a
+  difference, and so is a new row.
+- A table, column or array that only the new run has is an addition. The check
+  lists additions and exits with 0: `identical, N additions`.
 - Every column of every table in the run's spaCR store is compared, and every
   Parquet and CSV file beside the store (`file__<path>`). JSON reports are not
   compared, because they hold times and paths.
@@ -80,5 +93,14 @@ reason and the approval.
   changed. A difference after such a change is not evidence about the commit.
 - `reference.json` also names the GPU and its driver. Masks from another GPU
   model, or from the CPU, can differ.
+- The fixture does not exercise these paths, so a change in them is not seen:
+  - edge registration and the fallback shift: both fields pass the band-pass
+    estimate (NCC 0.62 and 0.66);
+  - a field that the registration rejects;
+  - a damaged raw tile and the fields it leaves out;
+  - a channel imaged in two acquisitions;
+  - flat-field maps built by the run. Two phenotype fields are too few, and the
+    run stops with that message, so the fixture uses fixed maps. The map fit
+    and its minimum-object rule are not covered.
 - The phenotype fields are placed from a seed file, so the anchor alignment of
   the phenotype phase is not covered.

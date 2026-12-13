@@ -22,7 +22,8 @@ Usage::
 BLAS and OpenMP threads of the run (default 1). Exit codes: 0 identical, 1 the
 outputs differ, 2 the fixture, the reference or the run failed, 3 the run is
 invalid because the GPU was short of memory and a segmentation call ran with a
-smaller tile batch than ``mask_eval_batch_size``.
+smaller tile batch than ``mask_eval_batch_size``. Columns, tables and arrays
+that only the new run has are listed as additions and do not fail the check.
 See ``docs/notes/output_identity_ratchet.md``.
 """
 from __future__ import annotations
@@ -82,6 +83,9 @@ _REDUCED_LINE = re.compile(r"\[gpu\] mask_.*(batch size \d+ -> \d+|"
 
 #: The error of a fixed batch that found no GPU memory (item 1217).
 _NO_MEMORY_ERROR = "_GpuBatchError"
+
+#: Kinds that only add to the output. A new row of a table is not one of them.
+ADDITIONS = ("column only in the new run", "only in the new run")
 
 #: Differing rows shown per column.
 FIRST_ROWS = 5
@@ -236,6 +240,30 @@ def _call_spacr(settings: dict, run_dir: Path, name: str, threads: int) -> tuple
                           settings["dst_root"]))
 
 
+def _replay_older_settings(settings: dict):
+    """Ask for a replay when the settings are stamped with an older schema.
+
+    A settings file of the plate version must keep giving the outputs of the
+    plate version, so a later commit runs it with ``ops_replay_old_settings``.
+
+    :param settings: the fixture's settings, edited in place.
+    :returns: the stamp that is replayed, or None for a current or no stamp.
+    """
+    from spacr.settings import (
+        REPLAY_OLD_SETTINGS_KEY,
+        SETTINGS_SCHEMA_VERSION,
+        SETTINGS_VERSION_KEY,
+    )
+
+    stamp = settings.get(SETTINGS_VERSION_KEY)
+    if stamp is None or int(stamp) >= SETTINGS_SCHEMA_VERSION:
+        return None
+    settings[REPLAY_OLD_SETTINGS_KEY] = True
+    print(f"replay: the fixture's settings are of schema {stamp}, this spaCR has "
+          f"{SETTINGS_SCHEMA_VERSION}; running with {REPLAY_OLD_SETTINGS_KEY} True", flush=True)
+    return int(stamp)
+
+
 def _copy_masks(source: Path, target: Path, well: str) -> None:
     for name in SEGMENT_OUTPUTS:
         name = name.format(well=well)
@@ -258,7 +286,7 @@ def run_pipeline(fixture, run_dir, *, threads: int = 1, masks=None, keep_masks=N
         mask was made with another model, setting or version.
     :param keep_masks: a folder that receives a copy of the first call's masks.
     :returns: ``run_seconds`` and ``segmentation`` (:func:`_call_summary`) of
-        each call.
+        each call, and ``replayed_schema`` (:func:`_replay_older_settings`).
     :raises InvalidRun: when a segmentation call ran with a smaller tile batch
         than ``mask_eval_batch_size``.
     """
@@ -279,6 +307,7 @@ def run_pipeline(fixture, run_dir, *, threads: int = 1, masks=None, keep_masks=N
     settings["dst_root"] = str(out)
     if not isinstance(settings.get("mask_eval_batch_size"), int):
         raise IdentityError("settings.json needs a whole number in mask_eval_batch_size")
+    replayed = _replay_older_settings(settings)
     seconds, calls = {}, {}
     if masks is None:
         seconds["segment"], calls["segment"] = _call_spacr(
@@ -293,7 +322,7 @@ def run_pipeline(fixture, run_dir, *, threads: int = 1, masks=None, keep_masks=N
     seconds["all_phases"], calls["all_phases"] = _call_spacr(
         settings, run_dir, "all_phases", threads)
     _refuse_reduced(calls)
-    return {"run_seconds": seconds, "segmentation": calls}
+    return {"run_seconds": seconds, "segmentation": calls, "replayed_schema": replayed}
 
 
 # -- collecting the outputs ------------------------------------------------
@@ -534,21 +563,43 @@ def compare_folders(reference, found) -> list:
     for name in sorted(names[0] & names[1]):
         a, b = (pd.read_parquet(root / "tables" / f"{name}.parquet")
                 for root in (reference, found))
+        if name == "zarr_arrays":
+            # One row is one array, so a row of an array the reference lacks
+            # is a new array.
+            new = ~b["array"].isin(a["array"])
+            out.extend({"table": f"array {array}", "column": "(array)", "count": 1, "of": 1,
+                        "kind": "only in the new run", "rows": []} for array in b.loc[new, "array"])
+            b = b[~new]
         out.extend(compare_frames(name, a, b))
     return out + _compare_arrays(reference, found)
 
 
+def failures(differences) -> list:
+    """The differences that fail a check: all but :data:`ADDITIONS`."""
+    return [d for d in differences if d["kind"] not in ADDITIONS]
+
+
 def report(differences) -> str:
-    """The differences as text, one block per table and column."""
+    """The differences as text, one block per table and column, additions last."""
+    failed = failures(differences)
+    added = [d for d in differences if d["kind"] in ADDITIONS]
     if not differences:
         return "identical: every table and array equals the reference"
-    tables = {d["table"] for d in differences}
-    lines = [f"DIFFERENT: {len(differences)} differences in {len(tables)} tables or arrays"]
-    for d in differences:
+    if failed:
+        tables = {d["table"] for d in failed}
+        lines = [f"DIFFERENT: {len(failed)} differences in {len(tables)} tables or arrays"]
+    else:
+        lines = [f"identical, {len(added)} additions: everything in the reference is "
+                 "reproduced exactly"]
+    for d in failed:
         gap = d.get("largest_difference")
         lines.append(f"{d['table']}.{d['column']}: {d['kind']}, {d['count']} of {d['of']}"
                      + (f", largest difference {gap:.6g}" if gap is not None else ""))
         lines.extend(f"    {row}" for row in d["rows"])
+    if added:
+        lines.append(f"additions ({len(added)}), not in the reference:")
+        lines.extend(f"    {d['table']}" + ("" if d["column"].startswith("(") else f".{d['column']}")
+                     for d in added)
     return "\n".join(lines)
 
 
@@ -598,11 +649,27 @@ def _produce(fixture: Path, dest: Path, run_dir: Path, threads: int, **masks) ->
 
 
 def _in_run_dir(args, work):
-    """Call ``work(run folder)``; a folder not named by the caller is temporary."""
+    """Call ``work(run folder)``; a folder not named by the caller is temporary.
+
+    When the run fails, the logs and settings of a temporary folder are copied
+    to a folder that stays, and the error names that folder.
+    """
     if args.run_dir:
         return work(Path(args.run_dir).resolve())
     with tempfile.TemporaryDirectory(prefix="spacr_output_identity_", dir=args.tmp) as folder:
-        return work(Path(folder))
+        try:
+            return work(Path(folder))
+        except Exception as error:
+            files = [*Path(folder).glob("pipeline_*.log"), *Path(folder).glob("settings_*.json")]
+            if not files:
+                raise
+            kept = tempfile.mkdtemp(prefix="spacr_output_identity_failed_", dir=args.tmp)
+            for path in files:
+                shutil.copy2(path, kept)
+            print(f"the logs of the failed run are kept in {kept}", file=sys.stderr)
+            if isinstance(error, IdentityError):
+                raise type(error)(str(error).replace(str(Path(folder).resolve()), kept)) from error
+            raise
 
 
 def command_record(args) -> int:
@@ -653,7 +720,7 @@ def command_check(args) -> int:
           f"{sum(new['run_seconds'].values()):.0f} s"
           f"{', masks of the reference reused' if args.reuse_masks else ''}")
     print(report(differences))
-    return 1 if differences else 0
+    return 1 if failures(differences) else 0
 
 
 def main(argv=None) -> int:

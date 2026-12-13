@@ -78,12 +78,48 @@ def test_reordered_rows_pass():
     assert identity.compare_frames("t", _table(), found, []) == []
 
 
-def test_a_missing_column_fails_and_an_extra_one_too():
+def test_a_missing_column_fails_and_an_extra_one_is_an_addition():
     short = _table().drop(columns="quality")
-    assert _kinds(identity.compare_frames("t", _table(), short, KEYS)) == [
-        ("quality", "column only in the reference", 6)]
-    assert _kinds(identity.compare_frames("t", short, _table(), KEYS)) == [
-        ("quality", "column only in the new run", 6)]
+    missing = identity.compare_frames("t", _table(), short, KEYS)
+    assert _kinds(missing) == [("quality", "column only in the reference", 6)]
+    assert identity.failures(missing) == missing
+    extra = identity.compare_frames("t", short, _table(), KEYS)
+    assert _kinds(extra) == [("quality", "column only in the new run", 6)]
+    assert identity.failures(extra) == []
+    assert identity.report(extra).startswith("identical, 1 additions")
+    assert "t.quality" in identity.report(extra)
+
+
+def test_an_addition_does_not_hide_a_changed_value_or_a_new_row():
+    short = _table().drop(columns="quality")
+    changed = _table()
+    changed.loc[1, "guide"] = "z"
+    assert _kinds(identity.failures(identity.compare_frames("t", short, changed, KEYS))) == [
+        ("guide", "value", 1)]
+    assert identity.failures(identity.compare_frames("t", short.drop(index=2), _table(), KEYS))
+
+
+def _with_zarr_rows(folder, rows):
+    pd.DataFrame(rows, columns=["array", "shape", "dtype", "md5"]).to_parquet(
+        folder / "tables" / "zarr_arrays.parquet", index=False)
+    return folder
+
+
+def test_new_tables_and_arrays_are_additions_and_missing_ones_fail(tmp_path):
+    small, large = _folder(tmp_path / "a"), _folder(tmp_path / "b")
+    row = ["a.zarr/0", "(4, 4)", "uint16", "m"]
+    _with_zarr_rows(small, [row])
+    _with_zarr_rows(large, [row, ["b.zarr/0", *row[1:]]])
+    _table().to_parquet(large / "tables" / "extra.parquet")
+    np.save(large / "arrays" / "new.npy", np.zeros(3))
+    added = identity.compare_folders(small, large)
+    assert sorted(d["table"] for d in added) == ["array b.zarr/0", "array new", "extra"]
+    assert identity.failures(added) == []
+    missing = identity.failures(identity.compare_folders(large, small))
+    assert {d["table"] for d in missing} == {"array new", "extra", "zarr_arrays"}
+    _with_zarr_rows(large, [[*row[:3], "other"], ["b.zarr/0", *row[1:]]])
+    assert _kinds(identity.failures(identity.compare_folders(small, large))) == [
+        ("md5", "value", 1)]
 
 
 def test_nan_equals_nan_only_in_the_same_place():
@@ -114,7 +150,7 @@ def test_a_missing_row_is_named_and_the_others_still_compare():
     assert "3" in differences[1]["rows"][0]
 
 
-def test_masks_and_tables_of_one_run_only_fail(tmp_path):
+def test_masks_and_tables_of_one_run_only_are_named(tmp_path):
     mask = np.arange(16, dtype=np.int32).reshape(4, 4)
     mask[1, 2] = 99
     a, b = _folder(tmp_path / "a"), _folder(tmp_path / "b", mask=mask)
@@ -150,6 +186,9 @@ def test_the_exit_codes(tmp_path, monkeypatch, capsys):
     assert identity.main(["record", "--fixture", str(fixture), "--out", ref]) == 0
     check = ["check", "--fixture", str(fixture), "--ref", ref]
     assert identity.main(check) == 0
+    table["new"] = 1
+    assert identity.main(check) == 0
+    assert "identical, 1 additions" in capsys.readouterr().out
     table.loc[0, "quality"] = 0.2
     assert identity.main(check) == 1
     assert "ops_objects.quality: value, 1 of 6" in capsys.readouterr().out
@@ -236,6 +275,41 @@ def test_a_run_stopped_for_memory_is_invalid_and_any_other_stop_is_an_error(
                              tmp_path, "segment", 1)
 
 
+@pytest.mark.parametrize("older", [1, 0, None])
+def test_settings_of_an_older_schema_are_replayed(capsys, older):
+    from spacr.settings import (
+        REPLAY_OLD_SETTINGS_KEY,
+        SETTINGS_SCHEMA_VERSION,
+        SETTINGS_VERSION_KEY,
+        check_settings_stamp,
+    )
+
+    settings = {} if older is None else {SETTINGS_VERSION_KEY: SETTINGS_SCHEMA_VERSION - older}
+    replayed = identity._replay_older_settings(settings)
+    said = capsys.readouterr().out
+    if older:
+        assert replayed == SETTINGS_SCHEMA_VERSION - 1
+        assert settings[REPLAY_OLD_SETTINGS_KEY] is True
+        assert f"schema {replayed}" in said
+    else:
+        assert replayed is None and REPLAY_OLD_SETTINGS_KEY not in settings and not said
+    check_settings_stamp(settings)
+
+
+def test_the_log_of_a_failed_run_in_a_temporary_folder_is_kept(tmp_path, capsys):
+    def failing(run):
+        (run / "pipeline_segment.log").write_text("the cause")
+        raise identity.IdentityError(f"exited with code 2; see {run / 'pipeline_segment.log'}")
+
+    args = type("Args", (), {"run_dir": None, "tmp": str(tmp_path)})
+    with pytest.raises(identity.IdentityError) as error:
+        identity._in_run_dir(args, failing)
+    kept, = tmp_path.iterdir()
+    assert (kept / "pipeline_segment.log").read_text() == "the cause"
+    assert str(kept / "pipeline_segment.log") in str(error.value)
+    assert str(kept) in capsys.readouterr().err
+
+
 def test_an_invalid_run_exits_with_3(monkeypatch, capsys):
     def invalid(_args):
         raise identity.InvalidRun("invalid, GPU was short of memory")
@@ -254,7 +328,7 @@ def test_the_pipeline_reproduces_the_recorded_outputs(tmp_path):
 
     It takes about ten minutes on a GPU. An invalid run (exit code 3) skips.
     """
-    fixture = Path(os.environ.get("SPACR_OUTPUT_IDENTITY_FIXTURE", DEFAULT_ROOT / "A1_v1"))
+    fixture = Path(os.environ.get("SPACR_OUTPUT_IDENTITY_FIXTURE", DEFAULT_ROOT / "A1_v2"))
     ref = Path(os.environ.get("SPACR_OUTPUT_IDENTITY_REF", DEFAULT_ROOT / "ref_current"))
     for needed in (fixture / "manifest.json", ref / "reference.json"):
         if not needed.is_file():
