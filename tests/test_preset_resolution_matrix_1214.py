@@ -247,3 +247,52 @@ def test_a_default_run_logs_no_conflict_and_carries_no_version(caplog):
         ops_engine._warn_preset_conflicts(started)
     assert "wins over a preset" not in caplog.text
     assert PRESET_VERSION_KEY not in started
+
+
+PLATE = json.loads((Path(__file__).parent / "data/preset_resolution/plate_record.json").read_text())
+
+
+@pytest.mark.parametrize("route", ["file", "dict", "job"])
+@pytest.mark.parametrize("stamp", [1177, SETTINGS_SCHEMA_VERSION])
+@pytest.mark.parametrize("shape", ["whole", "given"])
+def test_the_file_of_a_production_plate_resolves_as_before(shape, stamp, route, tmp_path):
+    """A plate file with its record of set keys resolves every key as nightly 738831f19a did.
+
+    ``plate_record.json`` holds the settings of a Funk plate A run and what
+    that commit (settings version 1177) made of them: the whole form and the
+    set keys alone. A file of the version of today is compared on the keys a
+    preset fills, so a later default does not break the test.
+    """
+    settings, record = PLATE["settings"], PLATE["settings"][EXPLICIT_KEYS_KEY]
+    given = settings if shape == "whole" else {
+        **{key: settings[key] for key in record}, EXPLICIT_KEYS_KEY: record}
+    if route == "dict":
+        run = {**given, SETTINGS_VERSION_KEY: stamp, "ops_replay_old_settings": True}
+    elif route == "job":
+        path = write(tmp_path / "plate.json", given, stamp)
+        run = batch.resolve_job_settings(batch.Job(module="ops", settings=path))
+        run["ops_replay_old_settings"] = True
+    else:
+        run = from_cli(write(tmp_path / "plate.json", given, stamp))
+    started = started_run(run)
+    got = {"decode": ops_decode.resolve_settings(started),
+           "profile": ops_tvn.resolve_profile_settings(started)[1]}
+    for part, selector in (("decode", DECODE), ("profile", PROFILE)):
+        want = {**settings, **PLATE["resolved"][shape][part]}
+        if stamp != 1177:
+            want = {key: want[key] for key in TABLE["keys"][selector]}
+        want["ops_decoy_seed"] = want.pop("ops_prefix_decoy_seed", 1)
+        assert set(record) <= set(got[part][EXPLICIT_KEYS_KEY])
+        for skipped in ("ops_replay_old_settings", SETTINGS_VERSION_KEY, EXPLICIT_KEYS_KEY):
+            want.pop(skipped, None)
+        have = json.loads(json.dumps({key: got[part].get(key) for key in want}, default=str))
+        assert have == want
+
+
+def test_a_file_without_a_stamp_but_with_a_record_takes_the_presets_of_today(tmp_path):
+    path = write(tmp_path / "s.json", {"plate": "P1", DECODE: "rule_a_s2",
+                                         EXPLICIT_KEYS_KEY: ["plate", DECODE]})
+    rows = json.loads(Path(path).read_text())
+    rows.pop(SETTINGS_VERSION_KEY)
+    Path(path).write_text(json.dumps(rows))
+    assert final(from_cli(path), ["ops_footprint"]) == {"ops_footprint": 3.0}
