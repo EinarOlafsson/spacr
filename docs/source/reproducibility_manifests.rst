@@ -321,6 +321,10 @@ default after a higher-numbered item takes the next free number:
   shift of its summed cycle. Files stamped before 1168 keep ``'off'``:
   whole-pixel shifts, and a channel with weak spots keeps its background
   answer.
+- 1175 (item 1212b, the edge estimator): ``ops_ph_register_estimators``
+  is ``['bandpass', 'edge']``: a pair of a nuclear and a cytoplasmic
+  phenotype file whose band-passed NCC fails is estimated on edge planes.
+  Files stamped before 1175 keep ``['bandpass']``.
 
 - 1166 (item 1212, the in-field warp): a phenotype file's transform in
   ``ops_phenotype_registration`` is applied with its linear part

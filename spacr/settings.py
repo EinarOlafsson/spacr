@@ -2697,7 +2697,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1174
+SETTINGS_SCHEMA_VERSION = 1175
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2815,6 +2815,7 @@ DEFAULT_CHANGES = {
     1172: {'ops_stitch_subpixel': False},
     1173: {'ops_ph_extra_nuclei': 'drop'},
     1174: {'ops_raw_exclusions_file': ''},
+    1175: {'ops_ph_register_estimators': ['bandpass']},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3252,6 +3253,15 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1175 is item 1212b: a pair of a nuclear and a cytoplasmic
+    phenotype file whose band-passed NCC fails is estimated again on edge
+    planes (the nuclear rim against the rim of the nuclear hole in the sum
+    of the cytoplasmic stains), ``ops_ph_register_estimators``
+    ``['bandpass', 'edge']``. Files stamped before keep ``['bandpass']``:
+    such a field takes the per-well model, and a well with no accepted
+    field fails its registration QC. Versions 1172 to 1174 belong to other
+    items.
 
     Version 1174 is item 1214 (lane 5, raw exclusion):
     ``ops_raw_exclusions_file`` names a list of raw
@@ -10242,7 +10252,9 @@ ALPHA_FEATURES = {
                      'ops_ph_register_never', 'ops_ph_register_riders',
                      'ops_ph_reimage_measure',
                      'ops_ph_register_bandpass_sigmas',
-                     'ops_ph_register_min_ncc_bandpass', 'ops_ph_secondary_warp',
+                     'ops_ph_register_min_ncc_bandpass', 'ops_ph_register_estimators',
+                     'ops_ph_register_edge_sigmas', 'ops_ph_register_min_ncc_edge',
+                     'ops_ph_register_max_spread_edge', 'ops_ph_secondary_warp',
                      'ops_ph_secondary_warp_order', 'ops_ph_measure_gpu',
                      'ops_crop_flat_mean_one'),
     },

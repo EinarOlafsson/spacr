@@ -218,8 +218,11 @@ def test_an_af750_only_file_without_a_rider_target_is_refused_by_name():
     with pytest.raises(ValueError, match="file AF750 holds only"):
         ops_engine._ph_file_inventory(files, spec)
     other = {"DAPI-GFP": "/p/a.tif", "A594": "/q/b.tif", "AF750": "/p/c.tif"}
+    two = ops_engine._ph_register_spec(dict(SETTINGS, ops_ph_acquisitions={
+        "p": "DAPI,GFP,AF750", "q": "A594"}))
     with pytest.raises(ValueError, match="ops_ph_register_riders"):
-        ops_engine._ph_file_inventory(other, spec)
+        ops_engine._ph_file_inventory(other, two)
+    assert ops_engine._ph_file_inventory(other, spec)["files"]["AF750"]["rides"] == "A594"
     with pytest.raises(ValueError, match="names nothing"):
         ops_engine._ph_file_inventory(
             {"DAPI-GFP": "/p/a.tif", "A594": "/p/b.tif", "AF750": "/p/c.tif"},
@@ -396,7 +399,9 @@ def test_the_report_gives_the_ncc_distribution_per_pair_kind(tmp_path):
     db, index = _one_acquisition(tmp_path, noise_sites=(3,))
     report = ops_engine._ph_register_well_files(db, PLATE, "A1", index, SETTINGS)
     spread = report["ncc_distribution"]
-    assert set(spread) == {"within/different"}
+    assert set(spread) == {"within/different", "within/different/edge"}
+    edge = spread["within/different/edge"]
+    assert edge["accepted"]["n"] == 0 and edge["rejected"]["n"] == 1
     accepted, rejected = spread["within/different"]["accepted"], spread["within/different"]["rejected"]
     assert accepted["n"] == 24 and rejected["n"] == 1
     assert accepted["min"] <= accepted["q1"] <= accepted["median"] <= accepted["q3"] <= accepted["max"]
@@ -492,8 +497,8 @@ def test_a_channel_in_two_acquisitions_is_refused_unless_the_later_is_a_reimage(
             "DAPI-GFP-A594-AF750": "DAPI,GFP,A594,AF750", "reimage": "GFP"}})
 
 
-def test_the_funk_plate_settings_examples_resolve_as_documented():
-    with open(os.path.join(DATA, "funk_layouts.json"), encoding="utf-8") as handle:
+def test_the_plate_settings_examples_resolve_as_documented():
+    with open(os.path.join(DATA, "ops_layout_examples.json"), encoding="utf-8") as handle:
         layouts = json.load(handle)["layouts"]
     assert {p for layout in layouts for p in layout["plates"]} >= {
         "A", "B", "C", "D", "E", "F", "025A"}

@@ -1,0 +1,83 @@
+================================================================================
+PHENOTYPE FILE REGISTRATION WHERE THE DAPI PAIR IS WEAK (ITEM 1212b)
+================================================================================
+
+Lifecycle: built, not landed
+Status:    built on branch ws-1212b (base origin/nightly 491e050455); not pushed.
+Requested: 2026-12-11 (priority), follow-up to item 1212.
+Owner:     WS "spacr work"
+
+WHAT HAPPENED
+  - Item 1212 registers every phenotype file of a field to the target file (default DAPI):
+    phase correlation on raw planes for one stain, on band-passed planes (difference of
+    Gaussians, sigma 1 and 8 px) for two, accepted at band-passed NCC 0.5.
+  - On PERISCOPE (cpg0021: one acquisition, five single-stain 5500 px files CorrDNA,
+    CorrPhalloidin, CorrMito, CorrER, CorrWGA), 0 of 20 DAPI pairs reached band-passed NCC
+    0.5 (highest 0.44). With no accepted field there is no per-well model, so every well
+    would stop at the registration QC.
+  - The files lie in one folder per stain. Without ops_ph_acquisitions, item 1212 took each
+    folder for its own acquisition.
+
+WHAT WAS BUILT
+  - An edge estimator (_ph_edge_plane, _ph_edge_spread, _ph_edge_sides): the Gaussian
+    gradient magnitude (sigma 2 px, minus its own blur at sigma 16 px) of the nuclear plane
+    against that of the sum of the cytoplasmic planes (each log1p-scaled and z-scored) of
+    the other side's acquisition. The nuclear rim and the rim of the nuclear hole lie at the
+    same place. Planes in ops_ph_register_never and files holding the nuclear plane are left
+    out of the sum. The estimate is _ph_pair_estimate on the edge planes, the same
+    estimator as for the other pairs.
+  - Acceptance: edge NCC at the estimate >= ops_ph_register_min_ncc_edge AND the largest
+    distance of the four window quadrants' estimates from the whole-window estimate <=
+    ops_ph_register_max_spread_edge. Values and evidence: see EVIDENCE.
+  - Automatic choice per pair, in _ph_site_pairs: one stain -> 'pc'; two stains ->
+    'bandpass', and when it fails its rule, 'edge' (ops_ph_register_estimators
+    ['bandpass', 'edge']). The edge estimator applies when exactly one side of the pair is
+    the nuclear stain (DAPI). The table column method records the estimator kept
+    (pc / bandpass / edge / model). A pair whose every estimator fails is rejected with the
+    record of the last estimator tried; the item 1212 QC rules then apply (model transform,
+    or the well stops). The report lists every try in ncc_distribution (kind
+    '<set>/<stains>/edge' for edge NCCs) and the accepted fields per method per file.
+  - Configurable target: ops_ph_register_target any channel. A non-DAPI target registers
+    the DAPI file by edge against the sum of the cytoplasmic planes of the target's
+    acquisition. A file of ops_ph_register_never whose rider channel is held by the target
+    file rides the target (no row, identity).
+  - Where phase correlation or band-pass passes, the result equals nightly ff37b8a04b: the
+    four Funk crops (tests/data/ops_registration_1212) and synthetic plate A, B and C wells,
+    with and without rejected fields, give the same ops_phenotype_registration values. When
+    every estimator fails the band-pass record is kept. Raw phase correlation is not tried
+    on a pair of two stains, as before.
+  - A well whose stored rows fail the QC and hold no edge estimate is registered again.
+  - Without ops_ph_acquisitions the non-second files of a field are one acquisition
+    (run_ops already refuses a second acquisition in that case).
+  - Schema row 1175: ops_ph_register_estimators ['bandpass'] for files stamped before
+    (1172 to 1174 are held by items that land before this one).
+  - tests/data/ops_registration_1212/funk_layouts.json renamed ops_layout_examples.json,
+    with a PERISCOPE entry (target DAPI, edge).
+  - New settings: ops_ph_register_estimators, ops_ph_register_edge_sigmas,
+    ops_ph_register_min_ncc_edge, ops_ph_register_max_spread_edge.
+
+EVIDENCE
+  - /media/carruthers/mnt2/spacr/evidence/1212b_edge_threshold/ (README.md, CSVs, scripts).
+  - 34 PERISCOPE fields (6 more refused: CorrER files with all-zero row bands). Edge NCC at
+    10,200 shifts 15-40 px from the estimate: at most 0.058 (99.9th pct 0.052); mismatched
+    fields: at most 0.025, spread 302-884 px. Fields: edge NCC -0.057 to 0.295, spread
+    0.41-49.5 px. Sensitivity (DAPI moved by 3, -2): 33 of 34 within 0.14 px; the miss
+    spread 6.2 px.
+  - Rule: ops_ph_register_min_ncc_edge 0.08, ops_ph_register_max_spread_edge 3.0 px.
+    24 of 34 fields kept (CP186A 5/5, CP186B 4/4, CP257F 6/6, CP257B 4/6, CP257D 4/7,
+    CP257A 1/6); kept DAPI offsets 0.14-2.30 px, median 0.62 px. CP257A wells will likely
+    fail the QC at window 1024 (not tested with a larger window).
+  - ER target: DAPI by edge 6 of 11 fields; PHALLOIDIN against ER fails band-pass on 11 of
+    11 and no estimator applies (neither side nuclear), so DAPI stays the PERISCOPE target.
+
+TESTS
+  - tests/test_ops_register_edge_1212b.py: synthetic PERISCOPE layout with DAPI offsets of
+    1-3 px recovered within 0.3 px by the edge path; automatic choice (band-pass kept when it
+    passes; edge when it fails; refusal when both fail); schema 1175; estimator list
+    validation; ER target; A594 target end to end on the Funk-like well; the PERISCOPE
+    layout example; run_ops ph_segment + ph_measure on the PERISCOPE layout; committed
+    PERISCOPE CorrDNA/Cycle01_DAPI crops (tests/data/ops_registration_1212b) against the
+    logged PERISCOPE shifts.
+  - The item 1212 tests stay green; three were updated for the edge fallback (the rejected
+    rule names the edge rule, the NCC distribution holds an edge kind, a rider in another
+    folder is another acquisition only under ops_ph_acquisitions).

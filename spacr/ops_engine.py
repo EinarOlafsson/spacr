@@ -14687,6 +14687,32 @@ _PH_REGISTER_LINEAR_PX = 0.5
 #: 15 px or more off.
 _PH_REGISTER_MIN_NCC_BANDPASS = 0.5
 
+#: The estimators ``ops_ph_register_estimators`` may name, in the order a
+#: pair of two different stains tries them (item 1212b): band-pass first,
+#: then the edge pair when band-pass fails. A pair of one stain is always
+#: ``'pc'``.
+_PH_REGISTER_ESTIMATORS = ("bandpass", "edge")
+
+#: The default ``ops_ph_register_min_ncc_edge``: the smallest NCC, on the
+#: edge planes of :func:`_ph_edge_plane`, of a nuclear/cytoplasmic pair
+#: whose own edge estimate is kept (item 1212b). Measured on 34 PERISCOPE
+#: fields (CP186A/B, CP257A/B/D/F, centre 1024 px window,
+#: ``evidence/1212b_edge_threshold``): over 10,200 shifts 15 to 40 px from
+#: the field's own estimate the NCC is at most 0.058 (99.9th percentile
+#: 0.052); DAPI of one field against the cytoplasmic sum of another gives at
+#: most 0.025. The 24 fields that pass both rules have 0.099 to 0.295
+#: (median 0.18). 0.08 lies 0.022 above the highest wrong value.
+_PH_REGISTER_MIN_NCC_EDGE = 0.08
+
+#: The default ``ops_ph_register_max_spread_edge``, in pixels: the largest
+#: distance of an edge estimate in a quadrant of the window from the
+#: estimate on the whole window, for the estimate to be kept (item 1212b).
+#: On the same 34 fields, mismatched fields spread 302 to 884 px; the one
+#: field whose sensitivity control (DAPI moved by 3, -2 px) missed by 5 px
+#: spread 6.2 px; every field at 3 px or less recovered that control within
+#: 0.1 px. Fields spread 0.41 to 49 px (median 1.5).
+_PH_REGISTER_MAX_SPREAD_EDGE = 3.0
+
 #: The columns of :data:`_PH_REGISTER_TABLE`, in order, with their types.
 _PH_REGISTER_COLUMNS = (
     ("plate", object), ("well", object), ("site", np.int64), ("token", object),
@@ -14706,14 +14732,20 @@ def _ph_register_spec(settings: Mapping[str, Any]) -> Dict[str, Any]:
     :param settings: read for ``ops_ph_register_files``,
         ``ops_ph_register_target``, ``ops_ph_register_sources``,
         ``ops_ph_register_never``, ``ops_ph_register_riders``, ``ops_ph_register_bandpass_sigmas``,
-        ``ops_ph_register_min_ncc_bandpass``, ``ops_ph_secondary_min_ncc``,
+        ``ops_ph_register_min_ncc_bandpass``, ``ops_ph_register_estimators``,
+        ``ops_ph_register_edge_sigmas``, ``ops_ph_register_min_ncc_edge``,
+        ``ops_ph_register_max_spread_edge``, ``ops_ph_acquisitions``, ``ops_ph_secondary_min_ncc``,
         ``ops_ph_secondary_window`` and ``ops_ph_secondary_channels``.
-    :returns: ``{"rule", "target", "sources", "never", "riders", "sigmas", "min_ncc",
-        "min_ncc_bandpass", "window", "secondary"}``; channel names upper
-        case, ``sources`` keyed by file token, ``riders`` by channel.
+    :returns: ``{"rule", "target", "sources", "never", "riders", "sigmas",
+        "estimators", "edge_sigmas", "min_ncc", "min_ncc_bandpass",
+        "min_ncc_edge", "max_spread_edge", "acquisitions", "window",
+        "secondary"}``; channel names upper case, ``sources`` keyed by file
+        token, ``riders`` by channel; ``acquisitions`` is True when
+        ``ops_ph_acquisitions`` names the acquisitions' folders.
     :raises ValueError: on an unknown rule, a sources or riders value that
-        is not a mapping, two band-pass sigmas that are not ``0 < low < high``, or a
-        threshold outside (0, 1].
+        is not a mapping, band-pass or edge sigmas that are not
+        ``0 < low < high``, an unknown or repeated estimator, a threshold
+        outside (0, 1], or a spread limit of 0 px or less.
     """
     from .qt.i18n import tr
 
@@ -14724,17 +14756,40 @@ def _ph_register_spec(settings: Mapping[str, Any]) -> Dict[str, Any]:
         raise ValueError(tr(
             "ops_ph_register_bandpass_sigmas must be two widths in pixels, the "
             "smaller first; got {value}", value=sigmas))
+    edge_sigmas = [float(v) for v in _ph_names(
+        ops_setting(settings, "ops_ph_register_edge_sigmas"))]
+    if len(edge_sigmas) != 2 or not 0.0 < edge_sigmas[0] < edge_sigmas[1]:
+        raise ValueError(tr(
+            "ops_ph_register_edge_sigmas must be two widths in pixels, the "
+            "smaller first; got {value}", value=edge_sigmas))
+    estimators = [str(v).strip().lower() for v in _ph_names(
+        ops_setting(settings, "ops_ph_register_estimators"))]
+    if (not estimators or estimators[0] != "bandpass" or len(set(estimators)) != len(estimators)
+            or not set(estimators) <= set(_PH_REGISTER_ESTIMATORS)):
+        raise ValueError(tr(
+            "ops_ph_register_estimators must be ['bandpass'] or ['bandpass', 'edge']: "
+            "band-pass first, then the estimators tried when it fails; got {value}",
+            value=estimators))
     limits = {
         "ops_ph_secondary_min_ncc": float(_setting_number(
             ops_setting(settings, "ops_ph_secondary_min_ncc"),
             "ops_ph_secondary_min_ncc", 0.8)),
         "ops_ph_register_min_ncc_bandpass": float(_setting_number(
             ops_setting(settings, "ops_ph_register_min_ncc_bandpass"),
-            "ops_ph_register_min_ncc_bandpass", _PH_REGISTER_MIN_NCC_BANDPASS))}
+            "ops_ph_register_min_ncc_bandpass", _PH_REGISTER_MIN_NCC_BANDPASS)),
+        "ops_ph_register_min_ncc_edge": float(_setting_number(
+            ops_setting(settings, "ops_ph_register_min_ncc_edge"),
+            "ops_ph_register_min_ncc_edge", _PH_REGISTER_MIN_NCC_EDGE))}
     for key, value in limits.items():
         if not 0.0 < value <= 1.0:
             raise ValueError(tr("{key} must lie in (0, 1]; got {value}",
                                 key=key, value=value))
+    max_spread = float(_setting_number(
+        ops_setting(settings, "ops_ph_register_max_spread_edge"),
+        "ops_ph_register_max_spread_edge", _PH_REGISTER_MAX_SPREAD_EDGE))
+    if not max_spread > 0.0:
+        raise ValueError(tr("ops_ph_register_max_spread_edge must be above 0 px; "
+                            "got {value}", value=max_spread))
     return {"rule": rule,
             "target": str(ops_setting(settings, "ops_ph_register_target")).strip().upper(),
             "sources": _ph_register_mapping(settings.get("ops_ph_register_sources"),
@@ -14745,8 +14800,13 @@ def _ph_register_spec(settings: Mapping[str, Any]) -> Dict[str, Any]:
                                            "ops_ph_register_riders",
                                            ops_setting(settings, "ops_ph_register_riders")),
             "sigmas": sigmas,
+            "estimators": estimators,
+            "edge_sigmas": edge_sigmas,
             "min_ncc": limits["ops_ph_secondary_min_ncc"],
             "min_ncc_bandpass": limits["ops_ph_register_min_ncc_bandpass"],
+            "min_ncc_edge": limits["ops_ph_register_min_ncc_edge"],
+            "max_spread_edge": max_spread,
+            "acquisitions": bool(settings.get("ops_ph_acquisitions")),
             "window": int(_setting_number(settings.get("ops_ph_secondary_window"),
                                           "ops_ph_secondary_window", 1024)),
             "secondary": [c.upper() for c in _ph_names(
@@ -14815,12 +14875,18 @@ def _ph_file_inventory(files: Mapping[str, str], spec: Mapping[str, Any]
 
     A file's acquisition is the second one when :func:`_ph_split_files`
     puts it there (``ops_ph_secondary_channels``, a ``<channel>@<n>``
-    token), else its folder. The source of a file is the channel
+    token), else its folder when ``ops_ph_acquisitions`` names the
+    acquisitions' folders, else the first: without that setting the
+    phenotype index holds one acquisition, whose files may lie in one folder
+    per stain (the PERISCOPE layout, ``CorrDNA/``, ``CorrER/`` and so on).
+    ``group`` maps every token to its acquisition. The source of a file is the channel
     ``ops_ph_register_sources`` names for its token, else its first channel
     not in ``ops_ph_register_never``. A file whose channels are all in that
     list (AF750 on its own) takes the transform of the file of its own
     acquisition whose source is the channel ``ops_ph_register_riders`` names
-    for them (AF750 -> A594).
+    for them (AF750 -> A594). When the target file holds that channel (target
+    A594), such a file rides the target file: it gets no row and stays as
+    acquired, like the target.
     """
     from .qt.i18n import tr
 
@@ -14835,8 +14901,9 @@ def _ph_file_inventory(files: Mapping[str, str], spec: Mapping[str, Any]
     target = holders[0]
     target_planes = {c: n for n, c in _ph_token_planes(target)}
     _primary, second = _ph_split_files(files, spec["secondary"])
-    group = {t: ("second" if t in second else os.path.dirname(str(files[t])))
-             for t in tokens}
+    group = {t: ("second" if t in second
+                 else os.path.dirname(str(files[t])) if spec.get("acquisitions")
+                 else "first") for t in tokens}
     never = set(spec["never"])
     entries: Dict[str, Dict[str, Any]] = {}
     for token in tokens:
@@ -14874,6 +14941,8 @@ def _ph_file_inventory(files: Mapping[str, str], spec: Mapping[str, Any]
         mates = [t for t, other in entries.items()
                  if t != token and group[t] == group[token]
                  and other["source"] is not None and other["channel"] in wanted]
+        if not mates and group[target] == group[token] and wanted & set(target_planes):
+            mates = [target]
         if len(wanted) != 1 or not mates:
             raise ValueError(tr(
                 "file {token} holds only {channels}, which ops_ph_register_never "
@@ -14885,7 +14954,8 @@ def _ph_file_inventory(files: Mapping[str, str], spec: Mapping[str, Any]
                 wanted=sorted(wanted) or "nothing",
                 files=sorted(t for t in tokens if group[t] == group[token])))
         entry["rides"] = mates[0]
-    return {"target": target, "channel": target_planes[spec["target"]], "files": entries}
+    return {"target": target, "channel": target_planes[spec["target"]], "files": entries,
+            "group": group}
 
 
 def _ph_bandpass(plane: np.ndarray, sigmas: Sequence[float]) -> np.ndarray:
@@ -14921,31 +14991,151 @@ def _ph_pair_estimate(first: np.ndarray, other: np.ndarray, window: int
                                        int(round(raw_dx)), window)}
 
 
+def _ph_edge_plane(planes: Sequence[np.ndarray], sigmas: Sequence[float]) -> np.ndarray:
+    """The edge plane of one side of a nuclear/cytoplasmic pair, float32 (item 1212b).
+
+    :param planes: one or more 2-D planes of the same shape: the nuclear
+        plane alone, or the cytoplasmic planes of one acquisition.
+    :param sigmas: ``(gradient, background)`` widths in pixels.
+    :returns: the Gaussian gradient magnitude (width ``gradient``) of the sum
+        of the planes, each log-scaled (``log1p``) and z-scored, minus its own
+        Gaussian blur of width ``background``.
+
+    In the nuclear plane the strongest gradient is the nuclear rim; in the
+    sum of the cytoplasmic stains it is the rim of the nuclear hole. Both
+    lie at the nuclear border, so the two edge planes share structure where
+    the raw or band-passed planes of a nuclear and a cytoplasmic stain do
+    not. The log and the z-score give each stain the same weight.
+    """
+    from scipy.ndimage import gaussian_filter, gaussian_gradient_magnitude
+
+    total = None
+    for plane in planes:
+        scaled = np.log1p(np.asarray(plane, np.float32).clip(0, None))
+        scaled = (scaled - scaled.mean()) / (scaled.std() + 1e-6)
+        total = scaled if total is None else total + scaled
+    edge = gaussian_gradient_magnitude(total, float(sigmas[0]))
+    return (edge - gaussian_filter(edge, float(sigmas[1]))).astype(np.float32)
+
+
+def _ph_edge_spread(first: np.ndarray, other: np.ndarray, window: int,
+                    estimate: Tuple[float, float]) -> float:
+    """How far the edge estimates of the window's four quadrants lie from the whole-window estimate (item 1212b).
+
+    :param first: the target side's edge plane (:func:`_ph_edge_plane`).
+    :param other: the source side's edge plane, the same shape.
+    :param window: the centre square side (:func:`_ph_pair_shift`).
+    :param estimate: ``(dy, dx)`` on the whole window.
+    :returns: the largest distance, in pixels, of a quadrant's
+        :func:`_ph_pair_shift` estimate from ``estimate``.
+
+    A file offset is one translation across the window, so every quadrant
+    finds about the same shift; an estimate that rests on a few nuclei or
+    on noise moves from quadrant to quadrant.
+    """
+    height, width = first.shape[:2]
+    half = min(int(window), height, width) // 2
+    cy, cx = height // 2, width // 2
+    quarter = half // 2
+    worst = 0.0
+    for qy in (cy - quarter, cy + quarter):
+        for qx in (cx - quarter, cx + quarter):
+            rows = slice(qy - quarter, qy + quarter)
+            cols = slice(qx - quarter, qx + quarter)
+            dy, dx, _error = _ph_pair_shift(first[rows, cols], other[rows, cols],
+                                            2 * quarter, _PH_SECONDARY_UPSAMPLE)
+            worst = max(worst, float(np.hypot(dy - estimate[0], dx - estimate[1])))
+    return worst
+
+
+def _ph_edge_sides(inventory: Mapping[str, Any], token: str, files: Mapping[str, str],
+                   spec: Mapping[str, Any]) -> Optional[Dict[str, List[Tuple[str, str]]]]:
+    """The planes of the two sides of one file's edge pair, or None when the edge estimator does not apply (item 1212b).
+
+    :param inventory: :func:`_ph_file_inventory` of the site.
+    :param token: the file registered.
+    :param files: ``channel token -> path`` for the site.
+    :param spec: :func:`_ph_register_spec`.
+    :returns: ``{"target": [(token, plane)], "source": [(token, plane)]}``.
+
+    The edge pair applies when exactly one of the file's source channel and
+    its target channel is the nuclear stain (:data:`_NUCLEAR`). That side
+    is the nuclear plane alone. The other side is the sum of the
+    cytoplasmic planes of the other side's acquisition: every plane not
+    nuclear and not in ``ops_ph_register_never``, of every file of that
+    acquisition except a file that holds the nuclear plane (a ``DAPI-GFP``
+    stack's GFP plane lies in the nuclear file's frame). With the nuclear
+    stain as the target, every cytoplasmic file of an acquisition gets the
+    same edge estimate; the composite assumes those files are aligned to
+    each other, which their own band-pass pairs show.
+    """
+    entry = inventory["files"][token]
+    target = inventory["target"]
+    source_channel = entry["channel"]
+    target_channel = entry["pair_target"].split("@")[0].upper()
+    if (source_channel == _NUCLEAR) == (target_channel == _NUCLEAR):
+        return None
+    never = set(spec["never"])
+    group = inventory["group"]
+
+    def cytoplasm(acquisition):
+        """The cytoplasmic planes of one acquisition's files that hold no nuclear plane."""
+        found = []
+        for other in sorted(files):
+            if group.get(other) != acquisition:
+                continue
+            planes = _ph_token_planes(other)
+            if any(c == _NUCLEAR for _n, c in planes):
+                continue
+            found += [(other, n) for n, c in planes if c not in never]
+        return found
+
+    if target_channel == _NUCLEAR:
+        sides = {"target": [(target, entry["pair_target"])],
+                 "source": cytoplasm(group[token])}
+    else:
+        sides = {"target": cytoplasm(group[target]),
+                 "source": [(token, entry["source"])]}
+    return sides if sides["target"] and sides["source"] else None
+
+
 def _ph_site_pairs(files: Mapping[str, str], inventory: Mapping[str, Any],
                    spec: Mapping[str, Any], unreadable: list,
-                   only: Optional[Mapping[str, Tuple[float, float]]] = None
+                   only: Optional[Mapping[str, Tuple[Mapping[str, Any], str]]] = None
                    ) -> Optional[Dict[str, Any]]:
-    """Every file pair of one field estimated, or the NCC at given shifts (item 1212).
+    """Every file pair of one field estimated and accepted or rejected, or the NCC at given transforms (item 1212).
 
     :param files: ``channel token -> path`` for the site.
     :param inventory: :func:`_ph_file_inventory` of the site.
     :param spec: :func:`_ph_register_spec`.
     :param unreadable: ``(path, reason)`` is appended for a file that fails.
-    :param only: ``token -> transform`` (:func:`_ph_transform_record`):
-        instead of estimating, return the NCC of those tokens' pairs at those
-        transforms as applied (:func:`_ph_applied_ncc`), ``{token: ncc}``.
+    :param only: ``token -> (transform, method)``, the transform of
+        :func:`_ph_transform_record`: instead of estimating, return the NCC
+        of those tokens' pairs, prepared for ``method``, at those transforms
+        as applied (:func:`_ph_applied_ncc`), ``{token: ncc}``.
     :returns: ``{"shape": (H, W), "pairs": {token: record}}``, or None when
         a file cannot be read. A record holds ``raw_dy``, ``raw_dx``,
-        ``ncc_before``, ``ncc_after``, ``route``, ``method`` (``'pc'`` for
-        one stain on the raw planes, ``'bandpass'`` for two stains on
-        band-passed planes) and ``direct`` (the direct pair's own estimate).
+        ``ncc_before``, ``ncc_after``, ``route``, ``method`` (the estimator
+        whose estimate the record holds), ``rule``, ``accepted``, ``spread``
+        (the edge estimator's quadrant spread, NaN for the others),
+        ``tried`` (``[(method, ncc_after, accepted)]`` in the order tried)
+        and ``direct`` (the direct pair's first estimate).
 
-    The two-step route of a file (through a file of the target's acquisition
+    The estimator is chosen per pair: one stain is phase correlation on the
+    raw planes (``'pc'``); two stains try ``ops_ph_register_estimators`` in
+    order, band-pass (``'bandpass'``, :func:`_ph_bandpass`) and then the
+    edge pair (``'edge'``, :func:`_ph_edge_plane` on the sides of
+    :func:`_ph_edge_sides`) when band-pass fails its NCC. Each is
+    :func:`_ph_pair_estimate` on its own prepared planes; the first whose
+    rule (:func:`_ph_register_rule`) passes is kept. When every estimator
+    fails, the record of the first one is kept, rejected. The
+    two-step route of a file (through a file of the target's acquisition
     that holds the same channel, ``via:<token>``) adds that file's
-    same-stain estimate to that file's own estimate, and replaces the direct
-    estimate only when its NCC on the direct pair's planes is higher.
+    same-stain estimate to that file's own first estimate, and replaces the
+    direct first estimate only when its NCC on the direct pair's planes is
+    higher, before the rule is checked.
     """
-    cache: Dict[Tuple[str, str], np.ndarray] = {}
+    cache: Dict[Any, Any] = {}
 
     def plane(token, name):
         """The max-projected plane ``name`` of file ``token``, read once per field; None when the file cannot be read."""
@@ -14967,25 +15157,63 @@ def _ph_site_pairs(files: Mapping[str, str], inventory: Mapping[str, Any],
             cache[key] = raw if method == "pc" else _ph_bandpass(raw, spec["sigmas"])
         return cache[key]
 
-    target = inventory["target"]
+    def edge(side):
+        """:func:`_ph_edge_plane` of the planes ``side`` names; read once per field."""
+        key = ("edge", tuple(side))
+        if key not in cache:
+            planes = [plane(t, n) for t, n in side]
+            if any(p is None for p in planes):
+                return None
+            cache[key] = _ph_edge_plane(planes, spec["edge_sigmas"])
+        return cache[key]
+
+    def pair(token, method):
+        """The target and source planes of a file's pair prepared for ``method``; None when unreadable or not applicable."""
+        entry = inventory["files"][token]
+        if method != "edge":
+            first = prepared(inventory["target"], entry["pair_target"], method)
+            other = prepared(token, entry["source"], method)
+            return None if first is None or other is None else (first, other)
+        sides = _ph_edge_sides(inventory, token, files, spec)
+        if sides is None:
+            return False
+        first, other = edge(sides["target"]), edge(sides["source"])
+        return None if first is None or other is None else (first, other)
+
+    def estimate(token, method, planes):
+        """:func:`_ph_pair_estimate` of one prepared pair, with the edge spread and the rule."""
+        first, other = planes
+        record = _ph_pair_estimate(first, other, spec["window"])
+        record["spread"] = (_ph_edge_spread(first, other, spec["window"],
+                                            (record["raw_dy"], record["raw_dx"]))
+                            if method == "edge" else float("nan"))
+        record.update(route="direct", method=method)
+        return record
+
     pairs: Dict[str, Dict[str, Any]] = {}
     shape = None
     nccs: Dict[str, float] = {}
     for token, entry in inventory["files"].items():
         if entry["source"] is None or (only is not None and token not in only):
             continue
-        method = "pc" if entry["stains"] == "same" else "bandpass"
-        first = prepared(target, entry["pair_target"], method)
-        other = prepared(token, entry["source"], method)
-        if first is None or other is None:
+        raw = plane(token, entry["source"])
+        if raw is None:
             return None
-        shape = first.shape
+        shape = raw.shape
         if only is not None:
-            nccs[token] = _ph_applied_ncc(first, other, only[token], spec["window"])
+            transform, method = only[token]
+            planes = pair(token, method)
+            if planes is None:
+                return None
+            nccs[token] = (_ph_applied_ncc(planes[0], planes[1], transform, spec["window"])
+                           if planes else float("nan"))
             continue
-        record = _ph_pair_estimate(first, other, spec["window"])
-        record.update(route="direct", method=method,
-                      direct=(record["raw_dy"], record["raw_dx"], record["ncc_after"]))
+        method = "pc" if entry["stains"] == "same" else "bandpass"
+        planes = pair(token, method)
+        if planes is None:
+            return None
+        record = estimate(token, method, planes)
+        record["direct"] = (record["raw_dy"], record["raw_dx"], record["ncc_after"])
         pairs[token] = record
     if only is not None:
         return nccs
@@ -14993,9 +15221,10 @@ def _ph_site_pairs(files: Mapping[str, str], inventory: Mapping[str, Any],
         if entry["source"] is None or not entry.get("via"):
             continue
         record = pairs[token]
-        method = record["method"]
-        first = prepared(target, entry["pair_target"], method)
-        other = prepared(token, entry["source"], method)
+        planes = pair(token, record["method"])
+        if not planes:
+            continue
+        first, other = planes
         for through in entry["via"]:
             near = plane(through, inventory["files"][through]["source"])
             moving = plane(token, entry["source"])
@@ -15008,13 +15237,49 @@ def _ph_site_pairs(files: Mapping[str, str], inventory: Mapping[str, Any],
             ncc = _ph_shift_ncc(first, other, int(round(dy)), int(round(dx)), spec["window"])
             if ncc > record["ncc_after"]:
                 record.update(raw_dy=dy, raw_dx=dx, ncc_after=ncc, route=f"via:{through}")
+    for token, record in pairs.items():
+        entry = inventory["files"][token]
+        record.update(_ph_register_accept(record, spec))
+        record["tried"] = [(record["method"], float(record["ncc_after"]), record["accepted"])]
+        for method in ([] if entry["stains"] == "same" else spec["estimators"][1:]):
+            if record["accepted"]:
+                break
+            planes = pair(token, method)
+            if planes is None:
+                return None
+            if planes is False:
+                continue
+            fresh = estimate(token, method, planes)
+            fresh.update(_ph_register_accept(fresh, spec))
+            record["tried"].append((method, float(fresh["ncc_after"]), fresh["accepted"]))
+            if fresh["accepted"]:
+                fresh.update(tried=record["tried"], direct=record["direct"])
+                record = pairs[token] = fresh
     return {"shape": shape, "pairs": pairs}
 
 
+def _ph_register_accept(record: Mapping[str, Any], spec: Mapping[str, Any]) -> Dict[str, Any]:
+    """Whether one pair estimate is kept, by the rule of its estimator (item 1212b).
+
+    :returns: ``{"rule", "accepted"}``: the NCC after reaches the
+        estimator's threshold (:func:`_ph_register_rule`) and, for the edge
+        estimator, the quadrant spread is at most
+        ``ops_ph_register_max_spread_edge``.
+    """
+    rule, limit = _ph_register_rule(record["method"], spec)
+    accepted = bool(record["ncc_after"] >= limit)
+    if record["method"] == "edge":
+        accepted = accepted and bool(record["spread"] <= spec["max_spread_edge"])
+    return {"rule": rule, "accepted": accepted}
+
+
 def _ph_register_rule(method: str, spec: Mapping[str, Any]) -> Tuple[str, float]:
-    """The acceptance rule string and threshold of one pair kind (item 1212)."""
+    """The acceptance rule string and NCC threshold of one estimator (item 1212)."""
     if method == "pc":
         return f"ncc>={spec['min_ncc']:g}", spec["min_ncc"]
+    if method == "edge":
+        return (f"edge_ncc>={spec['min_ncc_edge']:g},spread<={spec['max_spread_edge']:g}",
+                spec["min_ncc_edge"])
     return f"bandpass_ncc>={spec['min_ncc_bandpass']:g}", spec["min_ncc_bandpass"]
 
 
@@ -15125,9 +15390,10 @@ def _ph_register_refuse(plate: str, well: str, qc: Mapping[str, Any],
             "its QC ({reasons}). No file is registered to (0, 0) in its place. "
             "The ops_phenotype_registration table holds each field's ncc_before, "
             "ncc_after, fallback and fit_residual. A lower ops_ph_secondary_min_ncc "
-            "(one stain) or ops_ph_register_min_ncc_bandpass (two stains) accepts "
-            "more fields; ops_ph_register_files 'none' restores the rule of schema "
-            "1164", plate=plate, well=well, reasons="; ".join(qc["reasons"])), report)
+            "(one stain), ops_ph_register_min_ncc_bandpass (two stains, band-pass) "
+            "or ops_ph_register_min_ncc_edge (nuclear and cytoplasmic stains, with "
+            "'edge' in ops_ph_register_estimators) accepts more fields; "
+            "ops_ph_register_files 'none' restores the rule of schema 1164", plate=plate, well=well, reasons="; ".join(qc["reasons"])), report)
 
 
 def _ph_registered_or_reported(db: str, plate: str, well: str, phenotype_files,
@@ -15153,8 +15419,10 @@ def _ph_registered_or_reported(db: str, plate: str, well: str, phenotype_files,
 def _ph_ncc_distribution(records: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
     """The NCC after of the accepted and the rejected fields per pair kind (item 1212).
 
-    :param records: pair records with ``kind`` (``'<set>/<stains>'``, for
-        example ``'cross/different'``), ``ncc_after`` and ``accepted``.
+    :param records: one record per estimate tried, with ``kind``
+        (``'<set>/<stains>'``, for example ``'cross/different'``, and
+        ``'<set>/<stains>/edge'`` for an edge estimate, whose NCC is on edge
+        planes), ``ncc_after`` and ``accepted``.
     :returns: ``{kind: {"accepted": stats, "rejected": stats}}`` with
         ``stats = {"n", "min", "q1", "median", "q3", "max"}`` (the values
         None when n is 0), rounded to 4 decimals.
@@ -15211,16 +15479,24 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
     Under ``'ncc'`` each non-target file of a field is registered directly
     on the target file (:func:`_ph_site_pairs`): phase correlation to
     0.1 px on the raw planes for one stain, on band-passed planes
-    (:func:`_ph_bandpass`) for two. A field is accepted when its NCC after
-    reaches ``ops_ph_secondary_min_ncc`` (one stain) or
-    ``ops_ph_register_min_ncc_bandpass`` (two stains). Per file token, the
+    (:func:`_ph_bandpass`) for two, and, when band-pass fails and
+    ``ops_ph_register_estimators`` holds ``'edge'``, on the edge planes of
+    a nuclear/cytoplasmic pair (:func:`_ph_edge_plane`). A field is
+    accepted when its NCC after reaches ``ops_ph_secondary_min_ncc`` (one
+    stain), ``ops_ph_register_min_ncc_bandpass`` (band-pass) or
+    ``ops_ph_register_min_ncc_edge`` with a quadrant spread of at most
+    ``ops_ph_register_max_spread_edge`` (edge); the table's ``method``
+    names the estimator kept. Per file token, the
     accepted fields fit the per-well model (:func:`_ph_register_model`);
     a rejected field takes the model's transform. One row per field and
     non-target file is written to :data:`_PH_REGISTER_TABLE` and, for a
     second acquisition, the pair of the file holding its first channel to
     the ``secondary_*`` columns of ``ops_phenotype``, whole pixels, as
     before. A well whose stored rows cover every placed field under the
-    same rules is not registered again; its QC is checked from them.
+    same rules is not registered again; its QC is checked from them. The
+    exception is a well whose stored rows fail the QC and hold no edge
+    estimate while ``ops_ph_register_estimators`` names ``'edge'`` (a run
+    from before item 1212b): it is registered again.
     """
     from .qt.i18n import tr
 
@@ -15247,15 +15523,18 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
         key = tuple(sorted(files[site]))
         if key not in inventories:
             inventories[key] = _ph_file_inventory(files[site], spec)
-    rules = {_ph_register_rule(m, spec)[0] for m in ("pc", "bandpass")}
+    rules = {_ph_register_rule(m, spec)[0] for m in ("pc", *spec["estimators"])}
     stored = _well_rows(db, _PH_REGISTER_TABLE, plate, well)
     if (stored is not None and not stored.empty
             and set(sites) <= set(int(s) for s in stored["site"])
             and set(stored["rule"].astype(str)) <= rules):
         qc = _ph_register_qc(stored)
-        resumed = {"resumed": len(sites), "qc": qc}
-        _ph_register_refuse(plate, well, qc, resumed)
-        return resumed
+        untried = (qc["status"] == "fail" and "edge" in spec["estimators"]
+                   and not (stored["method"].astype(str) == "edge").any())
+        if not untried:
+            resumed = {"resumed": len(sites), "qc": qc}
+            _ph_register_refuse(plate, well, qc, resumed)
+            return resumed
     unreadable: list = []
     found: Dict[str, Dict[int, Dict[str, Any]]] = {}
     shape = None
@@ -15267,9 +15546,7 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
         shape = shape or estimated["shape"]
         for token, record in estimated["pairs"].items():
             entry = inventory["files"][token]
-            rule, limit = _ph_register_rule(record["method"], spec)
-            record.update(rule=rule, accepted=bool(record["ncc_after"] >= limit),
-                          kind=f"{entry['set']}/{entry['stains']}",
+            record.update(kind=f"{entry['set']}/{entry['stains']}",
                           source=entry["channel"],
                           target=entry["pair_target"].split("@")[0].upper(),
                           target_token=inventory["target"])
@@ -15288,7 +15565,7 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
                            if warp_mode == "translation" else
                            _ph_transform_record(record["dy"], record["dx"], matrix, warp_order))
                 ncc = _ph_site_pairs(files[site], inventory, spec, unreadable,
-                                     only={token: applied})
+                                     only={token: (applied, record["method"])})
                 record["ncc_applied"] = np.nan if ncc is None else ncc[token]
             else:
                 record["ncc_applied"] = record["ncc_after"] if not record["fallback"] else np.nan
@@ -15326,19 +15603,26 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
         "registered": len({r["site"] for r in table_rows}),
         "files": {}, "models": {},
         "min_ncc": spec["min_ncc"], "min_ncc_bandpass": spec["min_ncc_bandpass"],
-        "bandpass_sigmas": spec["sigmas"], "unreadable": unreadable}
+        "bandpass_sigmas": spec["sigmas"], "estimators": spec["estimators"],
+        "min_ncc_edge": spec["min_ncc_edge"], "max_spread_edge": spec["max_spread_edge"],
+        "edge_sigmas": spec["edge_sigmas"], "unreadable": unreadable}
     for token, by_site in sorted(found.items()):
         values = list(by_site.values())
         report["files"][token] = {
             "kind": values[0]["kind"], "source": values[0]["source"],
             "target": values[0]["target"], "fields": len(values),
             "accepted": int(sum(v["accepted"] for v in values)),
+            "methods": {m: int(sum(v["accepted"] and v["method"] == m for v in values))
+                        for m in sorted({v["method"] for v in values})},
             "routes": sorted({v["route"] for v in values})}
         model = models[token]
         report["models"][token] = dict(model["fit"] or {}, gradient_px=model["gradient_px"],
                                        linear_applied=model["linear_applied"])
     report["ncc_distribution"] = _ph_ncc_distribution(
-        [r for by_site in found.values() for r in by_site.values()])
+        [{"kind": r["kind"] + ("/edge" if method == "edge" else ""), "ncc_after": ncc,
+          "accepted": ok}
+         for by_site in found.values() for r in by_site.values()
+         for method, ncc, ok in r["tried"]])
     if spec["secondary"]:
         report["secondary"] = _ph_register_secondary_columns(
             db, plate, well, rows, table, spec["secondary"])

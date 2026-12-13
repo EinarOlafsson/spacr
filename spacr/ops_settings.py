@@ -268,6 +268,10 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_reimage_measure": [],
     "ops_ph_register_bandpass_sigmas": [1.0, 8.0],
     "ops_ph_register_min_ncc_bandpass": 0.5,
+    "ops_ph_register_estimators": ['bandpass', 'edge'],
+    "ops_ph_register_edge_sigmas": [2.0, 16.0],
+    "ops_ph_register_min_ncc_edge": 0.08,
+    "ops_ph_register_max_spread_edge": 3.0,
     "ops_ph_secondary_warp": 'affine',
     "ops_ph_secondary_warp_order": 1,
     "ops_ph_measure_gpu": False,
@@ -1021,6 +1025,10 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ph_reimage_measure": (list, str, type(None)),
     "ops_ph_register_bandpass_sigmas": (list, str),
     "ops_ph_register_min_ncc_bandpass": float,
+    "ops_ph_register_estimators": (list, str),
+    "ops_ph_register_edge_sigmas": (list, str),
+    "ops_ph_register_min_ncc_edge": float,
+    "ops_ph_register_max_spread_edge": float,
     "ops_ph_secondary_warp": str,
     "ops_ph_secondary_warp_order": int,
     "ops_ph_measure_gpu": bool,
@@ -1736,6 +1744,8 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_ph_register_sources", "ops_ph_register_never",
         "ops_ph_register_riders", "ops_ph_reimage_measure",
         "ops_ph_register_bandpass_sigmas", "ops_ph_register_min_ncc_bandpass",
+        "ops_ph_register_estimators", "ops_ph_register_edge_sigmas",
+        "ops_ph_register_min_ncc_edge", "ops_ph_register_max_spread_edge",
         "ops_ph_secondary_warp", "ops_ph_secondary_warp_order",
     ],
     "Feature families": [
@@ -4296,6 +4306,33 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "stains is lower than one-stain NCC. Funk CI crops: 0.66 to 0.80 at "
         "the correct shift, at most 0.33 at shifts 15 px or more away. "
         "Default 0.5. Alpha.",
+    "ops_ph_register_estimators":
+        "(list) - The estimators a pair of two different stains tries, in "
+        "order, under ops_ph_register_files 'ncc'. 'bandpass' is always "
+        "first. 'edge' is tried when band-pass fails its NCC and one side of "
+        "the pair is the nuclear stain (DAPI): it compares the nuclear rim "
+        "in DAPI with the rim of the nuclear hole in the sum of the "
+        "cytoplasmic stains. A pair of one stain always uses phase "
+        "correlation on the raw planes. The estimator kept is in the method "
+        "column of ops_phenotype_registration. Default ['bandpass', 'edge']; "
+        "settings saved before schema 1175 keep ['bandpass']. Item 1212b. "
+        "Alpha.",
+    "ops_ph_register_edge_sigmas":
+        "(list) - The two Gaussian widths, in pixels, of the edge estimator: "
+        "the gradient magnitude width and the width of the blur subtracted "
+        "from it. Default [2.0, 16.0] (20X). Alpha.",
+    "ops_ph_register_min_ncc_edge":
+        "(float) - Smallest NCC, from 0 to 1, of the edge planes at the edge "
+        "estimate for a field to keep its own shift. Edge-plane NCC is low "
+        "even when the estimate is correct. PERISCOPE, 34 fields: 0.099 to 0.295 at the "
+        "kept estimates, at most 0.058 at shifts 15 to 40 px away. "
+        "Default 0.08. Alpha.",
+    "ops_ph_register_max_spread_edge":
+        "(float) - Largest distance, in pixels, of the edge estimate in any "
+        "quarter of the registration window from the estimate on the whole "
+        "window, for a field to keep its own edge estimate. A file offset is "
+        "the same in every quarter. PERISCOPE: an unrelated "
+        "field pair spreads over 300 px. Default 3.0 px. Alpha.",
     "ops_ph_secondary_warp":
         "(str) - How a phenotype file's transform in ops_phenotype_registration "
         "is applied when its channels are read. 'affine' resamples the file "

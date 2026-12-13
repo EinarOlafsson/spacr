@@ -671,6 +671,11 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_ph_reimage_measure",
     "ops_ph_register_bandpass_sigmas",
     "ops_ph_register_min_ncc_bandpass",
+    # The edge estimator of nuclear/cytoplasmic file pairs (item 1212b, schema 1175).
+    "ops_ph_register_estimators",
+    "ops_ph_register_edge_sigmas",
+    "ops_ph_register_min_ncc_edge",
+    "ops_ph_register_max_spread_edge",
     # The in-field warp of the phenotype files (item 1212, schema 1166).
     "ops_ph_secondary_warp",
     "ops_ph_secondary_warp_order",

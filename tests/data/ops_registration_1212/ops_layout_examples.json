@@ -1,5 +1,5 @@
 {
- "description": "Settings for the phenotype file registration of item 1212 (ops_ph_register_files 'ncc') on the Funk et al. plate layouts. Each folder name is an acquisition folder under phenotype_source; the names here are examples and are replaced by the plate's own. 'folders' lists the file tokens one site holds per folder, 'expect' what the inventory resolves. The target is the file holding DAPI. AF750 is never a registration source: an AF750-only file takes the transform of the A594 file of its own acquisition (ops_ph_register_riders). tests/test_ops_file_registration_1212.py checks every layout.",
+ "description": "Settings for the phenotype file registration of item 1212 (ops_ph_register_files 'ncc') on example plate layouts: the Funk et al. plates and the PERISCOPE (cpg0021) cropped sites. Each folder name is an acquisition folder under phenotype_source; the names here are examples and are replaced by the plate's own. 'folders' lists the file tokens one site holds per folder, 'expect' what the inventory resolves. The target is the file holding DAPI. AF750 is never a registration source: an AF750-only file takes the transform of the A594 file of its own acquisition (ops_ph_register_riders). tests/test_ops_file_registration_1212.py checks every layout; tests/test_ops_register_edge_1212b.py checks the PERISCOPE one.",
  "layouts": [
   {
    "name": "plate A",
@@ -69,6 +69,18 @@
    "expect": {"target": "DAPI-GFP", "files": {
     "A594": {"source": "A594", "set": "within", "stains": "different"},
     "AF750": {"source": null, "rides": "A594"}}}
+  },
+  {
+   "name": "PERISCOPE (cpg0021)",
+   "plates": ["CP186A", "CP186B", "CP257A", "CP257B", "CP257D", "CP257F"],
+   "note": "One acquisition of five single-stain files per site, one folder per stain (images_corrected_cropped/<plate>_Well<n>/CorrDNA/ and so on); spacr.cpg_full names the channels DAPI, PHALLOIDIN, MITO, ER and WGA. Without ops_ph_acquisitions the five folders are one acquisition. Target DAPI: band-pass of DAPI against a cytoplasmic stain fails its NCC (at most 0.44 on 20 fields), so each cytoplasmic file is registered by the edge estimator: the DAPI nuclear rim against the rim of the nuclear hole in the sum of the four cytoplasmic stains. Settings stamped before schema 1175 keep ops_ph_register_estimators ['bandpass'], and the well fails its registration QC.",
+   "settings": {"ops_ph_register_files": "ncc", "ops_ph_register_target": "DAPI", "ops_ph_register_estimators": ["bandpass", "edge"]},
+   "folders": {"CorrDNA": ["DAPI"], "CorrPhalloidin": ["PHALLOIDIN"], "CorrMito": ["MITO"], "CorrER": ["ER"], "CorrWGA": ["WGA"]},
+   "expect": {"target": "DAPI", "files": {
+    "PHALLOIDIN": {"source": "PHALLOIDIN", "set": "within", "stains": "different", "pair_target": "DAPI", "via": []},
+    "MITO": {"source": "MITO", "set": "within", "stains": "different", "pair_target": "DAPI", "via": []},
+    "ER": {"source": "ER", "set": "within", "stains": "different", "pair_target": "DAPI", "via": []},
+    "WGA": {"source": "WGA", "set": "within", "stains": "different", "pair_target": "DAPI", "via": []}}}
   }
  ]
 }

@@ -1,0 +1,144 @@
+{
+ "spec_version": 1,
+ "item": "1212b",
+ "crop_size": 512,
+ "source": "PERISCOPE cpg0021 images_corrected_cropped (public), read-only",
+ "sign_convention": "_ph_shift_plane: out[y+dy, x+dx] = moving[y, x]; the logged painting shift has the same sign (1212 offset check, control c3)",
+ "pairs": [
+  {
+   "id": "CP186A_W4_s33",
+   "plate": "CP186A",
+   "well": "Well4",
+   "site": 33,
+   "stains": "same",
+   "logged_dy": 63.0,
+   "logged_dx": -22.0,
+   "target": {
+    "source_file": "<periscope public>/CP186A/CP186A_Wells2-6/images/20200805_A549_WG_Screen/images_corrected_cropped/CP186A_Well4/CorrDNA/CorrDNA_Site_33.tiff",
+    "channel": "DAPI",
+    "field_shape": [
+     5500,
+     5500
+    ],
+    "crop_origin": [
+     2494,
+     2494
+    ],
+    "tif": "CP186A_W4_s33_target.tif",
+    "md5": "a5f58424218e215d9f99b139e5f966cc"
+   },
+   "moving": {
+    "source_file": "<periscope public>/CP186A/CP186A_Wells2-6/images/20200805_A549_WG_Screen/images_corrected_cropped/CP186A_Well4/Cycle01_DAPI/Cycle01_DAPI_Site_33.tiff",
+    "channel": "DAPI",
+    "field_shape": [
+     5500,
+     5500
+    ],
+    "crop_origin": [
+     2494,
+     2494
+    ],
+    "tif": "CP186A_W4_s33_moving.tif",
+    "md5": "c95fbb47ee39200510e9ea44e006c093"
+   },
+   "crop_estimate": [
+    60.6,
+    -22.4
+   ],
+   "crop_ncc": [
+    0.0249,
+    0.9535
+   ]
+  },
+  {
+   "id": "CP257A_W3_s33",
+   "plate": "CP257A",
+   "well": "Well3",
+   "site": 33,
+   "stains": "same",
+   "logged_dy": -46.0,
+   "logged_dx": 43.0,
+   "target": {
+    "source_file": "<periscope public>/CP257A/images/20210422_6W_CP257/images_corrected_cropped/CP257A_Well3/CorrDNA/CorrDNA_Site_33.tiff",
+    "channel": "DAPI",
+    "field_shape": [
+     5500,
+     5500
+    ],
+    "crop_origin": [
+     2494,
+     2494
+    ],
+    "tif": "CP257A_W3_s33_target.tif",
+    "md5": "60f4ad1a471eb62f0e36691fcd9474fe"
+   },
+   "moving": {
+    "source_file": "<periscope public>/CP257A/images/20210422_6W_CP257/images_corrected_cropped/CP257A_Well3/Cycle01_DAPI/Cycle01_DAPI_Site_33.tiff",
+    "channel": "DAPI",
+    "field_shape": [
+     5500,
+     5500
+    ],
+    "crop_origin": [
+     2494,
+     2494
+    ],
+    "tif": "CP257A_W3_s33_moving.tif",
+    "md5": "c72ef0c51c0b5501daa47eac2c1559cb"
+   },
+   "crop_estimate": [
+    -48.4,
+    40.8
+   ],
+   "crop_ncc": [
+    0.0088,
+    0.9588
+   ]
+  },
+  {
+   "id": "CP257B_W6_s5",
+   "plate": "CP257B",
+   "well": "Well6",
+   "site": 5,
+   "stains": "same",
+   "logged_dy": -12.0,
+   "logged_dx": -48.0,
+   "target": {
+    "source_file": "<periscope public>/CP257B/images/20210422_6W_CP257/images_corrected_cropped/CP257B_Well6/CorrDNA/CorrDNA_Site_5.tiff",
+    "channel": "DAPI",
+    "field_shape": [
+     5500,
+     5500
+    ],
+    "crop_origin": [
+     2494,
+     2494
+    ],
+    "tif": "CP257B_W6_s5_target.tif",
+    "md5": "e9440cbc1852e25893725255ced39260"
+   },
+   "moving": {
+    "source_file": "<periscope public>/CP257B/images/20210422_6W_CP257/images_corrected_cropped/CP257B_Well6/Cycle01_DAPI/Cycle01_DAPI_Site_5.tiff",
+    "channel": "DAPI",
+    "field_shape": [
+     5500,
+     5500
+    ],
+    "crop_origin": [
+     2494,
+     2494
+    ],
+    "tif": "CP257B_W6_s5_moving.tif",
+    "md5": "c62961822aa41673b1e2709499758b76"
+   },
+   "crop_estimate": [
+    -12.2,
+    -47.6
+   ],
+   "crop_ncc": [
+    0.005,
+    0.9488
+   ]
+  }
+ ]
+}
