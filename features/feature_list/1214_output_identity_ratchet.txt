@@ -52,7 +52,22 @@ REPLAY ON NIGHTLY 2564456ae8 (schema 1179, fixture stamped 1171)
     additions: n_nuclei in 5 tables and 2 files nuclei_per_cell (ed20526dff),
     6 columns of phenotype_registration (e1726fdf8c).
 
+TODAY'S DEFAULTS (fixture A1_v2, schema 1179, code of 2564456ae8)
+  - One setting at a time, against the replay. Schema 1179 with the older values
+    written out equals the replay.
+  - ops_stitch_subpixel True: sequencing tile 332 moves 0.84 px; of 2,736 cells
+    16 gain a guide, 12 lose one, none switches.
+  - ops_ph_extra_nuclei 'drop_exclude': the cytoplasm of 37 of the 38 cells with
+    several nuclei. FAULT: the 24 columns nucleus_rad_dist_* go to the wrong
+    cells after the first such cell of a field (2,665 of 2,698 cells with one
+    nucleus). spacr.measure joins the radial table by position, in the order of
+    the cells. Not fixed in this item.
+  - Edge registration and fallback: only diagnostics of phenotype_registration.
+  - Flat-field build, lookup, grid and minimum objects: no change, because the
+    fixture's maps are fixed.
+
 OPEN
+  - The radial fault above; the official reference is recorded after its fix.
   - The official reference waits for the plate SHA. The provisional one is
     ref_provisional_ff37b8a04b. The tests read ref_current, which does not exist
     yet, so they skip.
