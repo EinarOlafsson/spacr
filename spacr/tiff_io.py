@@ -160,6 +160,25 @@ def unwritten_zero_rows(pages, plane: int, runs, height: int, width: int):
     return True, None
 
 
+def _unwritten_zero_planes(path: TiffPath, zero_runs, *, first_series: bool = False):
+    """:func:`unwritten_zero_rows` for several planes of one file, opened once (item 1184).
+
+    Only the page headers and the stored bytes under the runs are read; no
+    pixel is decoded.
+
+    :param path: the TIFF file.
+    :param zero_runs: ``plane -> (runs, height, width)``.
+    :param first_series: count the planes over the pages of the first series,
+        as an array read from the file does, instead of over every page.
+    :returns: ``plane -> (judged, run)``.
+    :raises Exception: whatever ``tifffile`` raises on a damaged file.
+    """
+    with tifffile.TiffFile(path) as handle:
+        pages = handle.series[0].pages if first_series else handle.pages
+        return {plane: unwritten_zero_rows(pages, plane, runs, height, width)
+                for plane, (runs, height, width) in zero_runs.items()}
+
+
 def tiff_data_end(path: TiffPath) -> int:
     """The end, in bytes, of the furthest strip or tile any page declares.
 

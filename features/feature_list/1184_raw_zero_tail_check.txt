@@ -134,3 +134,11 @@ stays: it keeps the subset spaCR ships passing, and whether real acquisitions
 zero-fill well-edge sites this way is unverified. No behaviour change. The test
 test_real_funk_well_edge_sites_are_not_caught is renamed
 test_real_funk_masked_subset_sites_are_not_caught.
+
+1184d (2026-12-13, rule 43): the stored-byte check opens the file in its owner
+The check of 4056894117 opened the TIFF twice in spacr/raw_integrity.py, which
+the one-implementation test reports as two raster_decode sites. The file is now
+opened by spacr.tiff_io._unwritten_zero_planes, once for all planes. No change
+in what is read or refused: the verdicts and error texts of the code before and
+after are the same for 63 PERISCOPE tiles, 400 sampled raw TIFFs and damaged
+copies of PERISCOPE tiles (evidence/periscope_edge_tiles/raster_owner_*.jsonl).

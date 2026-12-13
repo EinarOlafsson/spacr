@@ -303,7 +303,7 @@ class _ZeroTailJudge:
 
 
 def _judged_by_bytes(judge: _ZeroTailJudge, scan: ZeroTailScan, path: Optional[str],
-                     pages: Any = None) -> ZeroTailScan:
+                     every_page: bool = False) -> ZeroTailScan:
     """The pixel verdict, replaced by the stored bytes for every compressed plane (item 1184).
 
     The one place both the streamed check and the readers settle a run of
@@ -311,7 +311,7 @@ def _judged_by_bytes(judge: _ZeroTailJudge, scan: ZeroTailScan, path: Optional[s
     such a run is a cut when any strip or tile overlapping it was not
     completely written: offset 0, no bytes, data past the end of the file, or
     zero bytes where compressed data belongs
-    (:func:`spacr.tiff_io.unwritten_zero_rows`). Otherwise the zeros were
+    (:func:`spacr.tiff_io._unwritten_zero_planes`). Otherwise the zeros were
     compressed as image content and the plane is whole. This also holds for
     planes with zero columns and for planes sharing one zero pattern, which
     the pixel rule lets pass. Planes of an uncompressed file, and arrays with
@@ -320,28 +320,24 @@ def _judged_by_bytes(judge: _ZeroTailJudge, scan: ZeroTailScan, path: Optional[s
     :param judge: the judge, after its last plane.
     :param scan: its verdict from the pixels.
     :param path: the TIFF, or None.
-    :param pages: the pages of the file when it is open already.
+    :param every_page: the planes were read from ``path`` page by page, every
+        page of it; else they are those of its first series.
     :returns: the scan with the planes cut short.
     """
     if not judge.zero_runs or not judge.any_nonzero:
         return scan
-    if pages is None:
-        if (not path or not str(path).lower().endswith(RAW_SUFFIXES)
-                or not os.path.isfile(path)):
-            return scan
-        import tifffile
-
-        with tifffile.TiffFile(path) as handle:
-            return _judged_by_bytes(judge, scan, path, handle.series[0].pages)
-    from .tiff_io import unwritten_zero_rows
+    if not every_page and (not path or not str(path).lower().endswith(RAW_SUFFIXES)
+                           or not os.path.isfile(path)):
+        return scan
+    from .tiff_io import _unwritten_zero_planes
 
     tails = {tail.plane: tail for tail in scan.tails}
-    for plane, (runs, height, width) in judge.zero_runs.items():
-        judged, run = unwritten_zero_rows(pages, plane, runs, height, width)
+    for plane, (judged, run) in _unwritten_zero_planes(
+            path, judge.zero_runs, first_series=not every_page).items():
         if judged:
             tails.pop(plane, None)
             if run is not None:
-                tails[plane] = ZeroTail(plane, run[0], run[1], height)
+                tails[plane] = ZeroTail(plane, run[0], run[1], judge.zero_runs[plane][1])
     return ZeroTailScan(scan.planes, tuple(tails[p] for p in sorted(tails)), scan.all_zero)
 
 
@@ -488,8 +484,6 @@ def refuse_zero_tail(path: str, array, axes: str = "") -> None:
 
 def _stream_zero_tails(path: str) -> ZeroTailScan:
     """Read ``path`` one page at a time and judge every page (no strict wrapper)."""
-    import tifffile
-
     from .tiff_io import iter_page_arrays
 
     judge = _ZeroTailJudge()
@@ -500,11 +494,7 @@ def _stream_zero_tails(path: str) -> ZeroTailScan:
     after = None
     if judge._empty and judge._empty[-1].plane == judge.planes - 1:
         after = _written_after_pixels(path)
-    scan = judge.result(after)
-    if not judge.zero_runs:
-        return scan
-    with tifffile.TiffFile(path) as handle:
-        return _judged_by_bytes(judge, scan, path, handle.pages)
+    return _judged_by_bytes(judge, judge.result(after), path, every_page=True)
 
 
 _SCAN_CACHE: dict = {}
