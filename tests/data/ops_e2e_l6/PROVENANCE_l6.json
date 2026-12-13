@@ -9,7 +9,8 @@
  "timing": {
   "objects_s": 990.3,
   "decode_s": 109.7,
-  "phenotype_s": 1717.9
+  "phenotype_s": 1717.9,
+  "placement_s": 24.4
  },
  "built": {
   "objects": {
@@ -72,6 +73,25 @@
     "imagecodecs": "2024.6.1",
     "torch_device": "cpu (CUDA_VISIBLE_DEVICES='')",
     "OMP_NUM_THREADS": "4"
+   },
+   "machine": "carruthers"
+  },
+  "placement": {
+   "spacr_commit": "b322c3474d",
+   "reason": "item 1214 G2a: ops_stitch_subpixel True is the default since 81134782e4 (schema 1172); the positions move, the merge rows do not",
+   "settings_overrides": {},
+   "environment": {
+    "python": "3.13.14",
+    "numpy": "2.4.3",
+    "scipy": "1.17.1",
+    "torch": "2.10.0",
+    "cellpose": "4.0.9",
+    "tifffile": "2026.3.3",
+    "pandas": "2.3.3",
+    "scikit-image": "0.26.0",
+    "imagecodecs": "2026.8.16",
+    "torch_device": "cpu (CUDA_VISIBLE_DEVICES='')",
+    "OMP_NUM_THREADS": "1"
    },
    "machine": "carruthers"
   }

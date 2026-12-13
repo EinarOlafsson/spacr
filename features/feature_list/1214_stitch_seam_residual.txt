@@ -36,3 +36,22 @@ LIMITS
   - With ops_tile_origin 'paste' (default) tile origins are still rounded to
     whole pixels when points move between tile and well.
   - Tests: tests/test_stitch_seam_residual_1214.py.
+
+END-TO-END REFERENCES (2026-12-13)
+  - tests/test_ops_e2e_testdata.py failed 4 tests from 81134782e4 on: both
+    stitch tests and both seeded phenotype tests. b00a7fa924 passes; ed20526dff
+    and b322c3474d give the tables of 81134782e4 exactly, so schema 1173 and 1174
+    change nothing there. ops_stitch_subpixel False gives the shipped references.
+  - Old to new position (y, x): tile 321 (1276.000, 9.000) to (1276.999, 9.070);
+    322 (9.000, 0.000) to (8.978, 0.000); 331 (0.000, 1267.000) to
+    (0.000, 1268.401); 332 (1267.000, 1276.000) to (1267.851, 1277.320). Every
+    phenotype field moves by the mean of the four, (0.457, 0.698) px.
+    refined_shift_px: field 1255 0.225 to 1.057, field 1264 1.064 to 0.466; the
+    refined centre is the same. The merged cells are the same.
+  - Independent measures on the cycle 1 nuclear planes, residual along the seam in
+    px, old then new. Nucleus centroids segmented in each tile and paired:
+    322-331 -1.44, -0.30; 321-332 -0.85, +0.16; 322-321 -0.81, +0.08; 331-332
+    -0.87, -0.12. scikit-image cross-correlation: -1.47, -0.11; -1.21, -0.03;
+    -1.03, -0.08; -0.84, -0.06.
+  - New reference: the placement part of tests/data/ops_e2e_l6, built by
+    tools/build_ops_e2e_reference.py --l6; differences in PLACEMENT_1214.json.

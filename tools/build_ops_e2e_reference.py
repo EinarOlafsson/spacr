@@ -37,10 +37,14 @@ the calls (the reference nuclei decoded on the full tier with the test's pins)
 and the phenotype cells, all under today's defaults, on the CPU. They are the
 references of the default-settings run of ``tests/test_ops_e2e_testdata.py``;
 the shipped (pre-L6) references stay the ones of the old-settings run.
+The ``placement`` part (item 1214) holds the positions under today's
+``ops_stitch_subpixel``: tables ``ops_geometry``, ``composite_blocks`` (means of
+20 px blocks of the composite window) and ``ops_phenotype_<model>``, with the
+differences from the shipped references written to ``PLACEMENT_1214.json``.
 
 usage: python tools/build_ops_e2e_reference.py <tier root> <out> --reason TEXT
        [--tar FILE] [--override KEY=VALUE ...] [--regions] [--l6 FULL_ROOT
-       [--l6-parts objects,barcodes,phenotype]]
+       [--l6-parts objects,barcodes,phenotype,placement]]
 """
 from __future__ import annotations
 
@@ -80,6 +84,8 @@ def _settings(root: Path, dst: Path, name: str, extra=None):
     settings["dst_root"] = str(dst)
     settings["n_workers"] = 1
     settings["ops_gpu"] = False
+    settings["ops_replay_old_settings"] = True
+    settings["ops_reuse_unprovenanced_objects"] = True
     settings["ops_ph_placement_seed"] = str(
         root / "reference" / "inputs" / "ops_ph_placement_seed.json")
     settings.update(extra or {})
@@ -253,6 +259,108 @@ def _write_l6_table(out: Path, table: str, frame) -> None:
         pending.rmdir()
 
 
+def _composite(root: Path, geometry):
+    """The shipped composite window drawn at the placements of ``geometry``.
+
+    :returns: the window as float32, and the shipped window's metadata.
+    """
+    import numpy as np
+
+    from spacr.ops_compose import Window, compose_window
+    from spacr.ops_engine import _NUCLEAR, _index_tiles, _plane_sources, _read_plane
+
+    meta = json.loads((root / "reference" / "stitch" /
+                       "composite_window.json").read_text())
+    index = _index_tiles(str(root / PLATE / "sequencing"), "cycled")[WELL][1]
+    sources = {s: _plane_sources(f).get(_NUCLEAR) for s, f in index.items()}
+    placements = {int(r.site): (float(r.y), float(r.x))
+                  for r in geometry.itertuples()}
+    shape = (int(geometry.tile_height.iloc[0]), int(geometry.tile_width.iloc[0]))
+    image, _ = compose_window(Window(**meta["window"]), placements,
+                              lambda s: _read_plane(sources[s]),
+                              tile_shape=shape, blend=meta["blend"])
+    return np.ascontiguousarray(image.astype(np.float32)), meta
+
+
+def composite_blocks(image, size: int = 20):
+    """Means of ``size`` x ``size`` px blocks of an image, one row per block."""
+    import numpy as np
+    import pandas as pd
+
+    rows, cols = image.shape[0] // size, image.shape[1] // size
+    means = np.asarray(image, float)[:rows * size, :cols * size].reshape(
+        rows, size, cols, size).mean(axis=(1, 3))
+    row, col = np.mgrid[:rows, :cols]
+    return pd.DataFrame({"block_row": row.ravel(), "block_col": col.ravel(),
+                         "mean": means.ravel()})
+
+
+def _build_placement(args, work: Path) -> None:
+    """The stitch and seeded phenotype positions under today's defaults.
+
+    Writes the tables and ``PLACEMENT_1214.json``: the composite window's md5
+    and every value that differs from the shipped references, old and new.
+    """
+    import hashlib
+
+    import numpy as np
+    import pandas as pd
+    from spacr.ops_engine import _replace_well_rows
+
+    shipped = args.root / "reference"
+    record = {"what": "positions under today's ops_stitch_subpixel (True) against "
+                      "the shipped references (whole-pixel stitch)"}
+    for model, name in MODELS.items():
+        run = work / ("placement_" + model)
+        run.mkdir(parents=True)
+        settings = _settings(args.root, run, name)
+        db = Path(_run(settings, ["stitch"])["db"])
+        for table, path in (("ops_objects", "objects/ops_objects.parquet"),
+                            ("ops_barcodes", "genotype/ops_barcodes.parquet")):
+            _replace_well_rows(str(db), table, pd.read_parquet(shipped / path),
+                               PLATE, WELL)
+        _run(settings, ["phenotype"])
+        shutil.copy(shipped / "phenotype" / f"ops_phenotype_cells_{WELL}.parquet", run)
+        _run(settings, ["merge"])
+        fields = _table(db, "ops_phenotype").sort_values("site").reset_index(drop=True)
+        _write_l6_table(args.out, f"ops_phenotype_{model}", fields)
+        old = pd.read_parquet(shipped / "merge" / model / "ops_phenotype.parquet"
+                              ).sort_values("site").reset_index(drop=True)
+        record[f"ops_phenotype_{model}"] = changed = {}
+        for column in old.columns:
+            if not pd.api.types.is_numeric_dtype(old[column]):
+                continue
+            move = (fields[column].astype(float) - old[column].astype(float)).dropna()
+            moved = move[move.abs() > 1e-6]
+            if len(moved):
+                changed[column] = {"rows": int(len(moved)), "of": int(len(old)),
+                                   "min": float(moved.min()), "max": float(moved.max())}
+        refined = old.refined_shift_px.notna()
+        record[f"refined_shift_px_{model}"] = {
+            str(int(site)): {"old": float(a), "new": float(b)} for site, a, b in zip(
+                old.site[refined], old.refined_shift_px[refined],
+                fields.refined_shift_px[refined])}
+        if model != "tile_affine":
+            continue
+        geometry = _table(db, "ops_geometry").sort_values(
+            ["cycle", "site"]).reset_index(drop=True)
+        _write_l6_table(args.out, "ops_geometry", geometry)
+        old = pd.read_parquet(shipped / "stitch" / "ops_geometry.parquet")
+        record["ops_geometry"] = {
+            str(int(r.site)): {
+                "old": [float(r.y_old), float(r.x_old)], "new": [float(r.y), float(r.x)]}
+            for r in geometry.merge(old, on=["cycle", "site"],
+                                    suffixes=("", "_old")).itertuples()}
+        image, meta = _composite(args.root, geometry)
+        _write_l6_table(args.out, "composite_blocks", composite_blocks(image))
+        record["composite_window"] = {
+            "window": meta["window"], "blend": meta["blend"],
+            "pixel_md5_float32_old": meta["pixel_md5_float32"],
+            "pixel_md5_float32": hashlib.md5(image.tobytes()).hexdigest(),
+            "mean": float(np.mean(image))}
+    (args.out / "PLACEMENT_1214.json").write_text(json.dumps(record, indent=1) + "\n")
+
+
 def _build_l6(args) -> int:
     """Build the L6 references: nuclei, calls and phenotype cells under today's defaults.
 
@@ -289,6 +397,8 @@ def _build_l6(args) -> int:
     settings = _settings(args.l6, decode_run, MODELS["tile_affine"])
     settings["ops_read_neighbour_discount"] = 1.0
     settings["ops_pixel_read_gate"] = False
+    # The shipped nuclei are in the frame of the whole-pixel stitch (item 1214).
+    settings["ops_stitch_subpixel"] = False
     if "barcodes" in parts:
         db = Path(_run(settings, ["stitch"])["db"])
         _replace_well_rows(str(db), "ops_objects", pd.read_parquet(
@@ -314,6 +424,11 @@ def _build_l6(args) -> int:
         _write_l6_table(args.out, "ops_phenotype_cells", pd.read_parquet(
             next(cells_run.rglob(f"ops_phenotype_cells_{WELL}.parquet"))))
         timing["phenotype_s"] = round(time.perf_counter() - tick, 1)
+
+    tick = time.perf_counter()
+    if "placement" in parts:
+        _build_placement(args, work)
+        timing["placement_s"] = round(time.perf_counter() - tick, 1)
 
     commit = subprocess.run(["git", "rev-parse", "--short=10", "HEAD"],
                             capture_output=True, text=True,
@@ -365,10 +480,11 @@ def main(argv=None):
                         help="build the L6 references (nuclei, calls, phenotype "
                              "cells under today's defaults); the value is the "
                              "full tier root")
-    parser.add_argument("--l6-parts", default="objects,barcodes,phenotype",
+    parser.add_argument("--l6-parts", default="objects,barcodes,phenotype,placement",
                         help="with --l6, the references to (re)build, a "
                              "comma-separated subset of objects, barcodes, "
-                             "phenotype; the others in the folder are kept")
+                             "phenotype, placement; the others in the folder "
+                             "are kept")
     parser.add_argument("--regions", action="store_true",
                         help="build every block of the regions tier from its "
                              "raw images (revision 4)")

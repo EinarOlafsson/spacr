@@ -41,6 +41,32 @@ cpsam_v2 weights; the nucleus diameter of item 973 was taken back at schema
 12507 objects under item 966 (``ops_min_top_share`` 0.9); the phenotype cells
 move from 485 to 490 under items 974, 975 and 976 (flat-field segmentation,
 the cpsam_v2 weights, the best-parent spanning merge).
+
+Two stitches (item 1214, commit 81134782e4, schema 1172). The shipped
+placements come from the whole-pixel stitch, and ``ops_stitch_subpixel`` False
+must still give them, the composite window and the phenotype positions
+(``whole_pixel`` below). Today's default measures each seam on its overlap and
+is held to the ``placement`` part of ``tests/data/ops_e2e_l6/``
+(``overlap`` below); old and new values are in ``PLACEMENT_1214.json``. Tiles
+move by up to 1.00 px in y and 1.40 px in x, every phenotype field by the mean
+tile move (0.457, 0.698 px), and the composite window is drawn at the new
+positions. The merged cells do not change. ``refined_shift_px``, the distance
+from the placed to the refined field centre, changes only through the placed
+centre: the refined one aligns to the reference nuclei, a fixed input.
+
+The new positions are the better ones by two measures outside the stitch, on
+the cycle 1 nuclear planes of the full tier. Residual along each seam, whole-
+pixel then overlap placement, in px (2026-12-13):
+
+=========  =================================  ===============================
+seam       nucleus centroids segmented in     scikit-image cross-correlation
+           each tile, paired, median          of the resampled overlap
+=========  =================================  ===============================
+322-331    -1.44, -0.30 (264, 303 pairs)      -1.47, -0.11
+321-332    -0.85, +0.16 (218, 261 pairs)      -1.21, -0.03
+322-321    -0.81, +0.08 (304, 325 pairs)      -1.03, -0.08
+331-332    -0.87, -0.12 (333, 352 pairs)      -0.84, -0.06
+=========  =================================  ===============================
 """
 from __future__ import annotations
 
@@ -66,12 +92,16 @@ PRE_L6_SCHEMA = 965
 L6_REFERENCE = Path(__file__).resolve().parent / "data" / "ops_e2e_l6"
 ERAS = pytest.mark.parametrize("era", [PRE_L6_SCHEMA, None],
                                ids=["pre_l6", "l6"])
+#: The stitch setting of a run: False for the shipped references, None for
+#: today's default and the ``placement`` part of the L6 store.
+STITCHES = pytest.mark.parametrize("subpixel", [False, None],
+                                   ids=["whole_pixel", "overlap"])
 PATH_KEYS = ("genotype_source", "phenotype_source", "ops_library",
              "ops_flatfield_maps")
 
 
 def _settings(root: Path, dst: Path, name: str = "ops_testdata_settings.csv",
-              era=None):
+              era=None, subpixel=None):
     """The tier's shipped settings file, with its paths made absolute.
 
     :param root: the tier root.
@@ -80,6 +110,7 @@ def _settings(root: Path, dst: Path, name: str = "ops_testdata_settings.csv",
     :param era: a settings schema version to replay (:data:`PRE_L6_SCHEMA`):
         the keys the file does not set take the defaults they had then,
         through ``spacr.settings._fold_older_defaults``; None for today's.
+    :param subpixel: ``ops_stitch_subpixel``; None leaves the default.
     :returns: the settings mapping.
     """
     from spacr.cli import load_settings_file
@@ -96,6 +127,8 @@ def _settings(root: Path, dst: Path, name: str = "ops_testdata_settings.csv",
         settings[key] = str(root / settings[key])
     settings["dst_root"] = str(dst)
     settings["ops_reuse_unprovenanced_objects"] = True
+    if subpixel is not None:
+        settings["ops_stitch_subpixel"] = subpixel
     return settings
 
 
@@ -159,9 +192,20 @@ def _reference_frame(root: Path, era, table: str, shipped: str) -> pd.DataFrame:
         return opened.query(table=table)
 
 
-def _assert_geometry(found: pd.DataFrame, root: Path) -> None:
-    """The stitch placements equal the reference's within 1e-6 px."""
-    ref = pd.read_parquet(root / "reference" / "stitch" / "ops_geometry.parquet")
+def _placement_frame(root: Path, whole_pixel: bool, table: str,
+                     shipped: str) -> pd.DataFrame:
+    """A position reference: shipped for the whole-pixel stitch, else the L6 store's."""
+    return _reference_frame(root, PRE_L6_SCHEMA if whole_pixel else None, table,
+                            shipped)
+
+
+def _assert_geometry(found: pd.DataFrame, root: Path, whole_pixel: bool) -> None:
+    """The stitch placements equal the reference's within 1e-6 px.
+
+    :param whole_pixel: whether the run had ``ops_stitch_subpixel`` False.
+    """
+    ref = _placement_frame(root, whole_pixel, "ops_geometry",
+                           "stitch/ops_geometry.parquet")
     keys = ["cycle", "site"]
     found = found.sort_values(keys).reset_index(drop=True)
     ref = ref.sort_values(keys).reset_index(drop=True)
@@ -190,9 +234,18 @@ def test_the_reader_finds_every_site_and_the_round_well_layouts(ops_e2e_core):
     assert round_well_layout(max(PH_SITES) + 1).site_count == 1281
 
 
+def _composite_blocks(image: np.ndarray, size: int = 20) -> np.ndarray:
+    """Means of ``size`` x ``size`` px blocks, in row-major order."""
+    rows, cols = image.shape[0] // size, image.shape[1] // size
+    return np.asarray(image, float)[:rows * size, :cols * size].reshape(
+        rows, size, cols, size).mean(axis=(1, 3)).ravel()
+
+
+@STITCHES
 @pytest.mark.parametrize("settings_file", ["ops_testdata_settings.csv",
                                            "ops_testdata_settings_similarity.csv"])
-def test_the_stitch_matches_the_reference(ops_e2e_core, tmp_path, settings_file):
+def test_the_stitch_matches_the_reference(ops_e2e_core, tmp_path, settings_file,
+                                          subpixel):
     """Stitch: placements, edges and the feathered composite window."""
     import tifffile
 
@@ -200,13 +253,14 @@ def test_the_stitch_matches_the_reference(ops_e2e_core, tmp_path, settings_file)
     from spacr.ops_engine import _NUCLEAR, _index_tiles, _plane_sources, _read_plane
 
     root = ops_e2e_core
-    result = _run(_settings(root, tmp_path, settings_file), ["stitch"])
+    result = _run(_settings(root, tmp_path, settings_file, subpixel=subpixel),
+                  ["stitch"])
     report = result["wells"][WELL]["stitch"]
     assert (report["placed"], report["edges_proposed"],
             report["edges_accepted"]) == (4, 4, 4)
     assert report["unreadable"] == []
     geometry = _table(Path(result["db"]), "ops_geometry")
-    _assert_geometry(geometry, root)
+    _assert_geometry(geometry, root, whole_pixel=subpixel is False)
 
     meta = json.loads((root / "reference" / "stitch" /
                        "composite_window.json").read_text())
@@ -218,7 +272,18 @@ def test_the_stitch_matches_the_reference(ops_e2e_core, tmp_path, settings_file)
                               lambda s: _read_plane(sources[s]),
                               tile_shape=(TILE, TILE), blend=meta["blend"])
     image = np.ascontiguousarray(image.astype(np.float32))
-    if hashlib.md5(image.tobytes()).hexdigest() != meta["pixel_md5_float32"]:
+    digest = hashlib.md5(image.tobytes()).hexdigest()
+    if subpixel is None:
+        record = json.loads((L6_REFERENCE / "PLACEMENT_1214.json").read_text())[
+            "composite_window"]
+        assert record["window"] == meta["window"]
+        assert digest != meta["pixel_md5_float32"]
+        if digest != record["pixel_md5_float32"]:
+            blocks = _placement_frame(root, False, "composite_blocks", "").sort_values(
+                ["block_row", "block_col"])
+            np.testing.assert_allclose(_composite_blocks(image), blocks["mean"],
+                                       rtol=0, atol=1e-3)
+    elif digest != meta["pixel_md5_float32"]:
         ref = tifffile.imread(root / "reference" / "stitch" / "composite_window.tif")
         assert float(np.max(np.abs(image - ref))) <= 1e-3
 
@@ -286,14 +351,14 @@ def _assert_frames_equal(found: pd.DataFrame, ref: pd.DataFrame, *,
             assert present(found[column]) == present(ref[column]), (what, column)
 
 
-def _seeded_run(root: Path, dst: Path, settings_file: str, era=None):
+def _seeded_run(root: Path, dst: Path, settings_file: str, era=None, subpixel=None):
     """Stitch, the reference nuclei and calls, then the seeded phenotype phase.
 
     :returns: ``(settings, database path)``.
     """
     from spacr.ops_engine import _replace_well_rows
 
-    settings = _settings(root, dst, settings_file, era)
+    settings = _settings(root, dst, settings_file, era, subpixel)
     settings["n_workers"] = 1
     settings["ops_gpu"] = False
     settings["ops_ph_placement_seed"] = str(
@@ -308,12 +373,55 @@ def _seeded_run(root: Path, dst: Path, settings_file: str, era=None):
     return settings, db
 
 
+def test_the_two_position_references_differ_as_recorded(ops_e2e_core):
+    """Shipped against item 1214's positions: only the recorded values moved."""
+    root = ops_e2e_core
+    record = json.loads((L6_REFERENCE / "PLACEMENT_1214.json").read_text())
+    old, new = (_placement_frame(root, whole, "ops_geometry",
+                                 "stitch/ops_geometry.parquet").set_index("site")
+                for whole in (True, False))
+    assert {str(site) for site in old.index} == set(record["ops_geometry"])
+    for site, values in record["ops_geometry"].items():
+        for frame, key in ((old, "old"), (new, "new")):
+            np.testing.assert_allclose(
+                frame.loc[int(site), ["y", "x"]].astype(float), values[key],
+                rtol=0, atol=1e-6)
+    move = (new[["y", "x"]] - old[["y", "x"]]).astype(float)
+    np.testing.assert_allclose(move.abs().max(), [0.999187, 1.400793], atol=1e-5)
+
+    for model in ("tile_affine", "similarity"):
+        before, after = (_placement_frame(
+            root, whole, f"ops_phenotype_{model}",
+            f"merge/{model}/ops_phenotype.parquet").set_index("site").sort_index()
+            for whole in (True, False))
+        moved = {"centre_y": move.y.mean(), "centre_x": move.x.mean(),
+                 "offset_y": move.y.mean(), "offset_x": move.x.mean()}
+        assert set(record[f"ops_phenotype_{model}"]) == {*moved, "refined_shift_px"}
+        for column, expected in moved.items():
+            np.testing.assert_allclose(after[column] - before[column], expected,
+                                       rtol=0, atol=1e-6, err_msg=column)
+        same = [c for c in before.columns if c not in {*moved, "refined_shift_px"}]
+        _assert_frames_equal(after[same].reset_index(), before[same].reset_index(),
+                             rtol=1e-6, atol=1e-6, what=model)
+        shifts = record[f"refined_shift_px_{model}"]
+        for frame, key in ((before, "old"), (after, "new")):
+            stored = frame["refined_shift_px"].dropna()
+            assert {str(site) for site in stored.index} == set(shifts)
+            for site, value in stored.items():
+                assert value == pytest.approx(shifts[str(site)][key], abs=1e-6)
+
+
+@STITCHES
 @pytest.mark.parametrize("model, settings_file", [
     ("tile_affine", "ops_testdata_settings.csv"),
     ("similarity", "ops_testdata_settings_similarity.csv")])
 def test_the_seeded_phenotype_and_merge_match_the_reference(ops_e2e_core, tmp_path,
-                                                            model, settings_file):
-    """Seeded phenotype placement, then merge, against revision 2's references.
+                                                            model, settings_file,
+                                                            subpixel):
+    """Seeded phenotype placement, then merge, against the references.
+
+    The merge is held to the shipped one under both stitches; the field
+    positions to the reference of the stitch that ran.
 
     The phenotype cells are the reference cells (``reference/phenotype``), so
     this runs in seconds; segmenting and measuring them is the opt-in test
@@ -324,7 +432,7 @@ def test_the_seeded_phenotype_and_merge_match_the_reference(ops_e2e_core, tmp_pa
 
     root = ops_e2e_core
     ref = root / "reference" / "merge" / model
-    settings, db = _seeded_run(root, tmp_path, settings_file)
+    settings, db = _seeded_run(root, tmp_path, settings_file, subpixel=subpixel)
     shutil.copy(root / "reference" / "phenotype" / "ops_phenotype_cells_A1.parquet",
                 tmp_path / "ops_phenotype_cells_A1.parquet")
     report = _run(settings, ["merge"])["wells"][WELL]["merge"]
@@ -335,7 +443,9 @@ def test_the_seeded_phenotype_and_merge_match_the_reference(ops_e2e_core, tmp_pa
                          pd.read_parquet(ref / "ops_merge.parquet"),
                          rtol=1e-6, atol=1e-6, what="ops_merge")
     _assert_frames_equal(_table(db, "ops_phenotype"),
-                         pd.read_parquet(ref / "ops_phenotype.parquet"),
+                         _placement_frame(root, subpixel is False,
+                                          f"ops_phenotype_{model}",
+                                          f"merge/{model}/ops_phenotype.parquet"),
                          rtol=1e-6, atol=1e-6, what="ops_phenotype")
 
 
@@ -435,17 +545,24 @@ def test_the_full_tier_decode_meets_gate_c(ops_e2e_full, tmp_path, era):
     calls predate the schema-964 read gate (L5 decode audit), which drops
     pixel-fallback calls the reads contradict, so the ungated rule is the one
     that reproduces them object for object. The default run keeps the gate.
+
+    Both runs pin ``ops_stitch_subpixel = False`` (item 1214): the reference
+    nuclei are a fixed input found on the whole-pixel stitch, so the tiles
+    have to stay where they were. With the new placements under unmoved
+    nuclei the reads are up to 1.4 px from their nuclei, and gate (c) falls
+    from 0.9928 to 0.9894 through the fixture alone. A spaCR run finds its
+    nuclei on the stitch it decodes with.
     """
     from spacr.ops_engine import _replace_well_rows
 
     root = ops_e2e_full
-    settings = _settings(root, tmp_path, era=era)
+    settings = _settings(root, tmp_path, era=era, subpixel=False)
     settings["n_workers"] = 1
     settings["ops_read_neighbour_discount"] = 1.0
     settings["ops_pixel_read_gate"] = False
     result = _run(settings, ["stitch"])
     db = Path(result["db"])
-    _assert_geometry(_table(db, "ops_geometry"), root)
+    _assert_geometry(_table(db, "ops_geometry"), root, whole_pixel=True)
     objects = pd.read_parquet(root / "reference" / "objects" / "ops_objects.parquet")
     _replace_well_rows(str(db), "ops_objects", objects, PLATE, WELL)
     report = _run(settings, ["decode"])["wells"][WELL]["decode"]
@@ -468,7 +585,7 @@ def test_the_full_tier_decode_meets_gate_c(ops_e2e_full, tmp_path, era):
 
     if era is not None:
         return
-    default = _settings(root, tmp_path / "default_discount")
+    default = _settings(root, tmp_path / "default_discount", subpixel=False)
     default["n_workers"] = 1
     assert "ops_read_neighbour_discount" not in default or \
         default["ops_read_neighbour_discount"] != 1.0
