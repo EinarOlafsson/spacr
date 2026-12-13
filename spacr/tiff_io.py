@@ -79,6 +79,87 @@ def iter_page_arrays(path: TiffPath):
             yield page.asarray(), str(getattr(page, "axes", "") or "")
 
 
+#: Longest run of zero bytes accepted inside a compressed strip or tile (item 1184).
+_STORED_ZERO_RUN = 16
+
+#: Zero bytes at the end of a compressed strip or tile that mark it unfinished (item 1184).
+_STORED_ZERO_END = 4
+
+#: TIFF compression tags of the deflate family.
+_DEFLATE_TAGS = (8, 32946, 50013)
+
+
+def _stored_bytes_written(data: bytes, count: int, deflate: bool) -> bool:
+    """Whether the stored bytes of one compressed strip or tile were all written (item 1184).
+
+    False when bytes are missing, when all of them are zero, when the last
+    :data:`_STORED_ZERO_END` are zero (the LZW end code and the deflate
+    checksum are never zero), or when :data:`_STORED_ZERO_RUN` zero bytes in
+    a row lie inside. The last test is not applied to deflate, which stores
+    a long constant area as zero bytes; there the checksum fails the decoding
+    of a strip with a hole before this is asked.
+
+    :param data: the bytes read.
+    :param count: the byte count the TIFF declares.
+    :param deflate: True for the deflate family.
+    :returns: True for complete compressed data.
+    """
+    if count <= 0 or len(data) < count or not any(data):
+        return False
+    if len(data) > _STORED_ZERO_END and not any(data[-_STORED_ZERO_END:]):
+        return False
+    return deflate or bytes(_STORED_ZERO_RUN) not in data
+
+
+def unwritten_zero_rows(pages, plane: int, runs, height: int, width: int):
+    """The first run of all-zero rows whose stored data was not written, in a compressed page (item 1184).
+
+    Every strip or tile that overlaps a run is read as stored, before any
+    decoding, so a horizontal predictor, the rows per strip and the byte
+    width of the offsets (BigTIFF) do not matter. A strip that is only partly
+    written counts as not written.
+
+    :param pages: the open file's pages, in the order of the planes.
+    :param plane: the plane index; a page holds one plane per sample.
+    :param runs: the plane's ``(first, last)`` runs of all-zero rows.
+    :param height: rows of the plane.
+    :param width: columns of the plane.
+    :returns: ``(judged, run)``; ``judged`` is False when the page is not
+        compressed or does not match the plane, so the bytes say nothing, and
+        ``run`` is the first unwritten run or None.
+    """
+    first_page = pages[0]
+    samples = int(getattr(first_page.keyframe, "samplesperpixel", 1) or 1)
+    number, sample = divmod(int(plane), samples)
+    page = pages[number] if number < len(pages) else None
+    if page is None:
+        return False, None
+    key = page.keyframe
+    if (int(key.compression) == 1 or int(getattr(key, "imagedepth", 1) or 1) > 1
+            or (int(key.imagelength), int(key.imagewidth)) != (int(height), int(width))):
+        return False, None
+    if key.is_tiled:
+        rows, across = int(key.tilelength), -(-int(width) // int(key.tilewidth))
+    else:
+        rows, across = min(int(key.rowsperstrip or height), int(height)), 1
+    per_sample = -(-int(height) // rows) * across
+    start = sample * per_sample if samples > 1 and int(key.planarconfig) == 2 else 0
+    offsets, counts = page.dataoffsets, page.databytecounts
+    handle = page.parent.filehandle
+    deflate = int(key.compression) in _DEFLATE_TAGS
+    for first, last in runs:
+        for index in range(start + first // rows * across,
+                           start + (last // rows + 1) * across):
+            offset = int(offsets[index]) if index < len(offsets) else 0
+            count = int(counts[index]) if index < len(counts) else 0
+            if offset <= 0 or count <= 0 or offset + count > handle.size:
+                return True, (first, last)
+            handle.seek(offset)
+            if not _stored_bytes_written(handle.read(count), count, deflate):
+                return True, (first, last)
+    return True, None
+
+
 def tiff_data_end(path: TiffPath) -> int:
     """The end, in bytes, of the furthest strip or tile any page declares.
 

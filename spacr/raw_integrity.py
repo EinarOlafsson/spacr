@@ -19,6 +19,11 @@ Item 1184b: a parallel download (``lftp pget``) writes the chunks of a file
 out of order, so a copy cut short can hold a stray last chunk after its zero
 block. The zero rows are then not at the end of the plane, and the judge
 looks for the longest run of all-zero rows anywhere in it.
+
+Zero rows can also be image content: tiles cut from a stitched well are zero
+outside the imaged area (PERISCOPE, cpg0021). In a compressed TIFF the stored
+bytes tell the two apart, and they decide (:func:`_judged_by_bytes`); in an
+uncompressed file they cannot, and the pixel rule stands.
 """
 from __future__ import annotations
 
@@ -193,9 +198,15 @@ class _ZeroTailJudge:
       A masked-subset / footprint zero area (rows AND columns zero) is not
       refused: the OPS e2e subset spaCR ships sets every pixel outside each
       region of interest to 0 (its README), so its zero areas have whole
-      zero columns as well as rows. The exemption keeps that subset
-      passing; whether real acquisitions zero-fill well-edge sites this way
-      is unverified.
+      zero columns as well as rows.
+
+    This rule sees pixels only. Tiles cut from a stitched well are zero-filled
+    outside the imaged area, often without one whole zero column (PERISCOPE
+    edge tiles), and it takes those for a cut. For a compressed TIFF
+    the stored bytes therefore replace its verdict (:func:`_judged_by_bytes`).
+    For an uncompressed file the rule stands as it is: zero padding and zero
+    image content are the same bytes, so an uncompressed stitched edge tile
+    without whole zero columns is still refused.
 
     Whole-zero planes wait in ``_empty`` until :meth:`result`, which judges
     each run of them by its neighbours' edges, kept in ``_edges`` as
@@ -222,6 +233,7 @@ class _ZeroTailJudge:
         self._edges: dict = {}
         self._first_pattern = None
         self._same_pattern = True
+        self.zero_runs: dict = {}
 
     def add(self, row_nonzero, col_nonzero) -> None:
         """Take the per-row and per-column "holds a non-zero pixel" flags of one plane.
@@ -243,6 +255,9 @@ class _ZeroTailJudge:
             self._same_pattern = False
         if not height:
             return
+        runs = _zero_runs(rows, zero_tail_threshold(height))
+        if runs:
+            self.zero_runs[plane] = (runs, height, width)
         if not rows.any():
             self._empty.append(ZeroTail(plane, 0, height - 1, height))
             return
@@ -285,6 +300,59 @@ class _ZeroTailJudge:
                        key=lambda tail: tail.plane)
         tails = tuple(found) if self.any_nonzero and not footprint else ()
         return ZeroTailScan(self.planes, tails, self.planes > 0 and not self.any_nonzero)
+
+
+def _judged_by_bytes(judge: _ZeroTailJudge, scan: ZeroTailScan, path: Optional[str],
+                     pages: Any = None) -> ZeroTailScan:
+    """The pixel verdict, replaced by the stored bytes for every compressed plane (item 1184).
+
+    The one place both the streamed check and the readers settle a run of
+    all-zero rows (:data:`ZERO_TAIL_MIN_ROWS` or more). In a compressed TIFF
+    such a run is a cut when any strip or tile overlapping it was not
+    completely written: offset 0, no bytes, data past the end of the file, or
+    zero bytes where compressed data belongs
+    (:func:`spacr.tiff_io.unwritten_zero_rows`). Otherwise the zeros were
+    compressed as image content and the plane is whole. This also holds for
+    planes with zero columns and for planes sharing one zero pattern, which
+    the pixel rule lets pass. Planes of an uncompressed file, and arrays with
+    no TIFF behind them, keep the pixel verdict.
+
+    :param judge: the judge, after its last plane.
+    :param scan: its verdict from the pixels.
+    :param path: the TIFF, or None.
+    :param pages: the pages of the file when it is open already.
+    :returns: the scan with the planes cut short.
+    """
+    if not judge.zero_runs or not judge.any_nonzero:
+        return scan
+    if pages is None:
+        if (not path or not str(path).lower().endswith(RAW_SUFFIXES)
+                or not os.path.isfile(path)):
+            return scan
+        import tifffile
+
+        with tifffile.TiffFile(path) as handle:
+            return _judged_by_bytes(judge, scan, path, handle.series[0].pages)
+    from .tiff_io import unwritten_zero_rows
+
+    tails = {tail.plane: tail for tail in scan.tails}
+    for plane, (runs, height, width) in judge.zero_runs.items():
+        judged, run = unwritten_zero_rows(pages, plane, runs, height, width)
+        if judged:
+            tails.pop(plane, None)
+            if run is not None:
+                tails[plane] = ZeroTail(plane, run[0], run[1], height)
+    return ZeroTailScan(scan.planes, tuple(tails[p] for p in sorted(tails)), scan.all_zero)
+
+
+def _zero_runs(row_nonzero, shortest: int) -> List[Tuple[int, int]]:
+    """``(first, last)`` of every run of at least ``shortest`` False entries."""
+    import numpy as np
+
+    edges = np.diff(np.concatenate(([0], (~row_nonzero).astype(np.int8), [0])))
+    return [(int(a), int(b) - 1) for a, b in zip(np.flatnonzero(edges == 1),
+                                                 np.flatnonzero(edges == -1))
+            if b - a >= shortest]
 
 
 def _longest_zero_run(row_nonzero):
@@ -344,7 +412,8 @@ def zero_tails_in_array(array, axes: str = "", path: Optional[str] = None) -> Ze
     :param axes: its axis letters when known (see :func:`_planes_yx`).
     :param path: the TIFF the pixels came from, when there is one; lets
         whole-zero planes at the end be told from an unwritten tail
-        (:func:`_written_after_pixels`).
+        (:func:`_written_after_pixels`), and the zero rows of a compressed
+        file be judged by its stored bytes (:func:`_judged_by_bytes`).
     :returns: the scan; planes are counted in the order of the
         non-image axes of the array, flattened.
     """
@@ -352,9 +421,10 @@ def zero_tails_in_array(array, axes: str = "", path: Optional[str] = None) -> Ze
     planes, _y_axis = _planes_yx(array, axes)
     for plane in planes:
         judge.add(*_plane_flags(plane))
+    after = None
     if judge._empty and judge._empty[-1].plane == judge.planes - 1 and path:
-        return judge.result(_written_after_pixels(path))
-    return judge.result()
+        after = _written_after_pixels(path)
+    return _judged_by_bytes(judge, judge.result(after), path)
 
 
 #: Bytes after the pixel data read to look for written TIFF directories.
@@ -418,6 +488,8 @@ def refuse_zero_tail(path: str, array, axes: str = "") -> None:
 
 def _stream_zero_tails(path: str) -> ZeroTailScan:
     """Read ``path`` one page at a time and judge every page (no strict wrapper)."""
+    import tifffile
+
     from .tiff_io import iter_page_arrays
 
     judge = _ZeroTailJudge()
@@ -425,9 +497,14 @@ def _stream_zero_tails(path: str) -> ZeroTailScan:
         planes, _y_axis = _planes_yx(page, axes)
         for plane in planes:
             judge.add(*_plane_flags(plane))
+    after = None
     if judge._empty and judge._empty[-1].plane == judge.planes - 1:
-        return judge.result(_written_after_pixels(path))
-    return judge.result()
+        after = _written_after_pixels(path)
+    scan = judge.result(after)
+    if not judge.zero_runs:
+        return scan
+    with tifffile.TiffFile(path) as handle:
+        return _judged_by_bytes(judge, scan, path, handle.pages)
 
 
 _SCAN_CACHE: dict = {}
