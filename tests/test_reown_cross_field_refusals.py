@@ -82,3 +82,29 @@ def test_a_centroid_rule_needs_the_phenotype_cell_table(tmp_path, monkeypatch):
     monkeypatch.setattr(engine, "_well_rows", lambda *a: pd.DataFrame({"site": [1, 2]}))
     with pytest.raises(ValueError, match=r"needs the phenotype cell table of well A1 at .*"):
         _ownership(tmp_path, {"ops_cross_field_rule": "nearest_centre"})
+
+
+def test_stored_transforms_refuse_a_well_without_a_placements_record_or_cell_table(tmp_path, monkeypatch):
+    monkeypatch.setattr(engine, "_ph_owner_transform", lambda record: "identity")
+    stored = pd.DataFrame({"site": [1]})
+    placed = pd.DataFrame({"site": [1]})
+    with pytest.raises(ValueError, match=r"well A1: the ownership table has no placements record .*ops_field_placements_A1"):
+        engine._ph_stored_transforms(str(tmp_path), "A1", stored, placed)
+
+
+def test_stored_transforms_name_the_fields_that_no_placement_explains(tmp_path, monkeypatch):
+    monkeypatch.setattr(engine, "_ph_owner_transform", lambda record: "identity")
+    monkeypatch.setattr(engine, "_ph_refill_frozen", lambda *a, **k: ({}, {}, None))
+    stored = pd.DataFrame({"site": [1, 2]})
+    placed = pd.DataFrame({"site": [1, 2]})
+    cells = pd.DataFrame({"site": [1], "label": [1], "centroid_row": [1.0], "centroid_col": [2.0]})
+    with pytest.raises(ValueError, match=r"well A1: fields \[1, 2\] have no placement"):
+        engine._ph_stored_transforms(str(tmp_path), "A1", stored, placed, cells=cells)
+
+
+def test_stitch_route_refuses_a_field_without_a_stage_position():
+    from types import SimpleNamespace
+
+    with pytest.raises(ValueError, match="has no stage position for phenotype field 1"):
+        engine._merge_stitch_route(pd.DataFrame(), {1: SimpleNamespace(scale=1.0)}, None, {2: (0.0, 0.0)},
+                                   {"min_votes": 3}, 5.0)
