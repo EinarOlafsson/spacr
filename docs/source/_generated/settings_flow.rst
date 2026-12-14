@@ -30929,6 +30929,11 @@ n_workers
 
 How many parallel workers to use. More is faster until the disk becomes the limit; each worker holds its own tiles, so this multiplies memory. Default is the machine's core count.
 
+| :py:func:`~spacr.cpg_full.prefix_decode`
+|     :py:func:`~spacr.ops_prefix.run_prefix_decode`
+|         ``_site_pool``
+|             ``_site_workers`` **-- reads it**
+|     ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
@@ -30981,6 +30986,9 @@ How many parallel workers to use. More is faster until the disk becomes the limi
 |             :py:func:`~spacr.cpg_cropped.run_cpg_phases` **-- reads it**
 |             ``_run_grid_search`` **-- reads it**
 |                 ``dict(...)  [UNRESOLVED]``
+|             ``run_prefix_decode``
+|                 ``_site_pool``
+|                     ``_site_workers`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -31023,6 +31031,9 @@ How many parallel workers to use. More is faster until the disk becomes the limi
 |             ``run_cpg_phases`` **-- reads it**
 |             ``_run_grid_search`` **-- reads it**
 |                 ``dict(...)  [UNRESOLVED]``
+|             ``run_prefix_decode``
+|                 ``_site_pool``
+|                     ``_site_workers`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | :py:func:`~spacr.qt.bridge.make_thread`
@@ -31067,10 +31078,13 @@ How many parallel workers to use. More is faster until the disk becomes the limi
 |             ``run_cpg_phases`` **-- reads it**
 |             ``_run_grid_search`` **-- reads it**
 |                 ``dict(...)  [UNRESOLVED]``
+|             ``run_prefix_decode``
+|                 ``_site_pool``
+|                     ``_site_workers`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``run_cpg_phases``, ``_dataset_thresholds``, ``_decode``, ``_ph_crop_writers``, ``_ph_flatfield``, ``_ph_flatfield_objects``, ``_ph_masks``, ``_ph_measure_workers``, ``_ph_merged``, ``_run_grid_search``, ``_preview_settings``, ``ops_defaults``, ``apply_worker_budget``.
+Read by ``run_cpg_phases``, ``_dataset_thresholds``, ``_decode``, ``_ph_crop_writers``, ``_ph_flatfield``, ``_ph_flatfield_objects``, ``_ph_masks``, ``_ph_measure_workers``, ``_ph_merged``, ``_run_grid_search``, ``_preview_settings``, ``_site_workers``, ``ops_defaults``, ``apply_worker_budget``.
 
 .. _setting-flow-na_cutoff:
 
@@ -105924,6 +105938,20 @@ ram_guard
 
 (bool) - Keep worker pools from filling RAM. Before any module starts its workers, spaCR estimates each worker's memory from one input (a field, mask, crop batch or table) and lowers n_jobs to the count that leaves 12.5% of RAM free, printing a warning; the GUI asks first. Off keeps n_jobs unchanged, and Measure fields still wait while free RAM is below that reserve. Default True.
 
+| ``_field_boxes``
+|     ``_guard_workers``
+|         ``_ram_guard_enabled`` **-- reads it**
+|             ``isinstance(...)  [UNRESOLVED]``
+| :py:func:`~spacr.cpg_full.prefix_decode`
+|     :py:func:`~spacr.ops_prefix.run_prefix_decode`
+|         ``_site_pool``
+|             ``_site_workers``
+|                 ``_guard_workers``
+|                     ``_ram_guard_enabled`` **-- reads it**
+|                         ``isinstance(...)  [UNRESOLVED]``
+|                 ``_ram_guard_enabled`` **-- reads it**
+|                     ``isinstance(...)  [UNRESOLVED]``
+|     ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.deep_spacr.deep_spacr`
 |     :py:func:`~spacr.deep_spacr.apply_model_to_tar`
 |         ``_guard_workers``
@@ -106006,6 +106034,10 @@ ram_guard
 |                     ``_ram_guard_enabled`` **-- reads it**
 |                         ``isinstance(...)  [UNRESOLVED]``
 |                 ``dict(...)  [UNRESOLVED]``
+|             ``run_prefix_decode``
+|                 ``_site_pool``
+|                     ``_site_workers``
+|                         ``_ram_guard_enabled`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -106027,6 +106059,10 @@ ram_guard
 |                     ``_ram_guard_enabled`` **-- reads it**
 |                         ``isinstance(...)  [UNRESOLVED]``
 |                 ``dict(...)  [UNRESOLVED]``
+|             ``run_prefix_decode``
+|                 ``_site_pool``
+|                     ``_site_workers``
+|                         ``_ram_guard_enabled`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | :py:func:`~spacr.public_datasets.fetch_dataset`
@@ -106053,6 +106089,10 @@ ram_guard
 |                     ``_ram_guard_enabled`` **-- reads it**
 |                         ``isinstance(...)  [UNRESOLVED]``
 |                 ``dict(...)  [UNRESOLVED]``
+|             ``run_prefix_decode``
+|                 ``_site_pool``
+|                     ``_site_workers``
+|                         ``_ram_guard_enabled`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_plan_gains``

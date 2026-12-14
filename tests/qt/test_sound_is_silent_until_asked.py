@@ -358,7 +358,9 @@ class TestHoverIsDebouncedHard:
         assert _plays(sink) == ["hover-0"]
 
     def test_sweeping_across_a_panel_is_not_a_stream(
-            self, make_engine, sink, window, qtbot):
+            self, make_engine, sink, window, qtbot, monkeypatch):
+        """The settle time is long here: on a slow machine a 20 ms wait can pass 110 ms."""
+        monkeypatch.setattr(snd, "HOVER_SETTLE_MS", 1500)
         make_engine(enabled=True, hover=True)
         for button in window.buttons:
             _enter(button)

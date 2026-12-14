@@ -48,7 +48,7 @@ Desktop installers are listed under **Assets** below.
 
 ### Improved
 
-- **Speed**: One field in Measure takes 331 s instead of 1,332 s on one thread.
+- **Speed**: One field in Measure takes 331 s instead of 1,332 s on one thread. OPS segments phenotype images about 1.4 times as fast on the GPU, and the decode for guides that start with the same bases takes about 14 s per site instead of 130 s with four workers.
 - **Memory**: The OPS phenotype measurement no longer stalls the computer under memory pressure, and large wells no longer run out of memory when their tables are written.
 - **Each OPS cell is counted once**: Neighbouring fields overlap. A cell now belongs to the one field whose centre is nearest to it.
 - **OPS guide calls**: A call made from pixels alone is accepted only when the sequencing reads of that nucleus name no guide or the same guide.
