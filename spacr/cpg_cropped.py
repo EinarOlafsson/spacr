@@ -71,6 +71,10 @@ _SBS_CHANNEL = re.compile(r"^Cycle(?P<cycle>\d+)_(?P<base>[A-Za-z]+)$",
 _RESAMPLE = ("none", "nearest", "linear")
 _MISSING = ("error", "skip_site")
 
+#: A site is nearly empty when one of its files is smaller than this share of
+#: the median file of the channel in the well (item 1221).
+EMPTY_SITE_SHARE = 0.25
+
 
 def parse_well_folder(name: str) -> Dict[str, Any]:
     """Split a ``<plate>_Well<N>`` folder name.
@@ -378,6 +382,51 @@ def check_cpg_complete(index: pd.DataFrame, channels: Sequence[str], *,
                 zip(index["plate"], index["well"], index["site"])]
         keep = index[mask].reset_index(drop=True)
     return {"index": keep, "missing": absent, "skipped": skipped}
+
+
+def _drop_unusable_sites(checked: Mapping[str, Any], settings: Mapping[str, Any],
+                         root: str) -> Dict[str, Any]:
+    """Leave out the complete sites that cannot be analysed (item 1221).
+
+    A site is left out when the file of one of its planes is smaller than
+    :data:`EMPTY_SITE_SHARE` of the median file of that channel in the well
+    (the position lies mostly outside the well, so the compressed image is
+    nearly empty), or when PERISCOPE logged no painting-to-sequencing shift
+    for it and ``cpg_align_source`` reads that log.
+
+    :param checked: from :func:`check_cpg_complete`.
+    :param settings: read for ``cpg_align_source`` and ``cpg_align_table``.
+    :param root: the images folder.
+    :returns: ``checked`` without those sites, each listed in ``missing`` with
+        its reason under ``expected`` and in ``skipped``.
+    :raises ValueError: when no site is left.
+    """
+    index = checked["index"]
+    if index.empty:
+        return dict(checked)
+    by_channel = index.groupby(["plate", "well", "channel"])["size"]
+    small = index[index["size"] < EMPTY_SITE_SHARE * by_channel.transform("median")]
+    reasons = {(r.plate, r.well, int(r.site)): f"{r.channel}: nearly empty image"
+               for r in small.itertuples()}
+    if str(settings.get("cpg_align_source") or "periscope_logged") == "periscope_logged":
+        for r in index[["plate", "well", "site"]].drop_duplicates().itertuples():
+            key = (r.plate, r.well, int(r.site))
+            if key not in reasons:
+                try:
+                    _logged_shift(periscope_image_csv(root, *key, settings.get("cpg_align_table")))
+                except ValueError:
+                    reasons[key] = "no 04Align record"
+    if not reasons:
+        return dict(checked)
+    keep = [(p, w, int(s)) not in reasons
+            for p, w, s in zip(index["plate"], index["well"], index["site"])]
+    if not any(keep):
+        raise ValueError(f"no usable site is left under {root!r}: {sorted(set(reasons.values()))}")
+    listed = pd.DataFrame([{"plate": p, "well": w, "site": s, "channel": "", "expected": why}
+                           for (p, w, s), why in sorted(reasons.items())])
+    return {**checked, "index": index[keep].reset_index(drop=True),
+            "missing": pd.concat([checked["missing"], listed], ignore_index=True),
+            "skipped": sorted({*checked["skipped"], *reasons})}
 
 
 def _site_rows(index: pd.DataFrame, plate: str, well: str, site: int) -> Dict[str, str]:
@@ -715,6 +764,8 @@ def cpg_site_index(settings: Mapping[str, Any], *, md5: Optional[bool] = None
                                  pinned["cpg_sbs_cycles"], pinned["cpg_sbs_bases"],
                                  pinned["cpg_sbs_dapi"])
     checked = check_cpg_complete(index, channels, missing=pinned["cpg_missing"])
+    if pinned["cpg_missing"] == "skip_site":
+        checked = _drop_unusable_sites(checked, settings, pinned["cpg_root"])
     return {**checked, "channels": channels, "pinned": pinned,
             "skipped_wells": list(index.attrs.get("skipped_wells", []))}
 

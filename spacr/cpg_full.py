@@ -35,6 +35,9 @@ _PREPARED: contextvars.ContextVar = contextvars.ContextVar("cpg_full_prepared", 
 
 GRID_GAP_PX = 256
 
+#: The ``object_id`` of a cell is ``site * OBJECT_ID_STEP + label`` (item 1221).
+OBJECT_ID_STEP = 1_000_000
+
 _PAINTING_TOKENS = {"CORRDNA": "DAPI", "CORRPHALLOIDIN": "PHALLOIDIN", "CORRMITO": "MITO",
                     "CORRER": "ER", "CORRWGA": "WGA"}
 
@@ -211,7 +214,121 @@ class Prepared:
             "cpg_sites": [s for s in self.sites[well] if int(s) in masks],
             "ops_prefix_masks": STORE_TEMPLATE + destination,
             "ops_prefix_masks_frame": "painting"})
-        return run_prefix_decode(chosen, report=report)
+        decoded = run_prefix_decode(chosen, report=report)
+        decoded["stored"] = self.store_calls(well, destination, masks)
+        return decoded
+
+    def store_calls(self, well: str, destination: str, masks: Mapping[int, str]) -> Dict[str, int]:
+        """Write the decode of one well to the store tables ``ops_objects`` and ``ops_barcodes`` (item 1221).
+
+        The decode assigns its reads to the phenotype cells themselves, so a
+        cell is its own sequencing object: ``object_id`` is
+        ``site * OBJECT_ID_STEP + label``. ``ops_objects`` gets every cell of
+        the masks with its nucleus centroid in the well frame, also over the
+        rows of an earlier ``objects`` phase; ``ops_barcodes`` gets the cells
+        with a guide, ``mapped_guide`` being the called prefix. Decoy calls
+        are no guides and stay out.
+
+        :param well: the engine well name.
+        :param destination: ``dst_root``.
+        :param masks: site to the stored masks of the field.
+        :returns: ``{"objects", "calls"}``, the rows written.
+        :raises ValueError: when a call names a cell the masks do not hold.
+        """
+        from .ops_engine import _ph_read_masks, _replace_well_rows, _well_rows
+        from .ports import run_db_path
+        from .tabular import read_table
+
+        db = run_db_path(destination)
+        placed = _well_rows(db, "ops_phenotype", self.plate, well).set_index("site")
+        rows = []
+        for site in sorted(masks):
+            found = cell_boxes(_ph_read_masks(masks[site]))
+            place = placed.loc[site]
+            top = float(place["centre_y"]) - float(place["field_height"]) / 2.0
+            left = float(place["centre_x"]) - float(place["field_width"]) / 2.0
+            rows.append(pd.DataFrame({
+                "plate": self.plate, "well": well,
+                "object_id": int(site) * OBJECT_ID_STEP + found["label"],
+                "centroid_x": found["x"] + left, "centroid_y": found["y"] + top,
+                "area": found["area"],
+                "bbox_top": found["top"] + round(top), "bbox_left": found["left"] + round(left),
+                "bbox_bottom": found["bottom"] + round(top),
+                "bbox_right": found["right"] + round(left),
+                "window_top": round(top), "window_left": round(left), "n_observations": 1}))
+        objects = pd.concat(rows, ignore_index=True)
+        calls = read_table(os.path.join(destination, "results", "ops_prefix",
+                                        f"cells_{self.plate}_{well}.csv"))
+        calls = calls[calls["guide"].fillna("") != ""]
+        if "decoy" in calls.columns:
+            calls = calls[~calls["decoy"].astype(bool)]
+        ids = calls["site"].astype(np.int64) * OBJECT_ID_STEP + calls["cell"].astype(np.int64)
+        unknown = int((~ids.isin(objects["object_id"])).sum())
+        if unknown:
+            raise ValueError(f"{unknown} of {len(calls)} called cells of {self.plate} {well} are not "
+                             "in the stored masks; run ph_segment and prefix_decode on the same fields")
+        barcodes = pd.DataFrame({
+            "plate": self.plate, "well": well, "object_id": ids.to_numpy(),
+            "barcode": calls["prefix"].astype(str).to_numpy(), "quality": np.nan,
+            "n_reads": calls["reads"].astype(np.int64).to_numpy(),
+            "n_agreeing": calls["top_reads"].astype(np.int64).to_numpy(),
+            "fraction": calls["top_share"].astype(float).to_numpy(),
+            "n_cycles": calls["prefix"].astype(str).str.len().to_numpy(),
+            "mapped_guide": calls["prefix"].astype(str).to_numpy(), "call_source": "read"})
+        _replace_well_rows(db, "ops_objects", objects, self.plate, well)
+        _replace_well_rows(db, "ops_barcodes", barcodes, self.plate, well)
+        return {"objects": int(len(objects)), "calls": int(len(barcodes))}
+
+    def merge(self, db: str, well: str, settings: Mapping[str, Any],
+              destination: str) -> Dict[str, Any]:
+        """Write ``ops_merge``: every phenotype cell linked to its own object (item 1221).
+
+        Nothing is matched: :meth:`store_calls` made each cell its own
+        sequencing object. The ownership columns are joined as after a match.
+
+        :param db: the measurements database.
+        :param well: the engine well name.
+        :param settings: the OPS settings of the run.
+        :param destination: ``dst_root``.
+        :returns: the merge report.
+        :raises ValueError: when the well has no ``ops_objects`` rows.
+        """
+        from .ops_engine import _ph_with_owner_provenance, _replace_well_rows, _well_rows
+
+        objects = _well_rows(db, "ops_objects", self.plate, well)
+        if objects is None or objects.empty:
+            raise ValueError(f"well {well} has no ops_objects rows; run prefix_decode first")
+        ids = objects["object_id"].astype(np.int64)
+        frame = pd.DataFrame({"plate": self.plate, "well": well, "site": ids // OBJECT_ID_STEP,
+                              "label": ids % OBJECT_ID_STEP, "object_id": ids, "distance": 0.0,
+                              "refined": 0})
+        frame = _ph_with_owner_provenance(frame, destination, [well], settings)
+        _replace_well_rows(db, "ops_merge", frame, self.plate, well)
+        return {"route": "cpg_cropped", "links": int(len(frame)),
+                "fields": int(frame["site"].nunique())}
+
+
+def cell_boxes(masks: Mapping[str, np.ndarray]) -> pd.DataFrame:
+    """Label, nucleus centroid, cell area and bounding box of every cell of a field (item 1221).
+
+    :param masks: the ``cells`` and ``nuclei`` label images; a nucleus has the
+        label of its cell.
+    :returns: one row per cell: ``label, y, x, area, top, left, bottom,
+        right``, the last two exclusive. A cell without nucleus pixels gets
+        its own centroid.
+    """
+    from skimage.measure import regionprops_table
+
+    names = {"label": "label", "area": "area", "bbox-0": "top", "bbox-1": "left",
+             "bbox-2": "bottom", "bbox-3": "right", "centroid-0": "y", "centroid-1": "x"}
+    cells = pd.DataFrame(regionprops_table(
+        np.asarray(masks["cells"]), properties=("label", "area", "bbox", "centroid"))).rename(columns=names)
+    nuclei = pd.DataFrame(regionprops_table(
+        np.asarray(masks["nuclei"]), properties=("label", "centroid"))).rename(columns=names)
+    centre = nuclei.set_index("label").reindex(cells["label"])
+    for axis in ("y", "x"):
+        cells[axis] = np.where(centre[axis].isna(), cells[axis], centre[axis])
+    return cells.astype({"label": np.int64, "area": np.int64})
 
 
 def run_cpg_full(settings: Mapping[str, Any], phases: Sequence[str],
@@ -237,7 +354,7 @@ def run_cpg_full(settings: Mapping[str, Any], phases: Sequence[str],
         "ops_base_channels": "G,T,A,C",
         "ops_ph_channels": ",".join(prepared.channels),
         "ops_ph_cell_channel": "PHALLOIDIN",
-        "ops_ph_image_format": "npz"})
+        "ops_design": settings.get("ops_design") or settings.get("ops_library")})
     wanted = list(phases)
     engine = ["stitch", "phenotype"] + [p for p in wanted if p not in ("stitch", "phenotype")]
     from .ports import run_db_path

@@ -28231,7 +28231,9 @@ def run_ops(settings: Mapping[str, Any], *,
                 settings, phases, destination, well):
             report["ph_ownership"] = _ph_cross_field_ownership(
                 db, plate, well, settings, destination)
-        if "merge" in phases:
+        if "merge" in phases and cropped:
+            report["merge"] = cropped.merge(db, well, settings, destination)
+        elif "merge" in phases:
             report["merge"] = _ph_merge(
                 db, plate, well, settings, destination, gpu,
                 stage_files=_merge_stage_files(index.get(well),

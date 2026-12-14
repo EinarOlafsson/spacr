@@ -5668,7 +5668,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "cpg_missing":
         "(str) - What to do when a site lacks a pinned channel or cycle. "
         "'error' stops and names every missing file; 'skip_site' leaves "
-        "those sites out and lists them in cpg_missing.csv. Default 'error'. "
+        "those sites out, and also nearly empty sites at the edge of the "
+        "well and sites without an alignment record, and lists them in the "
+        "table ops_cpg_missing. Default 'error'. "
         "Alpha.",
     "cpg_md5":
         "(bool) - Add each file's md5 to cpg_index.csv, which proves later "

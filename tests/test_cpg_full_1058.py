@@ -13,6 +13,7 @@ import json
 import os
 
 import numpy as np
+import pandas as pd
 import pytest
 
 tifffile = pytest.importorskip("tifffile")
@@ -104,9 +105,11 @@ def test_every_role_that_ran_has_the_weights_md5(run):
 
 def test_the_phases_ran_on_both_sites(run):
     top, result = run
-    for site in (1, 2):
-        with np.load(top / "out" / "W1" / "phenotype_masks" / f"site-{site}.npz") as saved:
-            assert saved["cells"].max() == 4 and saved["nuclei"].max() == 4
+    masks = ops_engine._ph_mask_paths(str(top / "out"), "CP9", "W1", {})
+    assert sorted(masks) == [1, 2] and not list((top / "out").rglob("site-*.npz"))
+    for path in masks.values():
+        saved = ops_engine._ph_read_masks(path)
+        assert "fov.ome.zarr" in path and saved["cells"].max() == 4 and saved["nuclei"].max() == 4
     cells = [p for p in (top / "out").rglob("cells_CP9_W1.csv")]
     assert cells and len(cells[0].read_text().splitlines()) > 1
 
@@ -131,3 +134,34 @@ def test_the_default_cropped_phases_do_not_use_the_engine_phases(tmp_path):
     assert result["layout"] == "cpg_cropped" and cpg_full.current() is None
     assert not os.path.exists(top / "out" / "W1" / "ops_report.json")
 
+
+def test_the_run_gives_a_complete_spacr_project(tmp_path, weights, monkeypatch):  # noqa: F811
+    """Item 1221: images, masks, cells, calls and links are in fov.ome.zarr and the one store."""
+    from spacr import store
+
+    top = tmp_path / "top"
+    _tree(top, (1, 2))
+    library = tmp_path / "library.csv"
+    library_table(SPACERS).to_csv(library, index=False)
+    monkeypatch.setattr(ops_engine, "_cellpose_model", lambda s, gpu, key=None: _HalfMaxModel())
+    phases = ["ph_segment", "ph_measure", "prefix_decode", "ph_masks", "ph_ownership", "merge",
+              "aggregate", "ph_tables", "ph_crops", "report"]
+    result = ops_engine.run_ops(_settings(top, library), phases=phases)
+    out = top / "out"
+    stored = result["wells"]["W1"]["prefix_decode"]["stored"]
+    assert stored["objects"] == 8 and stored["calls"] > 0
+    assert result["wells"]["W1"]["merge"]["links"] == 8
+
+    db = str(out / "measurements.db")
+    objects, calls, links = (ops_engine._well_rows(db, name, "CP9", "W1")
+                             for name in ("ops_objects", "ops_barcodes", "ops_merge"))
+    step = cpg_full.OBJECT_ID_STEP
+    assert (links["object_id"] == links["site"] * step + links["label"]).all()
+    assert set(calls["object_id"]) <= set(objects["object_id"])
+    listed = pd.read_csv(next(out.rglob("cells_CP9_W1.csv")))
+    listed = listed[listed["guide"].notna()]
+    assert set(calls["object_id"]) == set(listed["site"] * step + listed["cell"])
+
+    with store.open(str(out / "measurements")) as data:
+        names = set(data.tables())
+    assert {"cell", "nucleus", "cytoplasm", "objects", "barcodes", "merge"} <= names, names
