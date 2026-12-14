@@ -644,6 +644,30 @@ def test_a_damaged_file_is_replaced_from_the_same_well_and_counted(small, tmp_pa
     assert md5[0] == md5[1]
 
 
+def test_the_number_of_workers_changes_no_byte(small, tmp_path):
+    """Pixel maps, object maps, tables and records with ``n_workers`` 1 and 3, one file unreadable."""
+    drawn = ops_flatfield.choose_flat_fields([("A2", s) for s in range(4)], 2, 0)
+    tiles = _copied(small, tmp_path / "tiles")
+    broken = next(tiles.glob(f"*_A2_AF750_Site-{drawn[0][1]}.tif"))
+    broken.write_bytes(broken.read_bytes()[:400])
+    held, reports = [], []
+    for workers in (1, 3):
+        run = tmp_path / f"workers{workers}"
+        _place_usable(run, "A1", drawn[0][1])
+        out, _fed = _run(run, tiles, ["A1"], phases=("ph_segment",), n_workers=workers,
+                         ops_flatfield_fields_per_well=2, ops_flatfield_sigma_px=48.0)
+        info = json.loads((run / "flatfield" / "flat_info.json").read_text())
+        assert info.pop("built") and info["pixel_sample"]["n_left_out"] == 1
+        assert out["ph_flatfield"]["workers"] == out["ph_flatfield_objects"]["workers"] == workers
+        held.append({p.name: _md5(p) for p in (run / "flatfield").iterdir()
+                     if p.is_file() and p.name != "flat_info.json"})
+        reports.append((info, {k: v for k, v in out["ph_flatfield"].items()
+                               if k not in ("built", "workers", "seconds")}))
+    assert len(held[0]) >= 2 * len(CHANNELS)
+    assert held[0] == held[1]
+    assert reports[0] == reports[1]
+
+
 def _place_usable(run, well, broken):
     """Place the two wells, without the damaged field of A2."""
     run.mkdir()
