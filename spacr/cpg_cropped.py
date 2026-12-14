@@ -392,7 +392,9 @@ def _drop_unusable_sites(checked: Mapping[str, Any], settings: Mapping[str, Any]
     :data:`EMPTY_SITE_SHARE` of the median file of that channel in the well
     (the position lies mostly outside the well, so the compressed image is
     nearly empty), or when PERISCOPE logged no painting-to-sequencing shift
-    for it and ``cpg_align_source`` reads that log.
+    for it and ``cpg_align_source`` reads that log. When no site has a logged
+    shift, the log itself is missing: no site is left out for it, and the
+    decode reports the missing file.
 
     :param checked: from :func:`check_cpg_complete`.
     :param settings: read for ``cpg_align_source`` and ``cpg_align_table``.
@@ -409,13 +411,15 @@ def _drop_unusable_sites(checked: Mapping[str, Any], settings: Mapping[str, Any]
     reasons = {(r.plate, r.well, int(r.site)): f"{r.channel}: nearly empty image"
                for r in small.itertuples()}
     if str(settings.get("cpg_align_source") or "periscope_logged") == "periscope_logged":
-        for r in index[["plate", "well", "site"]].drop_duplicates().itertuples():
-            key = (r.plate, r.well, int(r.site))
-            if key not in reasons:
-                try:
-                    _logged_shift(periscope_image_csv(root, *key, settings.get("cpg_align_table")))
-                except ValueError:
-                    reasons[key] = "no 04Align record"
+        sites = {(r.plate, r.well, int(r.site)) for r in index.itertuples()} - set(reasons)
+        unlogged = {}
+        for key in sorted(sites):
+            try:
+                _logged_shift(periscope_image_csv(root, *key, settings.get("cpg_align_table")))
+            except ValueError:
+                unlogged[key] = "no 04Align record"
+        if len(unlogged) < len(sites):
+            reasons.update(unlogged)
     if not reasons:
         return dict(checked)
     keep = [(p, w, int(s)) not in reasons
