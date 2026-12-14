@@ -42,6 +42,30 @@ def _plate(root: Path, wells=("B03", "C07"), broken="exp1_D05_s1_w1.tif"):
     return root
 
 
+@pytest.fixture
+def past_the_raw_check(monkeypatch):
+    """Let the broken file reach the converter, as one the raw check cannot judge would.
+
+    Since item 1184 ``require_intact_raw`` refuses this file before anything
+    is converted (``test_the_raw_check_refuses_the_broken_file_first``).
+    """
+    import spacr.raw_integrity as raw_integrity
+
+    monkeypatch.setattr(raw_integrity, "require_intact_raw", lambda *a, **k: None)
+
+
+def test_the_raw_check_refuses_the_broken_file_first(tmp_path):
+    """The run stops before the conversion, names the file and writes nothing."""
+    from spacr.core import preprocess_generate_masks
+    from spacr.raw_integrity import RawIntegrityError
+
+    plate = _plate(tmp_path / "plate")
+    before = sorted(p.name for p in plate.rglob("*"))
+    with pytest.raises(RawIntegrityError, match="exp1_D05_s1_w1.tif"):
+        preprocess_generate_masks(_settings(plate))
+    assert sorted(p.name for p in plate.rglob("*")) == before
+
+
 def _converted_wells(folder: Path):
     """Wells of every Yokogawa-named file under ``folder``, ``orig/`` included."""
     return {p.name.split("_")[1] for p in folder.rglob("plate*_*.tif")}
@@ -62,7 +86,7 @@ def _settings(src, **over):
 
 
 def test_a_mask_run_whose_regex_conversion_fails_relabels_no_well(
-        tmp_path, capsys, monkeypatch):
+        tmp_path, past_the_raw_check, capsys, monkeypatch):
     """The user's path: the regex conversion stops on an unreadable file.
 
     Before the fix the run fell back to the regex-less conversion, wrote
@@ -92,7 +116,7 @@ def test_a_mask_run_whose_regex_conversion_fails_relabels_no_well(
 
 
 def test_strict_errors_turn_the_refusal_into_a_configuration_error(
-        tmp_path, monkeypatch):
+        tmp_path, past_the_raw_check, monkeypatch):
     """Under ``SPACR_STRICT_ERRORS`` the refusal is a hard stop naming the file.
 
     Before the fix the fallback conversion finished, so with preprocessing
@@ -191,7 +215,7 @@ def test_a_regex_conversion_that_succeeds_is_unchanged(tmp_path, capsys):
 
 
 def test_the_refusal_does_not_send_the_user_back_over_its_own_leftovers(
-        tmp_path, capsys, monkeypatch):
+        tmp_path, past_the_raw_check, capsys, monkeypatch):
     """Clearing the regex is only safe once the part-converted files are gone.
 
     The converter writes each region as it goes, so the refusal leaves the

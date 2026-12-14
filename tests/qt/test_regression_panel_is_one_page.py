@@ -491,7 +491,7 @@ def test_the_prompt_offers_the_near_miss_when_the_typed_name_is_absent(
     field.choose = lambda choices, current, prompt="": prompts.append(prompt)
     field.pick()
     assert "No response column 'predictions'" in prompts[0]
-    assert "Did you mean 'prediction'?" in prompts[0]
+    assert "Closest match: 'prediction'" in prompts[0]
 
 
 def test_the_prompt_counts_the_columns_when_the_name_is_already_right(

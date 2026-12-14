@@ -985,7 +985,10 @@ def _declared_rows(path: str) -> List[Dict[str, Any]]:
                              "list of objects (or {\"rows\": [...]})")
         frame = pd.DataFrame(loaded)
     else:
-        frame = pd.read_csv(path, dtype=str, keep_default_na=False)
+        from .tabular import read_table
+
+        frame = read_table(path, canonicalise=False, report=None, repair_plate_ids=False,
+                           dtype=str, keep_default_na=False)
     frame.columns = [str(c).strip() for c in frame.columns]
     unknown = [c for c in frame.columns if c not in _DECLARED_COLUMNS]
     if unknown:

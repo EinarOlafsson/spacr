@@ -15,6 +15,7 @@ torch = pytest.importorskip("torch")
 from spacr import _gpu_governor as G  # noqa: E402
 from spacr import _mask_batches as B  # noqa: E402
 from spacr import core, object as objects, ops_engine  # noqa: E402
+from tests.conftest import MISSING_CHANNEL_AXIS, check_cellpose_eval_call  # noqa: E402
 from tests.test_gpu_memory_governor import GIB, _oom, card  # noqa: E402,F401
 
 KEY = "mask_eval_batch_size"
@@ -31,7 +32,14 @@ class _Net:
         self.fails = list(fails)
         self.batches = []
 
-    def eval(self, x, batch_size=8, **_options):
+    def eval(self, x, batch_size=8, resample=True, channels=None,
+             channel_axis=MISSING_CHANNEL_AXIS, z_axis=None, normalize=True,
+             rescale=None, diameter=None, flow_threshold=0.4,
+             cellprob_threshold=0.0, do_3D=False, anisotropy=None,
+             flow3D_smooth=0, stitch_threshold=0.0, min_size=15,
+             max_size_fraction=0.4, niter=None, augment=False,
+             tile_overlap=0.1, bsize=None, compute_masks=True, progress=None):
+        check_cellpose_eval_call(x, channel_axis)
         self.batches.append(batch_size)
         if self.fails and self.fails.pop(0):
             raise _oom()

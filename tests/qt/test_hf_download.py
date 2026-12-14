@@ -696,7 +696,7 @@ def test_offline_failure_names_the_network_and_points_at_local_test_data():
 
     assert "huggingface.co" in message
     assert "internet connection" in message
-    assert "downloaded test dataset" in message and "offline" in message
+    assert "downloaded test dataset" in message and "Offline" in message
     assert "demo" not in message.lower()
     assert "urllib3" not in message and "MaxRetryError" not in message
 

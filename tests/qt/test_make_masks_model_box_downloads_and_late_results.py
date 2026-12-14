@@ -168,7 +168,7 @@ def test_an_unverified_model_is_named_as_such_and_a_no_stops_it(
     monkeypatch.setattr(screen, "_confirm",
                         lambda title, text: asked.append(text) or False)
     assert screen.download_zoo_model(_entry(tmp_path, sha="")) is False
-    assert "publishes no checksum" in asked[0]
+    assert "publishes no hash" in asked[0]
     assert screen._cp_download is None
     assert not (tmp_path / "models").exists()
 

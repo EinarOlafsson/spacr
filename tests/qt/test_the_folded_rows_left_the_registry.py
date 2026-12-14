@@ -179,6 +179,7 @@ def test_the_page_and_the_measure_panel_offer_the_same_illumination_keys(
         'illumination_lookup',
         'illumination_map_grid',
         'illumination_centre_offset',
+        'illumination_min_objects',
         'illumination_holdout_n',
         'illumination_seed',
         'illumination_validate',

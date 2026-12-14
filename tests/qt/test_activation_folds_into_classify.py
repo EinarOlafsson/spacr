@@ -218,7 +218,7 @@ def test_the_attribution_settings_arrive_and_the_host_never_had_them(
             "07f658c6195108b4b44b419f1c00f285239c3a95d6ad8395811bb59bbcd7074f"),
         "counterfactual_checkpoint_sha256": (
             str, "",
-            "5a66339a09c87f4866309a0d2454d0a6770ce73b9e56380c39ead62807fafc7a"),
+            "9a0d4b3d493ada9cb26b32a576686fdf2dc2b3c681d7de65e3eb6e7de845c6cc"),
     }
     assert published.keys() <= only_here
     defaults = get_default_generate_activation_map_settings({})

@@ -1,0 +1,25 @@
+================================================================================
+HOSTED TESTS OF 2026-12-13, AND CUT TIFF TILES THE NEWER LIBRARY PADS (ITEM 1220)
+================================================================================
+
+Lifecycle: new
+Status:    built on branch ws-ci-green.
+Requested: 2026-12-13 (the release needs a passing hosted run).
+Owner:     WS "spacr work"
+
+FAULT IN THE CODE
+  - tifffile 2026.12 fills a tile that decodes short with zeros and logs an error. Older
+    releases raise. It decodes compressed tiles on its own threads, and the strict read
+    collected only the warnings of the calling thread. A cut PackBits tile file was read as
+    whole. The strict read now decodes the file again on its own thread when a warning came
+    from another thread, and a scan that warned is not cached.
+
+TESTS AND TEXT
+  - Help texts of mask_eval_batch_size and gpu_adaptive_batch are under 600 characters.
+  - ops_brieflow_fair_fdr is listed under "Comparison with other pipelines" (a category holds
+    at most 20 settings).
+  - ops_raw_exclusions_file is read through spacr.tabular.
+  - Docstrings, notebook settings and the README checkout size (554 MB) are current.
+  - Tests that pinned earlier wording, defaults or signatures follow the current ones.
+  - Four tests that compare translated catalogs with rewritten English help are on the list
+    that tools/TRANSLATIONS_ON_HOLD skips. They run again when that file is deleted.

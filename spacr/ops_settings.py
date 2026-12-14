@@ -1667,7 +1667,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_decode_auto_f_beta", "ops_decode_auto_unreachable",
         "ops_decode_target_fdr", "ops_decode_dataset_rule",
         "ops_decode_target_fdr_reference",
-        "ops_brieflow_fair_fdr", "ops_decode_split_guard",
+        "ops_decode_split_guard",
         "ops_decode_dataset_weights",
     ],
     "Call quality & confidence": [
@@ -1713,6 +1713,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_grid_run_id",
     ],
     "Comparison with other pipelines": [
+        "ops_brieflow_fair_fdr",
         "ops_compare_tables", "ops_compare_match_px", "ops_compare_fields",
         "ops_compare_match", "ops_compare_reference_masks",
         "ops_compare_spacr_masks", "ops_compare_reference_objects",

@@ -2,7 +2,7 @@
 PHENOTYPE REGISTRATION: A REJECTED FIELD TAKES ITS NEIGHBOURS (ITEM 1212c)
 ================================================================================
 
-Lifecycle: built, not landed
+Lifecycle: new
 Status:    built on branch ws-1212b on top of 1212b; not pushed.
 Requested: 2026-12-12 (urgent, blocks the plate runs), follow-up to items 1212 and 1212b.
 Owner:     WS "spacr work"

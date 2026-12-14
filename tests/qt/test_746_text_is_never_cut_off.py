@@ -55,6 +55,26 @@ def window_sheets(qapp):
     qapp.setStyleSheet(before)
 
 
+def _show_whole_tip(text):
+    """Show one tooltip and return its label, asking Qt again when it did not appear.
+
+    A busy hosted runner can hide the tooltip before its first paint, and
+    then no wait brings it back (hosted Qt shards at 200 %, 2026-12-13).
+    """
+    from spacr.qt.tooltip_policy import _wrapped_tooltip
+
+    for _attempt in range(3):
+        QToolTip.showText(QPoint(40, 40), _wrapped_tooltip(text), None, QRect(), 60000)
+        for _ in range(3):
+            QApplication.processEvents()
+        label = _shown_tip_label()
+        if label is not None:
+            return label
+        QToolTip.hideText()
+        QApplication.processEvents()
+    return None
+
+
 def _shown_tip_label(timeout_s=5.0):
     """The visible tooltip label, waiting up to ``timeout_s`` for Qt to show it.
 
@@ -98,14 +118,8 @@ def _assert_tip_holds(label, text):
 
 @pytest.mark.parametrize("scale", [0.5, 0.9, 1.0, 1.5, 2.0])
 def test_a_long_tooltip_is_whole_at_every_zoom(qapp, window_sheets, scale):
-    from spacr.qt.tooltip_policy import _wrapped_tooltip
-
     window_sheets(scale)
-    QToolTip.showText(QPoint(40, 40), _wrapped_tooltip(LONG_TIP), None,
-                      QRect(), 60000)
-    for _ in range(3):
-        QApplication.processEvents()
-    _assert_tip_holds(_shown_tip_label(), LONG_TIP)
+    _assert_tip_holds(_show_whole_tip(LONG_TIP), LONG_TIP)
 
 
 def _a_long_translated_tooltip_is_whole_case(qapp, window_sheets, scale, language):

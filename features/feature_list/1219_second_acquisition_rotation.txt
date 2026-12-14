@@ -2,7 +2,7 @@
 PHENOTYPE REGISTRATION: ROTATION OF A SECOND ACQUISITION (ITEM 1219)
 ================================================================================
 
-Lifecycle: built, not landed
+Lifecycle: new
 Status:    in work on branch ws-1219-rotation; not pushed.
 Requested: 2026-12-13, follow-up to items 1212, 1212b and 1212c.
 Owner:     WS "spacr work"

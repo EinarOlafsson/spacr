@@ -2,7 +2,7 @@
 RAW SUBFOLDERS NAMED _... OR .... HOLD NO TILES OF A RUN
 ================================================================================
 
-Lifecycle: built, not landed
+Lifecycle: new
 Status:    built on branch ws-tile-subfolders (base 650329a963); not pushed.
 Requested: 2026-12-13 (small item after 1214 lane 5; not a plate blocker).
 Owner:     1214 lane 5

@@ -143,7 +143,7 @@ This linked reference contains the full generated setting descriptions. Return t
 </details>
 
 <details>
-<summary>Illumination Correction (26 settings)</summary>
+<summary>Illumination Correction (27 settings)</summary>
 
 #### Illumination Correction
 
@@ -170,6 +170,7 @@ This linked reference contains the full generated setting descriptions. Return t
 - **`illumination_lookup`** *(optional)* — (str) - Nuclear-median estimator: how the map is read at field pixels. 'block_centre' puts each map value at the centre of the block it was measured on; 'zoom_endpoints' reads maps made the earlier way. Default block_centre. Default: `'block_centre'`.
 - **`illumination_map_grid`** *(optional)* — (str) - Nuclear-median estimator: where the fit is evaluated. 'block_centre' at each cell's centre; 'lookup' at the place the zoom lookup reads it from, for maps read with zoom_endpoints. Default block_centre. Default: `'block_centre'`.
 - **`illumination_centre_offset`** *(optional)* — (float) - Nuclear-median estimator: the field-pixel offset of a map cell's centre from its first pixel. Default 8.0. Default: `8.0`.
+- **`illumination_min_objects`** *(optional)* — (int) - Nuclear-median estimator: the nuclei a map block must rest on. A block with fewer takes the value of the nearest well-supported block instead of an extrapolated one. The default is at or above the count that gave +-5 % in every channel measured on two plates; a map from few fields needs less. 0 keeps every block as fitted. Default 600. Default: `600`.
 - **`illumination_holdout_n`** *(optional)* — (int) - Nuclear-median estimator: how many fields per plate the validation leaves out of the map and re-measures. Default 24. Default: `24`.
 - **`illumination_seed`** *(optional)* — (int) - Nuclear-median estimator: the seed of the draw of validation fields; the same seed draws the same fields again. Default 0. Default: `0`.
 - **`illumination_validate`** *(optional)* — (bool) - Nuclear-median estimator: after the map is built, re-measure the nuclei of held-out fields with it and with the polynomial field, and write the intensity per distance from the field centre beside the model. Default False. Default: `False`.
@@ -457,7 +458,7 @@ This linked reference contains the full generated setting descriptions. Return t
 
 - **`gpu_memory_fraction`** *(optional)* — (float or None) - Hard ceiling on the share of each GPU's memory this run may use, from 0 to 1, applied with PyTorch's per-process memory fraction. 0.25 lets the run take at most a quarter of the card, so several jobs can share it. Blank sets no ceiling and the run sizes its batches to the memory that is free. Default None. Default: `None`.
 - **`gpu_memory_margin_gb`** *(optional)* — (float) - GPU memory, in GB, kept free for other jobs on the card. Before each batch spaCR reads the free GPU memory and, when the batch is estimated not to fit with this much to spare, shrinks the batch or waits for memory to be freed. Default 1.5. Default: `1.5`.
-- **`gpu_adaptive_batch`** *(optional)* — (bool) - Size GPU batches to the memory that is free on a shared card. Segmentation, measurement, OPS and classifier runs shrink a batch that would not fit, halve it and retry the same item after an out-of-memory error, fall back to the CPU when batch size 1 does not fit, and grow the batch again after clean items; no item is dropped. spaCR processes share a GPU ledger in the user cache folder, so a new job counts what running jobs will take. Counts appear in the run log. Off runs every batch at the requested size. Default True. Default: `True`.
+- **`gpu_adaptive_batch`** *(optional)* — (bool) - Size GPU batches to the memory that is free on a shared card. A batch that does not fit is halved and retried, runs on the CPU when batch size 1 does not fit, and grows again after clean items; no item is dropped. A tile batch set as a number (mask_eval_batch_size, ops_ph_tile_batch, ops_sbs_tile_batch, spatial_tile_batch) is not changed: segmentation waits up to 30 minutes for memory, 2 in a preview or with test_mode, then stops with an error. Running spaCR jobs are counted through a shared ledger. Off runs every batch at the requested size. Default True. Default: `True`.
 - **`gpu_fallback_policy`** *(optional)* — (str) - What a GPU item does when it does not fit in GPU memory even at batch size 1. per_item runs that item on the CPU and records its compute path (gpu or cpu) per item: Measure writes a compute_path column on its object rows when measure_gpu is on, the run report says whether the run stayed on one path, and a warning appears when more than 3 % of items fell back. pause never falls back: the item waits for GPU memory to be freed, so every result comes from the GPU path, at the cost of waiting while the card is full. Default per_item. Default: `'per_item'`.
 
 </details>

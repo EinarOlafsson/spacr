@@ -2,7 +2,7 @@
 1218 RADIAL FEATURES WERE WRITTEN TO OTHER OBJECTS
 ================================================================================
 
-Lifecycle: built, landed with this file
+Lifecycle: new
 Requested: 2026-12-13 (found by the output comparison of item 1214)
 Owner:     WS "spacr work"
 

@@ -36,6 +36,8 @@ def _seen_by_run_ops(monkeypatch, settings):
 
 def test_a_direct_run_ops_call_resolves_exactly_ops_defaults(monkeypatch):
     seen = _seen_by_run_ops(monkeypatch, {})
+    # run_ops also records which keys the caller set (item 1214); here, none
+    assert seen.pop("_meta_explicit_keys") == []
     assert seen == ops_settings.ops_defaults({})
     assert seen["ops_decode_threshold_mode"] == ops_settings.OPS_DEFAULTS["ops_decode_threshold_mode"]
     assert seen["randomize"] is ops_settings.OPS_DEFAULTS["randomize"]

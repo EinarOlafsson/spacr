@@ -786,6 +786,7 @@ class _SparseTarget:
     """
 
     def __init__(self, target: np.ndarray, margin: int):
+        """Keep the flat positions and weights of the spot cores."""
         target = np.asarray(target, dtype=np.float32)
         height, width = target.shape
         self.width = width

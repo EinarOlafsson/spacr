@@ -681,7 +681,7 @@ def test_paint_refuses_a_slice_plane_seen_edge_on(view, screen):
     canvas._canvas.draw()
     centre = _screen_of(stage, [sum(pair) / 2 for pair in stage.session.limits])
     assert stage._plane_point(centre[0], centre[1]) is None
-    assert "edge" in screen._status_label.text() or "faces you" in screen._status_label.text()
+    assert "faces the viewer" in screen._status_label.text()
 
 
 def test_clicking_an_object_with_pick_chooses_it(view, qtbot, screen):

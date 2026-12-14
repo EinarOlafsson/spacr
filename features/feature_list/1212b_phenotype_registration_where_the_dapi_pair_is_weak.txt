@@ -2,7 +2,7 @@
 PHENOTYPE FILE REGISTRATION WHERE THE DAPI PAIR IS WEAK (ITEM 1212b)
 ================================================================================
 
-Lifecycle: built, not landed
+Lifecycle: new
 Status:    built on branch ws-1212b (base origin/nightly 491e050455); not pushed.
 Requested: 2026-12-11 (priority), follow-up to item 1212.
 Owner:     WS "spacr work"

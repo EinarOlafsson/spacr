@@ -95,10 +95,12 @@ class RawExcludedError(RawIntegrityError):
     """
 
     def __init__(self, path: str, kind: str, detail: str) -> None:
+        """Keep the three parts and build the one-line message from them."""
         self.path, self.kind, self.detail = str(path), str(kind), str(detail)
         super().__init__(f"{path} excluded before reading ({kind}: {detail})")
 
     def __reduce__(self):
+        """Pickle by the three parts, so a worker process can hand the error back."""
         return (type(self), (self.path, self.kind, self.detail))
 
 
@@ -601,7 +603,11 @@ def scan_zero_tails(path: str) -> ZeroTailScan:
         hit = _SCAN_CACHE.get(key)
     if hit is not None:
         return hit
+    sink = getattr(_local, "sink", None)
+    before = (len(sink) if sink is not None else 0), _collector.unowned
     scan = _stream_zero_tails(path)
+    if before != ((len(sink) if sink is not None else 0), _collector.unowned):
+        return scan                  # a read that warned is judged again every time
     with _scan_lock:
         if len(_SCAN_CACHE) >= _SCAN_CACHE_LIMIT:
             _SCAN_CACHE.clear()
@@ -623,13 +629,25 @@ _local = threading.local()
 
 
 class _Collector(logging.Handler):
-    """Keeps the tifffile warnings raised on the thread that is inside a strict read."""
+    """Keeps the tifffile warnings raised on the thread that is inside a strict read.
+
+    ``tifffile`` decodes the tiles of a compressed page on threads of its own.
+    A warning from such a thread names the page but not the file, so it cannot
+    be given to one read; :attr:`unowned` counts it, and
+    :func:`strict_tiff_read` decodes its own file again on its own thread.
+    """
+
+    unowned = 0
 
     def emit(self, record):
-        """Keep warnings and errors for this thread's open strict read only."""
+        """Keep a warning or error for this thread's open strict read, or count it."""
+        if record.levelno < logging.WARNING:
+            return
         sink = getattr(_local, "sink", None)
-        if sink is not None and record.levelno >= logging.WARNING:
+        if sink is not None:
             sink.append(record.getMessage())
+        else:
+            self.unowned += 1          # under the handler lock of logging
 
 
 _collector = _Collector()
@@ -686,6 +704,20 @@ def _warned_damage(path: str, seen: Sequence[str]) -> Optional[str]:
     return f"tifffile warned: {(other or seen)[0]}" if seen else None
 
 
+def _decode_on_this_thread(path: str) -> None:
+    """Decode every page of a TIFF without helper threads, so that its warnings are collected.
+
+    :param path: the file; one that is not a TIFF is left alone.
+    """
+    import tifffile
+
+    if not str(path).lower().endswith(RAW_SUFFIXES):
+        return
+    with tifffile.TiffFile(path) as handle:
+        for page in handle.pages:
+            page.asarray(maxworkers=1)
+
+
 def strict_tiff_read(path: str, read: Callable[[], Any]) -> Any:
     """Run a TIFF read and raise when ``tifffile`` warned or failed.
 
@@ -698,11 +730,17 @@ def strict_tiff_read(path: str, read: Callable[[], Any]) -> Any:
         :func:`spacr.runctx._is_overload_failure`) is not a damaged file and
         passes through unchanged. The warnings of a renamed Micro-Manager
         tile (:data:`RENAMED_STACK_WARNINGS`) raise only when its own plane
-        index shows planes missing.
+        index shows planes missing. A warning from a decoding thread of
+        tifffile (a tile shorter than its size, which tifffile pads since
+        2026.12 instead of raising) is settled by a second decode of this
+        file on the calling thread.
     """
     try:
         with _tifffile_warnings() as seen:
+            before = _collector.unowned
             value = read()
+            if not seen and _collector.unowned != before:
+                _decode_on_this_thread(path)
     except MemoryError:
         raise
     except Exception as caught:
@@ -793,6 +831,7 @@ def tiff_header(path: str, past_end: bool = True, handle: Any = None) -> Tuple[L
     problems: List[str] = []
 
     def _scan():
+        """Collect the faults of the strip table and return its fingerprint."""
         found, fingerprint = tiff_strip_table(path, past_end=past_end, handle=handle)
         problems.extend(found)
         return fingerprint

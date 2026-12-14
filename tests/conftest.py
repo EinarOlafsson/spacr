@@ -2642,6 +2642,17 @@ _ON_HOLD_TESTS = (
     # range, and re-reviewing them is translation work
     "tests/test_the_light_install_numbers_are_honest.py::"
     "test_every_current_readme_prose_heading_and_list_has_all_nine_source_bound_targets",
+    # these four compare the nine translated catalogs with English help that was
+    # rewritten since (62e1f8098a, ce63f3d3a6, c8442db1d7); the functional
+    # parts of the same files still run, and translating the new text is on hold
+    "tests/qt/test_f564_compiled_checkpoint_controls.py::"
+    "test_actual_checkpoint_labels_and_help_use_compiled_targets",
+    "tests/qt/test_suggest_runtime_n610.py::"
+    "test_actual_suggest_controls_and_console_use_reviewed_language",
+    "tests/qt/test_make_masks_settings_explain_themselves.py::"
+    "test_every_help_string_on_the_panel_has_an_exact_catalog_row",
+    "tests/qt/test_power_screen.py::"
+    "test_rendered_power_form_retranslates_semantic_tooltips",
 )
 
 

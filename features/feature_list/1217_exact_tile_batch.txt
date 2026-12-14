@@ -3,7 +3,7 @@
 THE BATCH OF EVERY FIELD IS RECORDED
 ================================================================================
 
-Lifecycle: built, not landed
+Lifecycle: new
 Status:    built on branch ws-fixed-batch (base 73f8ca9004); not pushed.
 Requested: 2026-12-13
 Owner:     WS "spacr work"
