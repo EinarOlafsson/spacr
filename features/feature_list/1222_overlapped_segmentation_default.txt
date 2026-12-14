@@ -1,0 +1,19 @@
+================================================================================
+PHENOTYPE SEGMENTATION OVERLAPS CPU AND GPU WORK BY DEFAULT (ITEM 1222)
+================================================================================
+Lifecycle: new
+Status:    built on branch ws-flat-parallel.
+Requested: 2026-12-14. The uncorrected segmentation pass of a plate that builds
+           its own maps is slow: one process alternates between GPU and CPU.
+
+WHAT IT DOES NOW
+  - ops_ph_segment_overlap (item 1069) is True by default. Settings files
+    stamped before version 1183 keep False.
+  - The flat-field fits themselves already use n_workers processes; no change.
+
+CHECKS
+  - Six real plate A fields, uncorrected pass, off / on / off / on on one GPU:
+    all label images equal, raw labels included. Fields per hour 329 and 403
+    off, 474 and 568 on (GPU shared with other jobs).
+  - tests/test_run_builds_its_flat_maps_1216.py: maps, tables and records equal
+    for 1 and 3 workers.

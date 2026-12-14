@@ -2698,7 +2698,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1182
+SETTINGS_SCHEMA_VERSION = 1183
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155, 1178})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2823,6 +2823,7 @@ DEFAULT_CHANGES = {
     1179: {'ops_flatfield_min_objects': 0, 'illumination_min_objects': 0},
     1181: {'ops_ph_register_linear': 'stage'},
     1182: {'ops_flatfield_final_map': 'sample'},
+    1183: {'ops_ph_segment_overlap': False},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3600,6 +3601,10 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1183 is item 1222: ``ops_ph_segment_overlap`` is now on. The
+    masks are those of the serial run; only the time changes. Files stamped
+    before keep False.
 
     Version 1182 is item 1180: ``ops_flatfield_final_map`` ``'all_masks'``
     fits the maps that correct the intensities on the masks of the whole

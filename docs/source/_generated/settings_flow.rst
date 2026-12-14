@@ -89542,7 +89542,7 @@ Read by ``_ph_fields``, ``_ph_final_from_all``, ``_ph_own_maps_wanted``, ``_ph_s
 ops_ph_segment_overlap
 ----------------------
 
-(bool) - On the GPU, keep the card busy during ph_segment: the next field is read ahead on a helper thread, the mask tracing of each Cellpose call runs on a second thread while the next network call starts, and pairing and writing the masks run on a third thread. The masks are those of the serial run (same calls, same options). Holds about two more fields in memory. Off (default) segments one call after another, as before.
+(bool) - On the GPU, keep the card busy during ph_segment: the next field is read ahead on a helper thread, the mask tracing of each Cellpose call runs on a second thread while the next network call starts, and pairing and writing the masks run on a third thread. The masks are those of the serial run (same calls, same options). Holds about two more fields in memory. On by default. Off segments one call after another; use it when memory is short.
 
 | :py:func:`~spacr.cpg_full.complete_cpg_run`
 |     :py:func:`~spacr.cpg_full.run_cpg_full`

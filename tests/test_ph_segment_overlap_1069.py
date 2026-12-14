@@ -350,11 +350,11 @@ def test_a_read_failure_stops_the_overlapped_run(tmp_path, monkeypatch):
         _segment(tmp_path, db, files, settings, True)
 
 
-def test_the_overlap_needs_the_gpu_and_is_off_by_default(tmp_path, monkeypatch):
-    """Without the GPU, or with the default settings, no helper thread is made."""
+def test_the_overlap_needs_the_gpu_and_is_on_by_default(tmp_path, monkeypatch):
+    """The default is on; without the GPU no helper thread is made."""
     from spacr.ops_settings import ops_defaults
 
-    assert ops_defaults()['ops_ph_segment_overlap'] is False
+    assert ops_defaults()['ops_ph_segment_overlap'] is True
     db, files, settings = _setup(tmp_path, monkeypatch)
     made = []
     monkeypatch.setattr(tracing._DeferredTracer, '__init__',

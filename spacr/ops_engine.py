@@ -12390,7 +12390,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     network call starts at once, and the pairing and writing of a field run
     on one writer thread while the next field is segmented. Fields are
     recorded, reported and measured in the same order, and the masks are
-    those of the serial path. Off by default.
+    those of the serial path. On by default.
 
     With ``ops_ph_measure_gpu`` and ``ops_ph_measure_gpu_check`` (the
     default), the first field to measure is measured on the card and on

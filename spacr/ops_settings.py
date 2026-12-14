@@ -541,7 +541,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_stage_dir": None,
     "ops_ph_stage_ahead": 48,
     "ops_ph_stage_threads": 4,
-    "ops_ph_segment_overlap": False,
+    "ops_ph_segment_overlap": True,
     "ops_ph_measure_gpu_check": True,
     "ops_archive_root": None,
     "ops_archive_verify": 'md5',
@@ -5555,8 +5555,8 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "Cellpose call runs on a second thread while the next network call "
         "starts, and pairing and writing the masks run on a third thread. "
         "The masks are those of the serial run (same calls, same options). "
-        "Holds about two more fields in memory. Off (default) segments one "
-        "call after another, as before.",
+        "Holds about two more fields in memory. On by default. Off segments "
+        "one call after another; use it when memory is short.",
     "ops_ph_measure_gpu_check":
         "(bool) - With ops_ph_measure_gpu on, measure the first field on "
         "the card and on the CPU before the run and report the columns that "
