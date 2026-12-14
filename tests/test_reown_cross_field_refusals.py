@@ -43,3 +43,42 @@ def test_fields_without_a_placement_are_named(tmp_path, monkeypatch):
     monkeypatch.setattr(engine, "_well_rows", lambda *a: pd.DataFrame({"site": [1]}))
     with pytest.raises(ValueError, match=r"well A1: fields \[2\] have no placement in"):
         engine.reown_cross_field(str(tmp_path), db=str(tmp_path / "m.db"), dry_run=True)
+
+
+def _mask_pass(destination, **columns):
+    frame = {"site": [1, 2], "label": [1, 1], **columns}
+    pd.DataFrame(frame).to_parquet(destination / "ops_maskpass_A1.parquet")
+
+
+def _ownership(destination, settings, db="m.db"):
+    return engine._ph_cross_field_ownership(str(destination / db), "P1", "A1", settings, str(destination))
+
+
+def test_ownership_can_be_switched_off():
+    assert engine._ph_cross_field_ownership("db", "P1", "A1", {"ops_cross_field_ownership": False}, "d") == {
+        "skipped": "ops_cross_field_ownership is off"}
+
+
+def test_ownership_needs_the_mask_pass_of_the_well(tmp_path):
+    with pytest.raises(ValueError, match=r"needs the mask pass of well A1 at .*ops_maskpass_A1\.parquet"):
+        _ownership(tmp_path, {})
+
+
+def test_the_largest_owner_rule_needs_the_cell_sizes_of_the_mask_pass(tmp_path):
+    _mask_pass(tmp_path)
+    with pytest.raises(ValueError, match="the 'largest' owner rule needs cell_px"):
+        _ownership(tmp_path, {"ops_cross_field_rule": "largest"})
+
+
+def test_ownership_needs_phenotype_rows_for_the_well(tmp_path, monkeypatch):
+    _mask_pass(tmp_path, cell_px=[10, 0], rescue_source_field=[None, None])
+    monkeypatch.setattr(engine, "_well_rows", lambda *a: None)
+    with pytest.raises(ValueError, match="well A1 has no ops_phenotype rows in"):
+        _ownership(tmp_path, {"ops_cross_field_rule": "largest"})
+
+
+def test_a_centroid_rule_needs_the_phenotype_cell_table(tmp_path, monkeypatch):
+    _mask_pass(tmp_path)
+    monkeypatch.setattr(engine, "_well_rows", lambda *a: pd.DataFrame({"site": [1, 2]}))
+    with pytest.raises(ValueError, match=r"needs the phenotype cell table of well A1 at .*"):
+        _ownership(tmp_path, {"ops_cross_field_rule": "nearest_centre"})
