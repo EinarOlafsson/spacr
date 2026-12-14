@@ -125,19 +125,30 @@ def find_peaks(score: np.ndarray, *, min_distance: int = 3,
         `tests/test_the_ops_primitives_agree_on_every_backend.py`.
     :returns: peak coordinates, strongest first.
     """
+    ys, xs, heights = _local_maxima(score, min_distance, threshold=threshold, gpu=gpu)
+    order = np.argsort(heights)[::-1]
+    return np.stack([ys[order], xs[order]], axis=1).astype(np.int64)
+
+
+def _local_maxima(score: np.ndarray, min_distance: int, *, threshold: Optional[float] = None,
+                  gpu: bool = True) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The peaks of :func:`find_peaks` row by row, before they are put in order of strength.
+
+    :param score: as for :func:`find_peaks`.
+    :param min_distance: as for :func:`find_peaks`.
+    :param threshold: as for :func:`find_peaks`.
+    :param gpu: as for :func:`find_peaks`.
+    :returns: ``(ys, xs, heights)``: the rows, the columns and the scores there.
+    """
     from .ops_accel import maximum_filter
 
     field = np.asarray(score, dtype=np.float32)
-    window = 2 * int(min_distance) + 1
-    local_max = maximum_filter(field, window, gpu=gpu)
+    local_max = maximum_filter(field, 2 * int(min_distance) + 1, gpu=gpu)
     hits = (field == local_max) & (field > 0)
     if threshold is not None:
         hits &= field >= float(threshold)
     ys, xs = np.nonzero(hits)
-    if ys.size == 0:
-        return np.empty((0, 2), dtype=np.int64)
-    order = np.argsort(field[ys, xs])[::-1]
-    return np.stack([ys[order], xs[order]], axis=1).astype(np.int64)
+    return ys, xs, field[ys, xs]
 
 
 def extract_bases(stack: np.ndarray, peaks: np.ndarray, *,
@@ -158,12 +169,15 @@ def extract_bases(stack: np.ndarray, peaks: np.ndarray, *,
     array = np.asarray(stack, dtype=np.float32)
     n_cycles, n_channels, height, width = array.shape
     coords = np.asarray(peaks, dtype=np.int64).reshape(-1, 2)
-    out = np.zeros((coords.shape[0], n_cycles, n_channels), np.float32)
-    for i, (y, x) in enumerate(coords):
-        y0, y1 = max(0, y - window), min(height, y + window + 1)
-        x0, x1 = max(0, x - window), min(width, x + window + 1)
-        out[i] = array[:, :, y0:y1, x0:x1].max(axis=(2, 3))
-    return out
+    if not len(coords):
+        return np.zeros((0, n_cycles, n_channels), np.float32)
+    out = None
+    for dy in range(-window, window + 1):
+        ys = np.clip(coords[:, 0] + dy, 0, height - 1)
+        for dx in range(-window, window + 1):
+            found = array[:, :, ys, np.clip(coords[:, 1] + dx, 0, width - 1)]
+            out = found if out is None else np.maximum(out, found, out=out)
+    return np.ascontiguousarray(out.transpose(2, 0, 1))
 
 
 #: The read modes of ``ops_read_mode`` (item 952), the first being the
@@ -819,14 +833,26 @@ def decoy_library(library: Sequence[str], k: int = 4,
     return out
 
 
+def _packed_letters(entries: Sequence[str], letters: np.ndarray) -> np.ndarray:
+    """Equal-length strings as the integer columns a deletion signature is built from.
+
+    :param entries: strings of one length.
+    :param letters: the sorted distinct byte values both sides of a comparison use.
+    :returns: ``(entries, length)`` uint64, the rank of each letter plus one.
+    """
+    table = np.frombuffer("".join(entries).encode("ascii"), np.uint8)
+    return (np.searchsorted(letters, table) + 1).astype(np.uint64).reshape(len(entries), -1)
+
+
 @lru_cache(maxsize=8)
 def _barcode_distance_profiles(guides: Tuple[str, ...], barcodes: Tuple[str, ...]) -> np.ndarray:
     """Count barcodes one, two and three substitutions from each sorted guide.
 
-    The existing one-deletion index supplies the distance-one matches.
-    Two- and three-deletion signatures count the other distances without
+    One-, two- and three-deletion signatures count the distances without
     constructing the guide-by-barcode distance matrix. One signature
-    position set is held at a time. A pair at distance h contributes
+    position set is held at a time, as one sorted array of integers with the
+    deleted letters left out (item 1224), or of strings when a barcode does not
+    fit in 64 bits. A pair at distance h contributes
     ``choose(length - h, d - h)`` signatures of order d; subtracting the
     lower-distance terms therefore gives exact Hamming counts.
 
@@ -835,29 +861,42 @@ def _barcode_distance_profiles(guides: Tuple[str, ...], barcodes: Tuple[str, ...
     :returns: read-only int64 ``(guides, 3)`` array, columns distances 1–3;
         exact matches, including a guide itself, are excluded.
     """
-    from collections import Counter
     from itertools import combinations
 
-    known, masked, arrays = _library_index(barcodes)
+    known = set(barcodes)
     result = np.zeros((len(guides), 3), np.int64)
-    lengths = sorted({len(guide) for guide in guides})
-    for length in lengths:
+    for length in sorted({len(guide) for guide in guides}):
         indices = [i for i, guide in enumerate(guides) if len(guide) == length]
         sources = [guides[i] for i in indices]
-        targets = arrays.get(length, ((), None))[0]
+        targets = sorted(entry for entry in known if len(entry) == length)
         if not targets:
             continue
         exact = np.array([guide in known for guide in sources], np.int64)
         sums = np.zeros((len(sources), 3), np.int64)
-        sums[:, 0] = [sum(len(masked.get((p, guide[:p] + guide[p + 1:]), ()))
-                          for p in range(length)) for guide in sources]
-        for order in (2, 3):
-            for positions in combinations(range(length), order):
-                spans = tuple(zip((0,) + tuple(p + 1 for p in positions),
-                                  positions + (length,)))
-                counts = Counter(''.join(entry[a:b] for a, b in spans) for entry in targets)
-                sums[:, order - 1] += [counts.get(''.join(guide[a:b] for a, b in spans), 0)
-                                       for guide in sources]
+        if length:
+            letters = np.unique(np.frombuffer("".join((*sources, *targets)).encode("ascii"), np.uint8))
+            bits = len(letters).bit_length()
+            wide = bits * length > 64
+            sides = [_packed_letters(entries, letters) for entries in (targets, sources)]
+            if not wide:
+                shifts = np.arange(length, dtype=np.uint64) * np.uint64(bits)
+                sides = [side << shifts for side in sides]
+                whole = [np.bitwise_or.reduce(side, axis=1) for side in sides]
+            for order in (1, 2, 3):
+                for positions in combinations(range(length), order):
+                    if wide:
+                        keep = [p for p in range(length) if p not in positions]
+                        if not keep:
+                            sums[:, order - 1] += len(targets)
+                            continue
+                        found, asked = (np.ascontiguousarray(side[:, keep].astype(np.uint8))
+                                        .view(f"S{len(keep)}").ravel() for side in sides)
+                    else:
+                        found, asked = (code ^ np.bitwise_or.reduce(side[:, list(positions)], axis=1)
+                                        for code, side in zip(whole, sides))
+                    found = np.sort(found)
+                    sums[:, order - 1] += (np.searchsorted(found, asked, side="right")
+                                           - np.searchsorted(found, asked, side="left"))
         first = sums[:, 0] - length * exact
         second = sums[:, 1] - math.comb(length, 2) * exact - max(length - 1, 0) * first
         third = (sums[:, 2] - math.comb(length, 3) * exact
@@ -965,11 +1004,8 @@ def never_barcodes(library, *, distance, k=4, seed=1, exclude=()):
     return dict(_never_barcodes_cached(guides, int(distance), int(k), int(seed), excluded))
 
 
-#: The letters the one-mismatch index of :class:`LibraryMatcher` covers.
+#: The letters of a read the one-mismatch lookup of :class:`LibraryMatcher` covers.
 _ACGT = frozenset("ACGT")
-
-#: The index's marker for a string one substitution from two barcodes.
-_TIED = -2
 
 
 class LibraryMatcher:
@@ -1005,7 +1041,7 @@ class LibraryMatcher:
                       if self.entries else np.zeros((0, 0), np.uint8))
         self.known = {entry: i for i, entry in enumerate(self.entries)}
         self.cache: Dict[Tuple[str, int], Tuple[Optional[str], int]] = {}
-        self._neighbours: Optional[Dict[str, int]] = None
+        self._letters: Optional[str] = None
         self._packed: Any = None
 
     def match(self, read: str, max_distance: int) -> Tuple[Optional[str], int]:
@@ -1072,12 +1108,12 @@ class LibraryMatcher:
                 or not self.entries:
             return None, -1, "out_of_library"
         if max_distance == 1 and _ACGT.issuperset(read):
-            hit = self._one_mismatch().get(read)
-            if hit is None:
+            near = self._one_mismatch(read)
+            if not near:
                 return None, -1, "out_of_library"
-            if hit == _TIED:
+            if len(near) > 1:
                 return None, 1, "ambiguous"
-            return self._entry_status(self.entries[hit], 1)
+            return self._entry_status(near[0], 1)
         distance = self._scan_distance(read)
         best = int(distance.min())
         if best > max_distance:
@@ -1139,31 +1175,28 @@ class LibraryMatcher:
         difference = (difference | (difference >> np.uint64(1))) & mask
         return np.bitwise_count(difference).astype(np.int64) + other
 
-    def _one_mismatch(self) -> Dict[str, int]:
-        """Every string one substitution from a barcode, built on first use.
+    def _one_mismatch(self, read: str) -> List[str]:
+        """Up to two barcodes exactly one substitution from a read that is no barcode.
 
-        Maps the string to the barcode's index, or to :data:`_TIED` when it
-        is one substitution from two barcodes. A read of A, C, G and T only
-        that is not itself a barcode is at distance one from the barcodes
-        this lists for it and from no other, so a lookup gives the scan's
-        answer exactly (item 932: 78 % less time on the rule step of the
-        decode-yield study, the same calls). A read with ``N`` or any other
-        letter, or a wider distance, still goes through the scan.
+        Each single substitution of the read is looked up among the barcodes,
+        so the answer is the scan's (item 932). Nothing is indexed ahead: a list
+        of every neighbour of every barcode took 20 s and 1.5 GB for each
+        whitelist of 400,000 spacer prefixes (item 1224).
 
-        :returns: the neighbour index.
+        :param read: the called read, as long as the barcodes.
+        :returns: no barcode, the only one, or the first two found.
         """
-        if self._neighbours is None:
-            neighbours: Dict[str, int] = {}
-            for index, entry in enumerate(self.entries):
-                for position in range(len(entry)):
-                    for base in "ACGT":
-                        if base == entry[position]:
-                            continue
-                        near = entry[:position] + base + entry[position + 1:]
-                        neighbours[near] = (index if near not in neighbours
-                                            else _TIED)
-            self._neighbours = neighbours
-        return self._neighbours
+        if self._letters is None:
+            self._letters = "".join(sorted(set("".join(self.entries))))
+        near: List[str] = []
+        for position, own in enumerate(read):
+            before, after = read[:position], read[position + 1:]
+            for base in self._letters:
+                if base != own and before + base + after in self.known:
+                    near.append(before + base + after)
+                    if len(near) > 1:
+                        return near
+        return near
 
 
 def _argmax_median_unmix64(values: np.ndarray) -> np.ndarray:

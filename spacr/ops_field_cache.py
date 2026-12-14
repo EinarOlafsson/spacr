@@ -157,6 +157,23 @@ def load_field_cache(path: str):
     raise FileNotFoundError(f"no field cache {path} (store {_field_dir(path)})")
 
 
+def _open_cache_folder(folder: str) -> None:
+    """Create the store groups a cache folder's fields go into, where they are absent.
+
+    Call it before several processes write fields of one folder at the same
+    time, so that none of them creates the groups (item 1224).
+
+    :param folder: the well cache folder.
+    """
+    from .image_store import open_zarr_group
+
+    group_dir = _group_dir(folder)
+    os.makedirs(group_dir, exist_ok=True)
+    for level in {cache_location(folder)[0], group_dir}:
+        if not os.path.isfile(os.path.join(level, "zarr.json")):
+            open_zarr_group(level, mode="a", zarr_format=3)
+
+
 def save_field_arrays(folder: str, site: int, arrays: MappingT[str, np.ndarray],
                       legacy_npz: bool = False) -> str:
     """Write one field into the store, atomically (the only writer).
@@ -172,11 +189,7 @@ def save_field_arrays(folder: str, site: int, arrays: MappingT[str, np.ndarray],
     path = os.path.join(folder, f"site{int(site):04d}.npz")
     final = _field_dir(path)
     group_dir = os.path.dirname(final)
-    os.makedirs(group_dir, exist_ok=True)
-    root = cache_location(folder)[0]
-    for level in {root, group_dir}:
-        if not os.path.isfile(os.path.join(level, "zarr.json")):
-            open_zarr_group(level, mode="a", zarr_format=3)
+    _open_cache_folder(folder)
     tmp = os.path.join(group_dir, f".tmp_{os.path.basename(final)}_{os.getpid()}")
     shutil.rmtree(tmp, ignore_errors=True)
     stored = {key: np.asarray(value) for key, value in arrays.items()}

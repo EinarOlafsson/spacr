@@ -1,0 +1,42 @@
+================================================================================
+THE SPACER-PREFIX DECODE RUNS ITS SITES IN PROCESSES (ITEM 1224)
+================================================================================
+Lifecycle: new
+Status:    built on branch ws-decode-parallel.
+Requested: 2026-12-14. One process decoded the 82 sites of a cropped-site
+           (PERISCOPE) well one after another: 2.2 minutes per site, 3 hours
+           per well, with 99 wells waiting.
+
+WHAT TOOK THE TIME
+  - Nine whitelists are matched per site and six matchers were kept, so each
+    site built them again, each with a list of every neighbour of every prefix.
+    The neighbours of a read are now looked up instead, and twelve matchers
+    are kept.
+  - The spot filter ran on whole fields of 5500 x 5500 pixels, 48 planes, one
+    scipy call each. It now runs on bands of rows with a compiled kernel that
+    adds the same numbers in the same order as scipy.
+  - Before the first site, counting the never-should-appear barcodes near each
+    guide took 10 minutes. It now takes 2.
+
+WHAT IT DOES NOW
+  - n_workers sites are decoded at once, each in its own process. The parent
+    puts them together in site order, so the tables, the decode cache, the log
+    and the well steps do not depend on the number of processes. One worker
+    stays in the same process. Sites of a tuned well are scored in the same way.
+  - Fewer processes start when the free RAM, or the RAM limit of the job, does
+    not hold 2.1 times the sequencing stack of a site for each (6.1 GB for
+    PERISCOPE). The peak RAM of a one-process run fell from 14.7 to 6.5 GB.
+  - The cell boxes of ops_objects are read by n_workers processes too.
+  - No setting, default or schema change.
+
+CHECKS
+  - CP186A well 1 (3 sites) and CP186B well 6 (3 dense sites): old code, one
+    worker and 2 or 3 workers give the same bytes in results/ops_prefix and the
+    decode cache (only the run folder named in quality_classes.json differs) and
+    equal ops_objects and ops_barcodes.
+  - 24 sites of CP186B well 6: one and four workers give the same bytes.
+  - Seconds per site: 135 before, 34 with one worker, 14 with four workers on a
+    busy machine.
+  - tests/test_parallel_prefix_decode_1224.py: the same files for one and three
+    workers, fixed and tuned thresholds; the filter against scipy; the distance
+    counts against every pair.

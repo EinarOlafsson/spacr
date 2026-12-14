@@ -28,13 +28,15 @@ masked has nine letters.
 """
 from __future__ import annotations
 
+import contextlib
 import itertools
 import json
 import math
 import os
+import pickle
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 from .ops_settings import OPS_DEFAULTS, ops_setting
 
 import numpy as np
@@ -572,8 +574,9 @@ class PrefixMatcher:
 _MATCHER_CACHE: List[Tuple[Any, ...]] = []
 
 #: How many whitelists' matchers :data:`_MATCHER_CACHE` keeps: the library,
-#: the control and item 949's shuffled whitelists fit at once.
-_MATCHER_CACHE_SIZE = 6
+#: the control, item 949's shuffled whitelists and the two never-barcode
+#: whitelists fit at once; with fewer, every site built all of them again.
+_MATCHER_CACHE_SIZE = 12
 
 
 def prefix_matcher(library: PrefixLibrary, metric: str = "hamming") -> PrefixMatcher:
@@ -1536,9 +1539,111 @@ def detect_spots(stack: np.ndarray, *, threshold: float, margin: int = 5,
     return peaks, values
 
 
+def _spot_image_kernel(image, smooth, second, out):
+    """-LoG of a plane, clipped at 0, in one pass over its rows (item 1224).
+
+    The sums of :func:`scipy.ndimage.gaussian_laplace`: the same symmetric
+    kernels added in the same order in float64, float32 between the two axes,
+    borders mirrored. Compile with :func:`spacr.measure._compiled`.
+
+    :param image: ``(Y, X)`` float32.
+    :param smooth: the Gaussian's weights from its centre outwards, float64.
+    :param second: the weights of its second derivative, likewise.
+    :param out: ``(Y, X)`` float32, filled in.
+    """
+    height, width = image.shape
+    reach = smooth.size - 1
+    bent = np.empty(width, np.float64)
+    flat = np.empty(width, np.float64)
+    bent_line = np.empty(width + 2 * reach, np.float64)
+    flat_line = np.empty(width + 2 * reach, np.float64)
+    bent_mid, flat_mid = bent_line[reach:reach + width], flat_line[reach:reach + width]
+    for y in range(height):
+        row = image[y]
+        for x in range(width):
+            bent[x] = np.float64(row[x]) * second[0]
+            flat[x] = np.float64(row[x]) * smooth[0]
+        for j in range(reach, 0, -1):
+            up = (y - j) % (2 * height)
+            down = (y + j) % (2 * height)
+            above = image[up if up < height else 2 * height - 1 - up]
+            below = image[down if down < height else 2 * height - 1 - down]
+            bend, weight = second[j], smooth[j]
+            for x in range(width):
+                pair = np.float64(above[x]) + np.float64(below[x])
+                bent[x] += pair * bend
+                flat[x] += pair * weight
+        for x in range(width):
+            bent_mid[x] = np.float32(bent[x])
+            flat_mid[x] = np.float32(flat[x])
+        for j in range(1, reach + 1):
+            left = (-j) % (2 * width)
+            right = (width - 1 + j) % (2 * width)
+            left = left if left < width else 2 * width - 1 - left
+            right = right if right < width else 2 * width - 1 - right
+            bent_line[reach - j] = bent_line[reach + left]
+            flat_line[reach - j] = flat_line[reach + left]
+            bent_line[reach + width - 1 + j] = bent_line[reach + right]
+            flat_line[reach + width - 1 + j] = flat_line[reach + right]
+        for x in range(width):
+            bent[x] = bent_mid[x] * smooth[0]
+            flat[x] = flat_mid[x] * second[0]
+        for j in range(reach, 0, -1):
+            weight, bend = smooth[j], second[j]
+            bent_left, bent_right = bent_line[reach - j:], bent_line[reach + j:]
+            flat_left, flat_right = flat_line[reach - j:], flat_line[reach + j:]
+            for x in range(width):
+                bent[x] += (bent_left[x] + bent_right[x]) * weight
+                flat[x] += (flat_left[x] + flat_right[x]) * bend
+        line = out[y]
+        for x in range(width):
+            value = -(np.float32(bent[x]) + np.float32(flat[x]))
+            line[x] = value if value > 0 else np.float32(0)
+
+
+def _spot_planes(stack: np.ndarray, sigma: float) -> np.ndarray:
+    """Every plane's reads without its background: -LoG(``sigma``), clipped at 0.
+
+    :param stack: ``(cycles, Y, X, bases)`` intensities.
+    :param sigma: the LoG width.
+    :returns: ``(cycles, bases, Y, X)`` float32. Without numba the planes go
+        through :func:`scipy.ndimage.gaussian_laplace`, which gives the same
+        values and takes several times as long.
+    """
+    from scipy import ndimage
+
+    from .measure import _compiled
+
+    n_cycles, height, width, n_bases = stack.shape
+    out = np.empty((n_cycles, n_bases, height, width), np.float32)
+    kernel = _compiled(_spot_image_kernel)
+    reach = int(4.0 * float(sigma) + 0.5)
+    impulse = np.zeros(4 * reach + 1)
+    impulse[2 * reach] = 1.0
+    smooth, second = (ndimage.gaussian_filter1d(impulse, sigma, order=order)[2 * reach:3 * reach + 1]
+                      .copy() for order in (0, 2))
+    for c in range(n_cycles):
+        for k in range(n_bases):
+            plane = stack[c, :, :, k].astype(np.float32)
+            if kernel is _spot_image_kernel:
+                out[c, k] = np.clip(-ndimage.gaussian_laplace(plane, sigma), 0, None)
+            else:
+                kernel(plane, smooth, second, out[c, k])
+    return out
+
+
+#: The rows of a field filtered at once by :func:`_spot_candidates` (item 1224).
+_SPOT_BAND_ROWS = 256
+
+
 def _spot_candidates(stack: np.ndarray, *, floor: float, margin: int = 5,
                      sigma: float = 1.0) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """The spots :func:`detect_spots` keeps at a threshold of ``floor``, with their strength.
+
+    The field is filtered, scored and read :data:`_SPOT_BAND_ROWS` rows at a
+    time, each band with the rows beyond it that its filters reach, so every
+    value is the one the whole field gives. A site of 12 cycles and 5500 x 5500
+    pixels then needs 0.3 GB for its filtered planes, not 5.8 GB (item 1224).
 
     :param stack: ``(cycles, Y, X, bases)`` intensities.
     :param floor: the lowest read threshold; spots at or below it are dropped.
@@ -1550,29 +1655,38 @@ def _spot_candidates(stack: np.ndarray, *, floor: float, margin: int = 5,
     """
     from scipy import ndimage
 
-    from .ops_sbs import estimate_read_locations, extract_bases, find_peaks
+    from .ops_sbs import _local_maxima, estimate_read_locations, extract_bases
 
     n_cycles, height, width, n_bases = stack.shape
-    filtered = np.empty((n_cycles, n_bases, height, width), np.float32)
-    for c in range(n_cycles):
+    window = 2
+    reach = int(4.0 * float(sigma) + 0.5) + window
+    found = []
+    for top in range(0, height, _SPOT_BAND_ROWS):
+        bottom = min(top + _SPOT_BAND_ROWS, height)
+        first, last = max(0, top - reach), min(height, bottom + reach)
+        filtered = _spot_planes(stack[:, first:last], sigma)
+        inner = slice(max(0, top - window) - first, min(height, bottom + window) - first)
+        score = np.zeros((inner.stop - inner.start, width), np.float32)
         for k in range(n_bases):
-            filtered[c, k] = np.clip(-ndimage.gaussian_laplace(
-                stack[c, :, :, k].astype(np.float32), sigma), 0, None)
-    score = np.zeros((height, width), np.float32)
-    for k in range(n_bases):
-        score += estimate_read_locations(filtered[:, k:k + 1])
-    score /= np.float32(n_bases)
-    peaks = find_peaks(score, min_distance=2, gpu=False)
-    strength = np.zeros(0, np.float32)
-    if peaks.size:
-        surface = score - ndimage.minimum_filter(score, size=5)
-        strength = surface[peaks[:, 0], peaks[:, 1]]
+            score += estimate_read_locations(filtered[:, k:k + 1, inner])
+        score /= np.float32(n_bases)
+        ys, xs, heights = _local_maxima(score, window, gpu=False)
+        own = (ys + inner.start + first >= top) & (ys + inner.start + first < bottom)
+        ys, xs, heights = ys[own], xs[own], heights[own]
+        strength = (score - ndimage.minimum_filter(score, size=2 * window + 1))[ys, xs]
+        peaks = np.column_stack([ys + inner.start + first, xs]).astype(np.int64)
         keep = strength > float(floor)
         keep &= (peaks[:, 0] >= margin) & (peaks[:, 0] < height - margin)
         keep &= (peaks[:, 1] >= margin) & (peaks[:, 1] < width - margin)
-        peaks, strength = peaks[keep], strength[keep]
-    values = extract_bases(filtered, peaks, window=1)
-    return peaks, strength, values
+        found.append((heights, keep, peaks[keep], strength[keep], extract_bases(
+            filtered, np.column_stack([ys + inner.start, xs])[keep], window=1)))
+    if not found:
+        return (np.empty((0, 2), np.int64), np.zeros(0, np.float32),
+                np.zeros((0, n_cycles, n_bases), np.float32))
+    heights, keep, peaks, strength, values = (np.concatenate(part) for part in zip(*found))
+    order = np.argsort(heights)[::-1]
+    order = (np.cumsum(keep) - 1)[order[keep[order]]]
+    return peaks[order], strength[order], values[order]
 
 
 def decode_prefix_site(stack: np.ndarray, library: PrefixLibrary, *,
@@ -3019,6 +3133,309 @@ def _write_multiplicity(folder: str, plate: str, well_id: str, counts: Mapping[s
     return {"multiplicity": qc, "cells": listed, "multi_guide_cells": int(len(multi))}
 
 
+#: The RAM of one site worker, as a multiple of the site's sequencing stack (item
+#: 1224). A site of 12 cycles of four 5500 x 5500 planes is 2.9 GB; a process
+#: that decoded such sites against 80,862 guides peaked at 5.7 GB.
+_SITE_WORKER_RAM = 2.1
+
+#: The run a worker process of :func:`_site_pool` decodes the sites of.
+_SITE_RUN: Dict[str, Any] = {}
+
+
+def _init_site_worker(payload: bytes) -> None:
+    """Keep the run's whitelists and settings in a worker process.
+
+    :param payload: the pickled run, as :func:`_load_site` takes it.
+    """
+    _SITE_RUN.clear()
+    _SITE_RUN.update(pickle.loads(payload))
+
+
+def _site_step(task: Tuple[Callable, Mapping[str, Any]]) -> Dict[str, Any]:
+    """One step of one site in a worker process.
+
+    :param task: ``(step, task)``: :func:`_tune_site` or :func:`_call_site` and its task.
+    :returns: what the step returns.
+    """
+    step, values = task
+    return step(_SITE_RUN, values)
+
+
+def _site_workers(run: Mapping[str, Any], sites: int, settings: Mapping[str, Any]) -> int:
+    """How many sites decode at once (item 1224).
+
+    :param run: as :func:`_load_site` takes it.
+    :param sites: the sites of the largest well.
+    :param settings: read for ``n_workers`` and ``ram_guard``.
+    :returns: ``n_workers``, at most one per site, and fewer when the free RAM
+        or the RAM limit of the job does not hold
+        :data:`_SITE_WORKER_RAM` times a site's sequencing stack for each.
+    """
+    from ._mask_batches import _cgroup_headroom_bytes
+    from .resource_log import _array_file_nbytes, _guard_workers, _ram_guard_enabled
+
+    workers = max(1, min(int(ops_setting(settings, "n_workers")), sites))
+    if workers == 1:
+        return 1
+    planes = run["index"]
+    planes = planes[planes["modality"] != "phenotype"]
+    stack = (run["cycles"] * len(run["pinned"]["cpg_sbs_bases"])
+             * _array_file_nbytes(planes["path"].iloc[0]) if len(planes) else 0)
+    workers = max(1, int(_guard_workers("ops_prefix", workers, stack, settings=settings,
+                                        multiplier=_SITE_WORKER_RAM)))
+    room = _cgroup_headroom_bytes() if stack and _ram_guard_enabled(settings) else None
+    if room is not None:
+        workers = max(1, min(workers, int(room // (stack * _SITE_WORKER_RAM))))
+    return workers
+
+
+@contextlib.contextmanager
+def _site_pool(run: Dict[str, Any], sites: int, settings: Mapping[str, Any]):
+    """Open the processes that decode the sites of a run, none for one worker (item 1224).
+
+    :param run: as :func:`_load_site` takes it; ``pool`` and ``workers`` are set in it for the
+        length of the block.
+    :param sites: the sites of the largest well.
+    :param settings: read by :func:`_site_workers`.
+    """
+    workers = _site_workers(run, sites, settings)
+    if workers == 1:
+        yield
+        return
+    import multiprocessing
+
+    from .resource_log import _parallel_process_executor
+
+    pool = _parallel_process_executor(workers, mp_context=multiprocessing.get_context("spawn"),
+                                      initializer=_init_site_worker, initargs=(pickle.dumps(run),))
+    run.update(pool=pool, workers=workers)
+    try:
+        yield
+    finally:
+        del run["pool"], run["workers"]
+        pool.shutdown(wait=True, cancel_futures=True)
+
+
+def _each_site(run: Mapping[str, Any], step: Callable, tasks: Iterable[Mapping[str, Any]]):
+    """A step of every site, in site order whatever the number of processes.
+
+    :param run: as :func:`_load_site` takes it, with ``pool`` and ``workers`` inside
+        :func:`_site_pool` of several workers.
+    :param step: :func:`_tune_site` or :func:`_call_site`.
+    :param tasks: one task per site.
+    :returns: an iterator of what the step returns.
+    """
+    if run.get("pool") is None:
+        return (step(run, task) for task in tasks)
+    from .ops_engine import _ph_ordered
+
+    return _ph_ordered(run["pool"], _site_step, ((step, task) for task in tasks),
+                       2 * run["workers"])
+
+
+def _load_site(run: Mapping[str, Any], task: Mapping[str, Any]):
+    """One site's sequencing stack and its cell labels in the sequencing frame.
+
+    :param run: what every site of a run shares: the index and its pinned reader settings,
+        the checked settings, the whitelists and the match memos.
+    :param task: ``plate``, ``well``, ``well_id`` and ``site``.
+    :returns: ``(stack, labels, frame)``; ``frame`` is the site's shift record or None.
+    """
+    from .cpg_cropped import load_cpg_site, merged_path
+    from .ops_insitu import _compartment_labels
+
+    chosen, pinned, destination = run["chosen"], run["pinned"], run["destination"]
+    plate, well, well_id, site = (task[key] for key in ("plate", "well", "well_id", "site"))
+    stack = load_cpg_site(run["index"], plate, well, site, sbs_cycles=run["cycles"],
+                          sbs_bases=pinned["cpg_sbs_bases"], sbs_dapi=None, parts=("sbs",))["sbs"]
+    labels = site_labels(chosen["ops_prefix_masks"], plate=plate, well=well, well_id=well_id,
+                         site=site, merged=merged_path(destination, plate, well_id, site))
+    if run["insitu"]["compartment"] != "cell":
+        labels = _compartment_labels(labels, run["insitu"], plate=plate, well=well,
+                                     well_id=well_id, site=site, destination=destination)
+    record: Dict[int, Dict[str, Any]] = {}
+    labels = frame_labels(labels, chosen, index=run["index"], plate=plate, well=well, site=site,
+                          cpg_root=pinned["cpg_root"], record=record)
+    return stack, labels, record.get(site)
+
+
+def _shuffle_memos(run: Dict[str, Any]) -> List[Dict[str, tuple]]:
+    """The match memo of each shuffled whitelist, kept by the process that fills it."""
+    return run.setdefault("shuffle_memo", [{} for _ in run["shuffles"]])
+
+
+def _tune_site(run: Dict[str, Any], task: Mapping[str, Any]) -> Dict[str, Any]:
+    """Find one site's spots once and count its cells at every setting of the tuning grid.
+
+    :param run: as for :func:`_load_site`.
+    :param task: as for :func:`_load_site`, with the well's ``grid_axes`` and the ``shape`` of its
+        grid.
+    :returns: ``counts`` (``shape + (2,)``), ``shuffled`` (``shape``), ``never`` (a dict of
+        ``shape`` grids), ``candidates`` (the number of spots), and what :func:`_call_site` needs
+        to call the site at the chosen setting: ``held`` (per read mode), ``pairs``, ``extra``,
+        ``frame``, ``cells_n`` and ``labelled``.
+    """
+    chosen, plan, method = run["chosen"], run["plan"], run["method"]
+    axes, grid_axes, shape = run["axes"], task["grid_axes"], task["shape"]
+    metric, minority_k = chosen["ops_prefix_metric"], chosen["ops_prefix_minority_min_reads"]
+    modes = ["raw", "log"] if run["read_mode"] == "auto" else [run["read_mode"]]
+    memo = run.setdefault("memo", {})
+    stack, labels, frame = _load_site(run, task)
+    if labels is not None and np.asarray(labels).shape != stack.shape[1:3]:
+        raise ValueError(f"the cell labels are {np.asarray(labels).shape}, "
+                         f"the sequencing stack {stack.shape[1:3]}")
+    peaks, strength, values = _spot_candidates(stack, floor=min(axes[0][1]))
+    cell = (np.asarray(labels)[peaks[:, 0], peaks[:, 1]].astype(np.int64)
+            if labels is not None and len(peaks) else np.zeros(len(peaks), np.int64))
+    pairs, extra = _site_geometry(
+        plan, chosen, labels, peaks[:, 0], peaks[:, 1], cell, plate=task["plate"],
+        well=task["well"], well_id=task["well_id"], site=task["site"],
+        destination=run["destination"], frame=frame)
+    held = {"log": (peaks, strength, values, cell)}
+    if "raw" in modes:
+        held["raw"] = _raw_candidates(stack, held["log"])
+    del stack
+    counts = np.zeros(shape + (2,), np.int64)
+    shuffled_grid = np.zeros(shape)
+    never_grid: Dict[str, np.ndarray] = {}
+    loosest = int(max(axes[2][1]))
+    for m, mode in enumerate(modes):
+        at = (m,) if run["read_mode"] == "auto" else ()
+        for a, threshold in enumerate(axes[0][1]):
+            reads = _site_tuning_reads(
+                held[mode], run["matching"], memo, bases=run["pinned"]["cpg_sbs_bases"],
+                threshold=threshold, crosstalk=chosen["ops_prefix_crosstalk"], metric=metric,
+                max_distance=loosest, read_mode=mode, extra=extra)
+            for b, quality in enumerate(grid_axes[1][1]):
+                for c, distance in enumerate(axes[2][1]):
+                    if run["never_context"] is not None:
+                        result = _prefix_never_counts(
+                            reads, run["never_context"], quality=quality, distance=int(distance),
+                            metric=metric, method=method, minority_k=minority_k, plan=plan,
+                            chosen=chosen, neighbours=pairs, sort=run["insitu"]["call_sort"])
+                        counts[at + (a, b, c)] = result["counts"]
+                        for key, value in result["never"].items():
+                            never_grid.setdefault(key, np.zeros(shape, np.int64))[at + (a, b, c)] = value
+                    else:
+                        counts[at + (a, b, c)] = _setting_counts(
+                            _at_setting(reads, quality, int(distance)), method, minority_k, plan,
+                            chosen, pairs)
+            for shuffled_lib, shuffle_memo in zip(run["shuffles"], _shuffle_memos(run)):
+                control = _shuffle_frame(reads, shuffled_lib, shuffle_memo, metric=metric,
+                                         max_distance=loosest)
+                for b, quality in enumerate(grid_axes[1][1]):
+                    for c, distance in enumerate(axes[2][1]):
+                        shuffled_grid[at + (a, b, c)] += np.asarray(_setting_counts(
+                            _at_setting(control, quality, int(distance)), method, minority_k,
+                            plan, chosen, pairs))[..., 0]
+    if labels is None:
+        first = (len(modes) - 1,) if run["read_mode"] == "auto" else ()
+        cells_n = int(counts[first + (0,) * len(axes)].sum())
+    else:
+        cells_n = _labelled_cells(labels, pd.DataFrame())
+    return {"counts": counts, "shuffled": shuffled_grid, "never": never_grid,
+            "candidates": len(peaks), "held": held, "pairs": pairs, "extra": extra,
+            "frame": frame, "cells_n": cells_n, "labelled": labels is not None}
+
+
+def _chosen_reads(run: Dict[str, Any], task: Mapping[str, Any]) -> pd.DataFrame:
+    """A tuned site's reads at the setting its well chose.
+
+    :param run: as for :func:`_load_site`.
+    :param task: as for :func:`_call_site`.
+    :returns: the reads, with ``control_status`` when the run has a control.
+    """
+    chosen, best, tuned = run["chosen"], task["best"], task["tuned"]
+    distance = int(best["ops_prefix_max_distance"])
+    reads = _site_tuning_reads(
+        tuned["held"]["raw" if task["well_mode"] == "raw" else "log"], run["matching"],
+        run.setdefault("memo", {}), bases=run["pinned"]["cpg_sbs_bases"],
+        threshold=best["ops_read_threshold"], crosstalk=chosen["ops_prefix_crosstalk"],
+        metric=chosen["ops_prefix_metric"], max_distance=int(max(run["axes"][2][1])),
+        read_mode=task["well_mode"], extra=tuned["extra"],
+        peak=run["insitu"]["call_sort"] == "peak")
+    reads = _at_setting(reads, best["ops_prefix_min_read_quality"], distance).reset_index(drop=True)
+    if run["control"] is not None:
+        reads["control_status"] = match_prefix_reads(
+            reads["read"].tolist(), run["control"], metric=chosen["ops_prefix_metric"],
+            max_distance=distance)["status"].to_numpy()
+    return reads
+
+
+def _call_site(run: Dict[str, Any], task: Mapping[str, Any]) -> Dict[str, Any]:
+    """Decode one site and call its cells.
+
+    :param run: as for :func:`_load_site`.
+    :param task: as for :func:`_load_site`, with the decoy ``scale``, the site's ``shuffled``
+        calls, and for a tuned well ``tuned`` (from :func:`_tune_site`), ``best`` (the chosen
+        setting) and ``well_mode``; ``tuned`` None decodes the site at the entered thresholds
+        and stores its field cache.
+    :returns: ``reads``, ``cells``, ``row`` (its ``site_summary.csv`` row), ``frame``,
+        ``cells_n`` and ``multiplicity`` (:func:`_guide_multiplicity`, or None).
+    """
+    chosen, plan, method, insitu = run["chosen"], run["plan"], run["method"], run["insitu"]
+    plate, well, well_id, site = (task[key] for key in ("plate", "well", "well_id", "site"))
+    metric, limit = chosen["ops_prefix_metric"], chosen["ops_prefix_max_distance"]
+    minority_k = chosen["ops_prefix_minority_min_reads"]
+    tuned, shuffled, never_row = task["tuned"], task["shuffled"], None
+    if tuned is not None:
+        reads = _chosen_reads(run, task)
+        pairs, frame, labelled = tuned["pairs"], None, tuned["labelled"]
+        cells_n = n_labelled = tuned["cells_n"]
+    else:
+        stack, labels, frame = _load_site(run, task)
+        reads = _decode_site(
+            stack, run["matching"], bases=run["pinned"]["cpg_sbs_bases"], labels=labels,
+            threshold=chosen["ops_read_threshold"], crosstalk=chosen["ops_prefix_crosstalk"],
+            metric=metric, max_distance=limit, control=run["control"],
+            read_mode=run["read_mode"], peak=insitu["call_sort"] == "peak",
+            quality_floor=chosen["ops_prefix_min_read_quality"],
+            cache=(None if run["cache_floor"] is None else
+                   {"folder": os.path.join(run["destination"], well_id, "decode_cache"),
+                    "site": site, "floor": run["cache_floor"]}))
+        del stack
+        labelled = labels is not None
+        n_labelled = None if run["legacy"] else _labelled_cells(labels, pd.DataFrame())
+        cells_n = _labelled_cells(labels, pd.DataFrame()) if plan["multi"] else None
+        pairs, extra = _site_geometry(
+            plan, chosen, labels, reads["y"].to_numpy(), reads["x"].to_numpy(),
+            reads["cell"].to_numpy(), plate=plate, well=well, well_id=well_id, site=site,
+            destination=run["destination"], frame=frame)
+        for name, column in (extra or {}).items():
+            reads[name] = column
+        if run["shuffles"]:
+            shuffled = float(np.mean([np.asarray(_setting_counts(
+                _shuffle_frame(reads, shuffled_lib, shuffle_memo, metric=metric,
+                               max_distance=limit),
+                method, minority_k, plan, chosen, pairs)).reshape(-1, 2)[0, 0]
+                for shuffled_lib, shuffle_memo in zip(run["shuffles"], _shuffle_memos(run))]))
+        if run["never_context"] is not None:
+            never_row = _prefix_never_counts(
+                reads, run["never_context"], quality=0.0, distance=limit, metric=metric,
+                method=method, minority_k=minority_k, plan=plan, chosen=chosen,
+                neighbours=pairs, sort=insitu["call_sort"])["never"]
+    reads.insert(0, "site", int(site))
+    reads.insert(0, "well", well_id)
+    reads.insert(0, "plate", plate)
+    weighting = ({**_weight_arguments(chosen, task.get("best")),
+                  "neighbours": _neighbour_table(pairs, plate, well_id, site)}
+                 if plan["weighted"] or plan["recipe_bleed"] else {})
+    row, cells = _site_row(
+        reads, plate=plate, well_id=well_id, site=site, chosen=chosen, method=method,
+        class_names=run["class_names"], labelled=labelled, n_labelled=n_labelled,
+        decoy_k=chosen["ops_prefix_decoy_k"], nearmiss_k=chosen["ops_prefix_nearmiss_decoy_k"],
+        scale=task["scale"], shuffled=shuffled if run["report_shuffles"] else None,
+        weighting=weighting, sort=insitu["call_sort"])
+    if never_row is not None:
+        row.update({key: float(np.asarray(value).reshape(-1)[0])
+                    for key, value in never_row.items()})
+    multiplicity = (_guide_multiplicity(reads, pairs, chosen["ops_multi_guide_min_reads"],
+                                        ["plate", "well", "site", "cell"])
+                    if plan["multi"] else None)
+    return {"reads": reads, "cells": cells, "row": row, "frame": frame, "cells_n": cells_n,
+            "multiplicity": multiplicity}
+
+
 def run_prefix_decode(settings: Mapping[str, Any],
                       report: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
     """The ``prefix_decode`` phase: decode every indexed site against spacer prefixes.
@@ -3107,6 +3524,10 @@ def run_prefix_decode(settings: Mapping[str, Any],
     reported alongside never calibration and enters its scale only with
     ``'never+shuffle'``. Each well writes ``fdr_calibration_<well>.json``.
 
+    ``n_workers`` sites are decoded at once, each in its own process (item
+    1224), fewer when the free RAM does not hold them. The sites are put
+    together in order, so no output depends on the number of processes.
+
     :param settings: the OPS settings: ``dst_root``, the ``cpg_*`` reader
         settings, the item-920, item-942, item-949, item-967 and item-988
         settings
@@ -3134,7 +3555,7 @@ def run_prefix_decode(settings: Mapping[str, Any],
         distance term or the touching cells without the labels they need.
     """
     from . import __version__
-    from .cpg_cropped import cpg_site_index, load_cpg_site, merged_path
+    from .cpg_cropped import cpg_site_index
     from .ops_decode import fdr, fdr_report, tune_thresholds, _tuning_options, \
         write_tuning_curve, calibrate_fdr_scale, SHUFFLE_SEEDS, _write_calibration_report
     from .tabular import write_table
@@ -3144,7 +3565,7 @@ def run_prefix_decode(settings: Mapping[str, Any],
     if not destination:
         raise ValueError("the prefix_decode phase needs dst_root")
     started = time.perf_counter()
-    from .ops_insitu import _compartment_labels, _insitu_options, _run_combinatorial_decode
+    from .ops_insitu import _insitu_options, _run_combinatorial_decode
 
     chosen = prefix_settings(settings)
     insitu = _insitu_options(settings, chosen)
@@ -3194,7 +3615,6 @@ def run_prefix_decode(settings: Mapping[str, Any],
                if chosen["ops_random_barcode_control"] else None)
     shuffles = ([shuffled_library(library, chosen["ops_control_seed"] + s)
                  for s in range(SHUFFLE_SEEDS)] if report_shuffles else [])
-    shuffle_memo: List[Dict[str, tuple]] = [{} for _ in shuffles]
     check_masks_frame(chosen)
     built = cpg_site_index(settings, md5=False)
     pinned = built["pinned"]
@@ -3210,6 +3630,7 @@ def run_prefix_decode(settings: Mapping[str, Any],
         json.dump(matching.summary, handle, indent=1)
     method = chosen["ops_prefix_quality_method"]
     from .ops_decode import _neighbour_discount_state
+    from .ops_field_cache import _open_cache_folder
 
     store_cache = bool(ops_setting(settings, "ops_store_field_cache"))
     ring_note = bool(ops_setting(settings, "ops_ring_owner"))
@@ -3257,342 +3678,205 @@ def run_prefix_decode(settings: Mapping[str, Any],
     calibrated: Dict[str, Any] = {}
     rescued_wells: Dict[str, int] = {}
     multi_paths: Dict[str, Dict[str, Any]] = {}
-    memo: Dict[str, tuple] = {}
-    for (plate, well, well_id), sites in index.groupby(["plate", "well", "well_id"], sort=True):
-        well_started = time.perf_counter()
-        site_list = [int(site) for site in sorted(sites["site"].unique())]
-        site_reads: Dict[int, pd.DataFrame] = {}
-        site_cells: Dict[int, pd.DataFrame] = {}
-        site_cells_n: Dict[int, int] = {}
-        site_labelled: Dict[int, bool] = {}
-        site_shuffled: Dict[int, float] = {}
-        site_pairs: Dict[int, Optional[np.ndarray]] = {}
-        site_frames: Dict[int, Dict[str, Any]] = {}
-        site_extra: Dict[int, Optional[Dict[str, np.ndarray]]] = {}
-        well_multi: Dict[str, int] = {}
-        multi_rows: List[pd.DataFrame] = []
-        multi_cells = 0
-        scale = chosen["ops_fdr_scale"]
-        choice: Dict[str, Any] = {}
-        if tuning:
-            modes = ["raw", "log"] if read_mode == "auto" else [read_mode]
-            grid_axes, small_well = _small_well_axes(axes, len(site_list),
-                                                     chosen["ops_prefix_tuning_min_sites"])
-            if small_well:
-                say(f"prefix_decode {plate} {well_id}: {len(site_list)} sites, fewer than "
-                    f"ops_prefix_tuning_min_sites {chosen['ops_prefix_tuning_min_sites']}; "
-                    f"the read-quality floor stays at {SMALL_WELL_FLOOR} and is not tuned")
-            well_axes = ([("read_mode", [1.0, 0.0])] if read_mode == "auto" else []) + grid_axes
-            shape = tuple(len(values) for _, values in well_axes)
-            counts = np.zeros((len(site_list),) + shape + (2,), np.int64)
-            shuffled_grid = np.zeros((len(site_list),) + shape)
-            never_grid = ({key: np.zeros((len(site_list),) + shape, np.int64)
-                           for key in ([f'opp{d}_{name}' for name in ('L', 'D', 'N1', 'N2')
-                                        for d in (1, 2, 3)]
-                                       + [key for name in never_context['controls']
-                                          for key in (f'never{name[-1]}_calls',
-                                                      f'real_calls_{name.lower()}')])}
-                          if using_never else None)
-            held = {}
-            held_raw = {}
-            loosest = int(max(axes[2][1]))
-            for i, site in enumerate(site_list):
-                loaded = load_cpg_site(index, plate, well, site, sbs_cycles=cycles,
-                                       sbs_bases=pinned["cpg_sbs_bases"], sbs_dapi=None,
-                                       parts=("sbs",))
-                labels = site_labels(chosen["ops_prefix_masks"], plate=plate, well=well,
-                                     well_id=well_id, site=site,
-                                     merged=merged_path(str(destination), plate, well_id,
-                                                        site))
-                if insitu["compartment"] != "cell":
-                    labels = _compartment_labels(labels, insitu, plate=plate, well=well,
-                                                 well_id=well_id, site=site,
-                                                 destination=str(destination))
-                labels = frame_labels(labels, chosen, index=index, plate=plate, well=well,
-                                      site=site, cpg_root=pinned["cpg_root"],
-                                      record=site_frames)
-                stack = loaded["sbs"]
-                if labels is not None and np.asarray(labels).shape != stack.shape[1:3]:
-                    raise ValueError(f"the cell labels are {np.asarray(labels).shape}, "
-                                     f"the sequencing stack {stack.shape[1:3]}")
-                peaks, strength, values = _spot_candidates(stack, floor=min(axes[0][1]))
-                cell = (np.asarray(labels)[peaks[:, 0], peaks[:, 1]].astype(np.int64)
-                        if labels is not None and len(peaks)
-                        else np.zeros(len(peaks), np.int64))
-                held[site] = (peaks, strength, values, cell)
-                site_pairs[site], site_extra[site] = _site_geometry(
-                    plan, chosen, labels, peaks[:, 0], peaks[:, 1], cell, plate=plate,
-                    well=well, well_id=well_id, site=site, destination=str(destination),
-                    frame=site_frames.get(site))
-                if "raw" in modes:
-                    held_raw[site] = _raw_candidates(stack, held[site])
-                del loaded, stack
-                site_cells_n[site] = _labelled_cells(labels, pd.DataFrame())
-                site_labelled[site] = labels is not None
-                for m, mode in enumerate(modes):
-                    source = held_raw if mode == "raw" else held
-                    at = (i, m) if read_mode == "auto" else (i,)
-                    for a, threshold in enumerate(axes[0][1]):
-                        frame = _site_tuning_reads(
-                            source[site], matching, memo, bases=pinned["cpg_sbs_bases"],
-                            threshold=threshold, crosstalk=chosen["ops_prefix_crosstalk"],
-                            metric=chosen["ops_prefix_metric"], max_distance=loosest,
-                            read_mode=mode, extra=site_extra[site])
-                        for b, quality in enumerate(grid_axes[1][1]):
-                            for c, distance in enumerate(axes[2][1]):
-                                if using_never:
-                                    result = _prefix_never_counts(
-                                        frame, never_context, quality=quality, distance=int(distance),
-                                        metric=chosen["ops_prefix_metric"], method=method,
-                                        minority_k=minority_k, plan=plan, chosen=chosen,
-                                        neighbours=site_pairs[site], sort=insitu["call_sort"])
-                                    counts[at + (a, b, c)] = result['counts']
-                                    for key, value in result['never'].items():
-                                        never_grid[key][at + (a, b, c)] = value
-                                else:
-                                    counts[at + (a, b, c)] = _setting_counts(
-                                        _at_setting(frame, quality, int(distance)), method,
-                                        minority_k, plan, chosen, site_pairs[site])
-                        for s, shuffled_lib in enumerate(shuffles):
-                            shuffled_frame = _shuffle_frame(
-                                frame, shuffled_lib, shuffle_memo[s],
-                                metric=chosen["ops_prefix_metric"], max_distance=loosest)
-                            for b, quality in enumerate(grid_axes[1][1]):
-                                for c, distance in enumerate(axes[2][1]):
-                                    shuffled_grid[at + (a, b, c)] += np.asarray(_setting_counts(
-                                        _at_setting(shuffled_frame, quality, int(distance)),
-                                        method, minority_k, plan, chosen,
-                                        site_pairs[site]))[..., 0]
-                if labels is None:
-                    first = (i, len(modes) - 1) if read_mode == "auto" else (i,)
-                    site_cells_n[site] = int(counts[first + (0,) * len(axes)].sum())
-                say(f"prefix_decode {plate} {well_id} site {site}: {len(peaks)} spot "
-                    f"candidates scored over {int(np.prod(shape))} settings")
-            tune_args = dict(
-                k=decoy_k, scale=chosen["ops_fdr_scale"],
-                fdr_max=chosen["ops_prefix_fdr_target_pct"],
-                tune_fraction=float(settings.get("ops_decode_auto_tune_fraction") or 0.5),
-                seed=int(settings.get("ops_decode_auto_seed") or 0), **options)
-            if shuffles:
-                shuffled_grid /= float(len(shuffles))
-            if calibration:
-                from .ops_decode import _never_payload
-
-                never = _never_payload(never_grid, never_context) if using_never else None
-                choice = calibrate_fdr_scale(
-                    counts, shuffled_grid, [site_cells_n[s] for s in site_list], site_list,
-                    well_axes, method=calibration_method, never=never, **tune_args)
-                scale = choice["fdr_scale"]
-                for i, site in enumerate(site_list):
-                    site_shuffled[site] = float(shuffled_grid[(i,) + tuple(choice["index"])])
-            else:
-                choice = tune_thresholds(
-                    counts, [site_cells_n[s] for s in site_list], site_list, well_axes,
-                    **tune_args)
-            if shuffles:
-                for i, site in enumerate(site_list):
-                    site_shuffled[site] = float(shuffled_grid[(i,) + tuple(choice["index"])])
-            stem = f"threshold_tuning_{plate}_{well_id}"
-            paths = write_tuning_curve(choice, folder, stem,
-                                       title=f"{plate} {well_id}: prefix decode tuning")
-            best = choice["chosen"]
-            well_mode = (("raw" if best["read_mode"] == 1.0 else "log")
-                         if read_mode == "auto" else read_mode)
-            mode_record = {"read_mode": well_mode} if read_mode != "log" else {}
-            if small_well:
-                mode_record = {**mode_record, "small_well_floor": SMALL_WELL_FLOOR,
-                               "small_well_sites": len(site_list)}
-            with open(os.path.join(folder, f"{stem}.json"), "w", encoding="utf-8") as handle:
-                json.dump({"plate": plate, "well": well_id,
-                           **{key: value for key, value in choice.items() if key != "grid"},
-                           **mode_record, "paths": paths}, handle, indent=1, default=str)
-            tuned[f"{plate}_{well_id}"] = {**{key: choice[key] for key in (
-                "chosen", "auto_met", "fdr_lowest", "tune", "report", "all_fields")},
-                **mode_record}
-            if calibration:
-                tuned[f"{plate}_{well_id}"].update(
-                    {"fdr_scale": choice["fdr_scale"], "calibration": choice["calibration"]})
-            say(f"prefix_decode {plate} {well_id}: tuned {choice['chosen']}, report sites "
-                f"{choice['report']['genotyped_pct']} % genotyped, FDR "
-                f"{choice['report']['fdr_per_100']} %")
-            well_lines.append(_well_choice_line(plate, well_id, choice, well_mode, read_mode))
-            if small_well:
-                well_lines[-1] += (f"; small well ({len(site_list)} sites): read-quality floor "
-                                   f"kept at {SMALL_WELL_FLOOR}")
-            for site in site_list:
-                frame = _site_tuning_reads(
-                    (held_raw if well_mode == "raw" else held)[site], matching, memo,
-                    bases=pinned["cpg_sbs_bases"],
-                    threshold=best["ops_read_threshold"],
-                    crosstalk=chosen["ops_prefix_crosstalk"],
-                    metric=chosen["ops_prefix_metric"], max_distance=loosest,
-                    read_mode=well_mode, extra=site_extra[site],
-                    peak=insitu["call_sort"] == "peak")
-                frame = _at_setting(frame, best["ops_prefix_min_read_quality"],
-                                    int(best["ops_prefix_max_distance"])).reset_index(drop=True)
-                if control is not None:
-                    frame["control_status"] = match_prefix_reads(
-                        frame["read"].tolist(), control, metric=chosen["ops_prefix_metric"],
-                        max_distance=int(best["ops_prefix_max_distance"]))["status"].to_numpy()
-                site_reads[site] = frame
-            del held, held_raw
-        for site in site_list:
+    run = {"index": index, "pinned": pinned, "cycles": cycles, "destination": str(destination),
+           "chosen": chosen, "insitu": insitu, "plan": plan, "matching": matching,
+           "control": control, "shuffles": shuffles, "never_context": never_context,
+           "read_mode": read_mode, "method": method, "class_names": class_names, "axes": axes,
+           "report_shuffles": report_shuffles, "legacy": legacy,
+           "cache_floor": cache_floor if store_cache and not tuning else None}
+    most = index.groupby(["plate", "well", "well_id"])["site"].nunique().max() if len(index) else 1
+    with _site_pool(run, int(most), settings):
+        for (plate, well, well_id), sites in index.groupby(["plate", "well", "well_id"], sort=True):
+            well_started = time.perf_counter()
+            site_list = [int(site) for site in sorted(sites["site"].unique())]
+            site_reads: Dict[int, pd.DataFrame] = {}
+            site_cells: Dict[int, pd.DataFrame] = {}
+            site_cells_n: Dict[int, int] = {}
+            site_shuffled: Dict[int, float] = {}
+            site_frames: Dict[int, Dict[str, Any]] = {}
+            tuned_sites: Dict[int, Dict[str, Any]] = {}
+            well_multi: Dict[str, int] = {}
+            multi_rows: List[pd.DataFrame] = []
+            multi_cells = 0
+            scale = chosen["ops_fdr_scale"]
+            choice: Dict[str, Any] = {}
             if tuning:
-                reads = site_reads.pop(site)
-                labelled = site_labelled[site]
-                n_labelled = site_cells_n[site]
-            else:
-                loaded = load_cpg_site(index, plate, well, site, sbs_cycles=cycles,
-                                       sbs_bases=pinned["cpg_sbs_bases"], sbs_dapi=None,
-                                       parts=("sbs",))
-                labels = site_labels(chosen["ops_prefix_masks"], plate=plate, well=well,
-                                     well_id=well_id, site=site,
-                                     merged=merged_path(str(destination), plate, well_id,
-                                                        site))
-                if insitu["compartment"] != "cell":
-                    labels = _compartment_labels(labels, insitu, plate=plate, well=well,
-                                                 well_id=well_id, site=site,
-                                                 destination=str(destination))
-                labels = frame_labels(labels, chosen, index=index, plate=plate, well=well,
-                                      site=site, cpg_root=pinned["cpg_root"],
-                                      record=site_frames)
-                reads = _decode_site(
-                    loaded["sbs"], matching, bases=pinned["cpg_sbs_bases"], labels=labels,
-                    threshold=chosen["ops_read_threshold"],
-                    crosstalk=chosen["ops_prefix_crosstalk"],
-                    metric=chosen["ops_prefix_metric"],
-                    max_distance=chosen["ops_prefix_max_distance"], control=control,
-                    read_mode=read_mode, peak=insitu["call_sort"] == "peak",
-                    quality_floor=min_quality,
-                    cache=(None if not store_cache else
-                           {"folder": os.path.join(str(destination), well_id, "decode_cache"),
-                            "site": site, "floor": cache_floor}))
-                del loaded
-                labelled = labels is not None
-                n_labelled = None if legacy else _labelled_cells(labels, pd.DataFrame())
-                site_pairs[site], extra = _site_geometry(
-                    plan, chosen, labels, reads["y"].to_numpy(), reads["x"].to_numpy(),
-                    reads["cell"].to_numpy(), plate=plate, well=well, well_id=well_id,
-                    site=site, destination=str(destination), frame=site_frames.get(site))
-                for name, column in (extra or {}).items():
-                    reads[name] = column
-                if plan["multi"]:
-                    site_cells_n[site] = _labelled_cells(labels, pd.DataFrame())
+                grid_axes, small_well = _small_well_axes(axes, len(site_list),
+                                                         chosen["ops_prefix_tuning_min_sites"])
+                if small_well:
+                    say(f"prefix_decode {plate} {well_id}: {len(site_list)} sites, fewer than "
+                        f"ops_prefix_tuning_min_sites {chosen['ops_prefix_tuning_min_sites']}; "
+                        f"the read-quality floor stays at {SMALL_WELL_FLOOR} and is not tuned")
+                well_axes = ([("read_mode", [1.0, 0.0])] if read_mode == "auto" else []) + grid_axes
+                shape = tuple(len(values) for _, values in well_axes)
+                counts = np.zeros((len(site_list),) + shape + (2,), np.int64)
+                shuffled_grid = np.zeros((len(site_list),) + shape)
+                never_grid = ({key: np.zeros((len(site_list),) + shape, np.int64)
+                               for key in ([f'opp{d}_{name}' for name in ('L', 'D', 'N1', 'N2')
+                                            for d in (1, 2, 3)]
+                                           + [key for name in never_context['controls']
+                                              for key in (f'never{name[-1]}_calls',
+                                                          f'real_calls_{name.lower()}')])}
+                              if using_never else None)
+                for i, (site, found) in enumerate(zip(site_list, _each_site(
+                        run, _tune_site, [{"plate": plate, "well": well, "well_id": well_id,
+                                           "site": site, "grid_axes": grid_axes, "shape": shape}
+                                          for site in site_list]))):
+                    tuned_sites[site] = found
+                    counts[i], shuffled_grid[i] = found.pop("counts"), found.pop("shuffled")
+                    if using_never:
+                        for key, value in found.pop("never").items():
+                            never_grid[key][i] = value
+                    if found["frame"] is not None:
+                        site_frames[site] = found["frame"]
+                    site_cells_n[site] = found["cells_n"]
+                    say(f"prefix_decode {plate} {well_id} site {site}: {found['candidates']} spot "
+                        f"candidates scored over {int(np.prod(shape))} settings")
+                tune_args = dict(
+                    k=decoy_k, scale=chosen["ops_fdr_scale"],
+                    fdr_max=chosen["ops_prefix_fdr_target_pct"],
+                    tune_fraction=float(settings.get("ops_decode_auto_tune_fraction") or 0.5),
+                    seed=int(settings.get("ops_decode_auto_seed") or 0), **options)
                 if shuffles:
-                    site_shuffled[site] = float(np.mean([np.asarray(_setting_counts(
-                        _shuffle_frame(reads, shuffled_lib, shuffle_memo[s],
-                                       metric=chosen["ops_prefix_metric"],
-                                       max_distance=chosen["ops_prefix_max_distance"]),
-                        method, minority_k, plan, chosen, site_pairs[site])).reshape(-1, 2)[0, 0]
-                        for s, shuffled_lib in enumerate(shuffles)]))
-            never_row = None
-            if using_never and not tuning:
-                never_row = _prefix_never_counts(
-                    reads, never_context, quality=0.0,
-                    distance=chosen["ops_prefix_max_distance"],
-                    metric=chosen["ops_prefix_metric"], method=method,
-                    minority_k=minority_k, plan=plan, chosen=chosen,
-                    neighbours=site_pairs[site], sort=insitu["call_sort"])['never']
-            reads.insert(0, "site", int(site))
-            reads.insert(0, "well", well_id)
-            reads.insert(0, "plate", plate)
-            weighting = ({**_weight_arguments(chosen, choice.get("chosen") if tuning else None),
-                          "neighbours": _neighbour_table(site_pairs.get(site), plate, well_id,
-                                                         site)}
-                         if plan["weighted"] or plan["recipe_bleed"] else {})
-            row, cells = _site_row(
-                reads, plate=plate, well_id=well_id, site=site, chosen=chosen,
-                method=method, class_names=class_names, labelled=labelled,
-                n_labelled=n_labelled, decoy_k=decoy_k, nearmiss_k=nearmiss_k,
-                scale=scale, shuffled=site_shuffled.get(site, 0.0) if report_shuffles else None,
-                weighting=weighting, sort=insitu["call_sort"])
-            if never_row is not None:
-                row.update({key: float(np.asarray(value).reshape(-1)[0])
-                            for key, value in never_row.items()})
-            if plan["multi"]:
-                site_counts, site_table = _guide_multiplicity(
-                    reads, site_pairs.get(site), chosen["ops_multi_guide_min_reads"],
-                    ["plate", "well", "site", "cell"])
-                for key, value in site_counts.items():
-                    well_multi[key] = well_multi.get(key, 0) + int(value)
-                multi_cells += int(site_cells_n.get(site, 0) or len(cells))
-                multi_rows.append(site_table)
-            site_rows.append(row)
-            say(f"prefix_decode {plate} {well_id} site {site}: {len(reads)} reads, "
-                f"{len(cells)} cells")
-            site_reads[site] = reads
-            site_cells[site] = cells
-        reads_all = pd.concat([site_reads.pop(s) for s in site_list], ignore_index=True)
-        cells_all = pd.concat([site_cells.pop(s) for s in site_list], ignore_index=True)
-        write_table(reads_all, os.path.join(folder, f"reads_{plate}_{well_id}.parquet"),
-                    canonicalise=False)
-        write_table(cells_all, os.path.join(folder, f"cells_{plate}_{well_id}.csv"),
-                    canonicalise=False)
-        if plan["multi"]:
-            multi_paths[f"{plate}_{well_id}"] = _write_multiplicity(
-                folder, plate, well_id, well_multi, multi_cells, multi_rows,
-                chosen["ops_multi_guide_min_reads"])
-            say(f"prefix_decode {plate} {well_id}: "
-                f"{multi_paths[f'{plate}_{well_id}']['multi_guide_cells']} multi-guide cells "
-                f"(ops_keep_multi_guide_cells)")
-        if decoy_k > 0:
-            here = [r for r in site_rows if r["plate"] == plate and r["well"] == well_id]
-            if calibration and not tuning:
-                choice = _calibrate_fixed(here, chosen, decoy_k, settings, options,
-                                          never_context=never_context)
-                scale = choice["fdr_scale"]
-                for r in here:
-                    r.update({"fdr_pct": fdr(r["cells_real"], r["cells_decoy"], decoy_k, scale),
-                              "fdr_scale": scale})
-            stats = pd.DataFrame([{"nuclei": r["cells_in_labels"],
-                                   "assigned_real": r["cells_real"],
-                                   "assigned_decoy": r["cells_decoy"]}
-                                  for r in here])
-            well_fdr[f"{plate}_{well_id}"] = fdr_report(
-                stats, plate=plate, well=well_id, k=decoy_k, scale=scale,
-                calibration=choice["calibration"] if calibration else None,
-                derivation=chosen["ops_fdr_scale_derivation"])
-            if item_949:
-                well_fdr[f"{plate}_{well_id}"].update(_well_report_949(
-                    here, decoy_k=decoy_k, scale=scale, nearmiss_k=nearmiss_k,
-                    entered_scale=chosen["ops_fdr_scale"],
-                    choice=choice if calibration else None))
+                    shuffled_grid /= float(len(shuffles))
                 if calibration:
-                    calibrated[f"{plate}_{well_id}"] = {
-                        "fdr_scale": scale, "calibration": choice["calibration"]}
-            if report_shuffles and not calibration:
-                from .ops_decode import shuffle_call_rate
+                    from .ops_decode import _never_payload
 
-                well_fdr[f"{plate}_{well_id}"].update(shuffle_call_rate(
-                    [r["shuffle_called"] for r in here], [r["cells_in_labels"] for r in here]))
-            if using_never:
-                _write_calibration_report(folder, plate, well_id, choice['calibration'],
-                                           csv=False, log=say)
-            with open(os.path.join(folder, f"fdr_{plate}_{well_id}.json"), "w",
-                      encoding="utf-8") as handle:
-                json.dump(well_fdr[f"{plate}_{well_id}"], handle, indent=1)
-        if calibration_method.startswith("never") and decoy_k < 1:
-            fallback = {"method": "none", "requested_method": calibration_method,
-                        "status": "no_decoys", "entered_scale": scale, "scale": scale,
-                        "rounds": [], "converged": False}
-            _write_calibration_report(folder, plate, well_id, fallback, csv=False, log=say)
-        all_cells.append(cells_all)
-        if minority:
-            here_rescued = sum(r["cells_minority_rescued"] for r in site_rows
-                               if r["plate"] == plate and r["well"] == well_id)
-            rescued_wells[f"{plate}_{well_id}"] = int(here_rescued)
-            say(f"prefix_decode {plate} {well_id}: the minority-read rule "
-                f"(ops_prefix_minority_min_reads {minority_k}) rescued {here_rescued} "
-                f"genotyped cells")
-        if site_frames:
-            write_table(pd.DataFrame([{"plate": plate, "well": well_id, "site": int(site), **found}
-                                      for site, found in sorted(site_frames.items())]),
-                        os.path.join(folder, f"label_frame_{plate}_{well_id}.csv"),
+                    never = _never_payload(never_grid, never_context) if using_never else None
+                    choice = calibrate_fdr_scale(
+                        counts, shuffled_grid, [site_cells_n[s] for s in site_list], site_list,
+                        well_axes, method=calibration_method, never=never, **tune_args)
+                    scale = choice["fdr_scale"]
+                    for i, site in enumerate(site_list):
+                        site_shuffled[site] = float(shuffled_grid[(i,) + tuple(choice["index"])])
+                else:
+                    choice = tune_thresholds(
+                        counts, [site_cells_n[s] for s in site_list], site_list, well_axes,
+                        **tune_args)
+                if shuffles:
+                    for i, site in enumerate(site_list):
+                        site_shuffled[site] = float(shuffled_grid[(i,) + tuple(choice["index"])])
+                stem = f"threshold_tuning_{plate}_{well_id}"
+                paths = write_tuning_curve(choice, folder, stem,
+                                           title=f"{plate} {well_id}: prefix decode tuning")
+                best = choice["chosen"]
+                well_mode = (("raw" if best["read_mode"] == 1.0 else "log")
+                             if read_mode == "auto" else read_mode)
+                mode_record = {"read_mode": well_mode} if read_mode != "log" else {}
+                if small_well:
+                    mode_record = {**mode_record, "small_well_floor": SMALL_WELL_FLOOR,
+                                   "small_well_sites": len(site_list)}
+                with open(os.path.join(folder, f"{stem}.json"), "w", encoding="utf-8") as handle:
+                    json.dump({"plate": plate, "well": well_id,
+                               **{key: value for key, value in choice.items() if key != "grid"},
+                               **mode_record, "paths": paths}, handle, indent=1, default=str)
+                tuned[f"{plate}_{well_id}"] = {**{key: choice[key] for key in (
+                    "chosen", "auto_met", "fdr_lowest", "tune", "report", "all_fields")},
+                    **mode_record}
+                if calibration:
+                    tuned[f"{plate}_{well_id}"].update(
+                        {"fdr_scale": choice["fdr_scale"], "calibration": choice["calibration"]})
+                say(f"prefix_decode {plate} {well_id}: tuned {choice['chosen']}, report sites "
+                    f"{choice['report']['genotyped_pct']} % genotyped, FDR "
+                    f"{choice['report']['fdr_per_100']} %")
+                well_lines.append(_well_choice_line(plate, well_id, choice, well_mode, read_mode))
+                if small_well:
+                    well_lines[-1] += (f"; small well ({len(site_list)} sites): read-quality floor "
+                                       f"kept at {SMALL_WELL_FLOOR}")
+            if run["cache_floor"] is not None:
+                _open_cache_folder(os.path.join(run["destination"], well_id, "decode_cache"))
+            site_task = {"plate": plate, "well": well, "well_id": well_id, "scale": scale}
+            if tuning:
+                site_task.update(best=best, well_mode=well_mode)
+            for site, found in zip(site_list, _each_site(
+                    run, _call_site, ({**site_task, "site": site, "tuned": tuned_sites.pop(site, None),
+                                       "shuffled": site_shuffled.get(site, 0.0)}
+                                      for site in site_list))):
+                reads, cells = found["reads"], found["cells"]
+                if found["frame"] is not None:
+                    site_frames[site] = found["frame"]
+                if plan["multi"]:
+                    site_counts, site_table = found["multiplicity"]
+                    for key, value in site_counts.items():
+                        well_multi[key] = well_multi.get(key, 0) + int(value)
+                    multi_cells += int(found["cells_n"] or len(cells))
+                    multi_rows.append(site_table)
+                site_rows.append(found["row"])
+                say(f"prefix_decode {plate} {well_id} site {site}: {len(reads)} reads, "
+                    f"{len(cells)} cells")
+                site_reads[site] = reads
+                site_cells[site] = cells
+            reads_all = pd.concat([site_reads.pop(s) for s in site_list], ignore_index=True)
+            cells_all = pd.concat([site_cells.pop(s) for s in site_list], ignore_index=True)
+            write_table(reads_all, os.path.join(folder, f"reads_{plate}_{well_id}.parquet"),
                         canonicalise=False)
-            say(f"prefix_decode {plate} {well_id}: painting-frame labels moved onto the "
-                f"sequencing frame on {len(site_frames)} sites "
-                f"(cpg_align_source {chosen['cpg_align_source']})")
-        well_seconds[f"{plate}_{well_id}"] = round(time.perf_counter() - well_started, 1)
+            write_table(cells_all, os.path.join(folder, f"cells_{plate}_{well_id}.csv"),
+                        canonicalise=False)
+            if plan["multi"]:
+                multi_paths[f"{plate}_{well_id}"] = _write_multiplicity(
+                    folder, plate, well_id, well_multi, multi_cells, multi_rows,
+                    chosen["ops_multi_guide_min_reads"])
+                say(f"prefix_decode {plate} {well_id}: "
+                    f"{multi_paths[f'{plate}_{well_id}']['multi_guide_cells']} multi-guide cells "
+                    f"(ops_keep_multi_guide_cells)")
+            if decoy_k > 0:
+                here = [r for r in site_rows if r["plate"] == plate and r["well"] == well_id]
+                if calibration and not tuning:
+                    choice = _calibrate_fixed(here, chosen, decoy_k, settings, options,
+                                              never_context=never_context)
+                    scale = choice["fdr_scale"]
+                    for r in here:
+                        r.update({"fdr_pct": fdr(r["cells_real"], r["cells_decoy"], decoy_k, scale),
+                                  "fdr_scale": scale})
+                stats = pd.DataFrame([{"nuclei": r["cells_in_labels"],
+                                       "assigned_real": r["cells_real"],
+                                       "assigned_decoy": r["cells_decoy"]}
+                                      for r in here])
+                well_fdr[f"{plate}_{well_id}"] = fdr_report(
+                    stats, plate=plate, well=well_id, k=decoy_k, scale=scale,
+                    calibration=choice["calibration"] if calibration else None,
+                    derivation=chosen["ops_fdr_scale_derivation"])
+                if item_949:
+                    well_fdr[f"{plate}_{well_id}"].update(_well_report_949(
+                        here, decoy_k=decoy_k, scale=scale, nearmiss_k=nearmiss_k,
+                        entered_scale=chosen["ops_fdr_scale"],
+                        choice=choice if calibration else None))
+                    if calibration:
+                        calibrated[f"{plate}_{well_id}"] = {
+                            "fdr_scale": scale, "calibration": choice["calibration"]}
+                if report_shuffles and not calibration:
+                    from .ops_decode import shuffle_call_rate
+
+                    well_fdr[f"{plate}_{well_id}"].update(shuffle_call_rate(
+                        [r["shuffle_called"] for r in here], [r["cells_in_labels"] for r in here]))
+                if using_never:
+                    _write_calibration_report(folder, plate, well_id, choice['calibration'],
+                                               csv=False, log=say)
+                with open(os.path.join(folder, f"fdr_{plate}_{well_id}.json"), "w",
+                          encoding="utf-8") as handle:
+                    json.dump(well_fdr[f"{plate}_{well_id}"], handle, indent=1)
+            if calibration_method.startswith("never") and decoy_k < 1:
+                fallback = {"method": "none", "requested_method": calibration_method,
+                            "status": "no_decoys", "entered_scale": scale, "scale": scale,
+                            "rounds": [], "converged": False}
+                _write_calibration_report(folder, plate, well_id, fallback, csv=False, log=say)
+            all_cells.append(cells_all)
+            if minority:
+                here_rescued = sum(r["cells_minority_rescued"] for r in site_rows
+                                   if r["plate"] == plate and r["well"] == well_id)
+                rescued_wells[f"{plate}_{well_id}"] = int(here_rescued)
+                say(f"prefix_decode {plate} {well_id}: the minority-read rule "
+                    f"(ops_prefix_minority_min_reads {minority_k}) rescued {here_rescued} "
+                    f"genotyped cells")
+            if site_frames:
+                write_table(pd.DataFrame([{"plate": plate, "well": well_id, "site": int(site), **found}
+                                          for site, found in sorted(site_frames.items())]),
+                            os.path.join(folder, f"label_frame_{plate}_{well_id}.csv"),
+                            canonicalise=False)
+                say(f"prefix_decode {plate} {well_id}: painting-frame labels moved onto the "
+                    f"sequencing frame on {len(site_frames)} sites "
+                    f"(cpg_align_source {chosen['cpg_align_source']})")
+            well_seconds[f"{plate}_{well_id}"] = round(time.perf_counter() - well_started, 1)
     summary = pd.DataFrame(site_rows)
     write_table(summary, os.path.join(folder, "site_summary.csv"), canonicalise=False)
     cells = pd.concat(all_cells, ignore_index=True) if all_cells else pd.DataFrame()

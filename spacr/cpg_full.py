@@ -27,7 +27,7 @@ from __future__ import annotations
 import contextvars
 import json
 import os
-from typing import Any, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -237,7 +237,7 @@ class Prepared:
         :raises ValueError: when a call names a cell the masks do not hold, or
             the masked fields have no stored position.
         """
-        from .ops_engine import _ph_read_masks, _replace_well_rows, _well_rows
+        from .ops_engine import _replace_well_rows, _well_rows
         from .ports import run_db_path
         from .tabular import read_table
 
@@ -250,8 +250,10 @@ class Prepared:
                              f"{self.plate} {well}; run ph_segment first")
         placed = placed.set_index("site")
         rows = []
-        for site in sorted(masks):
-            found = cell_boxes(_ph_read_masks(masks[site]))
+        height, width = self.tile_shape(well)
+        ordered = sorted(masks)
+        for site, found in zip(ordered, _field_boxes([masks[site] for site in ordered],
+                                                     height * width, self.settings)):
             place = placed.loc[site]
             top = float(place["centre_y"]) - float(place["field_height"]) / 2.0
             left = float(place["centre_x"]) - float(place["field_width"]) / 2.0
@@ -342,6 +344,47 @@ def cell_boxes(masks: Mapping[str, np.ndarray]) -> pd.DataFrame:
     for axis in ("y", "x"):
         cells[axis] = np.where(centre[axis].isna(), cells[axis], centre[axis])
     return cells.astype({"label": np.int64, "area": np.int64})
+
+
+def _mask_boxes(path: str) -> pd.DataFrame:
+    """:func:`cell_boxes` of one stored mask set.
+
+    :param path: the stored masks of a field.
+    """
+    from .ops_engine import _ph_read_masks
+
+    return cell_boxes(_ph_read_masks(path))
+
+
+#: The fewest fields a process of :func:`_field_boxes` is started for, and its RAM as a
+#: multiple of a field's two label images in 32 bits (item 1224).
+_BOX_FIELDS, _BOX_WORKER_RAM = 4, 4.5
+
+
+def _field_boxes(paths: Sequence[str], pixels: int, settings: Mapping[str, Any]
+                 ) -> Iterator[pd.DataFrame]:
+    """The :func:`cell_boxes` table of every field, in order, from ``n_workers`` processes (item 1224).
+
+    :param paths: the stored masks of each field.
+    :param pixels: the pixels of a field.
+    :param settings: read for ``n_workers`` and ``ram_guard``.
+    :returns: an iterator of one table per field.
+    """
+    from .ops_settings import ops_setting
+    from .resource_log import _guard_workers, _parallel_process_executor
+
+    workers = max(1, min(int(ops_setting(settings, "n_workers")), len(paths) // _BOX_FIELDS))
+    if workers > 1:
+        workers = max(1, int(_guard_workers("ops_prefix", workers, 8 * pixels, settings=settings,
+                                            multiplier=_BOX_WORKER_RAM)))
+    if workers == 1:
+        yield from map(_mask_boxes, paths)
+        return
+    import multiprocessing
+
+    with _parallel_process_executor(
+            workers, mp_context=multiprocessing.get_context("spawn")) as pool:
+        yield from pool.map(_mask_boxes, paths)
 
 
 def run_cpg_full(settings: Mapping[str, Any], phases: Sequence[str],

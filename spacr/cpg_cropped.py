@@ -530,14 +530,24 @@ def load_cpg_site(index: pd.DataFrame, plate: str, well: str, site: int, *,
         out["phenotype"] = np.stack(planes, axis=-1)
         grid = planes[0].shape
     if "sbs" in parts:
-        planes = [[read(name) for name in names] for names in sbs_names]
+        stack = None
+        shapes = set()
+        for cycle, names in enumerate(sbs_names):
+            for base, name in enumerate(names):
+                plane = read(name)
+                shapes.add(plane.shape)
+                if stack is None:
+                    stack = np.empty((len(sbs_names),) + plane.shape + (len(names),), plane.dtype)
+                elif plane.dtype != stack.dtype:
+                    stack = stack.astype(np.result_type(stack, plane))
+                if len(shapes) == 1:
+                    stack[cycle, ..., base] = plane
         dapi = read(str(sbs_dapi)) if sbs_dapi else None
-        shapes = {p.shape for names in planes for p in names} | (
-            {dapi.shape} if dapi is not None else set())
+        if dapi is not None:
+            shapes.add(dapi.shape)
         if len(shapes) > 1:
             raise ValueError(f"{plate} {well} site {site}: sequencing planes "
                              f"differ in shape {sorted(shapes)}")
-        cycles = [np.stack(names, axis=-1) for names in planes]
         sbs_shape = next(iter(shapes)) if shapes else grid
         if grid is not None and sbs_shape != grid:
             if resample == "none":
@@ -547,12 +557,13 @@ def load_cpg_site(index: pd.DataFrame, plate: str, well: str, site: int, *,
                     "cpg_sbs_resample to 'nearest' or 'linear' to resize it "
                     "(track P1 must run with 'none')")
             out["resample_factor"] = (grid[0] / sbs_shape[0], grid[1] / sbs_shape[1])
-            cycles = [np.stack([_resample(c[..., k], grid, resample)
-                                for k in range(c.shape[-1])], axis=-1)
-                      for c in cycles]
+            if stack is not None:
+                stack = np.stack([np.stack([_resample(c[..., k], grid, resample)
+                                            for k in range(c.shape[-1])], axis=-1)
+                                  for c in stack], axis=0)
             if dapi is not None:
                 dapi = _resample(dapi, grid, resample)
-        out["sbs"] = np.stack(cycles, axis=0) if cycles else None
+        out["sbs"] = stack
         out["dapi"] = dapi
     return out
 
