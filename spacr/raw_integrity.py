@@ -592,7 +592,8 @@ def scan_zero_tails(path: str) -> ZeroTailScan:
     a reader has the pixels (:func:`refuse_zero_tail`).
 
     :param path: the TIFF.
-    :returns: the scan; a file unchanged since its last scan is not read again.
+    :returns: the scan; a file unchanged since its last scan is not read again,
+        unless that scan raised a tifffile warning.
     :raises Exception: whatever ``tifffile`` raises on a damaged file (wrap in
         :func:`strict_tiff_read` to turn that into :class:`RawIntegrityError`).
     """
@@ -607,7 +608,7 @@ def scan_zero_tails(path: str) -> ZeroTailScan:
     before = (len(sink) if sink is not None else 0), _collector.unowned
     scan = _stream_zero_tails(path)
     if before != ((len(sink) if sink is not None else 0), _collector.unowned):
-        return scan                  # a read that warned is judged again every time
+        return scan
     with _scan_lock:
         if len(_SCAN_CACHE) >= _SCAN_CACHE_LIMIT:
             _SCAN_CACHE.clear()
@@ -647,7 +648,7 @@ class _Collector(logging.Handler):
         if sink is not None:
             sink.append(record.getMessage())
         else:
-            self.unowned += 1          # under the handler lock of logging
+            self.unowned += 1
 
 
 _collector = _Collector()

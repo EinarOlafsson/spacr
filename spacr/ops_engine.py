@@ -5789,7 +5789,9 @@ def _registration_report(tasks, results) -> Dict[str, Any]:
     path = None
     if table is not None and len(table):
         path = os.path.join(folder, "field_diagnostics.csv")
-        table.to_csv(path, index=False)
+        from .tabular import write_table
+
+        write_table(table, path, canonicalise=False)
     return {
         "precision": asked.get("precision"), "backend": asked.get("backend"),
         "subpixel": asked.get("subpixel", "off"),
