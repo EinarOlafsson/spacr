@@ -1,0 +1,32 @@
+================================================================================
+A CROPPED-SITE RUN GIVES A COMPLETE SPACR PROJECT (ITEM 1221)
+================================================================================
+Lifecycle: new
+Status:    built on branch ws-periscope-full.
+Requested: 2026-12-14. PERISCOPE is analysed with the spaCR command line
+           only, and its output works with every downstream module.
+
+WHAT WAS WRONG
+  - spacr/cpg_full.py forced ops_ph_image_format 'npz': no fov.ome.zarr.
+  - The spacer-prefix decode wrote its calls to CSV files only. The merge,
+    aggregate and ph_tables phases read ops_objects, ops_barcodes and ops_merge,
+    so they could not run on this layout.
+  - cpg_missing 'skip_site' left out sites with missing files only. PERISCOPE
+    also has nearly empty sites at the edge of each well.
+
+WHAT IT DOES NOW
+  - Images and masks are written to fov.ome.zarr, as on every other route.
+  - A cell is its own sequencing object: object_id = site * 1,000,000 + label.
+    prefix_decode stores ops_objects and ops_barcodes, merge stores one link per
+    cell. Decoy calls are not stored as calls.
+  - ops_design defaults to ops_library on this layout.
+  - 'skip_site' also leaves out sites with a file under 25 % of the median size
+    of its channel in the well, and sites without a 04Align record.
+  - spacr ops complete-run <settings.json> completes a finished run of an
+    earlier version without segmenting, measuring or decoding again.
+
+CHECKS
+  - tests/test_cpg_full_1058.py: one run to a complete project; a completed old
+    run equals a new run (masks, objects, calls, links).
+  - Site choice equal to the PERISCOPE inventory in 110 of 110 wells.
+  - Real fields, new route against the earlier output: see below.
