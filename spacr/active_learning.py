@@ -3557,7 +3557,8 @@ def retrain_round(db_path: str, annotation_column: str = "annotate", *,
                   diversity: Any = "well",
                   balance: str = "none",
                   synthetic_negatives: Optional[int] = None,
-                  rejections: Optional[Mapping[Any, Any]] = None
+                  rejections: Optional[Mapping[Any, Any]] = None,
+                  n_jobs: Optional[int] = None
                   ) -> RoundResult:
     """Fit a model on the current labels, re-score all crops, log the round.
 
@@ -3592,6 +3593,7 @@ def retrain_round(db_path: str, annotation_column: str = "annotate", *,
         grouped`` — it never claims a grouping it did not perform.
     :param holdout: fraction held out.
     :param seed: makes the split and the fit reproducible.
+    :param n_jobs: threads of the forest fits; ``None`` uses every core.
     :param min_labels: refuse to fit below this many labels.
     :param round_index: override the round number; defaults to
         :func:`next_round`.
@@ -3794,7 +3796,7 @@ def retrain_round(db_path: str, annotation_column: str = "annotate", *,
     notes.append(split_rule)
 
     model = _build_round_model(model_type, int(seed), len(class_values),
-                               n_samples=len(train_idx))
+                               n_samples=len(train_idx), n_jobs=n_jobs)
     with _few_threads(len(train_idx)):
         model.fit(x[train_idx], y[train_idx])
     test_probs = _predict_proba(model, x[test_idx], len(class_values))
@@ -4041,7 +4043,8 @@ def _few_threads(n_rows: int):
 
 
 def _build_round_model(model_type: str, seed: int, n_classes: int,
-                       n_samples: Optional[int] = None):
+                       n_samples: Optional[int] = None,
+                       n_jobs: Optional[int] = None):
     """The estimator a round fits. Small-data-first, no torch, no GPU.
 
     :param model_type: the estimator name.
@@ -4049,7 +4052,10 @@ def _build_round_model(model_type: str, seed: int, n_classes: int,
     :param n_classes: how many classes the fit sees.
     :param n_samples: the training rows; sizes the boosted trees' leaves
         (:func:`_leaf_size`).
+    :param n_jobs: threads of the forest fits; ``None`` or ``-1`` uses every core.
     """
+    from .resource_log import _user_workers
+    threads = _user_workers(n_jobs, lambda: os.cpu_count() or 1)
     name = str(model_type).lower().replace("-", "_")
     if name in ("logistic_regression", "logistic", "lr"):
         from sklearn.linear_model import LogisticRegression
@@ -4063,11 +4069,11 @@ def _build_round_model(model_type: str, seed: int, n_classes: int,
     if name in ("random_forest", "rf"):
         from sklearn.ensemble import RandomForestClassifier
         return RandomForestClassifier(n_estimators=300, random_state=seed,
-                                      n_jobs=-1, class_weight="balanced")
+                                      n_jobs=threads, class_weight="balanced")
     if name in ("extra_trees", "et"):
         from sklearn.ensemble import ExtraTreesClassifier
         return ExtraTreesClassifier(n_estimators=300, random_state=seed,
-                                    n_jobs=-1, class_weight="balanced")
+                                    n_jobs=threads, class_weight="balanced")
     if name in ("lightgbm", "lgbm"):
         from lightgbm import LGBMClassifier
         return LGBMClassifier(
@@ -4677,7 +4683,8 @@ def _classify_folds(y: np.ndarray, groups: Optional[Sequence[Any]], *,
 def _oof_probabilities(model_type: str, x: np.ndarray, y: np.ndarray,
                        n_classes: int,
                        folds: Sequence[Tuple[np.ndarray, np.ndarray]], *,
-                       seed: int = 0, shuffle: bool = False) -> np.ndarray:
+                       seed: int = 0, shuffle: bool = False,
+                       n_jobs: Optional[int] = None) -> np.ndarray:
     """Out-of-fold probabilities of one estimator.
 
     :param model_type: the estimator name for :func:`_build_round_model`.
@@ -4686,6 +4693,7 @@ def _oof_probabilities(model_type: str, x: np.ndarray, y: np.ndarray,
     :param n_classes: the number of classes.
     :param folds: ``(train, held_out)`` index pairs.
     :param seed: the fit seed, and the permutation seed when ``shuffle``.
+    :param n_jobs: threads of the forest fits.
     :param shuffle: permute the labels inside each training part (the
         shuffled-label control).
     :returns: ``(len(y), n_classes)`` probabilities.
@@ -4698,7 +4706,7 @@ def _oof_probabilities(model_type: str, x: np.ndarray, y: np.ndarray,
             if shuffle:
                 target = rng.permutation(target)
             model = _build_round_model(model_type, int(seed), n_classes,
-                                       n_samples=len(train))
+                                       n_samples=len(train), n_jobs=n_jobs)
             if len(set(target.tolist())) < 2:
                 oof[held, int(target[0])] = 1.0
                 continue
@@ -4796,7 +4804,8 @@ def _compare_classifiers(x: np.ndarray, y: np.ndarray,
                          seed: int = 0, folds: int = _CLASSIFY_FOLDS,
                          image_x: Optional[np.ndarray] = None,
                          image_skip: str = "",
-                         group_note: str = "") -> Dict[str, Any]:
+                         group_note: str = "",
+                         n_jobs: Optional[int] = None) -> Dict[str, Any]:
     """Score every candidate on the same grouped folds and pick the best.
 
     The rule is fixed before any score is seen: the highest macro-F1 of the
@@ -4817,6 +4826,7 @@ def _compare_classifiers(x: np.ndarray, y: np.ndarray,
     :param image_skip: why the ResNet50 candidate was not scored, shown in
         its row; empty leaves the row out.
     :param group_note: how the folds were grouped.
+    :param n_jobs: threads of the forest fits.
     :returns: ``rows`` (``classifier``, ``role``, ``f1_macro``,
         ``balanced_accuracy``, ``accuracy``, ``note``), ``winner``,
         ``metric``, ``tie_break``, ``folds``, ``grouped``, ``split`` and
@@ -4836,11 +4846,12 @@ def _compare_classifiers(x: np.ndarray, y: np.ndarray,
         try:
             if name == _RESNET_NAME:
                 oof = _oof_probabilities("logistic_regression", image_x, y,
-                                         n_classes, pairs, seed=seed)
+                                         n_classes, pairs, seed=seed,
+                                         n_jobs=n_jobs)
                 row["note"] = "ImageNet features, linear head"
             else:
                 oof = _oof_probabilities(name, x, y, n_classes, pairs,
-                                         seed=seed)
+                                         seed=seed, n_jobs=n_jobs)
         except (ImportError, ValueError) as exc:
             row["note"] = f"skipped: {exc}"
             rows.append(row)
@@ -4859,7 +4870,7 @@ def _compare_classifiers(x: np.ndarray, y: np.ndarray,
                  "note": "every held-out crop called the largest class",
                  **_oof_scores(y, majority)})
     shuffled = _oof_probabilities(_CLASSIFY_DEFAULT, x, y, n_classes, pairs,
-                                  seed=seed, shuffle=True)
+                                  seed=seed, shuffle=True, n_jobs=n_jobs)
     rows.append({"classifier": _CONTROL_SHUFFLED, "role": "control",
                  "note": "XGBoost on labels permuted inside each fold",
                  **_oof_scores(y, shuffled)})
@@ -5107,7 +5118,7 @@ def _run_classification(settings: Mapping[str, Any]) -> Dict[str, Any]:
             x_fit, inputs["y"], inputs["groups"], candidates=tabular,
             seed=seed, folds=folds, image_x=image_x,
             image_skip="" if use_image else why,
-            group_note=inputs["group_note"])
+            group_note=inputs["group_note"], n_jobs=settings.get("n_jobs"))
         classifier = comparison["winner"]
         s["auto_candidates"] = list(comparison["candidates"])
         if classifier == _RESNET_NAME:
@@ -5117,7 +5128,8 @@ def _run_classification(settings: Mapping[str, Any]) -> Dict[str, Any]:
     model_name = ("logistic_regression" if classifier == _RESNET_NAME
                   else classifier)
     model = _build_round_model(model_name, seed, len(classes),
-                               n_samples=len(inputs["y"]))
+                               n_samples=len(inputs["y"]),
+                               n_jobs=settings.get("n_jobs"))
     with _few_threads(len(inputs["y"])):
         model.fit(x_fit, inputs["y"])
     probs = _predict_proba(model, x_all, len(classes))

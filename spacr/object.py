@@ -2413,9 +2413,8 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                                 else:
                                     radius = 100
 
-                                n_jobs = os.cpu_count()-2
-                                if n_jobs < 1:
-                                    n_jobs = 1
+                                from .resource_log import _user_workers
+                                n_jobs = _user_workers(settings.get('n_jobs'), lambda: (os.cpu_count() or 1) - 2)
 
                                 mask_stack = _btrack_track_cells(src=src,
                                                                  name=name,
@@ -2816,10 +2815,9 @@ def generate_cellpose_masks(src, settings, object_type):
                         else:
                             radius = 100
 
-                        n_jobs = os.cpu_count()-2
-                        if n_jobs < 1:
-                            n_jobs = 1
-                            
+                        from .resource_log import _user_workers
+                        n_jobs = _user_workers(settings.get('n_jobs'), lambda: (os.cpu_count() or 1) - 2)
+
                         mask_stack = _btrack_track_cells(src=src,
                                                          name=name,
                                                          batch_filenames=batch_filenames,

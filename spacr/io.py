@@ -8570,10 +8570,13 @@ def generate_dataset(settings=None):
     temp_dir = os.path.join(dst, "temp_tars")
     os.makedirs(temp_dir, exist_ok=True)
 
-    num_procs = max(1, min(max(2, cpu_count() - 2), total_images))
-    from .resource_log import _array_file_nbytes, _guard_workers
+    from .resource_log import (_array_file_nbytes, _guard_workers,
+                               _say_workers, _user_workers)
+    asked = _user_workers(settings.get('n_jobs'), lambda: max(2, cpu_count() - 2))
+    num_procs = max(1, min(asked, total_images))
     num_procs = _guard_workers('dataset', num_procs, _array_file_nbytes(
         selected_paths[0]) if selected_paths else 0, settings=settings)
+    _say_workers('tar dataset', asked, num_procs)
     chunk_size = total_images // num_procs
     remainder = total_images % num_procs
 

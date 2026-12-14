@@ -1,0 +1,33 @@
+================================================================================
+WHERE SPACR RUNS IN PARALLEL, THE USER SETS THE NUMBER (ITEM 1225)
+================================================================================
+Lifecycle: new
+Status:    built on branch ws-user-workers.
+Requested: 2026-12-14. Maintainer rule: every parallel place (processes,
+           threads, cores) takes its size from a setting the user can see.
+           For release 1.6.0.1.
+
+WHAT IT DOES NOW
+  - A pool takes its size from the setting its module already has: n_jobs in
+    most modules, n_workers in OPS. The RAM guard may lower the number, never
+    raise it. The run says once how many workers it uses and, when fewer than
+    asked, why.
+  - Places that chose their own number before:
+      generate_dataset tar pool      cpu_count - 2   -> n_jobs
+      btrack tracking (2 places)     cpu_count - 2   -> n_jobs
+      active learning forests        n_jobs = -1     -> n_jobs (round and classify)
+      augment_images                 cpu_count       -> n_jobs argument
+      cropped-site merge (2 places)  cap of 4        -> n_workers
+      OPS profile outlier filter     2               -> n_workers
+  - The help text of n_workers said the default is the core count. It is 26.
+  - Left as they were: one helper thread that reads ahead or writes, GUI
+    helpers, n_jobs=1 chosen for the same result every time, and settings
+    whose documented default is automatic (None or 0).
+
+CHECKS
+  - tests/test_user_sets_worker_counts_1225.py: the setting reaches each
+    place above.
+  - tests/test_no_hidden_worker_counts_1225.py: fails when new code sizes a
+    pool by a bare cpu_count() or n_jobs=-1; each allowed exception has a
+    reason.
+  - Results do not change: only the number of workers differs.

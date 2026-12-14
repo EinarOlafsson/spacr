@@ -1615,9 +1615,11 @@ def _btrack_track_cells(src, name, batch_filenames, object_type, plot, save, mas
     TRACKING_UPDATES = ["motion", "visual"]
 
     logger.debug("Converting segmentation to btrack objects...")
-    from .resource_log import _guard_workers
+    from .resource_log import _guard_workers, _say_workers
+    asked_jobs = n_jobs
     n_jobs = _guard_workers('mask', n_jobs, int(np.asarray(masks_3D[0]).nbytes)
                             if len(masks_3D) else 0)
+    _say_workers('tracking', asked_jobs, n_jobs, 'free RAM')
     objects = btrack.utils.segmentation_to_objects(
         masks_3D,
         properties=tuple(FEATURES),

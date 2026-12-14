@@ -2277,8 +2277,10 @@ def _profile_well(path: str, plate: str, well: str, features: Sequence[str], rec
     if recipe["lof"]:
         from sklearn.neighbors import LocalOutlierFactor
 
+        from .resource_log import _user_workers
+
         intensity = [c for c in features if any(c.endswith(f"_{ch}_mean_intensity") for ch in PROFILE_CHANNELS)]
-        inlier = LocalOutlierFactor(contamination=0.01, n_jobs=2).fit_predict(x[[c for c in intensity if c in x]])
+        inlier = LocalOutlierFactor(contamination=0.01, n_jobs=_user_workers((settings or {}).get('n_workers'), 2)).fit_predict(x[[c for c in intensity if c in x]])
         meta, x = meta[inlier == 1], x[inlier == 1]
     meta, x = meta.reset_index(drop=True), x.reset_index(drop=True)
     if columns is not None:

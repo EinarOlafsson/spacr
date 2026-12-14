@@ -2419,6 +2419,46 @@ def _guard_workers(module: str, n_jobs: Any, unit_bytes: int, *,
     return _clamp_to_plan(n_jobs, plan)
 
 
+_WORKERS_SAID: set = set()
+
+
+def _user_workers(setting: Any, automatic: Any) -> int:
+    """The worker count a setting asks for.
+
+    :param setting: the user's value (``n_jobs``, ``n_workers``,
+        ``max_workers``); ``None``, ``0`` and ``-1`` mean automatic.
+    :param automatic: the count to use then, a number or a function that
+        returns one.
+    :returns: at least 1.
+    """
+    try:
+        asked = int(setting) if setting is not None else 0
+    except (TypeError, ValueError):
+        asked = 0
+    if asked >= 1:
+        return asked
+    value = automatic() if callable(automatic) else automatic
+    return max(1, int(value))
+
+
+def _say_workers(label: str, asked: Any, used: Any, why: str = "") -> None:
+    """Say once per run how many workers a stage uses and, if fewer, why.
+
+    :param label: the stage, e.g. ``'tar dataset'``.
+    :param asked: the count the setting asked for.
+    :param used: the count the pool is started with.
+    :param why: the reason when ``used`` is lower than ``asked``.
+    """
+    key = (label, asked, used, why)
+    if key in _WORKERS_SAID:
+        return
+    _WORKERS_SAID.add(key)
+    line = f"{label}: using {used} workers"
+    if int(used) < int(asked):
+        line += f" ({asked} asked for; {why or 'fewer tasks or less free RAM'})"
+    print(line)
+
+
 def _table_nbytes(table: Any) -> int:
     """In-memory size of an array or table a worker receives a copy of.
 

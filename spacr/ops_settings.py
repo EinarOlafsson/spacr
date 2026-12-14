@@ -2168,7 +2168,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "n_workers":
         "(int) - How many parallel workers to use. More is faster until the "
         "disk becomes the limit; each worker holds its own tiles, so this "
-        "multiplies memory. Default is the machine's core count.",
+        "multiplies memory. Default is 26.",
     "ops_base_channels":
         "(str) - Which channels carry the four bases, in the order G, T, A, "
         "C, separated by commas. These names are matched against the channel "

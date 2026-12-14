@@ -947,6 +947,7 @@ def run_cpg_phases(settings: Mapping[str, Any], phases: Sequence[str] = CPG_PHAS
     from concurrent.futures import ThreadPoolExecutor
 
     from . import __version__
+    from .resource_log import _say_workers
     from .tabular import write_table
 
     say = report or (lambda text: None)
@@ -992,7 +993,8 @@ def run_cpg_phases(settings: Mapping[str, Any], phases: Sequence[str] = CPG_PHAS
             "spacr_version": __version__})
         say(f"cpg_index: {result['files']} files, {result['sites']} sites")
     if "cpg_merged" in phases and plate_layout:
-        workers = max(1, min(int(settings.get("n_workers") or 1), 4))
+        workers = max(1, int(settings.get("n_workers") or 1))
+        _say_workers("cpg_merged", workers, workers)
         result["merged"] = _write_sites_to_store(destination, index, pinned, workers,
                                                  __version__)
         say(f"cpg_merged: {result['merged']['written']} sites written to the plate store")
@@ -1012,7 +1014,9 @@ def run_cpg_phases(settings: Mapping[str, Any], phases: Sequence[str] = CPG_PHAS
             "layout": "ops_merged_v1", "source": "cpg_cropped",
             "channels": pinned["cpg_phenotype_channels"], "masks": [],
             "dtype": "as stored", "axes": "CYX"})
-        workers = max(1, min(int(settings.get("n_workers") or 1), 4, len(tasks) or 1))
+        asked = max(1, int(settings.get("n_workers") or 1))
+        workers = max(1, min(asked, len(tasks) or 1))
+        _say_workers("cpg_merged", asked, workers, "fewer sites to write")
         if workers == 1:
             written = [_merge_site(task) for task in tasks]
         else:

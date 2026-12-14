@@ -5024,7 +5024,7 @@ def augment_single_image(args):
     img_flip_ver = cv2.flip(img, 0)
     write_image_rgb(os.path.join(dst, f"{filename}_flip_ver.png"), img_flip_ver)
 
-def augment_images(file_paths, dst):
+def augment_images(file_paths, dst, n_jobs=None):
     """Run :func:`augment_single_image` in parallel over ``file_paths``.
 
     Spawn workers so they inherit no locks held by other threads in this
@@ -5033,6 +5033,7 @@ def augment_images(file_paths, dst):
 
     :param file_paths: iterable of source image paths.
     :param dst: destination folder (created if missing).
+    :param n_jobs: worker processes; ``None`` uses the core count.
     :returns: None.
     """
     if not os.path.exists(dst):
@@ -5041,10 +5042,13 @@ def augment_images(file_paths, dst):
     args_list = [(img_path, dst) for img_path in file_paths]
     if not args_list:
         return
-    from .resource_log import _array_file_nbytes, _guard_workers
-    workers = _guard_workers('augment', cpu_count(),
+    from .resource_log import (_array_file_nbytes, _guard_workers,
+                               _say_workers, _user_workers)
+    asked = _user_workers(n_jobs, cpu_count)
+    workers = _guard_workers('augment', asked,
                              _array_file_nbytes(args_list[0][0]))
     workers = max(1, min(int(workers), len(args_list)))
+    _say_workers('augment', asked, workers)
 
     pool = Pool(workers, context=_augment_pool_context())
     try:
@@ -5510,7 +5514,7 @@ def build_loss(loss_type: str = "ce",
     return loss_fn
 
 def augment_classes(dst, nc, pc, generate=True, move=True,
-                    group_by='well', test_size=0.1):
+                    group_by='well', test_size=0.1, n_jobs=None):
     """Augment negative and positive class images and split them into train/test folders.
 
     :param dst: destination root; augmented images land under ``aug_nc``/``aug_pc`` and
@@ -5522,6 +5526,7 @@ def augment_classes(dst, nc, pc, generate=True, move=True,
     :param group_by: source identity held intact across train/test. Default
         ``'well'``; ``'cell'`` permits sibling objects on both sides.
     :param test_size: requested test fraction; whole groups make it approximate.
+    :param n_jobs: augmentation worker processes; ``None`` uses the core count.
     :returns: None.
     """
     aug_nc = os.path.join(dst,'aug_nc')
@@ -5530,11 +5535,11 @@ def augment_classes(dst, nc, pc, generate=True, move=True,
     if generate == True:
         os.makedirs(aug_nc, exist_ok=True)
         if __name__ == '__main__':
-            augment_images(file_paths=nc, dst=aug_nc)
+            augment_images(file_paths=nc, dst=aug_nc, n_jobs=n_jobs)
 
         os.makedirs(aug_pc, exist_ok=True)
         if __name__ == '__main__':
-            augment_images(file_paths=pc, dst=aug_pc)
+            augment_images(file_paths=pc, dst=aug_pc, n_jobs=n_jobs)
 
     if move == True:
         aug = os.path.join(dst,'aug')
