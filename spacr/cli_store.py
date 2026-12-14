@@ -585,11 +585,8 @@ def build_ops_parser() -> argparse.ArgumentParser:
 def _complete_run(args) -> dict:
     """Run ``spacr ops complete-run`` (item 1221): its masks, links and deleted files."""
     from .cpg_full import complete_cpg_run
-    from .ops_settings import ops_defaults
 
-    with open(args.settings, encoding="utf-8") as handle:
-        settings = json.load(handle)
-    result = complete_cpg_run(ops_defaults(settings), delete_old=args.delete_old_masks)
+    result = complete_cpg_run(args.settings, delete_old=args.delete_old_masks)
     return {"masks": result["masks"]["fields"], "deleted": result["deleted"],
             "links": {well: r["merge"]["links"] for well, r in result["run"]["wells"].items()}}
 

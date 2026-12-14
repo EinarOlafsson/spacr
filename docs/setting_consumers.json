@@ -17612,7 +17612,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "dst_root",
-    "line": 353,
+    "line": 360,
     "module": "spacr.cpg_full",
     "nested": false,
     "qualname": "run_cpg_full"
@@ -17621,7 +17621,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "dst_root",
-    "line": 367,
+    "line": 374,
     "module": "spacr.cpg_full",
     "nested": false,
     "qualname": "run_cpg_full"
@@ -17630,19 +17630,10 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "dst_root",
-    "line": 368,
+    "line": 375,
     "module": "spacr.cpg_full",
     "nested": false,
     "qualname": "run_cpg_full"
-   },
-   {
-    "form": "get",
-    "function_depth": 1,
-    "key": "dst_root",
-    "line": 404,
-    "module": "spacr.cpg_full",
-    "nested": false,
-    "qualname": "complete_cpg_run"
    },
    {
     "form": "get",
@@ -46466,7 +46457,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_design",
-    "line": 362,
+    "line": 369,
     "module": "spacr.cpg_full",
     "nested": false,
     "qualname": "run_cpg_full"
@@ -49686,7 +49677,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_library",
-    "line": 362,
+    "line": 369,
     "module": "spacr.cpg_full",
     "nested": false,
     "qualname": "run_cpg_full"

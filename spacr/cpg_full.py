@@ -25,6 +25,7 @@ painting frame.
 from __future__ import annotations
 
 import contextvars
+import json
 import os
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
@@ -233,14 +234,21 @@ class Prepared:
         :param destination: ``dst_root``.
         :param masks: site to the stored masks of the field.
         :returns: ``{"objects", "calls"}``, the rows written.
-        :raises ValueError: when a call names a cell the masks do not hold.
+        :raises ValueError: when a call names a cell the masks do not hold, or
+            the masked fields have no stored position.
         """
         from .ops_engine import _ph_read_masks, _replace_well_rows, _well_rows
         from .ports import run_db_path
         from .tabular import read_table
 
         db = run_db_path(destination)
-        placed = _well_rows(db, "ops_phenotype", self.plate, well).set_index("site")
+        placed = _well_rows(db, "ops_phenotype", self.plate, well)
+        if not masks:
+            return {"objects": 0, "calls": 0}
+        if placed is None or placed.empty:
+            raise ValueError(f"the store of {destination} holds no field positions of "
+                             f"{self.plate} {well}; run ph_segment first")
+        placed = placed.set_index("site")
         rows = []
         for site in sorted(masks):
             found = cell_boxes(_ph_read_masks(masks[site]))
@@ -322,14 +330,14 @@ def cell_boxes(masks: Mapping[str, np.ndarray]) -> pd.DataFrame:
         right``, the last two exclusive. A cell without nucleus pixels gets
         its own centroid.
     """
-    from skimage.measure import regionprops_table
+    from .measure import _safe_morphology_table
 
     names = {"label": "label", "area": "area", "bbox-0": "top", "bbox-1": "left",
              "bbox-2": "bottom", "bbox-3": "right", "centroid-0": "y", "centroid-1": "x"}
-    cells = pd.DataFrame(regionprops_table(
-        np.asarray(masks["cells"]), properties=("label", "area", "bbox", "centroid"))).rename(columns=names)
-    nuclei = pd.DataFrame(regionprops_table(
-        np.asarray(masks["nuclei"]), properties=("label", "centroid"))).rename(columns=names)
+    cells = _safe_morphology_table(np.asarray(masks["cells"]),
+                                   ("label", "area", "bbox", "centroid")).rename(columns=names)
+    nuclei = _safe_morphology_table(np.asarray(masks["nuclei"]),
+                                    ("label", "centroid")).rename(columns=names)
     centre = nuclei.set_index("label").reindex(cells["label"])
     for axis in ("y", "x"):
         cells[axis] = np.where(centre[axis].isna(), cells[axis], centre[axis])
@@ -381,7 +389,7 @@ COMPLETE_PHASES = ("ph_masks", "ph_ownership", "merge", "aggregate", "ph_tables"
                    "ph_crops", "report")
 
 
-def complete_cpg_run(settings: Mapping[str, Any], *, delete_old: bool = False,
+def complete_cpg_run(settings_file: str, *, delete_old: bool = False,
                      report=None) -> Dict[str, Any]:
     """Turn a finished cropped-site run of an earlier version into a complete project (item 1221).
 
@@ -391,7 +399,8 @@ def complete_cpg_run(settings: Mapping[str, Any], *, delete_old: bool = False,
     ``.npz`` masks are then copied into it, each array read back and compared
     (:func:`spacr.ops_field_store.migrate_masks_to_field`).
 
-    :param settings: the settings of the run.
+    :param settings_file: the settings file of the run; ``dst_root`` in it is
+        the run folder.
     :param delete_old: delete each ``.npz`` mask file after its copy was found equal.
     :param report: progress callback.
     :returns: ``{"run", "masks", "deleted"}``.
@@ -399,13 +408,15 @@ def complete_cpg_run(settings: Mapping[str, Any], *, delete_old: bool = False,
     """
     from .ops_engine import _ph_mask_paths
     from .ops_field_store import migrate_masks_to_field
+    from .ops_settings import ops_defaults
 
-    settings = {**settings, "ops_ph_image_format": "ome-zarr"}
-    destination = str(settings.get("dst_root") or "")
-    prepared = Prepared(settings)
-    done = run_cpg_full(settings, COMPLETE_PHASES, report=report)
+    with open(settings_file, encoding="utf-8") as handle:
+        run = {**ops_defaults(json.load(handle)), "ops_ph_image_format": "ome-zarr"}
+    destination = str(run.get("dst_root") or "")
+    prepared = Prepared(run)
+    done = run_cpg_full(run, COMPLETE_PHASES, report=report)
     old = {well: {site: path for site, path in _ph_mask_paths(
-        destination, prepared.plate, well, settings).items() if path.endswith(".npz")}
+        destination, prepared.plate, well, run).items() if path.endswith(".npz")}
         for well in prepared.wells}
     masks = migrate_masks_to_field(destination, prepared.plate, prepared.wells)
     without = {w: m["no_image"] for w, m in masks["wells"].items() if m["no_image"]}
