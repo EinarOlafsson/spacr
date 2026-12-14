@@ -355,7 +355,10 @@ default after a higher-numbered item takes the next free number:
   ``ops_phenotype_cells`` and in the ``cell`` table of the store, or in
   ``ops_maskpass`` with ``ops_flatfield`` ``'analytic'``. Files stamped
   before 1179 keep 0, every block as fitted. Maps read from a folder are not
-  changed.
+  changed. A block with fewer objects in reach than the fit has coefficients
+  (6) counts as unsupported, also where it holds none at all; a run that
+  builds its own maps is refused only when the centre of the field lacks
+  support or no block has enough.
 
 - 1177 (item 1216): a run without ``ops_flatfield_maps`` builds its own
   flat-field maps (``ops_flatfield_build`` ``'auto'``) from every

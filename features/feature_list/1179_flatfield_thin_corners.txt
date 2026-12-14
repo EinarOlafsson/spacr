@@ -95,3 +95,17 @@ NOT DONE
     stops on a fully empty corner instead of using the replaced values.
   - Within the sparse limit the nearest value is used, so a steep fall-off
     inside a wide empty corner is flattened.
+
+--------------------------------------------------------------------------------
+EMPTY CORNERS (2026-12-14)
+--------------------------------------------------------------------------------
+  - A run that builds its own maps was refused when fewer than 6 objects
+    reached any block of the field, also a block the rule replaces. The dark
+    corner of the camera holds no object, so whole plates were refused.
+  - At the rim of an empty region block_support gave a very large number where
+    almost no object is in reach. In synthetic maps 2 to 19 such blocks were
+    kept with values about 80 % off. With fewer objects in reach than the fit
+    has coefficients the support is now 0 and the block is replaced.
+  - A map is refused when fewer than 6 objects reach a block of the central
+    square (it sets the scale), or, where the rule replaces nothing, any block.
+    The record of the map has centre_support beside least_support.

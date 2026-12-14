@@ -201,6 +201,33 @@ def test_a_map_without_one_supported_block_is_left_as_fitted_with_the_reason(mon
     assert record["reason"] == "left as fitted: no block rests on enough objects"
 
 
+def _without(table, cy, cx, radius):
+    """The table without the objects within ``radius`` blocks of a block."""
+    far = np.hypot(table["nucleus_cy"] / BLOCK - cy, table["nucleus_cx"] / BLOCK - cx) > radius
+    return table[far].reset_index(drop=True)
+
+
+@pytest.mark.parametrize("per_block", [30, 290])
+@pytest.mark.parametrize("radius", [9, 14, 20])
+def test_an_empty_corner_takes_supported_values_up_to_its_rim(per_block, radius):
+    table = _without(objects(per_block=per_block, kind="even"), 0, 0, radius)
+    flat, info = F.build_nuclear_flat(table, **OPTIONS)
+    _median, count = F.nuclear_median_grid(*(table[c].to_numpy() for c in (
+        "nucleus_cy", "nucleus_cx", "nucleus_dapi_mean_intensity")), block=BLOCK, size=CELLS)
+    mask, reach = replaced_mask(info), F._objects_in_reach(count, 2.0)
+    assert mask[0, 0] and mask[reach < 3].all() and not mask[:, 35:].any()
+    assert info["centre_support"] > 6
+    assert np.abs(flat / truth_map() - 1)[~mask].max() < 0.25
+    assert flat[mask].min() >= flat[~mask].min() and flat[mask].max() <= flat[~mask].max()
+
+
+def test_an_empty_centre_and_a_sparse_map_still_lack_support():
+    _flat, info = F.build_nuclear_flat(_without(objects(kind="even"), 30, 30, 14), **OPTIONS)
+    assert info["replaced_blocks"]["count"] and info["centre_support"] < 6
+    _flat, info = F.build_nuclear_flat(objects(per_block=0.05, kind="even"), **OPTIONS)
+    assert info["replaced_blocks"]["rule"] == "off" and info["least_support"] < 6
+
+
 def test_the_limit_is_written_in_one_place():
     from spacr.illumination import illumination_settings
     from spacr.ops_settings import OPS_DEFAULTS, OPS_TOOLTIPS

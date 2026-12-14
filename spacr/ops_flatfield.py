@@ -963,7 +963,7 @@ def _evaluation_grid(rows: int, cols: int, map_grid: str, field_px, block: int,
 def block_support(count: np.ndarray, *, fit: str = "local_quadratic_log", sigma_px: float = 32.0,
                   block: int = FLAT_BLOCK, map_grid: str = "block_centre",
                   field_px: Optional[Union[int, Tuple[int, int]]] = None,
-                  centre_offset: float = 8.0) -> np.ndarray:
+                  centre_offset: float = 8.0, min_reach: Optional[float] = None) -> np.ndarray:
     """The effective number of objects each block value of an object map rests on (item 1179).
 
     :param count: objects per map cell (:func:`nuclear_median_grid`).
@@ -973,7 +973,11 @@ def block_support(count: np.ndarray, *, fit: str = "local_quadratic_log", sigma_
     :param map_grid: see :func:`fit_nuclear_flat`.
     :param field_px: see :func:`fit_nuclear_flat`.
     :param centre_offset: see :func:`fit_nuclear_flat`.
-    :returns: an array of the map's shape; 0 where no object is in reach.
+    :param min_reach: the objects that must be in reach of a block
+        (:func:`_objects_in_reach`); None takes the number of coefficients of
+        the fit. With fewer no fit is determined, and the formula below would
+        give a large number.
+    :returns: an array of the map's shape; 0 where too few objects are in reach.
 
     A fitted value is a weighted sum of the block medians around it,
     ``sum(l_i * m_i)`` with ``sum(l_i) = 1``. This is
@@ -1016,7 +1020,8 @@ def block_support(count: np.ndarray, *, fit: str = "local_quadratic_log", sigma_
     steady = (1e-9 * near + 1e-12)[..., None, None] * np.eye(len(terms))
     weights = np.linalg.solve(once + steady, at[..., None])[..., 0]
     variance = np.einsum("...i,...ij,...j", weights, twice, weights)
-    return np.where(near > 1e-9, 1.0 / np.maximum(variance, 1e-300), 0.0)
+    enough = len(terms) if min_reach is None else max(float(min_reach), 1e-9)
+    return np.where(near >= enough, 1.0 / np.maximum(variance, 1e-300), 0.0)
 
 
 def replace_thin_blocks(flat: np.ndarray, count: np.ndarray, min_objects: float = FLAT_MIN_OBJECTS,
@@ -1054,7 +1059,8 @@ def replace_thin_blocks(flat: np.ndarray, count: np.ndarray, min_objects: float 
     needed = np.zeros(count.shape)
     if min_objects:
         needed = np.minimum(float(min_objects),
-                            FLAT_EVEN_SHARE * median * block_support(np.ones(count.shape), **options))
+                            FLAT_EVEN_SHARE * median * block_support(np.ones(count.shape), min_reach=0,
+                                                                     **options))
     thin = support < needed
     reason = None
     if min_objects and not median:
@@ -1315,18 +1321,42 @@ def _field_keys(frame) -> np.ndarray:
     return (frame["well"].astype(str) + ":" + frame["site"].astype(str)).to_numpy()
 
 
-def _least_support(count: np.ndarray, sigma: float) -> float:
-    """The smallest number of objects the local fit of any map cell rests on.
+def _objects_in_reach(count: np.ndarray, sigma: float) -> np.ndarray:
+    """The number of objects the local fit of every map cell rests on.
 
     :param count: objects per map cell.
     :param sigma: the Gaussian sigma of the fit, in map cells.
-    :returns: the minimum over the map of the Gaussian-weighted object count
-        (weight 1 at the cell itself); a quadratic fit has 6 coefficients.
+    :returns: the Gaussian-weighted object count of every cell (weight 1 at
+        the cell itself); a quadratic fit has 6 coefficients.
     """
     from scipy import ndimage
 
     weighted = ndimage.gaussian_filter(np.asarray(count, np.float64), sigma, mode="constant")
-    return float(weighted.min() * 2.0 * np.pi * sigma ** 2)
+    return weighted * 2.0 * np.pi * sigma ** 2
+
+
+def _least_support(count: np.ndarray, sigma: float) -> float:
+    """The smallest value of :func:`_objects_in_reach` over the map.
+
+    :param count: objects per map cell.
+    :param sigma: the Gaussian sigma of the fit, in map cells.
+    :returns: the minimum over the map.
+    """
+    return float(_objects_in_reach(count, sigma).min())
+
+
+def _centre_support(count: np.ndarray, sigma: float, centre_cells: int) -> float:
+    """The smallest value of :func:`_objects_in_reach` over the central square.
+
+    :param count: objects per map cell.
+    :param sigma: the Gaussian sigma of the fit, in map cells.
+    :param centre_cells: the side of the square whose fitted mean the whole
+        map is divided by (:func:`normalise_flat`).
+    :returns: the minimum over the square.
+    """
+    rows, cols, half = count.shape[0] // 2, count.shape[1] // 2, int(centre_cells) // 2
+    return float(_objects_in_reach(count, sigma)[max(0, rows - half):rows + half,
+                                                 max(0, cols - half):cols + half].min())
 
 
 def support_for_interval(nuclei, *, column: str, offset: float, half_width_pct: float = 5.0,
@@ -1441,7 +1471,8 @@ def build_nuclear_flat(nuclei, *, column: str, offset: float,
         before item 1179.
     :returns: ``(flat, info)``: the float32 map and its record (offset,
         floor, held-out fields, training and held-out nuclei, nuclei per
-        cell, the fewest objects any local fit rests on (``least_support``),
+        cell, the fewest objects any local fit rests on (``least_support``)
+        and any fit of the central square rests on (``centre_support``),
         the blocks replaced for too little support (``replaced_blocks``),
         centre value, corner mean, percent of cells at the floor,
         fit, sigma, grid, lookup and package versions).
@@ -1493,6 +1524,7 @@ def build_nuclear_flat(nuclei, *, column: str, offset: float,
         "nuclei_per_cell": {"min": float(count.min()), "median": float(np.median(count)),
                             "corner_mean": float(count[:corner, :corner].mean())},
         "least_support": _least_support(count, float(sigma_px) / block),
+        "centre_support": _centre_support(count, float(sigma_px) / block, corner),
         "replaced_blocks": replaced,
         "centre_value": fitted["centre"], "filled_cells": fitted["filled_cells"],
         "corner_mean": corners, "flat_min": float(flat.min()), "flat_max": float(flat.max()),

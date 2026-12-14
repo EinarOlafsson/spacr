@@ -10953,11 +10953,13 @@ def _ph_flatfield_objects(plate: str, wells: Sequence[str], phenotype_index,
     (:func:`_ph_object_holdout`). Each channel is read through the transform of its file
     (:func:`_ph_object_means`). ``built_from`` in ``flat_info.json`` and in each map record
     gives the recipe, the commit, the wells, the masks and the object table (rows, md5, offset
-    and fit). A map with a cell that too few objects reach (:data:`_PH_OWN_MAP_SUPPORT`) is
-    refused: its gain there is not measured. A block that passes but rests on
-    fewer effective objects than ``ops_flatfield_min_objects`` takes the value
-    of the nearest well-supported block
-    (:func:`spacr.ops_flatfield.replace_thin_blocks`, item 1179).
+    and fit). A block that rests on fewer effective objects than
+    ``ops_flatfield_min_objects``, or on none, takes the value of the nearest
+    well-supported block and is recorded
+    (:func:`spacr.ops_flatfield.replace_thin_blocks`, item 1179). A map is
+    refused when too few objects (:data:`_PH_OWN_MAP_SUPPORT`) reach the
+    centre that sets its scale, or, where that rule replaces nothing
+    because it is off or no block is supported, any of its cells.
 
     :param plate: the plate name.
     :param wells: the wells run.
@@ -11070,14 +11072,15 @@ def _ph_flatfield_objects(plate: str, wells: Sequence[str], phenotype_index,
         flat, info = build_nuclear_flat(table, column=column, offset=offset, holdout=held,
                                         cy=cy, cx=cx, **fit_kwargs)
         needed = _PH_OWN_MAP_SUPPORT.get(fit_kwargs["fit"], 0) if own else 0
-        if info["least_support"] < needed:
+        support = info["least_support" if info["replaced_blocks"]["rule"] == "off" else "centre_support"]
+        if support < needed:
             raise ValueError(tr(
                 "the {plate} {channel} flat-field map cannot be built from {objects} objects in "
                 "{fields} fields: a part of the field has {support:.1f} objects within reach of "
                 "the fit, which needs {needed}. Run more fields, set ops_flatfield_maps to maps "
                 "of the plate, or turn the correction off with ops_flatfield 'none' and "
                 "ops_ph_segment_flatfield False", plate=plate, channel=channel,
-                objects=len(table), fields=len(chosen), support=info["least_support"],
+                objects=len(table), fields=len(chosen), support=support,
                 needed=needed))
         peak = flat_peak(flat)
         info.update(estimator=fits[channel], offset_source=source)

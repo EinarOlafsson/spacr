@@ -566,6 +566,41 @@ def test_too_few_objects_are_refused(small, tmp_path):
     assert not (tmp_path / "run" / "A1" / "phenotype_masks").exists()
 
 
+@pytest.mark.parametrize("empty", ["corner", "centre"])
+def test_an_empty_corner_builds_and_an_empty_centre_is_refused(small, tmp_path, monkeypatch, empty):
+    """Item 1179: the dark corner of a camera holds no object; its blocks take the nearest supported value."""
+    measured = ops_engine._ph_object_means
+    middle = 0 if empty == "corner" else SIZE / 2
+
+    def spread(task):
+        """The field's objects at 4,000 even positions, none within 100 px of the empty place."""
+        result = measured(task)
+        rng = np.random.default_rng(task["site"])
+        for channel, (_compartment, centroid) in TABLE.items():
+            y, x = rng.uniform(0, SIZE - 1, (2, 4000))
+            far = np.hypot(y - middle, x - middle) > 100
+            table = result["tables"][channel]
+            table = table.iloc[rng.integers(0, len(table), int(far.sum()))].reset_index(drop=True)
+            result["tables"][channel] = table.assign(**{f"{centroid}_cy": y[far], f"{centroid}_cx": x[far]})
+        return result
+
+    monkeypatch.setattr(ops_engine, "_ph_object_means", spread)
+    run = tmp_path / "run"
+    settings = {"ops_flatfield_fields_per_well": 4, "ops_flatfield_sigma_px": 16.0,
+                "ops_flatfield_centre_cells": 4}
+    if empty == "centre":
+        with pytest.raises(ValueError, match="cannot be built from .* 0.0 objects within reach"):
+            _run(run, small, ["A1"], phases=("ph_segment",), **settings)
+        return
+    _run(run, small, ["A1"], phases=("ph_segment",), **settings)
+    maps, info = _maps(run / "flatfield")
+    for channel in CHANNELS:
+        method = info["method"][channel]
+        record = json.loads((run / "flatfield" / f"flat_{PLATE}_{channel}.json").read_text())
+        assert record["least_support"] < 0.01 and record["centre_support"] > 6
+        assert [0, 0] in method["replaced_blocks"]["cells"] and np.isfinite(maps[channel]).all()
+
+
 def _copied(source, folder):
     """A copy of tiles or of a run folder that a test may change."""
     import shutil
