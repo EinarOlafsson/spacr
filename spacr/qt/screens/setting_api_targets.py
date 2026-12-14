@@ -734,7 +734,7 @@ SETTING_API_TARGETS = {
     'object_qc_measures': ('spacr.submodules', '', False),
     'object_type': ('spacr.crops', 'extract_crop', True),
     'offset_start': ('spacr.barcode_search', 'propose_map_barcodes_settings', True),
-    'ome_zarr_ngff_version': ('spacr.project_migrate', 'plan_migration', True),
+    'ome_zarr_ngff_version': ('spacr.ops_field_store', 'label_store_writer', True),
     'ome_zarr_store_registration': ('spacr.ops_settings', 'ops_defaults', True),
     'ome_zarr_upgrade_link': ('spacr.ops_settings', 'ops_defaults', True),
     'on_error': ('spacr.runctx', 'resolve_error_policy', True),
