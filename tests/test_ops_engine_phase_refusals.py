@@ -51,3 +51,20 @@ def test_crop_pool_does_not_replace_the_crops_of_another_source(tmp_path, monkey
     with pytest.raises(ValueError, match="OPS crops would replace another crop source at"):
         engine._ph_write_crop_pool(str(tmp_path), "P1", "A1", [], ["DAPI"], 10, {})
     assert base.exists()
+
+
+def test_secondary_registration_is_skipped_without_a_second_acquisition(monkeypatch):
+    monkeypatch.setattr(engine, "_ph_secondary", lambda settings: None)
+    monkeypatch.setattr(engine, "_well_rows", lambda *a: None)
+    assert engine._ph_secondary_shifts("db", "P1", "A1", {}, {}) == {
+        "skipped": "no second acquisition to register"}
+    monkeypatch.setattr(engine, "_ph_secondary", lambda settings: {"registration": "none"})
+    assert engine._ph_secondary_shifts("db", "P1", "A1", {}, {}) == {
+        "skipped": "no second acquisition to register"}
+
+
+def test_secondary_registration_needs_the_placed_fields_of_the_well(monkeypatch):
+    monkeypatch.setattr(engine, "_ph_secondary", lambda settings: {"registration": "ncc"})
+    monkeypatch.setattr(engine, "_well_rows", lambda *a: None)
+    with pytest.raises(ValueError, match="well A1 has no ops_phenotype rows in db; run the phenotype phase first"):
+        engine._ph_secondary_shifts("db", "P1", "A1", {}, {})
