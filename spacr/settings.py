@@ -4486,6 +4486,7 @@ def set_default_train_test_model(settings):
     settings.setdefault('resume_checkpoint','')
     settings.setdefault('custom_model_path','')
     settings.setdefault('pin_memory',False)
+    settings.setdefault('preload_threads', 32)
     settings.setdefault('n_jobs',cores)
     settings.setdefault('ram_guard', True)
     settings.setdefault('train_channels',['r','g','b'])
@@ -4593,6 +4594,7 @@ def deep_spacr_defaults(settings):
     settings.setdefault('intermedeate_save',True)
     settings.setdefault('resume_checkpoint','')
     settings.setdefault('pin_memory',False)
+    settings.setdefault('preload_threads', 32)
     settings.setdefault('n_jobs',cores)
     settings.setdefault('ram_guard', True)
     settings.setdefault('train_channels',['r','g','b'])
@@ -4688,6 +4690,7 @@ def get_train_test_model_settings(settings):
      settings.setdefault('resume_checkpoint','')
      settings.setdefault('custom_model_path','')
      settings.setdefault('pin_memory', True)
+     settings.setdefault('preload_threads', 32)
      settings.setdefault('n_jobs', 30)
      settings.setdefault('ram_guard', True)
      settings.setdefault('augment', True)
@@ -4889,6 +4892,7 @@ def set_generate_dataset_defaults(settings):
     settings.setdefault('experiment','experiment_1')
     settings.setdefault('sample',None)
     settings.setdefault('crop_source', 'ome-zarr')
+    settings.setdefault('n_jobs', None)
     return settings
 
 #: ``inference`` -> the ``analysis_mode`` it selects. 'auto' is decided from
@@ -6135,6 +6139,7 @@ expected_types = {
     "gradient_accumulation_steps": int,
     "intermedeate_save": (bool, list, tuple, type(None)),
     "pin_memory": bool,
+    "preload_threads": int,
     "n_jobs": int,
     "ram_guard": bool,
     "augment": bool,
@@ -7472,6 +7477,7 @@ tooltips = {
     "pathogen_size_range": "(list) - Two-element [min, max] area filter in pixels squared applied to the pathogen table in analyze_recruitment, well after segmentation: rows with pathogen_area outside the open interval are dropped. Bounds must be ints - floats are silently ignored. None widens it to effectively unlimited. Default [0, 100000]. Use it to discard debris and merged clumps.",
     "pathogen_types": "(list) - Names given to each pathogen condition on the plate, e.g. ['wt','ku80']. Element i is written into the pathogen column for every well listed in pathogen_plate_metadata[i] and folded into the combined condition label used for grouping and plotting. Must match pathogen_plate_metadata in length and order; None skips pathogen annotation. Default ['pathogen_1', 'pathogen_2'] for the dataset builders, ['pc'] for the control-based paths, None where types are not used.",
     "percentiles": "(list) - Two percentiles [low, high] used to rescale each channel of each image to 0-1 before segmentation, e.g. [2, 98]. Narrowing the window boosts contrast on dim objects but clips bright ones. Set None to derive them automatically: low fixed at 2, high the first of 98/99/99.9/99.99/99.999 exceeding background * Signal_to_noise. In Cellpose Masks (Apply), None instead lets Cellpose normalise each image itself, as the live preview does. Default None in the Cellpose steps.",
+    "preload_threads": "(int) - Threads that decode the images up front when pin_memory is on, at most one per image. Raise it on fast storage, lower it on a busy machine. The images are the same for any number. Default 32.",
     "pin_memory": "(bool) - Decode and hold the entire train/test image set in RAM up front (loaded in parallel across all cores) and hand batches to the GPU from page-locked memory. Enable when the dataset fits comfortably in RAM and disk I/O is the bottleneck; disable for large datasets or it will exhaust memory before the first epoch even starts. Default False.",
     "plate": "(str) - Legacy setting that is not read by the regression path. Use plateID instead; perform_regression passes plateID to process_scores and process_reads, which apply it to count and score rows lacking a plate identifier. Default None.",
     "plot": "(bool) - Render and save quality-control figures during the pipeline, including channel montages, Cellpose mask overlays, filtration comparisons, and crop grids. Figure generation increases runtime and memory use, particularly for complete plates. test_mode enables this setting automatically. Default False. Merged Classifier and Recruitment both start with plotting enabled so their diagnostic figures are produced on the first run.",
@@ -8297,7 +8303,7 @@ categories = {
 
     "Computer Vision Model": ["model_type", "model_name", "init_weights", ],
 
-    "Computer Vision Training": ["train", "test", "epochs", "learning_rate", "optimizer_type", "schedule", "loss_type", "label_smoothing", "focal_gamma", "focal_alpha", "logit_adjust_tau", "class_balance", "amsgrad", "mixed_precision", "train_metrics_full_pass", "gradient_accumulation_steps", "early_stopping_patience", "pin_memory", "intermedeate_save", "tensorboard", "random_seed",
+    "Computer Vision Training": ["preload_threads", "train", "test", "epochs", "learning_rate", "optimizer_type", "schedule", "loss_type", "label_smoothing", "focal_gamma", "focal_alpha", "logit_adjust_tau", "class_balance", "amsgrad", "mixed_precision", "train_metrics_full_pass", "gradient_accumulation_steps", "early_stopping_patience", "pin_memory", "intermedeate_save", "tensorboard", "random_seed",
         "control_shuffled_labels", "n_top_examples"],
 
     "Computer Vision Optimization and Regularization": ["use_checkpoint", "dropout_rate", "weight_decay"],
@@ -9490,6 +9496,7 @@ def set_annotate_default_settings(settings):
     settings.setdefault('queue_limit', 0)
     settings.setdefault('annotation_counts', False)
     settings.setdefault('cv_group_by', 'well')
+    settings.setdefault('n_jobs', None)
     return settings
 
 def set_default_generate_barecode_mapping(settings=None):
@@ -11281,7 +11288,7 @@ ALPHA_FEATURES = {
         'settings': ('ops_phases',),
     },
     917: {
-        'settings': ('ops_etest', 'ops_etest_cells', 'ops_etest_metric', 'ops_etest_reference_cells', 'ops_etest_null', 'ops_etest_holdout', 'ops_etest_mode', 'ops_etest_permutations', 'ops_power_cells', 'ops_power_seeds', 'ops_power_retrieval', 'ops_power_gene_list', 'ops_power_reference_rows',),
+        'settings': ('ops_etest', 'ops_etest_cells', 'ops_etest_metric', 'ops_etest_reference_cells', 'ops_etest_null', 'ops_etest_holdout', 'ops_etest_mode', 'ops_etest_permutations', 'ops_etest_workers', 'ops_power_cells', 'ops_power_seeds', 'ops_power_retrieval', 'ops_power_gene_list', 'ops_power_reference_rows',),
         'widgets': ('PowerOpsCurve',),
     },
     968: {

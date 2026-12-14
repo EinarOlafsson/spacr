@@ -4548,7 +4548,8 @@ class EnergyTest:
     def __init__(self, cells: np.ndarray, labels: Sequence, guides: Sequence, *,
                  control: str = "nontargeting", n_ref: int = 2000, n_null: int = 1000,
                  n_holdout: int = 500, seed: int = 0, mode: str = "empirical_null",
-                 permutations: int = 1000, min_cells: int = 3, min_guide_cells: int = 10):
+                 permutations: int = 1000, min_cells: int = 3, min_guide_cells: int = 10,
+                 workers: int = 0):
         """Draw the reference and group the cells by gene and control guide."""
         if mode not in ("empirical_null", "guide_null", "permutation"):
             raise ValueError("the E-test mode must be empirical_null, guide_null or permutation; "
@@ -4564,6 +4565,7 @@ class EnergyTest:
         self.seed, self.n_null, self.n_holdout = int(seed), int(n_null), int(n_holdout)
         self.mode, self.permutations = mode, int(permutations)
         self.min_cells = int(min_cells)
+        self.workers = max(0, int(workers or 0))
         self.genes = pd.Series(np.arange(len(labels))[~nt]).groupby(labels[~nt]).apply(np.asarray)
         control_guides = pd.Series(nt_index).groupby(guides[nt_index]).apply(np.asarray)
         self.control_guides = control_guides[control_guides.map(len) >= int(min_guide_cells)]
@@ -5210,6 +5212,8 @@ class EnergyTest:
 
         if job_count < 32:
             return 1
+        if int(getattr(self, "workers", 0) or 0) > 0:
+            return int(self.workers)
         try:
             from threadpoolctl import threadpool_info
         except ImportError:
@@ -5783,6 +5787,7 @@ def etest_phase(settings: Mapping[str, Any], cells_folder: str, destination: str
                       n_ref=int(settings.get("ops_etest_reference_cells") or 2000),
                       n_null=int(settings.get("ops_etest_null") or 1000),
                       n_holdout=int(settings.get("ops_etest_holdout") or 500),
+                      workers=int(settings.get("ops_etest_workers") or 0),
                       mode=str(settings.get("ops_etest_mode") or "guide_null"),
                       permutations=int(settings.get("ops_etest_permutations") or 1000))
     folder = os.path.join(destination, "results", "ops_etest")

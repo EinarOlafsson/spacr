@@ -655,6 +655,8 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_etest_holdout": 500,
     "ops_etest_mode": 'guide_null',
     "ops_etest_permutations": 1000,
+    "ops_etest_workers": 0,
+    "ops_decode_read_threads": 4,
     "ops_power_cells": [10, 25, 50, 100, 200, 500, None],
     "ops_power_seeds": [0, 1, 2],
     "ops_power_retrieval": False,
@@ -1423,6 +1425,8 @@ OPS_TYPES: Dict[str, object] = {
     "ops_etest_holdout": int,
     "ops_etest_mode": str,
     "ops_etest_permutations": int,
+    "ops_etest_workers": int,
+    "ops_decode_read_threads": int,
     "ops_power_cells": (list, str),
     "ops_power_seeds": (list, str),
     "ops_power_retrieval": bool,
@@ -1612,7 +1616,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_replay_cellpose_weights",
     ],
     "Spot detection & registration": [
-        "ops_base_channels", "ops_read_threshold", "ops_spot_detector",
+        "ops_base_channels", "ops_read_threshold", "ops_decode_read_threads", "ops_spot_detector",
         "ops_spot_min_peak", "ops_spot_overrule_share",
         "ops_channel_registration", "ops_cycle_subpixel",
         "ops_registration_precision",
@@ -1932,7 +1936,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Energy-distance test": [
         "ops_etest", "ops_etest_cells", "ops_etest_metric",
         "ops_etest_reference_cells", "ops_etest_null", "ops_etest_holdout",
-        "ops_etest_mode", "ops_etest_permutations",
+        "ops_etest_mode", "ops_etest_permutations", "ops_etest_workers",
     ],
     "OPS power curve": [
         "ops_power_cells", "ops_power_seeds", "ops_power_retrieval",
@@ -4061,6 +4065,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(int) - The non-targeting pseudo-genes, drawn from cells outside the "
         "reference at a gene's cell count, whose E-distances form the "
         "empirical null of the E-test. Default 1000. Alpha.",
+    "ops_etest_workers":
+        "(int) - Threads that score the genes of the E-test at once. 0 picks "
+        "the number from the cores and the BLAS threads, at most 4, as "
+        "before; the scores are the same for any number. Default 0. Alpha.",
+    "ops_decode_read_threads":
+        "(int) - Threads that read the tile planes of one field while it is "
+        "decoded. More keep the decode fed from slow storage; the calls are "
+        "the same for any number. Default 4.",
     "ops_etest_holdout":
         "(int) - Further non-targeting pseudo-genes scored against the null: "
         "their share at p < 0.05 is the false-positive control. Default 500. "

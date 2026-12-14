@@ -5506,7 +5506,7 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
         cycle, channel, source = slot
         return cycle, channel, _read_plane(source, unreadable)
 
-    with ThreadPoolExecutor(max(1, min(4, len(slots)))) as pool:
+    with ThreadPoolExecutor(max(1, min(int(task.get("read_threads") or 4), len(slots)))) as pool:
         for cycle, channel, array in pool.map(load_slot, slots):
             loaded[cycle][channel] = array
     for cycle, got in loaded.items():
@@ -7087,6 +7087,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
                 dapi = sources.get("DAPI")
         tasks.append({
             "site": site, "planes": planes, "cycles": cycles,
+            "read_threads": int(ops_setting(settings, "ops_decode_read_threads") or 4),
             "channel_names": list(channels), "reference": reference,
             "centroids": well_to_tile(np.column_stack([oy[near], ox[near]]),
                                       placements[site], origin_rule),

@@ -746,6 +746,7 @@ class spacrDataset(Dataset):
     :param shuffle: If True, shuffle files+labels at construction.
     :param pin_memory: If True, eagerly load every image into RAM via a
         multiprocessing pool.
+    :param preload_threads: threads of that preload; at most one per image.
     :param specific_files: Optional explicit list of image paths. If
         supplied together with ``specific_labels``, directory scanning
         is skipped.
@@ -757,7 +758,7 @@ class spacrDataset(Dataset):
     """
 
     def __init__(self, data_dir, loader_classes, transform=None, shuffle=True, pin_memory=False, specific_files=None, specific_labels=None,
-                 *, crop_loading_policy=DECLARED_UINT8):
+                 *, crop_loading_policy=DECLARED_UINT8, preload_threads=32):
         """Build the filename/label lists and optionally preload images."""
         self.data_dir = data_dir
         self.crop_loading_policy = validate_policy(crop_loading_policy)
@@ -765,6 +766,7 @@ class spacrDataset(Dataset):
         self.transform = transform
         self.shuffle = shuffle
         self.pin_memory = pin_memory
+        self.preload_threads = max(1, int(preload_threads or 32))
         self.filenames = []
         self.labels = []
 
@@ -813,7 +815,7 @@ class spacrDataset(Dataset):
             self.shuffle_dataset()
 
         if self.pin_memory:
-            workers = min(len(self.filenames), 32)
+            workers = max(1, min(len(self.filenames), self.preload_threads))
             with ThreadPoolExecutor(
                 max_workers=workers,
                 thread_name_prefix="spacr-image-load",
@@ -8402,6 +8404,26 @@ def mark_crop_output_folder(folder, fmt=None, source_folder=None,
         return None
 
 
+def _tar_worker_count(settings, total_images, selected_paths):
+    """How many processes pack the tar: ``n_jobs``, or cores minus 2 when blank.
+
+    The RAM guard may lower the number; it is said once.
+
+    :param settings: the run settings.
+    :param total_images: images to pack; no more processes than images.
+    :param selected_paths: the images, the first one sizes a worker's RAM.
+    :returns: at least 1.
+    """
+    from .resource_log import (_array_file_nbytes, _guard_workers,
+                               _say_workers, _user_workers)
+    asked = _user_workers(settings.get('n_jobs'), lambda: max(2, cpu_count() - 2))
+    num_procs = max(1, min(asked, total_images))
+    num_procs = _guard_workers('dataset', num_procs, _array_file_nbytes(
+        selected_paths[0]) if selected_paths else 0, settings=settings)
+    _say_workers('tar dataset', asked, num_procs)
+    return num_procs
+
+
 def generate_dataset(settings=None):
     """Pack per-object PNGs referenced by one or more ``measurements.db`` files into a single tar for inference or upload.
 
@@ -8570,13 +8592,7 @@ def generate_dataset(settings=None):
     temp_dir = os.path.join(dst, "temp_tars")
     os.makedirs(temp_dir, exist_ok=True)
 
-    from .resource_log import (_array_file_nbytes, _guard_workers,
-                               _say_workers, _user_workers)
-    asked = _user_workers(settings.get('n_jobs'), lambda: max(2, cpu_count() - 2))
-    num_procs = max(1, min(asked, total_images))
-    num_procs = _guard_workers('dataset', num_procs, _array_file_nbytes(
-        selected_paths[0]) if selected_paths else 0, settings=settings)
-    _say_workers('tar dataset', asked, num_procs)
+    num_procs = _tar_worker_count(settings, total_images, selected_paths)
     chunk_size = total_images // num_procs
     remainder = total_images % num_procs
 
@@ -9678,7 +9694,7 @@ def generate_cv_loaders(src, n_splits, mode='train', image_size=224, batch_size=
                         group_by='well', class_balance='none', seed=0,
                         crop_loading_policy=DECLARED_UINT8,
                         group_column=None, metadata_path=None,
-                        batch_column=None):
+                        batch_column=None, preload_threads=32):
     """Build one ``(train_loader, val_loader)`` pair per cross-validation fold.
 
     The dataset under ``src/<mode>`` is read once and then re-split k ways, so
@@ -9743,7 +9759,8 @@ def generate_cv_loaders(src, n_splits, mode='train', image_size=224, batch_size=
     transform = _classification_transform(image_size, channel_idx, normalize)
     data = spacrDataset(data_dir, classes, transform=transform,
                         shuffle=True, pin_memory=pin_memory,
-                        crop_loading_policy=crop_loading_policy)
+                        crop_loading_policy=crop_loading_policy,
+                        preload_threads=preload_threads)
 
     labels = dataset_labels(data)
     filenames = dataset_filenames(data)
@@ -9844,7 +9861,7 @@ def generate_loaders(src, mode='train', image_size=224, batch_size=32,
                      crop_scaling='legacy', preprocessing_contract=None,
                      input_statistics='symmetric', model_type=None,
                      crop_scale_clip=1.5, crop_scale_file=None,
-                     shuffle_labels=False):
+                     shuffle_labels=False, preload_threads=32):
     """Build PyTorch data loaders for training, validation, or testing.
 
     Reads class subfolders under ``src/<mode>``, applies the requested
@@ -9930,7 +9947,8 @@ def generate_loaders(src, mode='train', image_size=224, batch_size=32,
 
     data = spacrDataset(data_dir, classes, transform=transform,
                         shuffle=True, pin_memory=pin_memory,
-                        crop_loading_policy=crop_loading_policy)
+                        crop_loading_policy=crop_loading_policy,
+                        preload_threads=preload_threads)
 
     contract_args = dict(
         src=src, image_size=image_size, channels=channels, augment=augment,

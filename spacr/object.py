@@ -2024,6 +2024,16 @@ def _record_mask_batch(settings, field_id, source, membership):
     _record_resolved_parameter(settings, field_id, 'mask_batch', source, configuration, value)
 
 
+def _tracking_workers(settings):
+    """Workers of btrack tracking: ``n_jobs``, or cores minus 2 when blank.
+
+    :param settings: the run settings.
+    :returns: at least 1.
+    """
+    from .resource_log import _user_workers
+    return _user_workers(settings.get('n_jobs'), lambda: (os.cpu_count() or 1) - 2)
+
+
 def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                                 on_batch_done=None, run_qc=True,
                                 progress_share=None):
@@ -2413,8 +2423,7 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                                 else:
                                     radius = 100
 
-                                from .resource_log import _user_workers
-                                n_jobs = _user_workers(settings.get('n_jobs'), lambda: (os.cpu_count() or 1) - 2)
+                                n_jobs = _tracking_workers(settings)
 
                                 mask_stack = _btrack_track_cells(src=src,
                                                                  name=name,
@@ -2815,8 +2824,7 @@ def generate_cellpose_masks(src, settings, object_type):
                         else:
                             radius = 100
 
-                        from .resource_log import _user_workers
-                        n_jobs = _user_workers(settings.get('n_jobs'), lambda: (os.cpu_count() or 1) - 2)
+                        n_jobs = _tracking_workers(settings)
 
                         mask_stack = _btrack_track_cells(src=src,
                                                          name=name,

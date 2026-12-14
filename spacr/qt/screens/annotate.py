@@ -9427,6 +9427,7 @@ class AnnotateScreen(QWidget):
             "png_table": self._settings.png_table,
             "image_type": self._settings.image_type,
             "classifier_choice": choice,
+            "n_jobs": getattr(self._settings, "n_jobs", None),
             "seed": 0,
             "class_thresholds": {},
             **self._suggest_selection_options(None),

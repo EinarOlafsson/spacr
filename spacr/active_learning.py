@@ -5068,7 +5068,7 @@ def _run_classification(settings: Mapping[str, Any]) -> Dict[str, Any]:
     same table.
 
     :param settings: ``db_path``, ``annotation_column``, and optionally
-        ``png_table``, ``image_type``, ``classifier_choice``, ``seed``,
+        ``png_table``, ``image_type``, ``classifier_choice``, ``n_jobs``, ``seed``,
         ``folds``, ``class_thresholds``, ``feature_tables``,
         ``feature_channels``, ``feature_families``, ``auto_candidates``,
         ``dst`` and ``write_png_list`` (write the thresholded classes into

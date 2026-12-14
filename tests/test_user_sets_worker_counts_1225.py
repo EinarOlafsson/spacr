@@ -138,17 +138,83 @@ def test_cpg_cropped_merged_threads_follow_n_workers(tmp_path, monkeypatch):
     assert seen == [7]
 
 
-def test_tar_dataset_and_btrack_read_n_jobs():
-    """The tar pool and both btrack calls take the module's n_jobs, not the core count."""
-    from spacr import io, object as objects
+def test_tar_pool_size_follows_n_jobs(monkeypatch, tmp_path):
+    from spacr import io
 
-    tar = inspect.getsource(io.generate_dataset)
-    assert "_user_workers(settings.get('n_jobs')" in tar
-    assert "num_procs = max(1, min(max(2, cpu_count() - 2)" not in tar
-    for function in (objects.generate_cellpose_masks, objects.generate_cellpose_masks_sam):
-        source = inspect.getsource(function)
-        assert "_user_workers(settings.get('n_jobs')" in source
-        assert "os.cpu_count()-2" not in source
+    paths = []
+    for i in range(10):
+        path = tmp_path / f"{i}.npy"
+        np.save(path, np.zeros((4, 4), np.uint8))
+        paths.append(str(path))
+    assert io._tar_worker_count({"n_jobs": 3}, 10, paths) == 3
+    assert io._tar_worker_count({"n_jobs": 30}, 10, paths) == 10
+    assert io._tar_worker_count({"n_jobs": None}, 10, paths) == max(1, min(max(2, io.cpu_count() - 2), 10))
+
+
+def test_btrack_workers_follow_n_jobs():
+    from spacr import object as objects
+
+    assert objects._tracking_workers({"n_jobs": 5}) == 5
+    assert objects._tracking_workers({}) == max(1, (os.cpu_count() or 1) - 2)
+
+
+def test_etest_guide_workers_follow_the_setting():
+    from spacr.gene_measurement_compare import EnergyTest
+
+    test = object.__new__(EnergyTest)
+    test.workers = 6
+    assert test._guide_worker_count(100) == 6
+    assert test._guide_worker_count(10) == 1
+    test.workers = 0
+    assert 1 <= test._guide_worker_count(100) <= 4
+
+
+def test_decode_plane_reader_threads_follow_the_setting():
+    from spacr import ops_engine, ops_settings
+
+    assert ops_settings.OPS_DEFAULTS["ops_decode_read_threads"] == 4 if hasattr(ops_settings, "OPS_DEFAULTS") else True
+    source = inspect.getsource(ops_engine._decode_field)
+    assert 'task.get("read_threads")' in source
+
+
+def test_preload_threads_reach_the_dataset(tmp_path):
+    from PIL import Image
+
+    from spacr import io
+
+    for cls in ("a", "b"):
+        folder = tmp_path / cls
+        folder.mkdir()
+        for i in range(3):
+            Image.fromarray(np.zeros((8, 8, 3), np.uint8)).save(folder / f"{i}.png")
+    import concurrent.futures as futures
+
+    seen = []
+    real = io.ThreadPoolExecutor
+
+    def spy(max_workers=None, **kw):
+        seen.append(max_workers)
+        return real(max_workers=max_workers, **kw)
+
+    io.ThreadPoolExecutor = spy
+    try:
+        io.spacrDataset(str(tmp_path), ["a", "b"], pin_memory=True, preload_threads=2)
+        io.spacrDataset(str(tmp_path), ["a", "b"], pin_memory=True)
+    finally:
+        io.ThreadPoolExecutor = real
+    assert seen == [2, 6]
+
+
+def test_new_worker_settings_have_defaults_that_keep_todays_numbers():
+    from spacr import settings as S
+    from spacr import ops_settings
+
+    for fn in (S.set_generate_dataset_defaults, S.set_annotate_default_settings):
+        assert fn({})["n_jobs"] is None
+    assert S.deep_spacr_defaults({})["preload_threads"] == 32
+    defaults = ops_settings.ops_defaults() if callable(getattr(ops_settings, "ops_defaults", None)) else {}
+    assert defaults.get("ops_decode_read_threads") == 4
+    assert defaults.get("ops_etest_workers") == 0
 
 
 def test_ops_n_workers_help_names_the_real_default():
