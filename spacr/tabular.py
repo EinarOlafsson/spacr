@@ -1253,6 +1253,9 @@ def _duckdb_connect(db: Any, *, read_only: bool = False):
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     conn = duckdb.connect(path, read_only=read_only)
     conn.execute('SET enable_progress_bar = false')
+    if os.path.basename(path) == 'spacr.duckdb':
+        folder = os.path.dirname(os.path.abspath(path)).replace("'", "''")
+        conn.execute(f"SET file_search_path = '{folder}'")
     return conn
 
 

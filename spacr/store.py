@@ -5351,8 +5351,8 @@ def open(project, *, threads: Optional[int] = None,
          verify: str = "quick", timeout: Optional[float] = None) -> Store:
     """Open a spaCR store, or an older SQLite project, for reading.
 
-    :param project: a project folder with ``spacr.duckdb``, or a folder or
-        file holding ``measurements.db``.
+    :param project: a project folder with ``spacr.duckdb``, that file
+        itself, or a folder or file holding ``measurements.db``.
     :param threads: DuckDB threads; None leaves DuckDB's default.
     :param verify: ``"quick"`` (sizes and mtimes), ``"full"`` (sha256) or
         ``"none"``.
@@ -5366,6 +5366,8 @@ def open(project, *, threads: Optional[int] = None,
     from .measurement_store import store_folder
 
     project = store_folder(project) or project
+    if os.path.basename(os.fspath(project)) == CATALOG:
+        project = os.path.dirname(os.path.abspath(os.fspath(project)))
     return Store(project, threads=threads, verify=verify, timeout=timeout)
 
 
