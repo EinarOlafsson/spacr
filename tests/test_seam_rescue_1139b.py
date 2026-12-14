@@ -160,7 +160,7 @@ def test_the_seam_cell_ends_owned_by_its_nearest_field(tmp_path, monkeypatch,
     assert len(means) == 4
     assert np.allclose(rescued[means].to_numpy(float), 2.0)
     assert abs(float(rescued["centroid_col"].iloc[0]) - 55.0) < 1.0
-    saved = np.load(ops_engine._ph_rescue_path(str(tmp_path), "A1", 1))
+    saved = ops_engine._ph_read_masks(ops_engine._ph_rescue_path(str(tmp_path), "A1", 1))
     nucleus = saved["nuclei"] == new
     assert nucleus.any() and (saved["cells"][nucleus] == new).all()
     if raw:  # paired with field 1's own raw nucleus, not a moved one

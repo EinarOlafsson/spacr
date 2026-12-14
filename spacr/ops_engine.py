@@ -10436,6 +10436,8 @@ def _ph_segment_sample(db: str, plate: str, well: str, phenotype_files,
 
     A finished well leaves ``flat_sample.json`` in its folder; a later build
     with the same sites, exclusions and settings takes the well from there.
+    The mask file format does not change a mask, so it is always compared as
+    ``npz``, the value of earlier builds (item 1223).
     """
     import pandas as pd
 
@@ -10447,7 +10449,7 @@ def _ph_segment_sample(db: str, plate: str, well: str, phenotype_files,
     asked = hashlib.md5(json.dumps(
         [sorted(int(s) for s in sites), int(seed),
          sorted((site, why) for (w, site), why in excluded.items() if w == well),
-         {str(k): v for k, v in settings.items()
+         {str(k): v for k, v in {**settings, "ops_ph_image_format": "npz"}.items()
           if not str(k).startswith("_") and k != RESOLVED_PARAMETERS_KEY}], sort_keys=True, default=str).encode()).hexdigest()
     if os.path.isfile(finished):
         with open(finished, encoding="utf-8") as handle:
@@ -10629,7 +10631,7 @@ def _ph_build_own_maps(plate: str, wells: Sequence[str], phenotype_index,
                     folder=destination))
             build = os.path.join(folder, "build")
             store = run_db_path(build)
-            raw = {**settings, "ops_ph_segment_flatfield": False, "ops_ph_image_format": "npz",
+            raw = {**settings, "ops_ph_segment_flatfield": False,
                    "ops_ph_sites": None, "ops_retry_missing": False, "ops_ph_pipeline": False,
                    "ops_ph_stage_dir": None, "ops_ph_pathogen_channel": None,
                    "ops_ph_organelle_channel": None, "ops_store_raw_masks": False}
@@ -12344,8 +12346,10 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     ``<destination>/fov.ome.zarr`` when first read, and its masks become
     labels of that field (``labels/nucleus``, ``labels/cell``, ...; item
     1138), written by the Make Masks label writer; with
-    ``ops_ph_image_format='npz'`` (and for the raw flat-map pre-pass) they go
-    to ``<well>/<mask_folder>/site-<n>.npz``. Fields finished in an older
+    ``ops_ph_image_format='npz'`` they go to
+    ``<well>/<mask_folder>/site-<n>.npz``. The raw flat-map pre-pass writes
+    labels only, to ``<well>/<mask_folder>/<plate>.ome.zarr`` (item 1223).
+    Fields finished in an older
     layout are kept and read where they are. Cells go to
     ``<well>/phenotype_cells/site-<n>.parquet``; a committed field
     is not redone, so a run stopped at field 900 resumes at 901. The well
@@ -12443,6 +12447,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
 
     in_store = bool(segment and field_store.writes_field_store(settings)
                     and mask_folder == "phenotype_masks")
+    raw_writer = None
     plate_store = field_store.plate_store_path(destination)
     if in_store:
         from .image_store import _stack_writer
@@ -12452,6 +12457,10 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                                     ngff_version=(ngff_version if settings.get("ome_zarr_ngff_version")
                                                   else None))
         mask_writer.refresh()
+    elif segment and field_store.writes_field_store(settings):
+        raw_writer = field_store.label_store_writer(mask_dir, plate, settings)
+        stored_masks = {site: path for site, path in stored_masks.items()
+                        if not _ph_in_plate_store([path], plate_store)}
     elif segment:
         stored_masks = {site: path for site, path in stored_masks.items()
                         if path.endswith(".npz")}
@@ -12460,10 +12469,11 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
         """The selected output path, or the existing source for measurement."""
         if site in stored_masks:
             return stored_masks[site]
-        if in_store:
+        if in_store or raw_writer is not None:
             from .image_store import field_key
 
-            return os.path.join(plate_store, field_key(well, site))
+            return os.path.join(plate_store if in_store else str(raw_writer.path),
+                                field_key(well, site))
         return os.path.join(mask_dir, f"site-{site}.npz")
 
     def cell_path(site: int) -> str:
@@ -12741,6 +12751,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                     tick = time.perf_counter()
                     if in_store:
                         field_store.write_ph_labels(mask_writer, well, site, arrays)
+                    elif raw_writer is not None:
+                        field_store.write_label_field(raw_writer, well, site, arrays)
                     else:
                         np.savez_compressed(mask_path(site) + ".part.npz", **arrays)
                         os.replace(mask_path(site) + ".part.npz", mask_path(site))
@@ -21314,15 +21326,15 @@ def _ph_field_masks(mask_path, rescue_path: Optional[str] = None):
     cells = saved["cells"].astype(np.int32)
     nuclei = saved["nuclei"].astype(np.int32)
     del saved
-    if rescue_path and os.path.isfile(rescue_path):
-        with np.load(rescue_path) as rescued:
-            for name, target in (("cells", cells), ("nuclei", nuclei)):
-                extra = rescued[name]
-                if extra.shape != target.shape:
-                    raise ValueError(f"{rescue_path}: {name} {extra.shape} does "
-                                     f"not match the field's {target.shape}")
-                mine = extra > 0
-                target[mine] = extra[mine].astype(np.int32)
+    if rescue_path and os.path.exists(rescue_path):
+        rescued = _ph_read_masks(rescue_path)
+        for name, target in (("cells", cells), ("nuclei", nuclei)):
+            extra = rescued[name]
+            if extra.shape != target.shape:
+                raise ValueError(f"{rescue_path}: {name} {extra.shape} does "
+                                 f"not match the field's {target.shape}")
+            mine = extra > 0
+            target[mine] = extra[mine].astype(np.int32)
     return cells, nuclei
 
 
@@ -23043,19 +23055,39 @@ def _ph_overlap_kind(moved: np.ndarray, there: np.ndarray, here,
     return ("relink" if iou >= _RELINK_MIN_IOU else "overlap"), label
 
 
+#: The labels-only store of a well's rescued seam cells, without ``.ome.zarr`` (item 1223).
+_PH_RESCUE_STORE = "rescue"
+
+
 def _ph_rescue_path(destination: str, well: str, site: int) -> str:
-    """Where one field's rescued seam cells are kept (item 1139): an NPZ of
-    ``cells`` and ``nuclei`` holding only the rescued labels."""
-    return os.path.join(destination, str(well), "phenotype_rescue",
-                        f"site-{int(site)}.npz")
+    """Where one field's rescued seam cells are kept (item 1139): the masks
+    ``cells`` and ``nuclei`` holding only the rescued labels.
+
+    A field of the labels-only store ``<well>/phenotype_rescue/rescue.ome.zarr``
+    (item 1223), or the ``site-<n>.npz`` of an earlier version when only that
+    is there, each in the run folder or where the well was moved to. The
+    store path when neither is there.
+    """
+    from .image_store import field_key
+    from .ops_field_store import holds_labels
+    from .well_relocation import resolve_well_path
+
+    folder = os.path.join(destination, str(well), "phenotype_rescue")
+    stored = os.path.join(folder, f"{_PH_RESCUE_STORE}.ome.zarr", field_key(well, site))
+    found = resolve_well_path(destination, str(well), stored)
+    if holds_labels(found):
+        return found
+    older = resolve_well_path(destination, str(well),
+                              os.path.join(folder, f"site-{int(site)}.npz"))
+    return older if os.path.isfile(older) else stored
 
 
 @contextlib.contextmanager
 def _ph_rescue_lock(destination: str, well: str, *, active: bool = True):
     """Hold one well's rescue folder for this process (item 1139h).
 
-    The rescue writes ``phenotype_rescue/site-<n>.npz`` and measures each
-    field into ``site-<n>.npz.parquet``. Two processes rescuing one well at
+    The rescue writes ``phenotype_rescue/rescue.ome.zarr`` and measures each
+    field into ``phenotype_rescue/site-<n>.parquet``. Two processes rescuing one well at
     once (a retried run while the first still runs, or two re-own commands)
     would write and rename the same names; under ``flock`` on
     ``<well>/.phenotype_rescue.lock`` the second waits, so each well's masks
@@ -23200,7 +23232,7 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     written to the ownership table; ``counts["rescue_biased"]`` counts
     the flagged physical cells. The flag demotes nothing.
 
-    Writes (not on a dry run) ``<well>/phenotype_rescue/site-<n>.npz``
+    Writes (not on a dry run) ``<well>/phenotype_rescue/rescue.ome.zarr``
     (:func:`_ph_rescue_path`), the rescued cells' features to the small
     ``ops_phenotype_rescued_<well>.parquet`` (:func:`_ph_rescued_path`, item
     1139h; the per-copy table is never read whole or rewritten) and their
@@ -23482,8 +23514,10 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     max_clipped = _ph_rescue_max_clipped(settings)
     steps: list = []
     tasks: Dict[int, Dict[str, Any]] = {}
-    from .io import _replace_atomically
+    from .ops_field_store import label_store_writer, write_label_field
 
+    rescue_folder = os.path.join(destination, str(well), "phenotype_rescue")
+    rescue_writer = None
     with _ph_rescue_lock(destination, well, active=not dry_run):
         for target in sorted(plans):
             top = reader.top_label(target)
@@ -23529,15 +23563,16 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                         free_here = (further & (masks["cells"][window] == new)
                                      & (masks["nuclei"][window] == 0))
                         masks["nuclei"][window][free_here] = top + 1 + len(chosen) + index
-                path = _ph_rescue_path(destination, well, target)
-                _replace_atomically(
-                    path, lambda handle, masks=masks: np.savez_compressed(handle, **masks),
-                    prefix=".spacr_npz_")
+                if rescue_writer is None:
+                    rescue_writer = label_store_writer(rescue_folder, plate, settings,
+                                                       _PH_RESCUE_STORE)
+                path = write_label_field(rescue_writer, well, target, masks)
                 del masks
                 tasks[target] = _ph_measure_task(
                     settings, options, site=target, files=files.get(target),
                     channels=_ph_channels(settings), mask_path=path,
-                    cell_path=path + ".parquet", store_source=store,
+                    cell_path=os.path.join(rescue_folder, f"site-{int(target)}.parquet"),
+                    store_source=store,
                     flat_folder=flat_folder, secondary=reads.get(target))
         if tasks:
             for target, table in _ph_measure_rescues(tasks, settings,
@@ -23677,7 +23712,7 @@ def _ph_measure_rescues(tasks: Mapping[int, Mapping[str, Any]],
 
     Each field is measured by :func:`_ph_measure_field`, the ``ph_measure``
     worker, which writes the field's table beside its rescue masks
-    (``<well>/phenotype_rescue/site-<n>.npz.parquet``); the parent reads the
+    (``<well>/phenotype_rescue/site-<n>.parquet``); the parent reads the
     tables back in field order. One field is measured the same way whatever
     the worker count, so the tables and everything written from them are
     the same bytes for 1 worker or many. Fields are independent: the masks
@@ -28058,7 +28093,7 @@ def run_ops(settings: Mapping[str, Any], *,
                   "w", encoding="utf-8") as handle:
             json.dump(out["ph_flatfield"], handle, indent=1, default=str)
     if "ph_flatfield_objects" in phases and not own_maps:
-        mask_folder, segment_settings = "phenotype_masks", settings
+        mask_folder = "phenotype_masks"
         if _ph_segment_flat_pending(settings, destination, _ph_channels(settings)) and (
                 "ph_segment" in phases or any(
                     os.path.isdir(os.path.join(destination, w, "phenotype_masks_raw"))
@@ -28066,7 +28101,6 @@ def run_ops(settings: Mapping[str, Any], *,
             from .qt.i18n import tr
 
             mask_folder = "phenotype_masks_raw"
-            segment_settings = dict(settings, ops_ph_image_format="npz")
             _say(tr("{plate}: segmenting raw into phenotype_masks_raw to build the "
                     "flat-field maps; ph_segment then segments on corrected inputs",
                     plate=plate))
@@ -28081,7 +28115,7 @@ def run_ops(settings: Mapping[str, Any], *,
                     registered_index[well] = _ph_without_sites(
                         phenotype_index[well],
                         _ph_excluded_sites(_ph_registration_rows(db, plate, well)))
-                _ph_fields(db, plate, well, phenotype_index[well], segment_settings, gpu,
+                _ph_fields(db, plate, well, phenotype_index[well], settings, gpu,
                            destination, segment=True, measure=False,
                            mask_folder=mask_folder)
         out["ph_flatfield_objects"] = _ph_flatfield_objects(plate, chosen, registered_index,

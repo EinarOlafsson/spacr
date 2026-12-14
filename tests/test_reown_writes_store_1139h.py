@@ -409,7 +409,7 @@ def test_parallel_rescue_measurement_writes_the_same_bytes(tmp_path):
     first = ops_engine.reown_cross_field(str(one), settings=settings, n_workers=1)
     second = ops_engine.reown_cross_field(str(many), settings=settings, n_workers=3)
     assert first["wells"][0]["rescued"] > 3, "several fields get rescues"
-    targets = sorted(p.name for p in (one / "A1" / "phenotype_rescue").glob("*.npz"))
+    targets = sorted(p.name for p in (one / "A1" / "phenotype_rescue").glob("site-*.parquet"))
     assert len(targets) > 1
     for name in ("ops_phenotype_rescued_A1.parquet", "ops_cross_field_A1.parquet",
                  "ops_maskpass_A1.parquet"):
@@ -417,9 +417,8 @@ def test_parallel_rescue_measurement_writes_the_same_bytes(tmp_path):
     # Each field's measured table (the fixture's per-copy table holds no
     # features, so the rescued table keeps only its keys here).
     for name in targets:
-        table = one / "A1" / "phenotype_rescue" / (name + ".parquet")
-        assert table.read_bytes() == (many / "A1" / "phenotype_rescue" /
-                                      (name + ".parquet")).read_bytes()
+        table = one / "A1" / "phenotype_rescue" / name
+        assert table.read_bytes() == (many / "A1" / "phenotype_rescue" / name).read_bytes()
         measured = pd.read_parquet(table)
         means = [c for c in measured.columns if c.endswith("_mean_intensity")]
         assert means and measured[means].notna().all().all()
@@ -434,19 +433,19 @@ def test_two_workers_land_every_rescue_part_under_its_own_name(tmp_path):
     report = ops_engine.reown_cross_field(str(root), settings=settings, n_workers=2)
     assert report["wells"][0]["rescued"] > 3
     folder = root / "A1" / "phenotype_rescue"
-    masks = sorted(p.name for p in folder.glob("site-*.npz"))
-    assert len(masks) > 1
-    for name in masks:
-        with np.load(folder / name) as saved:
-            assert set(saved.files) == {"cells", "nuclei"} and saved["cells"].max() > 0
-        table = pd.read_parquet(folder / (name + ".parquet"))
-        labels = set(np.unique(np.load(folder / name)["cells"])) - {0}
+    masks = sorted(ops_engine._ph_committed_fields(str(folder), "rescue", "A1"))
+    assert len(masks) > 1 and not list(folder.rglob("*.npz"))
+    for site in masks:
+        saved = ops_engine._ph_read_masks(ops_engine._ph_rescue_path(str(root), "A1", site))
+        assert set(saved) == {"cells", "nuclei"} and saved["cells"].max() > 0
+        table = pd.read_parquet(folder / f"site-{site}.parquet")
+        labels = set(np.unique(saved["cells"])) - {0}
         assert set(table["label"].astype(int)) == labels
     left = [p.name for p in folder.iterdir()
-            if p.name.endswith((".part", ".partial", ".part.npz"))]
+            if p.name.endswith((".part", ".partial", ".tmp"))]
     assert left == []
     rescued = pd.read_parquet(root / "ops_phenotype_rescued_A1.parquet")
-    assert set(rescued["site"].astype(int)) == {int(n[5:-4]) for n in masks}
+    assert set(rescued["site"].astype(int)) == set(masks)
 
 
 def test_the_rescue_lock_makes_a_second_holder_wait(tmp_path):

@@ -16,7 +16,9 @@ Older layouts stay readable, detected per field from what is on disk:
     the layout before item 1077: ``<run>/<well>/phenotype_masks/`` holding
     ``site-<n>.npz`` files and/or a labels-only plate store
     ``<plate>.ome.zarr`` of that well. ``site-<n>.npz`` is still written
-    for ``ops_ph_image_format='npz'`` and for the raw flat-map pre-pass.
+    for ``ops_ph_image_format='npz'`` only. The raw flat-map pre-pass writes
+    the labels-only store (``<well>/phenotype_masks_raw/<plate>.ome.zarr``,
+    item 1223).
 ``plate``
     item 1077's opt-in layout: ``<run>/fov.ome.zarr`` with masks as label
     sets in the ledger (``final``; ``uncorrected`` with the suffix
@@ -240,8 +242,7 @@ def field_label_fields(store: str, well: str,
             continue
         site = int(record["field"])
         path = os.path.join(store, field_key(well, site))
-        if all(os.path.isfile(os.path.join(path, "labels", label_class(n), leaf, "zarr.json"))
-               for n in names for leaf in ("", "0")):
+        if holds_labels(path, names):
             found[site] = path
     return found
 
@@ -392,6 +393,59 @@ def write_ph_labels(writer: Any, well: str, site: int,
 
     return write_object_labels(writer, well, site,
                                {label_class(n): a for n, a in arrays.items()})
+
+
+def label_store_writer(folder: str, plate: str, settings: Mapping[str, Any],
+                       name: Optional[str] = None) -> Any:
+    """The writer of a labels-only plate store beside a well's other files (item 1223).
+
+    For masks that belong to no image store: the raw masks the flat-field
+    maps are fitted on and the rescued seam cells.
+
+    :param folder: the folder that holds the store.
+    :param plate: the plate name.
+    :param settings: read for ``ome_zarr_ngff_version``, which only a new store takes.
+    :param name: the store is ``<name>.ome.zarr``; the plate name when None.
+    :returns: a :class:`spacr.image_store.PlateWriter`.
+    """
+    from .image_store import PlateWriter
+    from .ops_engine import _ph_ngff_version
+
+    store = os.path.join(folder, f"{name or plate}.ome.zarr")
+    version = (_ph_ngff_version(settings) if settings.get("ome_zarr_ngff_version")
+               and not os.path.isfile(os.path.join(store, "zarr.json")) else None)
+    return PlateWriter(folder, plate, store_path=store, shards=True, ngff_version=version)
+
+
+def write_label_field(writer: Any, well: str, site: int,
+                      arrays: Mapping[str, np.ndarray]) -> str:
+    """Write the masks of one field to a labels-only store (item 1223).
+
+    The class names, dtype, shards and codecs of :func:`write_ph_labels`. The
+    field enters the store's ledger last, so a stopped write is done again.
+
+    :param writer: from :func:`label_store_writer`.
+    :param well: the well name.
+    :param site: the field number.
+    :param arrays: OPS mask name to label image.
+    :returns: the store path of the field.
+    """
+    from .image_store import _compact_labels
+
+    key = writer.write_field(well, site, None,
+                             {label_class(n): _compact_labels(a) for n, a in arrays.items()})
+    return os.path.join(str(writer.path), key)
+
+
+def holds_labels(path: str, names: Sequence[str] = REQUIRED_MASKS) -> bool:
+    """Whether a field group holds each of the masks ``names``, written whole.
+
+    :param path: the field group.
+    :param names: the OPS mask names.
+    :returns: True when every label image is there.
+    """
+    return all(os.path.isfile(os.path.join(path, "labels", label_class(n), leaf, "zarr.json"))
+               for n in names for leaf in ("", "0"))
 
 
 def record_ph_segment(writer: Any, well: str, channels: Sequence[str],

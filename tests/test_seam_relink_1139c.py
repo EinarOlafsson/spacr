@@ -132,8 +132,8 @@ def _no_area_owned_twice(root, table, origins=None):
         rescue = ops_engine._ph_rescue_path(str(root), "A1", site)
         labels = np.load(path)["cells"]
         mask = labels == int(row.label)
-        if not mask.any() and os.path.isfile(rescue):
-            mask = np.load(rescue)["cells"] == int(row.label)
+        if not mask.any() and os.path.exists(rescue):
+            mask = ops_engine._ph_read_masks(rescue)["cells"] == int(row.label)
         assert mask.any(), (site, row.label)
         oy, ox = (int(v) for v in origins[site])
         window = canvas[oy:oy + SIDE, ox:ox + SIDE]

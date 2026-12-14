@@ -875,7 +875,7 @@ def remeasure_fields(job_path: str) -> None:
         mask_path = (engine._ph_rescue_path(destination, well, site) if rescued
                      else _mask_path(engine, settings, destination, plate,
                                      well, site, plate_store))
-        if rescued and not os.path.isfile(mask_path):
+        if rescued and not os.path.exists(mask_path):
             _left(target, f"its rescue masks {mask_path} are not there")
             continue
         files = _tile_files(engine, settings, destination, well)

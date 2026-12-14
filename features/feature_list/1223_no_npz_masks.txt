@@ -1,0 +1,36 @@
+================================================================================
+A RUN WRITES NO NPZ MASK FILE ANY MORE (ITEM 1223)
+================================================================================
+
+Lifecycle: new
+Status:    built on branch ws-no-npz.
+Requested: 2026-12-14 (maintainer rule: npz is deprecated, every mask is OME-Zarr; for 1.6.0.0).
+Owner:     WS "spacr work"
+
+THE TWO WRITERS THAT WERE LEFT
+  - The raw masks the flat-field maps are fitted on. They were
+    <well>/phenotype_masks_raw/site-<n>.npz below flatfield/build (and below the run folder
+    with ops_flatfield_build='phases'). They are now label images of the labels-only store
+    <well>/phenotype_masks_raw/<plate>.ome.zarr.
+  - The rescued seam cells, <well>/phenotype_rescue/site-<n>.npz. They are now label images of
+    <well>/phenotype_rescue/rescue.ome.zarr, and the measured table of a field is
+    phenotype_rescue/site-<n>.parquet (it was site-<n>.npz.parquet).
+
+HOW
+  - ops_field_store.label_store_writer and write_label_field write both, through the shared
+    PlateWriter: class names, dtype, shards and codecs as in fov.ome.zarr. No image is copied,
+    and no raw label goes into the final labels.
+  - The readers of raw masks already read a <plate>.ome.zarr in the mask folder
+    (ops_field_store.mask_paths). _ph_rescue_path gives the store field, or the NPZ of an
+    earlier version when only that is there, also where a well was moved to.
+  - A field enters the ledger of the store after its labels, and the store has the ledger lock.
+    The lock of a well's rescue is unchanged.
+
+EARLIER RUNS
+  - NPZ files in both places are read, never written and never deleted. A build that was
+    stopped goes on with the fields that are missing.
+  - flat_sample.json keeps its key, so a well finished by an earlier version is not registered
+    again.
+
+UNCHANGED
+  - ops_ph_image_format='npz' (the explicit old format) still writes NPZ masks.

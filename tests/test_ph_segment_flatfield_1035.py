@@ -22,6 +22,7 @@ pytest.importorskip("pyarrow")
 from scipy import ndimage
 
 from spacr import cli, ops_engine, ops_flatfield
+from spacr.ops_field_store import read_options_marker
 from spacr.ops_settings import OPS_DEFAULTS
 from spacr.ops_store import write_table
 from spacr.settings import DEFAULT_CHANGES, SETTINGS_SCHEMA_VERSION, SETTINGS_VERSION_KEY
@@ -226,7 +227,7 @@ def test_pending_maps_without_the_objects_phase_segment_raw(tmp_path, models, fl
     assert "segment_flatfield" not in marker
 
 
-def _run_ops(tmp_path, monkeypatch, phases):
+def _run_ops(tmp_path, monkeypatch, phases, **extra):
     """run_ops over the phenotype phases; ph_flatfield_objects completes the maps."""
     tiles = _write_fields(tmp_path / "pheno")
     db = str(tmp_path / "measurements.db")
@@ -238,7 +239,10 @@ def _run_ops(tmp_path, monkeypatch, phases):
 
     def objects(plate, wells, index, settings, destination, mask_folder="phenotype_masks"):
         folder = os.path.join(destination, "A1", mask_folder)
-        built.append((mask_folder, sorted(n for n in os.listdir(folder) if n.endswith(".npz"))))
+        npz = [n for n in os.listdir(folder) if n.endswith(".npz")]
+        assert bool(npz) == (settings["ops_ph_image_format"] == "npz")
+        built.append((mask_folder, sorted(ops_engine._ph_mask_paths(
+            destination, plate, "A1", settings, mask_folder))))
         info = json.loads((tmp_path / "flatfield" / "flat_info.json").read_text())
         if info.get("pending"):
             _complete(tmp_path / "flatfield")
@@ -246,18 +250,24 @@ def _run_ops(tmp_path, monkeypatch, phases):
 
     monkeypatch.setattr(ops_engine, "_ph_flatfield_objects", objects)
     ops_engine.run_ops({**SETTINGS, "dst_root": str(tmp_path), "plate": PLATE,
-                        "ops_gpu": False, "phenotype_source": str(tiles)}, phases=phases)
+                        "ops_gpu": False, "phenotype_source": str(tiles), **extra},
+                       phases=phases)
     return built
 
 
-def test_pending_maps_are_built_from_a_raw_pass_then_segmented_corrected(tmp_path, models,
-                                                                         flats, monkeypatch):
+@pytest.mark.parametrize("image_format", ["npz", "ome-zarr"])
+def test_pending_maps_are_built_from_a_raw_pass_then_segmented_corrected(tmp_path, models, flats,
+                                                                         monkeypatch, image_format):
     """No maps supplied: raw into phenotype_masks_raw, the maps, then ph_segment corrected."""
     _maps_folder(tmp_path / "flatfield", pending=("DAPI", "AF750"))
-    built = _run_ops(tmp_path, monkeypatch, ("ph_segment", "ph_flatfield_objects"))
-    assert built == [("phenotype_masks_raw", ["site-0.npz", "site-1.npz"])]
+    built = _run_ops(tmp_path, monkeypatch, ("ph_segment", "ph_flatfield_objects"),
+                     ops_ph_image_format=image_format)
+    assert built == [("phenotype_masks_raw", [0, 1])]
     assert [f is None for f in flats] == [True, True, False, False]
-    marker = json.loads((tmp_path / "A1" / "phenotype_masks" / "part_options.json").read_text())
+    if image_format == "npz":
+        marker = json.loads((tmp_path / "A1" / "phenotype_masks" / "part_options.json").read_text())
+    else:
+        marker = read_options_marker(str(tmp_path / "fov.ome.zarr"), "final", "A1")
     assert set(marker["segment_flatfield"]) == {"DAPI", "AF750"}
     raw = json.loads((tmp_path / "A1" / "phenotype_masks_raw" / "part_options.json").read_text())
     assert "segment_flatfield" not in raw

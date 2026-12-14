@@ -273,10 +273,10 @@ def test_a_rescued_cell_keeps_its_second_nucleus_out_and_its_count(
         str(tmp_path), settings=settings)["wells"][0]["rescued"] == 1
     rescued = pd.read_parquet(ops_engine._ph_rescued_path(str(tmp_path), "A1"))
     assert rescued["label"].tolist() == [4] and rescued["n_nuclei"].tolist() == [2]
-    with np.load(ops_engine._ph_rescue_path(str(tmp_path), "A1", 1)) as moved:
-        cytoplasm = _derive_cytoplasm(moved["cells"], [moved["nuclei"]])
-        pixels = int((moved["cells"] == 4).sum())
-        nucleus = int((moved["nuclei"] == 4).sum())
+    moved = ops_engine._ph_read_masks(ops_engine._ph_rescue_path(str(tmp_path), "A1", 1))
+    cytoplasm = _derive_cytoplasm(moved["cells"], [moved["nuclei"]])
+    pixels = int((moved["cells"] == 4).sum())
+    nucleus = int((moved["nuclei"] == 4).sum())
     expected = pixels - nucleus - (int(second.sum()) if left_out else 0)
     assert int((cytoplasm == 4).sum()) == expected
 

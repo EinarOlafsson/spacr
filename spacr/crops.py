@@ -5157,8 +5157,7 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
                   "flat_mean_one": options["flat_mean_one"],
                   "margin": margin, "zero_outside": zero_outside,
                   "plate": plate, "well": well, "save": save,
-                  **({"rescue_mask_path": resolve_well_path(
-                      destination, well, oe._ph_rescue_path(destination, well, site))}
+                  **({"rescue_mask_path": oe._ph_rescue_path(destination, well, site)}
                      if site in rescued_sites else {})}
                  for site, labels in sorted(chosen.items())
                  if site in field_report["fields"] and site in mask_paths]

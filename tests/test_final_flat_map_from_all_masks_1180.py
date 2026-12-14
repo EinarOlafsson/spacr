@@ -112,9 +112,10 @@ def test_the_masks_of_the_sample_are_never_masks_of_the_run(whole):
     """The sample lies in ``flatfield/build`` with its own store; the run segmented its fields itself."""
     run, _out, fed = whole
     build = run / "flatfield" / "build"
-    sampled = {p.parent.parent.name: p for p in build.rglob("phenotype_masks_raw/site-*.npz")}
+    sampled = {p.parent.parent.name: p for p in build.rglob(f"phenotype_masks_raw/{PLATE}.ome.zarr")}
     assert set(sampled) == {"A1", "A2"}
-    assert not list(run.glob("A*/phenotype_masks_raw/site-*"))
+    assert not list(run.glob("A*/phenotype_masks_raw/*"))
+    assert not list(run.rglob("*.npz"))
     assert not list(build.rglob("phenotype_masks/site-*"))
     settings = {"plate": PLATE}
     for well in ("A1", "A2"):
