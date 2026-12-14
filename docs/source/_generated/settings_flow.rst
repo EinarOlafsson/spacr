@@ -19368,7 +19368,7 @@ Read by ``generate_image_umap``, ``build_cellpose_model``.
 gpu_adaptive_batch
 ------------------
 
-(bool) - Size GPU batches to the memory that is free on a shared card. Measurement, OPS and classifier runs, and segmentation with an automatic tile batch, shrink a batch that would not fit, halve it and retry the same item after an out-of-memory error, fall back to the CPU when batch size 1 does not fit, and grow the batch again after clean items; no item is dropped. A tile batch set as a number in mask_eval_batch_size, ops_ph_tile_batch, ops_sbs_tile_batch or spatial_tile_batch is not changed: segmentation waits up to 30 minutes for memory (2 minutes in a live preview or with test_mode) and then stops with an error. spaCR processes share a GPU ledger in the user cache folder, so a new job counts what running jobs will take. Counts appear in the run log. Off runs every batch at the requested size. Default True.
+(bool) - Size GPU batches to the memory that is free on a shared card. A batch that does not fit is halved and retried, runs on the CPU when batch size 1 does not fit, and grows again after clean items; no item is dropped. A tile batch set as a number (mask_eval_batch_size, ops_ph_tile_batch, ops_sbs_tile_batch, spatial_tile_batch) is not changed: segmentation waits up to 30 minutes for memory, 2 in a preview or with test_mode, then stops with an error. Running spaCR jobs are counted through a shared ledger. Off runs every batch at the requested size. Default True.
 
 | ``_run_exact`` **-- reads it**
 |     ``_finish(...)  [UNRESOLVED]``
@@ -26121,7 +26121,7 @@ Read by ``_tile_cap``, ``ops_defaults``.
 mask_eval_batch_size
 --------------------
 
-(int or str) - How many 256-pixel tiles Cellpose passes through the network at once in Mask Generation and OPS. 'auto_vram' measures the GPU working memory and resolves the largest tile batch that fits, up to mask_eval_batch_cap, before segmentation. CPU and external backends use at most 8. Use 0 for one tile per resident field, or a positive number to fix the tile batch; it is then not lowered when GPU memory is short. The number can change the masks slightly (one test field gave 37 objects at 1 and 36 at 8), so use the same number for all wells that are compared. Resume keeps the recorded value. Default 'auto_vram'.
+(int or str) - How many 256-pixel tiles Cellpose passes through the network at once in Mask Generation and OPS. 'auto_vram' measures the GPU working memory and resolves the largest tile batch that fits, up to mask_eval_batch_cap, before segmentation. CPU and external backends use at most 8. Use 0 for one tile per resident field, or a positive number to fix the tile batch, which is then not lowered when GPU memory is short. The number can change the masks slightly (37 objects at 1, 36 at 8 in one field): compare wells run at one number. Resume keeps the recorded value. Default 'auto_vram'.
 
 | ``_needs_calibration``
 |     ``_wants_auto_tiles`` **-- reads it**

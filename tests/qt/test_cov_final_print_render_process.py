@@ -192,12 +192,28 @@ def test_an_answer_already_waiting_is_returned(parts):
     assert process.killed == 0
 
 
-def test_no_answer_in_time_is_none_and_the_watchdog_ends_the_process(parts):
-    renderer, process, _there = parts
+def test_no_answer_in_time_is_none(parts):
+    renderer, _process, _there = parts
     assert renderer._exchange(("blob", "x.png", False), 0.05) is None
-    deadline = time.monotonic() + 5
-    while not process.killed and time.monotonic() < deadline:
-        threading.Event().wait(0.01)
+
+
+def test_a_send_blocked_on_a_full_pipe_is_released_by_the_watchdog(parts):
+    renderer, process, _there = parts
+
+    class _FullPipe:
+        """A connection whose send blocks until the process is ended."""
+
+        def send(self, _request):
+            deadline = time.monotonic() + 30
+            while not process.killed and time.monotonic() < deadline:
+                threading.Event().wait(0.01)
+            raise BrokenPipeError
+
+    real, renderer._connection = renderer._connection, _FullPipe()
+    try:
+        assert renderer._exchange(("blob", "x.png", False), 0.05) is None
+    finally:
+        renderer._connection = real
     assert process.killed >= 1
 
 

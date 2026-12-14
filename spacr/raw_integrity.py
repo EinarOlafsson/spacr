@@ -710,13 +710,10 @@ def _decode_on_this_thread(path: str) -> None:
 
     :param path: the file; one that is not a TIFF is left alone.
     """
-    import tifffile
+    from .tiff_io import read_every_page
 
-    if not str(path).lower().endswith(RAW_SUFFIXES):
-        return
-    with tifffile.TiffFile(path) as handle:
-        for page in handle.pages:
-            page.asarray(maxworkers=1)
+    if str(path).lower().endswith(RAW_SUFFIXES):
+        read_every_page(path, maxworkers=1)
 
 
 def strict_tiff_read(path: str, read: Callable[[], Any]) -> Any:

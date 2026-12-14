@@ -52,15 +52,17 @@ __all__ = [
 ]
 
 
-def read_every_page(path: TiffPath) -> None:
+def read_every_page(path: TiffPath, *, maxworkers: int | None = None) -> None:
     """Decode every page of a TIFF and discard the pixels: a full read check.
 
     :param path: the TIFF file.
+    :param maxworkers: decoder threads of ``tifffile``; 1 decodes on the
+        calling thread, None leaves the choice to ``tifffile``.
     :raises Exception: whatever ``tifffile`` raises on a damaged file.
     """
     with tifffile.TiffFile(path) as handle:
         for page in handle.pages:
-            page.asarray()
+            page.asarray(maxworkers=maxworkers)
 
 
 def iter_page_arrays(path: TiffPath):
@@ -111,6 +113,62 @@ def _stored_bytes_written(data: bytes, count: int, deflate: bool) -> bool:
     return deflate or bytes(_STORED_ZERO_RUN) not in data
 
 
+def _plane_page(pages, plane: int, samples: int):
+    """The page of a plane and the plane's sample in it.
+
+    :param pages: the pages, in the order of the planes.
+    :param plane: the plane index; a page holds one plane per sample.
+    :param samples: samples per pixel.
+    :returns: ``(page, sample)``; ``page`` is None past the last page.
+    """
+    number, sample = divmod(int(plane), samples)
+    return (pages[number] if number < len(pages) else None), sample
+
+
+def _compressed_like(key, height: int, width: int) -> bool:
+    """Whether a page is compressed, one image deep and of the given size.
+
+    :param key: the page's keyframe.
+    :param height: rows expected.
+    :param width: columns expected.
+    :returns: True when its stored bytes can be judged.
+    """
+    return (int(key.compression) != 1 and int(getattr(key, "imagedepth", 1) or 1) <= 1
+            and (int(key.imagelength), int(key.imagewidth)) == (int(height), int(width)))
+
+
+def _segment_grid(key, height: int, width: int):
+    """How the strips or tiles of a page lie.
+
+    :param key: the page's keyframe.
+    :param height: rows of the page.
+    :param width: columns of the page.
+    :returns: ``(rows, across)``: the rows of one strip or tile and how many
+        lie side by side.
+    """
+    if key.is_tiled:
+        return int(key.tilelength), -(-int(width) // int(key.tilewidth))
+    return min(int(key.rowsperstrip or height), int(height)), 1
+
+
+def _segment_written(page, index: int, deflate: bool) -> bool:
+    """Whether the stored bytes of one strip or tile are all in the file and written.
+
+    :param page: the page.
+    :param index: the strip or tile number.
+    :param deflate: True for the deflate family.
+    :returns: False when it has no offset or size, or is missing or unwritten.
+    """
+    offsets, counts = page.dataoffsets, page.databytecounts
+    handle = page.parent.filehandle
+    offset = int(offsets[index]) if index < len(offsets) else 0
+    count = int(counts[index]) if index < len(counts) else 0
+    if offset <= 0 or count <= 0 or offset + count > handle.size:
+        return False
+    handle.seek(offset)
+    return _stored_bytes_written(handle.read(count), count, deflate)
+
+
 def unwritten_zero_rows(pages, plane: int, runs, height: int, width: int):
     """The first run of all-zero rows whose stored data was not written, in a compressed page (item 1184).
 
@@ -128,35 +186,19 @@ def unwritten_zero_rows(pages, plane: int, runs, height: int, width: int):
         compressed or does not match the plane, so the bytes say nothing, and
         ``run`` is the first unwritten run or None.
     """
-    first_page = pages[0]
-    samples = int(getattr(first_page.keyframe, "samplesperpixel", 1) or 1)
-    number, sample = divmod(int(plane), samples)
-    page = pages[number] if number < len(pages) else None
-    if page is None:
+    samples = int(getattr(pages[0].keyframe, "samplesperpixel", 1) or 1)
+    page, sample = _plane_page(pages, plane, samples)
+    if page is None or not _compressed_like(page.keyframe, height, width):
         return False, None
     key = page.keyframe
-    if (int(key.compression) == 1 or int(getattr(key, "imagedepth", 1) or 1) > 1
-            or (int(key.imagelength), int(key.imagewidth)) != (int(height), int(width))):
-        return False, None
-    if key.is_tiled:
-        rows, across = int(key.tilelength), -(-int(width) // int(key.tilewidth))
-    else:
-        rows, across = min(int(key.rowsperstrip or height), int(height)), 1
+    rows, across = _segment_grid(key, height, width)
     per_sample = -(-int(height) // rows) * across
     start = sample * per_sample if samples > 1 and int(key.planarconfig) == 2 else 0
-    offsets, counts = page.dataoffsets, page.databytecounts
-    handle = page.parent.filehandle
     deflate = int(key.compression) in _DEFLATE_TAGS
     for first, last in runs:
-        for index in range(start + first // rows * across,
-                           start + (last // rows + 1) * across):
-            offset = int(offsets[index]) if index < len(offsets) else 0
-            count = int(counts[index]) if index < len(counts) else 0
-            if offset <= 0 or count <= 0 or offset + count > handle.size:
-                return True, (first, last)
-            handle.seek(offset)
-            if not _stored_bytes_written(handle.read(count), count, deflate):
-                return True, (first, last)
+        segments = range(start + first // rows * across, start + (last // rows + 1) * across)
+        if not all(_segment_written(page, index, deflate) for index in segments):
+            return True, (first, last)
     return True, None
 
 
@@ -202,6 +244,17 @@ def _array_layout(path: TiffPath, shape):
     return "", separate
 
 
+def _stored_separately(page, samples: int) -> bool:
+    """Whether a page is uncompressed and keeps its samples as separate planes.
+
+    :param page: the page, or None.
+    :param samples: samples per pixel.
+    :returns: False for None.
+    """
+    return (page is not None and samples >= 2 and int(page.keyframe.planarconfig or 1) == 2
+            and int(page.keyframe.compression) == 1)
+
+
 def _separate_planes_end(path: TiffPath, planes, *, first_series: bool = False):
     """The end, in bytes, of the stored pixels of some samples kept as separate planes (item 1184e).
 
@@ -217,16 +270,95 @@ def _separate_planes_end(path: TiffPath, planes, *, first_series: bool = False):
         pages = handle.series[0].pages if first_series else handle.pages
         samples = int(handle.pages.first.samplesperpixel or 1)
         for plane in planes:
-            number, sample = divmod(int(plane), samples)
-            page = pages[number] if number < len(pages) else None
-            if (page is None or samples < 2 or int(page.keyframe.planarconfig or 1) != 2
-                    or int(page.keyframe.compression) != 1):
+            page, sample = _plane_page(pages, plane, samples)
+            if not _stored_separately(page, samples):
                 return None
             per_sample = len(page.dataoffsets) // samples
             part = slice(sample * per_sample, (sample + 1) * per_sample)
             end = max([end, *(int(o) + int(c) for o, c in
-                              zip(page.dataoffsets[part], page.databytecounts[part]))])
+                              zip(page.dataoffsets[part], page.databytecounts[part], strict=False))])
     return end
+
+
+def _declared_stack(summary):
+    """The planes and the frame size a Micro-Manager summary declares.
+
+    :param summary: the summary metadata.
+    :returns: ``([channels, slices, frames], (height, width))``, or
+        ``(None, None)`` when one is absent or not a number.
+    """
+    try:
+        return ([int(summary[key]) for key in ("Channels", "Slices", "Frames")],
+                (int(summary["Height"]), int(summary["Width"])))
+    except (KeyError, TypeError, ValueError):
+        return None, None
+
+
+def _position_gap(index, declared):
+    """The first position of a Micro-Manager index map without all of its planes.
+
+    :param index: the index map, one row per plane.
+    :param declared: the declared channels, slices and frames.
+    :returns: a one-line reason, or None.
+    """
+    needed = int(np.prod(declared))
+    for position in np.unique(index[:, 3]):
+        rows = index[index[:, 3] == position][:, :3]
+        held = {tuple(row) for row in rows.tolist()
+                if all(value < size for value, size in zip(row, declared, strict=False))}
+        if len(held) != needed or len(rows) != needed:
+            return (f"its Micro-Manager metadata declares {declared[0]} channels x "
+                    f"{declared[1]} slices x {declared[2]} frames = {needed} planes for "
+                    f"position {int(position)}, this file holds {len(held)}; the stack "
+                    f"continues in other files or was not finished")
+    return None
+
+
+def _index_gap(index, pages):
+    """Whether a Micro-Manager index map and the pages of the file differ.
+
+    :param index: the index map, one row per plane.
+    :param pages: ``offset -> page`` of the file.
+    :returns: a one-line reason, or None.
+    """
+    if len(pages) == len(index) and set(pages) == {int(v) for v in index[:, 4]}:
+        return None
+    return (f"its Micro-Manager plane index lists {len(index)} planes, the file has "
+            f"{len(pages)} pages, and they are not the same ones")
+
+
+def _micromanager_page_gap(handle, pages, frame, pixel_type):
+    """The first page that differs from the Micro-Manager summary or is not all in the file.
+
+    :param handle: the open file.
+    :param pages: its pages, in order.
+    :param frame: the declared ``(height, width)``.
+    :param pixel_type: the declared pixel type.
+    :returns: a one-line reason, or None.
+    """
+    depth = {"GRAY8": 1, "GRAY16": 2}.get(str(pixel_type))
+    for number, page in enumerate(pages):
+        if tuple(page.shape[:2]) != frame or (depth and page.dtype.itemsize != depth):
+            return (f"page {number} is {page.shape} {page.dtype}, its Micro-Manager "
+                    f"metadata declares {frame} {pixel_type}")
+        stored = list(zip(page.dataoffsets, page.databytecounts, strict=False))
+        if not stored or any(o <= 0 or c <= 0 or o + c > handle.filehandle.size
+                             for o, c in stored):
+            return f"the stored bytes of page {number} are not all in the file"
+    return None
+
+
+def _pages_gap(handle, index, frame, pixel_type):
+    """The first way the pages of the file differ from its Micro-Manager metadata.
+
+    :param handle: the open file.
+    :param index: the index map, one row per plane.
+    :param frame: the declared ``(height, width)``.
+    :param pixel_type: the declared pixel type.
+    :returns: a one-line reason, or None.
+    """
+    pages = {int(page.offset): page for page in handle.pages}
+    return _index_gap(index, pages) or _micromanager_page_gap(handle, pages.values(), frame, pixel_type)
 
 
 def _micromanager_gap(path: TiffPath):
@@ -249,35 +381,11 @@ def _micromanager_gap(path: TiffPath):
         if not summary or index is None or not len(index):
             return "its Micro-Manager metadata has no summary or plane index"
         index = np.asarray(index)
-        try:
-            declared = [int(summary[key]) for key in ("Channels", "Slices", "Frames")]
-            frame = (int(summary["Height"]), int(summary["Width"]))
-        except (KeyError, TypeError, ValueError):
+        declared, frame = _declared_stack(summary)
+        if frame is None:
             return "its Micro-Manager metadata does not declare the planes of a position"
-        needed = int(np.prod(declared))
-        for position in np.unique(index[:, 3]):
-            rows = index[index[:, 3] == position][:, :3]
-            held = {tuple(row) for row in rows.tolist()
-                    if all(value < size for value, size in zip(row, declared))}
-            if len(held) != needed or len(rows) != needed:
-                return (f"its Micro-Manager metadata declares {declared[0]} channels x "
-                        f"{declared[1]} slices x {declared[2]} frames = {needed} planes for "
-                        f"position {int(position)}, this file holds {len(held)}; the stack "
-                        f"continues in other files or was not finished")
-        pages = {int(page.offset): page for page in handle.pages}
-        if len(pages) != len(index) or set(pages) != {int(v) for v in index[:, 4]}:
-            return (f"its Micro-Manager plane index lists {len(index)} planes, the file has "
-                    f"{len(pages)} pages, and they are not the same ones")
-        depth = {"GRAY8": 1, "GRAY16": 2}.get(str(summary.get("PixelType")))
-        for number, page in enumerate(pages.values()):
-            stored = list(zip(page.dataoffsets, page.databytecounts))
-            if tuple(page.shape[:2]) != frame or (depth and page.dtype.itemsize != depth):
-                return (f"page {number} is {page.shape} {page.dtype}, its Micro-Manager "
-                        f"metadata declares {frame} {summary.get('PixelType')}")
-            if not stored or any(o <= 0 or c <= 0 or o + c > handle.filehandle.size
-                                 for o, c in stored):
-                return f"the stored bytes of page {number} are not all in the file"
-    return None
+        return (_position_gap(index, declared)
+                or _pages_gap(handle, index, frame, summary.get("PixelType")))
 
 
 def tiff_data_end(path: TiffPath) -> int:
@@ -299,6 +407,71 @@ def tiff_data_end(path: TiffPath) -> int:
     return end
 
 
+def _page_fingerprint(page, pages: int):
+    """What :func:`tiff_strip_table` records of the first page.
+
+    :param page: the page.
+    :param pages: how many pages the file has.
+    :returns: ``(pages, strips per page, rows per strip, first data offset,
+        dtype, shape, compression)``.
+    """
+    offsets = page.dataoffsets
+    return (pages, len(offsets), int(getattr(page, "rowsperstrip", 0) or 0),
+            int(offsets[0]) if len(offsets) else None, str(page.dtype),
+            tuple(int(v) for v in page.shape), int(page.compression))
+
+
+def _misplaced_data(page, header_bytes: int, size):
+    """The first strip or tile of a page that lies in the header or past the end of the file.
+
+    :param page: the page.
+    :param header_bytes: bytes of the file header.
+    :param size: bytes of the file, or None to leave the end unchecked.
+    :returns: what is wrong, or None.
+    """
+    for offset, count in zip(page.dataoffsets, page.databytecounts, strict=False):
+        offset, count = int(offset), int(count)
+        if count and offset < header_bytes:
+            return f"data offset {offset} lies inside the {header_bytes}-byte header"
+        if size is not None and offset + count > size:
+            return (f"data at {offset:,} + {count:,} "
+                    f"bytes runs past the end of the file ({size:,})")
+    return None
+
+
+def _uncompressed_bytes(page):
+    """The bytes the pixels of an uncompressed page take.
+
+    :param page: the page.
+    :returns: the byte count, or None for a page whose size the tags do not
+        give (compressed, subsampled, or samples of different depths).
+    """
+    bits = getattr(page, "bitspersample", 0) or 0
+    if int(page.compression) != 1 or not isinstance(bits, int) or int(page.photometric) == 6:
+        return None
+    planes = int(page.samplesperpixel) if int(page.planarconfig) == 2 else 1
+    row = int(page.imagewidth) * (int(page.samplesperpixel) // planes) * bits
+    expected = int(page.imagelength) * planes * ((row + 7) // 8)
+    return expected * max(1, int(getattr(page, "imagedepth", 1) or 1))
+
+
+def _wrong_byte_count(page):
+    """Whether the byte counts of an uncompressed page do not add up to its pixels.
+
+    :param page: the page.
+    :returns: what is wrong, or None. A tiled page may hold more, its tiles
+        are padded.
+    """
+    counts = [int(v) for v in page.databytecounts]
+    expected = _uncompressed_bytes(page) if counts else None
+    if expected is None:
+        return None
+    total = sum(counts)
+    if total == expected or (page.is_tiled and total > expected):
+        return None
+    return f"uncompressed byte counts sum to {total:,}, the page needs {expected:,}"
+
+
 def tiff_strip_table(path: TiffPath, *, past_end: bool = True, handle=None):
     """Check each page's strip or tile table against the file, from the tags (item 1214).
 
@@ -318,44 +491,19 @@ def tiff_strip_table(path: TiffPath, *, past_end: bool = True, handle=None):
         page, None for a file without pages.
     :raises Exception: whatever ``tifffile`` raises on an unreadable header.
     """
-    size = os.path.getsize(path)
-    problems = []
+    size = os.path.getsize(path) if past_end else None
     first = None
     with (contextlib.nullcontext(handle) if handle is not None
           else tifffile.TiffFile(path)) as opened:
         pages = opened.pages
         header_bytes = 16 if opened.is_bigtiff else 8
         for number, page in enumerate(pages):
-            offsets = [int(v) for v in page.dataoffsets]
-            counts = [int(v) for v in page.databytecounts]
-            if first is None:
-                first = (len(pages), len(offsets), int(getattr(page, "rowsperstrip", 0) or 0),
-                         offsets[0] if offsets else None, str(page.dtype),
-                         tuple(int(v) for v in page.shape), int(page.compression))
-            for offset, count in zip(offsets, counts):
-                if count and offset < header_bytes:
-                    problems.append(f"page {number}: data offset {offset} lies inside "
-                                    f"the {header_bytes}-byte header")
-                    break
-                if past_end and offset + count > size:
-                    problems.append(f"page {number}: data at {offset:,} + {count:,} "
-                                    f"bytes runs past the end of the file ({size:,})")
-                    break
-            bits = getattr(page, "bitspersample", 0) or 0
-            if (int(page.compression) == 1 and isinstance(bits, int) and counts
-                    and int(page.photometric) != 6):
-                planes = int(page.samplesperpixel) if int(page.planarconfig) == 2 else 1
-                row = int(page.imagewidth) * (int(page.samplesperpixel) // planes) * bits
-                expected = int(page.imagelength) * planes * ((row + 7) // 8)
-                if int(getattr(page, "imagedepth", 1) or 1) > 1:
-                    expected *= int(page.imagedepth)
-                total = sum(counts)
-                if (total < expected) if page.is_tiled else (total != expected):
-                    problems.append(f"page {number}: uncompressed byte counts sum to "
-                                    f"{total:,}, the page needs {expected:,}")
-            if problems:
-                break
-    return problems, first
+            first = first or _page_fingerprint(page, len(pages))
+            found = [problem for problem in (_misplaced_data(page, header_bytes, size),
+                                             _wrong_byte_count(page)) if problem]
+            if found:
+                return [f"page {number}: {problem}" for problem in found], first
+    return [], first
 
 
 def _tiff_pixel_end(path: TiffPath) -> int:
