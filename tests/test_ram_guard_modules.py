@@ -129,7 +129,7 @@ GUARDED = [
     ('spacr.timelapse', 'automated_motility_assay', "'motility'"),
     ('spacr.timelapse', '_btrack_track_cells', "'mask'"),
     ('spacr.io', 'prepare_cellpose_dataset', "'cellpose_dataset'"),
-    ('spacr.io', 'generate_dataset', "'dataset'"),
+    ('spacr.io', '_tar_worker_count', "'dataset'"),
     ('spacr.io', 'generate_loaders', "'classify'"),
     ('spacr.io', 'generate_cv_loaders', "'classify'"),
     ('spacr.deep_spacr', 'apply_model', "'classify'"),
@@ -149,6 +149,7 @@ GUARDED = [
     ('spacr.power_ops', 'scan_ops_designs', '"ops_power_sim"'),
     ('spacr.image_store', 'run_fields', '"image_store"'),
     ('spacr.crop_store', '_writer_pool', "'crop_writer'"),
+    ('spacr.cpg_cropped', '_merge_workers', '"cpg_merged"'),
     ('spacr.crops', 'cut_project_crops', '"ph_crops"'),
     # spacr.cluster_search is standalone (no spaCR imports, item 1123); its
     # pool is clamped by the spaCR phase that calls it.

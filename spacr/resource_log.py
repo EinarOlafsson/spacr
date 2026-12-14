@@ -970,6 +970,7 @@ _RAM_WORKER_MULTIPLIERS: Dict[str, float] = {
     'ops_decode': 6.0,
     'embeddings': 4.0,
     'crop_writer': 3.0,
+    'cpg_merged': 3.0,
     'ph_crops': 4.0,
 }
 

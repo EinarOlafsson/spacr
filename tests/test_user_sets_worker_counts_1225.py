@@ -226,3 +226,61 @@ def test_ops_n_workers_help_names_the_real_default():
             if isinstance(value, dict) and "n_workers" in value and isinstance(value["n_workers"], str):
                 text = value["n_workers"]
     assert text and "core count" not in text and "26" in text
+
+
+def test_cpg_cropped_workers_are_lowered_when_ram_is_short(tmp_path, monkeypatch):
+    from spacr import cpg_cropped, resource_log
+
+    plane = tmp_path / "plane.npy"
+    np.save(plane, np.zeros((1000, 1000), np.uint16))
+    index = pd.DataFrame({"path": [str(plane)]})
+    pinned = {"cpg_phenotype_channels": list("abcde")}
+    seen = {}
+
+    def clamp(module, jobs, unit_bytes, *, settings=None, **k):
+        seen.update(module=module, jobs=jobs, unit=unit_bytes)
+        return 3
+
+    monkeypatch.setattr(resource_log, "_guard_workers", clamp)
+    assert cpg_cropped._merge_workers({}, index, pinned, 26) == 3
+    assert seen == {"module": "cpg_merged", "jobs": 26, "unit": 5 * 2_000_000}
+
+
+def test_cropped_sites_are_not_read_ahead_without_a_limit(tmp_path, monkeypatch):
+    import threading
+    import time
+
+    from spacr import cpg_cropped, image_store
+
+    lock, held, most, order = threading.Lock(), [0], [0], []
+
+    def load(index, plate, well, site, **k):
+        with lock:
+            held[0] += 1
+            most[0] = max(most[0], held[0])
+        return {"phenotype": np.full((4, 4, 1), site, np.uint16), "paths": []}
+
+    class Writer:
+        path = tmp_path
+
+        def __init__(self, *a, **k):
+            pass
+
+        def committed(self, *a):
+            return False
+
+        def write_field(self, well, site, stack, record=None):
+            time.sleep(0.01)
+            assert int(stack[0, 0, 0]) == site
+            order.append(site)
+            with lock:
+                held[0] -= 1
+
+    monkeypatch.setattr(cpg_cropped, "load_cpg_site", load)
+    monkeypatch.setattr(image_store, "PlateWriter", Writer)
+    index = pd.DataFrame({"plate": ["P"] * 20, "well": ["A1"] * 20,
+                          "well_id": ["A1"] * 20, "site": list(range(20))})
+    out = cpg_cropped._write_sites_to_store(
+        str(tmp_path), index, {"cpg_phenotype_channels": ["a"]}, 3, "t")
+    assert out["written"] == 20 and order == list(range(20))
+    assert most[0] <= 4

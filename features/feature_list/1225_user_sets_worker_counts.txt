@@ -19,6 +19,11 @@ WHAT IT DOES NOW
       augment_images                 cpu_count       -> n_jobs argument
       cropped-site merge (2 places)  cap of 4        -> n_workers
       OPS profile outlier filter     2               -> n_workers
+      E-test scoring threads         cores, max 4    -> ops_etest_workers (new, 0 = automatic)
+      OPS decode plane readers       4               -> ops_decode_read_threads (new, 4)
+      training image preload         32              -> preload_threads (new, 32)
+  - The cropped-site merge had no RAM guard and read sites ahead without a
+    limit. It now has the guard and holds at most n_workers sites.
   - The help text of n_workers said the default is the core count. It is 26.
   - Left as they were: one helper thread that reads ahead or writes, GUI
     helpers, n_jobs=1 chosen for the same result every time, and settings

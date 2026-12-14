@@ -861,14 +861,31 @@ def _store_cpg_tables(destination: str, index: pd.DataFrame, missing: pd.DataFra
             _write_well(db, table, part.reset_index(drop=True), str(plate), str(well))
 
 
+def _merge_workers(settings: Mapping[str, Any], index: pd.DataFrame,
+                   pinned: Mapping[str, Any], asked: int) -> int:
+    """The site threads that fit in free RAM, at most ``asked``.
+
+    One site holds one plane per phenotype channel; the first file gives the
+    size of a plane. ``ram_guard=False`` keeps ``asked``.
+    """
+    from .resource_log import _array_file_nbytes, _guard_workers
+
+    plane = _array_file_nbytes(index["path"].iloc[0]) if "path" in index and len(index) else 0
+    planes = max(1, len(pinned.get("cpg_phenotype_channels") or ()))
+    return max(1, int(_guard_workers("cpg_merged", asked, int(plane or 0) * planes,
+                                     settings=settings)))
+
+
 def _write_sites_to_store(destination: str, index: pd.DataFrame, pinned: Mapping[str, Any],
                           workers: int, version: str) -> Dict[str, Any]:
     """Write each complete site's painting stack to ``fov.ome.zarr`` (item 1075).
 
     The sites go through :class:`spacr.image_store.PlateWriter`, the only
     writer of the plate store; a committed field is not redone. Planes are
-    read on ``workers`` threads and committed here, one at a time.
+    read on ``workers`` threads and committed here, one at a time; at most
+    ``workers`` sites are read ahead, so a slow disk cannot fill the RAM.
     """
+    from collections import deque
     from concurrent.futures import ThreadPoolExecutor
 
     from .image_store import PlateWriter
@@ -895,9 +912,19 @@ def _write_sites_to_store(destination: str, index: pd.DataFrame, pinned: Mapping
                                parts=("phenotype",))
         return task, loaded
 
+    def read_ahead(pool):
+        """The loaded sites in order, at most ``workers`` waiting."""
+        waiting = deque()
+        for task in todo:
+            if len(waiting) >= max(1, workers):
+                yield waiting.popleft().result()
+            waiting.append(pool.submit(load, task))
+        while waiting:
+            yield waiting.popleft().result()
+
     written = []
     with ThreadPoolExecutor(max(1, workers)) as pool:
-        for (plate, well, well_id, site), loaded in pool.map(load, todo):
+        for (plate, well, well_id, site), loaded in read_ahead(pool):
             stack = loaded["phenotype"]
             md5 = {name: array_md5(stack[..., k]) for k, name in enumerate(channels)}
             writers[plate].write_field(
@@ -993,8 +1020,9 @@ def run_cpg_phases(settings: Mapping[str, Any], phases: Sequence[str] = CPG_PHAS
             "spacr_version": __version__})
         say(f"cpg_index: {result['files']} files, {result['sites']} sites")
     if "cpg_merged" in phases and plate_layout:
-        workers = max(1, int(settings.get("n_workers") or 1))
-        _say_workers("cpg_merged", workers, workers)
+        asked = max(1, int(settings.get("n_workers") or 1))
+        workers = _merge_workers(settings, index, pinned, asked)
+        _say_workers("cpg_merged", asked, workers, "less free RAM")
         result["merged"] = _write_sites_to_store(destination, index, pinned, workers,
                                                  __version__)
         say(f"cpg_merged: {result['merged']['written']} sites written to the plate store")
@@ -1015,8 +1043,8 @@ def run_cpg_phases(settings: Mapping[str, Any], phases: Sequence[str] = CPG_PHAS
             "channels": pinned["cpg_phenotype_channels"], "masks": [],
             "dtype": "as stored", "axes": "CYX"})
         asked = max(1, int(settings.get("n_workers") or 1))
-        workers = max(1, min(asked, len(tasks) or 1))
-        _say_workers("cpg_merged", asked, workers, "fewer sites to write")
+        workers = _merge_workers(settings, index, pinned, min(asked, len(tasks) or 1))
+        _say_workers("cpg_merged", asked, workers, "fewer sites to write or less free RAM")
         if workers == 1:
             written = [_merge_site(task) for task in tasks]
         else:
