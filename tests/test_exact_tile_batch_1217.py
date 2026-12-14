@@ -39,7 +39,7 @@ class _Net:
              flow3D_smooth=0, stitch_threshold=0.0, min_size=15,
              max_size_fraction=0.4, niter=None, augment=False,
              tile_overlap=0.1, bsize=None, compute_masks=True, progress=None):
-        check_cellpose_eval_call(x, channel_axis)
+        check_cellpose_eval_call(x, channel_axis, require_channel_axis=False)
         self.batches.append(batch_size)
         if self.fails and self.fails.pop(0):
             raise _oom()
