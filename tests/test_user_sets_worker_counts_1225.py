@@ -284,3 +284,25 @@ def test_cropped_sites_are_not_read_ahead_without_a_limit(tmp_path, monkeypatch)
         str(tmp_path), index, {"cpg_phenotype_channels": ["a"]}, 3, "t")
     assert out["written"] == 20 and order == list(range(20))
     assert most[0] <= 4
+
+
+@pytest.mark.parametrize("room, limit, expected", [
+    (None, None, 10),
+    (22, 24, 9),
+    (500, 600, 10),
+])
+def test_workers_fit_the_ram_limit_of_the_job(monkeypatch, room, limit, expected):
+    """24 GB job on a computer with 110 GB free: the job limit counts (2 GiB per worker)."""
+    from types import SimpleNamespace
+
+    from spacr import _mask_batches
+
+    gib = 1024 ** 3
+    monkeypatch.setattr(resource_log, "_psutil", lambda: SimpleNamespace(
+        virtual_memory=lambda: SimpleNamespace(available=110 * gib, total=125 * gib)))
+    monkeypatch.setattr(_mask_batches, "_cgroup_headroom_bytes",
+                        lambda: None if room is None else room * gib)
+    monkeypatch.setattr(_mask_batches, "_cgroup_limit_bytes",
+                        lambda: None if limit is None else limit * gib)
+    assert resource_log._guard_workers("ops_prefix", 10, gib, multiplier=2.0,
+                                       settings={}) == expected

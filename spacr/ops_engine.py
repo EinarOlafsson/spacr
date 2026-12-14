@@ -285,11 +285,6 @@ _CROSSTALK = "argmax_median"
 #: SpotNet's detection probability. deepcell-spots' own default.
 _SPOTNET_THRESHOLD = 0.95
 
-#: How many fields decode at once, whatever ``n_workers`` asks for. One field
-#: holds eleven cycles of four 1,480 px channels twice over (the aligned
-#: stack and its filtered copy), about 1.5 GB at its peak.
-_DECODE_WORKERS_CAP = 8
-
 #: The four steps, in the order they run. ``phenotype`` sits between the
 #: stitch and the segmentation because it needs the well frame and nothing
 #: else, so a run that only wants the placement stops after two phases.
@@ -7128,8 +7123,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
             task["cells_only"] = True
     library_set = frozenset(library)
     decoy_set = frozenset(decoys)
-    workers = max(1, min(int(ops_setting(settings, "n_workers")),
-                         _DECODE_WORKERS_CAP, len(tasks)))
+    workers = max(1, min(int(ops_setting(settings, "n_workers")), len(tasks)))
     if detector in _BACKEND_SPOT_DETECTORS and workers > 1:
         _say(f"{well} decode: {detector} runs in one worker of its own, so the "
              f"fields decode one at a time rather than {workers} at once")

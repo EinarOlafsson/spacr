@@ -103,6 +103,7 @@ def test_the_ram_of_the_job_limits_the_processes(tmp_path, monkeypatch):
     assert P._site_workers(run, 4, {"n_workers": 6}) == 4
     for room, workers in ((3.5, 3), (0.2, 1)):
         monkeypatch.setattr(_mask_batches, "_cgroup_headroom_bytes", lambda room=room: int(room * need))
+        monkeypatch.setattr(_mask_batches, "_cgroup_limit_bytes", lambda room=room: int(room * need))
         assert P._site_workers(run, 9, {"n_workers": 6}) == workers
 
 

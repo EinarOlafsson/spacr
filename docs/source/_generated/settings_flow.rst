@@ -106253,6 +106253,10 @@ ram_guard
 |                 ``_ph_channels(...)  [UNRESOLVED]``
 |                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``_run_cpg``
+|             :py:func:`~spacr.cpg_cropped.run_cpg_phases`
+|                 ``_merge_workers``
+|                     ``_guard_workers``
+|                         ``_ram_guard_enabled`` **-- reads it**
 |             ``_run_grid_search``
 |                 ``_guard_workers``
 |                     ``_ram_guard_enabled`` **-- reads it**
@@ -106278,6 +106282,10 @@ ram_guard
 |                 ``_ph_channels(...)  [UNRESOLVED]``
 |                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``_run_cpg``
+|             ``run_cpg_phases``
+|                 ``_merge_workers``
+|                     ``_guard_workers``
+|                         ``_ram_guard_enabled`` **-- reads it**
 |             ``_run_grid_search``
 |                 ``_guard_workers``
 |                     ``_ram_guard_enabled`` **-- reads it**
@@ -106308,6 +106316,10 @@ ram_guard
 |                 ``_ph_channels(...)  [UNRESOLVED]``
 |                 ``_ph_crop_format(...)  [UNRESOLVED]``
 |         ``_run_cpg``
+|             ``run_cpg_phases``
+|                 ``_merge_workers``
+|                     ``_guard_workers``
+|                         ``_ram_guard_enabled`` **-- reads it**
 |             ``_run_grid_search``
 |                 ``_guard_workers``
 |                     ``_ram_guard_enabled`` **-- reads it**

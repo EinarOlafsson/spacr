@@ -1080,17 +1080,30 @@ def _ram_guard_enabled(settings: Optional[Mapping[str, Any]] = None) -> bool:
 def _ram_snapshot(psutil_module=None) -> Optional[Tuple[int, int]]:
     """Return ``(available_bytes, total_bytes)``, or ``None`` when unreadable.
 
+    A process that runs under a RAM limit (the cgroup ``memory.max`` or
+    ``memory.high`` of a systemd scope, a Slurm job or a container) gets what
+    is left under that limit, and the limit as the total, when these are
+    smaller than the numbers of the computer.
+
     :param psutil_module: the psutil module to read; the installed one when
-        omitted.
+        omitted. With a module given, only that module is read.
     """
+    read_limits = psutil_module is None
     psutil_module = psutil_module or _psutil()
     if psutil_module is None:
         return None
     try:
         memory = psutil_module.virtual_memory()
-        return int(memory.available), int(memory.total)
+        available, total = int(memory.available), int(memory.total)
     except Exception:
         return None
+    if read_limits:
+        from ._mask_batches import _cgroup_headroom_bytes, _cgroup_limit_bytes
+
+        room, limit = _cgroup_headroom_bytes(), _cgroup_limit_bytes()
+        available = available if room is None else min(available, room)
+        total = total if limit is None else min(total, limit)
+    return available, total
 
 
 def _ram_reserve_bytes(total_bytes: int) -> int:

@@ -1646,6 +1646,13 @@ if app_key == "mask":
     for app, key in embedder_1204:
         assert resolve_default_settings(app)[key] == EMBEDDER_DEFAULTS[key]
     recognized_arrivals |= embedder_1204
+    # Item 1225 (2026-12-14): preload_threads, one new claim, the resolved default.
+    preload_1225 = {pair for pair in compared_pairs if pair[1] == "preload_threads"}
+    assert len(preload_1225) == 1
+    assert not preload_1225 & (recognized_arrivals | set(variants))
+    for app, key in preload_1225:
+        assert resolve_default_settings(app)[key] == 32
+    recognized_arrivals |= preload_1225
     assert comparisons - len(recognized_arrivals) == 1005
     census_508 = json.loads((Path(__file__).parent / 'data' / 'release_contracts' /
                              '508_default_claim_census_2026-09-25.json').read_text(encoding="utf-8"))

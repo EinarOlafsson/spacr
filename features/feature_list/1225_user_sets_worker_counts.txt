@@ -5,7 +5,7 @@ Lifecycle: new
 Status:    built on branch ws-user-workers.
 Requested: 2026-12-14. Maintainer rule: every parallel place (processes,
            threads, cores) takes its size from a setting the user can see.
-           For release 1.6.0.1.
+           For release 1.6.0.0.
 
 WHAT IT DOES NOW
   - A pool takes its size from the setting its module already has: n_jobs in
@@ -22,6 +22,9 @@ WHAT IT DOES NOW
       E-test scoring threads         cores, max 4    -> ops_etest_workers (new, 0 = automatic)
       OPS decode plane readers       4               -> ops_decode_read_threads (new, 4)
       training image preload         32              -> preload_threads (new, 32)
+      OPS read decode (fields)       at most 8       -> n_workers
+  - The RAM guard read the free memory of the computer only. It now also reads
+    the RAM limit of the job (cgroup v2: systemd, Slurm, containers).
   - The cropped-site merge had no RAM guard and read sites ahead without a
     limit. It now has the guard and holds at most n_workers sites.
   - The help text of n_workers said the default is the core count. It is 26.
