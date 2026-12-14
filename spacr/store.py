@@ -15,6 +15,7 @@ an older ``measurements.db`` opens through the same API.
 """
 from __future__ import annotations
 
+import atexit
 import builtins
 import datetime
 import functools
@@ -8092,6 +8093,9 @@ def release_shared(project=None) -> None:
             held = _SHARED.pop(key, None)
             if held is not None:
                 held["store"].close()
+
+
+atexit.register(release_shared)
 
 
 def fork(store: Store) -> Store:

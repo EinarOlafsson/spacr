@@ -1,4 +1,9 @@
 """A store opens from any working folder, by its folder or its catalog file (item 1221)."""
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
@@ -38,3 +43,18 @@ def test_a_direct_connection_reads_the_views(project, tmp_path, monkeypatch):
     finally:
         conn.close()
     assert views
+
+
+def test_the_shared_store_is_closed_when_the_program_ends(project):
+    """An open connection at the end makes DuckDB print a list of leaked objects."""
+    code = ("import atexit, sys\n"
+            "kept = []\n"
+            "atexit.register(lambda: print('open' if kept[0]._duck is not None else 'closed'))\n"
+            "from spacr import store\n"
+            "kept.append(store.shared(sys.argv[1]))\n"
+            "assert kept[0].tables() and kept[0]._duck is not None\n")
+    root = str(Path(__file__).resolve().parent.parent)
+    done = subprocess.run([sys.executable, "-c", code, str(project)], text=True,
+                          capture_output=True, check=False, env={**os.environ, "PYTHONPATH": root})
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split()[-1] == "closed"
