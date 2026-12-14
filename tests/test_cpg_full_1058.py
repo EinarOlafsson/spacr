@@ -165,3 +165,37 @@ def test_the_run_gives_a_complete_spacr_project(tmp_path, weights, monkeypatch):
     with store.open(str(out / "measurements")) as data:
         names = set(data.tables())
     assert {"cell", "nucleus", "cytoplasm", "objects", "barcodes", "merge"} <= names, names
+
+
+def test_a_run_of_an_earlier_version_is_completed_to_the_same_project(tmp_path, weights, monkeypatch, capsys):  # noqa: F811
+    """Item 1221: ``spacr ops complete-run`` gives what a new run gives, from the old files."""
+    from spacr import cli_store
+
+    _tree(tmp_path / "top", (1, 2))
+    library = tmp_path / "library.csv"
+    library_table(SPACERS).to_csv(library, index=False)
+    monkeypatch.setattr(ops_engine, "_cellpose_model", lambda s, gpu, key=None: _HalfMaxModel())
+    first = ["ph_segment", "ph_measure", "prefix_decode"]
+    new = {**_settings(tmp_path / "top", library), "dst_root": str(tmp_path / "new")}
+    ops_engine.run_ops(new, phases=first + list(cpg_full.COMPLETE_PHASES))
+
+    old = {**new, "dst_root": str(tmp_path / "old")}
+    with monkeypatch.context() as patch:
+        patch.setattr(cpg_full.Prepared, "store_calls", lambda *_args: {})
+        ops_engine.run_ops({**old, "ops_ph_image_format": "npz"}, phases=first)
+    npz = sorted((tmp_path / "old" / "W1" / "phenotype_masks").glob("site-*.npz"))
+    assert len(npz) == 2
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps(old))
+    assert cli_store.ops_main(["complete-run", str(path), "--delete-old-masks"]) == 0
+    assert "deleted: 2" in capsys.readouterr().out and not any(p.exists() for p in npz)
+
+    for name in ("ops_objects", "ops_barcodes", "ops_merge"):
+        a, b = (ops_engine._well_rows(str(tmp_path / side / "measurements.db"), name, "CP9", "W1")
+                for side in ("new", "old"))
+        pd.testing.assert_frame_equal(a, b)
+    a, b = (ops_engine._ph_mask_paths(str(tmp_path / side), "CP9", "W1", {}) for side in ("new", "old"))
+    assert sorted(a) == sorted(b) == [1, 2]
+    for site in a:
+        left, right = ops_engine._ph_read_masks(a[site]), ops_engine._ph_read_masks(b[site])
+        assert set(left) == set(right) and all(np.array_equal(left[k], right[k]) for k in left)

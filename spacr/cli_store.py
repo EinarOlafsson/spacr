@@ -537,7 +537,7 @@ def _verify_catalog(args):
 def build_ops_parser() -> argparse.ArgumentParser:
     """Build the ``spacr ops`` argument parser (item 1143d).
 
-    :returns: the parser, with the ``refill-fields`` subcommand.
+    :returns: the parser, with the ``refill-fields`` and ``complete-run`` subcommands.
     """
     parser = argparse.ArgumentParser(
         prog="spacr ops", description="Commands on a finished OPS run folder.")
@@ -568,7 +568,30 @@ def build_ops_parser() -> argparse.ArgumentParser:
                         help="for such a folder: the spaCR commit the run was made with")
     refill.add_argument("--json", action="store_true",
                         help="print one machine-readable JSON document")
+    complete = commands.add_parser(
+        "complete-run",
+        help="turn a finished cropped-site run of an earlier version into a complete "
+             "spaCR project: images and masks in fov.ome.zarr, cells, calls and links in "
+             "the store; nothing is segmented, measured or decoded again")
+    complete.add_argument("settings", help="the run's settings file; dst_root is the run folder")
+    complete.add_argument("--delete-old-masks", action="store_true",
+                          help="delete each .npz mask file once its copy was read back and "
+                               "found equal")
+    complete.add_argument("--json", action="store_true",
+                          help="print one machine-readable JSON document")
     return parser
+
+
+def _complete_run(args) -> dict:
+    """Run ``spacr ops complete-run`` (item 1221): its masks, links and deleted files."""
+    from .cpg_full import complete_cpg_run
+    from .ops_settings import ops_defaults
+
+    with open(args.settings, encoding="utf-8") as handle:
+        settings = json.load(handle)
+    result = complete_cpg_run(ops_defaults(settings), delete_old=args.delete_old_masks)
+    return {"masks": result["masks"]["fields"], "deleted": result["deleted"],
+            "links": {well: r["merge"]["links"] for well, r in result["run"]["wells"].items()}}
 
 
 def _refill_lines(result) -> list:
@@ -598,7 +621,10 @@ def _refill_lines(result) -> list:
 
 
 def ops_main(argv=None) -> int:
-    """Run ``spacr ops``: ``refill-fields`` (item 1143d, :func:`spacr.ops_run_infra.refill_fields`).
+    """Run ``spacr ops``: ``refill-fields`` (item 1143d) or ``complete-run`` (item 1221).
+
+    See :func:`spacr.ops_run_infra.refill_fields` and
+    :func:`spacr.cpg_full.complete_cpg_run`.
 
     :param argv: the arguments after ``ops``; None reads the process arguments.
     :returns: 0 on success, 1 when the command failed.
@@ -609,7 +635,7 @@ def ops_main(argv=None) -> int:
 
     try:
         with contextlib.redirect_stdout(sys.stderr):
-            result = refill_fields(
+            result = _complete_run(args) if args.command == "complete-run" else refill_fields(
                 args.run_folder, args.well, fields=args.fields,
                 sbs_fields=args.sbs_fields, from_missing=args.from_missing,
                 dry_run=args.dry_run, allow_code_mismatch=args.allow_code_mismatch,
@@ -623,7 +649,9 @@ def ops_main(argv=None) -> int:
     if args.json:
         print(json.dumps({"ok": True, **result}, indent=1, sort_keys=True, default=str))
     else:
-        for line in _refill_lines(result):
+        lines = ([f"{name}: {value}" for name, value in result.items()]
+                 if args.command == "complete-run" else _refill_lines(result))
+        for line in lines:
             print(line)
     return 0
 

@@ -285,19 +285,24 @@ class Prepared:
 
         Nothing is matched: :meth:`store_calls` made each cell its own
         sequencing object. The ownership columns are joined as after a match.
+        A well decoded before item 1221 has no stored calls; they are stored
+        first from its ``results/ops_prefix`` table.
 
         :param db: the measurements database.
         :param well: the engine well name.
         :param settings: the OPS settings of the run.
         :param destination: ``dst_root``.
         :returns: the merge report.
-        :raises ValueError: when the well has no ``ops_objects`` rows.
+        :raises ValueError: when the well has no masks for a site.
         """
-        from .ops_engine import _ph_with_owner_provenance, _replace_well_rows, _well_rows
+        from .ops_engine import (_ph_with_owner_provenance, _replace_well_rows,
+                                 _require_ph_masks, _well_rows)
 
+        calls = _well_rows(db, "ops_barcodes", self.plate, well)
+        if calls is None or calls.empty:
+            self.store_calls(well, destination, _require_ph_masks(
+                destination, self.plate, well, settings, self.sites[well], phase="merge"))
         objects = _well_rows(db, "ops_objects", self.plate, well)
-        if objects is None or objects.empty:
-            raise ValueError(f"well {well} has no ops_objects rows; run prefix_decode first")
         ids = objects["object_id"].astype(np.int64)
         frame = pd.DataFrame({"plate": self.plate, "well": well, "site": ids // OBJECT_ID_STEP,
                               "label": ids % OBJECT_ID_STEP, "object_id": ids, "distance": 0.0,
@@ -369,3 +374,49 @@ def run_cpg_full(settings: Mapping[str, Any], phases: Sequence[str],
         return run_ops(chosen, phases=engine)
     finally:
         _PREPARED.reset(token)
+
+
+#: The phases that complete a run segmented, measured and decoded before item 1221.
+COMPLETE_PHASES = ("ph_masks", "ph_ownership", "merge", "aggregate", "ph_tables",
+                   "ph_crops", "report")
+
+
+def complete_cpg_run(settings: Mapping[str, Any], *, delete_old: bool = False,
+                     report=None) -> Dict[str, Any]:
+    """Turn a finished cropped-site run of an earlier version into a complete project (item 1221).
+
+    The stored masks, cell tables and decode are used as they are; nothing is
+    segmented, measured or decoded again. :data:`COMPLETE_PHASES` store the
+    calls, links and tables and write the images to ``fov.ome.zarr``; the
+    ``.npz`` masks are then copied into it, each array read back and compared
+    (:func:`spacr.ops_field_store.migrate_masks_to_field`).
+
+    :param settings: the settings of the run.
+    :param delete_old: delete each ``.npz`` mask file after its copy was found equal.
+    :param report: progress callback.
+    :returns: ``{"run", "masks", "deleted"}``.
+    :raises ValueError: when a mask has no stored image, or a copy differs.
+    """
+    from .ops_engine import _ph_mask_paths
+    from .ops_field_store import migrate_masks_to_field
+
+    settings = {**settings, "ops_ph_image_format": "ome-zarr"}
+    destination = str(settings.get("dst_root") or "")
+    prepared = Prepared(settings)
+    done = run_cpg_full(settings, COMPLETE_PHASES, report=report)
+    old = {well: {site: path for site, path in _ph_mask_paths(
+        destination, prepared.plate, well, settings).items() if path.endswith(".npz")}
+        for well in prepared.wells}
+    masks = migrate_masks_to_field(destination, prepared.plate, prepared.wells)
+    without = {w: m["no_image"] for w, m in masks["wells"].items() if m["no_image"]}
+    if without:
+        raise ValueError(f"fov.ome.zarr holds no image for these masked fields: {without}")
+    deleted = 0
+    if delete_old:
+        for well, paths in old.items():
+            copied = set(masks["wells"][well]["migrated"])
+            for site, path in paths.items():
+                if site in copied:
+                    os.remove(path)
+                    deleted += 1
+    return {"run": done, "masks": masks, "deleted": deleted}
