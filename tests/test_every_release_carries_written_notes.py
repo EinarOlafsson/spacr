@@ -25,6 +25,16 @@ def test_missing_short_or_unsectioned_notes_are_refused(tmp_path):
     notes.notes_path("9.9.9", notes_dir).write_text(body)
     assert notes.problems("9.9.9", notes_dir) == []
     assert notes.main(["9.9.8"]) == 1
+    notes.notes_path("9.9.9", notes_dir).write_text(body + "x" * 125_000)
+    assert any("at most 125000" in problem for problem in notes.problems("9.9.9", notes_dir))
+
+
+def test_the_notes_of_this_version_fit_a_github_release_and_link_the_full_text():
+    """GitHub refuses a release text over 125,000 characters, after PyPI has published."""
+    assert notes.problems("1.6.0.0") == []
+    text = notes.notes_path("1.6.0.0").read_text(encoding="utf-8")
+    name = "docs/notes/release_notes_1.6.0.0_full.md"
+    assert f"/blob/v1.6.0.0/{name}" in text and (ROOT / name).is_file()
 
 
 def test_the_release_workflow_checks_and_publishes_the_notes_file():

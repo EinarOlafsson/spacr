@@ -852,6 +852,16 @@ def run(argv: list[str] | None = None) -> int:
 
         return store_diff_main(list(argv[1:]))
 
+    if argv and argv[0] == "crops":
+        from ..crops import crops_main
+
+        return int(crops_main(list(argv[1:])))
+
+    if argv and argv[0] == "relocate-record":
+        from ..well_relocation import relocate_record_main
+
+        return int(relocate_record_main(list(argv[1:])))
+
     if argv and argv[0] == "run":
         from ..cli_run import main as run_main
 

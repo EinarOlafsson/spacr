@@ -21,6 +21,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 NOTES_DIR = ROOT / "docs" / "notes"
 MIN_CHARS = 1500
+#: GitHub refuses a release body over 125,000 characters, and it does so after
+#: PyPI has published. ``release.yml`` may put a sentence before the notes.
+MAX_CHARS = 124_000
 CHANGE_SECTIONS = ("### New", "### Improved", "### Fixed")
 
 
@@ -43,6 +46,10 @@ def problems(version: str, notes_dir: Path = NOTES_DIR) -> list:
     if len(text.strip()) < MIN_CHARS:
         found.append(f"the notes are {len(text.strip())} characters; "
                      f"a summary of the changes needs at least {MIN_CHARS}")
+    if len(text) > MAX_CHARS:
+        found.append(f"the notes are {len(text)} characters; GitHub takes a release "
+                     f"text of at most 125000. Keep a summary of up to {MAX_CHARS} and "
+                     f"link the rest")
     return found
 
 

@@ -116,7 +116,7 @@ Net effect since 1.5.1.7 is none, although the release notes list some of them a
 
 ## Mismatches between the release notes and DEFAULT_CHANGES
 
-Fixed in docs/notes/release_notes_1.6.0.0.md on 2026-12-02 (item 1114): the stamp is now 1002; rows 990, 993, 995, 997, 998, 1001 and 1002 are in its table; the Measure twin `nucleus_fragment_max_valley_dip` (row 984) is listed with the OPS one; `ops_ring_owner` is described as on by default; `batch_size`, `randomize`, `spanning_merge` and the twice-flipped settings are corrected as described above; the OME-Zarr 0.6 and `ops_storage` / `measurement_backend` paragraphs no longer say the old default.
+Fixed in docs/notes/release_notes_1.6.0.0_full.md on 2026-12-02 (item 1114): the stamp is now 1002; rows 990, 993, 995, 997, 998, 1001 and 1002 are in its table; the Measure twin `nucleus_fragment_max_valley_dip` (row 984) is listed with the OPS one; `ops_ring_owner` is described as on by default; `batch_size`, `randomize`, `spanning_merge` and the twice-flipped settings are corrected as described above; the OME-Zarr 0.6 and `ops_storage` / `measurement_backend` paragraphs no longer say the old default.
 
 Remaining mismatches, all in code text, not in the notes (docs-only change, so not fixed here):
 
