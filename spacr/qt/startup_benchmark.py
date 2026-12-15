@@ -979,8 +979,14 @@ class _DistributionSmokeController(QObject):
                 status, cells = self._read_result(self.database)
                 if status != ('complete', 1, 0) or cells < 1:
                     raise RuntimeError(f'Incomplete measured field: {status!r}, cells={cells}')
+                # 1.6 writes a store, not measurements.db; the acceptance
+                # workflows `test -s` / Test-Path this path after uninstall,
+                # so it must name a file that exists.
+                from pathlib import Path
+                catalog = Path(self.database).parent / 'spacr.duckdb'
+                recorded = self.database if Path(self.database).is_file() or not catalog.is_file() else catalog
                 self.record.update(run_status=list(status), cells=cells,
-                                   database=str(self.database), worker_finished=True,
+                                   database=str(recorded), worker_finished=True,
                                    analysis_status='passed',
                                    elapsed_seconds=time.monotonic() - self.started)
                 self._start_layout_check()

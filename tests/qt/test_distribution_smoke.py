@@ -449,3 +449,22 @@ def test_scroll_witness_measures_real_reachability_and_retains_initial_clipping(
     else:
         assert finished == [0] and not errors
         assert fake.record['visual_layout_status'] == 'passed'
+
+
+def test_the_receipt_names_the_store_catalog_when_there_is_no_measurements_db(tmp_path):
+    """The acceptance workflows test -s the recorded path after uninstall."""
+    folder = tmp_path / 'measurements'
+    folder.mkdir()
+    (folder / 'spacr.duckdb').write_bytes(b'catalog')
+    fake = SimpleNamespace(
+        started=benchmark.time.monotonic(), phase='running',
+        app=SimpleNamespace(activeModalWidget=lambda: None),
+        screen=SimpleNamespace(_thread=None), record={},
+        window=SimpleNamespace(findChildren=lambda kind: []),
+        database=folder / 'measurements.db',
+        _start_layout_check=lambda: None,
+        _read_result=lambda path: (('complete', 1, 0), 1),
+        _pipeline_failed=lambda error: None, _finish=lambda code: None)
+    fake._keep_installer_cleanup = lambda: Controller._keep_installer_cleanup(fake)
+    Controller._advance(fake)
+    assert fake.record['database'].endswith('spacr.duckdb')
