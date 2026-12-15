@@ -210,7 +210,7 @@ This linked reference contains the full generated setting descriptions. Return t
 </details>
 
 <details>
-<summary>Runtime &amp; Reliability (7 settings)</summary>
+<summary>Runtime &amp; Reliability (8 settings)</summary>
 
 #### Runtime & Reliability
 
@@ -218,6 +218,7 @@ This linked reference contains the full generated setting descriptions. Return t
 - **`n_jobs`** *(optional)* — (int) - CPU workers for parallel stages: measurement, mask adjustment, DataLoader loading, and the sklearn/UMAP calls where -1 means every core. Raise it to shorten CPU-bound steps until RAM or disk I/O saturates. The measure-and-crop pipeline overrides the value with cpu_count()-4. Defaults vary by pipeline: cpu_count()-4, -1, or None. Default: `max(1, (__import__('os').cpu_count() or 1) - 4)`.
 - **`ram_guard`** *(optional)* — (bool) - Keep worker pools from filling RAM. Before any module starts its workers, spaCR estimates each worker's memory from one input (a field, mask, crop batch or table) and lowers n_jobs to the count that leaves 12.5% of RAM free, printing a warning; the GUI asks first. Off keeps n_jobs unchanged, and Measure fields still wait while free RAM is below that reserve. Default True. Default: `True`.
 - **`pin_memory`** *(optional)* — (bool) - Decode and hold the entire train/test image set in RAM up front (loaded in parallel across all cores) and hand batches to the GPU from page-locked memory. Enable when the dataset fits comfortably in RAM and disk I/O is the bottleneck; disable for large datasets or it will exhaust memory before the first epoch even starts. Default False. Default: `False`.
+- **`preload_threads`** *(optional)* — (int) - Threads that decode the images up front when pin_memory is on, at most one per image. Raise it on fast storage, lower it on a busy machine. The images are the same for any number. Default 32. Default: `32`.
 - **`verbose`** *(optional)* — (bool) - Print the resolved settings table, channel and model choices per object type, row counts per table, and object counts after each filter. It only adds console output; enable it to identify which stage produced an unexpected object count. The default is True for mask, UMAP, screen analysis, barcode mapping and Cellpose training, and False for measure, plotting helpers and regression. Invasion and Replication also start with console detail disabled. Default: `True`.
 - **`strict_errors`** *(optional)* — (bool or None) - Error-handling policy for recoverable steps. Off records failures in the run ledger and final summary while continuing with successful items. On raises immediately for setup or configuration errors such as unreadable paths, missing columns or inaccessible databases, preventing partial batch results from invalid inputs. Per-item failures such as one corrupt image remain recoverable under either policy. None defers to $SPACR_STRICT_ERRORS. Default None. Default: `None`.
 - **`max_failure_rate`** *(optional)* — (float or None) - Fraction of failed items above which the run aborts. For example, 0.2 aborts after more than 20% of items fail. The failure ledger is written to the artifact before the abort. None disables rate-based abortion; failures remain counted and reported, and incomplete artifacts are marked partial. Default None. Default: `None`.

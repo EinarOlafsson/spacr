@@ -585,7 +585,7 @@ def test_generate_cellpose_masks_hands_timelapse_batches_to_the_chosen_tracker(
          {"trackpy": {"track_by_iou": True, "mode": "iou"}, "btrack_calls": 0}),
         ("btrack uses the displacement as its radius",
          {"over": _tl(timelapse_mode="btrack", timelapse_displacement=17)},
-         {"btrack": {"radius": 17, "n_jobs": max(1, os.cpu_count() - 2), "n_masks": 3,
+         {"btrack": {"radius": 17, "n_jobs": 1, "n_masks": 3,
                      "mode": "btrack", "batch_filenames": n3, "batch_list": None,
                      "optimizer_time_limit_s": 120, "optimizer_mip_gap": 0.01,
                      "run_optimization": True, "max_objects_for_optimization": 20000},

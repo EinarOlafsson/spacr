@@ -682,7 +682,7 @@ TL_CASES = [
                    "rows": _rows(_names(1, 2), "cell_timelapse", 2),
                    "files": _names(1, 2)}}),
     ("btrack: default radius and cpu_count - 2 workers", {
-        "npz": {"n": 2}, "settings": _tl(timelapse_mode="btrack"), "patch": _cpu_count(6),
+        "npz": {"n": 2}, "settings": _tl(timelapse_mode="btrack", n_jobs=None), "patch": _cpu_count(6),
         "expect": {"tracked": {"btrack": {"radius": 100, "n_jobs": 4}}}}),
     ("trackastra gets labels and raw intensities", {
         "npz": {"n": 2}, "settings": _tl(timelapse_mode="trackastra"),

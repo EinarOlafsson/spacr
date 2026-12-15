@@ -1309,7 +1309,7 @@ def test_augment_classes_generates_then_splits_into_train_and_test(subtests, tmp
         nc = ["/src/nc1.png", "/src/nc2.png"]
         pc = ["/src/pc1.png"]
         with monkeypatch.context() as m:
-            m.setattr(U, "augment_images", lambda file_paths, dst: calls.append((list(file_paths), dst)))
+            m.setattr(U, "augment_images", lambda file_paths, dst, n_jobs=None: calls.append((list(file_paths), dst)))
             m.setattr(U, "__name__", "__main__")
             U.augment_classes(dst, nc=nc, pc=pc, generate=True, move=False)
         assert calls == [(nc, os.path.join(dst, "aug_nc")), (pc, os.path.join(dst, "aug_pc"))]

@@ -2911,7 +2911,7 @@ def _categories_for_app_uncached(app_key, categories, plugin_app):
                 "intermedeate_save"],
 
             "Runtime & Reliability": [
-                "random_seed", "n_jobs", "ram_guard", "pin_memory", "verbose",
+                "random_seed", "n_jobs", "ram_guard", "pin_memory", "preload_threads", "verbose",
                 "strict_errors", "max_failure_rate"],
 
             "GPU Memory α": [
