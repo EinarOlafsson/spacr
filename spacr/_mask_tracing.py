@@ -1,5 +1,6 @@
 """Overlap public Cellpose tracing calls within one resident image batch."""
 
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from importlib import metadata
@@ -252,15 +253,17 @@ class _DeferredTracer:
         self._trace = trace or _trace_mask
         self._executor = None
         self._streams = {}
+        self._lock = threading.Lock()
 
     def _stream(self, device):
         """One tracing stream per device."""
         key = str(device)
-        if key not in self._streams:
-            import torch
+        with self._lock:
+            if key not in self._streams:
+                import torch
 
-            self._streams[key] = torch.cuda.Stream(device=device)
-        return self._streams[key]
+                self._streams[key] = torch.cuda.Stream(device=device)
+            return self._streams[key]
 
     def eval(self, model, image, network, flows_out=None, **keywords):
         """Run the network now and trace its mask later.
@@ -290,8 +293,9 @@ class _DeferredTracer:
         _empty, flow, _style = network(compute_masks=False)
         if flows_out is not None:
             flows_out['flows'] = flow
-        if self._executor is None:
-            self._executor = ThreadPoolExecutor(1, thread_name_prefix='spacr-trace')
+        with self._lock:
+            if self._executor is None:
+                self._executor = ThreadPoolExecutor(1, thread_name_prefix='spacr-trace')
         device = getattr(model, 'device', None)
         stream, api = self._stream(device), _single_trace_api()
         shape = tuple(image.shape[:2])

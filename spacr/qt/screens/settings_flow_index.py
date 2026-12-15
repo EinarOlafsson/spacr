@@ -717,6 +717,7 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'gpu_adaptive_batch',
     'gpu_deterministic',
     'gpu_fallback_policy',
+    'gpu_fields_in_flight',
     'gpu_memory_fraction',
     'gpu_memory_margin_gb',
     'gpu_vram_budget_gb',

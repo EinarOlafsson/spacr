@@ -368,6 +368,7 @@ SETTING_API_TARGETS = {
     'genotype_source': ('spacr.crops', 'cut_project_crops', True),
     'gpu': ('spacr.core', 'generate_image_umap', True),
     'gpu_deterministic': ('spacr.gpu_determinism', 'gpu_deterministic_on', True),
+    'gpu_fields_in_flight': ('spacr.ops_settings', 'ops_defaults', True),
     'gpu_memory_margin_gb': ('spacr.ops_settings', 'ops_defaults', True),
     'gpu_vram_budget_gb': ('spacr.ops_settings', 'ops_defaults', True),
     'gradient_accumulation_steps': ('spacr.deep_spacr', 'train_test_model', True),

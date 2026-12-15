@@ -87,6 +87,10 @@ _DEFAULTS = {
 #: The environment variable ``tools/gpu_turn.sh --vram-gb N`` sets for its child (item 1011).
 _BUDGET_ENV = 'SPACR_GPU_VRAM_GB'
 
+#: The VRAM in GB a job queue such as sched grants its job (item 1226). Read
+#: only by :func:`_process_cap_bytes`, as a ceiling to size work from.
+_GRANT_ENV = 'SCHED_VRAM_GB'
+
 _FALLBACK_POLICIES = ('per_item', 'pause')
 
 _RETRIES_AT_ONE = 2
@@ -133,6 +137,7 @@ _STATE: Dict[str, Any] = {
     'fractions': {},
     'floors': {},
     'controllers': {},
+    'shared_peaks': 0,
 }
 _COUNTS: Counter = Counter()
 
@@ -258,6 +263,55 @@ def _vram_budget(index: Optional[int], settings: Optional[Mapping[str, Any]] = N
     others = _ledger_others(index)
     return {'bytes': max(0, int(info[0]) - _pending_elsewhere(others)), 'source': 'free',
             'total': total}
+
+
+def _process_cap_bytes(index: Optional[int],
+                       settings: Optional[Mapping[str, Any]] = None) -> Optional[int]:
+    """The most memory this process may hold on one card, or None for no cap (item 1226).
+
+    The smallest of the declared budget (``gpu_vram_budget_gb``, then
+    ``SPACR_GPU_VRAM_GB``), ``gpu_memory_fraction`` of the card and the VRAM a
+    job queue granted the job (``SCHED_VRAM_GB``). The grant is only read
+    here, to size work from; it sets no ceiling on the allocator.
+
+    :param index: the CUDA device index, or None for no CUDA device.
+    :param settings: run settings carrying the governor keys.
+    :returns: bytes, or None when nothing caps the process or there is no card.
+    """
+    if index is None:
+        return None
+    config = _config(settings)
+    info = _memory(index)
+    caps = []
+    if config['gpu_vram_budget_gb'] is not None:
+        caps.append(config['gpu_vram_budget_gb'] * _GIB)
+    if config['gpu_memory_fraction'] is not None and info is not None:
+        caps.append(config['gpu_memory_fraction'] * info[1])
+    try:
+        granted = float(os.environ.get(_GRANT_ENV) or 0)
+    except ValueError:
+        granted = 0.0
+    if granted > 0 and math.isfinite(granted):
+        caps.append(granted * _GIB)
+    return int(min(caps)) if caps else None
+
+
+@contextlib.contextmanager
+def _shared_peaks():
+    """Mark a block in which several governed calls of this process run at once (item 1226).
+
+    The peak counters the governor learns a call's need from are
+    process-wide, so a call that overlaps another would learn the sum of
+    both. Inside the block no call learns; the needs measured before it
+    stay in force.
+    """
+    with _LOCK:
+        _STATE['shared_peaks'] += 1
+    try:
+        yield
+    finally:
+        with _LOCK:
+            _STATE['shared_peaks'] -= 1
 
 
 def _configure(settings: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
@@ -1116,7 +1170,8 @@ class _BatchController:
                     continue
                 raise
             else:
-                self._learn(index, size, before, reserved_before)
+                if not _STATE['shared_peaks']:
+                    self._learn(index, size, before, reserved_before)
                 self.clean += 1
                 if (self.cap is not None and self.cap < requested
                         and self.clean >= _RAMP_AFTER):
@@ -1208,7 +1263,8 @@ class _BatchController:
             _sleep(pause)
             waited += pause
             pause = min(_EXACT_RETRY_SECONDS, pause * 2)
-        self._learn(index, size, before, reserved_before)
+        if not _STATE['shared_peaks']:
+            self._learn(index, size, before, reserved_before)
         self._finish('gpu', index, config)
         return result
 

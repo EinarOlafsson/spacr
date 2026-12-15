@@ -12605,7 +12605,11 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     stager = None
     overlap = bool(segment and gpu and ops_setting(settings, "ops_ph_segment_overlap"))
     overlap_depth = 1
-    tracer = writer = reader = None
+    tracer = writer = reader = flight = None
+    if overlap:
+        from ._fields_in_flight import fields_in_flight_setting
+
+        in_flight = fields_in_flight_setting(settings)
     from .ops_run_infra import FieldStager
 
     def stage_read(site: int):
@@ -12673,9 +12677,13 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             order = [s for s in processing_order if s in todo or (streamed and s in to_measure)]
             pending: deque = deque()
             if overlap:
+                from ._fields_in_flight import FieldsInFlight
+                from ._gpu_governor import _device_index
                 from ._mask_tracing import _DeferredTracer
 
                 tracer = _DeferredTracer()
+                flight = FieldsInFlight(in_flight, index=_device_index(None), settings=settings,
+                                        say=_say, where=f"{well} ph_segment")
                 writer = _OneThread(1, thread_name_prefix="spacr-ph-write")
                 if stager is None:
                     reader = FieldStager(None, [s for s in order if s in todo], segment_read,
@@ -12778,17 +12786,10 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                         seconds["wait_writer"] += time.perf_counter() - tick
                         stored(site, count, paired, found_counts)
 
-                for count, (site, stack, _metadata, field_count) in enumerate(resident, start=1):
-                    if site not in todo:
-                        drain(0)
-                        measure_now(site)
-                        continue
-                    if stack is None:
-                        continue
-                    field_shape = field_shape or stack.shape[:2]
-                    if not models:
-                        models.extend(_ph_model_pair(settings, gpu, object_models))
+                def segment_one(site, stack, field_count):
+                    """Segment one field: its finish call, objects and timings."""
                     tick = time.perf_counter()
+                    timing = Counter()
                     pairing_record: Dict[str, Any] = {}
                     raw = {} if store_raw else None
                     tiles: Dict[str, Any] = {}
@@ -12799,17 +12800,23 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                         stack, channels, models, settings, field_count=field_count,
                         pairing_record=pairing_record, raw=raw, flat=flat, tracer=tracer,
                         deferred=True, tiles=tiles)
-                    seconds["segment"] += time.perf_counter() - tick
+                    timing["segment"] += time.perf_counter() - tick
                     objects, found_counts = {}, Counter()
                     if object_roles:
                         tick = time.perf_counter()
                         found_objects = _ph_segment_objects(
                             stack, channels, settings, gpu, object_models,
                             field_count=field_count, tiles=tiles)
-                        seconds["objects"] += time.perf_counter() - tick
+                        timing["objects"] += time.perf_counter() - tick
                         for role, labels in found_objects.items():
                             found_counts[role] += int(len(np.unique(labels[labels > 0])))
                             objects[role] = labels.astype(np.uint32)
+                    return finish, objects, found_counts, pairing_record, raw, tiles, timing
+
+                def hand_on(site, count, segmented):
+                    """Write one segmented field, in field order."""
+                    finish, objects, found_counts, pairing_record, raw, tiles, timing = segmented
+                    seconds.update(timing)
                     if writer is None:
                         stored(site, count, store(site, finish, objects, pairing_record, raw, tiles),
                                found_counts)
@@ -12817,7 +12824,39 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                         pending.append((site, count, found_counts, writer.submit(
                             store, site, finish, objects, pairing_record, raw, tiles)))
                         drain(overlap_depth)
-                    del stack
+
+                def flush():
+                    """Hand on every field still in flight."""
+                    if flight is not None:
+                        for (site, count), segmented in flight.finish():
+                            hand_on(site, count, segmented)
+
+                for count, (site, stack, _metadata, field_count) in enumerate(resident, start=1):
+                    if site not in todo:
+                        flush()
+                        drain(0)
+                        measure_now(site)
+                        continue
+                    if stack is None:
+                        continue
+                    field_shape = field_shape or stack.shape[:2]
+                    if not models:
+                        models.extend(_ph_model_pair(settings, gpu, object_models))
+                    work = functools.partial(segment_one, site, stack, field_count)
+                    if flight is None:
+                        hand_on(site, count, work())
+                    else:
+                        first = flight.measuring
+                        if first:
+                            flight.mark()
+                        for (done, done_count), segmented in flight.submit(
+                                (site, count), work, stack.nbytes):
+                            hand_on(done, done_count, segmented)
+                        if first:
+                            drain(0)
+                            flight.learn(stack.nbytes)
+                    del stack, work
+                flush()
                 drain(0)
             fresh = sum(1 for s in todo if s in stored_masks)
             _ph_record_missing(plate, well, destination, found)
@@ -12848,6 +12887,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                 "read_seconds_per_field": (round(seconds["read"] / fresh, 2)
                                            if fresh else None),
             }
+            if flight is not None:
+                report["ph_segment"]["fields_in_flight"] = flight.report()
         elif streamed and measure:
             for site in [s for s in processing_order if s in to_measure]:
                 measure_now(site)
@@ -12855,6 +12896,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             results.append(future.result())
         failed = False
     finally:
+        if flight is not None:
+            flight.close(cancel=failed)
         if writer is not None:
             writer.shutdown(wait=True, cancel_futures=failed)
         if tracer is not None:

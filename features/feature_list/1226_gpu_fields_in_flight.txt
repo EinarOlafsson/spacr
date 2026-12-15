@@ -1,0 +1,51 @@
+================================================================================
+SEVERAL PHENOTYPE FIELDS ON THE GPU AT ONCE (ITEM 1226)
+================================================================================
+Lifecycle: new
+Status:    built on branch ws-gpu-fields.
+Requested: 2026-12-15. Maintainer: with the fast phenotype segmentation of
+           OPS (ops_ph_segment_overlap, on by default), spaCR reads the usable
+           VRAM and runs as many fields at once as fit, on any card size, with
+           a safety buffer. Masks stay identical.
+
+WHAT IT DOES NOW
+  - New OPS setting gpu_fields_in_flight, category "OPS performance":
+    'auto' (default) or a whole number of at least 1. Any other value stops
+    the run before segmenting.
+  - 'auto': the first field of a well runs alone. Its need is the growth of
+    the peak GPU memory of the process over that field (reserved, and never
+    less than 1.5 times allocated, as the governor counts it).
+  - Usable memory = min(free memory of the card, what is left of the process
+    cap) - buffer. Buffer = max(10 % of the card, or of the cap when smaller,
+    1 GiB). Count = usable / one field (at least 1), counting the fields
+    already running and what they have still to take.
+  - The process cap is the smallest of gpu_vram_budget_gb (or
+    SPACR_GPU_VRAM_GB), gpu_memory_fraction of the card and SCHED_VRAM_GB
+    (the VRAM the job queue granted). One reader:
+    spacr._gpu_governor._process_cap_bytes.
+  - The count is read again before each field, so a job that starts or ends
+    on the same card moves it.
+  - A number runs that many fields at once. Either way the RAM guard
+    (resource_log._guard_workers, module 'mask') may lower it.
+  - Each field runs the same calls as before on a helper thread, at the same
+    tile batch (mask_eval_batch_size and ops_ph_tile_batch are never
+    changed). Fields are written, reported and measured in field order.
+  - Out of memory: a field that fails while others run is run again alone
+    after them, and the count is lowered by one for the rest of the well. An
+    out-of-memory retry inside the governor lowers it the same way. One line
+    says so the first time. A field that fails alone fails as before.
+  - While fields share the card, the governor learns no new needs (its peak
+    counters are process-wide): _gpu_governor._shared_peaks.
+  - The tracer of item 1069 creates its thread and streams under a lock, so
+    several fields may hand it work at once.
+  - ops_report.json: ph_segment.fields_in_flight = {setting, per_field_gib,
+    most_at_once, lowered}.
+
+CHECKS
+  - tests/test_gpu_fields_in_flight_1226.py: faked 8, 16, 24 and 48 GB cards
+    give 3, 6, 10 and 21 fields of 2 GiB; a 48 GB card capped at 8 GB (by
+    budget, environment, fraction or the queue grant) gives 3; two other
+    jobs on a 24 GB card give 1; a faked out-of-memory error lowers the
+    count and the run completes in order; 'auto', 1 and 2 give byte-equal
+    masks on the synthetic run of item 1069.
+  - Real run: see REAL RUN below.
