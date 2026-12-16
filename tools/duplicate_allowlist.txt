@@ -1,0 +1,155 @@
+# Known duplicate clusters in spacr/ (exact or near AST copies, at least five statements),
+# as tools/find_duplicates.py --fast prints them: one cluster per line, members
+# "module:qualname" separated by " | ". tests/test_no_duplicate_functions.py fails on any
+# cluster that is not a subset of one line here, so a NEW copy fails CI and a merged one
+# only makes a line stale. Shrink or delete a line when its cluster is merged; never add a
+# line without a maintainer decision. Phase-1 state of D1 (2026-12-16, branch ws-dedup).
+spacr._segmentation_backends:_backends_root | spacr.plugins:_plugin_home
+spacr._segmentation_backends:_importable | spacr.plaque_papers:_importable
+spacr.agreement:_fmt_kappa | spacr.agreement:_fmt_pct | spacr.qt.screens.agreement:_format_pct | spacr.qt.screens.agreement:format_kappa
+spacr.align:_human_bytes | spacr.qt.widgets.model_zoo_picker:_human_bytes_local
+spacr.anndata_export.__init__:_default_tables_dir | spacr.anndata_export.__init__:default_out_path
+spacr.annotation_dataset:AnnotationSet | spacr.barcode_search:BarcodeHit | spacr.barcode_search:ProposedMapping | spacr.cli_download:Piece | spacr.data_manager:PruneSkip | spacr.feature_dict:PropertyInfo | spacr.figure_style:SavedFigureAppearance | spacr.figures.stats:Assumption | spacr.figures.style:AxesGeometry | spacr.illumination:PreparedIllumination | spacr.image_stitch:Placement | spacr.import_plan:Renamed | spacr.layers:SurfaceFinish | spacr.measure:_PopulationCut | spacr.measure:_WoundAxis | spacr.measure_hooks:RegisteredHook | spacr.measurement_scan:MeasurementEffect | spacr.multiple_testing:MethodSpec | spacr.ops_objects:WindowObject | spacr.plate_qc:GradientStats | spacr.plate_qc:RingStats | spacr.qt._magnifier_drag:_StrokeOutcome | spacr.qt.folder_metadata:NameMapping | spacr.qt.mask_engine:FailedBound | spacr.qt.mask_engine:FilterRemoval | spacr.qt.mask_engine:PrimarySecondaryReport | spacr.qt.mask_engine:Recrop | spacr.qt.resource_cleanup:_BudgetEntry | spacr.qt.screens.lineage:_BuiltLineage | spacr.qt.screens.make_masks:_CompareRequest | spacr.qt.screens.make_masks:_FieldChannels | spacr.qt.screens.make_masks:_LayersRequest | spacr.qt.screens.make_masks:_PromptRequest | spacr.qt.screens.make_masks:_ThresholdHistogramRequest | spacr.qt.screens.make_masks:_WandRequest | spacr.qt.screens.map_barcodes:BarcodeSearchPlan | spacr.qt.sound_synth:BedBar | spacr.qt.widgets.ambient:Blob | spacr.qt.widgets.ambient:Cell | spacr.qt.widgets.ambient:Curtain | spacr.qt.widgets.ambient:Disc | spacr.qt.widgets.ambient:Form | spacr.qt.widgets.ambient:Motion | spacr.qt.widgets.ambient:Source | spacr.qt.widgets.fractal_travel:CameraState | spacr.qt.widgets.gate_editor:_ClusterRun | spacr.qt.widgets.umap_figure_settings:Field
+spacr.architecture_training:architecture_defaults | spacr.embedding_profiles:embedding_profiles_defaults | spacr.gene_classes:gene_class_defaults | spacr.moa_benchmark:moa_benchmark_defaults | spacr.public_datasets:public_dataset_defaults | spacr.published_reference:published_reference_defaults
+spacr.batch:Job.duration_s | spacr.batch:QueueResult.duration_s
+spacr.batch_correction:_a_prior | spacr.batch_correction:_b_prior
+spacr.chaining:DropChoice | spacr.fit_resources:_ModeSelection | spacr.plugins:PluginDiagnostic | spacr.plugins:ReportSectionContribution
+spacr.cli:_Parser | spacr.cli_download:_Parser
+spacr.cli:_absorb_registered_gui_only | spacr.qt.screens.settings_model:_absorb_registered_api_modules
+spacr.cli:_archive_metadata_object | spacr.qt.mask_engine:_yolo_unique_object | spacr.qt.screens.power:_arrayed_plan_unique_keys
+spacr.database_schema:_commit_migration | spacr.database_schema:_rollback_migration
+spacr.deep_spacr:visualize_integrated_gradients | spacr.deep_spacr:visualize_smooth_grad
+spacr.embedder:_listed | spacr.screen_staging:_names
+spacr.external_masks:MaskMatch | spacr.feature_dict:Concept | spacr.layers:RenderScale | spacr.metadata_resolution:MetadataRequest | spacr.metadata_resolution:ResolutionResult | spacr.pipeline_v2:StackFile | spacr.plugins:ReportContext | spacr.point_spread:Objective | spacr.psf_pipeline:_CalibratedUnmixResult | spacr.qt.resonance:Moment | spacr.qt.screens.graph_builder:_Loaded | spacr.qt.screens.make_masks:_LookupRequest | spacr.qt.widgets.gate_spec:ClusterCandidate | spacr.qt.widgets.plate_layout:PlateTemplate | spacr.qt.widgets.power_design:Caveat | spacr.regression_panels:PanelNarrative | spacr.timeflows_model:_Pair | spacr.zstack:TrackBackend
+spacr.feature_dict:FeatureScope | spacr.qt.screens.make_masks:_EnhanceRequest
+spacr.figures.distributions:_column | spacr.figures.panels:_column | spacr.plate_qc:_first_column | spacr.trial_metrics:_first_column
+spacr.flowview.items:_MissingQtItem | spacr.flowview.panel:_MissingQtWidget
+spacr.flowview.model:NodeState | spacr.qt.plate_queue:Status
+spacr.flowview.panel:FlowViewPanel.reset_user_height | spacr.qt.widgets.console_panel:_StdoutBlock.reset_user_height
+spacr.flowview.panel:_PanelHeightGrip.mouseMoveEvent | spacr.qt.widgets.console_panel:_BlockHeightHandle.mouseMoveEvent | spacr.qt.widgets.object_settings_grid:_GridHeightGrip.mouseMoveEvent
+spacr.foreign:_sample | spacr.resume:_sample_fields
+spacr.gene_function:get_gene_function_default_settings | spacr.gene_graph:get_gene_graph_default_settings | spacr.gene_knowledge:get_gene_knowledge_default_settings
+spacr.gene_function:main | spacr.gene_graph:main
+spacr.hits:_fmt | spacr.qt.screens.hit_list:_number
+spacr.install_cleanup:_linux_online_update_record | spacr.install_cleanup:_macos_online_update_record | spacr.install_cleanup:_windows_online_update_record
+spacr.install_cleanup:_macos_digest | spacr.psf_pipeline:_digest | spacr.timelapse:_event_source_hash
+spacr.layers:CanvasLink.subscribe | spacr.layers:LayerStack.subscribe
+spacr.layers:CanvasLink.unsubscribe | spacr.layers:LayerStack.unsubscribe
+spacr.moa_benchmark:main | spacr.published_reference:main
+spacr.napari_bridge:napari_available | spacr.regression_annotation:xgboost_available
+spacr.ops_engine:_ph_crop_format | spacr.ops_engine:_ph_image_format
+spacr.ops_engine:_ph_register_refuse | spacr.ops_engine:_ph_secondary_refuse
+spacr.ops_engine:read_run_record | spacr.ops_reference:reference_versions
+spacr.ops_prefix:_site_nuclei | spacr.ops_prefix:site_labels
+spacr.plate_qc:parse_column_label | spacr.plate_qc:parse_row_label
+spacr.plot:spacrGraph._create_box_plot | spacr.plot:spacrGraph._create_violin_plot
+spacr.plot:spacrGraph._create_jitter_box_plot | spacr.plot:spacrGraph._create_jitter_plot
+spacr.public_datasets:_pick | spacr.published_reference:_pick
+spacr.qt.ai.issue_report:_optional_version | spacr.run_journal:_pkg_version
+spacr.qt.app:_call_screen_factory | spacr.qt.prerun:_call
+spacr.qt.app:_declared_constant | spacr.qt.widgets.fold_strip:_sibling_constant
+spacr.qt.bridge:_StreamRedirector.flush | spacr.qt.bridge:_StreamRedirector.idle_flush
+spacr.qt.bridge:thread_has_stopped | spacr.qt.screens.report:_has_stopped
+spacr.qt.chaining:_widget_value | spacr.qt.prerun:_widget_value
+spacr.qt.crop_thumbs:CropThumbnails._pixmap_bytes | spacr.qt.widgets.figure_queue:FigureQueue._pixmap_bytes
+spacr.qt.first_run:find_menu | spacr.qt.recipes:_find_menu | spacr.qt.widgets.feature_dictionary:_find_menu
+spacr.qt.gui_scale:_guarded_app_style_sheet | spacr.qt.gui_scale:_guarded_widget_style_sheet
+spacr.qt.layer_viewer:LayerViewer._on_colormap | spacr.qt.layer_viewer:_LayerPanel._on_colormap
+spacr.qt.make_masks_demo:install_test_data_button | spacr.qt.ops_stitch_demo:install_align_button
+spacr.qt.parascape:ParaScapeInstallDialog.closeEvent | spacr.qt.parascape:ParaScapeUpdateCheckDialog.closeEvent
+spacr.qt.preferences:_ambient_blink_percent | spacr.qt.preferences:_field_popup_wave_frequency
+spacr.qt.preferences:_set_ambient_blink_percent | spacr.qt.preferences:_set_field_popup_wave_frequency
+spacr.qt.preview_registry:_StackWatcher | spacr.qt.recipes:_StackWatcher | spacr.qt.screens.map_barcodes:_StackWatcher
+spacr.qt.preview_registry:_StackWatcher.install_current | spacr.qt.recipes:_StackWatcher.install_current | spacr.qt.screens.map_barcodes:_StackWatcher.install_current
+spacr.qt.preview_registry:_insert_above_actions | spacr.qt.screens.map_barcodes:_insert_above_actions
+spacr.qt.resonance:NowPlaying | spacr.qt.sound_synth:Rendered | spacr.qt.widgets.gate_spec:Handle | spacr.run_dashboard.service:Operation
+spacr.qt.screens._screen_jobs:ScreenJobs._retire_job | spacr.qt.screens.plate_view:PlateViewScreen._retire_job
+spacr.qt.screens.agreement:AgreementScreen._on_worker_error_text | spacr.qt.screens.db_browser:DbBrowserScreen._on_worker_error_text
+spacr.qt.screens.agreement:AgreementScreen._prepare_table | spacr.qt.screens.model_compare:ModelCompareScreen._prepare_table
+spacr.qt.screens.agreement:AgreementScreen._set_status | spacr.qt.screens.align:AlignScreen._set_status | spacr.qt.screens.convert:ConvertScreen._set_status | spacr.qt.screens.db_browser:DbBrowserScreen._set_status | spacr.qt.screens.foreign:ForeignScreen._set_status | spacr.qt.screens.image_import:ImageImportScreen._set_status | spacr.qt.screens.model_compare:ModelCompareScreen._set_status | spacr.qt.screens.model_zoo:ModelZooScreen._set_status | spacr.qt.screens.plate_view:PlateViewScreen._set_status | spacr.qt.screens.report:ReportScreen._set_status | spacr.qt.screens.train_compare:TrainCompareScreen._set_status
+spacr.qt.screens.align:AlignScreen.__init__ | spacr.qt.screens.convert:ConvertScreen.__init__ | spacr.qt.screens.foreign:ForeignScreen.__init__ | spacr.qt.screens.image_import:ImageImportScreen.__init__
+spacr.qt.screens.annotate:AnnotateScreen._on_blind_toggled | spacr.qt.screens.make_masks:MakeMasksScreen._on_blind_toggled
+spacr.qt.screens.annotate:AnnotateScreen._on_thumb_left | spacr.qt.screens.annotate:AnnotateScreen._on_thumb_right
+spacr.qt.screens.annotate:AnnotateScreen._set_blind_checked | spacr.qt.screens.make_masks:MakeMasksScreen._set_blind_checked
+spacr.qt.screens.annotate:tile_palette | spacr.qt.widgets.home:active_palette
+spacr.qt.screens.app_screen:AppScreen._on_toggle_per_core | spacr.qt.screens.make_masks:_SystemCard._on_toggle_per_core
+spacr.qt.screens.app_screen:AppScreen._page_fill_under | spacr.qt.widgets.home:HomePage._page_fill_under
+spacr.qt.screens.app_screen:AppScreen.paintEvent | spacr.qt.widgets.home:HomePage.paintEvent
+spacr.qt.screens.app_screen:_theme_wallpaper | spacr.qt.widgets.home:HomePage._ambient_backdrop
+spacr.qt.screens.control_chart:ControlChartScreen._on_frame_loaded | spacr.qt.screens.feature_explorer:FeatureExplorerScreen._on_frame_loaded | spacr.qt.screens.outliers:OutliersScreen._on_frame_loaded | spacr.qt.screens.pca:PCAScreen._on_frame_loaded | spacr.qt.screens.tabulate:TabulateScreen._on_frame_loaded | spacr.qt.screens.trellis:TrellisScreen._on_frame_loaded
+spacr.qt.screens.convert:ConvertScreen._on_worker_error_text | spacr.qt.screens.foreign:ForeignScreen._on_worker_error_text | spacr.qt.screens.image_import:ImageImportScreen._on_worker_error_text
+spacr.qt.screens.experiment_design:ExperimentDesignScreen._set_status | spacr.qt.screens.power:PowerScreen._set_status | spacr.qt.screens.profiler:ProfilerScreen._set_status | spacr.qt.screens.qc_dashboard:QCDashboardScreen._set_status
+spacr.qt.screens.feature_explorer:FeatureExplorerScreen.set_frame | spacr.qt.screens.trellis:TrellisScreen.set_frame
+spacr.qt.screens.foreign:ColumnMapModel.headerData | spacr.qt.screens.image_import:AnswerModel.headerData
+spacr.qt.screens.image_scatter:ImageScatterScreen._choose_db | spacr.qt.screens.lineage:LineageScreen._choose_db
+spacr.qt.screens.make_masks:MakeMasksScreen._on_layer_required | spacr.qt.screens.make_masks:MakeMasksScreen._on_layer_visible
+spacr.qt.screens.make_masks:MakeMasksScreen._on_redo | spacr.qt.screens.make_masks:MakeMasksScreen._on_undo
+spacr.qt.screens.make_masks:_SourceLabel._document | spacr.qt.screens.settings_model:_ExampleFilenameLabel._document
+spacr.qt.screens.map_barcodes:install_spatial_map_switch | spacr.qt.screens.mask:install_spatial_masks_switch
+spacr.qt.screens.model_zoo:ModelZooScreen._retire_finished_jobs | spacr.qt.screens.plate_view:PlateViewScreen._retire_finished_jobs | spacr.qt.screens.train_compare:TrainCompareScreen._retire_finished_jobs
+spacr.qt.screens.model_zoo:ModelZooScreen._row_of_group | spacr.qt.widgets.plaque_preview:PlaquePreviewPanel._view_row
+spacr.qt.screens.pca:PCAScreen._filtered | spacr.qt.screens.tabulate:TabulateScreen._filtered
+spacr.qt.screens.pca:PCAScreen.set_frame | spacr.qt.screens.tabulate:TabulateScreen.set_frame
+spacr.qt.screens.settings_model:SettingsWidgets._on_organelle_diameter_changed | spacr.qt.screens.settings_model:SettingsWidgets._on_organelle_type_changed
+spacr.qt.screens.settings_model:_MetadataTypeField.get_value | spacr.qt.screens.settings_model:_RegressionBackendField.get_value
+spacr.qt.screens.settings_model:_names_a_plane | spacr.qt.widgets.object_settings_grid:_names_a_plane
+spacr.qt.screens.train_compare:_page_alpha | spacr.qt.widgets.graph_builder:page_alpha
+spacr.qt.synthetic:generate_crop_demo | spacr.qt.synthetic:generate_measure_demo
+spacr.qt.tutorials:_coming_soon | spacr.qt.tutorials:_index
+spacr.qt.widgets.ai_chat_panel:AIChatPanel._open_batched_error | spacr.qt.widgets.console_panel:ConsolePanel._open_batched_error
+spacr.qt.widgets.ai_chat_panel:AIChatPanel._prune_retired | spacr.qt.widgets.console_panel:ConsolePanel._prune_retired
+spacr.qt.widgets.ai_chat_panel:_ChatInput.keyPressEvent | spacr.qt.widgets.console_panel:_ChatInput.keyPressEvent
+spacr.qt.widgets.ai_toggle_label:_AccessibleAiToggle.text | spacr.qt.widgets.figure_queue:_AccessibleClearFigures.text
+spacr.qt.widgets.ambient:AmbientWidget._backdrop_origin | spacr.qt.widgets.dna_rain:DnaRainWidget._backdrop_origin
+spacr.qt.widgets.ambient:AmbientWidget._paint_base | spacr.qt.widgets.dna_rain:DnaRainWidget._clear
+spacr.qt.widgets.ambient:AuroraEngine.buffer_size | spacr.qt.widgets.ambient:DriftEngine.buffer_size | spacr.qt.widgets.ambient:_DataArtEngine.buffer_size
+spacr.qt.widgets.ambient:_BufferedEngine.blit | spacr.qt.widgets.ambient:_StarsOnGraphics.blit
+spacr.qt.widgets.ambient:_as_pixmap | spacr.qt.widgets.dna_rain:_as_pixmap
+spacr.qt.widgets.cell_montage_view:CellMontageView._column_count | spacr.qt.widgets.cell_montage_view:_WellTab.column_count
+spacr.qt.widgets.cell_montage_view:CellMontageView.count_csvs | spacr.qt.widgets.cell_montage_view:CellMontageView.score_csvs
+spacr.qt.widgets.cell_montage_view:_Thumb.changeEvent | spacr.qt.widgets.figure_queue:_ClearFiguresLabel.changeEvent
+spacr.qt.widgets.cell_montage_view:_Thumb.keyPressEvent | spacr.qt.widgets.figure_grid_view:_FigureCell.keyPressEvent
+spacr.qt.widgets.cell_montage_view:_WellTab.clear | spacr.qt.widgets.measure_preview:MeasurePreviewPanel._clear_grid
+spacr.qt.widgets.console_panel:_TopicBar._panel | spacr.qt.widgets.figure_grid_view:_SectionHeader._view
+spacr.qt.widgets.console_panel:_TopicBar.keyPressEvent | spacr.qt.widgets.figure_grid_view:_SectionHeader.keyPressEvent
+spacr.qt.widgets.control_chart:ControlChartSpec.from_dict | spacr.qt.widgets.outlier_model:OutlierSpec.from_dict | spacr.qt.widgets.pivot_spec:PivotSpec.from_dict
+spacr.qt.widgets.control_chart:_rule_7 | spacr.qt.widgets.control_chart:_rule_8
+spacr.qt.widgets.fast_plots:FastPlot.radar_frame | spacr.qt.widgets.fast_plots:FastPlot.ranked_frame
+spacr.qt.widgets.feature_rank:ExplorerSpec.from_dict | spacr.qt.widgets.pca_model:PCASpec.from_dict
+spacr.qt.widgets.figure_grid_view:_FigureCell.changeEvent | spacr.qt.widgets.figure_grid_view:_SectionHeader.changeEvent
+spacr.qt.widgets.file_list:FilePathListWidget._urls | spacr.qt.widgets.file_list:PairedFileTableWidget._dropped | spacr.qt.widgets.volcano_explorer:VolcanoExplorer._dropped_paths
+spacr.qt.widgets.fractal_cascade:_prime_kernels | spacr.qt.widgets.fractal_space:_prime_kernels | spacr.qt.widgets.fractal_travel:_prime_kernels
+spacr.qt.widgets.fractal_cascade:_use_spacrs_kernel_cache | spacr.qt.widgets.fractal_space:_use_spacrs_kernel_cache | spacr.qt.widgets.fractal_travel:_use_spacrs_kernel_cache
+spacr.qt.widgets.gate_editor:GateEditorPanel.anchor_axis | spacr.qt.widgets.gate_editor:GateEditorPanel.drag_mode
+spacr.qt.widgets.gate_spec:BoxGate.with_threshold | spacr.qt.widgets.gate_spec:RectGate.with_threshold
+spacr.qt.widgets.gate_spec:CylinderGate.with_threshold | spacr.qt.widgets.gate_spec:PrismGate.with_threshold
+spacr.qt.widgets.live_preview:LivePreviewPanel.refresh_model_choices | spacr.qt.widgets.timelapse_preview:TimelapsePreviewPanel.refresh_model_choices
+spacr.qt.widgets.live_preview:_boundary_mask | spacr.qt.widgets.segmentation_views:boundary_of
+spacr.qt.widgets.measurement_scan_panel:ordered_columns | spacr.qt.widgets.sweep_runs:ordered_columns
+spacr.qt.widgets.model_share_dialog:ContributeMasksDialog._on_uploaded | spacr.qt.widgets.plaque_preview:ContributeDialog._on_uploaded
+spacr.qt.widgets.motility_preview:MotilityPreviewPanel._release_worker | spacr.qt.widgets.timelapse_preview:TimelapsePreviewPanel._release_worker
+spacr.qt.widgets.motility_preview:MotilityPreviewPanel.closeEvent | spacr.qt.widgets.timelapse_preview:TimelapsePreviewPanel.closeEvent
+spacr.qt.widgets.motility_preview:MotilityPreviewPanel.propagate_settings | spacr.qt.widgets.timelapse_preview:TimelapsePreviewPanel.propagate_settings
+spacr.qt.widgets.motility_preview:_MotilityWorker | spacr.qt.widgets.timelapse_preview:_TimelapseWorker
+spacr.qt.widgets.motility_preview:_MotilityWorker.run | spacr.qt.widgets.timelapse_preview:_TimelapseWorker.run
+spacr.qt.widgets.organize_for_measure:_VolumePathEdit.dragEnterEvent | spacr.qt.widgets.organize_for_measure:_VolumePathEdit.dropEvent
+spacr.qt.widgets.outlier_model:OutlierResult.flagged_wells | spacr.qt.widgets.outlier_model:OutlierResult.unscored_wells
+spacr.qt.widgets.picture_export:_CanvasScene.dragEnterEvent | spacr.qt.widgets.picture_export:_CanvasScene.dragMoveEvent
+spacr.qt.widgets.qc_field_browser:_FieldOverview._browse | spacr.qt.widgets.qc_field_browser:_OverviewMetadataWizard._browse
+spacr.qt.widgets.setup_dialog:SetupDialog.accept | spacr.qt.widgets.setup_slides:SetupSlides.accept
+spacr.qt.widgets.setup_dialog:SetupDialog.answers | spacr.qt.widgets.setup_slides:SetupSlides.answers
+spacr.regression_qc:_scale_mixedlm | spacr.regression_qc:_scale_ols
+spacr.report:_fmt_bytes | spacr.workspace:_human_size
+spacr.schema:_check_plate | spacr.schema:escape_filename_component
+spacr.settings:_fold_gradient_accumulation | spacr.settings:_fold_overview_original_on_open
+spacr.settings:_set_classifier_evaluation_defaults | spacr.settings:get_analyze_reads_default_settings | spacr.settings:get_map_barcodes_default_settings
+spacr.settings:_set_enhancement_defaults | spacr.settings:_set_unmix_defaults
+spacr.settings:_set_psf_defaults | spacr.settings:set_generate_dataset_defaults
+spacr.settings:get_analyze_plaque_settings | spacr.settings:get_check_cellpose_models_default_settings | spacr.settings:get_default_generate_activation_map_settings | spacr.settings:get_identify_masks_finetune_default_settings
+spacr.settings:get_default_apply_cellpose_model_settings | spacr.settings:get_default_test_cellpose_model_settings
+spacr.settings:get_plot_data_from_csv_default_settings | spacr.settings:set_default_plot_data_from_db | spacr.settings:set_graph_importance_defaults
+spacr.settings:set_analyze_class_proportion_defaults | spacr.settings:set_analyze_endodyogeny_defaults | spacr.settings:set_analyze_invasion_defaults | spacr.submodules:_set_analyze_invasion_defaults | spacr.submodules:_set_analyze_replication_defaults
+spacr.sim:_style_colour_bar | spacr.submodules:_style_colour_bar
+spacr.submodules:_recruitment_panels | spacr.submodules:_recruitment_report | spacr.submodules:_replication_panels
+spacr.utils:GradCAMGenerator.percentile_normalize | spacr.utils:SaliencyMapGenerator.percentile_normalize
+spacr.utils:get_db_paths | spacr.utils:get_sequencing_paths

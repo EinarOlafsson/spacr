@@ -1,0 +1,125 @@
+================================================================================
+ONE FUNCTION, ONE IMPLEMENTATION: DEDUPLICATION PHASE 1 (ITEM D1)
+================================================================================
+Lifecycle: new
+Status:    phase 1 built on branch ws-dedup (2026-12-16); not pushed, not landed.
+Requested: 2026-12-16. Maintainer: one function or class per task; the OPS-path
+           (newest) implementation is the single owner; other callers switch to
+           it even if their output changes (a bug fix, listed here for the
+           release notes). Funk/PERISCOPE production outputs (the spacr.cli ops
+           path) stay byte-identical. Phase 1 = clusters needing no decision.
+
+TOOLS
+  - tools/find_duplicates.py: inventory (docs/notes/duplicate_functions_inventory.csv)
+    and a --fast mode (exact and near AST copies of at least five statements
+    only, about 40 s over spacr/) that prints clusters in allowlist form.
+  - tools/find_callers.py: every reference to a module-level name (imports,
+    attribute reads, setattr/getattr by string, dotted strings, Notebooks/, docs).
+  - tools/duplicate_allowlist.txt: every cluster that remains after phase 1.
+  - tests/test_no_duplicate_functions.py: fails on any cluster that is not
+    inside one allowlist line, so a NEW copy fails CI.
+  - tests/test_no_caller_of_a_removed_name.py: fails when anything still names
+    a deleted copy.
+  - tests/test_one_implementation_dedup_d1.py and
+    tests/qt/test_one_implementation_dedup_d1_qt.py: every merged caller path
+    runs once and gives the value recorded from the old copies.
+
+MERGED (owner <- former copies)
+  1. NCC: spacr.stitch_core._ncc <- spacr.align._ncc (align imports the owner).
+  2. File hash: NEW spacr.file_hash.file_hash(path, algo="sha256", chunk=1 MiB)
+     <- ops_reference.file_md5/_sha256, cpg_cropped.file_md5,
+     ops_run_infra.file_md5, gene_classes.file_md5, ops_cell_cycle._sha256,
+     ops_scoring._sha256, architecture_training._sha256, power_ops._sha256,
+     store._sha256, example_data._digest, embedder_bench._file_sha256,
+     illumination._file_sha256, utils._file_md5. The inner hashing of
+     utils._file_sha256 (None when unreadable), embedder._file_sha256 (cache),
+     model_zoo.sha256_file (ModelUnreadable) also goes through the owner.
+     Callers switched: ops_engine (flat-field table md5), ops_image_umap,
+     sp_stats.cross_screen_similarity, measure (flat-field sha256 in crop
+     provenance), and every module above.
+  3. Union-find root: spacr.ops_objects._root <- spacr.utils._union_find_root
+     (utils._union_find_merge and _apply_union_find call the owner).
+  4. Random label colormap: spacr.plot.generate_mask_random_cmap <-
+     plot._generate_mask_random_cmap, utils._generate_mask_random_cmap.
+  5. Align/convert well ids: spacr.convert._well_ids <- spacr.align._well_ids.
+  6. FlowView hooks: spacr.ml._flowview_event/_flowview_pipeline/
+     _flowview_advance/_flowview_metric (and _FLOWVIEW_TRUE_VALUES) <- the
+     copies in spacr.deep_spacr.
+  7. Cache budget sweep: spacr.crops._ensure_cache_budget_sweep <- copies in
+     qt.annotate_engine, qt.widgets.timelapse_movie, qt.widgets.timelapse_preview.
+  8. Restart-state JSON: spacr.workspace._jsonable <- spacr.restart_state._jsonable.
+  9. Version reader: spacr.macro._version <- spacr.qt.recipes.spacr_version
+     (kept as the same object under its public name).
+ 10. Table screen loading: spacr.qt.screens.graph_builder.TablePathLoader.load_path
+     <- load_path of the Control chart, Feature explorer, Outliers, PCA,
+     Tabulate and Trellis screens (hooks: _read_frame for the control chart's
+     reader, _report_load_failure for the Outliers failure signal).
+ 11. Screen job lifecycle: spacr.qt.screens._screen_jobs.ScreenJobs
+     (_run_job, _capture, _on_job_settled, _retire_finished_jobs, _retire_job,
+     active_jobs) and StopJobsOnClose (closeEvent) <- copies in the Agreement,
+     Align, Convert, Foreign, Image import, Report and Model compare screens.
+     Report and Model compare keep their own _run_job (busy refusal, operation
+     names); Model compare keeps its _on_job_settled/_retire_job; Align keeps
+     its _retire_finished_jobs and active_jobs (isFinished sweep).
+ 12. Widget liveness: spacr.qt.button_roles.alive <- preferences._widget_is_alive,
+     screens.settings_model._widget_is_alive; spacr.qt.i18n._a11y_alive <-
+     screens.outliers._alive (the old names remain as imports of the owner).
+ 13. Focus outline: spacr.qt.widgets.figure_grid_view._paint_strong_focus_ring
+     <- the paintEvent bodies of figure_grid_view._SectionHeader/_FigureCell,
+     figure_queue._ClearFiguresLabel and hint_bar._HintResizeHandle.
+
+RELEASE NOTES (what a user or caller can see change)
+  - spacr.ops_reference.file_md5, spacr.cpg_cropped.file_md5,
+    spacr.ops_run_infra.file_md5, spacr.gene_classes.file_md5: deprecated
+    aliases for one release; they now warn (DeprecationWarning) and call
+    spacr.file_hash.file_hash(path, "md5"). Digests are unchanged.
+  - spacr.qt.screens (Control chart, Feature explorer, Outliers, PCA, Tabulate,
+    Trellis): "could not list tables" is now logged by the
+    spacr.qt.screens.graph_builder logger instead of each screen's own logger.
+  - No other output changed: every merged copy gave the same result as its
+    owner (recorded values in tests/test_one_implementation_dedup_d1.py), and
+    the OPS outputs (ops_engine, ops_*, cpg_cropped, measure, store) write the
+    same digests as before.
+
+KEPT APART (copies that behave differently; listed for a maintainer decision)
+  - image_store._store_spacr_attrs vs ops_field_store._root_attrs: a zarr.json
+    whose "attributes" is null raises AttributeError in image_store and gives {}
+    in ops_field_store. Merging onto image_store would change ops_field_store
+    (OPS path) on such a file; needs a decision.
+  - install_cleanup._macos_digest: stays a stdlib-only copy, because the
+    installer embeds install_cleanup and runs it without the spacr package.
+  - psf_pipeline._digest: checks for cancellation between blocks.
+  - plot.spacrGraph.perform_levene_test vs sp_stats.perform_levene_test: both
+    already call figures.stats.check_equal_variance; the method tests the
+    caller's unique_groups (an absent group counts as empty), the function
+    every group in the frame.
+  - Byte formatters (align._human_bytes, data_manager.human_bytes,
+    model_zoo._human_bytes, qt.model_install.human_bytes,
+    qt.resource_cleanup.human_bytes, model_zoo_picker._human_bytes_local,
+    report._fmt_bytes, screen_data.human_size, validate._fmt_bytes,
+    workspace._human_size): they differ in base (1000/1024), unit spelling
+    (kB/KB), rounding of bytes (int vs :.0f), largest unit and the text for
+    unreadable input ('', '-', '?', 'unknown'). One owner changes GUI text.
+  - _version helpers (crashreport, methods_export, ome_zarr, ops_cell_cycle,
+    plot, setup_screen, home, run_journal, voyager3): they read different
+    sources (spacr.__version__, spacr._version, spacr.version, package
+    metadata) and fall back to different text.
+  - _jsonable in crashreport, feature_dict, power_model: different rules
+    (repr fallback, numpy scalars, missing values to None).
+  - set_analyze_replication/invasion defaults (settings vs submodules): the
+    submodules copies default pathogen_types to ['nc', 'pc'], settings to
+    ['pc'], and settings sets about 30 more keys.
+  - build_parser x4 (annotation_audit, cli_database, raw_integrity,
+    well_relocation): different command lines; similar only in shape.
+  - qt.live_zoom._alive (no None check), qt.sound._alive and
+    widgets.feature_dictionary._still_alive (module-level cached isValid),
+    column_aligned_row._alive, dnd_handlers._is_alive, gui_scale._is_alive.
+  - timelapse._generate_mask_random_cmap: same colours, but its callers carry
+    a NameError fallback that a test exercises; not in the phase-1 list.
+  - AppScreen.paintEvent / HomePage.paintEvent: identical bodies over
+    different _page_fill_for_a_frame helpers; not in the phase-1 list.
+
+OPEN
+  - The Help search index (spacr/qt/help_api_index.py) is generated from the
+    API manifest; regenerate it when translations resume so spacr.file_hash
+    appears and the deprecated file_md5 entries read as deprecated.
