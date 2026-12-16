@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import List, Optional
+from typing import Optional
 
 import pandas as pd
 from PySide6.QtCore import Qt
@@ -41,7 +41,7 @@ from ..widgets.feature_explorer import FeatureExplorerPanel
 from ..widgets.feature_rank import ExplorerSpec
 from ..widgets.collapsible_splitter import CollapsibleSplitter
 from ..widgets.formula_editor import FormulaPanel
-from .graph_builder import read_table, table_names
+from .graph_builder import TablePathLoader
 from .app_screen import ModuleHeader
 from ..app_catalog import declared_app, register_declared
 
@@ -54,7 +54,7 @@ __all__ = ["FeatureExplorerScreen", "make_feature_explorer_screen", "register",
 APP_KEY = "feature_explorer"
 
 
-class FeatureExplorerScreen(QWidget):
+class FeatureExplorerScreen(TablePathLoader, QWidget):
     """A table, a filter, computed columns, and a ranking of every feature.
 
     :param parent: parent widget.
@@ -209,44 +209,6 @@ class FeatureExplorerScreen(QWidget):
             "Measurements (*.db *.sqlite *.csv *.tsv);;All files (*)")
         if path:
             self.load_path(path)
-
-    def load_path(self, path: str, table: Optional[str] = None) -> None:
-        """Read a text table or one measurement-database table through the job
-        runner. Database table names are listed synchronously; table data are
-        read on a worker thread by default, or inline when the screen is
-        unthreaded.
-
-        :param path: a ``.csv``, ``.tsv`` or ``.txt`` table, or any other file
-            treated as a measurement database whose table names fill the
-            table picker.
-        :param table: the database table to read; ``None`` uses the first listed table
-            after the picker is rebuilt.
-        """
-        self._path = path
-        names: List[str] = []
-        if not str(path).lower().endswith((".csv", ".tsv", ".txt")):
-            try:
-                names = table_names(path)
-            except Exception as exc:
-                LOG.info("could not list tables in %s", path, exc_info=True)
-                self._source.setText(
-                    f"could not read {os.path.basename(path)}: {exc}")
-                return
-        self._table_picker.blockSignals(True)
-        self._table_picker.clear()
-        self._table_picker.addItems(names)
-        self._table_picker.setVisible(bool(names))
-        if table and table in names:
-            self._table_picker.setCurrentText(table)
-        self._table_picker.blockSignals(False)
-        chosen = table or (self._table_picker.currentText() or None)
-        self._jobs.cancel()
-        self._source.setText(
-            f"loading {os.path.basename(path)}"
-            + (f" · {chosen}" if chosen else "") + "…")
-        self._jobs.submit(
-            lambda p=path, t=chosen: (t, read_table(p, t)),
-            self._on_frame_loaded)
 
     def _on_frame_loaded(self, payload) -> None:
         """Show a freshly loaded frame, labelled with its file, table and shape.

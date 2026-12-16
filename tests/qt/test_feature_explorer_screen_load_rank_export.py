@@ -14,6 +14,7 @@ import pytest
 
 from spacr.qt.linked_selection import LinkedSelection
 from spacr.qt.screens import feature_explorer as fe
+from spacr.qt.screens import graph_builder as gb
 from spacr.qt.screens.feature_explorer import FeatureExplorerScreen
 from spacr.qt.widgets.formula import ColumnFormula
 from spacr.selection import CategoryFilter, DataFilter
@@ -101,7 +102,7 @@ def test_loading_lists_database_tables_and_skips_text_files(
         asked.append(path)
         raise AssertionError("a text file was asked for its tables")
 
-    monkeypatch.setattr(fe, "table_names", watched)
+    monkeypatch.setattr(gb, "table_names", watched)
     for suffix, sep in [(".csv", ","), (".tsv", "\t"), (".txt", ","),
                         (".CSV", ",")]:
         with subtests.test(msg=f"{suffix} is read without a table listing"):

@@ -45,6 +45,7 @@ from PySide6.QtWidgets import (
 
 from ... import report as rep
 from ..bridge import make_thread
+from ._screen_jobs import ScreenJobs
 from ..i18n import tr
 from ..theme import SPACING, active_palette
 from ..widgets import Divider
@@ -90,7 +91,7 @@ _STATUS_COLOURS = {
 }
 
 
-class ReportScreen(QWidget):
+class ReportScreen(ScreenJobs, QWidget):
     """Build a shareable HTML/PDF report from a finished run folder.
 
     :param parent: Qt parent.
@@ -851,20 +852,6 @@ class ReportScreen(QWidget):
         thread.start()
         return True
 
-    def _on_job_settled(self, ok: bool) -> None:
-        """Finish the oldest in-flight job. Always on the GUI thread."""
-        self._busy = False
-        box, on_done = self._pending.pop(0) if self._pending else ({}, None)
-        ok = bool(ok)
-        if ok and on_done is not None:
-            try:
-                on_done(box.get("result"))
-            except Exception as e:
-                self._on_job_error(e)
-                ok = False
-        self._update_controls()
-        self.job_finished.emit(ok)
-
     def _on_thread_finished(self) -> None:
         """Release the refs of every job whose event loop has exited.
 
@@ -881,10 +868,6 @@ class ReportScreen(QWidget):
         if _has_stopped(self._thread):
             self._thread = None
             self._worker = None
-
-    def active_jobs(self) -> int:
-        """How many worker threads are still winding down."""
-        return len(self._jobs)
 
     def is_busy(self) -> bool:
         """True while a scan or a generate is in flight."""

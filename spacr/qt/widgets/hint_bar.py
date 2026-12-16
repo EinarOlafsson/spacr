@@ -26,7 +26,7 @@ from ..gui_scale import _factor_for, _set_actual_dim, installed as _scaling_inst
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import (
-    QAccessible, QAccessibleActionInterface, QColor, QPainter, QPalette, QPen, QTextDocument,
+    QAccessible, QAccessibleActionInterface, QTextDocument,
     QTextOption,
 )
 from PySide6.QtWidgets import QAccessibleWidget, QFrame, QLabel, QTextEdit, QVBoxLayout, QWidget
@@ -86,17 +86,10 @@ class _HintResizeHandle(QFrame):
 
     def paintEvent(self, event) -> None:
         """Paint the grip and its cached outline while keyboard focus is here."""
+        from .figure_grid_view import _paint_strong_focus_ring
+
         super().paintEvent(event)
-        if self.hasFocus():
-            painter = QPainter(self)
-            try:
-                width, colour = self._strong_focus_ring or (
-                    2, self.palette().color(QPalette.Highlight))
-                painter.setPen(QPen(QColor(colour), width))
-                painter.setBrush(Qt.NoBrush)
-                painter.drawRect(self.rect().adjusted(1, 1, -1, -1))
-            finally:
-                painter.end()
+        _paint_strong_focus_ring(self)
 
     def focusInEvent(self, event) -> None:
         """Repaint when keyboard focus enters the grip."""

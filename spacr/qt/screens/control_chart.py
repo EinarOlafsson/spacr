@@ -92,7 +92,7 @@ from ..widgets.control_chart import (
     candidate_key_columns, candidate_value_columns, control_chart,
     zprime_chart,
 )
-from .graph_builder import read_table, table_names
+from .graph_builder import TablePathLoader, read_table
 from .app_screen import ModuleHeader
 
 LOG = logging.getLogger("spacr.qt.screens.control_chart")
@@ -442,7 +442,7 @@ def _read_control_chart_table(path, table):
     return frame
 
 
-class ControlChartScreen(QWidget):
+class ControlChartScreen(TablePathLoader, QWidget):
     """A table, the columns that say what a control is, and the chart.
 
     :param threaded: ``False`` runs the table read and the chart inline, so a
@@ -1666,42 +1666,15 @@ class ControlChartScreen(QWidget):
         if path:
             self.load_path(path)
 
-    def load_path(self, path: str, table: Optional[str] = None) -> None:
-        """Read a CSV or one table of a measurement database, off the GUI
-        thread.
+    def _read_frame(self, path: str, table: Optional[str]):
+        """Read a control-chart table, keeping the chart's own column rules.
 
-        :param path: a CSV, TSV or TXT file (by extension), read as one table;
-            any other path is opened as a SQLite measurement database and its
-            tables are listed in the picker.
-        :param table: the database table to read, also selected in the picker
-            when the database has it; ``None`` reads the picker's current
-            table.
+        :param path: the file.
+        :param table: the database table, or ``None`` for a text table.
+        :returns: the table.
         """
-        self._path = path
-        names: List[str] = []
-        if not str(path).lower().endswith((".csv", ".tsv", ".txt")):
-            try:
-                names = table_names(path)
-            except Exception as exc:
-                LOG.info("could not list tables in %s", path, exc_info=True)
-                self._source.setText(
-                    f"could not read {os.path.basename(path)}: {exc}")
-                return
-        self._table_picker.blockSignals(True)
-        self._table_picker.clear()
-        self._table_picker.addItems(names)
-        self._table_picker.setVisible(bool(names))
-        if table and table in names:
-            self._table_picker.setCurrentText(table)
-        self._table_picker.blockSignals(False)
-        chosen = table or (self._table_picker.currentText() or None)
-        self._jobs.cancel()
-        self._source.setText(
-            f"loading {os.path.basename(path)}"
-            + (f" · {chosen}" if chosen else "") + "…")
-        self._jobs.submit(
-            lambda p=path, t=chosen: (t, _read_control_chart_table(p, t)),
-            self._on_frame_loaded)
+        return _read_control_chart_table(path, table)
+
 
     def _on_frame_loaded(self, payload) -> None:
         """Show a freshly loaded frame, labelled with its file, table and shape.

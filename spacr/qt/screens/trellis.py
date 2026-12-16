@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import List, Optional
+from typing import Optional
 
 import pandas as pd
 from PySide6.QtCore import Qt
@@ -40,7 +40,7 @@ from ..widgets.data_filter_panel import DataFilterPanel
 from ..widgets.formula_editor import FormulaPanel
 from ..widgets.trellis_view import TrellisPanelWidget
 from ..widgets.trellis_spec import TrellisSpec
-from .graph_builder import read_table, table_names
+from .graph_builder import TablePathLoader
 from .app_screen import ModuleHeader
 from ..app_catalog import declared_app, register_declared
 
@@ -54,7 +54,7 @@ __all__ = ["TrellisScreen", "make_trellis_screen", "register",
 APP_KEY = "trellis"
 
 
-class TrellisScreen(QWidget):
+class TrellisScreen(TablePathLoader, QWidget):
     """A table, a filter, computed columns, and a grid of small multiples.
 
     :param link: a private :class:`~spacr.qt.linked_selection.LinkedSelection`
@@ -186,46 +186,6 @@ class TrellisScreen(QWidget):
             "Measurements (*.db *.sqlite *.csv *.tsv);;All files (*)")
         if path:
             self.load_path(path)
-
-    def load_path(self, path: str, table: Optional[str] = None) -> None:
-        """Load a CSV or one table of a SQLite measurement database.
-
-        The read runs on a worker thread through
-        :class:`spacr.qt.job_runner.JobRunner`; listing the table names stays
-        inline because the picker has to be populated before the read is
-        dispatched, to know which table to read.
-
-        :param path: a ``.csv``, ``.tsv`` or ``.txt`` table, or any other file
-            treated as a measurement database whose table names fill the
-            table picker.
-        :param table: the database table to read; ``None`` reads the table
-            currently chosen in the picker.
-        """
-        self._path = path
-        names: List[str] = []
-        if not str(path).lower().endswith((".csv", ".tsv", ".txt")):
-            try:
-                names = table_names(path)
-            except Exception as exc:
-                LOG.info("could not list tables in %s", path, exc_info=True)
-                self._source.setText(
-                    f"could not read {os.path.basename(path)}: {exc}")
-                return
-        self._table_picker.blockSignals(True)
-        self._table_picker.clear()
-        self._table_picker.addItems(names)
-        self._table_picker.setVisible(bool(names))
-        if table and table in names:
-            self._table_picker.setCurrentText(table)
-        self._table_picker.blockSignals(False)
-        chosen = table or (self._table_picker.currentText() or None)
-        self._jobs.cancel()
-        self._source.setText(
-            f"loading {os.path.basename(path)}"
-            + (f" · {chosen}" if chosen else "") + "…")
-        self._jobs.submit(
-            lambda p=path, t=chosen: (t, read_table(p, t)),
-            self._on_frame_loaded)
 
     def _on_frame_loaded(self, payload) -> None:
         """Hand a worker-read frame to the panel. GUI thread only."""

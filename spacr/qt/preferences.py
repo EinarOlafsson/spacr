@@ -171,6 +171,7 @@ from PySide6.QtCore import QSettings, Qt
 from .night_themes import (DATA_ART_THEMES, DATA_ART_THEME_KEYS,
                            NIGHT_THEME_KEYS, is_night_theme, theme_for)
 from .prefs import _store_args
+from .button_roles import alive as _widget_is_alive
 from . import _after
 
 LOG = logging.getLogger(__name__)
@@ -8782,30 +8783,6 @@ PREFERENCE_TIPS = {
     "Rim chase": "Responsiveness of the border highlight to pointer movement.",
     "Rim cycle": "Duration of one border-highlight cycle.",
 }
-
-
-def _widget_is_alive(widget) -> bool:
-    """Whether ``widget``'s C++ half still exists.
-
-    The same check :func:`spacr.qt.screens.settings_model._widget_is_alive`
-    and ``live_zoom._alive`` make, for the same reason: a Python wrapper
-    outlives the object it wraps, and reading through it is undefined rather
-    than an exception.
-
-    :param widget: any Qt object, or None.
-    :returns: whether it is safe to touch.
-    """
-    if widget is None:
-        return False
-    try:
-        from shiboken6 import isValid
-        return bool(isValid(widget))
-    except Exception:                                        # noqa: BLE001
-        try:
-            widget.objectName()
-            return True
-        except RuntimeError:
-            return False
 
 
 def explain_every_row(dialog) -> int:

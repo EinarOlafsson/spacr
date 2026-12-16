@@ -54,6 +54,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import timing as _timing
+from ..button_roles import alive as _widget_is_alive
 from ..theme import ALPHA_MARK
 from ..widgets.availability_panel import (AvailabilityPanel,
                                          disable_combo_row,
@@ -14870,28 +14871,6 @@ def _owning_layout(root: QLayout, field: QWidget):
     return (layout, layout.indexOf(field)) if layout is not None else (None, -1)
 
 
-
-def _widget_is_alive(widget) -> bool:
-    """Whether ``widget``'s C++ half still exists.
-
-    The same check `spacr.qt.live_zoom._alive` makes, and for the same
-    reason one layer down: a Python wrapper outlives the object it wraps,
-    and reading through it is undefined rather than an exception.
-
-    :param widget: any Qt object, or None.
-    :returns: True when it is safe to touch.
-    """
-    if widget is None:
-        return False
-    try:
-        from shiboken6 import isValid
-        return bool(isValid(widget))
-    except Exception:                                        # noqa: BLE001
-        try:
-            widget.objectName()
-            return True
-        except RuntimeError:
-            return False
 
 def _sibling_label_for(field: QWidget) -> Optional[QWidget]:
     """The QLabel a LAYOUT says names this field.

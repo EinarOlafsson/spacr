@@ -58,7 +58,7 @@ class _InlineThread(QObject):
 @pytest.fixture
 def inline_jobs(monkeypatch):
     """Run every ``_run_job`` job body inline, signalling as the real one does."""
-    import spacr.qt.screens.agreement as mod
+    import spacr.qt.screens._screen_jobs as mod
 
     def fake_make_thread(fn, settings, *_args, **_kwargs):
         worker = _InlineWorker()

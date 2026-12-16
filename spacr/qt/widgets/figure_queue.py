@@ -28,7 +28,7 @@ from typing import Any, Dict, Optional, Tuple
 
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (QAccessible, QAccessibleActionInterface, QColor,
-                           QIcon, QImage, QImageReader, QPainter, QPalette, QPen, QPixmap)
+                           QIcon, QImage, QImageReader, QPalette, QPixmap)
 from PySide6.QtWidgets import (
     QAccessibleWidget,
     QDialog,
@@ -1110,17 +1110,10 @@ class _ClearFiguresLabel(QLabel):
 
     def paintEvent(self, event):
         """Keep keyboard focus visible alongside the existing text flash."""
+        from .figure_grid_view import _paint_strong_focus_ring
+
         super().paintEvent(event)
-        if self.hasFocus():
-            painter = QPainter(self)
-            try:
-                width, colour = self._strong_focus_ring or (
-                    2, self.palette().color(QPalette.Highlight))
-                painter.setPen(QPen(QColor(colour), width))
-                painter.setBrush(Qt.NoBrush)
-                painter.drawRect(self.rect().adjusted(1, 1, -1, -1))
-            finally:
-                painter.end()
+        _paint_strong_focus_ring(self)
 
     def changeEvent(self, event):
         """Follow the live outline preference while keeping painting cheap."""

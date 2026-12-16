@@ -54,7 +54,6 @@ Design notes:
 from __future__ import annotations
 
 import os
-from functools import partial
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 if TYPE_CHECKING:
@@ -81,7 +80,7 @@ from PySide6.QtWidgets import (
 from ... import foreign as fgn
 from ...object_roles import organelle_label
 from ...schema import SEGMENTED_ROLES
-from ..bridge import make_thread
+from ._screen_jobs import ScreenJobs
 from ..i18n import tr
 from ..theme import SPACING, active_palette
 from ..widgets import Divider
@@ -361,7 +360,7 @@ class ColumnMapModel(QAbstractTableModel):
         return str(section + 1)
 
 
-class ForeignScreen(QWidget):
+class ForeignScreen(ScreenJobs, QWidget):
     """Pick their files, review the mapping, import, read the summary.
 
     :param parent: parent widget.
@@ -1265,107 +1264,6 @@ class ForeignScreen(QWidget):
         """True when the Import button is live."""
         return self._btn_import.isEnabled()
 
-
-    def _run_job(self, fn: Callable[[], Any],
-                 on_done: Callable[[Any], None]) -> bool:
-        """Run ``fn`` off the GUI thread and hand its result to ``on_done``.
-
-        The same idiom as ``PlateViewScreen._run_job`` and
-        ``ConvertScreen._run_job``, and for the same reason:
-        ``PipelineWorker.finished`` is emitted *in the worker thread*, and
-        PySide6 invokes a plain closure connected to it directly, on that
-        thread. The completion handlers here reset a table model and fill
-        a QPlainTextEdit, and building a QTextDocument's children off the
-        GUI thread is undefined behaviour. So ``finished`` is chained
-        through :attr:`_job_settled` into a *bound method* of this widget,
-        which has GUI-thread affinity — Qt then queues the call.
-
-        With ``threaded=False`` the call runs inline and the same signals
-        fire, so both paths behave identically from outside.
-        """
-        if not self._threaded:
-            ok = True
-            try:
-                on_done(fn())
-            except Exception as e:
-                self._on_job_error(e)
-                ok = False
-            self._update_controls()
-            self.job_finished.emit(ok)
-            return ok
-
-        box: Dict[str, Any] = {}
-        thread, worker = make_thread(partial(self._capture, fn), box)
-        self._jobs.append((thread, worker))
-        self._thread, self._worker = thread, worker
-        self._pending.append((box, on_done))
-        worker.error.connect(self._on_worker_error_text)
-        worker.finished.connect(self._job_settled)
-        thread.finished.connect(self._retire_finished_jobs)
-        self._busy = True
-        self._update_controls()
-        thread.start()
-        return True
-
-    @staticmethod
-    def _capture(fn: Callable[[], Any], payload: Dict[str, Any]) -> None:
-        """Run ``fn`` in the worker thread and stash its result in ``payload``.
-
-        A named method rather than a closure: this body executes on a
-        QThread, where coverage cannot see it, and a nested function would
-        be untestable except by running the thread. This one can be called
-        directly.
-        """
-        payload["result"] = fn()
-
-    def _on_job_settled(self, ok: bool) -> None:
-        """Finish the oldest in-flight job. Always on the GUI thread."""
-        self._busy = False
-        box, on_done = self._pending.pop(0) if self._pending else ({}, None)
-        ok = bool(ok)
-        if ok and on_done is not None:
-            try:
-                on_done(box.get("result"))
-            except Exception as e:
-                self._on_job_error(e)
-                ok = False
-        self._update_controls()
-        self.job_finished.emit(ok)
-
-    def _retire_finished_jobs(self) -> None:
-        """Retire every job whose QThread has stopped. GUI thread only.
-
-        A BOUND METHOD, not a closure — the rule ``make_thread`` states and
-        then relies on for its own ``handle.retire``. With a closure PySide6
-        makes the QThread itself the receiver, and ``make_thread`` connects
-        ``thread.finished -> thread.deleteLater`` FIRST; slots run in
-        connection order, so the DeferredDelete is posted ahead of the
-        closure's metacall and Qt discards queued events for a destroyed
-        receiver. The job was then never retired, ``active_jobs()`` never
-        returned to zero, and every ``waitUntil(active_jobs() == 0)`` sat
-        there until it timed out with the QThread's C++ half already gone.
-
-        It sweeps rather than naming a sender for the same reason: by the
-        time this runs, the emitter may be exactly what is gone, and
-        ``QObject.sender()`` is null for a queued call whose emitter was
-        destroyed.
-        """
-        from ..bridge import thread_has_stopped
-
-        for thread, _worker in list(self._jobs):
-            if thread_has_stopped(thread):
-                self._retire_job(thread)
-
-    def _retire_job(self, thread) -> None:
-        """Release *this* job's refs once its own event loop has exited."""
-        self._jobs = [(t, w) for (t, w) in self._jobs if t is not thread]
-        if self._thread is thread:
-            self._thread = None
-            self._worker = None
-
-    def active_jobs(self) -> int:
-        """How many worker threads are still winding down."""
-        return len(self._jobs)
 
     def is_busy(self) -> bool:
         """True while a preview or an import is in flight."""

@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import List, Optional
+from typing import Optional
 
 import pandas as pd
 from PySide6.QtCore import Qt, QTimer
@@ -55,7 +55,7 @@ from ..theme import SPACING
 from ..widgets.collapsible_splitter import CollapsibleSplitter
 from ..widgets.data_filter_panel import DataFilterPanel
 from ..widgets.pca_view import PCAPanel
-from .graph_builder import read_table, table_names
+from .graph_builder import TablePathLoader
 from .app_screen import ModuleHeader
 
 LOG = logging.getLogger("spacr.qt.screens.pca")
@@ -72,7 +72,7 @@ APP_KEY = "pca"
 REFILTER_MS = 250
 
 
-class PCAScreen(QWidget):
+class PCAScreen(TablePathLoader, QWidget):
     """Load a measurement table, decompose it, and brush the result.
 
     :param link: a private
@@ -221,49 +221,6 @@ class PCAScreen(QWidget):
             "Measurements (*.db *.sqlite *.csv *.tsv);;All files (*)")
         if path:
             self.load_path(path)
-
-    def load_path(self, path: str, table: Optional[str] = None) -> None:
-        """Load a CSV or one table of a SQLite measurement database.
-
-        The read runs on a worker thread. ``SELECT * FROM cell`` into pandas
-        measures 1.5 s for a 200 000-row measurement table on a warm local
-        SSD, and this method used to run it inline: the whole window stopped
-        redrawing for the read. Listing the table names stays inline -- it is
-        one ``sqlite_master`` query, measured at 0.4 ms -- because the picker
-        has to be populated before the read is dispatched, to know which
-        table to read.
-
-        Returns as soon as the read is dispatched;
-        :meth:`_on_frame_loaded` finishes on the GUI thread.
-
-        :param path: CSV, TSV or TXT file, or a SQLite measurement database
-            whose table names fill the table picker.
-        """
-        self._path = path
-        names: List[str] = []
-        if not str(path).lower().endswith((".csv", ".tsv", ".txt")):
-            try:
-                names = table_names(path)
-            except Exception as exc:
-                LOG.info("could not list tables in %s", path, exc_info=True)
-                self._source.setText(
-                    f"could not read {os.path.basename(path)}: {exc}")
-                return
-        self._table_picker.blockSignals(True)
-        self._table_picker.clear()
-        self._table_picker.addItems(names)
-        self._table_picker.setVisible(bool(names))
-        if table and table in names:
-            self._table_picker.setCurrentText(table)
-        self._table_picker.blockSignals(False)
-        chosen = table or (self._table_picker.currentText() or None)
-        self._jobs.cancel()
-        self._source.setText(
-            f"loading {os.path.basename(path)}"
-            + (f" · {chosen}" if chosen else "") + "…")
-        self._jobs.submit(
-            lambda p=path, t=chosen: (t, read_table(p, t)),
-            self._on_frame_loaded)
 
     def _on_frame_loaded(self, payload) -> None:
         """Hand a worker-read frame to the panel. GUI thread only."""

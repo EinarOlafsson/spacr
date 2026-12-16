@@ -46,7 +46,7 @@ from PySide6.QtWidgets import (
 from ..widgets.toggle import Toggle
 
 from ... import align as align_mod
-from ..bridge import make_thread
+from ._screen_jobs import ScreenJobs
 from ..i18n import tr
 from ..theme import SPACING, active_palette, make_transparent, paint_panel
 from ..widgets import Divider
@@ -287,7 +287,7 @@ class TileLayoutWidget(QWidget):
         self.tile_clicked.emit(-1)
 
 
-class AlignScreen(QWidget):
+class AlignScreen(ScreenJobs, QWidget):
     """The Align & Stitch tool.
 
     :param parent: parent widget.
@@ -795,80 +795,6 @@ class AlignScreen(QWidget):
         self._set_status(message, error=bool(result.n_skipped))
         self.stack_written.emit(result.stack_path)
 
-
-    def _run_job(self, fn: Callable[[], Any],
-                 on_done: Callable[[Any], None]) -> bool:
-        """Run ``fn`` off the GUI thread and hand its result to ``on_done``.
-
-        Copied from ``PlateViewScreen._run_job`` — one threading idiom for
-        the whole Qt layer. ``PipelineWorker.finished`` is emitted *in the
-        worker thread*, and PySide6 invokes a plain closure connected to it
-        directly, on that same thread; this screen's completion handler
-        fills a QPlainTextEdit, and building a QTextDocument's children off
-        the GUI thread is undefined behaviour. So ``finished`` is chained
-        through :attr:`_job_settled` into a *bound method* of this widget,
-        which has GUI-thread affinity — Qt then queues the call and the
-        handler runs where every other widget call runs.
-
-        The worker is deliberately **not** scheduled for deletion; see
-        :func:`spacr.qt.bridge.make_thread` for the segfault that caused.
-
-        With ``threaded=False`` the call runs inline and the same signals
-        fire, so both paths behave identically from outside.
-        """
-        if not self._threaded:
-            ok = True
-            try:
-                on_done(fn())
-            except Exception as e:
-                self._on_job_error(e)
-                ok = False
-            self._update_controls()
-            self.job_finished.emit(ok)
-            return ok
-
-        box: Dict[str, Any] = {}
-
-        def _job(payload: Dict[str, Any]) -> None:
-            """Call the wrapped function, stashing its result in the payload.
-
-            The payload is how a value crosses back from the worker: a return would
-            be swallowed by the runner.
-            """
-            payload["result"] = fn()
-
-        thread, worker = make_thread(_job, box)
-        self._jobs.append((thread, worker))
-        self._thread, self._worker = thread, worker
-        self._pending.append((box, on_done))
-        worker.error.connect(self._on_worker_error_text)
-        worker.finished.connect(self._job_settled)
-        thread.finished.connect(self._retire_finished_jobs)
-        self._busy = True
-        self._update_controls()
-        thread.start()
-        return True
-
-    def _on_job_settled(self, ok: bool) -> None:
-        """Finish the oldest in-flight job. Always on the GUI thread."""
-        self._busy = False
-        box, on_done = self._pending.pop(0) if self._pending else ({}, None)
-        ok = bool(ok)
-        if ok and on_done is not None:
-            try:
-                on_done(box.get("result"))
-            except Exception as e:
-                self._on_job_error(e)
-                ok = False
-        self._update_controls()
-        self.job_finished.emit(ok)
-
-    def _retire_job(self, thread) -> None:
-        """Release *this* job's refs once its own event loop has exited."""
-        self._jobs = [(t, w) for (t, w) in self._jobs if t is not thread]
-        if self._thread is thread:
-            self._thread = None
-            self._worker = None
 
     @Slot()
     def _retire_finished_jobs(self) -> None:

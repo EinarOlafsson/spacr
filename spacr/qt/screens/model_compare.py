@@ -86,7 +86,8 @@ from PySide6.QtWidgets import (
 from ..widgets.toggle import Toggle
 
 from ... import model_compare as mc
-from ..bridge import make_thread, _wait_serving_the_interface
+from ..bridge import make_thread
+from ._screen_jobs import ScreenJobs, StopJobsOnClose
 from ..hidpi import logical_size, scaled_for
 from ..theme import (RADIUS, SPACING, active_palette,
                      block_surface, ensure_widget_qss_applied,
@@ -385,7 +386,7 @@ class _ModelPanel(QGroupBox):
             widget.setEnabled(enabled)
 
 
-class ModelCompareScreen(QWidget):
+class ModelCompareScreen(ScreenJobs, StopJobsOnClose, QWidget):
     """Compare two segmentation models on the same handful of fields.
 
     :param parent: Qt parent.
@@ -1029,37 +1030,9 @@ class ModelCompareScreen(QWidget):
         self._update_controls()
         self.job_finished.emit(ok)
 
-    def _retire_finished_jobs(self) -> None:
-        """Retire every job whose QThread has stopped. GUI thread only.
-
-        A BOUND METHOD, not a closure — the rule ``make_thread`` states and
-        then relies on for its own ``handle.retire``. With a closure PySide6
-        makes the QThread itself the receiver, and ``make_thread`` connects
-        ``thread.finished -> thread.deleteLater`` FIRST; slots run in
-        connection order, so the DeferredDelete is posted ahead of the
-        closure's metacall and Qt discards queued events for a destroyed
-        receiver. The job was then never retired, ``active_jobs()`` never
-        returned to zero, and every ``waitUntil(active_jobs() == 0)`` sat
-        there until it timed out with the QThread's C++ half already gone.
-
-        It sweeps rather than naming a sender for the same reason: by the
-        time this runs, the emitter may be exactly what is gone, and
-        ``QObject.sender()`` is null for a queued call whose emitter was
-        destroyed.
-        """
-        from ..bridge import thread_has_stopped
-
-        for thread, _worker in list(self._jobs):
-            if thread_has_stopped(thread):
-                self._retire_job(thread)
-
     def _retire_job(self, thread) -> None:
         """Release *this* job's refs once its own event loop has exited."""
         self._jobs = [(t, w) for (t, w) in self._jobs if t is not thread]
-
-    def active_jobs(self) -> int:
-        """How many comparison threads are still winding down."""
-        return len(self._jobs)
 
     def is_busy(self) -> bool:
         """Whether anything is still running.
@@ -1111,22 +1084,6 @@ class ModelCompareScreen(QWidget):
         self._fields_box.setEnabled(not self._busy)
         self._panel_a.set_enabled(not self._busy)
         self._panel_b.set_enabled(not self._busy)
-
-
-    def closeEvent(self, event):  # noqa: N802
-        """Let every in-flight comparison thread finish before the widget dies.
-
-        :param event: the close event; it is passed on to the base class after
-            running threads are asked to quit and waited on for up to 5 s each.
-        """
-        for thread, _worker in list(self._jobs):
-            try:
-                if thread.isRunning():
-                    thread.quit()
-                    _wait_serving_the_interface(thread, 5000)
-            except RuntimeError:
-                pass
-        super().closeEvent(event)
 
 
 

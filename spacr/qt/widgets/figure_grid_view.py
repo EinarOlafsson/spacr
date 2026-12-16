@@ -57,6 +57,29 @@ def _strong_focus_style():
     return FOCUS_RING_PX, focus_ring_colour(resolve_effective_theme())
 
 
+def _paint_strong_focus_ring(widget) -> None:
+    """Draw the keyboard-focus outline over ``widget`` while it has focus.
+
+    The one implementation for every custom control that caches
+    :func:`_strong_focus_style` in ``_strong_focus_ring``: the cached width
+    and colour, or a 2 px palette highlight when the preference is off.
+    Call it from ``paintEvent`` after the base class has painted.
+
+    :param widget: the widget being painted.
+    """
+    if not widget.hasFocus():
+        return
+    painter = QPainter(widget)
+    try:
+        width, colour = widget._strong_focus_ring or (
+            2, widget.palette().color(QPalette.Highlight))
+        painter.setPen(QPen(QColor(colour), width))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawRect(widget.rect().adjusted(1, 1, -1, -1))
+    finally:
+        painter.end()
+
+
 def _letter_for(position: int) -> str:
     """A, B, ... Z, then AA. Publication lettering, not an index.
 
@@ -276,16 +299,7 @@ class _SectionHeader(QFrame):
     def paintEvent(self, event):
         """Draw the heading and its current keyboard-focus outline."""
         super().paintEvent(event)
-        if self.hasFocus():
-            painter = QPainter(self)
-            try:
-                width, colour = self._strong_focus_ring or (
-                    2, self.palette().color(QPalette.Highlight))
-                painter.setPen(QPen(QColor(colour), width))
-                painter.setBrush(Qt.NoBrush)
-                painter.drawRect(self.rect().adjusted(1, 1, -1, -1))
-            finally:
-                painter.end()
+        _paint_strong_focus_ring(self)
 
     def changeEvent(self, event):
         """Refresh the cached outline when the live preference style changes."""
@@ -509,16 +523,7 @@ class _FigureCell(QFrame):
         :param event: paint request delivered to the figure tile.
         """
         super().paintEvent(event)
-        if self.hasFocus():
-            painter = QPainter(self)
-            try:
-                width, colour = self._strong_focus_ring or (
-                    2, self.palette().color(QPalette.Highlight))
-                painter.setPen(QPen(QColor(colour), width))
-                painter.setBrush(Qt.NoBrush)
-                painter.drawRect(self.rect().adjusted(1, 1, -1, -1))
-            finally:
-                painter.end()
+        _paint_strong_focus_ring(self)
 
     def changeEvent(self, event):
         """Refresh the cached outline when the live preference style changes."""

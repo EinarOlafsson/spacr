@@ -46,7 +46,7 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import List, Optional
+from typing import Optional
 
 import pandas as pd
 from PySide6.QtCore import Qt, Signal
@@ -58,6 +58,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import _after
+from ..i18n import _a11y_alive as _alive
 from ..job_runner import JobRunner
 from ..theme import (RADIUS, SPACING, block_surface, register_widget_qss)
 from ..widgets.measurements_example import EXAMPLE_TABLE, install_test_data_button
@@ -93,7 +94,7 @@ from ..widgets.outlier_model import (
 )
 from ..widgets.collapsible_splitter import CollapsibleSplitter
 from ..widgets.pca_view import FeaturePicker
-from .graph_builder import read_table, table_names
+from .graph_builder import TablePathLoader
 from .app_screen import ModuleHeader
 
 LOG = logging.getLogger("spacr.qt.screens.outliers")
@@ -143,7 +144,7 @@ _THRESHOLD_FIELDS = {
 }
 
 
-class OutliersScreen(QWidget):
+class OutliersScreen(TablePathLoader, QWidget):
     """Load a measurement table and flag outlying objects and wells.
 
     :param threaded: ``False`` runs the table read and the scan inline, in the
@@ -426,46 +427,13 @@ class OutliersScreen(QWidget):
         if path:
             self.load_path(path)
 
-    def load_path(self, path: str, table: Optional[str] = None) -> None:
-        """Load a CSV or one table of a SQLite measurement database.
+    def _report_load_failure(self, message: str) -> None:
+        """A listing failure is a screen failure here: see :meth:`_report_failure`.
 
-        The read runs on a worker thread through
-        :class:`spacr.qt.job_runner.JobRunner`; listing the table names stays
-        inline because the picker has to be populated before the read is
-        dispatched, to know which table to read.
-
-        :param path: a CSV, TSV or TXT file (by extension), read as one table;
-            any other path is opened as a SQLite measurement database and its
-            tables are listed in the picker.
-        :param table: the database table to read, also selected in the picker
-            when the database has it; ``None`` reads the picker's current
-            table.
+        :param message: one line naming the file and the reason.
         """
-        self._path = path
-        names: List[str] = []
-        if not str(path).lower().endswith((".csv", ".tsv", ".txt")):
-            try:
-                names = table_names(path)
-            except Exception as exc:
-                LOG.info("could not list tables in %s", path, exc_info=True)
-                self._report_failure(
-                    f"could not read {os.path.basename(path)}: {exc}")
-                return
-        self._table_picker.blockSignals(True)
-        self._table_picker.clear()
-        self._table_picker.addItems(names)
-        self._table_picker.setVisible(bool(names))
-        if table and table in names:
-            self._table_picker.setCurrentText(table)
-        self._table_picker.blockSignals(False)
-        chosen = table or (self._table_picker.currentText() or None)
-        self._jobs.cancel()
-        self._source.setText(
-            f"loading {os.path.basename(path)}"
-            + (f" · {chosen}" if chosen else "") + "…")
-        self._jobs.submit(
-            lambda p=path, t=chosen: (t, read_table(p, t)),
-            self._on_frame_loaded)
+        self._report_failure(message)
+
 
     def _on_frame_loaded(self, payload) -> None:
         """Hand a worker-read frame to the screen. GUI thread only."""
@@ -702,17 +670,6 @@ def _fill_table(table: QTableWidget, frame: pd.DataFrame) -> None:
     finally:
         table.setUpdatesEnabled(True)
         table.setSortingEnabled(sorting)
-
-
-def _alive(obj) -> bool:
-    """Whether ``obj`` still has its C++ object behind it."""
-    if obj is None:
-        return False
-    try:
-        import shiboken6
-        return bool(shiboken6.isValid(obj))
-    except Exception:                                        # noqa: BLE001
-        return False
 
 
 def _cell(value) -> str:

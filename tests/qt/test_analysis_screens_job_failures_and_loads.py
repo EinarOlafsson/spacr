@@ -85,7 +85,7 @@ def _inline_make_thread(fn, settings, *_args, **_kwargs):
 def test_an_agreement_job_that_fails_anywhere_ends_in_one_status_line(
         subtests, qtbot, monkeypatch):
     """Worker or handler failure: job_finished(False), a sentence, no report."""
-    import spacr.qt.screens.agreement as mod
+    import spacr.qt.screens._screen_jobs as mod
     from spacr.qt.screens.agreement import AgreementScreen
 
     monkeypatch.setattr(mod, "make_thread", _inline_make_thread)

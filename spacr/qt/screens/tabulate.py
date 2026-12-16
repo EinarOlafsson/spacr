@@ -45,7 +45,7 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import List, Optional
+from typing import Optional
 
 import pandas as pd
 from PySide6.QtCore import Qt, QTimer
@@ -63,7 +63,7 @@ from ..widgets.pivot_builder import PivotPanel
 from ..widgets.measurements_example import (
     EXAMPLE_TABLE, install_test_data_button,
 )
-from .graph_builder import read_table, table_names
+from .graph_builder import TablePathLoader
 from .app_screen import ModuleHeader
 from ..app_catalog import declared_app, register_declared
 
@@ -84,7 +84,7 @@ REFILTER_MS = 200
 GRAPH_SOURCE = "tabulate_graph"
 
 
-class TabulateScreen(QWidget):
+class TabulateScreen(TablePathLoader, QWidget):
     """Load a measurement table, pivot it, and plot the summary.
 
     :param link: a private
@@ -222,51 +222,6 @@ class TabulateScreen(QWidget):
             "Measurements (*.db *.sqlite *.csv *.tsv);;All files (*)")
         if path:
             self.load_path(path)
-
-    def load_path(self, path: str, table: Optional[str] = None) -> None:
-        """Load a CSV or one table of a SQLite measurement database.
-
-        The read runs on a worker thread. ``SELECT * FROM cell`` into pandas
-        measures 1.5 s for a 200 000-row measurement table on a warm local
-        SSD; run inline, the read would stop the whole window from
-        redrawing. Listing the table names stays inline -- it is
-        one ``sqlite_master`` query, measured at 0.4 ms -- because the picker
-        has to be populated before the read is dispatched, to know which
-        table to read.
-
-        Returns as soon as the read is dispatched;
-        :meth:`_on_frame_loaded` finishes on the GUI thread.
-
-        :param path: a ``.csv``, ``.tsv`` or ``.txt`` file, or any other suffix
-            as a SQLite database whose table names fill the table picker. A
-            database that cannot be listed is reported in the source line and
-            nothing is read.
-        """
-        self._path = path
-        names: List[str] = []
-        if not str(path).lower().endswith((".csv", ".tsv", ".txt")):
-            try:
-                names = table_names(path)
-            except Exception as exc:
-                LOG.info("could not list tables in %s", path, exc_info=True)
-                self._source.setText(
-                    f"could not read {os.path.basename(path)}: {exc}")
-                return
-        self._table_picker.blockSignals(True)
-        self._table_picker.clear()
-        self._table_picker.addItems(names)
-        self._table_picker.setVisible(bool(names))
-        if table and table in names:
-            self._table_picker.setCurrentText(table)
-        self._table_picker.blockSignals(False)
-        chosen = table or (self._table_picker.currentText() or None)
-        self._jobs.cancel()
-        self._source.setText(
-            f"loading {os.path.basename(path)}"
-            + (f" · {chosen}" if chosen else "") + "…")
-        self._jobs.submit(
-            lambda p=path, t=chosen: (t, read_table(p, t)),
-            self._on_frame_loaded)
 
     def _on_frame_loaded(self, payload) -> None:
         """Hand a worker-read frame to the pivot. GUI thread only."""
