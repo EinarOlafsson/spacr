@@ -208,13 +208,51 @@ def test_the_table_decides_the_metadata_settings_and_nothing_else(drawn):
         found.table, {"save_png": False, "png_size": [64, 64]},
         dst="/tmp/project")
 
-    assert resolved['src'] == os.path.join('/tmp/project', 'merged')
+    assert resolved['src'] == os.path.join('/tmp/project', 'fov.ome.zarr')
     assert resolved['channels'] == [0, 1]
     assert resolved['cell_mask_dim'] == 2
     assert resolved['nucleus_mask_dim'] == 3
     assert resolved['pathogen_mask_dim'] is None
     assert resolved['save_png'] is False
     assert resolved['png_size'] == [64, 64]
+
+    legacy = field_table_settings(
+        found.table, {"mask_image_format": "npy"}, dst="/tmp/project")
+    assert legacy['src'] == os.path.join('/tmp/project', 'merged')
+
+
+def test_the_fields_go_into_the_project_fov_ome_zarr(tmp_path, drawn):
+    """The default writes one OME-Zarr store, its layout and labels; no npy folders."""
+    from spacr.image_store import _read_field, _store_layout, read_labels
+
+    found = assign_paths_by_regex(_paths(drawn), REGEX)
+    destination = tmp_path / "project"
+    written = write_field_table_project(found.table, str(destination))
+
+    store = destination / "fov.ome.zarr"
+    layout = _store_layout(store)
+    assert layout['mask_dims'] == {'cell': 2, 'nucleus': 3}
+    assert layout['intensity_channels'] == [0, 1]
+    assert layout['mask_plane_order'] == ['cell', 'nucleus']
+    for folder in ("merged", "stack", "masks"):
+        assert not os.path.exists(destination / folder)
+    assert not list(destination.rglob("*.npy"))
+    assert not list(destination.rglob("*.npz"))
+
+    assert len(written['merged']) == 2
+    field = _read_field(written['merged'][0])
+    assert field.shape == (48, 48, 4)
+    assert field.dtype == np.uint16
+    assert set(np.unique(field[..., 2])) == {0, 1}
+    key = _store_key(store, written['merged'][0])
+    assert np.array_equal(read_labels(store, 'cell', key=key), field[..., 2])
+
+
+def _store_key(store, field_path):
+    """The row/column/field key of one committed field, from the store ledger."""
+    from spacr.image_store import _store_entries
+
+    return _store_entries(store)[os.path.basename(field_path)]['key']
 
 
 def test_the_manifest_it_writes_is_the_one_measure_reads_back(tmp_path, drawn):
@@ -223,7 +261,8 @@ def test_the_manifest_it_writes_is_the_one_measure_reads_back(tmp_path, drawn):
 
     found = assign_paths_by_regex(_paths(drawn), REGEX)
     destination = tmp_path / "project"
-    written = write_field_table_project(found.table, str(destination))
+    written = write_field_table_project(found.table, str(destination),
+                                        image_format='npy')
 
     merged_dir = str(destination / "merged")
     layout = read_merged_plane_layout(merged_dir)
@@ -313,8 +352,8 @@ def test_a_table_run_and_a_measure_run_agree(tmp_path, drawn):
     b_tree = _tree(b_root)
     assert {path for path in b_tree if path.startswith("data" + os.sep)} == \
         {path for path in a_tree if path.startswith("data" + os.sep)}
-    assert {path for path in b_tree if path.startswith("merged" + os.sep)} <= \
-        {path for path in a_tree if path.startswith("merged" + os.sep)}
+    assert not {path for path in a_tree if path.startswith("merged" + os.sep)}
+    assert any(path.startswith("fov.ome.zarr" + os.sep) for path in a_tree)
     # Unified store, step S4: the measurements are the spaCR store.
     assert "measurements" + os.sep + "spacr.duckdb" in a_tree
 
@@ -466,7 +505,7 @@ def test_the_destination_a_run_uses_is_the_one_the_window_can_show(tmp_path):
     settings = field_table_settings(
         table, {}, dst=field_table_destination(table, None))
     assert settings['src'] == os.path.join(
-        str(folder / "features"), 'merged')
+        str(folder / "features"), 'fov.ome.zarr')
 
 
 def test_progress_reports_both_stages_of_a_run(tmp_path):
@@ -566,3 +605,27 @@ def test_cells_drawn_on_one_image_join_nuclei_drawn_on_another(tmp_path):
         cells = connection.execute('select count(*) from cell').fetchone()[0]
     assert cells == 2
     assert [int(v) for (v,) in linked] == [2]
+
+
+def test_nucleus_tracked_relabel_writes_no_npy_into_a_store_project(tmp_path, drawn):
+    """``timelapse_objects='nucleus'`` keeps the relabelled masks in the store record.
+
+    The legacy path rewrote ``merged/<field>.npy`` with the relabelled cell and
+    nucleus planes. On a fov.ome.zarr project that call wrote a stray
+    ``<field>.npy`` into the store folder; the relabelled planes now reach the
+    field's measured-mask labels only.
+    """
+    from spacr.measure import measure_crop
+
+    found = assign_paths_by_regex(_paths(drawn), REGEX)
+    destination = tmp_path / "project"
+    write_field_table_project(found.table, str(destination))
+    settings = field_table_settings(found.table, dict(LEAN, save_png=False),
+                                    dst=str(destination))
+    settings['timelapse_objects'] = 'nucleus'
+    measure_crop(settings)
+
+    store = destination / "fov.ome.zarr"
+    assert not list(store.rglob("*.npy"))
+    assert not list(destination.rglob("*.npz"))
+    assert not (destination / "merged").exists()

@@ -16512,8 +16512,10 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
                     cell_mask, nucleus_mask = _relabel_parent_with_child_labels(cell_mask, nucleus_mask)
                     data[..., settings['cell_mask_dim']] = cell_mask
                     data[..., settings['nucleus_mask_dim']] = nucleus_mask
-                    save_folder = settings['src']
-                    np.save(os.path.join(save_folder, file), data)
+                    from .image_store import _store_field
+                    field_path = os.path.join(settings['src'], file)
+                    if _store_field(field_path) is None:
+                        np.save(field_path, data)
         else:
             nucleus_mask = np.zeros_like(data[..., 0])
 
@@ -21726,6 +21728,14 @@ def assign_paths_by_regex(paths, pattern, *, table=None, plate=None):
     return result
 
 
+def _field_table_folder(settings):
+    """The folder a FEATURES run writes its fields to: ``fov.ome.zarr``, or ``merged`` for ``mask_image_format='npy'``."""
+    from .image_store import MERGED_STORE_NAME
+
+    fmt = str(settings.get('mask_image_format') or 'ome-zarr').strip().lower()
+    return 'merged' if fmt == 'npy' else MERGED_STORE_NAME
+
+
 def field_table_settings(table, settings=None, dst=None):
     """The measure_crop settings this table decides, over the ones it does not.
 
@@ -21742,15 +21752,16 @@ def field_table_settings(table, settings=None, dst=None):
 
     :param table: the :class:`FieldTable` the user filled in.
     :param settings: the user's answers from the settings panel.
-    :param dst: the project root the run will write. ``src`` is its
-        ``merged`` folder, which is where ``measure_crop`` reads fields from.
+    :param dst: the project root the run will write. ``src`` is where
+        ``measure_crop`` reads the fields from: ``fov.ome.zarr``, or the
+        legacy ``merged`` folder when ``mask_image_format`` is ``'npy'``.
     :returns: a new settings dict. Nothing is read from disk.
     """
     from .settings import get_measure_crop_settings
 
     resolved = get_measure_crop_settings(dict(settings or {}))
     if dst is not None:
-        resolved['src'] = os.path.join(str(dst), 'merged')
+        resolved['src'] = os.path.join(str(dst), _field_table_folder(resolved))
     resolved['channels'] = list(range(int(table.n_channels)))
     dims = table.mask_dims()
     for role in SEGMENTED_ROLES:
@@ -21853,20 +21864,28 @@ def _checked_label(plane, stem, path, shape):
     return plane.astype(np.uint16, copy=False)
 
 
-def write_field_table_project(table, dst):
-    """Write the table out as the folders the Mask module leaves behind.
+def write_field_table_project(table, dst, image_format='ome-zarr'):
+    """Write the table out as the fields the Mask module leaves behind.
 
     This is the only step the FEATURES button adds to Measure: it turns a
-    table of hand-picked files into ``stack/``, ``masks/`` and ``merged/``
-    exactly as :func:`spacr.core.preprocess_generate_masks` would have left
-    them, down to the plane-layout manifest, so the run that follows is an
-    ordinary measure run rather than a separate code path.
+    table of hand-picked files into the project layout
+    :func:`spacr.core.preprocess_generate_masks` would have left, so the run
+    that follows is an ordinary measure run rather than a separate code path.
+    With ``image_format='ome-zarr'`` (the default) every field goes into
+    ``<dst>/fov.ome.zarr``: the channels as the image, each mask as
+    ``labels/<role>``, the plane layout in the store attributes; no
+    ``stack/``, ``masks/`` or ``merged/`` folder is written. ``'npy'`` writes
+    the legacy ``stack/``, ``masks/`` and ``merged/`` folders and the
+    plane-layout manifest.
 
     :param table: a :class:`FieldTable` whose :meth:`FieldTable.problems` is
         empty.
     :param dst: the project root to write. It is created if it does not
         exist.
-    :returns: ``{'destination', 'merged', 'stack', 'masks', 'stems'}``.
+    :param image_format: ``'ome-zarr'`` or ``'npy'``.
+    :returns: ``{'destination', 'merged', 'stack', 'masks', 'stems'}``; with
+        ``'ome-zarr'``, ``merged`` lists the store field paths and ``stack``
+        and ``masks`` are empty.
     :raises spacr.errors.ConfigurationError: if the table is incomplete, or
         if any file breaks the uint16 array contract ``measure_crop`` reads.
         Nothing is written past the field that failed.
@@ -21877,7 +21896,13 @@ def write_field_table_project(table, dst):
             "The measurement table is not ready; nothing was written:\n  "
             + "\n  ".join(problems))
 
+    image_format = str(image_format or 'ome-zarr').strip().lower()
+    if image_format not in ('ome-zarr', 'npy'):
+        raise ConfigurationError(
+            f"image_format must be 'ome-zarr' or 'npy', not {image_format!r}.")
     dst = os.fspath(dst)
+    if image_format == 'ome-zarr':
+        return _write_field_table_store(table, dst)
     roles = table.ordered_roles()
     merged_dir = os.path.join(dst, 'merged')
     stack_dir = os.path.join(dst, 'stack')
@@ -21943,6 +21968,73 @@ def write_field_table_project(table, dst):
 
     return {'destination': dst, 'merged': merged_paths,
             'stack': stack_paths, 'masks': mask_paths, 'stems': stems}
+
+
+def _field_table_planes(table, row, roles):
+    """The checked intensity planes and label planes of one table row.
+
+    :param table: the :class:`FieldTable`.
+    :param row: one of its rows.
+    :param roles: the mask roles in merged-plane order.
+    :returns: ``(stem, planes, labels)``.
+    :raises spacr.errors.ConfigurationError: on a plane that breaks the uint16
+        contract or a channel whose shape differs from channel 1.
+    """
+    stem = row.stem(table.plate)
+    planes = []
+    for channel in range(int(table.n_channels)):
+        path = row.channels[channel]
+        planes.append(_checked_intensity(_readable_plane(path), stem, path))
+    shape = planes[0].shape
+    for index, plane in enumerate(planes):
+        if plane.shape != shape:
+            from .qt.i18n import tr
+
+            raise ConfigurationError(tr(
+                "{path}: channel {channel} of {stem} has shape "
+                "{channel_shape}, but channel 1 has {shape}. Select "
+                "aligned channel images from the same field with "
+                "matching pixel dimensions, then retry.",
+                path=row.channels[index], channel=index + 1, stem=stem,
+                channel_shape=plane.shape, shape=shape))
+    labels = [_checked_label(_readable_plane(row.masks[role]), stem,
+                             row.masks[role], shape) for role in roles]
+    return stem, planes, labels
+
+
+def _write_field_table_store(table, dst):
+    """Write every row of ``table`` into ``<dst>/fov.ome.zarr`` (OME-Zarr image + labels).
+
+    :param table: a :class:`FieldTable` without problems.
+    :param dst: the project root.
+    :returns: the :func:`write_field_table_project` result.
+    """
+    from .image_store import (_merged_store_path, _merged_writer,
+                              _write_merged_field)
+
+    roles = table.ordered_roles()
+    layout = {
+        'version': 1,
+        'intensity_channels': list(range(int(table.n_channels))),
+        'mask_plane_order': list(roles),
+        'mask_dims': dict(table.mask_dims()),
+    }
+    os.makedirs(dst, exist_ok=True)
+    store = _merged_store_path(dst)
+    writer = None
+    merged_paths = []
+    stems = []
+    for row in table.rows:
+        stem, planes, labels = _field_table_planes(table, row, roles)
+        if writer is None:
+            writer = _merged_writer(dst, str(table.plate), layout)
+        name = f'{stem}.npy'
+        _write_merged_field(writer, name, np.stack([*planes, *labels], axis=-1),
+                            layout, image_dtype=np.uint16)
+        merged_paths.append(os.path.join(os.fspath(store), name))
+        stems.append(stem)
+    return {'destination': dst, 'merged': merged_paths, 'stack': [],
+            'masks': {role: [] for role in roles}, 'stems': stems}
 
 
 def field_table_destination(table, dst=None):
@@ -22045,8 +22137,10 @@ def measure_from_field_table(table, settings=None, dst=None, progress=None):
             "channel file, and no destination was given.")
     say(tr("Writing the merged arrays for {count} field(s)...",
            count=len(table.rows)))
-    written = write_field_table_project(table, dst)
     resolved = field_table_settings(table, settings, dst=dst)
+    written = write_field_table_project(
+        table, dst, image_format=('npy' if _field_table_folder(resolved) == 'merged'
+                                  else 'ome-zarr'))
     say(tr("Wrote {count} field(s). Measuring them now; "
            "this is the Measure module's own run.", count=len(written['stems'])))
     measure_crop(resolved)
