@@ -34,7 +34,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from spacr import align
+from spacr import align, stitch_core
 from spacr.errors import ConfigurationError, RunLedger
 
 
@@ -350,11 +350,11 @@ def test_ncc_of_empty_or_mismatched_strips_is_zero():
     """The confidence score is defined, and zero, where it cannot be
     computed — that zero is what keeps a noise peak out of the solve."""
     same = np.arange(24, dtype=np.float32).reshape(4, 6)
-    assert align._ncc(same, same) == pytest.approx(1.0)
-    assert align._ncc(same, -same) == pytest.approx(-1.0)
-    assert align._ncc(np.zeros((0, 4)), np.zeros((0, 4))) == 0.0
-    assert align._ncc(same, np.zeros((3, 3), np.float32)) == 0.0
-    assert align._ncc(same, np.ones_like(same)) == 0.0   # no variance
+    assert stitch_core._ncc(same, same) == pytest.approx(1.0)
+    assert stitch_core._ncc(same, -same) == pytest.approx(-1.0)
+    assert stitch_core._ncc(np.zeros((0, 4)), np.zeros((0, 4))) == 0.0
+    assert stitch_core._ncc(same, np.zeros((3, 3), np.float32)) == 0.0
+    assert stitch_core._ncc(same, np.ones_like(same)) == 0.0   # no variance
 
 
 def test_pair_drift_is_the_distance_from_the_stage_position():

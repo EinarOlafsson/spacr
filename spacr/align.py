@@ -109,11 +109,12 @@ import numpy as np
 import pandas as pd
 
 from . import schema
+from .convert import _well_ids
 from .crops import open_merged_field
 from .errors import ConfigurationError, RunLedger
 from .measurement_store import connect as _connect_measurements
 from .measurement_store import exists as _measurements_exist
-from .stitch_core import _WEIGHT_FLOOR, _ramp, feather_weights
+from .stitch_core import _WEIGHT_FLOOR, _ncc, _ramp, feather_weights
 
 __all__ = [
     'ALIGN_TABLE',
@@ -248,23 +249,6 @@ _CHANNEL_TOKEN = re.compile(r'(?i)(?<=[_\-. ])(?:ch|channel|c|w)[_\-]?(\d{1,3})(
 class AlignError(RuntimeError):
     """A tile could not be read, or a stitch could not be written."""
 
-
-
-def _well_ids(well: str) -> Tuple[str, str]:
-    """Return ``(rowID, columnID)`` in spaCR's ``r1`` / ``c1`` form.
-
-    ``'B7'`` becomes ``('r2', 'c7')``. A well that is a bare number is passed
-    through unchanged in both slots, which is what every spaCR key writer
-    does and what databases on disk carry.
-
-    :param well: well identifier.
-    :returns: ``(rowID, columnID)``.
-    """
-    try:
-        return schema.parse_well(well)
-    except schema.WellParseError:
-        text = str(well)
-        return text, text
 
 
 def _join_keys(plate: str, well: str, field: int) -> Dict[str, str]:
@@ -1219,25 +1203,6 @@ def _overlap_windows(tile_a: Tile, tile_b: Tile,
         return None
     return ((ay0, ay1, ax0, ax1),
             (ay0 - idy, ay1 - idy, ax0 - idx, ax1 - idx))
-
-
-def _ncc(a: np.ndarray, b: np.ndarray) -> float:
-    """Normalised cross-correlation (Pearson r) of two equal-shaped arrays.
-
-    This — not the phase-correlation peak — is the confidence score. A
-    blank overlap has no variance, so ``r`` is undefined and returns 0.0,
-    which is exactly the answer that keeps a noise peak out of the solve.
-    """
-    if a.size == 0 or a.shape != b.shape:
-        return 0.0
-    af = a.astype(np.float64, copy=False).ravel()
-    bf = b.astype(np.float64, copy=False).ravel()
-    af = af - af.mean()
-    bf = bf - bf.mean()
-    denom = float(np.sqrt(float(af @ af) * float(bf @ bf)))
-    if denom <= 1e-12:
-        return 0.0
-    return float(af @ bf) / denom
 
 
 def _standardise(strip: np.ndarray) -> np.ndarray:
