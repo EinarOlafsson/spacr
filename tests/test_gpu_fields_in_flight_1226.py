@@ -26,11 +26,13 @@ def _card(monkeypatch, total_gib, *, others_gib=0.0, held_gib=1.0, old_peak_gib=
     probe), which a reset of the peak counters forgets.
     """
     state = {'others': others_gib * GIB, 'held': held_gib * GIB,
-             'peak': old_peak_gib * GIB, 'apeak': old_peak_gib * GIB, 'resets': 0}
+             'peak': old_peak_gib * GIB, 'apeak': old_peak_gib * GIB, 'resets': 0,
+             'cache': 0}
 
     def reset(index):
         state['resets'] += 1
-        state['peak'] = state['apeak'] = state['held'] - G._CONTEXT_BYTES
+        state['apeak'] = state['held'] - G._CONTEXT_BYTES
+        state['peak'] = state['apeak'] + state['cache']
         return True
 
     def memory(index):
@@ -38,8 +40,8 @@ def _card(monkeypatch, total_gib, *, others_gib=0.0, held_gib=1.0, old_peak_gib=
         return int(total - state['others'] - state['held']), int(total)
 
     monkeypatch.setattr(G, '_memory', memory)
-    monkeypatch.setattr(G, '_reserved', lambda index: (int(state['held'] - G._CONTEXT_BYTES),
-                                                       int(state['peak'])))
+    monkeypatch.setattr(G, '_reserved', lambda index: (
+        int(state['held'] - G._CONTEXT_BYTES + state['cache']), int(state['peak'])))
     monkeypatch.setattr(G, '_allocated', lambda index: (int(state['held'] - G._CONTEXT_BYTES),
                                                         int(state['apeak'])))
     monkeypatch.setattr(fif, 'reset_peaks', reset)
@@ -57,7 +59,7 @@ def _measured(state, per_field_gib, settings=None, said=None):
     assert flight._before is None, 'the first field only warms up'
     flight._measure_next()
     assert state['resets'] == 1 and flight._before is not None
-    state['peak'] = state['held'] - G._CONTEXT_BYTES + per_field_gib * GIB
+    state['peak'] = state['held'] - G._CONTEXT_BYTES + state['cache'] + per_field_gib * GIB
     state['apeak'] = state['held'] - G._CONTEXT_BYTES + per_field_gib * GIB / 2
     return flight, flight.learn()
 
@@ -211,6 +213,24 @@ def test_field_need_is_the_peak_growth_after_the_reset():
     assert fif.field_need((0, 0, 0, 0), (0, 2, 0, 1)) == 2
     assert fif.field_need((10, 10, 10, 10), (10, 40, 10, 60)) == 50
     assert fif.field_need((5, 5, 5, 5), (5, 5, 5, 5)) == 0
+
+
+def test_the_allocator_cache_counts_as_room(monkeypatch):
+    """The second real run: 8 GiB cached after the first field, cap 10 GiB, 1.1 GiB a field.
+
+    Counting the cache as held left nothing usable; it is memory the next
+    fields reuse. Card 24 GiB, 10 GiB free, 1 GiB in use, 8 GiB cached.
+    """
+    state = _card(monkeypatch, 24, others_gib=5.0)
+    state['cache'] = 8 * GIB
+    monkeypatch.setenv(G._GRANT_ENV, '10')
+    found = fif.room(0, {})
+    assert found['cached'] == 8 * GIB and found['held'] == GIB
+    assert found['cap'] == 9 * GIB and found['free'] == 26 * GIB
+    said = []
+    flight, wanted = _measured(state, 1.1, said=said)
+    assert wanted == 7
+    assert 'with 8.00 GiB of its own cache' in said[0] and 'cap left 9.00' in said[0]
 
 
 def test_an_old_peak_is_not_counted_as_a_field(monkeypatch):
@@ -415,7 +435,7 @@ def test_auto_one_and_two_give_identical_masks(tmp_path, monkeypatch):
     from tests import test_ph_segment_overlap_1069 as overlap
 
     monkeypatch.setattr(fif, 'room', lambda index, settings=None: {
-        'free': 10 * GIB, 'cap': None, 'total': 12 * GIB})
+        'free': 10 * GIB, 'cap': None, 'total': 12 * GIB, 'held': GIB, 'cached': 0})
     marks = iter([(0, 0, 0, 0), (0, GIB, 0, 2 * GIB)])
     monkeypatch.setattr(fif, 'marks', lambda index: next(marks, (0, 2 * GIB, 0, 0)))
     monkeypatch.setattr(fif, 'reset_peaks', lambda index: True)

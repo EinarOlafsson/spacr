@@ -14,10 +14,14 @@ counters of PyTorch are reset, and the growth of the peak memory from then
 until the third field starts is one field's need: its network calls and the
 mask tracing that overlaps them. A peak from before (model load, a probe, an
 earlier well) is not counted. Nothing waits for the measurement: the fields
-are written as before. The usable memory is the free memory of the card, or what is left of the
-process cap (:func:`spacr._gpu_governor._process_cap_bytes`) when that is
+are written as before. The need is the larger of the reserved and the
+allocated growth; the cache the allocator kept from the first field is
+reused, so the allocated growth is the one that counts. The usable memory is the free memory of the card, or what is left of the
+process cap (:func:`spacr._gpu_governor._process_cap_bytes`) less the
+memory allocated in this process when that is
 smaller, less a buffer of 10 % of the card (of the cap when that is
-smaller) and at least 1 GiB. As many
+smaller) and at least 1 GiB. The cache of the allocator of this process
+counts as free. As many
 fields as fit in it run at once. The count is read again before each new
 field, so a job that starts or ends on the same card moves it. A number
 runs that many fields at once. Either is lowered to what the host RAM holds
@@ -80,21 +84,32 @@ def buffer_bytes(total: float) -> int:
 def room(index: Optional[int], settings: Optional[Mapping[str, Any]] = None) -> Optional[Dict[str, Any]]:
     """The memory this process can still take on one card, before the buffer.
 
+    The cache of the PyTorch allocator (reserved but not allocated) is
+    memory this process can use again, so it counts as free and not as held.
+    After the first field the cache can hold several GiB that no field uses.
+
     :param index: the CUDA device index, or None for no CUDA device.
     :param settings: run settings carrying the governor keys.
-    :returns: ``{'free', 'cap', 'total'}`` in bytes, ``cap`` being what is
-        left of the process cap (None for no cap) and ``total`` the card, or
-        the cap when that is smaller; None without a card.
+    :returns: ``{'free', 'cap', 'total', 'held', 'cached'}`` in bytes:
+        ``free`` the free memory of the card plus the cache, ``cap`` what is
+        left of the process cap (None for no cap), ``total`` the card or the
+        cap when that is smaller, ``held`` the memory in use by this process
+        (allocated plus its CUDA context) and ``cached`` the cache; None
+        without a card.
     """
     if index is None:
         return None
     info = governor._memory(index)
     if info is None:
         return None
+    allocated = governor._allocated(index)[0]
+    cached = max(0, governor._reserved(index)[0] - allocated)
+    held = allocated + governor._CONTEXT_BYTES
     cap = governor._process_cap_bytes(index, settings)
-    left = None if cap is None else cap - governor._held(index)
+    left = None if cap is None else cap - held
     total = int(info[1]) if cap is None else min(int(info[1]), int(cap))
-    return {'free': int(info[0]), 'cap': left, 'total': total}
+    return {'free': int(info[0]) + cached, 'cap': left, 'total': total,
+            'held': int(held), 'cached': int(cached)}
 
 
 def usable_bytes(found: Mapping[str, Any]) -> int:
@@ -224,7 +239,7 @@ class FieldsInFlight:
         self.unit_bytes = self.unit_bytes or int(unit_bytes or 0)
         before = self._before or after
         self.per_field = field_need(before, after)
-        self._base = before[2]
+        self._base = before[0]
         found = room(self.index, self.settings)
         if found is None or self.per_field <= 0:
             self.say(f"{self.where}: {SETTING} auto: the GPU memory of a field "
@@ -235,7 +250,9 @@ class FieldsInFlight:
         self.say(f"{self.where}: {SETTING} auto: one field adds "
                  f"{self.per_field / _GIB:.2f} GiB of GPU memory and "
                  f"{max(0, usable_bytes(found)) / _GIB:.2f} GiB is usable (free "
-                 f"{found['free'] / _GIB:.2f} GiB, buffer "
+                 f"{found['free'] / _GIB:.2f} GiB with {found['cached'] / _GIB:.2f} "
+                 f"GiB of its own cache, in use {found['held'] / _GIB:.2f} GiB, "
+                 f"cap left {'none' if found['cap'] is None else format(found['cap'] / _GIB, '.2f')}, buffer "
                  f"{buffer_bytes(found['total']) / _GIB:.2f} GiB), so {wanted} "
                  f"field{'s' if wanted != 1 else ''} run at once")
         return wanted
@@ -252,7 +269,7 @@ class FieldsInFlight:
             if found is None or self.per_field <= 0:
                 wanted = 1
             else:
-                taken = max(0, marks(self.index)[2] - self._base)
+                taken = max(0, marks(self.index)[0] - self._base)
                 unclaimed = max(0, running * self.per_field - taken)
                 wanted = fields_that_fit(self.per_field, usable_bytes(found),
                                          running, unclaimed)
