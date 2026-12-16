@@ -1633,10 +1633,17 @@ def _source_channels(store: Path, found: Sequence[str],
 
 
 def _store_spacr_attrs(store: Any) -> Dict[str, Any]:
-    """A store root's ``spacr`` attributes; empty when it has none."""
+    """A store root's ``spacr`` attributes; empty when it has none or cannot be read.
+
+    The one implementation; :func:`spacr.ops_field_store._root_attrs` calls it.
+    A ``zarr.json`` whose ``attributes`` is null counts as having none.
+
+    :param store: the store root folder.
+    :returns: a new dict of the ``spacr`` attributes.
+    """
     try:
         attrs = json.loads((Path(store) / "zarr.json").read_text(encoding="utf-8")).get(
-            "attributes", {})
+            "attributes") or {}
     except (OSError, ValueError):
         return {}
     return dict(attrs.get("spacr") or {})

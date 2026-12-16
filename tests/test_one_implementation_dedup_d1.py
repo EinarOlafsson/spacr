@@ -177,3 +177,22 @@ def test_recipes_and_macros_read_the_version_one_way():
     from spacr.version import get_version
 
     assert macro._version() == str(get_version())
+
+
+@pytest.mark.parametrize("text,expected", [
+    ('{"attributes": null}', {}),
+    ('{"attributes": {"spacr": {"kind": "labels"}}}', {"kind": "labels"}),
+    ('{"attributes": {"other": 1}}', {}),
+    ('{"zarr_format": 3}', {}),
+    ("not json", {}),
+])
+def test_both_store_attribute_readers_give_the_owner_answer(tmp_path, text, expected):
+    from spacr import image_store, ops_field_store
+
+    store = tmp_path / "plate.ome.zarr"
+    store.mkdir()
+    (store / "zarr.json").write_text(text, encoding="utf-8")
+    assert image_store._store_spacr_attrs(store) == expected
+    assert ops_field_store._root_attrs(str(store)) == expected
+    assert image_store._store_spacr_attrs(tmp_path / "missing") == {}
+    assert ops_field_store._root_attrs(str(tmp_path / "missing")) == {}

@@ -67,6 +67,9 @@ MERGED (owner <- former copies)
  13. Focus outline: spacr.qt.widgets.figure_grid_view._paint_strong_focus_ring
      <- the paintEvent bodies of figure_grid_view._SectionHeader/_FigureCell,
      figure_queue._ClearFiguresLabel and hint_bar._HintResizeHandle.
+ 14. Store root attributes: spacr.image_store._store_spacr_attrs <-
+     spacr.ops_field_store._root_attrs (now a call of the owner). The owner
+     takes the ops_field_store rule for "attributes": null (no attributes).
 
 RELEASE NOTES (what a user or caller can see change)
   - spacr.ops_reference.file_md5, spacr.cpg_cropped.file_md5,
@@ -76,16 +79,17 @@ RELEASE NOTES (what a user or caller can see change)
   - spacr.qt.screens (Control chart, Feature explorer, Outliers, PCA, Tabulate,
     Trellis): "could not list tables" is now logged by the
     spacr.qt.screens.graph_builder logger instead of each screen's own logger.
+  - spacr.image_store._store_spacr_attrs (bug fix): a store whose zarr.json
+    has "attributes": null now reads as having no spaCR attributes ({})
+    instead of raising AttributeError. Its OPS callers in ops_engine (mask
+    provenance lookups) therefore see {} for such a store instead of an
+    error; ops_field_store behaves exactly as before.
   - No other output changed: every merged copy gave the same result as its
     owner (recorded values in tests/test_one_implementation_dedup_d1.py), and
     the OPS outputs (ops_engine, ops_*, cpg_cropped, measure, store) write the
     same digests as before.
 
 KEPT APART (copies that behave differently; listed for a maintainer decision)
-  - image_store._store_spacr_attrs vs ops_field_store._root_attrs: a zarr.json
-    whose "attributes" is null raises AttributeError in image_store and gives {}
-    in ops_field_store. Merging onto image_store would change ops_field_store
-    (OPS path) on such a file; needs a decision.
   - install_cleanup._macos_digest: stays a stdlib-only copy, because the
     installer embeds install_cleanup and runs it without the spacr package.
   - psf_pipeline._digest: checks for cancellation between blocks.

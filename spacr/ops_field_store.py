@@ -152,11 +152,9 @@ def label_roles(store: Optional[str] = None) -> Dict[str, str]:
 
 def _root_attrs(store: str) -> Dict[str, Any]:
     """The spaCR attributes of ``store``; empty when it has none or cannot be read."""
-    try:
-        with open(os.path.join(store, "zarr.json"), encoding="utf-8") as handle:
-            return dict((json.load(handle).get("attributes") or {}).get("spacr") or {})
-    except (OSError, ValueError):
-        return {}
+    from .image_store import _store_spacr_attrs
+
+    return _store_spacr_attrs(store)
 
 
 def _ledger(store: str) -> Dict[str, Dict[str, Any]]:
