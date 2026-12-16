@@ -10,4 +10,4 @@ when a caller explicitly asks it to inspect the installed distribution.
 
 from __future__ import annotations
 
-__version__ = "1.6.0.0"
+__version__ = "1.6.0.1"

@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_the_published_releases_have_notes_that_pass():
-    for version in ("1.5.1.5", "1.5.1.6"):
+    for version in ("1.5.1.5", "1.5.1.6", "1.6.0.0"):
         assert notes.problems(version) == []
 
 
@@ -31,10 +31,10 @@ def test_missing_short_or_unsectioned_notes_are_refused(tmp_path):
 
 def test_the_notes_of_this_version_fit_a_github_release_and_link_the_full_text():
     """GitHub refuses a release text over 125,000 characters, after PyPI has published."""
-    assert notes.problems("1.6.0.0") == []
-    text = notes.notes_path("1.6.0.0").read_text(encoding="utf-8")
-    name = "docs/notes/release_notes_1.6.0.0_full.md"
-    assert f"/blob/v1.6.0.0/{name}" in text and (ROOT / name).is_file()
+    assert notes.problems("1.6.0.1") == []
+    text = notes.notes_path("1.6.0.1").read_text(encoding="utf-8")
+    name = "docs/notes/release_notes_1.6.0.1_full.md"
+    assert f"/blob/v1.6.0.1/{name}" in text and (ROOT / name).is_file()
 
 
 def test_the_release_workflow_checks_and_publishes_the_notes_file():
