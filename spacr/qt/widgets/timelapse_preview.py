@@ -130,20 +130,6 @@ def _live_cache_owners():
     return tuple(_LIVE_FRAME_SEQUENCES) + tuple(_LIVE_PREVIEW_PANELS)
 
 
-def _ensure_cache_budget_sweep() -> None:
-    """Arm the shared memory-budget sweep, if the cleanup module is loaded.
-
-    Looked up in ``sys.modules`` rather than imported: this runs at widget
-    construction, and importing the cleanup machinery in order to register
-    with it would pull it in on every preview whether or not anything else
-    wanted it.
-    """
-    cleanup = sys.modules.get("spacr.qt.resource_cleanup")
-    install = getattr(cleanup, "install_budget_sweep", None)
-    if callable(install):
-        install()
-
-
 class TrackerUnavailable(RuntimeError):
     """A linking backend cannot run here, with an actionable reason.
 
@@ -338,6 +324,8 @@ class FrameSequence:
     def _register_cache_budget(self) -> None:
         """Publish this sequence after its worker hands it to the GUI thread."""
         _LIVE_FRAME_SEQUENCES.add(self)
+        from spacr.crops import _ensure_cache_budget_sweep
+
         _ensure_cache_budget_sweep()
 
     def _drop_cache_budget_entry(self, real) -> bool:
@@ -1864,6 +1852,8 @@ class TimelapsePreviewPanel(LivePreviewContract, QWidget):
         self._loading_fov = False
         self._sampler = ImageSetSampler(DEFAULT_MAX_SETS)
         _LIVE_PREVIEW_PANELS.add(self)
+        from spacr.crops import _ensure_cache_budget_sweep
+
         _ensure_cache_budget_sweep()
         self._play_timer = QTimer(self)
         self._play_timer.timeout.connect(self._advance_frame)

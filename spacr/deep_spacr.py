@@ -1,11 +1,9 @@
 """PyTorch dataset generation, classification, inference, and attribution."""
 
 import contextlib
-import functools
 import os, torch, time, datetime, logging
 
 from . import _gc as gc
-import sys
 torch.backends.cudnn.benchmark = True
 import numpy as np
 import pandas as pd
@@ -39,74 +37,7 @@ from .torch_artifacts import (
     save_model_artifact,
 )
 from .figures.style import figure_style, theme_target
-
-
-_FLOWVIEW_TRUE_VALUES = frozenset({"1", "on", "true", "yes"})
-
-
-def _flowview_event(action, *args):
-    """Reach optional Classify tracing only when it is already enabled.
-
-    The ordinary direct-call path performs no FlowView import.  The
-    environment opt-in mirrors :func:`spacr.classify.classify`, while a live
-    panel or the merged Classify entry point has already loaded and enabled
-    ``spacr.flowview.trace`` before this function is reached.
-    """
-
-    trace_module = sys.modules.get("spacr.flowview.trace")
-    if trace_module is None:
-        enabled_by_environment = os.environ.get("SPACR_FLOWVIEW", "")
-        if enabled_by_environment.strip().casefold() not in _FLOWVIEW_TRUE_VALUES:
-            return False
-        try:
-            from .flowview import trace as trace_module
-        except BaseException:
-            return False
-    try:
-        if not trace_module.is_enabled():
-            return False
-        from .flowview import _classify_stages
-
-        return bool(getattr(_classify_stages, f"_{action}")(*args))
-    except BaseException:
-        return False
-
-
-def _flowview_pipeline(family):
-    """Finish or fail the active graph without changing pipeline semantics."""
-
-    def decorate(function):
-        """Return a wrapper that reports ``function`` lifecycle for ``family``."""
-        @functools.wraps(function)
-        def observed(*args, **kwargs):
-            """Call the pipeline, preserving its result or error while tracing lifecycle."""
-            settings = args[0] if args else kwargs.get("settings")
-            active = _flowview_event("begin", settings, family)
-            try:
-                result = function(*args, **kwargs)
-            except BaseException as scientific_error:
-                if active:
-                    _flowview_event("fail", scientific_error)
-                raise
-            if active:
-                _flowview_event("finish")
-            return result
-
-        return observed
-
-    return decorate
-
-
-def _flowview_advance(node_id):
-    """Record one real operation boundary, or do nothing when disabled."""
-
-    _flowview_event("advance", node_id)
-
-
-def _flowview_metric(name, value):
-    """Record one scalar on the active stage, or do nothing when disabled."""
-
-    _flowview_event("metric", name, value)
+from .ml import _flowview_advance, _flowview_event, _flowview_metric, _flowview_pipeline
 
 
 def _loader_object_count(loader):

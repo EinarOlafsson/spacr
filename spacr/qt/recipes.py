@@ -70,6 +70,7 @@ from .widgets.flow import FlowLayout
 from .widgets.sortable_table import _reuse_list_items
 from .i18n import tr
 from ..logging_util import _spacr_home
+from ..macro import _version as spacr_version
 from ..run_journal import _atomic_write_text
 
 LOG = logging.getLogger("spacr.qt.recipes")
@@ -125,15 +126,6 @@ FORMAT_VERSION = 1
 MENU_ACTION_TEXT = "Settings templates…"
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
-
-
-def spacr_version() -> str:
-    """The running spaCR version, or ``"unknown"`` if it cannot be read."""
-    try:
-        from spacr.version import get_version
-        return str(get_version())
-    except Exception:
-        return "unknown"
 
 
 def recipes_dir(app_key: Optional[str] = None) -> str:

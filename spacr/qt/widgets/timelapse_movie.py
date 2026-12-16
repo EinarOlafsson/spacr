@@ -23,7 +23,6 @@ partway through the strip.
 from __future__ import annotations
 
 import logging
-import sys
 import time
 import weakref
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -70,19 +69,6 @@ _LIVE_MOVIES: "weakref.WeakSet[FovMovie]" = weakref.WeakSet()
 def _live_cache_owners():
     """Movie render caches that still belong to a live widget."""
     return tuple(_LIVE_MOVIES)
-
-
-def _ensure_cache_budget_sweep() -> None:
-    """Arm the shared memory-budget sweep, if the cleanup module is loaded.
-
-    Looked up in ``sys.modules`` rather than imported: this runs at widget
-    construction, and importing the cleanup machinery in order to register
-    with it would pull it in whether or not anything else wanted it.
-    """
-    cleanup = sys.modules.get("spacr.qt.resource_cleanup")
-    install = getattr(cleanup, "install_budget_sweep", None)
-    if callable(install):
-        install()
 
 
 class FilmStrip(QScrollArea):
@@ -200,6 +186,8 @@ class FovMovie(QWidget):
         self._cache: Dict[Tuple[int, bool, bool], np.ndarray] = {}
         self._cache_last_used: Dict[Tuple[int, bool, bool], float] = {}
         _LIVE_MOVIES.add(self)
+        from spacr.crops import _ensure_cache_budget_sweep
+
         _ensure_cache_budget_sweep()
 
         column = QVBoxLayout(self)

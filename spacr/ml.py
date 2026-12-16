@@ -261,7 +261,14 @@ _FLOWVIEW_TRUE_VALUES = frozenset({"1", "on", "true", "yes"})
 
 
 def _flowview_event(action, *args):
-    """Reach optional Classify tracing without importing it when disabled."""
+    """Reach optional Classify tracing only when it is already enabled.
+
+    The ordinary direct-call path performs no FlowView import. The
+    environment opt-in mirrors :func:`spacr.classify.classify`, while a live
+    panel or the merged Classify entry point has already loaded and enabled
+    ``spacr.flowview.trace`` before this function is reached. The one
+    implementation for :mod:`spacr.ml` and :mod:`spacr.deep_spacr`.
+    """
 
     trace_module = sys.modules.get("spacr.flowview.trace")
     if trace_module is None:

@@ -850,9 +850,13 @@ def _outputs(module: str, settings: Mapping[str, Any]) -> Tuple[str, ...]:
 
 
 def _version() -> str:
-    """Return the running spaCR version."""
+    """The running spaCR version, or ``"unknown"`` if it cannot be read.
+
+    The one implementation; :func:`spacr.qt.recipes.spacr_version` is this
+    function under its public name.
+    """
     try:
-        from .version import get_version
+        from spacr.version import get_version
         return str(get_version())
     except Exception:                                   # noqa: BLE001
         return "unknown"

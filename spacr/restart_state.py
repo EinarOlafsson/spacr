@@ -27,6 +27,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
+from .workspace import _jsonable
+
 LOG = logging.getLogger("spacr.restart_state")
 
 SCHEMA_VERSION = 1
@@ -183,21 +185,6 @@ def save(*, module: str, settings: Optional[Mapping[str, Any]] = None,
         return None
     LOG.info("restart state saved → %s", path)
     return path
-
-
-def _jsonable(value: Any, _depth: int = 0) -> Any:
-    """Return a JSON-compatible copy of a settings value."""
-    if _depth > 12:
-        return str(value)
-    if value is None or isinstance(value, (bool, int, float, str)):
-        return value
-    if isinstance(value, Mapping):
-        return {str(k): _jsonable(v, _depth + 1) for k, v in value.items()}
-    if isinstance(value, (list, tuple, set, frozenset)):
-        items = sorted(value, key=str) if isinstance(
-            value, (set, frozenset)) else value
-        return [_jsonable(v, _depth + 1) for v in items]
-    return str(value)
 
 
 def peek() -> Optional[Dict[str, Any]]:

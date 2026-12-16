@@ -48,16 +48,6 @@ LOG = logging.getLogger("spacr.qt.annotate_engine")
 DEFAULT_PNG_TABLE = "png_list"
 
 
-
-def _ensure_cache_budget_sweep() -> None:
-    """Start the GUI sweep if resource cleanup was registered before Qt."""
-    cleanup = sys.modules.get("spacr.qt.resource_cleanup")
-    install = getattr(cleanup, "install_budget_sweep", None)
-    if callable(install):
-        install()
-
-
-
 _PHI = 0.618033988749895
 
 
@@ -362,6 +352,8 @@ def _foreground_mask(channel, sigma: float, factor: float):
     global _MASK_CACHE
     if _MASK_CACHE is None:
         _MASK_CACHE = OrderedDict()
+        from spacr.crops import _ensure_cache_budget_sweep
+
         _ensure_cache_budget_sweep()
 
     from scipy.ndimage import binary_closing, binary_fill_holes, gaussian_filter
@@ -407,6 +399,8 @@ def _edge_of(mask, thickness: int):
     global _EDGE_CACHE
     if _EDGE_CACHE is None:
         _EDGE_CACHE = OrderedDict()
+        from spacr.crops import _ensure_cache_budget_sweep
+
         _ensure_cache_budget_sweep()
 
     packed = np.packbits(np.ascontiguousarray(mask))
