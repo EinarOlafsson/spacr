@@ -70,3 +70,20 @@ phase ph_segment, all through sched beside the plate jobs)
     of free GPU memory; sched 6358 (--vram 20) was cancelled on 2026-12-16
     because the plate jobs hold the card until about 21 Dec. The fake 8, 16,
     24 and 48 GB card tests cover the count.
+
+MAKE MASKS (2026-12-16, branch ws-ops-shared; maintainer rule: an OPS finding that
+applies to another module is applied there)
+  - Make Masks already puts several fields on the GPU in one list call (a resident batch
+    sized from free VRAM, item 1011) and overlaps tracing inside it (item 1069); several
+    fields at once beyond that is mask_workers_per_gpu (item 801), one process each.
+  - Ported now: those workers read the job's grant through the one reader
+    _gpu_governor._granted_bytes (also behind _process_cap_bytes). _worker_slots caps the
+    workers of a GPU at (grant - buffer) / 5 GB, buffer = _fields_in_flight.buffer_bytes
+    (10 %, at least 1 GiB); before, N workers ignored the grant. Each worker's
+    SCHED_VRAM_GB is its share of the grant (_share_the_grant). No grant: unchanged.
+    Test: tests/test_mask_workers_share_grant_1226.py (stand-in cards, no GPU).
+  - NEXT RELEASE (not provable without a free card): an 'auto' default for several
+    resident batches in flight in generate_cellpose_masks_sam (threads around the batch
+    body, byte-equal masks against one batch on a real GPU); the tile and resident-batch
+    budget (_vram_budget) reading the grant, which moves tile batches in OPS and Make
+    Masks alike.

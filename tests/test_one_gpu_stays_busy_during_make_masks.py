@@ -26,7 +26,8 @@ CARD = {'index': 0, 'name': 'Card A', 'memory_bytes': 24 * GB, 'backend': 'cuda'
 @pytest.fixture(autouse=True)
 def _unrestricted_gpu_visibility(monkeypatch):
     """The stand-in cards are visible: no visibility list hides them."""
-    for key in ('CUDA_VISIBLE_DEVICES', 'HIP_VISIBLE_DEVICES', 'ROCR_VISIBLE_DEVICES'):
+    for key in ('CUDA_VISIBLE_DEVICES', 'HIP_VISIBLE_DEVICES', 'ROCR_VISIBLE_DEVICES',
+                'SCHED_VRAM_GB'):
         monkeypatch.delenv(key, raising=False)
 
 

@@ -88,7 +88,7 @@ _DEFAULTS = {
 _BUDGET_ENV = 'SPACR_GPU_VRAM_GB'
 
 #: The VRAM in GB a job queue such as sched grants its job (item 1226). Read
-#: only by :func:`_process_cap_bytes`, as a ceiling to size work from.
+#: only by :func:`_granted_bytes`, as a ceiling to size work from.
 _GRANT_ENV = 'SCHED_VRAM_GB'
 
 _FALLBACK_POLICIES = ('per_item', 'pause')
@@ -287,13 +287,29 @@ def _process_cap_bytes(index: Optional[int],
         caps.append(config['gpu_vram_budget_gb'] * _GIB)
     if config['gpu_memory_fraction'] is not None and info is not None:
         caps.append(config['gpu_memory_fraction'] * info[1])
-    try:
-        granted = float(os.environ.get(_GRANT_ENV) or 0)
-    except ValueError:
-        granted = 0.0
-    if granted > 0 and math.isfinite(granted):
-        caps.append(granted * _GIB)
+    granted = _granted_bytes()
+    if granted is not None:
+        caps.append(granted)
     return int(min(caps)) if caps else None
+
+
+def _granted_bytes(environment: Optional[Mapping[str, str]] = None) -> Optional[int]:
+    """The VRAM a job queue granted this job (``SCHED_VRAM_GB``), in bytes, or None.
+
+    The one reader of the grant, for OPS fields in flight
+    (:func:`_process_cap_bytes`) and for Make Masks workers that share a
+    card (:func:`spacr._mask_workers._worker_slots`).
+
+    :param environment: the environment to read; ``os.environ`` when None.
+    :returns: bytes, or None when no positive finite grant is set.
+    """
+    try:
+        granted = float((os.environ if environment is None else environment).get(_GRANT_ENV) or 0)
+    except ValueError:
+        return None
+    if granted > 0 and math.isfinite(granted):
+        return int(granted * _GIB)
+    return None
 
 
 @contextlib.contextmanager

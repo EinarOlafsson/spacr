@@ -15721,7 +15721,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cytoskeleton_channels",
-    "line": 12989,
+    "line": 12983,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_fields"
@@ -17684,7 +17684,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "dst_root",
-    "line": 27964,
+    "line": 28090,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -17693,7 +17693,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "dst_root",
-    "line": 28816,
+    "line": 28942,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ops_admitted_run"
@@ -18216,7 +18216,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "embedder",
-    "line": 21729,
+    "line": 21855,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ops_embedding_step"
@@ -22344,7 +22344,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "genotype_source",
-    "line": 27186,
+    "line": 27312,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_neighbour_effects"
@@ -22353,7 +22353,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "genotype_source",
-    "line": 27957,
+    "line": 28083,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -22362,7 +22362,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "genotype_source",
-    "line": 28816,
+    "line": 28942,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ops_admitted_run"
@@ -22501,7 +22501,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "gpu_adaptive_batch",
-    "line": 1114,
+    "line": 1130,
     "module": "spacr._gpu_governor",
     "nested": false,
     "qualname": "_BatchController.run"
@@ -22510,7 +22510,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "gpu_adaptive_batch",
-    "line": 1227,
+    "line": 1243,
     "module": "spacr._gpu_governor",
     "nested": false,
     "qualname": "_BatchController._run_exact"
@@ -22595,7 +22595,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "gpu_fallback_policy",
-    "line": 1118,
+    "line": 1134,
     "module": "spacr._gpu_governor",
     "nested": false,
     "qualname": "_BatchController.run"
@@ -22642,7 +22642,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "gpu_fields_in_flight",
-    "line": 53,
+    "line": 66,
     "module": "spacr._fields_in_flight",
     "nested": false,
     "qualname": "fields_in_flight_setting"
@@ -22698,7 +22698,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "gpu_memory_fraction",
-    "line": 1693,
+    "line": 1697,
     "module": "spacr._mask_workers",
     "nested": false,
     "qualname": "_worker_slots"
@@ -22754,7 +22754,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "gpu_memory_margin_gb",
-    "line": 1412,
+    "line": 1428,
     "module": "spacr._gpu_governor",
     "nested": false,
     "qualname": "_BatchController._exact_error"
@@ -22763,7 +22763,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "gpu_memory_margin_gb",
-    "line": 1567,
+    "line": 1583,
     "module": "spacr._gpu_governor",
     "nested": false,
     "qualname": "_BatchController._budget"
@@ -22817,7 +22817,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "gpu_memory_margin_gb",
-    "line": 1698,
+    "line": 1702,
     "module": "spacr._mask_workers",
     "nested": false,
     "qualname": "_worker_slots"
@@ -30987,7 +30987,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "mask_gpu_indices",
-    "line": 1747,
+    "line": 1780,
     "module": "spacr._mask_workers",
     "nested": false,
     "qualname": "_parallel_mask_plan"
@@ -31070,7 +31070,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "mask_image_format",
-    "line": 30894,
+    "line": 31020,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_masks"
@@ -31079,7 +31079,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "mask_image_format",
-    "line": 31011,
+    "line": 31137,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_masks"
@@ -31162,7 +31162,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "mask_inference_precision",
-    "line": 30963,
+    "line": 31089,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_masks"
@@ -31209,7 +31209,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "mask_parallel",
-    "line": 1735,
+    "line": 1768,
     "module": "spacr._mask_workers",
     "nested": false,
     "qualname": "_parallel_mask_plan"
@@ -31804,7 +31804,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "measure_gpu",
-    "line": 12928,
+    "line": 12922,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_fields"
@@ -31813,7 +31813,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "measure_gpu",
-    "line": 12992,
+    "line": 12986,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_fields"
@@ -31822,7 +31822,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "measure_gpu",
-    "line": 23779,
+    "line": 23905,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_measure_rescues"
@@ -32945,7 +32945,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "metric",
-    "line": 22240,
+    "line": 22366,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_cross_field_stamp"
@@ -32954,7 +32954,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "metric",
-    "line": 25582,
+    "line": 25708,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_cross_field_ownership"
@@ -32963,7 +32963,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "metric",
-    "line": 25598,
+    "line": 25724,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_cross_field_ownership"
@@ -32972,7 +32972,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "metric",
-    "line": 25648,
+    "line": 25774,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_cross_field_ownership"
@@ -32981,7 +32981,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "metric",
-    "line": 25649,
+    "line": 25775,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_cross_field_ownership"
@@ -32990,7 +32990,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "metric",
-    "line": 25719,
+    "line": 25845,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_cross_field_ownership"
@@ -37593,7 +37593,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "n_workers",
-    "line": 21500,
+    "line": 21626,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_crop_writers"
@@ -41708,7 +41708,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ome_zarr_ngff_version",
-    "line": 18648,
+    "line": 18642,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_merged"
@@ -41755,7 +41755,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ome_zarr_store_registration",
-    "line": 18584,
+    "line": 18578,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_merged"
@@ -41764,7 +41764,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ome_zarr_store_registration",
-    "line": 18643,
+    "line": 18637,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_merged"
@@ -41873,7 +41873,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_aggregate_level",
-    "line": 14952,
+    "line": 14946,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_aggregate"
@@ -41911,7 +41911,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_align_match_radius",
-    "line": 13128,
+    "line": 13122,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_align_options"
@@ -41931,7 +41931,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_align_model",
-    "line": 13120,
+    "line": 13114,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_align_options"
@@ -41951,7 +41951,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_align_tile_min_nuclei",
-    "line": 13126,
+    "line": 13120,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_align_options"
@@ -41971,7 +41971,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_align_trim_passes",
-    "line": 13130,
+    "line": 13124,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_align_options"
@@ -41991,7 +41991,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_archive_delete_local",
-    "line": 28383,
+    "line": 28509,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -42000,7 +42000,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_archive_delete_local",
-    "line": 28965,
+    "line": 29091,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_archive_resume"
@@ -42020,7 +42020,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_archive_root",
-    "line": 28165,
+    "line": 28291,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -42049,7 +42049,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_archive_verify",
-    "line": 28924,
+    "line": 29050,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_archive_verify"
@@ -42430,7 +42430,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_bootstrap",
-    "line": 15161,
+    "line": 15155,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_aggregate"
@@ -42588,7 +42588,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cell_cycle",
-    "line": 28422,
+    "line": 28548,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -43233,7 +43233,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cell_rule",
-    "line": 18866,
+    "line": 18860,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_genotype_rule"
@@ -43311,7 +43311,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cluster_benchmark",
-    "line": 15340,
+    "line": 15334,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_aggregate"
@@ -44282,7 +44282,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_compare_match",
-    "line": 27950,
+    "line": 28076,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -44449,7 +44449,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_compare_tables",
-    "line": 28403,
+    "line": 28529,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -45117,7 +45117,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_control_prefix",
-    "line": 14964,
+    "line": 14958,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_aggregate"
@@ -45126,7 +45126,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_control_prefix",
-    "line": 20415,
+    "line": 20541,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_crop_targets"
@@ -45135,7 +45135,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_control_prefix",
-    "line": 28466,
+    "line": 28592,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -45274,7 +45274,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_crop_all_nt",
-    "line": 20420,
+    "line": 20546,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_crop_targets"
@@ -45432,7 +45432,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_crop_per_guide",
-    "line": 20403,
+    "line": 20529,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_crop_targets"
@@ -45461,7 +45461,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_crop_seed",
-    "line": 20410,
+    "line": 20536,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_crop_targets"
@@ -45501,7 +45501,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cross_field_metric",
-    "line": 24966,
+    "line": 25092,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_cross_field_options"
@@ -45521,7 +45521,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cross_field_min_overlap",
-    "line": 24973,
+    "line": 25099,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_cross_field_options"
@@ -45541,7 +45541,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cross_field_owner_centroid",
-    "line": 24995,
+    "line": 25121,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_cross_field_options"
@@ -45561,7 +45561,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cross_field_ownership",
-    "line": 15104,
+    "line": 15098,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_aggregate"
@@ -45570,7 +45570,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cross_field_ownership",
-    "line": 18535,
+    "line": 18529,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_merged"
@@ -45579,7 +45579,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cross_field_ownership",
-    "line": 25547,
+    "line": 25673,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_cross_field_ownership"
@@ -45588,7 +45588,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cross_field_ownership",
-    "line": 25809,
+    "line": 25935,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_ownership_with_merge"
@@ -45597,7 +45597,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cross_field_ownership",
-    "line": 25878,
+    "line": 26004,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_uses_cross_field_table"
@@ -45606,7 +45606,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cross_field_ownership",
-    "line": 26086,
+    "line": 26212,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_owner_first_links"
@@ -45626,7 +45626,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cross_field_policy",
-    "line": 21912,
+    "line": 22038,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_cross_field_policy"
@@ -45646,7 +45646,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cross_field_radius_px",
-    "line": 24979,
+    "line": 25105,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_cross_field_options"
@@ -45666,7 +45666,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cross_field_rule",
-    "line": 24993,
+    "line": 25119,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_cross_field_options"
@@ -45675,7 +45675,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cross_field_rule",
-    "line": 26088,
+    "line": 26214,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_owner_first_links"
@@ -45695,7 +45695,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cross_field_whole_margin_px",
-    "line": 24985,
+    "line": 25111,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_cross_field_options"
@@ -46632,7 +46632,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_design",
-    "line": 14129,
+    "line": 14123,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_called_guides"
@@ -46641,7 +46641,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_design",
-    "line": 14157,
+    "line": 14151,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_link_genotypes"
@@ -46650,7 +46650,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_design",
-    "line": 14959,
+    "line": 14953,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_aggregate"
@@ -46706,7 +46706,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_deterministic_blas",
-    "line": 27888,
+    "line": 28014,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -46715,7 +46715,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_deterministic_blas",
-    "line": 27911,
+    "line": 28037,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -46724,7 +46724,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_deterministic_blas",
-    "line": 27930,
+    "line": 28056,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -46733,7 +46733,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_deterministic_blas",
-    "line": 27946,
+    "line": 28072,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -46762,7 +46762,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_drop_failed_fields",
-    "line": 13891,
+    "line": 13885,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_merge"
@@ -46771,7 +46771,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_drop_failed_fields",
-    "line": 15067,
+    "line": 15061,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_aggregate"
@@ -46791,7 +46791,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_drop_nonfinite_rows",
-    "line": 15111,
+    "line": 15105,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_aggregate"
@@ -46844,7 +46844,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_escaper_dbic",
-    "line": 27526,
+    "line": 27652,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -46864,7 +46864,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_escaper_min_sep",
-    "line": 27528,
+    "line": 27654,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -46884,7 +46884,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_escapers",
-    "line": 27510,
+    "line": 27636,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -46893,7 +46893,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_escapers",
-    "line": 27535,
+    "line": 27661,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -47502,7 +47502,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_feature_qc",
-    "line": 15187,
+    "line": 15181,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_aggregate"
@@ -47522,7 +47522,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_feature_qc_relative_mad",
-    "line": 15188,
+    "line": 15182,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_aggregate"
@@ -48322,7 +48322,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_flatfield_maps",
-    "line": 19292,
+    "line": 19403,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_mitotic_flat_folder"
@@ -48899,7 +48899,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_fusion_blocks",
-    "line": 27595,
+    "line": 27721,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -48986,7 +48986,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_genotype_table",
-    "line": 14114,
+    "line": 14108,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_called_guides"
@@ -48995,7 +48995,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_genotype_table",
-    "line": 14973,
+    "line": 14967,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_aggregate"
@@ -49004,7 +49004,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_genotype_table",
-    "line": 18863,
+    "line": 18857,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_genotype_rule"
@@ -49013,7 +49013,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_genotype_table",
-    "line": 27005,
+    "line": 27131,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_report"
@@ -49022,7 +49022,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "ops_genotype_table",
-    "line": 27006,
+    "line": 27132,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_report"
@@ -49042,7 +49042,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_gpu",
-    "line": 27977,
+    "line": 28103,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -49071,7 +49071,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_gpu_admission",
-    "line": 27870,
+    "line": 27996,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -49080,7 +49080,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_gpu_admission",
-    "line": 28181,
+    "line": 28307,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -49428,7 +49428,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_guide_efficacy",
-    "line": 27450,
+    "line": 27576,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -49475,7 +49475,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_guide_efficacy_emax",
-    "line": 27461,
+    "line": 27587,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -49522,7 +49522,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_guide_efficacy_iters",
-    "line": 27459,
+    "line": 27585,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -49551,7 +49551,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_guide_null_size",
-    "line": 27482,
+    "line": 27608,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -49769,7 +49769,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_label_prefetch",
-    "line": 22986,
+    "line": 23112,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_label_reader"
@@ -49807,7 +49807,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_layout",
-    "line": 27895,
+    "line": 28021,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -49854,7 +49854,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_library",
-    "line": 27987,
+    "line": 28113,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -50309,7 +50309,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_merge_fallback_share",
-    "line": 13215,
+    "line": 13209,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_merge_strategy_options"
@@ -50329,7 +50329,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_merge_min_match_fraction",
-    "line": 13213,
+    "line": 13207,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_merge_strategy_options"
@@ -50349,7 +50349,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_merge_min_votes",
-    "line": 13210,
+    "line": 13204,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_merge_strategy_options"
@@ -50369,7 +50369,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_merge_stage_positions",
-    "line": 13269,
+    "line": 13263,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_merge_stage_positions"
@@ -50389,7 +50389,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_merge_stitch_source",
-    "line": 13204,
+    "line": 13198,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_merge_strategy_options"
@@ -50409,7 +50409,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_merge_strategy",
-    "line": 13198,
+    "line": 13192,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_merge_strategy_options"
@@ -50429,7 +50429,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_merge_threshold",
-    "line": 13776,
+    "line": 13770,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_merge"
@@ -50449,7 +50449,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_merged_dtype",
-    "line": 18506,
+    "line": 18500,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_merged"
@@ -50469,7 +50469,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_merged_flatfield",
-    "line": 18537,
+    "line": 18531,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_merged"
@@ -50489,7 +50489,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_merged_root",
-    "line": 18229,
+    "line": 18223,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_merged_root"
@@ -50509,7 +50509,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_merged_save_sbs",
-    "line": 18666,
+    "line": 18660,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_merged"
@@ -50589,7 +50589,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_mitotic_dna_z",
-    "line": 14599,
+    "line": 14593,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_mitotic_z"
@@ -50687,7 +50687,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_mitotic_model",
-    "line": 14650,
+    "line": 14644,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_mitotic_inputs"
@@ -50696,7 +50696,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "ops_mitotic_model",
-    "line": 14652,
+    "line": 14646,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_mitotic_inputs"
@@ -50705,7 +50705,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "ops_mitotic_model",
-    "line": 15390,
+    "line": 15384,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_aggregate"
@@ -50714,7 +50714,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_mitotic_model",
-    "line": 27321,
+    "line": 27447,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -50723,7 +50723,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_mitotic_model",
-    "line": 31638,
+    "line": 31764,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_recover_rule"
@@ -50761,7 +50761,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_mitotic_rule",
-    "line": 14610,
+    "line": 14604,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_mitotic_rule"
@@ -50792,7 +50792,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_mitotic_term_z",
-    "line": 14612,
+    "line": 14606,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_mitotic_rule"
@@ -50894,7 +50894,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_neighbour_active",
-    "line": 27106,
+    "line": 27232,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_active_genes"
@@ -50903,7 +50903,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_neighbour_active",
-    "line": 27173,
+    "line": 27299,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_neighbour_effects"
@@ -50923,7 +50923,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_neighbour_effects",
-    "line": 27553,
+    "line": 27679,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -50943,7 +50943,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_neighbour_grid_px",
-    "line": 27162,
+    "line": 27288,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_neighbour_effects"
@@ -50963,7 +50963,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_neighbour_null_reps",
-    "line": 27164,
+    "line": 27290,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_neighbour_effects"
@@ -50983,7 +50983,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_neighbour_radius_px",
-    "line": 27160,
+    "line": 27286,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_neighbour_effects"
@@ -51003,7 +51003,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_neighbour_receivers",
-    "line": 27166,
+    "line": 27292,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_neighbour_effects"
@@ -51137,7 +51137,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_nt_rows",
-    "line": 14953,
+    "line": 14947,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_aggregate"
@@ -51268,7 +51268,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_owner_link_inherit",
-    "line": 26127,
+    "line": 26253,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_owner_link_mode"
@@ -51308,7 +51308,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_penetrance",
-    "line": 27510,
+    "line": 27636,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -51317,7 +51317,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_penetrance",
-    "line": 27513,
+    "line": 27639,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -51337,7 +51337,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_penetrance_folds",
-    "line": 27520,
+    "line": 27646,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -51357,7 +51357,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_penetrance_lambda",
-    "line": 27524,
+    "line": 27650,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -51377,7 +51377,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_penetrance_nt_pool",
-    "line": 27522,
+    "line": 27648,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -51415,7 +51415,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_ph_acquisitions",
-    "line": 27879,
+    "line": 28005,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -51424,7 +51424,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "ops_ph_acquisitions",
-    "line": 27880,
+    "line": 28006,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -52279,7 +52279,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_ph_merged_export",
-    "line": 18516,
+    "line": 18510,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_merged"
@@ -53959,7 +53959,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_ph_register_riders",
-    "line": 16608,
+    "line": 16602,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_register_spec"
@@ -53979,7 +53979,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_ph_register_sources",
-    "line": 16604,
+    "line": 16598,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_register_spec"
@@ -54061,7 +54061,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_ph_secondary_channels",
-    "line": 28049,
+    "line": 28175,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -54070,7 +54070,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "ops_ph_secondary_channels",
-    "line": 28050,
+    "line": 28176,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -54090,7 +54090,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_ph_secondary_fallback",
-    "line": 15487,
+    "line": 15481,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_secondary"
@@ -54121,7 +54121,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_ph_secondary_registration",
-    "line": 15481,
+    "line": 15475,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_secondary"
@@ -54163,7 +54163,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_ph_secondary_window",
-    "line": 15493,
+    "line": 15487,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_secondary"
@@ -54172,7 +54172,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_ph_secondary_window",
-    "line": 16620,
+    "line": 16614,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_register_spec"
@@ -54301,7 +54301,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_ph_sites",
-    "line": 12957,
+    "line": 12951,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_fields"
@@ -54310,7 +54310,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_ph_sites",
-    "line": 18525,
+    "line": 18519,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_merged"
@@ -54319,7 +54319,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_ph_sites",
-    "line": 25428,
+    "line": 25554,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_refill_recovered"
@@ -54625,7 +54625,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_phase_null",
-    "line": 27541,
+    "line": 27667,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -54645,7 +54645,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_phase_tests",
-    "line": 27326,
+    "line": 27452,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -54654,7 +54654,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_phase_tests",
-    "line": 27540,
+    "line": 27666,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -54674,7 +54674,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_phases",
-    "line": 28584,
+    "line": 28710,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_asks_rebuild"
@@ -54683,7 +54683,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_phases",
-    "line": 28607,
+    "line": 28733,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_run_phases"
@@ -55017,7 +55017,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_pool_interphase",
-    "line": 15147,
+    "line": 15141,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_aggregate"
@@ -55037,7 +55037,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_pool_wells",
-    "line": 14966,
+    "line": 14960,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_aggregate"
@@ -55374,7 +55374,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_power_sim",
-    "line": 27882,
+    "line": 28008,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -56066,7 +56066,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_cell_cycle",
-    "line": 27307,
+    "line": 27433,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -56086,7 +56086,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_cell_cycle_method",
-    "line": 27308,
+    "line": 27434,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -56222,7 +56222,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_essential_axis_min_rho",
-    "line": 27408,
+    "line": 27534,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -56304,7 +56304,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_g1_sg2_split_log2",
-    "line": 27334,
+    "line": 27460,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -56362,7 +56362,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_generic_axes",
-    "line": 27325,
+    "line": 27451,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -56471,7 +56471,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_include_biased_rescues",
-    "line": 15158,
+    "line": 15152,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_aggregate"
@@ -56601,7 +56601,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_normalisation",
-    "line": 15168,
+    "line": 15162,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_aggregate"
@@ -56884,7 +56884,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_responder_alpha",
-    "line": 27492,
+    "line": 27618,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -56989,7 +56989,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_shrinkage",
-    "line": 27378,
+    "line": 27504,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -56998,7 +56998,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_shrinkage",
-    "line": 27432,
+    "line": 27558,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -57027,7 +57027,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_shrinkage_prior_df",
-    "line": 27383,
+    "line": 27509,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -57056,7 +57056,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_similarity",
-    "line": 27475,
+    "line": 27601,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -57094,7 +57094,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_space",
-    "line": 27558,
+    "line": 27684,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -57123,7 +57123,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_profile_weighting",
-    "line": 27428,
+    "line": 27554,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -57181,7 +57181,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_pvalue_null",
-    "line": 15163,
+    "line": 15157,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_aggregate"
@@ -57642,7 +57642,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_reference_counts",
-    "line": 26982,
+    "line": 27108,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_report"
@@ -57662,7 +57662,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_reference_counts_level",
-    "line": 26989,
+    "line": 27115,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_report"
@@ -57792,7 +57792,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_reference_seed",
-    "line": 26997,
+    "line": 27123,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_report"
@@ -57812,7 +57812,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_reference_shuffles",
-    "line": 26995,
+    "line": 27121,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_report"
@@ -57941,7 +57941,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_report_edge_bin_px",
-    "line": 26706,
+    "line": 26832,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_overlap_report"
@@ -57961,7 +57961,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_report_external_cells",
-    "line": 26714,
+    "line": 26840,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_overlap_report"
@@ -57981,7 +57981,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_report_external_max_px",
-    "line": 26708,
+    "line": 26834,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_overlap_report"
@@ -58001,7 +58001,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_report_overlap_zones",
-    "line": 26979,
+    "line": 27105,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_report"
@@ -58039,7 +58039,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_report_read_stage",
-    "line": 26947,
+    "line": 27073,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_report"
@@ -58059,7 +58059,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_require_versions",
-    "line": 28486,
+    "line": 28612,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_required_versions"
@@ -58099,7 +58099,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_rescue_max_clipped",
-    "line": 23209,
+    "line": 23335,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_rescue_max_clipped"
@@ -58128,7 +58128,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_retry_missing",
-    "line": 12956,
+    "line": 12950,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_fields"
@@ -58137,7 +58137,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_retry_missing",
-    "line": 25425,
+    "line": 25551,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_refill_recovered"
@@ -58146,7 +58146,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_retry_missing",
-    "line": 25456,
+    "line": 25582,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_refill_ownership_plan"
@@ -59204,7 +59204,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_storage",
-    "line": 21629,
+    "line": 21755,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ops_storage"
@@ -59293,7 +59293,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_store_row_copy",
-    "line": 21855,
+    "line": 21981,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ops_store_wells"
@@ -59324,7 +59324,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_stress_report",
-    "line": 28461,
+    "line": 28587,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -59353,7 +59353,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_tables_integer_keys",
-    "line": 20109,
+    "line": 20235,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_tables"
@@ -59362,7 +59362,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_tables_integer_keys",
-    "line": 21784,
+    "line": 21910,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ops_store_write"
@@ -59382,7 +59382,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_tables_layout",
-    "line": 20110,
+    "line": 20236,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_tables"
@@ -59402,7 +59402,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_test_features",
-    "line": 15174,
+    "line": 15168,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_aggregate"
@@ -59502,7 +59502,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_tvn_fit_cells",
-    "line": 15308,
+    "line": 15302,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_aggregate"
@@ -59591,7 +59591,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_tvn_whiten_epsilon",
-    "line": 27582,
+    "line": 27708,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -60136,7 +60136,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_well_statistics",
-    "line": 27583,
+    "line": 27709,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_profile_options"
@@ -71685,7 +71685,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "phenotype_source",
-    "line": 23167,
+    "line": 23293,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_rescue_files"
@@ -71694,7 +71694,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "phenotype_source",
-    "line": 28026,
+    "line": 28152,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -71703,7 +71703,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "phenotype_source",
-    "line": 28860,
+    "line": 28986,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_staged"
@@ -72671,7 +72671,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "plate",
-    "line": 27184,
+    "line": 27310,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_neighbour_effects"
@@ -72680,7 +72680,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "plate",
-    "line": 27975,
+    "line": 28101,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_ops"
@@ -72689,7 +72689,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "plate",
-    "line": 28818,
+    "line": 28944,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ops_admitted_run"
@@ -75296,7 +75296,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "profile_features",
-    "line": 12988,
+    "line": 12982,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_fields"
@@ -82748,7 +82748,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_anndata",
-    "line": 31385,
+    "line": 31511,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_map"
@@ -82768,7 +82768,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_bin_um",
-    "line": 31263,
+    "line": 31389,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_map"
@@ -82777,7 +82777,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_bin_um",
-    "line": 31325,
+    "line": 31451,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_map"
@@ -82815,7 +82815,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_cell_expansion_um",
-    "line": 30914,
+    "line": 31040,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_masks"
@@ -82835,7 +82835,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_cellpose_model",
-    "line": 30961,
+    "line": 31087,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_masks"
@@ -82927,7 +82927,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_diameter",
-    "line": 30912,
+    "line": 31038,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_masks"
@@ -83037,7 +83037,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_dst",
-    "line": 30889,
+    "line": 31015,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_masks"
@@ -83057,7 +83057,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_gene",
-    "line": 31418,
+    "line": 31544,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_map"
@@ -83077,7 +83077,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_gpu",
-    "line": 30964,
+    "line": 31090,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_masks"
@@ -83086,7 +83086,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_gpu",
-    "line": 30979,
+    "line": 31105,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_masks"
@@ -83106,7 +83106,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_level",
-    "line": 30870,
+    "line": 30996,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_masks"
@@ -83126,7 +83126,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_masks_dir",
-    "line": 31222,
+    "line": 31348,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_map"
@@ -83175,7 +83175,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_min_pathogen_transcripts",
-    "line": 31383,
+    "line": 31509,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_map"
@@ -83195,7 +83195,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_min_qv",
-    "line": 31264,
+    "line": 31390,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_map"
@@ -83204,7 +83204,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_min_qv",
-    "line": 31265,
+    "line": 31391,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_map"
@@ -83244,7 +83244,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_objects",
-    "line": 31254,
+    "line": 31380,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_map"
@@ -83264,7 +83264,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_pathogen_genes",
-    "line": 31382,
+    "line": 31508,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_map"
@@ -83284,7 +83284,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_platform",
-    "line": 30867,
+    "line": 30993,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_masks"
@@ -83293,7 +83293,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_platform",
-    "line": 31262,
+    "line": 31388,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_map"
@@ -83322,7 +83322,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_sample",
-    "line": 30891,
+    "line": 31017,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_masks"
@@ -83342,7 +83342,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_segmenter",
-    "line": 30908,
+    "line": 31034,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_masks"
@@ -83362,7 +83362,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_source",
-    "line": 30862,
+    "line": 30988,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_masks"
@@ -83371,7 +83371,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_source",
-    "line": 31221,
+    "line": 31347,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_map"
@@ -83400,7 +83400,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_stain",
-    "line": 30907,
+    "line": 31033,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_masks"
@@ -83431,7 +83431,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_tile_overlap",
-    "line": 30882,
+    "line": 31008,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_masks"
@@ -83451,7 +83451,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_tile_size",
-    "line": 30881,
+    "line": 31007,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_masks"
@@ -83471,7 +83471,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_window",
-    "line": 30874,
+    "line": 31000,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_masks"
@@ -83491,7 +83491,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "spatial_window_unit",
-    "line": 30875,
+    "line": 31001,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "run_spatial_masks"
@@ -83665,7 +83665,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 2280,
+    "line": 2314,
     "module": "spacr._mask_workers",
     "nested": false,
     "qualname": "_settings_after_role"
@@ -88455,7 +88455,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "t_stack",
-    "line": 1741,
+    "line": 1774,
     "module": "spacr._mask_workers",
     "nested": false,
     "qualname": "_parallel_mask_plan"
@@ -89737,7 +89737,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "test_mode",
-    "line": 1734,
+    "line": 1750,
     "module": "spacr._gpu_governor",
     "nested": false,
     "qualname": "_governed_eval"
@@ -90983,7 +90983,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 1741,
+    "line": 1774,
     "module": "spacr._mask_workers",
     "nested": false,
     "qualname": "_parallel_mask_plan"
@@ -101269,7 +101269,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "zernike",
-    "line": 12987,
+    "line": 12981,
     "module": "spacr.ops_engine",
     "nested": false,
     "qualname": "_ph_fields"

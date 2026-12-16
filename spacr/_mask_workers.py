@@ -1679,14 +1679,18 @@ def _worker_slots(device, wanted, settings):
 
     Each worker is budgeted :data:`_MASK_WORKER_BYTES` against the card's
     memory less ``gpu_memory_margin_gb``, and with ``gpu_memory_fraction``
-    set no more workers start than that fraction fits into the card.
+    set no more workers start than that fraction fits into the card. A job
+    queue grant (``SCHED_VRAM_GB``, read by
+    :func:`spacr._gpu_governor._granted_bytes`) holds all the workers of the
+    job, less the buffer OPS keeps for its fields in flight
+    (:func:`spacr._fields_in_flight.buffer_bytes`, item 1226).
 
     :param device: a record from ``accelerator._mask_devices``.
     :param wanted: the requested workers per GPU.
     :param settings: run settings carrying the governor keys.
     :returns: the number of workers to start on this GPU, at least 1.
     """
-    from ._gpu_governor import _config
+    from ._gpu_governor import _config, _granted_bytes
 
     config = _config(settings)
     slots = wanted
@@ -1697,11 +1701,40 @@ def _worker_slots(device, wanted, settings):
     if total > 0:
         usable = total - float(config['gpu_memory_margin_gb']) * (1 << 30)
         slots = min(slots, max(1, int(usable // _MASK_WORKER_BYTES)))
+    granted = _granted_bytes()
+    if granted is not None:
+        from ._fields_in_flight import buffer_bytes
+
+        held = min(granted, total) if total > 0 else granted
+        slots = min(slots, max(1, int((held - buffer_bytes(held)) // _MASK_WORKER_BYTES)))
     if slots < wanted:
         print(f"mask_workers_per_gpu: GPU {device['index']} ({device.get('name', '?')}) "
               f"has room for {slots} of {wanted} workers under the GPU memory budget; "
               f'starting {slots}.')
     return slots
+
+
+def _share_the_grant(environments, gpus):
+    """Give each worker its share of the job's VRAM grant (item 1226).
+
+    The workers inherit ``SCHED_VRAM_GB``; each would size its work from the
+    whole grant. The grant is split evenly among the workers of one GPU.
+
+    :param environments: worker name to its child environment.
+    :param gpus: worker name to its GPU index.
+    :returns: the environments, each with its share when a grant is set.
+    """
+    from ._gpu_governor import _GIB, _GRANT_ENV, _granted_bytes
+
+    shared = {}
+    for worker, environment in environments.items():
+        granted = _granted_bytes(environment)
+        if granted is None:
+            shared[worker] = environment
+            continue
+        count = sum(1 for index in gpus.values() if index == gpus[worker])
+        shared[worker] = dict(environment, **{_GRANT_ENV: f'{granted / count / _GIB:.6g}'})
+    return shared
 
 
 def _parallel_mask_plan(settings, devices=None):
@@ -1779,7 +1812,8 @@ def _parallel_mask_plan(settings, devices=None):
         if uuid is not None:
             uuids[index] = uuid
     return {'devices': list(gpus),
-            'environments': {worker: environments[index] for worker, index in gpus.items()},
+            'environments': _share_the_grant(
+                {worker: environments[index] for worker, index in gpus.items()}, gpus),
             'names': {worker: visible[index]['name'] for worker, index in gpus.items()},
             'gpus': gpus, 'uuids': uuids}
 
