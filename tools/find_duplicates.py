@@ -4,7 +4,7 @@ Usage: python tools/find_duplicates.py [--root spacr] [--tests tests] [--out CSV
 Finds exact/near duplicates (normalised AST, MinHash+Jaccard), same-name copies and
 docstring-similar copies, counts callers, and writes a cluster CSV.
 """
-import argparse, ast, collections, csv, hashlib, re, sys
+import argparse, ast, collections, csv, hashlib, re, sys, zlib
 from pathlib import Path
 
 import warnings
@@ -87,10 +87,11 @@ def tokens(n):
 
 
 def shingles(toks, k=5):
-    return {hashlib.md5(" ".join(toks[i:i + k]).encode()).digest()[:8] for i in range(max(1, len(toks) - k + 1))}
+    """The set of k-token shingles of ``toks``, each as a stable 32-bit checksum."""
+    return {zlib.crc32("\x00".join(toks[i:i + k]).encode()) for i in range(max(1, len(toks) - k + 1))}
 
 
-def collect(root, base):
+def collect(root, base, counts=None):
     items = []
     for p in sorted(Path(root).rglob("*.py")):
         try:
@@ -99,6 +100,8 @@ def collect(root, base):
             print("skip", p, e, file=sys.stderr)
             continue
         mod = ".".join(p.relative_to(base).with_suffix("").parts)
+        if counts is not None:
+            counts.update(_statement_counts(tree))
 
         def walk(node, prefix):
             for ch in ast.iter_child_nodes(node):
@@ -149,38 +152,163 @@ class UF:
         s.p[s.f(a)] = s.f(b)
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--root", default="spacr")
-    ap.add_argument("--tests", default="tests")
-    ap.add_argument("--out", default="docs/notes/duplicate_functions_inventory.csv")
-    ap.add_argument("--min-stmts", type=int, default=5)
-    ap.add_argument("--jaccard", type=float, default=0.8)
-    ap.add_argument("--doc-cos", type=float, default=0.75)
-    a = ap.parse_args()
-    items = collect(a.root, Path(a.root).parent)
-    print("scanned", len(items))
+_DEFS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+_SKIP_FIELDS = frozenset(("ctx", "type_comment", "returns", "decorator_list", "annotation"))
+
+
+def _flat(node, names, out, consts, top):
+    """Append a normalised, copy-free serialisation of ``node`` to ``out``.
+
+    The normal form of :func:`normalise` (renamed arguments and stored names,
+    no docstrings, decorators, annotations, return types or top-level bases)
+    without deep-copying the tree; copying every class with all its methods
+    was most of the run time. Constant values go to ``consts`` in order, so
+    ``out`` alone is the constants-blind form and ``out + consts`` the exact one.
+    """
+    out.append(type(node).__name__)
+    if isinstance(node, ast.Name):
+        ident = node.id
+        if ident in names:
+            out.append(names[ident])
+        elif isinstance(node.ctx, (ast.Store, ast.Del)):
+            out.append(names.setdefault(ident, "v%d" % len(names)))
+        else:
+            out.append(ident)
+        return
+    if isinstance(node, ast.arg):
+        out.append(names.setdefault(node.arg, "v%d" % len(names)))
+        return
+    if isinstance(node, ast.Constant):
+        out.append(type(node.value).__name__)
+        consts.append(repr(node.value))
+        return
+    if isinstance(node, ast.Attribute):
+        out.append(":" + node.attr)
+    is_def = isinstance(node, _DEFS)
+    for field in node._fields:
+        if field in _SKIP_FIELDS:
+            continue
+        value = getattr(node, field, None)
+        if is_def:
+            if field == "name":
+                out.append("F" if top else value)
+                continue
+            if field == "body":
+                value = strip_doc(value) or [ast.Pass()]
+            elif top and field in ("bases", "keywords"):
+                continue
+        if isinstance(value, list):
+            out.append("[")
+            for item in value:
+                if isinstance(item, ast.AST):
+                    _flat(item, names, out, consts, False)
+                else:
+                    out.append(repr(item))
+            out.append("]")
+        elif isinstance(value, ast.AST):
+            _flat(value, names, out, consts, False)
+        elif value is not None:
+            out.append(repr(value))
+
+
+_BLOCKS = ("body", "orelse", "finalbody", "handlers", "cases")
+
+
+def _statement_counts(tree):
+    """``{id(def node): statements inside it}`` for every definition, in one pass.
+
+    Only statement lists are followed (expressions hold no statements), which
+    is what makes this cheap enough to run over the whole package.
+    """
+    counts = {}
+
+    def count(block):
+        total = 0
+        for node in block:
+            inner = 0
+            for field in _BLOCKS:
+                children = getattr(node, field, None)
+                if children:
+                    inner += count(children)
+            if isinstance(node, _DEFS):
+                counts[id(node)] = inner
+            total += inner + (1 if isinstance(node, ast.stmt) else 0)
+        return total
+
+    count(tree.body)
+    return counts
+
+
+def _fingerprint(node, cache):
+    """``(loose tokens, constants)`` of one definition, memoised by node.
+
+    A class is its own statements plus the fingerprints of the definitions in
+    its body, so a method is serialised once, not again for every class that
+    holds it.
+    """
+    key = id(node)
+    if key in cache:
+        return cache[key]
+    if not isinstance(node, ast.ClassDef):
+        loose, consts = [], []
+        _flat(node, {}, loose, consts, True)
+    else:
+        loose, consts = ["ClassDef", "["], []
+        names = {}
+        for item in strip_doc(node.body) or [ast.Pass()]:
+            if isinstance(item, _DEFS):
+                inner, inner_consts = _fingerprint(item, cache)
+                loose.extend(["def", item.name] + inner)
+                consts.extend(inner_consts)
+            else:
+                _flat(item, names, loose, consts, False)
+        loose.append("]")
+    cache[key] = (loose, consts)
+    return loose, consts
+
+
+def records(root, min_stmts=5):
+    """Parse every function and class under ``root`` into a comparable record.
+
+    Definitions shorter than ``min_stmts`` statements are recorded without a
+    fingerprint: neither the exact nor the near pass looks at them.
+
+    :param root: the package folder, such as ``spacr``.
+    :param min_stmts: the shortest body that is compared.
+    :returns: one dict per definition: mod, q, line, ns, doc, exact, sh, cls, name.
+    """
     recs = []
-    for mod, q, node in items:
-        ns = nstmts(node)
+    counts = {}
+    cache = {}
+    for mod, q, node in collect(root, Path(root).parent, counts):
+        ns = counts[id(node)]
         doc = ast.get_docstring(node) or ""
-        exact = hashlib.md5(ast.dump(normalise(node, True)).encode()).hexdigest()
-        nn = normalise(node, False)
-        sh = shingles(tokens(nn)) if ns >= a.min_stmts else set()
+        exact, sh = None, set()
+        if ns >= min_stmts:
+            loose, consts = _fingerprint(node, cache)
+            exact = hashlib.md5("\x00".join(loose + ["|"] + consts).encode()).hexdigest()
+            sh = shingles([t for t in loose if t != "[" and t != "]"])
         recs.append(dict(mod=mod, q=q, line=node.lineno, ns=ns, doc=doc, exact=exact, sh=sh,
                          cls=isinstance(node, ast.ClassDef), name=q.split(".")[-1]))
-    uf = UF()
-    kind = {}
-    edges = collections.defaultdict(set)
+    return recs
 
-    def link(i, j, k):
-        uf.u(i, j)
-        edges[i].add(k)
-        edges[j].add(k)
 
+def _encloses(a, b):
+    """True when one record is a class holding the other (never a copy of it)."""
+    if a["mod"] != b["mod"]:
+        return False
+    return b["q"].startswith(a["q"] + ".") or a["q"].startswith(b["q"] + ".")
+
+
+def link_exact_and_near(recs, link, min_stmts=5, jaccard=0.8):
+    """Call ``link(i, j, kind)`` for every exact or near AST copy among ``recs``.
+
+    Exact: the same normalised AST with constants kept. Near: MinHash buckets
+    (fixed seed) then a shingle Jaccard of at least ``jaccard``.
+    """
     by = collections.defaultdict(list)
     for i, r in enumerate(recs):
-        if r["ns"] >= a.min_stmts:
+        if r["ns"] >= min_stmts:
             by[r["exact"]].append(i)
     for v in by.values():
         for j in v[1:]:
@@ -191,8 +319,9 @@ def main():
     for i, r in enumerate(recs):
         if not r["sh"]:
             continue
-        h = np.array([int.from_bytes(s, "little") & (2**61 - 1) for s in r["sh"]], dtype=np.int64)
-        sig = ((h[None, :] * P) % (2**61 - 1)).min(axis=1)
+        h = np.fromiter(r["sh"], dtype=np.int64, count=len(r["sh"]))
+        with np.errstate(over="ignore"):
+            sig = ((h[None, :] * P) % (2**61 - 1)).min(axis=1)
         for b in range(8):
             buckets[(b, tuple(sig[b * 4:(b + 1) * 4]))].append(i)
     seen = set()
@@ -205,10 +334,60 @@ def main():
                 if (i, j) in seen:
                     continue
                 seen.add((i, j))
+                if _encloses(recs[i], recs[j]):
+                    continue
                 A, B = recs[i]["sh"], recs[j]["sh"]
-                if len(A & B) / len(A | B) >= a.jaccard:
+                if len(A & B) / len(A | B) >= jaccard:
                     if recs[i]["exact"] != recs[j]["exact"]:
                         link(i, j, "near")
+
+
+def ast_clusters(root="spacr", min_stmts=5, jaccard=0.8):
+    """Clusters of exact or near copies only (the fast mode the CI guard runs).
+
+    :returns: a sorted list of clusters, each a sorted list of ``module:qualname``.
+    """
+    recs = records(root, min_stmts)
+    uf = UF()
+    linked = set()
+
+    def link(i, j, _kind):
+        uf.u(i, j)
+        linked.update((i, j))
+
+    link_exact_and_near(recs, link, min_stmts, jaccard)
+    groups = collections.defaultdict(set)
+    for i in linked:
+        groups[uf.f(i)].add("%s:%s" % (recs[i]["mod"], recs[i]["q"]))
+    return sorted(sorted(g) for g in groups.values())
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default="spacr")
+    ap.add_argument("--tests", default="tests")
+    ap.add_argument("--out", default="docs/notes/duplicate_functions_inventory.csv")
+    ap.add_argument("--min-stmts", type=int, default=5)
+    ap.add_argument("--jaccard", type=float, default=0.8)
+    ap.add_argument("--doc-cos", type=float, default=0.75)
+    ap.add_argument("--fast", action="store_true",
+                    help="exact/near AST clusters only, printed one per line in allowlist form")
+    a = ap.parse_args()
+    if a.fast:
+        for cluster in ast_clusters(a.root, a.min_stmts, a.jaccard):
+            print(" | ".join(cluster))
+        return
+    recs = records(a.root, a.min_stmts)
+    print("scanned", len(recs))
+    uf = UF()
+    edges = collections.defaultdict(set)
+
+    def link(i, j, k):
+        uf.u(i, j)
+        edges[i].add(k)
+        edges[j].add(k)
+
+    link_exact_and_near(recs, link, a.min_stmts, a.jaccard)
     names = collections.defaultdict(list)
     for i, r in enumerate(recs):
         if r["name"] not in SKIP_NAMES and r["ns"] >= 3 and len(r["name"]) > 4:
