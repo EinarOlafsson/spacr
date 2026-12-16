@@ -18857,7 +18857,12 @@ def _ph_owned_cells(destination: str, well: str, cells, settings,
         and, when :func:`_ph_uses_cross_field_table`, the cross-field
         ownership table; every cell when no ownership was decided) and that
         does not touch the edge of its field (``ops_maskpass_<well>``, or every
-        cell when the mask pass was not run).
+        cell when the mask pass was not run). A rescued seam cell (its
+        mask-pass row has ``rescue_source_field``) is never cut by the field
+        edge: the rescue placed it only when its whole moved mask lies
+        inside the field, so a mask that reaches the last pixel row is still
+        whole, and the cross-field table already made it the owner (before
+        this such a cell was owned and linked but never measured).
     :raises ValueError: when the well needs its cross-field ownership table
         and has none (:func:`_ph_require_cross_field_table`).
     """
@@ -18892,13 +18897,17 @@ def _ph_owned_cells(destination: str, well: str, cells, settings,
         copies = int((~owned).sum())
     path = resolve_well_path(destination, well, _ph_maskpass_path(destination, well))
     if os.path.isfile(path):
-        edges = pd.read_parquet(path, columns=["site", "label",
-                                               "touches_field_edge"],
-                                filters=chosen)
-        cut = pd.Series(_ph_touches_edge(edges["touches_field_edge"]),
-                        index=pd.MultiIndex.from_arrays(
-                            [edges["site"].astype(int),
-                             edges["label"].astype(int)]))
+        import pyarrow.parquet as pq
+
+        read = ["site", "label", "touches_field_edge"]
+        if "rescue_source_field" in pq.ParquetFile(path).schema_arrow.names:
+            read.append("rescue_source_field")
+        edges = pd.read_parquet(path, columns=read, filters=chosen)
+        touches = _ph_touches_edge(edges["touches_field_edge"])
+        if "rescue_source_field" in edges:
+            touches &= edges["rescue_source_field"].isna().to_numpy()
+        cut = pd.Series(touches, index=pd.MultiIndex.from_arrays(
+            [edges["site"].astype(int), edges["label"].astype(int)]))
         whole = ~_ph_touches_edge(cut.reindex(keys))
         cut_cells = int((owned & ~whole).sum())
         owned &= whole
@@ -18907,6 +18916,114 @@ def _ph_owned_cells(destination: str, well: str, cells, settings,
                       cells_without_ownership_row=unlisted_cells,
                       cut_at_field_edge=cut_cells)
     return owned
+
+
+def _ph_edge_cut_keys(destination: str, well: str):
+    """``(site, label)`` of the copies the mask pass cuts at the field edge.
+
+    The copies :func:`_ph_owned_cells` leaves out because they touch their
+    field edge (a missing flag touches); a rescued copy (``rescue_source_field``
+    set) is never among them. Empty without a mask pass.
+    """
+    import pandas as pd
+    import pyarrow.parquet as pq
+
+    from .well_relocation import resolve_well_path
+
+    path = resolve_well_path(destination, well, _ph_maskpass_path(destination, well))
+    if not os.path.isfile(path):
+        return set()
+    read = ["site", "label", "touches_field_edge"]
+    if "rescue_source_field" in pq.ParquetFile(path).schema_arrow.names:
+        read.append("rescue_source_field")
+    edges = pd.read_parquet(path, columns=read)
+    touches = _ph_touches_edge(edges["touches_field_edge"])
+    if "rescue_source_field" in edges:
+        touches &= edges["rescue_source_field"].isna().to_numpy()
+    return set(zip(edges.loc[touches, "site"].astype(np.int64),
+                   edges.loc[touches, "label"].astype(np.int64)))
+
+
+def _ph_linked_unmeasured(well: str, links, owners, sites, labels, owned,
+                          edge_cut=None):
+    """The linked owner copies of a well that get no measured row.
+
+    The store invariant, linked is a subset of measured: a copy that owns its physical
+    cell (the cross-field ownership table) and that ``ops_merge`` links to
+    a sequencing nucleus must be one of the cells the tables write. A link
+    of a copy another field owns is not counted (the merge links every
+    copy; only the owner is measured).
+
+    :param well: the well name.
+    :param links: ``ops_merge`` rows (``site``, ``label``, ``object_id``,
+        and ``well`` when present), or None.
+    :param owners: :func:`_ph_cross_field_owners` of the well, or None.
+    :param sites: the field of every cell row the tables read.
+    :param labels: its label.
+    :param owned: :func:`_ph_owned_cells` of those rows.
+    :param edge_cut: :func:`_ph_edge_cut_keys`, or None: an owner copy cut
+        at its field edge is left out of the tables on purpose (the
+        whole-cell rule), so its link is not counted; ``missing.attrs
+        ["edge_cut"]`` counts those links.
+    :returns: a frame of ``site``, ``label``, ``object_id`` (empty when the
+        invariant holds or there is nothing to check), sorted.
+    """
+    import pandas as pd
+
+    empty = pd.DataFrame({"site": np.empty(0, np.int64),
+                          "label": np.empty(0, np.int64),
+                          "object_id": np.empty(0, np.int64)})
+    if links is None or not len(links) or owners is None or not len(owners):
+        return empty
+    if "well" in links:
+        links = links[links["well"].astype(str) == str(well)]
+    if "object_id" in links:
+        links = links[links["object_id"].notna()]
+    if not len(links):
+        return empty
+    is_owner, _unlisted = _ph_listed_owners(
+        owners, [well] * len(links), links["site"], links["label"])
+    linked = links.loc[is_owner, ["site", "label", "object_id"]]
+    if not len(linked):
+        return empty
+    measured = pd.MultiIndex.from_arrays([
+        np.asarray(sites, dtype=np.int64)[np.asarray(owned, bool)],
+        np.asarray(labels, dtype=np.int64)[np.asarray(owned, bool)]])
+    keys = pd.MultiIndex.from_arrays([linked["site"].astype(np.int64),
+                                      linked["label"].astype(np.int64)])
+    lost = ~keys.isin(measured)
+    cut = np.zeros(len(linked), bool)
+    if edge_cut:
+        cut = np.array([(int(s), int(l)) in edge_cut for s, l in
+                        zip(linked["site"], linked["label"])], bool) & lost
+    missing = linked[lost & ~cut]
+    missing = missing.astype({"site": np.int64, "label": np.int64}).sort_values(
+        ["site", "label"]).reset_index(drop=True)
+    missing.attrs["edge_cut"] = int(cut.sum())
+    return missing
+
+
+def _ph_require_linked_measured(plate: str, well: str, missing) -> None:
+    """Refuse a store write that would leave linked owner cells unmeasured.
+
+    :param plate: the plate name.
+    :param well: the well name.
+    :param missing: :func:`_ph_linked_unmeasured`.
+    :raises ValueError: naming the count and the first cells, when any.
+    """
+    if missing is None or not len(missing):
+        return
+    from .qt.i18n import tr
+
+    shown = ", ".join(f"site {int(r.site)} label {int(r.label)} "
+                      f"(object {r.object_id})"
+                      for r in missing.head(10).itertuples(index=False))
+    raise ValueError(tr(
+        "{plate}/{well}: {count} cells own their physical cell and are "
+        "linked in ops_merge but would get no measured row ({cells}); every "
+        "linked cell must be measured, so the well is not written. Report "
+        "the cells with the run folder", plate=plate, well=well,
+        count=len(missing), cells=shown))
 
 
 def _ph_table_frames(plate: str, well: str, cells, links, genotype,
@@ -19840,6 +19957,14 @@ def _ph_stream_well(plate: str, well: str, destination: str,
     ranges and, for each float column the map narrows, by its values
     (:func:`spacr.store._file_ranges`), and writes one part per table per
     well.
+
+    Before anything is written the store invariant linked is a subset of
+    measured is checked (:func:`_ph_linked_unmeasured`): with the
+    cross-field ownership table, an owner copy that ``ops_merge`` links but
+    that would get no row raises, so a merge row never stands without its
+    measurement row. An owner copy cut at its field edge (not a rescued
+    one, :func:`_ph_edge_cut_keys`) is left out on purpose and counted as
+    ``linked_cut_at_field_edge`` instead.
     :returns: a dict with ``rows``, ``owned``, ``copies_owned_elsewhere``
         and ``cut_at_field_edge`` (:func:`_ph_owned_cells`), ``source``
         (``"fields"`` or ``"well_table"``), ``dtypes``, ``promoted``,
@@ -19869,6 +19994,13 @@ def _ph_stream_well(plate: str, well: str, destination: str,
     left_out: Dict[str, int] = {}
     owned = _ph_owned_cells(destination, well, pd.DataFrame(
         {"site": sites, "label": labels}), settings, counts=left_out)
+    if _ph_uses_cross_field_table(settings):
+        unmeasured = _ph_linked_unmeasured(
+            well, links, _ph_cross_field_owners(destination, well), sites,
+            labels, owned, edge_cut=_ph_edge_cut_keys(destination, well))
+        _ph_require_linked_measured(plate, well, unmeasured)
+        left_out["linked_cut_at_field_edge"] = int(
+            unmeasured.attrs.get("edge_cut", 0))
     carry = None if plan is None else plan.get("carry")
     mitotic_all, mitotic_note = _ph_well_mitotic(
         db, plate, well, destination, settings, genotype, parts,
