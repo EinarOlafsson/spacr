@@ -37,7 +37,7 @@ def _card(monkeypatch, total_gib, *, others_gib=0.0, held_gib=1.0, old_peak_gib=
 
     def memory(index):
         total = total_gib * GIB
-        return int(total - state['others'] - state['held']), int(total)
+        return int(total - state['others'] - state['held'] - state['cache']), int(total)
 
     monkeypatch.setattr(G, '_memory', memory)
     monkeypatch.setattr(G, '_reserved', lambda index: (
@@ -165,9 +165,10 @@ def test_fields_running_but_not_yet_grown_are_counted(monkeypatch):
     assert flight._wanted() == 3
     state['held'] += 4 * GIB
     assert flight._wanted() == 3
-    assert fif.fields_that_fit(2 * GIB, 6 * GIB, 2, 4 * GIB) == 3
-    assert fif.fields_that_fit(0, 6 * GIB, 2) == 2
-    assert fif.fields_that_fit(0, 6 * GIB) == 1
+    card = {'free': 8 * GIB, 'card': 16 * GIB, 'reserved': 2 * GIB, 'allocated': GIB, 'cap': None}
+    assert fif.fields_that_fit(2 * GIB, card, 2, GIB) == 3
+    assert fif.fields_that_fit(0, card, 2) == 2
+    assert fif.fields_that_fit(0, card) == 1
 
 
 def test_without_a_card_auto_runs_one_field(monkeypatch):
@@ -216,21 +217,38 @@ def test_field_need_is_the_peak_growth_after_the_reset():
 
 
 def test_the_allocator_cache_counts_as_room(monkeypatch):
-    """The second real run: 8 GiB cached after the first field, cap 10 GiB, 1.1 GiB a field.
+    """The second real run: 8 GiB cached after the first field, 1.1 GiB a field.
 
     Counting the cache as held left nothing usable; it is memory the next
-    fields reuse. Card 24 GiB, 10 GiB free, 1 GiB in use, 8 GiB cached.
+    fields reuse. Card 24 GiB, 10 GiB free, 8 GiB cached, cap 24 GiB:
+    (10 - 2.4 + 8.6 - 0.6) / 1.1 = 14 fields.
     """
     state = _card(monkeypatch, 24, others_gib=5.0)
     state['cache'] = 8 * GIB
     monkeypatch.setenv(G._GRANT_ENV, '10')
     found = fif.room(0, {})
-    assert found['cached'] == 8 * GIB and found['held'] == GIB
-    assert found['cap'] == 9 * GIB and found['free'] == 26 * GIB
+    assert found['reserved'] - found['allocated'] == 8 * GIB
+    assert found['cap'] == 10 * GIB and found['free'] == 10 * GIB
     said = []
+    monkeypatch.setenv(G._GRANT_ENV, '24')
     flight, wanted = _measured(state, 1.1, said=said)
+    assert wanted == 14
+    assert 'this process reserves 8.60 GiB' in said[0] and 'cap is 24.00 GiB' in said[0]
+
+
+def test_a_large_cache_never_takes_the_process_past_a_small_cap(monkeypatch):
+    """Cap 10 GiB, 8 GiB already reserved (most of it cache): reserved + context must stay
+    within cap - buffer (10 - 1 = 9 GiB), so only fields that fit there run."""
+    state = _card(monkeypatch, 24, others_gib=5.0)
+    state['cache'] = 8 * GIB
+    monkeypatch.setenv(G._GRANT_ENV, '10')
+    flight, wanted = _measured(state, 1.1)
+    found = fif.room(0, {})
+    top = 10 * GIB - GIB - G._CONTEXT_BYTES
+    assert max(found['reserved'], found['allocated'] + wanted * flight.per_field) <= top
     assert wanted == 7
-    assert 'with 8.00 GiB of its own cache' in said[0] and 'cap left 9.00' in said[0]
+    state['cache'] = 9 * GIB
+    assert flight._wanted() == 1, 'reserved + context is already over cap - buffer'
 
 
 def test_an_old_peak_is_not_counted_as_a_field(monkeypatch):
@@ -435,7 +453,7 @@ def test_auto_one_and_two_give_identical_masks(tmp_path, monkeypatch):
     from tests import test_ph_segment_overlap_1069 as overlap
 
     monkeypatch.setattr(fif, 'room', lambda index, settings=None: {
-        'free': 10 * GIB, 'cap': None, 'total': 12 * GIB, 'held': GIB, 'cached': 0})
+        'free': 10 * GIB, 'card': 12 * GIB, 'reserved': GIB, 'allocated': GIB, 'cap': None})
     marks = iter([(0, 0, 0, 0), (0, GIB, 0, 2 * GIB)])
     monkeypatch.setattr(fif, 'marks', lambda index: next(marks, (0, 2 * GIB, 0, 0)))
     monkeypatch.setattr(fif, 'reset_peaks', lambda index: True)
